@@ -198,21 +198,23 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 	// Memory recall — search project + global memories once before the loop.
 	var relevantMemories []MemoryEntry
 	if l.memoryStore != nil {
-		if projectID != "" {
-			if projMem, err := l.memoryStore.Search(projectID, query, 3); err == nil {
-				relevantMemories = append(relevantMemories, projMem...)
+		if ownerID, ok := memoryOwnerFromContext(ctx); ok {
+			if projectID != "" {
+				if projMem, err := l.memoryStore.Search(ctx, ownerID, projectID, query, 3); err == nil {
+					relevantMemories = append(relevantMemories, projMem...)
+				}
 			}
-		}
-		if globalMem, err := l.memoryStore.Search("", query, 3); err == nil {
-			relevantMemories = append(relevantMemories, globalMem...)
-		}
-		if len(relevantMemories) > 0 {
-			for i := range relevantMemories {
-				_ = l.memoryStore.Touch(relevantMemories[i].ID)
+			if userMem, err := l.memoryStore.Search(ctx, ownerID, "", query, 3); err == nil {
+				relevantMemories = append(relevantMemories, userMem...)
 			}
-			l.events.emit(sessionID, Event{Type: "memory_recall", Data: map[string]any{
-				"count": len(relevantMemories), "memories": relevantMemories,
-			}})
+			if len(relevantMemories) > 0 {
+				for i := range relevantMemories {
+					_ = l.memoryStore.Touch(ctx, ownerID, relevantMemories[i].ID)
+				}
+				l.events.emit(sessionID, Event{Type: "memory_recall", Data: map[string]any{
+					"count": len(relevantMemories), "memories": relevantMemories,
+				}})
+			}
 		}
 	}
 
@@ -344,7 +346,7 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 			finalText := ExtractText(result.Content)
 			_ = l.store.SetSuccess(sessionID, finalText, stepNum)
 			l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
-			l.extractMemoriesAsync(projectID, finalText)
+			l.extractMemoriesAsync(ctx, projectID, finalText)
 			return
 
 		case StopReasonToolUse:

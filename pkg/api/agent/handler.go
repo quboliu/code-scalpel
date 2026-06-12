@@ -738,7 +738,8 @@ func writeSSE(c *gin.Context, event string, data any) {
 // ListMemories returns all memory entries for a project.
 func (h *Handler) ListMemories(c *gin.Context) {
 	projectID := c.Param("id")
-	memories, err := h.engine.ListMemories(projectID)
+	userID, _ := middleware.GetUserID(c)
+	memories, err := h.engine.ListMemories(c.Request.Context(), userID, projectID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -777,7 +778,8 @@ func (h *Handler) CreateMemory(c *gin.Context) {
 		LastUsed:  now,
 	}
 
-	if err := h.engine.CreateMemory(entry); err != nil {
+	userID, _ := middleware.GetUserID(c)
+	if err := h.engine.CreateMemory(c.Request.Context(), userID, entry); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -788,7 +790,8 @@ func (h *Handler) CreateMemory(c *gin.Context) {
 // DeleteMemory removes a memory entry.
 func (h *Handler) DeleteMemory(c *gin.Context) {
 	memoryID := c.Param("memory_id")
-	if err := h.engine.DeleteMemory(memoryID); err != nil {
+	userID, _ := middleware.GetUserID(c)
+	if err := h.engine.DeleteMemory(c.Request.Context(), userID, memoryID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -842,7 +845,8 @@ func (h *Handler) GetConfigHandler(c *gin.Context) {
 
 // ListAllMemoriesHandler returns memories across all projects.
 func (h *Handler) ListAllMemoriesHandler(c *gin.Context) {
-	memories, err := h.engine.ListAllMemories()
+	userID, _ := middleware.GetUserID(c)
+	memories, err := h.engine.ListAllMemories(c.Request.Context(), userID)
 	if err != nil {
 		// Memory store may not be enabled — return empty list
 		c.JSON(http.StatusOK, gin.H{"memories": []agent.MemoryEntry{}})
@@ -859,9 +863,10 @@ func (h *Handler) SearchMemories(c *gin.Context) {
 	query := c.Query("q")
 	projectID := c.Query("project_id")
 	if projectID == "" {
-		projectID = "_global"
+		projectID = ""
 	}
-	memories, err := h.engine.SearchMemories(projectID, query, 20)
+	userID, _ := middleware.GetUserID(c)
+	memories, err := h.engine.SearchMemories(c.Request.Context(), userID, projectID, query, 20)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"memories": []agent.MemoryEntry{}})
 		return

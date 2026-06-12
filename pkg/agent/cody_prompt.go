@@ -13,7 +13,6 @@ type CodyPromptContext struct {
 	ToolCount        int
 	ContextWindow    int
 	TotalTokens      int
-	GlobalMemories   []GlobalMemoryEntry
 	ProjectSummaries []map[string]string // [{id, name, language}]
 }
 

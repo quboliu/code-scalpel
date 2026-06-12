@@ -1,25 +1,26 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sort"
-	"strings"
 	"time"
+
+	"github.com/google/uuid"
+
+	memstore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 )
 
-// MemoryType classifies a memory entry.
+// MemoryType classifies a memory entry exposed by the legacy agent API.
 type MemoryType string
 
 const (
-	MemoryProjectInsight  MemoryType = "project_insight"  // project-level findings
-	MemoryAnalysisPattern MemoryType = "analysis_pattern" // user's analysis preferences
-	MemoryEntityNote      MemoryType = "entity_note"      // note about a specific entity
+	MemoryProjectInsight  MemoryType = "project_insight"
+	MemoryAnalysisPattern MemoryType = "analysis_pattern"
+	MemoryEntityNote      MemoryType = "entity_note"
 )
 
-// MemoryEntry is a single persisted memory.
+// MemoryEntry is the agent-facing DTO kept for API compatibility.
 type MemoryEntry struct {
 	ID        string     `json:"id"`
 	Type      MemoryType `json:"type"`
@@ -32,193 +33,208 @@ type MemoryEntry struct {
 	UseCount  int        `json:"use_count"`
 }
 
-// MemoryStore persists and retrieves memory entries.
+// MemoryStore is the agent loop's owner-scoped memory seam.
 type MemoryStore interface {
-	Save(entry MemoryEntry) error
-	Search(projectID, query string, limit int) ([]MemoryEntry, error)
-	List(projectID string) ([]MemoryEntry, error)
-	ListAll() ([]MemoryEntry, error) // cross-project listing
-	Delete(id string) error
-	Touch(id string) error // update LastUsed and UseCount
+	Save(ctx context.Context, ownerID uuid.UUID, entry MemoryEntry) error
+	Search(ctx context.Context, ownerID uuid.UUID, projectID, query string, limit int) ([]MemoryEntry, error)
+	List(ctx context.Context, ownerID uuid.UUID, projectID string) ([]MemoryEntry, error)
+	ListAll(ctx context.Context, ownerID uuid.UUID) ([]MemoryEntry, error)
+	Delete(ctx context.Context, ownerID uuid.UUID, id string) error
+	Touch(ctx context.Context, ownerID uuid.UUID, id string) error
 }
 
-// FileMemoryStore implements MemoryStore using the filesystem.
-// Layout: basePath/<projectID>/<id>.json
-type FileMemoryStore struct {
-	basePath string
+// PGMemoryStore adapts pkg/memory.Store to the agent legacy DTO.
+type PGMemoryStore struct {
+	store *memstore.Store
 }
 
-// NewFileMemoryStore creates a file-based memory store.
-func NewFileMemoryStore(basePath string) *FileMemoryStore {
-	return &FileMemoryStore{basePath: basePath}
+func NewPGMemoryStore(store *memstore.Store) *PGMemoryStore {
+	return &PGMemoryStore{store: store}
 }
 
-func (s *FileMemoryStore) projectDir(projectID string) string {
-	if projectID == "" {
-		return filepath.Join(s.basePath, "_global")
+func memoryOwnerFromContext(ctx context.Context) (uuid.UUID, bool) {
+	if ownerID, ok := ActorUserIDFromContext(ctx); ok {
+		return ownerID, true
 	}
-	return filepath.Join(s.basePath, projectID)
+	return uuid.Nil, false
 }
 
-func (s *FileMemoryStore) entryPath(projectID, id string) string {
-	return filepath.Join(s.projectDir(projectID), id+".json")
-}
-
-func (s *FileMemoryStore) Save(entry MemoryEntry) error {
-	dir := s.projectDir(entry.ProjectID)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("create memory dir: %w", err)
+func (s *PGMemoryStore) Save(ctx context.Context, ownerID uuid.UUID, entry MemoryEntry) error {
+	if s == nil || s.store == nil {
+		return fmt.Errorf("memory store not enabled")
 	}
-	data, err := json.MarshalIndent(entry, "", "  ")
+	id, _ := uuid.Parse(entry.ID)
+	var projectID *uuid.UUID
+	scope := memstore.ScopeUser
+	if entry.ProjectID != "" {
+		if parsed, err := uuid.Parse(entry.ProjectID); err == nil && parsed != uuid.Nil {
+			projectID = &parsed
+			scope = memstore.ScopeProject
+		}
+	}
+	_, err := s.store.Save(ctx, memstore.Memory{
+		ID:         id,
+		Scope:      scope,
+		OwnerID:    ownerID,
+		ProjectID:  projectID,
+		Kind:       kindFromAgentType(entry.Type),
+		Title:      entry.Title,
+		Content:    entry.Content,
+		Source:     memstore.SourceAuto,
+		LastUsedAt: entry.LastUsed,
+		UseCount:   entry.UseCount,
+		CreatedAt:  entry.CreatedAt,
+		UpdatedAt:  entry.CreatedAt,
+		Meta: map[string]any{
+			"agent_type": string(entry.Type),
+			"tags":       entry.Tags,
+		},
+	})
 	if err != nil {
-		return fmt.Errorf("marshal memory: %w", err)
+		return err
 	}
-	return os.WriteFile(s.entryPath(entry.ProjectID, entry.ID), data, 0644)
+	return nil
 }
 
-func (s *FileMemoryStore) Search(projectID, query string, limit int) ([]MemoryEntry, error) {
-	all, err := s.List(projectID)
+func (s *PGMemoryStore) Search(ctx context.Context, ownerID uuid.UUID, projectID, query string, limit int) ([]MemoryEntry, error) {
+	q := memstore.Query{OwnerID: ownerID, Scope: memstore.ScopeUser, Text: query, Limit: limit}
+	if projectID != "" {
+		if parsed, err := uuid.Parse(projectID); err == nil && parsed != uuid.Nil {
+			q.Scope = memstore.ScopeProject
+			q.ProjectID = &parsed
+		}
+	}
+	memories, err := s.store.Search(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	if query == "" {
-		if limit > 0 && len(all) > limit {
-			return all[:limit], nil
-		}
-		return all, nil
-	}
-
-	query = strings.ToLower(query)
-	var matches []MemoryEntry
-	for i := range all {
-		e := all[i]
-		if strings.Contains(strings.ToLower(e.Title), query) ||
-			strings.Contains(strings.ToLower(e.Content), query) ||
-			containsAny(e.Tags, query) {
-			matches = append(matches, e)
-		}
-	}
-
-	// Sort by relevance: use count descending, then recency
-	sort.Slice(matches, func(i, j int) bool {
-		if matches[i].UseCount != matches[j].UseCount {
-			return matches[i].UseCount > matches[j].UseCount
-		}
-		return matches[i].LastUsed.After(matches[j].LastUsed)
-	})
-
-	if limit > 0 && len(matches) > limit {
-		matches = matches[:limit]
-	}
-	return matches, nil
+	return memoriesToAgent(memories), nil
 }
 
-func (s *FileMemoryStore) List(projectID string) ([]MemoryEntry, error) {
-	dir := s.projectDir(projectID)
-	entries, err := os.ReadDir(dir)
+func (s *PGMemoryStore) List(ctx context.Context, ownerID uuid.UUID, projectID string) ([]MemoryEntry, error) {
+	q := memstore.Query{OwnerID: ownerID, Scope: memstore.ScopeUser, Limit: 100}
+	if projectID != "" {
+		if parsed, err := uuid.Parse(projectID); err == nil && parsed != uuid.Nil {
+			q.Scope = memstore.ScopeProject
+			q.ProjectID = &parsed
+		}
+	}
+	memories, err := s.store.List(ctx, q)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("list memories: %w", err)
+		return nil, err
 	}
-
-	var result []MemoryEntry
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if err != nil {
-			continue
-		}
-		var entry MemoryEntry
-		if json.Unmarshal(data, &entry) == nil {
-			result = append(result, entry)
-		}
-	}
-
-	// Sort by creation time descending
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].CreatedAt.After(result[j].CreatedAt)
-	})
-	return result, nil
+	return memoriesToAgent(memories), nil
 }
 
-func (s *FileMemoryStore) ListAll() ([]MemoryEntry, error) {
-	projectDirs, err := os.ReadDir(s.basePath)
+func (s *PGMemoryStore) ListAll(ctx context.Context, ownerID uuid.UUID) ([]MemoryEntry, error) {
+	memories, err := s.store.ListAll(ctx, ownerID, 100)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("list memory projects: %w", err)
+		return nil, err
 	}
-	var result []MemoryEntry
-	for _, pd := range projectDirs {
-		if !pd.IsDir() {
-			continue
-		}
-		entries, err := s.List(pd.Name())
-		if err != nil {
-			continue
-		}
-		result = append(result, entries...)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].CreatedAt.After(result[j].CreatedAt)
-	})
-	return result, nil
+	return memoriesToAgent(memories), nil
 }
 
-func (s *FileMemoryStore) Delete(id string) error {
-	// Need to find the project — scan all project dirs
-	entries, err := os.ReadDir(s.basePath)
+func (s *PGMemoryStore) Delete(ctx context.Context, ownerID uuid.UUID, id string) error {
+	parsed, err := uuid.Parse(id)
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid memory id: %w", err)
 	}
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		path := s.entryPath(e.Name(), id)
-		if _, err := os.Stat(path); err == nil {
-			return os.Remove(path)
-		}
-	}
-	return fmt.Errorf("memory not found: %s", id)
+	return s.store.Delete(ctx, ownerID, parsed)
 }
 
-func (s *FileMemoryStore) Touch(id string) error {
-	entries, err := os.ReadDir(s.basePath)
+func (s *PGMemoryStore) Touch(ctx context.Context, ownerID uuid.UUID, id string) error {
+	parsed, err := uuid.Parse(id)
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid memory id: %w", err)
 	}
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		path := s.entryPath(e.Name(), id)
-		data, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		var entry MemoryEntry
-		if json.Unmarshal(data, &entry) != nil {
-			continue
-		}
-		entry.LastUsed = time.Now()
-		entry.UseCount++
-		updated, _ := json.MarshalIndent(entry, "", "  ")
-		return os.WriteFile(path, updated, 0644)
-	}
-	return fmt.Errorf("memory not found: %s", id)
+	return s.store.Touch(ctx, ownerID, parsed)
 }
 
-func containsAny(tags []string, query string) bool {
-	for _, tag := range tags {
-		if strings.Contains(strings.ToLower(tag), query) {
-			return true
+func memoriesToAgent(memories []memstore.Memory) []MemoryEntry {
+	out := make([]MemoryEntry, len(memories))
+	for i := range memories {
+		out[i] = memoryToAgent(memories[i])
+	}
+	return out
+}
+
+func memoryToAgent(mem memstore.Memory) MemoryEntry {
+	projectID := ""
+	if mem.ProjectID != nil {
+		projectID = mem.ProjectID.String()
+	}
+	tags := stringSliceFromMeta(mem.Meta, "tags")
+	agentType := MemoryType(stringFromMeta(mem.Meta, "agent_type"))
+	if agentType == "" {
+		agentType = agentTypeFromKind(mem.Kind)
+	}
+	return MemoryEntry{
+		ID:        mem.ID.String(),
+		Type:      agentType,
+		Title:     mem.Title,
+		Content:   mem.Content,
+		ProjectID: projectID,
+		Tags:      tags,
+		CreatedAt: mem.CreatedAt,
+		LastUsed:  mem.LastUsedAt,
+		UseCount:  mem.UseCount,
+	}
+}
+
+func kindFromAgentType(t MemoryType) memstore.Kind {
+	switch t {
+	case MemoryProjectInsight:
+		return memstore.KindInsight
+	case MemoryAnalysisPattern:
+		return memstore.KindPreference
+	case MemoryEntityNote:
+		return memstore.KindNote
+	default:
+		return memstore.KindNote
+	}
+}
+
+func agentTypeFromKind(kind memstore.Kind) MemoryType {
+	switch kind {
+	case memstore.KindInsight, memstore.KindConclusion:
+		return MemoryProjectInsight
+	case memstore.KindPreference, memstore.KindCorrection:
+		return MemoryAnalysisPattern
+	default:
+		return MemoryEntityNote
+	}
+}
+
+func stringFromMeta(meta map[string]any, key string) string {
+	if meta == nil {
+		return ""
+	}
+	if s, ok := meta[key].(string); ok {
+		return s
+	}
+	return ""
+}
+
+func stringSliceFromMeta(meta map[string]any, key string) []string {
+	if meta == nil {
+		return nil
+	}
+	switch raw := meta[key].(type) {
+	case []string:
+		return raw
+	case []any:
+		out := make([]string, 0, len(raw))
+		for _, item := range raw {
+			if s, ok := item.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	case string:
+		var out []string
+		if json.Unmarshal([]byte(raw), &out) == nil {
+			return out
 		}
 	}
-	return false
+	return nil
 }

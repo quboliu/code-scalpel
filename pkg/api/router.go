@@ -53,6 +53,7 @@ import (
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
+	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
@@ -584,6 +585,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		Queue:   diagramQueue,
 		Indexer: diagramIndexer,
 	})
+	memoryStore := memorycore.NewStore(r.db, generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding))
 
 	// Draw V3: diagram thumbnail pre-render pipeline (task 202605210841).
 	// The reconciler renders /diagram-sets card previews server-side so the
@@ -877,6 +879,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				sessionStore,
 				r.cfg.Agent,
 			)
+			agentEngine.SetMemoryStore(agent.NewPGMemoryStore(memoryStore))
 			r.agentEngine = agentEngine
 
 			// Unified conversation memory (ADR 0016 §六, task step 0c). Inject the
@@ -937,15 +940,14 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			agentHandler.RegisterRoutes(rg, authMiddleware)
 
 			// Cody (top-level global agent)
-			globalMemStore := agent.NewGlobalMemoryStore(r.cfg.Agent.MemoryBasePath)
 			agenttools.RegisterPlatformTools(registry, &agenttools.PlatformDeps{
-				DB:        r.db,
-				GlobalMem: globalMemStore,
+				DB:     r.db,
+				Memory: memoryStore,
 				// Progressive-disclosure skill tools (ADR 0016 §九 Q7): same
 				// store-backed skills table the `/` command surface reads.
 				Skills: sessionStore,
 			})
-			codyEngine := agent.NewCodyEngine(agentEngine, r.db, globalMemStore)
+			codyEngine := agent.NewCodyEngine(agentEngine, r.db)
 			codyHandler := codyapi.NewHandler(codyEngine)
 			codyHandler.RegisterRoutes(rg, authMiddleware)
 			codyHandler.RegisterPublicRoutes(rg, publicCodyRateLimit)

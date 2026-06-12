@@ -920,8 +920,12 @@ func isPromptTooLongError(err error) bool {
 
 // extractMemoriesAsync asynchronously extracts memorable findings from a session result
 // and saves them to the memory store. Runs in a goroutine to not block the response.
-func (l *AgentLoop) extractMemoriesAsync(projectID, result string) {
+func (l *AgentLoop) extractMemoriesAsync(ctx context.Context, projectID, result string) {
 	if l.memoryStore == nil || result == "" || len(result) < 100 {
+		return
+	}
+	ownerID, ok := memoryOwnerFromContext(ctx)
+	if !ok {
 		return
 	}
 
@@ -978,7 +982,7 @@ type 可选值：project_insight（项目级洞察）、analysis_pattern（分�
 			case "entity_note":
 				memType = MemoryEntityNote
 			}
-			if err := l.memoryStore.Save(MemoryEntry{
+			if err := l.memoryStore.Save(ctx, ownerID, MemoryEntry{
 				ID:        uuid.New().String(),
 				Type:      memType,
 				Title:     e.Title,

@@ -30,6 +30,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api"
 	"github.com/quboliu/code-scalpel/backend/pkg/cache"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 
 	"gorm.io/gorm"
@@ -196,6 +197,7 @@ func main() {
 		// task 202606100327-cody-routine-scheduler（ADR 0017）：定时例程 + 运行
 		&models.Routine{},
 		&models.RoutineRun{},
+		&models.Memory{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
@@ -316,6 +318,20 @@ func main() {
 	if err := ensureVectorDim(db, "diagram_embeddings", "vector", cfg.Embedding.Dimensions); err != nil {
 		slog.Error("Vector column dim alignment failed", "error", err)
 		os.Exit(1)
+	}
+	if err := ensureVectorDim(db, "memories", "embedding", memorycore.EmbeddingDimensions); err != nil {
+		slog.Error("Memory vector column dim alignment failed", "error", err)
+		os.Exit(1)
+	}
+	if err := memorycore.EnsurePostgresIndexes(db); err != nil {
+		slog.Error("Memory index migration failed", "error", err)
+		os.Exit(1)
+	}
+	if result, err := memorycore.NewStore(db, nil).ImportLegacyGlobal(context.Background(), cfg.Agent.MemoryBasePath); err != nil {
+		slog.Error("Legacy memory import failed", "error", err, "files", result.Files, "imported", result.Imported, "existing", result.Existing)
+		os.Exit(1)
+	} else if result.Files > 0 {
+		slog.Info("Legacy memory import completed", "files", result.Files, "imported", result.Imported, "existing", result.Existing)
 	}
 
 	if err := bootstrap.EnsureDemoUser(db, cfg.DemoUser); err != nil {

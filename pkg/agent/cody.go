@@ -14,11 +14,10 @@ import (
 )
 
 // CodyEngine wraps the core Engine to provide global (non-project-scoped) Cody capabilities.
-// It manages Cody conversations, global memory, and platform-level tools.
+// It manages Cody conversations and platform-level tools.
 type CodyEngine struct {
-	engine    *Engine
-	db        *gorm.DB
-	globalMem *GlobalMemoryStore
+	engine *Engine
+	db     *gorm.DB
 }
 
 const (
@@ -31,15 +30,14 @@ const (
 var publicCodyUserID = uuid.MustParse(publicCodyUserIDString)
 
 // NewCodyEngine creates a Cody engine.
-func NewCodyEngine(engine *Engine, db *gorm.DB, globalMem *GlobalMemoryStore) *CodyEngine {
+func NewCodyEngine(engine *Engine, db *gorm.DB) *CodyEngine {
 	if _, err := ensurePublicCodyUser(db); err != nil {
 		slog.Warn("cody: failed to ensure public Cody user", "error", err)
 	}
 
 	return &CodyEngine{
-		engine:    engine,
-		db:        db,
-		globalMem: globalMem,
+		engine: engine,
+		db:     db,
 	}
 }
 
@@ -189,11 +187,6 @@ func (a *CodyEngine) SubscribeSession(sessionID uuid.UUID) chan Event {
 // UnsubscribeSession delegates to the engine's event broadcaster.
 func (a *CodyEngine) UnsubscribeSession(sessionID uuid.UUID, ch chan Event) {
 	a.engine.UnsubscribeSession(sessionID, ch)
-}
-
-// GlobalMemory returns the global memory store for API assets.
-func (a *CodyEngine) GlobalMemory() *GlobalMemoryStore {
-	return a.globalMem
 }
 
 // Engine returns the underlying engine for SSE streaming etc.

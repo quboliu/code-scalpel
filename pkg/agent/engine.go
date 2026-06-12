@@ -119,14 +119,6 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 	loop.providerRegistry = registry
 	loop.contextWindowMgr.SetProviderRegistry(registry)
 
-	// Initialize memory store
-	var memStore MemoryStore
-	if cfg.MemoryEnabled {
-		memStore = NewFileMemoryStore(cfg.MemoryBasePath)
-		loop.memoryStore = memStore
-		slog.Info("agent: memory store enabled", "path", cfg.MemoryBasePath)
-	}
-
 	e := &Engine{
 		executor:     executor,
 		synthesizer:  NewSynthesizer(synthEntry.Provider, synthEntry.Model),
@@ -138,7 +130,6 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 		loop:         loop,
 		featureFlags: ff,
 		hookMgr:      hookMgr,
-		memoryStore:  memStore,
 		registry:     registry,
 	}
 	if cfg.EnableEvaluation {
@@ -146,6 +137,13 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 		e.evaluator = NewEvaluator(evalEntry.Provider, evalEntry.Model)
 	}
 	return e
+}
+
+func (e *Engine) SetMemoryStore(store MemoryStore) {
+	e.memoryStore = store
+	if e.loop != nil {
+		e.loop.memoryStore = store
+	}
 }
 
 // ProviderRegistry returns the engine's provider registry.
@@ -273,7 +271,9 @@ func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skil
 
 	switch skill.ExecutionMode {
 	case models.SkillModeFreeform:
-		go e.executeFreeForm(context.Background(), session.ID, projectID.String(), runInput.Goal, prepareFreeformSkillOptions(options, skill))
+		freeformOptions := prepareFreeformSkillOptions(options, skill)
+		freeformOptions["user_id"] = userID.String()
+		go e.executeFreeForm(context.Background(), session.ID, projectID.String(), runInput.Goal, freeformOptions)
 	default:
 		// Strategy mode: run the fixed pipeline with accumulated context.
 		go e.executeCardStrategy(context.Background(), session.ID, projectID.String(), start, skill, inputJSON, options)
@@ -300,7 +300,9 @@ func (e *Engine) RunSkillGlobal(ctx context.Context, userID uuid.UUID, skill *mo
 
 	switch skill.ExecutionMode {
 	case models.SkillModeFreeform:
-		go e.executeFreeForm(context.Background(), session.ID, "", runInput.Goal, prepareFreeformSkillOptions(options, skill))
+		freeformOptions := prepareFreeformSkillOptions(options, skill)
+		freeformOptions["user_id"] = userID.String()
+		go e.executeFreeForm(context.Background(), session.ID, "", runInput.Goal, freeformOptions)
 	default:
 		go e.executeCardStrategy(context.Background(), session.ID, "", start, skill, inputJSON, options)
 	}
@@ -419,43 +421,43 @@ func (e *Engine) ListTools() []ToolInfo {
 }
 
 // ListMemories returns all memory entries for a project.
-func (e *Engine) ListMemories(projectID string) ([]MemoryEntry, error) {
+func (e *Engine) ListMemories(ctx context.Context, ownerID uuid.UUID, projectID string) ([]MemoryEntry, error) {
 	if e.memoryStore == nil {
 		return nil, fmt.Errorf("memory store not enabled")
 	}
-	return e.memoryStore.List(projectID)
+	return e.memoryStore.List(ctx, ownerID, projectID)
 }
 
 // CreateMemory saves a new memory entry.
-func (e *Engine) CreateMemory(entry MemoryEntry) error {
+func (e *Engine) CreateMemory(ctx context.Context, ownerID uuid.UUID, entry MemoryEntry) error {
 	if e.memoryStore == nil {
 		return fmt.Errorf("memory store not enabled")
 	}
-	return e.memoryStore.Save(entry)
+	return e.memoryStore.Save(ctx, ownerID, entry)
 }
 
 // DeleteMemory removes a memory entry by ID.
-func (e *Engine) DeleteMemory(id string) error {
+func (e *Engine) DeleteMemory(ctx context.Context, ownerID uuid.UUID, id string) error {
 	if e.memoryStore == nil {
 		return fmt.Errorf("memory store not enabled")
 	}
-	return e.memoryStore.Delete(id)
+	return e.memoryStore.Delete(ctx, ownerID, id)
 }
 
 // SearchMemories searches for relevant memories.
-func (e *Engine) SearchMemories(projectID, query string, limit int) ([]MemoryEntry, error) {
+func (e *Engine) SearchMemories(ctx context.Context, ownerID uuid.UUID, projectID, query string, limit int) ([]MemoryEntry, error) {
 	if e.memoryStore == nil {
 		return nil, fmt.Errorf("memory store not enabled")
 	}
-	return e.memoryStore.Search(projectID, query, limit)
+	return e.memoryStore.Search(ctx, ownerID, projectID, query, limit)
 }
 
 // ListAllMemories returns memories across all projects.
-func (e *Engine) ListAllMemories() ([]MemoryEntry, error) {
+func (e *Engine) ListAllMemories(ctx context.Context, ownerID uuid.UUID) ([]MemoryEntry, error) {
 	if e.memoryStore == nil {
 		return nil, fmt.Errorf("memory store not enabled")
 	}
-	return e.memoryStore.ListAll()
+	return e.memoryStore.ListAll(ctx, ownerID)
 }
 
 // AgentConfig returns the current agent configuration.

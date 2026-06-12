@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	memstore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 )
 
 // --- ListProjectsTool ---
@@ -152,34 +154,56 @@ func (t *SwitchProjectContextTool) Execute(ctx context.Context, args map[string]
 	}, nil
 }
 
-// --- RecallGlobalMemoryTool ---
+// --- RecallMemoryTool ---
 
-type RecallGlobalMemoryTool struct {
-	Store *agent.GlobalMemoryStore
+type RecallMemoryTool struct {
+	Store *memstore.Store
 }
 
-func (t *RecallGlobalMemoryTool) Name() string { return "recall_memory" }
-func (t *RecallGlobalMemoryTool) Description() string {
-	return "回忆全局记忆，按关键词搜索用户的历史偏好、洞察和备注"
+func (t *RecallMemoryTool) Name() string { return "recall_memory" }
+func (t *RecallMemoryTool) Description() string {
+	return "回忆用户级或项目级记忆，按语义向量优先检索，必要时按关键词回退"
 }
-func (t *RecallGlobalMemoryTool) IsReadOnly() bool             { return true }
-func (t *RecallGlobalMemoryTool) IsConcurrencySafe() bool      { return true }
-func (t *RecallGlobalMemoryTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
+func (t *RecallMemoryTool) IsReadOnly() bool             { return true }
+func (t *RecallMemoryTool) IsConcurrencySafe() bool      { return true }
+func (t *RecallMemoryTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
 
-func (t *RecallGlobalMemoryTool) Parameters() []agent.ToolParam {
+func (t *RecallMemoryTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
 		{Name: "query", Type: "string", Required: false, Description: "搜索关键词，为空时返回最近的记忆"},
 		{Name: "limit", Type: "integer", Required: false, Description: "返回数量，默认 10"},
+		{Name: "scope", Type: "string", Required: false, Description: "记忆范围：user/project，默认 user", Enum: []string{"user", "project"}},
+		{Name: "project_id", Type: "string", Required: false, Description: "项目级记忆的项目 ID；scope=project 时必填"},
+		{Name: "kind", Type: "string", Required: false, Description: "记忆类型：preference/insight/correction/conclusion/note"},
 	}
 }
 
-func (t *RecallGlobalMemoryTool) Validate(_ map[string]any) error { return nil }
+func (t *RecallMemoryTool) Validate(args map[string]any) error {
+	if getString(args, "scope") == "project" {
+		return requireString(args, "project_id")
+	}
+	return nil
+}
 
-func (t *RecallGlobalMemoryTool) Execute(ctx context.Context, args map[string]any) (any, error) {
+func (t *RecallMemoryTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	query := getString(args, "query")
 	limit := getInt(args, "limit", 10)
-	// Use "global" as the user directory for now (shared across users)
-	memories, err := t.Store.Search("global", query, limit)
+	ownerID := memoryToolOwnerID(ctx, args)
+	q := memstore.Query{
+		OwnerID: ownerID,
+		Scope:   memoryScopeFromArgs(args),
+		Text:    query,
+		Kind:    memstore.Kind(getString(args, "kind")),
+		Limit:   limit,
+	}
+	if q.Scope == memstore.ScopeProject {
+		projectID, err := uuid.Parse(getString(args, "project_id"))
+		if err != nil {
+			return nil, fmt.Errorf("invalid project_id: %w", err)
+		}
+		q.ProjectID = &projectID
+	}
+	memories, err := t.Store.Search(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -189,68 +213,115 @@ func (t *RecallGlobalMemoryTool) Execute(ctx context.Context, args map[string]an
 	return map[string]any{"memories": memories, "count": len(memories)}, nil
 }
 
-// --- SaveGlobalMemoryTool ---
+// --- SaveMemoryTool ---
 
-type SaveGlobalMemoryTool struct {
-	Store *agent.GlobalMemoryStore
+type SaveMemoryTool struct {
+	Store *memstore.Store
 }
 
-func (t *SaveGlobalMemoryTool) Name() string { return "save_memory" }
-func (t *SaveGlobalMemoryTool) Description() string {
-	return "保存全局记忆，用于记住用户的偏好、重要发现、分析结论等"
+func (t *SaveMemoryTool) Name() string { return "save_memory" }
+func (t *SaveMemoryTool) Description() string {
+	return "保存用户级或项目级记忆，用于记住偏好、重要发现、纠偏、分析结论等"
 }
-func (t *SaveGlobalMemoryTool) IsReadOnly() bool             { return false }
-func (t *SaveGlobalMemoryTool) IsConcurrencySafe() bool      { return false }
-func (t *SaveGlobalMemoryTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
+func (t *SaveMemoryTool) IsReadOnly() bool             { return false }
+func (t *SaveMemoryTool) IsConcurrencySafe() bool      { return false }
+func (t *SaveMemoryTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
 
-func (t *SaveGlobalMemoryTool) Parameters() []agent.ToolParam {
+func (t *SaveMemoryTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
 		{Name: "title", Type: "string", Required: true, Description: "记忆标题（简洁描述）"},
 		{Name: "content", Type: "string", Required: true, Description: "记忆内容（详细信息）"},
-		{Name: "type", Type: "string", Required: false, Description: "记忆类型：preference/insight/note/context，默认 note", Enum: []string{"preference", "insight", "note", "context"}},
+		{Name: "type", Type: "string", Required: false, Description: "兼容旧参数：preference/insight/note/context，默认 note", Enum: []string{"preference", "insight", "note", "context"}},
+		{Name: "kind", Type: "string", Required: false, Description: "记忆类型：preference/insight/correction/conclusion/note"},
+		{Name: "scope", Type: "string", Required: false, Description: "记忆范围：user/project，默认 user", Enum: []string{"user", "project"}},
+		{Name: "project_id", Type: "string", Required: false, Description: "项目级记忆的项目 ID；scope=project 时必填"},
+		{Name: "source", Type: "string", Required: false, Description: "来源：auto/confirmed，默认 confirmed", Enum: []string{"auto", "confirmed"}},
 		{Name: "tags", Type: "array", Required: false, Description: "标签列表"},
 	}
 }
 
-func (t *SaveGlobalMemoryTool) Validate(args map[string]any) error {
+func (t *SaveMemoryTool) Validate(args map[string]any) error {
 	if err := requireString(args, "title"); err != nil {
 		return err
 	}
-	return requireString(args, "content")
+	if err := requireString(args, "content"); err != nil {
+		return err
+	}
+	if getString(args, "scope") == "project" {
+		return requireString(args, "project_id")
+	}
+	return nil
 }
 
-func (t *SaveGlobalMemoryTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	import_id := fmt.Sprintf("mem-%d", timeNowUnixMilli())
-	memType := getString(args, "type")
-	if memType == "" {
-		memType = "note"
-	}
-
-	var tags []string
-	if raw, ok := args["tags"]; ok {
-		if arr, ok := raw.([]any); ok {
-			for _, v := range arr {
-				if s, ok := v.(string); ok {
-					tags = append(tags, s)
-				}
-			}
+func (t *SaveMemoryTool) Execute(ctx context.Context, args map[string]any) (any, error) {
+	id := uuid.New()
+	scope := memoryScopeFromArgs(args)
+	var projectID *uuid.UUID
+	if scope == memstore.ScopeProject {
+		parsed, err := uuid.Parse(getString(args, "project_id"))
+		if err != nil {
+			return nil, fmt.Errorf("invalid project_id: %w", err)
 		}
+		projectID = &parsed
 	}
-
-	entry := agent.GlobalMemoryEntry{
-		ID:        import_id,
-		Type:      agent.GlobalMemoryType(memType),
-		UserID:    "global",
+	source := memstore.Source(getString(args, "source"))
+	if source == "" {
+		source = memstore.SourceConfirmed
+	}
+	kind := memoryKindFromArgs(args)
+	tags := getStringSlice(args, "tags")
+	entry, err := t.Store.Save(ctx, memstore.Memory{
+		ID:        id,
+		Scope:     scope,
+		OwnerID:   memoryToolOwnerID(ctx, args),
+		ProjectID: projectID,
+		Kind:      kind,
 		Title:     getString(args, "title"),
 		Content:   getString(args, "content"),
-		Tags:      tags,
-		CreatedAt: timeNow(),
-		LastUsed:  timeNow(),
-		UseCount:  0,
-	}
-
-	if err := t.Store.Save(entry); err != nil {
+		Source:    source,
+		Meta: map[string]any{
+			"legacy_type": getString(args, "type"),
+			"tags":        tags,
+		},
+	})
+	if err != nil {
 		return nil, fmt.Errorf("save memory: %w", err)
 	}
-	return map[string]any{"status": "saved", "id": import_id, "title": entry.Title}, nil
+	return map[string]any{"status": "saved", "id": entry.ID.String(), "title": entry.Title, "scope": entry.Scope, "source": entry.Source}, nil
+}
+
+func memoryToolOwnerID(ctx context.Context, args map[string]any) uuid.UUID {
+	if ownerID, ok := agent.ActorUserIDFromContext(ctx); ok {
+		return ownerID
+	}
+	if raw := getString(args, "owner_id"); raw != "" {
+		return memstore.OwnerIDFromLegacyString(raw)
+	}
+	if raw := getString(args, "user_id"); raw != "" {
+		return memstore.OwnerIDFromLegacyString(raw)
+	}
+	return memstore.OwnerIDFromLegacyString("global")
+}
+
+func memoryScopeFromArgs(args map[string]any) memstore.Scope {
+	if getString(args, "scope") == string(memstore.ScopeProject) {
+		return memstore.ScopeProject
+	}
+	return memstore.ScopeUser
+}
+
+func memoryKindFromArgs(args map[string]any) memstore.Kind {
+	if raw := getString(args, "kind"); raw != "" {
+		return memstore.Kind(raw)
+	}
+	switch getString(args, "type") {
+	case "preference":
+		return memstore.KindPreference
+	case "insight":
+		return memstore.KindInsight
+	case "context", "note", "":
+		return memstore.KindNote
+	default:
+		return memstore.KindNote
+	}
 }
