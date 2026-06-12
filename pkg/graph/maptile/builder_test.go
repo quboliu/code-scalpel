@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"testing"
 
-	"google.golang.org/protobuf/proto"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
 )
@@ -137,8 +136,8 @@ func TestBuildDeterministic(t *testing.T) {
 	_, a := buildFixture(t)
 	_, b := buildFixture(t)
 
-	ma, _ := proto.Marshal(a.Manifest)
-	mb, _ := proto.Marshal(b.Manifest)
+	ma, _ := Marshal(a.Manifest)
+	mb, _ := Marshal(b.Manifest)
 	if string(ma) != string(mb) {
 		t.Fatal("manifest not deterministic")
 	}
@@ -146,8 +145,8 @@ func TestBuildDeterministic(t *testing.T) {
 		t.Fatalf("tile count differs: %d vs %d", len(a.Tiles), len(b.Tiles))
 	}
 	for i := range a.Tiles {
-		ta, _ := proto.Marshal(a.Tiles[i])
-		tb, _ := proto.Marshal(b.Tiles[i])
+		ta, _ := Marshal(a.Tiles[i])
+		tb, _ := Marshal(b.Tiles[i])
 		if string(ta) != string(tb) {
 			t.Fatalf("tile %d not deterministic", i)
 		}

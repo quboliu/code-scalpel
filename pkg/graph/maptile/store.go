@@ -40,14 +40,14 @@ func (s *Store) SaveBuild(ctx context.Context, projectID uuid.UUID, out *BuildOu
 		return fmt.Errorf("maptile store: empty layout version")
 	}
 
-	manifestBytes, err := proto.Marshal(out.Manifest)
+	manifestBytes, err := Marshal(out.Manifest)
 	if err != nil {
 		return fmt.Errorf("marshal manifest: %w", err)
 	}
 
 	tileRows := make([]models.GraphMapTile, 0, len(out.Tiles))
 	for _, t := range out.Tiles {
-		payload, err := proto.Marshal(t)
+		payload, err := Marshal(t)
 		if err != nil {
 			return fmt.Errorf("marshal tile lod=%d cell=%d,%d: %w", t.GetLod(), t.GetCellX(), t.GetCellY(), err)
 		}

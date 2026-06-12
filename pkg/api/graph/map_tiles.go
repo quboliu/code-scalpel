@@ -39,7 +39,7 @@ func (s *Service) GetMapManifest(ctx context.Context, projectID, userID uuid.UUI
 	if manifest == nil {
 		return nil, "", nil
 	}
-	b, err := proto.Marshal(manifest)
+	b, err := maptile.Marshal(manifest)
 	if err != nil {
 		return nil, "", err
 	}
@@ -74,7 +74,7 @@ func (s *Service) GetMapTiles(ctx context.Context, projectID, userID uuid.UUID, 
 		}
 		batch.Tiles = append(batch.Tiles, tile)
 	}
-	b, err := proto.Marshal(batch)
+	b, err := maptile.Marshal(batch)
 	if err != nil {
 		return nil, "", err
 	}
