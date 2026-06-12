@@ -96,6 +96,45 @@ func TestComputeIncrementalPreservesUnaffectedCommunityCoordinates(t *testing.T)
 	}
 }
 
+func TestComputeIncrementalStructuralPackageThresholdIsConfigurable(t *testing.T) {
+	previous := &Result{
+		Nodes: map[string]PositionedNode{
+			"a": {ID: "a", X: 10, Y: 20, CommunityID: "c0000", FileID: "a.go", PackageID: "pkg/a"},
+		},
+		Communities: []Community{
+			{ID: "c0000", AnchorX: 0, AnchorY: 0, PackageIDs: []string{"pkg/a"}, NodeCount: 1},
+		},
+	}
+	graph := Graph{
+		Nodes: []Node{
+			{ID: "a", Kind: KindFunction, PackageID: "pkg/a", FileID: "a.go"},
+			{ID: "b", Kind: KindFunction, PackageID: "pkg/b", FileID: "b.go"},
+			{ID: "c", Kind: KindFunction, PackageID: "pkg/c", FileID: "c.go"},
+		},
+		Edges: []Edge{
+			{SourceID: "a", TargetID: "b", Kind: "CALLS"},
+			{SourceID: "b", TargetID: "c", Kind: "CALLS"},
+		},
+	}
+	changes := IncrementalChangeSet{AddedNodeIDs: []string{"b", "c"}}
+
+	lowThreshold, err := ComputeIncremental(context.Background(), graph, previous, changes, Options{StructuralPackageThreshold: 1})
+	if err != nil {
+		t.Fatalf("ComputeIncremental(low threshold) error = %v", err)
+	}
+	if !lowThreshold.FullRecompute {
+		t.Fatal("ComputeIncremental(low threshold) full recompute = false, want true")
+	}
+
+	defaultThreshold, err := ComputeIncremental(context.Background(), graph, previous, changes, Options{StructuralPackageThreshold: 8})
+	if err != nil {
+		t.Fatalf("ComputeIncremental(default threshold) error = %v", err)
+	}
+	if defaultThreshold.FullRecompute {
+		t.Fatal("ComputeIncremental(default threshold) full recompute = true, want local recompute")
+	}
+}
+
 func BenchmarkComputeSynthetic1e3(b *testing.B) { benchmarkSynthetic(b, 1_000, 3_000) }
 func BenchmarkComputeSynthetic1e4(b *testing.B) { benchmarkSynthetic(b, 10_000, 30_000) }
 func BenchmarkComputeSynthetic1e5(b *testing.B) { benchmarkSynthetic(b, 100_000, 300_000) }

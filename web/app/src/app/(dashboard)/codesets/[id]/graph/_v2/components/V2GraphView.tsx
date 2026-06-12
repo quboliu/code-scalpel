@@ -9,7 +9,7 @@
 //      文件夹路径 / Louvain 社区聚合成 ContainerNode。默认折叠。
 //   3. container-expanded：用户展开 container 后，container 大盒子里浮着
 //      内部 CustomNode 卡片（嵌套 ELK 布局，子节点位置在父框内）。
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     ReactFlow,
     ReactFlowProvider,
@@ -120,7 +120,9 @@ function V2GraphInner({
     const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([])
     const [flowEdges, setFlowEdges, onEdgesChange] = useEdgesState<Edge>([])
     const [layoutPending, setLayoutPending] = useState(true)
+    const [fpsOverlayEnabled, setFpsOverlayEnabled] = useState(false)
     const { fitView } = useReactFlow()
+    const fps = useFpsMeter(fpsOverlayEnabled)
     const hasPrecomputedLayout = useMemo(() => {
         if (!graphVersion || !layoutVersion || graphVersion !== layoutVersion) return false
         return kgNodes.some((n) => typeof n.layoutX === 'number' && typeof n.layoutY === 'number')
@@ -195,6 +197,37 @@ function V2GraphInner({
 
         return buildLayerDetail(groupNodes, groupEdges, expandedContainers, selectedNodeId, neighborhood, onContainerToggle, onNodeClick)
     }, [kgNodes, kgEdges, shouldUsePrecomputed, layoutCommunities, layoutCommunityEdges, groupDerivation, activeLayerId, expandedContainers, selectedNodeId, neighborhood, onLayerSelect, onContainerToggle, onNodeClick])
+
+    const currentTier = useMemo(() => {
+        if (buildResult.fitMode === 'l1') return 'L1'
+        if (buildResult.fitMode === 'detail') {
+            return flowNodes.some((n) => n.type === 'custom') ? 'L3' : 'L2'
+        }
+        return shouldUsePrecomputed ? 'L1' : 'fallback'
+    }, [buildResult.fitMode, flowNodes, shouldUsePrecomputed])
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search)
+        const enabled = params.get('fps') || params.get('graphFps')
+        if (enabled && ['1', 'true', 'on', 'yes'].includes(enabled.toLowerCase())) {
+            setFpsOverlayEnabled(true)
+        }
+    }, [])
+
+    useEffect(() => {
+        const handler = (event: KeyboardEvent) => {
+            const target = event.target as HTMLElement | null
+            if (target) {
+                const tag = target.tagName?.toLowerCase()
+                if (tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable) return
+            }
+            if (event.key.toLowerCase() !== 'f' || !event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+            event.preventDefault()
+            setFpsOverlayEnabled((value) => !value)
+        }
+        window.addEventListener('keydown', handler)
+        return () => window.removeEventListener('keydown', handler)
+    }, [])
 
     /** 步骤 3：ELK 异步布局 → 回填位置 */
     const fitCurrentView = useCallback((fitNodes: Node[], fitMode: FitMode) => {
@@ -338,6 +371,69 @@ function V2GraphInner({
                     zoomable
                 />
             </ReactFlow>
+            {fpsOverlayEnabled && (
+                <FpsOverlay
+                    fps={fps}
+                    nodeCount={flowNodes.length}
+                    edgeCount={flowEdges.length}
+                    tier={currentTier}
+                />
+            )}
+        </div>
+    )
+}
+
+function useFpsMeter(enabled: boolean): number {
+    const [fps, setFps] = useState(0)
+    const frames = useRef<number[]>([])
+    const lastPublish = useRef(0)
+
+    useEffect(() => {
+        if (!enabled) {
+            frames.current = []
+            lastPublish.current = 0
+            setFps(0)
+            return
+        }
+
+        let frameId = 0
+        const tick = (timestamp: number) => {
+            const windowStart = timestamp - 1000
+            const nextFrames = frames.current.filter((value) => value >= windowStart)
+            nextFrames.push(timestamp)
+            frames.current = nextFrames
+
+            if (timestamp - lastPublish.current >= 250) {
+                const duration = nextFrames[nextFrames.length - 1] - nextFrames[0]
+                setFps(duration > 0 ? Math.round(((nextFrames.length - 1) * 1000) / duration) : 0)
+                lastPublish.current = timestamp
+            }
+            frameId = requestAnimationFrame(tick)
+        }
+        frameId = requestAnimationFrame(tick)
+        return () => cancelAnimationFrame(frameId)
+    }, [enabled])
+
+    return fps
+}
+
+function FpsOverlay({
+    fps,
+    nodeCount,
+    edgeCount,
+    tier,
+}: {
+    fps: number
+    nodeCount: number
+    edgeCount: number
+    tier: string
+}) {
+    return (
+        <div className="pointer-events-none absolute left-3 top-3 z-20 min-w-[132px] rounded border border-border/50 bg-card/90 px-3 py-2 font-mono text-[11px] leading-5 text-foreground shadow-sm backdrop-blur">
+            <div className="flex justify-between gap-4"><span className="text-muted-foreground">FPS</span><span>{fps}</span></div>
+            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Nodes</span><span>{nodeCount}</span></div>
+            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Edges</span><span>{edgeCount}</span></div>
+            <div className="flex justify-between gap-4"><span className="text-muted-foreground">Tier</span><span>{tier}</span></div>
         </div>
     )
 }

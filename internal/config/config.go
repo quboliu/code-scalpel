@@ -148,14 +148,15 @@ func (c GenerationConfig) ComponentBinding(component string) (provider, model st
 
 // GraphConfig holds graph query and snapshot tuning configuration.
 type GraphConfig struct {
-	InsightsCacheTTL         time.Duration `env:"GRAPH_INSIGHTS_CACHE_TTL" envDefault:"10m"`
-	InsightsPrewarmEnabled   bool          `env:"GRAPH_INSIGHTS_PREWARM_ENABLED" envDefault:"true"`
-	InsightsPrewarmInterval  time.Duration `env:"GRAPH_INSIGHTS_PREWARM_INTERVAL" envDefault:"30s"`
-	InsightsPrewarmProjects  int           `env:"GRAPH_INSIGHTS_PREWARM_PROJECTS" envDefault:"3"`
-	InsightsFunctionTopLimit int           `env:"GRAPH_INSIGHTS_FUNCTION_TOP_LIMIT" envDefault:"120"`
-	InsightsBuildOnSuccess   bool          `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_ENABLED" envDefault:"true"`
-	InsightsBuildTimeout     time.Duration `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_TIMEOUT" envDefault:"45s"`
-	InsightsBuildConcurrency int           `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_CONCURRENCY" envDefault:"1"`
+	InsightsCacheTTL                 time.Duration `env:"GRAPH_INSIGHTS_CACHE_TTL" envDefault:"10m"`
+	InsightsPrewarmEnabled           bool          `env:"GRAPH_INSIGHTS_PREWARM_ENABLED" envDefault:"true"`
+	InsightsPrewarmInterval          time.Duration `env:"GRAPH_INSIGHTS_PREWARM_INTERVAL" envDefault:"30s"`
+	InsightsPrewarmProjects          int           `env:"GRAPH_INSIGHTS_PREWARM_PROJECTS" envDefault:"3"`
+	InsightsFunctionTopLimit         int           `env:"GRAPH_INSIGHTS_FUNCTION_TOP_LIMIT" envDefault:"120"`
+	InsightsBuildOnSuccess           bool          `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_ENABLED" envDefault:"true"`
+	InsightsBuildTimeout             time.Duration `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_TIMEOUT" envDefault:"45s"`
+	InsightsBuildConcurrency         int           `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_CONCURRENCY" envDefault:"1"`
+	LayoutStructuralPackageThreshold int           `env:"GRAPH_LAYOUT_STRUCTURAL_PACKAGE_THRESHOLD" envDefault:"8"`
 }
 
 // DemoUserConfig holds optional built-in bootstrap account settings.

@@ -28,7 +28,10 @@ type LayoutPrecomputer struct {
 	client       *Client
 	db           *sql.DB
 	pollInterval time.Duration
+	options      layout.Options
 }
+
+type LayoutPrecomputerOption func(*LayoutPrecomputer)
 
 type LayoutCommunitiesData struct {
 	LayoutVersion string
@@ -52,11 +55,23 @@ type LayoutCommunityEdgeData struct {
 	EdgeCount     int
 }
 
-func NewLayoutPrecomputer(client *Client, db *sql.DB) *LayoutPrecomputer {
-	return &LayoutPrecomputer{
+func NewLayoutPrecomputer(client *Client, db *sql.DB, opts ...LayoutPrecomputerOption) *LayoutPrecomputer {
+	p := &LayoutPrecomputer{
 		client:       client,
 		db:           db,
 		pollInterval: time.Second,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
+	}
+	return p
+}
+
+func WithLayoutOptions(options layout.Options) LayoutPrecomputerOption {
+	return func(p *LayoutPrecomputer) {
+		p.options = options
 	}
 }
 
@@ -91,7 +106,7 @@ func (p *LayoutPrecomputer) ComputeProjectLayout(ctx context.Context, projectID 
 		projectID: projectID.String(),
 		pageSize:  layoutReadPageSize,
 	}
-	result, err := layout.Compute(ctx, provider, layout.Options{})
+	result, err := layout.Compute(ctx, provider, p.options)
 	if err != nil {
 		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 		return fmt.Errorf("compute layout: %w", err)
@@ -147,7 +162,7 @@ func (p *LayoutPrecomputer) ComputeProjectLayoutIncremental(ctx context.Context,
 		AddedNodeIDs:    stats.AddedNodeIDs,
 		ModifiedNodeIDs: stats.ModifiedNodeIDs,
 		RemovedNodeIDs:  stats.RemovedNodeIDs,
-	}, layout.Options{})
+	}, p.options)
 	if err != nil {
 		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 		return fmt.Errorf("compute incremental layout: %w", err)

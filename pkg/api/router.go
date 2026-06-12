@@ -54,6 +54,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
+	graphlayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
@@ -541,7 +542,9 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		if sqlDB, err := r.db.DB(); err != nil {
 			slog.Warn("failed to unwrap postgres DB for layout rebuild precomputer", "error", err)
 		} else {
-			graphService.WithLayoutPrecomputer(neo4jClient.NewLayoutPrecomputer(r.neo4jClient, sqlDB))
+			graphService.WithLayoutPrecomputer(neo4jClient.NewLayoutPrecomputer(r.neo4jClient, sqlDB, neo4jClient.WithLayoutOptions(graphlayout.Options{
+				StructuralPackageThreshold: r.cfg.Graph.LayoutStructuralPackageThreshold,
+			})))
 		}
 	}
 	r.graphSvc = graphService
