@@ -24,3 +24,8 @@
 | S2-5 | `go test ./pkg/graph/layout/` | 债 1 几何复用 merge + 债 2 街道避让 + 负向契约 | 通过 |
 | S2-6 | `go test ./pkg/api/graph/` | API 测试（manifest/tiles 鉴权、404、ETag/304、坏参 400、非 owner 403） | 通过 |
 | S2-7 | `go test ./pkg/graph/... ./pkg/api/graph/... ./tests/graphtest/` | 回归 | 全绿 |
+| S3-1 | `npm install @deck.gl/core@^9 @deck.gl/layers@^9 @deck.gl/react@^9 protobufjs@^7` | 装渲染器 + proto 解码依赖（先误装 deck.gl 伞包含 esri/arcgis，改装 scoped 精简） | 成功（@deck.gl/* 9.3.4 / protobufjs 7.6.4） |
+| S3-2 | `npm install -D protobufjs-cli@^1` | proto 静态代码生成工具（v2 要求 protobufjs 8，降到 v1 匹配 v7） | 成功（1.3.3） |
+| S3-3 | `pbjs -t static-module -w es6 -o src/lib/map/proto/tile.js ../../proto/map/v1/tile.proto` + `pbts -o tile.d.ts` | 从 tile.proto 生成静态解码模块 + d.ts | 成功 |
+| S3-4 | `npx vitest run src/__tests__/graph-map` | LOD/cells/tileCache/decode+aggregate 单测 | 18 passed |
+| S3-5 | `npm run build` | 生产构建（eslint + tsc + webpack） | ✓ Compiled successfully，新路由 /codesets/[id]/graph/map 1.47 kB |
