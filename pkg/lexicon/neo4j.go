@@ -100,6 +100,32 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 	return candidates, nil
 }
 
+func (r *Neo4jGraphReader) CountProjectNodes(ctx context.Context, projectID uuid.UUID) (int, error) {
+	if r == nil || r.client == nil {
+		return 0, fmt.Errorf("neo4j client is not configured")
+	}
+	result, err := r.client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (n:Entity {project_id: $projectId})
+			WHERE NOT n:Deleted
+			RETURN count(n) AS count
+		`, map[string]any{
+			"projectId": projectID.String(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if !cursor.Next(ctx) {
+			return 0, cursor.Err()
+		}
+		return recordInt(cursor.Record(), "count"), cursor.Err()
+	})
+	if err != nil {
+		return 0, err
+	}
+	return result.(int), nil
+}
+
 func symbolScope(file string, qname string) (string, string) {
 	if file != "" {
 		dir := path.Dir(file)

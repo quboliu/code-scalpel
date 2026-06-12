@@ -44,6 +44,7 @@ type NormalizedTerm struct {
 }
 
 type GraphReader interface {
+	CountProjectNodes(ctx context.Context, projectID uuid.UUID) (int, error)
 	ListSymbolCandidates(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error)
 }
 

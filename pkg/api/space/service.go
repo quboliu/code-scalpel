@@ -1303,7 +1303,7 @@ func uploadContentForKind(kind string, data []byte) (content string, encoding st
 	switch kind {
 	case models.SpaceFileKindImage:
 		return base64.StdEncoding.EncodeToString(data), "base64", nil
-	case models.SpaceFileKindMarkdown, models.SpaceFileKindCSV, models.SpaceFileKindGraphviz, models.SpaceFileKindSVG,
+	case models.SpaceFileKindMarkdown, models.SpaceFileKindCSV, models.SpaceFileKindGraphviz, models.SpaceFileKindMermaid, models.SpaceFileKindSVG,
 		models.SpaceFileKindDrawio, models.SpaceFileKindExcalidraw, models.SpaceFileKindD2:
 		text := string(data)
 		if !utf8.ValidString(text) {
@@ -1441,6 +1441,8 @@ func inferFileKind(filePath string, itemType string) (kind, mime, ext string) {
 		return models.SpaceFileKindCSV, "text/csv; charset=utf-8", ext
 	case ".dot", ".gv":
 		return models.SpaceFileKindGraphviz, "text/vnd.graphviz; charset=utf-8", ext
+	case ".mmd":
+		return models.SpaceFileKindMermaid, "text/vnd.mermaid; charset=utf-8", ext
 	case ".drawio":
 		return models.SpaceFileKindDrawio, "application/xml; charset=utf-8", ext
 	case ".excalidraw":
