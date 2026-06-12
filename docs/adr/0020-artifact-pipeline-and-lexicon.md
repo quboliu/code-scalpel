@@ -35,10 +35,19 @@ analysis job 成功（worker，既有触发点）
 - `lexicon_terms`：`project_id`、`analysis_version`、`scope(project|module|file)`、`scope_ref`、`term`、`definition`、`aliases jsonb`、`domain`、`evidence jsonb`（图谱节点 id / 文件:行 锚点数组）、稳定键 `(project_id, scope, scope_ref, term)` 唯一——跨版本 upsert 保 term 身份稳定，避免每次分析全量翻新。
 - 术语册导出物：`lexicon.md` + `lexicon.csv` 落项目 Space（CAS）；机器形态 `GET /projects/:id/lexicon`（分页 + scope/domain 过滤），为 M3 的 MCP `lexicon_lookup` 预置同一查询层。
 
-### 2. 术语册引擎（pkg/lexicon）两段式
+### 2. 术语册引擎（pkg/lexicon）——复现级概念词汇（2026-06-12 定义修订）
 
-1. **候选抽取（确定性，零 LLM）**：批量 SQL/Cypher 读事实层——导出符号、类型名、包/模块名、README/注释高频专名；每个候选自带 evidence 锚点。纯批处理，输出候选集。
-2. **LLM 归一（智能层）**：按模块分桶、每桶一次调用（token 预算内合并），归一为领域专业术语 + 定义 + 别名 + domain；输出逐条携带候选 evidence，可回溯。提示词模板挂 skill 体系，允许后续蒸馏优化。
+> **修订记录**：首版实现做成了「实现清单注释」（逐文件/函数解释"这是什么"），dogfooding 后用户纠偏为以下定义，旧定义作废。
+
+**术语的定义**：领域专家描述该对象时使用的专业词汇——概念、方法、状态、方法论、模式——抽象、概括、凝练。**质量判据 = 复现性**：把某 scope 的术语组装成一份 prompt，应能让另一个大模型尽可能完整地复现原物（页面→布局/组件/特性词汇；后端模块→架构模式/并发原语/不变式词汇）。术语册不是符号清单：函数与文件是**证据**，不是词条。
+
+**词条结构**：`term`（canonical 专业词）+ `category`（概念/方法/状态/方法论/模式）+ `definition`（领域通用义）+ `usage`（在本项目中的具体体现）+ `evidence`（图谱节点/文件锚点）。三级 scope 含义随之修订：项目级=架构风格与贯穿性方法论；模块级=该模块的模式与概念组合；文件/页面级=布局、组件、特性的专业描述（仅对值得单列的关键对象，不逐文件穷举）。
+
+**两段式（保留，目标改变）**：
+1. **证据采集（确定性，零 LLM）**：批量读事实层——模块结构、关键符号、README/注释、依赖关系——作为蒸馏的**原材料与锚点**（按项目模块边界过滤，路径规范化）。
+2. **概念蒸馏（智能层）**：LLM 基于证据**蒸馏抽象模式与领域概念**，而非逐符号注释；只允许产出可被证据支撑的词条（无锚点拒收）；按 scope 分桶、token 预算与拆桶纪律沿用。
+
+**复现 prompt 视图**：术语册按 scope 提供「组装为 reconstruction prompt」的导出形态（md 分节），并以**复现性测试**作为质量验收：抽样 scope 用其术语 prompt 驱动另一 LLM 重建，与原物对照评估还原度。
 
 ### 3. 文 / 表轨
 
