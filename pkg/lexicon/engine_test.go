@@ -170,6 +170,81 @@ func TestExtractorIgnoresGeneratedArtifactReadmeCandidates(t *testing.T) {
 	}
 }
 
+func TestExtractorUsesSourceReadmeCandidates(t *testing.T) {
+	db := testLexiconDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	source := &fakeSourceFileProvider{
+		files: []SourceFileEntry{{Path: "README.md", Name: "README.md", Size: 128}},
+		content: map[string]string{
+			"README.md": "CodeScalpel GraphRAG ArtifactPipeline",
+		},
+	}
+
+	candidates, err := NewExtractor(db, fakeGraphReader{nodeCount: 1}).WithSourceFileProvider(source).Extract(ctx, projectID)
+	require.NoError(t, err)
+
+	found := false
+	for _, candidate := range candidates {
+		if candidate.Term != "ArtifactPipeline" {
+			continue
+		}
+		found = true
+		require.Equal(t, models.LexiconScopeProject, candidate.Scope)
+		require.Equal(t, "project", candidate.ScopeRef)
+		require.Len(t, candidate.Evidence, 1)
+		require.Equal(t, "source_readme", candidate.Evidence[0].Source)
+		require.Equal(t, "README.md", candidate.Evidence[0].File)
+	}
+	if !found {
+		t.Fatalf("source README term was not extracted: %#v", candidates)
+	}
+}
+
+func TestExtractorCollectsTopLevelDocsWithLimits(t *testing.T) {
+	db := testLexiconDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	files := []SourceFileEntry{
+		{Path: "README.md", Name: "README.md", Size: 128},
+		{Path: "docs/nested/deep.md", Name: "deep.md", Size: 128},
+	}
+	content := map[string]string{
+		"README.md":           "BeforeLimitConcept " + strings.Repeat("x", sourceReadmeMaxBytes) + " AfterLimitConcept",
+		"docs/nested/deep.md": "NestedDocConcept",
+	}
+	for i := 0; i < sourceDocsMaxFiles+2; i++ {
+		p := "docs/doc" + string(rune('a'+i)) + ".md"
+		files = append(files, SourceFileEntry{Path: p, Name: "doc.md", Size: 128})
+		content[p] = "DocConcept" + string(rune('A'+i))
+	}
+	source := &fakeSourceFileProvider{files: files, content: content}
+
+	candidates, err := NewExtractor(db, fakeGraphReader{nodeCount: 1}).WithSourceFileProvider(source).Extract(ctx, projectID)
+	require.NoError(t, err)
+
+	terms := map[string]Candidate{}
+	docEvidenceFiles := map[string]bool{}
+	for _, candidate := range candidates {
+		terms[candidate.Term] = candidate
+		for _, ev := range candidate.Evidence {
+			if ev.Source == "source_readme" && strings.HasPrefix(ev.File, "docs/") {
+				docEvidenceFiles[ev.File] = true
+			}
+		}
+	}
+	if _, ok := terms["BeforeLimitConcept"]; !ok {
+		t.Fatalf("README content before byte limit was not extracted: %#v", candidates)
+	}
+	if _, ok := terms["AfterLimitConcept"]; ok {
+		t.Fatalf("README content after byte limit was extracted: %#v", candidates)
+	}
+	if _, ok := terms["NestedDocConcept"]; ok {
+		t.Fatalf("nested docs file should not be extracted: %#v", candidates)
+	}
+	require.Equal(t, sourceDocsMaxFiles, len(docEvidenceFiles))
+}
+
 func TestEngineBuildFailsWhenGraphIsNotConfigured(t *testing.T) {
 	db := testLexiconDB(t)
 	_, err := NewEngine(db, nil, &fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
@@ -229,6 +304,57 @@ func TestEngineBuildFailsWhenSymbolStageFailsAfterConceptStage(t *testing.T) {
 	_, err := NewEngine(db, graph, provider, "fake-model").Build(context.Background(), projectID, "analysis-1")
 	if !errors.Is(err, graphErr) {
 		t.Fatalf("expected symbol stage error, got %v", err)
+	}
+}
+
+func TestEngineBuildDistillsModulesBeforeProjectWithTopologyInput(t *testing.T) {
+	db := testLexiconDB(t)
+	projectID := uuid.New()
+	graph := fakeGraphReader{
+		nodeCount: 1,
+		candidates: []Candidate{{
+			Term:      "ArtifactRun",
+			Scope:     models.LexiconScopeModule,
+			ScopeRef:  "pkg/artifact",
+			Kind:      "struct",
+			Frequency: 1,
+			Evidence:  []Evidence{{Source: "graph", NodeID: "n1", File: "pkg/artifact/handlers.go", Anchor: "ArtifactRun"}},
+		}},
+		topology: ProjectTopology{
+			Packages: []PackageTopology{{ScopeRef: "pkg/artifact", NodeID: "package:pkg/artifact", NodeCount: 8, FileCount: 2, SymbolCount: 6}},
+			Edges:    []PackageDependency{{From: "pkg/artifact", To: "pkg/lexicon", Kind: "dependency", Count: 3}},
+		},
+	}
+	source := &fakeSourceFileProvider{
+		files: []SourceFileEntry{{Path: "README.md", Name: "README.md", Size: 128}},
+		content: map[string]string{
+			"README.md": "ArtifactPipeline SourceReadmeOnly",
+		},
+	}
+	provider := &fakeCompletionProvider{contents: []string{
+		`{"terms":[{"term":"产物轨生命周期","scope":"module","scope_ref":"pkg/artifact","category":"pattern","definition":"围绕产物轨状态推进的生命周期模式","usage":"ArtifactRun 作为 artifact 模块的状态承载符号","domain":"artifact","candidate_count":1,"evidence":[{"source":"graph","node_id":"n1"}]}]}`,
+		`{"terms":[{"term":"自底向上架构蒸馏","scope":"project","scope_ref":"project","category":"methodology","definition":"由局部结构事实逐层聚合出系统级概念的方法","usage":"项目级术语由 pkg/artifact 拓扑和产物轨生命周期模块概念共同支撑，README 只补充背景","domain":"architecture","candidate_count":2,"evidence":[{"source":"graph_topology","node_id":"package:pkg/artifact","file":"pkg/artifact","anchor":"pkg/artifact"},{"source":"module_concept","file":"pkg/artifact","anchor":"产物轨生命周期"},{"source":"source_readme","file":"README.md","anchor":"ArtifactPipeline"}]}]}`,
+	}}
+
+	result, err := NewEngine(db, graph, provider, "fake-model").WithSourceFileProvider(source).Build(context.Background(), projectID, "analysis-1")
+	require.NoError(t, err)
+	require.Equal(t, 2, result.ConceptTermCount)
+	require.Equal(t, 2, result.BucketCount)
+	require.Len(t, provider.requests, 2)
+	if !strings.Contains(provider.requests[0].UserPrompt, `"source": "graph"`) || strings.Contains(provider.requests[0].UserPrompt, "graph_topology") {
+		t.Fatalf("first request should be module graph facts only:\n%s", provider.requests[0].UserPrompt)
+	}
+	projectPrompt := provider.requests[1].UserPrompt
+	for _, want := range []string{"graph_topology", "module_concept", "source_readme", "包级拓扑事实", "产物轨生命周期", "ArtifactRun 作为 artifact 模块"} {
+		if !strings.Contains(projectPrompt, want) {
+			t.Fatalf("project request missing %q:\n%s", want, projectPrompt)
+		}
+	}
+
+	var projectTerm models.LexiconTerm
+	require.NoError(t, db.Where("project_id = ? AND scope = ? AND term = ?", projectID, models.LexiconScopeProject, "自底向上架构蒸馏").First(&projectTerm).Error)
+	if !strings.Contains(projectTerm.Evidence, `"source":"graph_topology"`) || !strings.Contains(projectTerm.Evidence, `"source":"module_concept"`) {
+		t.Fatalf("project evidence was not anchored to topology/module concepts: %s", projectTerm.Evidence)
 	}
 }
 
@@ -587,6 +713,38 @@ func TestNormalizerRejectsTermsWithoutCandidateEvidence(t *testing.T) {
 	require.Equal(t, 1, quality.DroppedTermReasons["unanchored_evidence"])
 }
 
+func TestProjectNormalizerRejectsReadmeOnlyAndInputExternalEvidence(t *testing.T) {
+	provider := &fakeCompletionProvider{content: `{"terms":[
+		{"term":"结构事实聚合","scope":"project","scope_ref":"project","category":"methodology","definition":"以结构事实归纳系统级模式的方法","usage":"由 pkg/artifact 拓扑和 README 背景共同支撑","domain":"architecture","candidate_count":2,"evidence":[{"source":"graph_topology","node_id":"package:pkg/artifact","file":"pkg/artifact","anchor":"pkg/artifact"},{"source":"readme","file":"README.md","anchor":"ArtifactPipeline"}]},
+		{"term":"README 单锚概念","scope":"project","scope_ref":"project","category":"concept","definition":"只由 README 支撑的概念","usage":"只引用 README 背景","domain":"project","candidate_count":1,"evidence":[{"source":"source_readme","file":"README.md","anchor":"ArtifactPipeline"}]},
+		{"term":"cmd/scalpel 幻觉入口","scope":"project","scope_ref":"project","category":"concept","definition":"输入外路径","usage":"引用不存在的命令入口","domain":"project","candidate_count":1,"evidence":[{"source":"graph_topology","file":"cmd/scalpel","anchor":"cmd/scalpel"}]}
+	]}`}
+	candidates := append(
+		topologyCandidates(ProjectTopology{Packages: []PackageTopology{{ScopeRef: "pkg/artifact", NodeID: "package:pkg/artifact", NodeCount: 5, FileCount: 2, SymbolCount: 3}}}),
+		Candidate{
+			Term:       "ArtifactPipeline",
+			Scope:      models.LexiconScopeProject,
+			ScopeRef:   "project",
+			Kind:       "source_readme_background",
+			DomainHint: "project",
+			Frequency:  1,
+			Evidence:   []Evidence{{Source: "source_readme", File: "README.md", Anchor: "ArtifactPipeline"}},
+		},
+	)
+
+	terms, _, quality, err := NewNormalizer(provider, "fake-model").NormalizeProject(context.Background(), candidates)
+	require.NoError(t, err)
+	require.Len(t, terms, 1)
+	require.Equal(t, "结构事实聚合", terms[0].Term)
+	require.Equal(t, models.LexiconScopeProject, terms[0].Scope)
+	require.Equal(t, "project", terms[0].ScopeRef)
+	require.Len(t, terms[0].Evidence, 2)
+	require.Equal(t, "source_readme", terms[0].Evidence[1].Source)
+	require.Equal(t, 2, quality.DroppedTermCount)
+	require.Equal(t, 1, quality.DroppedTermReasons["missing_project_structural_evidence"])
+	require.Equal(t, 1, quality.DroppedTermReasons["unanchored_evidence"])
+}
+
 func TestNormalizerRejectsTermsWithoutCategoryOrUsage(t *testing.T) {
 	provider := &fakeCompletionProvider{content: `{"terms":[
 		{"term":"ArtifactRun","scope":"project","scope_ref":"project","definition":"产物轨运行登记","usage":"通过 artifact_runs 表表达产物轨状态","domain":"artifact","candidate_count":1,"evidence":[{"source":"graph","node_id":"n1"}]},
@@ -605,10 +763,12 @@ func TestNormalizerRejectsTermsWithoutCategoryOrUsage(t *testing.T) {
 }
 
 type fakeGraphReader struct {
-	candidates []Candidate
-	nodeCount  int
-	countErr   error
-	listErr    error
+	candidates  []Candidate
+	nodeCount   int
+	countErr    error
+	listErr     error
+	topology    ProjectTopology
+	topologyErr error
 }
 
 func (f fakeGraphReader) ListSymbolCandidates(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error) {
@@ -623,6 +783,67 @@ func (f fakeGraphReader) CountProjectNodes(ctx context.Context, projectID uuid.U
 		return 0, f.countErr
 	}
 	return f.nodeCount, nil
+}
+
+func (f fakeGraphReader) ProjectTopology(ctx context.Context, projectID uuid.UUID) (ProjectTopology, error) {
+	if f.topologyErr != nil {
+		return ProjectTopology{}, f.topologyErr
+	}
+	if len(f.topology.Packages) > 0 || len(f.topology.Edges) > 0 {
+		return f.topology, nil
+	}
+	return fakeTopologyFromCandidates(f.candidates), nil
+}
+
+func fakeTopologyFromCandidates(candidates []Candidate) ProjectTopology {
+	byScope := map[string]*PackageTopology{}
+	for _, candidate := range candidates {
+		scopeRef := topPackageScope(candidate.ScopeRef)
+		if scopeRef == "" {
+			for _, ev := range candidate.Evidence {
+				scopeRef = topPackageScope(ev.File)
+				if scopeRef != "" {
+					break
+				}
+			}
+		}
+		if scopeRef == "" || scopeRef == "project" {
+			continue
+		}
+		pkg := byScope[scopeRef]
+		if pkg == nil {
+			pkg = &PackageTopology{ScopeRef: scopeRef, NodeID: "package:" + scopeRef}
+			byScope[scopeRef] = pkg
+		}
+		pkg.NodeCount += max(1, candidate.Frequency)
+		if candidate.Kind == "file" {
+			pkg.FileCount++
+		} else {
+			pkg.SymbolCount++
+		}
+	}
+	packages := make([]PackageTopology, 0, len(byScope))
+	for _, pkg := range byScope {
+		packages = append(packages, *pkg)
+	}
+	return ProjectTopology{Packages: packages}
+}
+
+type fakeSourceFileProvider struct {
+	files   []SourceFileEntry
+	content map[string]string
+}
+
+func (f *fakeSourceFileProvider) ListProjectFiles(ctx context.Context, projectID string) ([]SourceFileEntry, int, int, error) {
+	return append([]SourceFileEntry(nil), f.files...), len(f.files), 0, nil
+}
+
+func (f *fakeSourceFileProvider) GetContentByProjectID(ctx context.Context, projectID, filePath string) (string, error) {
+	content, ok := f.content[filePath]
+	if !ok {
+		return "", errors.New("source file not found")
+	}
+	return content, nil
 }
 
 type fakeCompletionProvider struct {
@@ -659,6 +880,10 @@ func (f *flakySymbolGraphReader) ListSymbolCandidates(ctx context.Context, proje
 		return nil, f.secondErr
 	}
 	return append([]Candidate(nil), f.candidates...), nil
+}
+
+func (f *flakySymbolGraphReader) ProjectTopology(ctx context.Context, projectID uuid.UUID) (ProjectTopology, error) {
+	return fakeTopologyFromCandidates(f.candidates), nil
 }
 
 func TestParseNormalizedTermsExtractsJSONFromFencedText(t *testing.T) {

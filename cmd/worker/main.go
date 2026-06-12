@@ -25,6 +25,7 @@ import (
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/typescript"
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
+	filesapi "github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/artifact"
@@ -486,6 +487,9 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 	llmProvider := generationruntime.NewDeepSeekClient(cfg.Generation)
 	lexiconModel := cfg.Generation.DefaultModelFor(cfg.Generation.ResolveProvider(""))
 	lexiconEngine := lexicon.NewEngine(db, lexiconGraph, llmProvider, lexiconModel)
+	if s3 != nil {
+		lexiconEngine.WithSourceFileProvider(lexiconSourceFileProvider{svc: filesapi.NewService(db, s3)})
+	}
 	lexiconStore := lexicon.NewStore(db)
 	spacePublisher := artifactSpacePublisher{
 		db:    db,
@@ -502,6 +506,31 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 		models.ArtifactTrackReadme:  artifact.NewReadmeHandler(projectLoader, textProvider, lexiconModel, spacePublisher).WithProjectStructure(projectStructure),
 		models.ArtifactTrackDiagram: artifact.NewDiagramHandler(projectLoader, textProvider, lexiconModel, spacePublisher, diagramPublisher),
 	}
+}
+
+type lexiconSourceFileProvider struct {
+	svc *filesapi.Service
+}
+
+func (p lexiconSourceFileProvider) ListProjectFiles(ctx context.Context, projectID string) ([]lexicon.SourceFileEntry, int, int, error) {
+	files, totalFiles, totalDirs, err := p.svc.GetTreeFlat(ctx, projectID)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	entries := make([]lexicon.SourceFileEntry, len(files))
+	for i, file := range files {
+		entries[i] = lexicon.SourceFileEntry{
+			Path:  file.Path,
+			Name:  file.Name,
+			IsDir: file.IsDir,
+			Size:  file.Size,
+		}
+	}
+	return entries, totalFiles, totalDirs, nil
+}
+
+func (p lexiconSourceFileProvider) GetContentByProjectID(ctx context.Context, projectID, filePath string) (string, error) {
+	return p.svc.GetContentByProjectID(ctx, projectID, filePath)
 }
 
 func newWorkerMetricsServer(port int, serviceName string, db *gorm.DB, neo4j *neo4jclient.Client, s3 *s3client.Client) *http.Server {
