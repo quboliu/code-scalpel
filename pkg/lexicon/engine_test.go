@@ -124,7 +124,7 @@ func TestExtractorIsDeterministic(t *testing.T) {
 
 func TestEngineBuildFailsWhenGraphIsNotConfigured(t *testing.T) {
 	db := testLexiconDB(t)
-	_, err := NewEngine(db, nil, fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
+	_, err := NewEngine(db, nil, &fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
 	if err == nil {
 		t.Fatal("expected nil graph to fail, got nil")
 	}
@@ -136,7 +136,7 @@ func TestEngineBuildFailsWhenGraphIsNotConfigured(t *testing.T) {
 func TestEngineBuildPropagatesGraphAvailabilityError(t *testing.T) {
 	db := testLexiconDB(t)
 	graphErr := errors.New("neo4j unavailable")
-	_, err := NewEngine(db, fakeGraphReader{countErr: graphErr}, fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
+	_, err := NewEngine(db, fakeGraphReader{countErr: graphErr}, &fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
 	if !errors.Is(err, graphErr) {
 		t.Fatalf("expected graph availability error, got %v", err)
 	}
@@ -144,7 +144,7 @@ func TestEngineBuildPropagatesGraphAvailabilityError(t *testing.T) {
 
 func TestEngineBuildFailsWhenNonEmptyGraphYieldsZeroCandidates(t *testing.T) {
 	db := testLexiconDB(t)
-	_, err := NewEngine(db, fakeGraphReader{nodeCount: 79441}, fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
+	_, err := NewEngine(db, fakeGraphReader{nodeCount: 79441}, &fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
 	if err == nil {
 		t.Fatal("expected non-empty graph with zero candidates to fail, got nil")
 	}
@@ -155,7 +155,7 @@ func TestEngineBuildFailsWhenNonEmptyGraphYieldsZeroCandidates(t *testing.T) {
 
 func TestEngineBuildAllowsEmptyGraphEmptyLexicon(t *testing.T) {
 	db := testLexiconDB(t)
-	result, err := NewEngine(db, fakeGraphReader{nodeCount: 0}, fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
+	result, err := NewEngine(db, fakeGraphReader{nodeCount: 0}, &fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
 	require.NoError(t, err)
 	require.Equal(t, 0, result.CandidateCount)
 	require.Equal(t, 0, result.TermCount)
@@ -218,7 +218,7 @@ func TestStoreUpsertTermsDifferentially(t *testing.T) {
 }
 
 func TestNormalizerUsesProviderBucketResponse(t *testing.T) {
-	provider := fakeCompletionProvider{content: `{"terms":[{"term":"ArtifactRun","scope":"project","scope_ref":"project","definition":"产物轨运行登记","aliases":["artifact run"],"domain":"pipeline","candidate_count":1,"evidence":[{"source":"graph","node_id":"n1"}]}]}`}
+	provider := &fakeCompletionProvider{content: `{"terms":[{"term":"ArtifactRun","scope":"project","scope_ref":"project","definition":"产物轨运行登记","aliases":["artifact run"],"domain":"pipeline","candidate_count":1,"evidence":[{"source":"graph","node_id":"n1"}]}]}`}
 	terms, buckets, err := NewNormalizer(provider, "fake-model").Normalize(context.Background(), []Candidate{
 		{Term: "ArtifactRun", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
 	})
@@ -251,11 +251,86 @@ func (f fakeGraphReader) CountProjectNodes(ctx context.Context, projectID uuid.U
 }
 
 type fakeCompletionProvider struct {
-	content string
+	content  string
+	contents []string
+	requests []generation.CompletionRequest
 }
 
-func (f fakeCompletionProvider) Name() string    { return "fake-llm" }
-func (f fakeCompletionProvider) Available() bool { return true }
-func (f fakeCompletionProvider) Complete(ctx context.Context, req generation.CompletionRequest) (*generation.CompletionResult, error) {
-	return &generation.CompletionResult{Provider: "fake-llm", Model: req.Model, Content: f.content}, nil
+func (f *fakeCompletionProvider) Name() string    { return "fake-llm" }
+func (f *fakeCompletionProvider) Available() bool { return true }
+func (f *fakeCompletionProvider) Complete(ctx context.Context, req generation.CompletionRequest) (*generation.CompletionResult, error) {
+	f.requests = append(f.requests, req)
+	content := f.content
+	if len(f.contents) > 0 {
+		content = f.contents[0]
+		f.contents = f.contents[1:]
+	}
+	return &generation.CompletionResult{Provider: "fake-llm", Model: req.Model, Content: content}, nil
+}
+
+func TestParseNormalizedTermsExtractsJSONFromFencedText(t *testing.T) {
+	content := "可以，下面是归一结果：\n```json\n{\"terms\":[{\"term\":\"ArtifactRun\",\"scope\":\"project\",\"scope_ref\":\"project\",\"definition\":\"产物轨运行登记\"}]}\n```\n已完成。"
+	terms, err := parseNormalizedTerms(content)
+	require.NoError(t, err)
+	require.Len(t, terms, 1)
+	require.Equal(t, "ArtifactRun", terms[0].Term)
+	require.Equal(t, "产物轨运行登记", terms[0].Definition)
+}
+
+func TestParseNormalizedTermsClassifiesTruncatedResponse(t *testing.T) {
+	_, err := parseNormalizedTerms(`{"terms":[{"term":"ArtifactRun","definition":"产物轨运行登记"}`)
+	if err == nil {
+		t.Fatal("expected truncated JSON error, got nil")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "截断") || !strings.Contains(msg, "response_len=") || !strings.Contains(msg, "response_head=") {
+		t.Fatalf("expected truncated diagnostic with length and head, got %v", err)
+	}
+}
+
+func TestParseNormalizedTermsClassifiesEmptyResponse(t *testing.T) {
+	_, err := parseNormalizedTerms(" \n\t ")
+	if err == nil {
+		t.Fatal("expected empty response error, got nil")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "空响应") || !strings.Contains(msg, "response_len=0") {
+		t.Fatalf("expected empty response diagnostic, got %v", err)
+	}
+}
+
+func TestParseNormalizedTermsClassifiesNonJSONResponse(t *testing.T) {
+	_, err := parseNormalizedTerms("模型拒绝返回结构化结果，请稍后重试。")
+	if err == nil {
+		t.Fatal("expected non JSON response error, got nil")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "非 JSON") || !strings.Contains(msg, "response_len=") || !strings.Contains(msg, "response_head=") {
+		t.Fatalf("expected non JSON diagnostic with length and head, got %v", err)
+	}
+}
+
+func TestNormalizerSplitsTruncatedBucketDeterministically(t *testing.T) {
+	provider := &fakeCompletionProvider{contents: []string{
+		`{"terms":[{"term":"CandidateOne","definition":"截断"}`,
+		`{"terms":[{"term":"CandidateOne","scope":"project","scope_ref":"project","definition":"一号候选"},{"term":"CandidateTwo","scope":"project","scope_ref":"project","definition":"二号候选"}]}`,
+		`{"terms":[{"term":"CandidateThree","scope":"project","scope_ref":"project","definition":"三号候选"},{"term":"CandidateFour","scope":"project","scope_ref":"project","definition":"四号候选"}]}`,
+	}}
+	normalizer := NewNormalizer(provider, "fake-model")
+	normalizer.bucketLimit = 4
+	terms, buckets, err := normalizer.Normalize(context.Background(), []Candidate{
+		{Term: "CandidateOne", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
+		{Term: "CandidateTwo", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
+		{Term: "CandidateThree", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
+		{Term: "CandidateFour", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 3, buckets)
+	require.Len(t, terms, 4)
+	require.Len(t, provider.requests, 3)
+	for i, req := range provider.requests {
+		if req.MaxTokens <= 0 {
+			t.Fatalf("request %d did not set MaxTokens: %#v", i, req)
+		}
+	}
 }
