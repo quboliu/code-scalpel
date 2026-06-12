@@ -349,7 +349,7 @@ func TestLexiconHandlerPublishesConceptAndSymbolExports(t *testing.T) {
 	}
 }
 
-func TestReadmeHandlerPromptIncludesProjectStructure(t *testing.T) {
+func TestReadmeHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testing.T) {
 	projectID := uuid.New()
 	provider := &fakeTextGenerationProvider{content: "# 项目导读\n\n真实导读"}
 	publisher := &fakeSpacePublisher{}
@@ -364,13 +364,16 @@ func TestReadmeHandlerPromptIncludesProjectStructure(t *testing.T) {
 		provider,
 		"fake-model",
 		publisher,
-	).WithProjectStructure(fakeProjectStructureLoader{structure: ProjectStructure{
-		Paths: []ProjectStructurePath{
-			{Path: "cmd/worker", Kind: "directory"},
-			{Path: "pkg/artifact", Kind: "directory"},
-			{Path: "pkg/lexicon/extractor.go", Kind: "file"},
+	).WithProjectEvidence(fakeProjectEvidenceLoader{evidence: ProjectEvidence{
+		Packages: []PackageEvidence{
+			{Path: "cmd/worker", FileCount: 1, FunctionCount: 3},
+			{Path: "pkg/artifact", FileCount: 4, TypeCount: 8},
+			{Path: "pkg/lexicon", FileCount: 9, FunctionCount: 11},
 		},
-		Truncated: false,
+		PackageRelations: []PackageRelationEvidence{
+			{Source: "cmd/worker", Target: "pkg/artifact", Count: 2, Kind: "calls"},
+		},
+		Summary: GraphEvidenceSummary{Packages: 3, Functions: 14, Calls: 2},
 	}})
 
 	result, err := handler.Handle(context.Background(), models.ArtifactRun{
@@ -386,11 +389,89 @@ func TestReadmeHandlerPromptIncludesProjectStructure(t *testing.T) {
 		t.Fatalf("expected one generation request, got %d", len(provider.requests))
 	}
 	prompt := provider.requests[0].UserPrompt
-	for _, want := range []string{"真实项目结构", "cmd/worker", "pkg/artifact", "pkg/lexicon/extractor.go", "只允许引用上方结构中存在的路径"} {
+	for _, want := range []string{"确定性图谱证据", "包拓扑（来自 ListPackages）", "cmd/worker", "pkg/artifact", "cmd/worker -> pkg/artifact", "默认项目导读范式", "只允许引用上方图谱证据中存在的路径"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("readme prompt missing %q:\n%s", want, prompt)
 		}
 	}
+	meta := result.Meta["evidence"].(map[string]any)
+	require.Equal(t, 3, meta["package_count"])
+}
+
+func TestReadmeHandlerFailsClosedOnZeroEvidence(t *testing.T) {
+	projectID := uuid.New()
+	provider := &fakeTextGenerationProvider{content: "# 项目导读\n\n不应生成"}
+	handler := NewReadmeHandler(
+		fakeProjectInfoLoader{project: ProjectInfo{ID: projectID, Name: "Empty"}},
+		provider,
+		"fake-model",
+		&fakeSpacePublisher{},
+	).WithProjectEvidence(fakeProjectEvidenceLoader{})
+
+	_, err := handler.Handle(context.Background(), models.ArtifactRun{
+		ID:              uuid.New(),
+		ProjectID:       projectID,
+		AnalysisVersion: "analysis-empty",
+		Track:           models.ArtifactTrackReadme,
+		Status:          models.ArtifactRunStatusPending,
+	})
+	if err == nil || !strings.Contains(err.Error(), "zero graph evidence") {
+		t.Fatalf("expected zero evidence error, got %v", err)
+	}
+	if len(provider.requests) != 0 {
+		t.Fatalf("provider should not be called on zero evidence")
+	}
+}
+
+func TestDiagramHandlerInjectsEvidenceAndSpecifiedParadigm(t *testing.T) {
+	projectID := uuid.New()
+	paradigmID := uuid.New().String()
+	provider := &fakeTextGenerationProvider{content: "```mermaid\nflowchart TD\n  A[pkg/artifact] --> B[pkg/lexicon]\n```"}
+	handler := NewDiagramHandler(
+		fakeProjectInfoLoader{project: ProjectInfo{
+			ID:          projectID,
+			Name:        "Code Scalpel",
+			Description: "代码分析工作台",
+			Language:    "Go",
+		}},
+		provider,
+		"fake-model",
+		&fakeSpacePublisher{},
+		&fakeDiagramPublisher{},
+	).WithProjectEvidence(fakeProjectEvidenceLoader{evidence: ProjectEvidence{
+		Packages: []PackageEvidence{
+			{Path: "pkg/artifact", FileCount: 4},
+			{Path: "pkg/lexicon", FileCount: 9},
+		},
+		CrossPackageCalls: []PackageRelationEvidence{
+			{Source: "pkg/artifact", Target: "pkg/lexicon", Count: 5, Kind: "calls"},
+		},
+		Summary: GraphEvidenceSummary{Packages: 2, Calls: 5},
+	}}).WithParadigmLoader(fakeParadigmLoader{
+		diagram: ArtifactParadigm{ID: paradigmID, Title: "架构总览范式 v1", Body: "必须按层分组，并标出跨包调用。"},
+	})
+
+	result, err := handler.Handle(context.Background(), models.ArtifactRun{
+		ID:              uuid.New(),
+		ProjectID:       projectID,
+		AnalysisVersion: "analysis-diagram",
+		Track:           models.ArtifactTrackDiagram,
+		Status:          models.ArtifactRunStatusPending,
+		ArtifactMeta:    `{"diagram_paradigm_version_id":"` + paradigmID + `"}`,
+	})
+	require.NoError(t, err)
+	require.Equal(t, models.ArtifactRunStatusSucceeded, result.Status)
+	if len(provider.requests) != 1 {
+		t.Fatalf("expected one generation request, got %d", len(provider.requests))
+	}
+	prompt := provider.requests[0].UserPrompt
+	for _, want := range []string{"确定性图谱证据", "pkg/artifact", "pkg/artifact -> pkg/lexicon", "图示范式", "必须按层分组"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("diagram prompt missing %q:\n%s", want, prompt)
+		}
+	}
+	paradigm := result.Meta["paradigm"].(map[string]any)
+	require.Equal(t, paradigmID, paradigm["id"])
 }
 
 type fakeEmbeddingGraph struct {
@@ -477,6 +558,46 @@ func (l fakeProjectStructureLoader) LoadProjectStructure(ctx context.Context, pr
 	return l.structure, nil
 }
 
+type fakeProjectEvidenceLoader struct {
+	evidence ProjectEvidence
+	err      error
+}
+
+func (l fakeProjectEvidenceLoader) LoadProjectEvidence(ctx context.Context, projectID uuid.UUID) (ProjectEvidence, error) {
+	if l.err != nil {
+		return ProjectEvidence{}, l.err
+	}
+	return l.evidence, nil
+}
+
+type fakeParadigmLoader struct {
+	writing ArtifactParadigm
+	diagram ArtifactParadigm
+	err     error
+}
+
+func (l fakeParadigmLoader) LoadWritingParadigm(ctx context.Context, projectID uuid.UUID, ref string) (ArtifactParadigm, error) {
+	if l.err != nil {
+		return ArtifactParadigm{}, l.err
+	}
+	p := l.writing
+	if p.ID == "" {
+		p.ID = ref
+	}
+	return p, nil
+}
+
+func (l fakeParadigmLoader) LoadDiagramParadigm(ctx context.Context, projectID uuid.UUID, ref string, engine string) (ArtifactParadigm, error) {
+	if l.err != nil {
+		return ArtifactParadigm{}, l.err
+	}
+	p := l.diagram
+	if p.ID == "" {
+		p.ID = ref
+	}
+	return p, nil
+}
+
 type fakeTextGenerationProvider struct {
 	content  string
 	requests []TextGenerationRequest
@@ -517,4 +638,13 @@ func (p *fakeSpacePublisher) PublishMarkdown(ctx context.Context, projectID uuid
 func (p *fakeSpacePublisher) UploadFile(ctx context.Context, projectID uuid.UUID, filePath string, data []byte, mimeType string, metadata map[string]any) (PublishedFile, error) {
 	p.paths = append(p.paths, filePath)
 	return PublishedFile{ID: uuid.New(), Path: filePath, MimeType: mimeType, Size: int64(len(data))}, nil
+}
+
+type fakeDiagramPublisher struct {
+	sources []string
+}
+
+func (p *fakeDiagramPublisher) PublishDiagram(ctx context.Context, projectID uuid.UUID, name string, description string, engine string, source string, tags []string) (DiagramAsset, error) {
+	p.sources = append(p.sources, source)
+	return DiagramAsset{ID: uuid.New(), Version: uuid.New(), Name: name, Engine: engine}, nil
 }

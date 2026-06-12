@@ -64,6 +64,124 @@ func (l *Neo4jProjectStructureLoader) LoadProjectStructure(ctx context.Context, 
 	return ProjectStructure{Paths: paths, Truncated: truncated}, nil
 }
 
+func (l *Neo4jProjectStructureLoader) LoadProjectEvidence(ctx context.Context, projectID uuid.UUID) (ProjectEvidence, error) {
+	if l == nil || l.client == nil {
+		return ProjectEvidence{}, fmt.Errorf("neo4j client is not configured")
+	}
+	limit := l.limit
+	if limit <= 0 {
+		limit = 80
+	}
+	projectIDString := projectID.String()
+	packages, err := l.client.ListPackages(ctx, projectIDString, "")
+	if err != nil {
+		return ProjectEvidence{}, fmt.Errorf("list packages: %w", err)
+	}
+
+	evidence := ProjectEvidence{
+		Packages:  make([]PackageEvidence, 0, min(limit, len(packages))),
+		Truncated: len(packages) > limit,
+	}
+	for i, pkg := range packages {
+		if i >= limit {
+			break
+		}
+		pkgPath := normalizeGraphPackagePath(pkg.Path)
+		if pkgPath == "" {
+			continue
+		}
+		evidence.Packages = append(evidence.Packages, PackageEvidence{
+			Path:          pkgPath,
+			Name:          strings.TrimSpace(pkg.Name),
+			FileCount:     pkg.FileCount,
+			TypeCount:     pkg.TypeCount,
+			FunctionCount: pkg.FunctionCount,
+		})
+	}
+
+	insights, err := l.client.GetProjectInsights(ctx, projectIDString, 12)
+	if err != nil {
+		return ProjectEvidence{}, fmt.Errorf("get project insights: %w", err)
+	}
+	if insights != nil {
+		evidence.Summary = GraphEvidenceSummary{
+			Packages:   insights.Summary.Packages,
+			Functions:  insights.Summary.Functions,
+			Methods:    insights.Summary.Methods,
+			Calls:      insights.Summary.Calls,
+			References: insights.Summary.References,
+		}
+		for _, item := range insights.HotPackages {
+			evidence.HotPackages = append(evidence.HotPackages, HotspotEvidence{
+				Name:          item.Name,
+				QualifiedName: item.QualifiedName,
+				File:          item.File,
+				NodeType:      item.NodeType,
+				IncomingCalls: item.IncomingCalls,
+				OutgoingCalls: item.OutgoingCalls,
+			})
+		}
+		for _, item := range insights.HotFunctions {
+			evidence.HotFunctions = append(evidence.HotFunctions, HotspotEvidence{
+				Name:          item.Name,
+				QualifiedName: item.QualifiedName,
+				File:          item.File,
+				NodeType:      item.NodeType,
+				IncomingCalls: item.IncomingCalls,
+				OutgoingCalls: item.OutgoingCalls,
+			})
+		}
+		for _, item := range insights.CrossPackageCalls {
+			evidence.CrossPackageCalls = append(evidence.CrossPackageCalls, PackageRelationEvidence{
+				Source: normalizeGraphPackagePath(item.Source),
+				Target: normalizeGraphPackagePath(item.Target),
+				Count:  item.Calls,
+				Kind:   "calls",
+			})
+		}
+	}
+
+	packageGraph, err := l.client.GetPackageGraph(ctx, projectIDString)
+	if err != nil {
+		return ProjectEvidence{}, fmt.Errorf("get package graph: %w", err)
+	}
+	if packageGraph != nil {
+		names := make(map[string]string, len(packageGraph.Packages))
+		for _, pkg := range packageGraph.Packages {
+			name := normalizeGraphPackagePath(pkg.QualifiedName)
+			if name == "" {
+				name = normalizeGraphPackagePath(pkg.Name)
+			}
+			if name != "" {
+				names[pkg.ID] = name
+			}
+		}
+		const relationLimit = 80
+		for _, edge := range packageGraph.Edges {
+			source := names[edge.Source]
+			target := names[edge.Target]
+			if source == "" || target == "" {
+				continue
+			}
+			if len(evidence.PackageRelations) >= relationLimit {
+				evidence.Truncated = true
+				break
+			}
+			evidence.PackageRelations = append(evidence.PackageRelations, PackageRelationEvidence{
+				Source: source,
+				Target: target,
+				Count:  edge.CallCount,
+				Kind:   "calls",
+			})
+		}
+	}
+
+	if evidence.Summary.Packages == 0 {
+		evidence.Summary.Packages = len(evidence.Packages)
+	}
+	return evidence, nil
+}
+
 func normalizeGraphPackagePath(pkgPath string) string {
 	value := strings.Trim(strings.TrimSpace(pkgPath), "`\"'")
 	if value == "" {
