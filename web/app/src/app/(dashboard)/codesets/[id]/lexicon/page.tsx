@@ -24,7 +24,22 @@ import { cn } from '@/lib/utils'
 import { triggerBrowserDownload } from '../_components'
 
 const PAGE_SIZE = 50
+const PROJECT_PREVIEW_SIZE = 40
+const PROJECT_EXPANDED_PAGE_SIZE = 200
 type EntryKind = 'concept' | 'symbol'
+type ScopeLevel = 'project' | 'module' | 'file'
+
+const SCOPE_LEVELS: Array<{ value: ScopeLevel; label: string; description: string }> = [
+    { value: 'project', label: '项目级', description: '全局术语' },
+    { value: 'module', label: '模块级', description: '按模块' },
+    { value: 'file', label: '文件级', description: '按文件' },
+]
+
+const SCOPE_LABELS: Record<ScopeLevel, string> = {
+    project: '项目级',
+    module: '模块级',
+    file: '文件级',
+}
 
 function statusClass(status: string) {
     switch (status) {
@@ -81,51 +96,94 @@ function ArtifactStatusBar({ runs, overall }: { runs: ArtifactTrackRun[]; overal
 
 function ScopeTree({
     terms,
+    availableScopes,
+    activeScope,
+    activeScopeTotal,
     selectedScopeRef,
+    onScopeChange,
     onSelect,
 }: {
     terms: LexiconTerm[]
+    availableScopes: string[]
+    activeScope: ScopeLevel
+    activeScopeTotal: number
     selectedScopeRef: string
+    onScopeChange: (scope: ScopeLevel) => void
     onSelect: (scopeRef: string) => void
 }) {
     const groups = useMemo(() => {
+        if (activeScope === 'project') {
+            return []
+        }
         const map = new Map<string, number>()
         for (const term of terms) {
+            if (term.scope !== activeScope) continue
             const key = term.scope_ref || term.scope
             map.set(key, (map.get(key) || 0) + 1)
         }
         return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]))
-    }, [terms])
+    }, [activeScope, terms])
+
+    const allLabel = activeScope === 'project' ? '项目级术语' : `全部${SCOPE_LABELS[activeScope]}`
 
     return (
-        <div className="rounded-md border border-border bg-background">
+        <div className="rounded-md border border-border bg-background p-2">
+            <div className="grid grid-cols-3 gap-1 rounded-md bg-muted/50 p-1">
+                {SCOPE_LEVELS.map((scope) => {
+                    const isAvailable = availableScopes.length === 0 || availableScopes.includes(scope.value)
+                    return (
+                        <button
+                            key={scope.value}
+                            type="button"
+                            onClick={() => onScopeChange(scope.value)}
+                            className={cn(
+                                'min-w-0 rounded-md px-2 py-2 text-center text-xs transition-colors',
+                                activeScope === scope.value
+                                    ? 'border border-primary/20 bg-background font-medium text-primary shadow-sm'
+                                    : 'text-muted-foreground hover:bg-background/70 hover:text-foreground',
+                                !isAvailable && 'opacity-60'
+                            )}
+                        >
+                            <span className="block truncate">{scope.label}</span>
+                            <span className="mt-0.5 block truncate text-[10px] font-normal">{scope.description}</span>
+                        </button>
+                    )
+                })}
+            </div>
             <button
                 type="button"
                 onClick={() => onSelect('')}
                 className={cn(
-                    'flex w-full items-center justify-between px-3 py-2 text-left text-sm',
+                    'mt-2 flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm',
                     selectedScopeRef === '' ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                 )}
             >
-                <span>全部 scope</span>
-                <span className="text-xs tabular-nums">{terms.length}</span>
+                <span>{allLabel}</span>
+                <span className="text-xs tabular-nums">{activeScopeTotal}</span>
             </button>
-            <div className="max-h-[420px] overflow-auto border-t border-border">
-                {groups.map(([scopeRef, count]) => (
-                    <button
-                        key={scopeRef}
-                        type="button"
-                        onClick={() => onSelect(scopeRef)}
-                        className={cn(
-                            'flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm',
-                            selectedScopeRef === scopeRef ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                        )}
-                    >
-                        <span className="min-w-0 truncate">{scopeRef}</span>
-                        <span className="shrink-0 text-xs tabular-nums">{count}</span>
-                    </button>
-                ))}
-            </div>
+            {activeScope !== 'project' ? (
+                <div className="mt-2 max-h-[420px] overflow-auto border-t border-border pt-2">
+                    {groups.map(([scopeRef, count]) => (
+                        <button
+                            key={scopeRef}
+                            type="button"
+                            onClick={() => onSelect(scopeRef)}
+                            className={cn(
+                                'flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm',
+                                selectedScopeRef === scopeRef
+                                    ? 'bg-muted font-medium text-foreground'
+                                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                            )}
+                        >
+                            <span className="min-w-0 truncate">{scopeRef}</span>
+                            <span className="shrink-0 text-xs tabular-nums">{count}</span>
+                        </button>
+                    ))}
+                    {groups.length === 0 ? (
+                        <div className="px-3 py-6 text-center text-xs text-muted-foreground">暂无{SCOPE_LABELS[activeScope]}分组</div>
+                    ) : null}
+                </div>
+            ) : null}
         </div>
     )
 }
@@ -158,18 +216,35 @@ export default function CodesetLexiconPage() {
     const [page, setPage] = useState(1)
     const [query, setQuery] = useState('')
     const [domain, setDomain] = useState('')
+    const [activeScope, setActiveScope] = useState<ScopeLevel>('project')
     const [scopeRef, setScopeRef] = useState('')
     const [entryKind, setEntryKind] = useState<EntryKind>('concept')
+    const [projectExpanded, setProjectExpanded] = useState(false)
+    const isProjectScope = activeScope === 'project'
+    const pageSize = isProjectScope ? (projectExpanded ? PROJECT_EXPANDED_PAGE_SIZE : PROJECT_PREVIEW_SIZE) : PAGE_SIZE
 
     const lexiconQuery = useQuery({
-        queryKey: ['lexicon', projectId, entryKind, page, query, domain, scopeRef],
+        queryKey: ['lexicon', projectId, entryKind, activeScope, scopeRef, page, pageSize, query, domain],
         queryFn: () => api.lexicon.list(projectId, {
             page,
-            page_size: PAGE_SIZE,
+            page_size: pageSize,
             entry_kind: entryKind,
+            scope: activeScope,
             q: query || undefined,
             domain: entryKind === 'concept' ? domain || undefined : undefined,
-            scope_ref: scopeRef || undefined,
+            scope_ref: isProjectScope ? undefined : scopeRef || undefined,
+        }),
+    })
+
+    const scopeTreeQuery = useQuery({
+        queryKey: ['lexicon-scope-tree', projectId, entryKind, activeScope, query, domain],
+        queryFn: () => api.lexicon.list(projectId, {
+            page: 1,
+            page_size: PROJECT_EXPANDED_PAGE_SIZE,
+            entry_kind: entryKind,
+            scope: activeScope,
+            q: query || undefined,
+            domain: entryKind === 'concept' ? domain || undefined : undefined,
         }),
     })
 
@@ -189,12 +264,17 @@ export default function CodesetLexiconPage() {
     }
 
     const terms = lexiconQuery.data?.terms || []
-    const totalPages = Math.max(1, Math.ceil((lexiconQuery.data?.total || 0) / PAGE_SIZE))
+    const totalTerms = lexiconQuery.data?.total || 0
+    const totalPages = Math.max(1, Math.ceil(totalTerms / pageSize))
+    const scopeTreeTerms = scopeTreeQuery.data?.terms || terms
+    const scopeTreeTotal = scopeTreeQuery.data?.total || (activeScope === 'project' ? totalTerms : scopeTreeTerms.length)
+    const availableScopes = lexiconQuery.data?.facets.scopes || scopeTreeQuery.data?.facets.scopes || []
     const isConceptTab = entryKind === 'concept'
     const exportMarkdown = isConceptTab ? lexiconQuery.data?.exports.markdown : lexiconQuery.data?.exports.symbols_markdown
     const exportCSV = isConceptTab ? lexiconQuery.data?.exports.csv : lexiconQuery.data?.exports.symbols_csv
     const markdownFilename = isConceptTab ? 'lexicon.md' : 'symbols.md'
     const csvFilename = isConceptTab ? 'lexicon.csv' : 'symbols.csv'
+    const showProjectExpand = isProjectScope && !projectExpanded && totalTerms > PROJECT_PREVIEW_SIZE
 
     return (
         <div className="space-y-5">
@@ -237,7 +317,9 @@ export default function CodesetLexiconPage() {
                     setEntryKind(value as EntryKind)
                     setPage(1)
                     setDomain('')
+                    setActiveScope('project')
                     setScopeRef('')
+                    setProjectExpanded(false)
                 }}
             >
                 <TabsList>
@@ -248,7 +330,20 @@ export default function CodesetLexiconPage() {
 
             <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
                 <aside className="space-y-3">
-                    <ScopeTree terms={terms} selectedScopeRef={scopeRef} onSelect={(value) => { setPage(1); setScopeRef(value) }} />
+                    <ScopeTree
+                        terms={scopeTreeTerms}
+                        availableScopes={availableScopes}
+                        activeScope={activeScope}
+                        activeScopeTotal={scopeTreeTotal}
+                        selectedScopeRef={scopeRef}
+                        onScopeChange={(value) => {
+                            setPage(1)
+                            setActiveScope(value)
+                            setScopeRef('')
+                            setProjectExpanded(false)
+                        }}
+                        onSelect={(value) => { setPage(1); setScopeRef(value) }}
+                    />
                 </aside>
 
                 <section className="min-w-0 space-y-3">
@@ -349,11 +444,23 @@ export default function CodesetLexiconPage() {
                     </div>
 
                     <div className="flex items-center justify-between text-sm text-muted-foreground">
-                        <span>{lexiconQuery.data?.total || 0} 条</span>
+                        <span>
+                            {totalTerms} 条
+                            {showProjectExpand ? `，已展示前 ${terms.length} 条` : ''}
+                        </span>
                         <div className="flex items-center gap-2">
-                            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>上一页</Button>
-                            <span className="tabular-nums">{page} / {totalPages}</span>
-                            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>下一页</Button>
+                            {showProjectExpand ? (
+                                <Button variant="outline" size="sm" onClick={() => { setPage(1); setProjectExpanded(true) }}>展开全部</Button>
+                            ) : (
+                                <>
+                                    {isProjectScope && projectExpanded ? (
+                                        <Button variant="outline" size="sm" onClick={() => { setPage(1); setProjectExpanded(false) }}>收起精华</Button>
+                                    ) : null}
+                                    <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>上一页</Button>
+                                    <span className="tabular-nums">{page} / {totalPages}</span>
+                                    <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>下一页</Button>
+                                </>
+                            )}
                         </div>
                     </div>
                 </section>
