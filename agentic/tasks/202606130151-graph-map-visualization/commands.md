@@ -88,3 +88,17 @@
 | R2-12 | 重写 src/__tests__/graph-map/decode.test.ts | decode 契约对齐新 schema + aggregate 形状不变断言 | — |
 | R2-13 | `npx vitest run src/__tests__/graph-map/decode.test.ts` | 前端 decode 契约测试 | 通过 2 passed |
 | R2-14 | `cd web/app && npm run build` | Next.js 生产构建（tsc 跨 decode/aggregate/layers/types 类型检查） | 通过（exit 0） |
+| R3-1 | Read map.png/map2/map3/map4.png（参考图）+ 03-design 第五节 + 05-delivery-r2「留给 R3 的渲染对接」 | 内化「建筑蓝图」5 要素 + R2 一等字段画法清单 | 完成 |
+| R3-2 | Read _map/lib/{layers,types,decode,aggregate,colors,lod}.ts + MapGraphView.tsx | 现状勘察渲染链 + 兼容视图位置 | 完成，确认 trunks/aggregateRoads/communityX 兼容视图待删 |
+| R3-3 | `node -e` 查 @deck.gl/extensions、layers 导出 | 确认 CollisionFilterExtension/PathStyleExtension/IconLayer/SolidPolygonLayer 可用 | worktree 缺 node_modules → 先装 |
+| R3-4 | 改 package.json 加 `@deck.gl/extensions ^9.3.4` + `npm install` | 引入虚线（PathStyleExtension）+ 标签碰撞（CollisionFilterExtension）扩展 | exit 0 |
+| R3-5 | `npx tsc --noEmit`（改前基线） | 量基线类型错误 | 1 处既存（tileCache.test.ts 旧瓦片 shape 缺 kind） |
+| R3-6 | 新增 colors.ts（调色板）+ geometry.ts（圆角矩形/圆角折线/图标图集） | 集中配色 + 圆角阴影几何 + 4 朝向箭头精灵 | 完成 |
+| R3-7 | 重写 aggregate.ts（CardAgg/EdgeAgg/EdgeLabelAgg + WeakMap 按瓦片缓存几何） | 消费一等字段、退役 FileBlockSet/RoadSet/aggregateRoads | 完成 |
+| R3-8 | 重写 layers.ts（容器圆角块+tab / 卡片阴影+白卡+标题副标题角标 / 正交圆角箭头边+虚线 / 边文案 / 碰撞） | deck.gl 蓝图样式层全套 | 完成 |
+| R3-9 | 改 types.ts/decode.ts（删 AggEdge + communityX/trunks 兼容别名）+ MapGraphView 接线 | 退役 R2 兼容视图、一等列式直消费 | 完成 |
+| R3-10 | 改 decode.test.ts（断言一等聚合）+ tileCache.test.ts（修旧 shape→cards/edges/kind） | 测试对齐 R3 | 完成 |
+| R3-11 | `npx tsc --noEmit -p tsconfig.json` | 全量类型检查 | 0 error |
+| R3-12 | `npx vitest run src/__tests__/graph-map` | 地图前端单测（cells/lod/tileCache/decode） | 18 passed |
+| R3-13 | `cd web/app && npm run build` | Next.js 生产构建（Compiled successfully + 类型/lint） | 通过（exit 0，graph/map 路由 1.47kB/93kB） |
+| R3-14 | `npx vitest run`（全量） | 前端全量回归 | 172 passed（30 files） |
