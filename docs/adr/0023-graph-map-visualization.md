@@ -51,6 +51,24 @@ R1–R3 上线后 live 实测：ELK 产出 289 个 Louvain 社区当容器（类
 
 **第一性目标:布局是地基,逻辑与 UI 由布局解耦(2026-06-13 用户定)。** 布局产物(每点坐标+每边形态)=逻辑层与 UI 层的契约:布局之下只产确定几何,布局之上读几何换皮(配色/卡片/边画法/交互可随意调,不影响底层)。UI 必基于布局,布局乱则 UI 无立足点。**布局有独立且先于 UI 的验收门**:只看纯几何骨架(裸方块+裸线)是不是合理地图(摆位/耦合近/有界/不重叠/边走得通);骨架过了才轮到 UI,绝不在烂布局上调 UI。前几轮 R3 精致样式铺在 ELK 烂布局上全废=顺序错。
 
+## 修订三（2026-06-13）：最终架构——MapLibre 底盘 + 力导向/聚类布局 + 自研道路层
+
+调研开源/工业界"图当地图"方案(用户认可 OSS 直接用):
+- **GMap**(graphviz `gvmap`/`sfdp`,学术工业级):力导向 embed(sfdp)+ modularity 聚类 + Voronoi 国家区域三步。
+- **anvaka/map-of-github**(生产级,70 万节点):ngraph.forcelayout + Leiden 聚类 + Tippecanoe 瓦片 + MapLibre 渲染。
+
+**关键结论**:① 业界把图变地图的标准布局=**力导向+社区聚类**(非 treemap/ELK)——正是"地基"且有 battle-tested 实现;② **MapLibre = 开源地图软件引擎**,缩放/平移/标签碰撞/LOD 免费,正是"照搬地图软件";③ 但 map-of-github **不画边**(关系用"靠近"表达),而**我们必须画边为道路/高速**——这是它绕过、我们独有的最难点,得自研。
+
+**最终架构(取代 ELK + 自研 deck.gl/protobuf 瓦片)**:
+- **底盘借 OSS**:力导向布局(ngraph.forcelayout,复用 worker Node 子进程)+ 社区聚类(Leiden/Louvain)→ 确定性固化坐标;MapLibre 渲染(缩放/平移/标签碰撞免费);Tippecanoe 或复用瓦片喂 MapLibre。
+- **道路层自研**:边→确定性道路路径 + 社区间高速 + 边聚合(bundling)+ LOD 收敛,防 5 万边毛线团。MapLibre 原生能画线(真实道路就是线层),道路几何我们算。
+- **退役**:ELK CLI、R2 protobuf 瓦片、R3 deck.gl 渲染、自研 LOD/碰撞(MapLibre 接管)。保留:分析→图谱链、方案二 layout_rebuild 异步、项目结构。
+
+**切片(严守布局先行)**:
+- **M1 布局地基**:力导向+聚类→节点坐标(楼=文件)+区域(区=包/簇)+边道路路径+高速,确定性固化。**产出裸骨架图(点按簇着色+边细线)供 Fable 判定是否合理地图**——这是地基验收门,过了才往上做。
+- **M2 MapLibre 渲染**:GeoJSON+Tippecanoe 瓦片+MapLibre 样式(区填充/楼符号/路线层/标签碰撞)。
+- **M3 道路层**:边聚合/高速/箭头/虚线/LOD 道路密度。
+
 ## 相关
 
-ADR 0021（确定性地图布局）；CONTEXT.md「图谱地图化可视化」词条；agentic/tasks/202606130151-graph-map-visualization/03-design.md；参考图 `图谱可视化设计探索/图样式/map*.png`；北极星 memory `feedback-graph-align-to-map-only`。
+ADR 0021（确定性地图布局）；CONTEXT.md「图谱地图化可视化」词条；agentic/tasks/202606130151-graph-map-visualization/03-design.md；参考图 `图谱可视化设计探索/图样式/map*.png`；北极星 memory `feedback-graph-align-to-map-only`；OSS 先例 [GMap](https://graphviz.org/documentation/GHK09.pdf)、[anvaka/map-of-github](https://github.com/anvaka/map-of-github)。
