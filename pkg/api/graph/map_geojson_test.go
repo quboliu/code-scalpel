@@ -256,6 +256,45 @@ func TestBackboneGabrielCorridor(t *testing.T) {
 	}
 }
 
+// TestIntraPackageBackboneRouting 验证 B1 包内递归走廊：同一社区内 a.go—c.go 远端边，
+// 经文件骨架绕 b.go 走廊路由（local 折线 >2 点），而非直来直往。
+func TestIntraPackageBackboneRouting(t *testing.T) {
+	res := &layout.Result{
+		Communities: []layout.Community{{ID: "c0", Bounds: layout.Rect{X: 0, Y: 0, W: 3000, H: 400}}},
+		Nodes: map[string]layout.PositionedNode{
+			"fa": {ID: "fa", FileID: "a.go", CommunityID: "c0", Level: layout.LevelFile, X: 200, Y: 200},
+			"fb": {ID: "fb", FileID: "b.go", CommunityID: "c0", Level: layout.LevelFile, X: 1500, Y: 200},
+			"fc": {ID: "fc", FileID: "c.go", CommunityID: "c0", Level: layout.LevelFile, X: 2800, Y: 200},
+		},
+		Blocks: []layout.FileBlock{
+			{FileID: "a.go", CommunityID: "c0", Rect: layout.Rect{X: 150, Y: 150, W: 100, H: 100}},
+			{FileID: "b.go", CommunityID: "c0", Rect: layout.Rect{X: 1450, Y: 150, W: 100, H: 100}},
+			{FileID: "c.go", CommunityID: "c0", Rect: layout.Rect{X: 2750, Y: 150, W: 100, H: 100}},
+		},
+		EdgeRoutes: []layout.EdgeRoute{
+			{SourceID: "a.go", TargetID: "c.go", SemanticClass: "call", CrossCommunity: false,
+				Points: [][2]float64{{200, 200}, {2800, 200}}, Weight: 1},
+		},
+	}
+	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1})
+	if counts.local != 1 || counts.highway != 0 || counts.street != 0 {
+		t.Fatalf("counts = %+v, want local:1 highway:0 street:0", counts)
+	}
+	var lc *geoFeature
+	for i := range feats {
+		if rc, _ := feats[i].Properties["roadClass"].(string); rc == "local" {
+			lc = &feats[i]
+		}
+	}
+	if lc == nil {
+		t.Fatal("missing local feature")
+	}
+	pts := lc.Geometry.Coordinates.([][]float64)
+	if len(pts) <= 2 {
+		t.Fatalf("local pts = %d, want >2 (intra-package corridor via b.go, not straight)", len(pts))
+	}
+}
+
 func samePt(a, b []float64) bool {
 	return len(a) == 2 && len(b) == 2 && a[0] == b[0] && a[1] == b[1]
 }

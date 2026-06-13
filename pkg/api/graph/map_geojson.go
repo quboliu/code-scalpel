@@ -376,7 +376,7 @@ func (rc roadCounts) total() int { return rc.highway + rc.street + rc.local }
 func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roadCounts) {
 	var counts roadCounts
 
-	bb := buildBackbone(result)
+	commBB := buildBackbone(result)
 	// 文件 → 社区（边端点社区归属，定路由起讫）。
 	commByFile := make(map[string]string, len(result.Nodes))
 	for _, n := range result.Nodes {
@@ -384,13 +384,15 @@ func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roa
 			commByFile[n.FileID] = n.CommunityID
 		}
 	}
+	// 每社区一套文件级骨架（B1 包内递归走廊）。
+	fileBB := buildFileBackbones(result, commByFile)
 
-	// 跨社区流量聚合到社区对（按 backbone 索引，无序 a<b）。
+	// 跨社区流量聚合到社区对（按 backbone 索引，无序 a<b）→ 沿干道骨架累加流量。
 	pairWeight := map[[2]int]int{}
 	for i := range result.EdgeRoutes {
 		e := &result.EdgeRoutes[i]
-		ai, ok1 := bb.idx[commByFile[e.SourceID]]
-		bi, ok2 := bb.idx[commByFile[e.TargetID]]
+		ai, ok1 := commBB.idx[commByFile[e.SourceID]]
+		bi, ok2 := commBB.idx[commByFile[e.TargetID]]
 		if !ok1 || !ok2 || ai == bi {
 			continue
 		}
@@ -403,26 +405,12 @@ func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roa
 		}
 		pairWeight[[2]int{ai, bi}] += w
 	}
-
-	// 每个有流量的社区对沿骨架最短路由由：累加干道流量 + 记录走廊路径（街道复用）。
-	predFrom := map[int][]int{}
-	pathOf := func(lo, hi int) []int {
-		pred, ok := predFrom[lo]
-		if !ok {
-			pred = bb.dijkstra(lo)
-			predFrom[lo] = pred
-		}
-		return bb.reconstruct(pred, lo, hi)
-	}
 	edgeFlow := map[[2]int]int{} // 骨架边累加流量（u<v）
-	pairPath := make(map[[2]int][]int, len(pairWeight))
-	pks := sortedPairKeys(pairWeight)
-	for _, pk := range pks {
-		path := pathOf(pk[0], pk[1])
+	for _, pk := range sortedPairKeys(pairWeight) {
+		path := commBB.pathDirected(pk[0], pk[1])
 		if len(path) < 2 {
 			continue
 		}
-		pairPath[pk] = path
 		w := pairWeight[pk]
 		for i := 0; i+1 < len(path); i++ {
 			u, v := path[i], path[i+1]
@@ -438,12 +426,12 @@ func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roa
 	// 干道 = 承载流量的骨架边（gate→gate，确定性按 (u,v) 排序）。
 	for _, k := range sortedPairKeys(edgeFlow) {
 		u, v := k[0], k[1]
-		gu, gv := bb.gate(u, v), bb.gate(v, u)
+		gu, gv := commBB.gate(u, v), commBB.gate(v, u)
 		flow := edgeFlow[k]
 		counts.highway++
 		features = append(features, geoFeature{
 			Type: "Feature",
-			ID:   "highway:" + bb.ids[u] + "|" + bb.ids[v],
+			ID:   "highway:" + commBB.ids[u] + "|" + commBB.ids[v],
 			Geometry: geoGeometry{Type: "LineString", Coordinates: [][]float64{
 				proj.pt(gu[0], gu[1]), proj.pt(gv[0], gv[1]),
 			}},
@@ -452,13 +440,13 @@ func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roa
 				"roadClass":  "highway",
 				"weight":     flow,
 				"widthTier":  weightTier(flow),
-				"communityA": bb.ids[u],
-				"communityB": bb.ids[v],
+				"communityA": commBB.ids[u],
+				"communityB": commBB.ids[v],
 			},
 		})
 	}
 
-	// 街道（跨社区，沿走廊）/ 小路（社区内或兜底，直线）。
+	// 街道（跨社区，沿干道骨架走廊）/ 小路（社区内，沿文件骨架走廊；缺骨架则直线兜底）。
 	for i := range result.EdgeRoutes {
 		e := &result.EdgeRoutes[i]
 		if len(e.Points) < 2 {
@@ -466,30 +454,32 @@ func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roa
 		}
 		src := e.Points[0]
 		dst := e.Points[len(e.Points)-1]
-		ai, ok1 := bb.idx[commByFile[e.SourceID]]
-		bi, ok2 := bb.idx[commByFile[e.TargetID]]
+		sc, dc := commByFile[e.SourceID], commByFile[e.TargetID]
 
 		var pts [][2]float64
 		roadClass := "local"
-		if ok1 && ok2 && ai != bi {
-			lo, hi := ai, bi
-			if hi < lo {
-				lo, hi = hi, lo
-			}
-			if path := pairPath[[2]int{lo, hi}]; len(path) >= 2 {
-				dir := append([]int(nil), path...)
-				if dir[0] != ai { // path 是 lo..hi；源在 hi 端则反向
-					for l, r := 0, len(dir)-1; l < r; l, r = l+1, r-1 {
-						dir[l], dir[r] = dir[r], dir[l]
+		if sc != "" && dc != "" && sc != dc {
+			// 跨社区街道：沿干道骨架 src社区→dst社区 走廊。
+			if si, ok1 := commBB.idx[sc]; ok1 {
+				if di, ok2 := commBB.idx[dc]; ok2 {
+					if path := commBB.pathDirected(si, di); len(path) >= 2 {
+						pts = routeAlongBackbone(commBB, path, src, dst)
+						roadClass = "street"
+						counts.street++
 					}
 				}
-				pts = append(pts, src)
-				for j := 0; j+1 < len(dir); j++ {
-					pts = append(pts, bb.gate(dir[j], dir[j+1]), bb.gate(dir[j+1], dir[j]))
+			}
+		} else if sc != "" && sc == dc {
+			// 社区内小路：沿该社区文件骨架走廊。
+			if fb := fileBB[sc]; fb != nil {
+				if si, ok1 := fb.idx[e.SourceID]; ok1 {
+					if di, ok2 := fb.idx[e.TargetID]; ok2 && si != di {
+						if path := fb.pathDirected(si, di); len(path) >= 2 {
+							pts = routeAlongBackbone(fb, path, src, dst)
+							counts.local++
+						}
+					}
 				}
-				pts = append(pts, dst)
-				roadClass = "street"
-				counts.street++
 			}
 		}
 		if pts == nil {
@@ -519,6 +509,18 @@ func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roa
 	return features, counts
 }
 
+// routeAlongBackbone 把 src→dst 沿 backbone 路径 path（节点索引序，须 src 端起）织成折线：
+// 源点 → 沿途各边两闸点 → 目标点。同路径的边段共用 → bundling。
+func routeAlongBackbone(bb *backbone, path []int, srcPt, dstPt [2]float64) [][2]float64 {
+	pts := make([][2]float64, 0, 2+2*(len(path)-1))
+	pts = append(pts, srcPt)
+	for j := 0; j+1 < len(path); j++ {
+		pts = append(pts, bb.gate(path[j], path[j+1]), bb.gate(path[j+1], path[j]))
+	}
+	pts = append(pts, dstPt)
+	return pts
+}
+
 // sortedPairKeys 把 map[[2]int] 的键按 (a,b) 字典序排序（路网派生确定性）。
 func sortedPairKeys[V any](m map[[2]int]V) [][2]int {
 	keys := make([][2]int, 0, len(m))
@@ -534,42 +536,28 @@ func sortedPairKeys[V any](m map[[2]int]V) [][2]int {
 	return keys
 }
 
-// backbone 是社区中心的 Gabriel 邻接图（平面、连通），路网走廊路由的地基。
+// backbone 是一组矩形中心的 Gabriel 邻接图（平面、连通），路网走廊路由的地基。
+// 社区级（跨包干道）与文件级（包内小路）共用——全图自相似（fractal）。
 type backbone struct {
-	ids    []string
-	idx    map[string]int
-	center [][2]float64
-	bounds []layout.Rect
-	adj    [][]int
+	ids      []string
+	idx      map[string]int
+	center   [][2]float64
+	bounds   []layout.Rect
+	adj      [][]int
+	predMemo map[int][]int // dijkstra pred 缓存（按 src）
 }
 
-// buildBackbone 用社区中心建 Gabriel 图：边 (i,j) ⟺ 无第三点落在以 ij 为直径的闭圆内。
-// Gabriel 图是平面图（边不交叉）且含欧氏 MST（故连通），O(n³)，n=社区数（粗粒度，规模可控）。
-func buildBackbone(result *layout.Result) *backbone {
-	type cc struct {
-		id string
-		r  layout.Rect
-	}
-	cs := make([]cc, 0, len(result.Communities))
-	for _, com := range result.Communities {
-		if com.Bounds.W > 0 && com.Bounds.H > 0 {
-			cs = append(cs, cc{com.ID, com.Bounds})
-		}
-	}
-	sort.Slice(cs, func(i, j int) bool { return cs[i].id < cs[j].id })
-	n := len(cs)
+// newBackbone 用给定中心点集合建 Gabriel 图：边 (i,j) ⟺ 无第三点落在以 ij 为直径的闭圆内。
+// Gabriel 图是平面图（边不交叉）且含欧氏 MST（故连通），O(n³)。ids/centers/bounds 同序。
+func newBackbone(ids []string, centers [][2]float64, bounds []layout.Rect) *backbone {
+	n := len(ids)
 	bb := &backbone{
-		ids:    make([]string, n),
-		idx:    make(map[string]int, n),
-		center: make([][2]float64, n),
-		bounds: make([]layout.Rect, n),
-		adj:    make([][]int, n),
+		ids: ids, idx: make(map[string]int, n),
+		center: centers, bounds: bounds,
+		adj: make([][]int, n), predMemo: map[int][]int{},
 	}
-	for i, x := range cs {
-		bb.ids[i] = x.id
-		bb.idx[x.id] = i
-		bb.bounds[i] = x.r
-		bb.center[i] = [2]float64{x.r.CenterX(), x.r.CenterY()}
+	for i, id := range ids {
+		bb.idx[id] = i
 	}
 	for i := 0; i < n; i++ {
 		for j := i + 1; j < n; j++ {
@@ -594,6 +582,66 @@ func buildBackbone(result *layout.Result) *backbone {
 		sort.Ints(bb.adj[i])
 	}
 	return bb
+}
+
+// rectsToBackbone 把 (id, rect) 列表（按 id 排序）建成骨架（中心=rect 中心）。
+func rectsToBackbone(ids []string, rects []layout.Rect) *backbone {
+	centers := make([][2]float64, len(ids))
+	for i, r := range rects {
+		centers[i] = [2]float64{r.CenterX(), r.CenterY()}
+	}
+	return newBackbone(ids, centers, rects)
+}
+
+// buildBackbone 用社区 bounds 建社区级骨架（M3-B 跨包干道路网地基）。
+func buildBackbone(result *layout.Result) *backbone {
+	type cc struct {
+		id string
+		r  layout.Rect
+	}
+	cs := make([]cc, 0, len(result.Communities))
+	for _, com := range result.Communities {
+		if com.Bounds.W > 0 && com.Bounds.H > 0 {
+			cs = append(cs, cc{com.ID, com.Bounds})
+		}
+	}
+	sort.Slice(cs, func(i, j int) bool { return cs[i].id < cs[j].id })
+	ids := make([]string, len(cs))
+	rects := make([]layout.Rect, len(cs))
+	for i, x := range cs {
+		ids[i], rects[i] = x.id, x.r
+	}
+	return rectsToBackbone(ids, rects)
+}
+
+// buildFileBackbones 每社区用其文件楼 rect 建一套文件级骨架（B1 包内递归走廊地基）。
+// 单文件社区无包内路网（跳过）。
+func buildFileBackbones(result *layout.Result, commByFile map[string]string) map[string]*backbone {
+	byComm := map[string][]layout.FileBlock{}
+	for _, b := range result.Blocks {
+		if b.Rect.W <= 0 || b.Rect.H <= 0 {
+			continue
+		}
+		c := commByFile[b.FileID]
+		if c == "" {
+			continue
+		}
+		byComm[c] = append(byComm[c], b)
+	}
+	out := make(map[string]*backbone, len(byComm))
+	for c, blocks := range byComm {
+		if len(blocks) < 2 {
+			continue
+		}
+		sort.Slice(blocks, func(i, j int) bool { return blocks[i].FileID < blocks[j].FileID })
+		ids := make([]string, len(blocks))
+		rects := make([]layout.Rect, len(blocks))
+		for i, b := range blocks {
+			ids[i], rects[i] = b.FileID, b.Rect
+		}
+		out[c] = rectsToBackbone(ids, rects)
+	}
+	return out
 }
 
 func (bb *backbone) dist2(a, b int) float64 {
@@ -660,6 +708,16 @@ func (bb *backbone) reconstruct(pred []int, src, dst int) []int {
 		return nil
 	}
 	return path
+}
+
+// pathDirected 求 src→dst 最短路（节点索引序，src 端起）；不可达 nil。按 src 缓存 dijkstra。
+func (bb *backbone) pathDirected(src, dst int) []int {
+	pred, ok := bb.predMemo[src]
+	if !ok {
+		pred = bb.dijkstra(src)
+		bb.predMemo[src] = pred
+	}
+	return bb.reconstruct(pred, src, dst)
 }
 
 // rectExit 求从矩形内部点 (cx,cy) 朝 (tx,ty) 方向射出、与矩形边界的出口点（slab 法取首个

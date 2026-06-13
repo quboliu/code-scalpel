@@ -170,3 +170,15 @@
 | M3-10 | `up -d --build server frontend` | 部署 M3-B | exit 0 |
 | M3-11 | curl geojson | M3-B 后端验 | highways 241(全2点) widthTier 1..6、street 均13.2点、1.2MB |
 | M3-12 | frontend-verify：M3b-世界视图/中景/拉近1·2 截图 | M3-B live 验 | 平面 mesh 无穿城、层级清晰、bundling 明显、console 0 |
+
+## 布局深化 · B1 包内递归骨架走廊（read-time）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| B1-1 | grep layout.Node/Entity start_line/FileWidth | A1/B1 feasibility | Entity 有 start/end_line；Node 无；楼统一 220×96 |
+| B1-2 | Edit map_geojson.go：backbone 抽 newBackbone/rectsToBackbone + buildFileBackbones + routeAlongBackbone/pathDirected | 复用骨架到文件级 | go build/vet exit 0 |
+| B1-3 | Edit map_geojson.go：local 边沿社区文件骨架走廊路由 | B1 包内走廊 | — |
+| B1-4 | Edit map_geojson_test.go：+TestIntraPackageBackboneRouting | B1 单测 | 全绿 |
+| B1-5 | `up -d --build server` | 部署 B1 | exit 0 |
+| B1-6 | curl geojson 统计 local 点数 | B1 后端验 | 601/601 走廊路由(均5.9点/最大14/零直线) |
+| B1-7 | frontend-verify：B1-中景/包内 截图 | B1 live | console 0；大包效果明显、小包(117个)近直连 |
