@@ -38,3 +38,6 @@
 | F2 | go test 同上 | 修复后（绿） | 绿 |
 | F3 | go test -bench BenchmarkRouteTrunksAtScale | 路由性能 | 306社区60干道 9.67ms/op 793k格 res64 |
 | F4 | go test -race ./pkg/graph/layout/ | 竞态 | ok |
+| F5 | go test ./pkg/graph/... | maptile 街道契约回归 | 发现 block 缩放使 street A* 在 res=32 over-block 失败→兜底穿楼 |
+| F6 | newGrid 各 res/inset 实测 | 定位 | res32+inset0=0pts(失败) res32+insetHalf=52pts(成功) |
+| F7 | go test -race ./pkg/graph/layout ./pkg/graph/maptile | 修复后竞态+契约 | ok |

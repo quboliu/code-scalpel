@@ -27,8 +27,11 @@ func NewCommunityStreetGrid(bounds Rect, blocks []FileBlock, opts Options) *Comm
 	g := newGrid(bounds, res, opts.StreetGutter)
 	byID := make(map[string]Rect, len(blocks))
 	for _, b := range blocks {
-		// 建筑 footprint 设为障碍（inset 0）；街区间的 gutter 天然保持可走。
-		g.blockRect(b.Rect, 0)
+		// 建筑 footprint 设为障碍。正向内缩半格（+res/2）抵消 worldToCell 取整把
+		// 边界向外吞半格的效应——否则在细分辨率（res=gutter/3）下，紧邻街区被
+		// 取整外扩后会把整条 gutter 吞没，A* 找不到走廊而退化为兜底直连穿楼（与
+		// 社区干道网格同一根本解）。
+		g.blockRect(b.Rect, g.res/2)
 		byID[b.FileID] = b.Rect
 	}
 	return &CommunityStreetGrid{

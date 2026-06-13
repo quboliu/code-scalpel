@@ -208,28 +208,58 @@ func cartogramLayout(nodes map[string]Node, communities []Community, nodeCommuni
 		ordered = append(ordered, localByID[id])
 	}
 
-	// 行宽目标：按总面积估算，使整体接近正方形。走廊 = CommunityMargin。
-	totalPlotArea := 0.0
-	for _, lc := range ordered {
-		totalPlotArea += lc.plot.W * lc.plot.H
-	}
+	// 行宽目标：使整体包络接近正方形（问题三：原 *1.3 把行撑宽 30%，碎小社区排
+	// 成整齐长条行，城市感弱）。目标 = max(最宽地块, sqrt(总地块面积))：sqrt(总面积)
+	// 是近方形装箱的理论行宽，再以最宽地块兜底保证巨型社区独占整行不被强行换行。
 	corridor := opts.CommunityMargin
-	rowWidthTarget := math.Sqrt(totalPlotArea) * 1.3
+	// 含走廊的有效面积：每个地块在 x/y 各占 plot+corridor，按含走廊面积估算行宽
+	// 才能在「等大碎块」与「大区+碎块」两种分布下都贴近正方形（只算裸地块面积会
+	// 低估走廊占用 → 行偏窄 → 整体偏高）。
+	totalEffArea := 0.0
+	maxPlotW := 0.0
+	for _, lc := range ordered {
+		totalEffArea += (lc.plot.W + corridor) * (lc.plot.H + corridor)
+		maxPlotW = math.Max(maxPlotW, lc.plot.W)
+	}
+	rowWidthTarget := math.Max(maxPlotW+corridor, math.Sqrt(totalEffArea))
 	if rowWidthTarget <= 0 {
 		rowWidthTarget = opts.CommunityGap
 	}
 
-	placed := make([]Rect, len(ordered)) // 每个社区地块的世界坐标矩形
-	cx, cy, rowH := 0.0, 0.0, 0.0
+	// 行内地块按高度居中对齐（城市感：行不再是顶边对齐的「书架」，矮社区在行内
+	// 上下居中，整体更像聚簇街区而非一字排开的货架）。先定行成员与行高，再落位。
+	type rowPlan struct {
+		members []int
+		height  float64
+	}
+	var rows []rowPlan
+	cur := rowPlan{}
+	cx := 0.0
 	for i, lc := range ordered {
 		if cx > 0 && cx+lc.plot.W > rowWidthTarget {
+			rows = append(rows, cur)
+			cur = rowPlan{}
 			cx = 0
-			cy += rowH + corridor
-			rowH = 0
 		}
-		placed[i] = Rect{X: cx, Y: cy, W: lc.plot.W, H: lc.plot.H}
+		cur.members = append(cur.members, i)
+		cur.height = math.Max(cur.height, lc.plot.H)
 		cx += lc.plot.W + corridor
-		rowH = math.Max(rowH, lc.plot.H)
+	}
+	if len(cur.members) > 0 {
+		rows = append(rows, cur)
+	}
+
+	placed := make([]Rect, len(ordered)) // 每个社区地块的世界坐标矩形
+	cy := 0.0
+	for _, row := range rows {
+		rx := 0.0
+		for _, i := range row.members {
+			lc := ordered[i]
+			// 行内竖直居中：矮地块在行高内上下居中。
+			placed[i] = Rect{X: rx, Y: cy + (row.height-lc.plot.H)/2, W: lc.plot.W, H: lc.plot.H}
+			rx += lc.plot.W + corridor
+		}
+		cy += row.height + corridor
 	}
 
 	// 灌入世界坐标。

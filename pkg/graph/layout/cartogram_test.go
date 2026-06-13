@@ -232,6 +232,54 @@ func TestBlocksFillPlotSymmetrically(t *testing.T) {
 	}
 }
 
+// TestCommunityPackingNearSquare 是问题三（碎小社区排成整齐长条行、城市感弱）的
+// 回归测试：1 个大社区 + 大量小社区时，整体包络应近方形，不应被超宽行撑成长条带。
+func TestCommunityPackingNearSquare(t *testing.T) {
+	opts := Options{}.withDefaults()
+
+	nodes := map[string]Node{}
+	nodeCommunity := map[string]string{}
+	var communities []Community
+	addComm := func(id string, files, symsPerFile int) {
+		communities = append(communities, Community{ID: id})
+		for f := 0; f < files; f++ {
+			file := id + "/f" + string(rune('0'+f%10)) + string(rune('0'+f/10)) + ".go"
+			fid := "file:" + file
+			nodes[fid] = Node{ID: fid, Kind: KindFile, PackageID: id, FileID: file, FilePath: file}
+			nodeCommunity[fid] = id
+			for s := 0; s < symsPerFile; s++ {
+				sid := fid + ":s" + string(rune('0'+s%10))
+				nodes[sid] = Node{ID: sid, Kind: KindFunction, PackageID: id, FileID: file, FilePath: file}
+				nodeCommunity[sid] = id
+			}
+		}
+	}
+	// 一个巨型大社区（dogfood 里常见的主城区）。
+	addComm("cBIG", 200, 20)
+	// 50 个碎小社区（各 1 文件 1 符号）。
+	for i := 0; i < 50; i++ {
+		addComm("cs"+string(rune('a'+i%26))+string(rune('a'+i/26)), 1, 1)
+	}
+
+	cart := cartogramLayout(nodes, communities, nodeCommunity, nil, opts)
+
+	x0, y0 := math.Inf(1), math.Inf(1)
+	x1, y1 := math.Inf(-1), math.Inf(-1)
+	for _, c := range cart.Communities {
+		x0 = math.Min(x0, c.Bounds.X)
+		y0 = math.Min(y0, c.Bounds.Y)
+		x1 = math.Max(x1, c.Bounds.Right())
+		y1 = math.Max(y1, c.Bounds.Bottom())
+	}
+	w, h := x1-x0, y1-y0
+	aspect := math.Max(w/h, h/w)
+	t.Logf("整体包络 %.0fx%.0f aspect=%.2f", w, h, aspect)
+	// 近方形：大区主导分布下长宽比应 ≤1.15（原 *1.3 行宽 + 不计走廊 → ~1.27 长条）。
+	if aspect > 1.15 {
+		t.Fatalf("整体包络长宽比 %.2f > 1.15（碎小社区排成长条，城市感弱）", aspect)
+	}
+}
+
 func pkgName(cluster, p int) string {
 	return "cluster" + string(rune('A'+cluster)) + "/pkg" + string(rune('0'+p))
 }
