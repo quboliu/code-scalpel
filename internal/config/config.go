@@ -157,12 +157,10 @@ type GraphConfig struct {
 	InsightsBuildTimeout             time.Duration `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_TIMEOUT" envDefault:"45s"`
 	InsightsBuildConcurrency         int           `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_CONCURRENCY" envDefault:"1"`
 	LayoutStructuralPackageThreshold int `env:"GRAPH_LAYOUT_STRUCTURAL_PACKAGE_THRESHOLD" envDefault:"8"`
-	// ELK 布局子进程（ADR 0023 修订 R）。取代旧 cartogram/网格 A* 路由。
-	// LayoutElkNodeCmd：node 可执行；LayoutElkScript：CLI 入口；LayoutElkProto：
-	// layout.proto 路径（透传 CLI 的 LAYOUT_ELK_PROTO，空则 CLI 自探测）。
-	LayoutElkNodeCmd string `env:"GRAPH_LAYOUT_ELK_NODE_CMD" envDefault:"node"`
-	LayoutElkScript  string `env:"GRAPH_LAYOUT_ELK_SCRIPT" envDefault:"/opt/layout-elk/index.js"`
-	LayoutElkProto   string `env:"GRAPH_LAYOUT_ELK_PROTO" envDefault:""`
+	// 力导向布局子进程（ADR 0023 修订三 / M1）。取代旧 ELK 摆位。
+	// LayoutForcemapNodeCmd：node 可执行；LayoutForcemapScript：CLI 入口（JSON 协议，免 proto）。
+	LayoutForcemapNodeCmd string `env:"GRAPH_LAYOUT_FORCEMAP_NODE_CMD" envDefault:"node"`
+	LayoutForcemapScript  string `env:"GRAPH_LAYOUT_FORCEMAP_SCRIPT" envDefault:"/opt/layout-forcemap/index.js"`
 }
 
 // DemoUserConfig holds optional built-in bootstrap account settings.

@@ -1,10 +1,18 @@
 // Package layout provides deterministic, backend-side map layout for code graphs.
+//
+// ADR 0023 修订三（最终架构）M1 切片：布局地基 = 力导向 + 社区聚类。
+//   - 社区聚类：仓内确定性 Louvain（louvain.go）跑在文件图上 → 区 = 文件簇。
+//   - 力导向：Node ngraph.forcelayout 子进程（pkg/graph/layout/forcemap）——微观对每个
+//     社区子图算文件局部坐标，宏观对社区图算社区中心。
+//   - 宏观去重叠打包（pack.go）+ 映射（compose.go）在 Go 侧确定性完成。
+//
+// 节点粒度：楼 = 文件（NODE_TYPE_FILE）。符号边聚合到文件级；符号节点定位在其文件点
+// （z3 锚点预留，本期不渲染）。边路由 M1 简版 = 两端文件直线，道路精修留 M3。
 package layout
 
 import (
 	"context"
 	"fmt"
-	"math"
 	"path"
 	"sort"
 	"strings"
@@ -80,25 +88,22 @@ func (g Graph) ForEachEdge(ctx context.Context, yield func(Edge) error) error {
 	return nil
 }
 
-// Options 控制 ELK 布局（ADR 0023 修订 R）。旧 cartogram/router 的装箱/网格 A* 参数
-// （StreetGutter/CommunityMargin/AreaSlack/GridResolution/TurnPenalty）已随退役删除。
+// Options 控制力导向地图布局（ADR 0023 修订三 / M1）。旧 ELK/cartogram 专属参数
+// （NodeSpacing/LayerSpacing/SymbolWidth/SymbolHeight）已随退役删除。
 type Options struct {
-	// FileWidth/FileHeight：文件卡片统一尺寸（R-D3 放弃「面积=代码量」，统一卡片）。
+	// FileWidth/FileHeight：文件卡片统一尺寸（楼 = 文件，统一卡片美学）。
 	FileWidth  float64
 	FileHeight float64
-	// SymbolWidth/SymbolHeight：文件卡片内部符号网格（z3 预留，首期仅排锚点）。
-	SymbolWidth  float64
-	SymbolHeight float64
-	// NodeSpacing：ELK 同层节点间距（elk.spacing.nodeNode）。
-	NodeSpacing float64
-	// LayerSpacing：ELK 层间距（elk.layered.spacing.nodeNodeBetweenLayers）。
-	LayerSpacing float64
-	// CommunityPadding：社区容器内边距（elk.padding）。
+	// CommunityPadding：社区区域内边距（文件不贴边）。
 	CommunityPadding float64
-	// CommunityGap：顶层社区间距（ELK 顶层布局的 nodeNode 间距）。
+	// CommunityGap：社区区域间最小留白（街道 / 高速走廊）。
 	CommunityGap float64
-	// CornerRadius：正交折线固定圆角档（透传前端）。
+	// CornerRadius：边折线固定圆角档（透传前端 / M3 道路用）。
 	CornerRadius float64
+	// ForceSeed：力导向确定性种子（固定 → 同输入同输出）。
+	ForceSeed int64
+	// ForceIterations：力导向固定迭代数（固定 → 确定性收敛）。
+	ForceIterations int
 	// StructuralPackageThreshold：包结构变化触发局部重排的阈值（D9）。
 	StructuralPackageThreshold int
 	// RedrawOverlapThreshold：社区映射重合度低于此值触发全图重绘（D9，默认 0.7）。
@@ -112,26 +117,20 @@ func (o Options) withDefaults() Options {
 	if o.FileHeight <= 0 {
 		o.FileHeight = 96
 	}
-	if o.SymbolWidth <= 0 {
-		o.SymbolWidth = 132
-	}
-	if o.SymbolHeight <= 0 {
-		o.SymbolHeight = 58
-	}
-	if o.NodeSpacing <= 0 {
-		o.NodeSpacing = 60
-	}
-	if o.LayerSpacing <= 0 {
-		o.LayerSpacing = 80
-	}
 	if o.CommunityPadding <= 0 {
-		o.CommunityPadding = 48
+		o.CommunityPadding = 64
 	}
 	if o.CommunityGap <= 0 {
-		o.CommunityGap = 160
+		o.CommunityGap = 240
 	}
 	if o.CornerRadius <= 0 {
 		o.CornerRadius = 12
+	}
+	if o.ForceSeed == 0 {
+		o.ForceSeed = 1
+	}
+	if o.ForceIterations <= 0 {
+		o.ForceIterations = 400
 	}
 	if o.StructuralPackageThreshold <= 0 {
 		o.StructuralPackageThreshold = 8
@@ -142,72 +141,69 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// Layouter 是 ELK 布局引擎抽象（设计 R-D4）。实现走 Node ELK CLI 子进程
-// （pkg/graph/layout/elk），输入图结构 → 输出世界坐标 + 容器 + 正交边路由。
-// layout 包对实现无依赖（proto-free），便于以纯 Go fake 做编排单测。
+// Layouter 是力导向布局引擎抽象（ADR 0023 修订三 / M1）。实现走 Node ngraph.forcelayout
+// 子进程（pkg/graph/layout/forcemap）：输入文件图（节点带社区归属）→ 输出每文件社区局部
+// 坐标 + 每社区局部 bbox + 社区宏观中心（世界单位）。宏观去重叠打包在 Go 侧（pack.go）。
+// layout 包对实现无依赖（proto-free / JSON），便于以纯 Go fake 做编排单测。
 type Layouter interface {
-	Layout(ctx context.Context, graph LayoutGraph) (*LayoutGeometry, error)
+	Layout(ctx context.Context, graph ForceGraph) (*ForceLayout, error)
 }
 
-// LayoutGraph 是喂给 ELK 的图结构：社区=compound 容器，文件=子节点，社区内/间聚合边。
-type LayoutGraph struct {
-	Communities []LayoutCommunityInput
-	InterEdges  []LayoutEdgeInput // 社区间聚合边（端点 = community id）
-	Params      LayoutParams
+// ForceGraph 是喂给力导向引擎的文件图：节点 = 文件（带社区归属），边 = 文件级聚合无向边。
+type ForceGraph struct {
+	Nodes  []ForceNode
+	Edges  []ForceEdge
+	Params ForceParams
 }
 
-type LayoutCommunityInput struct {
-	ID         string
-	Files      []LayoutNodeInput // 文件卡片（统一尺寸）
-	IntraEdges []LayoutEdgeInput // 社区内文件级聚合边（端点 = file id）
-	NodeCount  int
-}
-
-type LayoutNodeInput struct {
-	ID     string
-	Width  float64
-	Height float64
-}
-
-type LayoutEdgeInput struct {
-	SourceID      string
-	TargetID      string
-	SemanticClass string
-	Weight        int
-}
-
-type LayoutParams struct {
-	NodeSpacing      float64
-	LayerSpacing     float64
-	CommunityPadding float64
-	CommunityGap     float64
-	CornerRadius     float64
-}
-
-// LayoutGeometry 是 ELK 布局产物（世界坐标）。
-type LayoutGeometry struct {
-	Containers []LayoutContainer
-	Nodes      []LayoutPositionedNode
-	Edges      []EdgeRoute
-}
-
-type LayoutContainer struct {
-	ID   string
-	Rect Rect
-}
-
-type LayoutPositionedNode struct {
+type ForceNode struct {
 	ID          string
 	CommunityID string
-	Rect        Rect
+}
+
+type ForceEdge struct {
+	SourceID string
+	TargetID string
+	Weight   float64
+}
+
+type ForceParams struct {
+	Seed         int64
+	Iterations   int
+	CardW        float64 // 文件卡片宽（微观归一化用，使卡片落在 [0,W]）
+	CardH        float64 // 文件卡片高
+	Padding      float64 // 社区区域内边距
+	CommunityGap float64 // 社区间留白（宏观铺开尺度）
+}
+
+// ForceLayout 是力导向引擎产物。Nodes 为社区局部坐标（min 已归零、卡片含于 [0,W]×[0,H]）；
+// Communities 携带各社区局部 bbox（W,H，已含卡片 + padding）+ 宏观中心（打包前种子位置）。
+type ForceLayout struct {
+	Nodes       []ForcePositionedNode
+	Communities []ForceCommunity
+}
+
+type ForcePositionedNode struct {
+	ID          string
+	CommunityID string
+	X           float64
+	Y           float64
+}
+
+type ForceCommunity struct {
+	ID      string
+	W       float64
+	H       float64
+	CenterX float64
+	CenterY float64
 }
 
 // LayoutLevel 标记节点在地图 LOD 体系中的归属层（D1）。
-// z3（符号内部）首期不算坐标不渲染，但 schema 预留。
+// z3（符号内部）首期不算独立坐标不渲染（定位在文件点），但 schema 预留。
 type LayoutLevel int
 
 const (
-	LevelCommunity LayoutLevel = 0 // z0/z1：城市轮廓 / 城区（包）
+	LevelCommunity LayoutLevel = 0 // z0/z1：城市轮廓 / 城区（包/簇）
 	LevelFile      LayoutLevel = 2 // z2：街区（文件）
 	LevelSymbol    LayoutLevel = 3 // z3：建筑内部（符号），首期预留
 )
@@ -237,7 +233,7 @@ type PositionedNode struct {
 	CommunityID string
 	FileID      string
 	PackageID   string
-	// Level：节点所属 LOD 层（D1）。符号节点为 LevelSymbol（首期预留）。
+	// Level：节点所属 LOD 层（D1）。符号节点为 LevelSymbol（定位在文件点，首期预留）。
 	Level LayoutLevel
 }
 
@@ -245,25 +241,25 @@ type Community struct {
 	ID             string
 	AnchorX        float64
 	AnchorY        float64
-	PackageIDs     []string
+	PackageIDs     []string // [0] = 主导包（区标签源），其余按字典序
 	NodeCount      int
 	InternalWeight float64
 	ExternalWeight float64
-	// Bounds：内容驱动撑出的社区地块边界（D3 第 2 步）。AnchorX/Y 为地块中心。
+	// Bounds：社区区域世界矩形（力导向 bbox 经去重叠打包后的最终位置）。AnchorX/Y = 中心。
 	Bounds Rect
 }
 
-// FileBlock 是社区地块内的一个「街区」（一个文件），squarified treemap 排出。
-// 面积按符号数加权后 5 档量化（D3），位置为世界坐标矩形。
+// FileBlock 是社区区域内的一个「街区」（一个文件）。M1 = 以文件世界点为中心的统一卡片
+// （楼 = 文件）；卡片 treemap 打包 / 零重叠精修留 M3。
 type FileBlock struct {
 	FileID      string
 	CommunityID string
 	PackageID   string
 	Rect        Rect
 	SymbolCount int
-	// AreaTier：面积量化档位 1..5（D3 稳定性，跨档才触发重排）。
+	// AreaTier：面积量化档位 1..5（标签重要度 / 角标用，不驱动面积）。
 	AreaTier int
-	// InteriorAnchorX/Y：z3 文件地块内部展开锚点（首期预留，零迁移）。
+	// InteriorAnchorX/Y：z3 文件内部展开锚点（首期预留，零迁移）。
 	InteriorAnchorX float64
 	InteriorAnchorY float64
 }
@@ -280,23 +276,22 @@ type Result struct {
 	Communities []Community
 	Aggregates  []CommunityEdgeAggregate
 	Stats       Stats
-	// Blocks：文件卡片矩形（ELK 子节点 bounds），按 (community, file) 排序确定性。
+	// Blocks：文件卡片矩形，按 (community, file) 排序确定性。
 	Blocks []FileBlock
-	// EdgeRoutes：ELK 正交端口边路由（取代旧 Trunk 捆扎几何）。社区内 + 社区间边，
-	// 按 (source, target, class) 排序确定性。R2 瓦片产线消费其 bendpoints/端口/箭头/语义类。
+	// EdgeRoutes：文件间边路由（M1 = 两端世界坐标直线）。社区内 + 社区间边，
+	// 按 (source, target, class) 排序确定性。下游瓦片产线消费其 points/端点/语义类。
 	EdgeRoutes []EdgeRoute
 }
 
-// Polyline 是正交折线 + 固定圆角档（透传前端）。
+// Polyline 是折线 + 固定圆角档（透传前端）。
 type Polyline struct {
 	Points       [][2]float64
 	CornerRadius float64
 }
 
-// EdgeRoute 是 ELK 正交端口边路由（ADR 0023 修订 R）。取代旧三段式 Trunk/街道捆扎。
-// Points 为世界坐标正交折线（含起点 + bendpoints + 终点）；SourcePort/TargetPort 为
-// 端点落在节点边界上的端口坐标；Arrow 为目标端箭头朝向；CrossCommunity 区分社区内/间，
-// 跨社区时 CommunityA/B 按字典序填（对齐旧 trunk id 习惯，供 R2 干道聚合）。
+// EdgeRoute 是文件间边路由（ADR 0023 修订三 / M1）。Points 为世界坐标折线（M1 = [起点,终点]
+// 直线，M3 升级正交/曲线道路）；SourcePort/TargetPort 为端点；Arrow 为目标端箭头朝向；
+// CrossCommunity 区分社区内/间，跨社区时 CommunityA/B 按字典序填（供下游干道聚合）。
 type EdgeRoute struct {
 	SourceID       string
 	TargetID       string
@@ -310,7 +305,7 @@ type EdgeRoute struct {
 	Weight     int
 	CommunityA string // CrossCommunity 时填，A<B 字典序
 	CommunityB string
-	// CornerRadius：正交折线固定圆角档（透传前端，来自 Options.CornerRadius）。
+	// CornerRadius：折线固定圆角档（透传前端，来自 Options.CornerRadius）。
 	CornerRadius float64
 }
 
@@ -335,14 +330,14 @@ type Stats struct {
 	PackageCount   int
 	FileCount      int
 	CommunityCount int
-	// EdgeRouteCount：ELK 物化的边路由条数（社区内 + 社区间，可观测）。
+	// EdgeRouteCount：物化的边路由条数（社区内 + 社区间，可观测）。
 	EdgeRouteCount int
 }
 
-// Compute 跑一次全量布局（ADR 0023 修订 R）：读图 → Louvain 社区检测 → 构造 ELK
-// 图结构（社区=容器、文件=子节点、社区内/间聚合边）→ 子进程 ELK 布局 → 映射进
-// Result（节点世界坐标 + 容器 bounds + 正交边路由）。ctx 全程响应取消（贯穿读图、
-// ELK 子进程、映射）。layouter 为 ELK 引擎实现（pkg/graph/layout/elk）。
+// Compute 跑一次全量地图布局（ADR 0023 修订三 / M1）：读图 → 聚合到文件级 → 文件图 Louvain
+// 社区聚类 → 子进程力导向（微观文件局部坐标 + 宏观社区中心）→ Go 去重叠打包 → 映射进 Result
+// （文件世界坐标 + 社区区域 + 直线边路由）。ctx 全程响应取消。layouter 为力导向引擎实现
+// （pkg/graph/layout/forcemap）。
 func Compute(ctx context.Context, provider Provider, layouter Layouter, opts Options) (*Result, error) {
 	opts = opts.withDefaults()
 	if layouter == nil {
@@ -356,38 +351,33 @@ func Compute(ctx context.Context, provider Provider, layouter Layouter, opts Opt
 		return &Result{Nodes: map[string]PositionedNode{}}, nil
 	}
 
-	packageIDs := collectPackages(nodes)
-	packageEdges := buildPackageEdges(nodes, edges)
-	detected := DetectCommunities(packageIDs, packageEdges, LouvainOptions{})
-	packageCommunity := normalizeCommunities(detected)
-
-	nodeCommunity := make(map[string]string, len(nodes))
-	for id, n := range nodes {
-		pkg := canonicalPackage(n)
-		comm := packageCommunity[pkg]
-		if comm == "" {
-			comm = "c0000"
-		}
-		nodeCommunity[id] = comm
+	fg := buildFileGraph(nodes, edges)
+	if len(fg.fileIDs) == 0 {
+		// 只有包/模块节点、无文件：无可摆放的楼，返回空几何（不起子进程）。
+		return &Result{Nodes: map[string]PositionedNode{}, Stats: Stats{
+			NodeCount:    len(nodes),
+			EdgeCount:    len(edges),
+			PackageCount: len(collectPackages(nodes)),
+		}}, nil
 	}
 
-	communities := buildCommunities(nodes, edges, packageCommunity, opts)
+	detected := DetectCommunities(fg.fileIDs, fg.undirectedEdges, LouvainOptions{})
+	fileCommunity := normalizeCommunities(detected)
 
-	// 构造 ELK 图结构（社区分治：每社区文件数有界 + 顶层社区摆位）。
-	graph := buildLayoutGraph(nodes, edges, nodeCommunity, communities, opts)
+	forceGraph := buildForceGraph(fg, fileCommunity, opts)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	geom, err := layouter.Layout(ctx, graph)
+	geom, err := layouter.Layout(ctx, forceGraph)
 	if err != nil {
-		return nil, fmt.Errorf("elk layout: %w", err)
+		return nil, fmt.Errorf("forcemap layout: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
-	// 映射 ELK 几何 → Result：文件/符号/包节点世界坐标 + 社区 bounds + 边路由。
-	mapped := mapGeometry(nodes, nodeCommunity, communities, geom, opts)
+	regions := packCommunities(geom.Communities, opts)
+	mapped := mapForceLayout(nodes, edges, fg, fileCommunity, geom, regions, opts)
 	aggregates := aggregateCommunityEdges(edges, mapped.Nodes)
 
 	return &Result{
@@ -399,9 +389,9 @@ func Compute(ctx context.Context, provider Provider, layouter Layouter, opts Opt
 		Stats: Stats{
 			NodeCount:      len(nodes),
 			EdgeCount:      len(edges),
-			PackageCount:   len(packageIDs),
+			PackageCount:   len(collectPackages(nodes)),
 			FileCount:      countFiles(nodes),
-			CommunityCount: len(communities),
+			CommunityCount: len(mapped.Communities),
 			EdgeRouteCount: len(mapped.EdgeRoutes),
 		},
 	}, nil
@@ -511,32 +501,6 @@ func collectPackages(nodes map[string]Node) []string {
 	return out
 }
 
-func buildPackageEdges(nodes map[string]Node, edges []Edge) []WeightedEdge {
-	weights := map[[2]string]float64{}
-	for _, e := range edges {
-		a := canonicalPackage(nodes[e.SourceID])
-		b := canonicalPackage(nodes[e.TargetID])
-		if a == "" || b == "" || a == b {
-			continue
-		}
-		if b < a {
-			a, b = b, a
-		}
-		weights[[2]string{a, b}] += e.Weight
-	}
-	out := make([]WeightedEdge, 0, len(weights))
-	for k, w := range weights {
-		out = append(out, WeightedEdge{Source: k[0], Target: k[1], Weight: w})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Source != out[j].Source {
-			return out[i].Source < out[j].Source
-		}
-		return out[i].Target < out[j].Target
-	})
-	return out
-}
-
 func normalizeCommunities(result CommunityDetection) map[string]string {
 	groups := map[string][]string{}
 	for nodeID, communityID := range result.Assignment {
@@ -567,70 +531,6 @@ func normalizeCommunities(result CommunityDetection) map[string]string {
 	return out
 }
 
-func buildCommunities(nodes map[string]Node, edges []Edge, packageCommunity map[string]string, opts Options) []Community {
-	byCommunity := map[string]*Community{}
-	for _, n := range nodes {
-		pkg := canonicalPackage(n)
-		commID := packageCommunity[pkg]
-		if commID == "" {
-			commID = "c0000"
-		}
-		comm := byCommunity[commID]
-		if comm == nil {
-			comm = &Community{ID: commID}
-			byCommunity[commID] = comm
-		}
-		comm.NodeCount++
-		if !containsString(comm.PackageIDs, pkg) {
-			comm.PackageIDs = append(comm.PackageIDs, pkg)
-		}
-	}
-	for _, e := range edges {
-		src := nodes[e.SourceID]
-		dst := nodes[e.TargetID]
-		a := packageCommunity[canonicalPackage(src)]
-		b := packageCommunity[canonicalPackage(dst)]
-		if a == "" {
-			a = "c0000"
-		}
-		if b == "" {
-			b = "c0000"
-		}
-		if a == b {
-			byCommunity[a].InternalWeight += e.Weight
-		} else {
-			byCommunity[a].ExternalWeight += e.Weight
-			byCommunity[b].ExternalWeight += e.Weight
-		}
-	}
-	out := make([]Community, 0, len(byCommunity))
-	for _, comm := range byCommunity {
-		sort.Strings(comm.PackageIDs)
-		out = append(out, *comm)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].NodeCount != out[j].NodeCount {
-			return out[i].NodeCount > out[j].NodeCount
-		}
-		if out[i].ExternalWeight != out[j].ExternalWeight {
-			return out[i].ExternalWeight > out[j].ExternalWeight
-		}
-		return out[i].PackageIDs[0] < out[j].PackageIDs[0]
-	})
-	cols := int(math.Ceil(math.Sqrt(float64(len(out)))))
-	if cols < 1 {
-		cols = 1
-	}
-	for i := range out {
-		row := i / cols
-		col := i % cols
-		out[i].AnchorX = float64(col) * opts.CommunityGap
-		out[i].AnchorY = float64(row) * opts.CommunityGap
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
-}
-
 func aggregateCommunityEdges(edges []Edge, positioned map[string]PositionedNode) []CommunityEdgeAggregate {
 	counts := map[[3]string]int{}
 	for _, e := range edges {
@@ -643,6 +543,9 @@ func aggregateCommunityEdges(edges []Edge, positioned map[string]PositionedNode)
 			continue
 		}
 		a, b := src.CommunityID, dst.CommunityID
+		if a == "" || b == "" || a == b {
+			continue
+		}
 		if b < a {
 			a, b = b, a
 		}
@@ -839,8 +742,8 @@ func routeCommunities(e EdgeRoute, nodes map[string]PositionedNode) []string {
 	return nil
 }
 
-// mergeEdgeRoutesByCommunity 按涉及社区复用 ELK 边路由：任一涉及社区受影响则取
-// current（需重布），全部冻结则复用 previous（按 key 对齐）。输出按 key 排序，确定性。
+// mergeEdgeRoutesByCommunity 按涉及社区复用边路由：任一涉及社区受影响则取 current（需
+// 重布），全部冻结则复用 previous（按 key 对齐）。输出按 key 排序，确定性。
 func mergeEdgeRoutesByCommunity(previous, current []EdgeRoute, prevNodes, curNodes map[string]PositionedNode, affected map[string]bool) []EdgeRoute {
 	prevByKey := make(map[string]EdgeRoute, len(previous))
 	for _, e := range previous {
@@ -929,11 +832,19 @@ func inferPackageID(n Node) string {
 	return "root"
 }
 
+// canonicalFile 是文件节点与其符号共享的文件键（优先 FileID/FilePath，使文件节点与
+// 其符号聚到同一街区；旧版「File 节点优先 ID」会把文件与符号分到不同街区，已修正）。
 func canonicalFile(n Node) string {
+	if n.FileID != "" {
+		return n.FileID
+	}
+	if n.FilePath != "" {
+		return n.FilePath
+	}
 	if n.Kind == KindFile && n.ID != "" {
 		return n.ID
 	}
-	return inferFileID(n)
+	return "nofile:" + n.ID
 }
 
 func inferFileID(n Node) string {
@@ -952,6 +863,9 @@ func inferFileID(n Node) string {
 func countFiles(nodes map[string]Node) int {
 	files := map[string]bool{}
 	for _, n := range nodes {
+		if n.Kind == KindPackage || n.Kind == KindModule {
+			continue
+		}
 		files[canonicalFile(n)] = true
 	}
 	return len(files)
@@ -996,13 +910,4 @@ func displayName(n Node) string {
 		return n.Name
 	}
 	return n.ID
-}
-
-func containsString(values []string, target string) bool {
-	for _, v := range values {
-		if v == target {
-			return true
-		}
-	}
-	return false
 }

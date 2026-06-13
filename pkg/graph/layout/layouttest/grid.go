@@ -1,6 +1,6 @@
-// Package layouttest 提供测试用的确定性 layout.Layouter（纯 Go 网格布局，不起子进程），
-// 供 maptile / graphtest 等外部测试包脱离 ELK CLI 跑确定性逻辑。真实 ELK CLI 的端到端
-// 验证在 pkg/graph/layout/elk 的集成测试里。
+// Package layouttest 提供测试用的确定性 layout.Layouter（纯 Go 网格摆位，不起子进程），
+// 供 maptile / graphtest 等外部测试包脱离真实 forcemap CLI 跑确定性逻辑。真实
+// ngraph.forcelayout CLI 的端到端验证在 pkg/graph/layout/forcemap 集成测试 + 骨架测试里。
 package layouttest
 
 import (
@@ -11,148 +11,75 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
 )
 
-// New 返回一个确定性网格 Layouter：每社区文件排网格、社区横向排一行，产出非重叠、
-// 正交边、卡片含于容器的几何（满足 layout.Validate 契约）。
+// New 返回一个确定性网格力导向 Layouter：每社区文件排网格 → 局部坐标 + 局部 bbox；社区
+// 中心铺到远距网格，使 Go 去重叠打包产出非重叠区域 + 卡片含于区域（满足 layout.Validate）。
 func New() layout.Layouter { return gridLayouter{} }
 
 type gridLayouter struct{}
 
-func (gridLayouter) Layout(_ context.Context, g layout.LayoutGraph) (*layout.LayoutGeometry, error) {
-	geom := &layout.LayoutGeometry{}
-	comms := append([]layout.LayoutCommunityInput(nil), g.Communities...)
-	sort.Slice(comms, func(i, j int) bool { return comms[i].ID < comms[j].ID })
-
+func (gridLayouter) Layout(_ context.Context, g layout.ForceGraph) (*layout.ForceLayout, error) {
+	cardW, cardH, pad := g.Params.CardW, g.Params.CardH, g.Params.Padding
+	if cardW <= 0 {
+		cardW = 220
+	}
+	if cardH <= 0 {
+		cardH = 96
+	}
+	if pad <= 0 {
+		pad = 64
+	}
 	gap := g.Params.CommunityGap
 	if gap <= 0 {
-		gap = 160
+		gap = 240
 	}
-	pad := g.Params.CommunityPadding
-	if pad <= 0 {
-		pad = 48
-	}
-	cellGap := g.Params.NodeSpacing
-	if cellGap <= 0 {
-		cellGap = 60
-	}
+	pitchX, pitchY := cardW*1.6, cardH*1.6
 
-	fileCenter := map[string][2]float64{}
-	containerCenter := map[string][2]float64{}
-	cursorX := 0.0
+	byComm := map[string][]string{}
+	order := make([]string, 0)
+	for _, n := range g.Nodes {
+		if _, ok := byComm[n.CommunityID]; !ok {
+			order = append(order, n.CommunityID)
+		}
+		byComm[n.CommunityID] = append(byComm[n.CommunityID], n.ID)
+	}
+	sort.Strings(order)
 
-	for _, c := range comms {
-		files := append([]layout.LayoutNodeInput(nil), c.Files...)
-		sort.Slice(files, func(i, j int) bool { return files[i].ID < files[j].ID })
+	out := &layout.ForceLayout{}
+	maxSide := 0.0
+	for _, comm := range order {
+		files := byComm[comm]
+		sort.Strings(files)
 		n := len(files)
-		cw, ch := 220.0, 96.0
-		if n > 0 {
-			if files[0].Width > 0 {
-				cw = files[0].Width
-			}
-			if files[0].Height > 0 {
-				ch = files[0].Height
-			}
+		gcols := int(math.Ceil(math.Sqrt(float64(maxInt(n, 1)))))
+		if gcols < 1 {
+			gcols = 1
 		}
-		cols := int(math.Ceil(math.Sqrt(float64(maxInt(n, 1)))))
-		if cols < 1 {
-			cols = 1
-		}
-		rows := int(math.Ceil(float64(maxInt(n, 1)) / float64(cols)))
-		contentW := float64(cols)*(cw+cellGap) - cellGap
-		contentH := float64(rows)*(ch+cellGap) - cellGap
-		containerW := contentW + 2*pad
-		containerH := contentH + 2*pad
-		if n == 0 {
-			containerW, containerH = 2*pad+100, 2*pad+100
-		}
-		ox := cursorX
-		geom.Containers = append(geom.Containers, layout.LayoutContainer{ID: c.ID, Rect: layout.Rect{X: ox, Y: 0, W: containerW, H: containerH}})
-		containerCenter[c.ID] = [2]float64{ox + containerW/2, containerH / 2}
-
+		grows := int(math.Ceil(float64(maxInt(n, 1)) / float64(gcols)))
 		for i, f := range files {
-			col := i % cols
-			row := i / cols
-			x := ox + pad + float64(col)*(cw+cellGap)
-			y := pad + float64(row)*(ch+cellGap)
-			geom.Nodes = append(geom.Nodes, layout.LayoutPositionedNode{ID: f.ID, CommunityID: c.ID, Rect: layout.Rect{X: x, Y: y, W: cw, H: ch}})
-			fileCenter[f.ID] = [2]float64{x + cw/2, y + ch/2}
+			col := i % gcols
+			row := i / gcols
+			x := pad + cardW/2 + float64(col)*pitchX
+			y := pad + cardH/2 + float64(row)*pitchY
+			out.Nodes = append(out.Nodes, layout.ForcePositionedNode{ID: f, CommunityID: comm, X: x, Y: y})
 		}
-
-		intra := append([]layout.LayoutEdgeInput(nil), c.IntraEdges...)
-		sort.Slice(intra, func(i, j int) bool {
-			if intra[i].SourceID != intra[j].SourceID {
-				return intra[i].SourceID < intra[j].SourceID
-			}
-			return intra[i].TargetID < intra[j].TargetID
-		})
-		for _, e := range intra {
-			s, ok1 := fileCenter[e.SourceID]
-			d, ok2 := fileCenter[e.TargetID]
-			if !ok1 || !ok2 {
-				continue
-			}
-			geom.Edges = append(geom.Edges, orthogonalRoute(e, s, d, false, "", ""))
-		}
-		cursorX += containerW + gap
+		w := float64(gcols-1)*pitchX + cardW + 2*pad
+		h := float64(grows-1)*pitchY + cardH + 2*pad
+		out.Communities = append(out.Communities, layout.ForceCommunity{ID: comm, W: w, H: h})
+		maxSide = math.Max(maxSide, math.Max(w, h))
 	}
 
-	inter := append([]layout.LayoutEdgeInput(nil), g.InterEdges...)
-	sort.Slice(inter, func(i, j int) bool {
-		if inter[i].SourceID != inter[j].SourceID {
-			return inter[i].SourceID < inter[j].SourceID
-		}
-		return inter[i].TargetID < inter[j].TargetID
-	})
-	for _, e := range inter {
-		s, ok1 := containerCenter[e.SourceID]
-		d, ok2 := containerCenter[e.TargetID]
-		if !ok1 || !ok2 {
-			continue
-		}
-		a, b := e.SourceID, e.TargetID
-		if b < a {
-			a, b = b, a
-		}
-		geom.Edges = append(geom.Edges, orthogonalRoute(e, s, d, true, a, b))
+	macroSpacing := maxSide + gap + 1
+	cols := int(math.Ceil(math.Sqrt(float64(maxInt(len(out.Communities), 1)))))
+	if cols < 1 {
+		cols = 1
 	}
-	return geom, nil
-}
-
-func orthogonalRoute(e layout.LayoutEdgeInput, s, d [2]float64, cross bool, ca, cb string) layout.EdgeRoute {
-	var pts [][2]float64
-	if s[0] == d[0] || s[1] == d[1] {
-		pts = [][2]float64{s, d}
-	} else {
-		pts = [][2]float64{s, {d[0], s[1]}, d}
+	for i := range out.Communities {
+		ci := i % cols
+		ri := i / cols
+		out.Communities[i].CenterX = float64(ci) * macroSpacing
+		out.Communities[i].CenterY = float64(ri) * macroSpacing
 	}
-	arrow := 0
-	if len(pts) >= 2 {
-		last := pts[len(pts)-1]
-		prev := pts[len(pts)-2]
-		dx, dy := last[0]-prev[0], last[1]-prev[1]
-		switch {
-		case math.Abs(dx) >= math.Abs(dy) && dx > 0:
-			arrow = 1
-		case math.Abs(dx) >= math.Abs(dy) && dx < 0:
-			arrow = 2
-		case dy > 0:
-			arrow = 3
-		case dy < 0:
-			arrow = 4
-		}
-	}
-	return layout.EdgeRoute{
-		SourceID:       e.SourceID,
-		TargetID:       e.TargetID,
-		SemanticClass:  e.SemanticClass,
-		CrossCommunity: cross,
-		Points:         pts,
-		SourcePort:     s,
-		TargetPort:     d,
-		Arrow:          arrow,
-		Weight:         e.Weight,
-		CommunityA:     ca,
-		CommunityB:     cb,
-	}
+	return out, nil
 }
 
 func maxInt(a, b int) int {

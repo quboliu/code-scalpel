@@ -34,7 +34,7 @@ type LayoutPrecomputer struct {
 	db           *sql.DB
 	pollInterval time.Duration
 	options      layout.Options
-	// layouter 是 ELK 布局引擎（pkg/graph/layout/elk 子进程实现，ADR 0023 修订 R）。
+	// layouter 是力导向布局引擎（pkg/graph/layout/forcemap 子进程实现，ADR 0023 修订三 / M1）。
 	layouter layout.Layouter
 	// tileStore 非 nil 时，布局写盘后产整套地图瓦片并原子切版本（D6）。
 	tileStore *maptile.Store
@@ -85,7 +85,7 @@ func WithLayoutOptions(options layout.Options) LayoutPrecomputerOption {
 	}
 }
 
-// WithLayouter 注入 ELK 布局引擎（ADR 0023 修订 R）。未注入则 Compute 报错（fail-closed，
+// WithLayouter 注入力导向布局引擎（ADR 0023 修订三 / M1）。未注入则 Compute 报错（fail-closed，
 // 不静默退化为无布局）。
 func WithLayouter(l layout.Layouter) LayoutPrecomputerOption {
 	return func(p *LayoutPrecomputer) {

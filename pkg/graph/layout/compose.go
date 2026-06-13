@@ -5,9 +5,12 @@ import (
 	"sort"
 )
 
-// compose.go：ELK 布局的输入构造（buildLayoutGraph）+ 产物映射（mapGeometry）。
-// 取代旧 cartogram.go 的装箱与节点摆位——文件坐标/容器/边路由全部来自 ELK，
-// 本文件只负责把图结构喂给 ELK，并把 ELK 世界坐标灌回符号/包节点（z3 锚点预留）。
+// compose.go：力导向地图布局的输入构造（buildFileGraph / buildForceGraph）+ 产物映射
+// （mapForceLayout）。ADR 0023 修订三 / M1。取代旧 ELK compound 容器构造与几何回灌。
+//
+// 数据流：节点聚合到文件级（楼 = 文件，符号挂到所属文件）→ 文件图（无向边喂 Louvain +
+// 力导向、有向聚合喂边路由）→ 力导向产局部坐标 + 社区 bbox + 宏观中心 → Go 去重叠打包
+// （pack.go）定社区世界区域 → 文件世界坐标 = 区域 origin + 局部坐标 → Result。
 
 // fileGroup 是一个文件街区的节点聚合（文件节点 + 其符号节点）。
 type fileGroup struct {
@@ -15,58 +18,6 @@ type fileGroup struct {
 	packageID string
 	fileNode  *Node
 	symbols   []Node
-}
-
-// commGroup 是一个社区的内容分组。
-type commGroup struct {
-	id        string
-	files     []*fileGroup
-	fileIndex map[string]*fileGroup
-	pkgNodes  []Node
-}
-
-// groupCommunities 把节点按社区 → 文件 → 符号分组（确定性：文件按 id 排序）。
-func groupCommunities(nodes map[string]Node, nodeCommunity map[string]string) (map[string]*commGroup, []string) {
-	groups := map[string]*commGroup{}
-	get := func(commID string) *commGroup {
-		g := groups[commID]
-		if g == nil {
-			g = &commGroup{id: commID, fileIndex: map[string]*fileGroup{}}
-			groups[commID] = g
-		}
-		return g
-	}
-	for _, n := range nodes {
-		commID := nodeCommunity[n.ID]
-		if commID == "" {
-			commID = "c0000"
-		}
-		g := get(commID)
-		if n.Kind == KindPackage || n.Kind == KindModule {
-			g.pkgNodes = append(g.pkgNodes, n)
-			continue
-		}
-		fileID := canonicalFile(n)
-		fg := g.fileIndex[fileID]
-		if fg == nil {
-			fg = &fileGroup{fileID: fileID, packageID: canonicalPackage(n)}
-			g.fileIndex[fileID] = fg
-			g.files = append(g.files, fg)
-		}
-		if n.Kind == KindFile {
-			nn := n
-			fg.fileNode = &nn
-		} else {
-			fg.symbols = append(fg.symbols, n)
-		}
-	}
-	ids := make([]string, 0, len(groups))
-	for id, g := range groups {
-		sort.Slice(g.files, func(i, j int) bool { return g.files[i].fileID < g.files[j].fileID })
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return groups, ids
 }
 
 // edgeAgg 是一对端点的聚合（按语义类计数 + 总权重）。
@@ -83,16 +34,58 @@ func (a *edgeAgg) add(class string, w int) {
 	a.total += w
 }
 
-// buildLayoutGraph 构造喂给 ELK 的图结构（设计 R-D4）：
-//   - 每社区 = 一个 compound 容器，文件 = 统一尺寸子节点；
-//   - 社区内文件级聚合边（有向，保留方向供箭头）；
-//   - 社区间聚合边（端点 = community id），每对一条（主导类 + 总流量）。
-func buildLayoutGraph(nodes map[string]Node, edges []Edge, nodeCommunity map[string]string, communities []Community, opts Options) LayoutGraph {
-	groups, commIDs := groupCommunities(nodes, nodeCommunity)
+// fileGraph 是聚合到文件级的代码图：文件节点 + 无向聚合边（聚类/力导向用）+ 有向聚合边
+// （边路由用）。
+type fileGraph struct {
+	fileIDs         []string              // 排序确定
+	groups          map[string]*fileGroup // fileID -> 文件街区
+	packageNodes    []Node                // 包/模块节点（区标签 / 顶层定位用，不进力导向）
+	undirectedEdges []WeightedEdge        // 文件-文件无向聚合（喂 Louvain + 力导向）
+	directed        []directedFileEdge    // 文件-文件有向聚合（喂边路由，排序确定）
+}
 
-	// 文件级（社区内）+ 社区级（社区间）边聚合。
-	intra := map[string]map[[2]string]*edgeAgg{} // comm -> (srcFile,dstFile) -> agg
-	inter := map[[2]string]*edgeAgg{}             // (commA,commB) 字典序 -> agg
+type directedFileEdge struct {
+	source string
+	target string
+	class  string
+	weight int
+}
+
+// buildFileGraph 把任意粒度的代码图聚合到文件级：包/模块节点单列；其余按 canonicalFile
+// 分到街区（文件节点 + 符号）；边按文件端点聚合（跳过包节点端点与自环）。
+func buildFileGraph(nodes map[string]Node, edges []Edge) fileGraph {
+	groups := map[string]*fileGroup{}
+	var packageNodes []Node
+	for _, n := range nodes {
+		if n.Kind == KindPackage || n.Kind == KindModule {
+			packageNodes = append(packageNodes, n)
+			continue
+		}
+		fileID := canonicalFile(n)
+		g := groups[fileID]
+		if g == nil {
+			g = &fileGroup{fileID: fileID, packageID: canonicalPackage(n)}
+			groups[fileID] = g
+		}
+		if n.Kind == KindFile {
+			nn := n
+			g.fileNode = &nn
+			// 文件节点的包归属更权威。
+			g.packageID = canonicalPackage(n)
+		} else {
+			g.symbols = append(g.symbols, n)
+		}
+	}
+
+	fileIDs := make([]string, 0, len(groups))
+	for id, g := range groups {
+		sortNodes(g.symbols)
+		fileIDs = append(fileIDs, id)
+	}
+	sort.Strings(fileIDs)
+
+	// 有向文件级聚合（边路由）。
+	directedAgg := map[[2]string]*edgeAgg{}
 	for _, e := range edges {
 		sn, ok := nodes[e.SourceID]
 		if !ok {
@@ -102,104 +95,92 @@ func buildLayoutGraph(nodes map[string]Node, edges []Edge, nodeCommunity map[str
 		if !ok {
 			continue
 		}
-		sc, dc := nodeCommunity[e.SourceID], nodeCommunity[e.TargetID]
-		if sc == "" {
-			sc = "c0000"
+		if sn.Kind == KindPackage || sn.Kind == KindModule || dn.Kind == KindPackage || dn.Kind == KindModule {
+			continue
 		}
-		if dc == "" {
-			dc = "c0000"
+		sf, df := canonicalFile(sn), canonicalFile(dn)
+		if sf == "" || df == "" || sf == df {
+			continue
 		}
-		class := SemanticClass(e.Kind)
-		w := int(math.Max(1, e.Weight))
-		if sc == dc {
-			sf, df := canonicalFile(sn), canonicalFile(dn)
-			if sf == "" || df == "" || sf == df {
-				continue
-			}
-			if intra[sc] == nil {
-				intra[sc] = map[[2]string]*edgeAgg{}
-			}
-			key := [2]string{sf, df}
-			if intra[sc][key] == nil {
-				intra[sc][key] = &edgeAgg{}
-			}
-			intra[sc][key].add(class, w)
-		} else {
-			a, b := sc, dc
-			if b < a {
-				a, b = b, a
-			}
-			key := [2]string{a, b}
-			if inter[key] == nil {
-				inter[key] = &edgeAgg{}
-			}
-			inter[key].add(class, w)
+		key := [2]string{sf, df}
+		agg := directedAgg[key]
+		if agg == nil {
+			agg = &edgeAgg{}
+			directedAgg[key] = agg
 		}
+		agg.add(SemanticClass(e.Kind), int(math.Max(1, e.Weight)))
 	}
-
-	commByID := map[string]Community{}
-	for _, c := range communities {
-		commByID[c.ID] = c
+	directed := make([]directedFileEdge, 0, len(directedAgg))
+	for k, agg := range directedAgg {
+		directed = append(directed, directedFileEdge{
+			source: k[0], target: k[1], class: dominantClass(agg.byClass), weight: agg.total,
+		})
 	}
+	sort.Slice(directed, func(i, j int) bool {
+		if directed[i].source != directed[j].source {
+			return directed[i].source < directed[j].source
+		}
+		if directed[i].target != directed[j].target {
+			return directed[i].target < directed[j].target
+		}
+		return directed[i].class < directed[j].class
+	})
 
-	out := LayoutGraph{
-		Params: LayoutParams{
-			NodeSpacing:      opts.NodeSpacing,
-			LayerSpacing:     opts.LayerSpacing,
-			CommunityPadding: opts.CommunityPadding,
-			CommunityGap:     opts.CommunityGap,
-			CornerRadius:     opts.CornerRadius,
+	// 无向文件级聚合（聚类 + 力导向）：两向求和。
+	undirectedAgg := map[[2]string]float64{}
+	for _, e := range directed {
+		a, b := e.source, e.target
+		if b < a {
+			a, b = b, a
+		}
+		undirectedAgg[[2]string{a, b}] += float64(e.weight)
+	}
+	undirected := make([]WeightedEdge, 0, len(undirectedAgg))
+	for k, w := range undirectedAgg {
+		undirected = append(undirected, WeightedEdge{Source: k[0], Target: k[1], Weight: w})
+	}
+	sort.Slice(undirected, func(i, j int) bool {
+		if undirected[i].Source != undirected[j].Source {
+			return undirected[i].Source < undirected[j].Source
+		}
+		return undirected[i].Target < undirected[j].Target
+	})
+
+	return fileGraph{
+		fileIDs:         fileIDs,
+		groups:          groups,
+		packageNodes:    packageNodes,
+		undirectedEdges: undirected,
+		directed:        directed,
+	}
+}
+
+// buildForceGraph 把文件图 + 社区归属构造成力导向引擎输入（确定性排序）。
+func buildForceGraph(fg fileGraph, fileCommunity map[string]string, opts Options) ForceGraph {
+	out := ForceGraph{
+		Params: ForceParams{
+			Seed:         opts.ForceSeed,
+			Iterations:   opts.ForceIterations,
+			CardW:        opts.FileWidth,
+			CardH:        opts.FileHeight,
+			Padding:      opts.CommunityPadding,
+			CommunityGap: opts.CommunityGap,
 		},
 	}
-
-	for _, commID := range commIDs {
-		g := groups[commID]
-		ci := LayoutCommunityInput{ID: commID, NodeCount: commByID[commID].NodeCount}
-		for _, fg := range g.files {
-			ci.Files = append(ci.Files, LayoutNodeInput{ID: fg.fileID, Width: opts.FileWidth, Height: opts.FileHeight})
+	for _, id := range fg.fileIDs {
+		comm := fileCommunity[id]
+		if comm == "" {
+			comm = "c0000"
 		}
-		// 社区内边（确定性排序）。
-		intraEdges := intra[commID]
-		keys := make([][2]string, 0, len(intraEdges))
-		for k := range intraEdges {
-			keys = append(keys, k)
-		}
-		sort.Slice(keys, func(i, j int) bool {
-			if keys[i][0] != keys[j][0] {
-				return keys[i][0] < keys[j][0]
-			}
-			return keys[i][1] < keys[j][1]
-		})
-		for _, k := range keys {
-			agg := intraEdges[k]
-			ci.IntraEdges = append(ci.IntraEdges, LayoutEdgeInput{
-				SourceID: k[0], TargetID: k[1], SemanticClass: dominantClass(agg.byClass), Weight: agg.total,
-			})
-		}
-		out.Communities = append(out.Communities, ci)
+		out.Nodes = append(out.Nodes, ForceNode{ID: id, CommunityID: comm})
 	}
-
-	// 社区间边（确定性排序）。
-	interKeys := make([][2]string, 0, len(inter))
-	for k := range inter {
-		interKeys = append(interKeys, k)
-	}
-	sort.Slice(interKeys, func(i, j int) bool {
-		if interKeys[i][0] != interKeys[j][0] {
-			return interKeys[i][0] < interKeys[j][0]
-		}
-		return interKeys[i][1] < interKeys[j][1]
-	})
-	for _, k := range interKeys {
-		agg := inter[k]
-		out.InterEdges = append(out.InterEdges, LayoutEdgeInput{
-			SourceID: k[0], TargetID: k[1], SemanticClass: dominantClass(agg.byClass), Weight: agg.total,
-		})
+	for _, e := range fg.undirectedEdges {
+		out.Edges = append(out.Edges, ForceEdge{SourceID: e.Source, TargetID: e.Target, Weight: e.Weight})
 	}
 	return out
 }
 
-// mappedResult 是 mapGeometry 的产物。
+// mappedResult 是 mapForceLayout 的产物。
 type mappedResult struct {
 	Nodes       map[string]PositionedNode
 	Communities []Community
@@ -207,62 +188,64 @@ type mappedResult struct {
 	EdgeRoutes  []EdgeRoute
 }
 
-// mapGeometry 把 ELK 世界坐标几何映射回 Result：文件卡片 → FileBlock + 文件节点；
-// 符号节点排进文件卡片内部网格（z3 锚点预留）；包/模块节点排在社区容器顶部边带；
-// 社区容器 → Community.Bounds；ELK 边路由 → EdgeRoute。
-func mapGeometry(nodes map[string]Node, nodeCommunity map[string]string, communities []Community, geom *LayoutGeometry, opts Options) mappedResult {
-	groups, _ := groupCommunities(nodes, nodeCommunity)
-	commStat := map[string]Community{}
-	for _, c := range communities {
-		commStat[c.ID] = c
-	}
-	containerByID := map[string]Rect{}
-	for _, c := range geom.Containers {
-		containerByID[c.ID] = c.Rect
-	}
-	fileRectByID := map[string]Rect{}
-	fileCommByID := map[string]string{}
+// mapForceLayout 把力导向局部坐标 + 去重叠打包后的社区区域映射回 Result：文件世界坐标 =
+// 区域 origin + 局部坐标；文件卡片以文件点为中心；符号定位在文件点（z3 锚点）；包节点定位
+// 在其主导社区中心；社区 → Community（Bounds + 主导包标签 + 统计）；边 → 直线 EdgeRoute。
+func mapForceLayout(nodes map[string]Node, edges []Edge, fg fileGraph, fileCommunity map[string]string, geom *ForceLayout, regions map[string]Rect, opts Options) mappedResult {
+	localByFile := make(map[string][2]float64, len(geom.Nodes))
 	for _, n := range geom.Nodes {
-		fileRectByID[n.ID] = n.Rect
-		fileCommByID[n.ID] = n.CommunityID
+		localByFile[n.ID] = [2]float64{n.X, n.Y}
 	}
 
 	out := mappedResult{Nodes: make(map[string]PositionedNode, len(nodes))}
+	fileGlobalPt := make(map[string][2]float64, len(fg.fileIDs))
+	blocks := make([]FileBlock, 0, len(fg.fileIDs))
 
-	// 文件卡片 → FileBlock + 文件/符号节点。
-	blocks := make([]FileBlock, 0, len(geom.Nodes))
-	for _, g := range groups {
-		for _, fg := range g.files {
-			rect, ok := fileRectByID[fg.fileID]
-			if !ok {
-				continue
-			}
-			symCount := len(fg.symbols)
-			b := FileBlock{
-				FileID:          fg.fileID,
-				CommunityID:     g.id,
-				PackageID:       fg.packageID,
-				Rect:            rect,
-				SymbolCount:     symCount,
-				AreaTier:        quantizeAreaTier(symCount),
-				InteriorAnchorX: rect.CenterX(),
-				InteriorAnchorY: rect.CenterY(),
-			}
-			blocks = append(blocks, b)
-			placeBlockNodes(out.Nodes, b, fg, opts)
+	for _, fileID := range fg.fileIDs {
+		g := fg.groups[fileID]
+		commID := fileCommunity[fileID]
+		if commID == "" {
+			commID = "c0000"
 		}
-		// 包/模块节点排在社区容器顶部边带（level community）。
-		container := containerByID[g.id]
-		pkgs := append([]Node(nil), g.pkgNodes...)
-		sortNodes(pkgs)
-		for j, n := range pkgs {
-			out.Nodes[n.ID] = PositionedNode{
-				ID:          n.ID,
-				X:           container.X + float64(j%8)*opts.FileWidth,
-				Y:           container.Y + float64(j/8)*opts.SymbolHeight,
-				CommunityID: g.id,
-				PackageID:   canonicalPackage(n),
-				Level:       LevelCommunity,
+		region := regions[commID]
+		local := localByFile[fileID]
+		px := region.X + local[0]
+		py := region.Y + local[1]
+		fileGlobalPt[fileID] = [2]float64{px, py}
+
+		card := Rect{X: px - opts.FileWidth/2, Y: py - opts.FileHeight/2, W: opts.FileWidth, H: opts.FileHeight}
+		symCount := len(g.symbols)
+		blocks = append(blocks, FileBlock{
+			FileID:          fileID,
+			CommunityID:     commID,
+			PackageID:       g.packageID,
+			Rect:            card,
+			SymbolCount:     symCount,
+			AreaTier:        quantizeAreaTier(symCount),
+			InteriorAnchorX: px,
+			InteriorAnchorY: py,
+		})
+
+		if g.fileNode != nil {
+			out.Nodes[g.fileNode.ID] = PositionedNode{
+				ID:          g.fileNode.ID,
+				X:           px,
+				Y:           py,
+				CommunityID: commID,
+				FileID:      fileID,
+				PackageID:   g.packageID,
+				Level:       LevelFile,
+			}
+		}
+		for _, s := range g.symbols {
+			out.Nodes[s.ID] = PositionedNode{
+				ID:          s.ID,
+				X:           px,
+				Y:           py,
+				CommunityID: commID,
+				FileID:      fileID,
+				PackageID:   g.packageID,
+				Level:       LevelSymbol,
 			}
 		}
 	}
@@ -274,66 +257,239 @@ func mapGeometry(nodes map[string]Node, nodeCommunity map[string]string, communi
 	})
 	out.Blocks = blocks
 
-	// 社区容器 → Community（携带 stat 的 NodeCount/weights/PackageIDs + ELK bounds）。
-	comms := make([]Community, 0, len(geom.Containers))
-	for _, c := range geom.Containers {
-		comm := commStat[c.ID]
-		comm.ID = c.ID
-		comm.Bounds = c.Rect
-		comm.AnchorX = c.Rect.CenterX()
-		comm.AnchorY = c.Rect.CenterY()
-		comms = append(comms, comm)
+	// 包节点定位在其主导社区中心（LevelCommunity）。
+	pkgToComm := dominantCommunityByPackage(fg, fileCommunity)
+	pkgNodes := append([]Node(nil), fg.packageNodes...)
+	sortNodes(pkgNodes)
+	for _, n := range pkgNodes {
+		commID := pkgToComm[canonicalPackage(n)]
+		if commID == "" {
+			continue
+		}
+		region := regions[commID]
+		out.Nodes[n.ID] = PositionedNode{
+			ID:          n.ID,
+			X:           region.CenterX(),
+			Y:           region.CenterY(),
+			CommunityID: commID,
+			PackageID:   canonicalPackage(n),
+			Level:       LevelCommunity,
+		}
 	}
-	sort.Slice(comms, func(i, j int) bool { return comms[i].ID < comms[j].ID })
-	out.Communities = comms
 
-	// ELK 边路由（带上固定圆角档）。
-	routes := make([]EdgeRoute, 0, len(geom.Edges))
-	for _, e := range geom.Edges {
-		e.CornerRadius = opts.CornerRadius
-		routes = append(routes, e)
-	}
-	sort.Slice(routes, func(i, j int) bool { return edgeRouteKey(routes[i]) < edgeRouteKey(routes[j]) })
-	out.EdgeRoutes = routes
-
+	out.Communities = buildCommunityStats(nodes, edges, fg, fileCommunity, regions)
+	out.EdgeRoutes = buildEdgeRoutes(fg, fileCommunity, fileGlobalPt, opts)
 	return out
 }
 
-// placeBlockNodes 在一个文件卡片矩形内放置文件节点（顶部）+ 符号网格（z3 预留锚点）。
-func placeBlockNodes(out map[string]PositionedNode, b FileBlock, g *fileGroup, opts Options) {
-	if g == nil {
-		return
+// dominantCommunityByPackage：每个包归到含其文件最多的社区（平局取字典序最小社区）。
+func dominantCommunityByPackage(fg fileGraph, fileCommunity map[string]string) map[string]string {
+	counts := map[string]map[string]int{} // pkg -> comm -> n
+	for _, id := range fg.fileIDs {
+		g := fg.groups[id]
+		comm := fileCommunity[id]
+		if comm == "" {
+			comm = "c0000"
+		}
+		if counts[g.packageID] == nil {
+			counts[g.packageID] = map[string]int{}
+		}
+		counts[g.packageID][comm]++
 	}
-	if g.fileNode != nil {
-		out[g.fileNode.ID] = PositionedNode{
-			ID:          g.fileNode.ID,
-			X:           b.Rect.CenterX(),
-			Y:           b.Rect.Y + math.Min(28, b.Rect.H/3),
-			CommunityID: b.CommunityID,
-			FileID:      b.FileID,
-			PackageID:   b.PackageID,
-			Level:       LevelFile,
+	out := map[string]string{}
+	for pkg, byComm := range counts {
+		best, bestN := "", -1
+		for comm, n := range byComm {
+			if n > bestN || (n == bestN && (best == "" || comm < best)) {
+				best, bestN = comm, n
+			}
+		}
+		out[pkg] = best
+	}
+	return out
+}
+
+// buildCommunityStats 算每个社区的区域 + 主导包标签 + 节点数 + 内外权重。
+func buildCommunityStats(nodes map[string]Node, edges []Edge, fg fileGraph, fileCommunity map[string]string, regions map[string]Rect) []Community {
+	type acc struct {
+		nodeCount      int
+		pkgCount       map[string]int
+		internalWeight float64
+		externalWeight float64
+	}
+	byComm := map[string]*acc{}
+	get := func(id string) *acc {
+		a := byComm[id]
+		if a == nil {
+			a = &acc{pkgCount: map[string]int{}}
+			byComm[id] = a
+		}
+		return a
+	}
+	// 文件 + 符号计数、包计数。
+	for _, id := range fg.fileIDs {
+		g := fg.groups[id]
+		comm := fileCommunity[id]
+		if comm == "" {
+			comm = "c0000"
+		}
+		a := get(comm)
+		a.pkgCount[g.packageID]++
+		a.nodeCount += len(g.symbols)
+		if g.fileNode != nil {
+			a.nodeCount++
 		}
 	}
-	symbols := append([]Node(nil), g.symbols...)
-	sortNodes(symbols)
-	cols := int(math.Max(1, math.Floor((b.Rect.W-24)/opts.SymbolWidth)))
-	for i, n := range symbols {
-		col := i % cols
-		row := i / cols
-		out[n.ID] = PositionedNode{
-			ID:          n.ID,
-			X:           b.Rect.X + 12 + float64(col)*opts.SymbolWidth,
-			Y:           b.Rect.Y + 40 + float64(row)*opts.SymbolHeight,
-			CommunityID: b.CommunityID,
-			FileID:      b.FileID,
-			PackageID:   b.PackageID,
-			Level:       LevelSymbol,
+	// 包节点计数（归到主导社区）。
+	pkgToComm := dominantCommunityByPackage(fg, fileCommunity)
+	for _, n := range fg.packageNodes {
+		comm := pkgToComm[canonicalPackage(n)]
+		if comm == "" {
+			continue
 		}
+		get(comm).nodeCount++
+	}
+	// 内外权重。
+	fileCommOf := func(n Node) string {
+		if n.Kind == KindPackage || n.Kind == KindModule {
+			return ""
+		}
+		return fileCommunity[canonicalFile(n)]
+	}
+	for _, e := range edges {
+		sn, ok := nodes[e.SourceID]
+		if !ok {
+			continue
+		}
+		dn, ok := nodes[e.TargetID]
+		if !ok {
+			continue
+		}
+		sc, dc := fileCommOf(sn), fileCommOf(dn)
+		if sc == "" || dc == "" {
+			continue
+		}
+		if sc == dc {
+			get(sc).internalWeight += e.Weight
+		} else {
+			get(sc).externalWeight += e.Weight
+			get(dc).externalWeight += e.Weight
+		}
+	}
+
+	out := make([]Community, 0, len(byComm))
+	for id, a := range byComm {
+		region := regions[id]
+		out = append(out, Community{
+			ID:             id,
+			AnchorX:        region.CenterX(),
+			AnchorY:        region.CenterY(),
+			PackageIDs:     dominantFirstPackages(a.pkgCount),
+			NodeCount:      a.nodeCount,
+			InternalWeight: a.internalWeight,
+			ExternalWeight: a.externalWeight,
+			Bounds:         region,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// dominantFirstPackages 返回社区内包列表，[0] = 占比最高（区标签源，平局取字典序最小），
+// 其余按字典序。
+func dominantFirstPackages(pkgCount map[string]int) []string {
+	type pc struct {
+		pkg string
+		n   int
+	}
+	all := make([]pc, 0, len(pkgCount))
+	for pkg, n := range pkgCount {
+		all = append(all, pc{pkg, n})
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	// 主导包。
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].n != all[j].n {
+			return all[i].n > all[j].n
+		}
+		return all[i].pkg < all[j].pkg
+	})
+	dominant := all[0].pkg
+	rest := make([]string, 0, len(all)-1)
+	for _, p := range all {
+		if p.pkg != dominant {
+			rest = append(rest, p.pkg)
+		}
+	}
+	sort.Strings(rest)
+	return append([]string{dominant}, rest...)
+}
+
+// buildEdgeRoutes 把有向文件级聚合边映射成直线 EdgeRoute（M1 简版）：端点 = 两端文件世界点，
+// CrossCommunity = 端点社区不同，箭头取末段方向。道路精修（正交/曲线/高速/聚合）留 M3。
+func buildEdgeRoutes(fg fileGraph, fileCommunity map[string]string, fileGlobalPt map[string][2]float64, opts Options) []EdgeRoute {
+	routes := make([]EdgeRoute, 0, len(fg.directed))
+	for _, e := range fg.directed {
+		s, ok1 := fileGlobalPt[e.source]
+		d, ok2 := fileGlobalPt[e.target]
+		if !ok1 || !ok2 {
+			continue
+		}
+		sc, dc := fileCommunity[e.source], fileCommunity[e.target]
+		if sc == "" {
+			sc = "c0000"
+		}
+		if dc == "" {
+			dc = "c0000"
+		}
+		cross := sc != dc
+		ca, cb := "", ""
+		if cross {
+			ca, cb = sc, dc
+			if cb < ca {
+				ca, cb = cb, ca
+			}
+		}
+		routes = append(routes, EdgeRoute{
+			SourceID:       e.source,
+			TargetID:       e.target,
+			SemanticClass:  e.class,
+			CrossCommunity: cross,
+			Points:         [][2]float64{s, d},
+			SourcePort:     s,
+			TargetPort:     d,
+			Arrow:          arrowDir(s, d),
+			Weight:         e.weight,
+			CommunityA:     ca,
+			CommunityB:     cb,
+			CornerRadius:   opts.CornerRadius,
+		})
+	}
+	sort.Slice(routes, func(i, j int) bool { return edgeRouteKey(routes[i]) < edgeRouteKey(routes[j]) })
+	return routes
+}
+
+// arrowDir 返回末段主方向：0 none, 1 +x, 2 -x, 3 +y, 4 -y。
+func arrowDir(s, d [2]float64) int {
+	dx, dy := d[0]-s[0], d[1]-s[1]
+	if dx == 0 && dy == 0 {
+		return 0
+	}
+	switch {
+	case math.Abs(dx) >= math.Abs(dy) && dx > 0:
+		return 1
+	case math.Abs(dx) >= math.Abs(dy) && dx < 0:
+		return 2
+	case dy > 0:
+		return 3
+	default:
+		return 4
 	}
 }
 
-// quantizeAreaTier 把符号数映射到 1..5 档（标签重要度 / 角标用；不再驱动面积，R-D3）。
+// quantizeAreaTier 把符号数映射到 1..5 档（标签重要度 / 角标用；不驱动面积）。
 func quantizeAreaTier(symbolCount int) int {
 	switch {
 	case symbolCount <= 2:

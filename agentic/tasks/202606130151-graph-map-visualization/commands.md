@@ -102,3 +102,21 @@
 | R3-12 | `npx vitest run src/__tests__/graph-map` | 地图前端单测（cells/lod/tileCache/decode） | 18 passed |
 | R3-13 | `cd web/app && npm run build` | Next.js 生产构建（Compiled successfully + 类型/lint） | 通过（exit 0，graph/map 路由 1.47kB/93kB） |
 | R3-14 | `npx vitest run`（全量） | 前端全量回归 | 172 passed（30 files） |
+| M1-1 | Read ADR 0023 / layout types.go/compose.go/version.go / neo4j layout.go / elk client.go+index.ts / proto / maptile builder / 各 fake / cmd worker / config | 现状摸底（布局管线 + ELK 接线 + 下游契约） | 完成 |
+| M1-2 | grep elk/maplayout/Layouter/WithLayouter 引用 + protoc 可用性 + dogfood 规模 | 确定改动面（5 Dockerfile + config + worker；490 文件/82 包） | 完成 |
+| M1-3 | 重写 layout types.go（ForceGraph/ForceLayout 接口 + Compute 主流程）+ compose.go（buildFileGraph/mapForceLayout）+ pack.go（去重叠打包+压实）+ validate.go（M1 契约） | 力导向+聚类布局核心 | 完成 |
+| M1-4 | 改两处 fake（grid_layouter_test.go / layouttest/grid.go）为新接口 | 单测脱离真实 CLI 跑确定性逻辑 | 完成 |
+| M1-5 | 新建 forcemap/client.go（JSON 子进程客户端） | layout.Layouter 实现 | 完成 |
+| M1-6 | 新建 layout-forcemap/index.js（ngraph.forcelayout 微观+宏观）+ package.json + test/smoke.js + .dockerignore | Node 力导向 CLI | 完成 |
+| M1-7 | `git rm -r elk/ proto/maplayout/ layout-elk/` | 撤 ELK | 完成 |
+| M1-8 | 改 config.go（LayoutForcemap*）+ cmd/worker/main.go（forcemaplayout.New）+ 5 worker Dockerfile（python 逐行替换） | 接线换力导向 | 完成 |
+| M1-9 | `go build ./...` | 整模块编译 | exit 0 |
+| M1-10 | `go test -count=2 ./pkg/graph/layout/... ./pkg/graph/maptile/... ./tests/graphtest/...` | 单测 + 契约 + 确定性 | 全 ok |
+| M1-11 | `npm install` + `node test/smoke.js`（layout-forcemap） | 装 ngraph + Node 确定性 smoke | smoke OK / lockfile 生成 |
+| M1-12 | 新建 skeleton/skeleton_test.go（dogfood 文件图 + 真实 CLI + stdlib PNG + 自检） | M1 验收门骨架 | 完成 |
+| M1-13 | 跑 TestSkeleton 生成 skeleton.png（初版链边）| 自检：区 184 过碎 | 改进（改星形内聚边） |
+| M1-14 | 改 dogfood 包内星形边 + 重跑骨架 | 区 65（几十级，标签=包名） | 完成 |
+| M1-15 | 修 JS 宏观（孤立社区挂 hub + 铺开物理 + 中位 NN 缩放）；修 index.js NUL 损坏（重写） | 修离群点甩飞 / 文件损坏 | 完成 |
+| M1-16 | 加 pack.go 压实（朝质心收拢）+ 骨架绘制居中 + 边调淡 + hull 加深 | 填空隙、世界 78k→16k、城区凸显 | 完成 |
+| M1-17 | 删 types.go 孤立 containsString；`go vet` | CI unused lint 清理 | vet exit 0 |
+| M1-18 | 重跑 TestSkeleton + 看 PNG 判定 | 骨架=合理城市地图（彩色城区分离+道路+有界） | 通过验收门 |

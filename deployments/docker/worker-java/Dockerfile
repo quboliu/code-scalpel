@@ -15,18 +15,17 @@
 # 或在 docker-compose up 时通过 build:context 自动构建。
 
 # ============================================================================
-# Stage 1: ELK 布局 CLI builder（Node）
+# Stage 1: 力导向布局 CLI builder（Node，ADR 0023 修订三）
 # ============================================================================
-FROM node:22-bookworm-slim AS elk-builder
+FROM node:22-bookworm-slim AS forcemap-builder
 
-WORKDIR /src/layout-elk
+WORKDIR /src/layout-forcemap
 
-COPY deployments/docker/layout-elk/package*.json ./
+COPY deployments/docker/layout-forcemap/package*.json ./
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci
+    npm ci --omit=dev
 
-COPY deployments/docker/layout-elk ./
-RUN npm run build && npm prune --omit=dev
+COPY deployments/docker/layout-forcemap ./
 
 # ============================================================================
 # Stage 2: Builder — 编译 worker binary（与 Dockerfile.worker 一致）
@@ -73,14 +72,12 @@ ENV JAVA_OPTS="-Xmx1024m"
 # worker binary
 COPY --from=builder /app/worker /usr/local/bin/worker
 
-# Node runtime + ELK 布局 CLI（子进程调用，ADR 0023 修订 R）
-COPY --from=elk-builder /usr/local/bin/node /usr/local/bin/node
-COPY --from=elk-builder /src/layout-elk/dist /opt/layout-elk/dist
-COPY --from=elk-builder /src/layout-elk/node_modules /opt/layout-elk/node_modules
-COPY --from=elk-builder /src/layout-elk/package.json /opt/layout-elk/package.json
-COPY proto/maplayout/v1/layout.proto /opt/layout-elk/proto/maplayout/v1/layout.proto
-RUN ln -s /opt/layout-elk/dist/index.js /opt/layout-elk/index.js
-ENV GRAPH_LAYOUT_ELK_SCRIPT=/opt/layout-elk/index.js
+# Node runtime + 力导向布局 CLI（子进程调用，ADR 0023 修订 R）
+COPY --from=forcemap-builder /usr/local/bin/node /usr/local/bin/node
+COPY --from=forcemap-builder /src/layout-forcemap/node_modules /opt/layout-forcemap/node_modules
+COPY --from=forcemap-builder /src/layout-forcemap/package.json /opt/layout-forcemap/package.json
+COPY --from=forcemap-builder /src/layout-forcemap/index.js /opt/layout-forcemap/index.js
+ENV GRAPH_LAYOUT_FORCEMAP_SCRIPT=/opt/layout-forcemap/index.js
 
 WORKDIR /app
 
