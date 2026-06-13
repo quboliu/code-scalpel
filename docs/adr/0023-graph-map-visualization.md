@@ -23,6 +23,16 @@ V2 图谱页实测两大症状：L1 挂「临时布局」横幅（浏览器内 E
 - 面积/路宽成为语义承诺：未来改变加权口径=改变用户对地图的认知，需谨慎。
 - 不在本期：IDE 工作台框架、z3 符号层、蓝图主题皮。
 
+## 修订（2026-06-13）：美学对齐参考图，cartogram → ELK
+
+S1–S4 跑通后实测：地图能缩放、道路已正交，但美学是"地形豆腐块 + 粗灰管道"，与用户参考图（建筑蓝图风：容器+白卡片+正交圆角箭头边+边标签）差距大。调研确认「矢量瓦片 + WebGL」就是真实地图软件（Google Maps/Mapbox/MapLibre）的标准做法、deck.gl 是非地理大图谱的推荐渲染器，故丑因不在渲染器。修订三条决策：
+
+1. **布局引擎 cartogram → ELK（elkjs）**：在服务端预计算时跑（非浏览器——旧 V2 浏览器跑 ELK 挂掉是反例），compound 分层 + 原生正交端口边路由，固化保住位置稳定。接入走本仓 polyglot worker 既定模式（Node CLI 子进程 + protobuf，Go shell 调）。`cartogram.go` 两级装箱 + `router.go` 干道 A* 捆扎退役（ELK 接管边路由），下游对等迁移不丢功能。
+2. **渲染器保留 deck.gl**：在其内做卡片（圆角+阴影+SDF 文字）、容器（tint+标签 tab）、连线（细正交圆角+箭头+边标签+虚线），视口级标签碰撞（Mapbox GridIndex 式）。复用 S1–S4 瓦片/LOD/相机基建。
+3. **放弃「面积=代码量」cartogram**：换统一卡片美学，代码体量改用角标/容器尺寸表达（推翻原决策 2 与"面积成为语义承诺"那条后果）。
+
+切片 R1（ELK CLI+接入，渲染器无关）→ R2（瓦片适配）→ R3（deck.gl 样式）→ R4（交互+D10 验收）。详见 03-design.md 第五节。
+
 ## 相关
 
-ADR 0021（确定性地图布局）；CONTEXT.md「图谱地图化可视化」词条；agentic/tasks/202606130151-graph-map-visualization/03-design.md（D1–D10 决议全文）。
+ADR 0021（确定性地图布局）；CONTEXT.md「图谱地图化可视化」词条；agentic/tasks/202606130151-graph-map-visualization/03-design.md（D1–D10 决议 + 第五节 R 重构修订）；参考图 `图谱可视化设计探索/图样式/map*.png`。
