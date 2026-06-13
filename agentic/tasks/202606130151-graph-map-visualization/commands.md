@@ -138,3 +138,18 @@
 | FG-11 | `npm install`（layout-forcemap，装 ngraph） | 真实 forcemap CLI 依赖 | added 5 packages |
 | FG-12 | 跑 TestSkeleton 重生成 skeleton.png（真实 CLI，含符号+Deleted） | 真实型骨架 | PASS：世界 16682x21838 区 65 file=519 symbol=0 标签=包名 重叠 0 |
 | FG-13 | `go build ./...` + `go vet` + `go test`（layout/maptile/neo4j/api/graph/graphtest） | 全量回归 | 全绿 |
+| M2-1 | Read ADR 0023 + map.png + skeleton.png + types.go + layout.go + map_tiles.go + service.go + handler.go | M2 现状取证 | 固化 schema/鉴权/路由/前端 deck 路径摸清 |
+| M2-2 | Explore（frontend graph/map deck.gl 路径全图） | 定退役范围 | deck 仅 graph/map；protobufjs 仅 map 瓦片 |
+| M2-3 | `git -C <worktree> branch -m feat/graph-map-m2-maplibre`（修正误建在 shared 的分支） | 分支拓扑 | shared=main，worktree=feat 分支 |
+| M2-4 | 改 layout.go：抽 readLayoutByVersion + 加公有 ReadLayoutGeometry | GeoJSON 几何读取源（复用零重复） | go build 绿 |
+| M2-5 | 新增 map_geojson.go（service + handler + 投影 + buildMapGeoJSON）+ handler.go 注册路由 | 后端 GeoJSON 端点 | gofmt + go build 绿 |
+| M2-6 | 新增 map_geojson_test.go + `go test -run 'MapGeoJSON|Projection|DominantPackage'` | 契约/投影/主导包单测 | ok |
+| M2-7 | `go build ./...` + `go vet ./pkg/api/graph/... ./pkg/graph/neo4j/...` | 后端回归 | exit 0 |
+| M2-8 | 新增前端 geojsonApi.ts + style.ts + MapLibreView.tsx + 改 page.tsx | MapLibre 渲染（取代 deck） | 见 M2-11 |
+| M2-9 | `git rm` deck 渲染器/lib/hooks/4 测试 + src/lib/map/proto | 退役 deck + 死 proto | 删除完成 |
+| M2-10 | 改 package.json：+maplibre-gl，−@deck.gl/*、−protobufjs(-cli) + `npm install` | 依赖换代 | maplibre 5.24.0 入、deck prune、@types/geojson 在 |
+| M2-11 | `npm run build`（next build） | 前端构建 | exit 0，map 路由编译 |
+| M2-12 | `npm test`（vitest run） | 前端测试回归 | 26 文件 154 测试全绿 |
+| M2-13 | `npm run lint` | 前端 lint | exit 0（新文件零告警） |
+| M2-14 | `go test ./pkg/graph/neo4j/... ./pkg/api/graph/... ./pkg/graph/layout/...` + `go build ./cmd/...` | 后端全量回归 | 全绿 |
+| M2-15 | `curl -I demotiles font Noto Sans Regular/Bold` | glyphs 默认源 + CORS 验证 | HTTP 200 + `access-control-allow-origin: *` |

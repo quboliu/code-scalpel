@@ -1,0 +1,184 @@
+'use client'
+
+// MapLibre 真地图渲染（ADR 0023 修订三 / M2）。只读后端 GeoJSON（固化布局投影 lng/lat），
+// 用开源地图引擎 MapLibre GL JS 渲染——缩放/平移/标签碰撞/LOD 全部引擎免费提供，不自研。
+// 取代旧 deck.gl + protobuf 瓦片渲染路径。亮色基调（硬性 UI 原则）。
+
+import { useEffect, useRef, useState } from 'react'
+import { Map as MapLibreMap, NavigationControl, Popup } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+
+import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
+import { baseStyle, buildLayers, SOURCE_ID } from './lib/style'
+
+type Status = 'loading' | 'ready' | 'empty' | 'error'
+
+interface Props {
+    projectId: string
+}
+
+export default function MapLibreView({ projectId }: Props) {
+    const containerRef = useRef<HTMLDivElement | null>(null)
+    const mapRef = useRef<MapLibreMap | null>(null)
+    const [status, setStatus] = useState<Status>('loading')
+    const [errMsg, setErrMsg] = useState('')
+
+    useEffect(() => {
+        if (!containerRef.current) return
+        const controller = new AbortController()
+        let disposed = false
+
+        ;(async () => {
+            try {
+                const data = await fetchMapGeoJSON(projectId, controller.signal)
+                if (disposed || controller.signal.aborted) return
+                if (!data.features || data.features.length === 0) {
+                    setStatus('empty')
+                    return
+                }
+                const map = new MapLibreMap({
+                    container: containerRef.current!,
+                    style: baseStyle(),
+                    center: [0, 0],
+                    zoom: 1,
+                    minZoom: 0,
+                    maxZoom: 22,
+                    attributionControl: false,
+                    dragRotate: false,
+                    pitchWithRotate: false,
+                })
+                mapRef.current = map
+                map.addControl(new NavigationControl({ showCompass: false, visualizePitch: false }), 'bottom-left')
+                map.on('load', () => {
+                    if (disposed || controller.signal.aborted) return
+                    map.addSource(SOURCE_ID, { type: 'geojson', data: data as unknown as GeoJSON.FeatureCollection })
+
+                    const bbox = resolveBbox(data)
+                    let worldZoom = 4
+                    if (bbox) {
+                        const cam = map.cameraForBounds(bbox, { padding: 48 })
+                        if (cam) {
+                            worldZoom = cam.zoom ?? 4
+                            map.jumpTo(cam)
+                        }
+                    }
+                    for (const layer of buildLayers(Math.round(worldZoom))) {
+                        map.addLayer(layer)
+                    }
+                    wireInteractions(map)
+                    setStatus('ready')
+                })
+                map.on('error', (e) => {
+                    // 字体/资源加载失败不致命（标签可能缺字），仅记录。
+                    console.warn('[maplibre] error', e?.error?.message ?? e)
+                })
+            } catch (e) {
+                if (disposed || controller.signal.aborted) return
+                if (e instanceof MapNotReadyError) {
+                    setStatus('empty')
+                } else {
+                    setErrMsg(e instanceof Error ? e.message : String(e))
+                    setStatus('error')
+                }
+            }
+        })()
+
+        return () => {
+            disposed = true
+            controller.abort()
+            mapRef.current?.remove()
+            mapRef.current = null
+        }
+    }, [projectId])
+
+    return (
+        <div className="relative h-full min-h-0 w-full flex-1 bg-slate-50">
+            <div ref={containerRef} className="absolute inset-0" />
+            {status === 'loading' && (
+                <Overlay>
+                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />
+                </Overlay>
+            )}
+            {status === 'empty' && (
+                <Overlay>
+                    <div className="max-w-sm text-center text-sm text-slate-500">
+                        地图尚未生成。请先在图谱页重建布局（layout rebuild），完成后刷新本页。
+                    </div>
+                </Overlay>
+            )}
+            {status === 'error' && (
+                <Overlay>
+                    <div className="max-w-sm text-center text-sm text-rose-600">地图加载失败：{errMsg}</div>
+                </Overlay>
+            )}
+        </div>
+    )
+}
+
+function Overlay({ children }: { children: React.ReactNode }) {
+    return (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-50/60">
+            {children}
+        </div>
+    )
+}
+
+// resolveBbox：优先用响应顶层 bbox；缺失则从 feature 坐标兜底求。
+function resolveBbox(data: MapGeoJSON): [number, number, number, number] | null {
+    if (data.bbox && data.bbox.length >= 4) {
+        return [data.bbox[0], data.bbox[1], data.bbox[2], data.bbox[3]]
+    }
+    let minLng = Infinity
+    let minLat = Infinity
+    let maxLng = -Infinity
+    let maxLat = -Infinity
+    const visit = (lng: number, lat: number) => {
+        if (lng < minLng) minLng = lng
+        if (lat < minLat) minLat = lat
+        if (lng > maxLng) maxLng = lng
+        if (lat > maxLat) maxLat = lat
+    }
+    const walk = (coords: unknown) => {
+        if (!Array.isArray(coords)) return
+        if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+            visit(coords[0] as number, coords[1] as number)
+            return
+        }
+        for (const c of coords) walk(c)
+    }
+    for (const f of data.features) walk((f.geometry as { coordinates?: unknown })?.coordinates)
+    if (!Number.isFinite(minLng) || maxLng <= minLng || maxLat <= minLat) return null
+    return [minLng, minLat, maxLng, maxLat]
+}
+
+// wireInteractions：hover 高亮指针 + 点击楼弹文件名/包名 popup（亮色卡片）。
+function wireInteractions(map: MapLibreMap) {
+    for (const layer of ['building-fill', 'district-fill']) {
+        map.on('mouseenter', layer, () => {
+            map.getCanvas().style.cursor = 'pointer'
+        })
+        map.on('mouseleave', layer, () => {
+            map.getCanvas().style.cursor = ''
+        })
+    }
+    map.on('click', 'building-fill', (e) => {
+        const f = e.features?.[0]
+        if (!f) return
+        const name = String(f.properties?.name ?? '')
+        const pkg = String(f.properties?.packageId ?? '')
+        const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
+            <div style="font-weight:600">${escapeHtml(name)}</div>
+            ${pkg ? `<div style="color:#64748b;margin-top:2px">${escapeHtml(pkg)}</div>` : ''}
+        </div>`
+        new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
+            .setLngLat(e.lngLat)
+            .setHTML(html)
+            .addTo(map)
+    })
+}
+
+function escapeHtml(s: string): string {
+    return s.replace(/[&<>"']/g, (c) =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
+    )
+}

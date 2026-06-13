@@ -676,7 +676,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/insights", h.GetProjectInsights)
 		projects.POST("/:id/graph/layout/rebuild", h.RebuildProjectLayout)
 		projects.GET("/:id/graph/layout/communities", h.GetLayoutCommunities)
-		// 地图瓦片分发（ADR 0023 / 设计 D6）：manifest + 批量瓦片。
+		// 地图 GeoJSON（ADR 0023 修订三 / M2）：MapLibre 渲染源，从固化布局产 lng/lat 几何。
+		projects.GET("/:id/graph/map/geojson", h.GetMapGeoJSONHandler)
+		// 地图瓦片分发（ADR 0023 / 设计 D6）：manifest + 批量瓦片（R2，留 dormant，前端不再消费）。
 		projects.GET("/:id/graph/map/manifest", h.GetMapManifestHandler)
 		projects.GET("/:id/graph/map/tiles", h.GetMapTilesHandler)
 		projects.GET("/:id/graph", h.GetProjectGraph)

@@ -625,14 +625,34 @@ func (c *Client) latestLayoutCommunityVersion(ctx context.Context, projectID str
 	return result.(string), nil
 }
 
+// readExistingLayout 回读最新版本的固化布局（方案二增量链复用）。
 func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*layout.Result, error) {
+	result, _, err := c.ReadLayoutGeometry(ctx, projectID)
+	return result, err
+}
+
+// ReadLayoutGeometry 回读最新版本固化布局几何（M2 GeoJSON 端点用）：返回 *layout.Result
+// （世界坐标 + 社区 bounds + 直线边路由）+ 版本号。无地图返回 (nil, "", nil)。
+// 只读 M1 固化几何，绝不重算布局（ADR 0023 修订三：布局是地基，UI 读几何换皮）。
+func (c *Client) ReadLayoutGeometry(ctx context.Context, projectID string) (*layout.Result, string, error) {
 	version, err := c.latestLayoutCommunityVersion(ctx, projectID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if version == "" {
-		return nil, nil
+		return nil, "", nil
 	}
+	result, err := c.readLayoutByVersion(ctx, projectID, version)
+	if err != nil {
+		return nil, "", err
+	}
+	return result, version, nil
+}
+
+// readLayoutByVersion 回读指定 layout_version 的固化布局，重建 *layout.Result
+// （节点世界坐标 + 街区矩形 + 社区 bounds + 边路由）。readExistingLayout 与
+// ReadLayoutGeometry 共用，零重复。
+func (c *Client) readLayoutByVersion(ctx context.Context, projectID, version string) (*layout.Result, error) {
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		nodeCursor, err := tx.Run(ctx, `
 			MATCH (n:Entity {project_id: $projectId})

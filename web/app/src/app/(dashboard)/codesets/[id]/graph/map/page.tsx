@@ -1,16 +1,17 @@
 'use client'
 
-// /codesets/[id]/graph/map —— deck.gl 地图视图路由（S3）。
-// 本期独立挂载，旧 graph 页面零改动；S5 对等验证后才替换旧画布。
+// /codesets/[id]/graph/map —— MapLibre 真地图视图路由（ADR 0023 修订三 / M2）。
+// 取代旧 deck.gl + protobuf 瓦片渲染：只读后端 GeoJSON（固化布局投影 lng/lat），
+// 用开源地图引擎 MapLibre GL JS 渲染（缩放/平移/标签碰撞/LOD 引擎自带）。
 import { useParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 
-// ssr:false：deck.gl / luma.gl 依赖 WebGL，禁止 SSR 期 evaluate。
-const MapGraphView = dynamic(() => import('./_map/MapGraphView'), {
+// ssr:false：MapLibre GL JS 依赖 window/WebGL，禁止 SSR 期 evaluate。
+const MapLibreView = dynamic(() => import('./_map/MapLibreView'), {
     ssr: false,
     loading: () => (
-        <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-background">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-muted border-t-primary" />
+        <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-slate-50">
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />
         </div>
     ),
 })
@@ -19,5 +20,5 @@ export default function GraphMapPage() {
     const params = useParams()
     const id = typeof params.id === 'string' ? params.id : Array.isArray(params.id) ? params.id[0] : ''
     if (!id) return null
-    return <MapGraphView projectId={id} />
+    return <MapLibreView projectId={id} />
 }
