@@ -30,15 +30,8 @@ import (
 var (
 	ErrProjectNotFound               = errors.New("project not found")
 	ErrNotAuthorized                 = errors.New("not authorized to access this project")
-	ErrLayoutPrecomputerUnavailable  = errors.New("layout precomputer unavailable")
 	ErrNoSuccessfulAnalysisForLayout = errors.New("successful analysis required for layout rebuild")
 )
-
-const defaultLayoutRebuildTimeout = 5 * time.Minute
-
-type layoutPrecomputer interface {
-	ComputeProjectLayout(ctx context.Context, projectID uuid.UUID, analysisVersion string) error
-}
 
 // Service handles graph query business logic.
 type Service struct {
@@ -49,24 +42,21 @@ type Service struct {
 	ragPipeline *rag.Pipeline
 	// Unified-loop QA path (ADR 0016 §三/§七). QA 已常开（S3 cutover）；
 	// 旧 unifiedQAEnabled 开关已删除。Runner 注入即生效。
-	unifiedQARunner      UnifiedQARunner
-	qaConvStore          QAConversationResolver
-	mu                   sync.Mutex
-	graphCache           map[string]graphCacheEntry
-	insightsCache        map[string]insightsCacheEntry
-	drilldownCache       map[string]drilldownCacheEntry
-	catalogSummaryCache  map[string]catalogSummaryCacheEntry
-	entityRelCache       map[string]entityRelCacheEntry
-	lastCacheCleanup     time.Time
-	insightsTTL          time.Duration
-	prewarmEnabled       bool
-	prewarmInterval      time.Duration
-	prewarmProjects      int
-	snapshotGroup        singleflight.Group
-	layoutPrecomputer    layoutPrecomputer
-	layoutRebuildRunning map[uuid.UUID]struct{}
-	layoutRebuildTimeout time.Duration
-	mapTileStore         *maptile.Store
+	unifiedQARunner     UnifiedQARunner
+	qaConvStore         QAConversationResolver
+	mu                  sync.Mutex
+	graphCache          map[string]graphCacheEntry
+	insightsCache       map[string]insightsCacheEntry
+	drilldownCache      map[string]drilldownCacheEntry
+	catalogSummaryCache map[string]catalogSummaryCacheEntry
+	entityRelCache      map[string]entityRelCacheEntry
+	lastCacheCleanup    time.Time
+	insightsTTL         time.Duration
+	prewarmEnabled      bool
+	prewarmInterval     time.Duration
+	prewarmProjects     int
+	snapshotGroup       singleflight.Group
+	mapTileStore        *maptile.Store
 }
 
 // NewService creates a new graph service.
@@ -84,19 +74,17 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		prewarmProjects = 3
 	}
 	svc := &Service{
-		db:                   db,
-		neo4jClient:          neo4jClient,
-		graphCache:           make(map[string]graphCacheEntry),
-		insightsCache:        make(map[string]insightsCacheEntry),
-		drilldownCache:       make(map[string]drilldownCacheEntry),
-		catalogSummaryCache:  make(map[string]catalogSummaryCacheEntry),
-		entityRelCache:       make(map[string]entityRelCacheEntry),
-		insightsTTL:          ttl,
-		prewarmEnabled:       cfg.InsightsPrewarmEnabled,
-		prewarmInterval:      prewarmInterval,
-		prewarmProjects:      prewarmProjects,
-		layoutRebuildRunning: make(map[uuid.UUID]struct{}),
-		layoutRebuildTimeout: defaultLayoutRebuildTimeout,
+		db:                  db,
+		neo4jClient:         neo4jClient,
+		graphCache:          make(map[string]graphCacheEntry),
+		insightsCache:       make(map[string]insightsCacheEntry),
+		drilldownCache:      make(map[string]drilldownCacheEntry),
+		catalogSummaryCache: make(map[string]catalogSummaryCacheEntry),
+		entityRelCache:      make(map[string]entityRelCacheEntry),
+		insightsTTL:         ttl,
+		prewarmEnabled:      cfg.InsightsPrewarmEnabled,
+		prewarmInterval:     prewarmInterval,
+		prewarmProjects:     prewarmProjects,
 	}
 	if db != nil {
 		svc.mapTileStore = maptile.NewStore(db)
@@ -112,13 +100,6 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		}
 	}
 	return svc
-}
-
-// WithLayoutPrecomputer wires the management rebuild endpoint to the same
-// Neo4j-backed precomputer used by the worker success hook.
-func (s *Service) WithLayoutPrecomputer(precomputer layoutPrecomputer) *Service {
-	s.layoutPrecomputer = precomputer
-	return s
 }
 
 // SetRAGPipeline injects the RAG pipeline after construction (avoids circular dependencies).
@@ -203,25 +184,66 @@ func (s *Service) GetLayoutCommunities(ctx context.Context, projectID, userID uu
 	}, nil
 }
 
+// RebuildProjectLayout 入队一个 layout_rebuild job，交由持有 layoutPrecomputer 的
+// language worker 执行（方案二）。API server 跑 distroless 镜像、起不了 ELK 的 node
+// 子进程，故只入队不进程内计算。前端通过产物状态轮询追踪进度。
 func (s *Service) RebuildProjectLayout(ctx context.Context, projectID, userID uuid.UUID) (LayoutRebuildStatus, error) {
 	if _, err := s.loadOwnedProject(ctx, projectID, userID); err != nil {
 		return "", err
 	}
-	if s.layoutPrecomputer == nil {
-		return "", ErrLayoutPrecomputerUnavailable
-	}
-	version, err := s.buildProjectVersion(ctx, projectID)
+	version, err := s.latestCodeAnalysisVersion(ctx, projectID)
 	if err != nil {
 		return "", err
 	}
-	if version == "none" {
+	if version == "" {
 		return "", ErrNoSuccessfulAnalysisForLayout
 	}
-	if !s.markLayoutRebuildRunning(projectID) {
+
+	options, err := json.Marshal(models.LayoutRebuildOptions{AnalysisVersion: version})
+	if err != nil {
+		return "", err
+	}
+
+	// in-flight 去重：同一项目已有 pending/processing 的 layout_rebuild job 时拒绝再入队。
+	// 计数 + 插入放在同一事务里，sqlite 天然串行；多副本 Postgres（READ COMMITTED）下
+	// 仍存在极窄竞态，但布局重建幂等（同版本重算结果一致），重复 job 仅浪费一次算力。
+	enqueued := false
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var inflight int64
+		if err := tx.Model(&models.Job{}).
+			Where("project_id = ? AND job_type = ? AND status IN ?",
+				projectID, models.JobTypeLayoutRebuild,
+				[]models.JobStatus{models.JobStatusPending, models.JobStatusProcessing}).
+			Count(&inflight).Error; err != nil {
+			return err
+		}
+		if inflight > 0 {
+			return nil
+		}
+		job := models.Job{
+			ID:        uuid.New(),
+			ProjectID: projectID,
+			Status:    models.JobStatusPending,
+			JobType:   models.JobTypeLayoutRebuild,
+			Priority:  models.PriorityDefault,
+			Language:  models.LayoutRebuildWorkerLanguage,
+			Options:   string(options),
+		}
+		if err := tx.Create(&job).Error; err != nil {
+			return err
+		}
+		enqueued = true
+		return nil
+	}); err != nil {
+		return "", err
+	}
+
+	if !enqueued {
 		return LayoutRebuildAlreadyRunning, nil
 	}
 
-	go s.runLayoutRebuild(projectID, version)
+	// 唤醒对应 language worker（不依赖轮询 tick，提升响应）。
+	queue.New(s.db).NotifyJobReady(ctx, models.LayoutRebuildWorkerLanguage)
 	return LayoutRebuildStarted, nil
 }
 
@@ -493,43 +515,27 @@ func (s *Service) buildProjectVersion(ctx context.Context, projectID uuid.UUID) 
 	return version, nil
 }
 
-func (s *Service) markLayoutRebuildRunning(projectID uuid.UUID) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.layoutRebuildRunning[projectID]; ok {
-		return false
+// latestCodeAnalysisVersion 返回该项目最新成功 code_analysis 的 completed_at
+// （RFC3339Nano），无则返回空串。与 buildProjectVersion 不同处：按 code_analysis
+// 过滤，避免把后置 artifact/hook/layout_rebuild job 的完成时间误当作图谱版本。
+func (s *Service) latestCodeAnalysisVersion(ctx context.Context, projectID uuid.UUID) (string, error) {
+	var latest models.Job
+	err := s.db.WithContext(ctx).
+		Where("project_id = ? AND job_type = ? AND status = ?",
+			projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess).
+		Order("completed_at DESC NULLS LAST").
+		Limit(1).
+		First(&latest).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", nil
 	}
-	s.layoutRebuildRunning[projectID] = struct{}{}
-	return true
-}
-
-func (s *Service) clearLayoutRebuildRunning(projectID uuid.UUID) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.layoutRebuildRunning, projectID)
-}
-
-func (s *Service) runLayoutRebuild(projectID uuid.UUID, analysisVersion string) {
-	defer s.clearLayoutRebuildRunning(projectID)
-
-	timeout := s.layoutRebuildTimeout
-	if timeout <= 0 {
-		timeout = defaultLayoutRebuildTimeout
+	if err != nil {
+		return "", err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-
-	if err := s.layoutPrecomputer.ComputeProjectLayout(ctx, projectID, analysisVersion); err != nil {
-		slog.Warn("manual graph layout rebuild failed",
-			"project_id", projectID,
-			"analysis_version", analysisVersion,
-			"error", err)
-		return
+	if latest.CompletedAt == nil {
+		return "", nil
 	}
-	s.InvalidateProjectCaches(projectID.String())
-	slog.Info("manual graph layout rebuild completed",
-		"project_id", projectID,
-		"analysis_version", analysisVersion)
+	return latest.CompletedAt.UTC().Format(time.RFC3339Nano), nil
 }
 
 func (s *Service) getCachedGraph(key string) (GraphResponse, bool) {

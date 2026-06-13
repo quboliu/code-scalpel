@@ -186,6 +186,19 @@ func (s *Service) knowledgeGraphStatus(
 	}
 
 	item.CanRerun = true
+
+	// 手动布局重建（layout_rebuild job）进行中时报告 generating：手动重建不改变
+	// analysis 版本，单靠 graph/layout 版本对比无法体现进度，故据 in-flight job 判断，
+	// 前端凭此打开/关闭轮询（pending/processing → generating，完成后回落版本对比结果）。
+	if running, err := s.hasInflightLayoutRebuild(ctx, projectID); err == nil && running {
+		item.Status = productStatusGenerating
+		item.StatusLabel = productStatusLabel(item.Status)
+		item.Detail = "知识图谱布局重建进行中"
+		item.CanRerun = false
+		appendEnrichFailure(&item, enrichRun)
+		return item
+	}
+
 	if analysisJob.CompletedAt == nil {
 		item.Status = productStatusGenerating
 		item.StatusLabel = productStatusLabel(item.Status)
@@ -229,6 +242,20 @@ func (s *Service) knowledgeGraphStatus(
 	}
 	appendEnrichFailure(&item, enrichRun)
 	return item
+}
+
+// hasInflightLayoutRebuild 判断该项目是否有 pending/processing 的 layout_rebuild job。
+func (s *Service) hasInflightLayoutRebuild(ctx context.Context, projectID uuid.UUID) (bool, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&models.Job{}).
+		Where("project_id = ? AND job_type = ? AND status IN ?",
+			projectID, models.JobTypeLayoutRebuild,
+			[]models.JobStatus{models.JobStatusPending, models.JobStatusProcessing}).
+		Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
 }
 
 func appendEnrichFailure(item *ArtifactProductStatusItemResponse, enrichRun *models.ArtifactRun) {

@@ -166,10 +166,6 @@ func (h *Handler) RebuildProjectLayout(c *gin.Context) {
 			c.JSON(http.StatusConflict, ErrorResponse{Error: "A successful analysis job is required before rebuilding layout"})
 			return
 		}
-		if errors.Is(err, ErrLayoutPrecomputerUnavailable) {
-			c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Layout precomputer unavailable"})
-			return
-		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to rebuild layout"})
 		return
 	}

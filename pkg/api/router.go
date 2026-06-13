@@ -52,9 +52,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
-	graphlayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
-	elklayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout/elk"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
@@ -536,24 +533,10 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	projectService := project.NewService(r.db)
 	jobService := job.NewService(r.db, r.s3Client)
 	observabilityService := observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
+	// 布局重建已改为「server 入队 layout_rebuild job → worker 执行」（方案二）。
+	// API server 跑 distroless 镜像、起不了 ELK 的 node 子进程，故此处不再注入
+	// 进程内 precomputer；布局计算统一由持有 layoutPrecomputer 的 worker 完成。
 	graphService := graph.NewService(r.db, r.neo4jClient, r.cfg.Graph, r.cfg.Generation)
-	if r.neo4jClient != nil {
-		if sqlDB, err := r.db.DB(); err != nil {
-			slog.Warn("failed to unwrap postgres DB for layout rebuild precomputer", "error", err)
-		} else {
-			graphService.WithLayoutPrecomputer(neo4jClient.NewLayoutPrecomputer(r.neo4jClient, sqlDB,
-				neo4jClient.WithLayoutOptions(graphlayout.Options{
-					StructuralPackageThreshold: r.cfg.Graph.LayoutStructuralPackageThreshold,
-				}),
-				neo4jClient.WithLayouter(elklayout.New(elklayout.Config{
-					NodeCmd:    r.cfg.Graph.LayoutElkNodeCmd,
-					ScriptPath: r.cfg.Graph.LayoutElkScript,
-					ProtoPath:  r.cfg.Graph.LayoutElkProto,
-				})),
-				neo4jClient.WithTileStore(maptile.NewStore(r.db), maptile.Options{}),
-			))
-		}
-	}
 	r.graphSvc = graphService
 	filesService := files.NewService(r.db, r.s3Client)
 
