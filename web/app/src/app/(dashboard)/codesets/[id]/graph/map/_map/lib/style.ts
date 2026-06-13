@@ -50,6 +50,9 @@ const EDGE_CTRL = '#d97706'
 const EDGE_STRUCT = '#94a3b8'
 const EDGE_OTHER = '#cbd5e1'
 const EDGE_TRUNK = '#94a3b8' // 跨社区干道
+// 干道（高速）专用路色：中性 slate，读作"道路"而非语义边（高速是聚合走廊，无单一语义类）。
+const ROAD_HIGHWAY = '#475569' // slate-600
+const ROAD_HIGHWAY_CASING = '#cbd5e1' // 高速描边（casing，地图高速观感）
 
 // districtColor：colorIndex → 调色板色（match 表达式）。
 function districtColor(): ExpressionSpecification {
@@ -91,6 +94,45 @@ function interpZoom(z0: number, v0: number, z1: number, v1: number): ExpressionS
     return ['interpolate', ['linear'], ['zoom'], z0, v0, z1, v1] as unknown as ExpressionSpecification
 }
 
+// tierWidth：线宽随 zoom 插值，且每个 zoom 端点的宽度再随 widthTier（干道流量档 1..6）插值。
+// 给干道"流量越大越粗 + 拉近越粗"的双重缩放（真地图高速观感）。
+function tierWidth(
+    z0: number,
+    lo0: number,
+    hi0: number,
+    z1: number,
+    lo1: number,
+    hi1: number,
+): ExpressionSpecification {
+    const byTier = (lo: number, hi: number): unknown[] => [
+        'interpolate',
+        ['linear'],
+        ['get', 'widthTier'],
+        1,
+        lo,
+        6,
+        hi,
+    ]
+    return [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        z0,
+        byTier(lo0, hi0),
+        z1,
+        byTier(lo1, hi1),
+    ] as unknown as ExpressionSpecification
+}
+
+// roadFilter：kind==edge 且 roadClass==给定级别。
+function roadFilter(roadClass: string): ExpressionSpecification {
+    return [
+        'all',
+        ['==', ['get', 'kind'], 'edge'],
+        ['==', ['get', 'roadClass'], roadClass],
+    ] as unknown as ExpressionSpecification
+}
+
 // baseStyle：无底图（只渲我们的数据），仅亮色背景 + glyphs 源。source/layer 在加载后注入。
 export function baseStyle(): StyleSpecification {
     return {
@@ -104,9 +146,11 @@ export function baseStyle(): StyleSpecification {
 // buildLayers：按世界视图 zoom（worldZoom）相对设各层 minzoom，自适应任意项目规模。
 // 拉远（≈wz）只见区填充/轮廓 + 包名；拉近渐显 边 → 楼 → 文件名（原生碰撞剔除）。
 export function buildLayers(wz: number): LayerSpecification[] {
-    const zEdge = wz + 1
+    const zStreet = wz + 1
+    const zLocal = wz + 2
     const zBuilding = wz + 2
     const zLabel = wz + 3
+    const eColor = edgeColor()
     const dColor = districtColor()
     return [
         {
@@ -130,17 +174,57 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-opacity': 0.55,
             },
         },
+        // 路网（M3-B Gabriel 骨架走廊）：干道 highway 走平面骨架边、粗细∝累加流量、常显；
+        // 街道 street 沿走廊汇入干道（bundling）；小路 local 区内最深显。
+        // 画序：干道描边 → 干道 → 街道 → 小路（细路画在粗高速之上，见汇入；真地图观感）。绘于楼之下。
         {
-            id: 'edge',
+            id: 'road-highway-casing',
             type: 'line',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'edge'],
-            minzoom: zEdge,
+            filter: roadFilter('highway'),
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
-                'line-color': edgeColor(),
-                'line-width': interpZoom(zEdge, 0.4, wz + 6, 1.6),
+                'line-color': ROAD_HIGHWAY_CASING,
+                'line-width': tierWidth(wz, 2.2, 5.2, wz + 6, 4.4, 14.0),
+                'line-opacity': 0.9,
+            },
+        },
+        {
+            id: 'road-highway',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: roadFilter('highway'),
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': ROAD_HIGHWAY,
+                'line-width': tierWidth(wz, 1.0, 3.4, wz + 6, 2.6, 11.0),
+                'line-opacity': 0.85,
+            },
+        },
+        {
+            id: 'road-street',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: roadFilter('street'),
+            minzoom: zStreet,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': eColor,
+                'line-width': interpZoom(zStreet, 0.4, wz + 6, 1.8),
                 'line-opacity': 0.5,
+            },
+        },
+        {
+            id: 'road-local',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: roadFilter('local'),
+            minzoom: zLocal,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': eColor,
+                'line-width': interpZoom(zLocal, 0.3, wz + 6, 1.2),
+                'line-opacity': 0.42,
             },
         },
         {

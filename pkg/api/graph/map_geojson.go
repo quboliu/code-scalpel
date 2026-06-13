@@ -226,32 +226,10 @@ func buildMapGeoJSON(result *layout.Result, version string) ([]byte, error) {
 	sort.Slice(buildings, func(i, j int) bool { return buildings[i].ID < buildings[j].ID })
 	features = append(features, buildings...)
 
-	// 边 = M1 直线（LineString）。社区内 + 社区间，语义类着色由前端按 semanticClass 决定。
-	edges := 0
-	for i := range result.EdgeRoutes {
-		e := &result.EdgeRoutes[i]
-		if len(e.Points) < 2 {
-			continue
-		}
-		coords := make([][]float64, 0, len(e.Points))
-		for _, pt := range e.Points {
-			coords = append(coords, proj.pt(pt[0], pt[1]))
-		}
-		edges++
-		features = append(features, geoFeature{
-			Type:     "Feature",
-			ID:       "edge:" + e.SourceID + "|" + e.TargetID + "|" + e.SemanticClass,
-			Geometry: geoGeometry{Type: "LineString", Coordinates: coords},
-			Properties: map[string]any{
-				"kind":           "edge",
-				"semanticClass":  e.SemanticClass,
-				"crossCommunity": e.CrossCommunity,
-				"weight":         e.Weight,
-				"source":         e.SourceID,
-				"target":         e.TargetID,
-			},
-		})
-	}
+	// 路网（M3 / ADR 0023 修订一 三段式 街道—匝道—干道）：M1 直线边 → 三级道路
+	// （干道聚合 + 走廊 bundling + LOD）。读时从固化几何纯函数派生，详见 buildRoadNetwork。
+	roads, roadCounts := buildRoadNetwork(result, proj)
+	features = append(features, roads...)
 
 	fc := geoFeatureCollection{
 		Type: "FeatureCollection",
@@ -266,7 +244,10 @@ func buildMapGeoJSON(result *layout.Result, version string) ([]byte, error) {
 			"counts": map[string]any{
 				"districts": districts,
 				"buildings": len(buildings),
-				"edges":     edges,
+				"roads":     roadCounts.total(),
+				"highways":  roadCounts.highway,
+				"streets":   roadCounts.street,
+				"locals":    roadCounts.local,
 			},
 		},
 		Features: features,
@@ -377,4 +358,345 @@ func baseName(p string) string {
 		return ""
 	}
 	return path.Base(p)
+}
+
+// ── 路网派生（M3 / ADR 0023 修订一：三段式 街道—匝道—干道；M3-B：Gabriel 骨架走廊）──
+// 读时从固化几何（社区 Bounds + M1 直线边）纯函数派生分级路网：
+//   骨架 backbone：社区中心的 Gabriel 邻接图（平面、无交叉、含 EMST 故连通），是路网地基；
+//   干道 highway：承载流量的骨架边（gate→gate），流量=途经它的所有跨区流之和（中央走廊→粗→高速分级）；
+//   街道 street：跨社区 file 边沿骨架最短路走廊路由（源楼→沿途各区闸点→目标楼），复用骨架边=bundling；
+//   小路 local：社区内 file 边（或社区缺失/不可达兜底），源楼→目标楼直线，最深 LOD 才显。
+// 走廊路由解决「干道直线穿城」：骨架是平面图，边只连相邻区，路径走区间空隙不犁过第三区。
+// 不改 Neo4j/worker：地基坐标已 M1 固化，道路是其确定性派生（read 时算与固化算同果）。
+
+type roadCounts struct{ highway, street, local int }
+
+func (rc roadCounts) total() int { return rc.highway + rc.street + rc.local }
+
+func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roadCounts) {
+	var counts roadCounts
+
+	bb := buildBackbone(result)
+	// 文件 → 社区（边端点社区归属，定路由起讫）。
+	commByFile := make(map[string]string, len(result.Nodes))
+	for _, n := range result.Nodes {
+		if n.Level == layout.LevelFile && n.FileID != "" {
+			commByFile[n.FileID] = n.CommunityID
+		}
+	}
+
+	// 跨社区流量聚合到社区对（按 backbone 索引，无序 a<b）。
+	pairWeight := map[[2]int]int{}
+	for i := range result.EdgeRoutes {
+		e := &result.EdgeRoutes[i]
+		ai, ok1 := bb.idx[commByFile[e.SourceID]]
+		bi, ok2 := bb.idx[commByFile[e.TargetID]]
+		if !ok1 || !ok2 || ai == bi {
+			continue
+		}
+		if bi < ai {
+			ai, bi = bi, ai
+		}
+		w := e.Weight
+		if w <= 0 {
+			w = 1
+		}
+		pairWeight[[2]int{ai, bi}] += w
+	}
+
+	// 每个有流量的社区对沿骨架最短路由由：累加干道流量 + 记录走廊路径（街道复用）。
+	predFrom := map[int][]int{}
+	pathOf := func(lo, hi int) []int {
+		pred, ok := predFrom[lo]
+		if !ok {
+			pred = bb.dijkstra(lo)
+			predFrom[lo] = pred
+		}
+		return bb.reconstruct(pred, lo, hi)
+	}
+	edgeFlow := map[[2]int]int{} // 骨架边累加流量（u<v）
+	pairPath := make(map[[2]int][]int, len(pairWeight))
+	pks := sortedPairKeys(pairWeight)
+	for _, pk := range pks {
+		path := pathOf(pk[0], pk[1])
+		if len(path) < 2 {
+			continue
+		}
+		pairPath[pk] = path
+		w := pairWeight[pk]
+		for i := 0; i+1 < len(path); i++ {
+			u, v := path[i], path[i+1]
+			if v < u {
+				u, v = v, u
+			}
+			edgeFlow[[2]int{u, v}] += w
+		}
+	}
+
+	features := make([]geoFeature, 0, len(result.EdgeRoutes)+len(edgeFlow))
+
+	// 干道 = 承载流量的骨架边（gate→gate，确定性按 (u,v) 排序）。
+	for _, k := range sortedPairKeys(edgeFlow) {
+		u, v := k[0], k[1]
+		gu, gv := bb.gate(u, v), bb.gate(v, u)
+		flow := edgeFlow[k]
+		counts.highway++
+		features = append(features, geoFeature{
+			Type: "Feature",
+			ID:   "highway:" + bb.ids[u] + "|" + bb.ids[v],
+			Geometry: geoGeometry{Type: "LineString", Coordinates: [][]float64{
+				proj.pt(gu[0], gu[1]), proj.pt(gv[0], gv[1]),
+			}},
+			Properties: map[string]any{
+				"kind":       "edge",
+				"roadClass":  "highway",
+				"weight":     flow,
+				"widthTier":  weightTier(flow),
+				"communityA": bb.ids[u],
+				"communityB": bb.ids[v],
+			},
+		})
+	}
+
+	// 街道（跨社区，沿走廊）/ 小路（社区内或兜底，直线）。
+	for i := range result.EdgeRoutes {
+		e := &result.EdgeRoutes[i]
+		if len(e.Points) < 2 {
+			continue
+		}
+		src := e.Points[0]
+		dst := e.Points[len(e.Points)-1]
+		ai, ok1 := bb.idx[commByFile[e.SourceID]]
+		bi, ok2 := bb.idx[commByFile[e.TargetID]]
+
+		var pts [][2]float64
+		roadClass := "local"
+		if ok1 && ok2 && ai != bi {
+			lo, hi := ai, bi
+			if hi < lo {
+				lo, hi = hi, lo
+			}
+			if path := pairPath[[2]int{lo, hi}]; len(path) >= 2 {
+				dir := append([]int(nil), path...)
+				if dir[0] != ai { // path 是 lo..hi；源在 hi 端则反向
+					for l, r := 0, len(dir)-1; l < r; l, r = l+1, r-1 {
+						dir[l], dir[r] = dir[r], dir[l]
+					}
+				}
+				pts = append(pts, src)
+				for j := 0; j+1 < len(dir); j++ {
+					pts = append(pts, bb.gate(dir[j], dir[j+1]), bb.gate(dir[j+1], dir[j]))
+				}
+				pts = append(pts, dst)
+				roadClass = "street"
+				counts.street++
+			}
+		}
+		if pts == nil {
+			pts = [][2]float64{src, dst}
+			counts.local++
+		}
+		coords := make([][]float64, 0, len(pts))
+		for _, p := range pts {
+			coords = append(coords, proj.pt(p[0], p[1]))
+		}
+		features = append(features, geoFeature{
+			Type:     "Feature",
+			ID:       roadClass + ":" + e.SourceID + "|" + e.TargetID + "|" + e.SemanticClass,
+			Geometry: geoGeometry{Type: "LineString", Coordinates: coords},
+			Properties: map[string]any{
+				"kind":           "edge",
+				"roadClass":      roadClass,
+				"semanticClass":  e.SemanticClass,
+				"crossCommunity": e.CrossCommunity,
+				"weight":         e.Weight,
+				"source":         e.SourceID,
+				"target":         e.TargetID,
+				"arrow":          e.Arrow,
+			},
+		})
+	}
+	return features, counts
+}
+
+// sortedPairKeys 把 map[[2]int] 的键按 (a,b) 字典序排序（路网派生确定性）。
+func sortedPairKeys[V any](m map[[2]int]V) [][2]int {
+	keys := make([][2]int, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i][0] != keys[j][0] {
+			return keys[i][0] < keys[j][0]
+		}
+		return keys[i][1] < keys[j][1]
+	})
+	return keys
+}
+
+// backbone 是社区中心的 Gabriel 邻接图（平面、连通），路网走廊路由的地基。
+type backbone struct {
+	ids    []string
+	idx    map[string]int
+	center [][2]float64
+	bounds []layout.Rect
+	adj    [][]int
+}
+
+// buildBackbone 用社区中心建 Gabriel 图：边 (i,j) ⟺ 无第三点落在以 ij 为直径的闭圆内。
+// Gabriel 图是平面图（边不交叉）且含欧氏 MST（故连通），O(n³)，n=社区数（粗粒度，规模可控）。
+func buildBackbone(result *layout.Result) *backbone {
+	type cc struct {
+		id string
+		r  layout.Rect
+	}
+	cs := make([]cc, 0, len(result.Communities))
+	for _, com := range result.Communities {
+		if com.Bounds.W > 0 && com.Bounds.H > 0 {
+			cs = append(cs, cc{com.ID, com.Bounds})
+		}
+	}
+	sort.Slice(cs, func(i, j int) bool { return cs[i].id < cs[j].id })
+	n := len(cs)
+	bb := &backbone{
+		ids:    make([]string, n),
+		idx:    make(map[string]int, n),
+		center: make([][2]float64, n),
+		bounds: make([]layout.Rect, n),
+		adj:    make([][]int, n),
+	}
+	for i, x := range cs {
+		bb.ids[i] = x.id
+		bb.idx[x.id] = i
+		bb.bounds[i] = x.r
+		bb.center[i] = [2]float64{x.r.CenterX(), x.r.CenterY()}
+	}
+	for i := 0; i < n; i++ {
+		for j := i + 1; j < n; j++ {
+			dij := bb.dist2(i, j)
+			gabriel := true
+			for k := 0; k < n; k++ {
+				if k == i || k == j {
+					continue
+				}
+				if bb.dist2(i, k)+bb.dist2(j, k) < dij {
+					gabriel = false
+					break
+				}
+			}
+			if gabriel {
+				bb.adj[i] = append(bb.adj[i], j)
+				bb.adj[j] = append(bb.adj[j], i)
+			}
+		}
+	}
+	for i := range bb.adj {
+		sort.Ints(bb.adj[i])
+	}
+	return bb
+}
+
+func (bb *backbone) dist2(a, b int) float64 {
+	dx := bb.center[a][0] - bb.center[b][0]
+	dy := bb.center[a][1] - bb.center[b][1]
+	return dx*dx + dy*dy
+}
+
+// gate(from,to)：from 区中心朝 to 区中心方向、from 区边界出口点（匝道接驳点）。
+func (bb *backbone) gate(from, to int) [2]float64 {
+	return rectExit(bb.center[from][0], bb.center[from][1], bb.center[to][0], bb.center[to][1], bb.bounds[from])
+}
+
+// dijkstra 单源最短路（边权=中心欧氏距），O(V²)，确定性（同距取最小索引）。返回 pred 数组。
+func (bb *backbone) dijkstra(src int) []int {
+	n := len(bb.ids)
+	pred := make([]int, n)
+	if src < 0 || src >= n {
+		return pred
+	}
+	dist := make([]float64, n)
+	vis := make([]bool, n)
+	for i := range dist {
+		dist[i] = math.Inf(1)
+		pred[i] = -1
+	}
+	dist[src] = 0
+	for c := 0; c < n; c++ {
+		u, best := -1, math.Inf(1)
+		for i := 0; i < n; i++ {
+			if !vis[i] && dist[i] < best {
+				best, u = dist[i], i
+			}
+		}
+		if u == -1 {
+			break
+		}
+		vis[u] = true
+		for _, v := range bb.adj[u] {
+			if nd := dist[u] + math.Sqrt(bb.dist2(u, v)); nd < dist[v] {
+				dist[v], pred[v] = nd, u
+			}
+		}
+	}
+	return pred
+}
+
+// reconstruct 由 pred 数组回溯 src→dst 路径（节点索引序）；不可达返回 nil。
+func (bb *backbone) reconstruct(pred []int, src, dst int) []int {
+	if dst < 0 || dst >= len(pred) || (dst != src && pred[dst] == -1) {
+		return nil
+	}
+	path := []int{}
+	for at := dst; at != -1; at = pred[at] {
+		path = append(path, at)
+		if at == src {
+			break
+		}
+	}
+	for l, r := 0, len(path)-1; l < r; l, r = l+1, r-1 {
+		path[l], path[r] = path[r], path[l]
+	}
+	if len(path) == 0 || path[0] != src {
+		return nil
+	}
+	return path
+}
+
+// rectExit 求从矩形内部点 (cx,cy) 朝 (tx,ty) 方向射出、与矩形边界的出口点（slab 法取首个
+// 出界轴）。(cx,cy) 须在 r 内；方向为零或退化时回退中心。
+func rectExit(cx, cy, tx, ty float64, r layout.Rect) [2]float64 {
+	dx, dy := tx-cx, ty-cy
+	if dx == 0 && dy == 0 {
+		return [2]float64{cx, cy}
+	}
+	tHit := math.Inf(1)
+	if dx > 0 {
+		tHit = math.Min(tHit, (r.Right()-cx)/dx)
+	} else if dx < 0 {
+		tHit = math.Min(tHit, (r.X-cx)/dx)
+	}
+	if dy > 0 {
+		tHit = math.Min(tHit, (r.Bottom()-cy)/dy)
+	} else if dy < 0 {
+		tHit = math.Min(tHit, (r.Y-cy)/dy)
+	}
+	if math.IsInf(tHit, 1) || tHit < 0 {
+		return [2]float64{cx, cy}
+	}
+	return [2]float64{cx + tHit*dx, cy + tHit*dy}
+}
+
+// weightTier 把干道流量量化到 1..6 档（对数尺度，项目无关；前端据此分线宽）。
+func weightTier(w int) int {
+	if w <= 1 {
+		return 1
+	}
+	t := 1 + int(math.Floor(math.Log2(float64(w))))
+	if t < 1 {
+		t = 1
+	}
+	if t > 6 {
+		t = 6
+	}
+	return t
 }

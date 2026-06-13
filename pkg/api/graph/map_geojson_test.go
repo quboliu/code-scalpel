@@ -29,9 +29,10 @@ func fixtureLayoutResult() *layout.Result {
 		Blocks: []layout.FileBlock{
 			{FileID: "pkg/a/foo.go", CommunityID: "c0", PackageID: "pkg/a", Rect: layout.Rect{X: 50, Y: 50, W: 200, H: 90}, AreaTier: 3},
 		},
+		// EdgeRoute.SourceID/TargetID = 文件键（与 buildEdgeRoutes 一致，非节点 ID）。
 		EdgeRoutes: []layout.EdgeRoute{
-			{SourceID: "n1", TargetID: "n2", SemanticClass: "call", CrossCommunity: false, Points: [][2]float64{{100, 100}, {300, 100}}, Weight: 2},
-			{SourceID: "n1", TargetID: "n4", SemanticClass: "structure", CrossCommunity: true, Points: [][2]float64{{100, 100}, {2400, 400}}, CommunityA: "c0", CommunityB: "c1", Weight: 1},
+			{SourceID: "pkg/a/foo.go", TargetID: "pkg/a/bar.go", SemanticClass: "call", CrossCommunity: false, Points: [][2]float64{{100, 100}, {300, 100}}, Weight: 2},
+			{SourceID: "pkg/a/foo.go", TargetID: "internal/x/q.go", SemanticClass: "structure", CrossCommunity: true, Points: [][2]float64{{100, 100}, {2400, 400}}, CommunityA: "c0", CommunityB: "c1", Weight: 1},
 		},
 	}
 }
@@ -65,11 +66,16 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 	}
 
 	byKind := map[string]int{}
+	byRoadClass := map[string]int{}
 	var fooBuilding, c0District *geoFeature
 	for i := range fc.Features {
 		f := &fc.Features[i]
 		kind, _ := f.Properties["kind"].(string)
 		byKind[kind]++
+		if kind == "edge" {
+			rc, _ := f.Properties["roadClass"].(string)
+			byRoadClass[rc]++
+		}
 		if f.ID == "building:pkg/a/foo.go" {
 			fooBuilding = f
 		}
@@ -92,8 +98,12 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 	if byKind["building"] != 4 {
 		t.Fatalf("buildings = %d, want 4 (level3/level0 must be excluded)", byKind["building"])
 	}
-	if byKind["edge"] != 2 {
-		t.Fatalf("edges = %d, want 2", byKind["edge"])
+	// 路网（M3）：2 条 M1 边 → 1 干道（c0|c1 聚合）+ 1 街道（n1→n4 跨区）+ 1 小路（n1→n2 区内）。
+	if byKind["edge"] != 3 {
+		t.Fatalf("edges = %d, want 3 (1 highway + 1 street + 1 local)", byKind["edge"])
+	}
+	if byRoadClass["highway"] != 1 || byRoadClass["street"] != 1 || byRoadClass["local"] != 1 {
+		t.Fatalf("roadClass breakdown = %v, want highway:1 street:1 local:1", byRoadClass)
 	}
 
 	// 楼标题 = basename；几何为 Polygon。
@@ -123,6 +133,140 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 	if c0District.Geometry.Type != "Polygon" {
 		t.Fatalf("district geometry = %q, want Polygon", c0District.Geometry.Type)
 	}
+}
+
+// TestBuildRoadNetwork 验证路网派生：干道聚合（同区对累加流量）、街道三段式复用干道走廊
+// （bundling）、社区内走小路、确定性。
+func TestBuildRoadNetwork(t *testing.T) {
+	res := fixtureLayoutResult()
+	// 再加一条 c1→c0 反向跨边（同区对 c0|c1），验证干道聚合 weight 累加 + 街道复用走廊。
+	res.EdgeRoutes = append(res.EdgeRoutes, layout.EdgeRoute{
+		SourceID: "internal/x/q.go", TargetID: "pkg/a/bar.go", SemanticClass: "call", CrossCommunity: true,
+		Points: [][2]float64{{2400, 400}, {300, 100}}, CommunityA: "c0", CommunityB: "c1", Weight: 3,
+	})
+	proj, _, _ := computeProjection(res)
+
+	feats, counts := buildRoadNetwork(res, proj)
+	// 确定性：同输入两次产物完全一致。
+	feats2, _ := buildRoadNetwork(res, proj)
+	if b1, _ := json.Marshal(feats); string(b1) != mustJSON(t, feats2) {
+		t.Fatal("buildRoadNetwork not deterministic")
+	}
+
+	// 1 干道（c0|c1）+ 2 街道（n1→n4, n4→n2）+ 1 小路（n1→n2）。
+	if counts.highway != 1 || counts.street != 2 || counts.local != 1 {
+		t.Fatalf("counts = %+v, want highway:1 street:2 local:1", counts)
+	}
+
+	var highway, street *geoFeature
+	for i := range feats {
+		f := &feats[i]
+		switch {
+		case f.ID == "highway:c0|c1":
+			highway = f
+		case f.ID == "street:pkg/a/foo.go|internal/x/q.go|structure":
+			street = f
+		}
+	}
+	if highway == nil || street == nil {
+		t.Fatalf("missing highway/street feature; ids present in %d feats", len(feats))
+	}
+
+	// 干道流量 = 跨边 weight 累加：n1→n4(1) + n4→n2(3) = 4。
+	if w, _ := highway.Properties["weight"].(float64); int(w) != 4 {
+		// feats 未经 JSON round-trip，weight 仍是 int。
+		if wi, _ := highway.Properties["weight"].(int); wi != 4 {
+			t.Fatalf("highway weight = %v, want 4", highway.Properties["weight"])
+		}
+	}
+	if tier, _ := highway.Properties["widthTier"].(int); tier != weightTier(4) {
+		t.Fatalf("highway widthTier = %v, want %d", highway.Properties["widthTier"], weightTier(4))
+	}
+
+	// bundling：街道 n1→n4 是 [src, gate(c0,c1), gate(c1,c0), dst] 四点，
+	// 中段 [1],[2] 必须与干道两端点重合（共用走廊）。
+	hw := highway.Geometry.Coordinates.([][]float64)
+	st := street.Geometry.Coordinates.([][]float64)
+	if len(hw) != 2 || len(st) != 4 {
+		t.Fatalf("highway pts=%d (want 2), street pts=%d (want 4)", len(hw), len(st))
+	}
+	if !samePt(st[1], hw[0]) || !samePt(st[2], hw[1]) {
+		t.Fatalf("street middle segment not overlaying highway: street[1,2]=%v,%v highway=%v,%v",
+			st[1], st[2], hw[0], hw[1])
+	}
+}
+
+// TestBackboneGabrielCorridor 验证 Gabriel 骨架走廊路由（M3-B 核心）：三个共线区 A-B-C，
+// A、C 远端不直连（B 落在 AC 直径圆内 → 平面性），A→C 流量须经 B 走廊路由（街道点数体现绕行），
+// 干道落在骨架边 A-B / B-C 上（不犁过——本例 B 就在中间，但点数证明路径经 B）。
+func TestBackboneGabrielCorridor(t *testing.T) {
+	res := &layout.Result{
+		Communities: []layout.Community{
+			{ID: "cA", Bounds: layout.Rect{X: 0, Y: 0, W: 200, H: 200}},
+			{ID: "cB", Bounds: layout.Rect{X: 900, Y: 0, W: 200, H: 200}},
+			{ID: "cC", Bounds: layout.Rect{X: 1800, Y: 0, W: 200, H: 200}},
+		},
+		Nodes: map[string]layout.PositionedNode{
+			"fa": {ID: "fa", FileID: "a.go", CommunityID: "cA", Level: layout.LevelFile, X: 100, Y: 100},
+			"fc": {ID: "fc", FileID: "c.go", CommunityID: "cC", Level: layout.LevelFile, X: 1900, Y: 100},
+		},
+		EdgeRoutes: []layout.EdgeRoute{
+			{SourceID: "a.go", TargetID: "c.go", SemanticClass: "call", CrossCommunity: true,
+				Points: [][2]float64{{100, 100}, {1900, 100}}, CommunityA: "cA", CommunityB: "cC", Weight: 5},
+		},
+	}
+	bb := buildBackbone(res)
+	if len(bb.ids) != 3 {
+		t.Fatalf("backbone ids = %v, want 3", bb.ids)
+	}
+	adjHas := func(a, b int) bool {
+		for _, x := range bb.adj[a] {
+			if x == b {
+				return true
+			}
+		}
+		return false
+	}
+	// 平面性：A-B、B-C 连，A-C 不直连（Gabriel 排除）。
+	if !adjHas(0, 1) || !adjHas(1, 2) {
+		t.Fatalf("expected A-B and B-C edges; adj=%v", bb.adj)
+	}
+	if adjHas(0, 2) {
+		t.Fatalf("A-C must NOT be a direct Gabriel edge (B inside diameter circle); adj=%v", bb.adj)
+	}
+
+	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1})
+	// 干道 = 骨架边 A-B + B-C（A→C 流量途经两段，各承载 5）。
+	if counts.highway != 2 || counts.street != 1 || counts.local != 0 {
+		t.Fatalf("counts = %+v, want highway:2 street:1 local:0", counts)
+	}
+	var st *geoFeature
+	for i := range feats {
+		if rc, _ := feats[i].Properties["roadClass"].(string); rc == "street" {
+			st = &feats[i]
+		}
+	}
+	if st == nil {
+		t.Fatal("missing street feature")
+	}
+	// 走廊路由：A→C 街道 = [src, gate(A→B),gate(B→A), gate(B→C),gate(C→B), dst] = 6 点（绕经 B）。
+	stc := st.Geometry.Coordinates.([][]float64)
+	if len(stc) != 6 {
+		t.Fatalf("street pts = %d, want 6 (corridor routed via B, not direct 4)", len(stc))
+	}
+}
+
+func samePt(a, b []float64) bool {
+	return len(a) == 2 && len(b) == 2 && a[0] == b[0] && a[1] == b[1]
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return string(b)
 }
 
 func TestComputeProjectionAspectAndCenter(t *testing.T) {

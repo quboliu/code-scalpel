@@ -110,8 +110,8 @@ export default function MapLibreView({ projectId }: Props) {
     }, [projectId])
 
     return (
-        <div className="relative h-full min-h-0 w-full flex-1 bg-slate-50">
-            <div ref={containerRef} className="absolute inset-0" />
+        <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
+            <div ref={containerRef} className="min-h-0 w-full flex-1" />
             {status === 'loading' && (
                 <Overlay>
                     <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />

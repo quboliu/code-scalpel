@@ -153,3 +153,20 @@
 | M2-13 | `npm run lint` | 前端 lint | exit 0（新文件零告警） |
 | M2-14 | `go test ./pkg/graph/neo4j/... ./pkg/api/graph/... ./pkg/graph/layout/...` + `go build ./cmd/...` | 后端全量回归 | 全绿 |
 | M2-15 | `curl -I demotiles font Noto Sans Regular/Bold` | glyphs 默认源 + CORS 验证 | HTTP 200 + `access-control-allow-origin: *` |
+
+## M3 道路层（边 → 地图路网；M3-A 三级骨架 + M3-B Gabriel 走廊）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| M3-1 | Read map_geojson.go / style.ts / layout.go / compose.go / types.go | 现状分析（边全链路） | 确认读时已具派生路网全数据 |
+| M3-2 | Edit map_geojson.go：buildRoadNetwork(M3-A 三段式) + rectExit + weightTier | 读时派生三级路网 | `go build ./pkg/api/graph/` exit 0 |
+| M3-3 | Edit map_geojson_test.go：契约改判 3 边 + TestBuildRoadNetwork | 纯函数单测 | 全绿 |
+| M3-4 | Edit style.ts：单 edge 层 → road-highway/street/local + tierWidth | 前端三级 LOD 渲染 | tsc exit 0 |
+| M3-5 | `up -d --build server frontend`（read-time，不重跑 worker） | 部署 M3-A | exit 0 |
+| M3-6 | curl geojson + frontend-verify 截图 | M3-A live 验 | 发现干道穿城 + 世界视图交叉（2 缺陷） |
+| M3-7 | Edit map_geojson.go：buildRoadNetwork 改 Gabriel 骨架 + backbone/dijkstra/reconstruct | M3-B 走廊路由 | `go build`/`go vet` exit 0 |
+| M3-8 | Edit map_geojson_test.go：+TestBackboneGabrielCorridor（平面性+走廊） | M3-B 核心单测 | 全绿 |
+| M3-9 | Edit style.ts：干道 casing + 中性路色 ROAD_HIGHWAY | 高速地图观感 | tsc exit 0 |
+| M3-10 | `up -d --build server frontend` | 部署 M3-B | exit 0 |
+| M3-11 | curl geojson | M3-B 后端验 | highways 241(全2点) widthTier 1..6、street 均13.2点、1.2MB |
+| M3-12 | frontend-verify：M3b-世界视图/中景/拉近1·2 截图 | M3-B live 验 | 平面 mesh 无穿城、层级清晰、bundling 明显、console 0 |
