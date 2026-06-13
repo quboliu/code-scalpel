@@ -130,7 +130,7 @@ export default function HomePage() {
                         </div>
                     </div>
 
-                    <div className="lg:origin-left lg:scale-[1.12] xl:scale-[1.18]">
+                    <div className="lg:mt-16 lg:origin-top lg:scale-[1.1] xl:mt-20 xl:scale-[1.14]">
                         <AnatomyDiagram />
                     </div>
                 </div>
