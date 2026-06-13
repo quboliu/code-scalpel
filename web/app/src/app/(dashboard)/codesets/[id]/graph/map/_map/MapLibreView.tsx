@@ -27,6 +27,7 @@ export default function MapLibreView({ projectId }: Props) {
         if (!containerRef.current) return
         const controller = new AbortController()
         let disposed = false
+        let resizeObserver: ResizeObserver | null = null
 
         ;(async () => {
             try {
@@ -52,21 +53,36 @@ export default function MapLibreView({ projectId }: Props) {
                 map.on('load', () => {
                     if (disposed || controller.signal.aborted) return
                     map.addSource(SOURCE_ID, { type: 'geojson', data: data as unknown as GeoJSON.FeatureCollection })
-
-                    const bbox = resolveBbox(data)
-                    let worldZoom = 4
-                    if (bbox) {
-                        const cam = map.cameraForBounds(bbox, { padding: 48 })
-                        if (cam) {
-                            worldZoom = cam.zoom ?? 4
-                            map.jumpTo(cam)
-                        }
-                    }
-                    for (const layer of buildLayers(Math.round(worldZoom))) {
-                        map.addLayer(layer)
-                    }
                     wireInteractions(map)
-                    setStatus('ready')
+
+                    // MapLibre 常坑：容器在 init 时高度可能为 0（flex 布局未结算），
+                    // 地图会建成 0 高（canvas 退化默认 300）且不自动 resize，cameraForBounds
+                    // 也按 0 尺寸算错 → 全空白。用 ResizeObserver 等容器拿到真实尺寸后
+                    // resize()，并在那时才拟合相机 + 按真实 worldZoom 加图层（仅一次）。
+                    let fitted = false
+                    const fitWhenSized = () => {
+                        if (disposed) return
+                        map.resize()
+                        if (fitted) return
+                        const bbox = resolveBbox(data)
+                        if (!bbox) {
+                            for (const layer of buildLayers(4)) map.addLayer(layer)
+                            fitted = true
+                            setStatus('ready')
+                            return
+                        }
+                        const cam = map.cameraForBounds(bbox, { padding: 48 })
+                        if (!cam) return // 容器仍 0 高，等下次 observe
+                        map.jumpTo(cam)
+                        for (const layer of buildLayers(Math.round(cam.zoom ?? 4))) {
+                            map.addLayer(layer)
+                        }
+                        fitted = true
+                        setStatus('ready')
+                    }
+                    resizeObserver = new ResizeObserver(fitWhenSized)
+                    resizeObserver.observe(containerRef.current!)
+                    fitWhenSized()
                 })
                 map.on('error', (e) => {
                     // 字体/资源加载失败不致命（标签可能缺字），仅记录。
@@ -86,6 +102,8 @@ export default function MapLibreView({ projectId }: Props) {
         return () => {
             disposed = true
             controller.abort()
+            resizeObserver?.disconnect()
+            resizeObserver = null
             mapRef.current?.remove()
             mapRef.current = null
         }
