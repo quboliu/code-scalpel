@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
 // fixtureLayoutResult 构造一份最小固化布局：2 个社区、4 个 level2 文件（c0 三文件、
@@ -38,7 +39,7 @@ func fixtureLayoutResult() *layout.Result {
 }
 
 func TestBuildMapGeoJSONContract(t *testing.T) {
-	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test")
+	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil)
 	if err != nil {
 		t.Fatalf("buildMapGeoJSON: %v", err)
 	}
@@ -339,6 +340,55 @@ func TestSquarifyTreemap(t *testing.T) {
 	area := func(id string) float64 { return rects[id].W * rects[id].H }
 	if !(area("big") > area("mid1") && area("mid1") > area("s1")) {
 		t.Fatalf("area not ∝ weight: big=%.0f mid1=%.0f s1=%.0f", area("big"), area("mid1"), area("s1"))
+	}
+}
+
+// TestBuildRooms 验证 z3 楼内房间（A1）：每符号一房间、落在楼内、面积∝LOC。
+func TestBuildRooms(t *testing.T) {
+	buildingRects := map[string]layout.Rect{"f.go": {X: 1000, Y: 2000, W: 400, H: 300}}
+	syms := map[string][]csneo4j.ProjectSymbol{
+		"f.go": {
+			{File: "f.go", Kind: "Function", Name: "Big", StartLine: 1, EndLine: 100},
+			{File: "f.go", Kind: "Method", Name: "Small", StartLine: 101, EndLine: 110},
+			{File: "f.go", Kind: "Struct", Name: "T", StartLine: 111, EndLine: 130},
+		},
+	}
+	feats, count := buildRooms(buildingRects, syms, projection{cx: 0, cy: 0, scale: 1})
+	if count != 3 {
+		t.Fatalf("rooms = %d, want 3", count)
+	}
+	// 投影 scale=1：lng=x∈[1000,1400]，lat=-y∈[-2300,-2000]。校验房间在楼内 + 取 bbox 面积。
+	bboxArea := func(f *geoFeature) float64 {
+		ring := f.Geometry.Coordinates.([][][]float64)[0]
+		mnx, mny, mxx, mxy := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for _, c := range ring {
+			mnx, mxx = math.Min(mnx, c[0]), math.Max(mxx, c[0])
+			mny, mxy = math.Min(mny, c[1]), math.Max(mxy, c[1])
+		}
+		if mnx < 1000-1e-6 || mxx > 1400+1e-6 || mny < -2300-1e-6 || mxy > -2000+1e-6 {
+			t.Fatalf("room out of building: bbox [%.1f %.1f %.1f %.1f]", mnx, mny, mxx, mxy)
+		}
+		return (mxx - mnx) * (mxy - mny)
+	}
+	byName := map[string]*geoFeature{}
+	for i := range feats {
+		f := &feats[i]
+		if k, _ := f.Properties["kind"].(string); k != "room" {
+			t.Fatalf("non-room feature: %v", f.Properties)
+		}
+		if f.Geometry.Type != "Polygon" {
+			t.Fatalf("room geometry = %q, want Polygon", f.Geometry.Type)
+		}
+		byName[f.Properties["name"].(string)] = f
+	}
+	for _, n := range []string{"Big", "Small", "T"} {
+		if byName[n] == nil {
+			t.Fatalf("missing room %s", n)
+		}
+	}
+	// 面积∝LOC：Big(100) > T(20) > Small(10)。
+	if !(bboxArea(byName["Big"]) > bboxArea(byName["T"]) && bboxArea(byName["T"]) > bboxArea(byName["Small"])) {
+		t.Fatalf("room area not ∝ LOC")
 	}
 }
 

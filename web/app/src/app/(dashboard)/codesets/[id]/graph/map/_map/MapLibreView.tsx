@@ -173,9 +173,10 @@ function resolveBbox(data: MapGeoJSON): [number, number, number, number] | null 
     return [minLng, minLat, maxLng, maxLat]
 }
 
-// wireInteractions：hover 高亮指针 + 点击楼弹文件名/包名 popup（亮色卡片）。
+// wireInteractions：hover 高亮指针 + 点击楼/房间弹 popup（亮色卡片）。
+// 房间在楼之上，点击优先命中房间（函数）；点击空白楼区弹文件。
 function wireInteractions(map: MapLibreMap) {
-    for (const layer of ['building-fill', 'district-fill']) {
+    for (const layer of ['room-fill', 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
             map.getCanvas().style.cursor = 'pointer'
         })
@@ -183,9 +184,26 @@ function wireInteractions(map: MapLibreMap) {
             map.getCanvas().style.cursor = ''
         })
     }
+    // 房间（函数）：名 + 类型 + 行数。
+    map.on('click', 'room-fill', (e) => {
+        const f = e.features?.[0]
+        if (!f) return
+        const name = String(f.properties?.name ?? '')
+        const kind = String(f.properties?.symbolKind ?? '')
+        const loc = f.properties?.loc
+        const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
+            <div style="font-weight:600">${escapeHtml(name)}</div>
+            <div style="color:#64748b;margin-top:2px">${escapeHtml(kind)}${loc ? ` · ${loc} 行` : ''}</div>
+        </div>`
+        new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
+            .setLngLat(e.lngLat)
+            .setHTML(html)
+            .addTo(map)
+    })
     map.on('click', 'building-fill', (e) => {
         const f = e.features?.[0]
         if (!f) return
+        // 房间已命中则不重复弹楼（room-fill 在上层先触发；这里仅处理点到楼空白处）。
         const name = String(f.properties?.name ?? '')
         const pkg = String(f.properties?.packageId ?? '')
         const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">

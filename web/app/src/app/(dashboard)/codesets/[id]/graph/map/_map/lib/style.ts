@@ -37,6 +37,7 @@ const DISTRICT_COLORS = [
 // 楼（文件卡片）。
 const CARD_FILL = '#ffffff'
 const CARD_BORDER = '#e2e8f0' // slate-200
+const ROOM_BORDER = '#cbd5e1' // slate-300（房间隔墙）
 const LABEL_TEXT = '#334155' // slate-700
 const DISTRICT_LABEL_TEXT = '#1e293b' // slate-800
 const HALO = '#ffffff'
@@ -124,6 +125,19 @@ function tierWidth(
     ] as unknown as ExpressionSpecification
 }
 
+// roomColor：按符号类型给房间淡彩（函数蓝/方法绿/类型紫/常量变量琥珀/其余浅灰，-100 档可辨）。
+function roomColor(): ExpressionSpecification {
+    return [
+        'match',
+        ['get', 'symbolKind'],
+        'Function', '#dbeafe',
+        'Method', '#d1fae5',
+        ['Struct', 'Class', 'Interface', 'NamedType', 'TypeAlias', 'Enum'], '#ede9fe',
+        ['Constant', 'Variable'], '#fef3c7',
+        '#f1f5f9',
+    ] as unknown as ExpressionSpecification
+}
+
 // roadFilter：kind==edge 且 roadClass==给定级别。
 function roadFilter(roadClass: string): ExpressionSpecification {
     return [
@@ -150,6 +164,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
     const zLocal = wz + 2
     const zBuilding = wz + 2
     const zLabel = wz + 3
+    const zRoom = wz + 5 // z3 房间：拉进楼内才显
     const eColor = edgeColor()
     const dColor = districtColor()
     return [
@@ -249,12 +264,35 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-width': interpZoom(zBuilding, 0.3, 22, 1.2),
             },
         },
+        // z3 房间（A1）：楼内函数房间，深缩放才显（LOD），面积∝LOC，按符号类型淡彩。
+        {
+            id: 'room-fill',
+            type: 'fill',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], 'room'],
+            minzoom: zRoom,
+            paint: { 'fill-color': roomColor(), 'fill-opacity': interpZoom(zRoom, 0.6, zRoom + 1, 0.92) },
+        },
+        {
+            id: 'room-outline',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], 'room'],
+            minzoom: zRoom,
+            paint: {
+                'line-color': ROOM_BORDER,
+                'line-width': interpZoom(zRoom, 0.5, zRoom + 5, 2.0),
+                'line-opacity': 0.95,
+            },
+        },
         {
             id: 'building-label',
             type: 'symbol',
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'building'],
             minzoom: zLabel,
+            maxzoom: zRoom + 1.5, // 房间名接管后隐去文件名（避免楼名压在房间名上）
+
             layout: {
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
                 'text-font': [FONT],
@@ -268,6 +306,28 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-color': LABEL_TEXT,
                 'text-halo-color': HALO,
                 'text-halo-width': 1.2,
+            },
+        },
+        {
+            id: 'room-label',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], 'room'],
+            minzoom: zRoom + 0.5,
+            layout: {
+                'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
+                'text-font': [FONT],
+                'text-size': interpZoom(zRoom + 0.5, 8, zRoom + 4, 13),
+                'text-allow-overlap': false, // 房间名走原生碰撞
+                'text-padding': 1,
+                'text-max-width': 9,
+                // 大房间（LOC 多）优先显名。
+                'symbol-sort-key': ['*', -1, ['get', 'loc']] as unknown as ExpressionSpecification,
+            },
+            paint: {
+                'text-color': LABEL_TEXT,
+                'text-halo-color': HALO,
+                'text-halo-width': 1.1,
             },
         },
         {

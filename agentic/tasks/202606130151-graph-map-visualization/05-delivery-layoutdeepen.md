@@ -38,19 +38,35 @@ task: 202606130151-graph-map-visualization
 - **截图**：`~/WorkSpace/DataVolume/pics/TM-世界视图/中景/大包-*.png`。
 - 为精准导航验证，`MapLibreView.tsx` 加只读 `window.__csmap` 句柄（不改行为）。
 
-## 仍未做（接着干）
+## ③ 过境街道 LOD（已闭环，frontend）
 
-- ③ **过境街道 LOD**：拉进包时压暗"只是路过"的跨包街道（当前仍叠在包上添乱）。
-- ④ **A1 z3 函数房间**：楼内 treemap 房间（面积∝LOC）——须 layout 流水线+symbol+Neo4j schema+
-  worker 重跑（P 级），详见下。
-- 楼排布 Phase 2 固化下沉（按真实 LOC 而非 AreaTier 代表值）。
+`style.ts` 道路 line-opacity 随 zoom 分层：干道/casing/街道宏观实、拉进包内压暗退场；小路反向
+提亮当主角。live：大包深缩放下过境街道淡出、街区+小路凸显、console 0。
 
-## A1：z3 函数房间（待做，P 级）
+## ④ A1：z3 函数房间（已闭环，read-time）
 
-设计见 `03-design-layoutdeepen.md`。须 layout 流水线带符号+行号、保留楼内调用边、每文件 treemap
-摆房间、楼尺寸∝内容、楼内递归骨架、Neo4j 新 `LayoutRoom`/`LayoutInteriorEdge` 持久化、GeoJSON+
-前端房间渲染+zoom-gated LOD、worker 重跑。切片 A1-data→layout→persist→geojson+前端→worker。
-**这是用户最想要的"缩放到函数"，下一步主攻。**
+**关键决策**：符号不在固化布局，但可**读时从原图查**（非 worker！）→ A1 也走 read-time，无 schema/
+worker 重跑，与全局 read-time 派生一致、迭代快。
+
+- **变更**：`pkg/graph/neo4j/symbols.go` 新增 `ReadProjectSymbols`（按 label 取 Function/Method/
+  Struct/... 顶层声明，带 file+start/end_line；类型在 label 非 kind 属性——live 验出）；
+  `GetMapGeoJSON` 读时按 file 归组传入；`buildRooms` 每楼内 squarified treemap 摆符号房间
+  （面积∝LOC、楼墙 buildingWall 内缩、房间间 roomPad 走廊）。前端 `style.ts` room-fill（按
+  symbolKind 淡彩 -100 档）/room-outline/room-label 三层 + 深缩放 LOD（zRoom=wz+5）；
+  `MapLibreView` 房间点击弹「函数名 + 类型 + 行数」。
+- **测试**：`TestBuildRooms`（每符号一房间/落楼内/面积∝LOC）+ 既有全绿。
+- **live**（dogfood）：6284 房间全部落在所属楼内、0 缺失；拉进文件见函数房间网格——名(synthesizeTraceEdges
+  /renderSourceScope/...)+面积∝LOC+蓝(Function)绿(Method)淡彩；console 0。截图
+  `~/WorkSpace/DataVolume/pics/A1-房间-*.png`。
+- **诚实**：① 早期截图"空白"是**渲染时序假阴**（4 目标循环截太快 + 浅色半透明），非真 bug——
+  queryRenderedFeatures 实测 550 房间在渲，深缩放+提对比后清晰。② geojson 含房间后 4.26MB（未压），
+  redis 级需 MVT 瓦片（scale 后续）。
+
+## 仍未做（后续）
+
+- 楼排布 + 房间 Phase 2 固化下沉（按真实 LOC 而非 AreaTier 代表值，且 read 变 dumb）。
+- 4.26MB geojson → MVT 瓦片（scale）。
+- 楼内调用边（房间间小路，A2，可选）。
 
 ## 部署
 

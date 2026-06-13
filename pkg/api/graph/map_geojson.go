@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
 // geojsonContentType 是 GeoJSON 的标准 MIME。
@@ -48,7 +50,15 @@ func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID
 	if version == "" || result == nil {
 		return nil, "", nil
 	}
-	body, err := buildMapGeoJSON(result, version)
+	// z3 楼内房间（A1）：读时从原图取符号（非固化布局），按 file 归属。失败不致命（仅无房间）。
+	var symbolsByFile map[string][]csneo4j.ProjectSymbol
+	if syms, serr := s.neo4jClient.ReadProjectSymbols(ctx, projectID.String()); serr == nil {
+		symbolsByFile = make(map[string][]csneo4j.ProjectSymbol, len(syms))
+		for _, sym := range syms {
+			symbolsByFile[sym.File] = append(symbolsByFile[sym.File], sym)
+		}
+	}
+	body, err := buildMapGeoJSON(result, version, symbolsByFile)
 	if err != nil {
 		return nil, "", err
 	}
@@ -132,7 +142,7 @@ func roundCoord(v float64) float64 { return math.Round(v*coordPrecision) / coord
 // buildMapGeoJSON 把固化布局 Result 组装成 GeoJSON FeatureCollection（纯函数，可测）。
 // 区 = Polygon（社区 bounds）+ 区标签 Point（左上角 tab 锚点）；楼 = Polygon（文件街区，
 // 只取 level2）；边 = LineString（M1 直线）。世界坐标线性投影到经纬度小窗口。
-func buildMapGeoJSON(result *layout.Result, version string) ([]byte, error) {
+func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol) ([]byte, error) {
 	proj, world, ok := computeProjection(result)
 	features := make([]geoFeature, 0, len(result.Communities)*2+len(result.Blocks)+len(result.EdgeRoutes))
 
@@ -233,6 +243,10 @@ func buildMapGeoJSON(result *layout.Result, version string) ([]byte, error) {
 	sort.Slice(buildings, func(i, j int) bool { return buildings[i].ID < buildings[j].ID })
 	features = append(features, buildings...)
 
+	// z3 楼内房间（A1）：每楼内按 squarified treemap 摆函数房间（面积∝LOC），深缩放 LOD 才显。
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, proj)
+	features = append(features, rooms...)
+
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
 	roads, roadCounts := buildRoadNetwork(result, proj, buildingRects)
 	features = append(features, roads...)
@@ -250,6 +264,7 @@ func buildMapGeoJSON(result *layout.Result, version string) ([]byte, error) {
 			"counts": map[string]any{
 				"districts": districts,
 				"buildings": len(buildings),
+				"rooms":     roomCount,
 				"roads":     roadCounts.total(),
 				"highways":  roadCounts.highway,
 				"streets":   roadCounts.street,
@@ -784,7 +799,76 @@ func weightTier(w int) int {
 const (
 	districtInset = 56.0 // 区边到楼块的留白（世界单位）
 	streetPad     = 44.0 // 楼块间留白 = 街道
+	buildingWall  = 7.0  // 楼墙内缩（房间不贴楼边）
+	roomPad       = 5.0  // 房间间留白 = 走廊
 )
+
+// buildRooms 楼内函数房间（A1）：每楼按 squarified treemap 摆符号房间（面积∝LOC），楼内缩
+// buildingWall（楼墙）、房间间 roomPad（走廊）。深缩放 LOD 才渲染（前端 minzoom）。返回 (features, 房间数)。
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, proj projection) ([]geoFeature, int) {
+	if len(symbolsByFile) == 0 {
+		return nil, 0
+	}
+	files := make([]string, 0, len(buildingRects))
+	for f := range buildingRects {
+		files = append(files, f)
+	}
+	sort.Strings(files)
+	feats := make([]geoFeature, 0, 1024)
+	count := 0
+	for _, file := range files {
+		syms := symbolsByFile[file]
+		if len(syms) == 0 {
+			continue
+		}
+		inner := insetRect(buildingRects[file], buildingWall)
+		if inner.W <= 0 || inner.H <= 0 {
+			continue
+		}
+		sorted := append([]csneo4j.ProjectSymbol(nil), syms...)
+		sort.Slice(sorted, func(i, j int) bool {
+			if sorted[i].StartLine != sorted[j].StartLine {
+				return sorted[i].StartLine < sorted[j].StartLine
+			}
+			return sorted[i].Name < sorted[j].Name
+		})
+		items := make([]treeItem, len(sorted))
+		symByID := make(map[string]csneo4j.ProjectSymbol, len(sorted))
+		for i, sym := range sorted {
+			loc := sym.EndLine - sym.StartLine + 1
+			if loc < 1 {
+				loc = 1
+			}
+			id := file + "#" + strconv.Itoa(i) // 唯一房间 id（同名符号去歧义、确定性）
+			items[i] = treeItem{id: id, w: float64(loc)}
+			symByID[id] = sym
+		}
+		roomRects := squarifyTreemap(items, inner, roomPad)
+		ids := make([]string, 0, len(roomRects))
+		for id := range roomRects {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			r := roomRects[id]
+			sym := symByID[id]
+			count++
+			feats = append(feats, geoFeature{
+				Type:     "Feature",
+				ID:       "room:" + id,
+				Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(r)}},
+				Properties: map[string]any{
+					"kind":       "room",
+					"fileId":     file,
+					"name":       sym.Name,
+					"symbolKind": sym.Kind,
+					"loc":        sym.EndLine - sym.StartLine + 1,
+				},
+			})
+		}
+	}
+	return feats, count
+}
 
 // arrangeBuildings 返回 fileID → 重排后楼 rect（仅含落在有效区 bounds 内的文件）。
 func arrangeBuildings(result *layout.Result, blockByFile map[string]layout.FileBlock) map[string]layout.Rect {

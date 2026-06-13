@@ -203,3 +203,18 @@
 | SLOD-1 | Edit style.ts：干道/casing/街道 line-opacity 随 zoom 深缩放压暗，小路反向提亮 | 拉进包过境路退场 | tsc 0 |
 | SLOD-2 | `up -d --build frontend`（含一次 TLS 超时重试） | 部署 ③ | exit 0 |
 | SLOD-3 | frontend-verify fitBounds 大包深缩放截图 | live 验 | 过境街道淡出、包内街区+小路凸显、console 0 |
+
+## 布局深化 · ④ A1 z3 函数房间（read-time）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| A1-1 | cypher 查 Entity 标签/属性 | 定符号 schema | 类型在 label(Function/Method/Struct..)非 kind 属性；File.file==symbol.file |
+| A1-2 | 新增 pkg/graph/neo4j/symbols.go ReadProjectSymbols | 读时取符号 | go build 0 |
+| A1-3 | Edit map_geojson.go：GetMapGeoJSON 读符号 + buildRooms（楼内 squarify 房间）+ counts | z3 房间派生 | go build/vet 0 |
+| A1-4 | Edit map_geojson_test.go：+TestBuildRooms + 签名修 | 单测 | 全绿 |
+| A1-5 | Edit style.ts：room-fill/outline/label 三层 + roomColor + zRoom LOD | 房间渲染 | tsc 0 |
+| A1-6 | `up -d --build server` + curl | 后端验 | 6284 房间全落楼内/0 缺失；geojson 4.26MB |
+| A1-7 | `up -d --build frontend` | 部署房间渲染 | exit 0 |
+| A1-8 | frontend-verify __csmap fitBounds 深缩放截图 | live 验(踩渲染时序假阴) | queryRenderedFeatures 证 550 房间在渲；深缩放+提对比后清晰 |
+| A1-9 | Edit style.ts 提对比(opacity/border/-100 色)+room-label minzoom 降 + MapLibreView 房间点击 | 房间可见+交互 | tsc 0；rebuild frontend |
+| A1-10 | frontend-verify 深缩放(+2.2级)长 settle 截图 | A1 最终 live | 函数房间网格:名+面积∝LOC+蓝绿淡彩,console 0 |
