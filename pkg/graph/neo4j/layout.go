@@ -690,6 +690,11 @@ func (c *Client) readLayoutByVersion(ctx context.Context, projectID, version str
 				pkg = stringifyRecordValue(props["package_path"])
 			}
 			file := getRecordString(r, "file")
+			if pkg == "" {
+				// File 节点无 package 属性，包归属由路径目录承载
+				// （pkg/api/graph/x.go → pkg/api/graph）。区标签据此算主导包。
+				pkg = packageFromFilePath(file)
+			}
 			level := layout.LayoutLevel(getRecordInt64(r, "level"))
 			nodes[id] = layout.PositionedNode{
 				ID:          id,
@@ -1092,4 +1097,18 @@ func stringifyRecordValue(v any) string {
 	default:
 		return fmt.Sprint(value)
 	}
+}
+
+// packageFromFilePath 从文件路径推导包路径（目录名）。File 节点无 package 属性，
+// 包归属由路径目录承载（pkg/api/graph/x.go → pkg/api/graph）；用于区标签算主导包。
+func packageFromFilePath(file string) string {
+	file = strings.TrimSpace(file)
+	if file == "" {
+		return ""
+	}
+	i := strings.LastIndexByte(file, '/')
+	if i <= 0 {
+		return ""
+	}
+	return file[:i]
 }
