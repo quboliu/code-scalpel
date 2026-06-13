@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -403,7 +404,7 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 }
 
 func (w *Worker) publishAnalysisCompleted(job *models.Job) {
-	if job == nil {
+	if job == nil || job.JobType == models.JobTypeLayoutRebuild {
 		return
 	}
 	payload := map[string]any{
@@ -422,6 +423,10 @@ func (w *Worker) publishAnalysisCompleted(job *models.Job) {
 }
 
 func (w *Worker) triggerInsightsPrebuild(job *models.Job) {
+	// layout_rebuild job 本身只是重算布局、不是分析，跳过所有分析后置钩子。
+	if job.JobType == models.JobTypeLayoutRebuild {
+		return
+	}
 	if !w.insightsBuildOnSuccess || w.insightsPrebuilder == nil {
 		return
 	}
@@ -462,6 +467,10 @@ func (w *Worker) triggerInsightsPrebuild(job *models.Job) {
 }
 
 func (w *Worker) triggerLayoutPrecompute(job *models.Job) {
+	// layout_rebuild job 已经完成布局，绝不二次触发布局（否则自我循环）。
+	if job.JobType == models.JobTypeLayoutRebuild {
+		return
+	}
 	if !w.layoutBuildOnSuccess || w.layoutPrecomputer == nil {
 		return
 	}
@@ -535,6 +544,9 @@ func jobAnalysisVersion(job *models.Job) string {
 }
 
 func (w *Worker) triggerArtifactDispatch(job *models.Job) {
+	if job.JobType == models.JobTypeLayoutRebuild {
+		return
+	}
 	if w.artifactDispatcher == nil {
 		return
 	}
@@ -559,6 +571,9 @@ func (w *Worker) triggerArtifactDispatch(job *models.Job) {
 }
 
 func (w *Worker) triggerEmbeddingGeneration(job *models.Job) {
+	if job.JobType == models.JobTypeLayoutRebuild {
+		return
+	}
 	if w.embeddingGenerator == nil {
 		return
 	}
@@ -787,10 +802,89 @@ func (w *Worker) runHeartbeat(ctx context.Context, jobID string) {
 
 // executeJob performs the actual job processing.
 func (w *Worker) executeJob(ctx context.Context, job *models.Job) error {
+	// layout_rebuild job 不下源码、不跑分析器：直接用持有的 layoutPrecomputer
+	// 按 analysis 版本重算布局（方案二，server 入队 → worker 执行）。
+	if job.JobType == models.JobTypeLayoutRebuild {
+		return w.executeLayoutRebuild(ctx, job)
+	}
 	if w.cfg.IncrementalEnabled {
 		return w.AnalyzeWithFingerprint(ctx, job)
 	}
 	return w.executeJobLegacy(ctx, job)
+}
+
+// executeLayoutRebuild 处理 layout_rebuild job：仅重算并写回项目布局（含瓦片），
+// 全程响应传入的 ctx（worker 关停/超时均可中断 ComputeProjectLayout）。
+func (w *Worker) executeLayoutRebuild(ctx context.Context, job *models.Job) error {
+	if w.layoutPrecomputer == nil {
+		return fmt.Errorf("layout precomputer not configured; cannot run layout_rebuild job")
+	}
+
+	version := ""
+	if job.Options != "" {
+		var opts models.LayoutRebuildOptions
+		if err := json.Unmarshal([]byte(job.Options), &opts); err != nil {
+			return fmt.Errorf("failed to parse layout_rebuild options: %w", err)
+		}
+		version = opts.AnalysisVersion
+	}
+	if version == "" {
+		// Options 缺失时回退：取该项目最新成功 code_analysis 的版本。
+		resolved, err := w.latestCodeAnalysisVersion(ctx, job.ProjectID)
+		if err != nil {
+			return fmt.Errorf("failed to resolve analysis version for layout_rebuild: %w", err)
+		}
+		version = resolved
+	}
+	if version == "" {
+		return fmt.Errorf("no successful code_analysis version available for layout_rebuild")
+	}
+
+	if err := w.queue.UpdateProgress(ctx, job.ID.String(), 10); err != nil {
+		w.logger.Warn("failed to update layout_rebuild progress",
+			"job_id", job.ID, "project_id", job.ProjectID, "error", err)
+	}
+
+	timeout := w.layoutBuildTimeout
+	if timeout <= 0 {
+		timeout = 5 * time.Minute
+	}
+	// 从传入 ctx 派生超时：既响应 worker 关停，也限制单次重建时长。
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	if err := w.layoutPrecomputer.ComputeProjectLayout(runCtx, job.ProjectID, version); err != nil {
+		metrics.GraphLayoutPrebuildTotal.WithLabelValues(w.language, "error").Inc()
+		return fmt.Errorf("layout_rebuild failed: %w", err)
+	}
+
+	metrics.GraphLayoutPrebuildTotal.WithLabelValues(w.language, "success").Inc()
+	w.logger.Info("layout_rebuild completed",
+		"job_id", job.ID, "project_id", job.ProjectID, "analysis_version", version)
+	return nil
+}
+
+// latestCodeAnalysisVersion 返回该项目最新成功 code_analysis 的 completed_at
+// （RFC3339Nano），无则返回空串。仅按 code_analysis 过滤，避免把 artifact/
+// hook/layout_rebuild 这类后置 job 的完成时间误当作图谱版本。
+func (w *Worker) latestCodeAnalysisVersion(ctx context.Context, projectID uuid.UUID) (string, error) {
+	var job models.Job
+	err := w.db.WithContext(ctx).
+		Where("project_id = ? AND job_type = ? AND status = ?",
+			projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess).
+		Order("completed_at DESC").
+		Limit(1).
+		First(&job).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if job.CompletedAt == nil {
+		return "", nil
+	}
+	return job.CompletedAt.UTC().Format(time.RFC3339Nano), nil
 }
 
 func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
