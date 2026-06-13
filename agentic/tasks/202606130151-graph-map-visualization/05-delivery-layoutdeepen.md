@@ -71,3 +71,15 @@ worker 重跑，与全局 read-time 派生一致、迭代快。
 ## 部署
 
 B1：`up -d --build server`（read-time，无需重跑 worker）。A1 完成后需 worker 重跑 layout_rebuild。
+
+## Cutover：旧图谱前端下线、新地图上线（用户 2026-06-13 拍板）
+
+布局深化四件事齐活后，用户拍板"把老的图谱前端下线、上线新的"——即 G6 退役（此前押后）。
+
+- **变更**：`graph/page.tsx`（Graph 标签目标 `/codesets/[id]/graph`）默认渲染 **MapLibre 地图**
+  （`./map/_map/MapLibreView`）；旧 React Flow(`_v2`)/G6(`_legacy`)两套引擎**下线**（不再有 UI 入口），
+  仅留 `?engine=rf` / `?engine=g6` 隐藏逃生口（待确认地图功能对等后清理删除）。`/graph/map` 路由保留。
+- **live**：`/codesets/<id>/graph`（Graph 标签）`__csmap` 在、url=`/graph`、330 区+506 路渲染、console 0。
+  正常用户点 "Graph" 即进新地图。
+- **未删**：`_v2`/`_legacy` 代码暂留（对等才删，不丢功能）；旧 graph 的搜索/查询等若有缺，待用户反馈
+  再决定补功能 or 删代码。`/graph/catalog`（独立目录工具）未动。

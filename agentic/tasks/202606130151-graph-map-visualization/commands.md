@@ -218,3 +218,12 @@
 | A1-8 | frontend-verify __csmap fitBounds 深缩放截图 | live 验(踩渲染时序假阴) | queryRenderedFeatures 证 550 房间在渲；深缩放+提对比后清晰 |
 | A1-9 | Edit style.ts 提对比(opacity/border/-100 色)+room-label minzoom 降 + MapLibreView 房间点击 | 房间可见+交互 | tsc 0；rebuild frontend |
 | A1-10 | frontend-verify 深缩放(+2.2级)长 settle 截图 | A1 最终 live | 函数房间网格:名+面积∝LOC+蓝绿淡彩,console 0 |
+
+## Cutover · 旧图谱下线、新地图上线
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| CO-1 | 查 /graph 路由结构 + UI 入口 | 定位 cutover 点 | /graph=旧 v2/legacy；/graph/map=新地图；无 UI 链到 map |
+| CO-2 | Rewrite graph/page.tsx：默认渲染 MapLibreView，旧引擎降为 ?engine= 逃生口 | cutover | tsc 0 |
+| CO-3 | `up -d --build frontend` | 部署 | exit 0 |
+| CO-4 | frontend-verify /graph（非 /graph/map） | 验 Graph 标签即地图 | __csmap 在/url=/graph/330 区+506 路/console 0 |
