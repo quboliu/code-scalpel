@@ -186,7 +186,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
             paint: {
                 'line-color': ROAD_HIGHWAY_CASING,
                 'line-width': tierWidth(wz, 2.2, 5.2, wz + 6, 4.4, 14.0),
-                'line-opacity': 0.9,
+                // 深缩放（进入包内）干道退场：宏观/中景实，拉进压暗（过境路不添乱）。
+                'line-opacity': interpZoom(wz + 2, 0.85, wz + 6, 0.06),
             },
         },
         {
@@ -198,7 +199,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             paint: {
                 'line-color': ROAD_HIGHWAY,
                 'line-width': tierWidth(wz, 1.0, 3.4, wz + 6, 2.6, 11.0),
-                'line-opacity': 0.85,
+                'line-opacity': interpZoom(wz + 2, 0.8, wz + 6, 0.1),
             },
         },
         {
@@ -211,7 +212,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
             paint: {
                 'line-color': eColor,
                 'line-width': interpZoom(zStreet, 0.4, wz + 6, 1.8),
-                'line-opacity': 0.5,
+                // 街道是跨包连接：中景实，拉进包内压暗（过境街道退场，突出包内小路）。
+                'line-opacity': interpZoom(zStreet, 0.55, wz + 5, 0.1),
             },
         },
         {
@@ -224,7 +226,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
             paint: {
                 'line-color': eColor,
                 'line-width': interpZoom(zLocal, 0.3, wz + 6, 1.2),
-                'line-opacity': 0.42,
+                // 小路是包内路：拉进越深越显（街道退场时它当主角）。
+                'line-opacity': interpZoom(zLocal, 0.4, wz + 5, 0.6),
             },
         },
         {

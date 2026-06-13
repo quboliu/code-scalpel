@@ -195,3 +195,11 @@
 | TM-6 | `up -d --build server` | 部署(read-time,不重跑 worker) | exit 0 |
 | TM-7 | curl geojson 校验楼在区 bounds 内 | 后端验 | 483 楼 0 越界 |
 | TM-8 | frontend-verify __csmap fitBounds 大包 + 世界/中景截图 | live 验 | 包内=干净 treemap 城市街区+街道留白,宏观有机不变,console 0 |
+
+## 布局深化 · ③ 过境街道 LOD（frontend）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| SLOD-1 | Edit style.ts：干道/casing/街道 line-opacity 随 zoom 深缩放压暗，小路反向提亮 | 拉进包过境路退场 | tsc 0 |
+| SLOD-2 | `up -d --build frontend`（含一次 TLS 超时重试） | 部署 ③ | exit 0 |
+| SLOD-3 | frontend-verify fitBounds 大包深缩放截图 | live 验 | 过境街道淡出、包内街区+小路凸显、console 0 |
