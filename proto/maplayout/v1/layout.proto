@@ -1,0 +1,94 @@
+// Protocol Buffer definition for Code Scalpel ELK 地图布局子进程协议（ADR 0023 修订 R / 设计 R-D4）。
+// Go 布局预计算器把「社区=容器、文件=子节点、社区内/间边」喂给 Node ELK CLI（elkjs
+// layered + 正交端口边路由），CLI 按社区分别跑 ELK（每社区文件数有界）+ 顶层跑社区摆位，
+// 组装成世界坐标后回吐。Go 侧映射进 layout.Result 固化。取代旧 cartogram 装箱 + 干道 A* 捆扎。
+syntax = "proto3";
+
+package codescalpel.maplayout.v1;
+
+option go_package = "github.com/quboliu/code-scalpel/backend/proto/maplayout/v1;maplayoutv1";
+
+// LayoutRequest 是一次完整布局请求（Go → CLI，走 stdin proto bytes）。
+message LayoutRequest {
+    repeated CommunityInput communities = 1; // 社区容器 + 各自的文件子节点与社区内边
+    repeated EdgeInput inter_edges = 2;      // 社区间聚合边（source_id/target_id = community id）
+    LayoutParams params = 3;
+}
+
+// CommunityInput 是一个社区容器（compound 父节点）及其内容。
+// CLI 对每个社区单独跑一遍 ELK（规模有界），算出文件相对坐标 + 容器尺寸 + 社区内边路由。
+message CommunityInput {
+    string id = 1;
+    repeated NodeInput files = 2;       // 该社区内文件节点（统一卡片尺寸，R-D3）
+    repeated EdgeInput intra_edges = 3; // 社区内文件级聚合边（source_id/target_id = file id）
+    int32 node_count = 4;               // 社区节点总数（标签重要度 / 低清层用）
+}
+
+// NodeInput 是一个待布局节点（文件卡片或社区容器代理）。统一卡片尺寸由 Go 侧给定。
+message NodeInput {
+    string id = 1;
+    double width = 2;
+    double height = 3;
+}
+
+// EdgeInput 是一条聚合边。社区内时端点为 file id，社区间时端点为 community id。
+message EdgeInput {
+    string source_id = 1;
+    string target_id = 2;
+    string semantic_class = 3; // structure / call / type / data_flow / control_flow / other
+    int32 weight = 4;          // 聚合条数（粗细 / 流量）
+}
+
+// LayoutParams 控制 ELK 布局参数（确定性：CLI 固定 randomSeed + 输入序已排序）。
+message LayoutParams {
+    double node_spacing = 1;      // 同层节点间距（elk.spacing.nodeNode）
+    double layer_spacing = 2;     // 层间距（elk.layered.spacing.nodeNodeBetweenLayers）
+    double community_padding = 3; // 容器内边距（elk.padding）
+    double community_gap = 4;     // 顶层社区间距
+    double corner_radius = 5;     // 正交折线固定圆角档（透传给前端）
+}
+
+// LayoutResponse 是布局结果（CLI → Go，走 stdout proto bytes）。全部为世界坐标。
+message LayoutResponse {
+    repeated PositionedContainer containers = 1; // 社区容器世界 bounds
+    repeated PositionedNode nodes = 2;           // 文件卡片世界坐标 + 尺寸
+    repeated RoutedEdge edges = 3;               // 所有边的正交路由（世界坐标）
+}
+
+// PositionedContainer 是社区容器的世界轴对齐矩形（左上角 + 宽高）。
+message PositionedContainer {
+    string id = 1;
+    double x = 2;
+    double y = 3;
+    double w = 4;
+    double h = 5;
+}
+
+// PositionedNode 是文件卡片的世界坐标矩形 + 所属社区。
+message PositionedNode {
+    string id = 1;
+    string community_id = 2;
+    double x = 3;
+    double y = 4;
+    double w = 5;
+    double h = 6;
+}
+
+// RoutedEdge 是 ELK 正交端口边路由（R2 瓦片适配的边几何源）。points 含起点 + bend
+// points + 终点；source/target_port 为端点落在节点边界上的端口坐标；arrow 为目标端
+// 箭头朝向；community_a/b 在 cross_community 时填（对齐旧 trunk id 习惯 A<B 字典序）。
+message RoutedEdge {
+    string source_id = 1;
+    string target_id = 2;
+    string semantic_class = 3;
+    bool cross_community = 4;
+    repeated double points = 5; // [x0,y0,x1,y1,...] 世界坐标正交折线
+    double source_port_x = 6;
+    double source_port_y = 7;
+    double target_port_x = 8;
+    double target_port_y = 9;
+    int32 arrow = 10; // 0 none, 1 +x(→), 2 -x(←), 3 +y(↓), 4 -y(↑)
+    int32 weight = 11;
+    string community_a = 12;
+    string community_b = 13;
+}
