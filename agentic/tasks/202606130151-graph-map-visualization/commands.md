@@ -66,3 +66,11 @@
 | R1-8 | `go test ./pkg/graph/maptile ./tests/graphtest` | 下游消费方迁移到位（EdgeRoutes 分流瓦片 + 契约） | 通过 |
 | R1-9 | `go vet ./pkg/graph/... ./pkg/api/... ./internal/config/... ./cmd/worker/...` | 静态检查 | 通过 |
 | R1-10 | 4 worker Dockerfile + Dockerfile.worker 加 elk-builder 阶段 | 每个 worker 镜像内置 node+ELK CLI（layout 在每个 worker 跑） | 完成（未 docker build，live 由 Fable 验） |
+| RA-1 | grep/Read 勘察 job 队列、worker 主循环、graph service/handler/router、artifact status、前端 page/api | 方案二（手动重建布局异步化）现状分析 | 完成：language worker 按 language Dequeue（忽略 priority），每个 worker 都注入 layoutPrecomputer，部署有 go worker；artifact status 靠版本对比报 generating |
+| RA-2 | `go build ./...` | 全仓编译（models+worker+graph service/handler+router+artifact status） | 通过 |
+| RA-3 | `gofmt -w pkg/worker/layout_rebuild_test.go pkg/api/graph/service.go` | 格式化 | 通过 |
+| RA-4 | `go vet ./pkg/worker/... ./pkg/api/graph/... ./pkg/api/artifact/... ./internal/models/...` | 静态检查 | 通过 |
+| RA-5 | `go test ./pkg/worker/ -run 'LayoutRebuild\|PostSuccessHook' -v` | worker layout_rebuild 分支 + 后置钩子防重单测 | 5/5 PASS |
+| RA-6 | `go test ./pkg/api/graph/ -run RebuildProjectLayout -v` | server 入队 + owner + in-flight 拒绝 + 无分析 409 单测 | 7/7 PASS |
+| RA-7 | `go test ./pkg/api/... ./pkg/worker/... ./internal/models/... ./pkg/queue/...` | 回归 | 全绿，无 FAIL |
+| RA-8 | `npm run build`（web/app） | 前端 build（轮询复用既有 React Query 模式，无 FE 代码改动） | 通过 |
