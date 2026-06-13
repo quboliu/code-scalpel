@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { Sketch, SketchRect, roundRectD } from "./sketch";
 import "./anatomy.css";
 
@@ -619,78 +618,10 @@ function SlabFace({
 }
 
 /* ======================= 主组件 ======================= */
-export default function AnatomySection() {
+export function AnatomyDiagram() {
   return (
-    <div className="anatomy-home">
-      {/* ---------------- §1 导航栏 ---------------- */}
-      <nav className="nav">
-        <Link href="/" className="brand">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden>
-            <path d="M3.6 20.4 L14.6 9.4 L17.6 12.4 L6.6 23.4 Z" fill="#E8B84B" transform="translate(0,-3.2)" />
-            <path d="M15 9 L19.4 4.6 a1.9 1.9 0 0 1 2.7 2.7 L17.9 11.7 Z" fill="#E8B84B" />
-            <circle cx="4" cy="18.6" r="0.9" fill="#E8B84B" />
-          </svg>
-          SCALPEL
-        </Link>
-        <span className="nav-links">
-          <a href="#">
-            Product
-            <svg className="caret" viewBox="0 0 10 6" fill="none">
-              <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.4" />
-            </svg>
-          </a>
-          <a href="#">
-            Solutions
-            <svg className="caret" viewBox="0 0 10 6" fill="none">
-              <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.4" />
-            </svg>
-          </a>
-          <a href="#">
-            Resources
-            <svg className="caret" viewBox="0 0 10 6" fill="none">
-              <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.4" />
-            </svg>
-          </a>
-          <a href="#">Pricing</a>
-          <a href="#">Docs</a>
-        </span>
-        <span className="nav-right">
-          <svg className="gh" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C18 4.6 19 4.9 19 4.9c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z" />
-          </svg>
-          <Link className="signin" href="/login">
-            Sign in
-          </Link>
-          <Link className="cta" href="/login">
-            Get Started
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <path d="M3 8h9M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </Link>
-        </span>
-      </nav>
-
-      {/* ---------------- §2 + §3 主体两栏 ---------------- */}
-      <section className="section">
-        <div className="stage">
-          <div className="col-left">
-            <span className="eyebrow">Precise by design</span>
-            <h1 className="headline">
-              CODE
-              <br />
-              DISSECTED.
-              <br />
-              MEANING
-              <br />
-              REVEALED.
-            </h1>
-            <p className="lede">
-              Scalpel slices through source to expose the structure beneath&mdash;syntax,
-              relationships, and dataflow&mdash;so you can reason with complete clarity.
-            </p>
-          </div>
-
-          <div className="diagram">
+    <div className="anatomy-home" style={{ background: "transparent" }}>
+      <div className="diagram">
             <div className="tilt">
               <svg
                 className="diagram-svg"
@@ -792,64 +723,6 @@ export default function AnatomySection() {
             {/* 激光线出右视口的延伸(屏幕空间,贴 tilt 后的切面线高度) */}
             <div className="laser-bleed" />
           </div>
-        </div>
-      </section>
-
-      {/* ---------------- §4 三张能力卡 ---------------- */}
-      <section className="cards">
-        <div className="cards-inner">
-          <div className="card">
-            <div className="ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <circle cx="12" cy="3.6" r="2.1" />
-                <circle cx="3.8" cy="12" r="2.1" />
-                <circle cx="20.2" cy="12" r="2.1" />
-                <circle cx="12" cy="20.4" r="2.1" />
-                <path d="M10.6 5.1 5.2 10.5M13.4 5.1l5.4 5.4M5.2 13.5 10.6 18.9M18.8 13.5 13.4 18.9" />
-              </svg>
-            </div>
-            <div>
-              <h3>Understand</h3>
-              <p className="sub">graph, auto docs and diagrams</p>
-              <p className="desc">
-                Explore the structure and behavior of your codebase with precise, interactive
-                visualizations.
-              </p>
-            </div>
-          </div>
-          <div className="card">
-            <div className="ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="M12 2.4l8 2.9v6.1c0 5-3.4 8-8 9.6-4.6-1.6-8-4.6-8-9.6V5.3z" />
-                <path d="M8.4 12l2.6 2.6 4.6-5.1" />
-              </svg>
-            </div>
-            <div>
-              <h3>Evaluate</h3>
-              <p className="sub">architecture review and risk</p>
-              <p className="desc">
-                Surface structural issues, coupling, and complexity hotspots before they become
-                costly.
-              </p>
-            </div>
-          </div>
-          <div className="card">
-            <div className="ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="M12 2.4l8.5 4.8v9.6L12 21.6 3.5 16.8V7.2z" />
-                <path d="M3.5 7.2 12 12l8.5-4.8M12 12v9.6" />
-              </svg>
-            </div>
-            <div>
-              <h3>Generate</h3>
-              <p className="sub">paradigm-guided scaffolding</p>
-              <p className="desc">
-                Produce consistent, idiomatic code scaffolded from proven architectural patterns.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }
