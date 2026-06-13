@@ -86,9 +86,9 @@ export default function HomePage() {
                             </span>
                         </div>
                         <h1 className="mt-7 text-[clamp(38px,4.6vw,64px)] font-extrabold uppercase leading-[0.95] tracking-[-0.02em] text-[#0a0a0a]">
-                            Code Dissected.
+                            {t('home.anatomy.line1')}
                             <br />
-                            Meaning Revealed.
+                            {t('home.anatomy.line2')}
                         </h1>
                         <p className="mt-7 max-w-xl text-lg font-medium leading-8 text-neutral-700">
                             {t('home.description')}
