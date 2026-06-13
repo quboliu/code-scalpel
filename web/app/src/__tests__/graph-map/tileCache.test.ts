@@ -5,9 +5,20 @@ import type { DecodedTile } from '@/app/(dashboard)/codesets/[id]/graph/map/_map
 function tile(x: number, y: number): DecodedTile {
     return {
         lod: 2, cellX: x, cellY: y,
-        nodes: { id: [], x: new Float64Array(0), y: new Float64Array(0), w: new Float64Array(0), h: new Float64Array(0), areaTier: new Int32Array(0), communityId: [], level: new Int32Array(0), symbolCount: new Int32Array(0) },
-        roads: { points: new Float64Array(0), offset: new Int32Array(0), width: new Float64Array(0), roadType: new Int32Array(0), cornerTier: new Int32Array(0), semanticClass: [] },
-        labels: { x: new Float64Array(0), y: new Float64Array(0), text: [], importance: new Int32Array(0), minLod: new Int32Array(0) },
+        cards: {
+            id: [], x: new Float64Array(0), y: new Float64Array(0), w: new Float64Array(0), h: new Float64Array(0),
+            title: [], subtitle: [], communityId: [], level: new Int32Array(0),
+            symbolCount: new Int32Array(0), areaTier: new Int32Array(0),
+        },
+        edges: {
+            points: new Float64Array(0), offset: new Int32Array(0),
+            sourcePortX: new Float64Array(0), sourcePortY: new Float64Array(0),
+            targetPortX: new Float64Array(0), targetPortY: new Float64Array(0),
+            arrow: new Int32Array(0), semanticClass: [], weight: new Int32Array(0),
+            cornerRadius: new Float64Array(0), crossCommunity: [],
+            communityA: [], communityB: [], sourceId: [], targetId: [],
+        },
+        labels: { x: new Float64Array(0), y: new Float64Array(0), text: [], importance: new Int32Array(0), minLod: new Int32Array(0), kind: new Int32Array(0) },
     }
 }
 

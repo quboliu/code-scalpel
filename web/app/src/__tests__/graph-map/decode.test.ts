@@ -4,13 +4,13 @@ import {
     decodeManifest, decodeTileBatch,
 } from '@/app/(dashboard)/codesets/[id]/graph/map/_map/lib/decode'
 import {
-    aggregateFileBlocks, aggregateRoads, aggregateLabels,
+    aggregateCards, aggregateEdges, edgesFromColumns, aggregateEdgeLabels,
 } from '@/app/(dashboard)/codesets/[id]/graph/map/_map/lib/aggregate'
 
 const mapv1 = codescalpel.map.v1
 
-describe('proto decode → typed arrays (R2 一等化蓝图要素)', () => {
-    it('roundtrips manifest: 容器 tab + 社区间边（端口/箭头/语义类）+ layers.ts 兼容别名', () => {
+describe('proto decode → typed arrays（R3 一等化蓝图要素）', () => {
+    it('roundtrips manifest：容器 tab + 社区间干道（端口/箭头/语义类）一等列式', () => {
         const bytes = mapv1.MapManifest.encode({
             projectId: 'p1',
             layoutVersion: 'v7',
@@ -41,33 +41,28 @@ describe('proto decode → typed arrays (R2 一等化蓝图要素)', () => {
         expect(m.lods).toEqual([0, 1, 2])
         expect(m.grids.get(2)?.cellSize).toBe(50)
 
-        // 一等化容器视图（R3）。
+        // 一等化容器视图（R3：圆角块底 + tab）。
         expect(m.lowClarity?.containers.label).toEqual(['core', 'util'])
         expect(m.lowClarity?.containers.fileCount).toBeInstanceOf(Int32Array)
         expect(Array.from(m.lowClarity!.containers.fileCount)).toEqual([2, 1])
-        expect(Array.from(m.lowClarity!.containers.level)).toEqual([0, 0])
+        expect(Array.from(m.lowClarity!.containers.x)).toEqual([0, 50])
 
-        // layers.ts 兼容别名（= containers.* 零拷贝引用）。
-        expect(m.lowClarity?.communityX).toBeInstanceOf(Float64Array)
-        expect(Array.from(m.lowClarity!.communityX)).toEqual([0, 50])
-        expect(m.lowClarity?.communityX).toBe(m.lowClarity?.containers.x)
-
-        // 社区间边拆成 trunks：points 扁平 + R3 端口/箭头/语义类齐备。
-        const tk = m.lowClarity!.trunks[0]
-        expect(tk.points).toBeInstanceOf(Float64Array)
-        expect(Array.from(tk.points)).toEqual([0, 0, 50, 50])
-        expect(tk.arrow).toBe(1)
-        expect(tk.semanticClass).toBe('call')
-        expect(tk.communityA).toBe('c0')
-        expect(tk.targetPort).toEqual([50, 50])
-        // 一等化列式视图同在（R3 可改用）。
+        // 一等化社区间干道列式（R3 直接消费，无兼容别名）。
         expect(m.lowClarity?.edgeColumns.arrow).toBeInstanceOf(Int32Array)
+        const trunk = edgesFromColumns(m.lowClarity!.edgeColumns)
+        expect(trunk.n).toBe(1)
+        expect(trunk.semanticClass).toEqual(['call'])
+        expect(trunk.cross).toEqual([true])
+        expect(Array.from(trunk.paths[0])).toEqual([0, 0, 50, 50]) // 2 点直线，无圆角
+        expect(trunk.arrowN).toBe(1)
+        expect(Array.from(trunk.arrowDir)).toEqual([1])
+        expect(Array.from(trunk.arrowX)).toEqual([50])
 
         expect(m.communityLabels?.text).toEqual(['core'])
         expect(Array.from(m.communityLabels!.kind)).toEqual([0])
     })
 
-    it('roundtrips tile batch: 卡片标题/副标题 + 边路由（端口/箭头/语义类）+ aggregate 形状不变', () => {
+    it('roundtrips tile batch：卡片标题/副标题/角标 + 区内边（圆角折线/箭头/语义类）+ 边文案', () => {
         const bytes = mapv1.MapTileBatch.encode({
             projectId: 'p1', layoutVersion: 'v7',
             tiles: [{
@@ -84,7 +79,7 @@ describe('proto decode → typed arrays (R2 一等化蓝图要素)', () => {
                     crossCommunity: [false, false], communityA: ['', ''], communityB: ['', ''],
                     sourceId: ['f0', 'f1'], targetId: ['f1', 'f0'],
                 },
-                labels: { x: [4], y: [4], text: ['f0'], importance: [2], minLod: [2], kind: [1] },
+                labels: { x: [4], y: [4], text: ['calls'], importance: [2], minLod: [2], kind: [2] },
             }],
         }).finish()
 
@@ -100,23 +95,33 @@ describe('proto decode → typed arrays (R2 一等化蓝图要素)', () => {
         expect(b.tiles[0].edges.arrow).toBeInstanceOf(Int32Array)
         expect(Array.from(b.tiles[0].edges.arrow)).toEqual([1, 3])
         expect(b.tiles[0].edges.semanticClass).toEqual(['call', 'type'])
-        expect(b.tiles[0].edges.sourceId).toEqual(['f0', 'f1'])
 
-        // aggregate 产物形状不变（layers.ts 零改动）。
-        const blocks = aggregateFileBlocks(b.tiles)
-        expect(blocks.n).toBe(2)
-        expect(Array.from(blocks.w)).toEqual([8, 6])
-        expect(blocks.id).toEqual(['f0', 'f1'])
+        // 卡片聚合（R3 渲染输入）：白卡圆角多边形 + 标题/副标题/角标。
+        const cards = aggregateCards(b.tiles)
+        expect(cards.n).toBe(2)
+        expect(cards.id).toEqual(['f0', 'f1'])
+        expect(cards.title).toEqual(['f0.go', 'f1.go'])
+        expect(cards.subtitle).toEqual(['pkg/a', 'pkg/a'])
+        expect(cards.badge).toEqual(['3', '4']) // symbolCount 文本
+        expect(cards.fillPoly).toHaveLength(2)
+        expect(cards.fillPoly[0]).toBeInstanceOf(Float64Array)
+        expect(cards.shadowPoly).toHaveLength(2)
 
-        const roads = aggregateRoads(b.tiles)
-        // offset [0,2,3] → 2 paths: points[0..4)=2pts, points[4..6)=1pt
-        expect(roads.paths).toHaveLength(2)
-        expect(Array.from(roads.paths[0])).toEqual([0, 0, 5, 0])
-        expect(roads.roadType).toEqual([0, 0]) // R2：区内边均为街道
-        expect(roads.width).toHaveLength(2)
+        // 边聚合（R3 渲染输入）：圆角折线 + 箭头子集。
+        const edges = aggregateEdges(b.tiles)
+        expect(edges.n).toBe(2)
+        expect(edges.semanticClass).toEqual(['call', 'type'])
+        expect(edges.cross).toEqual([false, false])
+        expect(edges.paths).toHaveLength(2)
+        expect(Array.from(edges.paths[0])).toEqual([0, 0, 5, 0]) // 2 点直线
+        expect(edges.arrowN).toBe(2)
+        expect(Array.from(edges.arrowDir)).toEqual([1, 3])
+        expect(Array.from(edges.arrowX)).toEqual([5, 5])
+        expect(Array.from(edges.arrowY)).toEqual([0, 5])
 
-        const labels = aggregateLabels(b.tiles, 2)
-        expect(labels.text).toEqual(['f0'])
-        expect(aggregateLabels(b.tiles, 1).text).toEqual([]) // min_lod 2 在 lod 1 过滤掉
+        // 边文案（kind=2，minLod 过滤）。
+        const labels = aggregateEdgeLabels(b.tiles, 2)
+        expect(labels.text).toEqual(['calls'])
+        expect(aggregateEdgeLabels(b.tiles, 1).text).toEqual([]) // min_lod 2 在 lod 1 过滤掉
     })
 })

@@ -21,10 +21,22 @@ import { visibleCells, prefetchRing, batchCells, type Cell } from './lib/cells'
 import {
     LOD_Z1, LOD_Z2, pickLod, blockScreenPx, worldToScreenScale, estimateFileWorldWidth,
 } from './lib/lod'
-import { aggregateFileBlocks, aggregateRoads, aggregateLabels } from './lib/aggregate'
-import { buildCommunityLayers, buildFileLayers } from './lib/layers'
+import { aggregateCards, aggregateEdges, edgesFromColumns, aggregateEdgeLabels } from './lib/aggregate'
+import { buildContainerLayers, buildEdgeLayers, buildCardLayers, buildEdgeLabelLayers } from './lib/layers'
 import type { MapManifest, DecodedTile, WorldBounds } from './lib/types'
 import { LEVEL_FILE } from './lib/types'
+
+// 从扁平多边形 [x0,y0,...] 算包围框（fly-to fit 用）。
+function polyBounds(poly: Float64Array): WorldBounds {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (let i = 0; i < poly.length; i += 2) {
+        if (poly[i] < minX) minX = poly[i]
+        if (poly[i] > maxX) maxX = poly[i]
+        if (poly[i + 1] < minY) minY = poly[i + 1]
+        if (poly[i + 1] > maxY) maxY = poly[i + 1]
+    }
+    return { minX, minY, maxX, maxY }
+}
 
 const FADE_MS = 150
 const FLYTO_MS = 600
@@ -273,17 +285,12 @@ export default function MapGraphView({ projectId }: Props) {
             lastClickRef.current = now
 
             const idx = info.index
-            if (info.layer?.id === 'file-blocks' && idx >= 0) {
-                const blocks = aggregateFileBlocks(visibleTiles)
-                const id = blocks.id[idx]
+            if (info.layer?.id === 'card-fill' && idx >= 0) {
+                const cards = aggregateCards(visibleTiles)
+                const id = cards.id[idx]
                 if (isDouble && id) {
-                    // fly-to fit 该地块（纯相机动画 600ms）。
-                    const b: WorldBounds = {
-                        minX: blocks.x[idx],
-                        minY: blocks.y[idx],
-                        maxX: blocks.x[idx] + blocks.w[idx],
-                        maxY: blocks.y[idx] + blocks.h[idx],
-                    }
+                    // fly-to fit 该卡片（纯相机动画 600ms）。
+                    const b = polyBounds(cards.fillPoly[idx])
                     const zoom = fitZoom(b, size.width, size.height, 0.7)
                     setViewState((prev) => ({
                         ...prev,
@@ -304,16 +311,29 @@ export default function MapGraphView({ projectId }: Props) {
         [visibleTiles, size.width, size.height],
     )
 
+    // 跨区干道（低清层）几何只随 manifest 变，单独 memo 避免平移时重算。
+    const trunkEdges = useMemo(
+        () => (manifest?.lowClarity ? edgesFromColumns(manifest.lowClarity.edgeColumns) : null),
+        [manifest],
+    )
+
     // 层构建：相机变化不进 deps，仅数据/档/选中/淡入变化时重建（三高）。
+    // z 序（数组序，后者在上）：容器底块 → 干道 → 区内边 → 卡片阴影/白卡/文字 → 容器 tab → 边文案。
     const layers = useMemo<Layer[]>(() => {
         if (!manifest) return []
-        const base = buildCommunityLayers(manifest.lowClarity)
-        if (lod < LOD_Z2 || fadeOpacity <= 0) return base
-        const blocks = aggregateFileBlocks(visibleTiles)
-        const roads = aggregateRoads(visibleTiles)
-        const labels = aggregateLabels(visibleTiles, lod)
-        return [...base, ...buildFileLayers({ blocks, roads, labels, selectedId, fadeOpacity })]
-    }, [manifest, lod, visibleTiles, selectedId, fadeOpacity])
+        const out: Layer[] = []
+        out.push(...buildContainerLayers(manifest.lowClarity)) // 容器块 + tab（永驻）
+        if (trunkEdges) out.push(...buildEdgeLayers({ edges: trunkEdges, fadeOpacity: 1, idPrefix: 'trunk' }))
+        if (lod >= LOD_Z2 && fadeOpacity > 0) {
+            const cards = aggregateCards(visibleTiles)
+            const edges = aggregateEdges(visibleTiles)
+            const edgeLabels = aggregateEdgeLabels(visibleTiles, lod)
+            out.push(...buildEdgeLayers({ edges, fadeOpacity, idPrefix: 'z2' }))
+            out.push(...buildCardLayers({ cards, selectedId, fadeOpacity }))
+            out.push(...buildEdgeLabelLayers({ labels: edgeLabels, fadeOpacity }))
+        }
+        return out
+    }, [manifest, trunkEdges, lod, visibleTiles, selectedId, fadeOpacity])
 
     return (
         <div ref={containerRef} className="relative h-full min-h-0 flex-1 bg-background">

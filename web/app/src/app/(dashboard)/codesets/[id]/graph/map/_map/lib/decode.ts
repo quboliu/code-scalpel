@@ -4,13 +4,12 @@
 //       ② 经久验证的 wire 解码，列式 repeated double/int32 解出后一次性转 Float64Array/Int32Array
 //          灌 deck.gl，渲染层零再分配。
 //
-// R2 起解出一等化「建筑蓝图」要素（CardColumns/EdgeColumns/ContainerColumns + LabelSet.kind）
-// 成 typed array，供 R3 渲染。低清层额外适配出 layers.ts 兼容视图（communityX.../trunks），
-// 本切片不改 layers.ts。
+// 解出一等化「建筑蓝图」要素（CardColumns/EdgeColumns/ContainerColumns + LabelSet.kind）
+// 成 typed array，供 aggregate.ts / layers.ts 渲染（R3 直接消费一等列式，无兼容视图）。
 
 import { codescalpel } from '@/lib/map/proto/tile.js'
 import type {
-    MapManifest, GridParams, WorldBounds, LodThresholds, AggEdge,
+    MapManifest, GridParams, WorldBounds, LodThresholds,
     LowClarityLayer, CellIndex, LabelSet, CardColumns, EdgeColumns, ContainerColumns,
     DecodedTile, TileBatch,
 } from './types'
@@ -28,12 +27,6 @@ function strs(a: string[] | undefined | null): string[] {
 }
 function bools(a: boolean[] | undefined | null): boolean[] {
     return a ?? []
-}
-
-// edgeWidth：聚合流量 → 线宽（对数压缩，避免超大边碾压视觉）。与后端 roadEdgeWidth 同式，
-// 供低清层干道（layers.ts 兼容字段）保持 R1 等价粗细；R3 可改用 weight 自行映射。
-function edgeWidth(weight: number): number {
-    return weight <= 1 ? 1 : 1 + Math.log1p(weight)
 }
 
 function toGrid(g: any): GridParams {
@@ -113,55 +106,11 @@ function toContainers(c: any): ContainerColumns {
     }
 }
 
-// splitEdges 把 EdgeColumns 列式拆成逐边 AggEdge（offset 切折线段 + zip 标量列）。
-// 用于低清层社区间边（边数有界）；z2 区内边走 aggregate.ts 的列式聚合，不在此拆。
-function splitEdges(ec: EdgeColumns): AggEdge[] {
-    const out: AggEdge[] = []
-    const off = ec.offset
-    for (let i = 0; i + 1 < off.length; i++) {
-        const start = off[i] * 2
-        const end = off[i + 1] * 2
-        if (end <= start || end > ec.points.length) continue
-        const weight = ec.weight[i] ?? 0
-        const a = ec.communityA[i] ?? ''
-        const b = ec.communityB[i] ?? ''
-        out.push({
-            id: a && b ? `${a}|${b}` : `${ec.sourceId[i] ?? ''}|${ec.targetId[i] ?? ''}`,
-            points: ec.points.slice(start, end),
-            width: edgeWidth(weight),
-            dominantClass: ec.semanticClass[i] ?? '',
-            semanticClass: ec.semanticClass[i] ?? '',
-            totalFlow: weight,
-            weight,
-            cornerRadius: ec.cornerRadius[i] ?? 0,
-            crossCommunity: ec.crossCommunity[i] ?? true,
-            communityA: a,
-            communityB: b,
-            sourceId: ec.sourceId[i] ?? '',
-            targetId: ec.targetId[i] ?? '',
-            sourcePort: [ec.sourcePortX[i] ?? 0, ec.sourcePortY[i] ?? 0],
-            targetPort: [ec.targetPortX[i] ?? 0, ec.targetPortY[i] ?? 0],
-            arrow: ec.arrow[i] ?? 0,
-        })
-    }
-    return out
-}
-
 function toLowClarity(l: any): LowClarityLayer | null {
     if (!l) return null
-    const containers = toContainers(l.containers)
-    const edgeColumns = toEdges(l.edges)
     return {
-        containers,
-        edgeColumns,
-        // layers.ts 兼容别名（零拷贝引用 containers.* + 拆 edges 成 trunks）。
-        communityId: containers.id,
-        communityX: containers.x,
-        communityY: containers.y,
-        communityW: containers.w,
-        communityH: containers.h,
-        communityNodeCount: containers.nodeCount,
-        trunks: splitEdges(edgeColumns),
+        containers: toContainers(l.containers),
+        edgeColumns: toEdges(l.edges),
     }
 }
 

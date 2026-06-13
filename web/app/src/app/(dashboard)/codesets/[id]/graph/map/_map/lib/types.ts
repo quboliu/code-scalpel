@@ -1,10 +1,10 @@
-// 地图渲染器领域类型（设计 D2/D6/D7/D8 + 修订 R2）。
+// 地图渲染器领域类型（设计 D2/D6/D7/D8 + 修订 R2/R3）。
 // 这是 proto 解码后的「前端视图」类型（不是 wire 格式；wire 格式见生成的 tile.d.ts）。
 // 几何列一律 Float64Array / Int32Array，渲染层只读不每帧分配（三高：避免每帧对象分配）。
 //
-// R2 起瓦片一等化「建筑蓝图」要素。decode.ts 把 proto（CardColumns/EdgeColumns/
-// ContainerColumns）解成下列 typed array 视图，交给 R3 渲染（卡片 + 容器 tab + 正交箭头边 +
-// 标签）。本切片只解码，不改 layers.ts 渲染。
+// 瓦片一等化「建筑蓝图」要素：decode.ts 把 proto（CardColumns/EdgeColumns/ContainerColumns）解成
+// 下列 typed array 视图；aggregate.ts 合并、geometry.ts 生成圆角几何、layers.ts 渲染成
+// 卡片 + 容器 tab + 正交圆角箭头边 + 标签（R3）。
 
 export interface GridParams {
     originX: number
@@ -82,42 +82,11 @@ export interface ContainerColumns {
     fileCount: Int32Array
 }
 
-// AggEdge：社区间聚合边的逐边解码视图（低清层边数有界，per-edge 对象可接受）。
-// layers.ts 兼容字段：points（扁平 XY）、width（线宽，由 weight 派生）。
-// R3 额外可用：sourcePort/targetPort/arrow/semanticClass/sourceId/targetId（画端口 + 箭头 + 选中）。
-export interface AggEdge {
-    id: string                  // communityA|communityB（稳定键）
-    points: Float64Array        // [x0,y0,...] 折线
-    width: number               // 线宽（= edgeWidth(weight)，layers.ts 干道粗细）
-    dominantClass: string       // = semanticClass
-    semanticClass: string
-    totalFlow: number           // = weight
-    weight: number
-    cornerRadius: number
-    crossCommunity: boolean
-    communityA: string
-    communityB: string
-    sourceId: string
-    targetId: string
-    sourcePort: [number, number]
-    targetPort: [number, number]
-    arrow: number
-}
-
-// LowClarityLayer = z0/z1 永驻层（容器盒 + 社区间边）。任何档常画，平移兜底永不空白。
-// containers/edgeColumns 是 R2 一等化视图（R3 用）；communityX.../trunks 是 layers.ts 兼容别名
-// （= containers.* 的零拷贝引用 + edges 的逐边视图），本切片保持 layers.ts 不改。
+// LowClarityLayer = z0/z1 永驻层（容器盒 + 社区间干道边）。任何档常画，平移兜底永不空白。
+// R3 直接消费一等化列式视图（退役 R2 的 communityX.../trunks 兼容别名）。
 export interface LowClarityLayer {
-    containers: ContainerColumns // 一等化容器视图（R3：块底 + tab）
-    edgeColumns: EdgeColumns     // 一等化社区间边视图（R3：端口/箭头/折线）
-    // ↓ layers.ts 兼容别名（指向 containers.* / edges 派生），R3 改用 containers/edgeColumns。
-    communityId: string[]
-    communityX: Float64Array
-    communityY: Float64Array
-    communityW: Float64Array
-    communityH: Float64Array
-    communityNodeCount: Int32Array
-    trunks: AggEdge[]
+    containers: ContainerColumns // 容器视图（R3：圆角块底 + 图标 tab）
+    edgeColumns: EdgeColumns     // 社区间干道视图（R3：端口/箭头/圆角折线）
 }
 
 export interface CellIndex {
