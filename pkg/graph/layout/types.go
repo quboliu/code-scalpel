@@ -297,6 +297,10 @@ type Stats struct {
 	PackageCount   int
 	FileCount      int
 	CommunityCount int
+	// TrunkFallbackCount：干道因网格走廊封死退化为正交直连的条数（D4/D5
+	// 可观测信号）。正常布局应为 0；>0 表示走廊窄于网格分辨率，需检查
+	// CommunityMargin/GridResolution 耦合。
+	TrunkFallbackCount int
 }
 
 func Compute(ctx context.Context, provider Provider, opts Options) (*Result, error) {
@@ -329,7 +333,7 @@ func Compute(ctx context.Context, provider Provider, opts Options) (*Result, err
 	cart := cartogramLayout(nodes, communities, nodeCommunity, edges, opts)
 	aggregates := aggregateCommunityEdges(edges, cart.Nodes)
 	// 网格 A* 路由（D4/D5）：在 cartogram 几何上铺干道网络。
-	trunks := routeTrunks(cart, aggregates, opts)
+	trunks, trunkFallback := routeTrunks(cart, aggregates, opts)
 
 	return &Result{
 		Nodes:       cart.Nodes,
@@ -338,11 +342,12 @@ func Compute(ctx context.Context, provider Provider, opts Options) (*Result, err
 		Blocks:      cart.Blocks,
 		Trunks:      trunks,
 		Stats: Stats{
-			NodeCount:      len(nodes),
-			EdgeCount:      len(edges),
-			PackageCount:   len(packageIDs),
-			FileCount:      countFiles(nodes),
-			CommunityCount: len(communities),
+			NodeCount:          len(nodes),
+			EdgeCount:          len(edges),
+			PackageCount:       len(packageIDs),
+			FileCount:          countFiles(nodes),
+			CommunityCount:     len(communities),
+			TrunkFallbackCount: trunkFallback,
 		},
 	}, nil
 }

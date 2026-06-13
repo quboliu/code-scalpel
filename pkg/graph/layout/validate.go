@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"math"
 	"sort"
 )
 
@@ -33,6 +34,50 @@ func Validate(result *Result, opts ValidateOptions) error {
 	}
 	if err := validateRoadsClearBuildings(result.Trunks, result.Communities, tol); err != nil {
 		return err
+	}
+	if err := validateTrunkOrthogonality(result.Trunks, tol); err != nil {
+		return err
+	}
+	if err := validateBlocksInsidePlots(result.Blocks, result.Communities, tol); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateTrunkOrthogonality：干道折线必须是正交折线——相邻顶点共 x 或共 y
+// （容差内）。斜线段说明网格 A* 失败退化为兜底直连（D4/D5 质量回归信号）。
+func validateTrunkOrthogonality(trunks []Trunk, tol float64) error {
+	for ti := range trunks {
+		pts := trunks[ti].Geometry.Points
+		for i := 0; i+1 < len(pts); i++ {
+			dx := math.Abs(pts[i][0] - pts[i+1][0])
+			dy := math.Abs(pts[i][1] - pts[i+1][1])
+			if dx > tol && dy > tol {
+				return fmt.Errorf("layout: 干道 %s 第 %d 段非正交 (%.3f,%.3f)->(%.3f,%.3f)",
+					trunks[ti].ID, i, pts[i][0], pts[i][1], pts[i+1][0], pts[i+1][1])
+			}
+		}
+	}
+	return nil
+}
+
+// validateBlocksInsidePlots：每个文件街区必须落在其所属社区地块内（容差内）。
+// 防止街区被偏移/缩放计算挤出地块（z2 渲染时街区悬空在地块外的几何回归）。
+func validateBlocksInsidePlots(blocks []FileBlock, communities []Community, tol float64) error {
+	plotByID := make(map[string]Rect, len(communities))
+	for _, c := range communities {
+		plotByID[c.ID] = c.Bounds
+	}
+	for _, b := range blocks {
+		plot, ok := plotByID[b.CommunityID]
+		if !ok || plot.W <= 0 || plot.H <= 0 {
+			continue
+		}
+		if b.Rect.X < plot.X-tol || b.Rect.Y < plot.Y-tol ||
+			b.Rect.Right() > plot.Right()+tol || b.Rect.Bottom() > plot.Bottom()+tol {
+			return fmt.Errorf("layout: 街区越出地块 community=%s file=%s rect=%+v plot=%+v",
+				b.CommunityID, b.FileID, b.Rect, plot)
+		}
 	}
 	return nil
 }

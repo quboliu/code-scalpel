@@ -29,3 +29,12 @@
 | S3-3 | `pbjs -t static-module -w es6 -o src/lib/map/proto/tile.js ../../proto/map/v1/tile.proto` + `pbts -o tile.d.ts` | 从 tile.proto 生成静态解码模块 + d.ts | 成功 |
 | S3-4 | `npx vitest run src/__tests__/graph-map` | LOD/cells/tileCache/decode+aggregate 单测 | 18 passed |
 | S3-5 | `npm run build` | 生产构建（eslint + tsc + webpack） | ✓ Compiled successfully，新路由 /codesets/[id]/graph/map 1.47 kB |
+
+## 修复三问题（router/cartogram）— Opus 实施
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| F1 | go test -run TestTrunkRoutingStaysOrthogonalAtScale | 问题一回归测试（红） | 红：fallback=40 res=144 |
+| F2 | go test 同上 | 修复后（绿） | 绿 |
+| F3 | go test -bench BenchmarkRouteTrunksAtScale | 路由性能 | 306社区60干道 9.67ms/op 793k格 res64 |
+| F4 | go test -race ./pkg/graph/layout/ | 竞态 | ok |

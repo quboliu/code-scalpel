@@ -2,6 +2,7 @@ package layout
 
 import (
 	"container/heap"
+	"log/slog"
 	"math"
 	"sort"
 )
@@ -14,9 +15,11 @@ const maxGridCells = 200_000
 // 每对有跨区边的社区聚合成一条干道：粗细 ∝ 总流量，两端固定匝道口，
 // 路径由网格 A*（建筑/其他社区地块为障碍）求出，8 方向量化 + 固定圆角。
 // 按社区对分治，规模 O(社区²)，有界。
-func routeTrunks(cart cartResult, aggregates []CommunityEdgeAggregate, opts Options) []Trunk {
+// 返回干道集合 + 兜底直连计数（fallback>0 表示有干道因网格走廊封死退化为
+// 正交直连，是布局质量的可观测信号，调用方应写入 Stats 并告警）。
+func routeTrunks(cart cartResult, aggregates []CommunityEdgeAggregate, opts Options) ([]Trunk, int) {
 	if len(cart.Communities) < 2 {
-		return nil
+		return nil, 0
 	}
 	commByID := map[string]Community{}
 	for _, c := range cart.Communities {
@@ -46,7 +49,7 @@ func routeTrunks(cart cartResult, aggregates []CommunityEdgeAggregate, opts Opti
 		p.byClass[a.SemanticClass] += a.Weight
 	}
 	if len(pairs) == 0 {
-		return nil
+		return nil, 0
 	}
 
 	// 世界 bbox（所有社区地块的外接）→ 一张路由网格，社区地块为障碍。
@@ -64,6 +67,7 @@ func routeTrunks(cart cartResult, aggregates []CommunityEdgeAggregate, opts Opti
 	})
 
 	trunks := make([]Trunk, 0, len(keys))
+	fallbackCount := 0
 	maxFlow := 1
 	for _, p := range pairs {
 		if p.total > maxFlow {
@@ -83,8 +87,10 @@ func routeTrunks(cart cartResult, aggregates []CommunityEdgeAggregate, opts Opti
 
 		path := g.route(portA, portB, ca.Bounds, cb.Bounds, opts.TurnPenalty)
 		if len(path) == 0 {
-			// 兜底：障碍封死时直接两点直连匝道口（仍是确定性几何）。
-			path = [][2]float64{portA, portB}
+			// 兜底：障碍封死时退化为正交 L 直连匝道口（保持正交不变量，
+			// 不再产出斜线）。fallback 计数累加，供 Stats 观测 + 告警。
+			fallbackCount++
+			path = orthogonalL(portA, portB).Points
 		}
 		poly := Polyline{Points: simplifyOrthogonal(path), CornerRadius: opts.CornerRadius}
 
@@ -103,7 +109,16 @@ func routeTrunks(cart cartResult, aggregates []CommunityEdgeAggregate, opts Opti
 			PortB:         portB,
 		})
 	}
-	return trunks
+	if fallbackCount > 0 {
+		slog.Warn("layout: 干道路由退化为正交直连兜底",
+			"fallback_count", fallbackCount,
+			"trunk_total", len(trunks),
+			"grid_res", g.res,
+			"grid_cols", g.cols,
+			"grid_rows", g.rows,
+			"hint", "走廊窄于网格分辨率或被障碍封死，检查 CommunityMargin/GridResolution")
+	}
+	return trunks, fallbackCount
 }
 
 // BuildEdgeRoute 固化一条文件级边的三段式路径（D5），存分段引用而非整条折线。
@@ -274,22 +289,38 @@ func newGridForCommunities(communities []Community, opts Options) *routingGrid {
 	bbox.W = (maxR - bbox.X) + margin
 	bbox.H = (maxB - bbox.Y) + margin
 
-	g := newGrid(bbox, opts.GridResolution)
-	// 障碍：社区地块（内缩半格，使匝道口落在可走边带上）。
+	// 走廊保障（D4 根本解）：社区间走廊宽度 = CommunityMargin，网格分辨率上限
+	// 必须 ≤ 走廊/3，否则走廊无连续可走格 → A* 全 nil → 兜底直连斜线（问题一）。
+	// maxGridCells 护栏只能在「不破坏走廊拓扑」前提下粗化，绝不越过该上限。
+	corridor := opts.CommunityMargin
+	g := newGrid(bbox, opts.GridResolution, corridor)
+	// 障碍：社区地块。正向内缩半格（inset>0=收缩），抵消 worldToCell 取整把
+	// 边界向外吞掉半格的效应，使障碍≈精确边界、走廊不被额外吃窄；同时端点社区
+	// 内部格子由 route 的 allow() 临时解禁，匝道口仍可进出。
 	for _, c := range communities {
-		g.blockRect(c.Bounds, -g.res/2)
+		g.blockRect(c.Bounds, g.res/2)
 	}
 	return g
 }
 
-func newGrid(bbox Rect, res float64) *routingGrid {
+// newGrid 建网格。corridor>0 时按「走廊/3」钉死分辨率上限：成本护栏
+// （maxGridCells）只能在不超过该上限的范围内粗化，宁可多占格子也不破坏走廊
+// 连通性（问题一根因）。corridor<=0 退化为旧行为（无走廊约束）。
+func newGrid(bbox Rect, res, corridor float64) *routingGrid {
 	if res <= 0 {
 		res = 64
 	}
+	resCap := math.Inf(1)
+	if corridor > 0 {
+		resCap = corridor / 3
+		if res > resCap {
+			res = resCap
+		}
+	}
 	cols := int(math.Ceil(bbox.W/res)) + 1
 	rows := int(math.Ceil(bbox.H/res)) + 1
-	// 成本护栏：格子超限则粗化分辨率。
-	for cols*rows > maxGridCells {
+	// 成本护栏：格子超限则粗化分辨率——但不得越过走廊上限（resCap）破坏拓扑。
+	for cols*rows > maxGridCells && res*1.5 <= resCap {
 		res *= 1.5
 		cols = int(math.Ceil(bbox.W/res)) + 1
 		rows = int(math.Ceil(bbox.H/res)) + 1
@@ -370,6 +401,28 @@ func (g *routingGrid) route(from, to [2]float64, allowA, allowB Rect, turnPenalt
 		out = append(out, g.cellToWorld(c[0], c[1]))
 	}
 	out = append(out, to)
+	// 端口（社区边界上的精确匝道口）通常不落在网格格心，from→首格 / 末格→to
+	// 的接缝会是斜线。orthogonalizePath 在任何斜线接缝处插入 L 拐点，保证整条
+	// 折线严格正交（问题一正交不变量的根本保证）。
+	return orthogonalizePath(out)
+}
+
+// orthogonalizePath 把任意折线整形为正交折线：相邻两点若既不共 x 也不共 y，
+// 在其间插入一个 L 拐点（沿 cur.x、prev.y）。确定性，幂等于已正交输入。
+func orthogonalizePath(pts [][2]float64) [][2]float64 {
+	if len(pts) < 2 {
+		return pts
+	}
+	out := make([][2]float64, 0, len(pts)+2)
+	out = append(out, pts[0])
+	for i := 1; i < len(pts); i++ {
+		prev := out[len(out)-1]
+		cur := pts[i]
+		if prev[0] != cur[0] && prev[1] != cur[1] {
+			out = append(out, [2]float64{cur[0], prev[1]})
+		}
+		out = append(out, cur)
+	}
 	return out
 }
 

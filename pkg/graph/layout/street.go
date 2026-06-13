@@ -22,7 +22,9 @@ func NewCommunityStreetGrid(bounds Rect, blocks []FileBlock, opts Options) *Comm
 	if res <= 0 {
 		res = opts.GridResolution
 	}
-	g := newGrid(bounds, res)
+	// 走廊保障：街区间街道走廊 = StreetGutter，newGrid 按「走廊/3」钉死分辨率
+	// 上限，保证 gutter 至少 3 格可走（与社区干道网格同一根本解）。
+	g := newGrid(bounds, res, opts.StreetGutter)
 	byID := make(map[string]Rect, len(blocks))
 	for _, b := range blocks {
 		// 建筑 footprint 设为障碍（inset 0）；街区间的 gutter 天然保持可走。
