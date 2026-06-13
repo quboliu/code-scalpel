@@ -1,7 +1,7 @@
 # 05 交付 · 布局深化（z3 函数房间 + 包内递归路网）
 
 task: 202606130151-graph-map-visualization
-状态: B1 ✅已闭环（read-time）；A1 ⏳进行中（z3 函数房间，layout 流水线+schema，P 级）
+状态: ✅全闭环（read-time）——B1 包内走廊 + 楼 treemap 街区 + ③过境街道 LOD + ④A1 z3 函数房间 + cutover 旧图谱下线/新地图上线，均 land+live 验。后续仅 Phase 2 固化下沉 / MVT 瓦片 scale / A2 楼内调用边（可选）。
 
 ## 形态拍板（带图问答）
 
