@@ -33,7 +33,24 @@ const (
 	JobTypeArtifactProfile JobType = "artifact.profile"
 	JobTypeArtifactDiagram JobType = "artifact.diagram"
 	JobTypeHookExecute     JobType = "hook.execute"
+	// JobTypeLayoutRebuild 由 API server 收到手动「重建布局」请求后入队，交给
+	// 持有 layoutPrecomputer 的 language worker 执行（server 跑 distroless 镜像，
+	// 无法起 ELK 的 node 子进程，故只入队不进程内计算，见 ADR 0023 修订 R 方案二）。
+	JobTypeLayoutRebuild JobType = "layout_rebuild"
 )
+
+// LayoutRebuildWorkerLanguage 是 layout_rebuild job 入队时写入的 Language 值。
+// language worker 按 Language 列 Dequeue，且每个 language worker 都注入了
+// layoutPrecomputer；选 "go" 是因为部署里 go worker 必然存在（主 compose 默认），
+// 且布局计算与源码语言无关（只按 projectID+version 读 Neo4j 算坐标）。
+const LayoutRebuildWorkerLanguage = "go"
+
+// LayoutRebuildOptions 是 layout_rebuild job 的 Job.Options（JSON）载荷。
+// server 入队时写入要重建布局的 analysis 版本；worker 优先读它，缺失时回退到
+// 查该项目最新成功 code_analysis 的 completed_at。两端共用同一结构避免漂移。
+type LayoutRebuildOptions struct {
+	AnalysisVersion string `json:"analysis_version"`
+}
 
 // Job queue priority. Lower integer = higher priority. The indexer goroutine
 // orders by (priority ASC, created_at ASC), so backfill / re-index jobs that
