@@ -170,7 +170,7 @@ const SLABS = {
   source: { x0: 563, x1: 1317, y0: 114, y1: 298, band: 38, seed: 11, slant: 0.3 },
   ast: { x0: 520, x1: 1360, y0: 340, y1: 536, band: 7, seed: 23, slant: 0.26 },
   call: { x0: 520, x1: 1360, y0: 479, y1: 668, band: 7, seed: 37, slant: 0.26 },
-  data: { x0: 520, x1: 1360, y0: 587, y1: 766, band: 4, seed: 53, slant: 0.26 },
+  data: { x0: 520, x1: 1360, y0: 587, y1: 792, band: 4, seed: 53, slant: 0.26 },
 };
 
 /* ======================= 源码文本 ======================= */
@@ -686,6 +686,8 @@ export function AnatomyDiagram() {
                     下两层整体上移收紧层距(收层距)。 */}
                 {/* 自下而上绘制(后画盖先画)= z 序 源码>AST>CALL>DATA,
                     上片底沿压住下片顶部空白,形成一摞叠压 */}
+                {/* 四叠块整体右移一点(红色激光线不在此组内,保持不动) */}
+                <g transform="translate(22,0)">
                 <g>
                   <SlabFace cfg={SLABS.data} />
                   <Dataflow />
@@ -705,6 +707,7 @@ export function AnatomyDiagram() {
                 {/* 源码文字随源码块斜:skewX 让字竖向笔画与左斜边(slant 0.30)平行 */}
                 <g transform="translate(770 215) skewX(-16.7) translate(-770 -215)">
                   <SourceCode />
+                </g>
                 </g>
 
                 {/* 红色激光切线(在源码切面下方横贯) */}
