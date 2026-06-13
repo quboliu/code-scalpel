@@ -74,3 +74,17 @@
 | RA-6 | `go test ./pkg/api/graph/ -run RebuildProjectLayout -v` | server 入队 + owner + in-flight 拒绝 + 无分析 409 单测 | 7/7 PASS |
 | RA-7 | `go test ./pkg/api/... ./pkg/worker/... ./internal/models/... ./pkg/queue/...` | 回归 | 全绿，无 FAIL |
 | RA-8 | `npm run build`（web/app） | 前端 build（轮询复用既有 React Query 模式，无 FE 代码改动） | 通过 |
+| R2-1 | Read tile.proto/builder.go/tileset.go/neo4j layout.go/types.go/compose.go/elk client/前端 lib | 现状勘察：R1 EdgeRoutes→瓦片映射 + 前端消费链 | 完成，确认 RoadColumns/TrunkLine 临时态 + layers.ts 读 lowClarity/aggregate |
+| R2-2 | grep MapGraphView fetchTiles/grids/lowClarity | 确认前端只取 z2 瓦片、社区走 manifest 低清层 | LOD1 社区瓦片实为死代码（可退役） |
+| R2-3 | `protoc --go_out=. --go_opt=module=... -I proto proto/map/v1/tile.proto` | 重生 tile.pb.go（CardColumns/EdgeColumns/ContainerColumns，退役 NodeColumns/RoadColumns/TrunkLine） | 通过 |
+| R2-4 | 重写 builder.go/tileset.go + 改 neo4j/layout.go 日志字段 | produceTiles 按 LOD 切分蓝图要素，直接消费 Result.EdgeRoutes | 完成 |
+| R2-5 | 改 builder_test/builder_perf_test/store_test/map_tiles_test | 新增 LOD 切分对账/社区间边/标签分档/卡片边一等字段断言 | 完成 |
+| R2-6 | `go build ./... ; go vet ./pkg/graph/maptile ./pkg/graph/neo4j ./pkg/api/graph ./proto/map` | 全仓编译 + 静态检查 | 通过 |
+| R2-7 | `go test ./pkg/graph/maptile ./pkg/api/graph -short` | 瓦片产线 + API 单测 | 通过（8 maptile build 测试全绿） |
+| R2-8 | `go test ./pkg/graph/maptile -run TestBuildPerfLiveScale -v` | 性能门禁 live 量级 | **316ms<30s**；79830 区内边 / 29 社区间边 / bucket 29ms |
+| R2-9 | `go test -race ./pkg/graph/maptile` | 竞态 | 无 DATA RACE（3.4s） |
+| R2-10 | `pbjs -t static-module -w es6 -o src/lib/map/proto/tile.js ../../proto/map/v1/tile.proto` + `pbts` | 重生前端 proto 静态模块 + d.ts | 通过（168 处新消息符号） |
+| R2-11 | 重写 decode.ts/types.ts + 机械改 aggregate.ts/MapGraphView | 解出一等字段成 typed array；低清层适配 layers.ts 兼容视图（不改 layers.ts） | 完成 |
+| R2-12 | 重写 src/__tests__/graph-map/decode.test.ts | decode 契约对齐新 schema + aggregate 形状不变断言 | — |
+| R2-13 | `npx vitest run src/__tests__/graph-map/decode.test.ts` | 前端 decode 契约测试 | 通过 2 passed |
+| R2-14 | `cd web/app && npm run build` | Next.js 生产构建（tsc 跨 decode/aggregate/layers/types 类型检查） | 通过（exit 0） |
