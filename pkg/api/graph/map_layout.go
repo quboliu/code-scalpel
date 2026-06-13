@@ -152,12 +152,31 @@ func layeredLayout(ids []string, edges [][2]string, bounds layout.Rect, opts lay
 		layers[li] = L
 	}
 
-	// 网格定位：行=层（自上而下），列=层内序；单元等大，留走线道。
-	rows := maxLayer + 1
-	maxCols := 1
+	// 行化：每层按 targetCols 切成网格行——宽层换行、无边(单层)退化为紧凑网格，避免"一条贴满
+	// 整宽的细行 + 大片留白"（典型：互不调用的工具/DTO 函数堆）。targetCols 据 box 长宽比让单元近方形。
+	boxAspect := inner.W / inner.H
+	if boxAspect < 0.25 {
+		boxAspect = 0.25
+	}
+	targetCols := int(math.Round(math.Sqrt(float64(n) * boxAspect)))
+	if targetCols < 1 {
+		targetCols = 1
+	}
+	gridRows := make([][]int, 0, n)
 	for _, L := range layers {
-		if len(L) > maxCols {
-			maxCols = len(L)
+		for i := 0; i < len(L); i += targetCols {
+			end := i + targetCols
+			if end > len(L) {
+				end = len(L)
+			}
+			gridRows = append(gridRows, L[i:end])
+		}
+	}
+	rows := len(gridRows)
+	maxCols := 1
+	for _, gr := range gridRows {
+		if len(gr) > maxCols {
+			maxCols = len(gr)
 		}
 	}
 	cellW := inner.W / (float64(maxCols) + float64(maxCols+1)*opts.gapXFrac)
@@ -180,12 +199,18 @@ func layeredLayout(ids []string, edges [][2]string, bounds layout.Rect, opts lay
 	// 内容可能小于 inner（夹紧后），整体居中。
 	contentH := float64(rows)*cellH + float64(rows+1)*gapY
 	offY := inner.Y + math.Max(0, (inner.H-contentH)/2)
-	for li, L := range layers {
-		count := len(L)
+	contentW := float64(maxCols)*cellW + float64(maxCols-1)*gapX
+	offX := inner.X + math.Max(0, (inner.W-contentW)/2)
+	for ri, gr := range gridRows {
+		count := len(gr)
 		rowW := float64(count)*cellW + float64(count-1)*gapX
-		startX := inner.X + (inner.W-rowW)/2
-		y := offY + gapY + float64(li)*(cellH+gapY)
-		for ci, v := range L {
+		// 行内左对齐到内容块（保持网格列对齐），不再贴满整宽。
+		startX := offX
+		if count < maxCols {
+			startX = offX + (contentW-rowW)/2
+		}
+		y := offY + gapY + float64(ri)*(cellH+gapY)
+		for ci, v := range gr {
 			x := startX + float64(ci)*(cellW+gapX)
 			out[sortedIDs[v]] = layout.Rect{X: x, Y: y, W: cellW, H: cellH}
 		}
