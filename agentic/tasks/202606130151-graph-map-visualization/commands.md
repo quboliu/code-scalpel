@@ -56,3 +56,13 @@
 | S4-8 | go test -race ./pkg/graph/maptile ./pkg/graph/layout（全量+live build） | 竞态 | 无 DATA RACE；perf 门禁加 //go:build race 跳过 |
 | S4-9 | go test TestBuildDeterministic -count=10 -cpu 1,4,8 | 并行确定性硬化 | 全绿 |
 | S4-10 | go test ./pkg/api/graph ; go build ./... | 下游消费方零破坏 | 通过 |
+| R1-1 | `protoc --go_out=. --go_opt=module=... -I proto proto/maplayout/v1/layout.proto` | 生成 ELK 布局子进程 proto（LayoutRequest/Response） | 通过，产出 layout.pb.go |
+| R1-2 | `npm install && npm run build`（deployments/docker/layout-elk） | 装 elkjs+protobufjs+tsc 并编译 Node ELK CLI | 通过 |
+| R1-3 | `node test/smoke.js`（layout-elk） | ELK CLI 小图冒烟：非重叠+正交+容器包含+确定性 | 通过：2 容器 7 节点 5 边(1 跨区) 字节级确定 |
+| R1-4 | `go build ./...` | 全仓编译（types/compose/validate 重构 + elk 客户端 + neo4j/maptile/wiring） | 通过 |
+| R1-5 | `go test ./pkg/graph/layout/` | layout 编排单测（fake gridLayouter，确定性/增量档/合并复用） | 通过 |
+| R1-6 | `go test ./pkg/graph/layout/elk/ -count=10` | ELK 真实 CLI 集成单测：契约+确定性+ctx 取消 | 通过 8.6s |
+| R1-7 | `go test TestELKLayoutDogfoodScale -timeout 600s -v` | dogfood 量级布局耗时门禁(<5min) | **5.9s**：42.3k 节点/150 社区/21k 边路由 |
+| R1-8 | `go test ./pkg/graph/maptile ./tests/graphtest` | 下游消费方迁移到位（EdgeRoutes 分流瓦片 + 契约） | 通过 |
+| R1-9 | `go vet ./pkg/graph/... ./pkg/api/... ./internal/config/... ./cmd/worker/...` | 静态检查 | 通过 |
+| R1-10 | 4 worker Dockerfile + Dockerfile.worker 加 elk-builder 阶段 | 每个 worker 镜像内置 node+ELK CLI（layout 在每个 worker 跑） | 完成（未 docker build，live 由 Fable 验） |
