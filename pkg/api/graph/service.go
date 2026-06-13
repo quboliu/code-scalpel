@@ -57,6 +57,15 @@ type Service struct {
 	prewarmProjects     int
 	snapshotGroup       singleflight.Group
 	mapTileStore        *maptile.Store
+	// 地图 GeoJSON 读时派生缓存（按 project + layoutVersion）：派生确定性，版本不变即复用，
+	// 免每次重跑 3 个 Neo4j 读 + treemap/分层/路网/房间派生（首开 7-8s 的主因）。
+	mapGeoMu    sync.RWMutex
+	mapGeoCache map[string]mapGeoEntry
+}
+
+type mapGeoEntry struct {
+	version string
+	body    []byte
 }
 
 // NewService creates a new graph service.
@@ -81,6 +90,7 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		drilldownCache:      make(map[string]drilldownCacheEntry),
 		catalogSummaryCache: make(map[string]catalogSummaryCacheEntry),
 		entityRelCache:      make(map[string]entityRelCacheEntry),
+		mapGeoCache:         make(map[string]mapGeoEntry),
 		insightsTTL:         ttl,
 		prewarmEnabled:      cfg.InsightsPrewarmEnabled,
 		prewarmInterval:     prewarmInterval,

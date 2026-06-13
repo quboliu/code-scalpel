@@ -603,6 +603,12 @@ func (c *Client) GetLayoutCommunities(ctx context.Context, projectID string) (*L
 	return result.(*LayoutCommunitiesData), nil
 }
 
+// LatestLayoutVersion 取项目最新固化布局版本号（廉价单查询）。地图 GeoJSON 缓存键用——
+// 据此判断缓存是否仍有效，避免每次重算读时派生。
+func (c *Client) LatestLayoutVersion(ctx context.Context, projectID string) (string, error) {
+	return c.latestLayoutCommunityVersion(ctx, projectID)
+}
+
 func (c *Client) latestLayoutCommunityVersion(ctx context.Context, projectID string) (string, error) {
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `

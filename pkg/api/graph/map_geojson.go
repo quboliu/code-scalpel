@@ -1,6 +1,8 @@
 package graph
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"hash/fnv"
@@ -8,8 +10,8 @@ import (
 	"net/http"
 	"path"
 	"sort"
-	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -43,26 +45,71 @@ func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID
 	if s.neo4jClient == nil {
 		return nil, "", nil
 	}
-	result, version, err := s.neo4jClient.ReadLayoutGeometry(ctx, projectID.String())
+	pid := projectID.String()
+	// 廉价取版本判缓存：派生确定性，版本不变即复用缓存 body（免每次重跑 3 个 Neo4j 读 + 派生）。
+	version, err := s.neo4jClient.LatestLayoutVersion(ctx, pid)
 	if err != nil {
 		return nil, "", err
 	}
-	if version == "" || result == nil {
+	if version == "" {
 		return nil, "", nil
 	}
-	// z3 楼内房间（A1）：读时从原图取符号（非固化布局），按 file 归属。失败不致命（仅无房间）。
-	var symbolsByFile map[string][]csneo4j.ProjectSymbol
-	if syms, serr := s.neo4jClient.ReadProjectSymbols(ctx, projectID.String()); serr == nil {
-		symbolsByFile = make(map[string][]csneo4j.ProjectSymbol, len(syms))
-		for _, sym := range syms {
-			symbolsByFile[sym.File] = append(symbolsByFile[sym.File], sym)
-		}
+	s.mapGeoMu.RLock()
+	cached, ok := s.mapGeoCache[pid]
+	s.mapGeoMu.RUnlock()
+	if ok && cached.version == version {
+		return cached.body, version, nil
 	}
-	body, err := buildMapGeoJSON(result, version, symbolsByFile)
+
+	body, err := s.computeMapGeoJSON(ctx, pid, version)
 	if err != nil {
 		return nil, "", err
 	}
+	if body == nil {
+		return nil, "", nil
+	}
+	s.mapGeoMu.Lock()
+	s.mapGeoCache[pid] = mapGeoEntry{version: version, body: body}
+	s.mapGeoMu.Unlock()
 	return body, version, nil
+}
+
+// computeMapGeoJSON 缓存未命中时重算：3 个 Neo4j 读（几何 / 符号 / 调用边）并行（互不依赖），
+// 再读时派生组装。并行把首开耗时从"三读之和"降到"最慢一读"。
+func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string) ([]byte, error) {
+	var (
+		result    *layout.Result
+		geomErr   error
+		syms      []csneo4j.ProjectSymbol
+		symsErr   error
+		callEdges []csneo4j.CallEdge
+		ceErr     error
+		wg        sync.WaitGroup
+	)
+	wg.Add(3)
+	go func() { defer wg.Done(); result, _, geomErr = s.neo4jClient.ReadLayoutGeometry(ctx, pid) }()
+	go func() { defer wg.Done(); syms, symsErr = s.neo4jClient.ReadProjectSymbols(ctx, pid) }()
+	go func() { defer wg.Done(); callEdges, ceErr = s.neo4jClient.ReadProjectCallEdges(ctx, pid) }()
+	wg.Wait()
+
+	if geomErr != nil {
+		return nil, geomErr
+	}
+	if result == nil {
+		return nil, nil
+	}
+	// 符号/调用边读失败不致命（仅无房间/无楼内调用边）。
+	var symbolsByFile map[string][]csneo4j.ProjectSymbol
+	if symsErr == nil {
+		symbolsByFile = make(map[string][]csneo4j.ProjectSymbol, len(syms))
+		for i := range syms {
+			symbolsByFile[syms[i].File] = append(symbolsByFile[syms[i].File], syms[i])
+		}
+	}
+	if ceErr != nil {
+		callEdges = nil
+	}
+	return buildMapGeoJSON(result, version, symbolsByFile, callEdges)
 }
 
 // GetMapGeoJSONHandler GET /:id/graph/map/geojson
@@ -97,7 +144,30 @@ func (h *Handler) GetMapGeoJSONHandler(c *gin.Context) {
 	c.Header("ETag", etag)
 	c.Header("X-Layout-Version", version)
 	c.Header("Cache-Control", "private, max-age=0, must-revalidate")
+	c.Header("Vary", "Accept-Encoding")
+	// gzip：GeoJSON 含房间/调用边后达 ~4.7MB，未压缩传输是首开慢的大头。客户端支持则压（~4-5×）。
+	if strings.Contains(c.GetHeader("Accept-Encoding"), "gzip") {
+		if gzBody, gerr := gzipBytes(body); gerr == nil {
+			c.Header("Content-Encoding", "gzip")
+			c.Data(http.StatusOK, geojsonContentType, gzBody)
+			return
+		}
+	}
 	c.Data(http.StatusOK, geojsonContentType, body)
+}
+
+// gzipBytes 用默认级压缩（GeoJSON 文本压缩比高，~4-5×）。
+func gzipBytes(b []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	w := gzip.NewWriter(&buf)
+	if _, err := w.Write(b); err != nil {
+		_ = w.Close()
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // ── GeoJSON 结构（最小 RFC 7946 子集）─────────────────────────────────────
@@ -146,7 +216,7 @@ func roundCoord(v float64) float64 { return math.Round(v*coordPrecision) / coord
 // buildMapGeoJSON 把固化布局 Result 组装成 GeoJSON FeatureCollection（纯函数，可测）。
 // 区 = Polygon（社区 bounds）+ 区标签 Point（左上角 tab 锚点）；楼 = Polygon（文件街区，
 // 只取 level2）；边 = LineString（M1 直线）。世界坐标线性投影到经纬度小窗口。
-func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol) ([]byte, error) {
+func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, callEdges []csneo4j.CallEdge) ([]byte, error) {
 	proj, world, ok := computeProjection(result)
 	features := make([]geoFeature, 0, len(result.Communities)*2+len(result.Blocks)+len(result.EdgeRoutes))
 
@@ -247,8 +317,8 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	sort.Slice(buildings, func(i, j int) bool { return buildings[i].ID < buildings[j].ID })
 	features = append(features, buildings...)
 
-	// z3 楼内房间（A1）：每楼内按 squarified treemap 摆函数房间（面积∝LOC），深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, proj)
+	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内调用箭头，深缩放 LOD 才显。
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, callEdges, proj)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
@@ -807,26 +877,47 @@ const (
 	roomPad       = 5.0  // 房间间留白 = 走廊
 )
 
-// buildRooms 楼内函数房间（A1）：每楼按 squarified treemap 摆符号房间（面积∝LOC），楼内缩
-// buildingWall（楼墙）、房间间 roomPad（走廊）。深缩放 LOD 才渲染（前端 minzoom）。返回 (features, 房间数)。
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, proj projection) ([]geoFeature, int) {
+// buildRooms 楼内函数房间（A1 + 关系）：每楼内按调用关系分层布局（layeredLayout，流向 + 留走线道）
+// 摆函数房间，楼内函数调用边走正交箭头。房间键 = 符号 id（与调用边端点对齐）。深缩放 LOD 才渲染。
+// 返回 (features, 房间数)。
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, callEdges []csneo4j.CallEdge, proj projection) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
+	// 符号 → 文件（按 file 分组调用边）。
+	fileOfSym := make(map[string]string)
+	for f := range symbolsByFile {
+		for i := range symbolsByFile[f] {
+			fileOfSym[symbolsByFile[f][i].ID] = f
+		}
+	}
+	// 楼内调用边（两端同文件）按文件分组。
+	intraByFile := map[string][][2]string{}
+	for _, e := range callEdges {
+		sf, df := fileOfSym[e.SrcID], fileOfSym[e.DstID]
+		if sf == "" || df == "" || sf != df {
+			continue
+		}
+		intraByFile[sf] = append(intraByFile[sf], [2]string{e.SrcID, e.DstID})
+	}
+
 	files := make([]string, 0, len(buildingRects))
 	for f := range buildingRects {
 		files = append(files, f)
 	}
 	sort.Strings(files)
-	feats := make([]geoFeature, 0, 1024)
+
+	feats := make([]geoFeature, 0, 2048)
+	roomRectByID := map[string]layout.Rect{}
 	count := 0
+	opts := defaultLayeredOpts()
 	for _, file := range files {
 		syms := symbolsByFile[file]
 		if len(syms) == 0 {
 			continue
 		}
-		inner := insetRect(buildingRects[file], buildingWall)
-		if inner.W <= 0 || inner.H <= 0 {
+		box := insetRect(buildingRects[file], buildingWall)
+		if box.W <= 0 || box.H <= 0 {
 			continue
 		}
 		sorted := append([]csneo4j.ProjectSymbol(nil), syms...)
@@ -834,39 +925,68 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			if sorted[i].StartLine != sorted[j].StartLine {
 				return sorted[i].StartLine < sorted[j].StartLine
 			}
-			return sorted[i].Name < sorted[j].Name
-		})
-		items := make([]treeItem, len(sorted))
-		symByID := make(map[string]csneo4j.ProjectSymbol, len(sorted))
-		for i, sym := range sorted {
-			loc := sym.EndLine - sym.StartLine + 1
-			if loc < 1 {
-				loc = 1
+			if sorted[i].Name != sorted[j].Name {
+				return sorted[i].Name < sorted[j].Name
 			}
-			id := file + "#" + strconv.Itoa(i) // 唯一房间 id（同名符号去歧义、确定性）
-			items[i] = treeItem{id: id, w: float64(loc)}
-			symByID[id] = sym
+			return sorted[i].ID < sorted[j].ID
+		})
+		ids := make([]string, len(sorted))
+		for i := range sorted {
+			ids[i] = sorted[i].ID
 		}
-		roomRects := squarifyTreemap(items, inner, roomPad)
-		ids := make([]string, 0, len(roomRects))
-		for id := range roomRects {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		for _, id := range ids {
-			r := roomRects[id]
-			sym := symByID[id]
+		rects := layeredLayout(ids, intraByFile[file], box, opts)
+		for i := range sorted {
+			s := sorted[i]
+			r, ok := rects[s.ID]
+			if !ok {
+				continue
+			}
+			roomRectByID[s.ID] = r
 			count++
 			feats = append(feats, geoFeature{
 				Type:     "Feature",
-				ID:       "room:" + id,
+				ID:       "room:" + s.ID,
 				Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(r)}},
 				Properties: map[string]any{
 					"kind":       "room",
 					"fileId":     file,
-					"name":       sym.Name,
-					"symbolKind": sym.Kind,
-					"loc":        sym.EndLine - sym.StartLine + 1,
+					"name":       s.Name,
+					"symbolKind": s.Kind,
+					"loc":        s.EndLine - s.StartLine + 1,
+				},
+			})
+		}
+	}
+
+	// 楼内调用边（正交圆角箭头，前端在末段画箭头方向）。确定性顺序。
+	for _, file := range files {
+		edges := intraByFile[file]
+		sort.Slice(edges, func(i, j int) bool {
+			if edges[i][0] != edges[j][0] {
+				return edges[i][0] < edges[j][0]
+			}
+			return edges[i][1] < edges[j][1]
+		})
+		for _, e := range edges {
+			su, ok1 := roomRectByID[e[0]]
+			dv, ok2 := roomRectByID[e[1]]
+			if !ok1 || !ok2 {
+				continue
+			}
+			pts := routeOrthogonal(su, dv)
+			coords := make([][]float64, 0, len(pts))
+			for _, p := range pts {
+				coords = append(coords, proj.pt(p[0], p[1]))
+			}
+			feats = append(feats, geoFeature{
+				Type:     "Feature",
+				ID:       "calledge:" + e[0] + "|" + e[1],
+				Geometry: geoGeometry{Type: "LineString", Coordinates: coords},
+				Properties: map[string]any{
+					"kind":   "callEdge",
+					"scope":  "intra",
+					"source": e[0],
+					"target": e[1],
 				},
 			})
 		}

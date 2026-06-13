@@ -38,6 +38,7 @@ const DISTRICT_COLORS = [
 const CARD_FILL = '#ffffff'
 const CARD_BORDER = '#e2e8f0' // slate-200
 const ROOM_BORDER = '#cbd5e1' // slate-300（房间隔墙）
+const CALL_EDGE = '#0d9488' // teal-600（函数调用边/箭头，对标设计图 teal 走线）
 const LABEL_TEXT = '#334155' // slate-700
 const DISTRICT_LABEL_TEXT = '#1e293b' // slate-800
 const HALO = '#ffffff'
@@ -283,6 +284,42 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-color': ROOM_BORDER,
                 'line-width': interpZoom(zRoom, 0.5, zRoom + 5, 2.0),
                 'line-opacity': 0.95,
+            },
+        },
+        // 楼内函数调用边（A1 关系）：正交折线 + 方向箭头（沿线 → 字形），深缩放才显（LOD）。
+        {
+            id: 'road-call',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], 'callEdge'],
+            minzoom: zRoom,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': CALL_EDGE,
+                'line-width': interpZoom(zRoom, 0.4, zRoom + 5, 1.6),
+                'line-opacity': interpZoom(zRoom, 0.3, zRoom + 1, 0.75),
+            },
+        },
+        {
+            id: 'road-call-arrow',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], 'callEdge'],
+            minzoom: zRoom + 0.5,
+            layout: {
+                'symbol-placement': 'line',
+                'symbol-spacing': 70,
+                'text-field': '→', // 沿线方向（源→目标）= 调用方向（Noto Sans 确含此字形，已验渲染）
+                'text-font': [FONT],
+                'text-size': interpZoom(zRoom + 0.5, 13, zRoom + 4, 24),
+                'text-keep-upright': false,
+                'text-allow-overlap': true,
+                'text-rotation-alignment': 'map',
+            },
+            paint: {
+                'text-color': CALL_EDGE,
+                'text-halo-color': HALO,
+                'text-halo-width': 1,
             },
         },
         {

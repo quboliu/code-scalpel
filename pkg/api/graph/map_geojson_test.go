@@ -39,7 +39,7 @@ func fixtureLayoutResult() *layout.Result {
 }
 
 func TestBuildMapGeoJSONContract(t *testing.T) {
-	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil)
+	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil, nil)
 	if err != nil {
 		t.Fatalf("buildMapGeoJSON: %v", err)
 	}
@@ -343,52 +343,61 @@ func TestSquarifyTreemap(t *testing.T) {
 	}
 }
 
-// TestBuildRooms 验证 z3 楼内房间（A1）：每符号一房间、落在楼内、面积∝LOC。
+// TestBuildRooms 验证 z3 楼内房间（A1 + 关系）：每符号一房间、落楼内、调用边按流向分层
+// （A→B→C 自上而下）、楼内调用边画出。
 func TestBuildRooms(t *testing.T) {
 	buildingRects := map[string]layout.Rect{"f.go": {X: 1000, Y: 2000, W: 400, H: 300}}
 	syms := map[string][]csneo4j.ProjectSymbol{
 		"f.go": {
-			{File: "f.go", Kind: "Function", Name: "Big", StartLine: 1, EndLine: 100},
-			{File: "f.go", Kind: "Method", Name: "Small", StartLine: 101, EndLine: 110},
-			{File: "f.go", Kind: "Struct", Name: "T", StartLine: 111, EndLine: 130},
+			{ID: "fn:A", File: "f.go", Kind: "Function", Name: "A", StartLine: 1, EndLine: 30},
+			{ID: "fn:B", File: "f.go", Kind: "Method", Name: "B", StartLine: 31, EndLine: 50},
+			{ID: "fn:C", File: "f.go", Kind: "Function", Name: "C", StartLine: 51, EndLine: 70},
 		},
 	}
-	feats, count := buildRooms(buildingRects, syms, projection{cx: 0, cy: 0, scale: 1})
+	// A→B→C 三层调用链。
+	callEdges := []csneo4j.CallEdge{{SrcID: "fn:A", DstID: "fn:B"}, {SrcID: "fn:B", DstID: "fn:C"}}
+	feats, count := buildRooms(buildingRects, syms, callEdges, projection{cx: 0, cy: 0, scale: 1})
 	if count != 3 {
 		t.Fatalf("rooms = %d, want 3", count)
 	}
-	// 投影 scale=1：lng=x∈[1000,1400]，lat=-y∈[-2300,-2000]。校验房间在楼内 + 取 bbox 面积。
-	bboxArea := func(f *geoFeature) float64 {
-		ring := f.Geometry.Coordinates.([][][]float64)[0]
-		mnx, mny, mxx, mxy := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-		for _, c := range ring {
-			mnx, mxx = math.Min(mnx, c[0]), math.Max(mxx, c[0])
-			mny, mxy = math.Min(mny, c[1]), math.Max(mxy, c[1])
-		}
-		if mnx < 1000-1e-6 || mxx > 1400+1e-6 || mny < -2300-1e-6 || mxy > -2000+1e-6 {
-			t.Fatalf("room out of building: bbox [%.1f %.1f %.1f %.1f]", mnx, mny, mxx, mxy)
-		}
-		return (mxx - mnx) * (mxy - mny)
-	}
-	byName := map[string]*geoFeature{}
+	rooms := map[string]*geoFeature{}
+	callEdgeN := 0
 	for i := range feats {
 		f := &feats[i]
-		if k, _ := f.Properties["kind"].(string); k != "room" {
-			t.Fatalf("non-room feature: %v", f.Properties)
+		switch f.Properties["kind"] {
+		case "room":
+			if f.Geometry.Type != "Polygon" {
+				t.Fatalf("room geometry = %q, want Polygon", f.Geometry.Type)
+			}
+			rooms[f.Properties["name"].(string)] = f
+		case "callEdge":
+			callEdgeN++
+		default:
+			t.Fatalf("unexpected feature kind %v", f.Properties["kind"])
 		}
-		if f.Geometry.Type != "Polygon" {
-			t.Fatalf("room geometry = %q, want Polygon", f.Geometry.Type)
-		}
-		byName[f.Properties["name"].(string)] = f
 	}
-	for _, n := range []string{"Big", "Small", "T"} {
-		if byName[n] == nil {
+	// 房间落楼内（投影 scale=1：lng=x∈[1000,1400]，lat=-y∈[-2300,-2000]）。
+	topLat := func(n string) float64 {
+		ring := rooms[n].Geometry.Coordinates.([][][]float64)[0]
+		for _, c := range ring {
+			if c[0] < 1000-1e-6 || c[0] > 1400+1e-6 || c[1] < -2300-1e-6 || c[1] > -2000+1e-6 {
+				t.Fatalf("room %s out of building: %v", n, c)
+			}
+		}
+		return ring[0][1] // 左上点 lat
+	}
+	for _, n := range []string{"A", "B", "C"} {
+		if rooms[n] == nil {
 			t.Fatalf("missing room %s", n)
 		}
 	}
-	// 面积∝LOC：Big(100) > T(20) > Small(10)。
-	if !(bboxArea(byName["Big"]) > bboxArea(byName["T"]) && bboxArea(byName["T"]) > bboxArea(byName["Small"])) {
-		t.Fatalf("room area not ∝ LOC")
+	// 两条楼内调用边都画出。
+	if callEdgeN != 2 {
+		t.Fatalf("callEdges = %d, want 2", callEdgeN)
+	}
+	// 分层流向 A→B→C 自上而下：y 递增 → lat 递减（A 最高 lat）。
+	if !(topLat("A") > topLat("B") && topLat("B") > topLat("C")) {
+		t.Fatalf("layering not top-down by call flow: A=%.2f B=%.2f C=%.2f", topLat("A"), topLat("B"), topLat("C"))
 	}
 }
 
