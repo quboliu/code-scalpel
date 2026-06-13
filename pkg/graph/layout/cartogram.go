@@ -236,12 +236,23 @@ func cartogramLayout(nodes map[string]Node, communities []Community, nodeCommuni
 	out := make(map[string]PositionedNode, len(nodes))
 	allBlocks := make([]FileBlock, 0)
 	outComms := make([]Community, 0, len(ordered))
+	// 街区填充比例：地块内部（去掉四周 CommunityMargin）= bbox*slack，故把街区
+	// 整体等比放大 slack 倍即可严格填满内部，slack 余量化为均匀分摊的街道/呼吸
+	// 空间，而非全堆右下（问题二：原先只平移不缩放 → 余量全压一侧）。各向同性
+	// 缩放保持街区不重叠与宽高比不失真，且只放大（slack≥1）不破坏符号容纳下界。
+	slack := math.Sqrt(1 + opts.AreaSlack)
 	for i := range ordered {
 		lc := ordered[i]
 		plot := placed[i]
-		// 街区本地坐标 bbox 左上角 → 地块内边距处。
-		offX := plot.X + opts.CommunityMargin - lc.bbox.X
-		offY := plot.Y + opts.CommunityMargin - lc.bbox.Y
+		// 街区本地 bbox 左上角 → 地块内边距处，并按 slack 等比放大填满内部。
+		scaleRect := func(r Rect) Rect {
+			return Rect{
+				X: plot.X + opts.CommunityMargin + (r.X-lc.bbox.X)*slack,
+				Y: plot.Y + opts.CommunityMargin + (r.Y-lc.bbox.Y)*slack,
+				W: r.W * slack,
+				H: r.H * slack,
+			}
+		}
 
 		groups := filesByComm[lc.id]
 		groupByFile := map[string]*fileGroup{}
@@ -250,10 +261,9 @@ func cartogramLayout(nodes map[string]Node, communities []Community, nodeCommuni
 		}
 
 		for _, b := range lc.blocks {
-			b.Rect.X += offX
-			b.Rect.Y += offY
-			b.InteriorAnchorX += offX
-			b.InteriorAnchorY += offY
+			b.Rect = scaleRect(b.Rect)
+			b.InteriorAnchorX = b.Rect.CenterX()
+			b.InteriorAnchorY = b.Rect.CenterY()
 			allBlocks = append(allBlocks, b)
 			placeBlockNodes(out, b, groupByFile[b.FileID], opts)
 		}
@@ -263,9 +273,11 @@ func cartogramLayout(nodes map[string]Node, communities []Community, nodeCommuni
 		sortNodes(pkgs)
 		for j, n := range pkgs {
 			out[n.ID] = PositionedNode{
-				ID:          n.ID,
-				X:           plot.X + opts.CommunityMargin + float64(j%8)*opts.FileWidth,
-				Y:           plot.Y + opts.CommunityMargin/2 - float64(j/8)*opts.SymbolHeight,
+				ID: n.ID,
+				X:  plot.X + opts.CommunityMargin + float64(j%8)*opts.FileWidth,
+				// 顶部边距带内逐行向下排（+），原先用减号会让 j>=8 的包跑到
+				// 地块上缘之外（y 向下坐标系，问题二附带 bug）。
+				Y:           plot.Y + opts.CommunityMargin/2 + float64(j/8)*opts.SymbolHeight,
 				CommunityID: lc.id,
 				FileID:      "",
 				PackageID:   canonicalPackage(n),

@@ -158,6 +158,80 @@ func TestTrunksProducedForCrossCommunityEdges(t *testing.T) {
 	}
 }
 
+// TestBlocksFillPlotSymmetrically 是问题二（z2 放大后社区内大片空地、街区挤在
+// 上缘）的回归测试：街区必须在地块内对称填充（slack 余量均匀分摊四周，而非全堆
+// 右下），且包/模块锚点不得越出地块上缘（符号锚点减号 bug）。
+func TestBlocksFillPlotSymmetrically(t *testing.T) {
+	opts := Options{}.withDefaults()
+
+	nodes := map[string]Node{}
+	nodeCommunity := map[string]string{}
+	const commID = "c0000"
+	// 6 个文件、每个 8 个符号；10 个包节点（>8 触发原 j/8 行换算的减号越界）。
+	for f := 0; f < 6; f++ {
+		file := "pkg/f" + string(rune('0'+f)) + ".go"
+		fid := "file:" + file
+		nodes[fid] = Node{ID: fid, Kind: KindFile, PackageID: "pkg", FileID: file, FilePath: file}
+		nodeCommunity[fid] = commID
+		for s := 0; s < 8; s++ {
+			sid := fid + ":sym" + string(rune('0'+s))
+			nodes[sid] = Node{ID: sid, Kind: KindFunction, PackageID: "pkg", FileID: file, FilePath: file}
+			nodeCommunity[sid] = commID
+		}
+	}
+	for p := 0; p < 10; p++ {
+		pid := "pkg:p" + string(rune('0'+p))
+		nodes[pid] = Node{ID: pid, Kind: KindPackage, PackageID: pid}
+		nodeCommunity[pid] = commID
+	}
+	communities := []Community{{ID: commID}}
+
+	cart := cartogramLayout(nodes, communities, nodeCommunity, nil, opts)
+	if len(cart.Communities) != 1 {
+		t.Fatalf("社区数 = %d, want 1", len(cart.Communities))
+	}
+	plot := cart.Communities[0].Bounds
+
+	// 街区 bbox。
+	bx0, by0 := math.Inf(1), math.Inf(1)
+	bx1, by1 := math.Inf(-1), math.Inf(-1)
+	for _, b := range cart.Blocks {
+		bx0 = math.Min(bx0, b.Rect.X)
+		by0 = math.Min(by0, b.Rect.Y)
+		bx1 = math.Max(bx1, b.Rect.Right())
+		by1 = math.Max(by1, b.Rect.Bottom())
+	}
+	leftGap := bx0 - plot.X
+	rightGap := plot.Right() - bx1
+	topGap := by0 - plot.Y
+	bottomGap := plot.Bottom() - by1
+
+	// 对称填充：四周余量近似相等（容差 1 世界单位）。原 bug 下 rightGap-leftGap
+	// = bbox.W*(slack-1) 显著 >0（街区堆左上、右下大片空地）。
+	if math.Abs(leftGap-rightGap) > 1 {
+		t.Fatalf("水平余量不对称: left=%.1f right=%.1f（街区未居中填充）", leftGap, rightGap)
+	}
+	if math.Abs(topGap-bottomGap) > 1 {
+		t.Fatalf("竖直余量不对称: top=%.1f bottom=%.1f（街区堆上缘）", topGap, bottomGap)
+	}
+
+	// 包/模块锚点不得越出地块（原 -j/8*SymbolHeight 让 j>=8 的包跑到地块上缘之外）。
+	for id, n := range cart.Nodes {
+		if n.Level != LevelCommunity {
+			continue
+		}
+		if n.Y < plot.Y-1e-6 || n.Y > plot.Bottom()+1e-6 || n.X < plot.X-1e-6 || n.X > plot.Right()+1e-6 {
+			t.Fatalf("包锚点 %s 越出地块: (%.1f,%.1f) plot=%+v", id, n.X, n.Y, plot)
+		}
+	}
+
+	// 全量正确性契约（含新增 validateBlocksInsidePlots）。
+	res := &Result{Nodes: cart.Nodes, Communities: cart.Communities, Blocks: cart.Blocks}
+	if err := Validate(res, ValidateOptions{}); err != nil {
+		t.Fatalf("正确性契约违例: %v", err)
+	}
+}
+
 func pkgName(cluster, p int) string {
 	return "cluster" + string(rune('A'+cluster)) + "/pkg" + string(rune('0'+p))
 }
