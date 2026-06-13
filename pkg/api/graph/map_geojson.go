@@ -86,12 +86,16 @@ func (h *Handler) GetMapGeoJSONHandler(c *gin.Context) {
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Map not available; rebuild layout first"})
 		return
 	}
-	etag := mapETag(version, "geojson")
+	// ETag 取自实际 body 内容（非 layoutVersion）：路网/楼排布/房间都是读时派生，改了输出但
+	// 不动 layoutVersion——若 ETag 仍按 version，浏览器会用 304 复用旧 body 看到陈旧地图
+	// （真实 bug：用户拉到 M2 期散摆+直线，因为缓存 body 的 version-ETag 没变）。body-hash 必随输出变。
+	etag := mapBodyETag(body)
 	if match := c.GetHeader("If-None-Match"); match != "" && match == etag {
 		c.Status(http.StatusNotModified)
 		return
 	}
 	c.Header("ETag", etag)
+	c.Header("X-Layout-Version", version)
 	c.Header("Cache-Control", "private, max-age=0, must-revalidate")
 	c.Data(http.StatusOK, geojsonContentType, body)
 }

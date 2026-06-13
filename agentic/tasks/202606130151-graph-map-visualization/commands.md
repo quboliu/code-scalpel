@@ -227,3 +227,12 @@
 | CO-2 | Rewrite graph/page.tsx：默认渲染 MapLibreView，旧引擎降为 ?engine= 逃生口 | cutover | tsc 0 |
 | CO-3 | `up -d --build frontend` | 部署 | exit 0 |
 | CO-4 | frontend-verify /graph（非 /graph/map） | 验 Graph 标签即地图 | __csmap 在/url=/graph/330 区+506 路/console 0 |
+
+## 修复 · geojson 陈旧缓存 bug（ETag 改 body-hash）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| FIX-1 | 读用户截图 PixPin_2026-06-14_02-24-24 | 症状定位 | 看到 M2 散摆+直线，非旧图——是陈旧 geojson |
+| FIX-2 | 查 mapETag | 根因 | ETag 按 layoutVersion；读时派生改 body 不改 version → 304 复用旧 body |
+| FIX-3 | Edit map_geojson.go/map_tiles.go：geojson ETag 改 mapBodyETag(body) | 根治 | go build/test 0 |
+| FIX-4 | `up -d --build server` + curl ETag 验证 | 验 | 同 body→304；旧/异 etag→200 取新 body；新 geojson 含 6284 房间 |

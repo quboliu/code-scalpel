@@ -216,3 +216,11 @@ func mapETag(version, scope string) string {
 	_, _ = h.Write([]byte(scope))
 	return fmt.Sprintf(`"%x"`, h.Sum64())
 }
+
+// mapBodyETag 由响应 body 内容算 ETag（读时派生端点用）：输出变 → ETag 必变，杜绝
+// layoutVersion 不变时浏览器 304 复用旧 body 的陈旧缓存 bug。
+func mapBodyETag(body []byte) string {
+	h := fnv.New64a()
+	_, _ = h.Write(body)
+	return fmt.Sprintf(`"%x"`, h.Sum64())
+}
