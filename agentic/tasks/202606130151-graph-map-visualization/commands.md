@@ -41,3 +41,18 @@
 | F5 | go test ./pkg/graph/... | maptile 街道契约回归 | 发现 block 缩放使 street A* 在 res=32 over-block 失败→兜底穿楼 |
 | F6 | newGrid 各 res/inset 实测 | 定位 | res32+inset0=0pts(失败) res32+insetHalf=52pts(成功) |
 | F7 | go test -race ./pkg/graph/layout ./pkg/graph/maptile | 修复后竞态+契约 | ok |
+
+## S4 街道产线性能回归修复（Build 8min→deadline / 12.97s）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| S4-1 | Read builder.go/street.go/router.go/neo4j layout.go/validate.go/tests | 现状勘察根因链 | 完成，确认 Build 零 ctx + 街道 A* 无 cap + 串行 |
+| S4-2 | go test -run TestZZBefore（一次性基线，live 量级 fixture） | 复现慢（RED） | 40×40×4=20社区3200块 16.45s；60×70×4=30社区8400块 **56.05s** |
+| S4-3 | 实施 A* maxExpansions cap（C）+ newGridCapped hardCap（D） | router.go/street.go | 完成 |
+| S4-4 | 实施 ctx 全程贯穿（A）+ 按对并行 worker pool（B）+ BuildStats（F） | builder.go | 完成 |
+| S4-5 | produceTiles WithoutCancel+10min 独立预算（E）+ 可观测日志 | neo4j/layout.go | 完成 |
+| S4-6 | go build ./... ; go vet ./pkg/graph/... | 编译/静态 | 通过 |
+| S4-7 | go test ./pkg/graph/maptile -run Perf/Cancel/Deterministic/Contract -v | 性能门禁+取消+确定性+契约 | **12.97s<30s**；pre-cancel 21µs / mid-flight deadline 1.97ms 返回 error；确定性+零穿楼绿 |
+| S4-8 | go test -race ./pkg/graph/maptile ./pkg/graph/layout（全量+live build） | 竞态 | 无 DATA RACE；perf 门禁加 //go:build race 跳过 |
+| S4-9 | go test TestBuildDeterministic -count=10 -cpu 1,4,8 | 并行确定性硬化 | 全绿 |
+| S4-10 | go test ./pkg/api/graph ; go build ./... | 下游消费方零破坏 | 通过 |

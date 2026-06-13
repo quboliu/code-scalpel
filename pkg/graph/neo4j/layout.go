@@ -23,6 +23,10 @@ const (
 	layoutWriteBatchSize     = 2000
 	layoutAggregateBatchSize = 1000
 	layoutLockNamespace      = int64(770021)
+	// tileBuildBudget 是瓦片产线（maptile.Build + 边二次扫描）的独立预算（设计 E）：
+	// 从 WithoutCancel(ctx) 派生，避免被上游 rebuild 已耗尽的 5min deadline 截断，
+	// 又通过自身 timeout + Build 响应 ctx 保证不会无界跑。
+	tileBuildBudget = 10 * time.Minute
 )
 
 type LayoutPrecomputer struct {
@@ -95,26 +99,34 @@ func (p *LayoutPrecomputer) produceTiles(ctx context.Context, projectID uuid.UUI
 		return
 	}
 	start := time.Now()
+	// 预算隔离（设计 E）：瓦片产线脱离上游 rebuild 已耗尽的 deadline，自带 10min
+	// 预算；Build/读边仍尊重这个新 ctx 的取消（设计 A），不会无界跑。
+	tileCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tileBuildBudget)
+	defer cancel()
 	provider := &layoutProvider{client: p.client, projectID: projectID.String(), pageSize: layoutReadPageSize}
-	out, err := maptile.Build(maptile.BuildInput{
+	out, err := maptile.Build(tileCtx, maptile.BuildInput{
 		ProjectID:     projectID.String(),
 		LayoutVersion: version,
 		Result:        result,
 		LayoutOpts:    p.options,
 		Opts:          p.tileOpts,
 	}, func(yield func(layout.Edge) error) error {
-		return provider.ForEachEdge(ctx, yield)
+		return provider.ForEachEdge(tileCtx, yield)
 	})
 	if err != nil {
 		slog.Warn("map tile build failed", "project_id", projectID, "version", version, "error", err)
 		return
 	}
-	if err := p.tileStore.SaveBuild(ctx, projectID, out); err != nil {
+	if err := p.tileStore.SaveBuild(tileCtx, projectID, out); err != nil {
 		slog.Warn("map tile save failed", "project_id", projectID, "version", version, "error", err)
 		return
 	}
 	slog.Info("map tiles produced", "project_id", projectID, "version", version,
-		"tiles", len(out.Tiles), "duration", time.Since(start).String())
+		"tiles", len(out.Tiles), "duration", time.Since(start).String(),
+		"streets", out.Stats.StreetCount, "street_fallback", out.Stats.FallbackCount,
+		"grid_coarsened", out.Stats.CoarsenCount,
+		"agg_dur", out.Stats.AggregateDur.String(), "grid_dur", out.Stats.GridBuildDur.String(),
+		"route_dur", out.Stats.RouteDur.String())
 }
 
 func (p *LayoutPrecomputer) ComputeProjectLayout(ctx context.Context, projectID uuid.UUID, analysisVersion string) error {
