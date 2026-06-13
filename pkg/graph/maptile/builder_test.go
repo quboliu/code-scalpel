@@ -51,7 +51,7 @@ func buildFixture(t *testing.T) (*layout.Result, *BuildOutput) {
 	if err != nil {
 		t.Fatalf("layout.Compute: %v", err)
 	}
-	out, err := Build(BuildInput{
+	out, err := Build(context.Background(), BuildInput{
 		ProjectID:     "proj-1",
 		LayoutVersion: "v1",
 		Result:        res,

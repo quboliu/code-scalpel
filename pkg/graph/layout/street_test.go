@@ -14,7 +14,7 @@ func TestCommunityStreetGridAvoidsBuildings(t *testing.T) {
 
 	from := [2]float64{100, 300} // left 中心
 	to := [2]float64{900, 300}   // right 中心
-	poly := grid.RouteStreet(from, to, "left", "right")
+	poly, _ := grid.RouteStreet(from, to, "left", "right")
 	if len(poly.Points) < 2 {
 		t.Fatal("empty street route")
 	}

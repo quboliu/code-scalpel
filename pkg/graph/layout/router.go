@@ -307,6 +307,16 @@ func newGridForCommunities(communities []Community, opts Options) *routingGrid {
 // （maxGridCells）只能在不超过该上限的范围内粗化，宁可多占格子也不破坏走廊
 // 连通性（问题一根因）。corridor<=0 退化为旧行为（无走廊约束）。
 func newGrid(bbox Rect, res, corridor float64) *routingGrid {
+	g, _ := newGridCapped(bbox, res, corridor, false)
+	return g
+}
+
+// newGridCapped 同 newGrid，但 hardCap=true 时在「走廊上限内粗化后仍超 maxGridCells」
+// 时继续放大分辨率（越过走廊上限），保证单张网格规模有界（设计 D 大社区街道网格
+// 粗化）。代价是走廊可能被吞窄 → 该社区部分街道退化为兜底正交折线；仅用于街道网格
+// （大社区成本必须有界），不用于干道网格（干道走廊拓扑不能破，问题一根因）。
+// 返回是否触发了越过走廊上限的硬粗化（供可观测计数）。
+func newGridCapped(bbox Rect, res, corridor float64, hardCap bool) (*routingGrid, bool) {
 	if res <= 0 {
 		res = 64
 	}
@@ -325,6 +335,14 @@ func newGrid(bbox Rect, res, corridor float64) *routingGrid {
 		cols = int(math.Ceil(bbox.W/res)) + 1
 		rows = int(math.Ceil(bbox.H/res)) + 1
 	}
+	coarsened := false
+	// 硬护栏（仅街道网格）：走廊上限内仍超限，则越过走廊上限继续粗化，规模有界优先。
+	for hardCap && cols*rows > maxGridCells {
+		res *= 1.5
+		cols = int(math.Ceil(bbox.W/res)) + 1
+		rows = int(math.Ceil(bbox.H/res)) + 1
+		coarsened = true
+	}
 	if cols < 1 {
 		cols = 1
 	}
@@ -338,7 +356,7 @@ func newGrid(bbox Rect, res, corridor float64) *routingGrid {
 		cols:    cols,
 		rows:    rows,
 		blocked: make([]bool, cols*rows),
-	}
+	}, coarsened
 }
 
 func (g *routingGrid) idx(cx, cy int) int { return cy*g.cols + cx }
@@ -373,7 +391,13 @@ func (g *routingGrid) blockRect(rect Rect, inset float64) {
 
 // route 求 from→to 的正交 A* 路径（世界坐标折线）。turnPenalty 惩罚转弯。
 // allowA/allowB 为两端社区地块——其内部格子临时解禁，让匝道口可进出。
+// route 的 maxExpansions<=0 表示不限探索数（干道网格用）；>0 时单对 A* 探索数
+// 超限即放弃（返回 nil），由调用方回退廉价正交折线，封死单对成本（设计 C）。
 func (g *routingGrid) route(from, to [2]float64, allowA, allowB Rect, turnPenalty float64) [][2]float64 {
+	return g.routeCapped(from, to, allowA, allowB, turnPenalty, 0)
+}
+
+func (g *routingGrid) routeCapped(from, to [2]float64, allowA, allowB Rect, turnPenalty float64, maxExpansions int) [][2]float64 {
 	sx, sy := g.worldToCell(from[0], from[1])
 	tx, ty := g.worldToCell(to[0], to[1])
 
@@ -391,7 +415,7 @@ func (g *routingGrid) route(from, to [2]float64, allowA, allowB Rect, turnPenalt
 		return true
 	}
 
-	cells := orthogonalAStar(g, sx, sy, tx, ty, turnPenalty, passable)
+	cells := orthogonalAStar(g, sx, sy, tx, ty, turnPenalty, passable, maxExpansions)
 	if cells == nil {
 		return nil
 	}
@@ -457,10 +481,11 @@ type astarState struct {
 }
 
 // orthogonalAStar 求 4 连通 + 转弯惩罚的最短路。返回不含端点重复的格子序列。
-func orthogonalAStar(g *routingGrid, sx, sy, tx, ty int, turnPenalty float64, passable func(int, int) bool) [][2]int {
+func orthogonalAStar(g *routingGrid, sx, sy, tx, ty int, turnPenalty float64, passable func(int, int) bool, maxExpansions int) [][2]int {
 	if !passable(sx, sy) || !passable(tx, ty) {
 		return nil
 	}
+	expansions := 0
 	gScore := map[astarState]float64{}
 	cameFrom := map[astarState]astarState{}
 	start := astarState{c: sy*g.cols + sx, d: 0}
@@ -473,6 +498,12 @@ func orthogonalAStar(g *routingGrid, sx, sy, tx, ty int, turnPenalty float64, pa
 	heap.Push(pq, &astarNode{cx: sx, cy: sy, dir: 0, f: h(sx, sy)})
 
 	for pq.Len() > 0 {
+		if maxExpansions > 0 {
+			expansions++
+			if expansions > maxExpansions {
+				return nil // 探索超预算：放弃精确路由，调用方回退正交折线（设计 C）。
+			}
+		}
 		cur := heap.Pop(pq).(*astarNode)
 		curKey := astarState{c: cur.cy*g.cols + cur.cx, d: cur.dir}
 		if cur.cx == tx && cur.cy == ty {

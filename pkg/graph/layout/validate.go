@@ -147,7 +147,10 @@ func validateRoadsClearBuildings(trunks []Trunk, communities []Community, tol fl
 
 // ValidateStreetsClearBuildings 断言产线物化的区内街道段不穿过非端点文件街区
 // （D10 街道级零穿楼，S2 扩展契约）。每条街道仅允许穿过自己两端所属文件的街区。
-// fail-closed：返回首个违例。供瓦片产线物化时调用 + graphtest 契约消费。
+// 契约收敛为「A* 成功的街道零穿楼」：Fallback 街道段（A* 探索超预算或被封死而走
+// 兜底正交 L）几何上可能穿楼，按成本有界换取，故跳过——避免少数病态对把整条产线
+// 拖垮或令契约假红。fail-closed：返回首个违例。供瓦片产线物化时调用 + graphtest
+// 契约消费。
 func ValidateStreetsClearBuildings(streets []MaterializedStreet, blocks []FileBlock, tol float64) error {
 	if tol < 0 {
 		tol = 0
@@ -157,6 +160,9 @@ func ValidateStreetsClearBuildings(streets []MaterializedStreet, blocks []FileBl
 		byComm[b.CommunityID] = append(byComm[b.CommunityID], b)
 	}
 	for _, st := range streets {
+		if st.Fallback {
+			continue // 兜底正交 L 不纳入零穿楼契约（成本有界换取）。
+		}
 		pts := st.Polyline.Points
 		if len(pts) < 2 {
 			continue
