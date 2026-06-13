@@ -354,139 +354,483 @@ export namespace codescalpel {
                 public static getTypeUrl(typeUrlPrefix?: string): string;
             }
 
-            /** Properties of a TrunkLine. */
-            interface ITrunkLine {
+            /** Properties of an EdgeColumns. */
+            interface IEdgeColumns {
 
-                /** TrunkLine id */
-                id?: (string|null);
-
-                /** TrunkLine points */
+                /** EdgeColumns points */
                 points?: (number[]|null);
 
-                /** TrunkLine width */
-                width?: (number|null);
+                /** EdgeColumns offset */
+                offset?: (number[]|null);
 
-                /** TrunkLine dominantClass */
-                dominantClass?: (string|null);
+                /** EdgeColumns sourcePortX */
+                sourcePortX?: (number[]|null);
 
-                /** TrunkLine totalFlow */
-                totalFlow?: (number|null);
+                /** EdgeColumns sourcePortY */
+                sourcePortY?: (number[]|null);
 
-                /** TrunkLine cornerRadius */
-                cornerRadius?: (number|null);
+                /** EdgeColumns targetPortX */
+                targetPortX?: (number[]|null);
 
-                /** TrunkLine communityA */
-                communityA?: (string|null);
+                /** EdgeColumns targetPortY */
+                targetPortY?: (number[]|null);
 
-                /** TrunkLine communityB */
-                communityB?: (string|null);
+                /** EdgeColumns arrow */
+                arrow?: (number[]|null);
+
+                /** EdgeColumns semanticClass */
+                semanticClass?: (string[]|null);
+
+                /** EdgeColumns weight */
+                weight?: (number[]|null);
+
+                /** EdgeColumns cornerRadius */
+                cornerRadius?: (number[]|null);
+
+                /** EdgeColumns crossCommunity */
+                crossCommunity?: (boolean[]|null);
+
+                /** EdgeColumns communityA */
+                communityA?: (string[]|null);
+
+                /** EdgeColumns communityB */
+                communityB?: (string[]|null);
+
+                /** EdgeColumns sourceId */
+                sourceId?: (string[]|null);
+
+                /** EdgeColumns targetId */
+                targetId?: (string[]|null);
             }
 
-            /** Represents a TrunkLine. */
-            class TrunkLine implements ITrunkLine {
+            /** Represents an EdgeColumns. */
+            class EdgeColumns implements IEdgeColumns {
 
                 /**
-                 * Constructs a new TrunkLine.
+                 * Constructs a new EdgeColumns.
                  * @param [properties] Properties to set
                  */
-                constructor(properties?: codescalpel.map.v1.ITrunkLine);
+                constructor(properties?: codescalpel.map.v1.IEdgeColumns);
 
-                /** TrunkLine id. */
-                public id: string;
-
-                /** TrunkLine points. */
+                /** EdgeColumns points. */
                 public points: number[];
 
-                /** TrunkLine width. */
-                public width: number;
+                /** EdgeColumns offset. */
+                public offset: number[];
 
-                /** TrunkLine dominantClass. */
-                public dominantClass: string;
+                /** EdgeColumns sourcePortX. */
+                public sourcePortX: number[];
 
-                /** TrunkLine totalFlow. */
-                public totalFlow: number;
+                /** EdgeColumns sourcePortY. */
+                public sourcePortY: number[];
 
-                /** TrunkLine cornerRadius. */
-                public cornerRadius: number;
+                /** EdgeColumns targetPortX. */
+                public targetPortX: number[];
 
-                /** TrunkLine communityA. */
-                public communityA: string;
+                /** EdgeColumns targetPortY. */
+                public targetPortY: number[];
 
-                /** TrunkLine communityB. */
-                public communityB: string;
+                /** EdgeColumns arrow. */
+                public arrow: number[];
+
+                /** EdgeColumns semanticClass. */
+                public semanticClass: string[];
+
+                /** EdgeColumns weight. */
+                public weight: number[];
+
+                /** EdgeColumns cornerRadius. */
+                public cornerRadius: number[];
+
+                /** EdgeColumns crossCommunity. */
+                public crossCommunity: boolean[];
+
+                /** EdgeColumns communityA. */
+                public communityA: string[];
+
+                /** EdgeColumns communityB. */
+                public communityB: string[];
+
+                /** EdgeColumns sourceId. */
+                public sourceId: string[];
+
+                /** EdgeColumns targetId. */
+                public targetId: string[];
 
                 /**
-                 * Creates a new TrunkLine instance using the specified properties.
+                 * Creates a new EdgeColumns instance using the specified properties.
                  * @param [properties] Properties to set
-                 * @returns TrunkLine instance
+                 * @returns EdgeColumns instance
                  */
-                public static create(properties?: codescalpel.map.v1.ITrunkLine): codescalpel.map.v1.TrunkLine;
+                public static create(properties?: codescalpel.map.v1.IEdgeColumns): codescalpel.map.v1.EdgeColumns;
 
                 /**
-                 * Encodes the specified TrunkLine message. Does not implicitly {@link codescalpel.map.v1.TrunkLine.verify|verify} messages.
-                 * @param message TrunkLine message or plain object to encode
+                 * Encodes the specified EdgeColumns message. Does not implicitly {@link codescalpel.map.v1.EdgeColumns.verify|verify} messages.
+                 * @param message EdgeColumns message or plain object to encode
                  * @param [writer] Writer to encode to
                  * @returns Writer
                  */
-                public static encode(message: codescalpel.map.v1.ITrunkLine, writer?: $protobuf.Writer): $protobuf.Writer;
+                public static encode(message: codescalpel.map.v1.IEdgeColumns, writer?: $protobuf.Writer): $protobuf.Writer;
 
                 /**
-                 * Encodes the specified TrunkLine message, length delimited. Does not implicitly {@link codescalpel.map.v1.TrunkLine.verify|verify} messages.
-                 * @param message TrunkLine message or plain object to encode
+                 * Encodes the specified EdgeColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.EdgeColumns.verify|verify} messages.
+                 * @param message EdgeColumns message or plain object to encode
                  * @param [writer] Writer to encode to
                  * @returns Writer
                  */
-                public static encodeDelimited(message: codescalpel.map.v1.ITrunkLine, writer?: $protobuf.Writer): $protobuf.Writer;
+                public static encodeDelimited(message: codescalpel.map.v1.IEdgeColumns, writer?: $protobuf.Writer): $protobuf.Writer;
 
                 /**
-                 * Decodes a TrunkLine message from the specified reader or buffer.
+                 * Decodes an EdgeColumns message from the specified reader or buffer.
                  * @param reader Reader or buffer to decode from
                  * @param [length] Message length if known beforehand
-                 * @returns TrunkLine
+                 * @returns EdgeColumns
                  * @throws {Error} If the payload is not a reader or valid buffer
                  * @throws {$protobuf.util.ProtocolError} If required fields are missing
                  */
-                public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): codescalpel.map.v1.TrunkLine;
+                public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): codescalpel.map.v1.EdgeColumns;
 
                 /**
-                 * Decodes a TrunkLine message from the specified reader or buffer, length delimited.
+                 * Decodes an EdgeColumns message from the specified reader or buffer, length delimited.
                  * @param reader Reader or buffer to decode from
-                 * @returns TrunkLine
+                 * @returns EdgeColumns
                  * @throws {Error} If the payload is not a reader or valid buffer
                  * @throws {$protobuf.util.ProtocolError} If required fields are missing
                  */
-                public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): codescalpel.map.v1.TrunkLine;
+                public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): codescalpel.map.v1.EdgeColumns;
 
                 /**
-                 * Verifies a TrunkLine message.
+                 * Verifies an EdgeColumns message.
                  * @param message Plain object to verify
                  * @returns `null` if valid, otherwise the reason why it is not
                  */
                 public static verify(message: { [k: string]: any }): (string|null);
 
                 /**
-                 * Creates a TrunkLine message from a plain object. Also converts values to their respective internal types.
+                 * Creates an EdgeColumns message from a plain object. Also converts values to their respective internal types.
                  * @param object Plain object
-                 * @returns TrunkLine
+                 * @returns EdgeColumns
                  */
-                public static fromObject(object: { [k: string]: any }): codescalpel.map.v1.TrunkLine;
+                public static fromObject(object: { [k: string]: any }): codescalpel.map.v1.EdgeColumns;
 
                 /**
-                 * Creates a plain object from a TrunkLine message. Also converts values to other types if specified.
-                 * @param message TrunkLine
+                 * Creates a plain object from an EdgeColumns message. Also converts values to other types if specified.
+                 * @param message EdgeColumns
                  * @param [options] Conversion options
                  * @returns Plain object
                  */
-                public static toObject(message: codescalpel.map.v1.TrunkLine, options?: $protobuf.IConversionOptions): { [k: string]: any };
+                public static toObject(message: codescalpel.map.v1.EdgeColumns, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
                 /**
-                 * Converts this TrunkLine to JSON.
+                 * Converts this EdgeColumns to JSON.
                  * @returns JSON object
                  */
                 public toJSON(): { [k: string]: any };
 
                 /**
-                 * Gets the default type url for TrunkLine
+                 * Gets the default type url for EdgeColumns
+                 * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                 * @returns The default type url
+                 */
+                public static getTypeUrl(typeUrlPrefix?: string): string;
+            }
+
+            /** Properties of a CardColumns. */
+            interface ICardColumns {
+
+                /** CardColumns id */
+                id?: (string[]|null);
+
+                /** CardColumns x */
+                x?: (number[]|null);
+
+                /** CardColumns y */
+                y?: (number[]|null);
+
+                /** CardColumns w */
+                w?: (number[]|null);
+
+                /** CardColumns h */
+                h?: (number[]|null);
+
+                /** CardColumns title */
+                title?: (string[]|null);
+
+                /** CardColumns subtitle */
+                subtitle?: (string[]|null);
+
+                /** CardColumns communityId */
+                communityId?: (string[]|null);
+
+                /** CardColumns level */
+                level?: (number[]|null);
+
+                /** CardColumns symbolCount */
+                symbolCount?: (number[]|null);
+
+                /** CardColumns areaTier */
+                areaTier?: (number[]|null);
+            }
+
+            /** Represents a CardColumns. */
+            class CardColumns implements ICardColumns {
+
+                /**
+                 * Constructs a new CardColumns.
+                 * @param [properties] Properties to set
+                 */
+                constructor(properties?: codescalpel.map.v1.ICardColumns);
+
+                /** CardColumns id. */
+                public id: string[];
+
+                /** CardColumns x. */
+                public x: number[];
+
+                /** CardColumns y. */
+                public y: number[];
+
+                /** CardColumns w. */
+                public w: number[];
+
+                /** CardColumns h. */
+                public h: number[];
+
+                /** CardColumns title. */
+                public title: string[];
+
+                /** CardColumns subtitle. */
+                public subtitle: string[];
+
+                /** CardColumns communityId. */
+                public communityId: string[];
+
+                /** CardColumns level. */
+                public level: number[];
+
+                /** CardColumns symbolCount. */
+                public symbolCount: number[];
+
+                /** CardColumns areaTier. */
+                public areaTier: number[];
+
+                /**
+                 * Creates a new CardColumns instance using the specified properties.
+                 * @param [properties] Properties to set
+                 * @returns CardColumns instance
+                 */
+                public static create(properties?: codescalpel.map.v1.ICardColumns): codescalpel.map.v1.CardColumns;
+
+                /**
+                 * Encodes the specified CardColumns message. Does not implicitly {@link codescalpel.map.v1.CardColumns.verify|verify} messages.
+                 * @param message CardColumns message or plain object to encode
+                 * @param [writer] Writer to encode to
+                 * @returns Writer
+                 */
+                public static encode(message: codescalpel.map.v1.ICardColumns, writer?: $protobuf.Writer): $protobuf.Writer;
+
+                /**
+                 * Encodes the specified CardColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.CardColumns.verify|verify} messages.
+                 * @param message CardColumns message or plain object to encode
+                 * @param [writer] Writer to encode to
+                 * @returns Writer
+                 */
+                public static encodeDelimited(message: codescalpel.map.v1.ICardColumns, writer?: $protobuf.Writer): $protobuf.Writer;
+
+                /**
+                 * Decodes a CardColumns message from the specified reader or buffer.
+                 * @param reader Reader or buffer to decode from
+                 * @param [length] Message length if known beforehand
+                 * @returns CardColumns
+                 * @throws {Error} If the payload is not a reader or valid buffer
+                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                 */
+                public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): codescalpel.map.v1.CardColumns;
+
+                /**
+                 * Decodes a CardColumns message from the specified reader or buffer, length delimited.
+                 * @param reader Reader or buffer to decode from
+                 * @returns CardColumns
+                 * @throws {Error} If the payload is not a reader or valid buffer
+                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                 */
+                public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): codescalpel.map.v1.CardColumns;
+
+                /**
+                 * Verifies a CardColumns message.
+                 * @param message Plain object to verify
+                 * @returns `null` if valid, otherwise the reason why it is not
+                 */
+                public static verify(message: { [k: string]: any }): (string|null);
+
+                /**
+                 * Creates a CardColumns message from a plain object. Also converts values to their respective internal types.
+                 * @param object Plain object
+                 * @returns CardColumns
+                 */
+                public static fromObject(object: { [k: string]: any }): codescalpel.map.v1.CardColumns;
+
+                /**
+                 * Creates a plain object from a CardColumns message. Also converts values to other types if specified.
+                 * @param message CardColumns
+                 * @param [options] Conversion options
+                 * @returns Plain object
+                 */
+                public static toObject(message: codescalpel.map.v1.CardColumns, options?: $protobuf.IConversionOptions): { [k: string]: any };
+
+                /**
+                 * Converts this CardColumns to JSON.
+                 * @returns JSON object
+                 */
+                public toJSON(): { [k: string]: any };
+
+                /**
+                 * Gets the default type url for CardColumns
+                 * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                 * @returns The default type url
+                 */
+                public static getTypeUrl(typeUrlPrefix?: string): string;
+            }
+
+            /** Properties of a ContainerColumns. */
+            interface IContainerColumns {
+
+                /** ContainerColumns id */
+                id?: (string[]|null);
+
+                /** ContainerColumns x */
+                x?: (number[]|null);
+
+                /** ContainerColumns y */
+                y?: (number[]|null);
+
+                /** ContainerColumns w */
+                w?: (number[]|null);
+
+                /** ContainerColumns h */
+                h?: (number[]|null);
+
+                /** ContainerColumns level */
+                level?: (number[]|null);
+
+                /** ContainerColumns label */
+                label?: (string[]|null);
+
+                /** ContainerColumns nodeCount */
+                nodeCount?: (number[]|null);
+
+                /** ContainerColumns fileCount */
+                fileCount?: (number[]|null);
+            }
+
+            /** Represents a ContainerColumns. */
+            class ContainerColumns implements IContainerColumns {
+
+                /**
+                 * Constructs a new ContainerColumns.
+                 * @param [properties] Properties to set
+                 */
+                constructor(properties?: codescalpel.map.v1.IContainerColumns);
+
+                /** ContainerColumns id. */
+                public id: string[];
+
+                /** ContainerColumns x. */
+                public x: number[];
+
+                /** ContainerColumns y. */
+                public y: number[];
+
+                /** ContainerColumns w. */
+                public w: number[];
+
+                /** ContainerColumns h. */
+                public h: number[];
+
+                /** ContainerColumns level. */
+                public level: number[];
+
+                /** ContainerColumns label. */
+                public label: string[];
+
+                /** ContainerColumns nodeCount. */
+                public nodeCount: number[];
+
+                /** ContainerColumns fileCount. */
+                public fileCount: number[];
+
+                /**
+                 * Creates a new ContainerColumns instance using the specified properties.
+                 * @param [properties] Properties to set
+                 * @returns ContainerColumns instance
+                 */
+                public static create(properties?: codescalpel.map.v1.IContainerColumns): codescalpel.map.v1.ContainerColumns;
+
+                /**
+                 * Encodes the specified ContainerColumns message. Does not implicitly {@link codescalpel.map.v1.ContainerColumns.verify|verify} messages.
+                 * @param message ContainerColumns message or plain object to encode
+                 * @param [writer] Writer to encode to
+                 * @returns Writer
+                 */
+                public static encode(message: codescalpel.map.v1.IContainerColumns, writer?: $protobuf.Writer): $protobuf.Writer;
+
+                /**
+                 * Encodes the specified ContainerColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.ContainerColumns.verify|verify} messages.
+                 * @param message ContainerColumns message or plain object to encode
+                 * @param [writer] Writer to encode to
+                 * @returns Writer
+                 */
+                public static encodeDelimited(message: codescalpel.map.v1.IContainerColumns, writer?: $protobuf.Writer): $protobuf.Writer;
+
+                /**
+                 * Decodes a ContainerColumns message from the specified reader or buffer.
+                 * @param reader Reader or buffer to decode from
+                 * @param [length] Message length if known beforehand
+                 * @returns ContainerColumns
+                 * @throws {Error} If the payload is not a reader or valid buffer
+                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                 */
+                public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): codescalpel.map.v1.ContainerColumns;
+
+                /**
+                 * Decodes a ContainerColumns message from the specified reader or buffer, length delimited.
+                 * @param reader Reader or buffer to decode from
+                 * @returns ContainerColumns
+                 * @throws {Error} If the payload is not a reader or valid buffer
+                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                 */
+                public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): codescalpel.map.v1.ContainerColumns;
+
+                /**
+                 * Verifies a ContainerColumns message.
+                 * @param message Plain object to verify
+                 * @returns `null` if valid, otherwise the reason why it is not
+                 */
+                public static verify(message: { [k: string]: any }): (string|null);
+
+                /**
+                 * Creates a ContainerColumns message from a plain object. Also converts values to their respective internal types.
+                 * @param object Plain object
+                 * @returns ContainerColumns
+                 */
+                public static fromObject(object: { [k: string]: any }): codescalpel.map.v1.ContainerColumns;
+
+                /**
+                 * Creates a plain object from a ContainerColumns message. Also converts values to other types if specified.
+                 * @param message ContainerColumns
+                 * @param [options] Conversion options
+                 * @returns Plain object
+                 */
+                public static toObject(message: codescalpel.map.v1.ContainerColumns, options?: $protobuf.IConversionOptions): { [k: string]: any };
+
+                /**
+                 * Converts this ContainerColumns to JSON.
+                 * @returns JSON object
+                 */
+                public toJSON(): { [k: string]: any };
+
+                /**
+                 * Gets the default type url for ContainerColumns
                  * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
                  * @returns The default type url
                  */
@@ -496,26 +840,11 @@ export namespace codescalpel {
             /** Properties of a LowClarityLayer. */
             interface ILowClarityLayer {
 
-                /** LowClarityLayer communityId */
-                communityId?: (string[]|null);
+                /** LowClarityLayer containers */
+                containers?: (codescalpel.map.v1.IContainerColumns|null);
 
-                /** LowClarityLayer communityX */
-                communityX?: (number[]|null);
-
-                /** LowClarityLayer communityY */
-                communityY?: (number[]|null);
-
-                /** LowClarityLayer communityW */
-                communityW?: (number[]|null);
-
-                /** LowClarityLayer communityH */
-                communityH?: (number[]|null);
-
-                /** LowClarityLayer communityNodeCount */
-                communityNodeCount?: (number[]|null);
-
-                /** LowClarityLayer trunks */
-                trunks?: (codescalpel.map.v1.ITrunkLine[]|null);
+                /** LowClarityLayer edges */
+                edges?: (codescalpel.map.v1.IEdgeColumns|null);
             }
 
             /** Represents a LowClarityLayer. */
@@ -527,26 +856,11 @@ export namespace codescalpel {
                  */
                 constructor(properties?: codescalpel.map.v1.ILowClarityLayer);
 
-                /** LowClarityLayer communityId. */
-                public communityId: string[];
+                /** LowClarityLayer containers. */
+                public containers?: (codescalpel.map.v1.IContainerColumns|null);
 
-                /** LowClarityLayer communityX. */
-                public communityX: number[];
-
-                /** LowClarityLayer communityY. */
-                public communityY: number[];
-
-                /** LowClarityLayer communityW. */
-                public communityW: number[];
-
-                /** LowClarityLayer communityH. */
-                public communityH: number[];
-
-                /** LowClarityLayer communityNodeCount. */
-                public communityNodeCount: number[];
-
-                /** LowClarityLayer trunks. */
-                public trunks: codescalpel.map.v1.ITrunkLine[];
+                /** LowClarityLayer edges. */
+                public edges?: (codescalpel.map.v1.IEdgeColumns|null);
 
                 /**
                  * Creates a new LowClarityLayer instance using the specified properties.
@@ -752,6 +1066,9 @@ export namespace codescalpel {
 
                 /** LabelSet minLod */
                 minLod?: (number[]|null);
+
+                /** LabelSet kind */
+                kind?: (number[]|null);
             }
 
             /** Represents a LabelSet. */
@@ -777,6 +1094,9 @@ export namespace codescalpel {
 
                 /** LabelSet minLod. */
                 public minLod: number[];
+
+                /** LabelSet kind. */
+                public kind: number[];
 
                 /**
                  * Creates a new LabelSet instance using the specified properties.
@@ -1019,278 +1339,6 @@ export namespace codescalpel {
                 public static getTypeUrl(typeUrlPrefix?: string): string;
             }
 
-            /** Properties of a NodeColumns. */
-            interface INodeColumns {
-
-                /** NodeColumns id */
-                id?: (string[]|null);
-
-                /** NodeColumns x */
-                x?: (number[]|null);
-
-                /** NodeColumns y */
-                y?: (number[]|null);
-
-                /** NodeColumns w */
-                w?: (number[]|null);
-
-                /** NodeColumns h */
-                h?: (number[]|null);
-
-                /** NodeColumns areaTier */
-                areaTier?: (number[]|null);
-
-                /** NodeColumns communityId */
-                communityId?: (string[]|null);
-
-                /** NodeColumns level */
-                level?: (number[]|null);
-
-                /** NodeColumns symbolCount */
-                symbolCount?: (number[]|null);
-            }
-
-            /** Represents a NodeColumns. */
-            class NodeColumns implements INodeColumns {
-
-                /**
-                 * Constructs a new NodeColumns.
-                 * @param [properties] Properties to set
-                 */
-                constructor(properties?: codescalpel.map.v1.INodeColumns);
-
-                /** NodeColumns id. */
-                public id: string[];
-
-                /** NodeColumns x. */
-                public x: number[];
-
-                /** NodeColumns y. */
-                public y: number[];
-
-                /** NodeColumns w. */
-                public w: number[];
-
-                /** NodeColumns h. */
-                public h: number[];
-
-                /** NodeColumns areaTier. */
-                public areaTier: number[];
-
-                /** NodeColumns communityId. */
-                public communityId: string[];
-
-                /** NodeColumns level. */
-                public level: number[];
-
-                /** NodeColumns symbolCount. */
-                public symbolCount: number[];
-
-                /**
-                 * Creates a new NodeColumns instance using the specified properties.
-                 * @param [properties] Properties to set
-                 * @returns NodeColumns instance
-                 */
-                public static create(properties?: codescalpel.map.v1.INodeColumns): codescalpel.map.v1.NodeColumns;
-
-                /**
-                 * Encodes the specified NodeColumns message. Does not implicitly {@link codescalpel.map.v1.NodeColumns.verify|verify} messages.
-                 * @param message NodeColumns message or plain object to encode
-                 * @param [writer] Writer to encode to
-                 * @returns Writer
-                 */
-                public static encode(message: codescalpel.map.v1.INodeColumns, writer?: $protobuf.Writer): $protobuf.Writer;
-
-                /**
-                 * Encodes the specified NodeColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.NodeColumns.verify|verify} messages.
-                 * @param message NodeColumns message or plain object to encode
-                 * @param [writer] Writer to encode to
-                 * @returns Writer
-                 */
-                public static encodeDelimited(message: codescalpel.map.v1.INodeColumns, writer?: $protobuf.Writer): $protobuf.Writer;
-
-                /**
-                 * Decodes a NodeColumns message from the specified reader or buffer.
-                 * @param reader Reader or buffer to decode from
-                 * @param [length] Message length if known beforehand
-                 * @returns NodeColumns
-                 * @throws {Error} If the payload is not a reader or valid buffer
-                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
-                 */
-                public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): codescalpel.map.v1.NodeColumns;
-
-                /**
-                 * Decodes a NodeColumns message from the specified reader or buffer, length delimited.
-                 * @param reader Reader or buffer to decode from
-                 * @returns NodeColumns
-                 * @throws {Error} If the payload is not a reader or valid buffer
-                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
-                 */
-                public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): codescalpel.map.v1.NodeColumns;
-
-                /**
-                 * Verifies a NodeColumns message.
-                 * @param message Plain object to verify
-                 * @returns `null` if valid, otherwise the reason why it is not
-                 */
-                public static verify(message: { [k: string]: any }): (string|null);
-
-                /**
-                 * Creates a NodeColumns message from a plain object. Also converts values to their respective internal types.
-                 * @param object Plain object
-                 * @returns NodeColumns
-                 */
-                public static fromObject(object: { [k: string]: any }): codescalpel.map.v1.NodeColumns;
-
-                /**
-                 * Creates a plain object from a NodeColumns message. Also converts values to other types if specified.
-                 * @param message NodeColumns
-                 * @param [options] Conversion options
-                 * @returns Plain object
-                 */
-                public static toObject(message: codescalpel.map.v1.NodeColumns, options?: $protobuf.IConversionOptions): { [k: string]: any };
-
-                /**
-                 * Converts this NodeColumns to JSON.
-                 * @returns JSON object
-                 */
-                public toJSON(): { [k: string]: any };
-
-                /**
-                 * Gets the default type url for NodeColumns
-                 * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
-                 * @returns The default type url
-                 */
-                public static getTypeUrl(typeUrlPrefix?: string): string;
-            }
-
-            /** Properties of a RoadColumns. */
-            interface IRoadColumns {
-
-                /** RoadColumns points */
-                points?: (number[]|null);
-
-                /** RoadColumns offset */
-                offset?: (number[]|null);
-
-                /** RoadColumns width */
-                width?: (number[]|null);
-
-                /** RoadColumns roadType */
-                roadType?: (number[]|null);
-
-                /** RoadColumns cornerTier */
-                cornerTier?: (number[]|null);
-
-                /** RoadColumns semanticClass */
-                semanticClass?: (string[]|null);
-            }
-
-            /** Represents a RoadColumns. */
-            class RoadColumns implements IRoadColumns {
-
-                /**
-                 * Constructs a new RoadColumns.
-                 * @param [properties] Properties to set
-                 */
-                constructor(properties?: codescalpel.map.v1.IRoadColumns);
-
-                /** RoadColumns points. */
-                public points: number[];
-
-                /** RoadColumns offset. */
-                public offset: number[];
-
-                /** RoadColumns width. */
-                public width: number[];
-
-                /** RoadColumns roadType. */
-                public roadType: number[];
-
-                /** RoadColumns cornerTier. */
-                public cornerTier: number[];
-
-                /** RoadColumns semanticClass. */
-                public semanticClass: string[];
-
-                /**
-                 * Creates a new RoadColumns instance using the specified properties.
-                 * @param [properties] Properties to set
-                 * @returns RoadColumns instance
-                 */
-                public static create(properties?: codescalpel.map.v1.IRoadColumns): codescalpel.map.v1.RoadColumns;
-
-                /**
-                 * Encodes the specified RoadColumns message. Does not implicitly {@link codescalpel.map.v1.RoadColumns.verify|verify} messages.
-                 * @param message RoadColumns message or plain object to encode
-                 * @param [writer] Writer to encode to
-                 * @returns Writer
-                 */
-                public static encode(message: codescalpel.map.v1.IRoadColumns, writer?: $protobuf.Writer): $protobuf.Writer;
-
-                /**
-                 * Encodes the specified RoadColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.RoadColumns.verify|verify} messages.
-                 * @param message RoadColumns message or plain object to encode
-                 * @param [writer] Writer to encode to
-                 * @returns Writer
-                 */
-                public static encodeDelimited(message: codescalpel.map.v1.IRoadColumns, writer?: $protobuf.Writer): $protobuf.Writer;
-
-                /**
-                 * Decodes a RoadColumns message from the specified reader or buffer.
-                 * @param reader Reader or buffer to decode from
-                 * @param [length] Message length if known beforehand
-                 * @returns RoadColumns
-                 * @throws {Error} If the payload is not a reader or valid buffer
-                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
-                 */
-                public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): codescalpel.map.v1.RoadColumns;
-
-                /**
-                 * Decodes a RoadColumns message from the specified reader or buffer, length delimited.
-                 * @param reader Reader or buffer to decode from
-                 * @returns RoadColumns
-                 * @throws {Error} If the payload is not a reader or valid buffer
-                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
-                 */
-                public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): codescalpel.map.v1.RoadColumns;
-
-                /**
-                 * Verifies a RoadColumns message.
-                 * @param message Plain object to verify
-                 * @returns `null` if valid, otherwise the reason why it is not
-                 */
-                public static verify(message: { [k: string]: any }): (string|null);
-
-                /**
-                 * Creates a RoadColumns message from a plain object. Also converts values to their respective internal types.
-                 * @param object Plain object
-                 * @returns RoadColumns
-                 */
-                public static fromObject(object: { [k: string]: any }): codescalpel.map.v1.RoadColumns;
-
-                /**
-                 * Creates a plain object from a RoadColumns message. Also converts values to other types if specified.
-                 * @param message RoadColumns
-                 * @param [options] Conversion options
-                 * @returns Plain object
-                 */
-                public static toObject(message: codescalpel.map.v1.RoadColumns, options?: $protobuf.IConversionOptions): { [k: string]: any };
-
-                /**
-                 * Converts this RoadColumns to JSON.
-                 * @returns JSON object
-                 */
-                public toJSON(): { [k: string]: any };
-
-                /**
-                 * Gets the default type url for RoadColumns
-                 * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
-                 * @returns The default type url
-                 */
-                public static getTypeUrl(typeUrlPrefix?: string): string;
-            }
-
             /** Properties of a MapTileBatch. */
             interface IMapTileBatch {
 
@@ -1418,11 +1466,11 @@ export namespace codescalpel {
                 /** MapTile cellY */
                 cellY?: (number|null);
 
-                /** MapTile nodes */
-                nodes?: (codescalpel.map.v1.INodeColumns|null);
+                /** MapTile cards */
+                cards?: (codescalpel.map.v1.ICardColumns|null);
 
-                /** MapTile roads */
-                roads?: (codescalpel.map.v1.IRoadColumns|null);
+                /** MapTile edges */
+                edges?: (codescalpel.map.v1.IEdgeColumns|null);
 
                 /** MapTile labels */
                 labels?: (codescalpel.map.v1.ILabelSet|null);
@@ -1452,11 +1500,11 @@ export namespace codescalpel {
                 /** MapTile cellY. */
                 public cellY: number;
 
-                /** MapTile nodes. */
-                public nodes?: (codescalpel.map.v1.INodeColumns|null);
+                /** MapTile cards. */
+                public cards?: (codescalpel.map.v1.ICardColumns|null);
 
-                /** MapTile roads. */
-                public roads?: (codescalpel.map.v1.IRoadColumns|null);
+                /** MapTile edges. */
+                public edges?: (codescalpel.map.v1.IEdgeColumns|null);
 
                 /** MapTile labels. */
                 public labels?: (codescalpel.map.v1.ILabelSet|null);

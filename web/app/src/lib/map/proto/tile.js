@@ -925,32 +925,53 @@ export const codescalpel = $root.codescalpel = (() => {
                 return LodThresholds;
             })();
 
-            v1.TrunkLine = (function() {
+            v1.EdgeColumns = (function() {
 
                 /**
-                 * Properties of a TrunkLine.
+                 * Properties of an EdgeColumns.
                  * @memberof codescalpel.map.v1
-                 * @interface ITrunkLine
-                 * @property {string|null} [id] TrunkLine id
-                 * @property {Array.<number>|null} [points] TrunkLine points
-                 * @property {number|null} [width] TrunkLine width
-                 * @property {string|null} [dominantClass] TrunkLine dominantClass
-                 * @property {number|null} [totalFlow] TrunkLine totalFlow
-                 * @property {number|null} [cornerRadius] TrunkLine cornerRadius
-                 * @property {string|null} [communityA] TrunkLine communityA
-                 * @property {string|null} [communityB] TrunkLine communityB
+                 * @interface IEdgeColumns
+                 * @property {Array.<number>|null} [points] EdgeColumns points
+                 * @property {Array.<number>|null} [offset] EdgeColumns offset
+                 * @property {Array.<number>|null} [sourcePortX] EdgeColumns sourcePortX
+                 * @property {Array.<number>|null} [sourcePortY] EdgeColumns sourcePortY
+                 * @property {Array.<number>|null} [targetPortX] EdgeColumns targetPortX
+                 * @property {Array.<number>|null} [targetPortY] EdgeColumns targetPortY
+                 * @property {Array.<number>|null} [arrow] EdgeColumns arrow
+                 * @property {Array.<string>|null} [semanticClass] EdgeColumns semanticClass
+                 * @property {Array.<number>|null} [weight] EdgeColumns weight
+                 * @property {Array.<number>|null} [cornerRadius] EdgeColumns cornerRadius
+                 * @property {Array.<boolean>|null} [crossCommunity] EdgeColumns crossCommunity
+                 * @property {Array.<string>|null} [communityA] EdgeColumns communityA
+                 * @property {Array.<string>|null} [communityB] EdgeColumns communityB
+                 * @property {Array.<string>|null} [sourceId] EdgeColumns sourceId
+                 * @property {Array.<string>|null} [targetId] EdgeColumns targetId
                  */
 
                 /**
-                 * Constructs a new TrunkLine.
+                 * Constructs a new EdgeColumns.
                  * @memberof codescalpel.map.v1
-                 * @classdesc Represents a TrunkLine.
-                 * @implements ITrunkLine
+                 * @classdesc Represents an EdgeColumns.
+                 * @implements IEdgeColumns
                  * @constructor
-                 * @param {codescalpel.map.v1.ITrunkLine=} [properties] Properties to set
+                 * @param {codescalpel.map.v1.IEdgeColumns=} [properties] Properties to set
                  */
-                function TrunkLine(properties) {
+                function EdgeColumns(properties) {
                     this.points = [];
+                    this.offset = [];
+                    this.sourcePortX = [];
+                    this.sourcePortY = [];
+                    this.targetPortX = [];
+                    this.targetPortY = [];
+                    this.arrow = [];
+                    this.semanticClass = [];
+                    this.weight = [];
+                    this.cornerRadius = [];
+                    this.crossCommunity = [];
+                    this.communityA = [];
+                    this.communityB = [];
+                    this.sourceId = [];
+                    this.targetId = [];
                     if (properties)
                         for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                             if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -958,162 +979,269 @@ export const codescalpel = $root.codescalpel = (() => {
                 }
 
                 /**
-                 * TrunkLine id.
-                 * @member {string} id
-                 * @memberof codescalpel.map.v1.TrunkLine
-                 * @instance
-                 */
-                TrunkLine.prototype.id = "";
-
-                /**
-                 * TrunkLine points.
+                 * EdgeColumns points.
                  * @member {Array.<number>} points
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @instance
                  */
-                TrunkLine.prototype.points = $util.emptyArray;
+                EdgeColumns.prototype.points = $util.emptyArray;
 
                 /**
-                 * TrunkLine width.
-                 * @member {number} width
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * EdgeColumns offset.
+                 * @member {Array.<number>} offset
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @instance
                  */
-                TrunkLine.prototype.width = 0;
+                EdgeColumns.prototype.offset = $util.emptyArray;
 
                 /**
-                 * TrunkLine dominantClass.
-                 * @member {string} dominantClass
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * EdgeColumns sourcePortX.
+                 * @member {Array.<number>} sourcePortX
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @instance
                  */
-                TrunkLine.prototype.dominantClass = "";
+                EdgeColumns.prototype.sourcePortX = $util.emptyArray;
 
                 /**
-                 * TrunkLine totalFlow.
-                 * @member {number} totalFlow
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * EdgeColumns sourcePortY.
+                 * @member {Array.<number>} sourcePortY
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @instance
                  */
-                TrunkLine.prototype.totalFlow = 0;
+                EdgeColumns.prototype.sourcePortY = $util.emptyArray;
 
                 /**
-                 * TrunkLine cornerRadius.
-                 * @member {number} cornerRadius
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * EdgeColumns targetPortX.
+                 * @member {Array.<number>} targetPortX
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @instance
                  */
-                TrunkLine.prototype.cornerRadius = 0;
+                EdgeColumns.prototype.targetPortX = $util.emptyArray;
 
                 /**
-                 * TrunkLine communityA.
-                 * @member {string} communityA
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * EdgeColumns targetPortY.
+                 * @member {Array.<number>} targetPortY
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @instance
                  */
-                TrunkLine.prototype.communityA = "";
+                EdgeColumns.prototype.targetPortY = $util.emptyArray;
 
                 /**
-                 * TrunkLine communityB.
-                 * @member {string} communityB
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * EdgeColumns arrow.
+                 * @member {Array.<number>} arrow
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @instance
                  */
-                TrunkLine.prototype.communityB = "";
+                EdgeColumns.prototype.arrow = $util.emptyArray;
 
                 /**
-                 * Creates a new TrunkLine instance using the specified properties.
+                 * EdgeColumns semanticClass.
+                 * @member {Array.<string>} semanticClass
+                 * @memberof codescalpel.map.v1.EdgeColumns
+                 * @instance
+                 */
+                EdgeColumns.prototype.semanticClass = $util.emptyArray;
+
+                /**
+                 * EdgeColumns weight.
+                 * @member {Array.<number>} weight
+                 * @memberof codescalpel.map.v1.EdgeColumns
+                 * @instance
+                 */
+                EdgeColumns.prototype.weight = $util.emptyArray;
+
+                /**
+                 * EdgeColumns cornerRadius.
+                 * @member {Array.<number>} cornerRadius
+                 * @memberof codescalpel.map.v1.EdgeColumns
+                 * @instance
+                 */
+                EdgeColumns.prototype.cornerRadius = $util.emptyArray;
+
+                /**
+                 * EdgeColumns crossCommunity.
+                 * @member {Array.<boolean>} crossCommunity
+                 * @memberof codescalpel.map.v1.EdgeColumns
+                 * @instance
+                 */
+                EdgeColumns.prototype.crossCommunity = $util.emptyArray;
+
+                /**
+                 * EdgeColumns communityA.
+                 * @member {Array.<string>} communityA
+                 * @memberof codescalpel.map.v1.EdgeColumns
+                 * @instance
+                 */
+                EdgeColumns.prototype.communityA = $util.emptyArray;
+
+                /**
+                 * EdgeColumns communityB.
+                 * @member {Array.<string>} communityB
+                 * @memberof codescalpel.map.v1.EdgeColumns
+                 * @instance
+                 */
+                EdgeColumns.prototype.communityB = $util.emptyArray;
+
+                /**
+                 * EdgeColumns sourceId.
+                 * @member {Array.<string>} sourceId
+                 * @memberof codescalpel.map.v1.EdgeColumns
+                 * @instance
+                 */
+                EdgeColumns.prototype.sourceId = $util.emptyArray;
+
+                /**
+                 * EdgeColumns targetId.
+                 * @member {Array.<string>} targetId
+                 * @memberof codescalpel.map.v1.EdgeColumns
+                 * @instance
+                 */
+                EdgeColumns.prototype.targetId = $util.emptyArray;
+
+                /**
+                 * Creates a new EdgeColumns instance using the specified properties.
                  * @function create
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
-                 * @param {codescalpel.map.v1.ITrunkLine=} [properties] Properties to set
-                 * @returns {codescalpel.map.v1.TrunkLine} TrunkLine instance
+                 * @param {codescalpel.map.v1.IEdgeColumns=} [properties] Properties to set
+                 * @returns {codescalpel.map.v1.EdgeColumns} EdgeColumns instance
                  */
-                TrunkLine.create = function create(properties) {
-                    return new TrunkLine(properties);
+                EdgeColumns.create = function create(properties) {
+                    return new EdgeColumns(properties);
                 };
 
                 /**
-                 * Encodes the specified TrunkLine message. Does not implicitly {@link codescalpel.map.v1.TrunkLine.verify|verify} messages.
+                 * Encodes the specified EdgeColumns message. Does not implicitly {@link codescalpel.map.v1.EdgeColumns.verify|verify} messages.
                  * @function encode
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
-                 * @param {codescalpel.map.v1.ITrunkLine} message TrunkLine message or plain object to encode
+                 * @param {codescalpel.map.v1.IEdgeColumns} message EdgeColumns message or plain object to encode
                  * @param {$protobuf.Writer} [writer] Writer to encode to
                  * @returns {$protobuf.Writer} Writer
                  */
-                TrunkLine.encode = function encode(message, writer, q) {
+                EdgeColumns.encode = function encode(message, writer, q) {
                     if (!writer)
                         writer = $Writer.create();
                     if (q === undefined)
                         q = 0;
                     if (q > $util.recursionLimit)
                         throw Error("max depth exceeded");
-                    if (message.id != null && Object.hasOwnProperty.call(message, "id"))
-                        writer.uint32(/* id 1, wireType 2 =*/10).string(message.id);
                     if (message.points != null && message.points.length) {
-                        writer.uint32(/* id 2, wireType 2 =*/18).fork();
+                        writer.uint32(/* id 1, wireType 2 =*/10).fork();
                         for (let i = 0; i < message.points.length; ++i)
                             writer.double(message.points[i]);
                         writer.ldelim();
                     }
-                    if (message.width != null && Object.hasOwnProperty.call(message, "width"))
-                        writer.uint32(/* id 3, wireType 1 =*/25).double(message.width);
-                    if (message.dominantClass != null && Object.hasOwnProperty.call(message, "dominantClass"))
-                        writer.uint32(/* id 4, wireType 2 =*/34).string(message.dominantClass);
-                    if (message.totalFlow != null && Object.hasOwnProperty.call(message, "totalFlow"))
-                        writer.uint32(/* id 5, wireType 0 =*/40).int32(message.totalFlow);
-                    if (message.cornerRadius != null && Object.hasOwnProperty.call(message, "cornerRadius"))
-                        writer.uint32(/* id 6, wireType 1 =*/49).double(message.cornerRadius);
-                    if (message.communityA != null && Object.hasOwnProperty.call(message, "communityA"))
-                        writer.uint32(/* id 7, wireType 2 =*/58).string(message.communityA);
-                    if (message.communityB != null && Object.hasOwnProperty.call(message, "communityB"))
-                        writer.uint32(/* id 8, wireType 2 =*/66).string(message.communityB);
+                    if (message.offset != null && message.offset.length) {
+                        writer.uint32(/* id 2, wireType 2 =*/18).fork();
+                        for (let i = 0; i < message.offset.length; ++i)
+                            writer.int32(message.offset[i]);
+                        writer.ldelim();
+                    }
+                    if (message.sourcePortX != null && message.sourcePortX.length) {
+                        writer.uint32(/* id 3, wireType 2 =*/26).fork();
+                        for (let i = 0; i < message.sourcePortX.length; ++i)
+                            writer.double(message.sourcePortX[i]);
+                        writer.ldelim();
+                    }
+                    if (message.sourcePortY != null && message.sourcePortY.length) {
+                        writer.uint32(/* id 4, wireType 2 =*/34).fork();
+                        for (let i = 0; i < message.sourcePortY.length; ++i)
+                            writer.double(message.sourcePortY[i]);
+                        writer.ldelim();
+                    }
+                    if (message.targetPortX != null && message.targetPortX.length) {
+                        writer.uint32(/* id 5, wireType 2 =*/42).fork();
+                        for (let i = 0; i < message.targetPortX.length; ++i)
+                            writer.double(message.targetPortX[i]);
+                        writer.ldelim();
+                    }
+                    if (message.targetPortY != null && message.targetPortY.length) {
+                        writer.uint32(/* id 6, wireType 2 =*/50).fork();
+                        for (let i = 0; i < message.targetPortY.length; ++i)
+                            writer.double(message.targetPortY[i]);
+                        writer.ldelim();
+                    }
+                    if (message.arrow != null && message.arrow.length) {
+                        writer.uint32(/* id 7, wireType 2 =*/58).fork();
+                        for (let i = 0; i < message.arrow.length; ++i)
+                            writer.int32(message.arrow[i]);
+                        writer.ldelim();
+                    }
+                    if (message.semanticClass != null && message.semanticClass.length)
+                        for (let i = 0; i < message.semanticClass.length; ++i)
+                            writer.uint32(/* id 8, wireType 2 =*/66).string(message.semanticClass[i]);
+                    if (message.weight != null && message.weight.length) {
+                        writer.uint32(/* id 9, wireType 2 =*/74).fork();
+                        for (let i = 0; i < message.weight.length; ++i)
+                            writer.int32(message.weight[i]);
+                        writer.ldelim();
+                    }
+                    if (message.cornerRadius != null && message.cornerRadius.length) {
+                        writer.uint32(/* id 10, wireType 2 =*/82).fork();
+                        for (let i = 0; i < message.cornerRadius.length; ++i)
+                            writer.double(message.cornerRadius[i]);
+                        writer.ldelim();
+                    }
+                    if (message.crossCommunity != null && message.crossCommunity.length) {
+                        writer.uint32(/* id 11, wireType 2 =*/90).fork();
+                        for (let i = 0; i < message.crossCommunity.length; ++i)
+                            writer.bool(message.crossCommunity[i]);
+                        writer.ldelim();
+                    }
+                    if (message.communityA != null && message.communityA.length)
+                        for (let i = 0; i < message.communityA.length; ++i)
+                            writer.uint32(/* id 12, wireType 2 =*/98).string(message.communityA[i]);
+                    if (message.communityB != null && message.communityB.length)
+                        for (let i = 0; i < message.communityB.length; ++i)
+                            writer.uint32(/* id 13, wireType 2 =*/106).string(message.communityB[i]);
+                    if (message.sourceId != null && message.sourceId.length)
+                        for (let i = 0; i < message.sourceId.length; ++i)
+                            writer.uint32(/* id 14, wireType 2 =*/114).string(message.sourceId[i]);
+                    if (message.targetId != null && message.targetId.length)
+                        for (let i = 0; i < message.targetId.length; ++i)
+                            writer.uint32(/* id 15, wireType 2 =*/122).string(message.targetId[i]);
                     return writer;
                 };
 
                 /**
-                 * Encodes the specified TrunkLine message, length delimited. Does not implicitly {@link codescalpel.map.v1.TrunkLine.verify|verify} messages.
+                 * Encodes the specified EdgeColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.EdgeColumns.verify|verify} messages.
                  * @function encodeDelimited
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
-                 * @param {codescalpel.map.v1.ITrunkLine} message TrunkLine message or plain object to encode
+                 * @param {codescalpel.map.v1.IEdgeColumns} message EdgeColumns message or plain object to encode
                  * @param {$protobuf.Writer} [writer] Writer to encode to
                  * @returns {$protobuf.Writer} Writer
                  */
-                TrunkLine.encodeDelimited = function encodeDelimited(message, writer) {
+                EdgeColumns.encodeDelimited = function encodeDelimited(message, writer) {
                     return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
                 };
 
                 /**
-                 * Decodes a TrunkLine message from the specified reader or buffer.
+                 * Decodes an EdgeColumns message from the specified reader or buffer.
                  * @function decode
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
                  * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
                  * @param {number} [length] Message length if known beforehand
-                 * @returns {codescalpel.map.v1.TrunkLine} TrunkLine
+                 * @returns {codescalpel.map.v1.EdgeColumns} EdgeColumns
                  * @throws {Error} If the payload is not a reader or valid buffer
                  * @throws {$protobuf.util.ProtocolError} If required fields are missing
                  */
-                TrunkLine.decode = function decode(reader, length, error, long) {
+                EdgeColumns.decode = function decode(reader, length, error, long) {
                     if (!(reader instanceof $Reader))
                         reader = $Reader.create(reader);
                     if (long === undefined)
                         long = 0;
                     if (long > $Reader.recursionLimit)
                         throw Error("maximum nesting depth exceeded");
-                    let end = length === undefined ? reader.len : reader.pos + length, message = new $root.codescalpel.map.v1.TrunkLine();
+                    let end = length === undefined ? reader.len : reader.pos + length, message = new $root.codescalpel.map.v1.EdgeColumns();
                     while (reader.pos < end) {
                         let tag = reader.uint32();
                         if (tag === error)
                             break;
                         switch (tag >>> 3) {
                         case 1: {
-                                message.id = reader.string();
-                                break;
-                            }
-                        case 2: {
                                 if (!(message.points && message.points.length))
                                     message.points = [];
                                 if ((tag & 7) === 2) {
@@ -1124,28 +1252,133 @@ export const codescalpel = $root.codescalpel = (() => {
                                     message.points.push(reader.double());
                                 break;
                             }
+                        case 2: {
+                                if (!(message.offset && message.offset.length))
+                                    message.offset = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.offset.push(reader.int32());
+                                } else
+                                    message.offset.push(reader.int32());
+                                break;
+                            }
                         case 3: {
-                                message.width = reader.double();
+                                if (!(message.sourcePortX && message.sourcePortX.length))
+                                    message.sourcePortX = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.sourcePortX.push(reader.double());
+                                } else
+                                    message.sourcePortX.push(reader.double());
                                 break;
                             }
                         case 4: {
-                                message.dominantClass = reader.string();
+                                if (!(message.sourcePortY && message.sourcePortY.length))
+                                    message.sourcePortY = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.sourcePortY.push(reader.double());
+                                } else
+                                    message.sourcePortY.push(reader.double());
                                 break;
                             }
                         case 5: {
-                                message.totalFlow = reader.int32();
+                                if (!(message.targetPortX && message.targetPortX.length))
+                                    message.targetPortX = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.targetPortX.push(reader.double());
+                                } else
+                                    message.targetPortX.push(reader.double());
                                 break;
                             }
                         case 6: {
-                                message.cornerRadius = reader.double();
+                                if (!(message.targetPortY && message.targetPortY.length))
+                                    message.targetPortY = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.targetPortY.push(reader.double());
+                                } else
+                                    message.targetPortY.push(reader.double());
                                 break;
                             }
                         case 7: {
-                                message.communityA = reader.string();
+                                if (!(message.arrow && message.arrow.length))
+                                    message.arrow = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.arrow.push(reader.int32());
+                                } else
+                                    message.arrow.push(reader.int32());
                                 break;
                             }
                         case 8: {
-                                message.communityB = reader.string();
+                                if (!(message.semanticClass && message.semanticClass.length))
+                                    message.semanticClass = [];
+                                message.semanticClass.push(reader.string());
+                                break;
+                            }
+                        case 9: {
+                                if (!(message.weight && message.weight.length))
+                                    message.weight = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.weight.push(reader.int32());
+                                } else
+                                    message.weight.push(reader.int32());
+                                break;
+                            }
+                        case 10: {
+                                if (!(message.cornerRadius && message.cornerRadius.length))
+                                    message.cornerRadius = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.cornerRadius.push(reader.double());
+                                } else
+                                    message.cornerRadius.push(reader.double());
+                                break;
+                            }
+                        case 11: {
+                                if (!(message.crossCommunity && message.crossCommunity.length))
+                                    message.crossCommunity = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.crossCommunity.push(reader.bool());
+                                } else
+                                    message.crossCommunity.push(reader.bool());
+                                break;
+                            }
+                        case 12: {
+                                if (!(message.communityA && message.communityA.length))
+                                    message.communityA = [];
+                                message.communityA.push(reader.string());
+                                break;
+                            }
+                        case 13: {
+                                if (!(message.communityB && message.communityB.length))
+                                    message.communityB = [];
+                                message.communityB.push(reader.string());
+                                break;
+                            }
+                        case 14: {
+                                if (!(message.sourceId && message.sourceId.length))
+                                    message.sourceId = [];
+                                message.sourceId.push(reader.string());
+                                break;
+                            }
+                        case 15: {
+                                if (!(message.targetId && message.targetId.length))
+                                    message.targetId = [];
+                                message.targetId.push(reader.string());
                                 break;
                             }
                         default:
@@ -1157,39 +1390,36 @@ export const codescalpel = $root.codescalpel = (() => {
                 };
 
                 /**
-                 * Decodes a TrunkLine message from the specified reader or buffer, length delimited.
+                 * Decodes an EdgeColumns message from the specified reader or buffer, length delimited.
                  * @function decodeDelimited
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
                  * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-                 * @returns {codescalpel.map.v1.TrunkLine} TrunkLine
+                 * @returns {codescalpel.map.v1.EdgeColumns} EdgeColumns
                  * @throws {Error} If the payload is not a reader or valid buffer
                  * @throws {$protobuf.util.ProtocolError} If required fields are missing
                  */
-                TrunkLine.decodeDelimited = function decodeDelimited(reader) {
+                EdgeColumns.decodeDelimited = function decodeDelimited(reader) {
                     if (!(reader instanceof $Reader))
                         reader = new $Reader(reader);
                     return this.decode(reader, reader.uint32());
                 };
 
                 /**
-                 * Verifies a TrunkLine message.
+                 * Verifies an EdgeColumns message.
                  * @function verify
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
                  * @param {Object.<string,*>} message Plain object to verify
                  * @returns {string|null} `null` if valid, otherwise the reason why it is not
                  */
-                TrunkLine.verify = function verify(message, long) {
+                EdgeColumns.verify = function verify(message, long) {
                     if (typeof message !== "object" || message === null)
                         return "object expected";
                     if (long === undefined)
                         long = 0;
                     if (long > $util.recursionLimit)
                         return "maximum nesting depth exceeded";
-                    if (message.id != null && Object.hasOwnProperty.call(message, "id"))
-                        if (!$util.isString(message.id))
-                            return "id: string expected";
                     if (message.points != null && Object.hasOwnProperty.call(message, "points")) {
                         if (!Array.isArray(message.points))
                             return "points: array expected";
@@ -1197,79 +1427,243 @@ export const codescalpel = $root.codescalpel = (() => {
                             if (typeof message.points[i] !== "number")
                                 return "points: number[] expected";
                     }
-                    if (message.width != null && Object.hasOwnProperty.call(message, "width"))
-                        if (typeof message.width !== "number")
-                            return "width: number expected";
-                    if (message.dominantClass != null && Object.hasOwnProperty.call(message, "dominantClass"))
-                        if (!$util.isString(message.dominantClass))
-                            return "dominantClass: string expected";
-                    if (message.totalFlow != null && Object.hasOwnProperty.call(message, "totalFlow"))
-                        if (!$util.isInteger(message.totalFlow))
-                            return "totalFlow: integer expected";
-                    if (message.cornerRadius != null && Object.hasOwnProperty.call(message, "cornerRadius"))
-                        if (typeof message.cornerRadius !== "number")
-                            return "cornerRadius: number expected";
-                    if (message.communityA != null && Object.hasOwnProperty.call(message, "communityA"))
-                        if (!$util.isString(message.communityA))
-                            return "communityA: string expected";
-                    if (message.communityB != null && Object.hasOwnProperty.call(message, "communityB"))
-                        if (!$util.isString(message.communityB))
-                            return "communityB: string expected";
+                    if (message.offset != null && Object.hasOwnProperty.call(message, "offset")) {
+                        if (!Array.isArray(message.offset))
+                            return "offset: array expected";
+                        for (let i = 0; i < message.offset.length; ++i)
+                            if (!$util.isInteger(message.offset[i]))
+                                return "offset: integer[] expected";
+                    }
+                    if (message.sourcePortX != null && Object.hasOwnProperty.call(message, "sourcePortX")) {
+                        if (!Array.isArray(message.sourcePortX))
+                            return "sourcePortX: array expected";
+                        for (let i = 0; i < message.sourcePortX.length; ++i)
+                            if (typeof message.sourcePortX[i] !== "number")
+                                return "sourcePortX: number[] expected";
+                    }
+                    if (message.sourcePortY != null && Object.hasOwnProperty.call(message, "sourcePortY")) {
+                        if (!Array.isArray(message.sourcePortY))
+                            return "sourcePortY: array expected";
+                        for (let i = 0; i < message.sourcePortY.length; ++i)
+                            if (typeof message.sourcePortY[i] !== "number")
+                                return "sourcePortY: number[] expected";
+                    }
+                    if (message.targetPortX != null && Object.hasOwnProperty.call(message, "targetPortX")) {
+                        if (!Array.isArray(message.targetPortX))
+                            return "targetPortX: array expected";
+                        for (let i = 0; i < message.targetPortX.length; ++i)
+                            if (typeof message.targetPortX[i] !== "number")
+                                return "targetPortX: number[] expected";
+                    }
+                    if (message.targetPortY != null && Object.hasOwnProperty.call(message, "targetPortY")) {
+                        if (!Array.isArray(message.targetPortY))
+                            return "targetPortY: array expected";
+                        for (let i = 0; i < message.targetPortY.length; ++i)
+                            if (typeof message.targetPortY[i] !== "number")
+                                return "targetPortY: number[] expected";
+                    }
+                    if (message.arrow != null && Object.hasOwnProperty.call(message, "arrow")) {
+                        if (!Array.isArray(message.arrow))
+                            return "arrow: array expected";
+                        for (let i = 0; i < message.arrow.length; ++i)
+                            if (!$util.isInteger(message.arrow[i]))
+                                return "arrow: integer[] expected";
+                    }
+                    if (message.semanticClass != null && Object.hasOwnProperty.call(message, "semanticClass")) {
+                        if (!Array.isArray(message.semanticClass))
+                            return "semanticClass: array expected";
+                        for (let i = 0; i < message.semanticClass.length; ++i)
+                            if (!$util.isString(message.semanticClass[i]))
+                                return "semanticClass: string[] expected";
+                    }
+                    if (message.weight != null && Object.hasOwnProperty.call(message, "weight")) {
+                        if (!Array.isArray(message.weight))
+                            return "weight: array expected";
+                        for (let i = 0; i < message.weight.length; ++i)
+                            if (!$util.isInteger(message.weight[i]))
+                                return "weight: integer[] expected";
+                    }
+                    if (message.cornerRadius != null && Object.hasOwnProperty.call(message, "cornerRadius")) {
+                        if (!Array.isArray(message.cornerRadius))
+                            return "cornerRadius: array expected";
+                        for (let i = 0; i < message.cornerRadius.length; ++i)
+                            if (typeof message.cornerRadius[i] !== "number")
+                                return "cornerRadius: number[] expected";
+                    }
+                    if (message.crossCommunity != null && Object.hasOwnProperty.call(message, "crossCommunity")) {
+                        if (!Array.isArray(message.crossCommunity))
+                            return "crossCommunity: array expected";
+                        for (let i = 0; i < message.crossCommunity.length; ++i)
+                            if (typeof message.crossCommunity[i] !== "boolean")
+                                return "crossCommunity: boolean[] expected";
+                    }
+                    if (message.communityA != null && Object.hasOwnProperty.call(message, "communityA")) {
+                        if (!Array.isArray(message.communityA))
+                            return "communityA: array expected";
+                        for (let i = 0; i < message.communityA.length; ++i)
+                            if (!$util.isString(message.communityA[i]))
+                                return "communityA: string[] expected";
+                    }
+                    if (message.communityB != null && Object.hasOwnProperty.call(message, "communityB")) {
+                        if (!Array.isArray(message.communityB))
+                            return "communityB: array expected";
+                        for (let i = 0; i < message.communityB.length; ++i)
+                            if (!$util.isString(message.communityB[i]))
+                                return "communityB: string[] expected";
+                    }
+                    if (message.sourceId != null && Object.hasOwnProperty.call(message, "sourceId")) {
+                        if (!Array.isArray(message.sourceId))
+                            return "sourceId: array expected";
+                        for (let i = 0; i < message.sourceId.length; ++i)
+                            if (!$util.isString(message.sourceId[i]))
+                                return "sourceId: string[] expected";
+                    }
+                    if (message.targetId != null && Object.hasOwnProperty.call(message, "targetId")) {
+                        if (!Array.isArray(message.targetId))
+                            return "targetId: array expected";
+                        for (let i = 0; i < message.targetId.length; ++i)
+                            if (!$util.isString(message.targetId[i]))
+                                return "targetId: string[] expected";
+                    }
                     return null;
                 };
 
                 /**
-                 * Creates a TrunkLine message from a plain object. Also converts values to their respective internal types.
+                 * Creates an EdgeColumns message from a plain object. Also converts values to their respective internal types.
                  * @function fromObject
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
                  * @param {Object.<string,*>} object Plain object
-                 * @returns {codescalpel.map.v1.TrunkLine} TrunkLine
+                 * @returns {codescalpel.map.v1.EdgeColumns} EdgeColumns
                  */
-                TrunkLine.fromObject = function fromObject(object, long) {
-                    if (object instanceof $root.codescalpel.map.v1.TrunkLine)
+                EdgeColumns.fromObject = function fromObject(object, long) {
+                    if (object instanceof $root.codescalpel.map.v1.EdgeColumns)
                         return object;
                     if (!$util.isObject(object))
-                        throw TypeError(".codescalpel.map.v1.TrunkLine: object expected");
+                        throw TypeError(".codescalpel.map.v1.EdgeColumns: object expected");
                     if (long === undefined)
                         long = 0;
                     if (long > $util.recursionLimit)
                         throw Error("maximum nesting depth exceeded");
-                    let message = new $root.codescalpel.map.v1.TrunkLine();
-                    if (object.id != null)
-                        message.id = String(object.id);
+                    let message = new $root.codescalpel.map.v1.EdgeColumns();
                     if (object.points) {
                         if (!Array.isArray(object.points))
-                            throw TypeError(".codescalpel.map.v1.TrunkLine.points: array expected");
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.points: array expected");
                         message.points = [];
                         for (let i = 0; i < object.points.length; ++i)
                             message.points[i] = Number(object.points[i]);
                     }
-                    if (object.width != null)
-                        message.width = Number(object.width);
-                    if (object.dominantClass != null)
-                        message.dominantClass = String(object.dominantClass);
-                    if (object.totalFlow != null)
-                        message.totalFlow = object.totalFlow | 0;
-                    if (object.cornerRadius != null)
-                        message.cornerRadius = Number(object.cornerRadius);
-                    if (object.communityA != null)
-                        message.communityA = String(object.communityA);
-                    if (object.communityB != null)
-                        message.communityB = String(object.communityB);
+                    if (object.offset) {
+                        if (!Array.isArray(object.offset))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.offset: array expected");
+                        message.offset = [];
+                        for (let i = 0; i < object.offset.length; ++i)
+                            message.offset[i] = object.offset[i] | 0;
+                    }
+                    if (object.sourcePortX) {
+                        if (!Array.isArray(object.sourcePortX))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.sourcePortX: array expected");
+                        message.sourcePortX = [];
+                        for (let i = 0; i < object.sourcePortX.length; ++i)
+                            message.sourcePortX[i] = Number(object.sourcePortX[i]);
+                    }
+                    if (object.sourcePortY) {
+                        if (!Array.isArray(object.sourcePortY))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.sourcePortY: array expected");
+                        message.sourcePortY = [];
+                        for (let i = 0; i < object.sourcePortY.length; ++i)
+                            message.sourcePortY[i] = Number(object.sourcePortY[i]);
+                    }
+                    if (object.targetPortX) {
+                        if (!Array.isArray(object.targetPortX))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.targetPortX: array expected");
+                        message.targetPortX = [];
+                        for (let i = 0; i < object.targetPortX.length; ++i)
+                            message.targetPortX[i] = Number(object.targetPortX[i]);
+                    }
+                    if (object.targetPortY) {
+                        if (!Array.isArray(object.targetPortY))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.targetPortY: array expected");
+                        message.targetPortY = [];
+                        for (let i = 0; i < object.targetPortY.length; ++i)
+                            message.targetPortY[i] = Number(object.targetPortY[i]);
+                    }
+                    if (object.arrow) {
+                        if (!Array.isArray(object.arrow))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.arrow: array expected");
+                        message.arrow = [];
+                        for (let i = 0; i < object.arrow.length; ++i)
+                            message.arrow[i] = object.arrow[i] | 0;
+                    }
+                    if (object.semanticClass) {
+                        if (!Array.isArray(object.semanticClass))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.semanticClass: array expected");
+                        message.semanticClass = [];
+                        for (let i = 0; i < object.semanticClass.length; ++i)
+                            message.semanticClass[i] = String(object.semanticClass[i]);
+                    }
+                    if (object.weight) {
+                        if (!Array.isArray(object.weight))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.weight: array expected");
+                        message.weight = [];
+                        for (let i = 0; i < object.weight.length; ++i)
+                            message.weight[i] = object.weight[i] | 0;
+                    }
+                    if (object.cornerRadius) {
+                        if (!Array.isArray(object.cornerRadius))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.cornerRadius: array expected");
+                        message.cornerRadius = [];
+                        for (let i = 0; i < object.cornerRadius.length; ++i)
+                            message.cornerRadius[i] = Number(object.cornerRadius[i]);
+                    }
+                    if (object.crossCommunity) {
+                        if (!Array.isArray(object.crossCommunity))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.crossCommunity: array expected");
+                        message.crossCommunity = [];
+                        for (let i = 0; i < object.crossCommunity.length; ++i)
+                            message.crossCommunity[i] = Boolean(object.crossCommunity[i]);
+                    }
+                    if (object.communityA) {
+                        if (!Array.isArray(object.communityA))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.communityA: array expected");
+                        message.communityA = [];
+                        for (let i = 0; i < object.communityA.length; ++i)
+                            message.communityA[i] = String(object.communityA[i]);
+                    }
+                    if (object.communityB) {
+                        if (!Array.isArray(object.communityB))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.communityB: array expected");
+                        message.communityB = [];
+                        for (let i = 0; i < object.communityB.length; ++i)
+                            message.communityB[i] = String(object.communityB[i]);
+                    }
+                    if (object.sourceId) {
+                        if (!Array.isArray(object.sourceId))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.sourceId: array expected");
+                        message.sourceId = [];
+                        for (let i = 0; i < object.sourceId.length; ++i)
+                            message.sourceId[i] = String(object.sourceId[i]);
+                    }
+                    if (object.targetId) {
+                        if (!Array.isArray(object.targetId))
+                            throw TypeError(".codescalpel.map.v1.EdgeColumns.targetId: array expected");
+                        message.targetId = [];
+                        for (let i = 0; i < object.targetId.length; ++i)
+                            message.targetId[i] = String(object.targetId[i]);
+                    }
                     return message;
                 };
 
                 /**
-                 * Creates a plain object from a TrunkLine message. Also converts values to other types if specified.
+                 * Creates a plain object from an EdgeColumns message. Also converts values to other types if specified.
                  * @function toObject
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
-                 * @param {codescalpel.map.v1.TrunkLine} message TrunkLine
+                 * @param {codescalpel.map.v1.EdgeColumns} message EdgeColumns
                  * @param {$protobuf.IConversionOptions} [options] Conversion options
                  * @returns {Object.<string,*>} Plain object
                  */
-                TrunkLine.toObject = function toObject(message, options, q) {
+                EdgeColumns.toObject = function toObject(message, options, q) {
                     if (!options)
                         options = {};
                     if (q === undefined)
@@ -1277,66 +1671,1430 @@ export const codescalpel = $root.codescalpel = (() => {
                     if (q > $util.recursionLimit)
                         throw Error("max depth exceeded");
                     let object = {};
-                    if (options.arrays || options.defaults)
+                    if (options.arrays || options.defaults) {
                         object.points = [];
-                    if (options.defaults) {
-                        object.id = "";
-                        object.width = 0;
-                        object.dominantClass = "";
-                        object.totalFlow = 0;
-                        object.cornerRadius = 0;
-                        object.communityA = "";
-                        object.communityB = "";
+                        object.offset = [];
+                        object.sourcePortX = [];
+                        object.sourcePortY = [];
+                        object.targetPortX = [];
+                        object.targetPortY = [];
+                        object.arrow = [];
+                        object.semanticClass = [];
+                        object.weight = [];
+                        object.cornerRadius = [];
+                        object.crossCommunity = [];
+                        object.communityA = [];
+                        object.communityB = [];
+                        object.sourceId = [];
+                        object.targetId = [];
                     }
-                    if (message.id != null && Object.hasOwnProperty.call(message, "id"))
-                        object.id = message.id;
                     if (message.points && message.points.length) {
                         object.points = [];
                         for (let j = 0; j < message.points.length; ++j)
                             object.points[j] = options.json && !isFinite(message.points[j]) ? String(message.points[j]) : message.points[j];
                     }
-                    if (message.width != null && Object.hasOwnProperty.call(message, "width"))
-                        object.width = options.json && !isFinite(message.width) ? String(message.width) : message.width;
-                    if (message.dominantClass != null && Object.hasOwnProperty.call(message, "dominantClass"))
-                        object.dominantClass = message.dominantClass;
-                    if (message.totalFlow != null && Object.hasOwnProperty.call(message, "totalFlow"))
-                        object.totalFlow = message.totalFlow;
-                    if (message.cornerRadius != null && Object.hasOwnProperty.call(message, "cornerRadius"))
-                        object.cornerRadius = options.json && !isFinite(message.cornerRadius) ? String(message.cornerRadius) : message.cornerRadius;
-                    if (message.communityA != null && Object.hasOwnProperty.call(message, "communityA"))
-                        object.communityA = message.communityA;
-                    if (message.communityB != null && Object.hasOwnProperty.call(message, "communityB"))
-                        object.communityB = message.communityB;
+                    if (message.offset && message.offset.length) {
+                        object.offset = [];
+                        for (let j = 0; j < message.offset.length; ++j)
+                            object.offset[j] = message.offset[j];
+                    }
+                    if (message.sourcePortX && message.sourcePortX.length) {
+                        object.sourcePortX = [];
+                        for (let j = 0; j < message.sourcePortX.length; ++j)
+                            object.sourcePortX[j] = options.json && !isFinite(message.sourcePortX[j]) ? String(message.sourcePortX[j]) : message.sourcePortX[j];
+                    }
+                    if (message.sourcePortY && message.sourcePortY.length) {
+                        object.sourcePortY = [];
+                        for (let j = 0; j < message.sourcePortY.length; ++j)
+                            object.sourcePortY[j] = options.json && !isFinite(message.sourcePortY[j]) ? String(message.sourcePortY[j]) : message.sourcePortY[j];
+                    }
+                    if (message.targetPortX && message.targetPortX.length) {
+                        object.targetPortX = [];
+                        for (let j = 0; j < message.targetPortX.length; ++j)
+                            object.targetPortX[j] = options.json && !isFinite(message.targetPortX[j]) ? String(message.targetPortX[j]) : message.targetPortX[j];
+                    }
+                    if (message.targetPortY && message.targetPortY.length) {
+                        object.targetPortY = [];
+                        for (let j = 0; j < message.targetPortY.length; ++j)
+                            object.targetPortY[j] = options.json && !isFinite(message.targetPortY[j]) ? String(message.targetPortY[j]) : message.targetPortY[j];
+                    }
+                    if (message.arrow && message.arrow.length) {
+                        object.arrow = [];
+                        for (let j = 0; j < message.arrow.length; ++j)
+                            object.arrow[j] = message.arrow[j];
+                    }
+                    if (message.semanticClass && message.semanticClass.length) {
+                        object.semanticClass = [];
+                        for (let j = 0; j < message.semanticClass.length; ++j)
+                            object.semanticClass[j] = message.semanticClass[j];
+                    }
+                    if (message.weight && message.weight.length) {
+                        object.weight = [];
+                        for (let j = 0; j < message.weight.length; ++j)
+                            object.weight[j] = message.weight[j];
+                    }
+                    if (message.cornerRadius && message.cornerRadius.length) {
+                        object.cornerRadius = [];
+                        for (let j = 0; j < message.cornerRadius.length; ++j)
+                            object.cornerRadius[j] = options.json && !isFinite(message.cornerRadius[j]) ? String(message.cornerRadius[j]) : message.cornerRadius[j];
+                    }
+                    if (message.crossCommunity && message.crossCommunity.length) {
+                        object.crossCommunity = [];
+                        for (let j = 0; j < message.crossCommunity.length; ++j)
+                            object.crossCommunity[j] = message.crossCommunity[j];
+                    }
+                    if (message.communityA && message.communityA.length) {
+                        object.communityA = [];
+                        for (let j = 0; j < message.communityA.length; ++j)
+                            object.communityA[j] = message.communityA[j];
+                    }
+                    if (message.communityB && message.communityB.length) {
+                        object.communityB = [];
+                        for (let j = 0; j < message.communityB.length; ++j)
+                            object.communityB[j] = message.communityB[j];
+                    }
+                    if (message.sourceId && message.sourceId.length) {
+                        object.sourceId = [];
+                        for (let j = 0; j < message.sourceId.length; ++j)
+                            object.sourceId[j] = message.sourceId[j];
+                    }
+                    if (message.targetId && message.targetId.length) {
+                        object.targetId = [];
+                        for (let j = 0; j < message.targetId.length; ++j)
+                            object.targetId[j] = message.targetId[j];
+                    }
                     return object;
                 };
 
                 /**
-                 * Converts this TrunkLine to JSON.
+                 * Converts this EdgeColumns to JSON.
                  * @function toJSON
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @instance
                  * @returns {Object.<string,*>} JSON object
                  */
-                TrunkLine.prototype.toJSON = function toJSON() {
+                EdgeColumns.prototype.toJSON = function toJSON() {
                     return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
                 };
 
                 /**
-                 * Gets the default type url for TrunkLine
+                 * Gets the default type url for EdgeColumns
                  * @function getTypeUrl
-                 * @memberof codescalpel.map.v1.TrunkLine
+                 * @memberof codescalpel.map.v1.EdgeColumns
                  * @static
                  * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
                  * @returns {string} The default type url
                  */
-                TrunkLine.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                EdgeColumns.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
                     if (typeUrlPrefix === undefined) {
                         typeUrlPrefix = "type.googleapis.com";
                     }
-                    return typeUrlPrefix + "/codescalpel.map.v1.TrunkLine";
+                    return typeUrlPrefix + "/codescalpel.map.v1.EdgeColumns";
                 };
 
-                return TrunkLine;
+                return EdgeColumns;
+            })();
+
+            v1.CardColumns = (function() {
+
+                /**
+                 * Properties of a CardColumns.
+                 * @memberof codescalpel.map.v1
+                 * @interface ICardColumns
+                 * @property {Array.<string>|null} [id] CardColumns id
+                 * @property {Array.<number>|null} [x] CardColumns x
+                 * @property {Array.<number>|null} [y] CardColumns y
+                 * @property {Array.<number>|null} [w] CardColumns w
+                 * @property {Array.<number>|null} [h] CardColumns h
+                 * @property {Array.<string>|null} [title] CardColumns title
+                 * @property {Array.<string>|null} [subtitle] CardColumns subtitle
+                 * @property {Array.<string>|null} [communityId] CardColumns communityId
+                 * @property {Array.<number>|null} [level] CardColumns level
+                 * @property {Array.<number>|null} [symbolCount] CardColumns symbolCount
+                 * @property {Array.<number>|null} [areaTier] CardColumns areaTier
+                 */
+
+                /**
+                 * Constructs a new CardColumns.
+                 * @memberof codescalpel.map.v1
+                 * @classdesc Represents a CardColumns.
+                 * @implements ICardColumns
+                 * @constructor
+                 * @param {codescalpel.map.v1.ICardColumns=} [properties] Properties to set
+                 */
+                function CardColumns(properties) {
+                    this.id = [];
+                    this.x = [];
+                    this.y = [];
+                    this.w = [];
+                    this.h = [];
+                    this.title = [];
+                    this.subtitle = [];
+                    this.communityId = [];
+                    this.level = [];
+                    this.symbolCount = [];
+                    this.areaTier = [];
+                    if (properties)
+                        for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                            if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                this[keys[i]] = properties[keys[i]];
+                }
+
+                /**
+                 * CardColumns id.
+                 * @member {Array.<string>} id
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.id = $util.emptyArray;
+
+                /**
+                 * CardColumns x.
+                 * @member {Array.<number>} x
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.x = $util.emptyArray;
+
+                /**
+                 * CardColumns y.
+                 * @member {Array.<number>} y
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.y = $util.emptyArray;
+
+                /**
+                 * CardColumns w.
+                 * @member {Array.<number>} w
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.w = $util.emptyArray;
+
+                /**
+                 * CardColumns h.
+                 * @member {Array.<number>} h
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.h = $util.emptyArray;
+
+                /**
+                 * CardColumns title.
+                 * @member {Array.<string>} title
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.title = $util.emptyArray;
+
+                /**
+                 * CardColumns subtitle.
+                 * @member {Array.<string>} subtitle
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.subtitle = $util.emptyArray;
+
+                /**
+                 * CardColumns communityId.
+                 * @member {Array.<string>} communityId
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.communityId = $util.emptyArray;
+
+                /**
+                 * CardColumns level.
+                 * @member {Array.<number>} level
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.level = $util.emptyArray;
+
+                /**
+                 * CardColumns symbolCount.
+                 * @member {Array.<number>} symbolCount
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.symbolCount = $util.emptyArray;
+
+                /**
+                 * CardColumns areaTier.
+                 * @member {Array.<number>} areaTier
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 */
+                CardColumns.prototype.areaTier = $util.emptyArray;
+
+                /**
+                 * Creates a new CardColumns instance using the specified properties.
+                 * @function create
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {codescalpel.map.v1.ICardColumns=} [properties] Properties to set
+                 * @returns {codescalpel.map.v1.CardColumns} CardColumns instance
+                 */
+                CardColumns.create = function create(properties) {
+                    return new CardColumns(properties);
+                };
+
+                /**
+                 * Encodes the specified CardColumns message. Does not implicitly {@link codescalpel.map.v1.CardColumns.verify|verify} messages.
+                 * @function encode
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {codescalpel.map.v1.ICardColumns} message CardColumns message or plain object to encode
+                 * @param {$protobuf.Writer} [writer] Writer to encode to
+                 * @returns {$protobuf.Writer} Writer
+                 */
+                CardColumns.encode = function encode(message, writer, q) {
+                    if (!writer)
+                        writer = $Writer.create();
+                    if (q === undefined)
+                        q = 0;
+                    if (q > $util.recursionLimit)
+                        throw Error("max depth exceeded");
+                    if (message.id != null && message.id.length)
+                        for (let i = 0; i < message.id.length; ++i)
+                            writer.uint32(/* id 1, wireType 2 =*/10).string(message.id[i]);
+                    if (message.x != null && message.x.length) {
+                        writer.uint32(/* id 2, wireType 2 =*/18).fork();
+                        for (let i = 0; i < message.x.length; ++i)
+                            writer.double(message.x[i]);
+                        writer.ldelim();
+                    }
+                    if (message.y != null && message.y.length) {
+                        writer.uint32(/* id 3, wireType 2 =*/26).fork();
+                        for (let i = 0; i < message.y.length; ++i)
+                            writer.double(message.y[i]);
+                        writer.ldelim();
+                    }
+                    if (message.w != null && message.w.length) {
+                        writer.uint32(/* id 4, wireType 2 =*/34).fork();
+                        for (let i = 0; i < message.w.length; ++i)
+                            writer.double(message.w[i]);
+                        writer.ldelim();
+                    }
+                    if (message.h != null && message.h.length) {
+                        writer.uint32(/* id 5, wireType 2 =*/42).fork();
+                        for (let i = 0; i < message.h.length; ++i)
+                            writer.double(message.h[i]);
+                        writer.ldelim();
+                    }
+                    if (message.title != null && message.title.length)
+                        for (let i = 0; i < message.title.length; ++i)
+                            writer.uint32(/* id 6, wireType 2 =*/50).string(message.title[i]);
+                    if (message.subtitle != null && message.subtitle.length)
+                        for (let i = 0; i < message.subtitle.length; ++i)
+                            writer.uint32(/* id 7, wireType 2 =*/58).string(message.subtitle[i]);
+                    if (message.communityId != null && message.communityId.length)
+                        for (let i = 0; i < message.communityId.length; ++i)
+                            writer.uint32(/* id 8, wireType 2 =*/66).string(message.communityId[i]);
+                    if (message.level != null && message.level.length) {
+                        writer.uint32(/* id 9, wireType 2 =*/74).fork();
+                        for (let i = 0; i < message.level.length; ++i)
+                            writer.int32(message.level[i]);
+                        writer.ldelim();
+                    }
+                    if (message.symbolCount != null && message.symbolCount.length) {
+                        writer.uint32(/* id 10, wireType 2 =*/82).fork();
+                        for (let i = 0; i < message.symbolCount.length; ++i)
+                            writer.int32(message.symbolCount[i]);
+                        writer.ldelim();
+                    }
+                    if (message.areaTier != null && message.areaTier.length) {
+                        writer.uint32(/* id 11, wireType 2 =*/90).fork();
+                        for (let i = 0; i < message.areaTier.length; ++i)
+                            writer.int32(message.areaTier[i]);
+                        writer.ldelim();
+                    }
+                    return writer;
+                };
+
+                /**
+                 * Encodes the specified CardColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.CardColumns.verify|verify} messages.
+                 * @function encodeDelimited
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {codescalpel.map.v1.ICardColumns} message CardColumns message or plain object to encode
+                 * @param {$protobuf.Writer} [writer] Writer to encode to
+                 * @returns {$protobuf.Writer} Writer
+                 */
+                CardColumns.encodeDelimited = function encodeDelimited(message, writer) {
+                    return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+                };
+
+                /**
+                 * Decodes a CardColumns message from the specified reader or buffer.
+                 * @function decode
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                 * @param {number} [length] Message length if known beforehand
+                 * @returns {codescalpel.map.v1.CardColumns} CardColumns
+                 * @throws {Error} If the payload is not a reader or valid buffer
+                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                 */
+                CardColumns.decode = function decode(reader, length, error, long) {
+                    if (!(reader instanceof $Reader))
+                        reader = $Reader.create(reader);
+                    if (long === undefined)
+                        long = 0;
+                    if (long > $Reader.recursionLimit)
+                        throw Error("maximum nesting depth exceeded");
+                    let end = length === undefined ? reader.len : reader.pos + length, message = new $root.codescalpel.map.v1.CardColumns();
+                    while (reader.pos < end) {
+                        let tag = reader.uint32();
+                        if (tag === error)
+                            break;
+                        switch (tag >>> 3) {
+                        case 1: {
+                                if (!(message.id && message.id.length))
+                                    message.id = [];
+                                message.id.push(reader.string());
+                                break;
+                            }
+                        case 2: {
+                                if (!(message.x && message.x.length))
+                                    message.x = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.x.push(reader.double());
+                                } else
+                                    message.x.push(reader.double());
+                                break;
+                            }
+                        case 3: {
+                                if (!(message.y && message.y.length))
+                                    message.y = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.y.push(reader.double());
+                                } else
+                                    message.y.push(reader.double());
+                                break;
+                            }
+                        case 4: {
+                                if (!(message.w && message.w.length))
+                                    message.w = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.w.push(reader.double());
+                                } else
+                                    message.w.push(reader.double());
+                                break;
+                            }
+                        case 5: {
+                                if (!(message.h && message.h.length))
+                                    message.h = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.h.push(reader.double());
+                                } else
+                                    message.h.push(reader.double());
+                                break;
+                            }
+                        case 6: {
+                                if (!(message.title && message.title.length))
+                                    message.title = [];
+                                message.title.push(reader.string());
+                                break;
+                            }
+                        case 7: {
+                                if (!(message.subtitle && message.subtitle.length))
+                                    message.subtitle = [];
+                                message.subtitle.push(reader.string());
+                                break;
+                            }
+                        case 8: {
+                                if (!(message.communityId && message.communityId.length))
+                                    message.communityId = [];
+                                message.communityId.push(reader.string());
+                                break;
+                            }
+                        case 9: {
+                                if (!(message.level && message.level.length))
+                                    message.level = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.level.push(reader.int32());
+                                } else
+                                    message.level.push(reader.int32());
+                                break;
+                            }
+                        case 10: {
+                                if (!(message.symbolCount && message.symbolCount.length))
+                                    message.symbolCount = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.symbolCount.push(reader.int32());
+                                } else
+                                    message.symbolCount.push(reader.int32());
+                                break;
+                            }
+                        case 11: {
+                                if (!(message.areaTier && message.areaTier.length))
+                                    message.areaTier = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.areaTier.push(reader.int32());
+                                } else
+                                    message.areaTier.push(reader.int32());
+                                break;
+                            }
+                        default:
+                            reader.skipType(tag & 7, long);
+                            break;
+                        }
+                    }
+                    return message;
+                };
+
+                /**
+                 * Decodes a CardColumns message from the specified reader or buffer, length delimited.
+                 * @function decodeDelimited
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                 * @returns {codescalpel.map.v1.CardColumns} CardColumns
+                 * @throws {Error} If the payload is not a reader or valid buffer
+                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                 */
+                CardColumns.decodeDelimited = function decodeDelimited(reader) {
+                    if (!(reader instanceof $Reader))
+                        reader = new $Reader(reader);
+                    return this.decode(reader, reader.uint32());
+                };
+
+                /**
+                 * Verifies a CardColumns message.
+                 * @function verify
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {Object.<string,*>} message Plain object to verify
+                 * @returns {string|null} `null` if valid, otherwise the reason why it is not
+                 */
+                CardColumns.verify = function verify(message, long) {
+                    if (typeof message !== "object" || message === null)
+                        return "object expected";
+                    if (long === undefined)
+                        long = 0;
+                    if (long > $util.recursionLimit)
+                        return "maximum nesting depth exceeded";
+                    if (message.id != null && Object.hasOwnProperty.call(message, "id")) {
+                        if (!Array.isArray(message.id))
+                            return "id: array expected";
+                        for (let i = 0; i < message.id.length; ++i)
+                            if (!$util.isString(message.id[i]))
+                                return "id: string[] expected";
+                    }
+                    if (message.x != null && Object.hasOwnProperty.call(message, "x")) {
+                        if (!Array.isArray(message.x))
+                            return "x: array expected";
+                        for (let i = 0; i < message.x.length; ++i)
+                            if (typeof message.x[i] !== "number")
+                                return "x: number[] expected";
+                    }
+                    if (message.y != null && Object.hasOwnProperty.call(message, "y")) {
+                        if (!Array.isArray(message.y))
+                            return "y: array expected";
+                        for (let i = 0; i < message.y.length; ++i)
+                            if (typeof message.y[i] !== "number")
+                                return "y: number[] expected";
+                    }
+                    if (message.w != null && Object.hasOwnProperty.call(message, "w")) {
+                        if (!Array.isArray(message.w))
+                            return "w: array expected";
+                        for (let i = 0; i < message.w.length; ++i)
+                            if (typeof message.w[i] !== "number")
+                                return "w: number[] expected";
+                    }
+                    if (message.h != null && Object.hasOwnProperty.call(message, "h")) {
+                        if (!Array.isArray(message.h))
+                            return "h: array expected";
+                        for (let i = 0; i < message.h.length; ++i)
+                            if (typeof message.h[i] !== "number")
+                                return "h: number[] expected";
+                    }
+                    if (message.title != null && Object.hasOwnProperty.call(message, "title")) {
+                        if (!Array.isArray(message.title))
+                            return "title: array expected";
+                        for (let i = 0; i < message.title.length; ++i)
+                            if (!$util.isString(message.title[i]))
+                                return "title: string[] expected";
+                    }
+                    if (message.subtitle != null && Object.hasOwnProperty.call(message, "subtitle")) {
+                        if (!Array.isArray(message.subtitle))
+                            return "subtitle: array expected";
+                        for (let i = 0; i < message.subtitle.length; ++i)
+                            if (!$util.isString(message.subtitle[i]))
+                                return "subtitle: string[] expected";
+                    }
+                    if (message.communityId != null && Object.hasOwnProperty.call(message, "communityId")) {
+                        if (!Array.isArray(message.communityId))
+                            return "communityId: array expected";
+                        for (let i = 0; i < message.communityId.length; ++i)
+                            if (!$util.isString(message.communityId[i]))
+                                return "communityId: string[] expected";
+                    }
+                    if (message.level != null && Object.hasOwnProperty.call(message, "level")) {
+                        if (!Array.isArray(message.level))
+                            return "level: array expected";
+                        for (let i = 0; i < message.level.length; ++i)
+                            if (!$util.isInteger(message.level[i]))
+                                return "level: integer[] expected";
+                    }
+                    if (message.symbolCount != null && Object.hasOwnProperty.call(message, "symbolCount")) {
+                        if (!Array.isArray(message.symbolCount))
+                            return "symbolCount: array expected";
+                        for (let i = 0; i < message.symbolCount.length; ++i)
+                            if (!$util.isInteger(message.symbolCount[i]))
+                                return "symbolCount: integer[] expected";
+                    }
+                    if (message.areaTier != null && Object.hasOwnProperty.call(message, "areaTier")) {
+                        if (!Array.isArray(message.areaTier))
+                            return "areaTier: array expected";
+                        for (let i = 0; i < message.areaTier.length; ++i)
+                            if (!$util.isInteger(message.areaTier[i]))
+                                return "areaTier: integer[] expected";
+                    }
+                    return null;
+                };
+
+                /**
+                 * Creates a CardColumns message from a plain object. Also converts values to their respective internal types.
+                 * @function fromObject
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {Object.<string,*>} object Plain object
+                 * @returns {codescalpel.map.v1.CardColumns} CardColumns
+                 */
+                CardColumns.fromObject = function fromObject(object, long) {
+                    if (object instanceof $root.codescalpel.map.v1.CardColumns)
+                        return object;
+                    if (!$util.isObject(object))
+                        throw TypeError(".codescalpel.map.v1.CardColumns: object expected");
+                    if (long === undefined)
+                        long = 0;
+                    if (long > $util.recursionLimit)
+                        throw Error("maximum nesting depth exceeded");
+                    let message = new $root.codescalpel.map.v1.CardColumns();
+                    if (object.id) {
+                        if (!Array.isArray(object.id))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.id: array expected");
+                        message.id = [];
+                        for (let i = 0; i < object.id.length; ++i)
+                            message.id[i] = String(object.id[i]);
+                    }
+                    if (object.x) {
+                        if (!Array.isArray(object.x))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.x: array expected");
+                        message.x = [];
+                        for (let i = 0; i < object.x.length; ++i)
+                            message.x[i] = Number(object.x[i]);
+                    }
+                    if (object.y) {
+                        if (!Array.isArray(object.y))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.y: array expected");
+                        message.y = [];
+                        for (let i = 0; i < object.y.length; ++i)
+                            message.y[i] = Number(object.y[i]);
+                    }
+                    if (object.w) {
+                        if (!Array.isArray(object.w))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.w: array expected");
+                        message.w = [];
+                        for (let i = 0; i < object.w.length; ++i)
+                            message.w[i] = Number(object.w[i]);
+                    }
+                    if (object.h) {
+                        if (!Array.isArray(object.h))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.h: array expected");
+                        message.h = [];
+                        for (let i = 0; i < object.h.length; ++i)
+                            message.h[i] = Number(object.h[i]);
+                    }
+                    if (object.title) {
+                        if (!Array.isArray(object.title))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.title: array expected");
+                        message.title = [];
+                        for (let i = 0; i < object.title.length; ++i)
+                            message.title[i] = String(object.title[i]);
+                    }
+                    if (object.subtitle) {
+                        if (!Array.isArray(object.subtitle))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.subtitle: array expected");
+                        message.subtitle = [];
+                        for (let i = 0; i < object.subtitle.length; ++i)
+                            message.subtitle[i] = String(object.subtitle[i]);
+                    }
+                    if (object.communityId) {
+                        if (!Array.isArray(object.communityId))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.communityId: array expected");
+                        message.communityId = [];
+                        for (let i = 0; i < object.communityId.length; ++i)
+                            message.communityId[i] = String(object.communityId[i]);
+                    }
+                    if (object.level) {
+                        if (!Array.isArray(object.level))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.level: array expected");
+                        message.level = [];
+                        for (let i = 0; i < object.level.length; ++i)
+                            message.level[i] = object.level[i] | 0;
+                    }
+                    if (object.symbolCount) {
+                        if (!Array.isArray(object.symbolCount))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.symbolCount: array expected");
+                        message.symbolCount = [];
+                        for (let i = 0; i < object.symbolCount.length; ++i)
+                            message.symbolCount[i] = object.symbolCount[i] | 0;
+                    }
+                    if (object.areaTier) {
+                        if (!Array.isArray(object.areaTier))
+                            throw TypeError(".codescalpel.map.v1.CardColumns.areaTier: array expected");
+                        message.areaTier = [];
+                        for (let i = 0; i < object.areaTier.length; ++i)
+                            message.areaTier[i] = object.areaTier[i] | 0;
+                    }
+                    return message;
+                };
+
+                /**
+                 * Creates a plain object from a CardColumns message. Also converts values to other types if specified.
+                 * @function toObject
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {codescalpel.map.v1.CardColumns} message CardColumns
+                 * @param {$protobuf.IConversionOptions} [options] Conversion options
+                 * @returns {Object.<string,*>} Plain object
+                 */
+                CardColumns.toObject = function toObject(message, options, q) {
+                    if (!options)
+                        options = {};
+                    if (q === undefined)
+                        q = 0;
+                    if (q > $util.recursionLimit)
+                        throw Error("max depth exceeded");
+                    let object = {};
+                    if (options.arrays || options.defaults) {
+                        object.id = [];
+                        object.x = [];
+                        object.y = [];
+                        object.w = [];
+                        object.h = [];
+                        object.title = [];
+                        object.subtitle = [];
+                        object.communityId = [];
+                        object.level = [];
+                        object.symbolCount = [];
+                        object.areaTier = [];
+                    }
+                    if (message.id && message.id.length) {
+                        object.id = [];
+                        for (let j = 0; j < message.id.length; ++j)
+                            object.id[j] = message.id[j];
+                    }
+                    if (message.x && message.x.length) {
+                        object.x = [];
+                        for (let j = 0; j < message.x.length; ++j)
+                            object.x[j] = options.json && !isFinite(message.x[j]) ? String(message.x[j]) : message.x[j];
+                    }
+                    if (message.y && message.y.length) {
+                        object.y = [];
+                        for (let j = 0; j < message.y.length; ++j)
+                            object.y[j] = options.json && !isFinite(message.y[j]) ? String(message.y[j]) : message.y[j];
+                    }
+                    if (message.w && message.w.length) {
+                        object.w = [];
+                        for (let j = 0; j < message.w.length; ++j)
+                            object.w[j] = options.json && !isFinite(message.w[j]) ? String(message.w[j]) : message.w[j];
+                    }
+                    if (message.h && message.h.length) {
+                        object.h = [];
+                        for (let j = 0; j < message.h.length; ++j)
+                            object.h[j] = options.json && !isFinite(message.h[j]) ? String(message.h[j]) : message.h[j];
+                    }
+                    if (message.title && message.title.length) {
+                        object.title = [];
+                        for (let j = 0; j < message.title.length; ++j)
+                            object.title[j] = message.title[j];
+                    }
+                    if (message.subtitle && message.subtitle.length) {
+                        object.subtitle = [];
+                        for (let j = 0; j < message.subtitle.length; ++j)
+                            object.subtitle[j] = message.subtitle[j];
+                    }
+                    if (message.communityId && message.communityId.length) {
+                        object.communityId = [];
+                        for (let j = 0; j < message.communityId.length; ++j)
+                            object.communityId[j] = message.communityId[j];
+                    }
+                    if (message.level && message.level.length) {
+                        object.level = [];
+                        for (let j = 0; j < message.level.length; ++j)
+                            object.level[j] = message.level[j];
+                    }
+                    if (message.symbolCount && message.symbolCount.length) {
+                        object.symbolCount = [];
+                        for (let j = 0; j < message.symbolCount.length; ++j)
+                            object.symbolCount[j] = message.symbolCount[j];
+                    }
+                    if (message.areaTier && message.areaTier.length) {
+                        object.areaTier = [];
+                        for (let j = 0; j < message.areaTier.length; ++j)
+                            object.areaTier[j] = message.areaTier[j];
+                    }
+                    return object;
+                };
+
+                /**
+                 * Converts this CardColumns to JSON.
+                 * @function toJSON
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @instance
+                 * @returns {Object.<string,*>} JSON object
+                 */
+                CardColumns.prototype.toJSON = function toJSON() {
+                    return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+                };
+
+                /**
+                 * Gets the default type url for CardColumns
+                 * @function getTypeUrl
+                 * @memberof codescalpel.map.v1.CardColumns
+                 * @static
+                 * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                 * @returns {string} The default type url
+                 */
+                CardColumns.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                    if (typeUrlPrefix === undefined) {
+                        typeUrlPrefix = "type.googleapis.com";
+                    }
+                    return typeUrlPrefix + "/codescalpel.map.v1.CardColumns";
+                };
+
+                return CardColumns;
+            })();
+
+            v1.ContainerColumns = (function() {
+
+                /**
+                 * Properties of a ContainerColumns.
+                 * @memberof codescalpel.map.v1
+                 * @interface IContainerColumns
+                 * @property {Array.<string>|null} [id] ContainerColumns id
+                 * @property {Array.<number>|null} [x] ContainerColumns x
+                 * @property {Array.<number>|null} [y] ContainerColumns y
+                 * @property {Array.<number>|null} [w] ContainerColumns w
+                 * @property {Array.<number>|null} [h] ContainerColumns h
+                 * @property {Array.<number>|null} [level] ContainerColumns level
+                 * @property {Array.<string>|null} [label] ContainerColumns label
+                 * @property {Array.<number>|null} [nodeCount] ContainerColumns nodeCount
+                 * @property {Array.<number>|null} [fileCount] ContainerColumns fileCount
+                 */
+
+                /**
+                 * Constructs a new ContainerColumns.
+                 * @memberof codescalpel.map.v1
+                 * @classdesc Represents a ContainerColumns.
+                 * @implements IContainerColumns
+                 * @constructor
+                 * @param {codescalpel.map.v1.IContainerColumns=} [properties] Properties to set
+                 */
+                function ContainerColumns(properties) {
+                    this.id = [];
+                    this.x = [];
+                    this.y = [];
+                    this.w = [];
+                    this.h = [];
+                    this.level = [];
+                    this.label = [];
+                    this.nodeCount = [];
+                    this.fileCount = [];
+                    if (properties)
+                        for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                            if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                this[keys[i]] = properties[keys[i]];
+                }
+
+                /**
+                 * ContainerColumns id.
+                 * @member {Array.<string>} id
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.id = $util.emptyArray;
+
+                /**
+                 * ContainerColumns x.
+                 * @member {Array.<number>} x
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.x = $util.emptyArray;
+
+                /**
+                 * ContainerColumns y.
+                 * @member {Array.<number>} y
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.y = $util.emptyArray;
+
+                /**
+                 * ContainerColumns w.
+                 * @member {Array.<number>} w
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.w = $util.emptyArray;
+
+                /**
+                 * ContainerColumns h.
+                 * @member {Array.<number>} h
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.h = $util.emptyArray;
+
+                /**
+                 * ContainerColumns level.
+                 * @member {Array.<number>} level
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.level = $util.emptyArray;
+
+                /**
+                 * ContainerColumns label.
+                 * @member {Array.<string>} label
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.label = $util.emptyArray;
+
+                /**
+                 * ContainerColumns nodeCount.
+                 * @member {Array.<number>} nodeCount
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.nodeCount = $util.emptyArray;
+
+                /**
+                 * ContainerColumns fileCount.
+                 * @member {Array.<number>} fileCount
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 */
+                ContainerColumns.prototype.fileCount = $util.emptyArray;
+
+                /**
+                 * Creates a new ContainerColumns instance using the specified properties.
+                 * @function create
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {codescalpel.map.v1.IContainerColumns=} [properties] Properties to set
+                 * @returns {codescalpel.map.v1.ContainerColumns} ContainerColumns instance
+                 */
+                ContainerColumns.create = function create(properties) {
+                    return new ContainerColumns(properties);
+                };
+
+                /**
+                 * Encodes the specified ContainerColumns message. Does not implicitly {@link codescalpel.map.v1.ContainerColumns.verify|verify} messages.
+                 * @function encode
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {codescalpel.map.v1.IContainerColumns} message ContainerColumns message or plain object to encode
+                 * @param {$protobuf.Writer} [writer] Writer to encode to
+                 * @returns {$protobuf.Writer} Writer
+                 */
+                ContainerColumns.encode = function encode(message, writer, q) {
+                    if (!writer)
+                        writer = $Writer.create();
+                    if (q === undefined)
+                        q = 0;
+                    if (q > $util.recursionLimit)
+                        throw Error("max depth exceeded");
+                    if (message.id != null && message.id.length)
+                        for (let i = 0; i < message.id.length; ++i)
+                            writer.uint32(/* id 1, wireType 2 =*/10).string(message.id[i]);
+                    if (message.x != null && message.x.length) {
+                        writer.uint32(/* id 2, wireType 2 =*/18).fork();
+                        for (let i = 0; i < message.x.length; ++i)
+                            writer.double(message.x[i]);
+                        writer.ldelim();
+                    }
+                    if (message.y != null && message.y.length) {
+                        writer.uint32(/* id 3, wireType 2 =*/26).fork();
+                        for (let i = 0; i < message.y.length; ++i)
+                            writer.double(message.y[i]);
+                        writer.ldelim();
+                    }
+                    if (message.w != null && message.w.length) {
+                        writer.uint32(/* id 4, wireType 2 =*/34).fork();
+                        for (let i = 0; i < message.w.length; ++i)
+                            writer.double(message.w[i]);
+                        writer.ldelim();
+                    }
+                    if (message.h != null && message.h.length) {
+                        writer.uint32(/* id 5, wireType 2 =*/42).fork();
+                        for (let i = 0; i < message.h.length; ++i)
+                            writer.double(message.h[i]);
+                        writer.ldelim();
+                    }
+                    if (message.level != null && message.level.length) {
+                        writer.uint32(/* id 6, wireType 2 =*/50).fork();
+                        for (let i = 0; i < message.level.length; ++i)
+                            writer.int32(message.level[i]);
+                        writer.ldelim();
+                    }
+                    if (message.label != null && message.label.length)
+                        for (let i = 0; i < message.label.length; ++i)
+                            writer.uint32(/* id 7, wireType 2 =*/58).string(message.label[i]);
+                    if (message.nodeCount != null && message.nodeCount.length) {
+                        writer.uint32(/* id 8, wireType 2 =*/66).fork();
+                        for (let i = 0; i < message.nodeCount.length; ++i)
+                            writer.int32(message.nodeCount[i]);
+                        writer.ldelim();
+                    }
+                    if (message.fileCount != null && message.fileCount.length) {
+                        writer.uint32(/* id 9, wireType 2 =*/74).fork();
+                        for (let i = 0; i < message.fileCount.length; ++i)
+                            writer.int32(message.fileCount[i]);
+                        writer.ldelim();
+                    }
+                    return writer;
+                };
+
+                /**
+                 * Encodes the specified ContainerColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.ContainerColumns.verify|verify} messages.
+                 * @function encodeDelimited
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {codescalpel.map.v1.IContainerColumns} message ContainerColumns message or plain object to encode
+                 * @param {$protobuf.Writer} [writer] Writer to encode to
+                 * @returns {$protobuf.Writer} Writer
+                 */
+                ContainerColumns.encodeDelimited = function encodeDelimited(message, writer) {
+                    return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+                };
+
+                /**
+                 * Decodes a ContainerColumns message from the specified reader or buffer.
+                 * @function decode
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                 * @param {number} [length] Message length if known beforehand
+                 * @returns {codescalpel.map.v1.ContainerColumns} ContainerColumns
+                 * @throws {Error} If the payload is not a reader or valid buffer
+                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                 */
+                ContainerColumns.decode = function decode(reader, length, error, long) {
+                    if (!(reader instanceof $Reader))
+                        reader = $Reader.create(reader);
+                    if (long === undefined)
+                        long = 0;
+                    if (long > $Reader.recursionLimit)
+                        throw Error("maximum nesting depth exceeded");
+                    let end = length === undefined ? reader.len : reader.pos + length, message = new $root.codescalpel.map.v1.ContainerColumns();
+                    while (reader.pos < end) {
+                        let tag = reader.uint32();
+                        if (tag === error)
+                            break;
+                        switch (tag >>> 3) {
+                        case 1: {
+                                if (!(message.id && message.id.length))
+                                    message.id = [];
+                                message.id.push(reader.string());
+                                break;
+                            }
+                        case 2: {
+                                if (!(message.x && message.x.length))
+                                    message.x = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.x.push(reader.double());
+                                } else
+                                    message.x.push(reader.double());
+                                break;
+                            }
+                        case 3: {
+                                if (!(message.y && message.y.length))
+                                    message.y = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.y.push(reader.double());
+                                } else
+                                    message.y.push(reader.double());
+                                break;
+                            }
+                        case 4: {
+                                if (!(message.w && message.w.length))
+                                    message.w = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.w.push(reader.double());
+                                } else
+                                    message.w.push(reader.double());
+                                break;
+                            }
+                        case 5: {
+                                if (!(message.h && message.h.length))
+                                    message.h = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.h.push(reader.double());
+                                } else
+                                    message.h.push(reader.double());
+                                break;
+                            }
+                        case 6: {
+                                if (!(message.level && message.level.length))
+                                    message.level = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.level.push(reader.int32());
+                                } else
+                                    message.level.push(reader.int32());
+                                break;
+                            }
+                        case 7: {
+                                if (!(message.label && message.label.length))
+                                    message.label = [];
+                                message.label.push(reader.string());
+                                break;
+                            }
+                        case 8: {
+                                if (!(message.nodeCount && message.nodeCount.length))
+                                    message.nodeCount = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.nodeCount.push(reader.int32());
+                                } else
+                                    message.nodeCount.push(reader.int32());
+                                break;
+                            }
+                        case 9: {
+                                if (!(message.fileCount && message.fileCount.length))
+                                    message.fileCount = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.fileCount.push(reader.int32());
+                                } else
+                                    message.fileCount.push(reader.int32());
+                                break;
+                            }
+                        default:
+                            reader.skipType(tag & 7, long);
+                            break;
+                        }
+                    }
+                    return message;
+                };
+
+                /**
+                 * Decodes a ContainerColumns message from the specified reader or buffer, length delimited.
+                 * @function decodeDelimited
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                 * @returns {codescalpel.map.v1.ContainerColumns} ContainerColumns
+                 * @throws {Error} If the payload is not a reader or valid buffer
+                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                 */
+                ContainerColumns.decodeDelimited = function decodeDelimited(reader) {
+                    if (!(reader instanceof $Reader))
+                        reader = new $Reader(reader);
+                    return this.decode(reader, reader.uint32());
+                };
+
+                /**
+                 * Verifies a ContainerColumns message.
+                 * @function verify
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {Object.<string,*>} message Plain object to verify
+                 * @returns {string|null} `null` if valid, otherwise the reason why it is not
+                 */
+                ContainerColumns.verify = function verify(message, long) {
+                    if (typeof message !== "object" || message === null)
+                        return "object expected";
+                    if (long === undefined)
+                        long = 0;
+                    if (long > $util.recursionLimit)
+                        return "maximum nesting depth exceeded";
+                    if (message.id != null && Object.hasOwnProperty.call(message, "id")) {
+                        if (!Array.isArray(message.id))
+                            return "id: array expected";
+                        for (let i = 0; i < message.id.length; ++i)
+                            if (!$util.isString(message.id[i]))
+                                return "id: string[] expected";
+                    }
+                    if (message.x != null && Object.hasOwnProperty.call(message, "x")) {
+                        if (!Array.isArray(message.x))
+                            return "x: array expected";
+                        for (let i = 0; i < message.x.length; ++i)
+                            if (typeof message.x[i] !== "number")
+                                return "x: number[] expected";
+                    }
+                    if (message.y != null && Object.hasOwnProperty.call(message, "y")) {
+                        if (!Array.isArray(message.y))
+                            return "y: array expected";
+                        for (let i = 0; i < message.y.length; ++i)
+                            if (typeof message.y[i] !== "number")
+                                return "y: number[] expected";
+                    }
+                    if (message.w != null && Object.hasOwnProperty.call(message, "w")) {
+                        if (!Array.isArray(message.w))
+                            return "w: array expected";
+                        for (let i = 0; i < message.w.length; ++i)
+                            if (typeof message.w[i] !== "number")
+                                return "w: number[] expected";
+                    }
+                    if (message.h != null && Object.hasOwnProperty.call(message, "h")) {
+                        if (!Array.isArray(message.h))
+                            return "h: array expected";
+                        for (let i = 0; i < message.h.length; ++i)
+                            if (typeof message.h[i] !== "number")
+                                return "h: number[] expected";
+                    }
+                    if (message.level != null && Object.hasOwnProperty.call(message, "level")) {
+                        if (!Array.isArray(message.level))
+                            return "level: array expected";
+                        for (let i = 0; i < message.level.length; ++i)
+                            if (!$util.isInteger(message.level[i]))
+                                return "level: integer[] expected";
+                    }
+                    if (message.label != null && Object.hasOwnProperty.call(message, "label")) {
+                        if (!Array.isArray(message.label))
+                            return "label: array expected";
+                        for (let i = 0; i < message.label.length; ++i)
+                            if (!$util.isString(message.label[i]))
+                                return "label: string[] expected";
+                    }
+                    if (message.nodeCount != null && Object.hasOwnProperty.call(message, "nodeCount")) {
+                        if (!Array.isArray(message.nodeCount))
+                            return "nodeCount: array expected";
+                        for (let i = 0; i < message.nodeCount.length; ++i)
+                            if (!$util.isInteger(message.nodeCount[i]))
+                                return "nodeCount: integer[] expected";
+                    }
+                    if (message.fileCount != null && Object.hasOwnProperty.call(message, "fileCount")) {
+                        if (!Array.isArray(message.fileCount))
+                            return "fileCount: array expected";
+                        for (let i = 0; i < message.fileCount.length; ++i)
+                            if (!$util.isInteger(message.fileCount[i]))
+                                return "fileCount: integer[] expected";
+                    }
+                    return null;
+                };
+
+                /**
+                 * Creates a ContainerColumns message from a plain object. Also converts values to their respective internal types.
+                 * @function fromObject
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {Object.<string,*>} object Plain object
+                 * @returns {codescalpel.map.v1.ContainerColumns} ContainerColumns
+                 */
+                ContainerColumns.fromObject = function fromObject(object, long) {
+                    if (object instanceof $root.codescalpel.map.v1.ContainerColumns)
+                        return object;
+                    if (!$util.isObject(object))
+                        throw TypeError(".codescalpel.map.v1.ContainerColumns: object expected");
+                    if (long === undefined)
+                        long = 0;
+                    if (long > $util.recursionLimit)
+                        throw Error("maximum nesting depth exceeded");
+                    let message = new $root.codescalpel.map.v1.ContainerColumns();
+                    if (object.id) {
+                        if (!Array.isArray(object.id))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.id: array expected");
+                        message.id = [];
+                        for (let i = 0; i < object.id.length; ++i)
+                            message.id[i] = String(object.id[i]);
+                    }
+                    if (object.x) {
+                        if (!Array.isArray(object.x))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.x: array expected");
+                        message.x = [];
+                        for (let i = 0; i < object.x.length; ++i)
+                            message.x[i] = Number(object.x[i]);
+                    }
+                    if (object.y) {
+                        if (!Array.isArray(object.y))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.y: array expected");
+                        message.y = [];
+                        for (let i = 0; i < object.y.length; ++i)
+                            message.y[i] = Number(object.y[i]);
+                    }
+                    if (object.w) {
+                        if (!Array.isArray(object.w))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.w: array expected");
+                        message.w = [];
+                        for (let i = 0; i < object.w.length; ++i)
+                            message.w[i] = Number(object.w[i]);
+                    }
+                    if (object.h) {
+                        if (!Array.isArray(object.h))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.h: array expected");
+                        message.h = [];
+                        for (let i = 0; i < object.h.length; ++i)
+                            message.h[i] = Number(object.h[i]);
+                    }
+                    if (object.level) {
+                        if (!Array.isArray(object.level))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.level: array expected");
+                        message.level = [];
+                        for (let i = 0; i < object.level.length; ++i)
+                            message.level[i] = object.level[i] | 0;
+                    }
+                    if (object.label) {
+                        if (!Array.isArray(object.label))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.label: array expected");
+                        message.label = [];
+                        for (let i = 0; i < object.label.length; ++i)
+                            message.label[i] = String(object.label[i]);
+                    }
+                    if (object.nodeCount) {
+                        if (!Array.isArray(object.nodeCount))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.nodeCount: array expected");
+                        message.nodeCount = [];
+                        for (let i = 0; i < object.nodeCount.length; ++i)
+                            message.nodeCount[i] = object.nodeCount[i] | 0;
+                    }
+                    if (object.fileCount) {
+                        if (!Array.isArray(object.fileCount))
+                            throw TypeError(".codescalpel.map.v1.ContainerColumns.fileCount: array expected");
+                        message.fileCount = [];
+                        for (let i = 0; i < object.fileCount.length; ++i)
+                            message.fileCount[i] = object.fileCount[i] | 0;
+                    }
+                    return message;
+                };
+
+                /**
+                 * Creates a plain object from a ContainerColumns message. Also converts values to other types if specified.
+                 * @function toObject
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {codescalpel.map.v1.ContainerColumns} message ContainerColumns
+                 * @param {$protobuf.IConversionOptions} [options] Conversion options
+                 * @returns {Object.<string,*>} Plain object
+                 */
+                ContainerColumns.toObject = function toObject(message, options, q) {
+                    if (!options)
+                        options = {};
+                    if (q === undefined)
+                        q = 0;
+                    if (q > $util.recursionLimit)
+                        throw Error("max depth exceeded");
+                    let object = {};
+                    if (options.arrays || options.defaults) {
+                        object.id = [];
+                        object.x = [];
+                        object.y = [];
+                        object.w = [];
+                        object.h = [];
+                        object.level = [];
+                        object.label = [];
+                        object.nodeCount = [];
+                        object.fileCount = [];
+                    }
+                    if (message.id && message.id.length) {
+                        object.id = [];
+                        for (let j = 0; j < message.id.length; ++j)
+                            object.id[j] = message.id[j];
+                    }
+                    if (message.x && message.x.length) {
+                        object.x = [];
+                        for (let j = 0; j < message.x.length; ++j)
+                            object.x[j] = options.json && !isFinite(message.x[j]) ? String(message.x[j]) : message.x[j];
+                    }
+                    if (message.y && message.y.length) {
+                        object.y = [];
+                        for (let j = 0; j < message.y.length; ++j)
+                            object.y[j] = options.json && !isFinite(message.y[j]) ? String(message.y[j]) : message.y[j];
+                    }
+                    if (message.w && message.w.length) {
+                        object.w = [];
+                        for (let j = 0; j < message.w.length; ++j)
+                            object.w[j] = options.json && !isFinite(message.w[j]) ? String(message.w[j]) : message.w[j];
+                    }
+                    if (message.h && message.h.length) {
+                        object.h = [];
+                        for (let j = 0; j < message.h.length; ++j)
+                            object.h[j] = options.json && !isFinite(message.h[j]) ? String(message.h[j]) : message.h[j];
+                    }
+                    if (message.level && message.level.length) {
+                        object.level = [];
+                        for (let j = 0; j < message.level.length; ++j)
+                            object.level[j] = message.level[j];
+                    }
+                    if (message.label && message.label.length) {
+                        object.label = [];
+                        for (let j = 0; j < message.label.length; ++j)
+                            object.label[j] = message.label[j];
+                    }
+                    if (message.nodeCount && message.nodeCount.length) {
+                        object.nodeCount = [];
+                        for (let j = 0; j < message.nodeCount.length; ++j)
+                            object.nodeCount[j] = message.nodeCount[j];
+                    }
+                    if (message.fileCount && message.fileCount.length) {
+                        object.fileCount = [];
+                        for (let j = 0; j < message.fileCount.length; ++j)
+                            object.fileCount[j] = message.fileCount[j];
+                    }
+                    return object;
+                };
+
+                /**
+                 * Converts this ContainerColumns to JSON.
+                 * @function toJSON
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @instance
+                 * @returns {Object.<string,*>} JSON object
+                 */
+                ContainerColumns.prototype.toJSON = function toJSON() {
+                    return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+                };
+
+                /**
+                 * Gets the default type url for ContainerColumns
+                 * @function getTypeUrl
+                 * @memberof codescalpel.map.v1.ContainerColumns
+                 * @static
+                 * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                 * @returns {string} The default type url
+                 */
+                ContainerColumns.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                    if (typeUrlPrefix === undefined) {
+                        typeUrlPrefix = "type.googleapis.com";
+                    }
+                    return typeUrlPrefix + "/codescalpel.map.v1.ContainerColumns";
+                };
+
+                return ContainerColumns;
             })();
 
             v1.LowClarityLayer = (function() {
@@ -1345,13 +3103,8 @@ export const codescalpel = $root.codescalpel = (() => {
                  * Properties of a LowClarityLayer.
                  * @memberof codescalpel.map.v1
                  * @interface ILowClarityLayer
-                 * @property {Array.<string>|null} [communityId] LowClarityLayer communityId
-                 * @property {Array.<number>|null} [communityX] LowClarityLayer communityX
-                 * @property {Array.<number>|null} [communityY] LowClarityLayer communityY
-                 * @property {Array.<number>|null} [communityW] LowClarityLayer communityW
-                 * @property {Array.<number>|null} [communityH] LowClarityLayer communityH
-                 * @property {Array.<number>|null} [communityNodeCount] LowClarityLayer communityNodeCount
-                 * @property {Array.<codescalpel.map.v1.ITrunkLine>|null} [trunks] LowClarityLayer trunks
+                 * @property {codescalpel.map.v1.IContainerColumns|null} [containers] LowClarityLayer containers
+                 * @property {codescalpel.map.v1.IEdgeColumns|null} [edges] LowClarityLayer edges
                  */
 
                 /**
@@ -1363,13 +3116,6 @@ export const codescalpel = $root.codescalpel = (() => {
                  * @param {codescalpel.map.v1.ILowClarityLayer=} [properties] Properties to set
                  */
                 function LowClarityLayer(properties) {
-                    this.communityId = [];
-                    this.communityX = [];
-                    this.communityY = [];
-                    this.communityW = [];
-                    this.communityH = [];
-                    this.communityNodeCount = [];
-                    this.trunks = [];
                     if (properties)
                         for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                             if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -1377,60 +3123,20 @@ export const codescalpel = $root.codescalpel = (() => {
                 }
 
                 /**
-                 * LowClarityLayer communityId.
-                 * @member {Array.<string>} communityId
+                 * LowClarityLayer containers.
+                 * @member {codescalpel.map.v1.IContainerColumns|null|undefined} containers
                  * @memberof codescalpel.map.v1.LowClarityLayer
                  * @instance
                  */
-                LowClarityLayer.prototype.communityId = $util.emptyArray;
+                LowClarityLayer.prototype.containers = null;
 
                 /**
-                 * LowClarityLayer communityX.
-                 * @member {Array.<number>} communityX
+                 * LowClarityLayer edges.
+                 * @member {codescalpel.map.v1.IEdgeColumns|null|undefined} edges
                  * @memberof codescalpel.map.v1.LowClarityLayer
                  * @instance
                  */
-                LowClarityLayer.prototype.communityX = $util.emptyArray;
-
-                /**
-                 * LowClarityLayer communityY.
-                 * @member {Array.<number>} communityY
-                 * @memberof codescalpel.map.v1.LowClarityLayer
-                 * @instance
-                 */
-                LowClarityLayer.prototype.communityY = $util.emptyArray;
-
-                /**
-                 * LowClarityLayer communityW.
-                 * @member {Array.<number>} communityW
-                 * @memberof codescalpel.map.v1.LowClarityLayer
-                 * @instance
-                 */
-                LowClarityLayer.prototype.communityW = $util.emptyArray;
-
-                /**
-                 * LowClarityLayer communityH.
-                 * @member {Array.<number>} communityH
-                 * @memberof codescalpel.map.v1.LowClarityLayer
-                 * @instance
-                 */
-                LowClarityLayer.prototype.communityH = $util.emptyArray;
-
-                /**
-                 * LowClarityLayer communityNodeCount.
-                 * @member {Array.<number>} communityNodeCount
-                 * @memberof codescalpel.map.v1.LowClarityLayer
-                 * @instance
-                 */
-                LowClarityLayer.prototype.communityNodeCount = $util.emptyArray;
-
-                /**
-                 * LowClarityLayer trunks.
-                 * @member {Array.<codescalpel.map.v1.ITrunkLine>} trunks
-                 * @memberof codescalpel.map.v1.LowClarityLayer
-                 * @instance
-                 */
-                LowClarityLayer.prototype.trunks = $util.emptyArray;
+                LowClarityLayer.prototype.edges = null;
 
                 /**
                  * Creates a new LowClarityLayer instance using the specified properties.
@@ -1460,42 +3166,10 @@ export const codescalpel = $root.codescalpel = (() => {
                         q = 0;
                     if (q > $util.recursionLimit)
                         throw Error("max depth exceeded");
-                    if (message.communityId != null && message.communityId.length)
-                        for (let i = 0; i < message.communityId.length; ++i)
-                            writer.uint32(/* id 1, wireType 2 =*/10).string(message.communityId[i]);
-                    if (message.communityX != null && message.communityX.length) {
-                        writer.uint32(/* id 2, wireType 2 =*/18).fork();
-                        for (let i = 0; i < message.communityX.length; ++i)
-                            writer.double(message.communityX[i]);
-                        writer.ldelim();
-                    }
-                    if (message.communityY != null && message.communityY.length) {
-                        writer.uint32(/* id 3, wireType 2 =*/26).fork();
-                        for (let i = 0; i < message.communityY.length; ++i)
-                            writer.double(message.communityY[i]);
-                        writer.ldelim();
-                    }
-                    if (message.communityW != null && message.communityW.length) {
-                        writer.uint32(/* id 4, wireType 2 =*/34).fork();
-                        for (let i = 0; i < message.communityW.length; ++i)
-                            writer.double(message.communityW[i]);
-                        writer.ldelim();
-                    }
-                    if (message.communityH != null && message.communityH.length) {
-                        writer.uint32(/* id 5, wireType 2 =*/42).fork();
-                        for (let i = 0; i < message.communityH.length; ++i)
-                            writer.double(message.communityH[i]);
-                        writer.ldelim();
-                    }
-                    if (message.communityNodeCount != null && message.communityNodeCount.length) {
-                        writer.uint32(/* id 6, wireType 2 =*/50).fork();
-                        for (let i = 0; i < message.communityNodeCount.length; ++i)
-                            writer.int32(message.communityNodeCount[i]);
-                        writer.ldelim();
-                    }
-                    if (message.trunks != null && message.trunks.length)
-                        for (let i = 0; i < message.trunks.length; ++i)
-                            $root.codescalpel.map.v1.TrunkLine.encode(message.trunks[i], writer.uint32(/* id 10, wireType 2 =*/82).fork(), q + 1).ldelim();
+                    if (message.containers != null && Object.hasOwnProperty.call(message, "containers"))
+                        $root.codescalpel.map.v1.ContainerColumns.encode(message.containers, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                    if (message.edges != null && Object.hasOwnProperty.call(message, "edges"))
+                        $root.codescalpel.map.v1.EdgeColumns.encode(message.edges, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
                     return writer;
                 };
 
@@ -1537,70 +3211,11 @@ export const codescalpel = $root.codescalpel = (() => {
                             break;
                         switch (tag >>> 3) {
                         case 1: {
-                                if (!(message.communityId && message.communityId.length))
-                                    message.communityId = [];
-                                message.communityId.push(reader.string());
+                                message.containers = $root.codescalpel.map.v1.ContainerColumns.decode(reader, reader.uint32(), undefined, long + 1);
                                 break;
                             }
                         case 2: {
-                                if (!(message.communityX && message.communityX.length))
-                                    message.communityX = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.communityX.push(reader.double());
-                                } else
-                                    message.communityX.push(reader.double());
-                                break;
-                            }
-                        case 3: {
-                                if (!(message.communityY && message.communityY.length))
-                                    message.communityY = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.communityY.push(reader.double());
-                                } else
-                                    message.communityY.push(reader.double());
-                                break;
-                            }
-                        case 4: {
-                                if (!(message.communityW && message.communityW.length))
-                                    message.communityW = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.communityW.push(reader.double());
-                                } else
-                                    message.communityW.push(reader.double());
-                                break;
-                            }
-                        case 5: {
-                                if (!(message.communityH && message.communityH.length))
-                                    message.communityH = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.communityH.push(reader.double());
-                                } else
-                                    message.communityH.push(reader.double());
-                                break;
-                            }
-                        case 6: {
-                                if (!(message.communityNodeCount && message.communityNodeCount.length))
-                                    message.communityNodeCount = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.communityNodeCount.push(reader.int32());
-                                } else
-                                    message.communityNodeCount.push(reader.int32());
-                                break;
-                            }
-                        case 10: {
-                                if (!(message.trunks && message.trunks.length))
-                                    message.trunks = [];
-                                message.trunks.push($root.codescalpel.map.v1.TrunkLine.decode(reader, reader.uint32(), undefined, long + 1));
+                                message.edges = $root.codescalpel.map.v1.EdgeColumns.decode(reader, reader.uint32(), undefined, long + 1);
                                 break;
                             }
                         default:
@@ -1642,56 +3257,15 @@ export const codescalpel = $root.codescalpel = (() => {
                         long = 0;
                     if (long > $util.recursionLimit)
                         return "maximum nesting depth exceeded";
-                    if (message.communityId != null && Object.hasOwnProperty.call(message, "communityId")) {
-                        if (!Array.isArray(message.communityId))
-                            return "communityId: array expected";
-                        for (let i = 0; i < message.communityId.length; ++i)
-                            if (!$util.isString(message.communityId[i]))
-                                return "communityId: string[] expected";
+                    if (message.containers != null && Object.hasOwnProperty.call(message, "containers")) {
+                        let error = $root.codescalpel.map.v1.ContainerColumns.verify(message.containers, long + 1);
+                        if (error)
+                            return "containers." + error;
                     }
-                    if (message.communityX != null && Object.hasOwnProperty.call(message, "communityX")) {
-                        if (!Array.isArray(message.communityX))
-                            return "communityX: array expected";
-                        for (let i = 0; i < message.communityX.length; ++i)
-                            if (typeof message.communityX[i] !== "number")
-                                return "communityX: number[] expected";
-                    }
-                    if (message.communityY != null && Object.hasOwnProperty.call(message, "communityY")) {
-                        if (!Array.isArray(message.communityY))
-                            return "communityY: array expected";
-                        for (let i = 0; i < message.communityY.length; ++i)
-                            if (typeof message.communityY[i] !== "number")
-                                return "communityY: number[] expected";
-                    }
-                    if (message.communityW != null && Object.hasOwnProperty.call(message, "communityW")) {
-                        if (!Array.isArray(message.communityW))
-                            return "communityW: array expected";
-                        for (let i = 0; i < message.communityW.length; ++i)
-                            if (typeof message.communityW[i] !== "number")
-                                return "communityW: number[] expected";
-                    }
-                    if (message.communityH != null && Object.hasOwnProperty.call(message, "communityH")) {
-                        if (!Array.isArray(message.communityH))
-                            return "communityH: array expected";
-                        for (let i = 0; i < message.communityH.length; ++i)
-                            if (typeof message.communityH[i] !== "number")
-                                return "communityH: number[] expected";
-                    }
-                    if (message.communityNodeCount != null && Object.hasOwnProperty.call(message, "communityNodeCount")) {
-                        if (!Array.isArray(message.communityNodeCount))
-                            return "communityNodeCount: array expected";
-                        for (let i = 0; i < message.communityNodeCount.length; ++i)
-                            if (!$util.isInteger(message.communityNodeCount[i]))
-                                return "communityNodeCount: integer[] expected";
-                    }
-                    if (message.trunks != null && Object.hasOwnProperty.call(message, "trunks")) {
-                        if (!Array.isArray(message.trunks))
-                            return "trunks: array expected";
-                        for (let i = 0; i < message.trunks.length; ++i) {
-                            let error = $root.codescalpel.map.v1.TrunkLine.verify(message.trunks[i], long + 1);
-                            if (error)
-                                return "trunks." + error;
-                        }
+                    if (message.edges != null && Object.hasOwnProperty.call(message, "edges")) {
+                        let error = $root.codescalpel.map.v1.EdgeColumns.verify(message.edges, long + 1);
+                        if (error)
+                            return "edges." + error;
                     }
                     return null;
                 };
@@ -1714,57 +3288,15 @@ export const codescalpel = $root.codescalpel = (() => {
                     if (long > $util.recursionLimit)
                         throw Error("maximum nesting depth exceeded");
                     let message = new $root.codescalpel.map.v1.LowClarityLayer();
-                    if (object.communityId) {
-                        if (!Array.isArray(object.communityId))
-                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.communityId: array expected");
-                        message.communityId = [];
-                        for (let i = 0; i < object.communityId.length; ++i)
-                            message.communityId[i] = String(object.communityId[i]);
+                    if (object.containers != null) {
+                        if (!$util.isObject(object.containers))
+                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.containers: object expected");
+                        message.containers = $root.codescalpel.map.v1.ContainerColumns.fromObject(object.containers, long + 1);
                     }
-                    if (object.communityX) {
-                        if (!Array.isArray(object.communityX))
-                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.communityX: array expected");
-                        message.communityX = [];
-                        for (let i = 0; i < object.communityX.length; ++i)
-                            message.communityX[i] = Number(object.communityX[i]);
-                    }
-                    if (object.communityY) {
-                        if (!Array.isArray(object.communityY))
-                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.communityY: array expected");
-                        message.communityY = [];
-                        for (let i = 0; i < object.communityY.length; ++i)
-                            message.communityY[i] = Number(object.communityY[i]);
-                    }
-                    if (object.communityW) {
-                        if (!Array.isArray(object.communityW))
-                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.communityW: array expected");
-                        message.communityW = [];
-                        for (let i = 0; i < object.communityW.length; ++i)
-                            message.communityW[i] = Number(object.communityW[i]);
-                    }
-                    if (object.communityH) {
-                        if (!Array.isArray(object.communityH))
-                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.communityH: array expected");
-                        message.communityH = [];
-                        for (let i = 0; i < object.communityH.length; ++i)
-                            message.communityH[i] = Number(object.communityH[i]);
-                    }
-                    if (object.communityNodeCount) {
-                        if (!Array.isArray(object.communityNodeCount))
-                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.communityNodeCount: array expected");
-                        message.communityNodeCount = [];
-                        for (let i = 0; i < object.communityNodeCount.length; ++i)
-                            message.communityNodeCount[i] = object.communityNodeCount[i] | 0;
-                    }
-                    if (object.trunks) {
-                        if (!Array.isArray(object.trunks))
-                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.trunks: array expected");
-                        message.trunks = [];
-                        for (let i = 0; i < object.trunks.length; ++i) {
-                            if (!$util.isObject(object.trunks[i]))
-                                throw TypeError(".codescalpel.map.v1.LowClarityLayer.trunks: object expected");
-                            message.trunks[i] = $root.codescalpel.map.v1.TrunkLine.fromObject(object.trunks[i], long + 1);
-                        }
+                    if (object.edges != null) {
+                        if (!$util.isObject(object.edges))
+                            throw TypeError(".codescalpel.map.v1.LowClarityLayer.edges: object expected");
+                        message.edges = $root.codescalpel.map.v1.EdgeColumns.fromObject(object.edges, long + 1);
                     }
                     return message;
                 };
@@ -1786,50 +3318,14 @@ export const codescalpel = $root.codescalpel = (() => {
                     if (q > $util.recursionLimit)
                         throw Error("max depth exceeded");
                     let object = {};
-                    if (options.arrays || options.defaults) {
-                        object.communityId = [];
-                        object.communityX = [];
-                        object.communityY = [];
-                        object.communityW = [];
-                        object.communityH = [];
-                        object.communityNodeCount = [];
-                        object.trunks = [];
+                    if (options.defaults) {
+                        object.containers = null;
+                        object.edges = null;
                     }
-                    if (message.communityId && message.communityId.length) {
-                        object.communityId = [];
-                        for (let j = 0; j < message.communityId.length; ++j)
-                            object.communityId[j] = message.communityId[j];
-                    }
-                    if (message.communityX && message.communityX.length) {
-                        object.communityX = [];
-                        for (let j = 0; j < message.communityX.length; ++j)
-                            object.communityX[j] = options.json && !isFinite(message.communityX[j]) ? String(message.communityX[j]) : message.communityX[j];
-                    }
-                    if (message.communityY && message.communityY.length) {
-                        object.communityY = [];
-                        for (let j = 0; j < message.communityY.length; ++j)
-                            object.communityY[j] = options.json && !isFinite(message.communityY[j]) ? String(message.communityY[j]) : message.communityY[j];
-                    }
-                    if (message.communityW && message.communityW.length) {
-                        object.communityW = [];
-                        for (let j = 0; j < message.communityW.length; ++j)
-                            object.communityW[j] = options.json && !isFinite(message.communityW[j]) ? String(message.communityW[j]) : message.communityW[j];
-                    }
-                    if (message.communityH && message.communityH.length) {
-                        object.communityH = [];
-                        for (let j = 0; j < message.communityH.length; ++j)
-                            object.communityH[j] = options.json && !isFinite(message.communityH[j]) ? String(message.communityH[j]) : message.communityH[j];
-                    }
-                    if (message.communityNodeCount && message.communityNodeCount.length) {
-                        object.communityNodeCount = [];
-                        for (let j = 0; j < message.communityNodeCount.length; ++j)
-                            object.communityNodeCount[j] = message.communityNodeCount[j];
-                    }
-                    if (message.trunks && message.trunks.length) {
-                        object.trunks = [];
-                        for (let j = 0; j < message.trunks.length; ++j)
-                            object.trunks[j] = $root.codescalpel.map.v1.TrunkLine.toObject(message.trunks[j], options, q + 1);
-                    }
+                    if (message.containers != null && Object.hasOwnProperty.call(message, "containers"))
+                        object.containers = $root.codescalpel.map.v1.ContainerColumns.toObject(message.containers, options, q + 1);
+                    if (message.edges != null && Object.hasOwnProperty.call(message, "edges"))
+                        object.edges = $root.codescalpel.map.v1.EdgeColumns.toObject(message.edges, options, q + 1);
                     return object;
                 };
 
@@ -2196,6 +3692,7 @@ export const codescalpel = $root.codescalpel = (() => {
                  * @property {Array.<string>|null} [text] LabelSet text
                  * @property {Array.<number>|null} [importance] LabelSet importance
                  * @property {Array.<number>|null} [minLod] LabelSet minLod
+                 * @property {Array.<number>|null} [kind] LabelSet kind
                  */
 
                 /**
@@ -2212,6 +3709,7 @@ export const codescalpel = $root.codescalpel = (() => {
                     this.text = [];
                     this.importance = [];
                     this.minLod = [];
+                    this.kind = [];
                     if (properties)
                         for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                             if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -2257,6 +3755,14 @@ export const codescalpel = $root.codescalpel = (() => {
                  * @instance
                  */
                 LabelSet.prototype.minLod = $util.emptyArray;
+
+                /**
+                 * LabelSet kind.
+                 * @member {Array.<number>} kind
+                 * @memberof codescalpel.map.v1.LabelSet
+                 * @instance
+                 */
+                LabelSet.prototype.kind = $util.emptyArray;
 
                 /**
                  * Creates a new LabelSet instance using the specified properties.
@@ -2311,6 +3817,12 @@ export const codescalpel = $root.codescalpel = (() => {
                         writer.uint32(/* id 5, wireType 2 =*/42).fork();
                         for (let i = 0; i < message.minLod.length; ++i)
                             writer.int32(message.minLod[i]);
+                        writer.ldelim();
+                    }
+                    if (message.kind != null && message.kind.length) {
+                        writer.uint32(/* id 6, wireType 2 =*/50).fork();
+                        for (let i = 0; i < message.kind.length; ++i)
+                            writer.int32(message.kind[i]);
                         writer.ldelim();
                     }
                     return writer;
@@ -2403,6 +3915,17 @@ export const codescalpel = $root.codescalpel = (() => {
                                     message.minLod.push(reader.int32());
                                 break;
                             }
+                        case 6: {
+                                if (!(message.kind && message.kind.length))
+                                    message.kind = [];
+                                if ((tag & 7) === 2) {
+                                    let end2 = reader.uint32() + reader.pos;
+                                    while (reader.pos < end2)
+                                        message.kind.push(reader.int32());
+                                } else
+                                    message.kind.push(reader.int32());
+                                break;
+                            }
                         default:
                             reader.skipType(tag & 7, long);
                             break;
@@ -2477,6 +4000,13 @@ export const codescalpel = $root.codescalpel = (() => {
                             if (!$util.isInteger(message.minLod[i]))
                                 return "minLod: integer[] expected";
                     }
+                    if (message.kind != null && Object.hasOwnProperty.call(message, "kind")) {
+                        if (!Array.isArray(message.kind))
+                            return "kind: array expected";
+                        for (let i = 0; i < message.kind.length; ++i)
+                            if (!$util.isInteger(message.kind[i]))
+                                return "kind: integer[] expected";
+                    }
                     return null;
                 };
 
@@ -2533,6 +4063,13 @@ export const codescalpel = $root.codescalpel = (() => {
                         for (let i = 0; i < object.minLod.length; ++i)
                             message.minLod[i] = object.minLod[i] | 0;
                     }
+                    if (object.kind) {
+                        if (!Array.isArray(object.kind))
+                            throw TypeError(".codescalpel.map.v1.LabelSet.kind: array expected");
+                        message.kind = [];
+                        for (let i = 0; i < object.kind.length; ++i)
+                            message.kind[i] = object.kind[i] | 0;
+                    }
                     return message;
                 };
 
@@ -2559,6 +4096,7 @@ export const codescalpel = $root.codescalpel = (() => {
                         object.text = [];
                         object.importance = [];
                         object.minLod = [];
+                        object.kind = [];
                     }
                     if (message.x && message.x.length) {
                         object.x = [];
@@ -2584,6 +4122,11 @@ export const codescalpel = $root.codescalpel = (() => {
                         object.minLod = [];
                         for (let j = 0; j < message.minLod.length; ++j)
                             object.minLod[j] = message.minLod[j];
+                    }
+                    if (message.kind && message.kind.length) {
+                        object.kind = [];
+                        for (let j = 0; j < message.kind.length; ++j)
+                            object.kind[j] = message.kind[j];
                     }
                     return object;
                 };
@@ -3217,1097 +4760,6 @@ export const codescalpel = $root.codescalpel = (() => {
                 return MapManifest;
             })();
 
-            v1.NodeColumns = (function() {
-
-                /**
-                 * Properties of a NodeColumns.
-                 * @memberof codescalpel.map.v1
-                 * @interface INodeColumns
-                 * @property {Array.<string>|null} [id] NodeColumns id
-                 * @property {Array.<number>|null} [x] NodeColumns x
-                 * @property {Array.<number>|null} [y] NodeColumns y
-                 * @property {Array.<number>|null} [w] NodeColumns w
-                 * @property {Array.<number>|null} [h] NodeColumns h
-                 * @property {Array.<number>|null} [areaTier] NodeColumns areaTier
-                 * @property {Array.<string>|null} [communityId] NodeColumns communityId
-                 * @property {Array.<number>|null} [level] NodeColumns level
-                 * @property {Array.<number>|null} [symbolCount] NodeColumns symbolCount
-                 */
-
-                /**
-                 * Constructs a new NodeColumns.
-                 * @memberof codescalpel.map.v1
-                 * @classdesc Represents a NodeColumns.
-                 * @implements INodeColumns
-                 * @constructor
-                 * @param {codescalpel.map.v1.INodeColumns=} [properties] Properties to set
-                 */
-                function NodeColumns(properties) {
-                    this.id = [];
-                    this.x = [];
-                    this.y = [];
-                    this.w = [];
-                    this.h = [];
-                    this.areaTier = [];
-                    this.communityId = [];
-                    this.level = [];
-                    this.symbolCount = [];
-                    if (properties)
-                        for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
-                            if (properties[keys[i]] != null && keys[i] !== "__proto__")
-                                this[keys[i]] = properties[keys[i]];
-                }
-
-                /**
-                 * NodeColumns id.
-                 * @member {Array.<string>} id
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.id = $util.emptyArray;
-
-                /**
-                 * NodeColumns x.
-                 * @member {Array.<number>} x
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.x = $util.emptyArray;
-
-                /**
-                 * NodeColumns y.
-                 * @member {Array.<number>} y
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.y = $util.emptyArray;
-
-                /**
-                 * NodeColumns w.
-                 * @member {Array.<number>} w
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.w = $util.emptyArray;
-
-                /**
-                 * NodeColumns h.
-                 * @member {Array.<number>} h
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.h = $util.emptyArray;
-
-                /**
-                 * NodeColumns areaTier.
-                 * @member {Array.<number>} areaTier
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.areaTier = $util.emptyArray;
-
-                /**
-                 * NodeColumns communityId.
-                 * @member {Array.<string>} communityId
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.communityId = $util.emptyArray;
-
-                /**
-                 * NodeColumns level.
-                 * @member {Array.<number>} level
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.level = $util.emptyArray;
-
-                /**
-                 * NodeColumns symbolCount.
-                 * @member {Array.<number>} symbolCount
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 */
-                NodeColumns.prototype.symbolCount = $util.emptyArray;
-
-                /**
-                 * Creates a new NodeColumns instance using the specified properties.
-                 * @function create
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {codescalpel.map.v1.INodeColumns=} [properties] Properties to set
-                 * @returns {codescalpel.map.v1.NodeColumns} NodeColumns instance
-                 */
-                NodeColumns.create = function create(properties) {
-                    return new NodeColumns(properties);
-                };
-
-                /**
-                 * Encodes the specified NodeColumns message. Does not implicitly {@link codescalpel.map.v1.NodeColumns.verify|verify} messages.
-                 * @function encode
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {codescalpel.map.v1.INodeColumns} message NodeColumns message or plain object to encode
-                 * @param {$protobuf.Writer} [writer] Writer to encode to
-                 * @returns {$protobuf.Writer} Writer
-                 */
-                NodeColumns.encode = function encode(message, writer, q) {
-                    if (!writer)
-                        writer = $Writer.create();
-                    if (q === undefined)
-                        q = 0;
-                    if (q > $util.recursionLimit)
-                        throw Error("max depth exceeded");
-                    if (message.id != null && message.id.length)
-                        for (let i = 0; i < message.id.length; ++i)
-                            writer.uint32(/* id 1, wireType 2 =*/10).string(message.id[i]);
-                    if (message.x != null && message.x.length) {
-                        writer.uint32(/* id 2, wireType 2 =*/18).fork();
-                        for (let i = 0; i < message.x.length; ++i)
-                            writer.double(message.x[i]);
-                        writer.ldelim();
-                    }
-                    if (message.y != null && message.y.length) {
-                        writer.uint32(/* id 3, wireType 2 =*/26).fork();
-                        for (let i = 0; i < message.y.length; ++i)
-                            writer.double(message.y[i]);
-                        writer.ldelim();
-                    }
-                    if (message.w != null && message.w.length) {
-                        writer.uint32(/* id 4, wireType 2 =*/34).fork();
-                        for (let i = 0; i < message.w.length; ++i)
-                            writer.double(message.w[i]);
-                        writer.ldelim();
-                    }
-                    if (message.h != null && message.h.length) {
-                        writer.uint32(/* id 5, wireType 2 =*/42).fork();
-                        for (let i = 0; i < message.h.length; ++i)
-                            writer.double(message.h[i]);
-                        writer.ldelim();
-                    }
-                    if (message.areaTier != null && message.areaTier.length) {
-                        writer.uint32(/* id 6, wireType 2 =*/50).fork();
-                        for (let i = 0; i < message.areaTier.length; ++i)
-                            writer.int32(message.areaTier[i]);
-                        writer.ldelim();
-                    }
-                    if (message.communityId != null && message.communityId.length)
-                        for (let i = 0; i < message.communityId.length; ++i)
-                            writer.uint32(/* id 7, wireType 2 =*/58).string(message.communityId[i]);
-                    if (message.level != null && message.level.length) {
-                        writer.uint32(/* id 8, wireType 2 =*/66).fork();
-                        for (let i = 0; i < message.level.length; ++i)
-                            writer.int32(message.level[i]);
-                        writer.ldelim();
-                    }
-                    if (message.symbolCount != null && message.symbolCount.length) {
-                        writer.uint32(/* id 9, wireType 2 =*/74).fork();
-                        for (let i = 0; i < message.symbolCount.length; ++i)
-                            writer.int32(message.symbolCount[i]);
-                        writer.ldelim();
-                    }
-                    return writer;
-                };
-
-                /**
-                 * Encodes the specified NodeColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.NodeColumns.verify|verify} messages.
-                 * @function encodeDelimited
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {codescalpel.map.v1.INodeColumns} message NodeColumns message or plain object to encode
-                 * @param {$protobuf.Writer} [writer] Writer to encode to
-                 * @returns {$protobuf.Writer} Writer
-                 */
-                NodeColumns.encodeDelimited = function encodeDelimited(message, writer) {
-                    return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
-                };
-
-                /**
-                 * Decodes a NodeColumns message from the specified reader or buffer.
-                 * @function decode
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-                 * @param {number} [length] Message length if known beforehand
-                 * @returns {codescalpel.map.v1.NodeColumns} NodeColumns
-                 * @throws {Error} If the payload is not a reader or valid buffer
-                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
-                 */
-                NodeColumns.decode = function decode(reader, length, error, long) {
-                    if (!(reader instanceof $Reader))
-                        reader = $Reader.create(reader);
-                    if (long === undefined)
-                        long = 0;
-                    if (long > $Reader.recursionLimit)
-                        throw Error("maximum nesting depth exceeded");
-                    let end = length === undefined ? reader.len : reader.pos + length, message = new $root.codescalpel.map.v1.NodeColumns();
-                    while (reader.pos < end) {
-                        let tag = reader.uint32();
-                        if (tag === error)
-                            break;
-                        switch (tag >>> 3) {
-                        case 1: {
-                                if (!(message.id && message.id.length))
-                                    message.id = [];
-                                message.id.push(reader.string());
-                                break;
-                            }
-                        case 2: {
-                                if (!(message.x && message.x.length))
-                                    message.x = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.x.push(reader.double());
-                                } else
-                                    message.x.push(reader.double());
-                                break;
-                            }
-                        case 3: {
-                                if (!(message.y && message.y.length))
-                                    message.y = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.y.push(reader.double());
-                                } else
-                                    message.y.push(reader.double());
-                                break;
-                            }
-                        case 4: {
-                                if (!(message.w && message.w.length))
-                                    message.w = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.w.push(reader.double());
-                                } else
-                                    message.w.push(reader.double());
-                                break;
-                            }
-                        case 5: {
-                                if (!(message.h && message.h.length))
-                                    message.h = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.h.push(reader.double());
-                                } else
-                                    message.h.push(reader.double());
-                                break;
-                            }
-                        case 6: {
-                                if (!(message.areaTier && message.areaTier.length))
-                                    message.areaTier = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.areaTier.push(reader.int32());
-                                } else
-                                    message.areaTier.push(reader.int32());
-                                break;
-                            }
-                        case 7: {
-                                if (!(message.communityId && message.communityId.length))
-                                    message.communityId = [];
-                                message.communityId.push(reader.string());
-                                break;
-                            }
-                        case 8: {
-                                if (!(message.level && message.level.length))
-                                    message.level = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.level.push(reader.int32());
-                                } else
-                                    message.level.push(reader.int32());
-                                break;
-                            }
-                        case 9: {
-                                if (!(message.symbolCount && message.symbolCount.length))
-                                    message.symbolCount = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.symbolCount.push(reader.int32());
-                                } else
-                                    message.symbolCount.push(reader.int32());
-                                break;
-                            }
-                        default:
-                            reader.skipType(tag & 7, long);
-                            break;
-                        }
-                    }
-                    return message;
-                };
-
-                /**
-                 * Decodes a NodeColumns message from the specified reader or buffer, length delimited.
-                 * @function decodeDelimited
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-                 * @returns {codescalpel.map.v1.NodeColumns} NodeColumns
-                 * @throws {Error} If the payload is not a reader or valid buffer
-                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
-                 */
-                NodeColumns.decodeDelimited = function decodeDelimited(reader) {
-                    if (!(reader instanceof $Reader))
-                        reader = new $Reader(reader);
-                    return this.decode(reader, reader.uint32());
-                };
-
-                /**
-                 * Verifies a NodeColumns message.
-                 * @function verify
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {Object.<string,*>} message Plain object to verify
-                 * @returns {string|null} `null` if valid, otherwise the reason why it is not
-                 */
-                NodeColumns.verify = function verify(message, long) {
-                    if (typeof message !== "object" || message === null)
-                        return "object expected";
-                    if (long === undefined)
-                        long = 0;
-                    if (long > $util.recursionLimit)
-                        return "maximum nesting depth exceeded";
-                    if (message.id != null && Object.hasOwnProperty.call(message, "id")) {
-                        if (!Array.isArray(message.id))
-                            return "id: array expected";
-                        for (let i = 0; i < message.id.length; ++i)
-                            if (!$util.isString(message.id[i]))
-                                return "id: string[] expected";
-                    }
-                    if (message.x != null && Object.hasOwnProperty.call(message, "x")) {
-                        if (!Array.isArray(message.x))
-                            return "x: array expected";
-                        for (let i = 0; i < message.x.length; ++i)
-                            if (typeof message.x[i] !== "number")
-                                return "x: number[] expected";
-                    }
-                    if (message.y != null && Object.hasOwnProperty.call(message, "y")) {
-                        if (!Array.isArray(message.y))
-                            return "y: array expected";
-                        for (let i = 0; i < message.y.length; ++i)
-                            if (typeof message.y[i] !== "number")
-                                return "y: number[] expected";
-                    }
-                    if (message.w != null && Object.hasOwnProperty.call(message, "w")) {
-                        if (!Array.isArray(message.w))
-                            return "w: array expected";
-                        for (let i = 0; i < message.w.length; ++i)
-                            if (typeof message.w[i] !== "number")
-                                return "w: number[] expected";
-                    }
-                    if (message.h != null && Object.hasOwnProperty.call(message, "h")) {
-                        if (!Array.isArray(message.h))
-                            return "h: array expected";
-                        for (let i = 0; i < message.h.length; ++i)
-                            if (typeof message.h[i] !== "number")
-                                return "h: number[] expected";
-                    }
-                    if (message.areaTier != null && Object.hasOwnProperty.call(message, "areaTier")) {
-                        if (!Array.isArray(message.areaTier))
-                            return "areaTier: array expected";
-                        for (let i = 0; i < message.areaTier.length; ++i)
-                            if (!$util.isInteger(message.areaTier[i]))
-                                return "areaTier: integer[] expected";
-                    }
-                    if (message.communityId != null && Object.hasOwnProperty.call(message, "communityId")) {
-                        if (!Array.isArray(message.communityId))
-                            return "communityId: array expected";
-                        for (let i = 0; i < message.communityId.length; ++i)
-                            if (!$util.isString(message.communityId[i]))
-                                return "communityId: string[] expected";
-                    }
-                    if (message.level != null && Object.hasOwnProperty.call(message, "level")) {
-                        if (!Array.isArray(message.level))
-                            return "level: array expected";
-                        for (let i = 0; i < message.level.length; ++i)
-                            if (!$util.isInteger(message.level[i]))
-                                return "level: integer[] expected";
-                    }
-                    if (message.symbolCount != null && Object.hasOwnProperty.call(message, "symbolCount")) {
-                        if (!Array.isArray(message.symbolCount))
-                            return "symbolCount: array expected";
-                        for (let i = 0; i < message.symbolCount.length; ++i)
-                            if (!$util.isInteger(message.symbolCount[i]))
-                                return "symbolCount: integer[] expected";
-                    }
-                    return null;
-                };
-
-                /**
-                 * Creates a NodeColumns message from a plain object. Also converts values to their respective internal types.
-                 * @function fromObject
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {Object.<string,*>} object Plain object
-                 * @returns {codescalpel.map.v1.NodeColumns} NodeColumns
-                 */
-                NodeColumns.fromObject = function fromObject(object, long) {
-                    if (object instanceof $root.codescalpel.map.v1.NodeColumns)
-                        return object;
-                    if (!$util.isObject(object))
-                        throw TypeError(".codescalpel.map.v1.NodeColumns: object expected");
-                    if (long === undefined)
-                        long = 0;
-                    if (long > $util.recursionLimit)
-                        throw Error("maximum nesting depth exceeded");
-                    let message = new $root.codescalpel.map.v1.NodeColumns();
-                    if (object.id) {
-                        if (!Array.isArray(object.id))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.id: array expected");
-                        message.id = [];
-                        for (let i = 0; i < object.id.length; ++i)
-                            message.id[i] = String(object.id[i]);
-                    }
-                    if (object.x) {
-                        if (!Array.isArray(object.x))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.x: array expected");
-                        message.x = [];
-                        for (let i = 0; i < object.x.length; ++i)
-                            message.x[i] = Number(object.x[i]);
-                    }
-                    if (object.y) {
-                        if (!Array.isArray(object.y))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.y: array expected");
-                        message.y = [];
-                        for (let i = 0; i < object.y.length; ++i)
-                            message.y[i] = Number(object.y[i]);
-                    }
-                    if (object.w) {
-                        if (!Array.isArray(object.w))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.w: array expected");
-                        message.w = [];
-                        for (let i = 0; i < object.w.length; ++i)
-                            message.w[i] = Number(object.w[i]);
-                    }
-                    if (object.h) {
-                        if (!Array.isArray(object.h))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.h: array expected");
-                        message.h = [];
-                        for (let i = 0; i < object.h.length; ++i)
-                            message.h[i] = Number(object.h[i]);
-                    }
-                    if (object.areaTier) {
-                        if (!Array.isArray(object.areaTier))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.areaTier: array expected");
-                        message.areaTier = [];
-                        for (let i = 0; i < object.areaTier.length; ++i)
-                            message.areaTier[i] = object.areaTier[i] | 0;
-                    }
-                    if (object.communityId) {
-                        if (!Array.isArray(object.communityId))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.communityId: array expected");
-                        message.communityId = [];
-                        for (let i = 0; i < object.communityId.length; ++i)
-                            message.communityId[i] = String(object.communityId[i]);
-                    }
-                    if (object.level) {
-                        if (!Array.isArray(object.level))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.level: array expected");
-                        message.level = [];
-                        for (let i = 0; i < object.level.length; ++i)
-                            message.level[i] = object.level[i] | 0;
-                    }
-                    if (object.symbolCount) {
-                        if (!Array.isArray(object.symbolCount))
-                            throw TypeError(".codescalpel.map.v1.NodeColumns.symbolCount: array expected");
-                        message.symbolCount = [];
-                        for (let i = 0; i < object.symbolCount.length; ++i)
-                            message.symbolCount[i] = object.symbolCount[i] | 0;
-                    }
-                    return message;
-                };
-
-                /**
-                 * Creates a plain object from a NodeColumns message. Also converts values to other types if specified.
-                 * @function toObject
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {codescalpel.map.v1.NodeColumns} message NodeColumns
-                 * @param {$protobuf.IConversionOptions} [options] Conversion options
-                 * @returns {Object.<string,*>} Plain object
-                 */
-                NodeColumns.toObject = function toObject(message, options, q) {
-                    if (!options)
-                        options = {};
-                    if (q === undefined)
-                        q = 0;
-                    if (q > $util.recursionLimit)
-                        throw Error("max depth exceeded");
-                    let object = {};
-                    if (options.arrays || options.defaults) {
-                        object.id = [];
-                        object.x = [];
-                        object.y = [];
-                        object.w = [];
-                        object.h = [];
-                        object.areaTier = [];
-                        object.communityId = [];
-                        object.level = [];
-                        object.symbolCount = [];
-                    }
-                    if (message.id && message.id.length) {
-                        object.id = [];
-                        for (let j = 0; j < message.id.length; ++j)
-                            object.id[j] = message.id[j];
-                    }
-                    if (message.x && message.x.length) {
-                        object.x = [];
-                        for (let j = 0; j < message.x.length; ++j)
-                            object.x[j] = options.json && !isFinite(message.x[j]) ? String(message.x[j]) : message.x[j];
-                    }
-                    if (message.y && message.y.length) {
-                        object.y = [];
-                        for (let j = 0; j < message.y.length; ++j)
-                            object.y[j] = options.json && !isFinite(message.y[j]) ? String(message.y[j]) : message.y[j];
-                    }
-                    if (message.w && message.w.length) {
-                        object.w = [];
-                        for (let j = 0; j < message.w.length; ++j)
-                            object.w[j] = options.json && !isFinite(message.w[j]) ? String(message.w[j]) : message.w[j];
-                    }
-                    if (message.h && message.h.length) {
-                        object.h = [];
-                        for (let j = 0; j < message.h.length; ++j)
-                            object.h[j] = options.json && !isFinite(message.h[j]) ? String(message.h[j]) : message.h[j];
-                    }
-                    if (message.areaTier && message.areaTier.length) {
-                        object.areaTier = [];
-                        for (let j = 0; j < message.areaTier.length; ++j)
-                            object.areaTier[j] = message.areaTier[j];
-                    }
-                    if (message.communityId && message.communityId.length) {
-                        object.communityId = [];
-                        for (let j = 0; j < message.communityId.length; ++j)
-                            object.communityId[j] = message.communityId[j];
-                    }
-                    if (message.level && message.level.length) {
-                        object.level = [];
-                        for (let j = 0; j < message.level.length; ++j)
-                            object.level[j] = message.level[j];
-                    }
-                    if (message.symbolCount && message.symbolCount.length) {
-                        object.symbolCount = [];
-                        for (let j = 0; j < message.symbolCount.length; ++j)
-                            object.symbolCount[j] = message.symbolCount[j];
-                    }
-                    return object;
-                };
-
-                /**
-                 * Converts this NodeColumns to JSON.
-                 * @function toJSON
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @instance
-                 * @returns {Object.<string,*>} JSON object
-                 */
-                NodeColumns.prototype.toJSON = function toJSON() {
-                    return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
-                };
-
-                /**
-                 * Gets the default type url for NodeColumns
-                 * @function getTypeUrl
-                 * @memberof codescalpel.map.v1.NodeColumns
-                 * @static
-                 * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
-                 * @returns {string} The default type url
-                 */
-                NodeColumns.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
-                    if (typeUrlPrefix === undefined) {
-                        typeUrlPrefix = "type.googleapis.com";
-                    }
-                    return typeUrlPrefix + "/codescalpel.map.v1.NodeColumns";
-                };
-
-                return NodeColumns;
-            })();
-
-            v1.RoadColumns = (function() {
-
-                /**
-                 * Properties of a RoadColumns.
-                 * @memberof codescalpel.map.v1
-                 * @interface IRoadColumns
-                 * @property {Array.<number>|null} [points] RoadColumns points
-                 * @property {Array.<number>|null} [offset] RoadColumns offset
-                 * @property {Array.<number>|null} [width] RoadColumns width
-                 * @property {Array.<number>|null} [roadType] RoadColumns roadType
-                 * @property {Array.<number>|null} [cornerTier] RoadColumns cornerTier
-                 * @property {Array.<string>|null} [semanticClass] RoadColumns semanticClass
-                 */
-
-                /**
-                 * Constructs a new RoadColumns.
-                 * @memberof codescalpel.map.v1
-                 * @classdesc Represents a RoadColumns.
-                 * @implements IRoadColumns
-                 * @constructor
-                 * @param {codescalpel.map.v1.IRoadColumns=} [properties] Properties to set
-                 */
-                function RoadColumns(properties) {
-                    this.points = [];
-                    this.offset = [];
-                    this.width = [];
-                    this.roadType = [];
-                    this.cornerTier = [];
-                    this.semanticClass = [];
-                    if (properties)
-                        for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
-                            if (properties[keys[i]] != null && keys[i] !== "__proto__")
-                                this[keys[i]] = properties[keys[i]];
-                }
-
-                /**
-                 * RoadColumns points.
-                 * @member {Array.<number>} points
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @instance
-                 */
-                RoadColumns.prototype.points = $util.emptyArray;
-
-                /**
-                 * RoadColumns offset.
-                 * @member {Array.<number>} offset
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @instance
-                 */
-                RoadColumns.prototype.offset = $util.emptyArray;
-
-                /**
-                 * RoadColumns width.
-                 * @member {Array.<number>} width
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @instance
-                 */
-                RoadColumns.prototype.width = $util.emptyArray;
-
-                /**
-                 * RoadColumns roadType.
-                 * @member {Array.<number>} roadType
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @instance
-                 */
-                RoadColumns.prototype.roadType = $util.emptyArray;
-
-                /**
-                 * RoadColumns cornerTier.
-                 * @member {Array.<number>} cornerTier
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @instance
-                 */
-                RoadColumns.prototype.cornerTier = $util.emptyArray;
-
-                /**
-                 * RoadColumns semanticClass.
-                 * @member {Array.<string>} semanticClass
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @instance
-                 */
-                RoadColumns.prototype.semanticClass = $util.emptyArray;
-
-                /**
-                 * Creates a new RoadColumns instance using the specified properties.
-                 * @function create
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {codescalpel.map.v1.IRoadColumns=} [properties] Properties to set
-                 * @returns {codescalpel.map.v1.RoadColumns} RoadColumns instance
-                 */
-                RoadColumns.create = function create(properties) {
-                    return new RoadColumns(properties);
-                };
-
-                /**
-                 * Encodes the specified RoadColumns message. Does not implicitly {@link codescalpel.map.v1.RoadColumns.verify|verify} messages.
-                 * @function encode
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {codescalpel.map.v1.IRoadColumns} message RoadColumns message or plain object to encode
-                 * @param {$protobuf.Writer} [writer] Writer to encode to
-                 * @returns {$protobuf.Writer} Writer
-                 */
-                RoadColumns.encode = function encode(message, writer, q) {
-                    if (!writer)
-                        writer = $Writer.create();
-                    if (q === undefined)
-                        q = 0;
-                    if (q > $util.recursionLimit)
-                        throw Error("max depth exceeded");
-                    if (message.points != null && message.points.length) {
-                        writer.uint32(/* id 1, wireType 2 =*/10).fork();
-                        for (let i = 0; i < message.points.length; ++i)
-                            writer.double(message.points[i]);
-                        writer.ldelim();
-                    }
-                    if (message.offset != null && message.offset.length) {
-                        writer.uint32(/* id 2, wireType 2 =*/18).fork();
-                        for (let i = 0; i < message.offset.length; ++i)
-                            writer.int32(message.offset[i]);
-                        writer.ldelim();
-                    }
-                    if (message.width != null && message.width.length) {
-                        writer.uint32(/* id 3, wireType 2 =*/26).fork();
-                        for (let i = 0; i < message.width.length; ++i)
-                            writer.double(message.width[i]);
-                        writer.ldelim();
-                    }
-                    if (message.roadType != null && message.roadType.length) {
-                        writer.uint32(/* id 4, wireType 2 =*/34).fork();
-                        for (let i = 0; i < message.roadType.length; ++i)
-                            writer.int32(message.roadType[i]);
-                        writer.ldelim();
-                    }
-                    if (message.cornerTier != null && message.cornerTier.length) {
-                        writer.uint32(/* id 5, wireType 2 =*/42).fork();
-                        for (let i = 0; i < message.cornerTier.length; ++i)
-                            writer.int32(message.cornerTier[i]);
-                        writer.ldelim();
-                    }
-                    if (message.semanticClass != null && message.semanticClass.length)
-                        for (let i = 0; i < message.semanticClass.length; ++i)
-                            writer.uint32(/* id 6, wireType 2 =*/50).string(message.semanticClass[i]);
-                    return writer;
-                };
-
-                /**
-                 * Encodes the specified RoadColumns message, length delimited. Does not implicitly {@link codescalpel.map.v1.RoadColumns.verify|verify} messages.
-                 * @function encodeDelimited
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {codescalpel.map.v1.IRoadColumns} message RoadColumns message or plain object to encode
-                 * @param {$protobuf.Writer} [writer] Writer to encode to
-                 * @returns {$protobuf.Writer} Writer
-                 */
-                RoadColumns.encodeDelimited = function encodeDelimited(message, writer) {
-                    return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
-                };
-
-                /**
-                 * Decodes a RoadColumns message from the specified reader or buffer.
-                 * @function decode
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-                 * @param {number} [length] Message length if known beforehand
-                 * @returns {codescalpel.map.v1.RoadColumns} RoadColumns
-                 * @throws {Error} If the payload is not a reader or valid buffer
-                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
-                 */
-                RoadColumns.decode = function decode(reader, length, error, long) {
-                    if (!(reader instanceof $Reader))
-                        reader = $Reader.create(reader);
-                    if (long === undefined)
-                        long = 0;
-                    if (long > $Reader.recursionLimit)
-                        throw Error("maximum nesting depth exceeded");
-                    let end = length === undefined ? reader.len : reader.pos + length, message = new $root.codescalpel.map.v1.RoadColumns();
-                    while (reader.pos < end) {
-                        let tag = reader.uint32();
-                        if (tag === error)
-                            break;
-                        switch (tag >>> 3) {
-                        case 1: {
-                                if (!(message.points && message.points.length))
-                                    message.points = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.points.push(reader.double());
-                                } else
-                                    message.points.push(reader.double());
-                                break;
-                            }
-                        case 2: {
-                                if (!(message.offset && message.offset.length))
-                                    message.offset = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.offset.push(reader.int32());
-                                } else
-                                    message.offset.push(reader.int32());
-                                break;
-                            }
-                        case 3: {
-                                if (!(message.width && message.width.length))
-                                    message.width = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.width.push(reader.double());
-                                } else
-                                    message.width.push(reader.double());
-                                break;
-                            }
-                        case 4: {
-                                if (!(message.roadType && message.roadType.length))
-                                    message.roadType = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.roadType.push(reader.int32());
-                                } else
-                                    message.roadType.push(reader.int32());
-                                break;
-                            }
-                        case 5: {
-                                if (!(message.cornerTier && message.cornerTier.length))
-                                    message.cornerTier = [];
-                                if ((tag & 7) === 2) {
-                                    let end2 = reader.uint32() + reader.pos;
-                                    while (reader.pos < end2)
-                                        message.cornerTier.push(reader.int32());
-                                } else
-                                    message.cornerTier.push(reader.int32());
-                                break;
-                            }
-                        case 6: {
-                                if (!(message.semanticClass && message.semanticClass.length))
-                                    message.semanticClass = [];
-                                message.semanticClass.push(reader.string());
-                                break;
-                            }
-                        default:
-                            reader.skipType(tag & 7, long);
-                            break;
-                        }
-                    }
-                    return message;
-                };
-
-                /**
-                 * Decodes a RoadColumns message from the specified reader or buffer, length delimited.
-                 * @function decodeDelimited
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-                 * @returns {codescalpel.map.v1.RoadColumns} RoadColumns
-                 * @throws {Error} If the payload is not a reader or valid buffer
-                 * @throws {$protobuf.util.ProtocolError} If required fields are missing
-                 */
-                RoadColumns.decodeDelimited = function decodeDelimited(reader) {
-                    if (!(reader instanceof $Reader))
-                        reader = new $Reader(reader);
-                    return this.decode(reader, reader.uint32());
-                };
-
-                /**
-                 * Verifies a RoadColumns message.
-                 * @function verify
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {Object.<string,*>} message Plain object to verify
-                 * @returns {string|null} `null` if valid, otherwise the reason why it is not
-                 */
-                RoadColumns.verify = function verify(message, long) {
-                    if (typeof message !== "object" || message === null)
-                        return "object expected";
-                    if (long === undefined)
-                        long = 0;
-                    if (long > $util.recursionLimit)
-                        return "maximum nesting depth exceeded";
-                    if (message.points != null && Object.hasOwnProperty.call(message, "points")) {
-                        if (!Array.isArray(message.points))
-                            return "points: array expected";
-                        for (let i = 0; i < message.points.length; ++i)
-                            if (typeof message.points[i] !== "number")
-                                return "points: number[] expected";
-                    }
-                    if (message.offset != null && Object.hasOwnProperty.call(message, "offset")) {
-                        if (!Array.isArray(message.offset))
-                            return "offset: array expected";
-                        for (let i = 0; i < message.offset.length; ++i)
-                            if (!$util.isInteger(message.offset[i]))
-                                return "offset: integer[] expected";
-                    }
-                    if (message.width != null && Object.hasOwnProperty.call(message, "width")) {
-                        if (!Array.isArray(message.width))
-                            return "width: array expected";
-                        for (let i = 0; i < message.width.length; ++i)
-                            if (typeof message.width[i] !== "number")
-                                return "width: number[] expected";
-                    }
-                    if (message.roadType != null && Object.hasOwnProperty.call(message, "roadType")) {
-                        if (!Array.isArray(message.roadType))
-                            return "roadType: array expected";
-                        for (let i = 0; i < message.roadType.length; ++i)
-                            if (!$util.isInteger(message.roadType[i]))
-                                return "roadType: integer[] expected";
-                    }
-                    if (message.cornerTier != null && Object.hasOwnProperty.call(message, "cornerTier")) {
-                        if (!Array.isArray(message.cornerTier))
-                            return "cornerTier: array expected";
-                        for (let i = 0; i < message.cornerTier.length; ++i)
-                            if (!$util.isInteger(message.cornerTier[i]))
-                                return "cornerTier: integer[] expected";
-                    }
-                    if (message.semanticClass != null && Object.hasOwnProperty.call(message, "semanticClass")) {
-                        if (!Array.isArray(message.semanticClass))
-                            return "semanticClass: array expected";
-                        for (let i = 0; i < message.semanticClass.length; ++i)
-                            if (!$util.isString(message.semanticClass[i]))
-                                return "semanticClass: string[] expected";
-                    }
-                    return null;
-                };
-
-                /**
-                 * Creates a RoadColumns message from a plain object. Also converts values to their respective internal types.
-                 * @function fromObject
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {Object.<string,*>} object Plain object
-                 * @returns {codescalpel.map.v1.RoadColumns} RoadColumns
-                 */
-                RoadColumns.fromObject = function fromObject(object, long) {
-                    if (object instanceof $root.codescalpel.map.v1.RoadColumns)
-                        return object;
-                    if (!$util.isObject(object))
-                        throw TypeError(".codescalpel.map.v1.RoadColumns: object expected");
-                    if (long === undefined)
-                        long = 0;
-                    if (long > $util.recursionLimit)
-                        throw Error("maximum nesting depth exceeded");
-                    let message = new $root.codescalpel.map.v1.RoadColumns();
-                    if (object.points) {
-                        if (!Array.isArray(object.points))
-                            throw TypeError(".codescalpel.map.v1.RoadColumns.points: array expected");
-                        message.points = [];
-                        for (let i = 0; i < object.points.length; ++i)
-                            message.points[i] = Number(object.points[i]);
-                    }
-                    if (object.offset) {
-                        if (!Array.isArray(object.offset))
-                            throw TypeError(".codescalpel.map.v1.RoadColumns.offset: array expected");
-                        message.offset = [];
-                        for (let i = 0; i < object.offset.length; ++i)
-                            message.offset[i] = object.offset[i] | 0;
-                    }
-                    if (object.width) {
-                        if (!Array.isArray(object.width))
-                            throw TypeError(".codescalpel.map.v1.RoadColumns.width: array expected");
-                        message.width = [];
-                        for (let i = 0; i < object.width.length; ++i)
-                            message.width[i] = Number(object.width[i]);
-                    }
-                    if (object.roadType) {
-                        if (!Array.isArray(object.roadType))
-                            throw TypeError(".codescalpel.map.v1.RoadColumns.roadType: array expected");
-                        message.roadType = [];
-                        for (let i = 0; i < object.roadType.length; ++i)
-                            message.roadType[i] = object.roadType[i] | 0;
-                    }
-                    if (object.cornerTier) {
-                        if (!Array.isArray(object.cornerTier))
-                            throw TypeError(".codescalpel.map.v1.RoadColumns.cornerTier: array expected");
-                        message.cornerTier = [];
-                        for (let i = 0; i < object.cornerTier.length; ++i)
-                            message.cornerTier[i] = object.cornerTier[i] | 0;
-                    }
-                    if (object.semanticClass) {
-                        if (!Array.isArray(object.semanticClass))
-                            throw TypeError(".codescalpel.map.v1.RoadColumns.semanticClass: array expected");
-                        message.semanticClass = [];
-                        for (let i = 0; i < object.semanticClass.length; ++i)
-                            message.semanticClass[i] = String(object.semanticClass[i]);
-                    }
-                    return message;
-                };
-
-                /**
-                 * Creates a plain object from a RoadColumns message. Also converts values to other types if specified.
-                 * @function toObject
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {codescalpel.map.v1.RoadColumns} message RoadColumns
-                 * @param {$protobuf.IConversionOptions} [options] Conversion options
-                 * @returns {Object.<string,*>} Plain object
-                 */
-                RoadColumns.toObject = function toObject(message, options, q) {
-                    if (!options)
-                        options = {};
-                    if (q === undefined)
-                        q = 0;
-                    if (q > $util.recursionLimit)
-                        throw Error("max depth exceeded");
-                    let object = {};
-                    if (options.arrays || options.defaults) {
-                        object.points = [];
-                        object.offset = [];
-                        object.width = [];
-                        object.roadType = [];
-                        object.cornerTier = [];
-                        object.semanticClass = [];
-                    }
-                    if (message.points && message.points.length) {
-                        object.points = [];
-                        for (let j = 0; j < message.points.length; ++j)
-                            object.points[j] = options.json && !isFinite(message.points[j]) ? String(message.points[j]) : message.points[j];
-                    }
-                    if (message.offset && message.offset.length) {
-                        object.offset = [];
-                        for (let j = 0; j < message.offset.length; ++j)
-                            object.offset[j] = message.offset[j];
-                    }
-                    if (message.width && message.width.length) {
-                        object.width = [];
-                        for (let j = 0; j < message.width.length; ++j)
-                            object.width[j] = options.json && !isFinite(message.width[j]) ? String(message.width[j]) : message.width[j];
-                    }
-                    if (message.roadType && message.roadType.length) {
-                        object.roadType = [];
-                        for (let j = 0; j < message.roadType.length; ++j)
-                            object.roadType[j] = message.roadType[j];
-                    }
-                    if (message.cornerTier && message.cornerTier.length) {
-                        object.cornerTier = [];
-                        for (let j = 0; j < message.cornerTier.length; ++j)
-                            object.cornerTier[j] = message.cornerTier[j];
-                    }
-                    if (message.semanticClass && message.semanticClass.length) {
-                        object.semanticClass = [];
-                        for (let j = 0; j < message.semanticClass.length; ++j)
-                            object.semanticClass[j] = message.semanticClass[j];
-                    }
-                    return object;
-                };
-
-                /**
-                 * Converts this RoadColumns to JSON.
-                 * @function toJSON
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @instance
-                 * @returns {Object.<string,*>} JSON object
-                 */
-                RoadColumns.prototype.toJSON = function toJSON() {
-                    return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
-                };
-
-                /**
-                 * Gets the default type url for RoadColumns
-                 * @function getTypeUrl
-                 * @memberof codescalpel.map.v1.RoadColumns
-                 * @static
-                 * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
-                 * @returns {string} The default type url
-                 */
-                RoadColumns.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
-                    if (typeUrlPrefix === undefined) {
-                        typeUrlPrefix = "type.googleapis.com";
-                    }
-                    return typeUrlPrefix + "/codescalpel.map.v1.RoadColumns";
-                };
-
-                return RoadColumns;
-            })();
-
             v1.MapTileBatch = (function() {
 
                 /**
@@ -4615,8 +5067,8 @@ export const codescalpel = $root.codescalpel = (() => {
                  * @property {number|null} [lod] MapTile lod
                  * @property {number|null} [cellX] MapTile cellX
                  * @property {number|null} [cellY] MapTile cellY
-                 * @property {codescalpel.map.v1.INodeColumns|null} [nodes] MapTile nodes
-                 * @property {codescalpel.map.v1.IRoadColumns|null} [roads] MapTile roads
+                 * @property {codescalpel.map.v1.ICardColumns|null} [cards] MapTile cards
+                 * @property {codescalpel.map.v1.IEdgeColumns|null} [edges] MapTile edges
                  * @property {codescalpel.map.v1.ILabelSet|null} [labels] MapTile labels
                  */
 
@@ -4676,20 +5128,20 @@ export const codescalpel = $root.codescalpel = (() => {
                 MapTile.prototype.cellY = 0;
 
                 /**
-                 * MapTile nodes.
-                 * @member {codescalpel.map.v1.INodeColumns|null|undefined} nodes
+                 * MapTile cards.
+                 * @member {codescalpel.map.v1.ICardColumns|null|undefined} cards
                  * @memberof codescalpel.map.v1.MapTile
                  * @instance
                  */
-                MapTile.prototype.nodes = null;
+                MapTile.prototype.cards = null;
 
                 /**
-                 * MapTile roads.
-                 * @member {codescalpel.map.v1.IRoadColumns|null|undefined} roads
+                 * MapTile edges.
+                 * @member {codescalpel.map.v1.IEdgeColumns|null|undefined} edges
                  * @memberof codescalpel.map.v1.MapTile
                  * @instance
                  */
-                MapTile.prototype.roads = null;
+                MapTile.prototype.edges = null;
 
                 /**
                  * MapTile labels.
@@ -4737,10 +5189,10 @@ export const codescalpel = $root.codescalpel = (() => {
                         writer.uint32(/* id 4, wireType 0 =*/32).int32(message.cellX);
                     if (message.cellY != null && Object.hasOwnProperty.call(message, "cellY"))
                         writer.uint32(/* id 5, wireType 0 =*/40).int32(message.cellY);
-                    if (message.nodes != null && Object.hasOwnProperty.call(message, "nodes"))
-                        $root.codescalpel.map.v1.NodeColumns.encode(message.nodes, writer.uint32(/* id 6, wireType 2 =*/50).fork(), q + 1).ldelim();
-                    if (message.roads != null && Object.hasOwnProperty.call(message, "roads"))
-                        $root.codescalpel.map.v1.RoadColumns.encode(message.roads, writer.uint32(/* id 7, wireType 2 =*/58).fork(), q + 1).ldelim();
+                    if (message.cards != null && Object.hasOwnProperty.call(message, "cards"))
+                        $root.codescalpel.map.v1.CardColumns.encode(message.cards, writer.uint32(/* id 6, wireType 2 =*/50).fork(), q + 1).ldelim();
+                    if (message.edges != null && Object.hasOwnProperty.call(message, "edges"))
+                        $root.codescalpel.map.v1.EdgeColumns.encode(message.edges, writer.uint32(/* id 7, wireType 2 =*/58).fork(), q + 1).ldelim();
                     if (message.labels != null && Object.hasOwnProperty.call(message, "labels"))
                         $root.codescalpel.map.v1.LabelSet.encode(message.labels, writer.uint32(/* id 8, wireType 2 =*/66).fork(), q + 1).ldelim();
                     return writer;
@@ -4804,11 +5256,11 @@ export const codescalpel = $root.codescalpel = (() => {
                                 break;
                             }
                         case 6: {
-                                message.nodes = $root.codescalpel.map.v1.NodeColumns.decode(reader, reader.uint32(), undefined, long + 1);
+                                message.cards = $root.codescalpel.map.v1.CardColumns.decode(reader, reader.uint32(), undefined, long + 1);
                                 break;
                             }
                         case 7: {
-                                message.roads = $root.codescalpel.map.v1.RoadColumns.decode(reader, reader.uint32(), undefined, long + 1);
+                                message.edges = $root.codescalpel.map.v1.EdgeColumns.decode(reader, reader.uint32(), undefined, long + 1);
                                 break;
                             }
                         case 8: {
@@ -4869,15 +5321,15 @@ export const codescalpel = $root.codescalpel = (() => {
                     if (message.cellY != null && Object.hasOwnProperty.call(message, "cellY"))
                         if (!$util.isInteger(message.cellY))
                             return "cellY: integer expected";
-                    if (message.nodes != null && Object.hasOwnProperty.call(message, "nodes")) {
-                        let error = $root.codescalpel.map.v1.NodeColumns.verify(message.nodes, long + 1);
+                    if (message.cards != null && Object.hasOwnProperty.call(message, "cards")) {
+                        let error = $root.codescalpel.map.v1.CardColumns.verify(message.cards, long + 1);
                         if (error)
-                            return "nodes." + error;
+                            return "cards." + error;
                     }
-                    if (message.roads != null && Object.hasOwnProperty.call(message, "roads")) {
-                        let error = $root.codescalpel.map.v1.RoadColumns.verify(message.roads, long + 1);
+                    if (message.edges != null && Object.hasOwnProperty.call(message, "edges")) {
+                        let error = $root.codescalpel.map.v1.EdgeColumns.verify(message.edges, long + 1);
                         if (error)
-                            return "roads." + error;
+                            return "edges." + error;
                     }
                     if (message.labels != null && Object.hasOwnProperty.call(message, "labels")) {
                         let error = $root.codescalpel.map.v1.LabelSet.verify(message.labels, long + 1);
@@ -4915,15 +5367,15 @@ export const codescalpel = $root.codescalpel = (() => {
                         message.cellX = object.cellX | 0;
                     if (object.cellY != null)
                         message.cellY = object.cellY | 0;
-                    if (object.nodes != null) {
-                        if (!$util.isObject(object.nodes))
-                            throw TypeError(".codescalpel.map.v1.MapTile.nodes: object expected");
-                        message.nodes = $root.codescalpel.map.v1.NodeColumns.fromObject(object.nodes, long + 1);
+                    if (object.cards != null) {
+                        if (!$util.isObject(object.cards))
+                            throw TypeError(".codescalpel.map.v1.MapTile.cards: object expected");
+                        message.cards = $root.codescalpel.map.v1.CardColumns.fromObject(object.cards, long + 1);
                     }
-                    if (object.roads != null) {
-                        if (!$util.isObject(object.roads))
-                            throw TypeError(".codescalpel.map.v1.MapTile.roads: object expected");
-                        message.roads = $root.codescalpel.map.v1.RoadColumns.fromObject(object.roads, long + 1);
+                    if (object.edges != null) {
+                        if (!$util.isObject(object.edges))
+                            throw TypeError(".codescalpel.map.v1.MapTile.edges: object expected");
+                        message.edges = $root.codescalpel.map.v1.EdgeColumns.fromObject(object.edges, long + 1);
                     }
                     if (object.labels != null) {
                         if (!$util.isObject(object.labels))
@@ -4956,8 +5408,8 @@ export const codescalpel = $root.codescalpel = (() => {
                         object.lod = 0;
                         object.cellX = 0;
                         object.cellY = 0;
-                        object.nodes = null;
-                        object.roads = null;
+                        object.cards = null;
+                        object.edges = null;
                         object.labels = null;
                     }
                     if (message.projectId != null && Object.hasOwnProperty.call(message, "projectId"))
@@ -4970,10 +5422,10 @@ export const codescalpel = $root.codescalpel = (() => {
                         object.cellX = message.cellX;
                     if (message.cellY != null && Object.hasOwnProperty.call(message, "cellY"))
                         object.cellY = message.cellY;
-                    if (message.nodes != null && Object.hasOwnProperty.call(message, "nodes"))
-                        object.nodes = $root.codescalpel.map.v1.NodeColumns.toObject(message.nodes, options, q + 1);
-                    if (message.roads != null && Object.hasOwnProperty.call(message, "roads"))
-                        object.roads = $root.codescalpel.map.v1.RoadColumns.toObject(message.roads, options, q + 1);
+                    if (message.cards != null && Object.hasOwnProperty.call(message, "cards"))
+                        object.cards = $root.codescalpel.map.v1.CardColumns.toObject(message.cards, options, q + 1);
+                    if (message.edges != null && Object.hasOwnProperty.call(message, "edges"))
+                        object.edges = $root.codescalpel.map.v1.EdgeColumns.toObject(message.edges, options, q + 1);
                     if (message.labels != null && Object.hasOwnProperty.call(message, "labels"))
                         object.labels = $root.codescalpel.map.v1.LabelSet.toObject(message.labels, options, q + 1);
                     return object;

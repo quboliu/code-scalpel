@@ -226,9 +226,9 @@ export default function MapGraphView({ projectId }: Props) {
     const calibrateRefWidth = useCallback((tiles: DecodedTile[]) => {
         const widths: number[] = []
         for (const t of tiles) {
-            const lv = t.nodes.level
-            for (let i = 0; i < t.nodes.w.length && widths.length < 200; i++) {
-                if (lv[i] === LEVEL_FILE && t.nodes.w[i] > 0) widths.push(t.nodes.w[i])
+            const lv = t.cards.level
+            for (let i = 0; i < t.cards.w.length && widths.length < 200; i++) {
+                if (lv[i] === LEVEL_FILE && t.cards.w[i] > 0) widths.push(t.cards.w[i])
             }
         }
         if (widths.length >= 8) {
