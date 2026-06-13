@@ -1,6 +1,14 @@
-// Protocol Buffer definition for Code Scalpel graph map tiles (ADR 0023 / 设计 D6).
+// Protocol Buffer definition for Code Scalpel graph map tiles (ADR 0023 / 设计 D6 + 修订 R2).
 // 列式数组载荷：前端解码后近零转换灌 deck.gl typed array。Neo4j 只管图语义，
 // 几何/瓦片全部在 PG bytea 里走本 schema 序列化。
+//
+// R2 起瓦片 proto 一等化「建筑蓝图」要素（取代 R1 临时映射）：
+//   - CardColumns：文件卡片（标题/副标题/symbol 角标/level/rect）。
+//   - EdgeColumns：ELK 正交端口边路由（bendpoints 折线 + 端口 + 箭头 + 语义类 + weight +
+//     圆角 + cross_community + 社区对 + 端点 id），z2 区内边与 z0/z1 社区间边共用一套。
+//   - ContainerColumns：容器盒（社区/包）几何 + 标签 tab（名字/层级/节点数/文件数）。
+//   - LabelSet.kind：区分容器/卡片/边标签，前端按 kind + min_lod 分档画。
+// 退役 R1 临时态：NodeColumns / RoadColumns / TrunkLine（道路捆扎映射）。
 syntax = "proto3";
 
 package codescalpel.map.v1;
@@ -31,27 +39,62 @@ message LodThresholds {
     double z2_max_px = 3; // > 此值为 z3 预留
 }
 
-// TrunkLine 是一条社区间共享干道几何（D5），列式点序列 [x0,y0,x1,y1,...]。
-message TrunkLine {
-    string id = 1;
-    repeated double points = 2;
-    double width = 3;
-    string dominant_class = 4;
-    int32 total_flow = 5;
-    double corner_radius = 6;
-    string community_a = 7;
-    string community_b = 8;
+// EdgeColumns 是 ELK 正交端口边路由的列式数组（ADR 0023 R2）。z2 瓦片承载区内边、
+// z0/z1 低清层承载社区间聚合边，共用本 schema。每条边一段正交折线（起点 + bendpoints +
+// 终点）：points 拼接所有边折线，offset[i]..offset[i+1] 是第 i 条边的「点」区间
+// （offset 长度 = 边数 + 1，非 float 下标）。其余为逐边标量列（长度 = 边数）。
+message EdgeColumns {
+    repeated double points = 1;          // [x0,y0,x1,y1,...] 全部边折线拼接（含 bendpoints）
+    repeated int32 offset = 2;           // 每条边在 points 的起始「点」下标，长度 = 边数 + 1
+    repeated double source_port_x = 3;   // 源端口坐标（落在源卡片/容器边界）
+    repeated double source_port_y = 4;
+    repeated double target_port_x = 5;   // 目标端口坐标
+    repeated double target_port_y = 6;
+    repeated int32 arrow = 7;            // 目标端箭头朝向 0 none 1 +x→ 2 -x← 3 +y↓ 4 -y↑
+    repeated string semantic_class = 8;  // structure/call/type/data_flow/control_flow/other
+    repeated int32 weight = 9;           // 聚合流量（区内=文件对计数，区间=社区对总流量）
+    repeated double corner_radius = 10;  // 正交折线固定圆角档
+    repeated bool cross_community = 11;   // true=社区间聚合边，false=社区内边
+    repeated string community_a = 12;     // cross_community 时填，A<B 字典序
+    repeated string community_b = 13;
+    repeated string source_id = 14;       // 端点节点 id（区内=文件 id，区间=社区 id；供选中高亮）
+    repeated string target_id = 15;
 }
 
-// LowClarityLayer 是 z0/z1 全量低清层（D8）：社区色块 + 干道。随 manifest 永驻内存。
+// CardColumns 是 z2 瓦片内文件卡片的列式数组（ADR 0023 R2，取代 R1 NodeColumns）。
+// 卡片 = 圆角矩形 + 标题（文件名）+ 副标题（包/类型）+ symbol 角标。
+message CardColumns {
+    repeated string id = 1;          // 文件 id（选中/高亮键）
+    repeated double x = 2;           // 卡片左上角 X
+    repeated double y = 3;
+    repeated double w = 4;
+    repeated double h = 5;
+    repeated string title = 6;        // 卡片标题（文件名 basename）
+    repeated string subtitle = 7;     // 卡片副标题（包名 / 类型）
+    repeated string community_id = 8;
+    repeated int32 level = 9;         // LayoutLevel（2=file）
+    repeated int32 symbol_count = 10; // 符号数（角标 / 重要度）
+    repeated int32 area_tier = 11;    // 面积量化档 1..5（角标 / 重要度）
+}
+
+// ContainerColumns 是 z0/z1 容器盒（社区/包）的列式数组（ADR 0023 R2）。容器 = 淡色块底 +
+// 标签 tab（名字 + 层级）。随 manifest 低清层永驻，任何档常画，平移兜底永不空白。
+message ContainerColumns {
+    repeated string id = 1;
+    repeated double x = 2;           // 容器盒左上角 X
+    repeated double y = 3;
+    repeated double w = 4;
+    repeated double h = 5;
+    repeated int32 level = 6;        // LayoutLevel（0=community）
+    repeated string label = 7;        // 标签 tab 名字（社区/包名）
+    repeated int32 node_count = 8;   // 容器内节点数（角标 / 重要度）
+    repeated int32 file_count = 9;   // 容器内文件数（tab 副信息）
+}
+
+// LowClarityLayer 是 z0/z1 全量低清层（D8）：容器盒 + 社区间聚合边。随 manifest 永驻内存。
 message LowClarityLayer {
-    repeated string community_id = 1;
-    repeated double community_x = 2; // 地块左上角 X（列式）
-    repeated double community_y = 3;
-    repeated double community_w = 4;
-    repeated double community_h = 5;
-    repeated int32 community_node_count = 6;
-    repeated TrunkLine trunks = 10;
+    ContainerColumns containers = 1; // 社区/包容器盒（带 tab 标签）
+    EdgeColumns edges = 2;           // 社区间聚合边（cross_community=true）
 }
 
 // CellIndex 列出某一 LOD 下实际产出（非空）的瓦片坐标，供前端预取环按需取。
@@ -68,47 +111,24 @@ message LabelSet {
     repeated string text = 3;
     repeated int32 importance = 4; // 重要度档（越大越重要）
     repeated int32 min_lod = 5;    // 该标签可见的最小 LOD
+    repeated int32 kind = 6;       // 0 container/社区 1 card/文件 2 edge/语义类文案
 }
 
 // MapManifest 是一张地图的总清单（D6）：版本、网格、世界框、换档阈值、
-// z1 低清永驻层、各 LOD 的非空瓦片索引、社区级标签。
+// z0/z1 低清永驻层（容器 + 社区间边）、z2 非空瓦片索引、社区级标签。
 message MapManifest {
     string project_id = 1;
     string layout_version = 2;
     WorldBounds bounds = 3;
     LodThresholds thresholds = 4;
     repeated int32 lods = 5;                  // 可用 LOD 值（如 [0,1,2]）
-    map<int32, GridParams> grids = 6;         // 每个 LOD 的网格参数
+    map<int32, GridParams> grids = 6;         // 每个出瓦片 LOD 的网格参数（R2 起仅 z2）
     repeated CellIndex cell_index = 7;        // 每个 LOD 的非空瓦片
     LowClarityLayer low_clarity = 8;          // z0/z1 永驻层
-    LabelSet community_labels = 9;            // 社区级标签（z0/z1 常驻）
+    LabelSet community_labels = 9;            // 社区级标签（z0/z1 常驻，kind=0）
     int32 node_count = 10;
     int32 file_count = 11;
     int32 community_count = 12;
-}
-
-// NodeColumns 是瓦片内的地块（z1 社区地块 / z2 文件街区）列式数组。
-message NodeColumns {
-    repeated string id = 1;
-    repeated double x = 2; // 地块左上角 X
-    repeated double y = 3;
-    repeated double w = 4;
-    repeated double h = 5;
-    repeated int32 area_tier = 6;  // 面积量化档 1..5
-    repeated string community_id = 7;
-    repeated int32 level = 8;       // LayoutLevel
-    repeated int32 symbol_count = 9;
-}
-
-// RoadColumns 是瓦片内物化道路的列式数组。所有折线点拼接进 points，
-// offset[i]..offset[i+1] 是第 i 条路的点对区间（offset 长度 = 道路数 + 1）。
-message RoadColumns {
-    repeated double points = 1;     // [x0,y0,x1,y1,...] 全部道路拼接
-    repeated int32 offset = 2;      // 每条路在 points 里的起始「点」下标（非 float 下标）
-    repeated double width = 3;
-    repeated int32 road_type = 4;   // 0=street 1=ramp 2=trunk
-    repeated int32 corner_tier = 5;
-    repeated string semantic_class = 6;
 }
 
 // MapTileBatch 是批量取瓦片接口（GET .../map/tiles?lod=&cells=）的响应封装。
@@ -118,14 +138,14 @@ message MapTileBatch {
     repeated MapTile tiles = 3;
 }
 
-// MapTile 是单个空间瓦片（D6）。列式载荷，前端解码近零转换。
+// MapTile 是单个空间瓦片（D6，R2 起仅 z2 出瓦片）。列式载荷，前端解码近零转换。
 message MapTile {
     string project_id = 1;
     string layout_version = 2;
     int32 lod = 3;
     int32 cell_x = 4;
     int32 cell_y = 5;
-    NodeColumns nodes = 6;
-    RoadColumns roads = 7;
-    LabelSet labels = 8;
+    CardColumns cards = 6;  // 文件卡片
+    EdgeColumns edges = 7;  // 区内边路由
+    LabelSet labels = 8;    // 卡片标签（kind=1）+ 边标签（kind=2）
 }

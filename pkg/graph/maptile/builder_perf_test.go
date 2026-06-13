@@ -117,8 +117,8 @@ func TestBuildPerfLiveScale(t *testing.T) {
 		t.Fatalf("Build: %v", err)
 	}
 	elapsed := time.Since(start)
-	t.Logf("Build elapsed=%s streets=%d trunks=%d bucket_dur=%s",
-		elapsed, out.Stats.StreetCount, out.Stats.TrunkCount, out.Stats.BucketDur)
+	t.Logf("Build elapsed=%s intra_edges=%d inter_edges=%d bucket_dur=%s",
+		elapsed, out.Stats.IntraEdgeCount, out.Stats.InterEdgeCount, out.Stats.BucketDur)
 	if elapsed > 30*time.Second {
 		t.Fatalf("Build too slow: %s > 30s", elapsed)
 	}

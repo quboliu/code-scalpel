@@ -80,8 +80,8 @@ type tileKey struct {
 
 // tile 是产线过程中的瓦片累加器（列式 builder）。
 type tile struct {
-	nodes  *mapv1.NodeColumns
-	roads  *mapv1.RoadColumns
+	cards  *mapv1.CardColumns
+	edges  *mapv1.EdgeColumns
 	labels *mapv1.LabelSet
 }
 
@@ -101,8 +101,8 @@ func (s *tileSet) get(lod, cx, cy int32) *tile {
 	t, ok := s.tiles[k]
 	if !ok {
 		t = &tile{
-			nodes:  &mapv1.NodeColumns{},
-			roads:  &mapv1.RoadColumns{},
+			cards:  &mapv1.CardColumns{},
+			edges:  &mapv1.EdgeColumns{},
 			labels: &mapv1.LabelSet{},
 		}
 		s.tiles[k] = t
@@ -110,17 +110,47 @@ func (s *tileSet) get(lod, cx, cy int32) *tile {
 	return t
 }
 
-// appendNode 把一个地块（社区/文件街区）以列式追加进瓦片的 NodeColumns。
-func appendNode(n *mapv1.NodeColumns, id string, r layout.Rect, level int, communityID string, areaTier, symbolCount int) {
-	n.Id = append(n.Id, id)
-	n.X = append(n.X, r.X)
-	n.Y = append(n.Y, r.Y)
-	n.W = append(n.W, r.W)
-	n.H = append(n.H, r.H)
-	n.AreaTier = append(n.AreaTier, int32(areaTier))
-	n.CommunityId = append(n.CommunityId, communityID)
-	n.Level = append(n.Level, int32(level))
-	n.SymbolCount = append(n.SymbolCount, int32(symbolCount))
+// appendCard 把一个文件卡片以列式追加进瓦片的 CardColumns。
+func appendCard(c *mapv1.CardColumns, b layout.FileBlock, title, subtitle string) {
+	c.Id = append(c.Id, b.FileID)
+	c.X = append(c.X, b.Rect.X)
+	c.Y = append(c.Y, b.Rect.Y)
+	c.W = append(c.W, b.Rect.W)
+	c.H = append(c.H, b.Rect.H)
+	c.Title = append(c.Title, title)
+	c.Subtitle = append(c.Subtitle, subtitle)
+	c.CommunityId = append(c.CommunityId, b.CommunityID)
+	c.Level = append(c.Level, int32(layout.LevelFile))
+	c.SymbolCount = append(c.SymbolCount, int32(b.SymbolCount))
+	c.AreaTier = append(c.AreaTier, int32(b.AreaTier))
+}
+
+// appendEdge 把一条 ELK 边路由以列式追加进 EdgeColumns（共用于 z2 瓦片与低清层）。
+// offset 维护 points 的「点」区间起点；首次追加补 offset[0]=0。
+func appendEdge(ec *mapv1.EdgeColumns, e *layout.EdgeRoute) {
+	if len(e.Points) < 2 {
+		return
+	}
+	if len(ec.Offset) == 0 {
+		ec.Offset = append(ec.Offset, 0)
+	}
+	for _, pt := range e.Points {
+		ec.Points = append(ec.Points, pt[0], pt[1])
+	}
+	ec.Offset = append(ec.Offset, int32(len(ec.Points)/2))
+	ec.SourcePortX = append(ec.SourcePortX, e.SourcePort[0])
+	ec.SourcePortY = append(ec.SourcePortY, e.SourcePort[1])
+	ec.TargetPortX = append(ec.TargetPortX, e.TargetPort[0])
+	ec.TargetPortY = append(ec.TargetPortY, e.TargetPort[1])
+	ec.Arrow = append(ec.Arrow, int32(e.Arrow))
+	ec.SemanticClass = append(ec.SemanticClass, e.SemanticClass)
+	ec.Weight = append(ec.Weight, int32(e.Weight))
+	ec.CornerRadius = append(ec.CornerRadius, e.CornerRadius)
+	ec.CrossCommunity = append(ec.CrossCommunity, e.CrossCommunity)
+	ec.CommunityA = append(ec.CommunityA, e.CommunityA)
+	ec.CommunityB = append(ec.CommunityB, e.CommunityB)
+	ec.SourceId = append(ec.SourceId, e.SourceID)
+	ec.TargetId = append(ec.TargetId, e.TargetID)
 }
 
 // list 返回确定性排序的全套 MapTile。
@@ -139,8 +169,8 @@ func (s *tileSet) list() []*mapv1.MapTile {
 			Lod:           k.lod,
 			CellX:         k.cx,
 			CellY:         k.cy,
-			Nodes:         t.nodes,
-			Roads:         t.roads,
+			Cards:         t.cards,
+			Edges:         t.edges,
 			Labels:        t.labels,
 		})
 	}

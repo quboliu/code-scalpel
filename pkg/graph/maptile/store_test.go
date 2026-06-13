@@ -33,7 +33,7 @@ func sampleOutput(version string, cells [][2]int32) *BuildOutput {
 			NodeCount:      10,
 			FileCount:      4,
 			CommunityCount: 2,
-			LowClarity:     &mapv1.LowClarityLayer{CommunityId: []string{"c0000"}},
+			LowClarity:     &mapv1.LowClarityLayer{Containers: &mapv1.ContainerColumns{Id: []string{"c0000"}}},
 		},
 	}
 	for _, c := range cells {
@@ -42,7 +42,7 @@ func sampleOutput(version string, cells [][2]int32) *BuildOutput {
 			Lod:           LODBlock,
 			CellX:         c[0],
 			CellY:         c[1],
-			Nodes:         &mapv1.NodeColumns{Id: []string{"f1"}},
+			Cards:         &mapv1.CardColumns{Id: []string{"f1"}},
 		})
 	}
 	return out
@@ -79,7 +79,7 @@ func TestStoreSaveAndRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetManifest: %v", err)
 	}
-	if mv != "v1" || m.GetNodeCount() != 10 || len(m.GetLowClarity().GetCommunityId()) != 1 {
+	if mv != "v1" || m.GetNodeCount() != 10 || len(m.GetLowClarity().GetContainers().GetId()) != 1 {
 		t.Fatalf("manifest mismatch: v=%q node=%d", mv, m.GetNodeCount())
 	}
 

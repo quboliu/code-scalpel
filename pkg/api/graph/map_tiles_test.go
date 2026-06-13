@@ -41,10 +41,10 @@ func seedMap(t *testing.T, store *maptile.Store, projectID uuid.UUID) {
 			LayoutVersion: "v1",
 			Lods:          []int32{0, 1, 2},
 			NodeCount:     5,
-			LowClarity:    &mapv1.LowClarityLayer{CommunityId: []string{"c0000"}},
+			LowClarity:    &mapv1.LowClarityLayer{Containers: &mapv1.ContainerColumns{Id: []string{"c0000"}}},
 		},
 		Tiles: []*mapv1.MapTile{
-			{LayoutVersion: "v1", Lod: maptile.LODBlock, CellX: 0, CellY: 0, Nodes: &mapv1.NodeColumns{Id: []string{"f1"}}},
+			{LayoutVersion: "v1", Lod: maptile.LODBlock, CellX: 0, CellY: 0, Cards: &mapv1.CardColumns{Id: []string{"f1"}}},
 		},
 	}
 	if err := store.SaveBuild(context.Background(), projectID, out); err != nil {

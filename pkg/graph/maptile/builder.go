@@ -1,12 +1,13 @@
 // Package maptile 把后端固化的地图布局（pkg/graph/layout）物化成分发瓦片（ADR 0023 /
-// 设计 D6/D8）。产物是 protobuf 列式载荷（proto/map/v1），存 PG bytea，前端解码近零
-// 转换灌 deck.gl typed array。
+// 设计 D6/D8 + 修订 R2）。产物是 protobuf 列式载荷（proto/map/v1），存 PG bytea，前端解码
+// 近零转换灌 deck.gl typed array。
 //
-// ADR 0023 修订 R 后边路由由 ELK 在布局预计算时一次性产出（layout.Result.EdgeRoutes），
-// 本产线不再在瓦片时跑 A* 街道路由——只把预计算好的正交边路由分流到各 LOD：
-//   - LOD 0（城市轮廓）= 社区色块 + 社区间边（低清层随 manifest 永驻，D8），无瓦片。
-//   - LOD 1（城区）= 社区容器按空间网格切瓦片。
-//   - LOD 2（街区）= 文件卡片 + 社区内边路由 + 标签，按空间网格切瓦片。
+// 边路由由 ELK 在布局预计算时一次性产出（layout.Result.EdgeRoutes），本产线不重算路由，
+// 只把预计算好的正交端口边路由 + 卡片 + 容器分流到各 LOD：
+//   - LOD 0/1（城市轮廓 / 城区）= 容器盒（社区/包）+ 社区间聚合边，随 manifest 低清层永驻
+//     （D8），不出瓦片。
+//   - LOD 2（街区）= 文件卡片 + 社区内边路由（逐边 bendpoints/端口/箭头/语义类）+ 标签，
+//     按空间网格切瓦片。
 package maptile
 
 import (
@@ -22,18 +23,18 @@ import (
 	mapv1 "github.com/quboliu/code-scalpel/backend/proto/map/v1"
 )
 
-// LOD 常量。0 走 manifest 低清层，1/2 出瓦片。
+// LOD 常量。0/1 走 manifest 低清层，2 出瓦片。
 const (
-	LODOverview = 0 // 城市轮廓：社区 + 社区间边（manifest 永驻）
-	LODDistrict = 1 // 城区：社区容器瓦片
+	LODOverview = 0 // 城市轮廓：容器 + 社区间边（manifest 永驻）
+	LODDistrict = 1 // 城区：容器（manifest 永驻，不再单独出瓦片）
 	LODBlock    = 2 // 街区：文件卡片 + 社区内边 + 标签瓦片
 )
 
-// 道路类型（与 proto RoadColumns.road_type 对齐）。社区内边=street，社区间边=trunk。
+// 标签 kind（与 proto LabelSet.kind 对齐）。
 const (
-	roadStreet = 0
-	roadRamp   = 1
-	roadTrunk  = 2
+	labelContainer = 0 // 容器 / 社区名
+	labelCard      = 1 // 文件卡片标题
+	labelEdge      = 2 // 边语义类文案
 )
 
 // Options 控制瓦片产线。
@@ -47,6 +48,8 @@ type Options struct {
 	LabelHeight    float64
 	// MaxLabelChars：标签文本截断长度。
 	MaxLabelChars int
+	// MaxEdgeLabels：边标签布点上限（成本护栏，避免大图逐边布标签的 O(n²) 碰撞爆炸）。
+	MaxEdgeLabels int
 }
 
 func (o Options) withDefaults() Options {
@@ -61,6 +64,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.MaxLabelChars <= 0 {
 		o.MaxLabelChars = 28
+	}
+	if o.MaxEdgeLabels <= 0 {
+		o.MaxEdgeLabels = 4000
 	}
 	return o
 }
@@ -83,9 +89,9 @@ type BuildOutput struct {
 
 // BuildStats 是产线可观测指标。边路由已在布局预计算时产好，这里只统计分流后的条数。
 type BuildStats struct {
-	StreetCount int           // 社区内边路由条数（LOD 2 道路）
-	TrunkCount  int           // 社区间边路由条数（低清层干道）
-	BucketDur   time.Duration // 边路由分流到瓦片耗时
+	IntraEdgeCount int           // 社区内边路由条数（LOD 2 瓦片边）
+	InterEdgeCount int           // 社区间边路由条数（低清层边）
+	BucketDur      time.Duration // 边路由分流到瓦片耗时
 }
 
 // Build 物化瓦片。ctx 全程被尊重（设计 A）：取消则尽早返回 error。
@@ -104,39 +110,29 @@ func Build(ctx context.Context, in BuildInput) (*BuildOutput, error) {
 
 	bounds := worldBounds(res)
 	gridZ2 := newGridParams(bounds, opts.BaseCellSize, opts.MaxCellsPerAxis)
-	gridZ1 := newGridParams(bounds, gridZ2.GetCellSize()*2, opts.MaxCellsPerAxis)
 
 	tiles := newTileSet(in.ProjectID, in.LayoutVersion)
 
-	// LOD 1：社区容器（城区）。
-	for _, c := range res.Communities {
-		if c.Bounds.W <= 0 || c.Bounds.H <= 0 {
-			continue
-		}
-		cx, cy := gridZ1.cellOf(c.Bounds.CenterX(), c.Bounds.CenterY())
-		t := tiles.get(LODDistrict, cx, cy)
-		appendNode(t.nodes, c.ID, c.Bounds, int(layout.LevelCommunity), c.ID, 0, c.NodeCount)
-	}
-
-	// LOD 2：文件卡片（街区）。
+	// LOD 2：文件卡片（街区）。标题=文件名，副标题=包名。
 	for _, b := range res.Blocks {
 		if b.Rect.W <= 0 || b.Rect.H <= 0 {
 			continue
 		}
 		cx, cy := gridZ2.cellOf(b.Rect.CenterX(), b.Rect.CenterY())
 		t := tiles.get(LODBlock, cx, cy)
-		appendNode(t.nodes, b.FileID, b.Rect, int(layout.LevelFile), b.CommunityID, b.AreaTier, b.SymbolCount)
+		appendCard(t.cards, b, baseName(b.FileID, opts.MaxLabelChars), baseName(b.PackageID, opts.MaxLabelChars))
 	}
 
-	// 边路由分流：社区内边 → LOD 2 道路瓦片；社区间边 → manifest 低清层（buildLowClarity）。
+	// 边路由分流：社区内边 → LOD 2 瓦片；社区间边 → manifest 低清层（buildLowClarity）。
 	stats := bucketEdgeRoutes(ctx, res, gridZ2, tiles)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
-	// 标签：社区级（manifest 永驻）+ 文件级（LOD 2 瓦片）。
+	// 标签：社区级（manifest，kind=0）+ 卡片级（LOD 2，kind=1）+ 边级（LOD 2，kind=2）。
 	communityLabels := buildCommunityLabels(res, opts)
-	placeFileLabels(res, opts, gridZ2, tiles)
+	placed := placeCardLabels(res, opts, gridZ2, tiles)
+	placeEdgeLabels(res, opts, gridZ2, tiles, placed)
 
 	manifest := &mapv1.MapManifest{
 		ProjectId:     in.ProjectID,
@@ -145,11 +141,10 @@ func Build(ctx context.Context, in BuildInput) (*BuildOutput, error) {
 		Thresholds:    &mapv1.LodThresholds{Z1MaxPx: 8, Z2MinPx: 8, Z2MaxPx: 40},
 		Lods:          []int32{LODOverview, LODDistrict, LODBlock},
 		Grids: map[int32]*mapv1.GridParams{
-			LODDistrict: gridZ1.GridParams,
-			LODBlock:    gridZ2.GridParams,
+			LODBlock: gridZ2.GridParams,
 		},
 		CellIndex:       tiles.cellIndex(),
-		LowClarity:      buildLowClarity(res),
+		LowClarity:      buildLowClarity(res, opts),
 		CommunityLabels: communityLabels,
 		NodeCount:       int32(res.Stats.NodeCount),
 		FileCount:       int32(res.Stats.FileCount),
@@ -162,9 +157,9 @@ func Build(ctx context.Context, in BuildInput) (*BuildOutput, error) {
 // ctxCheckStride 是长循环里检查 ctx 取消的步长。
 const ctxCheckStride = 1024
 
-// bucketEdgeRoutes 把预计算好的 ELK 边路由分流到瓦片：社区内边（!CrossCommunity）
-// 按首点所在 cell 投入 LOD 2 道路列；社区间边交给 buildLowClarity 进低清层。
-// 全程响应 ctx 取消（设计 A）。边路由确定性已由 layout.Result.EdgeRoutes 排序保证。
+// bucketEdgeRoutes 把预计算好的 ELK 边路由分流到瓦片：社区内边（!CrossCommunity）按首点
+// 所在 cell 投入 LOD 2 瓦片的边列；社区间边交给 buildLowClarity 进低清层。全程响应 ctx
+// 取消（设计 A）。边路由确定性已由 layout.Result.EdgeRoutes 排序保证。
 func bucketEdgeRoutes(ctx context.Context, res *layout.Result, grid gridParams, tiles *tileSet) BuildStats {
 	var stats BuildStats
 	start := time.Now()
@@ -174,43 +169,19 @@ func bucketEdgeRoutes(ctx context.Context, res *layout.Result, grid gridParams, 
 		}
 		e := &res.EdgeRoutes[i]
 		if e.CrossCommunity {
-			stats.TrunkCount++
+			stats.InterEdgeCount++
 			continue // 社区间边进低清层
 		}
-		bucketRoad(tiles, grid, e.Points, e.CornerRadius, roadEdgeWidth(e.Weight), roadStreet, e.SemanticClass)
-		stats.StreetCount++
+		if len(e.Points) < 2 {
+			continue
+		}
+		cx, cy := grid.cellOf(e.Points[0][0], e.Points[0][1])
+		t := tiles.get(LODBlock, cx, cy)
+		appendEdge(t.edges, e)
+		stats.IntraEdgeCount++
 	}
 	stats.BucketDur = time.Since(start)
 	return stats
-}
-
-// roadEdgeWidth 把聚合流量映射为道路粗细（对数压缩，避免超大边碾压视觉）。
-func roadEdgeWidth(weight int) float64 {
-	if weight <= 1 {
-		return 1
-	}
-	return 1 + math.Log1p(float64(weight))
-}
-
-// bucketRoad 把一条折线按其首点所在 cell 投入 LOD 2 瓦片的道路列。
-func bucketRoad(tiles *tileSet, grid gridParams, points [][2]float64, cornerRadius, width float64, roadType int, class string) {
-	if len(points) < 2 {
-		return
-	}
-	cx, cy := grid.cellOf(points[0][0], points[0][1])
-	t := tiles.get(LODBlock, cx, cy)
-	r := t.roads
-	if len(r.Offset) == 0 {
-		r.Offset = append(r.Offset, 0)
-	}
-	for _, pt := range points {
-		r.Points = append(r.Points, pt[0], pt[1])
-	}
-	r.Offset = append(r.Offset, int32(len(r.Points)/2))
-	r.Width = append(r.Width, width)
-	r.RoadType = append(r.RoadType, int32(roadType))
-	r.CornerTier = append(r.CornerTier, int32(cornerRadius))
-	r.SemanticClass = append(r.SemanticClass, class)
 }
 
 func worldBounds(res *layout.Result) *mapv1.WorldBounds {
@@ -237,42 +208,37 @@ func worldBounds(res *layout.Result) *mapv1.WorldBounds {
 	return &mapv1.WorldBounds{MinX: minX, MinY: minY, MaxX: maxX, MaxY: maxY}
 }
 
-// buildLowClarity 构造 z0/z1 全量低清层（D8）：社区色块 + 社区间边（作为干道几何）。
-// ELK 已把每对社区聚合成一条社区间边（buildLayoutGraph），故每对一条 TrunkLine。
-func buildLowClarity(res *layout.Result) *mapv1.LowClarityLayer {
-	low := &mapv1.LowClarityLayer{}
-	for _, c := range res.Communities {
-		low.CommunityId = append(low.CommunityId, c.ID)
-		low.CommunityX = append(low.CommunityX, c.Bounds.X)
-		low.CommunityY = append(low.CommunityY, c.Bounds.Y)
-		low.CommunityW = append(low.CommunityW, c.Bounds.W)
-		low.CommunityH = append(low.CommunityH, c.Bounds.H)
-		low.CommunityNodeCount = append(low.CommunityNodeCount, int32(c.NodeCount))
+// buildLowClarity 构造 z0/z1 全量低清层（D8）：容器盒（社区/包，带 tab 标签）+ 社区间聚合边。
+// ELK 已把每对社区聚合成一条社区间边（buildLayoutGraph），故每对一条边。
+func buildLowClarity(res *layout.Result, opts Options) *mapv1.LowClarityLayer {
+	fileCount := map[string]int{}
+	for _, b := range res.Blocks {
+		fileCount[b.CommunityID]++
 	}
+	containers := &mapv1.ContainerColumns{}
+	for _, c := range res.Communities {
+		containers.Id = append(containers.Id, c.ID)
+		containers.X = append(containers.X, c.Bounds.X)
+		containers.Y = append(containers.Y, c.Bounds.Y)
+		containers.W = append(containers.W, c.Bounds.W)
+		containers.H = append(containers.H, c.Bounds.H)
+		containers.Level = append(containers.Level, int32(layout.LevelCommunity))
+		containers.Label = append(containers.Label, labelText(c.ID, c.PackageIDs, opts.MaxLabelChars))
+		containers.NodeCount = append(containers.NodeCount, int32(c.NodeCount))
+		containers.FileCount = append(containers.FileCount, int32(fileCount[c.ID]))
+	}
+	edges := &mapv1.EdgeColumns{}
 	for i := range res.EdgeRoutes {
 		e := &res.EdgeRoutes[i]
 		if !e.CrossCommunity {
 			continue
 		}
-		pts := make([]float64, 0, len(e.Points)*2)
-		for _, p := range e.Points {
-			pts = append(pts, p[0], p[1])
-		}
-		low.Trunks = append(low.Trunks, &mapv1.TrunkLine{
-			Id:            e.CommunityA + "|" + e.CommunityB,
-			Points:        pts,
-			Width:         roadEdgeWidth(e.Weight),
-			DominantClass: e.SemanticClass,
-			TotalFlow:     int32(e.Weight),
-			CornerRadius:  e.CornerRadius,
-			CommunityA:    e.CommunityA,
-			CommunityB:    e.CommunityB,
-		})
+		appendEdge(edges, e)
 	}
-	return low
+	return &mapv1.LowClarityLayer{Containers: containers, Edges: edges}
 }
 
-// buildCommunityLabels 社区级标签：重要度=NodeCount，世界尺度贪心碰撞消解。
+// buildCommunityLabels 社区级标签（kind=0）：重要度=NodeCount，世界尺度贪心碰撞消解。
 func buildCommunityLabels(res *layout.Result, opts Options) *mapv1.LabelSet {
 	type cand struct {
 		x, y       float64
@@ -305,18 +271,14 @@ func buildCommunityLabels(res *layout.Result, opts Options) *mapv1.LabelSet {
 			continue
 		}
 		placed = append(placed, box)
-		set.X = append(set.X, c.x)
-		set.Y = append(set.Y, c.y)
-		set.Text = append(set.Text, c.text)
-		set.Importance = append(set.Importance, int32(c.importance))
-		set.MinLod = append(set.MinLod, LODOverview)
+		appendLabel(set, c.x, c.y, c.text, c.importance, LODOverview, labelContainer)
 	}
 	return set
 }
 
-// placeFileLabels 文件级标签：重要度=SymbolCount，贪心碰撞消解后按锚点 cell 投入
-// LOD 2 瓦片。
-func placeFileLabels(res *layout.Result, opts Options, grid gridParams, tiles *tileSet) {
+// placeCardLabels 文件卡片标签（kind=1）：重要度=SymbolCount，全局贪心碰撞消解后按锚点
+// cell 投入 LOD 2 瓦片。返回已占用标签框，供边标签接续避让。
+func placeCardLabels(res *layout.Result, opts Options, grid gridParams, tiles *tileSet) []layout.Rect {
 	type cand struct {
 		x, y       float64
 		text       string
@@ -349,12 +311,94 @@ func placeFileLabels(res *layout.Result, opts Options, grid gridParams, tiles *t
 		placed = append(placed, box)
 		cx, cy := grid.cellOf(c.x, c.y)
 		t := tiles.get(LODBlock, cx, cy)
-		t.labels.X = append(t.labels.X, c.x)
-		t.labels.Y = append(t.labels.Y, c.y)
-		t.labels.Text = append(t.labels.Text, c.text)
-		t.labels.Importance = append(t.labels.Importance, int32(c.importance))
-		t.labels.MinLod = append(t.labels.MinLod, LODBlock)
+		appendLabel(t.labels, c.x, c.y, c.text, c.importance, LODBlock, labelCard)
 	}
+	return placed
+}
+
+// placeEdgeLabels 边语义类标签（kind=2）：重要度=Weight，文本=semantic_class，布点于区内边折线
+// 中点，与卡片标签共用 placed 集避免压字。MaxEdgeLabels 护栏防大图碰撞爆炸（成本意识）。
+func placeEdgeLabels(res *layout.Result, opts Options, grid gridParams, tiles *tileSet, placed []layout.Rect) {
+	type cand struct {
+		x, y       float64
+		text       string
+		importance int
+	}
+	cands := make([]cand, 0, len(res.EdgeRoutes))
+	for i := range res.EdgeRoutes {
+		e := &res.EdgeRoutes[i]
+		if e.CrossCommunity || e.SemanticClass == "" || len(e.Points) < 2 {
+			continue
+		}
+		mx, my := polylineMidpoint(e.Points)
+		cands = append(cands, cand{x: mx, y: my, text: e.SemanticClass, importance: e.Weight})
+	}
+	sort.SliceStable(cands, func(i, j int) bool {
+		if cands[i].importance != cands[j].importance {
+			return cands[i].importance > cands[j].importance
+		}
+		if cands[i].text != cands[j].text {
+			return cands[i].text < cands[j].text
+		}
+		if cands[i].x != cands[j].x {
+			return cands[i].x < cands[j].x
+		}
+		return cands[i].y < cands[j].y
+	})
+	count := 0
+	for _, c := range cands {
+		if count >= opts.MaxEdgeLabels {
+			break
+		}
+		box := labelBox(c.x, c.y, c.text, opts)
+		if overlapsAny(box, placed) {
+			continue
+		}
+		placed = append(placed, box)
+		count++
+		cx, cy := grid.cellOf(c.x, c.y)
+		t := tiles.get(LODBlock, cx, cy)
+		appendLabel(t.labels, c.x, c.y, c.text, c.importance, LODBlock, labelEdge)
+	}
+}
+
+func appendLabel(set *mapv1.LabelSet, x, y float64, text string, importance, minLod, kind int) {
+	set.X = append(set.X, x)
+	set.Y = append(set.Y, y)
+	set.Text = append(set.Text, text)
+	set.Importance = append(set.Importance, int32(importance))
+	set.MinLod = append(set.MinLod, int32(minLod))
+	set.Kind = append(set.Kind, int32(kind))
+}
+
+// polylineMidpoint 返回折线按弧长的中点（L 形折线也稳定居中），用于边标签布点。
+func polylineMidpoint(points [][2]float64) (float64, float64) {
+	if len(points) == 1 {
+		return points[0][0], points[0][1]
+	}
+	total := 0.0
+	for i := 1; i < len(points); i++ {
+		total += math.Hypot(points[i][0]-points[i-1][0], points[i][1]-points[i-1][1])
+	}
+	if total == 0 {
+		return points[0][0], points[0][1]
+	}
+	half := total / 2
+	acc := 0.0
+	for i := 1; i < len(points); i++ {
+		seg := math.Hypot(points[i][0]-points[i-1][0], points[i][1]-points[i-1][1])
+		if acc+seg >= half {
+			t := 0.0
+			if seg > 0 {
+				t = (half - acc) / seg
+			}
+			return points[i-1][0] + t*(points[i][0]-points[i-1][0]),
+				points[i-1][1] + t*(points[i][1]-points[i-1][1])
+		}
+		acc += seg
+	}
+	last := points[len(points)-1]
+	return last[0], last[1]
 }
 
 func labelBox(x, y float64, text string, opts Options) layout.Rect {

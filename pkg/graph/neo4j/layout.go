@@ -130,7 +130,7 @@ func (p *LayoutPrecomputer) produceTiles(ctx context.Context, projectID uuid.UUI
 	}
 	slog.Info("map tiles produced", "project_id", projectID, "version", version,
 		"tiles", len(out.Tiles), "duration", time.Since(start).String(),
-		"streets", out.Stats.StreetCount, "trunks", out.Stats.TrunkCount,
+		"intra_edges", out.Stats.IntraEdgeCount, "inter_edges", out.Stats.InterEdgeCount,
 		"bucket_dur", out.Stats.BucketDur.String())
 }
 
