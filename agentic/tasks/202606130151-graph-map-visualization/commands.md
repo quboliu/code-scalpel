@@ -182,3 +182,16 @@
 | B1-5 | `up -d --build server` | 部署 B1 | exit 0 |
 | B1-6 | curl geojson 统计 local 点数 | B1 后端验 | 601/601 走廊路由(均5.9点/最大14/零直线) |
 | B1-7 | frontend-verify：B1-中景/包内 截图 | B1 live | console 0；大包效果明显、小包(117个)近直连 |
+
+## 布局深化 · 楼排布重做：包内 treemap 城市街区（read-time）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| TM-1 | live 复看大包(javajdt/agent_tools) | 诊断"包内乱"真因 | 楼力导向散摆+过境街道,非 B1 路形 |
+| TM-2 | Edit MapLibreView.tsx：window.__csmap 验证句柄 | 精准导航验证 | tsc 0；rebuild frontend |
+| TM-3 | Edit map_geojson.go：arrangeBuildings + squarifyTreemap + insetRect/padRect | 读时包内 treemap 排布 | go build 0 |
+| TM-4 | Edit map_geojson.go：buildRoadNetwork 取重排后楼 rect 定端点/文件骨架 | 路网随新楼位 | go build/vet 0 |
+| TM-5 | Edit map_geojson_test.go：+TestSquarifyTreemap + 3 调用点补 buildingRects | 单测 | 全绿 |
+| TM-6 | `up -d --build server` | 部署(read-time,不重跑 worker) | exit 0 |
+| TM-7 | curl geojson 校验楼在区 bounds 内 | 后端验 | 483 楼 0 越界 |
+| TM-8 | frontend-verify __csmap fitBounds 大包 + 世界/中景截图 | live 验 | 包内=干净 treemap 城市街区+街道留白,宏观有机不变,console 0 |

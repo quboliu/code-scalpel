@@ -146,9 +146,10 @@ func TestBuildRoadNetwork(t *testing.T) {
 	})
 	proj, _, _ := computeProjection(res)
 
-	feats, counts := buildRoadNetwork(res, proj)
+	// 空 buildingRects → 端点取 e.Points（保持本测试对社区级走廊/bundling 的断言口径）。
+	feats, counts := buildRoadNetwork(res, proj, map[string]layout.Rect{})
 	// 确定性：同输入两次产物完全一致。
-	feats2, _ := buildRoadNetwork(res, proj)
+	feats2, _ := buildRoadNetwork(res, proj, map[string]layout.Rect{})
 	if b1, _ := json.Marshal(feats); string(b1) != mustJSON(t, feats2) {
 		t.Fatal("buildRoadNetwork not deterministic")
 	}
@@ -235,7 +236,7 @@ func TestBackboneGabrielCorridor(t *testing.T) {
 		t.Fatalf("A-C must NOT be a direct Gabriel edge (B inside diameter circle); adj=%v", bb.adj)
 	}
 
-	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1})
+	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, map[string]layout.Rect{})
 	// 干道 = 骨架边 A-B + B-C（A→C 流量途经两段，各承载 5）。
 	if counts.highway != 2 || counts.street != 1 || counts.local != 0 {
 		t.Fatalf("counts = %+v, want highway:2 street:1 local:0", counts)
@@ -276,7 +277,12 @@ func TestIntraPackageBackboneRouting(t *testing.T) {
 				Points: [][2]float64{{200, 200}, {2800, 200}}, Weight: 1},
 		},
 	}
-	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1})
+	// 用固化 block rect（共线）建文件骨架，验走廊路由。
+	brects := map[string]layout.Rect{}
+	for _, b := range res.Blocks {
+		brects[b.FileID] = b.Rect
+	}
+	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, brects)
 	if counts.local != 1 || counts.highway != 0 || counts.street != 0 {
 		t.Fatalf("counts = %+v, want local:1 highway:0 street:0", counts)
 	}
@@ -292,6 +298,47 @@ func TestIntraPackageBackboneRouting(t *testing.T) {
 	pts := lc.Geometry.Coordinates.([][]float64)
 	if len(pts) <= 2 {
 		t.Fatalf("local pts = %d, want >2 (intra-package corridor via b.go, not straight)", len(pts))
+	}
+}
+
+// TestSquarifyTreemap 验证楼排布 treemap：全部放置、不越界、两两不重叠（含街道留白）、
+// 面积大致∝权（大权块面积 > 小权块）。
+func TestSquarifyTreemap(t *testing.T) {
+	bounds := layout.Rect{X: 100, Y: 200, W: 1000, H: 700}
+	items := []treeItem{
+		{"big", 80}, {"mid1", 15}, {"mid2", 15}, {"s1", 2}, {"s2", 2}, {"s3", 2}, {"s4", 6},
+	}
+	pad := 20.0
+	rects := squarifyTreemap(items, bounds, pad)
+	if len(rects) != len(items) {
+		t.Fatalf("placed %d, want %d", len(rects), len(items))
+	}
+	// 不越界（含 pad 内缩，必在 bounds 内）。
+	for id, r := range rects {
+		if r.X < bounds.X-1e-6 || r.Y < bounds.Y-1e-6 || r.Right() > bounds.Right()+1e-6 || r.Bottom() > bounds.Bottom()+1e-6 {
+			t.Fatalf("%s out of bounds: %+v not in %+v", id, r, bounds)
+		}
+		if r.W <= 0 || r.H <= 0 {
+			t.Fatalf("%s degenerate: %+v", id, r)
+		}
+	}
+	// 两两不重叠（pad 已留街道）。
+	ids := make([]string, 0, len(rects))
+	for id := range rects {
+		ids = append(ids, id)
+	}
+	for a := 0; a < len(ids); a++ {
+		for b := a + 1; b < len(ids); b++ {
+			ra, rb := rects[ids[a]], rects[ids[b]]
+			if ra.X < rb.Right() && rb.X < ra.Right() && ra.Y < rb.Bottom() && rb.Y < ra.Bottom() {
+				t.Fatalf("overlap: %s %+v vs %s %+v", ids[a], ra, ids[b], rb)
+			}
+		}
+	}
+	// 面积∝权：big(80) 面积 > mid1(15) > s1(2)。
+	area := func(id string) float64 { return rects[id].W * rects[id].H }
+	if !(area("big") > area("mid1") && area("mid1") > area("s1")) {
+		t.Fatalf("area not ∝ weight: big=%.0f mid1=%.0f s1=%.0f", area("big"), area("mid1"), area("s1"))
 	}
 }
 

@@ -23,7 +23,29 @@ task: 202606130151-graph-map-visualization
   即所截 pkg/api/project（少文件）效果不显著属正常。
 - **可选打磨**（未做）：道路折线曲线平滑（贝塞尔细分）给"曲线"观感，对全路网生效。
 
-## A1：z3 函数房间（进行中，P 级）
+## 楼排布重做：包内 treemap 城市街区（已闭环，read-time）
+
+用户 live 反馈"包内还是乱"——诊断真因不止 B1 路形，更在**楼是力导向散摆** + 过境街道。用户拍板
+"重做"，楼排布选 **Treemap 城市街区（带街道留白，非砖墙）**。
+
+- **变更**（`map_geojson.go`，读时纯函数）：`arrangeBuildings` 把各区文件楼按 squarified
+  `squarifyTreemap`（面积∝AreaTier 代表函数数、楼间 `streetPad`=街道、区内缩 `districtInset`）
+  摆进该区**固化 bounds**（区宏观位置仍取固化=有机，只重排区内）；`buildRoadNetwork` 改用重排后
+  楼 rect 定端点 + 文件骨架。**不改 schema、不重跑 worker**（形态锁定后 Phase 2 下沉）。
+- **测试**：`TestSquarifyTreemap`（全放置/不越界/不重叠/面积∝权）+ 既有全绿。
+- **live**（仅 rebuild server）：483 楼 0 越出所属区 bounds；大包（javajdt 32f、agent/tools 27f）
+  内部=干净 treemap 城市街区 + 街道留白，宏观有机位置不变；console 0。对比力导向散摆质变。
+- **截图**：`~/WorkSpace/DataVolume/pics/TM-世界视图/中景/大包-*.png`。
+- 为精准导航验证，`MapLibreView.tsx` 加只读 `window.__csmap` 句柄（不改行为）。
+
+## 仍未做（接着干）
+
+- ③ **过境街道 LOD**：拉进包时压暗"只是路过"的跨包街道（当前仍叠在包上添乱）。
+- ④ **A1 z3 函数房间**：楼内 treemap 房间（面积∝LOC）——须 layout 流水线+symbol+Neo4j schema+
+  worker 重跑（P 级），详见下。
+- 楼排布 Phase 2 固化下沉（按真实 LOC 而非 AreaTier 代表值）。
+
+## A1：z3 函数房间（待做，P 级）
 
 设计见 `03-design-layoutdeepen.md`。须 layout 流水线带符号+行号、保留楼内调用边、每文件 treemap
 摆房间、楼尺寸∝内容、楼内递归骨架、Neo4j 新 `LayoutRoom`/`LayoutInteriorEdge` 持久化、GeoJSON+

@@ -194,11 +194,14 @@ func buildMapGeoJSON(result *layout.Result, version string) ([]byte, error) {
 		}
 	}
 
-	// 楼 = level2 文件。优先用固化街区矩形（block_x/y/w/h），缺失则以楼点为中心造统一卡片。
+	// 楼 = level2 文件。包内重排（读时）：把文件楼按 squarified treemap 摆进各区固化 bounds
+	// （面积∝AreaTier 代表函数数、楼间留白=街道），取代力导向散摆 → 包内城市街区观感。
+	// 区宏观位置仍取固化（有机），只重排区内 → 不改 schema/不重跑 worker。详见 arrangeBuildings。
 	blockByFile := make(map[string]layout.FileBlock, len(result.Blocks))
 	for _, b := range result.Blocks {
 		blockByFile[b.FileID] = b
 	}
+	buildingRects := arrangeBuildings(result, blockByFile)
 	buildings := make([]geoFeature, 0, len(result.Nodes))
 	seenFile := map[string]bool{}
 	for _, n := range result.Nodes {
@@ -206,7 +209,11 @@ func buildMapGeoJSON(result *layout.Result, version string) ([]byte, error) {
 			continue
 		}
 		seenFile[n.FileID] = true
-		rect, areaTier := buildingRect(n, blockByFile[n.FileID])
+		rect, ok := buildingRects[n.FileID]
+		areaTier := blockByFile[n.FileID].AreaTier
+		if !ok {
+			rect, areaTier = buildingRect(n, blockByFile[n.FileID]) // 兜底（无区 bounds）
+		}
 		buildings = append(buildings, geoFeature{
 			Type:     "Feature",
 			ID:       "building:" + n.FileID,
@@ -226,9 +233,8 @@ func buildMapGeoJSON(result *layout.Result, version string) ([]byte, error) {
 	sort.Slice(buildings, func(i, j int) bool { return buildings[i].ID < buildings[j].ID })
 	features = append(features, buildings...)
 
-	// 路网（M3 / ADR 0023 修订一 三段式 街道—匝道—干道）：M1 直线边 → 三级道路
-	// （干道聚合 + 走廊 bundling + LOD）。读时从固化几何纯函数派生，详见 buildRoadNetwork。
-	roads, roadCounts := buildRoadNetwork(result, proj)
+	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
+	roads, roadCounts := buildRoadNetwork(result, proj, buildingRects)
 	features = append(features, roads...)
 
 	fc := geoFeatureCollection{
@@ -373,7 +379,7 @@ type roadCounts struct{ highway, street, local int }
 
 func (rc roadCounts) total() int { return rc.highway + rc.street + rc.local }
 
-func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roadCounts) {
+func buildRoadNetwork(result *layout.Result, proj projection, buildingRects map[string]layout.Rect) ([]geoFeature, roadCounts) {
 	var counts roadCounts
 
 	commBB := buildBackbone(result)
@@ -384,8 +390,15 @@ func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roa
 			commByFile[n.FileID] = n.CommunityID
 		}
 	}
-	// 每社区一套文件级骨架（B1 包内递归走廊）。
-	fileBB := buildFileBackbones(result, commByFile)
+	// 每社区一套文件级骨架（B1 包内递归走廊），用重排后楼 rect。
+	fileBB := buildFileBackbones(buildingRects, commByFile)
+	// 路端点 = 重排后楼中心（与 building 几何一致）。
+	endpoint := func(fileID string, fallback [2]float64) [2]float64 {
+		if r, ok := buildingRects[fileID]; ok {
+			return [2]float64{r.CenterX(), r.CenterY()}
+		}
+		return fallback
+	}
 
 	// 跨社区流量聚合到社区对（按 backbone 索引，无序 a<b）→ 沿干道骨架累加流量。
 	pairWeight := map[[2]int]int{}
@@ -452,8 +465,8 @@ func buildRoadNetwork(result *layout.Result, proj projection) ([]geoFeature, roa
 		if len(e.Points) < 2 {
 			continue
 		}
-		src := e.Points[0]
-		dst := e.Points[len(e.Points)-1]
+		src := endpoint(e.SourceID, e.Points[0])
+		dst := endpoint(e.TargetID, e.Points[len(e.Points)-1])
 		sc, dc := commByFile[e.SourceID], commByFile[e.TargetID]
 
 		var pts [][2]float64
@@ -614,30 +627,34 @@ func buildBackbone(result *layout.Result) *backbone {
 	return rectsToBackbone(ids, rects)
 }
 
-// buildFileBackbones 每社区用其文件楼 rect 建一套文件级骨架（B1 包内递归走廊地基）。
+// buildFileBackbones 每社区用其文件楼 rect（重排后）建一套文件级骨架（B1 包内递归走廊地基）。
 // 单文件社区无包内路网（跳过）。
-func buildFileBackbones(result *layout.Result, commByFile map[string]string) map[string]*backbone {
-	byComm := map[string][]layout.FileBlock{}
-	for _, b := range result.Blocks {
-		if b.Rect.W <= 0 || b.Rect.H <= 0 {
+func buildFileBackbones(buildingRects map[string]layout.Rect, commByFile map[string]string) map[string]*backbone {
+	type fr struct {
+		id string
+		r  layout.Rect
+	}
+	byComm := map[string][]fr{}
+	for fileID, r := range buildingRects {
+		if r.W <= 0 || r.H <= 0 {
 			continue
 		}
-		c := commByFile[b.FileID]
+		c := commByFile[fileID]
 		if c == "" {
 			continue
 		}
-		byComm[c] = append(byComm[c], b)
+		byComm[c] = append(byComm[c], fr{fileID, r})
 	}
 	out := make(map[string]*backbone, len(byComm))
-	for c, blocks := range byComm {
-		if len(blocks) < 2 {
+	for c, files := range byComm {
+		if len(files) < 2 {
 			continue
 		}
-		sort.Slice(blocks, func(i, j int) bool { return blocks[i].FileID < blocks[j].FileID })
-		ids := make([]string, len(blocks))
-		rects := make([]layout.Rect, len(blocks))
-		for i, b := range blocks {
-			ids[i], rects[i] = b.FileID, b.Rect
+		sort.Slice(files, func(i, j int) bool { return files[i].id < files[j].id })
+		ids := make([]string, len(files))
+		rects := make([]layout.Rect, len(files))
+		for i, f := range files {
+			ids[i], rects[i] = f.id, f.r
 		}
 		out[c] = rectsToBackbone(ids, rects)
 	}
@@ -757,4 +774,186 @@ func weightTier(w int) int {
 		t = 6
 	}
 	return t
+}
+
+// ── 包内楼排布（读时 squarified treemap）─────────────────────────────────────
+// 把各区文件楼按面积∝AreaTier(代表函数数)的 treemap 摆进该区固化 bounds，楼间留 pad=街道
+// （城市街区、非砖墙）。区宏观位置仍取固化(有机)，只重排区内 → 不改 schema/不重跑 worker。
+// 形态锁定后 Phase 2 下沉 layout 包按真实 LOC 固化（见 03-design-layoutdeepen）。
+
+const (
+	districtInset = 56.0 // 区边到楼块的留白（世界单位）
+	streetPad     = 44.0 // 楼块间留白 = 街道
+)
+
+// arrangeBuildings 返回 fileID → 重排后楼 rect（仅含落在有效区 bounds 内的文件）。
+func arrangeBuildings(result *layout.Result, blockByFile map[string]layout.FileBlock) map[string]layout.Rect {
+	commBounds := make(map[string]layout.Rect, len(result.Communities))
+	for _, c := range result.Communities {
+		if c.Bounds.W > 0 && c.Bounds.H > 0 {
+			commBounds[c.ID] = c.Bounds
+		}
+	}
+	byComm := map[string][]treeItem{}
+	seen := map[string]bool{}
+	for _, n := range result.Nodes {
+		if n.Level != layout.LevelFile || n.FileID == "" || seen[n.FileID] {
+			continue
+		}
+		seen[n.FileID] = true
+		if _, ok := commBounds[n.CommunityID]; !ok {
+			continue
+		}
+		byComm[n.CommunityID] = append(byComm[n.CommunityID], treeItem{
+			id: n.FileID, w: areaTierWeight(blockByFile[n.FileID].AreaTier),
+		})
+	}
+	out := make(map[string]layout.Rect, len(result.Nodes))
+	for cid, items := range byComm {
+		inner := insetRect(commBounds[cid], districtInset)
+		if inner.W <= 0 || inner.H <= 0 {
+			continue
+		}
+		for id, r := range squarifyTreemap(items, inner, streetPad) {
+			out[id] = r
+		}
+	}
+	return out
+}
+
+// areaTierWeight 把 AreaTier 1..5 映射到代表函数数（treemap 权；区分大小文件）。
+func areaTierWeight(tier int) float64 {
+	switch tier {
+	case 1:
+		return 2
+	case 2:
+		return 6
+	case 3:
+		return 15
+	case 4:
+		return 40
+	case 5:
+		return 80
+	}
+	return 4
+}
+
+func insetRect(r layout.Rect, d float64) layout.Rect {
+	if 2*d >= r.W || 2*d >= r.H {
+		d = math.Min(r.W, r.H) / 4
+	}
+	return layout.Rect{X: r.X + d, Y: r.Y + d, W: r.W - 2*d, H: r.H - 2*d}
+}
+
+type treeItem struct {
+	id string
+	w  float64
+}
+
+// squarifyTreemap 平方化 treemap（经典 Bruls）：带权 items 打包进 rect，每块内缩 pad 留街道。
+// 沿短边累积成行，aspect 变差即固定该行。确定性（权降序，tie id）。
+func squarifyTreemap(items []treeItem, rect layout.Rect, pad float64) map[string]layout.Rect {
+	out := make(map[string]layout.Rect, len(items))
+	if len(items) == 0 || rect.W <= 0 || rect.H <= 0 {
+		return out
+	}
+	sorted := append([]treeItem(nil), items...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].w != sorted[j].w {
+			return sorted[i].w > sorted[j].w
+		}
+		return sorted[i].id < sorted[j].id
+	})
+	var total float64
+	for i := range sorted {
+		if sorted[i].w <= 0 {
+			sorted[i].w = 1
+		}
+		total += sorted[i].w
+	}
+	scale := (rect.W * rect.H) / total
+	scaled := make([]float64, len(sorted))
+	for i := range sorted {
+		scaled[i] = sorted[i].w * scale
+	}
+	free := rect
+	i := 0
+	for i < len(sorted) {
+		side := math.Min(free.W, free.H)
+		start := i
+		bestWorst := math.Inf(1)
+		for i < len(sorted) {
+			rowMin, rowMax, sum := math.Inf(1), 0.0, 0.0
+			for k := start; k <= i; k++ {
+				a := scaled[k]
+				sum += a
+				if a < rowMin {
+					rowMin = a
+				}
+				if a > rowMax {
+					rowMax = a
+				}
+			}
+			w := worstAspect(sum, rowMin, rowMax, side)
+			if i > start && w > bestWorst {
+				break
+			}
+			bestWorst = w
+			i++
+		}
+		layoutTreeRow(sorted, scaled, start, i, &free, pad, out)
+	}
+	return out
+}
+
+func worstAspect(sum, min, max, side float64) float64 {
+	if sum <= 0 || side <= 0 {
+		return math.Inf(1)
+	}
+	s2 := sum * sum
+	side2 := side * side
+	return math.Max(side2*max/s2, s2/(side2*min))
+}
+
+func layoutTreeRow(items []treeItem, scaled []float64, start, end int, free *layout.Rect, pad float64, out map[string]layout.Rect) {
+	var sum float64
+	for k := start; k < end; k++ {
+		sum += scaled[k]
+	}
+	if sum <= 0 {
+		return
+	}
+	if free.W >= free.H {
+		cw := sum / free.H // 列宽（沿短边 free.H 堆）
+		y := free.Y
+		for k := start; k < end; k++ {
+			h := scaled[k] / cw
+			out[items[k].id] = padRect(layout.Rect{X: free.X, Y: y, W: cw, H: h}, pad)
+			y += h
+		}
+		free.X += cw
+		free.W -= cw
+	} else {
+		rh := sum / free.W // 行高（沿短边 free.W 铺）
+		x := free.X
+		for k := start; k < end; k++ {
+			w := scaled[k] / rh
+			out[items[k].id] = padRect(layout.Rect{X: x, Y: free.Y, W: w, H: rh}, pad)
+			x += w
+		}
+		free.Y += rh
+		free.H -= rh
+	}
+}
+
+// padRect 把 rect 四周内缩 pad/2（留街道）；过小则保 60%。
+func padRect(r layout.Rect, pad float64) layout.Rect {
+	nw, nh := r.W-pad, r.H-pad
+	if nw < 1 {
+		nw = math.Max(r.W*0.6, 0.5)
+	}
+	if nh < 1 {
+		nh = math.Max(r.H*0.6, 0.5)
+	}
+	return layout.Rect{X: r.X + (r.W-nw)/2, Y: r.Y + (r.H-nh)/2, W: nw, H: nh}
 }

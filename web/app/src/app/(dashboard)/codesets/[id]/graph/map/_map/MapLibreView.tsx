@@ -49,6 +49,10 @@ export default function MapLibreView({ projectId }: Props) {
                     pitchWithRotate: false,
                 })
                 mapRef.current = map
+                // 验证用句柄（frontend-verify 精准导航到指定区/楼用；纯只读引用，不改行为）。
+                if (typeof window !== 'undefined') {
+                    ;(window as unknown as { __csmap?: MapLibreMap }).__csmap = map
+                }
                 map.addControl(new NavigationControl({ showCompass: false, visualizePitch: false }), 'bottom-left')
                 map.on('load', () => {
                     if (disposed || controller.signal.aborted) return
