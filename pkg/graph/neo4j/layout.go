@@ -1110,5 +1110,11 @@ func packageFromFilePath(file string) string {
 	if i <= 0 {
 		return ""
 	}
-	return file[:i]
+	dir := file[:i]
+	// 源码被解压到临时目录 /tmp/job-<id>/source/<pkg>，剥掉解压根前缀只留仓内包路径
+	// （/tmp/job-x/source/pkg/api/graph → pkg/api/graph）。
+	if idx := strings.Index(dir, "/source/"); idx >= 0 {
+		dir = dir[idx+len("/source/"):]
+	}
+	return dir
 }
