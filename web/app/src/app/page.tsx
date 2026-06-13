@@ -61,7 +61,7 @@ export default function HomePage() {
                 {/* 装饰背景：滚动代码符号 + 中心渐隐遮罩（z 默认，被下方 z-10 内容压住） */}
                 <CodeTickerBackground />
                 <div className="code-ticker-fade pointer-events-none absolute inset-0" aria-hidden="true" />
-                <div className="relative z-10 mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-12">
+                <div className="relative z-10 mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.78fr_1.22fr] lg:px-8 lg:py-12">
                     <div className="relative z-10 max-w-2xl">
                         {/* 品牌锁定：大金标 + 同行描述语 */}
                         <div className="flex items-center gap-4">
@@ -130,7 +130,9 @@ export default function HomePage() {
                         </div>
                     </div>
 
-                    <AnatomyDiagram />
+                    <div className="lg:origin-left lg:scale-[1.12] xl:scale-[1.18]">
+                        <AnatomyDiagram />
+                    </div>
                 </div>
             </section>
 
