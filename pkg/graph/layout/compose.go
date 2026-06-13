@@ -35,13 +35,16 @@ func (a *edgeAgg) add(class string, w int) {
 }
 
 // fileGraph 是聚合到文件级的代码图：文件节点 + 无向聚合边（聚类/力导向用）+ 有向聚合边
-// （边路由用）。
+// （边路由用）。楼 = File 节点；符号经归属上卷到所属文件，本身不成楼、不进力导向。
 type fileGraph struct {
 	fileIDs         []string              // 排序确定
 	groups          map[string]*fileGroup // fileID -> 文件街区
 	packageNodes    []Node                // 包/模块节点（区标签 / 顶层定位用，不进力导向）
 	undirectedEdges []WeightedEdge        // 文件-文件无向聚合（喂 Louvain + 力导向）
 	directed        []directedFileEdge    // 文件-文件有向聚合（喂边路由，排序确定）
+	// symbolFile：符号节点 ID -> 其所属文件街区键（= File 节点的 canonicalFile）。
+	// 归属不到任何 File 节点的符号缺席（被丢弃：不成楼、不定位、边不上卷）。File / 包节点不在此表。
+	symbolFile map[string]string
 }
 
 type directedFileEdge struct {
@@ -51,30 +54,53 @@ type directedFileEdge struct {
 	weight int
 }
 
-// buildFileGraph 把任意粒度的代码图聚合到文件级：包/模块节点单列；其余按 canonicalFile
-// 分到街区（文件节点 + 符号）；边按文件端点聚合（跳过包节点端点与自环）。
+// buildFileGraph 把代码图收敛到文件级（ADR 0023 修订三 / M1 修复）：
+//   - 楼 = File 节点（建文件街区，键 = canonicalFile(fileNode)）；
+//   - 包/模块节点单列（区标签 / 顶层定位用，不进力导向）；
+//   - 符号节点经「主路 file 键匹配 → 回退结构边包含链」归属到所属文件街区，归属不到则丢弃
+//     （根因修复：旧版把 file 为空的符号按 "nofile:"+ID 各自成楼，喂爆 Louvain/forcemap）；
+//   - 边按文件端点上卷聚合（跳过包端点、未归属符号、自环）。
 func buildFileGraph(nodes map[string]Node, edges []Edge) fileGraph {
 	groups := map[string]*fileGroup{}
 	var packageNodes []Node
+	var symbolNodes []Node
+	// fileKeyByNodeID：File 节点 ID -> 其街区键，供包含链上溯与按 id 引用文件的边解析。
+	fileKeyByNodeID := map[string]string{}
+
+	// Pass 1：分区。楼只来自 File 节点；包是区标签候选；其余皆符号（z3 房间），暂存待归属。
 	for _, n := range nodes {
-		if n.Kind == KindPackage || n.Kind == KindModule {
+		switch {
+		case n.Kind == KindPackage || n.Kind == KindModule:
 			packageNodes = append(packageNodes, n)
-			continue
-		}
-		fileID := canonicalFile(n)
-		g := groups[fileID]
-		if g == nil {
-			g = &fileGroup{fileID: fileID, packageID: canonicalPackage(n)}
-			groups[fileID] = g
-		}
-		if n.Kind == KindFile {
+		case n.Kind == KindFile:
+			key := canonicalFile(n)
+			g := groups[key]
+			if g == nil {
+				g = &fileGroup{fileID: key, packageID: canonicalPackage(n)}
+				groups[key] = g
+			}
 			nn := n
 			g.fileNode = &nn
-			// 文件节点的包归属更权威。
-			g.packageID = canonicalPackage(n)
-		} else {
-			g.symbols = append(g.symbols, n)
+			g.packageID = canonicalPackage(n) // 文件节点的包归属更权威
+			fileKeyByNodeID[n.ID] = key
+		default:
+			symbolNodes = append(symbolNodes, n)
 		}
+	}
+
+	// 结构边父表（child -> parent），取 SemanticClass=="structure"（CONTAINS/DECLARES/DEFINES）。
+	parentOf := buildContainmentParents(nodes, edges)
+
+	// Pass 2：符号归属到 File 街区。主路 file 键匹配；回退沿包含链上溯到 File 节点；都不中则丢弃。
+	symbolFile := make(map[string]string, len(symbolNodes))
+	sortNodes(symbolNodes) // 确定性归属顺序
+	for _, s := range symbolNodes {
+		key := attributeSymbolFile(s, groups, fileKeyByNodeID, parentOf, nodes)
+		if key == "" {
+			continue
+		}
+		symbolFile[s.ID] = key
+		groups[key].symbols = append(groups[key].symbols, s)
 	}
 
 	fileIDs := make([]string, 0, len(groups))
@@ -84,7 +110,22 @@ func buildFileGraph(nodes map[string]Node, edges []Edge) fileGraph {
 	}
 	sort.Strings(fileIDs)
 
-	// 有向文件级聚合（边路由）。
+	// fileKeyOf 把任意边端点节点映射到其文件街区键（"" = 跳过：包 / 未归属符号 / 无街区文件）。
+	fileKeyOf := func(n Node) string {
+		switch {
+		case n.Kind == KindPackage || n.Kind == KindModule:
+			return ""
+		case n.Kind == KindFile:
+			if k, ok := fileKeyByNodeID[n.ID]; ok {
+				return k
+			}
+			return ""
+		default:
+			return symbolFile[n.ID]
+		}
+	}
+
+	// 有向文件级聚合（边路由）：符号边按归属上卷到所属文件之间。
 	directedAgg := map[[2]string]*edgeAgg{}
 	for _, e := range edges {
 		sn, ok := nodes[e.SourceID]
@@ -95,10 +136,7 @@ func buildFileGraph(nodes map[string]Node, edges []Edge) fileGraph {
 		if !ok {
 			continue
 		}
-		if sn.Kind == KindPackage || sn.Kind == KindModule || dn.Kind == KindPackage || dn.Kind == KindModule {
-			continue
-		}
-		sf, df := canonicalFile(sn), canonicalFile(dn)
+		sf, df := fileKeyOf(sn), fileKeyOf(dn)
 		if sf == "" || df == "" || sf == df {
 			continue
 		}
@@ -152,7 +190,88 @@ func buildFileGraph(nodes map[string]Node, edges []Edge) fileGraph {
 		packageNodes:    packageNodes,
 		undirectedEdges: undirected,
 		directed:        directed,
+		symbolFile:      symbolFile,
 	}
+}
+
+// buildContainmentParents 从结构边（CONTAINS/DECLARES/DEFINES，SemanticClass=="structure"）
+// 构造 child -> parent 父表（source=父、target=子）。冲突取字典序最小父，确定性。供符号→文件
+// 归属在 file 键缺失/不一致时沿包含链上溯（File→Class→Method 等多级）。
+func buildContainmentParents(nodes map[string]Node, edges []Edge) map[string]string {
+	parentOf := map[string]string{}
+	for _, e := range edges {
+		if SemanticClass(e.Kind) != "structure" {
+			continue
+		}
+		child, parent := e.TargetID, e.SourceID
+		if child == "" || parent == "" || child == parent {
+			continue
+		}
+		if _, ok := nodes[child]; !ok {
+			continue
+		}
+		if _, ok := nodes[parent]; !ok {
+			continue
+		}
+		if cur, ok := parentOf[child]; !ok || parent < cur {
+			parentOf[child] = parent
+		}
+	}
+	return parentOf
+}
+
+// attributeSymbolFile 把一个符号归属到 File 街区键：
+//   - 主路：符号自身 file 键命中某 File 街区；
+//   - 回退：沿包含链上溯（带深度上限 + 防环）遇到 File 节点 → 归属到其街区键；
+//   - 都不中 → "" （丢弃）。
+func attributeSymbolFile(s Node, groups map[string]*fileGroup, fileKeyByNodeID, parentOf map[string]string, nodes map[string]Node) string {
+	if k := canonicalFile(s); k != "" {
+		if _, ok := groups[k]; ok {
+			return k
+		}
+	}
+	cur := s.ID
+	visited := map[string]bool{cur: true}
+	for depth := 0; depth < 64; depth++ {
+		parent, ok := parentOf[cur]
+		if !ok || visited[parent] {
+			break
+		}
+		visited[parent] = true
+		if pn, ok := nodes[parent]; ok && pn.Kind == KindFile {
+			if k, ok := fileKeyByNodeID[parent]; ok {
+				return k
+			}
+			return ""
+		}
+		cur = parent
+	}
+	return ""
+}
+
+// buildNodeCommunity 把 File 节点 + 符号（经 fg.symbolFile）+ 包（经主导社区）映射到社区。
+// 供社区内外权重与社区间边聚合按文件级归属计算（符号不定位，但其边按所属文件的社区投影）。
+func buildNodeCommunity(fg fileGraph, fileCommunity map[string]string) map[string]string {
+	out := make(map[string]string)
+	for fileID, g := range fg.groups {
+		comm := fileCommunity[fileID]
+		if comm == "" {
+			comm = "c0000"
+		}
+		if g.fileNode != nil {
+			out[g.fileNode.ID] = comm
+		}
+		for _, s := range g.symbols {
+			out[s.ID] = comm
+		}
+	}
+	pkgToComm := dominantCommunityByPackage(fg, fileCommunity)
+	for _, n := range fg.packageNodes {
+		if c := pkgToComm[canonicalPackage(n)]; c != "" {
+			out[n.ID] = c
+		}
+	}
+	return out
 }
 
 // buildForceGraph 把文件图 + 社区归属构造成力导向引擎输入（确定性排序）。
@@ -189,15 +308,16 @@ type mappedResult struct {
 }
 
 // mapForceLayout 把力导向局部坐标 + 去重叠打包后的社区区域映射回 Result：文件世界坐标 =
-// 区域 origin + 局部坐标；文件卡片以文件点为中心；符号定位在文件点（z3 锚点）；包节点定位
-// 在其主导社区中心；社区 → Community（Bounds + 主导包标签 + 统计）；边 → 直线 EdgeRoute。
-func mapForceLayout(nodes map[string]Node, edges []Edge, fg fileGraph, fileCommunity map[string]string, geom *ForceLayout, regions map[string]Rect, opts Options) mappedResult {
+// 区域 origin + 局部坐标；文件卡片以文件点为中心；包节点定位在其主导社区中心；社区 →
+// Community（Bounds + 主导包标签 + 统计）；边 → 直线 EdgeRoute。
+// 符号是 z3 房间，本期不定位（Result.Nodes 只含 File + 包，无 LevelSymbol）。
+func mapForceLayout(edges []Edge, fg fileGraph, fileCommunity, nodeCommunity map[string]string, geom *ForceLayout, regions map[string]Rect, opts Options) mappedResult {
 	localByFile := make(map[string][2]float64, len(geom.Nodes))
 	for _, n := range geom.Nodes {
 		localByFile[n.ID] = [2]float64{n.X, n.Y}
 	}
 
-	out := mappedResult{Nodes: make(map[string]PositionedNode, len(nodes))}
+	out := mappedResult{Nodes: make(map[string]PositionedNode, len(fg.fileIDs)+len(fg.packageNodes))}
 	fileGlobalPt := make(map[string][2]float64, len(fg.fileIDs))
 	blocks := make([]FileBlock, 0, len(fg.fileIDs))
 
@@ -237,17 +357,8 @@ func mapForceLayout(nodes map[string]Node, edges []Edge, fg fileGraph, fileCommu
 				Level:       LevelFile,
 			}
 		}
-		for _, s := range g.symbols {
-			out.Nodes[s.ID] = PositionedNode{
-				ID:          s.ID,
-				X:           px,
-				Y:           py,
-				CommunityID: commID,
-				FileID:      fileID,
-				PackageID:   g.packageID,
-				Level:       LevelSymbol,
-			}
-		}
+		// 符号（z3 房间）本期不定位：不写 PositionedNode（无 level3）。其边已在
+		// buildFileGraph 上卷到文件级，社区归属由 nodeCommunity 承载。
 	}
 	sort.Slice(blocks, func(i, j int) bool {
 		if blocks[i].CommunityID != blocks[j].CommunityID {
@@ -277,7 +388,7 @@ func mapForceLayout(nodes map[string]Node, edges []Edge, fg fileGraph, fileCommu
 		}
 	}
 
-	out.Communities = buildCommunityStats(nodes, edges, fg, fileCommunity, regions)
+	out.Communities = buildCommunityStats(edges, fg, fileCommunity, nodeCommunity, regions)
 	out.EdgeRoutes = buildEdgeRoutes(fg, fileCommunity, fileGlobalPt, opts)
 	return out
 }
@@ -309,8 +420,9 @@ func dominantCommunityByPackage(fg fileGraph, fileCommunity map[string]string) m
 	return out
 }
 
-// buildCommunityStats 算每个社区的区域 + 主导包标签 + 节点数 + 内外权重。
-func buildCommunityStats(nodes map[string]Node, edges []Edge, fg fileGraph, fileCommunity map[string]string, regions map[string]Rect) []Community {
+// buildCommunityStats 算每个社区的区域 + 主导包标签 + 节点数 + 内外权重。内外权重按
+// nodeCommunity（File+符号+包→社区）把每条原始边端点投影到社区计算（符号边按所属文件上卷）。
+func buildCommunityStats(edges []Edge, fg fileGraph, fileCommunity, nodeCommunity map[string]string, regions map[string]Rect) []Community {
 	type acc struct {
 		nodeCount      int
 		pkgCount       map[string]int
@@ -349,23 +461,10 @@ func buildCommunityStats(nodes map[string]Node, edges []Edge, fg fileGraph, file
 		}
 		get(comm).nodeCount++
 	}
-	// 内外权重。
-	fileCommOf := func(n Node) string {
-		if n.Kind == KindPackage || n.Kind == KindModule {
-			return ""
-		}
-		return fileCommunity[canonicalFile(n)]
-	}
+	// 内外权重（按 nodeCommunity 把端点投影到社区；符号边按所属文件的社区计入）。
 	for _, e := range edges {
-		sn, ok := nodes[e.SourceID]
-		if !ok {
-			continue
-		}
-		dn, ok := nodes[e.TargetID]
-		if !ok {
-			continue
-		}
-		sc, dc := fileCommOf(sn), fileCommOf(dn)
+		sc := nodeCommunity[e.SourceID]
+		dc := nodeCommunity[e.TargetID]
 		if sc == "" || dc == "" {
 			continue
 		}

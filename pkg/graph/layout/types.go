@@ -45,6 +45,10 @@ type Node struct {
 	PackageID     string
 	FileID        string
 	FilePath      string
+	// Deleted 标记墓碑节点（:Deleted）。布局输入排除（readGraph 跳过）——与 Neo4j
+	// reader 的 `WHERE NOT n:Deleted` 构成纵深防御，并让 layout 层 fixture 可自洽断言
+	// Deleted 不进布局。生产 reader 预过滤，故此字段在生产恒为 false。
+	Deleted bool
 }
 
 type Edge struct {
@@ -363,6 +367,9 @@ func Compute(ctx context.Context, provider Provider, layouter Layouter, opts Opt
 
 	detected := DetectCommunities(fg.fileIDs, fg.undirectedEdges, LouvainOptions{})
 	fileCommunity := normalizeCommunities(detected)
+	// nodeCommunity 把 File + 符号（经 fg.symbolFile 归属）+ 包（经主导社区）映射到社区，
+	// 供社区内外权重与社区间边聚合按文件级归属计算（符号不定位，但其边仍按所属文件上卷）。
+	nodeCommunity := buildNodeCommunity(fg, fileCommunity)
 
 	forceGraph := buildForceGraph(fg, fileCommunity, opts)
 	if err := ctx.Err(); err != nil {
@@ -377,8 +384,8 @@ func Compute(ctx context.Context, provider Provider, layouter Layouter, opts Opt
 	}
 
 	regions := packCommunities(geom.Communities, opts)
-	mapped := mapForceLayout(nodes, edges, fg, fileCommunity, geom, regions, opts)
-	aggregates := aggregateCommunityEdges(edges, mapped.Nodes)
+	mapped := mapForceLayout(edges, fg, fileCommunity, nodeCommunity, geom, regions, opts)
+	aggregates := aggregateCommunityEdges(edges, nodeCommunity)
 
 	return &Result{
 		Nodes:       mapped.Nodes,
@@ -439,6 +446,9 @@ func readGraph(ctx context.Context, provider Provider) (map[string]Node, []Edge,
 	}
 	nodes := map[string]Node{}
 	if err := provider.ForEachNode(ctx, func(n Node) error {
+		if n.Deleted {
+			return nil
+		}
 		n.ID = strings.TrimSpace(n.ID)
 		if n.ID == "" {
 			return nil
@@ -531,18 +541,13 @@ func normalizeCommunities(result CommunityDetection) map[string]string {
 	return out
 }
 
-func aggregateCommunityEdges(edges []Edge, positioned map[string]PositionedNode) []CommunityEdgeAggregate {
+// aggregateCommunityEdges 把原始边端点经 nodeCommunity（File+符号+包→社区）映射到社区，
+// 逐语义类统计社区间边数。符号端点经其所属文件的社区归属计入（边上卷到文件级的社区层投影）。
+func aggregateCommunityEdges(edges []Edge, nodeCommunity map[string]string) []CommunityEdgeAggregate {
 	counts := map[[3]string]int{}
 	for _, e := range edges {
-		src, ok := positioned[e.SourceID]
-		if !ok {
-			continue
-		}
-		dst, ok := positioned[e.TargetID]
-		if !ok {
-			continue
-		}
-		a, b := src.CommunityID, dst.CommunityID
+		a := nodeCommunity[e.SourceID]
+		b := nodeCommunity[e.TargetID]
 		if a == "" || b == "" || a == b {
 			continue
 		}
@@ -860,10 +865,11 @@ func inferFileID(n Node) string {
 	return "nofile:" + n.ID
 }
 
+// countFiles 统计楼的数量 = File 节点数（楼 = File 节点；符号是 z3 房间，不计为楼）。
 func countFiles(nodes map[string]Node) int {
 	files := map[string]bool{}
 	for _, n := range nodes {
-		if n.Kind == KindPackage || n.Kind == KindModule {
+		if n.Kind != KindFile {
 			continue
 		}
 		files[canonicalFile(n)] = true

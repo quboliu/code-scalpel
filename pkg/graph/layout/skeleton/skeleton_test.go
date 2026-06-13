@@ -51,8 +51,8 @@ func TestSkeleton(t *testing.T) {
 		script = filepath.Join(repo, "deployments/docker/layout-forcemap/index.js")
 	}
 
-	g, modPath := buildDogfoodGraph(t, repo)
-	t.Logf("dogfood graph: %d nodes(files) %d edges (module %s)", len(g.Nodes), len(g.Edges), modPath)
+	g, modPath, deletedIDs := buildDogfoodGraph(t, repo)
+	t.Logf("dogfood graph: %d nodes %d edges (module %s; 含符号 + Deleted，模拟真实 Neo4j)", len(g.Nodes), len(g.Edges), modPath)
 
 	layouter := forcemap.New(forcemap.Config{ScriptPath: script})
 	opts := layout.Options{}
@@ -65,6 +65,18 @@ func TestSkeleton(t *testing.T) {
 	// 契约断言（fail-closed）：有限 + 社区不重叠 + 卡片含于区域 + 边连通。
 	if err := layout.Validate(res, layout.ValidateOptions{Tolerance: 1e-6}); err != nil {
 		t.Fatalf("layout contract violated on dogfood: %v", err)
+	}
+
+	// 文件级粒度断言（M1 修复）：只摆 file/区，无 level3 符号；Deleted 不定位。
+	for id, n := range res.Nodes {
+		if n.Level == layout.LevelSymbol {
+			t.Fatalf("符号 %s 被定位（level3），文件级修复后应为 0", id)
+		}
+	}
+	for _, id := range deletedIDs {
+		if _, ok := res.Nodes[id]; ok {
+			t.Fatalf("Deleted 节点 %s 被定位（应排除）", id)
+		}
 	}
 
 	// 确定性：跑 3 次，节点坐标哈希必须一致。
@@ -89,7 +101,7 @@ func TestSkeleton(t *testing.T) {
 
 // ---- dogfood 文件图（本仓 Go 源）----
 
-func buildDogfoodGraph(t *testing.T, repo string) (layout.Graph, string) {
+func buildDogfoodGraph(t *testing.T, repo string) (layout.Graph, string, []string) {
 	t.Helper()
 	modPath := readModulePath(t, repo)
 
@@ -158,14 +170,23 @@ func buildDogfoodGraph(t *testing.T, repo string) (layout.Graph, string) {
 	for _, dir := range dirs {
 		files := dirFiles[dir]
 		for _, rel := range files {
+			fileNodeID := "file:" + rel
 			nodes = append(nodes, layout.Node{
-				ID:        "file:" + rel,
+				ID:        fileNodeID,
 				Kind:      layout.KindFile,
 				Name:      filepath.Base(rel),
 				FileID:    rel,
 				FilePath:  rel,
 				PackageID: dir,
 			})
+			// 模拟真实 Neo4j：每文件挂 2 个符号，file 属性为空（FileID/FilePath 留空），
+			// 经 DECLARES 结构边归属到文件。旧 buildFileGraph 会把它们各自当楼喂爆布局；
+			// 文件级修复后符号不成楼、不定位（验证 fixture 能复现旧 bug 并转绿）。
+			for s := 0; s < 2; s++ {
+				symID := fmt.Sprintf("sym:%s#%d", rel, s)
+				nodes = append(nodes, layout.Node{ID: symID, Kind: layout.KindFunction, Name: symID, QualifiedName: dir + "." + symID})
+				edges = append(edges, layout.Edge{SourceID: fileNodeID, TargetID: symID, Kind: "DECLARES", Weight: 1})
+			}
 		}
 		// 包内星形边（每文件连到包代表文件 → 强内聚，Louvain 不拆包，逼近真实稠密耦合）。
 		for i := 1; i < len(files); i++ {
@@ -189,7 +210,20 @@ func buildDogfoodGraph(t *testing.T, repo string) (layout.Graph, string) {
 			}
 		}
 	}
-	return layout.Graph{Nodes: nodes, Edges: edges}, modPath
+
+	// Deleted 墓碑（模拟真实 Neo4j）：5 个 Deleted 文件 + 符号，布局必须排除（不定位）。
+	var deletedIDs []string
+	for i := 0; i < 5; i++ {
+		dfRel := fmt.Sprintf("deleted/d_%d.go", i)
+		dfID := "file:" + dfRel
+		nodes = append(nodes, layout.Node{ID: dfID, Kind: layout.KindFile, Name: filepath.Base(dfRel), FileID: dfRel, FilePath: dfRel, PackageID: "deleted", Deleted: true})
+		dsID := fmt.Sprintf("sym:deleted#%d", i)
+		nodes = append(nodes, layout.Node{ID: dsID, Kind: layout.KindMethod, Name: dsID, Deleted: true})
+		edges = append(edges, layout.Edge{SourceID: dfID, TargetID: dsID, Kind: "DECLARES", Weight: 1})
+		deletedIDs = append(deletedIDs, dfID, dsID)
+	}
+
+	return layout.Graph{Nodes: nodes, Edges: edges}, modPath, deletedIDs
 }
 
 func readModulePath(t *testing.T, repo string) string {
@@ -245,6 +279,21 @@ func printSelfCheck(t *testing.T, res *layout.Result) {
 	t.Logf("[self-check] communities(regions): %d", len(res.Communities))
 	t.Logf("[self-check] nodes positioned: %d  files: %d  packages: %d  edge routes: %d",
 		len(res.Nodes), res.Stats.FileCount, res.Stats.PackageCount, len(res.EdgeRoutes))
+
+	// level 分布（应只有 level2 文件 + level0 区，无 level3 符号）。
+	var lvFile, lvCommunity, lvSymbol int
+	for _, n := range res.Nodes {
+		switch n.Level {
+		case layout.LevelFile:
+			lvFile++
+		case layout.LevelCommunity:
+			lvCommunity++
+		case layout.LevelSymbol:
+			lvSymbol++
+		}
+	}
+	t.Logf("[self-check] level 分布: file(level2)=%d  community(level0)=%d  symbol(level3)=%d (期望 symbol=0)",
+		lvFile, lvCommunity, lvSymbol)
 
 	// 区标签样例（主导包，应是包名如 pkg/api，不是类名）：取最大 8 个社区。
 	type cl struct {

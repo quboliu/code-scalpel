@@ -81,16 +81,18 @@ func (c *Client) GetProjectGraph(ctx context.Context, projectID string, maxNodes
 			funcLimit = 50
 		}
 
+		// NOT n:Deleted：渲染/状态读取忽略墓碑节点，避免已删节点带 stale layout_x 浮出
+		// （task 202606130151 item 4：stale Deleted layout_x）。
 		nodesQuery := `
-			MATCH (n:Package) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $pkgLimit
+			MATCH (n:Package) WHERE n.project_id = $projectId AND NOT n:Deleted RETURN n, elementId(n) AS eid LIMIT $pkgLimit
 			UNION ALL
-			MATCH (n:Interface) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $ifaceLimit
+			MATCH (n:Interface) WHERE n.project_id = $projectId AND NOT n:Deleted RETURN n, elementId(n) AS eid LIMIT $ifaceLimit
 			UNION ALL
-			MATCH (n:Struct) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $structLimit
+			MATCH (n:Struct) WHERE n.project_id = $projectId AND NOT n:Deleted RETURN n, elementId(n) AS eid LIMIT $structLimit
 			UNION ALL
-			MATCH (n:Method) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $methodLimit
+			MATCH (n:Method) WHERE n.project_id = $projectId AND NOT n:Deleted RETURN n, elementId(n) AS eid LIMIT $methodLimit
 			UNION ALL
-			MATCH (n:Function) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $funcLimit
+			MATCH (n:Function) WHERE n.project_id = $projectId AND NOT n:Deleted RETURN n, elementId(n) AS eid LIMIT $funcLimit
 		`
 		nodesResult, err := tx.Run(ctx, nodesQuery, map[string]any{
 			"projectId":   projectID,

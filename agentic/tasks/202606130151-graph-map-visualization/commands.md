@@ -120,3 +120,21 @@
 | M1-16 | 加 pack.go 压实（朝质心收拢）+ 骨架绘制居中 + 边调淡 + hull 加深 | 填空隙、世界 78k→16k、城区凸显 | 完成 |
 | M1-17 | 删 types.go 孤立 containsString；`go vet` | CI unused lint 清理 | vet exit 0 |
 | M1-18 | 重跑 TestSkeleton + 看 PNG 判定 | 骨架=合理城市地图（彩色城区分离+道路+有界） | 通过验收门 |
+
+## 文件级粒度修复（fix-file-grain）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| FG-1 | grep readLayoutNodesPage/ForEachNode 调用方 | 确认 reader 仅 layoutProvider 用 | 仅 layout 用 |
+| FG-2 | Explore 取证 Neo4j schema（File/符号 file 属性、CONTAINS/DECLARES/DEFINES、Package id） | 定符号→文件归属策略 | File/符号均带 file；有结构边 |
+| FG-3 | 改 compose.go buildFileGraph（楼=File + 符号归属 + 边上卷）+ types.go 接线 | 文件级粒度根因修复 | go build 全绿 |
+| FG-4 | `go test ./pkg/graph/layout/ ./pkg/graph/maptile/ ./tests/graphtest/` | 回归 | maptile/graphtest 绿；2 增量测试需改 fixture |
+| FG-5 | 改 layout_test.go 两处增量 fixture（裸 Function→File 节点） | 楼=File 模型对齐 | 全绿 |
+| FG-6 | 新增 TestComputeFileGrainExcludesSymbols（真实型 fixture） | bug 复现+修复门 | green：file=450 symbol=0 区=150 世界 11992x10729 |
+| FG-7 | `git stash` + 临时 TestZZOldReproSymbolExplosion 跑旧 Compute | red-on-old 取证 | 旧码：symbol(level3)=900 区=600 → 确认复现 |
+| FG-8 | 删临时文件 + `git stash pop` | 恢复新码 | symbolFile 计数=7，恢复 |
+| FG-9 | 改 neo4j/client.go GetProjectGraph 各 UNION 补 AND NOT n:Deleted | item 4：stale Deleted layout_x | go build 绿 |
+| FG-10 | 改 skeleton_test.go：buildDogfoodGraph 注入符号(空 file+DECLARES)+5 Deleted + level 分布自检 + 无 level3/Deleted 断言 | 真实型骨架验收 | 编译绿 |
+| FG-11 | `npm install`（layout-forcemap，装 ngraph） | 真实 forcemap CLI 依赖 | added 5 packages |
+| FG-12 | 跑 TestSkeleton 重生成 skeleton.png（真实 CLI，含符号+Deleted） | 真实型骨架 | PASS：世界 16682x21838 区 65 file=519 symbol=0 标签=包名 重叠 0 |
+| FG-13 | `go build ./...` + `go vet` + `go test`（layout/maptile/neo4j/api/graph/graphtest） | 全量回归 | 全绿 |
