@@ -148,9 +148,11 @@ func TestBuildRoadNetwork(t *testing.T) {
 	proj, _, _ := computeProjection(res)
 
 	// 空 buildingRects → 端点取 e.Points（保持本测试对社区级走廊/bundling 的断言口径）。
-	feats, counts := buildRoadNetwork(res, proj, map[string]layout.Rect{})
+	br := map[string]layout.Rect{}
+	rc := buildRouteCtx(res, br)
+	feats, counts := buildRoadNetwork(res, proj, br, rc)
 	// 确定性：同输入两次产物完全一致。
-	feats2, _ := buildRoadNetwork(res, proj, map[string]layout.Rect{})
+	feats2, _ := buildRoadNetwork(res, proj, br, rc)
 	if b1, _ := json.Marshal(feats); string(b1) != mustJSON(t, feats2) {
 		t.Fatal("buildRoadNetwork not deterministic")
 	}
@@ -237,7 +239,7 @@ func TestBackboneGabrielCorridor(t *testing.T) {
 		t.Fatalf("A-C must NOT be a direct Gabriel edge (B inside diameter circle); adj=%v", bb.adj)
 	}
 
-	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, map[string]layout.Rect{})
+	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, map[string]layout.Rect{}, buildRouteCtx(res, map[string]layout.Rect{}))
 	// 干道 = 骨架边 A-B + B-C（A→C 流量途经两段，各承载 5）。
 	if counts.highway != 2 || counts.street != 1 || counts.local != 0 {
 		t.Fatalf("counts = %+v, want highway:2 street:1 local:0", counts)
@@ -283,7 +285,7 @@ func TestIntraPackageBackboneRouting(t *testing.T) {
 	for _, b := range res.Blocks {
 		brects[b.FileID] = b.Rect
 	}
-	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, brects)
+	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, brects, buildRouteCtx(res, brects))
 	if counts.local != 1 || counts.highway != 0 || counts.street != 0 {
 		t.Fatalf("counts = %+v, want local:1 highway:0 street:0", counts)
 	}
@@ -356,7 +358,8 @@ func TestBuildRooms(t *testing.T) {
 	}
 	// A→B→C 三层调用链。
 	callEdges := []csneo4j.CallEdge{{SrcID: "fn:A", DstID: "fn:B"}, {SrcID: "fn:B", DstID: "fn:C"}}
-	feats, count := buildRooms(buildingRects, syms, callEdges, projection{cx: 0, cy: 0, scale: 1})
+	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
+	feats, count := buildRooms(buildingRects, syms, callEdges, projection{cx: 0, cy: 0, scale: 1}, rc)
 	if count != 3 {
 		t.Fatalf("rooms = %d, want 3", count)
 	}

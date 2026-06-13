@@ -317,12 +317,15 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	sort.Slice(buildings, func(i, j int) bool { return buildings[i].ID < buildings[j].ID })
 	features = append(features, buildings...)
 
-	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内调用箭头，深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, callEdges, proj)
+	// 路由共享上下文（社区/文件骨架）：道路与函数调用边共用同一套走廊。
+	rc := buildRouteCtx(result, buildingRects)
+
+	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内/跨文件调用箭头，深缩放 LOD 才显。
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, callEdges, proj, rc)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
-	roads, roadCounts := buildRoadNetwork(result, proj, buildingRects)
+	roads, roadCounts := buildRoadNetwork(result, proj, buildingRects, rc)
 	features = append(features, roads...)
 
 	fc := geoFeatureCollection{
@@ -468,19 +471,34 @@ type roadCounts struct{ highway, street, local int }
 
 func (rc roadCounts) total() int { return rc.highway + rc.street + rc.local }
 
-func buildRoadNetwork(result *layout.Result, proj projection, buildingRects map[string]layout.Rect) ([]geoFeature, roadCounts) {
-	var counts roadCounts
+// routeCtx 是路由共享上下文（社区骨架 + 每社区文件骨架 + 文件→社区），供道路与函数调用边
+// 共用同一套走廊（避免各建一套、便于跨文件调用边沿既有走廊路由）。
+type routeCtx struct {
+	commBB     *backbone
+	fileBB     map[string]*backbone
+	commByFile map[string]string
+}
 
-	commBB := buildBackbone(result)
-	// 文件 → 社区（边端点社区归属，定路由起讫）。
+func buildRouteCtx(result *layout.Result, buildingRects map[string]layout.Rect) *routeCtx {
 	commByFile := make(map[string]string, len(result.Nodes))
 	for _, n := range result.Nodes {
 		if n.Level == layout.LevelFile && n.FileID != "" {
 			commByFile[n.FileID] = n.CommunityID
 		}
 	}
-	// 每社区一套文件级骨架（B1 包内递归走廊），用重排后楼 rect。
-	fileBB := buildFileBackbones(buildingRects, commByFile)
+	return &routeCtx{
+		commBB:     buildBackbone(result),
+		fileBB:     buildFileBackbones(buildingRects, commByFile),
+		commByFile: commByFile,
+	}
+}
+
+func buildRoadNetwork(result *layout.Result, proj projection, buildingRects map[string]layout.Rect, rc *routeCtx) ([]geoFeature, roadCounts) {
+	var counts roadCounts
+
+	commBB := rc.commBB
+	commByFile := rc.commByFile
+	fileBB := rc.fileBB
 	// 路端点 = 重排后楼中心（与 building 几何一致）。
 	endpoint := func(fileID string, fallback [2]float64) [2]float64 {
 		if r, ok := buildingRects[fileID]; ok {
@@ -880,7 +898,7 @@ const (
 // buildRooms 楼内函数房间（A1 + 关系）：每楼内按调用关系分层布局（layeredLayout，流向 + 留走线道）
 // 摆函数房间，楼内函数调用边走正交箭头。房间键 = 符号 id（与调用边端点对齐）。深缩放 LOD 才渲染。
 // 返回 (features, 房间数)。
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, callEdges []csneo4j.CallEdge, proj projection) ([]geoFeature, int) {
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, callEdges []csneo4j.CallEdge, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
@@ -891,14 +909,19 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			fileOfSym[symbolsByFile[f][i].ID] = f
 		}
 	}
-	// 楼内调用边（两端同文件）按文件分组。
+	// 调用边分流：同文件 → 楼内分层布局+正交箭头；跨文件 → 沿既有走廊路由（关系网核心）。
 	intraByFile := map[string][][2]string{}
+	crossEdges := make([][2]string, 0)
 	for _, e := range callEdges {
 		sf, df := fileOfSym[e.SrcID], fileOfSym[e.DstID]
-		if sf == "" || df == "" || sf != df {
+		if sf == "" || df == "" {
 			continue
 		}
-		intraByFile[sf] = append(intraByFile[sf], [2]string{e.SrcID, e.DstID})
+		if sf == df {
+			intraByFile[sf] = append(intraByFile[sf], [2]string{e.SrcID, e.DstID})
+		} else {
+			crossEdges = append(crossEdges, [2]string{e.SrcID, e.DstID})
+		}
 	}
 
 	files := make([]string, 0, len(buildingRects))
@@ -990,6 +1013,69 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				},
 			})
 		}
+	}
+
+	// 跨文件/跨模块调用边（#3，关系网核心）：端点=房间中心，沿既有走廊路由——同社区走文件骨架、
+	// 跨社区走社区骨架（不犁过、自动 bundling），缺骨架直线兜底。前端按 scope=cross 在文件级 LOD 显。
+	roomCenter := func(id string) ([2]float64, bool) {
+		r, ok := roomRectByID[id]
+		if !ok {
+			return [2]float64{}, false
+		}
+		return [2]float64{r.CenterX(), r.CenterY()}, true
+	}
+	sort.Slice(crossEdges, func(i, j int) bool {
+		if crossEdges[i][0] != crossEdges[j][0] {
+			return crossEdges[i][0] < crossEdges[j][0]
+		}
+		return crossEdges[i][1] < crossEdges[j][1]
+	})
+	for _, e := range crossEdges {
+		sc, ok1 := roomCenter(e[0])
+		dc, ok2 := roomCenter(e[1])
+		if !ok1 || !ok2 {
+			continue
+		}
+		srcComm := rc.commByFile[fileOfSym[e[0]]]
+		dstComm := rc.commByFile[fileOfSym[e[1]]]
+		var pts [][2]float64
+		if srcComm != "" && srcComm == dstComm {
+			if fb := rc.fileBB[srcComm]; fb != nil {
+				si, ok3 := fb.idx[fileOfSym[e[0]]]
+				di, ok4 := fb.idx[fileOfSym[e[1]]]
+				if ok3 && ok4 && si != di {
+					if path := fb.pathDirected(si, di); len(path) >= 2 {
+						pts = routeAlongBackbone(fb, path, sc, dc)
+					}
+				}
+			}
+		} else if srcComm != "" && dstComm != "" {
+			si, ok3 := rc.commBB.idx[srcComm]
+			di, ok4 := rc.commBB.idx[dstComm]
+			if ok3 && ok4 && si != di {
+				if path := rc.commBB.pathDirected(si, di); len(path) >= 2 {
+					pts = routeAlongBackbone(rc.commBB, path, sc, dc)
+				}
+			}
+		}
+		if pts == nil {
+			pts = [][2]float64{sc, dc}
+		}
+		coords := make([][]float64, 0, len(pts))
+		for _, p := range pts {
+			coords = append(coords, proj.pt(p[0], p[1]))
+		}
+		feats = append(feats, geoFeature{
+			Type:     "Feature",
+			ID:       "calledge:" + e[0] + "|" + e[1],
+			Geometry: geoGeometry{Type: "LineString", Coordinates: coords},
+			Properties: map[string]any{
+				"kind":   "callEdge",
+				"scope":  "cross",
+				"source": e[0],
+				"target": e[1],
+			},
+		})
 	}
 	return feats, count
 }

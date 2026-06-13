@@ -286,12 +286,27 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-opacity': 0.95,
             },
         },
-        // 楼内函数调用边（A1 关系）：正交折线 + 方向箭头（沿线 → 字形），深缩放才显（LOD）。
+        // 跨文件/跨模块调用边（#3）：沿走廊路由。**默认很深才显且很淡**——全量常显会变 838 条毛线团
+        // （已实测），真正"看清调用链"靠 click-to-trace 高亮（road-call-focus，下一轮）。这里只作深层淡背景。
+        {
+            id: 'road-call-cross',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['all', ['==', ['get', 'kind'], 'callEdge'], ['==', ['get', 'scope'], 'cross']],
+            minzoom: wz + 5.5,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': CALL_EDGE,
+                'line-width': interpZoom(wz + 5.5, 0.4, wz + 8, 1.2),
+                'line-opacity': interpZoom(wz + 5.5, 0.12, wz + 8, 0.28),
+            },
+        },
+        // 楼内函数调用边（A1 关系，scope=intra）：正交折线 + 方向箭头，深缩放(zRoom)才显（LOD）。
         {
             id: 'road-call',
             type: 'line',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'callEdge'],
+            filter: ['all', ['==', ['get', 'kind'], 'callEdge'], ['==', ['get', 'scope'], 'intra']],
             minzoom: zRoom,
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
@@ -304,7 +319,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'road-call-arrow',
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'callEdge'],
+            filter: ['all', ['==', ['get', 'kind'], 'callEdge'], ['==', ['get', 'scope'], 'intra']],
             minzoom: zRoom + 0.5,
             layout: {
                 'symbol-placement': 'line',
