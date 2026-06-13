@@ -1,7 +1,21 @@
 # Dockerfile for Code Scalpel Generic Worker
 # Supports multi-language analysis using tree-sitter.
+# 另含 ELK 地图布局 CLI（ADR 0023 修订 R）：Go worker 以子进程调用 Node ELK CLI
+# 产出图谱地图布局（取代旧 cartogram / 网格 A* 路由）。
 
-# Stage 1: Builder
+# Stage 1: ELK 布局 CLI builder（Node）
+FROM node:22-bookworm-slim AS elk-builder
+
+WORKDIR /src/layout-elk
+
+COPY deployments/docker/layout-elk/package*.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
+
+COPY deployments/docker/layout-elk ./
+RUN npm run build && npm prune --omit=dev
+
+# Stage 2: Go Builder
 FROM golang:1.25.11-bookworm AS builder
 
 WORKDIR /app
@@ -25,7 +39,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go build -o /app/worker ./cmd/worker/main.go
 
-# Stage 2: Runtime
+# Stage 3: Runtime
 # Using golang image to ensure we have some basic build tools if needed
 FROM golang:1.25.11-bookworm
 
@@ -35,6 +49,16 @@ ENV GOTOOLCHAIN=local
 
 # Copy binary from builder
 COPY --from=builder /app/worker /usr/local/bin/worker
+
+# Node runtime + ELK 布局 CLI（子进程调用，ADR 0023 修订 R）。node:22-bookworm-slim
+# 与 golang:bookworm 同 glibc，直接搬 node 二进制 + 已 prune 的 layout-elk 应用。
+COPY --from=elk-builder /usr/local/bin/node /usr/local/bin/node
+COPY --from=elk-builder /src/layout-elk/dist /opt/layout-elk/dist
+COPY --from=elk-builder /src/layout-elk/node_modules /opt/layout-elk/node_modules
+COPY --from=elk-builder /src/layout-elk/package.json /opt/layout-elk/package.json
+COPY proto/maplayout/v1/layout.proto /opt/layout-elk/proto/maplayout/v1/layout.proto
+RUN ln -s /opt/layout-elk/dist/index.js /opt/layout-elk/index.js
+ENV GRAPH_LAYOUT_ELK_SCRIPT=/opt/layout-elk/index.js
 
 # Set entrypoint
 CMD ["worker"]

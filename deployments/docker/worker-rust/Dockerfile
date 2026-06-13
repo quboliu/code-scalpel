@@ -14,7 +14,21 @@
 #   docker build -f deployments/docker/worker-rust/Dockerfile -t code-scalpel-worker-rust:latest .
 
 # ============================================================================
-# Stage 1: Builder — 编译 worker binary
+# Stage 1: ELK 布局 CLI builder（Node）
+# ============================================================================
+FROM node:22-bookworm-slim AS elk-builder
+
+WORKDIR /src/layout-elk
+
+COPY deployments/docker/layout-elk/package*.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
+
+COPY deployments/docker/layout-elk ./
+RUN npm run build && npm prune --omit=dev
+
+# ============================================================================
+# Stage 2: Builder — 编译 worker binary
 # ============================================================================
 FROM golang:1.25.11-bookworm AS builder
 
@@ -55,6 +69,15 @@ ENV RUST_ANALYZER_MAX_MEMORY=2048
 
 # worker binary
 COPY --from=builder /app/worker /usr/local/bin/worker
+
+# Node runtime + ELK 布局 CLI（子进程调用，ADR 0023 修订 R）
+COPY --from=elk-builder /usr/local/bin/node /usr/local/bin/node
+COPY --from=elk-builder /src/layout-elk/dist /opt/layout-elk/dist
+COPY --from=elk-builder /src/layout-elk/node_modules /opt/layout-elk/node_modules
+COPY --from=elk-builder /src/layout-elk/package.json /opt/layout-elk/package.json
+COPY proto/maplayout/v1/layout.proto /opt/layout-elk/proto/maplayout/v1/layout.proto
+RUN ln -s /opt/layout-elk/dist/index.js /opt/layout-elk/index.js
+ENV GRAPH_LAYOUT_ELK_SCRIPT=/opt/layout-elk/index.js
 
 WORKDIR /app
 
