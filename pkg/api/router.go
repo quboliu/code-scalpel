@@ -53,6 +53,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	graphlayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	elklayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout/elk"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
@@ -543,8 +544,12 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			graphService.WithLayoutPrecomputer(neo4jClient.NewLayoutPrecomputer(r.neo4jClient, sqlDB,
 				neo4jClient.WithLayoutOptions(graphlayout.Options{
 					StructuralPackageThreshold: r.cfg.Graph.LayoutStructuralPackageThreshold,
-					GridResolution:             r.cfg.Graph.LayoutGridResolution,
 				}),
+				neo4jClient.WithLayouter(elklayout.New(elklayout.Config{
+					NodeCmd:    r.cfg.Graph.LayoutElkNodeCmd,
+					ScriptPath: r.cfg.Graph.LayoutElkScript,
+					ProtoPath:  r.cfg.Graph.LayoutElkProto,
+				})),
 				neo4jClient.WithTileStore(maptile.NewStore(r.db), maptile.Options{}),
 			))
 		}

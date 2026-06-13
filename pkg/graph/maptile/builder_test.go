@@ -7,6 +7,7 @@ import (
 
 
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout/layouttest"
 )
 
 // fixtureGraph 造一个多社区小图：3 个包，每包数个文件 + 函数，含跨包调用。
@@ -47,7 +48,7 @@ func fixtureGraph() layout.Graph {
 func buildFixture(t *testing.T) (*layout.Result, *BuildOutput) {
 	t.Helper()
 	g := fixtureGraph()
-	res, err := layout.Compute(context.Background(), g, layout.Options{})
+	res, err := layout.Compute(context.Background(), g, layouttest.New(), layout.Options{})
 	if err != nil {
 		t.Fatalf("layout.Compute: %v", err)
 	}
@@ -55,14 +56,7 @@ func buildFixture(t *testing.T) (*layout.Result, *BuildOutput) {
 		ProjectID:     "proj-1",
 		LayoutVersion: "v1",
 		Result:        res,
-		Opts:          Options{CollectStreets: true},
-	}, func(yield func(layout.Edge) error) error {
-		for _, e := range g.Edges {
-			if err := yield(e); err != nil {
-				return err
-			}
-		}
-		return nil
+		Opts:          Options{},
 	})
 	if err != nil {
 		t.Fatalf("maptile.Build: %v", err)
@@ -118,17 +112,14 @@ func TestBuildProducesManifestAndTiles(t *testing.T) {
 	}
 }
 
-func TestBuildStreetContractZeroCrossBuilding(t *testing.T) {
+func TestBuildLayoutContract(t *testing.T) {
 	res, out := buildFixture(t)
-	if len(out.Streets) == 0 {
-		t.Fatal("no streets collected")
+	if out.Stats.StreetCount == 0 && out.Stats.TrunkCount == 0 {
+		t.Fatal("no edge routes bucketed")
 	}
-	// 布局自身契约 + 街道零穿楼契约（直接调 layout 校验，避免 graphtest→neo4j→maptile 环）。
+	// 布局自身契约：节点零重叠 + 卡片含于容器 + 边路由正交（D10 修订 R）。
 	if err := layout.Validate(res, layout.ValidateOptions{Tolerance: 1e-6}); err != nil {
 		t.Fatalf("layout contract violated: %v", err)
-	}
-	if err := layout.ValidateStreetsClearBuildings(out.Streets, res.Blocks, 1.0); err != nil {
-		t.Fatalf("street contract violated: %v", err)
 	}
 }
 

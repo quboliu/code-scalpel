@@ -203,7 +203,7 @@ func (c *Client) EnsureIndexes(ctx context.Context) error {
 		"CREATE INDEX idx_entity_project_community IF NOT EXISTS FOR (n:Entity) ON (n.project_id, n.community_id)",
 		"CREATE INDEX idx_layout_community_project IF NOT EXISTS FOR (c:LayoutCommunity) ON (c.project_id, c.community_id)",
 		"CREATE INDEX idx_layout_community_version IF NOT EXISTS FOR (c:LayoutCommunity) ON (c.project_id, c.layout_version, c.community_id)",
-		"CREATE INDEX idx_layout_trunk_version IF NOT EXISTS FOR (t:LayoutTrunk) ON (t.project_id, t.layout_version, t.trunk_id)",
+		"CREATE INDEX idx_layout_edge_route_version IF NOT EXISTS FOR (r:LayoutEdgeRoute) ON (r.project_id, r.layout_version, r.route_key)",
 	}
 
 	for _, idx := range indexes {

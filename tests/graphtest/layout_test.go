@@ -6,18 +6,19 @@ import (
 	"testing"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout/layouttest"
 )
 
 // TestLayoutContractOnSyntheticGraph 用一张多包多文件的合成图跑布局固化，
-// 经 graphtest 单一契约入口断言「道路零穿楼 + 节点零重叠」（D10）。
+// 经 graphtest 单一契约入口断言「节点零重叠 + 卡片含于容器 + 边路由正交」（D10 修订 R）。
 func TestLayoutContractOnSyntheticGraph(t *testing.T) {
 	g := buildLayoutFixture(6, 4, 8)
-	result, err := layout.Compute(context.Background(), g, layout.Options{})
+	result, err := layout.Compute(context.Background(), g, layouttest.New(), layout.Options{})
 	if err != nil {
 		t.Fatalf("layout.Compute error: %v", err)
 	}
 	if len(result.Blocks) == 0 {
-		t.Fatal("布局未产出街区，契约无从断言")
+		t.Fatal("布局未产出卡片，契约无从断言")
 	}
 	AssertLayoutContract(t, result, 0)
 }

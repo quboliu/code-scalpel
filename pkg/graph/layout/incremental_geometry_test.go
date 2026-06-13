@@ -29,26 +29,57 @@ func TestMergeBlocksReusesFrozenCommunityGeometry(t *testing.T) {
 	}
 }
 
-func TestMergeTrunksReusesFrozenPairGeometry(t *testing.T) {
-	previous := []Trunk{
-		{ID: "c0|c1", CommunityA: "c0", CommunityB: "c1", Geometry: Polyline{Points: [][2]float64{{0, 0}, {10, 0}}}},
-		{ID: "c2|c3", CommunityA: "c2", CommunityB: "c3", Geometry: Polyline{Points: [][2]float64{{0, 0}, {20, 0}}}},
+func TestMergeEdgeRoutesReusesFrozenPairGeometry(t *testing.T) {
+	// 社区间边路由：用 CommunityA/B 判定复用，不依赖 nodes 反查。
+	previous := []EdgeRoute{
+		{SourceID: "c0", TargetID: "c1", SemanticClass: "call", CrossCommunity: true, CommunityA: "c0", CommunityB: "c1", Points: [][2]float64{{0, 0}, {10, 0}}},
+		{SourceID: "c2", TargetID: "c3", SemanticClass: "call", CrossCommunity: true, CommunityA: "c2", CommunityB: "c3", Points: [][2]float64{{0, 0}, {20, 0}}},
 	}
-	current := []Trunk{
-		{ID: "c0|c1", CommunityA: "c0", CommunityB: "c1", Geometry: Polyline{Points: [][2]float64{{0, 0}, {99, 0}}}},
-		{ID: "c2|c3", CommunityA: "c2", CommunityB: "c3", Geometry: Polyline{Points: [][2]float64{{0, 0}, {88, 0}}}},
+	current := []EdgeRoute{
+		{SourceID: "c0", TargetID: "c1", SemanticClass: "call", CrossCommunity: true, CommunityA: "c0", CommunityB: "c1", Points: [][2]float64{{0, 0}, {99, 0}}},
+		{SourceID: "c2", TargetID: "c3", SemanticClass: "call", CrossCommunity: true, CommunityA: "c2", CommunityB: "c3", Points: [][2]float64{{0, 0}, {88, 0}}},
 	}
 	affected := map[string]bool{"c1": true} // 触及 c0|c1，不触及 c2|c3。
 
-	got := mergeTrunksByCommunity(previous, current, affected)
-	byID := map[string]Trunk{}
-	for _, tk := range got {
-		byID[tk.ID] = tk
+	got := mergeEdgeRoutesByCommunity(previous, current, nil, nil, affected)
+	byKey := map[string]EdgeRoute{}
+	for _, e := range got {
+		byKey[e.SourceID+"->"+e.TargetID] = e
 	}
-	if byID["c0|c1"].Geometry.Points[1][0] != 99 {
-		t.Fatalf("affected trunk c0|c1 should use current geometry")
+	if byKey["c0->c1"].Points[1][0] != 99 {
+		t.Fatalf("affected route c0->c1 should use current geometry, got %+v", byKey["c0->c1"].Points)
 	}
-	if byID["c2|c3"].Geometry.Points[1][0] != 20 {
-		t.Fatalf("frozen trunk c2|c3 should reuse previous geometry")
+	if byKey["c2->c3"].Points[1][0] != 20 {
+		t.Fatalf("frozen route c2->c3 should reuse previous geometry, got %+v", byKey["c2->c3"].Points)
+	}
+}
+
+func TestMergeEdgeRoutesReusesIntraByNodeCommunity(t *testing.T) {
+	// 社区内边路由：用端点节点所属社区判定复用。
+	prevNodes := map[string]PositionedNode{
+		"a.go": {ID: "a.go", CommunityID: "c0"}, "b.go": {ID: "b.go", CommunityID: "c0"},
+		"x.go": {ID: "x.go", CommunityID: "c1"}, "y.go": {ID: "y.go", CommunityID: "c1"},
+	}
+	curNodes := prevNodes
+	previous := []EdgeRoute{
+		{SourceID: "a.go", TargetID: "b.go", SemanticClass: "call", Points: [][2]float64{{0, 0}, {10, 0}}},
+		{SourceID: "x.go", TargetID: "y.go", SemanticClass: "call", Points: [][2]float64{{0, 0}, {20, 0}}},
+	}
+	current := []EdgeRoute{
+		{SourceID: "a.go", TargetID: "b.go", SemanticClass: "call", Points: [][2]float64{{0, 0}, {99, 0}}},
+		{SourceID: "x.go", TargetID: "y.go", SemanticClass: "call", Points: [][2]float64{{0, 0}, {88, 0}}},
+	}
+	affected := map[string]bool{"c1": true} // c0 冻结，c1 受影响。
+
+	got := mergeEdgeRoutesByCommunity(previous, current, prevNodes, curNodes, affected)
+	byKey := map[string]EdgeRoute{}
+	for _, e := range got {
+		byKey[e.SourceID+"->"+e.TargetID] = e
+	}
+	if byKey["a.go->b.go"].Points[1][0] != 10 {
+		t.Fatalf("frozen intra route a->b should reuse previous, got %+v", byKey["a.go->b.go"].Points)
+	}
+	if byKey["x.go->y.go"].Points[1][0] != 88 {
+		t.Fatalf("affected intra route x->y should use current, got %+v", byKey["x.go->y.go"].Points)
 	}
 }

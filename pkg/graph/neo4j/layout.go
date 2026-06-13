@@ -34,6 +34,8 @@ type LayoutPrecomputer struct {
 	db           *sql.DB
 	pollInterval time.Duration
 	options      layout.Options
+	// layouter 是 ELK 布局引擎（pkg/graph/layout/elk 子进程实现，ADR 0023 修订 R）。
+	layouter layout.Layouter
 	// tileStore 非 nil 时，布局写盘后产整套地图瓦片并原子切版本（D6）。
 	tileStore *maptile.Store
 	tileOpts  maptile.Options
@@ -83,6 +85,14 @@ func WithLayoutOptions(options layout.Options) LayoutPrecomputerOption {
 	}
 }
 
+// WithLayouter 注入 ELK 布局引擎（ADR 0023 修订 R）。未注入则 Compute 报错（fail-closed，
+// 不静默退化为无布局）。
+func WithLayouter(l layout.Layouter) LayoutPrecomputerOption {
+	return func(p *LayoutPrecomputer) {
+		p.layouter = l
+	}
+}
+
 // WithTileStore 接入地图瓦片产线（D6）：布局写盘后产瓦片并原子切版本。
 func WithTileStore(store *maptile.Store, opts maptile.Options) LayoutPrecomputerOption {
 	return func(p *LayoutPrecomputer) {
@@ -103,15 +113,12 @@ func (p *LayoutPrecomputer) produceTiles(ctx context.Context, projectID uuid.UUI
 	// 预算；Build/读边仍尊重这个新 ctx 的取消（设计 A），不会无界跑。
 	tileCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tileBuildBudget)
 	defer cancel()
-	provider := &layoutProvider{client: p.client, projectID: projectID.String(), pageSize: layoutReadPageSize}
 	out, err := maptile.Build(tileCtx, maptile.BuildInput{
 		ProjectID:     projectID.String(),
 		LayoutVersion: version,
 		Result:        result,
 		LayoutOpts:    p.options,
 		Opts:          p.tileOpts,
-	}, func(yield func(layout.Edge) error) error {
-		return provider.ForEachEdge(tileCtx, yield)
 	})
 	if err != nil {
 		slog.Warn("map tile build failed", "project_id", projectID, "version", version, "error", err)
@@ -123,10 +130,8 @@ func (p *LayoutPrecomputer) produceTiles(ctx context.Context, projectID uuid.UUI
 	}
 	slog.Info("map tiles produced", "project_id", projectID, "version", version,
 		"tiles", len(out.Tiles), "duration", time.Since(start).String(),
-		"streets", out.Stats.StreetCount, "street_fallback", out.Stats.FallbackCount,
-		"grid_coarsened", out.Stats.CoarsenCount,
-		"agg_dur", out.Stats.AggregateDur.String(), "grid_dur", out.Stats.GridBuildDur.String(),
-		"route_dur", out.Stats.RouteDur.String())
+		"streets", out.Stats.StreetCount, "trunks", out.Stats.TrunkCount,
+		"bucket_dur", out.Stats.BucketDur.String())
 }
 
 func (p *LayoutPrecomputer) ComputeProjectLayout(ctx context.Context, projectID uuid.UUID, analysisVersion string) error {
@@ -160,7 +165,7 @@ func (p *LayoutPrecomputer) ComputeProjectLayout(ctx context.Context, projectID 
 		projectID: projectID.String(),
 		pageSize:  layoutReadPageSize,
 	}
-	result, err := layout.Compute(ctx, provider, p.options)
+	result, err := layout.Compute(ctx, provider, p.layouter, p.options)
 	if err != nil {
 		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 		return fmt.Errorf("compute layout: %w", err)
@@ -213,7 +218,7 @@ func (p *LayoutPrecomputer) ComputeProjectLayoutIncremental(ctx context.Context,
 		projectID: projectID.String(),
 		pageSize:  layoutReadPageSize,
 	}
-	result, err := layout.ComputeIncremental(ctx, provider, previous, layout.IncrementalChangeSet{
+	result, err := layout.ComputeIncremental(ctx, provider, p.layouter, previous, layout.IncrementalChangeSet{
 		AddedNodeIDs:    stats.AddedNodeIDs,
 		ModifiedNodeIDs: stats.ModifiedNodeIDs,
 		RemovedNodeIDs:  stats.RemovedNodeIDs,
@@ -522,7 +527,7 @@ func (c *Client) WriteLayout(ctx context.Context, projectID, version string, res
 	if err := c.replaceCommunityAggregates(ctx, projectID, version, result); err != nil {
 		return err
 	}
-	if err := c.replaceTrunks(ctx, projectID, version, result); err != nil {
+	if err := c.replaceEdgeRoutes(ctx, projectID, version, result); err != nil {
 		return err
 	}
 	return nil
@@ -757,11 +762,11 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 			return nil, err
 		}
 
-		trunks, err := readLayoutTrunks(ctx, tx, projectID, version)
+		routes, err := readLayoutEdgeRoutes(ctx, tx, projectID, version)
 		if err != nil {
 			return nil, err
 		}
-		return &layout.Result{Nodes: nodes, Communities: communities, Blocks: blocks, Trunks: trunks}, nil
+		return &layout.Result{Nodes: nodes, Communities: communities, Blocks: blocks, EdgeRoutes: routes}, nil
 	})
 	if err != nil {
 		return nil, err
@@ -769,48 +774,53 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 	return result.(*layout.Result), nil
 }
 
-// readLayoutTrunks 回读某版本的共享干道几何（S1 债 1 的增量复用前提）。
-func readLayoutTrunks(ctx context.Context, tx neo4j.ManagedTransaction, projectID, version string) ([]layout.Trunk, error) {
+// readLayoutEdgeRoutes 回读某版本的 ELK 边路由（增量复用前提 + R2 瓦片产线源）。
+func readLayoutEdgeRoutes(ctx context.Context, tx neo4j.ManagedTransaction, projectID, version string) ([]layout.EdgeRoute, error) {
 	cursor, err := tx.Run(ctx, `
-		MATCH (t:LayoutTrunk {project_id: $projectId, layout_version: $version})
-		RETURN t.trunk_id AS trunk_id,
-		       t.community_a AS community_a,
-		       t.community_b AS community_b,
-		       t.points AS points,
-		       t.corner_radius AS corner_radius,
-		       t.total_flow AS total_flow,
-		       t.width AS width,
-		       t.dominant_class AS dominant_class,
-		       t.port_ax AS port_ax,
-		       t.port_ay AS port_ay,
-		       t.port_bx AS port_bx,
-		       t.port_by AS port_by
-		ORDER BY trunk_id
+		MATCH (r:LayoutEdgeRoute {project_id: $projectId, layout_version: $version})
+		RETURN r.source_id AS source_id,
+		       r.target_id AS target_id,
+		       r.semantic_class AS semantic_class,
+		       r.cross_community AS cross_community,
+		       r.points AS points,
+		       r.source_port_x AS source_port_x,
+		       r.source_port_y AS source_port_y,
+		       r.target_port_x AS target_port_x,
+		       r.target_port_y AS target_port_y,
+		       r.arrow AS arrow,
+		       r.weight AS weight,
+		       r.community_a AS community_a,
+		       r.community_b AS community_b,
+		       r.corner_radius AS corner_radius
+		ORDER BY source_id, target_id, semantic_class
 	`, map[string]any{"projectId": projectID, "version": version})
 	if err != nil {
 		return nil, err
 	}
-	trunks := make([]layout.Trunk, 0)
+	routes := make([]layout.EdgeRoute, 0)
 	for cursor.Next(ctx) {
-		r := cursor.Record()
-		flat := getRecordFloatSlice(r, "points")
+		rec := cursor.Record()
+		flat := getRecordFloatSlice(rec, "points")
 		pts := make([][2]float64, 0, len(flat)/2)
 		for i := 0; i+1 < len(flat); i += 2 {
 			pts = append(pts, [2]float64{flat[i], flat[i+1]})
 		}
-		trunks = append(trunks, layout.Trunk{
-			ID:            getRecordString(r, "trunk_id"),
-			CommunityA:    getRecordString(r, "community_a"),
-			CommunityB:    getRecordString(r, "community_b"),
-			Geometry:      layout.Polyline{Points: pts, CornerRadius: getRecordFloat64(r, "corner_radius")},
-			TotalFlow:     int(getRecordInt64(r, "total_flow")),
-			Width:         getRecordFloat64(r, "width"),
-			DominantClass: getRecordString(r, "dominant_class"),
-			PortA:         [2]float64{getRecordFloat64(r, "port_ax"), getRecordFloat64(r, "port_ay")},
-			PortB:         [2]float64{getRecordFloat64(r, "port_bx"), getRecordFloat64(r, "port_by")},
+		routes = append(routes, layout.EdgeRoute{
+			SourceID:       getRecordString(rec, "source_id"),
+			TargetID:       getRecordString(rec, "target_id"),
+			SemanticClass:  getRecordString(rec, "semantic_class"),
+			CrossCommunity: getRecordBool(rec, "cross_community"),
+			Points:         pts,
+			SourcePort:     [2]float64{getRecordFloat64(rec, "source_port_x"), getRecordFloat64(rec, "source_port_y")},
+			TargetPort:     [2]float64{getRecordFloat64(rec, "target_port_x"), getRecordFloat64(rec, "target_port_y")},
+			Arrow:          int(getRecordInt64(rec, "arrow")),
+			Weight:         int(getRecordInt64(rec, "weight")),
+			CommunityA:     getRecordString(rec, "community_a"),
+			CommunityB:     getRecordString(rec, "community_b"),
+			CornerRadius:   getRecordFloat64(rec, "corner_radius"),
 		})
 	}
-	return trunks, cursor.Err()
+	return routes, cursor.Err()
 }
 
 func getRecordFloatSlice(r *neo4j.Record, key string) []float64 {
@@ -930,13 +940,14 @@ func (c *Client) replaceCommunityAggregates(ctx context.Context, projectID, vers
 	})
 }
 
-// replaceTrunks 原子重建社区间共享干道网络（D5）。旧 layout_version 的 LayoutTrunk
-// 整体清除后写入新版。几何折线扁平化为 [x0,y0,x1,y1,...] float 列表存储。
-func (c *Client) replaceTrunks(ctx context.Context, projectID, version string, result *layout.Result) error {
+// replaceEdgeRoutes 原子重建 ELK 边路由（ADR 0023 修订 R，取代旧 LayoutTrunk）。旧
+// layout_version 的 LayoutEdgeRoute 整体清除后写入新版。折线扁平化为 [x0,y0,...]。
+// route_key = source|target|class 作为 MERGE 主键，保证幂等。
+func (c *Client) replaceEdgeRoutes(ctx context.Context, projectID, version string, result *layout.Result) error {
 	if _, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
-			MATCH (t:LayoutTrunk {project_id: $projectId})
-			DETACH DELETE t
+			MATCH (r:LayoutEdgeRoute {project_id: $projectId})
+			DETACH DELETE r
 		`, map[string]any{"projectId": projectID})
 		if err != nil {
 			return nil, err
@@ -947,26 +958,29 @@ func (c *Client) replaceTrunks(ctx context.Context, projectID, version string, r
 		return err
 	}
 
-	rows := make([]map[string]any, 0, len(result.Trunks))
-	for ti := range result.Trunks {
-		t := &result.Trunks[ti]
-		pts := make([]float64, 0, len(t.Geometry.Points)*2)
-		for _, p := range t.Geometry.Points {
+	rows := make([]map[string]any, 0, len(result.EdgeRoutes))
+	for ri := range result.EdgeRoutes {
+		e := &result.EdgeRoutes[ri]
+		pts := make([]float64, 0, len(e.Points)*2)
+		for _, p := range e.Points {
 			pts = append(pts, p[0], p[1])
 		}
 		rows = append(rows, map[string]any{
-			"trunk_id":       t.ID,
-			"community_a":    t.CommunityA,
-			"community_b":    t.CommunityB,
-			"points":         pts,
-			"corner_radius":  t.Geometry.CornerRadius,
-			"total_flow":     t.TotalFlow,
-			"width":          t.Width,
-			"dominant_class": t.DominantClass,
-			"port_ax":        t.PortA[0],
-			"port_ay":        t.PortA[1],
-			"port_bx":        t.PortB[0],
-			"port_by":        t.PortB[1],
+			"route_key":       e.SourceID + "\x00" + e.TargetID + "\x00" + e.SemanticClass,
+			"source_id":       e.SourceID,
+			"target_id":       e.TargetID,
+			"semantic_class":  e.SemanticClass,
+			"cross_community": e.CrossCommunity,
+			"points":          pts,
+			"source_port_x":   e.SourcePort[0],
+			"source_port_y":   e.SourcePort[1],
+			"target_port_x":   e.TargetPort[0],
+			"target_port_y":   e.TargetPort[1],
+			"arrow":           e.Arrow,
+			"weight":          e.Weight,
+			"community_a":     e.CommunityA,
+			"community_b":     e.CommunityB,
+			"corner_radius":   e.CornerRadius,
 		})
 	}
 	if len(rows) == 0 {
@@ -974,22 +988,25 @@ func (c *Client) replaceTrunks(ctx context.Context, projectID, version string, r
 	}
 	return c.writeBatches(ctx, `
 		UNWIND $rows AS row
-		MERGE (t:LayoutTrunk {
+		MERGE (r:LayoutEdgeRoute {
 			project_id: $projectId,
 			layout_version: $version,
-			trunk_id: row.trunk_id
+			route_key: row.route_key
 		})
-		SET t.community_a = row.community_a,
-		    t.community_b = row.community_b,
-		    t.points = row.points,
-		    t.corner_radius = row.corner_radius,
-		    t.total_flow = row.total_flow,
-		    t.width = row.width,
-		    t.dominant_class = row.dominant_class,
-		    t.port_ax = row.port_ax,
-		    t.port_ay = row.port_ay,
-		    t.port_bx = row.port_bx,
-		    t.port_by = row.port_by
+		SET r.source_id = row.source_id,
+		    r.target_id = row.target_id,
+		    r.semantic_class = row.semantic_class,
+		    r.cross_community = row.cross_community,
+		    r.points = row.points,
+		    r.source_port_x = row.source_port_x,
+		    r.source_port_y = row.source_port_y,
+		    r.target_port_x = row.target_port_x,
+		    r.target_port_y = row.target_port_y,
+		    r.arrow = row.arrow,
+		    r.weight = row.weight,
+		    r.community_a = row.community_a,
+		    r.community_b = row.community_b,
+		    r.corner_radius = row.corner_radius
 	`, rows, layoutAggregateBatchSize, nil, map[string]any{
 		"projectId": projectID,
 		"version":   version,

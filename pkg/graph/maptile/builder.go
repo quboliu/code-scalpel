@@ -2,13 +2,11 @@
 // 设计 D6/D8）。产物是 protobuf 列式载荷（proto/map/v1），存 PG bytea，前端解码近零
 // 转换灌 deck.gl typed array。
 //
-// 产线分治、流式：
-//   - LOD 0（城市轮廓）= 社区色块 + 干道，全量低清层随 manifest 永驻（D8），无瓦片。
-//   - LOD 1（城区）= 社区地块按空间网格切瓦片。
-//   - LOD 2（街区）= 文件街区 + 物化区内街道（逐文件级边正交 A* 避楼）+ 标签。
-//
-// 边按「文件级」聚合后再路由街道（D5：固化路径是文件级边），把符号级海量边坍缩到
-// 文件对，控大图（redis 级百万边）成本。社区街道网格按需懒建并缓存。
+// ADR 0023 修订 R 后边路由由 ELK 在布局预计算时一次性产出（layout.Result.EdgeRoutes），
+// 本产线不再在瓦片时跑 A* 街道路由——只把预计算好的正交边路由分流到各 LOD：
+//   - LOD 0（城市轮廓）= 社区色块 + 社区间边（低清层随 manifest 永驻，D8），无瓦片。
+//   - LOD 1（城区）= 社区容器按空间网格切瓦片。
+//   - LOD 2（街区）= 文件卡片 + 社区内边路由 + 标签，按空间网格切瓦片。
 package maptile
 
 import (
@@ -16,11 +14,8 @@ import (
 	"fmt"
 	"math"
 	"path"
-	"runtime"
 	"sort"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
@@ -29,12 +24,12 @@ import (
 
 // LOD 常量。0 走 manifest 低清层，1/2 出瓦片。
 const (
-	LODOverview = 0 // 城市轮廓：社区 + 干道（manifest 永驻）
-	LODDistrict = 1 // 城区：社区地块瓦片
-	LODBlock    = 2 // 街区：文件街区 + 街道 + 标签瓦片
+	LODOverview = 0 // 城市轮廓：社区 + 社区间边（manifest 永驻）
+	LODDistrict = 1 // 城区：社区容器瓦片
+	LODBlock    = 2 // 街区：文件卡片 + 社区内边 + 标签瓦片
 )
 
-// 道路类型（与 proto RoadColumns.road_type 对齐）。
+// 道路类型（与 proto RoadColumns.road_type 对齐）。社区内边=street，社区间边=trunk。
 const (
 	roadStreet = 0
 	roadRamp   = 1
@@ -52,8 +47,6 @@ type Options struct {
 	LabelHeight    float64
 	// MaxLabelChars：标签文本截断长度。
 	MaxLabelChars int
-	// CollectStreets：是否回收物化街道（供「街道零穿楼」契约测试，生产关）。
-	CollectStreets bool
 }
 
 func (o Options) withDefaults() Options {
@@ -81,32 +74,22 @@ type BuildInput struct {
 	Opts          Options
 }
 
-// BuildOutput 是产线产物：manifest + 全套瓦片（+ 可选物化街道供契约测试）。
+// BuildOutput 是产线产物：manifest + 全套瓦片。
 type BuildOutput struct {
 	Manifest *mapv1.MapManifest
 	Tiles    []*mapv1.MapTile
-	Streets  []layout.MaterializedStreet
 	Stats    BuildStats
 }
 
-// BuildStats 是产线可观测指标（设计 F）：街道总数、A* 兜底数、网格硬粗化社区数、
-// 各阶段耗时。produceTiles 成功日志带这些。
+// BuildStats 是产线可观测指标。边路由已在布局预计算时产好，这里只统计分流后的条数。
 type BuildStats struct {
-	StreetCount   int           // 物化街道段总数
-	FallbackCount int           // 走兜底正交 L 的街道段数（A* 超预算/被封死）
-	CoarsenCount  int           // 触发越走廊上限硬粗化的社区街道网格数
-	AggregateDur  time.Duration // 边流式聚合到文件对耗时
-	GridBuildDur  time.Duration // 社区街道网格建网耗时
-	RouteDur      time.Duration // 并行街道路由 + 合并耗时
+	StreetCount int           // 社区内边路由条数（LOD 2 道路）
+	TrunkCount  int           // 社区间边路由条数（低清层干道）
+	BucketDur   time.Duration // 边路由分流到瓦片耗时
 }
 
-// EdgeIterator 流式遍历图边（避免把百万边整列驻内存）。
-type EdgeIterator func(yield func(layout.Edge) error) error
-
-// Build 物化瓦片。forEachEdge 流式提供图边（用于文件级街道物化）；可为 nil
-// （则不产街道，仅地块/干道）。ctx 全程被尊重（设计 A）：取消则尽早返回 error，
-// 不闷头跑完整条街道 A* 产线。
-func Build(ctx context.Context, in BuildInput, forEachEdge EdgeIterator) (*BuildOutput, error) {
+// Build 物化瓦片。ctx 全程被尊重（设计 A）：取消则尽早返回 error。
+func Build(ctx context.Context, in BuildInput) (*BuildOutput, error) {
 	if in.Result == nil {
 		return nil, fmt.Errorf("maptile: nil layout result")
 	}
@@ -123,14 +106,9 @@ func Build(ctx context.Context, in BuildInput, forEachEdge EdgeIterator) (*Build
 	gridZ2 := newGridParams(bounds, opts.BaseCellSize, opts.MaxCellsPerAxis)
 	gridZ1 := newGridParams(bounds, gridZ2.GetCellSize()*2, opts.MaxCellsPerAxis)
 
-	trunkByID := make(map[string]layout.Trunk, len(res.Trunks))
-	for _, t := range res.Trunks {
-		trunkByID[t.ID] = t
-	}
-
 	tiles := newTileSet(in.ProjectID, in.LayoutVersion)
 
-	// LOD 1：社区地块（城区）。
+	// LOD 1：社区容器（城区）。
 	for _, c := range res.Communities {
 		if c.Bounds.W <= 0 || c.Bounds.H <= 0 {
 			continue
@@ -140,7 +118,7 @@ func Build(ctx context.Context, in BuildInput, forEachEdge EdgeIterator) (*Build
 		appendNode(t.nodes, c.ID, c.Bounds, int(layout.LevelCommunity), c.ID, 0, c.NodeCount)
 	}
 
-	// LOD 2：文件街区（街区）。
+	// LOD 2：文件卡片（街区）。
 	for _, b := range res.Blocks {
 		if b.Rect.W <= 0 || b.Rect.H <= 0 {
 			continue
@@ -150,16 +128,10 @@ func Build(ctx context.Context, in BuildInput, forEachEdge EdgeIterator) (*Build
 		appendNode(t.nodes, b.FileID, b.Rect, int(layout.LevelFile), b.CommunityID, b.AreaTier, b.SymbolCount)
 	}
 
-	// 街道物化（LOD 2）：文件级边聚合后逐边正交 A* 避楼。
-	var streets []layout.MaterializedStreet
-	var stats BuildStats
-	if forEachEdge != nil {
-		s, st, err := materializeStreets(ctx, res, in.LayoutOpts, opts, trunkByID, gridZ2, tiles, forEachEdge)
-		if err != nil {
-			return nil, err
-		}
-		streets = s
-		stats = st
+	// 边路由分流：社区内边 → LOD 2 道路瓦片；社区间边 → manifest 低清层（buildLowClarity）。
+	stats := bucketEdgeRoutes(ctx, res, gridZ2, tiles)
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	// 标签：社区级（manifest 永驻）+ 文件级（LOD 2 瓦片）。
@@ -184,271 +156,61 @@ func Build(ctx context.Context, in BuildInput, forEachEdge EdgeIterator) (*Build
 		CommunityCount:  int32(len(res.Communities)),
 	}
 
-	out := &BuildOutput{Manifest: manifest, Tiles: tiles.list(), Stats: stats}
-	if opts.CollectStreets {
-		out.Streets = streets
-	}
-	return out, nil
+	return &BuildOutput{Manifest: manifest, Tiles: tiles.list(), Stats: stats}, nil
 }
 
-// ctxCheckStride 是长循环里检查 ctx 取消的步长（每这么多次迭代查一次），平衡
-// 取消响应延迟与 ctx.Err() 调用开销。
+// ctxCheckStride 是长循环里检查 ctx 取消的步长。
 const ctxCheckStride = 1024
 
-// filePair 是聚合后的文件级边端点。
-type filePair struct{ a, b string }
-
-// roadEntry 是一条待写入瓦片的街道段（并行路由产出，串行确定性合并）。
-type roadEntry struct {
-	commID, fromFile, toFile, class string
-	poly                            layout.Polyline
-	roadType                        int
-	fallback                        bool
+// bucketEdgeRoutes 把预计算好的 ELK 边路由分流到瓦片：社区内边（!CrossCommunity）
+// 按首点所在 cell 投入 LOD 2 道路列；社区间边交给 buildLowClarity 进低清层。
+// 全程响应 ctx 取消（设计 A）。边路由确定性已由 layout.Result.EdgeRoutes 排序保证。
+func bucketEdgeRoutes(ctx context.Context, res *layout.Result, grid gridParams, tiles *tileSet) BuildStats {
+	var stats BuildStats
+	start := time.Now()
+	for i := range res.EdgeRoutes {
+		if i%ctxCheckStride == 0 && ctx.Err() != nil {
+			break
+		}
+		e := &res.EdgeRoutes[i]
+		if e.CrossCommunity {
+			stats.TrunkCount++
+			continue // 社区间边进低清层
+		}
+		bucketRoad(tiles, grid, e.Points, e.CornerRadius, roadEdgeWidth(e.Weight), roadStreet, e.SemanticClass)
+		stats.StreetCount++
+	}
+	stats.BucketDur = time.Since(start)
+	return stats
 }
 
-// materializeStreets 把符号级边聚合到文件级边，按社区分治建街道网格，逐对正交 A*
-// 避楼并行物化（社区网格只读、可并发），结果按文件对确定性顺序串行合并写入 LOD 2
-// 瓦片。返回街道（供契约测试）+ 统计（设计 F）。全程响应 ctx 取消（设计 A）。
-func materializeStreets(
-	ctx context.Context,
-	res *layout.Result,
-	layoutOpts layout.Options,
-	opts Options,
-	trunkByID map[string]layout.Trunk,
-	grid gridParams,
-	tiles *tileSet,
-	forEachEdge EdgeIterator,
-) ([]layout.MaterializedStreet, BuildStats, error) {
-	var stats BuildStats
-
-	// 节点 → 文件/社区/街区中心。
-	blockByFile := make(map[string]layout.FileBlock, len(res.Blocks))
-	for _, b := range res.Blocks {
-		blockByFile[b.FileID] = b
+// roadEdgeWidth 把聚合流量映射为道路粗细（对数压缩，避免超大边碾压视觉）。
+func roadEdgeWidth(weight int) float64 {
+	if weight <= 1 {
+		return 1
 	}
-	commByFile := func(fileID string) string {
-		if b, ok := blockByFile[fileID]; ok {
-			return b.CommunityID
-		}
-		return ""
-	}
-	fileOfNode := func(id string) string {
-		if n, ok := res.Nodes[id]; ok {
-			return n.FileID
-		}
-		return ""
-	}
-
-	// 聚合到文件级边（去重 src-file→dst-file + 主导语义类），坍缩百万符号边。
-	aggStart := time.Now()
-	pairClass := map[filePair]map[string]int{}
-	var edgeSeen int
-	if err := forEachEdge(func(e layout.Edge) error {
-		edgeSeen++
-		if edgeSeen%ctxCheckStride == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-		}
-		sf := fileOfNode(e.SourceID)
-		df := fileOfNode(e.TargetID)
-		if sf == "" || df == "" || sf == df {
-			return nil
-		}
-		key := filePair{sf, df}
-		if pairClass[key] == nil {
-			pairClass[key] = map[string]int{}
-		}
-		pairClass[key][layout.SemanticClass(e.Kind)]++
-		return nil
-	}); err != nil {
-		return nil, stats, err
-	}
-	stats.AggregateDur = time.Since(aggStart)
-
-	// 确定性顺序。
-	pairs := make([]filePair, 0, len(pairClass))
-	for k := range pairClass {
-		pairs = append(pairs, k)
-	}
-	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i].a != pairs[j].a {
-			return pairs[i].a < pairs[j].a
-		}
-		return pairs[i].b < pairs[j].b
-	})
-
-	if err := ctx.Err(); err != nil {
-		return nil, stats, err
-	}
-
-	// 按社区分组街区，预建所有被引用社区的街道网格（串行、确定性；之后并行路由时
-	// 网格只读、可并发）。
-	blocksByComm := map[string][]layout.FileBlock{}
-	for _, b := range res.Blocks {
-		blocksByComm[b.CommunityID] = append(blocksByComm[b.CommunityID], b)
-	}
-	commByID := map[string]layout.Community{}
-	for _, c := range res.Communities {
-		commByID[c.ID] = c
-	}
-	needComm := map[string]struct{}{}
-	for _, p := range pairs {
-		needComm[commByFile(p.a)] = struct{}{}
-		needComm[commByFile(p.b)] = struct{}{}
-	}
-	gridBuildStart := time.Now()
-	gridCache := make(map[string]*layout.CommunityStreetGrid, len(needComm))
-	for commID := range needComm {
-		if commID == "" {
-			continue
-		}
-		c := commByID[commID]
-		g := layout.NewCommunityStreetGrid(c.Bounds, blocksByComm[commID], layoutOpts)
-		gridCache[commID] = g
-		if g.Coarsened() {
-			stats.CoarsenCount++
-		}
-	}
-	stats.GridBuildDur = time.Since(gridBuildStart)
-	streetGrid := func(commID string) *layout.CommunityStreetGrid { return gridCache[commID] }
-
-	if err := ctx.Err(); err != nil {
-		return nil, stats, err
-	}
-
-	// 单对路由：纯函数（网格只读），产出 1~2 条街道段。可并发调用。
-	routePair := func(p filePair) []roadEntry {
-		sb, okA := blockByFile[p.a]
-		db, okB := blockByFile[p.b]
-		if !okA || !okB {
-			return nil
-		}
-		class := dominantClass(pairClass[p])
-		ca, cb := commByFile(p.a), commByFile(p.b)
-		srcC := [2]float64{sb.Rect.CenterX(), sb.Rect.CenterY()}
-		dstC := [2]float64{db.Rect.CenterX(), db.Rect.CenterY()}
-
-		if ca == cb {
-			poly, fb := streetGrid(ca).RouteStreet(srcC, dstC, p.a, p.b)
-			return []roadEntry{{ca, p.a, p.b, class, poly, roadStreet, fb}}
-		}
-		// 跨区：街道(src→srcPort) + 街道(dstPort→dst)；干道由 manifest 低清层提供。
-		id := ca + "|" + cb
-		flip := false
-		if cb < ca {
-			id = cb + "|" + ca
-			flip = true
-		}
-		trunk, ok := trunkByID[id]
-		if !ok {
-			// 无干道（理论上跨区边必聚合出干道），兜底两端各自连地块中心。
-			poly, fb := streetGrid(ca).RouteStreet(srcC, dstC, p.a, p.b)
-			return []roadEntry{{ca, p.a, p.b, class, poly, roadStreet, fb}}
-		}
-		srcPort, dstPort := trunk.PortA, trunk.PortB
-		if flip {
-			srcPort, dstPort = trunk.PortB, trunk.PortA
-		}
-		polyA, fbA := streetGrid(ca).RouteStreet(srcC, srcPort, p.a, "")
-		polyB, fbB := streetGrid(cb).RouteStreet(dstPort, dstC, "", p.b)
-		return []roadEntry{
-			{ca, p.a, "", class, polyA, roadStreet, fbA},
-			{cb, "", p.b, class, polyB, roadStreet, fbB},
-		}
-	}
-
-	// 并行路由：worker pool 并发上限 = min(GOMAXPROCS, NumCPU-1)，至少 1（设计 B）。
-	// 结果按 pair 下标回填，合并时按确定序遍历 → 输出与串行完全一致（确定性）。
-	routeStart := time.Now()
-	results := make([][]roadEntry, len(pairs))
-	workers := runtime.GOMAXPROCS(0)
-	if nc := runtime.NumCPU() - 1; nc < workers {
-		workers = nc
-	}
-	if workers < 1 {
-		workers = 1
-	}
-	var next int64 = -1
-	var cancelled atomic.Bool
-	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for {
-				i := atomic.AddInt64(&next, 1)
-				if int(i) >= len(pairs) {
-					return
-				}
-				if i%ctxCheckStride == 0 && ctx.Err() != nil {
-					cancelled.Store(true)
-					return
-				}
-				results[i] = routePair(pairs[i])
-			}
-		}()
-	}
-	wg.Wait()
-	if cancelled.Load() || ctx.Err() != nil {
-		return nil, stats, ctx.Err()
-	}
-
-	// 确定性串行合并：按 pair 顺序写瓦片 + 收集街道 + 统计。
-	var streets []layout.MaterializedStreet
-	for _, entries := range results {
-		for _, e := range entries {
-			bucketRoad(tiles, grid, e.poly, e.roadType, e.class)
-			if e.roadType == roadStreet {
-				stats.StreetCount++
-				if e.fallback {
-					stats.FallbackCount++
-				}
-			}
-			if opts.CollectStreets && e.roadType == roadStreet {
-				streets = append(streets, layout.MaterializedStreet{
-					CommunityID: e.commID,
-					FromFile:    e.fromFile,
-					ToFile:      e.toFile,
-					Polyline:    e.poly,
-					Fallback:    e.fallback,
-				})
-			}
-		}
-	}
-	stats.RouteDur = time.Since(routeStart)
-	return streets, stats, nil
+	return 1 + math.Log1p(float64(weight))
 }
 
 // bucketRoad 把一条折线按其首点所在 cell 投入 LOD 2 瓦片的道路列。
-func bucketRoad(tiles *tileSet, grid gridParams, poly layout.Polyline, roadType int, class string) {
-	if len(poly.Points) < 2 {
+func bucketRoad(tiles *tileSet, grid gridParams, points [][2]float64, cornerRadius, width float64, roadType int, class string) {
+	if len(points) < 2 {
 		return
 	}
-	cx, cy := grid.cellOf(poly.Points[0][0], poly.Points[0][1])
+	cx, cy := grid.cellOf(points[0][0], points[0][1])
 	t := tiles.get(LODBlock, cx, cy)
 	r := t.roads
 	if len(r.Offset) == 0 {
 		r.Offset = append(r.Offset, 0)
 	}
-	for _, pt := range poly.Points {
+	for _, pt := range points {
 		r.Points = append(r.Points, pt[0], pt[1])
 	}
 	r.Offset = append(r.Offset, int32(len(r.Points)/2))
-	r.Width = append(r.Width, 1)
+	r.Width = append(r.Width, width)
 	r.RoadType = append(r.RoadType, int32(roadType))
-	r.CornerTier = append(r.CornerTier, int32(poly.CornerRadius))
+	r.CornerTier = append(r.CornerTier, int32(cornerRadius))
 	r.SemanticClass = append(r.SemanticClass, class)
-}
-
-func dominantClass(byClass map[string]int) string {
-	best, bestN := "", -1
-	for c, n := range byClass {
-		if n > bestN || (n == bestN && c < best) {
-			best, bestN = c, n
-		}
-	}
-	return best
 }
 
 func worldBounds(res *layout.Result) *mapv1.WorldBounds {
@@ -475,6 +237,8 @@ func worldBounds(res *layout.Result) *mapv1.WorldBounds {
 	return &mapv1.WorldBounds{MinX: minX, MinY: minY, MaxX: maxX, MaxY: maxY}
 }
 
+// buildLowClarity 构造 z0/z1 全量低清层（D8）：社区色块 + 社区间边（作为干道几何）。
+// ELK 已把每对社区聚合成一条社区间边（buildLayoutGraph），故每对一条 TrunkLine。
 func buildLowClarity(res *layout.Result) *mapv1.LowClarityLayer {
 	low := &mapv1.LowClarityLayer{}
 	for _, c := range res.Communities {
@@ -485,21 +249,24 @@ func buildLowClarity(res *layout.Result) *mapv1.LowClarityLayer {
 		low.CommunityH = append(low.CommunityH, c.Bounds.H)
 		low.CommunityNodeCount = append(low.CommunityNodeCount, int32(c.NodeCount))
 	}
-	for ti := range res.Trunks {
-		t := &res.Trunks[ti]
-		pts := make([]float64, 0, len(t.Geometry.Points)*2)
-		for _, p := range t.Geometry.Points {
+	for i := range res.EdgeRoutes {
+		e := &res.EdgeRoutes[i]
+		if !e.CrossCommunity {
+			continue
+		}
+		pts := make([]float64, 0, len(e.Points)*2)
+		for _, p := range e.Points {
 			pts = append(pts, p[0], p[1])
 		}
 		low.Trunks = append(low.Trunks, &mapv1.TrunkLine{
-			Id:            t.ID,
+			Id:            e.CommunityA + "|" + e.CommunityB,
 			Points:        pts,
-			Width:         t.Width,
-			DominantClass: t.DominantClass,
-			TotalFlow:     int32(t.TotalFlow),
-			CornerRadius:  t.Geometry.CornerRadius,
-			CommunityA:    t.CommunityA,
-			CommunityB:    t.CommunityB,
+			Width:         roadEdgeWidth(e.Weight),
+			DominantClass: e.SemanticClass,
+			TotalFlow:     int32(e.Weight),
+			CornerRadius:  e.CornerRadius,
+			CommunityA:    e.CommunityA,
+			CommunityB:    e.CommunityB,
 		})
 	}
 	return low

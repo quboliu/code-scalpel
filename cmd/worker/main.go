@@ -34,6 +34,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	graphlayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	elklayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout/elk"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
@@ -177,8 +178,13 @@ func run() int {
 	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB,
 		neo4jclient.WithLayoutOptions(graphlayout.Options{
 			StructuralPackageThreshold: cfg.Graph.LayoutStructuralPackageThreshold,
-			GridResolution:             cfg.Graph.LayoutGridResolution,
 		}),
+		// ELK 布局引擎子进程（ADR 0023 修订 R）。
+		neo4jclient.WithLayouter(elklayout.New(elklayout.Config{
+			NodeCmd:    cfg.Graph.LayoutElkNodeCmd,
+			ScriptPath: cfg.Graph.LayoutElkScript,
+			ProtoPath:  cfg.Graph.LayoutElkProto,
+		})),
 		// 布局写盘后产整套地图瓦片并原子切版本（ADR 0023 / 设计 D6）。
 		neo4jclient.WithTileStore(maptile.NewStore(db), maptile.Options{}),
 	)

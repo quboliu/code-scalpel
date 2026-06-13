@@ -156,10 +156,13 @@ type GraphConfig struct {
 	InsightsBuildOnSuccess           bool          `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_ENABLED" envDefault:"true"`
 	InsightsBuildTimeout             time.Duration `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_TIMEOUT" envDefault:"45s"`
 	InsightsBuildConcurrency         int           `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_CONCURRENCY" envDefault:"1"`
-	LayoutStructuralPackageThreshold int           `env:"GRAPH_LAYOUT_STRUCTURAL_PACKAGE_THRESHOLD" envDefault:"8"`
-	// LayoutGridResolution：地图路由网格分辨率（世界单位/格）。越大越省算力、
-	// 路径越粗（D4 大图成本可配）。<=0 走 layout 包默认（64）。
-	LayoutGridResolution float64 `env:"GRAPH_LAYOUT_GRID_RESOLUTION" envDefault:"0"`
+	LayoutStructuralPackageThreshold int `env:"GRAPH_LAYOUT_STRUCTURAL_PACKAGE_THRESHOLD" envDefault:"8"`
+	// ELK 布局子进程（ADR 0023 修订 R）。取代旧 cartogram/网格 A* 路由。
+	// LayoutElkNodeCmd：node 可执行；LayoutElkScript：CLI 入口；LayoutElkProto：
+	// layout.proto 路径（透传 CLI 的 LAYOUT_ELK_PROTO，空则 CLI 自探测）。
+	LayoutElkNodeCmd string `env:"GRAPH_LAYOUT_ELK_NODE_CMD" envDefault:"node"`
+	LayoutElkScript  string `env:"GRAPH_LAYOUT_ELK_SCRIPT" envDefault:"/opt/layout-elk/index.js"`
+	LayoutElkProto   string `env:"GRAPH_LAYOUT_ELK_PROTO" envDefault:""`
 }
 
 // DemoUserConfig holds optional built-in bootstrap account settings.

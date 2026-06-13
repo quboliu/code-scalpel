@@ -80,38 +80,37 @@ func (g Graph) ForEachEdge(ctx context.Context, yield func(Edge) error) error {
 	return nil
 }
 
+// Options 控制 ELK 布局（ADR 0023 修订 R）。旧 cartogram/router 的装箱/网格 A* 参数
+// （StreetGutter/CommunityMargin/AreaSlack/GridResolution/TurnPenalty）已随退役删除。
 type Options struct {
-	CommunityGap               float64
-	FileGap                    float64
-	FileWidth                  float64
-	SymbolWidth                float64
-	SymbolHeight               float64
-	StructuralPackageThreshold int
-	// StreetGutter：街区之间预留的街道宽度（D3），也是路由器街道走廊宽度。
-	StreetGutter float64
-	// CommunityMargin：社区地块内容外的边距（D3）。
-	CommunityMargin float64
-	// AreaSlack：社区地块面积余量比例（D3，默认 0.2 = 20%）。
-	AreaSlack float64
-	// GridResolution：路由网格分辨率（世界单位/格，D4 大图成本可配）。
-	GridResolution float64
-	// TurnPenalty：A* 转弯惩罚（D4）。
-	TurnPenalty float64
-	// CornerRadius：折线固定圆角档（D4 输出格式）。
+	// FileWidth/FileHeight：文件卡片统一尺寸（R-D3 放弃「面积=代码量」，统一卡片）。
+	FileWidth  float64
+	FileHeight float64
+	// SymbolWidth/SymbolHeight：文件卡片内部符号网格（z3 预留，首期仅排锚点）。
+	SymbolWidth  float64
+	SymbolHeight float64
+	// NodeSpacing：ELK 同层节点间距（elk.spacing.nodeNode）。
+	NodeSpacing float64
+	// LayerSpacing：ELK 层间距（elk.layered.spacing.nodeNodeBetweenLayers）。
+	LayerSpacing float64
+	// CommunityPadding：社区容器内边距（elk.padding）。
+	CommunityPadding float64
+	// CommunityGap：顶层社区间距（ELK 顶层布局的 nodeNode 间距）。
+	CommunityGap float64
+	// CornerRadius：正交折线固定圆角档（透传前端）。
 	CornerRadius float64
+	// StructuralPackageThreshold：包结构变化触发局部重排的阈值（D9）。
+	StructuralPackageThreshold int
 	// RedrawOverlapThreshold：社区映射重合度低于此值触发全图重绘（D9，默认 0.7）。
 	RedrawOverlapThreshold float64
 }
 
 func (o Options) withDefaults() Options {
-	if o.CommunityGap <= 0 {
-		o.CommunityGap = 2600
-	}
-	if o.FileGap <= 0 {
-		o.FileGap = 72
-	}
 	if o.FileWidth <= 0 {
-		o.FileWidth = 260
+		o.FileWidth = 220
+	}
+	if o.FileHeight <= 0 {
+		o.FileHeight = 96
 	}
 	if o.SymbolWidth <= 0 {
 		o.SymbolWidth = 132
@@ -119,31 +118,88 @@ func (o Options) withDefaults() Options {
 	if o.SymbolHeight <= 0 {
 		o.SymbolHeight = 58
 	}
-	if o.StructuralPackageThreshold <= 0 {
-		o.StructuralPackageThreshold = 8
+	if o.NodeSpacing <= 0 {
+		o.NodeSpacing = 60
 	}
-	if o.StreetGutter <= 0 {
-		o.StreetGutter = 96
+	if o.LayerSpacing <= 0 {
+		o.LayerSpacing = 80
 	}
-	if o.CommunityMargin <= 0 {
-		o.CommunityMargin = 240
+	if o.CommunityPadding <= 0 {
+		o.CommunityPadding = 48
 	}
-	if o.AreaSlack <= 0 {
-		o.AreaSlack = 0.2
-	}
-	if o.GridResolution <= 0 {
-		o.GridResolution = 64
-	}
-	if o.TurnPenalty <= 0 {
-		o.TurnPenalty = 1.5
+	if o.CommunityGap <= 0 {
+		o.CommunityGap = 160
 	}
 	if o.CornerRadius <= 0 {
-		o.CornerRadius = 24
+		o.CornerRadius = 12
+	}
+	if o.StructuralPackageThreshold <= 0 {
+		o.StructuralPackageThreshold = 8
 	}
 	if o.RedrawOverlapThreshold <= 0 {
 		o.RedrawOverlapThreshold = 0.7
 	}
 	return o
+}
+
+// Layouter 是 ELK 布局引擎抽象（设计 R-D4）。实现走 Node ELK CLI 子进程
+// （pkg/graph/layout/elk），输入图结构 → 输出世界坐标 + 容器 + 正交边路由。
+// layout 包对实现无依赖（proto-free），便于以纯 Go fake 做编排单测。
+type Layouter interface {
+	Layout(ctx context.Context, graph LayoutGraph) (*LayoutGeometry, error)
+}
+
+// LayoutGraph 是喂给 ELK 的图结构：社区=compound 容器，文件=子节点，社区内/间聚合边。
+type LayoutGraph struct {
+	Communities []LayoutCommunityInput
+	InterEdges  []LayoutEdgeInput // 社区间聚合边（端点 = community id）
+	Params      LayoutParams
+}
+
+type LayoutCommunityInput struct {
+	ID         string
+	Files      []LayoutNodeInput // 文件卡片（统一尺寸）
+	IntraEdges []LayoutEdgeInput // 社区内文件级聚合边（端点 = file id）
+	NodeCount  int
+}
+
+type LayoutNodeInput struct {
+	ID     string
+	Width  float64
+	Height float64
+}
+
+type LayoutEdgeInput struct {
+	SourceID      string
+	TargetID      string
+	SemanticClass string
+	Weight        int
+}
+
+type LayoutParams struct {
+	NodeSpacing      float64
+	LayerSpacing     float64
+	CommunityPadding float64
+	CommunityGap     float64
+	CornerRadius     float64
+}
+
+// LayoutGeometry 是 ELK 布局产物（世界坐标）。
+type LayoutGeometry struct {
+	Containers []LayoutContainer
+	Nodes      []LayoutPositionedNode
+	Edges      []EdgeRoute
+}
+
+type LayoutContainer struct {
+	ID   string
+	Rect Rect
+}
+
+type LayoutPositionedNode struct {
+	ID          string
+	CommunityID string
+	Rect        Rect
 }
 
 // LayoutLevel 标记节点在地图 LOD 体系中的归属层（D1）。
@@ -224,56 +280,38 @@ type Result struct {
 	Communities []Community
 	Aggregates  []CommunityEdgeAggregate
 	Stats       Stats
-	// Blocks：文件街区矩形（D3），按 FileID 排序确定性。
+	// Blocks：文件卡片矩形（ELK 子节点 bounds），按 (community, file) 排序确定性。
 	Blocks []FileBlock
-	// Trunks：社区对共享干道几何（D5），按 ID 排序确定性。
-	Trunks []Trunk
+	// EdgeRoutes：ELK 正交端口边路由（取代旧 Trunk 捆扎几何）。社区内 + 社区间边，
+	// 按 (source, target, class) 排序确定性。R2 瓦片产线消费其 bendpoints/端口/箭头/语义类。
+	EdgeRoutes []EdgeRoute
 }
 
-// RoadSegmentKind 是三段式道路（D5）的分段类型。
-type RoadSegmentKind string
-
-const (
-	SegStreet RoadSegmentKind = "street" // 区内街道段
-	SegRamp   RoadSegmentKind = "ramp"   // 匝道（街道接入干道）
-	SegTrunk  RoadSegmentKind = "trunk"  // 干道（共享几何，引用 Trunk）
-)
-
-// Polyline 是 8 方向量化折线 + 固定圆角档（D4 输出格式）。
+// Polyline 是正交折线 + 固定圆角档（透传前端）。
 type Polyline struct {
 	Points       [][2]float64
 	CornerRadius float64
 }
 
-// Trunk 是同一对社区间所有跨区边聚合出的一条共享干道几何（D5）。
-// 粗细 ∝ 总流量；两端为固定匝道口（PortA/PortB）。
-type Trunk struct {
-	ID            string // "<communityA>|<communityB>"，A<B 字典序
-	CommunityA    string
-	CommunityB    string
-	Geometry      Polyline
-	TotalFlow     int     // 跨区边总条数
-	Width         float64 // 粗细 ∝ 流量
-	DominantClass string  // 主导语义类
-	PortA         [2]float64
-	PortB         [2]float64
-}
-
-// RoadSegmentRef 是一条文件级边固化路径的一段引用（D5：存分段引用，不存整条折线）。
-type RoadSegmentRef struct {
-	Kind     RoadSegmentKind
-	TrunkID  string   // Kind==SegTrunk 时引用 Trunk.ID
-	Polyline Polyline // Kind==SegStreet/SegRamp 时内联短折线
-}
-
-// EdgeRoute 是一条文件级边的固化路径（D5）。区内边只有街道段；跨区边为
-// 街道→匝道→干道引用→匝道→街道五段。整条折线由 ComposeRoute 按需组装。
+// EdgeRoute 是 ELK 正交端口边路由（ADR 0023 修订 R）。取代旧三段式 Trunk/街道捆扎。
+// Points 为世界坐标正交折线（含起点 + bendpoints + 终点）；SourcePort/TargetPort 为
+// 端点落在节点边界上的端口坐标；Arrow 为目标端箭头朝向；CrossCommunity 区分社区内/间，
+// 跨社区时 CommunityA/B 按字典序填（对齐旧 trunk id 习惯，供 R2 干道聚合）。
 type EdgeRoute struct {
 	SourceID       string
 	TargetID       string
 	SemanticClass  string
 	CrossCommunity bool
-	Segments       []RoadSegmentRef
+	Points         [][2]float64
+	SourcePort     [2]float64
+	TargetPort     [2]float64
+	// Arrow：目标端箭头朝向。0 none, 1 +x(→), 2 -x(←), 3 +y(↓), 4 -y(↑)。
+	Arrow      int
+	Weight     int
+	CommunityA string // CrossCommunity 时填，A<B 字典序
+	CommunityB string
+	// CornerRadius：正交折线固定圆角档（透传前端，来自 Options.CornerRadius）。
+	CornerRadius float64
 }
 
 type IncrementalChangeSet struct {
@@ -297,14 +335,19 @@ type Stats struct {
 	PackageCount   int
 	FileCount      int
 	CommunityCount int
-	// TrunkFallbackCount：干道因网格走廊封死退化为正交直连的条数（D4/D5
-	// 可观测信号）。正常布局应为 0；>0 表示走廊窄于网格分辨率，需检查
-	// CommunityMargin/GridResolution 耦合。
-	TrunkFallbackCount int
+	// EdgeRouteCount：ELK 物化的边路由条数（社区内 + 社区间，可观测）。
+	EdgeRouteCount int
 }
 
-func Compute(ctx context.Context, provider Provider, opts Options) (*Result, error) {
+// Compute 跑一次全量布局（ADR 0023 修订 R）：读图 → Louvain 社区检测 → 构造 ELK
+// 图结构（社区=容器、文件=子节点、社区内/间聚合边）→ 子进程 ELK 布局 → 映射进
+// Result（节点世界坐标 + 容器 bounds + 正交边路由）。ctx 全程响应取消（贯穿读图、
+// ELK 子进程、映射）。layouter 为 ELK 引擎实现（pkg/graph/layout/elk）。
+func Compute(ctx context.Context, provider Provider, layouter Layouter, opts Options) (*Result, error) {
 	opts = opts.withDefaults()
+	if layouter == nil {
+		return nil, fmt.Errorf("layout: nil layouter")
+	}
 	nodes, edges, err := readGraph(ctx, provider)
 	if err != nil {
 		return nil, err
@@ -329,30 +372,42 @@ func Compute(ctx context.Context, provider Provider, opts Options) (*Result, err
 	}
 
 	communities := buildCommunities(nodes, edges, packageCommunity, opts)
-	// 两级嵌套 cartogram（D3）：自内向外定面积，覆盖 buildCommunities 的方阵锚点。
-	cart := cartogramLayout(nodes, communities, nodeCommunity, edges, opts)
-	aggregates := aggregateCommunityEdges(edges, cart.Nodes)
-	// 网格 A* 路由（D4/D5）：在 cartogram 几何上铺干道网络。
-	trunks, trunkFallback := routeTrunks(cart, aggregates, opts)
+
+	// 构造 ELK 图结构（社区分治：每社区文件数有界 + 顶层社区摆位）。
+	graph := buildLayoutGraph(nodes, edges, nodeCommunity, communities, opts)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	geom, err := layouter.Layout(ctx, graph)
+	if err != nil {
+		return nil, fmt.Errorf("elk layout: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	// 映射 ELK 几何 → Result：文件/符号/包节点世界坐标 + 社区 bounds + 边路由。
+	mapped := mapGeometry(nodes, nodeCommunity, communities, geom, opts)
+	aggregates := aggregateCommunityEdges(edges, mapped.Nodes)
 
 	return &Result{
-		Nodes:       cart.Nodes,
-		Communities: cart.Communities,
+		Nodes:       mapped.Nodes,
+		Communities: mapped.Communities,
 		Aggregates:  aggregates,
-		Blocks:      cart.Blocks,
-		Trunks:      trunks,
+		Blocks:      mapped.Blocks,
+		EdgeRoutes:  mapped.EdgeRoutes,
 		Stats: Stats{
-			NodeCount:          len(nodes),
-			EdgeCount:          len(edges),
-			PackageCount:       len(packageIDs),
-			FileCount:          countFiles(nodes),
-			CommunityCount:     len(communities),
-			TrunkFallbackCount: trunkFallback,
+			NodeCount:      len(nodes),
+			EdgeCount:      len(edges),
+			PackageCount:   len(packageIDs),
+			FileCount:      countFiles(nodes),
+			CommunityCount: len(communities),
+			EdgeRouteCount: len(mapped.EdgeRoutes),
 		},
 	}, nil
 }
 
-func ComputeIncremental(ctx context.Context, provider Provider, previous *Result, changes IncrementalChangeSet, opts Options) (*IncrementalResult, error) {
+func ComputeIncremental(ctx context.Context, provider Provider, layouter Layouter, previous *Result, changes IncrementalChangeSet, opts Options) (*IncrementalResult, error) {
 	opts = opts.withDefaults()
 
 	// D9 前提：先算 diff 再决定档位，diff 为空就什么都不做（零动作，不重算）。
@@ -364,7 +419,7 @@ func ComputeIncremental(ctx context.Context, provider Provider, previous *Result
 		}, nil
 	}
 
-	current, err := Compute(ctx, provider, opts)
+	current, err := Compute(ctx, provider, layouter, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -729,11 +784,11 @@ func composeIncrementalResult(previous, current *Result, affected map[string]boo
 		Communities: communities,
 		Aggregates:  current.Aggregates,
 		Stats:       current.Stats,
-		// Blocks/Trunks 按社区分治复用（S1 债 1）：受影响社区取 current 新几何，
-		// 冻结社区复用 previous 几何，保证 S2 瓦片按 layout_version 重产时冻结区
-		// 街区/干道与节点坐标一致，地标稳定。previous 几何由 readExistingLayout 回灌。
-		Blocks: mergeBlocksByCommunity(previous.Blocks, current.Blocks, affected),
-		Trunks: mergeTrunksByCommunity(previous.Trunks, current.Trunks, affected),
+		// Blocks/EdgeRoutes 按社区分治复用（S1 债 1）：受影响社区取 current 新几何，
+		// 冻结社区复用 previous 几何，保证瓦片按 layout_version 重产时冻结区
+		// 卡片/边路由与节点坐标一致，地标稳定。previous 几何由 readExistingLayout 回灌。
+		Blocks:     mergeBlocksByCommunity(previous.Blocks, current.Blocks, affected),
+		EdgeRoutes: mergeEdgeRoutesByCommunity(previous.EdgeRoutes, current.EdgeRoutes, previous.Nodes, current.Nodes, affected),
 	}
 }
 
@@ -764,24 +819,53 @@ func mergeBlocksByCommunity(previous, current []FileBlock, affected map[string]b
 	return out
 }
 
-// mergeTrunksByCommunity 按端点社区复用干道几何：任一端社区受影响则取 current
-// （需重新路由），两端都冻结则复用 previous。输出按 Trunk.ID 排序，确定性。
-func mergeTrunksByCommunity(previous, current []Trunk, affected map[string]bool) []Trunk {
-	prevByID := make(map[string]Trunk, len(previous))
-	for _, t := range previous {
-		prevByID[t.ID] = t
+// edgeRouteKey 是 EdgeRoute 的确定性键（社区内/间边均唯一）。
+func edgeRouteKey(e EdgeRoute) string {
+	return e.SourceID + "\x00" + e.TargetID + "\x00" + e.SemanticClass
+}
+
+// routeCommunities 返回一条边路由涉及的社区集合：跨区边用 CommunityA/B，区内边用
+// 端点节点所属社区（从 nodes 反查）。供增量复用判定。
+func routeCommunities(e EdgeRoute, nodes map[string]PositionedNode) []string {
+	if e.CrossCommunity {
+		return []string{e.CommunityA, e.CommunityB}
 	}
-	out := make([]Trunk, 0, len(current))
-	for _, t := range current {
-		if !affected[t.CommunityA] && !affected[t.CommunityB] {
-			if pt, ok := prevByID[t.ID]; ok {
-				out = append(out, pt)
+	if n, ok := nodes[e.SourceID]; ok && n.CommunityID != "" {
+		return []string{n.CommunityID}
+	}
+	if n, ok := nodes[e.TargetID]; ok && n.CommunityID != "" {
+		return []string{n.CommunityID}
+	}
+	return nil
+}
+
+// mergeEdgeRoutesByCommunity 按涉及社区复用 ELK 边路由：任一涉及社区受影响则取
+// current（需重布），全部冻结则复用 previous（按 key 对齐）。输出按 key 排序，确定性。
+func mergeEdgeRoutesByCommunity(previous, current []EdgeRoute, prevNodes, curNodes map[string]PositionedNode, affected map[string]bool) []EdgeRoute {
+	prevByKey := make(map[string]EdgeRoute, len(previous))
+	for _, e := range previous {
+		prevByKey[edgeRouteKey(e)] = e
+	}
+	out := make([]EdgeRoute, 0, len(current))
+	for _, e := range current {
+		comms := routeCommunities(e, curNodes)
+		anyAffected := false
+		for _, c := range comms {
+			if affected[c] {
+				anyAffected = true
+				break
+			}
+		}
+		if !anyAffected {
+			if pe, ok := prevByKey[edgeRouteKey(e)]; ok {
+				out = append(out, pe)
 				continue
 			}
 		}
-		out = append(out, t)
+		out = append(out, e)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	sort.Slice(out, func(i, j int) bool { return edgeRouteKey(out[i]) < edgeRouteKey(out[j]) })
+	_ = prevNodes
 	return out
 }
 

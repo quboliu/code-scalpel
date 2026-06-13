@@ -11,7 +11,7 @@ func TestComputeDeterministic(t *testing.T) {
 	g := syntheticGraph(200, 600)
 	var first *Result
 	for i := 0; i < 8; i++ {
-		got, err := Compute(context.Background(), g, Options{})
+		got, err := Compute(context.Background(), g, gridLayouter{}, Options{})
 		if err != nil {
 			t.Fatalf("Compute run %d: %v", i, err)
 		}
@@ -82,7 +82,7 @@ func TestComputeIncrementalPreservesUnaffectedCommunityCoordinates(t *testing.T)
 		},
 		Edges: []Edge{{SourceID: "a", TargetID: "b", Kind: "CALLS"}, {SourceID: "c", TargetID: "a", Kind: "CALLS"}},
 	}
-	result, err := ComputeIncremental(context.Background(), graph, previous, IncrementalChangeSet{AddedNodeIDs: []string{"d"}}, Options{})
+	result, err := ComputeIncremental(context.Background(), graph, gridLayouter{}, previous, IncrementalChangeSet{AddedNodeIDs: []string{"d"}}, Options{})
 	if err != nil {
 		t.Fatalf("ComputeIncremental() error = %v", err)
 	}
@@ -120,7 +120,7 @@ func TestComputeIncrementalStructuralPackageThresholdDrivesLocalTier(t *testing.
 	}
 	changes := IncrementalChangeSet{AddedNodeIDs: []string{"b", "c"}}
 
-	lowThreshold, err := ComputeIncremental(context.Background(), graph, previous, changes, Options{StructuralPackageThreshold: 1})
+	lowThreshold, err := ComputeIncremental(context.Background(), graph, gridLayouter{}, previous, changes, Options{StructuralPackageThreshold: 1})
 	if err != nil {
 		t.Fatalf("ComputeIncremental(low threshold) error = %v", err)
 	}
@@ -131,7 +131,7 @@ func TestComputeIncrementalStructuralPackageThresholdDrivesLocalTier(t *testing.
 		t.Fatalf("低阈值档位 = %v, want TierAffectedCommunity", lowThreshold.Decision.Tier)
 	}
 
-	defaultThreshold, err := ComputeIncremental(context.Background(), graph, previous, changes, Options{StructuralPackageThreshold: 8})
+	defaultThreshold, err := ComputeIncremental(context.Background(), graph, gridLayouter{}, previous, changes, Options{StructuralPackageThreshold: 8})
 	if err != nil {
 		t.Fatalf("ComputeIncremental(default threshold) error = %v", err)
 	}
@@ -147,7 +147,7 @@ func TestRelayoutTierNoneOnEmptyDiff(t *testing.T) {
 		Communities: []Community{{ID: "c0000", PackageIDs: []string{"pkg/a"}, NodeCount: 1}},
 	}
 	graph := Graph{Nodes: []Node{{ID: "a", Kind: KindFunction, PackageID: "pkg/a", FileID: "a.go"}}}
-	res, err := ComputeIncremental(context.Background(), graph, previous, IncrementalChangeSet{}, Options{})
+	res, err := ComputeIncremental(context.Background(), graph, gridLayouter{}, previous, IncrementalChangeSet{}, Options{})
 	if err != nil {
 		t.Fatalf("ComputeIncremental error = %v", err)
 	}
@@ -196,7 +196,7 @@ func benchmarkSynthetic(b *testing.B, nodes, edges int) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := Compute(context.Background(), g, Options{}); err != nil {
+		if _, err := Compute(context.Background(), g, gridLayouter{}, Options{}); err != nil {
 			b.Fatal(err)
 		}
 	}

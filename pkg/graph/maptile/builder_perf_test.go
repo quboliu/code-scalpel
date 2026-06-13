@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout/layouttest"
 )
 
 // liveScaleGraph 造一个逼近 live dogfood 量级的多社区稠密图：数十个包（社区），
@@ -67,7 +68,7 @@ func liveScaleGraph(pkgs, filesPerPkg, fnPerFile int) layout.Graph {
 func buildLiveScale(tb testing.TB) (*layout.Result, layout.Graph) {
 	tb.Helper()
 	g := liveScaleGraph(60, 70, 4)
-	res, err := layout.Compute(context.Background(), g, layout.Options{})
+	res, err := layout.Compute(context.Background(), g, layouttest.New(), layout.Options{})
 	if err != nil {
 		tb.Fatalf("layout.Compute: %v", err)
 	}
@@ -75,18 +76,12 @@ func buildLiveScale(tb testing.TB) (*layout.Result, layout.Graph) {
 }
 
 func runLiveBuild(tb testing.TB, ctx context.Context, res *layout.Result, g layout.Graph) (*BuildOutput, error) {
+	_ = g
 	return Build(ctx, BuildInput{
 		ProjectID:     "perf",
 		LayoutVersion: "v1",
 		Result:        res,
 		Opts:          Options{},
-	}, func(yield func(layout.Edge) error) error {
-		for _, e := range g.Edges {
-			if err := yield(e); err != nil {
-				return err
-			}
-		}
-		return nil
 	})
 }
 
@@ -122,8 +117,8 @@ func TestBuildPerfLiveScale(t *testing.T) {
 		t.Fatalf("Build: %v", err)
 	}
 	elapsed := time.Since(start)
-	t.Logf("Build elapsed=%s streets=%d fallback=%d coarsen=%d",
-		elapsed, out.Stats.StreetCount, out.Stats.FallbackCount, out.Stats.CoarsenCount)
+	t.Logf("Build elapsed=%s streets=%d trunks=%d bucket_dur=%s",
+		elapsed, out.Stats.StreetCount, out.Stats.TrunkCount, out.Stats.BucketDur)
 	if elapsed > 30*time.Second {
 		t.Fatalf("Build too slow: %s > 30s", elapsed)
 	}
