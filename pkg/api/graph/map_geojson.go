@@ -78,18 +78,18 @@ func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID
 // 再读时派生组装。并行把首开耗时从"三读之和"降到"最慢一读"。
 func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string) ([]byte, error) {
 	var (
-		result    *layout.Result
-		geomErr   error
-		syms      []csneo4j.ProjectSymbol
-		symsErr   error
-		callEdges []csneo4j.CallEdge
-		ceErr     error
-		wg        sync.WaitGroup
+		result   *layout.Result
+		geomErr  error
+		syms     []csneo4j.ProjectSymbol
+		symsErr  error
+		relEdges []csneo4j.RelEdge
+		reErr    error
+		wg       sync.WaitGroup
 	)
 	wg.Add(3)
 	go func() { defer wg.Done(); result, _, geomErr = s.neo4jClient.ReadLayoutGeometry(ctx, pid) }()
 	go func() { defer wg.Done(); syms, symsErr = s.neo4jClient.ReadProjectSymbols(ctx, pid) }()
-	go func() { defer wg.Done(); callEdges, ceErr = s.neo4jClient.ReadProjectCallEdges(ctx, pid) }()
+	go func() { defer wg.Done(); relEdges, reErr = s.neo4jClient.ReadProjectRelEdges(ctx, pid) }()
 	wg.Wait()
 
 	if geomErr != nil {
@@ -106,10 +106,10 @@ func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string) ([
 			symbolsByFile[syms[i].File] = append(symbolsByFile[syms[i].File], syms[i])
 		}
 	}
-	if ceErr != nil {
-		callEdges = nil
+	if reErr != nil {
+		relEdges = nil
 	}
-	return buildMapGeoJSON(result, version, symbolsByFile, callEdges)
+	return buildMapGeoJSON(result, version, symbolsByFile, relEdges)
 }
 
 // GetMapGeoJSONHandler GET /:id/graph/map/geojson
@@ -216,7 +216,7 @@ func roundCoord(v float64) float64 { return math.Round(v*coordPrecision) / coord
 // buildMapGeoJSON 把固化布局 Result 组装成 GeoJSON FeatureCollection（纯函数，可测）。
 // 区 = Polygon（社区 bounds）+ 区标签 Point（左上角 tab 锚点）；楼 = Polygon（文件街区，
 // 只取 level2）；边 = LineString（M1 直线）。世界坐标线性投影到经纬度小窗口。
-func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, callEdges []csneo4j.CallEdge) ([]byte, error) {
+func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge) ([]byte, error) {
 	proj, world, ok := computeProjection(result)
 	features := make([]geoFeature, 0, len(result.Communities)*2+len(result.Blocks)+len(result.EdgeRoutes))
 
@@ -321,7 +321,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	rc := buildRouteCtx(result, buildingRects)
 
 	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内/跨文件调用箭头，深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, callEdges, proj, rc)
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, proj, rc)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
@@ -898,29 +898,40 @@ const (
 // buildRooms 楼内函数房间（A1 + 关系）：每楼内按调用关系分层布局（layeredLayout，流向 + 留走线道）
 // 摆函数房间，楼内函数调用边走正交箭头。房间键 = 符号 id（与调用边端点对齐）。深缩放 LOD 才渲染。
 // 返回 (features, 房间数)。
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, callEdges []csneo4j.CallEdge, proj projection, rc *routeCtx) ([]geoFeature, int) {
+// relE 是 buildRooms 内部用的关系边：端点符号 id + 关系类型（CALLS/RETURNS/IMPLEMENTS/EMBEDS）。
+type relE struct {
+	src, dst, rel string
+}
+
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
-	// 符号 → 文件（按 file 分组调用边）。
+	// 符号 → 文件（按 file 分组关系边）。
 	fileOfSym := make(map[string]string)
 	for f := range symbolsByFile {
 		for i := range symbolsByFile[f] {
 			fileOfSym[symbolsByFile[f][i].ID] = f
 		}
 	}
-	// 调用边分流：同文件 → 楼内分层布局+正交箭头；跨文件 → 沿既有走廊路由（关系网核心）。
-	intraByFile := map[string][][2]string{}
-	crossEdges := make([][2]string, 0)
-	for _, e := range callEdges {
+	// 关系边分流：同文件 → 楼内（正交箭头）；跨文件 → 沿既有走廊路由。每条带 relType（CALLS/RETURNS/
+	// IMPLEMENTS/EMBEDS）供前端分色——点任一节点都有邻域可看（叶子函数无调用，仍有返回/实现等关系）。
+	// 楼内分层布局（layeredLayout）只用 CALLS 驱动：布局稳定，不被其他关系类型扰动。
+	intraCallByFile := map[string][][2]string{}
+	intraEdges := map[string][]relE{}
+	crossEdges := make([]relE, 0)
+	for _, e := range relEdges {
 		sf, df := fileOfSym[e.SrcID], fileOfSym[e.DstID]
 		if sf == "" || df == "" {
 			continue
 		}
 		if sf == df {
-			intraByFile[sf] = append(intraByFile[sf], [2]string{e.SrcID, e.DstID})
+			intraEdges[sf] = append(intraEdges[sf], relE{e.SrcID, e.DstID, e.RelType})
+			if e.RelType == "CALLS" {
+				intraCallByFile[sf] = append(intraCallByFile[sf], [2]string{e.SrcID, e.DstID})
+			}
 		} else {
-			crossEdges = append(crossEdges, [2]string{e.SrcID, e.DstID})
+			crossEdges = append(crossEdges, relE{e.SrcID, e.DstID, e.RelType})
 		}
 	}
 
@@ -957,7 +968,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		for i := range sorted {
 			ids[i] = sorted[i].ID
 		}
-		rects := layeredLayout(ids, intraByFile[file], box, opts)
+		rects := layeredLayout(ids, intraCallByFile[file], box, opts)
 		for i := range sorted {
 			s := sorted[i]
 			r, ok := rects[s.ID]
@@ -982,18 +993,22 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		}
 	}
 
-	// 楼内调用边（正交圆角箭头，前端在末段画箭头方向）。确定性顺序。
+	// 楼内关系边（正交圆角箭头，前端在末段画箭头方向）。确定性顺序。每条带 relType（CALLS 常显、
+	// 其余 RETURNS/IMPLEMENTS/EMBEDS 默认仅 click-to-trace 聚焦时显，避免常显刷屏）。
 	for _, file := range files {
-		edges := intraByFile[file]
+		edges := intraEdges[file]
 		sort.Slice(edges, func(i, j int) bool {
-			if edges[i][0] != edges[j][0] {
-				return edges[i][0] < edges[j][0]
+			if edges[i].src != edges[j].src {
+				return edges[i].src < edges[j].src
 			}
-			return edges[i][1] < edges[j][1]
+			if edges[i].dst != edges[j].dst {
+				return edges[i].dst < edges[j].dst
+			}
+			return edges[i].rel < edges[j].rel
 		})
 		for _, e := range edges {
-			su, ok1 := roomRectByID[e[0]]
-			dv, ok2 := roomRectByID[e[1]]
+			su, ok1 := roomRectByID[e.src]
+			dv, ok2 := roomRectByID[e.dst]
 			if !ok1 || !ok2 {
 				continue
 			}
@@ -1004,13 +1019,14 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			feats = append(feats, geoFeature{
 				Type:     "Feature",
-				ID:       "calledge:" + e[0] + "|" + e[1],
+				ID:       "reledge:" + e.rel + ":" + e.src + "|" + e.dst,
 				Geometry: geoGeometry{Type: "LineString", Coordinates: coords},
 				Properties: map[string]any{
-					"kind":   "callEdge",
-					"scope":  "intra",
-					"source": e[0],
-					"target": e[1],
+					"kind":    "relEdge",
+					"relType": e.rel,
+					"scope":   "intra",
+					"source":  e.src,
+					"target":  e.dst,
 				},
 			})
 		}
@@ -1026,24 +1042,27 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		return [2]float64{r.CenterX(), r.CenterY()}, true
 	}
 	sort.Slice(crossEdges, func(i, j int) bool {
-		if crossEdges[i][0] != crossEdges[j][0] {
-			return crossEdges[i][0] < crossEdges[j][0]
+		if crossEdges[i].src != crossEdges[j].src {
+			return crossEdges[i].src < crossEdges[j].src
 		}
-		return crossEdges[i][1] < crossEdges[j][1]
+		if crossEdges[i].dst != crossEdges[j].dst {
+			return crossEdges[i].dst < crossEdges[j].dst
+		}
+		return crossEdges[i].rel < crossEdges[j].rel
 	})
 	for _, e := range crossEdges {
-		sc, ok1 := roomCenter(e[0])
-		dc, ok2 := roomCenter(e[1])
+		sc, ok1 := roomCenter(e.src)
+		dc, ok2 := roomCenter(e.dst)
 		if !ok1 || !ok2 {
 			continue
 		}
-		srcComm := rc.commByFile[fileOfSym[e[0]]]
-		dstComm := rc.commByFile[fileOfSym[e[1]]]
+		srcComm := rc.commByFile[fileOfSym[e.src]]
+		dstComm := rc.commByFile[fileOfSym[e.dst]]
 		var pts [][2]float64
 		if srcComm != "" && srcComm == dstComm {
 			if fb := rc.fileBB[srcComm]; fb != nil {
-				si, ok3 := fb.idx[fileOfSym[e[0]]]
-				di, ok4 := fb.idx[fileOfSym[e[1]]]
+				si, ok3 := fb.idx[fileOfSym[e.src]]
+				di, ok4 := fb.idx[fileOfSym[e.dst]]
 				if ok3 && ok4 && si != di {
 					if path := fb.pathDirected(si, di); len(path) >= 2 {
 						pts = routeAlongBackbone(fb, path, sc, dc)
@@ -1068,13 +1087,14 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		}
 		feats = append(feats, geoFeature{
 			Type:     "Feature",
-			ID:       "calledge:" + e[0] + "|" + e[1],
+			ID:       "reledge:" + e.rel + ":" + e.src + "|" + e.dst,
 			Geometry: geoGeometry{Type: "LineString", Coordinates: coords},
 			Properties: map[string]any{
-				"kind":   "callEdge",
-				"scope":  "cross",
-				"source": e[0],
-				"target": e[1],
+				"kind":    "relEdge",
+				"relType": e.rel,
+				"scope":   "cross",
+				"source":  e.src,
+				"target":  e.dst,
 			},
 		})
 	}

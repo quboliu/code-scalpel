@@ -150,6 +150,28 @@ function roadFilter(roadClass: string): ExpressionSpecification {
     ] as unknown as ExpressionSpecification
 }
 
+// callRoadFilter：常显的"调用边"= relEdge 且 relType==CALLS（其余关系类型默认仅 click-to-trace 聚焦显，
+// 避免常显刷屏）。scope 区分楼内(intra)/跨文件(cross)。
+function callRoadFilter(scope: string): ExpressionSpecification {
+    return [
+        'all',
+        ['==', ['get', 'kind'], 'relEdge'],
+        ['==', ['get', 'relType'], 'CALLS'],
+        ['==', ['get', 'scope'], scope],
+    ] as unknown as ExpressionSpecification
+}
+
+// REL_EDGE_COLORS：点击追踪（focus）时按关系类型分色（对标设计图带标签连线）。CALLS 再按方向分
+// 入/出（蓝=调用方、橙=被调）；其余关系类型各一色。MapLibreView 据此构造 line-color case 表达式。
+export const REL_EDGE_COLORS = {
+    CALLS_IN: '#2563eb', // 入边/调用方（谁调它）蓝
+    CALLS_OUT: '#ea580c', // 出边/被调（它调谁）橙
+    RETURNS: '#8b5cf6', // 返回内部类型 紫
+    IMPLEMENTS: '#6366f1', // 实现接口 靛
+    EMBEDS: '#0ea5e9', // 内嵌类型 天蓝
+    OTHER: '#94a3b8', // 兜底 灰
+} as const
+
 // baseStyle：无底图（只渲我们的数据），仅亮色背景 + glyphs 源。source/layer 在加载后注入。
 export function baseStyle(): StyleSpecification {
     return {
@@ -317,7 +339,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'road-call-cross',
             type: 'line',
             source: SOURCE_ID,
-            filter: ['all', ['==', ['get', 'kind'], 'callEdge'], ['==', ['get', 'scope'], 'cross']],
+            filter: callRoadFilter('cross'),
             minzoom: wz + 5.5,
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
@@ -331,7 +353,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'road-call',
             type: 'line',
             source: SOURCE_ID,
-            filter: ['all', ['==', ['get', 'kind'], 'callEdge'], ['==', ['get', 'scope'], 'intra']],
+            filter: callRoadFilter('intra'),
             minzoom: zRoom,
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
@@ -344,7 +366,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'road-call-arrow',
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['all', ['==', ['get', 'kind'], 'callEdge'], ['==', ['get', 'scope'], 'intra']],
+            filter: callRoadFilter('intra'),
             minzoom: zRoom + 0.5,
             layout: {
                 'symbol-placement': 'line',

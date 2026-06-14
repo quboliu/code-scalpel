@@ -9,7 +9,7 @@ import { Map as MapLibreMap, NavigationControl, Popup, type ExpressionSpecificat
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
-import { baseStyle, buildLayers, SOURCE_ID } from './lib/style'
+import { baseStyle, buildLayers, REL_EDGE_COLORS, SOURCE_ID } from './lib/style'
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 
@@ -196,35 +196,66 @@ function wireInteractions(map: MapLibreMap) {
         map.setFilter('room-focus-source', NO_FOCUS_NODE)
     }
     const focusSymbol = (symId: string) => {
+        // 点击追踪：亮该节点的全部关系边（CALLS/RETURNS/IMPLEMENTS/EMBEDS），不止调用——叶子函数
+        // 没有内部调用，仍可能返回内部类型/实现接口，让"点任一节点都有邻域可看"。
         const edgeFilter = [
             'all',
-            ['==', ['get', 'kind'], 'callEdge'],
+            ['==', ['get', 'kind'], 'relEdge'],
             ['any', ['==', ['get', 'source'], symId], ['==', ['get', 'target'], symId]],
         ] as unknown as ExpressionSpecification
-        // 方向着色：出边(它调谁,source==symId)=橙；入边(谁调它)=蓝。一眼分清 caller/callee。
-        const dirColor = [
+        // 分色：CALLS 按方向（出边/被调=橙、入边/调用方=蓝）；其余关系类型各一色（对标设计图带标签连线）。
+        const relColor = [
             'case',
-            ['==', ['get', 'source'], symId],
-            '#ea580c',
-            '#2563eb',
+            ['==', ['get', 'relType'], 'CALLS'],
+            ['case', ['==', ['get', 'source'], symId], REL_EDGE_COLORS.CALLS_OUT, REL_EDGE_COLORS.CALLS_IN],
+            ['==', ['get', 'relType'], 'RETURNS'],
+            REL_EDGE_COLORS.RETURNS,
+            ['==', ['get', 'relType'], 'IMPLEMENTS'],
+            REL_EDGE_COLORS.IMPLEMENTS,
+            ['==', ['get', 'relType'], 'EMBEDS'],
+            REL_EDGE_COLORS.EMBEDS,
+            REL_EDGE_COLORS.OTHER,
         ] as unknown as ExpressionSpecification
         map.setFilter('road-call-focus', edgeFilter)
         map.setFilter('road-call-focus-arrow', edgeFilter)
-        map.setPaintProperty('road-call-focus', 'line-color', dirColor)
-        map.setPaintProperty('road-call-focus-arrow', 'text-color', dirColor)
-        // 连通函数（另一端，不含源）描次级边；源函数单独醒目描边。统计入边(caller)/出边(callee)数。
+        map.setPaintProperty('road-call-focus', 'line-color', relColor)
+        map.setPaintProperty('road-call-focus-arrow', 'text-color', relColor)
+        // 连通函数（另一端，不含源）描次级边；源函数单独醒目描边。按关系类型 + 方向分别计数
+        // （出 = 该节点为 source、入 = 为 target）——接口被点时要数"被实现"，类型被点要数"被返回"。
         const others = new Set<string>()
         const seenEdge = new Set<string>()
-        let callers = 0
-        let callees = 0
+        const counts = {
+            callers: 0, // 入：谁调它
+            callees: 0, // 出：它调谁
+            returns: 0, // 出：它返回的类型
+            returnedBy: 0, // 入：谁返回它（点到类型时）
+            implements: 0, // 出：它实现的接口（点到 struct）
+            implementedBy: 0, // 入：谁实现它（点到 interface）
+            embeds: 0, // 出：它内嵌的类型
+            embeddedBy: 0, // 入：谁内嵌它
+        }
         for (const e of map.querySourceFeatures(SOURCE_ID, { filter: edgeFilter })) {
             const s = e.properties?.source ? String(e.properties.source) : ''
             const t = e.properties?.target ? String(e.properties.target) : ''
-            const key = s + '|' + t
+            const rel = e.properties?.relType ? String(e.properties.relType) : ''
+            const key = rel + '|' + s + '|' + t
             if (!seenEdge.has(key)) {
                 seenEdge.add(key)
-                if (s === symId && t) callees++
-                if (t === symId && s) callers++
+                const isOut = s === symId && !!t
+                const isIn = t === symId && !!s
+                if (rel === 'CALLS') {
+                    if (isOut) counts.callees++
+                    if (isIn) counts.callers++
+                } else if (rel === 'RETURNS') {
+                    if (isOut) counts.returns++
+                    if (isIn) counts.returnedBy++
+                } else if (rel === 'IMPLEMENTS') {
+                    if (isOut) counts.implements++
+                    if (isIn) counts.implementedBy++
+                } else if (rel === 'EMBEDS') {
+                    if (isOut) counts.embeds++
+                    if (isIn) counts.embeddedBy++
+                }
             }
             if (s && s !== symId) others.add(s)
             if (t && t !== symId) others.add(t)
@@ -239,7 +270,7 @@ function wireInteractions(map: MapLibreMap) {
             ['==', ['get', 'kind'], 'room'],
             ['in', ['get', 'symbolId'], ['literal', Array.from(others)]],
         ] as unknown as ExpressionSpecification)
-        return { callers, callees }
+        return counts
     }
 
     // 房间（函数）：名 + 类型 + 行数 + 点击追踪高亮调用链 + caller/callee 计数（明示有无可追踪边）。
@@ -247,14 +278,31 @@ function wireInteractions(map: MapLibreMap) {
         const f = e.features?.[0]
         if (!f) return
         const symId = String(f.properties?.symbolId ?? '')
-        const counts = symId ? focusSymbol(symId) : { callers: 0, callees: 0 }
+        const empty = {
+            callers: 0, callees: 0, returns: 0, returnedBy: 0,
+            implements: 0, implementedBy: 0, embeds: 0, embeddedBy: 0,
+        }
+        const counts = symId ? focusSymbol(symId) : empty
         const name = String(f.properties?.name ?? '')
         const kind = String(f.properties?.symbolKind ?? '')
         const loc = f.properties?.loc
-        const rel =
-            counts.callers || counts.callees
-                ? `<span style="color:#2563eb">${counts.callers} 调用方</span> · <span style="color:#ea580c">${counts.callees} 被调用</span>`
-                : '<span style="color:#94a3b8">无捕获到的内部调用边</span>'
+        // 关系邻域分类展示（按类型分色，与连线一致），出/入边各自措辞。任一非 0 即列；全 0 才说"无关系边"。
+        const C = REL_EDGE_COLORS
+        const parts: string[] = []
+        const add = (n: number, color: string, label: string) => {
+            if (n) parts.push(`<span style="color:${color}">${n} ${label}</span>`)
+        }
+        add(counts.callers, C.CALLS_IN, '调用方')
+        add(counts.callees, C.CALLS_OUT, '被调用')
+        add(counts.returns, C.RETURNS, '返回类型')
+        add(counts.returnedBy, C.RETURNS, '处返回它')
+        add(counts.implementedBy, C.IMPLEMENTS, '实现者')
+        add(counts.implements, C.IMPLEMENTS, '实现接口')
+        add(counts.embeds, C.EMBEDS, '内嵌类型')
+        add(counts.embeddedBy, C.EMBEDS, '被内嵌')
+        const rel = parts.length
+            ? parts.join(' · ')
+            : '<span style="color:#94a3b8">无内部关系边（仅调用 stdlib / 返回基础类型）</span>'
         const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
             <div style="font-weight:600">${escapeHtml(name)}</div>
             <div style="color:#64748b;margin-top:2px">${escapeHtml(kind)}${loc ? ` · ${loc} 行` : ''}</div>

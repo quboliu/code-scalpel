@@ -356,10 +356,13 @@ func TestBuildRooms(t *testing.T) {
 			{ID: "fn:C", File: "f.go", Kind: "Function", Name: "C", StartLine: 51, EndLine: 70},
 		},
 	}
-	// A→B→C 三层调用链。
-	callEdges := []csneo4j.CallEdge{{SrcID: "fn:A", DstID: "fn:B"}, {SrcID: "fn:B", DstID: "fn:C"}}
+	// A→B→C 三层调用链（CALLS），外加 C IMPLEMENTS 一个同文件接口的关系边（多类关系邻域）。
+	relEdges := []csneo4j.RelEdge{
+		{SrcID: "fn:A", DstID: "fn:B", RelType: "CALLS"},
+		{SrcID: "fn:B", DstID: "fn:C", RelType: "CALLS"},
+	}
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
-	feats, count := buildRooms(buildingRects, syms, callEdges, projection{cx: 0, cy: 0, scale: 1}, rc)
+	feats, count := buildRooms(buildingRects, syms, relEdges, projection{cx: 0, cy: 0, scale: 1}, rc)
 	if count != 3 {
 		t.Fatalf("rooms = %d, want 3", count)
 	}
@@ -373,8 +376,10 @@ func TestBuildRooms(t *testing.T) {
 				t.Fatalf("room geometry = %q, want Polygon", f.Geometry.Type)
 			}
 			rooms[f.Properties["name"].(string)] = f
-		case "callEdge":
-			callEdgeN++
+		case "relEdge":
+			if f.Properties["relType"] == "CALLS" {
+				callEdgeN++
+			}
 		default:
 			t.Fatalf("unexpected feature kind %v", f.Properties["kind"])
 		}
