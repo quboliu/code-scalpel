@@ -212,13 +212,22 @@ function wireInteractions(map: MapLibreMap) {
         map.setFilter('road-call-focus-arrow', edgeFilter)
         map.setPaintProperty('road-call-focus', 'line-color', dirColor)
         map.setPaintProperty('road-call-focus-arrow', 'text-color', dirColor)
-        // 连通函数（另一端，不含源）描次级边；源函数单独醒目描边。
+        // 连通函数（另一端，不含源）描次级边；源函数单独醒目描边。统计入边(caller)/出边(callee)数。
         const others = new Set<string>()
+        const seenEdge = new Set<string>()
+        let callers = 0
+        let callees = 0
         for (const e of map.querySourceFeatures(SOURCE_ID, { filter: edgeFilter })) {
-            const s = e.properties?.source
-            const t = e.properties?.target
-            if (s && String(s) !== symId) others.add(String(s))
-            if (t && String(t) !== symId) others.add(String(t))
+            const s = e.properties?.source ? String(e.properties.source) : ''
+            const t = e.properties?.target ? String(e.properties.target) : ''
+            const key = s + '|' + t
+            if (!seenEdge.has(key)) {
+                seenEdge.add(key)
+                if (s === symId && t) callees++
+                if (t === symId && s) callers++
+            }
+            if (s && s !== symId) others.add(s)
+            if (t && t !== symId) others.add(t)
         }
         map.setFilter('room-focus-source', [
             'all',
@@ -230,35 +239,37 @@ function wireInteractions(map: MapLibreMap) {
             ['==', ['get', 'kind'], 'room'],
             ['in', ['get', 'symbolId'], ['literal', Array.from(others)]],
         ] as unknown as ExpressionSpecification)
+        return { callers, callees }
     }
 
-    // 房间（函数）：名 + 类型 + 行数 + 点击追踪高亮调用链。
+    // 房间（函数）：名 + 类型 + 行数 + 点击追踪高亮调用链 + caller/callee 计数（明示有无可追踪边）。
     map.on('click', 'room-fill', (e) => {
         const f = e.features?.[0]
         if (!f) return
         const symId = String(f.properties?.symbolId ?? '')
-        if (symId) focusSymbol(symId)
+        const counts = symId ? focusSymbol(symId) : { callers: 0, callees: 0 }
         const name = String(f.properties?.name ?? '')
         const kind = String(f.properties?.symbolKind ?? '')
         const loc = f.properties?.loc
+        const rel =
+            counts.callers || counts.callees
+                ? `<span style="color:#2563eb">${counts.callers} 调用方</span> · <span style="color:#ea580c">${counts.callees} 被调用</span>`
+                : '<span style="color:#94a3b8">无捕获到的内部调用边</span>'
         const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
             <div style="font-weight:600">${escapeHtml(name)}</div>
             <div style="color:#64748b;margin-top:2px">${escapeHtml(kind)}${loc ? ` · ${loc} 行` : ''}</div>
+            <div style="margin-top:4px">${rel}</div>
         </div>`
         new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
             .setLngLat(e.lngLat)
             .setHTML(html)
             .addTo(map)
     })
-    // 点空白（未命中房间/楼）→ 清除聚焦。
-    map.on('click', (e) => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill'] })
-        if (hits.length === 0) clearFocus()
-    })
     map.on('click', 'building-fill', (e) => {
+        // 点到房间时不再重复弹楼 popup（消除双 popup）。
+        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill'] }).length > 0) return
         const f = e.features?.[0]
         if (!f) return
-        // 房间已命中则不重复弹楼（room-fill 在上层先触发；这里仅处理点到楼空白处）。
         const name = String(f.properties?.name ?? '')
         const pkg = String(f.properties?.packageId ?? '')
         const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
@@ -269,6 +280,11 @@ function wireInteractions(map: MapLibreMap) {
             .setLngLat(e.lngLat)
             .setHTML(html)
             .addTo(map)
+    })
+    // 点空白（未命中房间/楼）→ 清除聚焦。
+    map.on('click', (e) => {
+        const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill'] })
+        if (hits.length === 0) clearFocus()
     })
 }
 
