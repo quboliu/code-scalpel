@@ -44,7 +44,6 @@ const DISTRICT_COLORS = [
 
 // 楼（文件卡片）。
 const CARD_FILL = '#ffffff'
-const CARD_BORDER = '#cbd5e1' // slate-300（评审 P2：加深一档，白卡片在包淡色块内读出容器边界）
 const ROOM_BORDER = '#cbd5e1' // slate-300（房间隔墙）
 const CALL_EDGE = '#0d9488' // teal-600（函数调用边/箭头，对标设计图 teal 走线）
 const FOCUS_EDGE = '#ea580c' // orange-600（点击追踪：出边/被调=它调谁）
@@ -380,13 +379,15 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-opacity': interpZoom(zLocal, 0.45, wz + 4.5, 0.06),
             },
         },
+        // 文件子色块（省）：在包国地盘内，文件 = 子色块。淡白填充让文件比包底色亮一点（省界可辨），
+        // 同包同色靠省界(描边)分。中景渐显（zBuilding）。
         {
             id: 'building-fill',
             type: 'fill',
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'building'],
             minzoom: zBuilding,
-            paint: { 'fill-color': CARD_FILL, 'fill-opacity': 0.96 },
+            paint: { 'fill-color': CARD_FILL, 'fill-opacity': interpZoom(zBuilding, 0.12, zBuilding + 3, 0.45) },
         },
         {
             id: 'building-outline',
@@ -394,9 +395,12 @@ export function buildLayers(wz: number): LayerSpecification[] {
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'building'],
             minzoom: zBuilding,
+            layout: { 'line-join': 'round' },
             paint: {
-                'line-color': CARD_BORDER,
-                'line-width': interpZoom(zBuilding, 0.3, 22, 1.2),
+                // 省界：中性细描边（slate），把包地盘分成文件子色块。
+                'line-color': '#94a3b8',
+                'line-width': interpZoom(zBuilding, 0.4, zBuilding + 5, 1.6),
+                'line-opacity': interpZoom(zBuilding, 0.4, zBuilding + 3, 0.8),
             },
         },
         // z3 房间（A1）：楼内函数房间，深缩放才显（LOD），面积∝LOC，按符号类型淡彩。
@@ -535,7 +539,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'building-label',
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'building'],
+            filter: ['==', ['get', 'kind'], 'buildingLabel'], // 文件名标在子色块内部的专用点
             minzoom: zLabel,
             maxzoom: zRoom + 1.5, // 房间名接管后隐去文件名（避免楼名压在房间名上）
 

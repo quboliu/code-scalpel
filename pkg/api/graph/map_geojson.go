@@ -257,13 +257,13 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	// 带 islandCount + spread（分散度 = 内聚性信号）。确定性按包名排序。点击高亮同包 = 点这一个要素即整包亮。
 	districts := 0
 	if ok {
-		pkgs := make([]string, 0, len(territories))
-		for pkg := range territories {
+		pkgs := make([]string, 0, len(territories.pkg))
+		for pkg := range territories.pkg {
 			pkgs = append(pkgs, pkg)
 		}
 		sort.Strings(pkgs)
 		for _, pkg := range pkgs {
-			rings := territories[pkg]
+			rings := territories.pkg[pkg]
 			if len(rings) == 0 {
 				continue
 			}
@@ -322,7 +322,9 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		}
 	}
 
-	// 楼 = level2 文件（buildingRects 已在 territory 之前算）。
+	// 楼 = level2 文件，画成**文件子色块（省）**：包国地盘内按文件再划平滑色块（territories.file），
+	// 替掉方框。缺子色块（兜底）回退矩形。文件名标在子色块内部（kind=buildingLabel，每文件一点）。
+	// buildingRects 仍保留供楼内房间布局（深景）。
 	buildings := make([]geoFeature, 0, len(result.Nodes))
 	seenFile := map[string]bool{}
 	for _, n := range result.Nodes {
@@ -330,24 +332,63 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			continue
 		}
 		seenFile[n.FileID] = true
-		rect, ok := buildingRects[n.FileID]
 		areaTier := blockByFile[n.FileID].AreaTier
-		if !ok {
-			rect, areaTier = buildingRect(n, blockByFile[n.FileID]) // 兜底（无区 bounds）
+		pkg := pkgOfFile[n.FileID]
+		ci := colorIndex(pkg)
+		props := map[string]any{
+			"kind":        "building",
+			"fileId":      n.FileID,
+			"name":        baseName(n.FileID),
+			"packageId":   n.PackageID,
+			"communityId": n.CommunityID,
+			"colorIndex":  ci, // 文件按包上色（同国同色，省界靠描边分）
+			"level":       int(layout.LevelFile),
+			"areaTier":    areaTier,
+		}
+		frings := territories.file[n.FileID]
+		var geom geoGeometry
+		var labelPt []float64
+		if len(frings) > 0 {
+			mp := make([][][][]float64, 0, len(frings))
+			biggest, biggestA := frings[0], -1.0
+			for _, ring := range frings {
+				coords := make([][]float64, 0, len(ring)+1)
+				for _, p := range ring {
+					coords = append(coords, proj.pt(p[0], p[1]))
+				}
+				if len(coords) > 0 {
+					coords = append(coords, coords[0])
+				}
+				mp = append(mp, [][][]float64{coords})
+				if a := ringArea(ring); a > biggestA {
+					biggestA, biggest = a, ring
+				}
+			}
+			geom = geoGeometry{Type: "MultiPolygon", Coordinates: mp}
+			ip := ringInteriorPoint(biggest)
+			labelPt = proj.pt(ip[0], ip[1])
+		} else {
+			rect, ok := buildingRects[n.FileID]
+			if !ok {
+				rect, areaTier = buildingRect(n, blockByFile[n.FileID])
+				props["areaTier"] = areaTier
+			}
+			geom = geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(rect)}}
+			labelPt = proj.pt(rect.CenterX(), rect.CenterY())
 		}
 		buildings = append(buildings, geoFeature{
+			Type: "Feature", ID: "building:" + n.FileID, Geometry: geom, Properties: props,
+		})
+		// 文件名标签（落子色块内部）。
+		buildings = append(buildings, geoFeature{
 			Type:     "Feature",
-			ID:       "building:" + n.FileID,
-			Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(rect)}},
+			ID:       "buildingLabel:" + n.FileID,
+			Geometry: geoGeometry{Type: "Point", Coordinates: labelPt},
 			Properties: map[string]any{
-				"kind":        "building",
-				"fileId":      n.FileID,
-				"name":        baseName(n.FileID),
-				"packageId":   n.PackageID,
-				"communityId": n.CommunityID,
-				"colorIndex":  colorIndex(pkgOfFile[n.FileID]), // 楼按包上色（与 territory 一致）
-				"level":       int(layout.LevelFile),
-				"areaTier":    areaTier,
+				"kind":     "buildingLabel",
+				"fileId":   n.FileID,
+				"name":     baseName(n.FileID),
+				"areaTier": areaTier,
 			},
 		})
 	}

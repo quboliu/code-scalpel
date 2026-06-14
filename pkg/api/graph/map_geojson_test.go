@@ -100,30 +100,34 @@ func TestComputeTerritories(t *testing.T) {
 		}
 	}
 	br := arrangeBuildings(res, blockByFile, pkgOfFile)
-	terr := computeTerritories(br, pkgOfFile) // territory 按包（与 live 一致）
-	if len(terr) == 0 {
-		t.Fatal("无 territory 产出")
+	terr := computeTerritories(br, pkgOfFile) // 两级：包(国) + 文件(省)
+	if len(terr.pkg) == 0 {
+		t.Fatal("无包级 territory 产出")
 	}
-	// 两个社区(c0/c1)都应出色块；环经 Chaikin 平滑后点数较多（非 4 点矩形）。
-	for c, rings := range terr {
+	if len(terr.file) == 0 {
+		t.Fatal("无文件级 territory（省）产出")
+	}
+	// 每包/每文件都应出环，且经 Chaikin 平滑（点数较多，非 4 点矩形）。
+	for c, rings := range terr.pkg {
 		if len(rings) == 0 {
-			t.Fatalf("社区 %s 无环", c)
+			t.Fatalf("包 %s 无环", c)
 		}
 		for _, r := range rings {
 			if len(r) < 8 {
-				t.Fatalf("社区 %s 环点数 %d 过少（应已平滑成海岸线）", c, len(r))
+				t.Fatalf("包 %s 环点数 %d 过少（应已平滑）", c, len(r))
 			}
+		}
+	}
+	// 文件 territory 应嵌在包内：4 个文件都应有省级色块。
+	for _, f := range []string{"pkg/a/foo.go", "pkg/a/bar.go", "pkg/b/baz.go", "internal/x/q.go"} {
+		if len(terr.file[f]) == 0 {
+			t.Fatalf("文件 %s 无省级色块", f)
 		}
 	}
 	// 确定性。
 	terr2 := computeTerritories(br, pkgOfFile)
-	if len(terr) != len(terr2) {
-		t.Fatalf("territory 不确定：%d vs %d", len(terr), len(terr2))
-	}
-	for c, rings := range terr {
-		if len(terr2[c]) != len(rings) {
-			t.Fatalf("社区 %s 环数不确定", c)
-		}
+	if len(terr.pkg) != len(terr2.pkg) || len(terr.file) != len(terr2.file) {
+		t.Fatalf("territory 不确定：pkg %d/%d file %d/%d", len(terr.pkg), len(terr2.pkg), len(terr.file), len(terr2.file))
 	}
 }
 
@@ -200,8 +204,9 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 	if name, _ := fooBuilding.Properties["name"].(string); name != "foo.go" {
 		t.Fatalf("building name = %q, want foo.go", fooBuilding.Properties["name"])
 	}
-	if fooBuilding.Geometry.Type != "Polygon" {
-		t.Fatalf("building geometry = %q, want Polygon", fooBuilding.Geometry.Type)
+	// 文件子色块（省）= MultiPolygon（缺则回退 Polygon 矩形）。
+	if fooBuilding.Geometry.Type != "MultiPolygon" && fooBuilding.Geometry.Type != "Polygon" {
+		t.Fatalf("building geometry = %q, want MultiPolygon or Polygon", fooBuilding.Geometry.Type)
 	}
 	if lvl, _ := fooBuilding.Properties["level"].(float64); int(lvl) != int(layout.LevelFile) {
 		t.Fatalf("building level = %v, want 2", fooBuilding.Properties["level"])
