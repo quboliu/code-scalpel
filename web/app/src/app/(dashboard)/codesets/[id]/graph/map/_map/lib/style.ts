@@ -174,6 +174,46 @@ function callRoadFilter(scope: string): ExpressionSpecification {
     ] as unknown as ExpressionSpecification
 }
 
+// bundleFilter：楼内边捆绑段（kind==bundle，scope==intra）——文件街道网格路由 + 流量累加的
+// 合并走廊（map_router.go）。取代「每两点一条独立直线」作楼内常显路网。
+function bundleFilter(scope: string): ExpressionSpecification {
+    return [
+        'all',
+        ['==', ['get', 'kind'], 'bundle'],
+        ['==', ['get', 'scope'], scope],
+    ] as unknown as ExpressionSpecification
+}
+
+// bundleLineWidth：捆绑段线宽。zoom 最外层（MapLibre 硬约束：zoom interpolate 不可嵌进 case/match），
+// 每个 zoom 端点用**数据驱动** case——stub(卡片接入桩) 恒细梯级；街道段按 widthTier(flow) 拉 trunk/branch 对比。
+// 强对比：flow1 发丝级（街道支线退为底纹）、flow18 主干粗（路网读出来）。
+function bundleLineWidth(zRoom: number): ExpressionSpecification {
+    const byTier = (lo: number, hi: number): unknown[] => [
+        'interpolate', ['linear'], ['get', 'widthTier'], 1, lo, 6, hi,
+    ]
+    const atZoom = (stubW: number, lo: number, hi: number): unknown[] => [
+        'case', ['==', ['get', 'stub'], true], stubW, byTier(lo, hi),
+    ]
+    return [
+        'interpolate', ['linear'], ['zoom'],
+        zRoom, atZoom(0.3, 0.3, 5.0),
+        zRoom + 5, atZoom(0.8, 0.8, 14.0),
+    ] as unknown as ExpressionSpecification
+}
+
+// bundleColor：捆绑段按主导关系类型分色（CALLS 青走线 / RETURNS 紫 / IMPLEMENTS 靛 / EMBEDS 天蓝）。
+function bundleColor(): ExpressionSpecification {
+    return [
+        'match',
+        ['get', 'domRel'],
+        'CALLS', CALL_EDGE,
+        'RETURNS', REL_EDGE_COLORS.RETURNS,
+        'IMPLEMENTS', REL_EDGE_COLORS.IMPLEMENTS,
+        'EMBEDS', REL_EDGE_COLORS.EMBEDS,
+        REL_EDGE_COLORS.OTHER,
+    ] as unknown as ExpressionSpecification
+}
+
 // REL_EDGE_COLORS：点击追踪（focus）时按关系类型分色（对标设计图带标签连线）。CALLS 再按方向分
 // 入/出（蓝=调用方、橙=被调）；其余关系类型各一色。MapLibreView 据此构造 line-color case 表达式。
 export const REL_EDGE_COLORS = {
@@ -266,8 +306,9 @@ export function buildLayers(wz: number): LayerSpecification[] {
             paint: {
                 'line-color': eColor,
                 'line-width': interpZoom(zStreet, 0.4, wz + 6, 1.8),
-                // 街道是跨包连接：中景实，拉进包内压暗（过境街道退场，突出包内小路）。
-                'line-opacity': interpZoom(zStreet, 0.55, wz + 5, 0.1),
+                // 街道是跨包(跨文件)连接：中景实；拉进房间层(zRoom)前**快速退场**，把舞台让给楼内 bundle
+                // （否则跨文件边在单楼视野里成"穿卡片对角线"噪声——cross 边捆绑是下一步）。
+                'line-opacity': interpZoom(zStreet, 0.55, wz + 4.5, 0.04),
             },
         },
         {
@@ -290,7 +331,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-color': eColor,
                 'text-halo-color': HALO,
                 'text-halo-width': 1,
-                'text-opacity': interpZoom(zStreet + 1, 0.5, wz + 5, 0.12),
+                'text-opacity': interpZoom(zStreet + 1, 0.5, wz + 4.5, 0.0),
             },
         },
         {
@@ -303,8 +344,9 @@ export function buildLayers(wz: number): LayerSpecification[] {
             paint: {
                 'line-color': eColor,
                 'line-width': interpZoom(zLocal, 0.3, wz + 6, 1.2),
-                // 小路是包内路：拉进越深越显（街道退场时它当主角）。
-                'line-opacity': interpZoom(zLocal, 0.4, wz + 5, 0.6),
+                // 小路是包内**文件↔文件**路：中景显；进房间层(zRoom)前退场，让楼内 bundle 当深层主角
+                // （cross/同包跨文件边在单楼视野同为穿卡片对角线噪声，统一在 zRoom 前淡出）。
+                'line-opacity': interpZoom(zLocal, 0.45, wz + 4.5, 0.06),
             },
         },
         {
@@ -360,44 +402,73 @@ export function buildLayers(wz: number): LayerSpecification[] {
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
                 'line-color': CALL_EDGE,
-                'line-width': interpZoom(wz + 5.5, 0.4, wz + 8, 1.2),
-                'line-opacity': interpZoom(wz + 5.5, 0.12, wz + 8, 0.28),
+                'line-width': interpZoom(wz + 5.5, 0.4, wz + 8, 1.0),
+                // 极淡"有跨文件调用"提示，绝不与楼内 bundle 抢戏（cross 边正式捆绑是下一步）。
+                'line-opacity': interpZoom(wz + 5.5, 0.08, wz + 7, 0.02),
             },
         },
-        // 楼内函数调用边（A1 关系，scope=intra）：正交折线 + 方向箭头，深缩放(zRoom)才显（LOD）。
+        // 楼内边捆绑（scope=intra）：文件街道网格路由 + 流量累加的合并走廊（map_router.go）。取代
+        // 「每两点一条独立直线」作楼内常显路网——共享段越粗、按主导关系分色，深缩放(zRoom)才显（LOD）。
+        // road-call(每边 intra 直线)已降为 focus-only（下方）：常显由 bundle 承担、click-to-trace 仍用 relEdge。
+        {
+            id: 'road-bundle-intra',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: bundleFilter('intra'),
+            minzoom: zRoom,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': bundleColor(),
+                // stub（卡片接入桩）vs 街道分流（评审 P1 根因 + 纠错）：stub → **恒细梯级**（不随 flow 变粗，否则糊成
+                // 均质密网）；信道街道段（横向 + 纵向调用链 trunk）→ 按 flow 加宽，强 trunk/branch 对比让"路网"读出来。
+                // **zoom 必须最外层**（MapLibre 不许 zoom interpolate 嵌进 case）：外 interpolate(zoom)、每个 zoom 端
+                // 用数据驱动 case(stub ? 恒细 : byTier(widthTier)) —— 这是之前 case 套 tierWidth 致整层不渲的根因解。
+                'line-width': bundleLineWidth(zRoom),
+                'line-opacity': interpZoom(zRoom, 0.82, zRoom + 1, 0.95),
+            },
+        },
+        {
+            // 主干流向箭头：仅干流（flow>=2 且有净方向）画 →，避免每段都堆箭头。几何已按净方向定向。
+            id: 'road-bundle-intra-arrow',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: [
+                'all',
+                ['==', ['get', 'kind'], 'bundle'],
+                ['==', ['get', 'scope'], 'intra'],
+                ['>=', ['get', 'flow'], 2],
+                ['!=', ['get', 'dir'], 0],
+            ] as unknown as ExpressionSpecification,
+            minzoom: zRoom + 0.5,
+            layout: {
+                'symbol-placement': 'line-center',
+                'text-field': '→',
+                'text-font': [FONT],
+                'text-size': interpZoom(zRoom + 0.5, 16, zRoom + 4, 26),
+                'text-keep-upright': false,
+                'text-allow-overlap': false,
+                'text-rotation-alignment': 'map',
+            },
+            paint: {
+                'text-color': bundleColor(),
+                // 白 halo 衬底让箭头在密街上突出（评审建议：不降 flow>=2 门槛免堆叠，靠衬底突出）。
+                'text-halo-color': HALO,
+                'text-halo-width': 1.8,
+                'text-opacity': interpZoom(zRoom + 0.5, 0.7, zRoom + 2, 0.95),
+            },
+        },
+        // road-call（每边 intra 直线）：降为 focus-only（default filter 不匹配，click-to-trace 时由
+        // MapLibreView 设到调用链）。常显已由 road-bundle-intra 取代，per-edge relEdge 几何保留供 focus。
         {
             id: 'road-call',
             type: 'line',
             source: SOURCE_ID,
-            filter: callRoadFilter('intra'),
-            minzoom: zRoom,
+            filter: ['==', ['get', 'kind'], '__nofocus__'],
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
                 'line-color': CALL_EDGE,
                 'line-width': interpZoom(zRoom, 0.4, zRoom + 5, 1.6),
                 'line-opacity': interpZoom(zRoom, 0.3, zRoom + 1, 0.75),
-            },
-        },
-        {
-            id: 'road-call-arrow',
-            type: 'symbol',
-            source: SOURCE_ID,
-            filter: callRoadFilter('intra'),
-            minzoom: zRoom + 0.5,
-            layout: {
-                'symbol-placement': 'line',
-                'symbol-spacing': 70,
-                'text-field': '→', // 沿线方向（源→目标）= 调用方向（Noto Sans 确含此字形，已验渲染）
-                'text-font': [FONT],
-                'text-size': interpZoom(zRoom + 0.5, 13, zRoom + 4, 24),
-                'text-keep-upright': false,
-                'text-allow-overlap': true,
-                'text-rotation-alignment': 'map',
-            },
-            paint: {
-                'text-color': CALL_EDGE,
-                'text-halo-color': HALO,
-                'text-halo-width': 1,
             },
         },
         {

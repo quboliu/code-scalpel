@@ -943,6 +943,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 
 	feats := make([]geoFeature, 0, 2048)
 	roomRectByID := map[string]layout.Rect{}
+	roomRectsByFile := map[string]map[string]layout.Rect{} // 每文件房间矩形（街道网格路由用）
 	count := 0
 	opts := defaultLayeredOpts()
 	for _, file := range files {
@@ -969,6 +970,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			ids[i] = sorted[i].ID
 		}
 		rects := layeredLayout(ids, intraCallByFile[file], box, opts)
+		roomRectsByFile[file] = rects
 		for i := range sorted {
 			s := sorted[i]
 			r, ok := rects[s.ID]
@@ -993,10 +995,14 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		}
 	}
 
-	// 楼内关系边（正交圆角箭头，前端在末段画箭头方向）。确定性顺序。每条带 relType（CALLS 常显、
-	// 其余 RETURNS/IMPLEMENTS/EMBEDS 默认仅 click-to-trace 聚焦时显，避免常显刷屏）。
+	// 楼内关系边（符号级边捆绑，map_router.go）：沿文件街道网格 Dijkstra 路由 + 逐段流量累加 →
+	// 共享段合并成粗街道（路网观感、bundling），取代「每两点一条独立直线」。确定性顺序。
+	// 每条 relEdge 要素保留（几何 = 路由折线，供未来 focus 重接，dormant）；新增 bundle 段要素作常显路网。
 	for _, file := range files {
 		edges := intraEdges[file]
+		if len(edges) == 0 {
+			continue
+		}
 		sort.Slice(edges, func(i, j int) bool {
 			if edges[i].src != edges[j].src {
 				return edges[i].src < edges[j].src
@@ -1006,13 +1012,21 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			return edges[i].rel < edges[j].rel
 		})
+		router := newFileRouter(roomRectsByFile[file])
+		segs := map[[4]int64]*latticeSeg{}
 		for _, e := range edges {
 			su, ok1 := roomRectByID[e.src]
 			dv, ok2 := roomRectByID[e.dst]
 			if !ok1 || !ok2 {
 				continue
 			}
-			pts := routeOrthogonal(su, dv)
+			var pts [][2]float64
+			if router != nil {
+				pts = router.route(e.src, e.dst, e.rel, segs)
+			}
+			if pts == nil {
+				pts = routeOrthogonal(su, dv) // 兜底（无路由器/不可达），不丢边
+			}
 			coords := make([][]float64, 0, len(pts))
 			for _, p := range pts {
 				coords = append(coords, proj.pt(p[0], p[1]))
@@ -1030,6 +1044,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				},
 			})
 		}
+		feats = append(feats, buildBundleFeatures(file, segs, proj)...)
 	}
 
 	// 跨文件/跨模块调用边（#3，关系网核心）：端点=房间中心，沿既有走廊路由——同社区走文件骨架、

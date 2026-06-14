@@ -203,12 +203,10 @@ func layeredLayout(ids []string, edges [][2]string, bounds layout.Rect, opts lay
 	offX := inner.X + math.Max(0, (inner.W-contentW)/2)
 	for ri, gr := range gridRows {
 		count := len(gr)
-		rowW := float64(count)*cellW + float64(count-1)*gapX
-		// 行内左对齐到内容块（保持网格列对齐），不再贴满整宽。
-		startX := offX
-		if count < maxCols {
-			startX = offX + (contentW-rowW)/2
-		}
+		// 整列居中：短行按**整数列**偏移居中（非像素居中），让所有房间落在统一列格
+		// x = offX + col*(cellW+gapX) —— 文件内街道网格路由（map_router.go）赖此对齐。
+		startCol := (maxCols - count) / 2
+		startX := offX + float64(startCol)*(cellW+gapX)
 		y := offY + gapY + float64(ri)*(cellH+gapY)
 		for ci, v := range gr {
 			x := startX + float64(ci)*(cellW+gapX)

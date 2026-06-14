@@ -368,6 +368,7 @@ func TestBuildRooms(t *testing.T) {
 	}
 	rooms := map[string]*geoFeature{}
 	callEdgeN := 0
+	bundleN := 0
 	for i := range feats {
 		f := &feats[i]
 		switch f.Properties["kind"] {
@@ -380,9 +381,22 @@ func TestBuildRooms(t *testing.T) {
 			if f.Properties["relType"] == "CALLS" {
 				callEdgeN++
 			}
+		case "bundle":
+			// 楼内边捆绑段（map_router.go）：scope=intra，每段带 flow/domRel。
+			if f.Properties["scope"] != "intra" {
+				t.Fatalf("bundle scope = %v, want intra", f.Properties["scope"])
+			}
+			if f.Geometry.Type != "LineString" {
+				t.Fatalf("bundle geometry = %q, want LineString", f.Geometry.Type)
+			}
+			bundleN++
 		default:
 			t.Fatalf("unexpected feature kind %v", f.Properties["kind"])
 		}
+	}
+	// A→B→C 两条调用边经街道网格路由必产出捆绑段。
+	if bundleN == 0 {
+		t.Fatalf("bundle segments = 0, want > 0 (intra edges should route through street grid)")
 	}
 	// 房间落楼内（投影 scale=1：lng=x∈[1000,1400]，lat=-y∈[-2300,-2000]）。
 	topLat := func(n string) float64 {

@@ -255,3 +255,17 @@
 | CG-12 | 撤销 wrapper 修复，恢复仅泛型修复 | 只交付真修复 | empty-pkg 回 2087、generic-leftover 0 |
 | CG-13 | 给 TestRepoCallCoverageReport 加 testing.Short() skip | 测试卫生（12s 重测试 -short 跳过） | -short 下 SKIP、ground-truth PASS |
 | CG-14 | `go vet ./pkg/analyzer/golang/` + `go build ./...` + `go test ./pkg/analyzer/golang/` | 回归验证 | vet 0 / build 0 / test ok 12.7s 全绿 |
+
+### 符号级边捆绑（文件内街道网格，03-design-edge-bundling）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| EB-1 | `go build ./pkg/api/graph/` | 编译路由器 + buildRooms 接线 | 通过 |
+| EB-2 | `go test ./pkg/api/graph/ -run 'TestNewFileRouter\|TestRoute\|TestBuildBundle\|TestDominantRel' -v` | 路由器单测（格点/路由/流量累加/确定性/退化） | 7 测全 PASS |
+| EB-3 | `go test ./pkg/api/graph/` + `go vet` | 全包回归（含改后 TestBuildRooms 加 bundle 断言） | ok / vet 0 |
+| EB-4 | `npx tsc --noEmit`（web/app） | 前端类型检查（style.ts/MapLibreView 改动） | exit 0 |
+| EB-5 | `docker compose -p deployments up -d --build --no-deps server` | 部署 server（geojson 出 bundle 段） | 重建+recreate（uptime 归零、healthy） |
+| EB-6 | curl `/api/v1/projects/<pid>/graph/map/geojson` + python 统计 | 验 geojson 出 bundle | bundle=5100 flow1-18 mean1.66 domRel{RETURNS2590,CALLS2406,IMPLEMENTS104} zero-len=0 |
+| EB-7 | `docker compose ... --no-deps frontend` | 部署前端（渲 road-bundle-intra） | 重建+recreate |
+| EB-8 | `node scripts/verify-bundle.cjs`（puppeteer） | 症状级 live 验证 neo4j/client.go（93 房/236 段/maxflow18） | fitBounds 全楼 z≈10.2：bundle=275 room=103 label=78，console error 0 |
+| EB-9 | `/tmp/probe_diag.cjs` 探对角线来源 | 证据定位穿卡片对角线 | road-call-cross131 + road-street81 + road-local8 = 跨文件边（非 intra），故 LOD 在 zRoom 前淡出 |
