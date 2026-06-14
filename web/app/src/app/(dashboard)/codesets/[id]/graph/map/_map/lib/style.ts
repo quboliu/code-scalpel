@@ -235,6 +235,29 @@ export function buildLayers(wz: number): LayerSpecification[] {
             },
         },
         {
+            // 文件↔文件方向（Codex P0 #2）：街道(跨包文件调用)中点一个方向箭头，不点也读得出"谁调谁"。
+            id: 'road-street-arrow',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: roadFilter('street'),
+            minzoom: zStreet + 1,
+            layout: {
+                'symbol-placement': 'line-center',
+                'text-field': '→',
+                'text-font': [FONT],
+                'text-size': interpZoom(zStreet + 1, 10, wz + 6, 16),
+                'text-keep-upright': false,
+                'text-allow-overlap': false,
+                'text-rotation-alignment': 'map',
+            },
+            paint: {
+                'text-color': eColor,
+                'text-halo-color': HALO,
+                'text-halo-width': 1,
+                'text-opacity': interpZoom(zStreet + 1, 0.5, wz + 5, 0.12),
+            },
+        },
+        {
             id: 'road-local',
             type: 'line',
             source: SOURCE_ID,
