@@ -128,16 +128,29 @@ function tierWidth(
     ] as unknown as ExpressionSpecification
 }
 
-// roomColor：按符号类型给房间淡彩（函数蓝/方法绿/类型紫/常量变量琥珀/其余浅灰，-100 档可辨）。
+// roomColor：房间卡片底色——近白 + 极淡类型 tint（Codex #1：白卡片+类型小信号，非整块大色块）。
 function roomColor(): ExpressionSpecification {
     return [
         'match',
         ['get', 'symbolKind'],
-        'Function', '#dbeafe',
-        'Method', '#d1fae5',
-        ['Struct', 'Class', 'Interface', 'NamedType', 'TypeAlias', 'Enum'], '#ede9fe',
-        ['Constant', 'Variable'], '#fef3c7',
-        '#f1f5f9',
+        'Function', '#f4f8ff', // 极淡蓝
+        'Method', '#f2fcf7', // 极淡绿
+        ['Struct', 'Class', 'Interface', 'NamedType', 'TypeAlias', 'Enum'], '#f8f5ff', // 极淡紫
+        ['Constant', 'Variable'], '#fffcf2', // 极淡琥珀
+        '#fbfcfe',
+    ] as unknown as ExpressionSpecification
+}
+
+// roomBorderColor：房间卡片描边——按类型用饱和色（500 档）。白卡片靠彩色描边读出类型（对标设计图）。
+function roomBorderColor(): ExpressionSpecification {
+    return [
+        'match',
+        ['get', 'symbolKind'],
+        'Function', '#3b82f6', // blue-500
+        'Method', '#22c55e', // green-500
+        ['Struct', 'Class', 'Interface', 'NamedType', 'TypeAlias', 'Enum'], '#8b5cf6', // violet-500
+        ['Constant', 'Variable'], '#f59e0b', // amber-500
+        '#94a3b8', // slate-400 兜底
     ] as unknown as ExpressionSpecification
 }
 
@@ -200,7 +213,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
             filter: ['==', ['get', 'kind'], 'district'],
             paint: {
                 'fill-color': dColor,
-                'fill-opacity': interpZoom(wz, 0.16, wz + 4, 0.08),
+                // 区底色压淡（Codex #5：0.06-0.14），拉进卡片层更淡，让卡片/连线浮起、不被大色块压过。
+                'fill-opacity': interpZoom(wz, 0.13, wz + 4, 0.05),
             },
         },
         {
@@ -319,7 +333,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'room'],
             minzoom: zRoom,
-            paint: { 'fill-color': roomColor(), 'fill-opacity': interpZoom(zRoom, 0.6, zRoom + 1, 0.92) },
+            paint: { 'fill-color': roomColor(), 'fill-opacity': interpZoom(zRoom, 0.7, zRoom + 1, 0.97) },
         },
         {
             id: 'room-outline',
@@ -327,10 +341,12 @@ export function buildLayers(wz: number): LayerSpecification[] {
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'room'],
             minzoom: zRoom,
+            layout: { 'line-join': 'round' },
             paint: {
-                'line-color': ROOM_BORDER,
-                'line-width': interpZoom(zRoom, 0.5, zRoom + 5, 2.0),
-                'line-opacity': 0.95,
+                // 类型彩描边（白卡片靠描边读类型，Codex #1）。拉近渐粗，圆角 join 更卡片化。
+                'line-color': roomBorderColor(),
+                'line-width': interpZoom(zRoom, 0.8, zRoom + 5, 2.6),
+                'line-opacity': 0.9,
             },
         },
         // 跨文件/跨模块调用边（#3）：沿走廊路由。**默认很深才显且很淡**——全量常显会变 838 条毛线团
@@ -412,15 +428,15 @@ export function buildLayers(wz: number): LayerSpecification[] {
             type: 'symbol',
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'room'],
-            minzoom: zRoom + 0.5,
+            minzoom: zRoom, // 卡片一出现就尽量显名（Codex #2 标签 LOD）；碰撞剔除 + 大房间优先保证不糊
             layout: {
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
                 'text-font': [FONT],
-                'text-size': interpZoom(zRoom + 0.5, 8, zRoom + 4, 13),
+                'text-size': interpZoom(zRoom, 8, zRoom + 4, 13),
                 'text-allow-overlap': false, // 房间名走原生碰撞
                 'text-padding': 1,
                 'text-max-width': 9,
-                // 大房间（LOC 多）优先显名。
+                // 大房间（LOC 多）优先显名（中 zoom 只显重要节点，深 zoom 渐显更多）。
                 'symbol-sort-key': ['*', -1, ['get', 'loc']] as unknown as ExpressionSpecification,
             },
             paint: {
