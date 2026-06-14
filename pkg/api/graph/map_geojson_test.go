@@ -86,6 +86,47 @@ func TestRepackageLayout(t *testing.T) {
 	}
 }
 
+// TestComputeTerritories 验证平滑有机色块：每社区出环、环已平滑（点数足够）、确定性。
+func TestComputeTerritories(t *testing.T) {
+	res := fixtureLayoutResult()
+	blockByFile := map[string]layout.FileBlock{}
+	for _, b := range res.Blocks {
+		blockByFile[b.FileID] = b
+	}
+	br := arrangeBuildings(res, blockByFile)
+	commByFile := map[string]string{}
+	for _, n := range res.Nodes {
+		if n.Level == layout.LevelFile && n.FileID != "" {
+			commByFile[n.FileID] = n.CommunityID
+		}
+	}
+	terr := computeTerritories(br, commByFile)
+	if len(terr) == 0 {
+		t.Fatal("无 territory 产出")
+	}
+	// 两个社区(c0/c1)都应出色块；环经 Chaikin 平滑后点数较多（非 4 点矩形）。
+	for c, rings := range terr {
+		if len(rings) == 0 {
+			t.Fatalf("社区 %s 无环", c)
+		}
+		for _, r := range rings {
+			if len(r) < 8 {
+				t.Fatalf("社区 %s 环点数 %d 过少（应已平滑成海岸线）", c, len(r))
+			}
+		}
+	}
+	// 确定性。
+	terr2 := computeTerritories(br, commByFile)
+	if len(terr) != len(terr2) {
+		t.Fatalf("territory 不确定：%d vs %d", len(terr), len(terr2))
+	}
+	for c, rings := range terr {
+		if len(terr2[c]) != len(rings) {
+			t.Fatalf("社区 %s 环数不确定", c)
+		}
+	}
+}
+
 func TestBuildMapGeoJSONContract(t *testing.T) {
 	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil, nil)
 	if err != nil {
@@ -128,7 +169,7 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		if f.ID == "building:pkg/a/foo.go" {
 			fooBuilding = f
 		}
-		if f.ID == "district:pkg/a" {
+		if f.ID == "district:c0" {
 			c0District = f
 		}
 		// 每个 feature 都应是 Feature 且带 kind。
@@ -137,20 +178,19 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		}
 	}
 
-	// 包模式（repackageLayout）：district=包数=3（pkg/a, pkg/b, internal/x）、区标签 3、楼 4（排除 level3/level0）。
-	if byKind["district"] != 3 {
-		t.Fatalf("districts = %d, want 3 (packages: pkg/a, pkg/b, internal/x)", byKind["district"])
+	// 社区模式（包级重布局暂关）：区 2、区标签 2、楼 4（排除 level3 符号 + level0 包）。
+	if byKind["district"] != 2 {
+		t.Fatalf("districts = %d, want 2", byKind["district"])
 	}
-	if byKind["districtLabel"] != 3 {
-		t.Fatalf("districtLabels = %d, want 3", byKind["districtLabel"])
+	if byKind["districtLabel"] != 2 {
+		t.Fatalf("districtLabels = %d, want 2", byKind["districtLabel"])
 	}
 	if byKind["building"] != 4 {
 		t.Fatalf("buildings = %d, want 4 (level3/level0 must be excluded)", byKind["building"])
 	}
-	// 路网（包级）：foo→bar 同包(pkg/a)=local；foo→q 跨包(pkg/a→internal/x)=street + 干道聚合。
-	// 干道段数随包 treemap 位置（backbone 路径长度）变，故只断言三类各 >=1（不写死总数）。
-	if byRoadClass["highway"] < 1 || byRoadClass["street"] < 1 || byRoadClass["local"] < 1 {
-		t.Fatalf("roadClass breakdown = %v, want highway>=1 street>=1 local>=1", byRoadClass)
+	// 路网（M3）：2 条 M1 边 → 1 干道（c0|c1 聚合）+ 1 街道（n1→n4 跨区）+ 1 小路（n1→n2 区内）。
+	if byRoadClass["highway"] != 1 || byRoadClass["street"] != 1 || byRoadClass["local"] != 1 {
+		t.Fatalf("roadClass breakdown = %v, want highway:1 street:1 local:1", byRoadClass)
 	}
 
 	// 楼标题 = basename；几何为 Polygon。
@@ -167,18 +207,19 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		t.Fatalf("building level = %v, want 2", fooBuilding.Properties["level"])
 	}
 
-	// 包 pkg/a 的区（包模式 district ID = 包路径）：标签 = 短包名 pkg/a（2 段不截）；fileCount = 2（foo+bar）。
+	// 区 c0 主导包 = pkg/a（众数 2 > pkg/b 1，shortPkgName 不截 2 段）；fileCount = 3。
 	if c0District == nil {
-		t.Fatal("missing district:pkg/a")
+		t.Fatal("missing district:c0")
 	}
 	if label, _ := c0District.Properties["label"].(string); label != "pkg/a" {
-		t.Fatalf("district pkg/a label = %q, want pkg/a", c0District.Properties["label"])
+		t.Fatalf("district c0 label = %q, want pkg/a (dominant)", c0District.Properties["label"])
 	}
-	if fcnt, _ := c0District.Properties["fileCount"].(float64); int(fcnt) != 2 {
-		t.Fatalf("district pkg/a fileCount = %v, want 2 (foo.go + bar.go)", c0District.Properties["fileCount"])
+	if fcnt, _ := c0District.Properties["fileCount"].(float64); int(fcnt) != 3 {
+		t.Fatalf("district c0 fileCount = %v, want 3", c0District.Properties["fileCount"])
 	}
-	if c0District.Geometry.Type != "Polygon" {
-		t.Fatalf("district geometry = %q, want Polygon", c0District.Geometry.Type)
+	// 区几何 = 平滑有机色块 MultiPolygon（territory；缺建筑才回退 Polygon）。
+	if c0District.Geometry.Type != "MultiPolygon" && c0District.Geometry.Type != "Polygon" {
+		t.Fatalf("district geometry = %q, want MultiPolygon or Polygon", c0District.Geometry.Type)
 	}
 }
 

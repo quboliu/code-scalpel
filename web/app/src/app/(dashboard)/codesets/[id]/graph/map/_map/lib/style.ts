@@ -294,9 +294,9 @@ export function buildLayers(wz: number): LayerSpecification[] {
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
                 'line-color': ROAD_HIGHWAY_CASING,
-                'line-width': tierWidth(wz, 2.2, 5.2, wz + 6, 4.4, 14.0),
-                // 深缩放（进入包内）干道退场：宏观/中景实，拉进压暗（过境路不添乱）。
-                'line-opacity': interpZoom(wz + 2, 0.85, wz + 6, 0.06),
+                // 远视(territory 主导)细+淡，中景渐显当主干路，再深退场。territory 是地图主角，路不抢戏。
+                'line-width': tierWidth(wz, 1.2, 3.0, wz + 6, 4.0, 12.0),
+                'line-opacity': interpZoom(wz, 0.12, wz + 2.5, 0.5),
             },
         },
         {
@@ -307,8 +307,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
                 'line-color': ROAD_HIGHWAY,
-                'line-width': tierWidth(wz, 1.0, 3.4, wz + 6, 2.6, 11.0),
-                'line-opacity': interpZoom(wz + 2, 0.8, wz + 6, 0.1),
+                'line-width': tierWidth(wz, 0.6, 2.0, wz + 6, 2.6, 11.0),
+                'line-opacity': interpZoom(wz, 0.1, wz + 2.5, 0.5),
             },
         },
         {

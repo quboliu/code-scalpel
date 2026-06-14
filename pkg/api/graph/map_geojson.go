@@ -224,10 +224,23 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	for _, b := range result.Blocks {
 		blockByFile[b.FileID] = b
 	}
-	repackageLayout(result, blockByFile)
+	// 包级重布局暂关：treemap/force 矩形框观感丑（block diagram），违背"地图必须漂亮勾起探索欲"原则。
+	// 先回退到上一版社区有机地图，再朝平滑有机色域地图（map-of-github 风）重做。repackageLayout 代码留作 dormant。
+	// repackageLayout(result, blockByFile)
 
 	proj, world, ok := computeProjection(result)
 	features := make([]geoFeature, 0, len(result.Communities)*2+len(result.Blocks)+len(result.EdgeRoutes))
+
+	// 楼 = level2 文件，treemap 摆进社区 bounds（mid/deep 视图的卡片布局，不变）。territory 提前到此算
+	// （需 buildingRects）：把社区从矩形框换成平滑有机色块（map_territory.go）。
+	buildingRects := arrangeBuildings(result, blockByFile)
+	commByFile := make(map[string]string, len(result.Nodes))
+	for _, n := range result.Nodes {
+		if n.Level == layout.LevelFile && n.FileID != "" {
+			commByFile[n.FileID] = n.CommunityID
+		}
+	}
+	territories := computeTerritories(buildingRects, commByFile)
 
 	// 每社区主导包（众数，tie 取字典序最小）+ level2 楼数。readExistingLayout 的
 	// Community.PackageIDs 已退化字典序不可信，故从 level2 楼节点重算主导性。
@@ -269,17 +282,36 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 				"fileCount":   fileCount[comm.ID],
 				"nodeCount":   comm.NodeCount,
 			}
+			// 几何：优先平滑有机色块 territory（MultiPolygon），缺失（无建筑/退化）回退矩形 bbox。
+			geom := geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(comm.Bounds)}}
+			labelPt := proj.pt(comm.Bounds.CenterX(), comm.Bounds.CenterY())
+			if rings := territories[comm.ID]; len(rings) > 0 {
+				mp := make([][][][]float64, 0, len(rings))
+				for _, ring := range rings {
+					coords := make([][]float64, 0, len(ring)+1)
+					for _, p := range ring {
+						coords = append(coords, proj.pt(p[0], p[1]))
+					}
+					if len(coords) > 0 {
+						coords = append(coords, coords[0]) // 闭合环
+					}
+					mp = append(mp, [][][]float64{coords})
+				}
+				geom = geoGeometry{Type: "MultiPolygon", Coordinates: mp}
+				lp := territoryLabelPoint(rings)
+				labelPt = proj.pt(lp[0], lp[1])
+			}
 			features = append(features, geoFeature{
 				Type:       "Feature",
 				ID:         "district:" + comm.ID,
-				Geometry:   geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(comm.Bounds)}},
+				Geometry:   geom,
 				Properties: props,
 			})
-			// 区标签锚点：bounds 左上角（tab 观感）。
+			// 区标签锚点：territory 最大环质心（居中于色块）。
 			features = append(features, geoFeature{
 				Type:     "Feature",
 				ID:       "districtLabel:" + comm.ID,
-				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(comm.Bounds.X, comm.Bounds.Y)},
+				Geometry: geoGeometry{Type: "Point", Coordinates: labelPt},
 				Properties: map[string]any{
 					"kind":        "districtLabel",
 					"communityId": comm.ID,
@@ -291,10 +323,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		}
 	}
 
-	// 楼 = level2 文件。包内重排（读时）：把文件楼按 squarified treemap 摆进各包区域（嵌套 treemap
-	// 第二层；面积∝AreaTier、楼间留白=街道）。包区域由 repackageLayout 算（嵌套第一层）。blockByFile
-	// 已在函数顶部构建（repackage 复用）。
-	buildingRects := arrangeBuildings(result, blockByFile)
+	// 楼 = level2 文件（buildingRects 已在 territory 之前算）。
 	buildings := make([]geoFeature, 0, len(result.Nodes))
 	seenFile := map[string]bool{}
 	for _, n := range result.Nodes {
@@ -1122,7 +1151,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 // 包级重布局常量（design 03-package-grouping）。
 const (
 	pkgAreaPerWeight = 2600.0 // 每权重单位的合成世界面积（尺度不变：跨项目卡片大小一致、内嵌常量比例稳定）
-	packagePad       = 130.0  // 包区域间留白（顶级"街道/绿地"，大于 streetPad）
+	packagePad       = 38.0   // 包区域间留白（顶级"街道"，密堆薄街道 tessellate 观感；旧 130/55 太疏）
 )
 
 // repackageLayout 把布局的空间组织单元从 Louvain 社区换成包（读时，design 03-package-grouping）：
@@ -1152,9 +1181,9 @@ func repackageLayout(result *layout.Result, blockByFile map[string]layout.FileBl
 	if len(pkgFiles) == 0 {
 		return
 	}
-	// 包权重 = 包内文件 areaTierWeight 之和；合成世界正方形（面积∝总权重，尺度不变）。
-	items := make([]treeItem, 0, len(pkgFiles))
-	var total float64
+	// 包权重 = 包内文件 areaTierWeight 之和。
+	pkgWeight := make(map[string]float64, len(pkgFiles))
+	pkgs := make([]string, 0, len(pkgFiles))
 	for pkg, files := range pkgFiles {
 		w := 0.0
 		for _, f := range files {
@@ -1163,14 +1192,30 @@ func repackageLayout(result *layout.Result, blockByFile map[string]layout.FileBl
 		if w <= 0 {
 			w = 1
 		}
-		items = append(items, treeItem{id: pkg, w: w})
-		total += w
+		pkgWeight[pkg] = w
+		pkgs = append(pkgs, pkg)
 	}
-	side := math.Sqrt(total * pkgAreaPerWeight)
-	if side <= 0 {
-		side = 1000
+	sort.Strings(pkgs)
+	// 包邻接（跨包文件调用聚合）：供力导向把相关包吸成邻里（有机地图形态而非 treemap 平铺）。
+	pkgAdj := map[[2]string]float64{}
+	for i := range result.EdgeRoutes {
+		e := &result.EdgeRoutes[i]
+		sp, dp := pkgOfFile[e.SourceID], pkgOfFile[e.TargetID]
+		if sp == "" || dp == "" || sp == dp {
+			continue
+		}
+		a, b := sp, dp
+		if b < a {
+			a, b = b, a
+		}
+		w := float64(e.Weight)
+		if w <= 0 {
+			w = 1
+		}
+		pkgAdj[[2]string{a, b}] += w
 	}
-	regions := squarifyTreemap(items, layout.Rect{X: 0, Y: 0, W: side, H: side}, packagePad)
+	// 力导向包布局（取代 treemap 平铺）：包按调用相吸成邻里、按大小互斥、去重叠留空隙 → 有机地图形态。
+	regions := arrangePackagesOrganic(pkgs, pkgWeight, pkgAdj)
 
 	// 写回 Communities=包区域（确定性按包名排序）。
 	pkgList := make([]string, 0, len(regions))
