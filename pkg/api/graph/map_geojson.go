@@ -231,93 +231,86 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	proj, world, ok := computeProjection(result)
 	features := make([]geoFeature, 0, len(result.Communities)*2+len(result.Blocks)+len(result.EdgeRoutes))
 
-	// 楼 = level2 文件，treemap 摆进社区 bounds（mid/deep 视图的卡片布局，不变）。territory 提前到此算
-	// （需 buildingRects）：把社区从矩形框换成平滑有机色块（map_territory.go）。
-	buildingRects := arrangeBuildings(result, blockByFile)
-	commByFile := make(map[string]string, len(result.Nodes))
+	// 文件→包（PackageID 空则目录兜底）：territory/色块/标签全按包（用户拍板）。
+	pkgOfFile := make(map[string]string, len(result.Nodes))
+	pkgFileCount := map[string]int{}
 	for _, n := range result.Nodes {
-		if n.Level == layout.LevelFile && n.FileID != "" {
-			commByFile[n.FileID] = n.CommunityID
-		}
-	}
-	territories := computeTerritories(buildingRects, commByFile)
-
-	// 每社区主导包（众数，tie 取字典序最小）+ level2 楼数。readExistingLayout 的
-	// Community.PackageIDs 已退化字典序不可信，故从 level2 楼节点重算主导性。
-	pkgCounts := map[string]map[string]int{}
-	fileCount := map[string]int{}
-	for _, n := range result.Nodes {
-		if n.Level != layout.LevelFile {
+		if n.Level != layout.LevelFile || n.FileID == "" {
 			continue
 		}
-		fileCount[n.CommunityID]++
-		if n.PackageID == "" {
-			continue
+		pkg := n.PackageID
+		if pkg == "" {
+			pkg = path.Dir(n.FileID)
 		}
-		if pkgCounts[n.CommunityID] == nil {
-			pkgCounts[n.CommunityID] = map[string]int{}
+		if pkg == "" || pkg == "." {
+			pkg = "(root)"
 		}
-		pkgCounts[n.CommunityID][n.PackageID]++
+		pkgOfFile[n.FileID] = pkg
+		pkgFileCount[pkg]++
 	}
+	// 楼 = level2 文件，嵌套 treemap（社区→包→文件，同包聚拢）。territory 按**包**画（平滑有机色块，map_territory.go）。
+	buildingRects := arrangeBuildings(result, blockByFile, pkgOfFile)
+	territories := computeTerritories(buildingRects, pkgOfFile)
 
+	// 区 = **包**（territory 按包画）：每包一个 district 要素（MultiPolygon 含其所有岛屿），按包上色/标签，
+	// 带 islandCount + spread（分散度 = 内聚性信号）。确定性按包名排序。点击高亮同包 = 点这一个要素即整包亮。
 	districts := 0
 	if ok {
-		for _, comm := range result.Communities {
-			if comm.Bounds.W <= 0 || comm.Bounds.H <= 0 {
+		pkgs := make([]string, 0, len(territories))
+		for pkg := range territories {
+			pkgs = append(pkgs, pkg)
+		}
+		sort.Strings(pkgs)
+		for _, pkg := range pkgs {
+			rings := territories[pkg]
+			if len(rings) == 0 {
 				continue
 			}
-			label := dominantPackage(pkgCounts[comm.ID])
-			if label == "" {
-				label = comm.ID // 包模式：comm.ID 即包路径（兜底空主导包）
-			}
-			label = shortPkgName(label) // 显示短包名（末 1-2 段），非全路径
-			ci := colorIndex(comm.ID)
-			districts++
-			props := map[string]any{
-				"kind":        "district",
-				"communityId": comm.ID,
-				"label":       label,
-				"colorIndex":  ci,
-				"level":       int(layout.LevelCommunity),
-				"fileCount":   fileCount[comm.ID],
-				"nodeCount":   comm.NodeCount,
-			}
-			// 几何：优先平滑有机色块 territory（MultiPolygon），缺失（无建筑/退化）回退矩形 bbox。
-			geom := geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(comm.Bounds)}}
-			labelPt := proj.pt(comm.Bounds.CenterX(), comm.Bounds.CenterY())
-			if rings := territories[comm.ID]; len(rings) > 0 {
-				mp := make([][][][]float64, 0, len(rings))
-				for _, ring := range rings {
-					coords := make([][]float64, 0, len(ring)+1)
-					for _, p := range ring {
-						coords = append(coords, proj.pt(p[0], p[1]))
-					}
-					if len(coords) > 0 {
-						coords = append(coords, coords[0]) // 闭合环
-					}
-					mp = append(mp, [][][]float64{coords})
+			ci := colorIndex(pkg)
+			label := shortPkgName(pkg)
+			spread := roundCoord(packageSpread(pkg, buildingRects, pkgOfFile, world))
+			mp := make([][][][]float64, 0, len(rings))
+			for _, ring := range rings {
+				coords := make([][]float64, 0, len(ring)+1)
+				for _, p := range ring {
+					coords = append(coords, proj.pt(p[0], p[1]))
 				}
-				geom = geoGeometry{Type: "MultiPolygon", Coordinates: mp}
-				lp := territoryLabelPoint(rings)
-				labelPt = proj.pt(lp[0], lp[1])
+				if len(coords) > 0 {
+					coords = append(coords, coords[0]) // 闭合环
+				}
+				mp = append(mp, [][][]float64{coords})
 			}
-			features = append(features, geoFeature{
-				Type:       "Feature",
-				ID:         "district:" + comm.ID,
-				Geometry:   geom,
-				Properties: props,
-			})
-			// 区标签锚点：territory 最大环质心（居中于色块）。
+			lp := territoryLabelPoint(rings)
+			districts++
 			features = append(features, geoFeature{
 				Type:     "Feature",
-				ID:       "districtLabel:" + comm.ID,
-				Geometry: geoGeometry{Type: "Point", Coordinates: labelPt},
+				ID:       "district:" + pkg,
+				Geometry: geoGeometry{Type: "MultiPolygon", Coordinates: mp},
 				Properties: map[string]any{
-					"kind":        "districtLabel",
-					"communityId": comm.ID,
+					"kind":        "district",
+					"packageId":   pkg,
+					"communityId": pkg, // 兼容前端旧字段（现承载包 id）
 					"label":       label,
 					"colorIndex":  ci,
-					"fileCount":   fileCount[comm.ID],
+					"level":       int(layout.LevelCommunity),
+					"fileCount":   pkgFileCount[pkg],
+					"islandCount": len(rings),
+					"spread":      spread,
+				},
+			})
+			features = append(features, geoFeature{
+				Type:     "Feature",
+				ID:       "districtLabel:" + pkg,
+				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(lp[0], lp[1])},
+				Properties: map[string]any{
+					"kind":        "districtLabel",
+					"packageId":   pkg,
+					"communityId": pkg,
+					"label":       label,
+					"colorIndex":  ci,
+					"fileCount":   pkgFileCount[pkg],
+					"islandCount": len(rings),
+					"spread":      spread,
 				},
 			})
 		}
@@ -346,7 +339,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 				"name":        baseName(n.FileID),
 				"packageId":   n.PackageID,
 				"communityId": n.CommunityID,
-				"colorIndex":  colorIndex(n.CommunityID),
+				"colorIndex":  colorIndex(pkgOfFile[n.FileID]), // 楼按包上色（与 territory 一致）
 				"level":       int(layout.LevelFile),
 				"areaTier":    areaTier,
 			},
@@ -916,6 +909,7 @@ func weightTier(w int) int {
 
 const (
 	districtInset = 56.0 // 区边到楼块的留白（世界单位）
+	packageSubPad = 60.0 // 社区内"包"子块间留白（同包文件聚拢成块、包间留缝 → territory 按包成岛）
 	streetPad     = 44.0 // 楼块间留白 = 街道
 	buildingWall  = 7.0  // 楼墙内缩（房间不贴楼边）
 	roomPad       = 5.0  // 房间间留白 = 走廊
@@ -1263,14 +1257,17 @@ func shortPkgName(pkg string) string {
 }
 
 // arrangeBuildings 返回 fileID → 重排后楼 rect（仅含落在有效区 bounds 内的文件）。
-func arrangeBuildings(result *layout.Result, blockByFile map[string]layout.FileBlock) map[string]layout.Rect {
+// 嵌套 treemap：社区 → **包** → 文件（同包文件在社区内聚拢成块），让按包画的 territory 成块而非碎沫。
+// pkgOfFile = 文件→包。
+func arrangeBuildings(result *layout.Result, blockByFile map[string]layout.FileBlock, pkgOfFile map[string]string) map[string]layout.Rect {
 	commBounds := make(map[string]layout.Rect, len(result.Communities))
 	for _, c := range result.Communities {
 		if c.Bounds.W > 0 && c.Bounds.H > 0 {
 			commBounds[c.ID] = c.Bounds
 		}
 	}
-	byComm := map[string][]treeItem{}
+	// 社区 → 包 → 文件 items。
+	byCommPkg := map[string]map[string][]treeItem{}
 	seen := map[string]bool{}
 	for _, n := range result.Nodes {
 		if n.Level != layout.LevelFile || n.FileID == "" || seen[n.FileID] {
@@ -1280,21 +1277,75 @@ func arrangeBuildings(result *layout.Result, blockByFile map[string]layout.FileB
 		if _, ok := commBounds[n.CommunityID]; !ok {
 			continue
 		}
-		byComm[n.CommunityID] = append(byComm[n.CommunityID], treeItem{
+		pkg := pkgOfFile[n.FileID]
+		if pkg == "" {
+			pkg = "(root)"
+		}
+		if byCommPkg[n.CommunityID] == nil {
+			byCommPkg[n.CommunityID] = map[string][]treeItem{}
+		}
+		byCommPkg[n.CommunityID][pkg] = append(byCommPkg[n.CommunityID][pkg], treeItem{
 			id: n.FileID, w: areaTierWeight(blockByFile[n.FileID].AreaTier),
 		})
 	}
 	out := make(map[string]layout.Rect, len(result.Nodes))
-	for cid, items := range byComm {
+	for cid, pkgFiles := range byCommPkg {
 		inner := insetRect(commBounds[cid], districtInset)
 		if inner.W <= 0 || inner.H <= 0 {
 			continue
 		}
-		for id, r := range squarifyTreemap(items, inner, streetPad) {
-			out[id] = r
+		// 先 treemap 包（权重=包内文件权重和），同包文件落同一子块 → 聚拢。
+		pkgItems := make([]treeItem, 0, len(pkgFiles))
+		for pkg, files := range pkgFiles {
+			w := 0.0
+			for _, fi := range files {
+				w += fi.w
+			}
+			pkgItems = append(pkgItems, treeItem{id: pkg, w: w})
+		}
+		pkgRects := squarifyTreemap(pkgItems, inner, packageSubPad)
+		// 再在每个包子块内 treemap 文件。
+		for pkg, prect := range pkgRects {
+			pinner := insetRect(prect, packageSubPad/2)
+			if pinner.W <= 0 || pinner.H <= 0 {
+				pinner = prect
+			}
+			for id, r := range squarifyTreemap(pkgFiles[pkg], pinner, streetPad) {
+				out[id] = r
+			}
 		}
 	}
 	return out
+}
+
+// packageSpread 求一个包的"分散度"（0..1）：其建筑中心包围盒对角线 / 全图对角线。
+// 越大=该包文件在调用图布局里散得越开 → 功能越分散、内聚性越低（架构信号）。
+func packageSpread(pkg string, buildingRects map[string]layout.Rect, pkgOfFile map[string]string, world [4]float64) float64 {
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	n := 0
+	for f, r := range buildingRects {
+		if pkgOfFile[f] != pkg {
+			continue
+		}
+		cx, cy := r.CenterX(), r.CenterY()
+		minX, minY = math.Min(minX, cx), math.Min(minY, cy)
+		maxX, maxY = math.Max(maxX, cx), math.Max(maxY, cy)
+		n++
+	}
+	if n < 2 {
+		return 0
+	}
+	pkgDiag := math.Hypot(maxX-minX, maxY-minY)
+	worldDiag := math.Hypot(world[2]-world[0], world[3]-world[1])
+	if worldDiag <= 0 {
+		return 0
+	}
+	s := pkgDiag / worldDiag
+	if s > 1 {
+		s = 1
+	}
+	return s
 }
 
 // areaTierWeight 把 AreaTier 1..5 映射到代表函数数（treemap 权；区分大小文件）。

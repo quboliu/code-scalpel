@@ -93,14 +93,14 @@ func TestComputeTerritories(t *testing.T) {
 	for _, b := range res.Blocks {
 		blockByFile[b.FileID] = b
 	}
-	br := arrangeBuildings(res, blockByFile)
-	commByFile := map[string]string{}
+	pkgOfFile := map[string]string{}
 	for _, n := range res.Nodes {
 		if n.Level == layout.LevelFile && n.FileID != "" {
-			commByFile[n.FileID] = n.CommunityID
+			pkgOfFile[n.FileID] = n.PackageID
 		}
 	}
-	terr := computeTerritories(br, commByFile)
+	br := arrangeBuildings(res, blockByFile, pkgOfFile)
+	terr := computeTerritories(br, pkgOfFile) // territory 按包（与 live 一致）
 	if len(terr) == 0 {
 		t.Fatal("无 territory 产出")
 	}
@@ -116,7 +116,7 @@ func TestComputeTerritories(t *testing.T) {
 		}
 	}
 	// 确定性。
-	terr2 := computeTerritories(br, commByFile)
+	terr2 := computeTerritories(br, pkgOfFile)
 	if len(terr) != len(terr2) {
 		t.Fatalf("territory 不确定：%d vs %d", len(terr), len(terr2))
 	}
@@ -169,7 +169,7 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		if f.ID == "building:pkg/a/foo.go" {
 			fooBuilding = f
 		}
-		if f.ID == "district:c0" {
+		if f.ID == "district:pkg/a" {
 			c0District = f
 		}
 		// 每个 feature 都应是 Feature 且带 kind。
@@ -178,12 +178,12 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		}
 	}
 
-	// 社区模式（包级重布局暂关）：区 2、区标签 2、楼 4（排除 level3 符号 + level0 包）。
-	if byKind["district"] != 2 {
-		t.Fatalf("districts = %d, want 2", byKind["district"])
+	// 包模式 territory：区 = 包数 3（pkg/a, pkg/b, internal/x）、区标签 3、楼 4（排除 level3/level0）。
+	if byKind["district"] != 3 {
+		t.Fatalf("districts = %d, want 3 (packages pkg/a, pkg/b, internal/x)", byKind["district"])
 	}
-	if byKind["districtLabel"] != 2 {
-		t.Fatalf("districtLabels = %d, want 2", byKind["districtLabel"])
+	if byKind["districtLabel"] != 3 {
+		t.Fatalf("districtLabels = %d, want 3", byKind["districtLabel"])
 	}
 	if byKind["building"] != 4 {
 		t.Fatalf("buildings = %d, want 4 (level3/level0 must be excluded)", byKind["building"])
@@ -207,15 +207,22 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		t.Fatalf("building level = %v, want 2", fooBuilding.Properties["level"])
 	}
 
-	// 区 c0 主导包 = pkg/a（众数 2 > pkg/b 1，shortPkgName 不截 2 段）；fileCount = 3。
+	// 包 pkg/a 的区（territory 按包）：label = 短包名 pkg/a（2 段不截）；fileCount = 2（foo + bar）。
 	if c0District == nil {
-		t.Fatal("missing district:c0")
+		t.Fatal("missing district:pkg/a")
 	}
 	if label, _ := c0District.Properties["label"].(string); label != "pkg/a" {
-		t.Fatalf("district c0 label = %q, want pkg/a (dominant)", c0District.Properties["label"])
+		t.Fatalf("district pkg/a label = %q, want pkg/a", c0District.Properties["label"])
 	}
-	if fcnt, _ := c0District.Properties["fileCount"].(float64); int(fcnt) != 3 {
-		t.Fatalf("district c0 fileCount = %v, want 3", c0District.Properties["fileCount"])
+	if fcnt, _ := c0District.Properties["fileCount"].(float64); int(fcnt) != 2 {
+		t.Fatalf("district pkg/a fileCount = %v, want 2 (foo.go + bar.go)", c0District.Properties["fileCount"])
+	}
+	// 包 territory 带 islandCount / spread（内聚性信号）。
+	if _, ok := c0District.Properties["islandCount"]; !ok {
+		t.Fatal("district 缺 islandCount（包岛数）")
+	}
+	if _, ok := c0District.Properties["spread"]; !ok {
+		t.Fatal("district 缺 spread（分散度）")
 	}
 	// 区几何 = 平滑有机色块 MultiPolygon（territory；缺建筑才回退 Polygon）。
 	if c0District.Geometry.Type != "MultiPolygon" && c0District.Geometry.Type != "Polygon" {
