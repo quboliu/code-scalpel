@@ -597,8 +597,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-allow-overlap': false, // 区名走原生碰撞
                 'text-padding': 2,
                 'text-max-width': 16,
-                // 评审 P1：大包(文件多)优先保留标签，消除随机丢标签（小包让位、近景才显）。
-                'symbol-sort-key': ['*', -1, ['get', 'fileCount']] as unknown as ExpressionSpecification,
+                // 每座岛一个标签：大岛(面积大)优先保留标签、小岛让位（碰撞剔除防刷屏）；标签锚点已强制落岛内。
+                'symbol-sort-key': ['*', -1, ['get', 'labelArea']] as unknown as ExpressionSpecification,
             },
             paint: {
                 'text-color': DISTRICT_LABEL_TEXT,

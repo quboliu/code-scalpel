@@ -175,27 +175,107 @@ func computeTerritories(buildingRects map[string]layout.Rect, commByFile map[str
 	return out
 }
 
-// territoryLabelPoint 取最大环的质心（顶点平均）作标签锚点（居中于色块）。
-func territoryLabelPoint(rings [][][2]float64) [2]float64 {
-	best := -1
-	bestN := 0
-	for i, r := range rings {
-		if len(r) > bestN {
-			bestN = len(r)
-			best = i
+// ringInteriorPoint 求环内部一个稳健的标签锚点（近似 pole of inaccessibility）：在 bbox 内撒点、
+// 取**落在环内**且离边界最远者 → 保证标签落在色块**内部**（凹形也不跑出去/不压邻块）。无内部点退化用质心。
+func ringInteriorPoint(ring [][2]float64) [2]float64 {
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	for _, p := range ring {
+		minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
+		maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
+	}
+	const N = 18
+	best := ringCentroid(ring)
+	bestD := -1.0
+	for i := 0; i < N; i++ {
+		for j := 0; j < N; j++ {
+			p := [2]float64{
+				minX + (float64(i)+0.5)/N*(maxX-minX),
+				minY + (float64(j)+0.5)/N*(maxY-minY),
+			}
+			if !pointInRing(p, ring) {
+				continue
+			}
+			d := distPointToRing(p, ring)
+			if d > bestD {
+				bestD = d
+				best = p
+			}
 		}
 	}
-	if best < 0 {
-		return [2]float64{0, 0}
-	}
+	return best
+}
+
+func ringCentroid(ring [][2]float64) [2]float64 {
 	var sx, sy float64
-	for _, p := range rings[best] {
+	for _, p := range ring {
 		sx += p[0]
 		sy += p[1]
 	}
-	n := float64(len(rings[best]))
+	n := float64(len(ring))
+	if n == 0 {
+		return [2]float64{0, 0}
+	}
 	return [2]float64{sx / n, sy / n}
 }
+
+// pointInRing 射线法判点是否在闭合环内。
+func pointInRing(p [2]float64, ring [][2]float64) bool {
+	in := false
+	n := len(ring)
+	for i, j := 0, n-1; i < n; j, i = i, i+1 {
+		yi, yj := ring[i][1], ring[j][1]
+		xi, xj := ring[i][0], ring[j][0]
+		if (yi > p[1]) != (yj > p[1]) {
+			xint := (xj-xi)*(p[1]-yi)/(yj-yi) + xi
+			if p[0] < xint {
+				in = !in
+			}
+		}
+	}
+	return in
+}
+
+// distPointToRing 点到环各边的最小距离。
+func distPointToRing(p [2]float64, ring [][2]float64) float64 {
+	best := math.Inf(1)
+	n := len(ring)
+	for i := 0; i < n; i++ {
+		a := ring[i]
+		b := ring[(i+1)%n]
+		if d := distPointSeg(p, a, b); d < best {
+			best = d
+		}
+	}
+	return best
+}
+
+func distPointSeg(p, a, b [2]float64) float64 {
+	dx, dy := b[0]-a[0], b[1]-a[1]
+	l2 := dx*dx + dy*dy
+	if l2 == 0 {
+		return math.Hypot(p[0]-a[0], p[1]-a[1])
+	}
+	t := ((p[0]-a[0])*dx + (p[1]-a[1])*dy) / l2
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	return math.Hypot(p[0]-(a[0]+t*dx), p[1]-(a[1]+t*dy))
+}
+
+// ringArea 求环面积（鞋带公式，绝对值）—— 标签优先级（大岛优先显名）用。
+func ringArea(ring [][2]float64) float64 {
+	var s float64
+	n := len(ring)
+	for i := 0; i < n; i++ {
+		j := (i + 1) % n
+		s += ring[i][0]*ring[j][1] - ring[j][0]*ring[i][1]
+	}
+	return math.Abs(s) / 2
+}
+
 
 // chainEdges 把边集合链成闭环（角点序列，首≠尾）。确定性：起点取最小角点、按邻接最小走。
 func chainEdges(edges map[[2]int]bool) [][]int {

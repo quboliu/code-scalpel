@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -280,7 +281,6 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 				}
 				mp = append(mp, [][][]float64{coords})
 			}
-			lp := territoryLabelPoint(rings)
 			districts++
 			features = append(features, geoFeature{
 				Type:     "Feature",
@@ -298,21 +298,27 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 					"spread":      spread,
 				},
 			})
-			features = append(features, geoFeature{
-				Type:     "Feature",
-				ID:       "districtLabel:" + pkg,
-				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(lp[0], lp[1])},
-				Properties: map[string]any{
-					"kind":        "districtLabel",
-					"packageId":   pkg,
-					"communityId": pkg,
-					"label":       label,
-					"colorIndex":  ci,
-					"fileCount":   pkgFileCount[pkg],
-					"islandCount": len(rings),
-					"spread":      spread,
-				},
-			})
+			// 标签：**每座岛一个**，锚点强制落在该岛内部（凹形也不跑出去/不压邻块）→ 每块色块都标出它的包名。
+			// labelArea 供前端 symbol-sort-key（大岛优先显名，碰撞剔除小岛标签防刷屏）。
+			for ii, ring := range rings {
+				ip := ringInteriorPoint(ring)
+				features = append(features, geoFeature{
+					Type:     "Feature",
+					ID:       "districtLabel:" + pkg + ":" + strconv.Itoa(ii),
+					Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(ip[0], ip[1])},
+					Properties: map[string]any{
+						"kind":        "districtLabel",
+						"packageId":   pkg,
+						"communityId": pkg,
+						"label":       label,
+						"colorIndex":  ci,
+						"fileCount":   pkgFileCount[pkg],
+						"islandCount": len(rings),
+						"spread":      spread,
+						"labelArea":   roundCoord(ringArea(ring)),
+					},
+				})
+			}
 		}
 	}
 
