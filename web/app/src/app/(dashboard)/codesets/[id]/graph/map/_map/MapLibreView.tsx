@@ -14,8 +14,8 @@ import { FocusSubgraph, type FocusGraph, type FocusNeighbor } from './FocusSubgr
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 
-// 选中包信息（点色块弹分散度/内聚面板用）。
-type SelectedPkg = { id: string; label: string; islands: number; spread: number; files: number }
+// 选中包信息（点色块弹分散度/内聚面板用）。islandId = 点中的那座岛（差异化高亮用）。
+type SelectedPkg = { id: string; islandId: string; label: string; islands: number; spread: number; files: number }
 
 interface Props {
     projectId: string
@@ -477,16 +477,20 @@ function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => 
         ['district-outline', 'line-opacity', 0.18],
         ['district-label', 'text-opacity', 0.3],
     ]
-    const NO_SEL = ['==', ['get', 'packageId'], '__nosel__'] as unknown as ExpressionSpecification
+    const NO_SEL_PKG = ['==', ['get', 'packageId'], '__nosel__'] as unknown as ExpressionSpecification
+    const NO_SEL_ISL = ['==', ['get', 'islandId'], '__nosel__'] as unknown as ExpressionSpecification
     let savedDistrict: Array<[string, string, unknown]> | null = null
     const selectPackage = (info: SelectedPkg) => {
         if (!savedDistrict) savedDistrict = DISTRICT_DIM.map(([l, p]) => [l, p, map.getPaintProperty(l, p)])
         for (const [l, p, v] of DISTRICT_DIM) {
             try { map.setPaintProperty(l, p, v) } catch { /* layer 未加 */ }
         }
-        const filt = ['==', ['get', 'packageId'], info.id] as unknown as ExpressionSpecification
-        map.setFilter('district-highlight-fill', filt)
-        map.setFilter('district-highlight-outline', filt)
+        const byPkg = ['==', ['get', 'packageId'], info.id] as unknown as ExpressionSpecification
+        const byIsland = ['==', ['get', 'islandId'], info.islandId] as unknown as ExpressionSpecification
+        map.setFilter('district-highlight-fill', byPkg) // weak：同包所有岛（中等亮）
+        map.setFilter('district-highlight-outline', byPkg)
+        map.setFilter('district-sel-strong-fill', byIsland) // strong：点中那座岛（最亮）
+        map.setFilter('district-sel-strong-outline', byIsland)
         setSelPkg(info)
     }
     const clearPackage = () => {
@@ -496,8 +500,10 @@ function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => 
             }
             savedDistrict = null
         }
-        map.setFilter('district-highlight-fill', NO_SEL)
-        map.setFilter('district-highlight-outline', NO_SEL)
+        map.setFilter('district-highlight-fill', NO_SEL_PKG)
+        map.setFilter('district-highlight-outline', NO_SEL_PKG)
+        map.setFilter('district-sel-strong-fill', NO_SEL_ISL)
+        map.setFilter('district-sel-strong-outline', NO_SEL_ISL)
         setSelPkg(null)
     }
     map.on('click', 'district-fill', (e) => {
@@ -509,6 +515,7 @@ function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => 
         if (!pkg) return
         selectPackage({
             id: pkg,
+            islandId: String(f.properties?.islandId ?? ''),
             label: String(f.properties?.label ?? pkg),
             islands: Number(f.properties?.islandCount ?? 1),
             spread: Number(f.properties?.spread ?? 0),

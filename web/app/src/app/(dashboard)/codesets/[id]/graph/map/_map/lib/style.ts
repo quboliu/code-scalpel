@@ -283,20 +283,37 @@ export function buildLayers(wz: number): LayerSpecification[] {
         },
         // 选中包高亮（点色块 → 整包所有岛屿一起亮 + 加粗海岸线；其余被压暗，见包散布=内聚信号）。
         // filter 默认不匹配，MapLibreView 点击时 setFilter 到该包 packageId。
+        // 选中包高亮（两层差异化）：weak = 同包所有岛（中等亮）；strong = 点中的那座岛（更亮 + 更粗描边）。
+        // 其余包被压暗 → 选中岛最亮、同包其它岛次之、无关包最淡，三档清晰可分。filter 由 MapLibreView 点击时设。
         {
-            id: 'district-highlight-fill',
+            id: 'district-highlight-fill', // weak：同包所有岛（按 packageId）
             type: 'fill',
             source: SOURCE_ID,
             filter: ['==', ['get', 'packageId'], '__nosel__'],
-            paint: { 'fill-color': dColor, 'fill-opacity': 0.42 },
+            paint: { 'fill-color': dColor, 'fill-opacity': 0.3 },
         },
         {
-            id: 'district-highlight-outline',
+            id: 'district-highlight-outline', // weak 描边
             type: 'line',
             source: SOURCE_ID,
             filter: ['==', ['get', 'packageId'], '__nosel__'],
             layout: { 'line-join': 'round' },
-            paint: { 'line-color': dColor, 'line-width': interpZoom(wz, 2.6, wz + 5, 5.5), 'line-opacity': 1 },
+            paint: { 'line-color': dColor, 'line-width': interpZoom(wz, 1.8, wz + 5, 3.5), 'line-opacity': 0.85 },
+        },
+        {
+            id: 'district-sel-strong-fill', // strong：点中的那座岛（按 islandId），更亮
+            type: 'fill',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'islandId'], '__nosel__'],
+            paint: { 'fill-color': dColor, 'fill-opacity': 0.62 },
+        },
+        {
+            id: 'district-sel-strong-outline', // strong 描边：更粗，醒目
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'islandId'], '__nosel__'],
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': dColor, 'line-width': interpZoom(wz, 3.0, wz + 5, 6.5), 'line-opacity': 1 },
         },
         // 路网（M3-B Gabriel 骨架走廊）：干道 highway 走平面骨架边、粗细∝累加流量、常显；
         // 街道 street 沿走廊汇入干道（bundling）；小路 local 区内最深显。

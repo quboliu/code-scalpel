@@ -270,8 +270,10 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			ci := colorIndex(pkg)
 			label := shortPkgName(pkg)
 			spread := roundCoord(packageSpread(pkg, buildingRects, pkgOfFile, world))
-			mp := make([][][][]float64, 0, len(rings))
-			for _, ring := range rings {
+			// 每座岛 = 一个独立 district 要素（Polygon）+ 标签，带 islandId（点击差异化高亮：选中岛更亮、
+			// 同包其它岛稍暗）。点任意岛即得 packageId + islandId。
+			for ii, ring := range rings {
+				islandID := pkg + "#" + strconv.Itoa(ii)
 				coords := make([][]float64, 0, len(ring)+1)
 				for _, p := range ring {
 					coords = append(coords, proj.pt(p[0], p[1]))
@@ -279,37 +281,36 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 				if len(coords) > 0 {
 					coords = append(coords, coords[0]) // 闭合环
 				}
-				mp = append(mp, [][][]float64{coords})
-			}
-			districts++
-			features = append(features, geoFeature{
-				Type:     "Feature",
-				ID:       "district:" + pkg,
-				Geometry: geoGeometry{Type: "MultiPolygon", Coordinates: mp},
-				Properties: map[string]any{
+				districts++
+				props := map[string]any{
 					"kind":        "district",
 					"packageId":   pkg,
 					"communityId": pkg, // 兼容前端旧字段（现承载包 id）
+					"islandId":    islandID,
 					"label":       label,
 					"colorIndex":  ci,
 					"level":       int(layout.LevelCommunity),
 					"fileCount":   pkgFileCount[pkg],
 					"islandCount": len(rings),
 					"spread":      spread,
-				},
-			})
-			// 标签：**每座岛一个**，锚点强制落在该岛内部（凹形也不跑出去/不压邻块）→ 每块色块都标出它的包名。
-			// labelArea 供前端 symbol-sort-key（大岛优先显名，碰撞剔除小岛标签防刷屏）。
-			for ii, ring := range rings {
+				}
+				features = append(features, geoFeature{
+					Type:       "Feature",
+					ID:         "district:" + islandID,
+					Geometry:   geoGeometry{Type: "Polygon", Coordinates: [][][]float64{coords}},
+					Properties: props,
+				})
+				// 标签锚点强制落岛内（凹形不跑出/不压邻块）；labelArea 供前端 sort-key（大岛优先、小岛碰撞剔除）。
 				ip := ringInteriorPoint(ring)
 				features = append(features, geoFeature{
 					Type:     "Feature",
-					ID:       "districtLabel:" + pkg + ":" + strconv.Itoa(ii),
+					ID:       "districtLabel:" + islandID,
 					Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(ip[0], ip[1])},
 					Properties: map[string]any{
 						"kind":        "districtLabel",
 						"packageId":   pkg,
 						"communityId": pkg,
+						"islandId":    islandID,
 						"label":       label,
 						"colorIndex":  ci,
 						"fileCount":   pkgFileCount[pkg],

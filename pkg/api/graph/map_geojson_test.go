@@ -161,6 +161,7 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 
 	byKind := map[string]int{}
 	byRoadClass := map[string]int{}
+	districtPkgs := map[string]bool{} // district 现在按"岛"，按 packageId 去重
 	var fooBuilding, c0District *geoFeature
 	for i := range fc.Features {
 		f := &fc.Features[i]
@@ -170,11 +171,18 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 			rc, _ := f.Properties["roadClass"].(string)
 			byRoadClass[rc]++
 		}
+		if kind == "district" {
+			if p, _ := f.Properties["packageId"].(string); p != "" {
+				districtPkgs[p] = true
+			}
+		}
 		if f.ID == "building:pkg/a/foo.go" {
 			fooBuilding = f
 		}
-		if f.ID == "district:pkg/a" {
-			c0District = f
+		if kind == "district" && c0District == nil {
+			if p, _ := f.Properties["packageId"].(string); p == "pkg/a" {
+				c0District = f
+			}
 		}
 		// 每个 feature 都应是 Feature 且带 kind。
 		if f.Type != "Feature" || kind == "" {
@@ -182,12 +190,12 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		}
 	}
 
-	// 包模式 territory：区 = 包数 3（pkg/a, pkg/b, internal/x）、区标签 3、楼 4（排除 level3/level0）。
-	if byKind["district"] != 3 {
-		t.Fatalf("districts = %d, want 3 (packages pkg/a, pkg/b, internal/x)", byKind["district"])
+	// 包模式 territory（district 按岛）：覆盖 3 个包（pkg/a, pkg/b, internal/x）、楼 4（排除 level3/level0）。
+	if len(districtPkgs) != 3 {
+		t.Fatalf("district 覆盖包数 = %d, want 3 (%v)", len(districtPkgs), districtPkgs)
 	}
-	if byKind["districtLabel"] != 3 {
-		t.Fatalf("districtLabels = %d, want 3", byKind["districtLabel"])
+	if byKind["district"] < 3 || byKind["districtLabel"] != byKind["district"] {
+		t.Fatalf("district=%d districtLabel=%d，want district>=3 且每岛一标签", byKind["district"], byKind["districtLabel"])
 	}
 	if byKind["building"] != 4 {
 		t.Fatalf("buildings = %d, want 4 (level3/level0 must be excluded)", byKind["building"])
