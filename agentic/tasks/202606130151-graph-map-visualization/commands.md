@@ -236,3 +236,22 @@
 | FIX-2 | 查 mapETag | 根因 | ETag 按 layoutVersion；读时派生改 body 不改 version → 304 复用旧 body |
 | FIX-3 | Edit map_geojson.go/map_tiles.go：geojson ETag 改 mapBodyETag(body) | 根治 | go build/test 0 |
 | FIX-4 | `up -d --build server` + curl ETag 验证 | 验 | 同 body→304；旧/异 etag→200 取新 body；新 geojson 含 6284 房间 |
+
+## 审计 · Go 分析器包间调用边覆盖（支线 feat/callgraph-file-coverage）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| CG-1 | 读 analyzer.go/collector.go/ir_converter.go/loader.go/ssa_builder.go/callgraph.go | 摸清 SSA→CHA→ToIR 匹配链路 | 定位 funcKey 匹配点（ir_converter 365-423）+ FreeNonRootSyntax 只释放非 root |
+| CG-2 | `go build ./pkg/analyzer/golang/` + `go version` | baseline | go1.26.0；build exit 0 |
+| CG-3 | 新建 crosspkg_groundtruth_test.go（多包 fixture：普通/方法/接口/泛型）跑 TestCrossPkgCallCoverage | ground-truth 决定性测试 | 修复前 generic-method/generic-func 落无 file 桩、FAIL，坐实泛型漏边 |
+| CG-4 | grep x/tools ssa.go 确认 Function.Origin 语义 | 选根因解 | Origin() 非实例返回 nil，可安全 guard |
+| CG-5 | grep baseTypeName 全部用法 | 评估 blast radius | concurrency/dataflow/cfg/ssaedges 共用，去 `[` 后缀一致受益 |
+| CG-6 | Edit collector.go（Origin 解析）+ ir_converter.go（baseTypeName 去泛型后缀） | 根因修复 | 两处最小改动 |
+| CG-7 | 重跑 TestCrossPkgCallCoverage | 验泛型救回 | PASS：6 类调用全 renderable |
+| CG-8 | 新建 TestRepoCallCoverageReport 对本仓库自分析分桶 | 仓库级对账 | 见 06 文档表格 |
+| CG-9 | `git stash` 源改 → 跑 baseline → `git stash pop` | 取修复前 pristine 数字 | baseline：generic-leftover 25、internal-missing 6976 |
+| CG-10 | 加 internal-missing 子分桶（init/dollar/bracket/CLEAN）+ distinct (src,tgt) 计数 | 判定真实丢失 vs 合成函数 | 仅泛型修复后：bracket=0、CLEAN=0（除泛型外无真实声明符号被漏） |
+| CG-11 | 实验性加 wrapper Object() 修复 → 重测 | 评估 wrapper 修复收益 | 跨包 distinct 6147→6148(+1)、重复边+4945 → 判为伪修复，撤销 |
+| CG-12 | 撤销 wrapper 修复，恢复仅泛型修复 | 只交付真修复 | empty-pkg 回 2087、generic-leftover 0 |
+| CG-13 | 给 TestRepoCallCoverageReport 加 testing.Short() skip | 测试卫生（12s 重测试 -short 跳过） | -short 下 SKIP、ground-truth PASS |
+| CG-14 | `go vet ./pkg/analyzer/golang/` + `go build ./...` + `go test ./pkg/analyzer/golang/` | 回归验证 | vet 0 / build 0 / test ok 12.7s 全绿 |

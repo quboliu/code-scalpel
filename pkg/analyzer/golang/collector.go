@@ -459,9 +459,19 @@ func (c *Collector) collectCallGraphInfo() *CallGraphInfo {
 			continue
 		}
 
+		// 泛型实例化函数（如 MapVals[int] / (*Box[int]).Get[int]）的 fn.Name() 带
+		// 实例化后缀，且自由泛型函数实例的 fn.Pkg 为 nil——直接取这些字段会让
+		// funcKey 匹配不到已声明符号，callee 落成无 file 桩，可渲染的跨包调用边因此
+		// 丢失。解析回泛型 Origin，让 Package/Name/Receiver 反映声明形态。
+		// 注意：node 标识仍用原始 fn（保持 callgraph.Node 身份与边映射不变）。
+		sym := fn
+		if orig := fn.Origin(); orig != nil {
+			sym = orig
+		}
+
 		pkg := ""
-		if fn.Pkg != nil && fn.Pkg.Pkg != nil {
-			pkg = fn.Pkg.Pkg.Path()
+		if sym.Pkg != nil && sym.Pkg.Pkg != nil {
+			pkg = sym.Pkg.Pkg.Path()
 		}
 
 		if c.shouldFilterPkg(pkg) {
@@ -471,12 +481,11 @@ func (c *Collector) collectCallGraphInfo() *CallGraphInfo {
 		node := c.cg.Nodes[fn]
 		nodeIDs[node] = nodeID
 
-		// fn 在上方 fn.Pkg 处已解引用，必非 nil，原 fn != nil 守卫恒真（govet nilness）。
-		name := fn.Name()
+		name := sym.Name()
 
 		receiver := ""
-		if fn.Signature != nil && fn.Signature.Recv() != nil {
-			receiver = fn.Signature.Recv().Type().String()
+		if sym.Signature != nil && sym.Signature.Recv() != nil {
+			receiver = sym.Signature.Recv().Type().String()
 		}
 
 		cgInfo.Nodes = append(cgInfo.Nodes, CallGraphNode{

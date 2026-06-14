@@ -483,6 +483,12 @@ func baseTypeName(typeStr string) string {
 		return ""
 	}
 	typeStr = strings.TrimPrefix(typeStr, "*")
+	// 去掉泛型类型实参/形参后缀："Box[int]" / "Box[T]" / "Box[pkg.X]" → "Box"。
+	// 类型名总在第一个 '[' 之前；实参里可能含 '.'，故必须先截断再取末段，否则
+	// LastIndex(".") 会落到实参内部（如 "Box[a.b.C]"）取出错误的名字。
+	if i := strings.IndexByte(typeStr, '['); i != -1 {
+		typeStr = typeStr[:i]
+	}
 	if idx := strings.LastIndex(typeStr, "."); idx != -1 {
 		return typeStr[idx+1:]
 	}
