@@ -57,9 +57,9 @@ withPage(async (page, ctx) => {
     const fitCnt = await page.evaluate(() => {
         const map = window.__csmap
         const cnt = (l) => { try { return map.queryRenderedFeatures(undefined, { layers: [l] }).length } catch { return -1 } }
-        return { bundle: cnt('road-bundle-intra'), arrow: cnt('road-bundle-intra-arrow'), room: cnt('room-fill'), label: cnt('room-label') }
+        return { bundle: cnt('road-bundle-intra'), arrow: cnt('road-bundle-intra-arrow'), cross: cnt('road-bundle-cross'), room: cnt('room-fill'), label: cnt('room-label') }
     })
-    console.log(`fitBounds 全楼 z≈${fitZoom.toFixed(2)}: bundle=${fitCnt.bundle} arrow=${fitCnt.arrow} room=${fitCnt.room} label=${fitCnt.label}`)
+    console.log(`fitBounds 全楼 z≈${fitZoom.toFixed(2)}: intra=${fitCnt.bundle} arrow=${fitCnt.arrow} cross=${fitCnt.cross} room=${fitCnt.room} label=${fitCnt.label}`)
     await page.screenshot({ path: `/tmp/bundle_whole_client.png` })
     console.log('截图 /tmp/bundle_whole_client.png')
 

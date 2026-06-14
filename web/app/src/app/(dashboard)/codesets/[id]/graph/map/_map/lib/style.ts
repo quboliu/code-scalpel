@@ -163,17 +163,6 @@ function roadFilter(roadClass: string): ExpressionSpecification {
     ] as unknown as ExpressionSpecification
 }
 
-// callRoadFilter：常显的"调用边"= relEdge 且 relType==CALLS（其余关系类型默认仅 click-to-trace 聚焦显，
-// 避免常显刷屏）。scope 区分楼内(intra)/跨文件(cross)。
-function callRoadFilter(scope: string): ExpressionSpecification {
-    return [
-        'all',
-        ['==', ['get', 'kind'], 'relEdge'],
-        ['==', ['get', 'relType'], 'CALLS'],
-        ['==', ['get', 'scope'], scope],
-    ] as unknown as ExpressionSpecification
-}
-
 // bundleFilter：楼内边捆绑段（kind==bundle，scope==intra）——文件街道网格路由 + 流量累加的
 // 合并走廊（map_router.go）。取代「每两点一条独立直线」作楼内常显路网。
 function bundleFilter(scope: string): ExpressionSpecification {
@@ -391,20 +380,49 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-opacity': 0.9,
             },
         },
-        // 跨文件/跨模块调用边（#3）：沿走廊路由。**默认很深才显且很淡**——全量常显会变 838 条毛线团
-        // （已实测），真正"看清调用链"靠 click-to-trace 高亮（road-call-focus，下一轮）。这里只作深层淡背景。
+        // 跨文件边捆绑（scope=cross）：符号→符号沿 backbone 走廊路由 + 逐段流量累加（map_router.go），
+        // 共享走廊合并成粗街道——全图连成路网（取代旧 road-call-cross 的 838 条毛线/淡背景，relEdge 保留供 focus）。
+        // LOD：M3 文件路（street/local）在 zRoom 前淡出后，cross bundle 接管房间层的跨楼连接（近楼发散、走廊汇聚）。
+        // 画在 intra 之下：深缩放时楼内街道在上（局部细节），跨楼走廊作全局上下文。
         {
-            id: 'road-call-cross',
+            id: 'road-bundle-cross',
             type: 'line',
             source: SOURCE_ID,
-            filter: callRoadFilter('cross'),
-            minzoom: wz + 5.5,
+            filter: bundleFilter('cross'),
+            minzoom: wz + 4,
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
-                'line-color': CALL_EDGE,
-                'line-width': interpZoom(wz + 5.5, 0.4, wz + 8, 1.0),
-                // 极淡"有跨文件调用"提示，绝不与楼内 bundle 抢戏（cross 边正式捆绑是下一步）。
-                'line-opacity': interpZoom(wz + 5.5, 0.08, wz + 7, 0.02),
+                'line-color': bundleColor(),
+                'line-width': bundleLineWidth(zRoom), // cross 段 stub=false → 全按 flow（fan 腿细/gate 走廊粗）
+                'line-opacity': interpZoom(wz + 4, 0.0, zRoom + 0.5, 0.62),
+            },
+        },
+        {
+            id: 'road-bundle-cross-arrow',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: [
+                'all',
+                ['==', ['get', 'kind'], 'bundle'],
+                ['==', ['get', 'scope'], 'cross'],
+                ['>=', ['get', 'flow'], 2],
+                ['!=', ['get', 'dir'], 0],
+            ] as unknown as ExpressionSpecification,
+            minzoom: zRoom,
+            layout: {
+                'symbol-placement': 'line-center',
+                'text-field': '→',
+                'text-font': [FONT],
+                'text-size': interpZoom(zRoom, 14, zRoom + 4, 22),
+                'text-keep-upright': false,
+                'text-allow-overlap': false,
+                'text-rotation-alignment': 'map',
+            },
+            paint: {
+                'text-color': bundleColor(),
+                'text-halo-color': HALO,
+                'text-halo-width': 1.6,
+                'text-opacity': interpZoom(zRoom, 0.6, zRoom + 2, 0.9),
             },
         },
         // 楼内边捆绑（scope=intra）：文件街道网格路由 + 流量累加的合并走廊（map_router.go）。取代

@@ -44,6 +44,22 @@
 - 类型色图例面板；包级淡色块围合（需后端包边界 + 同包聚类，large）。
 - 规模化：bundle +5100 段 → MVT 瓦片；双向流量精细表达；列聚类容差调优降信道密度（谨慎，保路由可达）。
 
+## 续：跨文件边捆绑（全图连成路网，commit 待填）
+
+intra 切片闭环后，按评审 topIssues 第一项继续把**跨文件关系边也捆绑**：
+- `buildBundleFeatures` 泛化为 `(scope, idPrefix, segs, proj)`；新增 `accumulatePoly` 复用于 intra/cross。
+- `buildRooms` crossEdges 循环：沿 backbone 走廊路由的折线**逐段累加进全局 `crossSegs`**（同 file-pair/comm-pair 符号边
+  共用 gate 段 → 合并成粗走廊；fan 腿不标 stub，靠低 flow 自然变细 = 近楼发散/走廊汇聚的 fan-in 观感），emit `scope:cross` bundle。
+- 前端：旧 `road-call-cross`（838 毛线/淡背景）+ 死代码 `callRoadFilter` 删除，换 `road-bundle-cross`(+arrow)——
+  色按主导 relType、宽按 flow、`minzoom=wz+4` 在 M3 文件路淡出后 fade-in 接管房间层跨楼连接；画在 intra 之下（局部细节在上）。
+- `MapLibreView` DIM 数组换引 cross bundle 层。
+
+验证：go test/vet 全绿；geojson **cross bundle 3171 段、flow max 130、mean 4.02**（强捆绑）；
+前端 live 全楼 intra275/cross72/room103、wider z9.6 cross86、**console error 0 warn 0**。
+截图 `/tmp/bundle_wide_z9.6.png`：跨楼 teal 走廊汇于 backbone gate hub、fan-out 到各房间 = 路网/transit map 观感；
+`/tmp/bundle_whole_client.png`：client.go 楼内街道 + 跨楼走廊同框（局部在全局下可见，兑现用户初衷）。
+**已知张力**：building-overview 跨楼走廊会叠在卡片上（全局连接的代价，已 LOD fade-in 控制、bundling 已从 838 毛线降到 3171 有意义走廊）。
+
 ## 闭环结论
 
 文件内符号级边捆绑垂直切片**已闭环**：机制真有效（评审 92）、live 渲染为带主干的街道网（trunk/branch 对比、关系分色、方向箭头）、

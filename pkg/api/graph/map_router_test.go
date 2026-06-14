@@ -145,7 +145,7 @@ func TestBuildBundleFeatures(t *testing.T) {
 	fr.route("A", "D", "CALLS", segs)
 	fr.route("B", "C", "RETURNS", segs)
 	proj := projection{cx: 0, cy: 0, scale: 1}
-	feats := buildBundleFeatures("file.go", segs, proj)
+	feats := buildBundleFeatures("intra", "file.go", segs, proj)
 	if len(feats) == 0 {
 		t.Fatal("无 bundle 要素")
 	}
@@ -161,7 +161,7 @@ func TestBuildBundleFeatures(t *testing.T) {
 		}
 	}
 	// 确定性：两次 emit 顺序/ID 一致。
-	feats2 := buildBundleFeatures("file.go", segs, proj)
+	feats2 := buildBundleFeatures("intra", "file.go", segs, proj)
 	if len(feats) != len(feats2) {
 		t.Fatalf("两次要素数不一致：%d vs %d", len(feats), len(feats2))
 	}

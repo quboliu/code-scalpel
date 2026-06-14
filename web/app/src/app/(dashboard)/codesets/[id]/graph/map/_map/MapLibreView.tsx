@@ -210,7 +210,8 @@ function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => 
         ['road-call', 'line-opacity', 0.05],
         ['road-bundle-intra', 'line-opacity', 0.06],
         ['road-bundle-intra-arrow', 'text-opacity', 0],
-        ['road-call-cross', 'line-opacity', 0.04],
+        ['road-bundle-cross', 'line-opacity', 0.04],
+        ['road-bundle-cross-arrow', 'text-opacity', 0],
     ]
     let savedPaint: Array<[string, string, unknown]> | null = null
     const dimBackground = () => {

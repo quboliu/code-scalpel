@@ -239,10 +239,7 @@ func (fr *fileRouter) route(src, dst, rel string, segs map[[4]int64]*latticeSeg)
 
 	// 逐段累加（共享段合并 → bundling）。首/末段 = 卡片接入桩（房间边↔信道），标 stub 供前端恒细；
 	// 中间段 = 信道↔信道街道，按 flow 加宽（含竖向：自上而下调用链让纵向街道也成 trunk）。
-	for i := 0; i+1 < len(poly); i++ {
-		isStub := i == 0 || i == len(poly)-2
-		accumulateSeg(segs, poly[i], poly[i+1], rel, isStub)
-	}
+	accumulatePoly(segs, poly, rel, true)
 	return poly
 }
 
@@ -356,9 +353,10 @@ func accumulateSeg(segs map[[4]int64]*latticeSeg, p, q [2]float64, rel string, i
 	}
 }
 
-// buildBundleFeatures 把累加后的信道段（flow>0）emit 成 bundle 要素（常显路网）。
+// buildBundleFeatures 把累加后的信道段（flow>0）emit 成 bundle 要素（常显路网）。scope=intra(文件内街道网格)
+// 或 cross(跨文件沿 backbone 走廊)；idPrefix 用于要素 ID 去重（intra=fileID、cross=全局常量）。
 // 几何按净方向定向（→ 显主导流向）；线宽 ∝ flow（widthTier）、色 = 主导 relType。确定性按段键排序。
-func buildBundleFeatures(fileID string, segs map[[4]int64]*latticeSeg, proj projection) []geoFeature {
+func buildBundleFeatures(scope, idPrefix string, segs map[[4]int64]*latticeSeg, proj projection) []geoFeature {
 	if len(segs) == 0 {
 		return nil
 	}
@@ -389,14 +387,13 @@ func buildBundleFeatures(fileID string, segs map[[4]int64]*latticeSeg, proj proj
 		// 的关键（评审 P1 根因 + 纠错：竖段不等于桩——自上而下调用链让纵向街道也是 trunk，故按 stub 而非朝向分）。
 		out = append(out, geoFeature{
 			Type: "Feature",
-			ID:   "bundle:" + fileID + ":" + segID(k),
+			ID:   "bundle:" + scope + ":" + idPrefix + ":" + segID(k),
 			Geometry: geoGeometry{Type: "LineString", Coordinates: [][]float64{
 				proj.pt(a[0], a[1]), proj.pt(b[0], b[1]),
 			}},
 			Properties: map[string]any{
 				"kind":      "bundle",
-				"scope":     "intra",
-				"fileId":    fileID,
+				"scope":     scope,
 				"flow":      s.flow,
 				"widthTier": weightTier(s.flow),
 				"domRel":    dominantRel(s.byRel),
@@ -406,6 +403,15 @@ func buildBundleFeatures(fileID string, segs map[[4]int64]*latticeSeg, proj proj
 		})
 	}
 	return out
+}
+
+// accumulatePoly 把一条折线（世界坐标）逐段累加进 segs（共享段合并 = bundling）。
+// stubEnds=true 时首/末段标 stub（恒细）；cross 走廊 fan 腿不标 stub（靠低 flow 自然变细）。
+func accumulatePoly(segs map[[4]int64]*latticeSeg, poly [][2]float64, rel string, stubEnds bool) {
+	for i := 0; i+1 < len(poly); i++ {
+		isStub := stubEnds && (i == 0 || i == len(poly)-2)
+		accumulateSeg(segs, poly[i], poly[i+1], rel, isStub)
+	}
 }
 
 // dominantRel 取出现最多的关系类型（tie 取字典序最小）。

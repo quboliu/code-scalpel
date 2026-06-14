@@ -1044,11 +1044,13 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				},
 			})
 		}
-		feats = append(feats, buildBundleFeatures(file, segs, proj)...)
+		feats = append(feats, buildBundleFeatures("intra", file, segs, proj)...)
 	}
 
-	// 跨文件/跨模块调用边（#3，关系网核心）：端点=房间中心，沿既有走廊路由——同社区走文件骨架、
-	// 跨社区走社区骨架（不犁过、自动 bundling），缺骨架直线兜底。前端按 scope=cross 在文件级 LOD 显。
+	// 跨文件/跨模块关系边（#3，关系网核心）：端点=房间中心，沿既有 backbone 走廊路由——同社区走文件骨架、
+	// 跨社区走社区骨架（不犁过），**逐段流量累加 → 共享走廊合并成粗街道**（cross 边捆绑，全图连成路网）。
+	// 缺骨架直线兜底。relEdge(每边)保留供 focus；bundle 段作常显（房间层 LOD，M3 文件路淡出后接管）。
+	crossSegs := map[[4]int64]*latticeSeg{}
 	roomCenter := func(id string) ([2]float64, bool) {
 		r, ok := roomRectByID[id]
 		if !ok {
@@ -1096,6 +1098,9 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		if pts == nil {
 			pts = [][2]float64{sc, dc}
 		}
+		// 逐段累加进全局 crossSegs：同 file-pair/comm-pair 的符号边共用 backbone gate 段 → 合并成粗走廊。
+		// fan 腿（房间→gate）不标 stub，靠低 flow 自然变细（近楼发散、走廊汇聚的 fan-in 观感）。
+		accumulatePoly(crossSegs, pts, e.rel, false)
 		coords := make([][]float64, 0, len(pts))
 		for _, p := range pts {
 			coords = append(coords, proj.pt(p[0], p[1]))
@@ -1113,6 +1118,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			},
 		})
 	}
+	feats = append(feats, buildBundleFeatures("cross", "g", crossSegs, proj)...)
 	return feats, count
 }
 
