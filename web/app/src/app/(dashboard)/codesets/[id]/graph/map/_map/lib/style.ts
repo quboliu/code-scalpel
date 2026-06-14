@@ -39,7 +39,8 @@ const CARD_FILL = '#ffffff'
 const CARD_BORDER = '#e2e8f0' // slate-200
 const ROOM_BORDER = '#cbd5e1' // slate-300（房间隔墙）
 const CALL_EDGE = '#0d9488' // teal-600（函数调用边/箭头，对标设计图 teal 走线）
-const FOCUS_EDGE = '#ea580c' // orange-600（点击追踪高亮：聚焦节点的调用链，醒目区别于基底 teal）
+const FOCUS_EDGE = '#ea580c' // orange-600（点击追踪：出边/被调=它调谁）
+const FOCUS_IN = '#2563eb' // blue-600（点击追踪：入边/调用方=谁调它）
 const LABEL_TEXT = '#334155' // slate-700
 const DISTRICT_LABEL_TEXT = '#1e293b' // slate-800
 const HALO = '#ffffff'
@@ -437,7 +438,14 @@ export function buildLayers(wz: number): LayerSpecification[] {
             type: 'line',
             source: SOURCE_ID,
             filter: ['==', ['get', 'symbolId'], '__nofocus__'],
-            paint: { 'line-color': FOCUS_EDGE, 'line-width': 2.4, 'line-opacity': 1 },
+            paint: { 'line-color': '#94a3b8', 'line-width': 1.4, 'line-opacity': 0.9 }, // 连通函数：次级描边
+        },
+        {
+            id: 'room-focus-source',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'symbolId'], '__nofocus__'],
+            paint: { 'line-color': FOCUS_EDGE, 'line-width': 3.4, 'line-opacity': 1 }, // 点击的源函数：醒目粗描边
         },
     ]
 }

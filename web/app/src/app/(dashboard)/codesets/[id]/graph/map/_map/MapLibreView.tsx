@@ -193,6 +193,7 @@ function wireInteractions(map: MapLibreMap) {
         map.setFilter('road-call-focus', NO_FOCUS_EDGE)
         map.setFilter('road-call-focus-arrow', NO_FOCUS_EDGE)
         map.setFilter('room-focus-outline', NO_FOCUS_NODE)
+        map.setFilter('room-focus-source', NO_FOCUS_NODE)
     }
     const focusSymbol = (symId: string) => {
         const edgeFilter = [
@@ -200,20 +201,34 @@ function wireInteractions(map: MapLibreMap) {
             ['==', ['get', 'kind'], 'callEdge'],
             ['any', ['==', ['get', 'source'], symId], ['==', ['get', 'target'], symId]],
         ] as unknown as ExpressionSpecification
+        // 方向着色：出边(它调谁,source==symId)=橙；入边(谁调它)=蓝。一眼分清 caller/callee。
+        const dirColor = [
+            'case',
+            ['==', ['get', 'source'], symId],
+            '#ea580c',
+            '#2563eb',
+        ] as unknown as ExpressionSpecification
         map.setFilter('road-call-focus', edgeFilter)
         map.setFilter('road-call-focus-arrow', edgeFilter)
-        // 连通函数集（含自身）：查相连调用边收集另一端，给这些房间描橙边。
-        const ids = new Set<string>([symId])
+        map.setPaintProperty('road-call-focus', 'line-color', dirColor)
+        map.setPaintProperty('road-call-focus-arrow', 'text-color', dirColor)
+        // 连通函数（另一端，不含源）描次级边；源函数单独醒目描边。
+        const others = new Set<string>()
         for (const e of map.querySourceFeatures(SOURCE_ID, { filter: edgeFilter })) {
             const s = e.properties?.source
             const t = e.properties?.target
-            if (s) ids.add(String(s))
-            if (t) ids.add(String(t))
+            if (s && String(s) !== symId) others.add(String(s))
+            if (t && String(t) !== symId) others.add(String(t))
         }
+        map.setFilter('room-focus-source', [
+            'all',
+            ['==', ['get', 'kind'], 'room'],
+            ['==', ['get', 'symbolId'], symId],
+        ] as unknown as ExpressionSpecification)
         map.setFilter('room-focus-outline', [
             'all',
             ['==', ['get', 'kind'], 'room'],
-            ['in', ['get', 'symbolId'], ['literal', Array.from(ids)]],
+            ['in', ['get', 'symbolId'], ['literal', Array.from(others)]],
         ] as unknown as ExpressionSpecification)
     }
 
