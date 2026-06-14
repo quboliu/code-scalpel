@@ -350,12 +350,14 @@ function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => 
         setFocus(null)
     }
 
-    // 房间（函数/类型）：地理高亮 + 弹紧凑焦点子图覆盖层（设计图式干净子图）。
+    // 房间（函数/类型）：仅地理高亮（点击追踪）。**紧凑焦点子图覆盖层已下线**（用户决定：关系要直接
+    // 画在地图上、不靠跳出遮蔽全局）；FocusSubgraph/gatherSubgraph/focusById 作为 dormant 接口保留，
+    // 用户后续另作他用，当前不接前端。关系展示改走"符号级边捆绑 on-map"（建设中）。
     map.on('click', 'room-fill', (e) => {
         const f = e.features?.[0]
         if (!f) return
         const symId = String(f.properties?.symbolId ?? '')
-        if (symId) focusById(symId)
+        if (symId) focusSymbol(symId)
     })
     map.on('click', 'building-fill', (e) => {
         // 点到房间时不再重复弹楼 popup（消除双 popup）。
