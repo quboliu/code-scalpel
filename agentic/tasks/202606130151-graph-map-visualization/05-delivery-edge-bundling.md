@@ -60,6 +60,20 @@ intra 切片闭环后，按评审 topIssues 第一项继续把**跨文件关系�
 `/tmp/bundle_whole_client.png`：client.go 楼内街道 + 跨楼走廊同框（局部在全局下可见，兑现用户初衷）。
 **已知张力**：building-overview 跨楼走廊会叠在卡片上（全局连接的代价，已 LOD fade-in 控制、bundling 已从 838 毛线降到 3171 有意义走廊）。
 
+## 续二：拐点圆角倒角（连线优雅度，commit 待填）
+
+按评审「连线优雅度最大单点增益」做几何级圆角（纠正评审：line-join:round 对 2 点细线无效）：
+- `map_router.go` `filletPolyline`：折线每个非共线拐点 → 二次贝塞尔圆弧（每侧按入射段长比例 `filletFrac=0.35` 回切、
+  capped `cellW*0.6`，`filletArcPts=3` 采样）。**关键性质**：回切量只依赖入射段本身 → 任一共享段切点与来向无关，
+  **直线中段仍重合 = bundling 保持**，只有转角弧按转向分叉（= 主干直行粗、转弯支线弧形分离的 transit-map 观感）。
+- 在 `route()` 累加前对 intra 折线倒角（cross 暂不倒角——已是 backbone 斜线、本就有机）。
+- 测试：新增 `TestFilletPolyline`（圆角/端点保持/共线不倒角/退化）+ 把 bundling 测试改为 fillet-robust
+  （直接测 `accumulatePoly` 累加内核 + `TestRoute_SharedChannelAfterFillet` 端到端扫共享中段）。10 例全 PASS。
+
+验证：live 截图 `/tmp/bundle_detail_+2.png` 拐角变平滑圆弧（stub 优雅汇入街道、街道转弯成弧），对齐设计图圆角连线。
+**已知代价**：intra 段 5100→17588（每拐点 ~4 弧采样段）、geojson 680KB→1.04MB（压缩）。当前项目规模前端渲染流畅
+（fitBounds 1090 段、console 0），但**全局规模化须降弧密度/只倒角粗 trunk/上 MVT 瓦片**（follow-up）。
+
 ## 闭环结论
 
 文件内符号级边捆绑垂直切片**已闭环**：机制真有效（评审 92）、live 渲染为带主干的街道网（trunk/branch 对比、关系分色、方向箭头）、

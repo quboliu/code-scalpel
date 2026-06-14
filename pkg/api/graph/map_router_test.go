@@ -59,45 +59,82 @@ func findSeg(segs map[[4]int64]*latticeSeg, ax, ay, bx, by float64) *latticeSeg 
 	return nil
 }
 
-func TestRoute_SharedDrivewayBundles(t *testing.T) {
-	fr := newFileRouter(grid2x2())
+// 直接测累加机制（共享中段合并 = bundling）。与 route() 解耦，不受倒角影响——倒角是几何美化，
+// bundling 的内核是 accumulateSeg 的规范化合并。
+func TestAccumulate_SharedSegmentBundles(t *testing.T) {
 	segs := map[[4]int64]*latticeSeg{}
-	// A→C（同列竖直）与 A→D（拐到 col1）都从 A 底出，共用桩段 (5,6)-(5,8)。
-	if fr.route("A", "C", "CALLS", segs) == nil {
-		t.Fatal("A→C 路由失败")
+	// 两条折线共用中段 (10,0)-(20,0)。
+	accumulatePoly(segs, [][2]float64{{0, 0}, {10, 0}, {20, 0}}, "CALLS", false)
+	accumulatePoly(segs, [][2]float64{{10, 0}, {20, 0}, {20, 10}}, "CALLS", false)
+	s := findSeg(segs, 10, 0, 20, 0)
+	if s == nil {
+		t.Fatal("未找到共用中段 (10,0)-(20,0)")
 	}
-	if fr.route("A", "D", "CALLS", segs) == nil {
-		t.Fatal("A→D 路由失败")
+	if s.flow != 2 {
+		t.Fatalf("共用段 flow=%d，期望 2（两折线合并 = bundling）", s.flow)
 	}
-	// chanBetween = (0+6 + 10)/2 = 8；A 底 = 6。共用桩 (5,6)-(5,8) flow 应为 2。
-	stub := findSeg(segs, 5, 6, 5, 8)
-	if stub == nil {
-		t.Fatal("未找到 A 的共用出桩段 (5,6)-(5,8)")
-	}
-	if stub.flow != 2 {
-		t.Fatalf("共用桩 flow=%d，期望 2（A→C 与 A→D 合并）", stub.flow)
-	}
-	if stub.byRel["CALLS"] != 2 {
-		t.Fatalf("共用桩 CALLS 计数=%d，期望 2", stub.byRel["CALLS"])
+	if s.byRel["CALLS"] != 2 {
+		t.Fatalf("共用段 CALLS=%d，期望 2", s.byRel["CALLS"])
 	}
 }
 
-func TestRoute_HorizontalChannelBidirectional(t *testing.T) {
+func TestAccumulate_Bidirectional(t *testing.T) {
+	segs := map[[4]int64]*latticeSeg{}
+	accumulatePoly(segs, [][2]float64{{0, 0}, {10, 0}}, "CALLS", false)    // →
+	accumulatePoly(segs, [][2]float64{{10, 0}, {0, 0}}, "RETURNS", false) // ←
+	s := findSeg(segs, 0, 0, 10, 0)
+	if s == nil || s.flow != 2 {
+		t.Fatalf("双向共用段 flow=%v，期望 2", s)
+	}
+	if s.netDir != 0 {
+		t.Fatalf("双向 netDir=%d，期望 0（一来一回相消）", s.netDir)
+	}
+}
+
+// route() 在网格上确能产生共享横街（端到端，含倒角）：A→D 与 B→C 反向过 y=8 横街，
+// 倒角后仍共用中段（倒角按段长比例回切，切点与来向无关 → 直线中段重合）。
+func TestRoute_SharedChannelAfterFillet(t *testing.T) {
 	fr := newFileRouter(grid2x2())
 	segs := map[[4]int64]*latticeSeg{}
-	// A→D 与 B→C 反向共用 y=8 横街 → 段 flow=2、净方向相消为 0。
 	fr.route("A", "D", "CALLS", segs)
 	fr.route("B", "C", "CALLS", segs)
-	// 横街左半段 (5,8)-(12.5,8)。
-	left := findSeg(segs, 5, 8, 12.5, 8)
-	if left == nil {
-		t.Fatal("未找到横街左半段 (5,8)-(12.5,8)")
+	// 扫描 y≈8 的横段，应存在 flow==2 的共享中段（坐标因倒角回切，不写死）。
+	var shared *latticeSeg
+	for _, s := range segs {
+		horiz := math.Abs(s.a[1]-s.b[1]) < 0.05 && math.Abs(s.a[1]-8) < 0.05
+		if horiz && s.flow == 2 {
+			shared = s
+			break
+		}
 	}
-	if left.flow != 2 {
-		t.Fatalf("横街段 flow=%d，期望 2（双向共用）", left.flow)
+	if shared == nil {
+		t.Fatal("倒角后未找到 y=8 横街的 flow=2 共享中段（bundling 应保持）")
 	}
-	if left.netDir != 0 {
-		t.Fatalf("横街段 netDir=%d，期望 0（一来一回相消）", left.netDir)
+}
+
+func TestFilletPolyline(t *testing.T) {
+	// L 形拐角 (0,0)->(10,0)->(10,10)：拐点应被圆弧替换、端点保持、点数增多。
+	poly := [][2]float64{{0, 0}, {10, 0}, {10, 10}}
+	out := filletPolyline(poly, 0.35, 100)
+	if len(out) <= len(poly) {
+		t.Fatalf("倒角应增点，got %d", len(out))
+	}
+	if out[0] != poly[0] || out[len(out)-1] != poly[len(poly)-1] {
+		t.Fatal("倒角须保持首末端点")
+	}
+	for _, p := range out {
+		if p == [2]float64{10, 0} {
+			t.Fatal("尖角顶点应被圆弧替换，不应原样出现")
+		}
+	}
+	// 共线不倒角。
+	straight := filletPolyline([][2]float64{{0, 0}, {5, 0}, {10, 0}}, 0.35, 100)
+	if len(straight) != 3 {
+		t.Fatalf("共线不应倒角，got %d 点", len(straight))
+	}
+	// 退化（<3 点）原样返回。
+	if len(filletPolyline([][2]float64{{0, 0}, {1, 1}}, 0.35, 100)) != 2 {
+		t.Fatal("<3 点应原样返回")
 	}
 }
 

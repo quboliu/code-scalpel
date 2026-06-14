@@ -22,6 +22,8 @@ const (
 	routerColTol    = 0.25 // 列/行聚类容差（相对 cellW/cellH）
 	defaultGapFracX = 0.45 // 单列文件无法测 gapX 时的兜底（相对 cellW，与 layeredOpts 一致）
 	defaultGapFracY = 0.70 // 单行文件无法测 gapY 时的兜底（相对 cellH）
+	filletFrac      = 0.35 // 拐点圆角每侧回切的入射段长比例（<0.5 防相邻拐点重叠）
+	filletArcPts    = 3    // 每个拐点圆弧的采样点数
 )
 
 // latticeSeg 是被路由经过的一条信道段：累加流量 + 关系类型分桶 + 净方向（按规范端点序 a→b）。
@@ -237,6 +239,10 @@ func (fr *fileRouter) route(src, dst, rel string, segs map[[4]int64]*latticeSeg)
 		return nil
 	}
 
+	// 拐点圆角倒角（对齐设计图的圆角连线优雅度）：90° 尖角 → 小圆弧。在累加前对折线倒角——关键性质：
+	// 每个拐点按**入射段长比例**回切，故任一共享段上的切点与来向无关 → 直线中段仍重合(bundling 保持)，
+	// 只有转角弧按转向分叉。line-join:round 对 2 点细线无效，必须几何级（评审 P1 + 纠错）。
+	poly = filletPolyline(poly, filletFrac, fr.cellW*0.6)
 	// 逐段累加（共享段合并 → bundling）。首/末段 = 卡片接入桩（房间边↔信道），标 stub 供前端恒细；
 	// 中间段 = 信道↔信道街道，按 flow 加宽（含竖向：自上而下调用链让纵向街道也成 trunk）。
 	accumulatePoly(segs, poly, rel, true)
@@ -403,6 +409,58 @@ func buildBundleFeatures(scope, idPrefix string, segs map[[4]int64]*latticeSeg, 
 		})
 	}
 	return out
+}
+
+// filletPolyline 把折线每个非共线拐点替换成圆角（二次贝塞尔逼近）。frac=每侧回切的入射段长比例，
+// maxR=回切绝对上限（防短段过切）。回切量只依赖入射段本身 → 共享段切点一致、bundling 保持。
+// 退化（<3 点 / 共线 / 零长）原样返回。确定性（frac/maxR 常量 + 顶点来自格点）。
+func filletPolyline(poly [][2]float64, frac, maxR float64) [][2]float64 {
+	if len(poly) < 3 {
+		return poly
+	}
+	out := make([][2]float64, 0, len(poly)*2)
+	out = append(out, poly[0])
+	for i := 1; i+1 < len(poly); i++ {
+		a, v, b := poly[i-1], poly[i], poly[i+1]
+		la := math.Hypot(v[0]-a[0], v[1]-a[1])
+		lb := math.Hypot(v[0]-b[0], v[1]-b[1])
+		if la < 1e-9 || lb < 1e-9 || colinearPt(a, v, b) {
+			out = append(out, v)
+			continue
+		}
+		ra := math.Min(la*frac, maxR)
+		rb := math.Min(lb*frac, maxR)
+		pa := lerpToward(v, a, ra/la) // v 朝 a 回切 ra
+		pb := lerpToward(v, b, rb/lb) // v 朝 b 回切 rb
+		out = append(out, pa)
+		for t := 1; t <= filletArcPts; t++ {
+			f := float64(t) / float64(filletArcPts+1)
+			out = append(out, quadBezier(pa, v, pb, f))
+		}
+		out = append(out, pb)
+	}
+	out = append(out, poly[len(poly)-1])
+	return out
+}
+
+// colinearPt 判 a-v-b 是否近共线（叉积≈0，阈值相对段长）。
+func colinearPt(a, v, b [2]float64) bool {
+	cross := (v[0]-a[0])*(b[1]-a[1]) - (v[1]-a[1])*(b[0]-a[0])
+	return math.Abs(cross) < 1e-6
+}
+
+// lerpToward 从 p 朝 q 走比例 f（0..1）的点。
+func lerpToward(p, q [2]float64, f float64) [2]float64 {
+	return [2]float64{p[0] + (q[0]-p[0])*f, p[1] + (q[1]-p[1])*f}
+}
+
+// quadBezier 二次贝塞尔 B(f)，控制点 ctrl（=原拐点）→ 平滑圆角。
+func quadBezier(p0, ctrl, p1 [2]float64, f float64) [2]float64 {
+	u := 1 - f
+	return [2]float64{
+		u*u*p0[0] + 2*u*f*ctrl[0] + f*f*p1[0],
+		u*u*p0[1] + 2*u*f*ctrl[1] + f*f*p1[1],
+	}
 }
 
 // accumulatePoly 把一条折线（世界坐标）逐段累加进 segs（共享段合并 = bundling）。
