@@ -14,6 +14,9 @@ import { FocusSubgraph, type FocusGraph, type FocusNeighbor } from './FocusSubgr
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 
+// 选中包信息（点色块弹分散度/内聚面板用）。
+type SelectedPkg = { id: string; label: string; islands: number; spread: number; files: number }
+
 interface Props {
     projectId: string
 }
@@ -25,6 +28,8 @@ export default function MapLibreView({ projectId }: Props) {
     const [status, setStatus] = useState<Status>('loading')
     const [errMsg, setErrMsg] = useState('')
     const [focus, setFocus] = useState<FocusGraph | null>(null)
+    const [selPkg, setSelPkg] = useState<SelectedPkg | null>(null)
+    const clearPkgRef = useRef<(() => void) | null>(null)
 
     useEffect(() => {
         if (!containerRef.current) return
@@ -60,7 +65,9 @@ export default function MapLibreView({ projectId }: Props) {
                 map.on('load', () => {
                     if (disposed || controller.signal.aborted) return
                     map.addSource(SOURCE_ID, { type: 'geojson', data: data as unknown as GeoJSON.FeatureCollection })
-                    focusApiRef.current = wireInteractions(map, setFocus, buildGraphIndex(data))
+                    const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelPkg)
+                    focusApiRef.current = api
+                    clearPkgRef.current = api.clearPackage
 
                     // MapLibre 常坑：容器在 init 时高度可能为 0（flex 布局未结算），
                     // 地图会建成 0 高（canvas 退化默认 300）且不自动 resize，cameraForBounds
@@ -120,6 +127,7 @@ export default function MapLibreView({ projectId }: Props) {
         <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
             <div ref={containerRef} className="min-h-0 w-full flex-1" />
             {status === 'ready' && <Legend />}
+            {selPkg && <PackagePanel pkg={selPkg} onClose={() => clearPkgRef.current?.()} />}
             {focus && (
                 <FocusSubgraph
                     graph={focus}
@@ -152,6 +160,51 @@ function Overlay({ children }: { children: React.ReactNode }) {
     return (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-50/60">
             {children}
+        </div>
+    )
+}
+
+// PackagePanel：点色块后弹出的包信息面板（左上角）——文件数 + 岛屿数 + 分散度 + 内聚判定。
+// 分散度 = 该包文件在调用图布局里铺开的跨度（散得越开=功能越分散=内聚越低，架构信号）。
+function PackagePanel({ pkg, onClose }: { pkg: SelectedPkg; onClose: () => void }) {
+    const pct = Math.round(pkg.spread * 100)
+    let verdict = '内聚好 · 文件抱团'
+    let color = '#16a34a' // green
+    if (pkg.spread >= 0.45) {
+        verdict = '功能分散 · 内聚低'
+        color = '#dc2626' // red
+    } else if (pkg.spread >= 0.18) {
+        verdict = '中等内聚'
+        color = '#d97706' // amber
+    }
+    return (
+        <div className="pointer-events-auto absolute left-4 top-4 z-10 w-64 rounded-lg border border-slate-200 bg-white/95 px-4 py-3 text-sm shadow-md backdrop-blur-sm">
+            <div className="flex items-start justify-between gap-2">
+                <div className="font-semibold text-slate-800">{pkg.label}</div>
+                <button className="-mr-1 -mt-1 rounded px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" onClick={onClose}>
+                    ✕
+                </button>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                <div>
+                    <div className="text-lg font-semibold text-slate-700">{pkg.files}</div>
+                    <div className="text-[10px] text-slate-400">文件</div>
+                </div>
+                <div>
+                    <div className="text-lg font-semibold text-slate-700">{pkg.islands}</div>
+                    <div className="text-[10px] text-slate-400">色块岛屿</div>
+                </div>
+                <div>
+                    <div className="text-lg font-semibold" style={{ color }}>{pct}%</div>
+                    <div className="text-[10px] text-slate-400">分散度</div>
+                </div>
+            </div>
+            <div className="mt-2 rounded px-2 py-1 text-center text-xs font-medium" style={{ background: color + '1a', color }}>
+                {verdict}
+            </div>
+            <div className="mt-2 text-[11px] leading-snug text-slate-500">
+                高亮的色块是该包文件所在位置。散得越开 → 文件越少互调、功能越分散；抱成一团 → 内聚越好。
+            </div>
         </div>
     )
 }
@@ -229,7 +282,7 @@ const NO_FOCUS_NODE = ['==', ['get', 'symbolId'], '__nofocus__'] as unknown as E
 
 // wireInteractions：hover 指针 + 点击房间 → 地理高亮（背景上下文）+ 弹出紧凑焦点子图覆盖层；
 // 点楼弹文件 popup；点空白复位。返回 {focusById, clear} 供覆盖层内点击邻居卡片再聚焦/关闭。
-function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => void, index: GraphIndex) {
+function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => void, index: GraphIndex, setSelPkg: (p: SelectedPkg | null) => void) {
     for (const layer of ['room-fill', 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
             map.getCanvas().style.cursor = 'pointer'
@@ -417,13 +470,62 @@ function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => 
             .setHTML(html)
             .addTo(map)
     })
-    // 点空白（未命中房间/楼）→ 清除聚焦 + 关覆盖层。
-    map.on('click', (e) => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill'] })
-        if (hits.length === 0) clear()
+    // ── 包选择（点色块 → 整包所有岛屿一起高亮 + 压暗其它包 + 弹分散度/内聚面板）。
+    // 每包是一个 MultiPolygon 要素，点任意岛即整包；散布越开 = 功能越分散 = 内聚越低（架构信号）。
+    const DISTRICT_DIM: Array<[string, string, number]> = [
+        ['district-fill', 'fill-opacity', 0.05],
+        ['district-outline', 'line-opacity', 0.18],
+        ['district-label', 'text-opacity', 0.3],
+    ]
+    const NO_SEL = ['==', ['get', 'packageId'], '__nosel__'] as unknown as ExpressionSpecification
+    let savedDistrict: Array<[string, string, unknown]> | null = null
+    const selectPackage = (info: SelectedPkg) => {
+        if (!savedDistrict) savedDistrict = DISTRICT_DIM.map(([l, p]) => [l, p, map.getPaintProperty(l, p)])
+        for (const [l, p, v] of DISTRICT_DIM) {
+            try { map.setPaintProperty(l, p, v) } catch { /* layer 未加 */ }
+        }
+        const filt = ['==', ['get', 'packageId'], info.id] as unknown as ExpressionSpecification
+        map.setFilter('district-highlight-fill', filt)
+        map.setFilter('district-highlight-outline', filt)
+        setSelPkg(info)
+    }
+    const clearPackage = () => {
+        if (savedDistrict) {
+            for (const [l, p, o] of savedDistrict) {
+                try { map.setPaintProperty(l, p, o) } catch { /* noop */ }
+            }
+            savedDistrict = null
+        }
+        map.setFilter('district-highlight-fill', NO_SEL)
+        map.setFilter('district-highlight-outline', NO_SEL)
+        setSelPkg(null)
+    }
+    map.on('click', 'district-fill', (e) => {
+        // 深景点房间/楼时不抢（territory 在底层）。
+        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill'] }).length > 0) return
+        const f = e.features?.[0]
+        if (!f) return
+        const pkg = String(f.properties?.packageId ?? '')
+        if (!pkg) return
+        selectPackage({
+            id: pkg,
+            label: String(f.properties?.label ?? pkg),
+            islands: Number(f.properties?.islandCount ?? 1),
+            spread: Number(f.properties?.spread ?? 0),
+            files: Number(f.properties?.fileCount ?? 0),
+        })
     })
 
-    return { focusById, clear }
+    // 点空白（未命中房间/楼/色块）→ 清除聚焦 + 关覆盖层 + 取消包选择。
+    map.on('click', (e) => {
+        const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill', 'district-fill'] })
+        if (hits.length === 0) {
+            clear()
+            clearPackage()
+        }
+    })
+
+    return { focusById, clear, clearPackage }
 }
 
 // GraphIndex：从完整 geojson 一次性建的"节点名/类型索引 + 出/入边邻接表"。**不用 querySourceFeatures**

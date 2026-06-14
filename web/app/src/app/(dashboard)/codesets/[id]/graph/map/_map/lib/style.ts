@@ -274,14 +274,30 @@ export function buildLayers(wz: number): LayerSpecification[] {
             type: 'line',
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'district'],
-            layout: { 'line-join': 'round' }, // 圆角零成本近似（proper 圆角需瓦片几何，follow-up）
+            layout: { 'line-join': 'round' },
             paint: {
-                // 评审 P1 最高 ROI：包框描边过淡致"框线看不见+无围合"。用饱和包色描边（identity）+ 提不透明度
-                // + 加粗 → 包邻里清晰围合；18 色 + packagePad 物理留白保证相邻包可分（即便偶撞色）。
+                // 平滑海岸线描边：饱和包色 + 加粗，让色域清晰围合。
                 'line-color': dColor,
-                'line-width': interpZoom(wz, 1.4, wz + 5, 3.4),
-                'line-opacity': 0.85,
+                'line-width': interpZoom(wz, 1.2, wz + 5, 3.0),
+                'line-opacity': 0.8,
             },
+        },
+        // 选中包高亮（点色块 → 整包所有岛屿一起亮 + 加粗海岸线；其余被压暗，见包散布=内聚信号）。
+        // filter 默认不匹配，MapLibreView 点击时 setFilter 到该包 packageId。
+        {
+            id: 'district-highlight-fill',
+            type: 'fill',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'packageId'], '__nosel__'],
+            paint: { 'fill-color': dColor, 'fill-opacity': 0.42 },
+        },
+        {
+            id: 'district-highlight-outline',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'packageId'], '__nosel__'],
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': dColor, 'line-width': interpZoom(wz, 2.6, wz + 5, 5.5), 'line-opacity': 1 },
         },
         // 路网（M3-B Gabriel 骨架走廊）：干道 highway 走平面骨架边、粗细∝累加流量、常显；
         // 街道 street 沿走廊汇入干道（bundling）；小路 local 区内最深显。
