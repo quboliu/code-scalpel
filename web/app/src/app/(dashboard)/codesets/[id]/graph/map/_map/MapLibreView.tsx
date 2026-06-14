@@ -10,6 +10,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
 import { baseStyle, buildLayers, REL_EDGE_COLORS, SOURCE_ID } from './lib/style'
+import { FocusSubgraph, type FocusGraph, type FocusNeighbor } from './FocusSubgraph'
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 
@@ -20,8 +21,10 @@ interface Props {
 export default function MapLibreView({ projectId }: Props) {
     const containerRef = useRef<HTMLDivElement | null>(null)
     const mapRef = useRef<MapLibreMap | null>(null)
+    const focusApiRef = useRef<{ focusById: (id: string) => void; clear: () => void } | null>(null)
     const [status, setStatus] = useState<Status>('loading')
     const [errMsg, setErrMsg] = useState('')
+    const [focus, setFocus] = useState<FocusGraph | null>(null)
 
     useEffect(() => {
         if (!containerRef.current) return
@@ -57,7 +60,7 @@ export default function MapLibreView({ projectId }: Props) {
                 map.on('load', () => {
                     if (disposed || controller.signal.aborted) return
                     map.addSource(SOURCE_ID, { type: 'geojson', data: data as unknown as GeoJSON.FeatureCollection })
-                    wireInteractions(map)
+                    focusApiRef.current = wireInteractions(map, setFocus, buildGraphIndex(data))
 
                     // MapLibre 常坑：容器在 init 时高度可能为 0（flex 布局未结算），
                     // 地图会建成 0 高（canvas 退化默认 300）且不自动 resize，cameraForBounds
@@ -116,6 +119,13 @@ export default function MapLibreView({ projectId }: Props) {
     return (
         <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
             <div ref={containerRef} className="min-h-0 w-full flex-1" />
+            {focus && (
+                <FocusSubgraph
+                    graph={focus}
+                    onClose={() => focusApiRef.current?.clear()}
+                    onPick={(id) => focusApiRef.current?.focusById(id)}
+                />
+            )}
             {status === 'loading' && (
                 <Overlay>
                     <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />
@@ -177,9 +187,9 @@ function resolveBbox(data: MapGeoJSON): [number, number, number, number] | null 
 const NO_FOCUS_EDGE = ['==', ['get', 'kind'], '__nofocus__'] as unknown as ExpressionSpecification
 const NO_FOCUS_NODE = ['==', ['get', 'symbolId'], '__nofocus__'] as unknown as ExpressionSpecification
 
-// wireInteractions：hover 高亮指针 + 点击楼/房间弹 popup + 点击追踪调用链高亮（click-to-trace）。
-// 点函数 → 只亮它的入边/出边（含跨文件）+ 连通函数描边，其余照旧（基底淡）；点空白复位。
-function wireInteractions(map: MapLibreMap) {
+// wireInteractions：hover 指针 + 点击房间 → 地理高亮（背景上下文）+ 弹出紧凑焦点子图覆盖层；
+// 点楼弹文件 popup；点空白复位。返回 {focusById, clear} 供覆盖层内点击邻居卡片再聚焦/关闭。
+function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => void, index: GraphIndex) {
     for (const layer of ['room-fill', 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
             map.getCanvas().style.cursor = 'pointer'
@@ -189,11 +199,50 @@ function wireInteractions(map: MapLibreMap) {
         })
     }
 
+    // 焦点态背景压暗（Codex P1：非相关背景 desaturate，让焦点子图浮起）。聚焦时存原 paint、设暗值；
+    // 复位时还原。layer 只建一次（fitWhenSized 有 fitted 守卫），故 setPaintProperty 状态稳定。
+    const DIM: Array<[string, string, number]> = [
+        ['district-fill', 'fill-opacity', 0.03],
+        ['room-fill', 'fill-opacity', 0.1],
+        ['room-outline', 'line-opacity', 0.12],
+        ['building-fill', 'fill-opacity', 0.45],
+        ['room-label', 'text-opacity', 0],
+        ['road-call', 'line-opacity', 0.05],
+        ['road-call-arrow', 'text-opacity', 0],
+        ['road-call-cross', 'line-opacity', 0.04],
+    ]
+    let savedPaint: Array<[string, string, unknown]> | null = null
+    const dimBackground = () => {
+        if (savedPaint) return
+        savedPaint = DIM.map(([l, p]) => [l, p, map.getPaintProperty(l, p)])
+        for (const [l, p, v] of DIM) {
+            try {
+                map.setPaintProperty(l, p, v)
+            } catch {
+                /* layer 可能未加（空 bbox 路径）*/
+            }
+        }
+    }
+    const restoreBackground = () => {
+        if (!savedPaint) return
+        for (const [l, p, orig] of savedPaint) {
+            try {
+                map.setPaintProperty(l, p, orig)
+            } catch {
+                /* noop */
+            }
+        }
+        savedPaint = null
+    }
+
     const clearFocus = () => {
         map.setFilter('road-call-focus', NO_FOCUS_EDGE)
         map.setFilter('road-call-focus-arrow', NO_FOCUS_EDGE)
         map.setFilter('room-focus-outline', NO_FOCUS_NODE)
         map.setFilter('room-focus-source', NO_FOCUS_NODE)
+        map.setFilter('room-focus-fill', NO_FOCUS_NODE)
+        map.setFilter('room-focus-label', NO_FOCUS_NODE)
+        restoreBackground()
     }
     const focusSymbol = (symId: string) => {
         // 点击追踪：亮该节点的全部关系边（CALLS/RETURNS/IMPLEMENTS/EMBEDS），不止调用——叶子函数
@@ -270,48 +319,43 @@ function wireInteractions(map: MapLibreMap) {
             ['==', ['get', 'kind'], 'room'],
             ['in', ['get', 'symbolId'], ['literal', Array.from(others)]],
         ] as unknown as ExpressionSpecification)
+        // 焦点子图：源 + 一跳邻居的卡片底 + 名字 at-any-zoom。
+        const focusIds = [symId, ...Array.from(others)]
+        const focusNodeFilter = [
+            'all',
+            ['==', ['get', 'kind'], 'room'],
+            ['in', ['get', 'symbolId'], ['literal', focusIds]],
+        ] as unknown as ExpressionSpecification
+        map.setFilter('room-focus-fill', focusNodeFilter)
+        map.setFilter('room-focus-label', focusNodeFilter)
+        map.setPaintProperty('room-focus-label', 'text-color', [
+            'case',
+            ['==', ['get', 'symbolId'], symId],
+            '#ea580c',
+            '#1e293b',
+        ] as unknown as ExpressionSpecification)
+        // 背景压暗，焦点子图浮起。
+        dimBackground()
         return counts
     }
 
-    // 房间（函数）：名 + 类型 + 行数 + 点击追踪高亮调用链 + caller/callee 计数（明示有无可追踪边）。
+    // focusById：地理高亮（背景上下文）+ 构造紧凑焦点子图数据 → 弹覆盖层。覆盖层内点邻居卡片复用它。
+    const focusById = (symId: string) => {
+        if (!symId) return
+        focusSymbol(symId)
+        setFocus(gatherSubgraph(index, symId))
+    }
+    const clear = () => {
+        clearFocus()
+        setFocus(null)
+    }
+
+    // 房间（函数/类型）：地理高亮 + 弹紧凑焦点子图覆盖层（设计图式干净子图）。
     map.on('click', 'room-fill', (e) => {
         const f = e.features?.[0]
         if (!f) return
         const symId = String(f.properties?.symbolId ?? '')
-        const empty = {
-            callers: 0, callees: 0, returns: 0, returnedBy: 0,
-            implements: 0, implementedBy: 0, embeds: 0, embeddedBy: 0,
-        }
-        const counts = symId ? focusSymbol(symId) : empty
-        const name = String(f.properties?.name ?? '')
-        const kind = String(f.properties?.symbolKind ?? '')
-        const loc = f.properties?.loc
-        // 关系邻域分类展示（按类型分色，与连线一致），出/入边各自措辞。任一非 0 即列；全 0 才说"无关系边"。
-        const C = REL_EDGE_COLORS
-        const parts: string[] = []
-        const add = (n: number, color: string, label: string) => {
-            if (n) parts.push(`<span style="color:${color}">${n} ${label}</span>`)
-        }
-        add(counts.callers, C.CALLS_IN, '调用方')
-        add(counts.callees, C.CALLS_OUT, '被调用')
-        add(counts.returns, C.RETURNS, '返回类型')
-        add(counts.returnedBy, C.RETURNS, '处返回它')
-        add(counts.implementedBy, C.IMPLEMENTS, '实现者')
-        add(counts.implements, C.IMPLEMENTS, '实现接口')
-        add(counts.embeds, C.EMBEDS, '内嵌类型')
-        add(counts.embeddedBy, C.EMBEDS, '被内嵌')
-        const rel = parts.length
-            ? parts.join(' · ')
-            : '<span style="color:#94a3b8">无内部关系边（仅调用 stdlib / 返回基础类型）</span>'
-        const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
-            <div style="font-weight:600">${escapeHtml(name)}</div>
-            <div style="color:#64748b;margin-top:2px">${escapeHtml(kind)}${loc ? ` · ${loc} 行` : ''}</div>
-            <div style="margin-top:4px">${rel}</div>
-        </div>`
-        new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
-            .setLngLat(e.lngLat)
-            .setHTML(html)
-            .addTo(map)
+        if (symId) focusById(symId)
     })
     map.on('click', 'building-fill', (e) => {
         // 点到房间时不再重复弹楼 popup（消除双 popup）。
@@ -329,11 +373,66 @@ function wireInteractions(map: MapLibreMap) {
             .setHTML(html)
             .addTo(map)
     })
-    // 点空白（未命中房间/楼）→ 清除聚焦。
+    // 点空白（未命中房间/楼）→ 清除聚焦 + 关覆盖层。
     map.on('click', (e) => {
         const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill'] })
-        if (hits.length === 0) clearFocus()
+        if (hits.length === 0) clear()
     })
+
+    return { focusById, clear }
+}
+
+// GraphIndex：从完整 geojson 一次性建的"节点名/类型索引 + 出/入边邻接表"。**不用 querySourceFeatures**
+// （那只返回当前已加载瓦片内的要素，远邻居拿不到名字 → 退化成显 id）；用全量索引保证任意位置邻居都解析到名。
+type GraphIndex = {
+    nodeIndex: Map<string, { name: string; kind: string }>
+    outAdj: Map<string, Array<{ id: string; rel: string }>>
+    inAdj: Map<string, Array<{ id: string; rel: string }>>
+}
+
+function buildGraphIndex(data: MapGeoJSON): GraphIndex {
+    const nodeIndex = new Map<string, { name: string; kind: string }>()
+    const outAdj = new Map<string, Array<{ id: string; rel: string }>>()
+    const inAdj = new Map<string, Array<{ id: string; rel: string }>>()
+    const seen = new Set<string>()
+    for (const f of data.features) {
+        const p = (f as { properties?: Record<string, unknown> }).properties
+        if (!p) continue
+        if (p.kind === 'room') {
+            const id = String(p.symbolId ?? '')
+            if (id && !nodeIndex.has(id)) nodeIndex.set(id, { name: String(p.name ?? ''), kind: String(p.symbolKind ?? '') })
+        } else if (p.kind === 'relEdge') {
+            const s = String(p.source ?? '')
+            const t = String(p.target ?? '')
+            const rel = String(p.relType ?? '')
+            if (!s || !t) continue
+            const key = rel + '|' + s + '|' + t
+            if (seen.has(key)) continue
+            seen.add(key)
+            if (!outAdj.has(s)) outAdj.set(s, [])
+            outAdj.get(s)!.push({ id: t, rel })
+            if (!inAdj.has(t)) inAdj.set(t, [])
+            inAdj.get(t)!.push({ id: s, rel })
+        }
+    }
+    return { nodeIndex, outAdj, inAdj }
+}
+
+// gatherSubgraph：纯索引查找构造"源 + 一跳邻居（带 relType/方向）"。入边(s→源)=谁指向它；出边(源→t)=它指向谁。
+function gatherSubgraph(index: GraphIndex, symId: string): FocusGraph | null {
+    const src = index.nodeIndex.get(symId)
+    if (!src) return null
+    const order = (rel: string) => (rel === 'CALLS' ? 0 : rel === 'RETURNS' ? 1 : rel === 'IMPLEMENTS' ? 2 : 3)
+    const toN = (x: { id: string; rel: string }): FocusNeighbor => {
+        const m = index.nodeIndex.get(x.id)
+        return { id: x.id, rel: x.rel, name: m?.name || x.id, kind: m?.kind || '' }
+    }
+    const sortN = (a: FocusNeighbor, b: FocusNeighbor) => order(a.rel) - order(b.rel) || a.name.localeCompare(b.name)
+    return {
+        source: { id: symId, name: src.name, kind: src.kind },
+        incoming: (index.inAdj.get(symId) ?? []).map(toN).sort(sortN),
+        outgoing: (index.outAdj.get(symId) ?? []).map(toN).sort(sortN),
+    }
 }
 
 function escapeHtml(s: string): string {

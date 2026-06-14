@@ -494,12 +494,22 @@ export function buildLayers(wz: number): LayerSpecification[] {
             },
             paint: { 'text-color': FOCUS_EDGE, 'text-halo-color': HALO, 'text-halo-width': 1.4 },
         },
+        // 焦点节点卡片底（Codex P1：焦点子图是真卡片不是空心框）。基底 room-fill 被压暗时，焦点节点
+        // 仍以类型底色实填——源+一跳邻居都填。minzoom 0 任意缩放可见。filter 由 MapLibreView 设。
+        {
+            id: 'room-focus-fill',
+            type: 'fill',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'symbolId'], '__nofocus__'],
+            paint: { 'fill-color': roomColor(), 'fill-opacity': 0.95 },
+        },
         {
             id: 'room-focus-outline',
             type: 'line',
             source: SOURCE_ID,
             filter: ['==', ['get', 'symbolId'], '__nofocus__'],
-            paint: { 'line-color': '#94a3b8', 'line-width': 1.4, 'line-opacity': 0.9 }, // 连通函数：次级描边
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': roomBorderColor(), 'line-width': 1.8, 'line-opacity': 0.95 }, // 连通节点：类型彩描边
         },
         {
             id: 'room-focus-source',
@@ -507,6 +517,28 @@ export function buildLayers(wz: number): LayerSpecification[] {
             source: SOURCE_ID,
             filter: ['==', ['get', 'symbolId'], '__nofocus__'],
             paint: { 'line-color': FOCUS_EDGE, 'line-width': 3.4, 'line-opacity': 1 }, // 点击的源函数：醒目粗描边
+        },
+        // 焦点子图标签（Codex P1：聚焦时源+一跳邻居的名字 at-any-zoom 强制可读）。无 minzoom、
+        // allow-overlap=true：缩放退远到看全 trace 时，参与节点的名字也不消失（解"卡片消失只剩浮线"）。
+        // 字底加白底胶囊感（halo 粗）；置于最顶。filter 由 MapLibreView 动态设为焦点节点集合。
+        {
+            id: 'room-focus-label',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'symbolId'], '__nofocus__'],
+            layout: {
+                'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
+                'text-font': [FONT_BOLD],
+                'text-size': 12,
+                'text-allow-overlap': true,
+                'text-max-width': 14,
+            },
+            paint: {
+                // 默认深灰；源节点名由 MapLibreView 动态设为橙(case on symId)。白色粗 halo 当卡片底。
+                'text-color': DISTRICT_LABEL_TEXT,
+                'text-halo-color': HALO,
+                'text-halo-width': 2.4,
+            },
         },
     ]
 }

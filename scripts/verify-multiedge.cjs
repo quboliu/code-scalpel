@@ -5,6 +5,7 @@ const { withPage } = require('../.agents/skills/frontend-verify/verify.cjs')
 
 const PID = '971fb8c1-fad7-4a8a-b181-33132db7f064'
 const NODES = [
+    { tag: 'run局部', id: 'func:github.com/quboliu/code-scalpel/backend/scripts.run', c: [2.17347258, 3.20187112] },
     { tag: 'Tool接口', id: 'interface:github.com/quboliu/code-scalpel/backend/pkg/agent.Tool', c: [2.2732496, 5.362245939999999] },
     { tag: 'Analyze方法', id: 'method:github.com/quboliu/code-scalpel/backend/pkg/analyzer/javajdt.JdtAnalyzer.Analyze', c: [1.23783682, 3.34567256] },
 ]
@@ -32,33 +33,15 @@ async function focusAndShoot(page, node) {
     }, node)
     if (!res.pix) return { ...res, focusEdges: 0, popup: '(room 未渲染)', clicked: false }
     await page.mouse.click(res.pix.x, res.pix.y)
-    await new Promise((r) => setTimeout(r, 700))
-    // 点完把视野 fit 到整个聚焦邻域（所有 focus 边的范围），让关系全可见——出好截图。
-    await page.evaluate(async () => {
-        const map = window.__csmap
-        const flt = map.getFilter('road-call-focus')
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-        const walk = (co) => {
-            if (typeof co[0] === 'number') {
-                if (co[0] < minX) minX = co[0]; if (co[0] > maxX) maxX = co[0]
-                if (co[1] < minY) minY = co[1]; if (co[1] > maxY) maxY = co[1]
-            } else co.forEach(walk)
-        }
-        try {
-            for (const f of map.querySourceFeatures('map', { filter: flt })) walk(f.geometry.coordinates)
-        } catch (e) {}
-        if (isFinite(minX) && maxX > minX) {
-            await new Promise((r) => {
-                map.once('idle', r)
-                map.fitBounds([[minX, minY], [maxX, maxY]], { padding: 80, duration: 0, maxZoom: 17 })
-            })
-        }
-    })
-    await new Promise((r) => setTimeout(r, 700))
+    await new Promise((r) => setTimeout(r, 800))
+    // 真实体验：用户点击时已深缩放进文件（卡片可读的 zoom）。保持点击当时的相机不动直接截图，
+    // 即"源+近邻卡片 + 局部连线 + 背景压暗"的实际观感（跨文件边走向屏外，靠 at-any-zoom 标签可寻）。
     const after = await page.evaluate(() => {
         const map = window.__csmap
         const fe = map.queryRenderedFeatures(undefined, { layers: ['road-call-focus'] }).length
-        // focus 边按 relType 统计（用 setFilter 后的源要素）
+        const ff = map.queryRenderedFeatures(undefined, { layers: ['room-focus-fill'] }).length
+        const fl = map.queryRenderedFeatures(undefined, { layers: ['room-focus-label'] }).length
+        const dimRoom = map.getPaintProperty('room-fill', 'fill-opacity') // 应被压暗到 0.1
         const flt = map.getFilter('road-call-focus')
         let byType = {}
         try {
@@ -68,7 +51,7 @@ async function focusAndShoot(page, node) {
             }
         } catch (e) {}
         const pop = document.querySelector('.maplibregl-popup-content')
-        return { focusEdges: fe, byType, popup: pop ? pop.innerText.replace(/\s+/g, ' ').trim() : '(无 popup)' }
+        return { focusEdges: fe, focusFills: ff, focusLabels: fl, dimmedRoomOpacity: dimRoom, byType, popup: pop ? pop.innerText.replace(/\s+/g, ' ').trim() : '(无 popup)' }
     })
     return { ...res, ...after, clicked: true }
 }
@@ -83,8 +66,8 @@ withPage(async (page, ctx) => {
     for (const node of NODES) {
         const r = await focusAndShoot(page, node)
         console.log(`\n[${node.tag}] zoom=${r.zoom} roomsRendered=${r.roomsAtZoom} clicked=${r.clicked}`)
-        console.log(`  focusEdges(rendered)=${r.focusEdges}  byType=${JSON.stringify(r.byType || {})}`)
-        console.log(`  popup="${r.popup}"`)
+        console.log(`  focusEdges=${r.focusEdges} focusFills=${r.focusFills} focusLabels=${r.focusLabels} dimmedRoomOpacity=${r.dimmedRoomOpacity}`)
+        console.log(`  byType=${JSON.stringify(r.byType || {})}  popup="${r.popup}"`)
         const safe = node.tag.replace(/[^\w]/g, '_')
         await page.screenshot({ path: `/tmp/multiedge_${safe}.png` })
         console.log(`  shot=/tmp/multiedge_${safe}.png`)
