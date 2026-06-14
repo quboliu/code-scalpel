@@ -972,6 +972,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(r)}},
 				Properties: map[string]any{
 					"kind":       "room",
+					"symbolId":   s.ID, // 点击追踪用：匹配调用边 source/target
 					"fileId":     file,
 					"name":       s.Name,
 					"symbolKind": s.Kind,

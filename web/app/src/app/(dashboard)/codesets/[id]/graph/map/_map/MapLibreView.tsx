@@ -5,7 +5,7 @@
 // 取代旧 deck.gl + protobuf 瓦片渲染路径。亮色基调（硬性 UI 原则）。
 
 import { useEffect, useRef, useState } from 'react'
-import { Map as MapLibreMap, NavigationControl, Popup } from 'maplibre-gl'
+import { Map as MapLibreMap, NavigationControl, Popup, type ExpressionSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
@@ -173,8 +173,12 @@ function resolveBbox(data: MapGeoJSON): [number, number, number, number] | null 
     return [minLng, minLat, maxLng, maxLat]
 }
 
-// wireInteractions：hover 高亮指针 + 点击楼/房间弹 popup（亮色卡片）。
-// 房间在楼之上，点击优先命中房间（函数）；点击空白楼区弹文件。
+// 点击追踪高亮（round-3）：聚焦层默认 filter（匹配空）。
+const NO_FOCUS_EDGE = ['==', ['get', 'kind'], '__nofocus__'] as unknown as ExpressionSpecification
+const NO_FOCUS_NODE = ['==', ['get', 'symbolId'], '__nofocus__'] as unknown as ExpressionSpecification
+
+// wireInteractions：hover 高亮指针 + 点击楼/房间弹 popup + 点击追踪调用链高亮（click-to-trace）。
+// 点函数 → 只亮它的入边/出边（含跨文件）+ 连通函数描边，其余照旧（基底淡）；点空白复位。
 function wireInteractions(map: MapLibreMap) {
     for (const layer of ['room-fill', 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
@@ -184,10 +188,41 @@ function wireInteractions(map: MapLibreMap) {
             map.getCanvas().style.cursor = ''
         })
     }
-    // 房间（函数）：名 + 类型 + 行数。
+
+    const clearFocus = () => {
+        map.setFilter('road-call-focus', NO_FOCUS_EDGE)
+        map.setFilter('road-call-focus-arrow', NO_FOCUS_EDGE)
+        map.setFilter('room-focus-outline', NO_FOCUS_NODE)
+    }
+    const focusSymbol = (symId: string) => {
+        const edgeFilter = [
+            'all',
+            ['==', ['get', 'kind'], 'callEdge'],
+            ['any', ['==', ['get', 'source'], symId], ['==', ['get', 'target'], symId]],
+        ] as unknown as ExpressionSpecification
+        map.setFilter('road-call-focus', edgeFilter)
+        map.setFilter('road-call-focus-arrow', edgeFilter)
+        // 连通函数集（含自身）：查相连调用边收集另一端，给这些房间描橙边。
+        const ids = new Set<string>([symId])
+        for (const e of map.querySourceFeatures(SOURCE_ID, { filter: edgeFilter })) {
+            const s = e.properties?.source
+            const t = e.properties?.target
+            if (s) ids.add(String(s))
+            if (t) ids.add(String(t))
+        }
+        map.setFilter('room-focus-outline', [
+            'all',
+            ['==', ['get', 'kind'], 'room'],
+            ['in', ['get', 'symbolId'], ['literal', Array.from(ids)]],
+        ] as unknown as ExpressionSpecification)
+    }
+
+    // 房间（函数）：名 + 类型 + 行数 + 点击追踪高亮调用链。
     map.on('click', 'room-fill', (e) => {
         const f = e.features?.[0]
         if (!f) return
+        const symId = String(f.properties?.symbolId ?? '')
+        if (symId) focusSymbol(symId)
         const name = String(f.properties?.name ?? '')
         const kind = String(f.properties?.symbolKind ?? '')
         const loc = f.properties?.loc
@@ -199,6 +234,11 @@ function wireInteractions(map: MapLibreMap) {
             .setLngLat(e.lngLat)
             .setHTML(html)
             .addTo(map)
+    })
+    // 点空白（未命中房间/楼）→ 清除聚焦。
+    map.on('click', (e) => {
+        const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill'] })
+        if (hits.length === 0) clearFocus()
     })
     map.on('click', 'building-fill', (e) => {
         const f = e.features?.[0]

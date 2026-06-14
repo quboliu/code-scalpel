@@ -39,6 +39,7 @@ const CARD_FILL = '#ffffff'
 const CARD_BORDER = '#e2e8f0' // slate-200
 const ROOM_BORDER = '#cbd5e1' // slate-300（房间隔墙）
 const CALL_EDGE = '#0d9488' // teal-600（函数调用边/箭头，对标设计图 teal 走线）
+const FOCUS_EDGE = '#ea580c' // orange-600（点击追踪高亮：聚焦节点的调用链，醒目区别于基底 teal）
 const LABEL_TEXT = '#334155' // slate-700
 const DISTRICT_LABEL_TEXT = '#1e293b' // slate-800
 const HALO = '#ffffff'
@@ -402,6 +403,41 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-halo-color': HALO,
                 'text-halo-width': 2,
             },
+        },
+        // ── 点击追踪高亮（round-3）：默认 filter 匹配空，MapLibreView 在点击函数时 setFilter 到
+        // 该函数的调用链（入边/出边，含跨文件）。橙色醒目、置于最顶、低 minzoom（点了任何缩放都看得见链）。
+        {
+            id: 'road-call-focus',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], '__nofocus__'],
+            // 无 minzoom：聚焦是显式点击，链路在任意缩放都要可见（hub 的链跨全图，fitBounds 会到很低 zoom）。
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': FOCUS_EDGE, 'line-width': interpZoom(0, 1.0, 22, 3.4), 'line-opacity': 0.95 },
+        },
+        {
+            id: 'road-call-focus-arrow',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], '__nofocus__'],
+            layout: {
+                'symbol-placement': 'line',
+                'symbol-spacing': 80,
+                'text-field': '→',
+                'text-font': [FONT],
+                'text-size': interpZoom(0, 11, 22, 22),
+                'text-keep-upright': false,
+                'text-allow-overlap': true,
+                'text-rotation-alignment': 'map',
+            },
+            paint: { 'text-color': FOCUS_EDGE, 'text-halo-color': HALO, 'text-halo-width': 1.4 },
+        },
+        {
+            id: 'room-focus-outline',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'symbolId'], '__nofocus__'],
+            paint: { 'line-color': FOCUS_EDGE, 'line-width': 2.4, 'line-opacity': 1 },
         },
     ]
 }
