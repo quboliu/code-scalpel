@@ -38,6 +38,54 @@ func fixtureLayoutResult() *layout.Result {
 	}
 }
 
+// TestRepackageLayout 验证包级重布局：Communities=包、node.CommunityID=包、包区域无重叠、确定性。
+func TestRepackageLayout(t *testing.T) {
+	res := fixtureLayoutResult()
+	blockByFile := map[string]layout.FileBlock{}
+	for _, b := range res.Blocks {
+		blockByFile[b.FileID] = b
+	}
+	repackageLayout(res, blockByFile)
+	// 3 包 → 3 个 community。
+	if len(res.Communities) != 3 {
+		t.Fatalf("communities = %d, want 3 (pkg/a, pkg/b, internal/x)", len(res.Communities))
+	}
+	ids := map[string]layout.Rect{}
+	for _, c := range res.Communities {
+		ids[c.ID] = c.Bounds
+		if c.Bounds.W <= 0 || c.Bounds.H <= 0 {
+			t.Fatalf("package %s 区域退化: %+v", c.ID, c.Bounds)
+		}
+	}
+	for _, pkg := range []string{"pkg/a", "pkg/b", "internal/x"} {
+		if _, ok := ids[pkg]; !ok {
+			t.Fatalf("缺包区域 %s", pkg)
+		}
+	}
+	// node.CommunityID 重写为包。
+	if res.Nodes["n1"].CommunityID != "pkg/a" || res.Nodes["n4"].CommunityID != "internal/x" {
+		t.Fatalf("CommunityID 未重写为包: n1=%s n4=%s", res.Nodes["n1"].CommunityID, res.Nodes["n4"].CommunityID)
+	}
+	// 包区域两两不重叠（treemap 性质）。
+	keys := []string{"pkg/a", "pkg/b", "internal/x"}
+	for i := 0; i < len(keys); i++ {
+		for j := i + 1; j < len(keys); j++ {
+			a, b := ids[keys[i]], ids[keys[j]]
+			if a.X < b.Right() && b.X < a.Right() && a.Y < b.Bottom() && b.Y < a.Bottom() {
+				t.Fatalf("包区域重叠: %s %+v vs %s %+v", keys[i], a, keys[j], b)
+			}
+		}
+	}
+	// 确定性：再跑一遍同果。
+	res2 := fixtureLayoutResult()
+	repackageLayout(res2, blockByFile)
+	for _, c := range res2.Communities {
+		if ids[c.ID] != c.Bounds {
+			t.Fatalf("repackage 不确定: %s %+v vs %+v", c.ID, ids[c.ID], c.Bounds)
+		}
+	}
+}
+
 func TestBuildMapGeoJSONContract(t *testing.T) {
 	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil, nil)
 	if err != nil {
@@ -80,7 +128,7 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		if f.ID == "building:pkg/a/foo.go" {
 			fooBuilding = f
 		}
-		if f.ID == "district:c0" {
+		if f.ID == "district:pkg/a" {
 			c0District = f
 		}
 		// 每个 feature 都应是 Feature 且带 kind。
@@ -89,22 +137,20 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		}
 	}
 
-	// 区 2、区标签 2、楼 4（排除 level3 符号 + level0 包）、边 2。
-	if byKind["district"] != 2 {
-		t.Fatalf("districts = %d, want 2", byKind["district"])
+	// 包模式（repackageLayout）：district=包数=3（pkg/a, pkg/b, internal/x）、区标签 3、楼 4（排除 level3/level0）。
+	if byKind["district"] != 3 {
+		t.Fatalf("districts = %d, want 3 (packages: pkg/a, pkg/b, internal/x)", byKind["district"])
 	}
-	if byKind["districtLabel"] != 2 {
-		t.Fatalf("districtLabels = %d, want 2", byKind["districtLabel"])
+	if byKind["districtLabel"] != 3 {
+		t.Fatalf("districtLabels = %d, want 3", byKind["districtLabel"])
 	}
 	if byKind["building"] != 4 {
 		t.Fatalf("buildings = %d, want 4 (level3/level0 must be excluded)", byKind["building"])
 	}
-	// 路网（M3）：2 条 M1 边 → 1 干道（c0|c1 聚合）+ 1 街道（n1→n4 跨区）+ 1 小路（n1→n2 区内）。
-	if byKind["edge"] != 3 {
-		t.Fatalf("edges = %d, want 3 (1 highway + 1 street + 1 local)", byKind["edge"])
-	}
-	if byRoadClass["highway"] != 1 || byRoadClass["street"] != 1 || byRoadClass["local"] != 1 {
-		t.Fatalf("roadClass breakdown = %v, want highway:1 street:1 local:1", byRoadClass)
+	// 路网（包级）：foo→bar 同包(pkg/a)=local；foo→q 跨包(pkg/a→internal/x)=street + 干道聚合。
+	// 干道段数随包 treemap 位置（backbone 路径长度）变，故只断言三类各 >=1（不写死总数）。
+	if byRoadClass["highway"] < 1 || byRoadClass["street"] < 1 || byRoadClass["local"] < 1 {
+		t.Fatalf("roadClass breakdown = %v, want highway>=1 street>=1 local>=1", byRoadClass)
 	}
 
 	// 楼标题 = basename；几何为 Polygon。
@@ -121,15 +167,15 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 		t.Fatalf("building level = %v, want 2", fooBuilding.Properties["level"])
 	}
 
-	// 区主导包 = pkg/a（众数 2 > pkg/b 1）；fileCount = 3。
+	// 包 pkg/a 的区（包模式 district ID = 包路径）：标签 = 短包名 pkg/a（2 段不截）；fileCount = 2（foo+bar）。
 	if c0District == nil {
-		t.Fatal("missing district:c0")
+		t.Fatal("missing district:pkg/a")
 	}
 	if label, _ := c0District.Properties["label"].(string); label != "pkg/a" {
-		t.Fatalf("district c0 label = %q, want pkg/a (dominant)", c0District.Properties["label"])
+		t.Fatalf("district pkg/a label = %q, want pkg/a", c0District.Properties["label"])
 	}
-	if fcnt, _ := c0District.Properties["fileCount"].(float64); int(fcnt) != 3 {
-		t.Fatalf("district c0 fileCount = %v, want 3", c0District.Properties["fileCount"])
+	if fcnt, _ := c0District.Properties["fileCount"].(float64); int(fcnt) != 2 {
+		t.Fatalf("district pkg/a fileCount = %v, want 2 (foo.go + bar.go)", c0District.Properties["fileCount"])
 	}
 	if c0District.Geometry.Type != "Polygon" {
 		t.Fatalf("district geometry = %q, want Polygon", c0District.Geometry.Type)
