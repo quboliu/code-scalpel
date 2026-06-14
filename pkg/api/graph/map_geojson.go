@@ -32,7 +32,7 @@ const (
 	coordPrecision   = 1e7 // 经纬度保留 7 位小数（控 JSON 体积）
 	defaultBuildingW = 220.0
 	defaultBuildingH = 96.0
-	mapColorPaletteN = 10 // 与前端调色板档数一致
+	mapColorPaletteN = 18 // 与前端 DISTRICT_COLORS 档数一致（评审 P1：10→18 降相邻包撞色）
 )
 
 // GetMapGeoJSON 从已固化布局（Neo4j，M1 写盘）产出 GeoJSON FeatureCollection（lng/lat），

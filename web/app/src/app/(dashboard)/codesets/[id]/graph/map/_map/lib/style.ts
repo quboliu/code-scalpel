@@ -19,24 +19,32 @@ const GLYPHS_URL =
 const FONT = process.env.NEXT_PUBLIC_MAP_FONT || 'Noto Sans Regular'
 const FONT_BOLD = process.env.NEXT_PUBLIC_MAP_FONT_BOLD || 'Noto Sans Bold'
 
-// ── 调色板（移植自旧 deck.gl colors.ts 的 10 档容器色，与后端 colorIndex 对齐）─────
-// 饱和色用作描边/标签；区填充用同色低不透明度 → 淡 tint。
+// ── 调色板（18 色，按色相均分降低相邻包撞色概率；与后端 mapColorPaletteN 必须一致）─────
+// 饱和色用作描边/标签；区填充用同色低不透明度 → 淡 tint。评审 P1：10 色复用于 ~93 包 → 撞色，扩到 18。
 const DISTRICT_COLORS = [
-    '#3b82f6', // blue  (api)
-    '#22c55e', // green (graph)
-    '#f97316', // orange(web)
-    '#64748b', // slate (agent)
+    '#3b82f6', // blue
+    '#22c55e', // green
+    '#f97316', // orange
     '#8b5cf6', // violet
     '#06b6d4', // cyan
     '#f43f5e', // rose
     '#84cc16', // lime
     '#ca8a04', // amber
     '#6366f1', // indigo
+    '#ec4899', // pink
+    '#14b8a6', // teal
+    '#ef4444', // red
+    '#a855f7', // purple
+    '#0ea5e9', // sky
+    '#eab308', // yellow
+    '#10b981', // emerald
+    '#f59e0b', // amber2
+    '#0891b2', // cyan-dark
 ]
 
 // 楼（文件卡片）。
 const CARD_FILL = '#ffffff'
-const CARD_BORDER = '#e2e8f0' // slate-200
+const CARD_BORDER = '#cbd5e1' // slate-300（评审 P2：加深一档，白卡片在包淡色块内读出容器边界）
 const ROOM_BORDER = '#cbd5e1' // slate-300（房间隔墙）
 const CALL_EDGE = '#0d9488' // teal-600（函数调用边/箭头，对标设计图 teal 走线）
 const FOCUS_EDGE = '#ea580c' // orange-600（点击追踪：出边/被调=它调谁）
@@ -257,8 +265,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
             filter: ['==', ['get', 'kind'], 'district'],
             paint: {
                 'fill-color': dColor,
-                // 区底色压淡（Codex #5：0.06-0.14），拉进卡片层更淡，让卡片/连线浮起、不被大色块压过。
-                'fill-opacity': interpZoom(wz, 0.13, wz + 4, 0.05),
+                // 区底色淡 tint；远视稍提以让包邻里读出（评审 P1：远视对比不足），拉进压淡让卡片/连线浮起。
+                'fill-opacity': interpZoom(wz, 0.16, wz + 4, 0.06),
             },
         },
         {
@@ -266,10 +274,13 @@ export function buildLayers(wz: number): LayerSpecification[] {
             type: 'line',
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'district'],
+            layout: { 'line-join': 'round' }, // 圆角零成本近似（proper 圆角需瓦片几何，follow-up）
             paint: {
+                // 评审 P1 最高 ROI：包框描边过淡致"框线看不见+无围合"。用饱和包色描边（identity）+ 提不透明度
+                // + 加粗 → 包邻里清晰围合；18 色 + packagePad 物理留白保证相邻包可分（即便偶撞色）。
                 'line-color': dColor,
-                'line-width': interpZoom(wz, 0.8, wz + 5, 2.2),
-                'line-opacity': 0.55,
+                'line-width': interpZoom(wz, 1.4, wz + 5, 3.4),
+                'line-opacity': 0.85,
             },
         },
         // 路网（M3-B Gabriel 骨架走廊）：干道 highway 走平面骨架边、粗细∝累加流量、常显；
@@ -564,12 +575,14 @@ export function buildLayers(wz: number): LayerSpecification[] {
             layout: {
                 'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
                 'text-font': [FONT_BOLD],
-                'text-size': interpZoom(Math.max(wz - 1, 0), 11, wz + 3, 17),
+                'text-size': interpZoom(Math.max(wz - 1, 0), 12, wz + 3, 18),
                 'text-anchor': 'top-left',
                 'text-offset': [0.3, 0.3],
-                'text-allow-overlap': false, // 区名也走原生碰撞
+                'text-allow-overlap': false, // 区名走原生碰撞
                 'text-padding': 2,
                 'text-max-width': 16,
+                // 评审 P1：大包(文件多)优先保留标签，消除随机丢标签（小包让位、近景才显）。
+                'symbol-sort-key': ['*', -1, ['get', 'fileCount']] as unknown as ExpressionSpecification,
             },
             paint: {
                 'text-color': DISTRICT_LABEL_TEXT,
