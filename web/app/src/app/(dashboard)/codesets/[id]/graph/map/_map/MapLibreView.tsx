@@ -9,7 +9,7 @@ import { Map as MapLibreMap, NavigationControl, Popup, type ExpressionSpecificat
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
-import { baseStyle, buildLayers, REL_EDGE_COLORS, SOURCE_ID } from './lib/style'
+import { baseStyle, buildLayers, BUNDLE_LEGEND, KIND_LEGEND, REL_EDGE_COLORS, SOURCE_ID } from './lib/style'
 import { FocusSubgraph, type FocusGraph, type FocusNeighbor } from './FocusSubgraph'
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
@@ -119,6 +119,7 @@ export default function MapLibreView({ projectId }: Props) {
     return (
         <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
             <div ref={containerRef} className="min-h-0 w-full flex-1" />
+            {status === 'ready' && <Legend />}
             {focus && (
                 <FocusSubgraph
                     graph={focus}
@@ -151,6 +152,45 @@ function Overlay({ children }: { children: React.ReactNode }) {
     return (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-50/60">
             {children}
+        </div>
+    )
+}
+
+// Legend：读懂地图色编码——关系边色（捆绑走廊）+ 节点类型描边色（卡片）。右下角浮层、亮色清爽、
+// 默认 pointer-events-none 不挡交互；可折叠（默认展开）。
+function Legend() {
+    const [open, setOpen] = useState(true)
+    return (
+        <div className="pointer-events-auto absolute bottom-4 right-4 z-10 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[11px] text-slate-600 shadow-sm backdrop-blur-sm">
+            <button
+                className="flex w-full items-center justify-between gap-3 font-semibold text-slate-700"
+                onClick={() => setOpen((v) => !v)}
+            >
+                <span>图例</span>
+                <span className="text-slate-400">{open ? '–' : '+'}</span>
+            </button>
+            {open && (
+                <div className="mt-2 space-y-2">
+                    <div>
+                        <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">关系走廊</div>
+                        {BUNDLE_LEGEND.map((it) => (
+                            <div key={it.label} className="flex items-center gap-2 py-0.5">
+                                <span className="h-[3px] w-5 rounded-full" style={{ background: it.color }} />
+                                <span>{it.label}</span>
+                            </div>
+                        ))}
+                    </div>
+                    <div>
+                        <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">节点类型</div>
+                        {KIND_LEGEND.map((it) => (
+                            <div key={it.label} className="flex items-center gap-2 py-0.5">
+                                <span className="h-3 w-3 rounded-sm border-2" style={{ borderColor: it.color }} />
+                                <span>{it.label}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     )
 }

@@ -214,6 +214,21 @@ export const REL_EDGE_COLORS = {
     OTHER: '#94a3b8', // 兜底 灰
 } as const
 
+// 图例数据（前端 Legend 面板用）：关系边色（bundle 走廊）+ 节点类型描边色（卡片）。与样式表达式同源。
+export const BUNDLE_LEGEND = [
+    { label: '调用 calls', color: CALL_EDGE },
+    { label: '返回类型 returns', color: REL_EDGE_COLORS.RETURNS },
+    { label: '实现接口 implements', color: REL_EDGE_COLORS.IMPLEMENTS },
+    { label: '内嵌 embeds', color: REL_EDGE_COLORS.EMBEDS },
+] as const
+
+export const KIND_LEGEND = [
+    { label: '函数 Function', color: '#3b82f6' },
+    { label: '方法 Method', color: '#22c55e' },
+    { label: '类型 Type/Struct/Interface', color: '#8b5cf6' },
+    { label: '常量/变量 Const/Var', color: '#f59e0b' },
+] as const
+
 // baseStyle：无底图（只渲我们的数据），仅亮色背景 + glyphs 源。source/layer 在加载后注入。
 export function baseStyle(): StyleSpecification {
     return {
@@ -519,12 +534,19 @@ export function buildLayers(wz: number): LayerSpecification[] {
             filter: ['==', ['get', 'kind'], 'room'],
             minzoom: zRoom, // 卡片一出现就尽量显名（Codex #2 标签 LOD）；碰撞剔除 + 大房间优先保证不糊
             layout: {
-                'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
+                // 两行卡片（对齐设计图信息层级）：名（粗）+ 类型副标题（小灰）。换行并进首段（standalone '\n'
+                // 段会致整层静默不渲）；**format 段内 text-font 数组必须 ['literal',[...]] 包裹**，否则被当表达式
+                // 解析 → "Unknown expression 'Noto Sans Bold'" → 整层被 addLayer 静默拒绝（已踩坑，error 事件非 console.error）。
+                'text-field': [
+                    'format',
+                    ['concat', ['get', 'name'], '\n'], { 'text-font': ['literal', [FONT_BOLD]] },
+                    ['get', 'symbolKind'], { 'font-scale': 0.72, 'text-color': '#94a3b8' },
+                ] as unknown as ExpressionSpecification,
                 'text-font': [FONT],
                 'text-size': interpZoom(zRoom, 8, zRoom + 4, 13),
                 'text-allow-overlap': false, // 房间名走原生碰撞
                 'text-padding': 1,
-                'text-max-width': 9,
+                'text-max-width': 10,
                 // 大房间（LOC 多）优先显名（中 zoom 只显重要节点，深 zoom 渐显更多）。
                 'symbol-sort-key': ['*', -1, ['get', 'loc']] as unknown as ExpressionSpecification,
             },

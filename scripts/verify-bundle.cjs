@@ -83,5 +83,11 @@ withPage(async (page, ctx) => {
         console.error(`FAIL: 全楼 road-bundle-intra 渲染 0 段（数据 5100 段在 geojson）→ 静默渲染失败（多半是 paint 表达式非法）`)
         process.exit(2)
     }
-    console.log('OK: bundle 渲染非空')
+    // fail-closed：room-label 在缩放扫描里必须至少某档渲染非空（防 text-field format 表达式静默零渲染——已踩坑）。
+    const maxLabel = Math.max(...sweep.map((s) => s.roomLabel), 0)
+    if (maxLabel <= 0) {
+        console.error(`FAIL: room-label 全缩放档渲染 0（two-line format 表达式可能非法 → 静默零渲染）`)
+        process.exit(3)
+    }
+    console.log(`OK: bundle 渲染非空；room-label 峰值 ${maxLabel}`)
 }).catch((e) => { console.error('FATAL', e); process.exit(1) })
