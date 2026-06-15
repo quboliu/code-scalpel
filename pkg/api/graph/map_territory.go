@@ -18,8 +18,7 @@ import (
 
 const (
 	territoryGridN     = 340 // 栅格分辨率（每轴格数）—— 够细以把单个文件解析成省级子色块
-	territoryChaikin   = 3   // Chaikin 平滑迭代次数（海岸线圆滑度）
-	territoryCutoffMul = 2.6 // 海洋判定：距最近建筑 > 此倍中位建筑宽 → 海洋。调大 = 海岸线放开、相邻文件/包并成更大更饱满的岛（用户：1.8 太稀疏）
+	territoryCutoffMul = 5.0 // 海洋判定：距最近建筑 > 此倍中位建筑宽 → 海洋。调大 = 相邻包/文件并拢、块间海洋消失（用户：去掉包级色块间空隙），只远外缘留海
 )
 
 // territoryResult 同时含两级平滑色块：包(国，pkg→环组) + 文件(省，fileID→环组)。文件天然嵌在包内
@@ -182,54 +181,105 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 	cornerWorld := func(cid int) [2]float64 {
 		return [2]float64{minX + float64(cid%(N+1))*gw, minY + float64(cid/(N+1))*gh}
 	}
-	extract := func(edges map[int]map[[2]int]bool, ids []string) map[string][][][2]float64 {
-		out := make(map[string][][][2]float64, len(edges))
-		for idx, es := range edges {
-			if len(es) == 0 {
-				continue
-			}
-			for _, ring := range chainEdges(es) {
-				if len(ring) < 4 {
-					continue
-				}
-				world := make([][2]float64, len(ring))
-				for i, cid := range ring {
-					world[i] = cornerWorld(cid)
-				}
-				out[ids[idx]] = append(out[ids[idx]], chaikinClosed(world, territoryChaikin))
-			}
-		}
-		return out
+	// 共享平滑：文件边界角点全局算一次 → 相邻文件/包**严丝合缝**（无 per-ring Chaikin 缝隙）。
+	// 包边界 ⊆ 文件边界，故用文件边作 allEdges、两级复用同一 pos/keep（包边与内部文件边对齐）。
+	eps := math.Min(gw, gh) * smoothSimplifyMul
+	pos, keep := sharedSmooth(fileEdges, cornerWorld, eps, smoothIters)
+	return territoryResult{
+		pkg:  reconstructRings(pkgEdges, pkgIDs, pos, keep),
+		file: reconstructRings(fileEdges, fileIDs, pos, keep),
 	}
-	return territoryResult{pkg: extract(pkgEdges, pkgIDs), file: extract(fileEdges, fileIDs)}
 }
 
-const symbolGridN = 72      // 符号级 territory 每文件局部栅格分辨率（够分辨符号又不爆点数；配 simplify 控体积）
-const symbolChaikin = 2     // 符号环 Chaikin 平滑迭代（比省/国少一档，压点数）
-const symbolSimplify = 0.75 // 符号环简化容差 = 此倍格宽（塌掉楼梯直段，5930 环防 geojson 爆炸）
+const symbolGridN = 72        // 符号级 territory 每文件局部栅格分辨率（够分辨符号又不爆点数；配简化控体积）
+const smoothSimplifyMul = 0.5 // 简化容差 = 此倍格宽（共享地塌掉楼梯直段，控点数；勿过大致小块塌没）
+const smoothIters = 3         // 共享 Laplacian 平滑迭代次数（角点共享 → 平滑后相邻块严丝合缝、无缝隙）
 
-// simplifyClosed 闭合环简化：丢掉到"前后邻接线段"垂距 < eps 的点（塌平楼梯直段），多趟收敛。
-// 不丢角点（垂距大）。5930 个符号环若不简化，原始楼梯+Chaikin 会让 geojson 爆到 200MB+。
-func simplifyClosed(ring [][2]float64, eps float64) [][2]float64 {
-	for pass := 0; pass < 3 && len(ring) > 8; pass++ {
-		n := len(ring)
-		out := make([][2]float64, 0, n)
-		dropped := false
-		for i := 0; i < n; i++ {
-			prev := ring[(i-1+n)%n]
-			next := ring[(i+1)%n]
-			if len(out) > 0 && distPointSeg(ring[i], prev, next) < eps {
-				dropped = true
-				continue
-			}
-			out = append(out, ring[i])
+// sharedSmooth 对边界角点做**共享** Laplacian 平滑 + 全局简化标记：相邻区域共用同一角点（同一 cornerID），
+// 故平滑/简化后两侧边界**完全重合 → 无缝**（取代 per-ring 各自 Chaikin 造成的缝隙）。junction(degree≠2)
+// 固定不动（防三岔口撕裂）。allEdges 取最细一级（文件/符号）的全部边，使粗细两级（包/容器）位置一致。
+// 返回 (cornerID→平滑后世界坐标, cornerID→是否保留)。
+func sharedSmooth(allEdges map[int]map[[2]int]bool, cornerWorld func(int) [2]float64, eps float64, iters int) (map[int][2]float64, map[int]bool) {
+	adj := map[int]map[int]bool{}
+	link := func(a, b int) {
+		if adj[a] == nil {
+			adj[a] = map[int]bool{}
 		}
-		ring = out
-		if !dropped {
-			break
+		adj[a][b] = true
+	}
+	for _, es := range allEdges {
+		for e := range es {
+			link(e[0], e[1])
+			link(e[1], e[0])
 		}
 	}
-	return ring
+	pos := make(map[int][2]float64, len(adj))
+	for c := range adj {
+		pos[c] = cornerWorld(c)
+	}
+	twoNbrs := func(c int) (int, int, bool) {
+		if len(adj[c]) != 2 {
+			return 0, 0, false
+		}
+		ns := make([]int, 0, 2)
+		for n := range adj[c] {
+			ns = append(ns, n)
+		}
+		return ns[0], ns[1], true
+	}
+	for it := 0; it < iters; it++ {
+		next := make(map[int][2]float64, len(pos))
+		for c := range adj {
+			a, b, ok := twoNbrs(c)
+			if !ok { // junction / 端点固定
+				next[c] = pos[c]
+				continue
+			}
+			p, pa, pb := pos[c], pos[a], pos[b]
+			next[c] = [2]float64{0.5*p[0] + 0.25*(pa[0]+pb[0]), 0.5*p[1] + 0.25*(pa[1]+pb[1])}
+		}
+		pos = next
+	}
+	keep := make(map[int]bool, len(adj))
+	for c := range adj {
+		a, b, ok := twoNbrs(c)
+		if !ok || distPointSeg(pos[c], pos[a], pos[b]) >= eps {
+			keep[c] = true
+		}
+	}
+	return pos, keep
+}
+
+// reconstructRings 用共享角点位置 + 保留集重建各区域的环：相邻区域共用角点 → 边界严丝合缝。
+func reconstructRings(byRegion map[int]map[[2]int]bool, names []string, pos map[int][2]float64, keep map[int]bool) map[string][][][2]float64 {
+	out := make(map[string][][][2]float64, len(byRegion))
+	for idx, es := range byRegion {
+		if len(es) == 0 {
+			continue
+		}
+		for _, ring := range chainEdges(es) {
+			if len(ring) < 4 {
+				continue
+			}
+			w := make([][2]float64, 0, len(ring))
+			for _, cid := range ring {
+				if keep[cid] {
+					w = append(w, pos[cid])
+				}
+			}
+			// 兜底：简化后点太少（孤立小块所有点被塌掉）→ 用全角点（仍是平滑后的 pos），不让小区域消失。
+			if len(w) < 4 {
+				w = w[:0]
+				for _, cid := range ring {
+					w = append(w, pos[cid])
+				}
+			}
+			if len(w) >= 3 {
+				out[names[idx]] = append(out[names[idx]], w)
+			}
+		}
+	}
+	return out
 }
 
 // computeSymbolTerritories 把"栅格 Voronoi + Chaikin"下沉到符号层：在**文件省多边形内**（扫描线裁剪）
@@ -411,28 +461,11 @@ func computeSymbolTerritories(symRects map[string]layout.Rect, groupOf map[strin
 	cornerWorld := func(cid int) [2]float64 {
 		return [2]float64{minX + float64(cid%(N+1))*gw, minY + float64(cid/(N+1))*gh}
 	}
-	eps := math.Min(gw, gh) * symbolSimplify
-	extract := func(edges map[int]map[[2]int]bool, names []string) map[string][][][2]float64 {
-		out := make(map[string][][][2]float64, len(edges))
-		for idx, es := range edges {
-			if len(es) == 0 {
-				continue
-			}
-			for _, ring := range chainEdges(es) {
-				if len(ring) < 4 {
-					continue
-				}
-				world := make([][2]float64, len(ring))
-				for i, cid := range ring {
-					world[i] = cornerWorld(cid)
-				}
-				// 简化（塌楼梯直段）→ Chaikin 平滑。5930 环必须先简化,否则 geojson 爆炸。
-				out[names[idx]] = append(out[names[idx]], chaikinClosed(simplifyClosed(world, eps), symbolChaikin))
-			}
-		}
-		return out
-	}
-	return extract(symEdges, symIDs), extract(grpEdges, grpIDs)
+	// 共享平滑：符号边界角点全局算一次 → 相邻符号色块**严丝合缝**（无 per-ring 各自平滑造成的缝隙）。
+	// 容器组边界 ⊆ 符号边界，故复用同一 pos/keep（容器边与内部符号边对齐）。
+	eps := math.Min(gw, gh) * smoothSimplifyMul
+	pos, keep := sharedSmooth(symEdges, cornerWorld, eps, smoothIters)
+	return reconstructRings(symEdges, symIDs, pos, keep), reconstructRings(grpEdges, grpIDs, pos, keep)
 }
 
 // ringInteriorPoint 求环内部一个稳健的标签锚点（近似 pole of inaccessibility）：在 bbox 内撒点、
@@ -658,25 +691,4 @@ func chainEdges(edges map[[2]int]bool) [][]int {
 		}
 	}
 	return rings
-}
-
-// chaikinClosed 对闭合环做 Chaikin 切角平滑（每边取 1/4、3/4 点），迭代 iters 次 → 圆滑海岸线。
-func chaikinClosed(ring [][2]float64, iters int) [][2]float64 {
-	for it := 0; it < iters; it++ {
-		n := len(ring)
-		if n < 3 {
-			return ring
-		}
-		next := make([][2]float64, 0, n*2)
-		for i := 0; i < n; i++ {
-			p := ring[i]
-			q := ring[(i+1)%n]
-			next = append(next,
-				[2]float64{0.75*p[0] + 0.25*q[0], 0.75*p[1] + 0.25*q[1]},
-				[2]float64{0.25*p[0] + 0.75*q[0], 0.25*p[1] + 0.75*q[1]},
-			)
-		}
-		ring = next
-	}
-	return ring
 }
