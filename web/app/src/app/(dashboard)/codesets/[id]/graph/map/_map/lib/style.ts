@@ -264,7 +264,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             paint: {
                 // 平滑海岸线描边：饱和包色 + 加粗，让色域清晰围合。
                 'line-color': dColor,
-                'line-width': interpZoom(wz, 1.2, wz + 5, 3.0),
+                'line-width': interpZoom(wz, 2.2, wz + 5, 6.0),
                 'line-opacity': 0.8,
             },
         },
@@ -404,7 +404,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 // 省界（文件边界）：深中性描边（slate-600，更清晰），把包地盘分成文件子色块。再加粗 + 更早到满不透明，
                 // 让"色块内部的文件边界"一眼可辨（用户反馈：内部边界不清、整体乱）。包界(district-outline)更粗更深 → 层级分明。
                 'line-color': '#475569',
-                'line-width': interpZoom(zBuilding, 1.2, zBuilding + 5, 3.8),
+                'line-width': interpZoom(zBuilding, 0.75, zBuilding + 5, 1.8),
                 'line-opacity': interpZoom(zBuilding, 0.8, zBuilding + 2, 1.0),
             },
         },
@@ -525,7 +525,6 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 ['>=', ['zoom'], ['coalesce', ['get', 'minLabelZoom'], 0]],
             ] as unknown as ExpressionSpecification,
             minzoom: zLabel,
-            maxzoom: zSym + 1.5, // 符号名接管后隐去文件名（避免文件名压在符号名上）
 
             layout: {
                 // 文件名 = 贴边"长方形彩色色块"(chip)：圆角 chip(label-chip SDF，icon-text-fit 随文字撑成长条) + 白粗字

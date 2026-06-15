@@ -435,8 +435,9 @@ func computeSymbolTerritories(symRects map[string]layout.Rect, groupOf map[strin
 	return extract(symEdges, symIDs), extract(grpEdges, grpIDs)
 }
 
-// ringTopAnchor 求环"贴顶边"的内部锚点（文件名 chip 贴上边用）：bbox 顶部中线（世界 minY=屏幕上方，
-// 因 lat=-y）往下扫，取第一个落在环内的点 → 标签 chip 贴在该文件色块的上边缘内侧。无内部点退化 ringInteriorPoint。
+// ringTopAnchor 求环"贴顶边"的边界锚点（文件名 chip 贴上边用）：优先取 bbox 中线与环的
+// 顶部入界点；若中线不穿过环，则从中心向两侧找最近可入界的扫描线。世界 minY=屏幕上方
+// （因 lat=-y），前端 top anchor 会让 chip 从该边界点往文件内部展开。
 func ringTopAnchor(ring [][2]float64) [2]float64 {
 	minX, minY := math.Inf(1), math.Inf(1)
 	maxX, maxY := math.Inf(-1), math.Inf(-1)
@@ -444,15 +445,61 @@ func ringTopAnchor(ring [][2]float64) [2]float64 {
 		minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
 		maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
 	}
+	if len(ring) < 3 || math.IsInf(minX, 1) || maxX <= minX || maxY <= minY {
+		return ringInteriorPoint(ring)
+	}
 	cx := (minX + maxX) / 2
-	h := maxY - minY
-	for i := 1; i <= 12; i++ {
-		y := minY + h*float64(i)/14 // 从上边缘往内扫
-		if pointInRing([2]float64{cx, y}, ring) {
-			return [2]float64{cx, y}
+	w := maxX - minX
+	if p, ok := topBoundaryAtX(ring, cx, minY, maxY); ok {
+		return p
+	}
+	const cols = 24
+	step := w / float64(cols)
+	for i := 1; i <= cols/2; i++ {
+		left := cx - float64(i)*step
+		if left > minX {
+			if p, ok := topBoundaryAtX(ring, left, minY, maxY); ok {
+				return p
+			}
+		}
+		right := cx + float64(i)*step
+		if right < maxX {
+			if p, ok := topBoundaryAtX(ring, right, minY, maxY); ok {
+				return p
+			}
 		}
 	}
 	return ringInteriorPoint(ring)
+}
+
+func topBoundaryAtX(ring [][2]float64, x, minY, maxY float64) ([2]float64, bool) {
+	h := maxY - minY
+	if h <= 0 {
+		return [2]float64{}, false
+	}
+	const rows = 96
+	eps := math.Max(h*0.01, 1e-6)
+	prevY := minY - eps
+	prevIn := false
+	for i := 0; i <= rows; i++ {
+		y := minY + h*float64(i)/float64(rows)
+		in := pointInRing([2]float64{x, y}, ring)
+		if in && !prevIn {
+			lo, hi := prevY, y
+			for j := 0; j < 36; j++ {
+				mid := (lo + hi) / 2
+				if pointInRing([2]float64{x, mid}, ring) {
+					hi = mid
+				} else {
+					lo = mid
+				}
+			}
+			return [2]float64{x, hi}, true
+		}
+		prevY = y
+		prevIn = in
+	}
+	return [2]float64{}, false
 }
 
 // ringInteriorPoint 求环内部一个稳健的标签锚点（近似 pole of inaccessibility）：在 bbox 内撒点、

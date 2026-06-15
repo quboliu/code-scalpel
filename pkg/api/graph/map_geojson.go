@@ -386,7 +386,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 				props["areaTier"] = areaTier
 			}
 			geom = geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(rect)}}
-			labelPt = proj.pt(rect.CenterX(), rect.CenterY())
+			labelPt = proj.pt(rect.CenterX(), rect.Y)
 			labelW = rect.W
 		}
 		buildings = append(buildings, geoFeature{
