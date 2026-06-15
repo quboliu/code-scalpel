@@ -625,6 +625,13 @@ func TestArrangeSymbols(t *testing.T) {
 	if !(area(sl.leaf["m1"]) > area(sl.leaf["m2"])) {
 		t.Fatalf("面积未随 LOC：m1=%.1f m2=%.1f", area(sl.leaf["m1"]), area(sl.leaf["m2"]))
 	}
+	// 径向优先：最大的函数/方法 leaf 落在文件中心。
+	distToCenter := func(r layout.Rect) float64 {
+		return math.Hypot(r.CenterX()-box.CenterX(), r.CenterY()-box.CenterY())
+	}
+	if d := distToCenter(sl.leaf["m1"]); d > 1e-6 {
+		t.Fatalf("最大函数/方法未落中心：dist=%.6f rect=%+v", d, sl.leaf["m1"])
+	}
 	// 种子全在 box 内。
 	for id, r := range sl.leaf {
 		if !inside(r, box) {
@@ -639,6 +646,49 @@ func TestArrangeSymbols(t *testing.T) {
 	for id, r := range sl.leaf {
 		if sl2.leaf[id] != r {
 			t.Fatalf("arrangeSymbols 不确定：%s %+v vs %+v", id, r, sl2.leaf[id])
+		}
+	}
+}
+
+func TestArrangeSymbolsInProvinceRadial(t *testing.T) {
+	province := [][][2]float64{{
+		{0, 0}, {420, 0}, {420, 140}, {140, 140}, {140, 420}, {0, 420},
+	}}
+	box := layout.Rect{X: 0, Y: 0, W: 420, H: 420}
+	syms := []csneo4j.ProjectSymbol{
+		{ID: "fn:main", Kind: "Function", Name: "Main", StartLine: 1, EndLine: 80},
+		{ID: "fn:helper", Kind: "Function", Name: "Helper", StartLine: 81, EndLine: 105},
+		{ID: "type:svc", Kind: "Struct", Name: "Service", StartLine: 106, EndLine: 118},
+		{ID: "const:max", Kind: "Constant", Name: "Max", StartLine: 119, EndLine: 119},
+		{ID: "var:cache", Kind: "Variable", Name: "Cache", StartLine: 120, EndLine: 124},
+		{ID: "type:mode", Kind: "Enum", Name: "Mode", StartLine: 125, EndLine: 135},
+	}
+
+	sl := arrangeSymbolsInProvince(syms, nil, box, province)
+	if len(sl.leaf) != len(syms) {
+		t.Fatalf("leaf count = %d, want %d", len(sl.leaf), len(syms))
+	}
+	center, ok := radialLayoutCenter(box, province)
+	if !ok {
+		t.Fatal("radialLayoutCenter 未使用 province")
+	}
+	for id, r := range sl.leaf {
+		p := point2{x: r.CenterX(), y: r.CenterY()}
+		if !pointInProvince(p, province) {
+			t.Fatalf("symbol %s center %+v 不在 province 内，rect=%+v", id, p, r)
+		}
+	}
+	dist := func(id string) float64 {
+		r := sl.leaf[id]
+		return math.Hypot(r.CenterX()-center.x, r.CenterY()-center.y)
+	}
+	if !(dist("fn:main") < dist("type:svc") && dist("fn:main") < dist("var:cache")) {
+		t.Fatalf("函数未优先靠中心：main=%.2f type=%.2f var=%.2f", dist("fn:main"), dist("type:svc"), dist("var:cache"))
+	}
+	sl2 := arrangeSymbolsInProvince(syms, nil, box, province)
+	for id, r := range sl.leaf {
+		if sl2.leaf[id] != r {
+			t.Fatalf("province 径向布局不确定：%s %+v vs %+v", id, r, sl2.leaf[id])
 		}
 	}
 }

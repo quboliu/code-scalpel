@@ -1135,7 +1135,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		})
 		// 符号 = 圆圈+字母徽章点（前端按 symbolKind 画 F/M/C/S/I/E/T/K/V；色块仅到文件层级，不再画符号/容器多边形）。
 		// 位置 = 叶子种子矩形中心；roomRectByID 仍记录种子矩形供楼内关系路由（不破）。
-		sl := arrangeSymbols(syms, membership, box)
+		sl := arrangeSymbolsInProvince(syms, membership, box, fileProvinces[file])
 		roomRectsByFile[file] = sl.leaf // 路由街道网格用种子矩形
 		for i := range sorted {
 			s := sorted[i]
