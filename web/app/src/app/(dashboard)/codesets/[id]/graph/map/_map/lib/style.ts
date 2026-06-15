@@ -131,6 +131,25 @@ function roomBorderColor(): ExpressionSpecification {
     ] as unknown as ExpressionSpecification
 }
 
+// SYM_ICON_NAMES：每类元素的"量身 logo"图标名（运行时 map.addImage 注册，见 MapLibreView.registerKindIcons）。
+export const SYM_ICON_NAMES = ['sym-func', 'sym-method', 'sym-struct', 'sym-interface', 'sym-type', 'sym-const', 'sym-var'] as const
+
+// kindIconImage：symbolKind → 图标名（按类元素挑形状 logo；类型归并到少数几个）。
+function kindIconImage(): ExpressionSpecification {
+    return [
+        'match',
+        ['get', 'symbolKind'],
+        'Function', 'sym-func',
+        'Method', 'sym-method',
+        ['Struct', 'Class'], 'sym-struct',
+        'Interface', 'sym-interface',
+        ['Enum', 'NamedType', 'TypeAlias'], 'sym-type',
+        'Constant', 'sym-const',
+        'Variable', 'sym-var',
+        'sym-func',
+    ] as unknown as ExpressionSpecification
+}
+
 // roadFilter：kind==edge 且 roadClass==给定级别。
 function roadFilter(roadClass: string): ExpressionSpecification {
     return [
@@ -582,7 +601,12 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'container-label',
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'containerLabel'],
+            // 类楼够宽才显类名（minLabelZoom 门，杜绝缩小视图一堆类名互挤）。
+            filter: [
+                'all',
+                ['==', ['get', 'kind'], 'containerLabel'],
+                ['>=', ['zoom'], ['coalesce', ['get', 'minLabelZoom'], 0]],
+            ] as unknown as ExpressionSpecification,
             minzoom: zContainer,
             layout: {
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
@@ -606,19 +630,22 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'room-label',
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'room'],
-            minzoom: zRoom, // 卡片一出现就尽量显名（Codex #2 标签 LOD）；碰撞剔除 + 大房间优先保证不糊
+            // 画在**标签点**（kind==roomLabel）而非 room 多边形：大卡片多边形跨多瓦片会被每瓦片各放一次
+            // 质心标签 → 同名重复（已实测 z16 同一符号渲 6 次）。点不跨瓦片 → 一卡一名。
+            filter: ['==', ['get', 'kind'], 'roomLabel'] as unknown as ExpressionSpecification,
+            minzoom: zRoom,
             layout: {
-                // 两行卡片（对齐设计图信息层级）：名（粗）+ 类型副标题（小灰）。换行并进首段（standalone '\n'
-                // 段会致整层静默不渲）；**format 段内 text-font 数组必须 ['literal',[...]] 包裹**，否则被当表达式
-                // 解析 → "Unknown expression 'Noto Sans Bold'" → 整层被 addLayer 静默拒绝（已踩坑，error 事件非 console.error）。
-                'text-field': [
-                    'format',
-                    ['concat', ['get', 'name'], '\n'], { 'text-font': ['literal', [FONT_BOLD]] },
-                    ['get', 'symbolKind'], { 'font-scale': 0.72, 'text-color': '#94a3b8' },
-                ] as unknown as ExpressionSpecification,
-                'text-font': [FONT],
+                // kind 图标 logo（运行时注册的 sym-* 图）+ 名字（单行，类型已由图标表达，去掉副标题更清爽）。
+                'icon-image': kindIconImage(),
+                'icon-size': interpZoom(zRoom, 0.5, zRoom + 4, 0.95),
+                'icon-anchor': 'center',
+                'icon-allow-overlap': false,
+                'icon-optional': true, // 图标缺失（未注册）不致整标签消失
+                'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
+                'text-font': [FONT_BOLD],
                 'text-size': interpZoom(zRoom, 8, zRoom + 4, 13),
+                'text-anchor': 'top',
+                'text-offset': [0, 0.7], // 名字落在图标下方
                 'text-allow-overlap': false, // 房间名走原生碰撞
                 'text-padding': 1,
                 'text-max-width': 10,

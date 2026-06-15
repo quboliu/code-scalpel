@@ -1154,6 +1154,21 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 						"loc":        s.EndLine - s.StartLine + 1,
 					},
 				})
+				// 房间标签**点**（而非画在多边形上）：大卡片多边形跨多瓦片会被 MapLibre 每瓦片各放一次
+				// 质心标签 → 同名重复（size∝LOC 后暴露的真 bug）。改用单点，一卡一名（icon 也挂这点）。
+				feats = append(feats, geoFeature{
+					Type:     "Feature",
+					ID:       "roomLabel:" + s.ID,
+					Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(r.CenterX(), r.CenterY())},
+					Properties: map[string]any{
+						"kind":       "roomLabel",
+						"symbolId":   s.ID,
+						"fileId":     file,
+						"name":       s.Name,
+						"symbolKind": s.Kind,
+						"loc":        s.EndLine - s.StartLine + 1,
+					},
+				})
 			} else if cr, ok := sl.container[s.ID]; ok {
 				// 容器楼（类/结构体/接口/枚举，含成员）：frame + 类名，成员卡片叠其上。
 				roomRectByID[s.ID] = cr // 中心也可作关系边端点（RETURNS/IMPLEMENTS 指向类型）
@@ -1183,6 +1198,8 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 						"name":        s.Name,
 						"symbolKind":  s.Kind,
 						"memberCount": sl.memberCount[s.ID],
+						// 类楼够宽才显类名（防一堆类名互挤，像 districtLabel 的门）。
+						"minLabelZoom": labelMinZoom(cr.W, len([]rune(s.Name)), proj.scale),
 					},
 				})
 			}

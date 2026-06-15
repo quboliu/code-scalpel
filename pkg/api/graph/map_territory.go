@@ -43,7 +43,8 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 	}
 	sort.Strings(files)
 	type bpt struct {
-		x, y            float64
+		x, y            float64 // 建筑中心（Voronoi 用）
+		x0, y0, x1, y1  float64 // 建筑矩形（硬认领用：落矩形内的格子直接归该文件 → 省界包住矩形）
 		fileIdx, pkgIdx int
 	}
 	pts := make([]bpt, 0, len(files))
@@ -67,7 +68,7 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 		}
 		fi := len(fileIDs)
 		fileIDs = append(fileIDs, f)
-		pts = append(pts, bpt{r.CenterX(), r.CenterY(), fi, pi})
+		pts = append(pts, bpt{r.CenterX(), r.CenterY(), r.X, r.Y, r.Right(), r.Bottom(), fi, pi})
 		widths = append(widths, r.W)
 		minX, minY = math.Min(minX, r.X), math.Min(minY, r.Y)
 		maxX, maxY = math.Max(maxX, r.Right()), math.Max(maxY, r.Bottom())
@@ -101,6 +102,19 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 		cyW := minY + (float64(gy)+0.5)*gh
 		for gx := 0; gx < N; gx++ {
 			cxW := minX + (float64(gx)+0.5)*gw
+			// 硬认领：格子落在某文件建筑矩形内 → 直接归该文件（保证省界包住矩形，卡片不戳出海岸线）。
+			claimed := -1
+			for k := range pts {
+				if cxW >= pts[k].x0 && cxW <= pts[k].x1 && cyW >= pts[k].y0 && cyW <= pts[k].y1 {
+					claimed = pts[k].fileIdx
+					break
+				}
+			}
+			if claimed >= 0 {
+				cellFile[gy*N+gx] = claimed
+				continue
+			}
+			// 否则按最近建筑中心（Voronoi），超 cutoff = 海洋。
 			best, bestD := -1, cutoff2
 			for k := range pts {
 				dx := pts[k].x - cxW

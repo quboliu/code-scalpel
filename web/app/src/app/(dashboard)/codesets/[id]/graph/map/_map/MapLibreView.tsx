@@ -17,6 +17,9 @@ type Status = 'loading' | 'ready' | 'empty' | 'error'
 // 选中包信息（点色块弹分散度/内聚面板用）。islandId = 点中的那座岛（差异化高亮用）。
 type SelectedPkg = { id: string; islandId: string; label: string; islands: number; spread: number; files: number }
 
+// Crumb：视口中心所在的 包/文件/类 面包屑（深缩进类楼时类名会出屏，靠它常驻指示"我在哪"）。
+type Crumb = { pkg?: string; file?: string; cls?: string }
+
 interface Props {
     projectId: string
 }
@@ -31,6 +34,7 @@ export default function MapLibreView({ projectId }: Props) {
     const [selPkg, setSelPkg] = useState<SelectedPkg | null>(null)
     // 统一选中态：null / 'symbol'(房间 focus) / 'package'(色块包高亮) 三者互斥，驱动单一清除入口。
     const [selKind, setSelKind] = useState<'symbol' | 'package' | null>(null)
+    const [crumb, setCrumb] = useState<Crumb | null>(null) // 面包屑：视口中心所在 包/文件/类
     const clearAllRef = useRef<(() => void) | null>(null)
     const fitAllRef = useRef<(() => void) | null>(null)
 
@@ -68,9 +72,11 @@ export default function MapLibreView({ projectId }: Props) {
                 map.on('load', () => {
                     if (disposed || controller.signal.aborted) return
                     map.addSource(SOURCE_ID, { type: 'geojson', data: data as unknown as GeoJSON.FeatureCollection })
+                    registerKindIcons(map) // 每类元素的量身 logo（room-label 的 icon-image 用），须在 buildLayers 前注册
                     const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelPkg, setSelKind)
                     focusApiRef.current = api
                     clearAllRef.current = api.clearAll
+                    map.on('moveend', () => updateCrumb(map, setCrumb)) // 面包屑：视口中心所在 包/文件/类
 
                     // MapLibre 常坑：容器在 init 时高度可能为 0（flex 布局未结算），
                     // 地图会建成 0 高（canvas 退化默认 300）且不自动 resize，cameraForBounds
@@ -148,6 +154,7 @@ export default function MapLibreView({ projectId }: Props) {
         <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
             <div ref={containerRef} className="min-h-0 w-full flex-1" />
             {status === 'ready' && <Legend />}
+            {status === 'ready' && crumb && <Breadcrumb crumb={crumb} />}
             {status === 'ready' && (
                 <TopControls
                     showClear={selKind !== null}
@@ -303,6 +310,79 @@ function TopControls({ showClear, onClear, onFit }: { showClear: boolean; onClea
     )
 }
 
+// registerKindIcons：运行时用 canvas 给每类元素画一个"量身 logo"（形状+颜色），map.addImage 注册，
+// 供 room-label 的 icon-image 取用。须在 buildLayers 前调用。形状：函数=圆 / 方法=菱形 / 结构体=方 /
+// 接口=空心环 / 类型=三角 / 常量=六边形 / 变量=空心方；颜色对齐 kind 配色。
+function registerKindIcons(map: MapLibreMap) {
+    const S = 36
+    const c = S / 2
+    const r = S * 0.3
+    const add = (name: string, draw: (x: CanvasRenderingContext2D) => void) => {
+        if (map.hasImage(name)) return
+        const cnv = document.createElement('canvas')
+        cnv.width = S
+        cnv.height = S
+        const x = cnv.getContext('2d')
+        if (!x) return
+        x.clearRect(0, 0, S, S)
+        x.lineWidth = 3.5
+        x.lineJoin = 'round'
+        draw(x)
+        map.addImage(name, x.getImageData(0, 0, S, S), { pixelRatio: 2 })
+    }
+    const BLUE = '#3b82f6'
+    const GREEN = '#22c55e'
+    const VIOLET = '#8b5cf6'
+    const AMBER = '#f59e0b'
+    add('sym-func', (x) => { x.fillStyle = BLUE; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.fill() })
+    add('sym-method', (x) => { x.fillStyle = GREEN; x.beginPath(); x.moveTo(c, c - r); x.lineTo(c + r, c); x.lineTo(c, c + r); x.lineTo(c - r, c); x.closePath(); x.fill() })
+    add('sym-struct', (x) => { x.fillStyle = VIOLET; x.fillRect(c - r, c - r, 2 * r, 2 * r) })
+    add('sym-interface', (x) => { x.strokeStyle = VIOLET; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke() })
+    add('sym-type', (x) => { x.fillStyle = VIOLET; x.beginPath(); x.moveTo(c, c - r); x.lineTo(c + r, c + r); x.lineTo(c - r, c + r); x.closePath(); x.fill() })
+    add('sym-const', (x) => { x.fillStyle = AMBER; x.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; const px = c + r * Math.cos(a); const py = c + r * Math.sin(a); if (i) x.lineTo(px, py); else x.moveTo(px, py) } x.closePath(); x.fill() })
+    add('sym-var', (x) => { x.strokeStyle = AMBER; x.strokeRect(c - r, c - r, 2 * r, 2 * r) })
+}
+
+// updateCrumb：查视口中心所在的 容器楼/文件/包，更新面包屑。moveend 触发（不连续，省）。
+function updateCrumb(map: MapLibreMap, setCrumb: (c: Crumb | null) => void) {
+    let center
+    try {
+        center = map.project(map.getCenter())
+    } catch {
+        return
+    }
+    let feats: ReturnType<typeof map.queryRenderedFeatures> = []
+    try {
+        feats = map.queryRenderedFeatures(center, { layers: ['container-fill', 'building-fill', 'district-fill'] })
+    } catch {
+        return
+    }
+    const crumb: Crumb = {}
+    for (const f of feats) {
+        const p = f.properties || {}
+        if (p.kind === 'container' && !crumb.cls) crumb.cls = String(p.name ?? '')
+        else if (p.kind === 'building' && !crumb.file) crumb.file = String(p.name ?? '')
+        else if (p.kind === 'district' && !crumb.pkg) crumb.pkg = String(p.label ?? '')
+    }
+    setCrumb(crumb.pkg || crumb.file || crumb.cls ? crumb : null)
+}
+
+// Breadcrumb：左上角常驻"包 / 文件 / 类"路径（深缩进类时类名出屏，靠它知道身处何处）。
+function Breadcrumb({ crumb }: { crumb: Crumb }) {
+    const parts = [crumb.pkg, crumb.file, crumb.cls].filter(Boolean) as string[]
+    if (parts.length === 0) return null
+    return (
+        <div className="pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-lg border border-slate-200 bg-white/90 px-3 py-1 text-xs text-slate-500 shadow-sm backdrop-blur-sm">
+            {parts.map((p, i) => (
+                <span key={i}>
+                    {i > 0 && <span className="mx-1 text-slate-300">/</span>}
+                    <span className={i === parts.length - 1 ? 'font-semibold text-slate-700' : ''}>{p}</span>
+                </span>
+            ))}
+        </div>
+    )
+}
+
 // resolveBbox：优先用响应顶层 bbox；缺失则从 feature 坐标兜底求。
 function resolveBbox(data: MapGeoJSON): [number, number, number, number] | null {
     if (data.bbox && data.bbox.length >= 4) {
@@ -366,6 +446,7 @@ function wireInteractions(
         ['container-label', 'text-opacity', 0],
         ['building-fill', 'fill-opacity', 0.45],
         ['room-label', 'text-opacity', 0],
+        ['room-label', 'icon-opacity', 0],
         ['road-call', 'line-opacity', 0.05],
         ['road-bundle-intra', 'line-opacity', 0.06],
         ['road-bundle-intra-arrow', 'text-opacity', 0],
@@ -488,7 +569,12 @@ function wireInteractions(
             ['in', ['get', 'symbolId'], ['literal', focusIds]],
         ] as unknown as ExpressionSpecification
         map.setFilter('room-focus-fill', focusNodeFilter)
-        map.setFilter('room-focus-label', focusNodeFilter)
+        // 焦点标签走 roomLabel **点**（与 room-label 同源，避免大卡片多瓦片重复）。
+        map.setFilter('room-focus-label', [
+            'all',
+            ['==', ['get', 'kind'], 'roomLabel'],
+            ['in', ['get', 'symbolId'], ['literal', focusIds]],
+        ] as unknown as ExpressionSpecification)
         map.setPaintProperty('room-focus-label', 'text-color', [
             'case',
             ['==', ['get', 'symbolId'], symId],

@@ -431,6 +431,7 @@ func TestBuildRooms(t *testing.T) {
 	rooms := map[string]*geoFeature{}
 	callEdgeN := 0
 	bundleN := 0
+	roomLabelN := 0
 	for i := range feats {
 		f := &feats[i]
 		switch f.Properties["kind"] {
@@ -452,6 +453,14 @@ func TestBuildRooms(t *testing.T) {
 				t.Fatalf("bundle geometry = %q, want LineString", f.Geometry.Type)
 			}
 			bundleN++
+		case "roomLabel":
+			// 房间标签点（防大卡片多瓦片重复标签）：每房间一个 Point。
+			if f.Geometry.Type != "Point" {
+				t.Fatalf("roomLabel geometry = %q, want Point", f.Geometry.Type)
+			}
+			roomLabelN++
+		case "container", "containerLabel":
+			// 容器楼 frame / 标题（本 fixture 无容器，留 case 防误伤）。
 		default:
 			t.Fatalf("unexpected feature kind %v", f.Properties["kind"])
 		}
@@ -476,6 +485,10 @@ func TestBuildRooms(t *testing.T) {
 	// 两条楼内调用边都画出。
 	if callEdgeN != 2 {
 		t.Fatalf("callEdges = %d, want 2", callEdgeN)
+	}
+	// 每房间恰一个标签点（杜绝大卡片多瓦片重复标签）。
+	if roomLabelN != count {
+		t.Fatalf("roomLabel 点数 = %d, want = room 数 %d", roomLabelN, count)
 	}
 }
 
