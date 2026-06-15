@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"os"
 	"path"
 	"sort"
 	"strconv"
@@ -276,8 +277,14 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		symRectsByFile[file] = sl.leaf
 		groupOfByFile[file] = sl.groupOf
 	}
-	// 单网格统一派生四级平滑色块（包/文件/容器/符号）→ 子块拼起来精确等于父块、严丝合缝（map_territory.go）。
-	territories := computeTerritories(buildingRects, pkgOfFile, symRectsByFile, groupOfByFile)
+	// 四级平滑色块（包/文件/容器/符号）→ 子块拼起来精确等于父块、严丝合缝。
+	// CS_MAP_POWER=1 走 power diagram 根治法（map_territory_power.go，灰度）；否则旧栅格法。
+	var territories territoryResult
+	if os.Getenv("CS_MAP_POWER") == "1" {
+		territories = computeTerritoriesPower(buildingRects, pkgOfFile, symRectsByFile, groupOfByFile)
+	} else {
+		territories = computeTerritories(buildingRects, pkgOfFile, symRectsByFile, groupOfByFile)
+	}
 
 	// 区 = **包**（territory 按包画）：每包一个 district 要素（MultiPolygon 含其所有岛屿），按包上色/标签，
 	// 带 islandCount + spread（分散度 = 内聚性信号）。确定性按包名排序。点击高亮同包 = 点这一个要素即整包亮。

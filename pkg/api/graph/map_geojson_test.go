@@ -734,6 +734,93 @@ func TestComputeTerritoriesUnified(t *testing.T) {
 	}
 }
 
+// TestComputeTerritoriesPower 验证 power diagram 路径：出四级色块 + 精确嵌套（符号∪≈文件、文件∪≈包），
+// 用栅格采样测"父块内点被子块覆盖率"（露底缝应≈0，硬标准）。
+func TestComputeTerritoriesPower(t *testing.T) {
+	res := fixtureLayoutResult()
+	blockByFile := map[string]layout.FileBlock{}
+	for _, b := range res.Blocks {
+		blockByFile[b.FileID] = b
+	}
+	pkgOfFile := map[string]string{}
+	for _, n := range res.Nodes {
+		if n.Level == layout.LevelFile && n.FileID != "" {
+			pkgOfFile[n.FileID] = n.PackageID
+		}
+	}
+	br := arrangeBuildings(res, blockByFile, pkgOfFile)
+	F := "pkg/a/foo.go"
+	box := insetRect(br[F], buildingWall)
+	syms := []csneo4j.ProjectSymbol{
+		{ID: "T", Kind: "Struct", Name: "T", StartLine: 1, EndLine: 4},
+		{ID: "m", Kind: "Method", Name: "m", StartLine: 5, EndLine: 20},
+		{ID: "fn", Kind: "Function", Name: "fn", StartLine: 21, EndLine: 40},
+	}
+	sl := arrangeSymbols(syms, map[string]string{"m": "T"}, box)
+	symRectsByFile := map[string]map[string]layout.Rect{F: sl.leaf}
+	groupOfByFile := map[string]map[string]string{F: sl.groupOf}
+	terr := computeTerritoriesPower(br, pkgOfFile, symRectsByFile, groupOfByFile)
+
+	if len(terr.pkg) == 0 || len(terr.file) == 0 {
+		t.Fatalf("power 路径无包/文件色块 pkg=%d file=%d", len(terr.pkg), len(terr.file))
+	}
+	for _, id := range []string{"m", "fn"} {
+		if len(terr.symbol[id]) == 0 {
+			t.Fatalf("符号 %s 无色块", id)
+		}
+	}
+	if len(terr.container["T"]) == 0 {
+		t.Fatal("容器 T 无区")
+	}
+	// 覆盖率：父块内采样点应被子块覆盖（cover(parent, children) ≈ 100%）。
+	coverMiss := func(parents [][][2]float64, children [][][2]float64) (int, int) {
+		miss, total := 0, 0
+		for _, pr := range parents {
+			minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+			for _, p := range pr {
+				minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
+				maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
+			}
+			for i := 1; i < 12; i++ {
+				for j := 1; j < 12; j++ {
+					px := minX + float64(i)/12*(maxX-minX)
+					py := minY + float64(j)/12*(maxY-minY)
+					if !pointInRing([2]float64{px, py}, pr) {
+						continue
+					}
+					total++
+					in := false
+					for _, cr := range children {
+						if pointInRing([2]float64{px, py}, cr) {
+							in = true
+							break
+						}
+					}
+					if !in {
+						miss++
+					}
+				}
+			}
+		}
+		return miss, total
+	}
+	// 符号 ∪ ≈ 文件
+	symAll := append(append([][][2]float64{}, terr.symbol["m"]...), append(append([][][2]float64{}, terr.symbol["fn"]...), terr.symbol["T"]...)...)
+	if m, tot := coverMiss(terr.file[F], symAll); tot > 0 && m*100/tot > 5 {
+		t.Fatalf("符号未填满文件：%d/%d 露底（%d%%，应≈0）", m, tot, m*100/tot)
+	}
+	// 文件 ∪ ≈ 包（pkg/a 含 foo.go + bar.go）
+	fileAll := append(append([][][2]float64{}, terr.file["pkg/a/foo.go"]...), terr.file["pkg/a/bar.go"]...)
+	if m, tot := coverMiss(terr.pkg["pkg/a"], fileAll); tot > 0 && m*100/tot > 5 {
+		t.Fatalf("文件未填满包 pkg/a：%d/%d 露底（%d%%，应≈0）", m, tot, m*100/tot)
+	}
+	// 确定性
+	terr2 := computeTerritoriesPower(br, pkgOfFile, symRectsByFile, groupOfByFile)
+	if len(terr2.file) != len(terr.file) || len(terr2.symbol) != len(terr.symbol) {
+		t.Fatal("power 路径不确定")
+	}
+}
+
 func samePt(a, b []float64) bool {
 	return len(a) == 2 && len(b) == 2 && a[0] == b[0] && a[1] == b[1]
 }
