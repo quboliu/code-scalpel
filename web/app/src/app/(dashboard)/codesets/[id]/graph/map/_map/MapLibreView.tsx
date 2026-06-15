@@ -35,6 +35,7 @@ export default function MapLibreView({ projectId }: Props) {
     // 统一选中态：null / 'symbol'(房间 focus) / 'package'(色块包高亮) 三者互斥，驱动单一清除入口。
     const [selKind, setSelKind] = useState<'symbol' | 'package' | null>(null)
     const [crumb, setCrumb] = useState<Crumb | null>(null) // 面包屑：视口中心所在 包/文件/类
+    const [menu, setMenu] = useState<MenuVM | null>(null) // 右键符号上下文菜单（自选显示哪类关系边）
     const clearAllRef = useRef<(() => void) | null>(null)
     const fitAllRef = useRef<(() => void) | null>(null)
 
@@ -75,7 +76,7 @@ export default function MapLibreView({ projectId }: Props) {
                     // 聚焦关系网专用空 source（点符号时 setData 注入 glyph→glyph 直线，清除时置空）。须在 buildLayers 前加。
                     map.addSource(FOCUS_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection })
                     registerKindIcons(map) // 每类元素的量身 logo（room-label 的 icon-image 用），须在 buildLayers 前注册
-                    const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelPkg, setSelKind)
+                    const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelPkg, setSelKind, setMenu)
                     focusApiRef.current = api
                     clearAllRef.current = api.clearAll
                     map.on('moveend', () => updateCrumb(map, setCrumb)) // 面包屑：视口中心所在 包/文件/类
@@ -165,6 +166,7 @@ export default function MapLibreView({ projectId }: Props) {
                 />
             )}
             {selPkg && <PackagePanel pkg={selPkg} onClose={() => clearAllRef.current?.()} />}
+            {menu && <ContextMenu vm={menu} />}
             {focus && (
                 <FocusSubgraph
                     graph={focus}
@@ -198,6 +200,49 @@ function Overlay({ children }: { children: React.ReactNode }) {
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-50/60">
             {children}
         </div>
+    )
+}
+
+// ContextMenu：右键符号弹出的关系选择菜单（在符号上自选显示哪类一跳关系边）。勾选可叠加，✓=已显示。
+// 点空白 / ESC / 右键空白都关闭。位置 = 光标处（地图容器内绝对定位）。
+function ContextMenu({ vm }: { vm: MenuVM }) {
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => {
+            if (ev.key === 'Escape') vm.onClose()
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [vm])
+    return (
+        <>
+            <div
+                className="absolute inset-0 z-30"
+                onClick={vm.onClose}
+                onContextMenu={(e) => {
+                    e.preventDefault()
+                    vm.onClose()
+                }}
+            />
+            <div
+                className="absolute z-40 max-h-[60%] min-w-[210px] max-w-[280px] overflow-auto rounded-lg border border-slate-200 bg-white/97 p-1.5 text-xs shadow-xl backdrop-blur-sm"
+                style={{ left: Math.round(vm.x) + 4, top: Math.round(vm.y) + 4 }}
+            >
+                <div className="truncate px-2 pt-1 text-[11px] font-semibold text-slate-700">{vm.name}</div>
+                <div className="mb-1 px-2 pb-1 text-[10px] text-slate-400">{vm.kind} · 选要显示的关系边</div>
+                {vm.options.map((o) => (
+                    <button
+                        key={o.key}
+                        onClick={() => vm.onToggle(o.key)}
+                        className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-slate-50 ${o.active ? 'bg-slate-100' : ''}`}
+                    >
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: o.color, opacity: o.active ? 1 : 0.45 }} />
+                        <span className="flex-1 truncate text-slate-700">{o.label}</span>
+                        <span className="text-slate-400">{o.count}</span>
+                        <span className={`w-3 text-emerald-600 ${o.active ? '' : 'opacity-0'}`}>✓</span>
+                    </button>
+                ))}
+            </div>
+        </>
     )
 }
 
@@ -481,6 +526,55 @@ function focusEdgeColor(rel: string, outgoing: boolean): string {
     return REL_EDGE_COLORS.OTHER
 }
 
+// RelFilter：决定某条一跳边（关系类型 rel + 方向 dir）是否画出。默认点击/右键菜单都靠它过滤。
+type RelFilter = (rel: string, dir: 'out' | 'in') => boolean
+
+// MenuVM：右键上下文菜单的视图模型（wireInteractions 构造、React 纯渲染）。options 只列**实际存在**的关系。
+type MenuOption = { key: string; label: string; count: number; color: string; active: boolean }
+type MenuVM = {
+    x: number
+    y: number
+    name: string
+    kind: string
+    options: MenuOption[]
+    onToggle: (key: string) => void
+    onClose: () => void
+}
+
+// REL_DIR_LABEL：关系类型 + 方向 → 人话标签（右键菜单用，覆盖类/接口/类型/函数等场景）。
+const REL_DIR_LABEL: Record<string, { out: string; in: string }> = {
+    CALLS: { out: '它调用谁（callees）', in: '谁调用它（callers）' },
+    RETURNS: { out: '它返回的类型', in: '谁返回它' },
+    IMPLEMENTS: { out: '它实现的接口', in: '谁实现它（实现者）' },
+    EMBEDS: { out: '它内嵌的类型', in: '谁内嵌它' },
+}
+function relDirLabel(rel: string, dir: 'out' | 'in'): string {
+    return REL_DIR_LABEL[rel]?.[dir] ?? `${rel} · ${dir === 'out' ? '出' : '入'}`
+}
+
+// bezierArc：两徽章中心之间的二次贝塞尔弧线（无 relEdge 路由几何时兜底，带弧度而非直线）。
+function bezierArc(a: [number, number], b: [number, number], bend = 0.16): [number, number][] {
+    const [ax, ay] = a
+    const [bx, by] = b
+    const dx = bx - ax
+    const dy = by - ay
+    const dist = Math.hypot(dx, dy)
+    if (dist === 0) return [a, b]
+    // 控制点 = 中点沿法向偏移（bend 比例于弦长）→ 平滑弧。
+    const mx = (ax + bx) / 2
+    const my = (ay + by) / 2
+    const cx = mx - (dy / dist) * dist * bend
+    const cy = my + (dx / dist) * dist * bend
+    const N = 24
+    const pts: [number, number][] = []
+    for (let i = 0; i <= N; i++) {
+        const t = i / N
+        const u = 1 - t
+        pts.push([u * u * ax + 2 * u * t * cx + t * t * bx, u * u * ay + 2 * u * t * cy + t * t * by])
+    }
+    return pts
+}
+
 // wireInteractions：hover 指针 + 点击房间 → 地理高亮（背景上下文）+ 弹出紧凑焦点子图覆盖层；
 // 点楼弹文件 popup；点空白复位。返回 {focusById, clear} 供覆盖层内点击邻居卡片再聚焦/关闭。
 function wireInteractions(
@@ -489,6 +583,7 @@ function wireInteractions(
     index: GraphIndex,
     setSelPkg: (p: SelectedPkg | null) => void,
     setSelKind: (k: 'symbol' | 'package' | null) => void,
+    setMenu: (m: MenuVM | null) => void,
 ) {
     // 统一选中态（互斥）：当前选中的是哪个符号/哪座岛，供"再点取消"(D) 与互斥切换判定。
     let curSel: { kind: 'symbol' | 'package'; id: string } | null = null
@@ -564,32 +659,49 @@ function wireInteractions(
         }
         restoreBackground()
     }
-    // focusSymbol：点击符号 → 织 glyph→glyph 关系网（FOCUS_SOURCE 直线 + 箭头，端点精确落两徽章中心、
-    // 箭头指目标）+ 高亮选中徽章/一跳邻居/所在文件，背景压暗降噪 → 清晰的 node-edge-node 网络（问题 3a + 3b）。
-    const focusSymbol = (symId: string) => {
-        const selPos = index.pos.get(symId)
+    // edgeLine：一条焦点边几何 = relEdge 路由折线（沿走廊带拐弯），首尾两点吸附成两徽章中心 → 端点插徽章；
+    // 无路由几何兜底为二次贝塞尔弧线（带弧度，非直线）。坐标序 = source→target，供箭头判向。
+    const edgeLine = (srcId: string, dstId: string, rel: string): [number, number][] => {
+        const a = index.pos.get(srcId)
+        const b = index.pos.get(dstId)
+        if (!a || !b) return []
+        const routed = index.relGeom.get(srcId + '|' + dstId + '|' + rel)
+        if (routed && routed.length >= 2) {
+            const line = routed.map((c) => [c[0], c[1]] as [number, number])
+            line[0] = a
+            line[line.length - 1] = b // 首尾吸附到徽章中心
+            return line
+        }
+        return bezierArc(a, b)
+    }
+    // focusSymbol：点击/右键符号 → 沿路由的曲线焦点边（端点插徽章）+ 高亮选中徽章/邻居/所在文件 + 背景压暗。
+    // relPred 决定画哪些一跳边：默认（左键）= **仅函数/方法画 CALLS**，其它 kind 默认不画边（靠右键菜单选）。
+    const focusSymbol = (symId: string, relPred?: RelFilter) => {
+        const kind = index.nodeIndex.get(symId)?.kind ?? ''
+        const isFnLike = kind === 'Function' || kind === 'Method'
+        const pred: RelFilter = relPred ?? ((rel) => isFnLike && rel === 'CALLS')
         const others = new Set<string>()
         const edges: GeoJSON.Feature[] = []
-        const lineFeat = (a: [number, number], b: [number, number], color: string): GeoJSON.Feature => ({
+        const mk = (coords: [number, number][], color: string, rel: string, dir: 'out' | 'in'): GeoJSON.Feature => ({
             type: 'Feature',
-            geometry: { type: 'LineString', coordinates: [a, b] },
-            properties: { color },
+            geometry: { type: 'LineString', coordinates: coords },
+            properties: { color, rel, dir },
         })
-        if (selPos) {
-            // 出边：选中 → 邻居（箭头指被调/目标）。
-            for (const e of index.outAdj.get(symId) ?? []) {
-                const p = index.pos.get(e.id)
-                if (!p) continue
-                others.add(e.id)
-                edges.push(lineFeat(selPos, p, focusEdgeColor(e.rel, true)))
-            }
-            // 入边：邻居 → 选中（箭头指选中）。
-            for (const e of index.inAdj.get(symId) ?? []) {
-                const p = index.pos.get(e.id)
-                if (!p) continue
-                others.add(e.id)
-                edges.push(lineFeat(p, selPos, focusEdgeColor(e.rel, false)))
-            }
+        // 出边：选中 → 邻居（坐标序选中→邻居，箭头指邻居/被调）。
+        for (const e of index.outAdj.get(symId) ?? []) {
+            if (!pred(e.rel, 'out')) continue
+            const coords = edgeLine(symId, e.id, e.rel)
+            if (coords.length < 2) continue
+            others.add(e.id)
+            edges.push(mk(coords, focusEdgeColor(e.rel, true), e.rel, 'out'))
+        }
+        // 入边：邻居 → 选中（坐标序邻居→选中，箭头指选中）。
+        for (const e of index.inAdj.get(symId) ?? []) {
+            if (!pred(e.rel, 'in')) continue
+            const coords = edgeLine(e.id, symId, e.rel)
+            if (coords.length < 2) continue
+            others.add(e.id)
+            edges.push(mk(coords, focusEdgeColor(e.rel, false), e.rel, 'in'))
         }
         try {
             ;(map.getSource(FOCUS_SOURCE) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: edges })
@@ -696,21 +808,71 @@ function wireInteractions(
         clearPackage()
         curSel = null
         setSelKind(null)
+        setMenu(null)
     }
 
     // 房间（方法/函数/常量…）与容器楼（类/结构体/接口）：点 → 符号 focus（地理高亮 + 关系边 + 压暗背景）。
     // **焦点子图覆盖层已下线**（用户决定：关系直接画地图上、不跳出遮蔽全局）；focusById 作 dormant 接口保留。
     const selectSymbol = (symId: string) => {
         if (!symId) return
+        setMenu(null) // 左键关掉右键菜单
         if (curSel?.kind === 'symbol' && curSel.id === symId) {
             clearAll() // D：再点同一块 = 取消
             return
         }
         clearPackage() // 互斥：先清包高亮（两套选择只存其一）
-        focusSymbol(symId)
+        focusSymbol(symId) // 默认：仅函数/方法画 CALLS，其它 kind 只高亮不画边
         curSel = { kind: 'symbol', id: symId }
         setSelKind('symbol')
     }
+    // 右键符号 → 上下文菜单：自选显示哪类一跳关系边（精确控制，不默认无差别全画）。
+    map.on('contextmenu', (e) => {
+        const f = map.queryRenderedFeatures(e.point, { layers: ['symbol'] })[0]
+        if (!f) {
+            setMenu(null)
+            return
+        }
+        e.preventDefault()
+        const symId = String(f.properties?.symbolId ?? '')
+        if (!symId) return
+        const name = String(f.properties?.name ?? '')
+        const kind = String(f.properties?.symbolKind ?? '')
+        // 该符号实际存在的关系组（relType + 方向）+ 计数。
+        const counts = new Map<string, number>()
+        for (const ed of index.outAdj.get(symId) ?? []) counts.set(ed.rel + '|out', (counts.get(ed.rel + '|out') ?? 0) + 1)
+        for (const ed of index.inAdj.get(symId) ?? []) counts.set(ed.rel + '|in', (counts.get(ed.rel + '|in') ?? 0) + 1)
+        const baseOpts = Array.from(counts.entries())
+            .map(([key, count]) => {
+                const [rel, dir] = key.split('|') as [string, 'out' | 'in']
+                return { key, label: relDirLabel(rel, dir), count, color: focusEdgeColor(rel, dir === 'out') }
+            })
+            .sort((a, b) => b.count - a.count)
+        if (baseOpts.length === 0) {
+            setMenu(null)
+            return
+        }
+        // 右键即选中该符号（高亮 + 文件高亮 + 压暗），active 关系集从空起、用户勾选要看的边。
+        clearPackage()
+        curSel = { kind: 'symbol', id: symId }
+        setSelKind('symbol')
+        const active = new Set<string>()
+        focusSymbol(symId, () => false) // 先只高亮、不画边
+        const build = (): MenuVM => ({
+            x: e.point.x,
+            y: e.point.y,
+            name,
+            kind,
+            options: baseOpts.map((o) => ({ ...o, active: active.has(o.key) })),
+            onToggle: (key: string) => {
+                if (active.has(key)) active.delete(key)
+                else active.add(key)
+                focusSymbol(symId, (rel, dir) => active.has(rel + '|' + dir))
+                setMenu(build())
+            },
+            onClose: () => setMenu(null),
+        })
+        setMenu(build())
+    })
     // 符号图标点（函数/方法/类/结构体…）：点徽章 → 符号 focus（关系边 + 压暗背景）。
     map.on('click', 'symbol', (e) => {
         const f = e.features?.[0]
@@ -779,9 +941,12 @@ function wireInteractions(
 // （那只返回当前已加载瓦片内的要素，远邻居拿不到名字 → 退化成显 id）；用全量索引保证任意位置邻居都解析到名。
 type GraphIndex = {
     nodeIndex: Map<string, { name: string; kind: string; file: string }>
-    pos: Map<string, [number, number]> // 符号 id → 徽章经纬度（聚焦关系网 glyph→glyph 端点精确对齐）
+    pos: Map<string, [number, number]> // 符号 id → 徽章经纬度（聚焦关系网端点精确吸附到徽章）
     outAdj: Map<string, Array<{ id: string; rel: string }>>
     inAdj: Map<string, Array<{ id: string; rel: string }>>
+    // relGeom：(source|target|relType) → relEdge 路由折线坐标（沿街道走廊、带拐弯）。
+    // 画焦点边时取它，首尾两点吸附成两徽章中心 → 既沿路由又端点落徽章。
+    relGeom: Map<string, [number, number][]>
 }
 
 function buildGraphIndex(data: MapGeoJSON): GraphIndex {
@@ -789,6 +954,7 @@ function buildGraphIndex(data: MapGeoJSON): GraphIndex {
     const pos = new Map<string, [number, number]>()
     const outAdj = new Map<string, Array<{ id: string; rel: string }>>()
     const inAdj = new Map<string, Array<{ id: string; rel: string }>>()
+    const relGeom = new Map<string, [number, number][]>()
     const seen = new Set<string>()
     for (const f of data.features) {
         const p = (f as { properties?: Record<string, unknown> }).properties
@@ -807,6 +973,17 @@ function buildGraphIndex(data: MapGeoJSON): GraphIndex {
             const t = String(p.target ?? '')
             const rel = String(p.relType ?? '')
             if (!s || !t) continue
+            // relEdge 路由折线几何索引（key=source|target|relType；首尾点替换为徽章中心见 focusSymbol）。
+            const g = (f as { geometry?: { type?: string; coordinates?: unknown } }).geometry
+            if (g?.type === 'LineString' && Array.isArray(g.coordinates) && g.coordinates.length >= 2) {
+                const line: [number, number][] = []
+                for (const c of g.coordinates as unknown[]) {
+                    if (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') {
+                        line.push([c[0] as number, c[1] as number])
+                    }
+                }
+                if (line.length >= 2) relGeom.set(s + '|' + t + '|' + rel, line)
+            }
             const key = rel + '|' + s + '|' + t
             if (seen.has(key)) continue
             seen.add(key)
@@ -816,7 +993,7 @@ function buildGraphIndex(data: MapGeoJSON): GraphIndex {
             inAdj.get(t)!.push({ id: s, rel })
         }
     }
-    return { nodeIndex, pos, outAdj, inAdj }
+    return { nodeIndex, pos, outAdj, inAdj, relGeom }
 }
 
 // gatherSubgraph：纯索引查找构造"源 + 一跳邻居（带 relType/方向）"。入边(s→源)=谁指向它；出边(源→t)=它指向谁。

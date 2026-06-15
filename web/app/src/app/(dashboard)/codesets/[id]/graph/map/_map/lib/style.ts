@@ -609,9 +609,9 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-halo-width': 2,
             },
         },
-        // ── 聚焦关系网（问题 3b）：点击符号 → MapLibreView 按徽章坐标在 FOCUS_SOURCE 织成 glyph→glyph
-        // 直线（端点精确落两徽章中心、箭头指目标）+ 高亮选中徽章/邻居/所在文件，其余背景压暗降噪。
-        // 清晰的 node-edge-node 网络，取代旧 road-call-focus（沿走廊弯绕、端点不对齐徽章）。
+        // ── 聚焦关系网（问题 3b）：点击/右键符号 → MapLibreView 按 relEdge 路由折线在 FOCUS_SOURCE 织成
+        // 沿街道走廊带拐弯的曲线（首尾两点吸附到两徽章中心 → 端点明确插在徽章上），无路由几何兜底为二次贝塞尔弧线。
+        // + 高亮选中徽章/邻居/所在文件，其余背景压暗降噪。清晰的 node-edge-node 网络。
         {
             id: 'focus-edge-line',
             type: 'line',
@@ -619,20 +619,22 @@ export function buildLayers(wz: number): LayerSpecification[] {
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
                 'line-color': ['get', 'color'] as unknown as ExpressionSpecification,
-                'line-width': interpZoom(0, 1.6, 22, 4.5),
-                'line-opacity': 0.92,
+                'line-width': interpZoom(0, 2.2, 22, 5.5),
+                'line-opacity': 0.95,
             },
         },
         {
+            // 方向箭头（问题 4）：沿线重复的**大号实心三角箭头**（▶，rotation-alignment=map 随线转向指向 target），
+            // 任意缩放方向一眼可辨。白 halo 衬底在密图上突出；尺寸远大于旧 → 细箭头。
             id: 'focus-edge-arrow',
             type: 'symbol',
             source: FOCUS_SOURCE,
             layout: {
                 'symbol-placement': 'line',
-                'symbol-spacing': 110,
-                'text-field': '→',
+                'symbol-spacing': 118,
+                'text-field': '▶',
                 'text-font': [FONT],
-                'text-size': interpZoom(0, 13, 22, 24),
+                'text-size': interpZoom(0, 17, 22, 30),
                 'text-keep-upright': false,
                 'text-allow-overlap': true,
                 'text-rotation-alignment': 'map',
@@ -640,7 +642,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             paint: {
                 'text-color': ['get', 'color'] as unknown as ExpressionSpecification,
                 'text-halo-color': HALO,
-                'text-halo-width': 1.6,
+                'text-halo-width': 2.6,
             },
         },
         // 选中文件色块亮边（问题 3a）：醒目琥珀粗描边围住选中符号所在文件，置于连线之上让"它在这个文件"一眼可见。
