@@ -38,54 +38,6 @@ func fixtureLayoutResult() *layout.Result {
 	}
 }
 
-// TestRepackageLayout 验证包级重布局：Communities=包、node.CommunityID=包、包区域无重叠、确定性。
-func TestRepackageLayout(t *testing.T) {
-	res := fixtureLayoutResult()
-	blockByFile := map[string]layout.FileBlock{}
-	for _, b := range res.Blocks {
-		blockByFile[b.FileID] = b
-	}
-	repackageLayout(res, blockByFile)
-	// 3 包 → 3 个 community。
-	if len(res.Communities) != 3 {
-		t.Fatalf("communities = %d, want 3 (pkg/a, pkg/b, internal/x)", len(res.Communities))
-	}
-	ids := map[string]layout.Rect{}
-	for _, c := range res.Communities {
-		ids[c.ID] = c.Bounds
-		if c.Bounds.W <= 0 || c.Bounds.H <= 0 {
-			t.Fatalf("package %s 区域退化: %+v", c.ID, c.Bounds)
-		}
-	}
-	for _, pkg := range []string{"pkg/a", "pkg/b", "internal/x"} {
-		if _, ok := ids[pkg]; !ok {
-			t.Fatalf("缺包区域 %s", pkg)
-		}
-	}
-	// node.CommunityID 重写为包。
-	if res.Nodes["n1"].CommunityID != "pkg/a" || res.Nodes["n4"].CommunityID != "internal/x" {
-		t.Fatalf("CommunityID 未重写为包: n1=%s n4=%s", res.Nodes["n1"].CommunityID, res.Nodes["n4"].CommunityID)
-	}
-	// 包区域两两不重叠（treemap 性质）。
-	keys := []string{"pkg/a", "pkg/b", "internal/x"}
-	for i := 0; i < len(keys); i++ {
-		for j := i + 1; j < len(keys); j++ {
-			a, b := ids[keys[i]], ids[keys[j]]
-			if a.X < b.Right() && b.X < a.Right() && a.Y < b.Bottom() && b.Y < a.Bottom() {
-				t.Fatalf("包区域重叠: %s %+v vs %s %+v", keys[i], a, keys[j], b)
-			}
-		}
-	}
-	// 确定性：再跑一遍同果。
-	res2 := fixtureLayoutResult()
-	repackageLayout(res2, blockByFile)
-	for _, c := range res2.Communities {
-		if ids[c.ID] != c.Bounds {
-			t.Fatalf("repackage 不确定: %s %+v vs %+v", c.ID, ids[c.ID], c.Bounds)
-		}
-	}
-}
-
 // TestComputeTerritories 验证平滑有机色块：每社区出环、环已平滑（点数足够）、确定性。
 func TestComputeTerritories(t *testing.T) {
 	res := fixtureLayoutResult()

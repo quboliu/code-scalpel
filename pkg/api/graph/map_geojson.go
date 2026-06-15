@@ -218,16 +218,11 @@ func roundCoord(v float64) float64 { return math.Round(v*coordPrecision) / coord
 // 区 = Polygon（社区 bounds）+ 区标签 Point（左上角 tab 锚点）；楼 = Polygon（文件街区，
 // 只取 level2）；边 = LineString（M1 直线）。世界坐标线性投影到经纬度小窗口。
 func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge) ([]byte, error) {
-	// 包级重布局（读时，design 03-package-grouping）：把空间组织单元从 Louvain 社区换成包——
-	// Communities=包区域、node.CommunityID=包。下游 districts/backbone/roads/rooms 全 keyed on
-	// community，故原样复用即变包级（嵌套 treemap：包→文件→符号）。回滚=注释掉此调用。
+	// 空间组织 = Louvain 社区（worker 力导向地基），不重排。territory 按包/文件画平滑色块（map_territory.go）。
 	blockByFile := make(map[string]layout.FileBlock, len(result.Blocks))
 	for _, b := range result.Blocks {
 		blockByFile[b.FileID] = b
 	}
-	// 包级重布局暂关：treemap/force 矩形框观感丑（block diagram），违背"地图必须漂亮勾起探索欲"原则。
-	// 先回退到上一版社区有机地图，再朝平滑有机色域地图（map-of-github 风）重做。repackageLayout 代码留作 dormant。
-	// repackageLayout(result, blockByFile)
 
 	proj, world, ok := computeProjection(result)
 	features := make([]geoFeature, 0, len(result.Communities)*2+len(result.Blocks)+len(result.EdgeRoutes))
@@ -458,7 +453,7 @@ func computeProjection(result *layout.Result) (projection, [4]float64, bool) {
 			maxY = y
 		}
 	}
-	// 只按 Communities(=包区域,repackageLayout 合成) bounds 求 bbox：包区域 tile 整个合成世界 = 全图范围。
+	// 只按 Communities bounds 求 bbox（社区 tile 整个世界 = 全图范围）。
 	// 不混固化 Blocks/Nodes/EdgeRoutes 的旧力导坐标（包模式下已废，会污染投影）。
 	for _, c := range result.Communities {
 		if c.Bounds.W <= 0 || c.Bounds.H <= 0 {
@@ -1197,106 +1192,6 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	return feats, count
 }
 
-// 包级重布局常量（design 03-package-grouping）。
-const (
-	pkgAreaPerWeight = 2600.0 // 每权重单位的合成世界面积（尺度不变：跨项目卡片大小一致、内嵌常量比例稳定）
-	packagePad       = 38.0   // 包区域间留白（顶级"街道"，密堆薄街道 tessellate 观感；旧 130/55 太疏）
-)
-
-// repackageLayout 把布局的空间组织单元从 Louvain 社区换成包（读时，design 03-package-grouping）：
-// 文件归包 → 包按权重 squarify treemap 进合成世界 → 写回 result.Communities=包区域、node.CommunityID=包。
-// 下游 districts/backbone/roads/rooms 全 keyed on community，故原样复用即变包级（嵌套 treemap 第一层）。
-// 纯读时、不改 worker、可回滚（不调此函数即复原社区版）。
-func repackageLayout(result *layout.Result, blockByFile map[string]layout.FileBlock) {
-	// 文件归包（PackageID 空则用目录兜底）。
-	pkgOfFile := map[string]string{}
-	pkgFiles := map[string][]string{}
-	seen := map[string]bool{}
-	for _, n := range result.Nodes {
-		if n.Level != layout.LevelFile || n.FileID == "" || seen[n.FileID] {
-			continue
-		}
-		seen[n.FileID] = true
-		pkg := n.PackageID
-		if pkg == "" {
-			pkg = path.Dir(n.FileID)
-		}
-		if pkg == "" || pkg == "." {
-			pkg = "(root)"
-		}
-		pkgOfFile[n.FileID] = pkg
-		pkgFiles[pkg] = append(pkgFiles[pkg], n.FileID)
-	}
-	if len(pkgFiles) == 0 {
-		return
-	}
-	// 包权重 = 包内文件 areaTierWeight 之和。
-	pkgWeight := make(map[string]float64, len(pkgFiles))
-	pkgs := make([]string, 0, len(pkgFiles))
-	for pkg, files := range pkgFiles {
-		w := 0.0
-		for _, f := range files {
-			w += areaTierWeight(blockByFile[f].AreaTier)
-		}
-		if w <= 0 {
-			w = 1
-		}
-		pkgWeight[pkg] = w
-		pkgs = append(pkgs, pkg)
-	}
-	sort.Strings(pkgs)
-	// 包邻接（跨包文件调用聚合）：供力导向把相关包吸成邻里（有机地图形态而非 treemap 平铺）。
-	pkgAdj := map[[2]string]float64{}
-	for i := range result.EdgeRoutes {
-		e := &result.EdgeRoutes[i]
-		sp, dp := pkgOfFile[e.SourceID], pkgOfFile[e.TargetID]
-		if sp == "" || dp == "" || sp == dp {
-			continue
-		}
-		a, b := sp, dp
-		if b < a {
-			a, b = b, a
-		}
-		w := float64(e.Weight)
-		if w <= 0 {
-			w = 1
-		}
-		pkgAdj[[2]string{a, b}] += w
-	}
-	// 力导向包布局（取代 treemap 平铺）：包按调用相吸成邻里、按大小互斥、去重叠留空隙 → 有机地图形态。
-	regions := arrangePackagesOrganic(pkgs, pkgWeight, pkgAdj)
-
-	// 写回 Communities=包区域（确定性按包名排序）。
-	pkgList := make([]string, 0, len(regions))
-	for pkg := range regions {
-		pkgList = append(pkgList, pkg)
-	}
-	sort.Strings(pkgList)
-	comms := make([]layout.Community, 0, len(pkgList))
-	for _, pkg := range pkgList {
-		comms = append(comms, layout.Community{
-			ID:         pkg,
-			Bounds:     regions[pkg],
-			AnchorX:    regions[pkg].CenterX(),
-			AnchorY:    regions[pkg].CenterY(),
-			PackageIDs: []string{pkg},
-			NodeCount:  len(pkgFiles[pkg]),
-		})
-	}
-	result.Communities = comms
-	// 重写 node.CommunityID=包（map 值须回写）；level2 node 位置移到包区域中心（投影/路网兜底用）。
-	for id, n := range result.Nodes {
-		pkg, ok := pkgOfFile[n.FileID]
-		if !ok {
-			continue
-		}
-		n.CommunityID = pkg
-		if r, ok2 := regions[pkg]; ok2 {
-			n.X, n.Y = r.CenterX(), r.CenterY()
-		}
-		result.Nodes[id] = n
-	}
-}
 
 // shortPkgName 取包路径末 1-2 段作显示标签（如 pkg/graph/neo4j → graph/neo4j），全路径太长。
 func shortPkgName(pkg string) string {
