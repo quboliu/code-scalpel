@@ -142,3 +142,43 @@ func (c *Client) ReadProjectRelEdges(ctx context.Context, projectID string) ([]R
 	}
 	return out.([]RelEdge), nil
 }
+
+// ReadProjectMembership 取"成员 → 所属容器"映射（语言无关）：用统一 IR 的结构边
+// (类/结构体/接口/枚举) -[:DEFINES|CONTAINS]-> 成员。供地图把方法聚到它的类/结构体里
+// （文件内符号布局的容器聚合，03-design-symbol-layout）。非 Go 专属——Go/Java/Python/TS/C++/C
+// 都产此边；Rust 当前无（实测 0）→ 调用方按 Kind 分组降级。
+// 返回 member_id → container_id（一个成员多容器时取字典序最小，确定性）。
+func (c *Client) ReadProjectMembership(ctx context.Context, projectID string) (map[string]string, error) {
+	out, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (t:Entity {project_id: $projectId})-[r]->(m:Entity {project_id: $projectId})
+			WHERE type(r) IN ['DEFINES', 'CONTAINS']
+			  AND (t:Struct OR t:Class OR t:Interface OR t:Enum)
+			  AND m.file IS NOT NULL AND m.file <> ''
+			  AND NOT m:File AND NOT m:Field AND NOT m:Deleted
+			  AND NOT m:Package AND NOT m:Module AND NOT m:Directory
+			  AND NOT t:Deleted AND t.id <> m.id
+			RETURN m.id AS member, t.id AS container
+		`, map[string]any{"projectId": projectID})
+		if err != nil {
+			return nil, err
+		}
+		mem := map[string]string{}
+		for cursor.Next(ctx) {
+			r := cursor.Record()
+			member, container := getRecordString(r, "member"), getRecordString(r, "container")
+			if member == "" || container == "" {
+				continue
+			}
+			// 多容器取字典序最小（确定性）。
+			if cur, ok := mem[member]; !ok || container < cur {
+				mem[member] = container
+			}
+		}
+		return mem, cursor.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out.(map[string]string), nil
+}

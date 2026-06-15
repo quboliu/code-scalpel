@@ -78,18 +78,21 @@ func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID
 // 再读时派生组装。并行把首开耗时从"三读之和"降到"最慢一读"。
 func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string) ([]byte, error) {
 	var (
-		result   *layout.Result
-		geomErr  error
-		syms     []csneo4j.ProjectSymbol
-		symsErr  error
-		relEdges []csneo4j.RelEdge
-		reErr    error
-		wg       sync.WaitGroup
+		result     *layout.Result
+		geomErr    error
+		syms       []csneo4j.ProjectSymbol
+		symsErr    error
+		relEdges   []csneo4j.RelEdge
+		reErr      error
+		membership map[string]string
+		memErr     error
+		wg         sync.WaitGroup
 	)
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); result, _, geomErr = s.neo4jClient.ReadLayoutGeometry(ctx, pid) }()
 	go func() { defer wg.Done(); syms, symsErr = s.neo4jClient.ReadProjectSymbols(ctx, pid) }()
 	go func() { defer wg.Done(); relEdges, reErr = s.neo4jClient.ReadProjectRelEdges(ctx, pid) }()
+	go func() { defer wg.Done(); membership, memErr = s.neo4jClient.ReadProjectMembership(ctx, pid) }()
 	wg.Wait()
 
 	if geomErr != nil {
@@ -109,7 +112,10 @@ func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string) ([
 	if reErr != nil {
 		relEdges = nil
 	}
-	return buildMapGeoJSON(result, version, symbolsByFile, relEdges)
+	if memErr != nil {
+		membership = nil // 容器聚合读失败不致命：arrangeSymbols 自动全按 Kind 分组降级
+	}
+	return buildMapGeoJSON(result, version, symbolsByFile, relEdges, membership)
 }
 
 // GetMapGeoJSONHandler GET /:id/graph/map/geojson
@@ -216,7 +222,7 @@ func roundCoord(v float64) float64 { return math.Round(v*coordPrecision) / coord
 // buildMapGeoJSON 把固化布局 Result 组装成 GeoJSON FeatureCollection（纯函数，可测）。
 // 区 = Polygon（社区 bounds）+ 区标签 Point（左上角 tab 锚点）；楼 = Polygon（文件街区，
 // 只取 level2）；边 = LineString（M1 直线）。世界坐标线性投影到经纬度小窗口。
-func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge) ([]byte, error) {
+func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string) ([]byte, error) {
 	// 空间组织 = Louvain 社区（worker 力导向地基），不重排。territory 按包/文件画平滑色块（map_territory.go）。
 	blockByFile := make(map[string]layout.FileBlock, len(result.Blocks))
 	for _, b := range result.Blocks {
@@ -408,7 +414,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	rc := buildRouteCtx(result, buildingRects)
 
 	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内/跨文件调用箭头，深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, proj, rc)
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, membership, proj, rc)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
@@ -1070,7 +1076,7 @@ type relE struct {
 	src, dst, rel string
 }
 
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, proj projection, rc *routeCtx) ([]geoFeature, int) {
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
@@ -1083,8 +1089,6 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	}
 	// 关系边分流：同文件 → 楼内（正交箭头）；跨文件 → 沿既有走廊路由。每条带 relType（CALLS/RETURNS/
 	// IMPLEMENTS/EMBEDS）供前端分色——点任一节点都有邻域可看（叶子函数无调用，仍有返回/实现等关系）。
-	// 楼内分层布局（layeredLayout）只用 CALLS 驱动：布局稳定，不被其他关系类型扰动。
-	intraCallByFile := map[string][][2]string{}
 	intraEdges := map[string][]relE{}
 	crossEdges := make([]relE, 0)
 	for _, e := range relEdges {
@@ -1094,9 +1098,6 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		}
 		if sf == df {
 			intraEdges[sf] = append(intraEdges[sf], relE{e.SrcID, e.DstID, e.RelType})
-			if e.RelType == "CALLS" {
-				intraCallByFile[sf] = append(intraCallByFile[sf], [2]string{e.SrcID, e.DstID})
-			}
 		} else {
 			crossEdges = append(crossEdges, relE{e.SrcID, e.DstID, e.RelType})
 		}
@@ -1112,7 +1113,6 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	roomRectByID := map[string]layout.Rect{}
 	roomRectsByFile := map[string]map[string]layout.Rect{} // 每文件房间矩形（街道网格路由用）
 	count := 0
-	opts := defaultLayeredOpts()
 	for _, file := range files {
 		syms := symbolsByFile[file]
 		if len(syms) == 0 {
@@ -1132,33 +1132,60 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			return sorted[i].ID < sorted[j].ID
 		})
-		ids := make([]string, len(sorted))
-		for i := range sorted {
-			ids[i] = sorted[i].ID
-		}
-		rects := layeredLayout(ids, intraCallByFile[file], box, opts)
-		roomRectsByFile[file] = rects
+		// 容器聚合 + 嵌套 squarified treemap 铺满 + 面积∝LOC（map_symbol_layout.go），
+		// 取代等大网格 layeredLayout——元素均匀铺满不挤一侧，方法聚到所属类/结构体内。
+		sl := arrangeSymbols(syms, membership, box)
+		roomRectsByFile[file] = sl.leaf // 路由街道网格用叶子房间
 		for i := range sorted {
 			s := sorted[i]
-			r, ok := rects[s.ID]
-			if !ok {
-				continue
+			if r, ok := sl.leaf[s.ID]; ok {
+				roomRectByID[s.ID] = r
+				count++
+				feats = append(feats, geoFeature{
+					Type:     "Feature",
+					ID:       "room:" + s.ID,
+					Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(r)}},
+					Properties: map[string]any{
+						"kind":       "room",
+						"symbolId":   s.ID, // 点击追踪用：匹配调用边 source/target
+						"fileId":     file,
+						"name":       s.Name,
+						"symbolKind": s.Kind,
+						"loc":        s.EndLine - s.StartLine + 1,
+					},
+				})
+			} else if cr, ok := sl.container[s.ID]; ok {
+				// 容器楼（类/结构体/接口/枚举，含成员）：frame + 类名，成员卡片叠其上。
+				roomRectByID[s.ID] = cr // 中心也可作关系边端点（RETURNS/IMPLEMENTS 指向类型）
+				feats = append(feats, geoFeature{
+					Type:     "Feature",
+					ID:       "container:" + s.ID,
+					Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(cr)}},
+					Properties: map[string]any{
+						"kind":        "container",
+						"symbolId":    s.ID, // 点击可聚焦该类型
+						"fileId":      file,
+						"name":        s.Name,
+						"symbolKind":  s.Kind,
+						"loc":         s.EndLine - s.StartLine + 1,
+						"memberCount": sl.memberCount[s.ID],
+					},
+				})
+				// 容器标题点：类名落"楼"顶部标题条中央（不压成员卡片）。
+				titleH := math.Min(cr.H*symContainerTitleFrac, symContainerTitleMax)
+				feats = append(feats, geoFeature{
+					Type:     "Feature",
+					ID:       "containerLabel:" + s.ID,
+					Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(cr.CenterX(), cr.Y+titleH/2)},
+					Properties: map[string]any{
+						"kind":        "containerLabel",
+						"symbolId":    s.ID,
+						"name":        s.Name,
+						"symbolKind":  s.Kind,
+						"memberCount": sl.memberCount[s.ID],
+					},
+				})
 			}
-			roomRectByID[s.ID] = r
-			count++
-			feats = append(feats, geoFeature{
-				Type:     "Feature",
-				ID:       "room:" + s.ID,
-				Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(r)}},
-				Properties: map[string]any{
-					"kind":       "room",
-					"symbolId":   s.ID, // 点击追踪用：匹配调用边 source/target
-					"fileId":     file,
-					"name":       s.Name,
-					"symbolKind": s.Kind,
-					"loc":        s.EndLine - s.StartLine + 1,
-				},
-			})
 		}
 	}
 

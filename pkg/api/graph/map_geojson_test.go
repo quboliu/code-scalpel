@@ -87,7 +87,7 @@ func TestComputeTerritories(t *testing.T) {
 }
 
 func TestBuildMapGeoJSONContract(t *testing.T) {
-	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil, nil)
+	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildMapGeoJSON: %v", err)
 	}
@@ -424,7 +424,7 @@ func TestBuildRooms(t *testing.T) {
 		{SrcID: "fn:B", DstID: "fn:C", RelType: "CALLS"},
 	}
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
-	feats, count := buildRooms(buildingRects, syms, relEdges, projection{cx: 0, cy: 0, scale: 1}, rc)
+	feats, count := buildRooms(buildingRects, syms, relEdges, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
 	if count != 3 {
 		t.Fatalf("rooms = %d, want 3", count)
 	}
@@ -460,28 +460,22 @@ func TestBuildRooms(t *testing.T) {
 	if bundleN == 0 {
 		t.Fatalf("bundle segments = 0, want > 0 (intra edges should route through street grid)")
 	}
-	// 房间落楼内（投影 scale=1：lng=x∈[1000,1400]，lat=-y∈[-2300,-2000]）。
-	topLat := func(n string) float64 {
+	// 房间都落楼内（投影 scale=1：lng=x∈[1000,1400]，lat=-y∈[-2300,-2000]）。
+	// 布局已改为容器聚合 + treemap 铺满（map_symbol_layout.go），不再按调用分层，故不断言上下流向。
+	for _, n := range []string{"A", "B", "C"} {
+		if rooms[n] == nil {
+			t.Fatalf("missing room %s", n)
+		}
 		ring := rooms[n].Geometry.Coordinates.([][][]float64)[0]
 		for _, c := range ring {
 			if c[0] < 1000-1e-6 || c[0] > 1400+1e-6 || c[1] < -2300-1e-6 || c[1] > -2000+1e-6 {
 				t.Fatalf("room %s out of building: %v", n, c)
 			}
 		}
-		return ring[0][1] // 左上点 lat
-	}
-	for _, n := range []string{"A", "B", "C"} {
-		if rooms[n] == nil {
-			t.Fatalf("missing room %s", n)
-		}
 	}
 	// 两条楼内调用边都画出。
 	if callEdgeN != 2 {
 		t.Fatalf("callEdges = %d, want 2", callEdgeN)
-	}
-	// 分层流向 A→B→C 自上而下：y 递增 → lat 递减（A 最高 lat）。
-	if !(topLat("A") > topLat("B") && topLat("B") > topLat("C")) {
-		t.Fatalf("layering not top-down by call flow: A=%.2f B=%.2f C=%.2f", topLat("A"), topLat("B"), topLat("C"))
 	}
 }
 
@@ -586,6 +580,73 @@ func hueSpread(hues []float64) float64 {
 	}
 	_ = gapAt
 	return 360 - maxGap
+}
+
+// TestArrangeSymbols 验证文件内符号布局：容器聚合（方法落所属类内）、按 Kind 分组、面积∝LOC、
+// 成员不越容器、确定性。
+func TestArrangeSymbols(t *testing.T) {
+	syms := []csneo4j.ProjectSymbol{
+		{ID: "Svc", Kind: "Struct", Name: "Svc", StartLine: 1, EndLine: 4},
+		{ID: "m1", Kind: "Method", Name: "Build", StartLine: 10, EndLine: 40}, // loc 31
+		{ID: "m2", Kind: "Method", Name: "Run", StartLine: 41, EndLine: 46},   // loc 6
+		{ID: "F", Kind: "Function", Name: "Helper", StartLine: 50, EndLine: 60},
+		{ID: "K", Kind: "Constant", Name: "Max", StartLine: 61, EndLine: 61},
+	}
+	container := map[string]string{"m1": "Svc", "m2": "Svc"}
+	box := layout.Rect{X: 0, Y: 0, W: 1000, H: 1000}
+	sl := arrangeSymbols(syms, container, box)
+
+	// 容器聚合：Svc 是 frame（含 2 成员），不作叶子。
+	cr, ok := sl.container["Svc"]
+	if !ok {
+		t.Fatal("Svc 应为容器 frame")
+	}
+	if sl.memberCount["Svc"] != 2 {
+		t.Fatalf("Svc memberCount = %d, want 2", sl.memberCount["Svc"])
+	}
+	if _, isLeaf := sl.leaf["Svc"]; isLeaf {
+		t.Fatal("容器 Svc 不应同时是叶子")
+	}
+	// 叶子：m1 m2 F K 都有矩形。
+	for _, id := range []string{"m1", "m2", "F", "K"} {
+		if _, ok := sl.leaf[id]; !ok {
+			t.Fatalf("叶子 %s 缺矩形", id)
+		}
+	}
+	// 方法落在其容器 frame 内。
+	inside := func(r, o layout.Rect) bool {
+		return r.X >= o.X-1e-6 && r.Y >= o.Y-1e-6 && r.Right() <= o.Right()+1e-6 && r.Bottom() <= o.Bottom()+1e-6
+	}
+	for _, id := range []string{"m1", "m2"} {
+		if !inside(sl.leaf[id], cr) {
+			t.Fatalf("方法 %s %+v 越出容器 frame %+v", id, sl.leaf[id], cr)
+		}
+	}
+	// F（函数组）不在 Svc 容器内（不同分组）。
+	if inside(sl.leaf["F"], cr) {
+		t.Fatal("自由函数 F 不应落在 Svc 容器内")
+	}
+	// 面积∝LOC（同容器内）：m1(loc31) 面积 > m2(loc6)。
+	area := func(r layout.Rect) float64 { return r.W * r.H }
+	if !(area(sl.leaf["m1"]) > area(sl.leaf["m2"])) {
+		t.Fatalf("面积未随 LOC：m1=%.1f m2=%.1f", area(sl.leaf["m1"]), area(sl.leaf["m2"]))
+	}
+	// 全在 box 内。
+	for id, r := range sl.leaf {
+		if !inside(r, box) {
+			t.Fatalf("叶子 %s %+v 越出 box", id, r)
+		}
+	}
+	// 确定性。
+	sl2 := arrangeSymbols(syms, container, box)
+	if len(sl2.leaf) != len(sl.leaf) || len(sl2.container) != len(sl.container) {
+		t.Fatal("arrangeSymbols 不确定")
+	}
+	for id, r := range sl.leaf {
+		if sl2.leaf[id] != r {
+			t.Fatalf("arrangeSymbols 不确定：%s %+v vs %+v", id, r, sl2.leaf[id])
+		}
+	}
 }
 
 func samePt(a, b []float64) bool {

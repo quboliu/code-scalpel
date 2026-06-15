@@ -224,6 +224,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
     const zBuilding = wz + 2
     const zLabel = wz + 3
     const zRoom = wz + 5 // z3 房间：拉进楼内才显
+    const zContainer = zRoom - 1 // 类/结构体"楼"比成员稍早出现（先见类、再见方法）
     const eColor = edgeColor()
     // 区色直接取后端算好的包 hex（顶层目录色系）。filter/opacity 的高亮逻辑不变，只换填充/描边色源。
     const dColor = ['get', 'color'] as unknown as ExpressionSpecification
@@ -392,6 +393,30 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-opacity': interpZoom(zBuilding, 0.65, zBuilding + 3, 0.95),
             },
         },
+        // 容器楼（类/结构体/接口/枚举，含成员）：画在房间之下 → 方法卡片叠在"楼"上（楼=类、房间=方法）。
+        // 比文件省早一档（zContainer）现身：先见类楼，拉近见楼内方法。type 色描边（楼墙），淡填充。
+        {
+            id: 'container-fill',
+            type: 'fill',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], 'container'],
+            minzoom: zContainer,
+            paint: { 'fill-color': roomColor(), 'fill-opacity': interpZoom(zContainer, 0.1, zContainer + 2, 0.32) },
+        },
+        {
+            id: 'container-outline',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], 'container'],
+            minzoom: zContainer,
+            layout: { 'line-join': 'round' },
+            paint: {
+                // "楼墙"：type 色（结构体/类/接口=紫系）+ 比房间更粗，框出类的地盘。
+                'line-color': roomBorderColor(),
+                'line-width': interpZoom(zContainer, 1.4, zContainer + 5, 3.6),
+                'line-opacity': 0.92,
+            },
+        },
         // z3 房间（A1）：楼内函数房间，深缩放才显（LOD），面积∝LOC，按符号类型淡彩。
         {
             id: 'room-fill',
@@ -550,6 +575,31 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-color': LABEL_TEXT,
                 'text-halo-color': HALO,
                 'text-halo-width': 1.2,
+            },
+        },
+        {
+            // 容器楼标题（类/结构体名）：落"楼"顶标题条（后端 containerLabel 点），type 紫、加粗，不压成员卡片。
+            id: 'container-label',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], 'containerLabel'],
+            minzoom: zContainer,
+            layout: {
+                'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
+                'text-font': [FONT_BOLD],
+                'text-size': interpZoom(zContainer, 10, zRoom + 3, 15),
+                'text-anchor': 'top', // 锚点在标题条顶、文字向下排，落在楼内不溢出
+                'text-offset': [0, 0.1],
+                'text-allow-overlap': false,
+                'text-padding': 1,
+                'text-max-width': 12,
+                // 成员多的类优先显名（god object 先冒头）。
+                'symbol-sort-key': ['*', -1, ['get', 'memberCount']] as unknown as ExpressionSpecification,
+            },
+            paint: {
+                'text-color': '#6d28d9', // violet-700（类型色，醒目）
+                'text-halo-color': HALO,
+                'text-halo-width': 2,
             },
         },
         {

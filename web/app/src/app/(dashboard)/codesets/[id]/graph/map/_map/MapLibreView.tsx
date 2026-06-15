@@ -346,7 +346,7 @@ function wireInteractions(
 ) {
     // 统一选中态（互斥）：当前选中的是哪个符号/哪座岛，供"再点取消"(D) 与互斥切换判定。
     let curSel: { kind: 'symbol' | 'package'; id: string } | null = null
-    for (const layer of ['room-fill', 'building-fill', 'district-fill']) {
+    for (const layer of ['room-fill', 'container-fill', 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
             map.getCanvas().style.cursor = 'pointer'
         })
@@ -361,6 +361,9 @@ function wireInteractions(
         ['district-fill', 'fill-opacity', 0.03],
         ['room-fill', 'fill-opacity', 0.1],
         ['room-outline', 'line-opacity', 0.12],
+        ['container-fill', 'fill-opacity', 0.06],
+        ['container-outline', 'line-opacity', 0.12],
+        ['container-label', 'text-opacity', 0],
         ['building-fill', 'fill-opacity', 0.45],
         ['room-label', 'text-opacity', 0],
         ['road-call', 'line-opacity', 0.05],
@@ -554,12 +557,9 @@ function wireInteractions(
         setSelKind(null)
     }
 
-    // 房间（函数/类型）：点 → 符号 focus（地理高亮 + 关系边 + 压暗背景）。**焦点子图覆盖层已下线**（用户决定：
-    // 关系直接画地图上、不跳出遮蔽全局）；FocusSubgraph/gatherSubgraph/focusById 作 dormant 接口保留。
-    map.on('click', 'room-fill', (e) => {
-        const f = e.features?.[0]
-        if (!f) return
-        const symId = String(f.properties?.symbolId ?? '')
+    // 房间（方法/函数/常量…）与容器楼（类/结构体/接口）：点 → 符号 focus（地理高亮 + 关系边 + 压暗背景）。
+    // **焦点子图覆盖层已下线**（用户决定：关系直接画地图上、不跳出遮蔽全局）；focusById 作 dormant 接口保留。
+    const selectSymbol = (symId: string) => {
         if (!symId) return
         if (curSel?.kind === 'symbol' && curSel.id === symId) {
             clearAll() // D：再点同一块 = 取消
@@ -569,10 +569,21 @@ function wireInteractions(
         focusSymbol(symId)
         curSel = { kind: 'symbol', id: symId }
         setSelKind('symbol')
+    }
+    map.on('click', 'room-fill', (e) => {
+        const f = e.features?.[0]
+        if (f) selectSymbol(String(f.properties?.symbolId ?? ''))
+    })
+    // 容器楼（类/结构体）：点楼的标题条/边墙（成员卡片之外的部分）→ 聚焦该类型。
+    map.on('click', 'container-fill', (e) => {
+        // 点到楼内方法卡片时让 room-fill 处理（聚焦方法，不抢成楼）。
+        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill'] }).length > 0) return
+        const f = e.features?.[0]
+        if (f) selectSymbol(String(f.properties?.symbolId ?? ''))
     })
     map.on('click', 'building-fill', (e) => {
-        // 点到房间时不再重复弹楼 popup（消除双 popup）。
-        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill'] }).length > 0) return
+        // 点到房间/容器楼时不再重复弹楼 popup（消除双 popup）。
+        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'container-fill'] }).length > 0) return
         if (curSel?.kind === 'symbol') {
             clearAll() // C：符号焦点态点楼缝 = 退出焦点（不弹 popup）
             return
@@ -591,8 +602,8 @@ function wireInteractions(
             .addTo(map)
     })
     map.on('click', 'district-fill', (e) => {
-        // 深景点房间/楼时不抢（territory 在底层）。
-        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill'] }).length > 0) return
+        // 深景点房间/容器楼/楼时不抢（territory 在底层）。
+        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'container-fill', 'building-fill'] }).length > 0) return
         const f = e.features?.[0]
         if (!f) return
         // C：符号焦点态点色域 = 退出焦点（先清，不顺手选包）；要选包得再点一次。
@@ -620,9 +631,9 @@ function wireInteractions(
         setSelKind('package')
     })
 
-    // C：点真空白（未命中房间/楼/色块 = 海洋）→ 统一清除。
+    // C：点真空白（未命中房间/容器/楼/色块 = 海洋）→ 统一清除。
     map.on('click', (e) => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill', 'district-fill'] })
+        const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'container-fill', 'building-fill', 'district-fill'] })
         if (hits.length === 0) clearAll()
     })
 
