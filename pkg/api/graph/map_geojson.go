@@ -256,9 +256,28 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		allPkgs = append(allPkgs, p)
 	}
 	pkgColor := pkgColors(allPkgs)
-	// 楼 = level2 文件，嵌套 treemap（社区→包→文件，同包聚拢）。territory 按**包**画（平滑有机色块，map_territory.go）。
+	// 楼 = level2 文件，嵌套 treemap（社区→包→文件，同包聚拢）。
 	buildingRects := arrangeBuildings(result, blockByFile, pkgOfFile)
-	territories := computeTerritories(buildingRects, pkgOfFile)
+	// 每文件符号种子布局（arrangeSymbols：容器聚合 + treemap + 面积∝LOC）。一次算好，供
+	// computeTerritories 在同一张细网格上细分符号、buildRooms 复用（路由 + 容器成员数）。
+	slByFile := make(map[string]symbolLayout, len(symbolsByFile))
+	symRectsByFile := make(map[string]map[string]layout.Rect, len(symbolsByFile))
+	groupOfByFile := make(map[string]map[string]string, len(symbolsByFile))
+	for file, syms := range symbolsByFile {
+		if len(syms) == 0 {
+			continue
+		}
+		box := insetRect(buildingRects[file], buildingWall)
+		if box.W <= 0 || box.H <= 0 {
+			continue
+		}
+		sl := arrangeSymbols(syms, membership, box)
+		slByFile[file] = sl
+		symRectsByFile[file] = sl.leaf
+		groupOfByFile[file] = sl.groupOf
+	}
+	// 单网格统一派生四级平滑色块（包/文件/容器/符号）→ 子块拼起来精确等于父块、严丝合缝（map_territory.go）。
+	territories := computeTerritories(buildingRects, pkgOfFile, symRectsByFile, groupOfByFile)
 
 	// 区 = **包**（territory 按包画）：每包一个 district 要素（MultiPolygon 含其所有岛屿），按包上色/标签，
 	// 带 islandCount + spread（分散度 = 内聚性信号）。确定性按包名排序。点击高亮同包 = 点这一个要素即整包亮。
@@ -414,7 +433,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	rc := buildRouteCtx(result, buildingRects)
 
 	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内/跨文件调用箭头，深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, membership, territories.file, proj, rc)
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, slByFile, territories.symbol, territories.container, proj, rc)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
@@ -1076,7 +1095,7 @@ type relE struct {
 	src, dst, rel string
 }
 
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, fileProvinces map[string][][][2]float64, proj projection, rc *routeCtx) ([]geoFeature, int) {
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, slByFile map[string]symbolLayout, symTerr map[string][][][2]float64, contTerr map[string][][][2]float64, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
@@ -1118,10 +1137,11 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		if len(syms) == 0 {
 			continue
 		}
-		box := insetRect(buildingRects[file], buildingWall)
-		if box.W <= 0 || box.H <= 0 {
+		sl, ok := slByFile[file]
+		if !ok || len(sl.leaf) == 0 {
 			continue
 		}
+		roomRectsByFile[file] = sl.leaf // 路由街道网格用种子矩形
 		sorted := append([]csneo4j.ProjectSymbol(nil), syms...)
 		sort.Slice(sorted, func(i, j int) bool {
 			if sorted[i].StartLine != sorted[j].StartLine {
@@ -1132,12 +1152,8 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			return sorted[i].ID < sorted[j].ID
 		})
-		// 容器聚合 + treemap 种子（map_symbol_layout.go），再下沉栅格 Voronoi+Chaikin → 符号**平滑色块**
-		// 铺满文件省（computeSymbolTerritories），与包国/文件省同一套机制，内外统一平滑、面积∝LOC。
-		sl := arrangeSymbols(syms, membership, box)
-		roomRectsByFile[file] = sl.leaf // 路由街道网格用种子矩形
-		symRings, grpRings := computeSymbolTerritories(sl.leaf, sl.groupOf, fileProvinces[file], symbolGridN)
-		// 符号 = 平滑色块（缺色块回退种子矩形）；标签点落最大环内部（落色块内、icon 挂此点防多瓦片重复）。
+		// 符号 = 平滑色块（单网格统一派生 symTerr，铺满文件、与文件/包精确嵌套无缝）；缺色块回退种子矩形。
+		// 标签点落最大环内部（落色块内、icon 挂此点防多瓦片重复）。
 		for i := range sorted {
 			s := sorted[i]
 			r, isLeaf := sl.leaf[s.ID]
@@ -1148,7 +1164,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			count++
 			var geom geoGeometry
 			var labelPt []float64
-			if rings := symRings[s.ID]; len(rings) > 0 {
+			if rings := symTerr[s.ID]; len(rings) > 0 {
 				geom = geoGeometry{Type: "MultiPolygon", Coordinates: ringsToMultiPolygon(rings, proj)}
 				ip := ringInteriorPoint(biggestRing(rings))
 				labelPt = proj.pt(ip[0], ip[1])
@@ -1172,13 +1188,13 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				},
 			})
 		}
-		// 容器（类/结构体，含成员）= 其成员色块的平滑并集区（grpRings["C:"+id]）+ 类名落区内。
+		// 容器（类/结构体，含成员）= 其成员色块的平滑并集区（contTerr[容器id]，同网格 → 精确含其成员）+ 类名落区内。
 		for i := range sorted {
 			s := sorted[i]
 			if sl.memberCount[s.ID] == 0 {
 				continue
 			}
-			rings := grpRings["C:"+s.ID]
+			rings := contTerr[s.ID]
 			if len(rings) == 0 {
 				continue
 			}

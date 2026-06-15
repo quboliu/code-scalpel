@@ -389,7 +389,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             },
         },
         // 文件子色块（省）：在包国地盘内，文件 = 子色块。淡白填充让文件比包底色亮一点（省界可辨），
-        // 同包同色靠省界(描边)分。中景渐显（zBuilding）。
+        // 同包同色靠省界(描边)分。中景渐显（zBuilding）。符号色块由同一网格细分而来 → 严丝合缝填满本文件。
         {
             id: 'building-fill',
             type: 'fill',

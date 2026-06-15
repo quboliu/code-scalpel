@@ -55,7 +55,7 @@ func TestComputeTerritories(t *testing.T) {
 		}
 	}
 	br := arrangeBuildings(res, blockByFile, pkgOfFile)
-	terr := computeTerritories(br, pkgOfFile) // 两级：包(国) + 文件(省)
+	terr := computeTerritories(br, pkgOfFile, nil, nil) // 无符号种子：仍出包(国)+文件(省)
 	if len(terr.pkg) == 0 {
 		t.Fatal("无包级 territory 产出")
 	}
@@ -80,7 +80,7 @@ func TestComputeTerritories(t *testing.T) {
 		}
 	}
 	// 确定性。
-	terr2 := computeTerritories(br, pkgOfFile)
+	terr2 := computeTerritories(br, pkgOfFile, nil, nil)
 	if len(terr.pkg) != len(terr2.pkg) || len(terr.file) != len(terr2.file) {
 		t.Fatalf("territory 不确定：pkg %d/%d file %d/%d", len(terr.pkg), len(terr2.pkg), len(terr.file), len(terr2.file))
 	}
@@ -424,7 +424,9 @@ func TestBuildRooms(t *testing.T) {
 		{SrcID: "fn:B", DstID: "fn:C", RelType: "CALLS"},
 	}
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
-	feats, count := buildRooms(buildingRects, syms, relEdges, nil, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
+	// 符号种子布局（buildMapGeoJSON 在外层算好传入）；symTerr/contTerr 传 nil → 房间回退矩形几何。
+	slByFile := map[string]symbolLayout{"f.go": arrangeSymbols(syms["f.go"], nil, insetRect(buildingRects["f.go"], buildingWall))}
+	feats, count := buildRooms(buildingRects, syms, relEdges, slByFile, nil, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
 	if count != 3 {
 		t.Fatalf("rooms = %d, want 3", count)
 	}
@@ -658,35 +660,77 @@ func TestArrangeSymbols(t *testing.T) {
 	}
 }
 
-// TestComputeSymbolTerritories 验证符号平滑色块：在文件省内出环、铺到省内、确定性。
-func TestComputeSymbolTerritories(t *testing.T) {
-	// 一个矩形省（文件省），内含 3 个符号种子。
-	province := [][][2]float64{{{0, 0}, {300, 0}, {300, 200}, {0, 200}}}
-	symRects := map[string]layout.Rect{
-		"a": {X: 20, Y: 20, W: 60, H: 60},
-		"b": {X: 120, Y: 20, W: 60, H: 60},
-		"c": {X: 220, Y: 20, W: 60, H: 60},
+// TestComputeTerritoriesUnified 验证单网格统一派生：传符号种子 → 出符号/容器色块，且与文件精确嵌套
+// （文件区 = 其符号区之并 → 文件内绝大多数采样点都落在某符号色块内，无露底缝）。
+func TestComputeTerritoriesUnified(t *testing.T) {
+	res := fixtureLayoutResult()
+	blockByFile := map[string]layout.FileBlock{}
+	for _, b := range res.Blocks {
+		blockByFile[b.FileID] = b
 	}
-	groupOf := map[string]string{"a": "C:T", "b": "C:T", "c": "G:func"}
-	sym, grp := computeSymbolTerritories(symRects, groupOf, province, 80)
-	for _, id := range []string{"a", "b", "c"} {
-		if len(sym[id]) == 0 {
-			t.Fatalf("符号 %s 无平滑色块", id)
+	pkgOfFile := map[string]string{}
+	for _, n := range res.Nodes {
+		if n.Level == layout.LevelFile && n.FileID != "" {
+			pkgOfFile[n.FileID] = n.PackageID
 		}
-		for _, r := range sym[id] {
-			if len(r) < 8 {
-				t.Fatalf("符号 %s 环点数 %d 过少（应已 Chaikin 平滑）", id, len(r))
+	}
+	br := arrangeBuildings(res, blockByFile, pkgOfFile)
+	F := "pkg/a/foo.go"
+	box := insetRect(br[F], buildingWall)
+	syms := []csneo4j.ProjectSymbol{
+		{ID: "T", Kind: "Struct", Name: "T", StartLine: 1, EndLine: 4},
+		{ID: "m", Kind: "Method", Name: "m", StartLine: 5, EndLine: 20},
+		{ID: "fn", Kind: "Function", Name: "fn", StartLine: 21, EndLine: 40},
+	}
+	sl := arrangeSymbols(syms, map[string]string{"m": "T"}, box)
+	symRectsByFile := map[string]map[string]layout.Rect{F: sl.leaf}
+	groupOfByFile := map[string]map[string]string{F: sl.groupOf}
+	terr := computeTerritories(br, pkgOfFile, symRectsByFile, groupOfByFile)
+
+	for _, id := range []string{"m", "fn"} {
+		if len(terr.symbol[id]) == 0 {
+			t.Fatalf("符号 %s 无色块", id)
+		}
+	}
+	if len(terr.container["T"]) == 0 {
+		t.Fatal("容器 T 无区")
+	}
+	// 精确嵌套：文件区内采样点应被某符号色块覆盖（符号并集≈文件，无露底缝）。
+	frings := terr.file[F]
+	if len(frings) == 0 {
+		t.Fatal("文件 foo.go 无区")
+	}
+	symRingsAll := append(append([][][2]float64{}, terr.symbol["m"]...), terr.symbol["fn"]...)
+	miss, total := 0, 0
+	for _, fr := range frings {
+		minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for _, p := range fr {
+			minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
+			maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
+		}
+		for i := 1; i < 8; i++ {
+			for j := 1; j < 8; j++ {
+				px := minX + float64(i)/8*(maxX-minX)
+				py := minY + float64(j)/8*(maxY-minY)
+				if !pointInRing([2]float64{px, py}, fr) {
+					continue
+				}
+				total++
+				in := false
+				for _, sr := range symRingsAll {
+					if pointInRing([2]float64{px, py}, sr) {
+						in = true
+						break
+					}
+				}
+				if !in {
+					miss++
+				}
 			}
 		}
 	}
-	// 容器组 C:T（a+b）有区；G:func（c）有区。
-	if len(grp["C:T"]) == 0 || len(grp["G:func"]) == 0 {
-		t.Fatalf("组区缺失：C:T=%d G:func=%d", len(grp["C:T"]), len(grp["G:func"]))
-	}
-	// 确定性。
-	sym2, _ := computeSymbolTerritories(symRects, groupOf, province, 80)
-	if len(sym2) != len(sym) {
-		t.Fatal("computeSymbolTerritories 不确定")
+	if total > 0 && miss*100/total > 8 {
+		t.Fatalf("文件内 %d/%d 采样点未被符号色块覆盖（露底缝 %d%%，应≈0）", miss, total, miss*100/total)
 	}
 }
 
