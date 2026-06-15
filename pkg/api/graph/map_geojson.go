@@ -317,6 +317,8 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 						"islandCount": len(rings),
 						"spread":      spread,
 						"labelArea":   roundCoord(ringArea(ring)),
+						// 该岛宽到能容下包名才显标签（防长名横跨多小色块）。岛大→0(任意 zoom 显)，岛小→需拉近。
+						"minLabelZoom": labelMinZoom(ringWidthWorld(ring), len([]rune(label)), proj.scale),
 					},
 				})
 			}
@@ -349,6 +351,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		frings := territories.file[n.FileID]
 		var geom geoGeometry
 		var labelPt []float64
+		var labelW float64 // 标签所在岛/矩形的世界宽（算 minLabelZoom）
 		if len(frings) > 0 {
 			mp := make([][][][]float64, 0, len(frings))
 			biggest, biggestA := frings[0], -1.0
@@ -368,6 +371,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			geom = geoGeometry{Type: "MultiPolygon", Coordinates: mp}
 			ip := ringInteriorPoint(biggest)
 			labelPt = proj.pt(ip[0], ip[1])
+			labelW = ringWidthWorld(biggest)
 		} else {
 			rect, ok := buildingRects[n.FileID]
 			if !ok {
@@ -376,20 +380,23 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			}
 			geom = geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(rect)}}
 			labelPt = proj.pt(rect.CenterX(), rect.CenterY())
+			labelW = rect.W
 		}
 		buildings = append(buildings, geoFeature{
 			Type: "Feature", ID: "building:" + n.FileID, Geometry: geom, Properties: props,
 		})
-		// 文件名标签（落子色块内部）。
+		// 文件名标签（落子色块内部）+ minLabelZoom（够宽才显，防文件名横跨多省）。
+		fname := baseName(n.FileID)
 		buildings = append(buildings, geoFeature{
 			Type:     "Feature",
 			ID:       "buildingLabel:" + n.FileID,
 			Geometry: geoGeometry{Type: "Point", Coordinates: labelPt},
 			Properties: map[string]any{
-				"kind":     "buildingLabel",
-				"fileId":   n.FileID,
-				"name":     baseName(n.FileID),
-				"areaTier": areaTier,
+				"kind":         "buildingLabel",
+				"fileId":       n.FileID,
+				"name":         fname,
+				"areaTier":     areaTier,
+				"minLabelZoom": labelMinZoom(labelW, len([]rune(fname)), proj.scale),
 			},
 		})
 	}

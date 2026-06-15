@@ -280,6 +280,44 @@ func distPointSeg(p, a, b [2]float64) float64 {
 	return math.Hypot(p[0]-(a[0]+t*dx), p[1]-(a[1]+t*dy))
 }
 
+// ringWidthWorld 求环世界 bbox 宽度（标签水平排版，宽度决定能否容下文字）。
+func ringWidthWorld(ring [][2]float64) float64 {
+	minX, maxX := math.Inf(1), math.Inf(-1)
+	for _, p := range ring {
+		minX = math.Min(minX, p[0])
+		maxX = math.Max(maxX, p[0])
+	}
+	if math.IsInf(minX, 1) {
+		return 0
+	}
+	return maxX - minX
+}
+
+// labelMinZoom 求"该岛宽到能容下标签文字"的最小 MapLibre zoom：岛屏幕宽 >= 文字像素宽才显标签，
+// 避免长包名横跨多个小色块（用户困惑根因）。岛够大→0（任意 zoom 都显）；岛小→需拉近才显。
+// ringWorldW=岛世界宽，labelLen=标签字符数，projScale=世界→经纬度比例。
+func labelMinZoom(ringWorldW float64, labelLen int, projScale float64) float64 {
+	if ringWorldW <= 0 || labelLen <= 0 || projScale <= 0 {
+		return 0
+	}
+	const charPx = 6.5  // ~12px 字号每字符像素宽（拉丁，估值）
+	const safety = 1.15 // 留余量，文字不贴边
+	degW := ringWorldW * projScale
+	if degW <= 0 {
+		return 0
+	}
+	// 岛屏幕宽 = degW * 512 * 2^z / 360 >= labelLen*charPx*safety
+	need := float64(labelLen) * charPx * safety * 360 / (degW * 512)
+	if need <= 1 {
+		return 0
+	}
+	z := math.Log2(need)
+	if z < 0 {
+		z = 0
+	}
+	return math.Round(z*100) / 100
+}
+
 // ringArea 求环面积（鞋带公式，绝对值）—— 标签优先级（大岛优先显名）用。
 func ringArea(ring [][2]float64) float64 {
 	var s float64

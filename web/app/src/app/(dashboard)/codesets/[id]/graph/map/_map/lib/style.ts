@@ -556,7 +556,12 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'building-label',
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'buildingLabel'], // 文件名标在子色块内部的专用点
+            // 文件名标在子色块内部的专用点；且仅当该省宽到能容下文件名才显（zoom>=minLabelZoom，防横跨多省）。
+            filter: [
+                'all',
+                ['==', ['get', 'kind'], 'buildingLabel'],
+                ['>=', ['zoom'], ['coalesce', ['get', 'minLabelZoom'], 0]],
+            ] as unknown as ExpressionSpecification,
             minzoom: zLabel,
             maxzoom: zRoom + 1.5, // 房间名接管后隐去文件名（避免楼名压在房间名上）
 
@@ -608,13 +613,17 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'district-label',
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'districtLabel'],
+            // 仅当该岛宽到能容下包名才显（zoom>=minLabelZoom）→ 默认视图不再有长名横跨多小色块（用户困惑根因）。
+            filter: [
+                'all',
+                ['==', ['get', 'kind'], 'districtLabel'],
+                ['>=', ['zoom'], ['coalesce', ['get', 'minLabelZoom'], 0]],
+            ] as unknown as ExpressionSpecification,
             layout: {
                 'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
                 'text-font': [FONT_BOLD],
                 'text-size': interpZoom(Math.max(wz - 1, 0), 12, wz + 3, 18),
-                'text-anchor': 'top-left',
-                'text-offset': [0.3, 0.3],
+                'text-anchor': 'center', // 居中于岛内锚点（top-left+offset 会把文字推出岛外）
                 'text-allow-overlap': false, // 区名走原生碰撞
                 'text-padding': 2,
                 'text-max-width': 16,
