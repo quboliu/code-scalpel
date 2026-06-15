@@ -99,7 +99,7 @@ export default function MapLibreView({ projectId }: Props) {
                         // 默认视图整体放大一圈（等比例：色块 + 间距一起放大，就是更近的 zoom）。
                         // LOD 仍按"全图拟合 zoom"(fitZoom)算，保证色块在默认视图就显（默认 zoom 比它更近）。
                         const fitZoom = cam.zoom ?? 4
-                        const DEFAULT_ZOOM_BOOST = 0.45 // ≈1.37× 线性；调大/小 = 默认更近/更远
+                        const DEFAULT_ZOOM_BOOST = 1.0 // ≈2× 线性；默认视图等比放大（用户：全局放大一下）。调大/小 = 默认更近/更远
                         map.jumpTo({ ...cam, zoom: fitZoom + DEFAULT_ZOOM_BOOST })
                         // "适应全图"按钮：平滑回到默认全景（与初始视图同口径）。镜头复位与"清除高亮"解耦。
                         fitAllRef.current = () => {
