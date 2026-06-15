@@ -197,16 +197,36 @@ export function GraphInfoPanel({
 
 function PackageDetail({ pkg }: { pkg: GraphInfoPackage }) {
     const files = pkg.files.slice(0, 120)
+    const cohesion = packageCohesion(pkg.spread)
     return (
         <section className="space-y-3">
             <MetricGrid
                 items={[
+                    ['内聚性', `${cohesion.score}%`],
                     ['文件', pkg.fileCount || pkg.files.length],
                     ['岛屿', pkg.islandCount],
-                    ['分散度', pkg.spread.toFixed(2)],
+                    ['分散度', cohesion.spreadPct + '%'],
                     ['符号', pkg.files.reduce((sum, f) => sum + f.symbolCount, 0)],
                 ]}
             />
+            <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="flex items-center justify-between gap-3">
+                    <div>
+                        <div className="text-xs font-semibold" style={{ color: cohesion.color }}>
+                            {cohesion.verdict}
+                        </div>
+                        <div className="mt-1 text-xs leading-5 text-slate-500">
+                            分散度越高代表文件越分散，内聚性越低；这个指标来自该包文件在地图布局中的跨度。
+                        </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                        <div className="text-lg font-semibold" style={{ color: cohesion.color }}>
+                            {cohesion.score}%
+                        </div>
+                        <div className="text-[10px] text-slate-400">内聚性</div>
+                    </div>
+                </div>
+            </div>
             <div>
                 <SectionTitle>文件结构</SectionTitle>
                 <div className="mt-2 max-h-72 overflow-auto rounded border border-slate-200">
@@ -400,8 +420,9 @@ function SymbolSourceSnippet({ content, symbol }: { content: LoadState<FileConte
 }
 
 function MetricGrid({ items }: { items: Array<[string, string | number]> }) {
+    const cols = items.length >= 5 ? 'grid-cols-5' : 'grid-cols-4'
     return (
-        <div className="grid grid-cols-4 gap-2">
+        <div className={`grid ${cols} gap-2`}>
             {items.map(([label, value]) => (
                 <div key={label} className="rounded border border-slate-200 bg-slate-50 px-2 py-2">
                     <div className="truncate text-[10px] text-slate-400">{label}</div>
@@ -441,6 +462,7 @@ function EmptyLine({ children }: { children: ReactNode }) {
 
 function buildInsightContext(entity: GraphInfoEntity, content?: FileContentResponse, fileGraph?: FileGraphResponse) {
     if (entity.kind === 'package') {
+        const cohesion = packageCohesion(entity.pkg.spread)
         const files = entity.pkg.files.slice(0, 80).map((file) => ({
             path: file.id,
             symbols: file.symbolCount,
@@ -451,7 +473,8 @@ function buildInsightContext(entity: GraphInfoEntity, content?: FileContentRespo
             facts: [
                 `文件数：${entity.pkg.fileCount || entity.pkg.files.length}`,
                 `岛屿数：${entity.pkg.islandCount}`,
-                `分散度：${entity.pkg.spread.toFixed(2)}`,
+                `内聚性：${cohesion.score}%（${cohesion.verdict}）`,
+                `分散度：${cohesion.spreadPct}%`,
                 `符号数：${entity.pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)}`,
             ],
             files,
@@ -508,4 +531,17 @@ function sourceArchivePath(filePath: string): string {
     const idx = normalized.indexOf(marker)
     if (idx >= 0) return normalized.slice(idx + marker.length)
     return normalized.replace(/^\/+/, '')
+}
+
+function packageCohesion(spread: number): { score: number; spreadPct: number; verdict: string; color: string } {
+    const normalized = Number.isFinite(spread) ? Math.max(0, Math.min(1, spread)) : 0
+    const spreadPct = Math.round(normalized * 100)
+    const score = Math.max(0, Math.min(100, 100 - spreadPct))
+    if (normalized >= 0.45) {
+        return { score, spreadPct, verdict: '功能分散 · 内聚低', color: '#dc2626' }
+    }
+    if (normalized >= 0.18) {
+        return { score, spreadPct, verdict: '中等内聚', color: '#d97706' }
+    }
+    return { score, spreadPct, verdict: '内聚好 · 文件抱团', color: '#16a34a' }
 }
