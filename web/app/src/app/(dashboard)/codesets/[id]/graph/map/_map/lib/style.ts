@@ -108,15 +108,14 @@ function tierWidth(
     ] as unknown as ExpressionSpecification
 }
 
-// glyphSize：符号徽章 icon-size = per-file glyphScale × zoom 曲线。zoom 必须最外层（MapLibre 硬约束：
-// 不许把 zoom interpolate 嵌进 * / case），故外层 interpolate(zoom)、每个 zoom 端点 = glyphScale×常数
-// （纯数据表达式，无 zoom）。lo/hi = zStart 与 zStart+5 处中位文件(glyphScale≈1)的基准尺寸。
+// glyphSize：符号徽章 icon-size = **全局统一**、只随 zoom（不按文件/不按 loc/不按类型）→ 全图任意位置
+// 同一缩放下所有徽章一样大（用户硬要求：大小必须一致）。密集文件靠原生碰撞隐藏、拉近渐显，不靠缩小徽章。
+// zoom 必须最外层（MapLibre 硬约束）。lo/hi = zStart 与 zStart+5 处的徽章尺寸。
 function glyphSize(zStart: number, lo: number, hi: number): ExpressionSpecification {
-    const g = ['coalesce', ['get', 'glyphScale'], 1]
     return [
         'interpolate', ['linear'], ['zoom'],
-        zStart, ['*', g, lo],
-        zStart + 5, ['*', g, hi],
+        zStart, lo,
+        zStart + 5, hi,
     ] as unknown as ExpressionSpecification
 }
 
@@ -545,9 +544,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
         },
         {
             // 符号 = 圆圈+字母徽章点（kind==symbol；色块仅到文件层级）。icon 按 symbolKind（F/M/C/S/I/E/T/K/V）。
-            // 大小**不随类型/LOC 变**（问题 1）：icon-size = per-file glyphScale × zoom 曲线 → 同文件所有徽章一致；
-            // glyphScale 由后端按"文件色块面积 / 符号数"算（疏的文件徽章大、密的小 → 充分利用空间，问题 2）。
-            // zoom 必须最外层（MapLibre 不许 zoom interpolate 嵌进 *），故外 interpolate(zoom)、每端点 = glyphScale×常数。
+            // 大小**全局统一**（问题 1 硬要求）：icon-size 只随 zoom，全图任意文件/类型/LOC 同一缩放下一样大；
+            // 充分利用空间（问题 2）靠"统一的大尺寸 + zoom 渐进"，密集文件靠原生碰撞隐藏、拉近渐显，不靠按文件缩小。
             id: 'symbol',
             type: 'symbol',
             source: SOURCE_ID,
@@ -555,7 +553,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             minzoom: zSym,
             layout: {
                 'icon-image': kindIconImage(),
-                'icon-size': glyphSize(zSym, 0.55, 2.0),
+                'icon-size': glyphSize(zSym, 0.8, 2.4),
                 'icon-anchor': 'center',
                 'icon-allow-overlap': false,
                 'icon-optional': false,
