@@ -242,8 +242,9 @@ export function buildLayers(wz: number): LayerSpecification[] {
     const zLocal = wz + 2
     const zBuilding = wz + 2
     const zLabel = wz + 3
-    const zRoom = wz + 5 // z3 房间：拉进楼内才显
-    const zContainer = zRoom - 1 // 类/结构体"楼"比成员稍早出现（先见类、再见方法）
+    const zRoom = wz + 5 // 关系线（bundle）层：深景才显（噪声大、留深，下一轮再收拾）
+    const zSym = wz + 3 // 符号/容器平滑色块：拉进一两档就显（铺满文件省、块大 → 不用钻很深就看到符号）
+    const zContainer = zSym // 类/结构体平滑区与成员同档现身
     const eColor = edgeColor()
     // 区色直接取后端算好的包 hex（顶层目录色系）。filter/opacity 的高亮逻辑不变，只换填充/描边色源。
     const dColor = ['get', 'color'] as unknown as ExpressionSpecification
@@ -442,21 +443,21 @@ export function buildLayers(wz: number): LayerSpecification[] {
             type: 'fill',
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'room'],
-            minzoom: zRoom,
-            paint: { 'fill-color': roomColor(), 'fill-opacity': interpZoom(zRoom, 0.7, zRoom + 1, 0.97) },
+            minzoom: zSym,
+            paint: { 'fill-color': roomColor(), 'fill-opacity': interpZoom(zSym, 0.55, zSym + 2, 0.92) },
         },
         {
             id: 'room-outline',
             type: 'line',
             source: SOURCE_ID,
             filter: ['==', ['get', 'kind'], 'room'],
-            minzoom: zRoom,
+            minzoom: zSym,
             layout: { 'line-join': 'round' },
             paint: {
-                // 类型彩描边（白卡片靠描边读类型，Codex #1）。拉近渐粗，圆角 join 更卡片化。
+                // 符号平滑色块的"省界"：kind 彩描边（读类型），圆角 join。
                 'line-color': roomBorderColor(),
-                'line-width': interpZoom(zRoom, 0.8, zRoom + 5, 2.6),
-                'line-opacity': 0.9,
+                'line-width': interpZoom(zSym, 0.6, zSym + 5, 2.4),
+                'line-opacity': 0.85,
             },
         },
         // 跨文件边捆绑（scope=cross）：符号→符号沿 backbone 走廊路由 + 逐段流量累加（map_router.go），
@@ -579,7 +580,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 ['>=', ['zoom'], ['coalesce', ['get', 'minLabelZoom'], 0]],
             ] as unknown as ExpressionSpecification,
             minzoom: zLabel,
-            maxzoom: zRoom + 1.5, // 房间名接管后隐去文件名（避免楼名压在房间名上）
+            maxzoom: zSym + 1.5, // 符号名接管后隐去文件名（避免文件名压在符号名上）
 
             layout: {
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
@@ -633,17 +634,17 @@ export function buildLayers(wz: number): LayerSpecification[] {
             // 画在**标签点**（kind==roomLabel）而非 room 多边形：大卡片多边形跨多瓦片会被每瓦片各放一次
             // 质心标签 → 同名重复（已实测 z16 同一符号渲 6 次）。点不跨瓦片 → 一卡一名。
             filter: ['==', ['get', 'kind'], 'roomLabel'] as unknown as ExpressionSpecification,
-            minzoom: zRoom,
+            minzoom: zSym,
             layout: {
                 // kind 图标 logo（运行时注册的 sym-* 图）+ 名字（单行，类型已由图标表达，去掉副标题更清爽）。
                 'icon-image': kindIconImage(),
-                'icon-size': interpZoom(zRoom, 0.5, zRoom + 4, 0.95),
+                'icon-size': interpZoom(zSym, 0.5, zSym + 4, 0.95),
                 'icon-anchor': 'center',
                 'icon-allow-overlap': false,
                 'icon-optional': true, // 图标缺失（未注册）不致整标签消失
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
                 'text-font': [FONT_BOLD],
-                'text-size': interpZoom(zRoom, 8, zRoom + 4, 13),
+                'text-size': interpZoom(zSym, 8, zSym + 4, 13),
                 'text-anchor': 'top',
                 'text-offset': [0, 0.7], // 名字落在图标下方
                 'text-allow-overlap': false, // 房间名走原生碰撞

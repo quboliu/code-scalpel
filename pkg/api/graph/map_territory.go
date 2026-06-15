@@ -204,6 +204,237 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 	return territoryResult{pkg: extract(pkgEdges, pkgIDs), file: extract(fileEdges, fileIDs)}
 }
 
+const symbolGridN = 72      // 符号级 territory 每文件局部栅格分辨率（够分辨符号又不爆点数；配 simplify 控体积）
+const symbolChaikin = 2     // 符号环 Chaikin 平滑迭代（比省/国少一档，压点数）
+const symbolSimplify = 0.75 // 符号环简化容差 = 此倍格宽（塌掉楼梯直段，5930 环防 geojson 爆炸）
+
+// simplifyClosed 闭合环简化：丢掉到"前后邻接线段"垂距 < eps 的点（塌平楼梯直段），多趟收敛。
+// 不丢角点（垂距大）。5930 个符号环若不简化，原始楼梯+Chaikin 会让 geojson 爆到 200MB+。
+func simplifyClosed(ring [][2]float64, eps float64) [][2]float64 {
+	for pass := 0; pass < 3 && len(ring) > 8; pass++ {
+		n := len(ring)
+		out := make([][2]float64, 0, n)
+		dropped := false
+		for i := 0; i < n; i++ {
+			prev := ring[(i-1+n)%n]
+			next := ring[(i+1)%n]
+			if len(out) > 0 && distPointSeg(ring[i], prev, next) < eps {
+				dropped = true
+				continue
+			}
+			out = append(out, ring[i])
+		}
+		ring = out
+		if !dropped {
+			break
+		}
+	}
+	return ring
+}
+
+// computeSymbolTerritories 把"栅格 Voronoi + Chaikin"下沉到符号层：在**文件省多边形内**（扫描线裁剪）
+// 给每个符号种子(treemap 矩形)分格 → 符号平滑色块**铺满整个文件省**（边缘符号扩张到省海岸线）；
+// 按组(容器/kind)聚合 → 容器平滑区。与包国/文件省同一套机制 → 内外统一平滑。确定性（排序遍历）。
+// 返回 (符号id→环组, 组key→环组)。province 为空或无种子则返回空（调用方回退矩形）。
+func computeSymbolTerritories(symRects map[string]layout.Rect, groupOf map[string]string, province [][][2]float64, gridN int) (map[string][][][2]float64, map[string][][][2]float64) {
+	symOut := map[string][][][2]float64{}
+	grpOut := map[string][][][2]float64{}
+	if len(symRects) == 0 || len(province) == 0 || gridN < 4 {
+		return symOut, grpOut
+	}
+	ids := make([]string, 0, len(symRects))
+	for id := range symRects {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	type spt struct {
+		x, y, x0, y0, x1, y1 float64
+		grpIdx               int
+	}
+	pts := make([]spt, 0, len(ids))
+	symIDs := make([]string, 0, len(ids))
+	grpIDs := make([]string, 0)
+	grpIdxMap := map[string]int{}
+	for _, id := range ids {
+		r := symRects[id]
+		g := groupOf[id]
+		if g == "" {
+			g = "G:?"
+		}
+		gi, ok := grpIdxMap[g]
+		if !ok {
+			gi = len(grpIDs)
+			grpIdxMap[g] = gi
+			grpIDs = append(grpIDs, g)
+		}
+		symIDs = append(symIDs, id)
+		pts = append(pts, spt{r.CenterX(), r.CenterY(), r.X, r.Y, r.Right(), r.Bottom(), gi})
+	}
+	// 省 bbox。
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	for _, ring := range province {
+		for _, p := range ring {
+			minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
+			maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
+		}
+	}
+	if math.IsInf(minX, 1) || maxX <= minX || maxY <= minY {
+		return symOut, grpOut
+	}
+	N := gridN
+	gw := (maxX - minX) / float64(N)
+	gh := (maxY - minY) / float64(N)
+	if gw <= 0 || gh <= 0 {
+		return symOut, grpOut
+	}
+	// 扫描线把省多边形栅格化成 mask（避免每格 point-in-polygon 的 O(cells·ringPts) 爆炸）。
+	mask := make([]bool, N*N)
+	for gy := 0; gy < N; gy++ {
+		cy := minY + (float64(gy)+0.5)*gh
+		xs := make([]float64, 0, 8)
+		for _, ring := range province {
+			n := len(ring)
+			for i := 0; i < n; i++ {
+				a := ring[i]
+				b := ring[(i+1)%n]
+				if (a[1] <= cy) != (b[1] <= cy) {
+					xs = append(xs, a[0]+(cy-a[1])/(b[1]-a[1])*(b[0]-a[0]))
+				}
+			}
+		}
+		sort.Float64s(xs)
+		for i := 0; i+1 < len(xs); i += 2 {
+			gx0 := int((xs[i] - minX) / gw)
+			gx1 := int((xs[i+1] - minX) / gw)
+			if gx0 < 0 {
+				gx0 = 0
+			}
+			if gx1 >= N {
+				gx1 = N - 1
+			}
+			for gx := gx0; gx <= gx1; gx++ {
+				mask[gy*N+gx] = true
+			}
+		}
+	}
+	// 省内每格判给最近符号（落矩形内硬认领 → 大小∝LOC；否则最近中心）；省外 = -1。
+	cellSym := make([]int, N*N)
+	for i := range cellSym {
+		cellSym[i] = -1
+	}
+	for gy := 0; gy < N; gy++ {
+		cy := minY + (float64(gy)+0.5)*gh
+		for gx := 0; gx < N; gx++ {
+			if !mask[gy*N+gx] {
+				continue
+			}
+			cx := minX + (float64(gx)+0.5)*gw
+			claimed := -1
+			for k := range pts {
+				if cx >= pts[k].x0 && cx <= pts[k].x1 && cy >= pts[k].y0 && cy <= pts[k].y1 {
+					claimed = k
+					break
+				}
+			}
+			if claimed >= 0 {
+				cellSym[gy*N+gx] = claimed
+				continue
+			}
+			best, bestD := -1, math.Inf(1)
+			for k := range pts {
+				dx := pts[k].x - cx
+				dy := pts[k].y - cy
+				if d := dx*dx + dy*dy; d < bestD {
+					bestD = d
+					best = k
+				}
+			}
+			cellSym[gy*N+gx] = best
+		}
+	}
+	corner := func(cx, cy int) int { return cy*(N+1) + cx }
+	at := func(gx, gy int) int {
+		if gx < 0 || gy < 0 || gx >= N || gy >= N {
+			return -1
+		}
+		return cellSym[gy*N+gx]
+	}
+	grpOf := func(si int) int {
+		if si < 0 {
+			return -1
+		}
+		return pts[si].grpIdx
+	}
+	addEdge := func(m map[int]map[[2]int]bool, key, a, b int) {
+		if key < 0 {
+			return
+		}
+		if a > b {
+			a, b = b, a
+		}
+		e := m[key]
+		if e == nil {
+			e = map[[2]int]bool{}
+			m[key] = e
+		}
+		e[[2]int{a, b}] = true
+	}
+	symEdges := map[int]map[[2]int]bool{}
+	grpEdges := map[int]map[[2]int]bool{}
+	for gy := 0; gy < N; gy++ {
+		for gx := 0; gx < N; gx++ {
+			s := cellSym[gy*N+gx]
+			if s < 0 {
+				continue
+			}
+			g := grpOf(s)
+			type side struct{ nx, ny, a1x, a1y, a2x, a2y int }
+			sides := [4]side{
+				{gx + 1, gy, gx + 1, gy, gx + 1, gy + 1},
+				{gx - 1, gy, gx, gy, gx, gy + 1},
+				{gx, gy + 1, gx, gy + 1, gx + 1, gy + 1},
+				{gx, gy - 1, gx, gy, gx + 1, gy},
+			}
+			for _, sd := range sides {
+				ns := at(sd.nx, sd.ny)
+				a, b := corner(sd.a1x, sd.a1y), corner(sd.a2x, sd.a2y)
+				if ns != s {
+					addEdge(symEdges, s, a, b)
+				}
+				if grpOf(ns) != g {
+					addEdge(grpEdges, g, a, b)
+				}
+			}
+		}
+	}
+	cornerWorld := func(cid int) [2]float64 {
+		return [2]float64{minX + float64(cid%(N+1))*gw, minY + float64(cid/(N+1))*gh}
+	}
+	eps := math.Min(gw, gh) * symbolSimplify
+	extract := func(edges map[int]map[[2]int]bool, names []string) map[string][][][2]float64 {
+		out := make(map[string][][][2]float64, len(edges))
+		for idx, es := range edges {
+			if len(es) == 0 {
+				continue
+			}
+			for _, ring := range chainEdges(es) {
+				if len(ring) < 4 {
+					continue
+				}
+				world := make([][2]float64, len(ring))
+				for i, cid := range ring {
+					world[i] = cornerWorld(cid)
+				}
+				// 简化（塌楼梯直段）→ Chaikin 平滑。5930 环必须先简化,否则 geojson 爆炸。
+				out[names[idx]] = append(out[names[idx]], chaikinClosed(simplifyClosed(world, eps), symbolChaikin))
+			}
+		}
+		return out
+	}
+	return extract(symEdges, symIDs), extract(grpEdges, grpIDs)
+}
+
 // ringInteriorPoint 求环内部一个稳健的标签锚点（近似 pole of inaccessibility）：在 bbox 内撒点、
 // 取**落在环内**且离边界最远者 → 保证标签落在色块**内部**（凹形也不跑出去/不压邻块）。无内部点退化用质心。
 func ringInteriorPoint(ring [][2]float64) [2]float64 {

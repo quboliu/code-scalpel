@@ -424,7 +424,7 @@ func TestBuildRooms(t *testing.T) {
 		{SrcID: "fn:B", DstID: "fn:C", RelType: "CALLS"},
 	}
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
-	feats, count := buildRooms(buildingRects, syms, relEdges, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
+	feats, count := buildRooms(buildingRects, syms, relEdges, nil, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
 	if count != 3 {
 		t.Fatalf("rooms = %d, want 3", count)
 	}
@@ -609,42 +609,38 @@ func TestArrangeSymbols(t *testing.T) {
 	box := layout.Rect{X: 0, Y: 0, W: 1000, H: 1000}
 	sl := arrangeSymbols(syms, container, box)
 
-	// 容器聚合：Svc 是 frame（含 2 成员），不作叶子。
-	cr, ok := sl.container["Svc"]
-	if !ok {
-		t.Fatal("Svc 应为容器 frame")
-	}
+	// 容器聚合：Svc 含 2 成员、不作叶子（容器作"组"，方法归该组）。
 	if sl.memberCount["Svc"] != 2 {
 		t.Fatalf("Svc memberCount = %d, want 2", sl.memberCount["Svc"])
 	}
 	if _, isLeaf := sl.leaf["Svc"]; isLeaf {
 		t.Fatal("容器 Svc 不应同时是叶子")
 	}
-	// 叶子：m1 m2 F K 都有矩形。
+	// 叶子：m1 m2 F K 都有种子矩形。
 	for _, id := range []string{"m1", "m2", "F", "K"} {
 		if _, ok := sl.leaf[id]; !ok {
-			t.Fatalf("叶子 %s 缺矩形", id)
+			t.Fatalf("叶子 %s 缺种子矩形", id)
 		}
 	}
-	// 方法落在其容器 frame 内。
+	// 方法归到容器组 "C:Svc"；自由函数/常量归 kind 组（不进容器组）。
+	if sl.groupOf["m1"] != "C:Svc" || sl.groupOf["m2"] != "C:Svc" {
+		t.Fatalf("方法未归容器组：m1=%q m2=%q want C:Svc", sl.groupOf["m1"], sl.groupOf["m2"])
+	}
+	if sl.groupOf["F"] == "C:Svc" {
+		t.Fatalf("自由函数 F 不应归 Svc 容器组（got %q）", sl.groupOf["F"])
+	}
+	if sl.groupOf["F"] != "G:func" || sl.groupOf["K"] != "G:const" {
+		t.Fatalf("kind 分组错：F=%q(want G:func) K=%q(want G:const)", sl.groupOf["F"], sl.groupOf["K"])
+	}
 	inside := func(r, o layout.Rect) bool {
 		return r.X >= o.X-1e-6 && r.Y >= o.Y-1e-6 && r.Right() <= o.Right()+1e-6 && r.Bottom() <= o.Bottom()+1e-6
-	}
-	for _, id := range []string{"m1", "m2"} {
-		if !inside(sl.leaf[id], cr) {
-			t.Fatalf("方法 %s %+v 越出容器 frame %+v", id, sl.leaf[id], cr)
-		}
-	}
-	// F（函数组）不在 Svc 容器内（不同分组）。
-	if inside(sl.leaf["F"], cr) {
-		t.Fatal("自由函数 F 不应落在 Svc 容器内")
 	}
 	// 面积∝LOC（同容器内）：m1(loc31) 面积 > m2(loc6)。
 	area := func(r layout.Rect) float64 { return r.W * r.H }
 	if !(area(sl.leaf["m1"]) > area(sl.leaf["m2"])) {
 		t.Fatalf("面积未随 LOC：m1=%.1f m2=%.1f", area(sl.leaf["m1"]), area(sl.leaf["m2"]))
 	}
-	// 全在 box 内。
+	// 种子全在 box 内。
 	for id, r := range sl.leaf {
 		if !inside(r, box) {
 			t.Fatalf("叶子 %s %+v 越出 box", id, r)
@@ -652,13 +648,45 @@ func TestArrangeSymbols(t *testing.T) {
 	}
 	// 确定性。
 	sl2 := arrangeSymbols(syms, container, box)
-	if len(sl2.leaf) != len(sl.leaf) || len(sl2.container) != len(sl.container) {
+	if len(sl2.leaf) != len(sl.leaf) || len(sl2.memberCount) != len(sl.memberCount) {
 		t.Fatal("arrangeSymbols 不确定")
 	}
 	for id, r := range sl.leaf {
 		if sl2.leaf[id] != r {
 			t.Fatalf("arrangeSymbols 不确定：%s %+v vs %+v", id, r, sl2.leaf[id])
 		}
+	}
+}
+
+// TestComputeSymbolTerritories 验证符号平滑色块：在文件省内出环、铺到省内、确定性。
+func TestComputeSymbolTerritories(t *testing.T) {
+	// 一个矩形省（文件省），内含 3 个符号种子。
+	province := [][][2]float64{{{0, 0}, {300, 0}, {300, 200}, {0, 200}}}
+	symRects := map[string]layout.Rect{
+		"a": {X: 20, Y: 20, W: 60, H: 60},
+		"b": {X: 120, Y: 20, W: 60, H: 60},
+		"c": {X: 220, Y: 20, W: 60, H: 60},
+	}
+	groupOf := map[string]string{"a": "C:T", "b": "C:T", "c": "G:func"}
+	sym, grp := computeSymbolTerritories(symRects, groupOf, province, 80)
+	for _, id := range []string{"a", "b", "c"} {
+		if len(sym[id]) == 0 {
+			t.Fatalf("符号 %s 无平滑色块", id)
+		}
+		for _, r := range sym[id] {
+			if len(r) < 8 {
+				t.Fatalf("符号 %s 环点数 %d 过少（应已 Chaikin 平滑）", id, len(r))
+			}
+		}
+	}
+	// 容器组 C:T（a+b）有区；G:func（c）有区。
+	if len(grp["C:T"]) == 0 || len(grp["G:func"]) == 0 {
+		t.Fatalf("组区缺失：C:T=%d G:func=%d", len(grp["C:T"]), len(grp["G:func"]))
+	}
+	// 确定性。
+	sym2, _ := computeSymbolTerritories(symRects, groupOf, province, 80)
+	if len(sym2) != len(sym) {
+		t.Fatal("computeSymbolTerritories 不确定")
 	}
 }
 

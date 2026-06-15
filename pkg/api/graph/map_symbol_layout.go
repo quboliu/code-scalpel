@@ -15,23 +15,22 @@ import (
 )
 
 const (
-	symGroupPad           = 10.0 // 组间留白（容器楼/函数区/常量区 之间）
-	symMemberPad          = 4.0  // 组内成员间留白
-	symContainerPad       = 4.0  // 容器楼内四周薄边
-	symContainerTitleFrac = 0.18 // 容器楼顶部标题条占楼高比例（放类名）
-	symContainerTitleMax  = 28.0 // 标题条最大高（世界单位）
+	symGroupPad  = 10.0 // 组间留白（容器/函数区/常量区 之间）
+	symMemberPad = 4.0  // 组内成员间留白
 )
 
-// symbolLayout 是 arrangeSymbols 产物：叶子符号矩形 + 容器楼 frame + 容器成员数。
+// symbolLayout 是 arrangeSymbols 产物：符号种子矩形（territory 种子 + 路由用）+ 符号→组映射
+// （territory 聚合到容器/kind 区）+ 容器成员数。符号最终渲染成平滑色块（computeSymbolTerritories），
+// 矩形只作种子/路由，不直接画。
 type symbolLayout struct {
-	leaf        map[string]layout.Rect // 方法/函数/常量/变量/独立类型（渲染成房间卡片）
-	container   map[string]layout.Rect // 有成员的 类/结构体/接口/枚举（渲染成"楼" frame，成员在内）
-	memberCount map[string]int         // 容器 → 文件内成员数
+	leaf        map[string]layout.Rect // 符号种子矩形（面积∝LOC → 平滑色块大小∝LOC）
+	groupOf     map[string]string      // 符号 → 组 key（"C:容器" / "G:func/type/const/var"），territory 聚合
+	memberCount map[string]int         // 容器 id → 文件内成员数
 }
 
 // arrangeSymbols 文件内符号布局。container = member_id→container_id（语言无关，来自 DEFINES/CONTAINS）。
 func arrangeSymbols(syms []csneo4j.ProjectSymbol, container map[string]string, box layout.Rect) symbolLayout {
-	out := symbolLayout{leaf: map[string]layout.Rect{}, container: map[string]layout.Rect{}, memberCount: map[string]int{}}
+	out := symbolLayout{leaf: map[string]layout.Rect{}, groupOf: map[string]string{}, memberCount: map[string]int{}}
 	if len(syms) == 0 || box.W <= 0 || box.H <= 0 {
 		return out
 	}
@@ -93,23 +92,19 @@ func arrangeSymbols(syms []csneo4j.ProjectSymbol, container map[string]string, b
 		groupItems = append(groupItems, treeItem{id: g, w: w})
 	}
 	groupRects := squarifyTreemap(groupItems, box, symGroupPad)
-	// L2：每组内 treemap 成员（面积∝LOC）。
+	// L2：每组内 treemap 成员（面积∝LOC）。种子矩形铺满组矩形（不留标题条——类名落平滑色块内部）。
 	for g, ids := range groups {
 		grect, ok := groupRects[g]
 		if !ok {
 			continue
 		}
-		fill := grect
-		if cid, isC := containerGroupID(g); isC {
-			out.container[cid] = grect // 容器楼 frame = 组矩形
-			fill = insetForContainer(grect)
-		}
 		items := make([]treeItem, 0, len(ids))
 		for _, id := range ids {
 			items = append(items, treeItem{id: id, w: loc(id)})
 		}
-		for id, r := range squarifyTreemap(items, fill, symMemberPad) {
+		for id, r := range squarifyTreemap(items, grect, symMemberPad) {
 			out.leaf[id] = r
+			out.groupOf[id] = g
 		}
 	}
 	return out
@@ -143,18 +138,4 @@ func containerGroupID(g string) (string, bool) {
 		return g[2:], true
 	}
 	return "", false
-}
-
-// insetForContainer 给容器楼留顶部标题条（放类名）+ 四周薄边，成员填入剩余空间。
-func insetForContainer(r layout.Rect) layout.Rect {
-	title := r.H * symContainerTitleFrac
-	if title > symContainerTitleMax {
-		title = symContainerTitleMax
-	}
-	pad := symContainerPad
-	in := layout.Rect{X: r.X + pad, Y: r.Y + title, W: r.W - 2*pad, H: r.H - title - pad}
-	if in.W <= 0 || in.H <= 0 {
-		return r
-	}
-	return in
 }

@@ -414,7 +414,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	rc := buildRouteCtx(result, buildingRects)
 
 	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内/跨文件调用箭头，深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, membership, proj, rc)
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, membership, territories.file, proj, rc)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
@@ -1076,7 +1076,7 @@ type relE struct {
 	src, dst, rel string
 }
 
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, proj projection, rc *routeCtx) ([]geoFeature, int) {
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, fileProvinces map[string][][][2]float64, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
@@ -1132,77 +1132,77 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			return sorted[i].ID < sorted[j].ID
 		})
-		// 容器聚合 + 嵌套 squarified treemap 铺满 + 面积∝LOC（map_symbol_layout.go），
-		// 取代等大网格 layeredLayout——元素均匀铺满不挤一侧，方法聚到所属类/结构体内。
+		// 容器聚合 + treemap 种子（map_symbol_layout.go），再下沉栅格 Voronoi+Chaikin → 符号**平滑色块**
+		// 铺满文件省（computeSymbolTerritories），与包国/文件省同一套机制，内外统一平滑、面积∝LOC。
 		sl := arrangeSymbols(syms, membership, box)
-		roomRectsByFile[file] = sl.leaf // 路由街道网格用叶子房间
+		roomRectsByFile[file] = sl.leaf // 路由街道网格用种子矩形
+		symRings, grpRings := computeSymbolTerritories(sl.leaf, sl.groupOf, fileProvinces[file], symbolGridN)
+		// 符号 = 平滑色块（缺色块回退种子矩形）；标签点落最大环内部（落色块内、icon 挂此点防多瓦片重复）。
 		for i := range sorted {
 			s := sorted[i]
-			if r, ok := sl.leaf[s.ID]; ok {
-				roomRectByID[s.ID] = r
-				count++
-				feats = append(feats, geoFeature{
-					Type:     "Feature",
-					ID:       "room:" + s.ID,
-					Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(r)}},
-					Properties: map[string]any{
-						"kind":       "room",
-						"symbolId":   s.ID, // 点击追踪用：匹配调用边 source/target
-						"fileId":     file,
-						"name":       s.Name,
-						"symbolKind": s.Kind,
-						"loc":        s.EndLine - s.StartLine + 1,
-					},
-				})
-				// 房间标签**点**（而非画在多边形上）：大卡片多边形跨多瓦片会被 MapLibre 每瓦片各放一次
-				// 质心标签 → 同名重复（size∝LOC 后暴露的真 bug）。改用单点，一卡一名（icon 也挂这点）。
-				feats = append(feats, geoFeature{
-					Type:     "Feature",
-					ID:       "roomLabel:" + s.ID,
-					Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(r.CenterX(), r.CenterY())},
-					Properties: map[string]any{
-						"kind":       "roomLabel",
-						"symbolId":   s.ID,
-						"fileId":     file,
-						"name":       s.Name,
-						"symbolKind": s.Kind,
-						"loc":        s.EndLine - s.StartLine + 1,
-					},
-				})
-			} else if cr, ok := sl.container[s.ID]; ok {
-				// 容器楼（类/结构体/接口/枚举，含成员）：frame + 类名，成员卡片叠其上。
-				roomRectByID[s.ID] = cr // 中心也可作关系边端点（RETURNS/IMPLEMENTS 指向类型）
-				feats = append(feats, geoFeature{
-					Type:     "Feature",
-					ID:       "container:" + s.ID,
-					Geometry: geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(cr)}},
-					Properties: map[string]any{
-						"kind":        "container",
-						"symbolId":    s.ID, // 点击可聚焦该类型
-						"fileId":      file,
-						"name":        s.Name,
-						"symbolKind":  s.Kind,
-						"loc":         s.EndLine - s.StartLine + 1,
-						"memberCount": sl.memberCount[s.ID],
-					},
-				})
-				// 容器标题点：类名落"楼"顶部标题条中央（不压成员卡片）。
-				titleH := math.Min(cr.H*symContainerTitleFrac, symContainerTitleMax)
-				feats = append(feats, geoFeature{
-					Type:     "Feature",
-					ID:       "containerLabel:" + s.ID,
-					Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(cr.CenterX(), cr.Y+titleH/2)},
-					Properties: map[string]any{
-						"kind":        "containerLabel",
-						"symbolId":    s.ID,
-						"name":        s.Name,
-						"symbolKind":  s.Kind,
-						"memberCount": sl.memberCount[s.ID],
-						// 类楼够宽才显类名（防一堆类名互挤，像 districtLabel 的门）。
-						"minLabelZoom": labelMinZoom(cr.W, len([]rune(s.Name)), proj.scale),
-					},
-				})
+			r, isLeaf := sl.leaf[s.ID]
+			if !isLeaf {
+				continue
 			}
+			roomRectByID[s.ID] = r
+			count++
+			var geom geoGeometry
+			var labelPt []float64
+			if rings := symRings[s.ID]; len(rings) > 0 {
+				geom = geoGeometry{Type: "MultiPolygon", Coordinates: ringsToMultiPolygon(rings, proj)}
+				ip := ringInteriorPoint(biggestRing(rings))
+				labelPt = proj.pt(ip[0], ip[1])
+			} else {
+				geom = geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(r)}}
+				labelPt = proj.pt(r.CenterX(), r.CenterY())
+			}
+			feats = append(feats, geoFeature{
+				Type: "Feature", ID: "room:" + s.ID, Geometry: geom,
+				Properties: map[string]any{
+					"kind": "room", "symbolId": s.ID, "fileId": file,
+					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
+				},
+			})
+			feats = append(feats, geoFeature{
+				Type: "Feature", ID: "roomLabel:" + s.ID,
+				Geometry: geoGeometry{Type: "Point", Coordinates: labelPt},
+				Properties: map[string]any{
+					"kind": "roomLabel", "symbolId": s.ID, "fileId": file,
+					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
+				},
+			})
+		}
+		// 容器（类/结构体，含成员）= 其成员色块的平滑并集区（grpRings["C:"+id]）+ 类名落区内。
+		for i := range sorted {
+			s := sorted[i]
+			if sl.memberCount[s.ID] == 0 {
+				continue
+			}
+			rings := grpRings["C:"+s.ID]
+			if len(rings) == 0 {
+				continue
+			}
+			big := biggestRing(rings)
+			ip := ringInteriorPoint(big)
+			roomRectByID[s.ID] = ringsBBoxRect(rings) // 容器区作关系边端点（RETURNS/IMPLEMENTS 指向类型）
+			feats = append(feats, geoFeature{
+				Type: "Feature", ID: "container:" + s.ID,
+				Geometry: geoGeometry{Type: "MultiPolygon", Coordinates: ringsToMultiPolygon(rings, proj)},
+				Properties: map[string]any{
+					"kind": "container", "symbolId": s.ID, "fileId": file,
+					"name": s.Name, "symbolKind": s.Kind, "memberCount": sl.memberCount[s.ID],
+				},
+			})
+			feats = append(feats, geoFeature{
+				Type: "Feature", ID: "containerLabel:" + s.ID,
+				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(ip[0], ip[1])},
+				Properties: map[string]any{
+					"kind": "containerLabel", "symbolId": s.ID,
+					"name": s.Name, "symbolKind": s.Kind, "memberCount": sl.memberCount[s.ID],
+					// 类区够宽才显类名（防一堆类名互挤，像 districtLabel 的门）。
+					"minLabelZoom": labelMinZoom(ringWidthWorld(big), len([]rune(s.Name)), proj.scale),
+				},
+			})
 		}
 	}
 
@@ -1331,6 +1331,50 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	}
 	feats = append(feats, buildBundleFeatures("cross", "g", crossSegs, proj)...)
 	return feats, count
+}
+
+// biggestRing 取环组里面积最大的环（标签锚点取它内部，避免落在小碎岛）。
+func biggestRing(rings [][][2]float64) [][2]float64 {
+	var best [][2]float64
+	bestA := -1.0
+	for _, r := range rings {
+		if a := ringArea(r); a > bestA {
+			bestA, best = a, r
+		}
+	}
+	return best
+}
+
+// ringsToMultiPolygon 把世界坐标环组投影为 GeoJSON MultiPolygon coordinates（每环闭合）。
+func ringsToMultiPolygon(rings [][][2]float64, proj projection) [][][][]float64 {
+	mp := make([][][][]float64, 0, len(rings))
+	for _, ring := range rings {
+		coords := make([][]float64, 0, len(ring)+1)
+		for _, p := range ring {
+			coords = append(coords, proj.pt(p[0], p[1]))
+		}
+		if len(coords) > 0 {
+			coords = append(coords, coords[0])
+		}
+		mp = append(mp, [][][]float64{coords})
+	}
+	return mp
+}
+
+// ringsBBoxRect 取环组世界 bbox 矩形（容器区作关系边端点 / 路由用）。
+func ringsBBoxRect(rings [][][2]float64) layout.Rect {
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	for _, ring := range rings {
+		for _, p := range ring {
+			minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
+			maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
+		}
+	}
+	if math.IsInf(minX, 1) {
+		return layout.Rect{}
+	}
+	return layout.Rect{X: minX, Y: minY, W: maxX - minX, H: maxY - minY}
 }
 
 // shortPkgName 取包路径末 1-2 段作显示标签（如 pkg/graph/neo4j → graph/neo4j），全路径太长。
