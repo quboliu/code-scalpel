@@ -1056,7 +1056,7 @@ func weightTier(w int) int {
 
 const (
 	districtInset = 56.0 // 区边到楼块的留白（世界单位）
-	packageSubPad = 96.0 // 社区内"包"子块间留白（同包文件聚拢成块、包间留缝 → territory 按包成岛；加宽=包国间更通透）
+	packageSubPad = 72.0 // 社区内"包"子块间留白（同包文件聚拢成块、包间留缝 → territory 按包成岛；收窄=岛更饱满、仍留一点透气）
 	streetPad     = 44.0 // 楼块间留白 = 街道
 	buildingWall  = 7.0  // 楼墙内缩（房间不贴楼边）
 	roomPad       = 5.0  // 房间间留白 = 走廊

@@ -19,7 +19,7 @@ import (
 const (
 	territoryGridN     = 340 // 栅格分辨率（每轴格数）—— 够细以把单个文件解析成省级子色块
 	territoryChaikin   = 3   // Chaikin 平滑迭代次数（海岸线圆滑度）
-	territoryCutoffMul = 1.8 // 海洋判定：距最近建筑 > 此倍中位建筑宽 → 海洋。调小 = 海岸线收紧、海洋更宽（更通透的群岛观感）
+	territoryCutoffMul = 2.6 // 海洋判定：距最近建筑 > 此倍中位建筑宽 → 海洋。调大 = 海岸线放开、相邻文件/包并成更大更饱满的岛（用户：1.8 太稀疏）
 )
 
 // territoryResult 同时含两级平滑色块：包(国，pkg→环组) + 文件(省，fileID→环组)。文件天然嵌在包内
