@@ -85,10 +85,14 @@ export default function MapLibreView({ projectId }: Props) {
                             setStatus('ready')
                             return
                         }
-                        const cam = map.cameraForBounds(bbox, { padding: 48 })
+                        const cam = map.cameraForBounds(bbox, { padding: 16 })
                         if (!cam) return // 容器仍 0 高，等下次 observe
-                        map.jumpTo(cam)
-                        for (const layer of buildLayers(Math.round(cam.zoom ?? 4))) {
+                        // 默认视图整体放大一圈（等比例：色块 + 间距一起放大，就是更近的 zoom）。
+                        // LOD 仍按"全图拟合 zoom"(fitZoom)算，保证色块在默认视图就显（默认 zoom 比它更近）。
+                        const fitZoom = cam.zoom ?? 4
+                        const DEFAULT_ZOOM_BOOST = 0.45 // ≈1.37× 线性；调大/小 = 默认更近/更远
+                        map.jumpTo({ ...cam, zoom: fitZoom + DEFAULT_ZOOM_BOOST })
+                        for (const layer of buildLayers(Math.round(fitZoom))) {
                             map.addLayer(layer)
                         }
                         fitted = true
