@@ -24,12 +24,15 @@ interface Props {
 export default function MapLibreView({ projectId }: Props) {
     const containerRef = useRef<HTMLDivElement | null>(null)
     const mapRef = useRef<MapLibreMap | null>(null)
-    const focusApiRef = useRef<{ focusById: (id: string) => void; clear: () => void } | null>(null)
+    const focusApiRef = useRef<{ focusById: (id: string) => void; clear: () => void; clearAll: () => void } | null>(null)
     const [status, setStatus] = useState<Status>('loading')
     const [errMsg, setErrMsg] = useState('')
     const [focus, setFocus] = useState<FocusGraph | null>(null)
     const [selPkg, setSelPkg] = useState<SelectedPkg | null>(null)
-    const clearPkgRef = useRef<(() => void) | null>(null)
+    // 统一选中态：null / 'symbol'(房间 focus) / 'package'(色块包高亮) 三者互斥，驱动单一清除入口。
+    const [selKind, setSelKind] = useState<'symbol' | 'package' | null>(null)
+    const clearAllRef = useRef<(() => void) | null>(null)
+    const fitAllRef = useRef<(() => void) | null>(null)
 
     useEffect(() => {
         if (!containerRef.current) return
@@ -65,9 +68,9 @@ export default function MapLibreView({ projectId }: Props) {
                 map.on('load', () => {
                     if (disposed || controller.signal.aborted) return
                     map.addSource(SOURCE_ID, { type: 'geojson', data: data as unknown as GeoJSON.FeatureCollection })
-                    const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelPkg)
+                    const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelPkg, setSelKind)
                     focusApiRef.current = api
-                    clearPkgRef.current = api.clearPackage
+                    clearAllRef.current = api.clearAll
 
                     // MapLibre 常坑：容器在 init 时高度可能为 0（flex 布局未结算），
                     // 地图会建成 0 高（canvas 退化默认 300）且不自动 resize，cameraForBounds
@@ -92,6 +95,11 @@ export default function MapLibreView({ projectId }: Props) {
                         const fitZoom = cam.zoom ?? 4
                         const DEFAULT_ZOOM_BOOST = 0.45 // ≈1.37× 线性；调大/小 = 默认更近/更远
                         map.jumpTo({ ...cam, zoom: fitZoom + DEFAULT_ZOOM_BOOST })
+                        // "适应全图"按钮：平滑回到默认全景（与初始视图同口径）。镜头复位与"清除高亮"解耦。
+                        fitAllRef.current = () => {
+                            const c = map.cameraForBounds(bbox, { padding: 16 })
+                            if (c) map.easeTo({ ...c, zoom: (c.zoom ?? 4) + DEFAULT_ZOOM_BOOST, duration: 600 })
+                        }
                         for (const layer of buildLayers(Math.round(fitZoom))) {
                             map.addLayer(layer)
                         }
@@ -127,15 +135,31 @@ export default function MapLibreView({ projectId }: Props) {
         }
     }, [projectId])
 
+    // ESC 清除选中（方案 B）：统一清除入口的键盘快捷键，任何缩放都够得着。
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') clearAllRef.current?.()
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [])
+
     return (
         <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
             <div ref={containerRef} className="min-h-0 w-full flex-1" />
             {status === 'ready' && <Legend />}
-            {selPkg && <PackagePanel pkg={selPkg} onClose={() => clearPkgRef.current?.()} />}
+            {status === 'ready' && (
+                <TopControls
+                    showClear={selKind !== null}
+                    onClear={() => clearAllRef.current?.()}
+                    onFit={() => fitAllRef.current?.()}
+                />
+            )}
+            {selPkg && <PackagePanel pkg={selPkg} onClose={() => clearAllRef.current?.()} />}
             {focus && (
                 <FocusSubgraph
                     graph={focus}
-                    onClose={() => focusApiRef.current?.clear()}
+                    onClose={() => clearAllRef.current?.()}
                     onPick={(id) => focusApiRef.current?.focusById(id)}
                 />
             )}
@@ -252,6 +276,33 @@ function Legend() {
     )
 }
 
+// TopControls：右上角控制簇。"清除高亮"(方案 A，仅有选中态时显，与缩放无关永远够得着)+
+// "适应全图"(镜头回默认全景，与清除解耦)。统一清除入口的可见落点，配合 ESC/点背景/再点取消。
+function TopControls({ showClear, onClear, onFit }: { showClear: boolean; onClear: () => void; onFit: () => void }) {
+    return (
+        <div className="pointer-events-none absolute right-4 top-4 z-20 flex flex-col items-end gap-2">
+            {showClear && (
+                <button
+                    onClick={onClear}
+                    className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-sm font-medium text-slate-700 shadow-md backdrop-blur-sm hover:bg-slate-50"
+                >
+                    <span className="text-slate-400">✕</span>
+                    清除高亮
+                    <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[10px] font-normal text-slate-400">Esc</span>
+                </button>
+            )}
+            <button
+                onClick={onFit}
+                title="适应全图"
+                className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white/90 px-3 py-1.5 text-sm font-medium text-slate-600 shadow-sm backdrop-blur-sm hover:bg-slate-50"
+            >
+                <span className="text-slate-400">⤢</span>
+                适应全图
+            </button>
+        </div>
+    )
+}
+
 // resolveBbox：优先用响应顶层 bbox；缺失则从 feature 坐标兜底求。
 function resolveBbox(data: MapGeoJSON): [number, number, number, number] | null {
     if (data.bbox && data.bbox.length >= 4) {
@@ -286,7 +337,15 @@ const NO_FOCUS_NODE = ['==', ['get', 'symbolId'], '__nofocus__'] as unknown as E
 
 // wireInteractions：hover 指针 + 点击房间 → 地理高亮（背景上下文）+ 弹出紧凑焦点子图覆盖层；
 // 点楼弹文件 popup；点空白复位。返回 {focusById, clear} 供覆盖层内点击邻居卡片再聚焦/关闭。
-function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => void, index: GraphIndex, setSelPkg: (p: SelectedPkg | null) => void) {
+function wireInteractions(
+    map: MapLibreMap,
+    setFocus: (g: FocusGraph | null) => void,
+    index: GraphIndex,
+    setSelPkg: (p: SelectedPkg | null) => void,
+    setSelKind: (k: 'symbol' | 'package' | null) => void,
+) {
+    // 统一选中态（互斥）：当前选中的是哪个符号/哪座岛，供"再点取消"(D) 与互斥切换判定。
+    let curSel: { kind: 'symbol' | 'package'; id: string } | null = null
     for (const layer of ['room-fill', 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
             map.getCanvas().style.cursor = 'pointer'
@@ -449,31 +508,6 @@ function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => 
         setFocus(null)
     }
 
-    // 房间（函数/类型）：仅地理高亮（点击追踪）。**紧凑焦点子图覆盖层已下线**（用户决定：关系要直接
-    // 画在地图上、不靠跳出遮蔽全局）；FocusSubgraph/gatherSubgraph/focusById 作为 dormant 接口保留，
-    // 用户后续另作他用，当前不接前端。关系展示改走"符号级边捆绑 on-map"（建设中）。
-    map.on('click', 'room-fill', (e) => {
-        const f = e.features?.[0]
-        if (!f) return
-        const symId = String(f.properties?.symbolId ?? '')
-        if (symId) focusSymbol(symId)
-    })
-    map.on('click', 'building-fill', (e) => {
-        // 点到房间时不再重复弹楼 popup（消除双 popup）。
-        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill'] }).length > 0) return
-        const f = e.features?.[0]
-        if (!f) return
-        const name = String(f.properties?.name ?? '')
-        const pkg = String(f.properties?.packageId ?? '')
-        const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
-            <div style="font-weight:600">${escapeHtml(name)}</div>
-            ${pkg ? `<div style="color:#64748b;margin-top:2px">${escapeHtml(pkg)}</div>` : ''}
-        </div>`
-        new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
-            .setLngLat(e.lngLat)
-            .setHTML(html)
-            .addTo(map)
-    })
     // ── 包选择（点色块 → 整包所有岛屿一起高亮 + 压暗其它包 + 弹分散度/内聚面板）。
     // 每包是一个 MultiPolygon 要素，点任意岛即整包；散布越开 = 功能越分散 = 内聚越低（架构信号）。
     const DISTRICT_DIM: Array<[string, string, number]> = [
@@ -510,33 +544,89 @@ function wireInteractions(map: MapLibreMap, setFocus: (g: FocusGraph | null) => 
         map.setFilter('district-sel-strong-outline', NO_SEL_ISL)
         setSelPkg(null)
     }
+
+    // ── 统一清除入口（A 按钮 / B ESC / C 点背景 / D 再点 都走 clearAll）。清符号 focus + 包高亮 + 选中态。
+    // 仅解除高亮/压暗，镜头不动（"适应全图"按钮另管镜头复位，两者解耦）。
+    const clearAll = () => {
+        clear()
+        clearPackage()
+        curSel = null
+        setSelKind(null)
+    }
+
+    // 房间（函数/类型）：点 → 符号 focus（地理高亮 + 关系边 + 压暗背景）。**焦点子图覆盖层已下线**（用户决定：
+    // 关系直接画地图上、不跳出遮蔽全局）；FocusSubgraph/gatherSubgraph/focusById 作 dormant 接口保留。
+    map.on('click', 'room-fill', (e) => {
+        const f = e.features?.[0]
+        if (!f) return
+        const symId = String(f.properties?.symbolId ?? '')
+        if (!symId) return
+        if (curSel?.kind === 'symbol' && curSel.id === symId) {
+            clearAll() // D：再点同一块 = 取消
+            return
+        }
+        clearPackage() // 互斥：先清包高亮（两套选择只存其一）
+        focusSymbol(symId)
+        curSel = { kind: 'symbol', id: symId }
+        setSelKind('symbol')
+    })
+    map.on('click', 'building-fill', (e) => {
+        // 点到房间时不再重复弹楼 popup（消除双 popup）。
+        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill'] }).length > 0) return
+        if (curSel?.kind === 'symbol') {
+            clearAll() // C：符号焦点态点楼缝 = 退出焦点（不弹 popup）
+            return
+        }
+        const f = e.features?.[0]
+        if (!f) return
+        const name = String(f.properties?.name ?? '')
+        const pkg = String(f.properties?.packageId ?? '')
+        const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
+            <div style="font-weight:600">${escapeHtml(name)}</div>
+            ${pkg ? `<div style="color:#64748b;margin-top:2px">${escapeHtml(pkg)}</div>` : ''}
+        </div>`
+        new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
+            .setLngLat(e.lngLat)
+            .setHTML(html)
+            .addTo(map)
+    })
     map.on('click', 'district-fill', (e) => {
         // 深景点房间/楼时不抢（territory 在底层）。
         if (map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill'] }).length > 0) return
         const f = e.features?.[0]
         if (!f) return
+        // C：符号焦点态点色域 = 退出焦点（先清，不顺手选包）；要选包得再点一次。
+        if (curSel?.kind === 'symbol') {
+            clearAll()
+            return
+        }
         const pkg = String(f.properties?.packageId ?? '')
         if (!pkg) return
+        const islandId = String(f.properties?.islandId ?? '')
+        if (curSel?.kind === 'package' && curSel.id === islandId) {
+            clearAll() // D：再点同一座岛 = 取消
+            return
+        }
+        clearFocus() // 互斥（稳妥；理论上此时无 focus）
         selectPackage({
             id: pkg,
-            islandId: String(f.properties?.islandId ?? ''),
+            islandId,
             label: String(f.properties?.label ?? pkg),
             islands: Number(f.properties?.islandCount ?? 1),
             spread: Number(f.properties?.spread ?? 0),
             files: Number(f.properties?.fileCount ?? 0),
         })
+        curSel = { kind: 'package', id: islandId }
+        setSelKind('package')
     })
 
-    // 点空白（未命中房间/楼/色块）→ 清除聚焦 + 关覆盖层 + 取消包选择。
+    // C：点真空白（未命中房间/楼/色块 = 海洋）→ 统一清除。
     map.on('click', (e) => {
         const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'building-fill', 'district-fill'] })
-        if (hits.length === 0) {
-            clear()
-            clearPackage()
-        }
+        if (hits.length === 0) clearAll()
     })
 
-    return { focusById, clear, clearPackage }
+    return { focusById, clear, clearPackage, clearAll }
 }
 
 // GraphIndex：从完整 geojson 一次性建的"节点名/类型索引 + 出/入边邻接表"。**不用 querySourceFeatures**
