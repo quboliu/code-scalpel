@@ -68,8 +68,8 @@ func TestComputeTerritories(t *testing.T) {
 			t.Fatalf("包 %s 无环", c)
 		}
 		for _, r := range rings {
-			if len(r) < 4 {
-				t.Fatalf("包 %s 环点数 %d 过少（应是有效多边形）", c, len(r))
+			if len(r) < 8 {
+				t.Fatalf("包 %s 环点数 %d 过少（应已平滑）", c, len(r))
 			}
 		}
 	}
@@ -674,8 +674,8 @@ func TestComputeSymbolTerritories(t *testing.T) {
 			t.Fatalf("符号 %s 无平滑色块", id)
 		}
 		for _, r := range sym[id] {
-			if len(r) < 4 {
-				t.Fatalf("符号 %s 环点数 %d 过少（应是有效多边形）", id, len(r))
+			if len(r) < 8 {
+				t.Fatalf("符号 %s 环点数 %d 过少（应已 Chaikin 平滑）", id, len(r))
 			}
 		}
 	}
