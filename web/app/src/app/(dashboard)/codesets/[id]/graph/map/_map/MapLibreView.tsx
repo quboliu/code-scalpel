@@ -310,14 +310,14 @@ function TopControls({ showClear, onClear, onFit }: { showClear: boolean; onClea
     )
 }
 
-// registerKindIcons：运行时用 canvas 给每类元素画一个"量身 logo"（形状+颜色），map.addImage 注册，
-// 供 room-label 的 icon-image 取用。须在 buildLayers 前调用。形状：函数=圆 / 方法=菱形 / 结构体=方 /
-// 接口=空心环 / 类型=三角 / 常量=六边形 / 变量=空心方；颜色对齐 kind 配色。
+// registerKindIcons：运行时用 canvas 给每类符号画一个"圆圈 + 粗体字母"徽章（对标 JetBrains/VS Code
+// 符号体系：F=Function M=Method C=Class S=Struct I=Interface E=Enum T=Type K=Const V=Var），map.addImage
+// 注册，供 symbol 层 icon-image 取用。须在 buildLayers 前调用。色块仅到文件层级，符号一律用此徽章（不用方块/三角/菱形）。
 function registerKindIcons(map: MapLibreMap) {
-    const S = 36
+    const S = 48
     const c = S / 2
-    const r = S * 0.3
-    const add = (name: string, draw: (x: CanvasRenderingContext2D) => void) => {
+    const r = S * 0.42
+    const add = (name: string, color: string, letter: string) => {
         if (map.hasImage(name)) return
         const cnv = document.createElement('canvas')
         cnv.width = S
@@ -325,22 +325,39 @@ function registerKindIcons(map: MapLibreMap) {
         const x = cnv.getContext('2d')
         if (!x) return
         x.clearRect(0, 0, S, S)
-        x.lineWidth = 3.5
-        x.lineJoin = 'round'
-        draw(x)
+        // 实心彩色圆 + 白色细描边（贴底图也读得出）。
+        x.fillStyle = color
+        x.beginPath()
+        x.arc(c, c, r, 0, Math.PI * 2)
+        x.fill()
+        x.lineWidth = 2.5
+        x.strokeStyle = 'rgba(255,255,255,0.95)'
+        x.stroke()
+        // 白色粗体字母。
+        x.fillStyle = '#ffffff'
+        x.font = `bold ${Math.round(S * 0.5)}px ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`
+        x.textAlign = 'center'
+        x.textBaseline = 'middle'
+        x.fillText(letter, c, c + S * 0.04)
         map.addImage(name, x.getImageData(0, 0, S, S), { pixelRatio: 2 })
     }
     const BLUE = '#3b82f6'
     const GREEN = '#22c55e'
     const VIOLET = '#8b5cf6'
     const AMBER = '#f59e0b'
-    add('sym-func', (x) => { x.fillStyle = BLUE; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.fill() })
-    add('sym-method', (x) => { x.fillStyle = GREEN; x.beginPath(); x.moveTo(c, c - r); x.lineTo(c + r, c); x.lineTo(c, c + r); x.lineTo(c - r, c); x.closePath(); x.fill() })
-    add('sym-struct', (x) => { x.fillStyle = VIOLET; x.fillRect(c - r, c - r, 2 * r, 2 * r) })
-    add('sym-interface', (x) => { x.strokeStyle = VIOLET; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke() })
-    add('sym-type', (x) => { x.fillStyle = VIOLET; x.beginPath(); x.moveTo(c, c - r); x.lineTo(c + r, c + r); x.lineTo(c - r, c + r); x.closePath(); x.fill() })
-    add('sym-const', (x) => { x.fillStyle = AMBER; x.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; const px = c + r * Math.cos(a); const py = c + r * Math.sin(a); if (i) x.lineTo(px, py); else x.moveTo(px, py) } x.closePath(); x.fill() })
-    add('sym-var', (x) => { x.strokeStyle = AMBER; x.strokeRect(c - r, c - r, 2 * r, 2 * r) })
+    const CYAN = '#06b6d4'
+    const ROSE = '#ec4899'
+    const SLATE = '#64748b'
+    add('sym-Function', BLUE, 'F')
+    add('sym-Method', GREEN, 'M')
+    add('sym-Class', AMBER, 'C')
+    add('sym-Struct', VIOLET, 'S')
+    add('sym-Interface', CYAN, 'I')
+    add('sym-Enum', ROSE, 'E')
+    add('sym-Type', VIOLET, 'T')
+    add('sym-Constant', AMBER, 'K')
+    add('sym-Variable', BLUE, 'V')
+    add('sym-default', SLATE, '•')
 }
 
 // updateCrumb：查视口中心所在的 容器楼/文件/包，更新面包屑。moveend 触发（不连续，省）。
@@ -353,15 +370,15 @@ function updateCrumb(map: MapLibreMap, setCrumb: (c: Crumb | null) => void) {
     }
     let feats: ReturnType<typeof map.queryRenderedFeatures> = []
     try {
-        feats = map.queryRenderedFeatures(center, { layers: ['container-fill', 'building-fill', 'district-fill'] })
+        feats = map.queryRenderedFeatures(center, { layers: ['building-fill', 'district-fill'] })
     } catch {
         return
     }
     const crumb: Crumb = {}
     for (const f of feats) {
         const p = f.properties || {}
-        if (p.kind === 'container' && !crumb.cls) crumb.cls = String(p.name ?? '')
-        else if (p.kind === 'building' && !crumb.file) crumb.file = String(p.name ?? '')
+        // 色块仅到文件层级：面包屑只到 包 / 文件（类不再是色块，符号改图标点）。
+        if (p.kind === 'building' && !crumb.file) crumb.file = String(p.name ?? '')
         else if (p.kind === 'district' && !crumb.pkg) crumb.pkg = String(p.label ?? '')
     }
     setCrumb(crumb.pkg || crumb.file || crumb.cls ? crumb : null)
@@ -426,7 +443,7 @@ function wireInteractions(
 ) {
     // 统一选中态（互斥）：当前选中的是哪个符号/哪座岛，供"再点取消"(D) 与互斥切换判定。
     let curSel: { kind: 'symbol' | 'package'; id: string } | null = null
-    for (const layer of ['room-fill', 'container-fill', 'building-fill', 'district-fill']) {
+    for (const layer of ['symbol', 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
             map.getCanvas().style.cursor = 'pointer'
         })
@@ -439,14 +456,9 @@ function wireInteractions(
     // 复位时还原。layer 只建一次（fitWhenSized 有 fitted 守卫），故 setPaintProperty 状态稳定。
     const DIM: Array<[string, string, number]> = [
         ['district-fill', 'fill-opacity', 0.03],
-        ['room-fill', 'fill-opacity', 0.1],
-        ['room-outline', 'line-opacity', 0.12],
-        ['container-fill', 'fill-opacity', 0.06],
-        ['container-outline', 'line-opacity', 0.12],
-        ['container-label', 'text-opacity', 0],
         ['building-fill', 'fill-opacity', 0.45],
-        ['room-label', 'text-opacity', 0],
-        ['room-label', 'icon-opacity', 0],
+        // 符号徽章焦点态不压暗（暂无 symbol-focus 层；保持可见，焦点靠关系边高亮 + 背景压暗体现）。
+        ['symbol', 'text-opacity', 0.25],
         ['road-call', 'line-opacity', 0.05],
         ['road-bundle-intra', 'line-opacity', 0.06],
         ['road-bundle-intra-arrow', 'text-opacity', 0],
@@ -656,20 +668,14 @@ function wireInteractions(
         curSel = { kind: 'symbol', id: symId }
         setSelKind('symbol')
     }
-    map.on('click', 'room-fill', (e) => {
-        const f = e.features?.[0]
-        if (f) selectSymbol(String(f.properties?.symbolId ?? ''))
-    })
-    // 容器楼（类/结构体）：点楼的标题条/边墙（成员卡片之外的部分）→ 聚焦该类型。
-    map.on('click', 'container-fill', (e) => {
-        // 点到楼内方法卡片时让 room-fill 处理（聚焦方法，不抢成楼）。
-        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill'] }).length > 0) return
+    // 符号图标点（函数/方法/类/结构体…）：点徽章 → 符号 focus（关系边 + 压暗背景）。
+    map.on('click', 'symbol', (e) => {
         const f = e.features?.[0]
         if (f) selectSymbol(String(f.properties?.symbolId ?? ''))
     })
     map.on('click', 'building-fill', (e) => {
-        // 点到房间/容器楼时不再重复弹楼 popup（消除双 popup）。
-        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'container-fill'] }).length > 0) return
+        // 点到符号徽章时不再重复弹楼 popup（消除双 popup）。
+        if (map.queryRenderedFeatures(e.point, { layers: ['symbol'] }).length > 0) return
         if (curSel?.kind === 'symbol') {
             clearAll() // C：符号焦点态点楼缝 = 退出焦点（不弹 popup）
             return
@@ -688,8 +694,8 @@ function wireInteractions(
             .addTo(map)
     })
     map.on('click', 'district-fill', (e) => {
-        // 深景点房间/容器楼/楼时不抢（territory 在底层）。
-        if (map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'container-fill', 'building-fill'] }).length > 0) return
+        // 深景点符号徽章/楼时不抢（territory 在底层）。
+        if (map.queryRenderedFeatures(e.point, { layers: ['symbol', 'building-fill'] }).length > 0) return
         const f = e.features?.[0]
         if (!f) return
         // C：符号焦点态点色域 = 退出焦点（先清，不顺手选包）；要选包得再点一次。
@@ -717,9 +723,9 @@ function wireInteractions(
         setSelKind('package')
     })
 
-    // C：点真空白（未命中房间/容器/楼/色块 = 海洋）→ 统一清除。
+    // C：点真空白（未命中符号/楼/色块 = 海洋）→ 统一清除。
     map.on('click', (e) => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: ['room-fill', 'container-fill', 'building-fill', 'district-fill'] })
+        const hits = map.queryRenderedFeatures(e.point, { layers: ['symbol', 'building-fill', 'district-fill'] })
         if (hits.length === 0) clearAll()
     })
 
@@ -742,7 +748,7 @@ function buildGraphIndex(data: MapGeoJSON): GraphIndex {
     for (const f of data.features) {
         const p = (f as { properties?: Record<string, unknown> }).properties
         if (!p) continue
-        if (p.kind === 'room') {
+        if (p.kind === 'symbol') {
             const id = String(p.symbolId ?? '')
             if (id && !nodeIndex.has(id)) nodeIndex.set(id, { name: String(p.name ?? ''), kind: String(p.symbolKind ?? '') })
         } else if (p.kind === 'relEdge') {

@@ -426,22 +426,22 @@ func TestBuildRooms(t *testing.T) {
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
 	// 符号种子布局（buildMapGeoJSON 在外层算好传入）；symTerr/contTerr 传 nil → 房间回退矩形几何。
 	slByFile := map[string]symbolLayout{"f.go": arrangeSymbols(syms["f.go"], nil, insetRect(buildingRects["f.go"], buildingWall))}
-	feats, count := buildRooms(buildingRects, syms, relEdges, slByFile, nil, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
+	feats, count := buildRooms(buildingRects, syms, relEdges, slByFile, projection{cx: 0, cy: 0, scale: 1}, rc)
 	if count != 3 {
-		t.Fatalf("rooms = %d, want 3", count)
+		t.Fatalf("symbols = %d, want 3", count)
 	}
-	rooms := map[string]*geoFeature{}
+	symbols := map[string]*geoFeature{}
 	callEdgeN := 0
 	bundleN := 0
-	roomLabelN := 0
 	for i := range feats {
 		f := &feats[i]
 		switch f.Properties["kind"] {
-		case "room":
-			if f.Geometry.Type != "Polygon" {
-				t.Fatalf("room geometry = %q, want Polygon", f.Geometry.Type)
+		case "symbol":
+			// 符号 = 图标点（圆圈+字母徽章，色块仅到文件层级）。
+			if f.Geometry.Type != "Point" {
+				t.Fatalf("symbol geometry = %q, want Point", f.Geometry.Type)
 			}
-			rooms[f.Properties["name"].(string)] = f
+			symbols[f.Properties["name"].(string)] = f
 		case "relEdge":
 			if f.Properties["relType"] == "CALLS" {
 				callEdgeN++
@@ -455,14 +455,6 @@ func TestBuildRooms(t *testing.T) {
 				t.Fatalf("bundle geometry = %q, want LineString", f.Geometry.Type)
 			}
 			bundleN++
-		case "roomLabel":
-			// 房间标签点（防大卡片多瓦片重复标签）：每房间一个 Point。
-			if f.Geometry.Type != "Point" {
-				t.Fatalf("roomLabel geometry = %q, want Point", f.Geometry.Type)
-			}
-			roomLabelN++
-		case "container", "containerLabel":
-			// 容器楼 frame / 标题（本 fixture 无容器，留 case 防误伤）。
 		default:
 			t.Fatalf("unexpected feature kind %v", f.Properties["kind"])
 		}
@@ -471,26 +463,19 @@ func TestBuildRooms(t *testing.T) {
 	if bundleN == 0 {
 		t.Fatalf("bundle segments = 0, want > 0 (intra edges should route through street grid)")
 	}
-	// 房间都落楼内（投影 scale=1：lng=x∈[1000,1400]，lat=-y∈[-2300,-2000]）。
-	// 布局已改为容器聚合 + treemap 铺满（map_symbol_layout.go），不再按调用分层，故不断言上下流向。
+	// 符号点都落楼内（投影 scale=1：lng=x∈[1000,1400]，lat=-y∈[-2300,-2000]）。
 	for _, n := range []string{"A", "B", "C"} {
-		if rooms[n] == nil {
-			t.Fatalf("missing room %s", n)
+		if symbols[n] == nil {
+			t.Fatalf("missing symbol %s", n)
 		}
-		ring := rooms[n].Geometry.Coordinates.([][][]float64)[0]
-		for _, c := range ring {
-			if c[0] < 1000-1e-6 || c[0] > 1400+1e-6 || c[1] < -2300-1e-6 || c[1] > -2000+1e-6 {
-				t.Fatalf("room %s out of building: %v", n, c)
-			}
+		c := symbols[n].Geometry.Coordinates.([]float64)
+		if c[0] < 1000-1e-6 || c[0] > 1400+1e-6 || c[1] < -2300-1e-6 || c[1] > -2000+1e-6 {
+			t.Fatalf("symbol %s out of building: %v", n, c)
 		}
 	}
 	// 两条楼内调用边都画出。
 	if callEdgeN != 2 {
 		t.Fatalf("callEdges = %d, want 2", callEdgeN)
-	}
-	// 每房间恰一个标签点（杜绝大卡片多瓦片重复标签）。
-	if roomLabelN != count {
-		t.Fatalf("roomLabel 点数 = %d, want = room 数 %d", roomLabelN, count)
 	}
 }
 
@@ -761,16 +746,12 @@ func TestComputeTerritoriesPower(t *testing.T) {
 	groupOfByFile := map[string]map[string]string{F: sl.groupOf}
 	terr := computeTerritoriesPower(br, pkgOfFile, symRectsByFile, groupOfByFile)
 
+	// 色块仅到 pkg + file 两级（符号/容器改图标点，不再画色块）。
 	if len(terr.pkg) == 0 || len(terr.file) == 0 {
 		t.Fatalf("power 路径无包/文件色块 pkg=%d file=%d", len(terr.pkg), len(terr.file))
 	}
-	for _, id := range []string{"m", "fn"} {
-		if len(terr.symbol[id]) == 0 {
-			t.Fatalf("符号 %s 无色块", id)
-		}
-	}
-	if len(terr.container["T"]) == 0 {
-		t.Fatal("容器 T 无区")
+	if len(terr.symbol) != 0 || len(terr.container) != 0 {
+		t.Fatalf("符号/容器不应再有色块：symbol=%d container=%d", len(terr.symbol), len(terr.container))
 	}
 	// 覆盖率：父块内采样点应被子块覆盖（cover(parent, children) ≈ 100%）。
 	coverMiss := func(parents [][][2]float64, children [][][2]float64) (int, int) {
@@ -803,11 +784,6 @@ func TestComputeTerritoriesPower(t *testing.T) {
 			}
 		}
 		return miss, total
-	}
-	// 符号 ∪ ≈ 文件
-	symAll := append(append([][][2]float64{}, terr.symbol["m"]...), append(append([][][2]float64{}, terr.symbol["fn"]...), terr.symbol["T"]...)...)
-	if m, tot := coverMiss(terr.file[F], symAll); tot > 0 && m*100/tot > 5 {
-		t.Fatalf("符号未填满文件：%d/%d 露底（%d%%，应≈0）", m, tot, m*100/tot)
 	}
 	// 文件 ∪ ≈ 包（pkg/a 含 foo.go + bar.go）
 	fileAll := append(append([][][2]float64{}, terr.file["pkg/a/foo.go"]...), terr.file["pkg/a/bar.go"]...)

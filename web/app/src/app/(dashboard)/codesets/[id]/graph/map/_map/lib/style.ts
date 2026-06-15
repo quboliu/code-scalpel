@@ -134,19 +134,21 @@ function roomBorderColor(): ExpressionSpecification {
 // SYM_ICON_NAMES：每类元素的"量身 logo"图标名（运行时 map.addImage 注册，见 MapLibreView.registerKindIcons）。
 export const SYM_ICON_NAMES = ['sym-func', 'sym-method', 'sym-struct', 'sym-interface', 'sym-type', 'sym-const', 'sym-var'] as const
 
-// kindIconImage：symbolKind → 图标名（按类元素挑形状 logo；类型归并到少数几个）。
+// kindIconImage：symbolKind → 圆圈+字母徽章图标名（每类一个独特字母，对标 JetBrains/VS Code 符号体系）。
 function kindIconImage(): ExpressionSpecification {
     return [
         'match',
         ['get', 'symbolKind'],
-        'Function', 'sym-func',
-        'Method', 'sym-method',
-        ['Struct', 'Class'], 'sym-struct',
-        'Interface', 'sym-interface',
-        ['Enum', 'NamedType', 'TypeAlias'], 'sym-type',
-        'Constant', 'sym-const',
-        'Variable', 'sym-var',
-        'sym-func',
+        'Function', 'sym-Function',
+        'Method', 'sym-Method',
+        'Class', 'sym-Class',
+        'Struct', 'sym-Struct',
+        'Interface', 'sym-Interface',
+        'Enum', 'sym-Enum',
+        ['NamedType', 'TypeAlias', 'Type'], 'sym-Type',
+        'Constant', 'sym-Constant',
+        'Variable', 'sym-Variable',
+        'sym-default',
     ] as unknown as ExpressionSpecification
 }
 
@@ -218,11 +220,17 @@ export const BUNDLE_LEGEND = [
     { label: '内嵌 embeds', color: REL_EDGE_COLORS.EMBEDS },
 ] as const
 
+// 符号徽章图例（圆圈+字母，对齐 registerKindIcons）。
 export const KIND_LEGEND = [
-    { label: '函数 Function', color: '#3b82f6' },
-    { label: '方法 Method', color: '#22c55e' },
-    { label: '类型 Type/Struct/Interface', color: '#8b5cf6' },
-    { label: '常量/变量 Const/Var', color: '#f59e0b' },
+    { label: '函数 Function', color: '#3b82f6', letter: 'F' },
+    { label: '方法 Method', color: '#22c55e', letter: 'M' },
+    { label: '类 Class', color: '#f59e0b', letter: 'C' },
+    { label: '结构体 Struct', color: '#8b5cf6', letter: 'S' },
+    { label: '接口 Interface', color: '#06b6d4', letter: 'I' },
+    { label: '枚举 Enum', color: '#ec4899', letter: 'E' },
+    { label: '类型 Type', color: '#8b5cf6', letter: 'T' },
+    { label: '常量 Const', color: '#f59e0b', letter: 'K' },
+    { label: '变量 Var', color: '#3b82f6', letter: 'V' },
 ] as const
 
 // baseStyle：无底图（只渲我们的数据），仅亮色背景 + glyphs 源。source/layer 在加载后注入。
@@ -243,8 +251,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
     const zBuilding = wz + 2
     const zLabel = wz + 3
     const zRoom = wz + 5 // 关系线（bundle）层：深景才显（噪声大、留深，下一轮再收拾）
-    const zSym = wz + 3 // 符号/容器平滑色块：拉进一两档就显（铺满文件省、块大 → 不用钻很深就看到符号）
-    const zContainer = zSym // 类/结构体平滑区与成员同档现身
+    const zSym = wz + 3 // 符号图标徽章：拉进一两档就显（文件省铺满 → 不用钻很深就看到符号点）
     const eColor = edgeColor()
     // 区色直接取后端算好的包 hex（顶层目录色系）。filter/opacity 的高亮逻辑不变，只换填充/描边色源。
     const dColor = ['get', 'color'] as unknown as ExpressionSpecification
@@ -413,53 +420,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-opacity': interpZoom(zBuilding, 0.65, zBuilding + 3, 0.95),
             },
         },
-        // 容器楼（类/结构体/接口/枚举，含成员）：画在房间之下 → 方法卡片叠在"楼"上（楼=类、房间=方法）。
-        // 比文件省早一档（zContainer）现身：先见类楼，拉近见楼内方法。type 色描边（楼墙），淡填充。
-        {
-            id: 'container-fill',
-            type: 'fill',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'container'],
-            minzoom: zContainer,
-            paint: { 'fill-color': roomColor(), 'fill-opacity': interpZoom(zContainer, 0.1, zContainer + 2, 0.32) },
-        },
-        {
-            id: 'container-outline',
-            type: 'line',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'container'],
-            minzoom: zContainer,
-            layout: { 'line-join': 'round' },
-            paint: {
-                // "楼墙"：type 色（结构体/类/接口=紫系）+ 比房间更粗，框出类的地盘。
-                'line-color': roomBorderColor(),
-                'line-width': interpZoom(zContainer, 1.4, zContainer + 5, 3.6),
-                'line-opacity': 0.92,
-            },
-        },
-        // z3 房间（A1）：楼内函数房间，深缩放才显（LOD），面积∝LOC，按符号类型淡彩。
-        {
-            id: 'room-fill',
-            type: 'fill',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'room'],
-            minzoom: zSym,
-            paint: { 'fill-color': roomColor(), 'fill-opacity': interpZoom(zSym, 0.55, zSym + 2, 0.92) },
-        },
-        {
-            id: 'room-outline',
-            type: 'line',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'room'],
-            minzoom: zSym,
-            layout: { 'line-join': 'round' },
-            paint: {
-                // 符号平滑色块的"省界"：kind 彩描边（读类型），圆角 join。
-                'line-color': roomBorderColor(),
-                'line-width': interpZoom(zSym, 0.6, zSym + 5, 2.4),
-                'line-opacity': 0.85,
-            },
-        },
+        // 符号/容器不再画色块（色块仅到文件层级）——改用 symbol 层的"圆圈+字母徽章"点（见下方）。
+        // 这一改去掉了符号级 + 容器级的全部多边形与边界线（杂乱根源），并大幅降低 geojson 体积。
         // 跨文件边捆绑（scope=cross）：符号→符号沿 backbone 走廊路由 + 逐段流量累加（map_router.go），
         // 共享走廊合并成粗街道——全图连成路网（取代旧 road-call-cross 的 838 条毛线/淡背景，relEdge 保留供 focus）。
         // LOD：M3 文件路（street/local）在 zRoom 前淡出后，cross bundle 接管房间层的跨楼连接（近楼发散、走廊汇聚）。
@@ -598,65 +560,39 @@ export function buildLayers(wz: number): LayerSpecification[] {
             },
         },
         {
-            // 容器楼标题（类/结构体名）：落"楼"顶标题条（后端 containerLabel 点），type 紫、加粗，不压成员卡片。
-            id: 'container-label',
+            // 符号 = 圆圈+字母徽章点（kind==symbol；色块仅到文件层级）。icon 按 symbolKind（F/M/C/S/I/E/T/K/V），
+            // 大小 ∝ LOC + zoom（大符号徽章更大）；名字落徽章下方。原生碰撞剔除（密时只显大的/容器类型）。
+            id: 'symbol',
             type: 'symbol',
             source: SOURCE_ID,
-            // 类楼够宽才显类名（minLabelZoom 门，杜绝缩小视图一堆类名互挤）。
-            filter: [
-                'all',
-                ['==', ['get', 'kind'], 'containerLabel'],
-                ['>=', ['zoom'], ['coalesce', ['get', 'minLabelZoom'], 0]],
-            ] as unknown as ExpressionSpecification,
-            minzoom: zContainer,
-            layout: {
-                'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
-                'text-font': [FONT_BOLD],
-                'text-size': interpZoom(zContainer, 10, zRoom + 3, 15),
-                'text-anchor': 'top', // 锚点在标题条顶、文字向下排，落在楼内不溢出
-                'text-offset': [0, 0.1],
-                'text-allow-overlap': false,
-                'text-padding': 1,
-                'text-max-width': 12,
-                // 成员多的类优先显名（god object 先冒头）。
-                'symbol-sort-key': ['*', -1, ['get', 'memberCount']] as unknown as ExpressionSpecification,
-            },
-            paint: {
-                'text-color': '#6d28d9', // violet-700（类型色，醒目）
-                'text-halo-color': HALO,
-                'text-halo-width': 2,
-            },
-        },
-        {
-            id: 'room-label',
-            type: 'symbol',
-            source: SOURCE_ID,
-            // 画在**标签点**（kind==roomLabel）而非 room 多边形：大卡片多边形跨多瓦片会被每瓦片各放一次
-            // 质心标签 → 同名重复（已实测 z16 同一符号渲 6 次）。点不跨瓦片 → 一卡一名。
-            filter: ['==', ['get', 'kind'], 'roomLabel'] as unknown as ExpressionSpecification,
+            filter: ['==', ['get', 'kind'], 'symbol'] as unknown as ExpressionSpecification,
             minzoom: zSym,
             layout: {
-                // kind 图标 logo（运行时注册的 sym-* 图）+ 名字（单行，类型已由图标表达，去掉副标题更清爽）。
                 'icon-image': kindIconImage(),
-                'icon-size': interpZoom(zSym, 0.5, zSym + 4, 0.95),
+                'icon-size': [
+                    'interpolate', ['linear'], ['zoom'],
+                    zSym, ['interpolate', ['linear'], ['get', 'loc'], 1, 0.34, 80, 0.72],
+                    zSym + 5, ['interpolate', ['linear'], ['get', 'loc'], 1, 0.75, 80, 1.7],
+                ] as unknown as ExpressionSpecification,
                 'icon-anchor': 'center',
                 'icon-allow-overlap': false,
-                'icon-optional': true, // 图标缺失（未注册）不致整标签消失
+                'icon-optional': false,
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
                 'text-font': [FONT_BOLD],
-                'text-size': interpZoom(zSym, 8, zSym + 4, 13),
+                'text-size': interpZoom(zSym + 1, 9, zSym + 5, 13),
                 'text-anchor': 'top',
-                'text-offset': [0, 0.7], // 名字落在图标下方
-                'text-allow-overlap': false, // 房间名走原生碰撞
+                'text-offset': [0, 0.9], // 名字落在徽章下方
+                'text-allow-overlap': false,
+                'text-optional': true, // 名字挤不下时只保留徽章
                 'text-padding': 1,
                 'text-max-width': 10,
-                // 大房间（LOC 多）优先显名（中 zoom 只显重要节点，深 zoom 渐显更多）。
-                'symbol-sort-key': ['*', -1, ['get', 'loc']] as unknown as ExpressionSpecification,
+                // 大符号（LOC 多）+ 容器类型优先显（god object / 类先冒头）。
+                'symbol-sort-key': ['*', -1, ['+', ['get', 'loc'], ['case', ['==', ['get', 'isContainer'], true], 1000, 0]]] as unknown as ExpressionSpecification,
             },
             paint: {
                 'text-color': LABEL_TEXT,
                 'text-halo-color': HALO,
-                'text-halo-width': 1.1,
+                'text-halo-width': 1.2,
             },
         },
         {

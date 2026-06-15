@@ -440,7 +440,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	rc := buildRouteCtx(result, buildingRects)
 
 	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内/跨文件调用箭头，深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, slByFile, territories.symbol, territories.container, proj, rc)
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, slByFile, proj, rc)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
@@ -1102,7 +1102,7 @@ type relE struct {
 	src, dst, rel string
 }
 
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, slByFile map[string]symbolLayout, symTerr map[string][][][2]float64, contTerr map[string][][][2]float64, proj projection, rc *routeCtx) ([]geoFeature, int) {
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, slByFile map[string]symbolLayout, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
@@ -1159,8 +1159,8 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			return sorted[i].ID < sorted[j].ID
 		})
-		// 符号 = 平滑色块（单网格统一派生 symTerr，铺满文件、与文件/包精确嵌套无缝）；缺色块回退种子矩形。
-		// 标签点落最大环内部（落色块内、icon 挂此点防多瓦片重复）。
+		// 符号 = 图标点（圆圈+字母徽章，前端按 symbolKind 画；色块仅到文件层级）。位置 = 叶子种子矩形中心，
+		// loc 供前端定徽章大小。roomRectByID 仍记录种子矩形供楼内关系路由（关系线另议，路由不破）。
 		for i := range sorted {
 			s := sorted[i]
 			r, isLeaf := sl.leaf[s.ID]
@@ -1169,61 +1169,48 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			roomRectByID[s.ID] = r
 			count++
-			var geom geoGeometry
-			var labelPt []float64
-			if rings := symTerr[s.ID]; len(rings) > 0 {
-				geom = geoGeometry{Type: "MultiPolygon", Coordinates: ringsToMultiPolygon(rings, proj)}
-				ip := ringInteriorPoint(biggestRing(rings))
-				labelPt = proj.pt(ip[0], ip[1])
-			} else {
-				geom = geoGeometry{Type: "Polygon", Coordinates: [][][]float64{proj.rectRing(r)}}
-				labelPt = proj.pt(r.CenterX(), r.CenterY())
-			}
 			feats = append(feats, geoFeature{
-				Type: "Feature", ID: "room:" + s.ID, Geometry: geom,
+				Type:     "Feature",
+				ID:       "symbol:" + s.ID,
+				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(r.CenterX(), r.CenterY())},
 				Properties: map[string]any{
-					"kind": "room", "symbolId": s.ID, "fileId": file,
-					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
-				},
-			})
-			feats = append(feats, geoFeature{
-				Type: "Feature", ID: "roomLabel:" + s.ID,
-				Geometry: geoGeometry{Type: "Point", Coordinates: labelPt},
-				Properties: map[string]any{
-					"kind": "roomLabel", "symbolId": s.ID, "fileId": file,
+					"kind": "symbol", "symbolId": s.ID, "fileId": file,
 					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
 				},
 			})
 		}
-		// 容器（类/结构体，含成员）= 其成员色块的平滑并集区（contTerr[容器id]，同网格 → 精确含其成员）+ 类名落区内。
+		// 容器类型（类/结构体，有成员，不在 leaf）= 图标点，落其成员 bbox 顶部中点（徽章在其方法群上方）。
 		for i := range sorted {
 			s := sorted[i]
 			if sl.memberCount[s.ID] == 0 {
 				continue
 			}
-			rings := contTerr[s.ID]
-			if len(rings) == 0 {
+			minx, miny, maxx, maxy := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+			members := 0
+			for mid, g := range sl.groupOf {
+				if g != "C:"+s.ID {
+					continue
+				}
+				mr, ok := sl.leaf[mid]
+				if !ok {
+					continue
+				}
+				minx, miny = math.Min(minx, mr.X), math.Min(miny, mr.Y)
+				maxx, maxy = math.Max(maxx, mr.Right()), math.Max(maxy, mr.Bottom())
+				members++
+			}
+			if members == 0 {
 				continue
 			}
-			big := biggestRing(rings)
-			ip := ringInteriorPoint(big)
-			roomRectByID[s.ID] = ringsBBoxRect(rings) // 容器区作关系边端点（RETURNS/IMPLEMENTS 指向类型）
+			roomRectByID[s.ID] = layout.Rect{X: minx, Y: miny, W: maxx - minx, H: maxy - miny}
 			feats = append(feats, geoFeature{
-				Type: "Feature", ID: "container:" + s.ID,
-				Geometry: geoGeometry{Type: "MultiPolygon", Coordinates: ringsToMultiPolygon(rings, proj)},
+				Type:     "Feature",
+				ID:       "symbol:" + s.ID,
+				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt((minx+maxx)/2, miny)},
 				Properties: map[string]any{
-					"kind": "container", "symbolId": s.ID, "fileId": file,
-					"name": s.Name, "symbolKind": s.Kind, "memberCount": sl.memberCount[s.ID],
-				},
-			})
-			feats = append(feats, geoFeature{
-				Type: "Feature", ID: "containerLabel:" + s.ID,
-				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(ip[0], ip[1])},
-				Properties: map[string]any{
-					"kind": "containerLabel", "symbolId": s.ID,
-					"name": s.Name, "symbolKind": s.Kind, "memberCount": sl.memberCount[s.ID],
-					// 类区够宽才显类名（防一堆类名互挤，像 districtLabel 的门）。
-					"minLabelZoom": labelMinZoom(ringWidthWorld(big), len([]rune(s.Name)), proj.scale),
+					"kind": "symbol", "symbolId": s.ID, "fileId": file,
+					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
+					"isContainer": true, "memberCount": sl.memberCount[s.ID],
 				},
 			})
 		}

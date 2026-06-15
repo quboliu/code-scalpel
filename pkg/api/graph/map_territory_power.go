@@ -25,7 +25,9 @@ const (
 	powerChaikin         = 2  // 共享边 Chaikin 迭代（沿用栅格档，两侧对称重合 → 无缝弯曲）
 	powerWeightIters     = 60 // 加权归属调权迭代上限
 	powerWeightTol       = 0.01
-	territoryClosePasses = 16 // L0 形态学闭合趟数：回填同包内凹海格，把包陆块填实（楔子交 power 再分）
+	powerCutoffMul       = 4.5 // 海洋判定倍数（中等：相近的包并成中等大陆、隔得远的仍分岛；大→连续大陆，小→碎岛）
+	powerSimplifyMul     = 1.1 // 链 Douglas-Peucker 简化容差 = 此倍细格宽（塌栅格阶梯冗余点，降 geojson 体积；共享链两侧同样简化 → 仍无缝）
+	territoryClosePasses = 16  // L0 形态学闭合趟数：回填被陆地围住的内陷海，大陆填实
 )
 
 // weightedGridAssign 给定一批格中心 + 站点(中心)，迭代调权使各站点分到的格数 ∝ targets（面积∝LOC，
@@ -175,52 +177,17 @@ func computeTerritoriesPower(buildingRects map[string]layout.Rect, pkgOfFile map
 		return empty
 	}
 	sort.Float64s(widths)
-	cutoff := widths[len(widths)/2] * territoryCutoffMul
+	cutoff := widths[len(widths)/2] * powerCutoffMul
 	cutoff2 := cutoff * cutoff
 	minX -= cutoff
 	minY -= cutoff
 	maxX += cutoff
 	maxY += cutoff
 
-	// 全局符号索引（每符号 rect/center + 所属文件/容器）；每文件的符号下标。
-	type symPt struct {
-		x, y, area float64
-		contIdx    int
-	}
-	syms := make([]symPt, 0)
-	symIDs := make([]string, 0)
-	contIDs := make([]string, 0)
-	contIdxMap := map[string]int{}
-	perFile := make([][]int, len(fileIDs))
-	for fi, f := range fileIDs {
-		sr := symRectsByFile[f]
-		if len(sr) == 0 {
-			continue
-		}
-		ids := make([]string, 0, len(sr))
-		for id := range sr {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		grp := groupOfByFile[f]
-		for _, id := range ids {
-			r := sr[id]
-			ci := -1
-			if g := grp[id]; len(g) > 2 && g[0] == 'C' && g[1] == ':' {
-				cidName := g[2:]
-				k, ok := contIdxMap[cidName]
-				if !ok {
-					k = len(contIDs)
-					contIdxMap[cidName] = k
-					contIDs = append(contIDs, cidName)
-				}
-				ci = k
-			}
-			perFile[fi] = append(perFile[fi], len(syms))
-			symIDs = append(symIDs, id)
-			syms = append(syms, symPt{r.CenterX(), r.CenterY(), math.Max(r.W*r.H, 1e-9), ci})
-		}
-	}
+	// 符号/容器不再画色块（改用图标点，见 buildRooms）；territory 只算 pkg + file 两级。
+	// symRectsByFile / groupOfByFile 参数保留（签名兼容，本实现不再用于色块）。
+	_ = symRectsByFile
+	_ = groupOfByFile
 
 	// ---------- L0 粗网格：cell→最近文件 + cutoff（定陆海）----------
 	NC := territoryGridN
@@ -354,91 +321,20 @@ func computeTerritoriesPower(buildingRects map[string]layout.Rect, pkgOfFile map
 		}
 	}
 
-	// ---------- L2：细网格符号加权归属（权重∝LOC）----------
-	K := territoryFineK
-	N := NC * K
-	gw := (maxX - minX) / float64(N)
-	gh := (maxY - minY) / float64(N)
-	cellAreaFine := gw * gh
-	cellSym := make([]int, N*N)
-	for i := range cellSym {
-		cellSym[i] = -1
-	}
-	// 按文件收集细格。
-	type fineCell struct{ idx int }
-	cellsByFile := map[int][]int{}
-	for gy := 0; gy < N; gy++ {
-		row := (gy / K) * NC
-		for gx := 0; gx < N; gx++ {
-			fi := coarseFile[row+gx/K]
-			if fi < 0 {
-				continue
-			}
-			cellsByFile[fi] = append(cellsByFile[fi], gy*N+gx)
-		}
-	}
-	cellCenterFine := func(idx int) [2]float64 {
-		gx, gy := idx%N, idx/N
-		return [2]float64{minX + (float64(gx)+0.5)*gw, minY + (float64(gy)+0.5)*gh}
-	}
-	fileList := make([]int, 0, len(cellsByFile))
-	for fi := range cellsByFile {
-		fileList = append(fileList, fi)
-	}
-	sort.Ints(fileList)
-	for _, fi := range fileList {
-		cand := perFile[fi]
-		if len(cand) == 0 {
-			continue // 无符号文件：只有文件级
-		}
-		fcells := cellsByFile[fi]
-		if len(cand) == 1 {
-			for _, idx := range fcells {
-				cellSym[idx] = cand[0]
-			}
-			continue
-		}
-		centers := make([][2]float64, len(fcells))
-		for i, idx := range fcells {
-			centers[i] = cellCenterFine(idx)
-		}
-		sx := make([]float64, len(cand))
-		sy := make([]float64, len(cand))
-		tg := make([]float64, len(cand))
-		for i, gi := range cand {
-			sx[i], sy[i], tg[i] = syms[gi].x, syms[gi].y, syms[gi].area
-		}
-		asg := weightedGridAssign(centers, sx, sy, tg, cellAreaFine, powerWeightIters, powerWeightTol)
-		for i, idx := range fcells {
-			cellSym[idx] = cand[asg[i]]
-		}
-	}
-
-	// ---------- 四级边集（共用栅格角点）→ sharedKeepSet + reconstructChaikin ----------
-	corner := func(cx, cy int) int { return cy*(N+1) + cx }
-	fileAt := func(gx, gy int) int {
-		if gx < 0 || gy < 0 || gx >= N || gy >= N {
+	// ---------- 文件/包边集（粗网格角点）→ 边级共享平滑（DP + Chaikin）。色块仅到文件层级；
+	// 符号/容器不再画色块（改用图标点，见 buildRooms）→ 去杂乱、大幅降 geojson 体积。----------
+	corner := func(cx, cy int) int { return cy*(NC+1) + cx }
+	fileAtC := func(gx, gy int) int {
+		if gx < 0 || gy < 0 || gx >= NC || gy >= NC {
 			return -1
 		}
-		return coarseFile[(gy/K)*NC+gx/K]
-	}
-	symAt := func(gx, gy int) int {
-		if gx < 0 || gy < 0 || gx >= N || gy >= N {
-			return -1
-		}
-		return cellSym[gy*N+gx]
+		return coarseFile[gy*NC+gx]
 	}
 	pkgOfFileIdx := func(fi int) int {
 		if fi < 0 {
 			return -1
 		}
 		return frects[fi].pkgIdx
-	}
-	contOfSym := func(s int) int {
-		if s < 0 {
-			return -1
-		}
-		return syms[s].contIdx
 	}
 	addEdge := func(m map[int]map[[2]int]bool, key, a, b int) {
 		if key < 0 {
@@ -454,19 +350,15 @@ func computeTerritoriesPower(buildingRects map[string]layout.Rect, pkgOfFile map
 		}
 		e[[2]int{a, b}] = true
 	}
-	symEdges := map[int]map[[2]int]bool{}
-	contEdges := map[int]map[[2]int]bool{}
 	fileEdges := map[int]map[[2]int]bool{}
 	pkgEdges := map[int]map[[2]int]bool{}
-	for gy := 0; gy < N; gy++ {
-		for gx := 0; gx < N; gx++ {
-			fi := fileAt(gx, gy)
+	for gy := 0; gy < NC; gy++ {
+		for gx := 0; gx < NC; gx++ {
+			fi := coarseFile[gy*NC+gx]
 			if fi < 0 {
 				continue
 			}
 			p := pkgOfFileIdx(fi)
-			s := symAt(gx, gy)
-			ci := contOfSym(s)
 			type side struct{ nx, ny, a1x, a1y, a2x, a2y int }
 			sides := [4]side{
 				{gx + 1, gy, gx + 1, gy, gx + 1, gy + 1},
@@ -476,37 +368,30 @@ func computeTerritoriesPower(buildingRects map[string]layout.Rect, pkgOfFile map
 			}
 			for _, sd := range sides {
 				a, b := corner(sd.a1x, sd.a1y), corner(sd.a2x, sd.a2y)
-				if fileAt(sd.nx, sd.ny) != fi {
+				if fileAtC(sd.nx, sd.ny) != fi {
 					addEdge(fileEdges, fi, a, b)
 				}
-				if pkgOfFileIdx(fileAt(sd.nx, sd.ny)) != p {
+				if pkgOfFileIdx(fileAtC(sd.nx, sd.ny)) != p {
 					addEdge(pkgEdges, p, a, b)
-				}
-				if s >= 0 {
-					if symAt(sd.nx, sd.ny) != s {
-						addEdge(symEdges, s, a, b)
-					}
-					if contOfSym(symAt(sd.nx, sd.ny)) != ci {
-						addEdge(contEdges, ci, a, b)
-					}
 				}
 			}
 		}
 	}
 
 	cornerWorld := func(cid int) [2]float64 {
-		return [2]float64{minX + float64(cid%(N+1))*gw, minY + float64(cid/(N+1))*gh}
+		return [2]float64{minX + float64(cid%(NC+1))*cgw, minY + float64(cid/(NC+1))*cgh}
 	}
-	// 边级共享平滑：全局 junction 切链，每条链只平滑一次、各级共用 → 相邻/跨级共享边逐点重合（gap~0）
-	// + 栅格阶梯 Chaikin 成自然曲折海岸线（有机）。退化 sliver 环按面积剔除。
-	junction := globalJunctions(symEdges, fileEdges, pkgEdges, contEdges)
+	// 边级共享平滑：全局 junction 切链，每条链 DP 简化 + Chaikin 一次、各级共用 → 相邻/跨级共享边逐点重合
+	// （gap~0）+ 栅格阶梯成自然曲折海岸线（有机）。退化 sliver 环按面积剔除。
+	junction := globalJunctions(fileEdges, pkgEdges)
 	cache := map[string][][2]float64{}
-	areaEps := gw * gh * 0.5 // 半格：剔除退化 sliver，真实区域 >> 一格
+	simplifyEps := math.Min(cgw, cgh) * powerSimplifyMul
+	areaEps := cgw * cgh * 0.5
 	return territoryResult{
-		pkg:       reconstructSharedSmooth(pkgEdges, pkgIDs, cornerWorld, junction, powerChaikin, cache, areaEps),
-		file:      reconstructSharedSmooth(fileEdges, fileIDs, cornerWorld, junction, powerChaikin, cache, areaEps),
-		container: reconstructSharedSmooth(contEdges, contIDs, cornerWorld, junction, powerChaikin, cache, areaEps),
-		symbol:    reconstructSharedSmooth(symEdges, symIDs, cornerWorld, junction, powerChaikin, cache, areaEps),
+		pkg:       reconstructSharedSmooth(pkgEdges, pkgIDs, cornerWorld, junction, powerChaikin, simplifyEps, cache, areaEps),
+		file:      reconstructSharedSmooth(fileEdges, fileIDs, cornerWorld, junction, powerChaikin, simplifyEps, cache, areaEps),
+		container: map[string][][][2]float64{},
+		symbol:    map[string][][][2]float64{},
 	}
 }
 
@@ -567,8 +452,45 @@ func chainKey(ids []int) string {
 	return string(b)
 }
 
-// sharedChain 取/算一条链（两端 junction）的共享平滑结果（缓存按规范方向，反向取反）。
-func sharedChain(ids []int, cornerWorld func(int) [2]float64, iters int, cache map[string][][2]float64) [][2]float64 {
+// simplifyDP 对开链做 Douglas-Peucker 简化（钉首尾，塌近共线点），降顶点数。确定性。
+func simplifyDP(pts [][2]float64, eps float64) [][2]float64 {
+	n := len(pts)
+	if n < 3 || eps <= 0 {
+		return pts
+	}
+	keep := make([]bool, n)
+	keep[0], keep[n-1] = true, true
+	var rec func(lo, hi int)
+	rec = func(lo, hi int) {
+		if hi <= lo+1 {
+			return
+		}
+		a, b := pts[lo], pts[hi]
+		maxD, maxI := -1.0, -1
+		for i := lo + 1; i < hi; i++ {
+			if d := distPointSeg(pts[i], a, b); d > maxD {
+				maxD = d
+				maxI = i
+			}
+		}
+		if maxD > eps && maxI > 0 {
+			keep[maxI] = true
+			rec(lo, maxI)
+			rec(maxI, hi)
+		}
+	}
+	rec(0, n-1)
+	out := make([][2]float64, 0, n)
+	for i, p := range pts {
+		if keep[i] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// sharedChain 取/算一条链（两端 junction）的共享平滑结果（DP 简化 + Chaikin；缓存按规范方向，反向取反）。
+func sharedChain(ids []int, cornerWorld func(int) [2]float64, iters int, simplifyEps float64, cache map[string][][2]float64) [][2]float64 {
 	rev := len(ids) >= 2 && ids[0] > ids[len(ids)-1]
 	canon := ids
 	if rev {
@@ -584,7 +506,7 @@ func sharedChain(ids []int, cornerWorld func(int) [2]float64, iters int, cache m
 		for i, c := range canon {
 			pts[i] = cornerWorld(c)
 		}
-		sm = chaikinOpen(pts, iters)
+		sm = chaikinOpen(simplifyDP(pts, simplifyEps), iters)
 		cache[key] = sm
 	}
 	out := make([][2]float64, len(sm))
@@ -602,7 +524,7 @@ func sharedChain(ids []int, cornerWorld func(int) [2]float64, iters int, cache m
 // （无缝），非 junction 处自然弯曲。无 junction 的孤环整体 chaikinClosed。退化 sliver（面积 < areaEps）剔除，
 // 全小则保最大（不让区域消失）。确定性。
 func reconstructSharedSmooth(byRegion map[int]map[[2]int]bool, names []string, cornerWorld func(int) [2]float64,
-	junction map[int]bool, iters int, cache map[string][][2]float64, areaEps float64) map[string][][][2]float64 {
+	junction map[int]bool, iters int, simplifyEps float64, cache map[string][][2]float64, areaEps float64) map[string][][][2]float64 {
 	out := make(map[string][][][2]float64, len(byRegion))
 	idxs := make([]int, 0, len(byRegion))
 	for idx := range byRegion {
@@ -628,7 +550,7 @@ func reconstructSharedSmooth(byRegion map[int]map[[2]int]bool, names []string, c
 				for i, c := range ring {
 					pts[i] = cornerWorld(c)
 				}
-				rings = append(rings, chaikinClosed(pts, iters))
+				rings = append(rings, chaikinClosed(simplifyDP(pts, simplifyEps), iters))
 				continue
 			}
 			full := make([][2]float64, 0, n*2)
@@ -643,7 +565,7 @@ func reconstructSharedSmooth(byRegion map[int]map[[2]int]bool, names []string, c
 						break
 					}
 				}
-				sm := sharedChain(chain, cornerWorld, iters, cache)
+				sm := sharedChain(chain, cornerWorld, iters, simplifyEps, cache)
 				if len(full) > 0 && len(sm) > 0 {
 					sm = sm[1:]
 				}
