@@ -30,3 +30,7 @@
 | 26 | `CS_API_URL=... CS_PASSWORD="$(...)" node - <<'NODE' ... TARGET_DEBUG ...` | 调试 DOM 命中和 MapLibre 事件 | 成功，确认 canvas 无遮挡，MapLibre 事件路径可打开面板 |
 | 27 | `CS_API_URL=... CS_PASSWORD="$(...)" node - <<'NODE' ... page.click('canvas.maplibregl-canvas', { offset }) ...` | 用真实 canvas offset 点击验证内聚性展示 | 成功，面板显示“内聚性22% / 功能分散 · 内聚低”，console error 为 0 |
 | 28 | `view_image /tmp/graph-info-cohesion-canvas-click.png` | 视觉检查最终截图 | 成功，确认指标在左侧信息框中 |
+| 29 | `git diff --check` | 最终 diff 空白检查 | 成功 |
+| 30 | `git status --short && git diff --stat` | 提交前查看变更范围 | 成功 |
+| 31 | `git add ... && git commit -m "fix(graph): 恢复包内聚性指标展示" ...` | 提交本次修复 | 成功，提交 `9df9b71d` |
+| 32 | `git push && git status --short && git log -1 --oneline` | 推送并确认工作树状态 | 成功，推送到 `main`；GitHub 返回既有 Dependabot 漏洞提示 |
