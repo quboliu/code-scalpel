@@ -401,11 +401,11 @@ export function buildLayers(wz: number): LayerSpecification[] {
             minzoom: zBuilding,
             layout: { 'line-join': 'round' },
             paint: {
-                // 省界：中性描边（slate-500，比原 400 深一档更清晰），把包地盘分成文件子色块。加粗 + 提不透明度，
-                // 让"色块内部的文件块边界"看得清（用户反馈：再清晰粗一点）。
-                'line-color': '#64748b',
-                'line-width': interpZoom(zBuilding, 0.9, zBuilding + 5, 3.0),
-                'line-opacity': interpZoom(zBuilding, 0.65, zBuilding + 3, 0.95),
+                // 省界（文件边界）：深中性描边（slate-600，更清晰），把包地盘分成文件子色块。再加粗 + 更早到满不透明，
+                // 让"色块内部的文件边界"一眼可辨（用户反馈：内部边界不清、整体乱）。包界(district-outline)更粗更深 → 层级分明。
+                'line-color': '#475569',
+                'line-width': interpZoom(zBuilding, 1.2, zBuilding + 5, 3.8),
+                'line-opacity': interpZoom(zBuilding, 0.8, zBuilding + 2, 1.0),
             },
         },
         // 选中符号所在文件高亮（问题 3a）：点徽章 → 该文件色块琥珀提亮填充（描边在最上层另画，见 building-focus-outline）。
@@ -528,18 +528,25 @@ export function buildLayers(wz: number): LayerSpecification[] {
             maxzoom: zSym + 1.5, // 符号名接管后隐去文件名（避免文件名压在符号名上）
 
             layout: {
+                // 文件名 = 贴边"长方形小色块"(chip)：白底圆角 chip(label-chip，icon-text-fit 随文字撑大) + 粗黑字
+                // → 明显易辨、每块明确标出文件名（用户要：文件名更显眼、贴边）。锚点 top → chip 贴文件色块上边缘内侧。
+                'icon-image': 'label-chip',
+                'icon-text-fit': 'both',
+                'icon-text-fit-padding': [2, 7, 2, 7],
+                'icon-anchor': 'top',
+                'icon-allow-overlap': false,
+                'icon-optional': false,
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
-                'text-font': [FONT],
-                'text-size': interpZoom(zLabel, 9, wz + 7, 13),
+                'text-font': [FONT_BOLD],
+                'text-size': interpZoom(zLabel, 10.5, wz + 7, 15),
+                'text-anchor': 'top',
                 'text-allow-overlap': false, // 原生标签碰撞：文件名不打架
                 'text-padding': 2,
-                'text-max-width': 12,
+                'text-max-width': 14,
                 'symbol-sort-key': ['*', -1, ['get', 'areaTier']] as unknown as ExpressionSpecification,
             },
             paint: {
-                'text-color': LABEL_TEXT,
-                'text-halo-color': HALO,
-                'text-halo-width': 1.2,
+                'text-color': '#1e293b', // slate-800 深字（chip 白底上清晰）
             },
         },
         {

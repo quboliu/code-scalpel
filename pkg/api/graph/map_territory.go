@@ -435,6 +435,26 @@ func computeSymbolTerritories(symRects map[string]layout.Rect, groupOf map[strin
 	return extract(symEdges, symIDs), extract(grpEdges, grpIDs)
 }
 
+// ringTopAnchor 求环"贴顶边"的内部锚点（文件名 chip 贴上边用）：bbox 顶部中线（世界 minY=屏幕上方，
+// 因 lat=-y）往下扫，取第一个落在环内的点 → 标签 chip 贴在该文件色块的上边缘内侧。无内部点退化 ringInteriorPoint。
+func ringTopAnchor(ring [][2]float64) [2]float64 {
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	for _, p := range ring {
+		minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
+		maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
+	}
+	cx := (minX + maxX) / 2
+	h := maxY - minY
+	for i := 1; i <= 12; i++ {
+		y := minY + h*float64(i)/14 // 从上边缘往内扫
+		if pointInRing([2]float64{cx, y}, ring) {
+			return [2]float64{cx, y}
+		}
+	}
+	return ringInteriorPoint(ring)
+}
+
 // ringInteriorPoint 求环内部一个稳健的标签锚点（近似 pole of inaccessibility）：在 bbox 内撒点、
 // 取**落在环内**且离边界最远者 → 保证标签落在色块**内部**（凹形也不跑出去/不压邻块）。无内部点退化用质心。
 func ringInteriorPoint(ring [][2]float64) [2]float64 {

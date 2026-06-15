@@ -376,7 +376,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 				}
 			}
 			geom = geoGeometry{Type: "MultiPolygon", Coordinates: mp}
-			ip := ringInteriorPoint(biggest)
+			ip := ringTopAnchor(biggest) // 文件名 chip 贴该文件色块上边缘
 			labelPt = proj.pt(ip[0], ip[1])
 			labelW = ringWidthWorld(biggest)
 		} else {

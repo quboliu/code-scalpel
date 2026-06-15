@@ -274,7 +274,12 @@ function Legend() {
                         <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">节点类型</div>
                         {KIND_LEGEND.map((it) => (
                             <div key={it.label} className="flex items-center gap-2 py-0.5">
-                                <span className="h-3 w-3 rounded-sm border-2" style={{ borderColor: it.color }} />
+                                <span
+                                    className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full text-[9px] font-bold leading-none text-white"
+                                    style={{ background: it.color }}
+                                >
+                                    {it.letter}
+                                </span>
                                 <span>{it.label}</span>
                             </div>
                         ))}
@@ -360,6 +365,38 @@ function registerKindIcons(map: MapLibreMap) {
     add('sym-Constant', AMBER, 'K')
     add('sym-Variable', BLUE, 'V')
     add('sym-default', SLATE, '•')
+
+    // label-chip：可拉伸圆角矩形底（icon-text-fit 用）→ 文件名做成"贴边长方形小色块"，醒目易辨。
+    if (!map.hasImage('label-chip')) {
+        const W = 32
+        const H = 24
+        const r = 7
+        const cnv = document.createElement('canvas')
+        cnv.width = W
+        cnv.height = H
+        const x = cnv.getContext('2d')
+        if (x) {
+            x.clearRect(0, 0, W, H)
+            x.beginPath()
+            x.moveTo(r, 0)
+            x.arcTo(W, 0, W, H, r)
+            x.arcTo(W, H, 0, H, r)
+            x.arcTo(0, H, 0, 0, r)
+            x.arcTo(0, 0, W, 0, r)
+            x.closePath()
+            x.fillStyle = 'rgba(255,255,255,0.95)' // 近白小色块
+            x.fill()
+            x.lineWidth = 2
+            x.strokeStyle = 'rgba(71,85,105,0.7)' // slate-600 描边，贴在色块上读得出
+            x.stroke()
+            map.addImage('label-chip', x.getImageData(0, 0, W, H), {
+                pixelRatio: 2,
+                stretchX: [[r, W - r]],
+                stretchY: [[r, H - r]],
+                content: [r, 4, W - r, H - 4],
+            })
+        }
+    }
 }
 
 // updateCrumb：查视口中心所在的 容器楼/文件/包，更新面包屑。moveend 触发（不连续，省）。
