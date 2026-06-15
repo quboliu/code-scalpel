@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"os"
 	"path"
 	"sort"
 	"strconv"
@@ -257,34 +256,9 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		allPkgs = append(allPkgs, p)
 	}
 	pkgColor := pkgColors(allPkgs)
-	// 楼 = level2 文件，嵌套 treemap（社区→包→文件，同包聚拢）。
+	// 楼 = level2 文件，嵌套 treemap（社区→包→文件，同包聚拢）。territory 按**包**画（平滑有机色块，map_territory.go）。
 	buildingRects := arrangeBuildings(result, blockByFile, pkgOfFile)
-	// 每文件符号种子布局（arrangeSymbols：容器聚合 + treemap + 面积∝LOC）。一次算好，供
-	// computeTerritories 在同一张细网格上细分符号、buildRooms 复用（路由 + 容器成员数）。
-	slByFile := make(map[string]symbolLayout, len(symbolsByFile))
-	symRectsByFile := make(map[string]map[string]layout.Rect, len(symbolsByFile))
-	groupOfByFile := make(map[string]map[string]string, len(symbolsByFile))
-	for file, syms := range symbolsByFile {
-		if len(syms) == 0 {
-			continue
-		}
-		box := insetRect(buildingRects[file], buildingWall)
-		if box.W <= 0 || box.H <= 0 {
-			continue
-		}
-		sl := arrangeSymbols(syms, membership, box)
-		slByFile[file] = sl
-		symRectsByFile[file] = sl.leaf
-		groupOfByFile[file] = sl.groupOf
-	}
-	// 四级平滑色块（包/文件/容器/符号）→ 子块拼起来精确等于父块、严丝合缝。
-	// CS_MAP_POWER=1 走 power diagram 根治法（map_territory_power.go，灰度）；否则旧栅格法。
-	var territories territoryResult
-	if os.Getenv("CS_MAP_POWER") == "1" {
-		territories = computeTerritoriesPower(buildingRects, pkgOfFile, symRectsByFile, groupOfByFile)
-	} else {
-		territories = computeTerritories(buildingRects, pkgOfFile, symRectsByFile, groupOfByFile)
-	}
+	territories := computeTerritories(buildingRects, pkgOfFile)
 
 	// 区 = **包**（territory 按包画）：每包一个 district 要素（MultiPolygon 含其所有岛屿），按包上色/标签，
 	// 带 islandCount + spread（分散度 = 内聚性信号）。确定性按包名排序。点击高亮同包 = 点这一个要素即整包亮。
@@ -440,7 +414,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	rc := buildRouteCtx(result, buildingRects)
 
 	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内/跨文件调用箭头，深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, slByFile, proj, rc)
+	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, membership, territories.file, proj, rc)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
@@ -1102,7 +1076,7 @@ type relE struct {
 	src, dst, rel string
 }
 
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, slByFile map[string]symbolLayout, proj projection, rc *routeCtx) ([]geoFeature, int) {
+func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, fileProvinces map[string][][][2]float64, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
@@ -1144,11 +1118,10 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		if len(syms) == 0 {
 			continue
 		}
-		sl, ok := slByFile[file]
-		if !ok || len(sl.leaf) == 0 {
+		box := insetRect(buildingRects[file], buildingWall)
+		if box.W <= 0 || box.H <= 0 {
 			continue
 		}
-		roomRectsByFile[file] = sl.leaf // 路由街道网格用种子矩形
 		sorted := append([]csneo4j.ProjectSymbol(nil), syms...)
 		sort.Slice(sorted, func(i, j int) bool {
 			if sorted[i].StartLine != sorted[j].StartLine {
@@ -1159,8 +1132,10 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			return sorted[i].ID < sorted[j].ID
 		})
-		// 符号 = 图标点（圆圈+字母徽章，前端按 symbolKind 画；色块仅到文件层级）。位置 = 叶子种子矩形中心，
-		// loc 供前端定徽章大小。roomRectByID 仍记录种子矩形供楼内关系路由（关系线另议，路由不破）。
+		// 符号 = 圆圈+字母徽章点（前端按 symbolKind 画 F/M/C/S/I/E/T/K/V；色块仅到文件层级，不再画符号/容器多边形）。
+		// 位置 = 叶子种子矩形中心，loc 供前端定徽章大小；roomRectByID 仍记录种子矩形供楼内关系路由（不破）。
+		sl := arrangeSymbols(syms, membership, box)
+		roomRectsByFile[file] = sl.leaf // 路由街道网格用种子矩形
 		for i := range sorted {
 			s := sorted[i]
 			r, isLeaf := sl.leaf[s.ID]
@@ -1179,7 +1154,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				},
 			})
 		}
-		// 容器类型（类/结构体，有成员，不在 leaf）= 图标点，落其成员 bbox 顶部中点（徽章在其方法群上方）。
+		// 容器类型（类/结构体，有成员，不在 leaf）= 徽章点，落其成员 bbox 顶部中点（徽章在方法群上方）。
 		for i := range sorted {
 			s := sorted[i]
 			if sl.memberCount[s.ID] == 0 {

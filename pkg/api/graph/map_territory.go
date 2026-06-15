@@ -17,43 +17,37 @@ import (
 // 输出世界坐标平滑环，供 district 要素 emit MultiPolygon。纯读时、确定性（排序遍历、无随机）。
 
 const (
-	territoryGridN     = 340 // 粗网格（每轴格数）：定"文件归属"（每格归最近建筑/文件，超 cutoff=海洋）
-	territoryFineK     = 4   // 细化倍数：细网格=粗×K，符号在细网格上分；文件/包沿用粗格上采样 → 同一张网格、精确嵌套
-	territoryChaikin   = 2   // 四级环统一 Chaikin 迭代（必须同档，否则共享边两侧曲线不重合 → 缝）
-	territoryCutoffMul = 2.6 // 海洋判定：距最近建筑 > 此倍中位建筑宽 → 海洋（块间留海，相邻块共享边无缝）
-	sharedSimplifyMul  = 0.6 // 共享简化容差 = 此倍细格宽（两侧丢同一批点 → 无缝；勿过大致小块塌没）
+	territoryGridN     = 340 // 栅格分辨率（每轴格数）—— 够细以把单个文件解析成省级子色块
+	territoryChaikin   = 3   // Chaikin 平滑迭代次数（海岸线圆滑度）
+	territoryCutoffMul = 2.6 // 海洋判定：距最近建筑 > 此倍中位建筑宽 → 海洋。调大 = 海岸线放开、相邻文件/包并成更大更饱满的岛（用户：1.8 太稀疏）
 )
 
-// territoryResult：四级平滑色块，**全部由同一张细网格派生** → 子块拼起来精确等于父块（无缝嵌套，无露底缝）。
-//
-//	包(pkg) ⊇ 文件(file) ⊇ 符号(symbol)；容器(container,类/结构体) = 其成员符号之并（嵌在文件内）。
+// territoryResult 同时含两级平滑色块：包(国，pkg→环组) + 文件(省，fileID→环组)。文件天然嵌在包内
+// （一个包的地盘 = 其文件地盘之并）。
 type territoryResult struct {
-	pkg       map[string][][][2]float64
-	file      map[string][][][2]float64
-	container map[string][][][2]float64
-	symbol    map[string][][][2]float64
+	pkg  map[string][][][2]float64
+	file map[string][][][2]float64
 }
 
-// computeTerritories 单网格统一派生四级色块。**关键**：粗网格定文件归属；细网格(粗×K)在每文件内定符号归属
-// （文件/包沿用粗格上采样）→ 符号/文件/包/容器边界全在同一张细网格上、共用角点 + 同档 Chaikin → 子块并集
-// **精确等于**父块、严丝合缝。symRectsByFile/groupOfByFile = 每文件的符号种子矩形 + 符号→组("C:容器"/"G:kind")。
-// 确定性（排序遍历、无随机）。
-func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[string]string,
-	symRectsByFile map[string]map[string]layout.Rect, groupOfByFile map[string]map[string]string) territoryResult {
-	empty := territoryResult{pkg: map[string][][][2]float64{}, file: map[string][][][2]float64{}, container: map[string][][][2]float64{}, symbol: map[string][][][2]float64{}}
+// computeTerritories 一次栅格化产出两级 territory：每格归"最近建筑(文件)" → 文件子色块(省)；
+// 按文件所属包聚合 → 包色块(国)。距任何建筑过远=海洋。无建筑返回空。确定性（排序遍历、无随机）。
+func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[string]string) territoryResult {
+	empty := territoryResult{pkg: map[string][][][2]float64{}, file: map[string][][][2]float64{}}
 	if len(buildingRects) == 0 {
 		return empty
 	}
+	// 收集建筑中心（确定性按 fileID 排序）；建文件/包索引；求 bbox 与中位宽。
 	files := make([]string, 0, len(buildingRects))
 	for f := range buildingRects {
 		files = append(files, f)
 	}
 	sort.Strings(files)
-	type frect struct {
-		x, y, x0, y0, x1, y1 float64
-		pkgIdx               int
+	type bpt struct {
+		x, y            float64 // 建筑中心（Voronoi 用）
+		x0, y0, x1, y1  float64 // 建筑矩形（硬认领用：落矩形内的格子直接归该文件 → 省界包住矩形）
+		fileIdx, pkgIdx int
 	}
-	frects := make([]frect, 0, len(files))
+	pts := make([]bpt, 0, len(files))
 	fileIDs := make([]string, 0, len(files))
 	pkgIDs := make([]string, 0)
 	pkgIdxMap := map[string]int{}
@@ -72,13 +66,14 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 			pkgIdxMap[pkg] = pi
 			pkgIDs = append(pkgIDs, pkg)
 		}
+		fi := len(fileIDs)
 		fileIDs = append(fileIDs, f)
-		frects = append(frects, frect{r.CenterX(), r.CenterY(), r.X, r.Y, r.Right(), r.Bottom(), pi})
+		pts = append(pts, bpt{r.CenterX(), r.CenterY(), r.X, r.Y, r.Right(), r.Bottom(), fi, pi})
 		widths = append(widths, r.W)
 		minX, minY = math.Min(minX, r.X), math.Min(minY, r.Y)
 		maxX, maxY = math.Max(maxX, r.Right()), math.Max(maxY, r.Bottom())
 	}
-	if len(frects) == 0 || maxX <= minX || maxY <= minY {
+	if len(pts) == 0 || maxX <= minX || maxY <= minY {
 		return empty
 	}
 	sort.Float64s(widths)
@@ -88,153 +83,288 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 	minY -= cutoff
 	maxX += cutoff
 	maxY += cutoff
-
-	// 全局符号索引：每符号 rect/center + 所属文件/包/容器；每文件的符号下标（细格内限定搜索）。
-	type symPt struct {
-		x, y, x0, y0, x1, y1 float64
-		contIdx              int
-	}
-	syms := make([]symPt, 0)
-	symIDs := make([]string, 0)
-	contIDs := make([]string, 0)
-	contIdxMap := map[string]int{}
-	perFile := make([][]int, len(fileIDs))
-	for fi, f := range fileIDs {
-		sr := symRectsByFile[f]
-		if len(sr) == 0 {
-			continue
-		}
-		ids := make([]string, 0, len(sr))
-		for id := range sr {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		grp := groupOfByFile[f]
-		for _, id := range ids {
-			r := sr[id]
-			ci := -1
-			if g := grp[id]; len(g) > 2 && g[0] == 'C' && g[1] == ':' {
-				cidName := g[2:] // 容器区按容器符号 id（全局唯一）
-				k, ok := contIdxMap[cidName]
-				if !ok {
-					k = len(contIDs)
-					contIdxMap[cidName] = k
-					contIDs = append(contIDs, cidName)
-				}
-				ci = k
-			}
-			perFile[fi] = append(perFile[fi], len(syms))
-			symIDs = append(symIDs, id)
-			syms = append(syms, symPt{r.CenterX(), r.CenterY(), r.X, r.Y, r.Right(), r.Bottom(), ci})
-		}
-	}
-
-	// 粗网格：cell→file（rect-claim + 最近中心，超 cutoff=-1 海洋）。
-	NC := territoryGridN
-	cgw := (maxX - minX) / float64(NC)
-	cgh := (maxY - minY) / float64(NC)
-	if cgw <= 0 || cgh <= 0 {
+	N := territoryGridN
+	gw := (maxX - minX) / float64(N)
+	gh := (maxY - minY) / float64(N)
+	if gw <= 0 || gh <= 0 {
 		return empty
 	}
-	coarseFile := make([]int, NC*NC)
-	for gy := 0; gy < NC; gy++ {
-		cy := minY + (float64(gy)+0.5)*cgh
-		for gx := 0; gx < NC; gx++ {
-			cx := minX + (float64(gx)+0.5)*cgw
+
+	// 栅格归属：每格归最近建筑的**文件索引**（超 cutoff = 海洋 -1）。O(N²·P) 暴力（读时缓存可接受）。
+	cellFile := make([]int, N*N)
+	pkgOfFileIdx := func(fi int) int {
+		if fi < 0 {
+			return -1
+		}
+		return pts[fi].pkgIdx
+	}
+	for gy := 0; gy < N; gy++ {
+		cyW := minY + (float64(gy)+0.5)*gh
+		for gx := 0; gx < N; gx++ {
+			cxW := minX + (float64(gx)+0.5)*gw
+			// 硬认领：格子落在某文件建筑矩形内 → 直接归该文件（保证省界包住矩形，卡片不戳出海岸线）。
 			claimed := -1
-			for k := range frects {
-				if cx >= frects[k].x0 && cx <= frects[k].x1 && cy >= frects[k].y0 && cy <= frects[k].y1 {
-					claimed = k
+			for k := range pts {
+				if cxW >= pts[k].x0 && cxW <= pts[k].x1 && cyW >= pts[k].y0 && cyW <= pts[k].y1 {
+					claimed = pts[k].fileIdx
 					break
 				}
 			}
-			if claimed < 0 {
-				best, bestD := -1, cutoff2
-				for k := range frects {
-					dx := frects[k].x - cx
-					dy := frects[k].y - cy
-					if d := dx*dx + dy*dy; d < bestD {
-						bestD = d
-						best = k
-					}
-				}
-				claimed = best
+			if claimed >= 0 {
+				cellFile[gy*N+gx] = claimed
+				continue
 			}
-			coarseFile[gy*NC+gx] = claimed
+			// 否则按最近建筑中心（Voronoi），超 cutoff = 海洋。
+			best, bestD := -1, cutoff2
+			for k := range pts {
+				dx := pts[k].x - cxW
+				dy := pts[k].y - cyW
+				if d := dx*dx + dy*dy; d < bestD {
+					bestD = d
+					best = pts[k].fileIdx
+				}
+			}
+			cellFile[gy*N+gx] = best
 		}
 	}
 
-	// 细网格：file=粗格上采样；file 内 cell→symbol（rect-claim + 最近中心，限该文件符号 → 每文件格全被符号填满）。
-	K := territoryFineK
-	N := NC * K
+	corner := func(cx, cy int) int { return cy*(N+1) + cx }
+	atFile := func(gx, gy int) int {
+		if gx < 0 || gy < 0 || gx >= N || gy >= N {
+			return -1
+		}
+		return cellFile[gy*N+gx]
+	}
+	addEdge := func(m map[int]map[[2]int]bool, key, a, b int) {
+		if key < 0 {
+			return
+		}
+		if a > b {
+			a, b = b, a
+		}
+		e := m[key]
+		if e == nil {
+			e = map[[2]int]bool{}
+			m[key] = e
+		}
+		e[[2]int{a, b}] = true
+	}
+	fileEdges := map[int]map[[2]int]bool{}
+	pkgEdges := map[int]map[[2]int]bool{}
+	// 一趟：cell 与异文件相邻 → 文件边界；与异包相邻 → 包边界。
+	for gy := 0; gy < N; gy++ {
+		for gx := 0; gx < N; gx++ {
+			f := cellFile[gy*N+gx]
+			if f < 0 {
+				continue
+			}
+			p := pkgOfFileIdx(f)
+			type side struct{ nx, ny, a1x, a1y, a2x, a2y int }
+			sides := [4]side{
+				{gx + 1, gy, gx + 1, gy, gx + 1, gy + 1}, // 右
+				{gx - 1, gy, gx, gy, gx, gy + 1},         // 左
+				{gx, gy + 1, gx, gy + 1, gx + 1, gy + 1}, // 下
+				{gx, gy - 1, gx, gy, gx + 1, gy},         // 上
+			}
+			for _, s := range sides {
+				nf := atFile(s.nx, s.ny)
+				a, b := corner(s.a1x, s.a1y), corner(s.a2x, s.a2y)
+				if nf != f {
+					addEdge(fileEdges, f, a, b)
+				}
+				if pkgOfFileIdx(nf) != p {
+					addEdge(pkgEdges, p, a, b)
+				}
+			}
+		}
+	}
+
+	cornerWorld := func(cid int) [2]float64 {
+		return [2]float64{minX + float64(cid%(N+1))*gw, minY + float64(cid/(N+1))*gh}
+	}
+	extract := func(edges map[int]map[[2]int]bool, ids []string) map[string][][][2]float64 {
+		out := make(map[string][][][2]float64, len(edges))
+		for idx, es := range edges {
+			if len(es) == 0 {
+				continue
+			}
+			for _, ring := range chainEdges(es) {
+				if len(ring) < 4 {
+					continue
+				}
+				world := make([][2]float64, len(ring))
+				for i, cid := range ring {
+					world[i] = cornerWorld(cid)
+				}
+				out[ids[idx]] = append(out[ids[idx]], chaikinClosed(world, territoryChaikin))
+			}
+		}
+		return out
+	}
+	return territoryResult{pkg: extract(pkgEdges, pkgIDs), file: extract(fileEdges, fileIDs)}
+}
+
+const symbolGridN = 72      // 符号级 territory 每文件局部栅格分辨率（够分辨符号又不爆点数；配 simplify 控体积）
+const symbolChaikin = 2     // 符号环 Chaikin 平滑迭代（比省/国少一档，压点数）
+const symbolSimplify = 0.75 // 符号环简化容差 = 此倍格宽（塌掉楼梯直段，5930 环防 geojson 爆炸）
+
+// simplifyClosed 闭合环简化：丢掉到"前后邻接线段"垂距 < eps 的点（塌平楼梯直段），多趟收敛。
+// 不丢角点（垂距大）。5930 个符号环若不简化，原始楼梯+Chaikin 会让 geojson 爆到 200MB+。
+func simplifyClosed(ring [][2]float64, eps float64) [][2]float64 {
+	for pass := 0; pass < 3 && len(ring) > 8; pass++ {
+		n := len(ring)
+		out := make([][2]float64, 0, n)
+		dropped := false
+		for i := 0; i < n; i++ {
+			prev := ring[(i-1+n)%n]
+			next := ring[(i+1)%n]
+			if len(out) > 0 && distPointSeg(ring[i], prev, next) < eps {
+				dropped = true
+				continue
+			}
+			out = append(out, ring[i])
+		}
+		ring = out
+		if !dropped {
+			break
+		}
+	}
+	return ring
+}
+
+// computeSymbolTerritories 把"栅格 Voronoi + Chaikin"下沉到符号层：在**文件省多边形内**（扫描线裁剪）
+// 给每个符号种子(treemap 矩形)分格 → 符号平滑色块**铺满整个文件省**（边缘符号扩张到省海岸线）；
+// 按组(容器/kind)聚合 → 容器平滑区。与包国/文件省同一套机制 → 内外统一平滑。确定性（排序遍历）。
+// 返回 (符号id→环组, 组key→环组)。province 为空或无种子则返回空（调用方回退矩形）。
+func computeSymbolTerritories(symRects map[string]layout.Rect, groupOf map[string]string, province [][][2]float64, gridN int) (map[string][][][2]float64, map[string][][][2]float64) {
+	symOut := map[string][][][2]float64{}
+	grpOut := map[string][][][2]float64{}
+	if len(symRects) == 0 || len(province) == 0 || gridN < 4 {
+		return symOut, grpOut
+	}
+	ids := make([]string, 0, len(symRects))
+	for id := range symRects {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	type spt struct {
+		x, y, x0, y0, x1, y1 float64
+		grpIdx               int
+	}
+	pts := make([]spt, 0, len(ids))
+	symIDs := make([]string, 0, len(ids))
+	grpIDs := make([]string, 0)
+	grpIdxMap := map[string]int{}
+	for _, id := range ids {
+		r := symRects[id]
+		g := groupOf[id]
+		if g == "" {
+			g = "G:?"
+		}
+		gi, ok := grpIdxMap[g]
+		if !ok {
+			gi = len(grpIDs)
+			grpIdxMap[g] = gi
+			grpIDs = append(grpIDs, g)
+		}
+		symIDs = append(symIDs, id)
+		pts = append(pts, spt{r.CenterX(), r.CenterY(), r.X, r.Y, r.Right(), r.Bottom(), gi})
+	}
+	// 省 bbox。
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	for _, ring := range province {
+		for _, p := range ring {
+			minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
+			maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
+		}
+	}
+	if math.IsInf(minX, 1) || maxX <= minX || maxY <= minY {
+		return symOut, grpOut
+	}
+	N := gridN
 	gw := (maxX - minX) / float64(N)
 	gh := (maxY - minY) / float64(N)
+	if gw <= 0 || gh <= 0 {
+		return symOut, grpOut
+	}
+	// 扫描线把省多边形栅格化成 mask（避免每格 point-in-polygon 的 O(cells·ringPts) 爆炸）。
+	mask := make([]bool, N*N)
+	for gy := 0; gy < N; gy++ {
+		cy := minY + (float64(gy)+0.5)*gh
+		xs := make([]float64, 0, 8)
+		for _, ring := range province {
+			n := len(ring)
+			for i := 0; i < n; i++ {
+				a := ring[i]
+				b := ring[(i+1)%n]
+				if (a[1] <= cy) != (b[1] <= cy) {
+					xs = append(xs, a[0]+(cy-a[1])/(b[1]-a[1])*(b[0]-a[0]))
+				}
+			}
+		}
+		sort.Float64s(xs)
+		for i := 0; i+1 < len(xs); i += 2 {
+			gx0 := int((xs[i] - minX) / gw)
+			gx1 := int((xs[i+1] - minX) / gw)
+			if gx0 < 0 {
+				gx0 = 0
+			}
+			if gx1 >= N {
+				gx1 = N - 1
+			}
+			for gx := gx0; gx <= gx1; gx++ {
+				mask[gy*N+gx] = true
+			}
+		}
+	}
+	// 省内每格判给最近符号（落矩形内硬认领 → 大小∝LOC；否则最近中心）；省外 = -1。
 	cellSym := make([]int, N*N)
 	for i := range cellSym {
 		cellSym[i] = -1
 	}
 	for gy := 0; gy < N; gy++ {
 		cy := minY + (float64(gy)+0.5)*gh
-		row := (gy / K) * NC
 		for gx := 0; gx < N; gx++ {
-			fi := coarseFile[row+gx/K]
-			if fi < 0 {
+			if !mask[gy*N+gx] {
 				continue
-			}
-			cand := perFile[fi]
-			if len(cand) == 0 {
-				continue // 无符号文件：只有文件级（building），无符号格
 			}
 			cx := minX + (float64(gx)+0.5)*gw
 			claimed := -1
-			for _, gi := range cand {
-				s := &syms[gi]
-				if cx >= s.x0 && cx <= s.x1 && cy >= s.y0 && cy <= s.y1 {
-					claimed = gi
+			for k := range pts {
+				if cx >= pts[k].x0 && cx <= pts[k].x1 && cy >= pts[k].y0 && cy <= pts[k].y1 {
+					claimed = k
 					break
 				}
 			}
-			if claimed < 0 {
-				best, bestD := -1, math.Inf(1)
-				for _, gi := range cand {
-					s := &syms[gi]
-					dx := s.x - cx
-					dy := s.y - cy
-					if d := dx*dx + dy*dy; d < bestD {
-						bestD = d
-						best = gi
-					}
-				}
-				claimed = best
+			if claimed >= 0 {
+				cellSym[gy*N+gx] = claimed
+				continue
 			}
-			cellSym[gy*N+gx] = claimed
+			best, bestD := -1, math.Inf(1)
+			for k := range pts {
+				dx := pts[k].x - cx
+				dy := pts[k].y - cy
+				if d := dx*dx + dy*dy; d < bestD {
+					bestD = d
+					best = k
+				}
+			}
+			cellSym[gy*N+gx] = best
 		}
 	}
-
 	corner := func(cx, cy int) int { return cy*(N+1) + cx }
-	fileAt := func(gx, gy int) int {
-		if gx < 0 || gy < 0 || gx >= N || gy >= N {
-			return -1
-		}
-		return coarseFile[(gy/K)*NC+gx/K]
-	}
-	symAt := func(gx, gy int) int {
+	at := func(gx, gy int) int {
 		if gx < 0 || gy < 0 || gx >= N || gy >= N {
 			return -1
 		}
 		return cellSym[gy*N+gx]
 	}
-	pkgOfFileIdx := func(fi int) int {
-		if fi < 0 {
+	grpOf := func(si int) int {
+		if si < 0 {
 			return -1
 		}
-		return frects[fi].pkgIdx
-	}
-	contOfSym := func(s int) int {
-		if s < 0 {
-			return -1
-		}
-		return syms[s].contIdx
+		return pts[si].grpIdx
 	}
 	addEdge := func(m map[int]map[[2]int]bool, key, a, b int) {
 		if key < 0 {
@@ -251,18 +381,14 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 		e[[2]int{a, b}] = true
 	}
 	symEdges := map[int]map[[2]int]bool{}
-	contEdges := map[int]map[[2]int]bool{}
-	fileEdges := map[int]map[[2]int]bool{}
-	pkgEdges := map[int]map[[2]int]bool{}
+	grpEdges := map[int]map[[2]int]bool{}
 	for gy := 0; gy < N; gy++ {
 		for gx := 0; gx < N; gx++ {
-			fi := fileAt(gx, gy)
-			if fi < 0 {
+			s := cellSym[gy*N+gx]
+			if s < 0 {
 				continue
 			}
-			p := pkgOfFileIdx(fi)
-			s := symAt(gx, gy)
-			ci := contOfSym(s)
+			g := grpOf(s)
 			type side struct{ nx, ny, a1x, a1y, a2x, a2y int }
 			sides := [4]side{
 				{gx + 1, gy, gx + 1, gy, gx + 1, gy + 1},
@@ -271,105 +397,42 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 				{gx, gy - 1, gx, gy, gx + 1, gy},
 			}
 			for _, sd := range sides {
+				ns := at(sd.nx, sd.ny)
 				a, b := corner(sd.a1x, sd.a1y), corner(sd.a2x, sd.a2y)
-				if fileAt(sd.nx, sd.ny) != fi {
-					addEdge(fileEdges, fi, a, b)
+				if ns != s {
+					addEdge(symEdges, s, a, b)
 				}
-				if pkgOfFileIdx(fileAt(sd.nx, sd.ny)) != p {
-					addEdge(pkgEdges, p, a, b)
-				}
-				if s >= 0 {
-					if symAt(sd.nx, sd.ny) != s {
-						addEdge(symEdges, s, a, b)
-					}
-					if contOfSym(symAt(sd.nx, sd.ny)) != ci {
-						addEdge(contEdges, ci, a, b)
-					}
+				if grpOf(ns) != g {
+					addEdge(grpEdges, g, a, b)
 				}
 			}
 		}
 	}
-
 	cornerWorld := func(cid int) [2]float64 {
 		return [2]float64{minX + float64(cid%(N+1))*gw, minY + float64(cid/(N+1))*gh}
 	}
-	// 共享简化（两侧丢同一批点）+ 四级统一 Chaikin → 子块并集精确等于父块、严丝合缝。keep 取所有边
-	// 的并（symEdges 覆盖细处，fileEdges 覆盖无符号文件海岸线）。
-	keep := sharedKeepSet(cornerWorld, math.Min(gw, gh)*sharedSimplifyMul, symEdges, fileEdges)
-	return territoryResult{
-		pkg:       reconstructChaikin(pkgEdges, pkgIDs, cornerWorld, keep, territoryChaikin),
-		file:      reconstructChaikin(fileEdges, fileIDs, cornerWorld, keep, territoryChaikin),
-		container: reconstructChaikin(contEdges, contIDs, cornerWorld, keep, territoryChaikin),
-		symbol:    reconstructChaikin(symEdges, symIDs, cornerWorld, keep, territoryChaikin),
-	}
-}
-
-// sharedKeepSet 在**共享**边界图上算"保留哪些角点"：相邻区域共用同一 cornerID，故丢点决策一致 →
-// 简化后两侧边界仍完全重合（无缝），再各自 Chaikin 圆滑也对称重合 = 既无缝又自然弯曲。
-// 保留：junction(degree≠2，三块交汇/端点) + 垂距≥eps 的显著拐点；丢：degree2 的近共线点（塌楼梯直段）。
-func sharedKeepSet(cornerWorld func(int) [2]float64, eps float64, edgeSets ...map[int]map[[2]int]bool) map[int]bool {
-	adj := map[int]map[int]bool{}
-	link := func(a, b int) {
-		if adj[a] == nil {
-			adj[a] = map[int]bool{}
-		}
-		adj[a][b] = true
-	}
-	for _, allEdges := range edgeSets {
-		for _, es := range allEdges {
-			for e := range es {
-				link(e[0], e[1])
-				link(e[1], e[0])
-			}
-		}
-	}
-	keep := make(map[int]bool, len(adj))
-	for c := range adj {
-		if len(adj[c]) != 2 { // junction / 端点：保留（防三岔口撕裂）
-			keep[c] = true
-			continue
-		}
-		ns := make([]int, 0, 2)
-		for n := range adj[c] {
-			ns = append(ns, n)
-		}
-		if distPointSeg(cornerWorld(c), cornerWorld(ns[0]), cornerWorld(ns[1])) >= eps {
-			keep[c] = true // 显著拐点：保留
-		}
-	}
-	return keep
-}
-
-// reconstructChaikin 用共享保留集重建各区域环并 Chaikin 圆滑：相邻区域共用角点 + 共享丢点 →
-// 简化后边界重合，Chaikin（共享边上两侧对称同点）后仍**无缝**且**自然弯曲**。小块兜底不塌没。
-func reconstructChaikin(byRegion map[int]map[[2]int]bool, names []string, cornerWorld func(int) [2]float64, keep map[int]bool, chaikinIters int) map[string][][][2]float64 {
-	out := make(map[string][][][2]float64, len(byRegion))
-	for idx, es := range byRegion {
-		if len(es) == 0 {
-			continue
-		}
-		for _, ring := range chainEdges(es) {
-			if len(ring) < 4 {
+	eps := math.Min(gw, gh) * symbolSimplify
+	extract := func(edges map[int]map[[2]int]bool, names []string) map[string][][][2]float64 {
+		out := make(map[string][][][2]float64, len(edges))
+		for idx, es := range edges {
+			if len(es) == 0 {
 				continue
 			}
-			pts := make([][2]float64, 0, len(ring))
-			for _, cid := range ring {
-				if keep[cid] {
-					pts = append(pts, cornerWorld(cid))
+			for _, ring := range chainEdges(es) {
+				if len(ring) < 4 {
+					continue
 				}
-			}
-			if len(pts) < 4 { // 兜底：简化后太少（孤立小块）→ 用全角点，不让小区域消失
-				pts = pts[:0]
-				for _, cid := range ring {
-					pts = append(pts, cornerWorld(cid))
+				world := make([][2]float64, len(ring))
+				for i, cid := range ring {
+					world[i] = cornerWorld(cid)
 				}
-			}
-			if len(pts) >= 3 {
-				out[names[idx]] = append(out[names[idx]], chaikinClosed(pts, chaikinIters))
+				// 简化（塌楼梯直段）→ Chaikin 平滑。5930 环必须先简化,否则 geojson 爆炸。
+				out[names[idx]] = append(out[names[idx]], chaikinClosed(simplifyClosed(world, eps), symbolChaikin))
 			}
 		}
+		return out
 	}
-	return out
+	return extract(symEdges, symIDs), extract(grpEdges, grpIDs)
 }
 
 // ringInteriorPoint 求环内部一个稳健的标签锚点（近似 pole of inaccessibility）：在 bbox 内撒点、
