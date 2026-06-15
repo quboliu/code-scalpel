@@ -569,6 +569,27 @@ export interface FileGraphResponse {
     truncated: boolean;
 }
 
+export interface GraphMapInsightRequest {
+    kind: 'package' | 'file' | 'symbol';
+    key: string;
+    title?: string;
+    context?: unknown;
+    refresh?: boolean;
+}
+
+export interface GraphMapInsightResponse {
+    kind: 'package' | 'file' | 'symbol';
+    key: string;
+    title?: string;
+    answer: string;
+    source: 'llm' | 'fallback' | string;
+    model?: string;
+    cached: boolean;
+    context_hash: string;
+    generated_at?: string;
+    error?: string;
+}
+
 export interface FileNode {
     name: string;
     path: string;
@@ -2400,6 +2421,11 @@ export const api = {
             fetchApi<EntityRelationsResponse>(`/projects/${projectId}/graph/catalog/entity/${encodeURIComponent(elementId)}/relations`),
         fileGraph: (projectId: string, filePath: string) =>
             fetchApi<FileGraphResponse>(`/projects/${projectId}/graph/file?path=${encodeURIComponent(filePath)}`),
+        mapInsight: (projectId: string, data: GraphMapInsightRequest) =>
+            fetchApi<GraphMapInsightResponse>(`/projects/${projectId}/graph/map/insight`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
         query: (projectId: string, cypher: string) =>
             fetchApi<CypherQueryResponse>(`/projects/${projectId}/graph/query`, {
                 method: 'POST',

@@ -5,12 +5,20 @@
 // 取代旧 deck.gl + protobuf 瓦片渲染路径。亮色基调（硬性 UI 原则）。
 
 import { useEffect, useRef, useState } from 'react'
-import { Map as MapLibreMap, NavigationControl, Popup, type ExpressionSpecification, type GeoJSONSource } from 'maplibre-gl'
+import { Map as MapLibreMap, NavigationControl, type ExpressionSpecification, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
 import { baseStyle, buildLayers, BUNDLE_LEGEND, FOCUS_SOURCE, KIND_LEGEND, REL_EDGE_COLORS, SOURCE_ID } from './lib/style'
 import { FocusSubgraph, type FocusGraph, type FocusNeighbor } from './FocusSubgraph'
+import {
+    GraphInfoPanel,
+    type GraphInfoEntity,
+    type GraphInfoFile,
+    type GraphInfoPackage,
+    type GraphInfoRelation,
+    type GraphInfoSymbol,
+} from './GraphInfoPanel'
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 
@@ -27,13 +35,13 @@ interface Props {
 export default function MapLibreView({ projectId }: Props) {
     const containerRef = useRef<HTMLDivElement | null>(null)
     const mapRef = useRef<MapLibreMap | null>(null)
-    const focusApiRef = useRef<{ focusById: (id: string) => void; clear: () => void; clearAll: () => void } | null>(null)
+    const focusApiRef = useRef<{ focusById: (id: string) => void; selectSymbol: (id: string) => void; clear: () => void; clearAll: () => void } | null>(null)
     const [status, setStatus] = useState<Status>('loading')
     const [errMsg, setErrMsg] = useState('')
     const [focus, setFocus] = useState<FocusGraph | null>(null)
-    const [selPkg, setSelPkg] = useState<SelectedPkg | null>(null)
-    // 统一选中态：null / 'symbol'(房间 focus) / 'package'(色块包高亮) 三者互斥，驱动单一清除入口。
-    const [selKind, setSelKind] = useState<'symbol' | 'package' | null>(null)
+    const [infoEntity, setInfoEntity] = useState<GraphInfoEntity | null>(null)
+    // 统一选中态：null / symbol / package / file 三者互斥，驱动单一清除入口。
+    const [selKind, setSelKind] = useState<'symbol' | 'package' | 'file' | null>(null)
     const [crumb, setCrumb] = useState<Crumb | null>(null) // 面包屑：视口中心所在 包/文件/类
     const [menu, setMenu] = useState<MenuVM | null>(null) // 右键符号上下文菜单（自选显示哪类关系边）
     const clearAllRef = useRef<(() => void) | null>(null)
@@ -76,7 +84,7 @@ export default function MapLibreView({ projectId }: Props) {
                     // 聚焦关系网专用空 source（点符号时 setData 注入 glyph→glyph 直线，清除时置空）。须在 buildLayers 前加。
                     map.addSource(FOCUS_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection })
                     registerKindIcons(map) // 每类元素的量身 logo（room-label 的 icon-image 用），须在 buildLayers 前注册
-                    const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelPkg, setSelKind, setMenu)
+                    const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelKind, setMenu, setInfoEntity)
                     focusApiRef.current = api
                     clearAllRef.current = api.clearAll
                     map.on('moveend', () => updateCrumb(map, setCrumb)) // 面包屑：视口中心所在 包/文件/类
@@ -165,13 +173,20 @@ export default function MapLibreView({ projectId }: Props) {
                     onFit={() => fitAllRef.current?.()}
                 />
             )}
-            {selPkg && <PackagePanel pkg={selPkg} onClose={() => clearAllRef.current?.()} />}
+            {infoEntity && (
+                <GraphInfoPanel
+                    projectId={projectId}
+                    entity={infoEntity}
+                    onClose={() => clearAllRef.current?.()}
+                    onPickSymbol={(id) => focusApiRef.current?.selectSymbol(id)}
+                />
+            )}
             {menu && <ContextMenu vm={menu} />}
             {focus && (
                 <FocusSubgraph
                     graph={focus}
                     onClose={() => clearAllRef.current?.()}
-                    onPick={(id) => focusApiRef.current?.focusById(id)}
+                    onPick={(id) => focusApiRef.current?.selectSymbol(id)}
                 />
             )}
             {status === 'loading' && (
@@ -246,51 +261,6 @@ function ContextMenu({ vm }: { vm: MenuVM }) {
     )
 }
 
-// PackagePanel：点色块后弹出的包信息面板（左上角）——文件数 + 岛屿数 + 分散度 + 内聚判定。
-// 分散度 = 该包文件在调用图布局里铺开的跨度（散得越开=功能越分散=内聚越低，架构信号）。
-function PackagePanel({ pkg, onClose }: { pkg: SelectedPkg; onClose: () => void }) {
-    const pct = Math.round(pkg.spread * 100)
-    let verdict = '内聚好 · 文件抱团'
-    let color = '#16a34a' // green
-    if (pkg.spread >= 0.45) {
-        verdict = '功能分散 · 内聚低'
-        color = '#dc2626' // red
-    } else if (pkg.spread >= 0.18) {
-        verdict = '中等内聚'
-        color = '#d97706' // amber
-    }
-    return (
-        <div className="pointer-events-auto absolute left-4 top-4 z-10 w-64 rounded-lg border border-slate-200 bg-white/95 px-4 py-3 text-sm shadow-md backdrop-blur-sm">
-            <div className="flex items-start justify-between gap-2">
-                <div className="font-semibold text-slate-800">{pkg.label}</div>
-                <button className="-mr-1 -mt-1 rounded px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" onClick={onClose}>
-                    ✕
-                </button>
-            </div>
-            <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-                <div>
-                    <div className="text-lg font-semibold text-slate-700">{pkg.files}</div>
-                    <div className="text-[10px] text-slate-400">文件</div>
-                </div>
-                <div>
-                    <div className="text-lg font-semibold text-slate-700">{pkg.islands}</div>
-                    <div className="text-[10px] text-slate-400">色块岛屿</div>
-                </div>
-                <div>
-                    <div className="text-lg font-semibold" style={{ color }}>{pct}%</div>
-                    <div className="text-[10px] text-slate-400">分散度</div>
-                </div>
-            </div>
-            <div className="mt-2 rounded px-2 py-1 text-center text-xs font-medium" style={{ background: color + '1a', color }}>
-                {verdict}
-            </div>
-            <div className="mt-2 text-[11px] leading-snug text-slate-500">
-                高亮的色块是该包文件所在位置。散得越开 → 文件越少互调、功能越分散；抱成一团 → 内聚越好。
-            </div>
-        </div>
-    )
-}
-
 // Legend：读懂地图色编码——关系边色（捆绑走廊）+ 节点类型描边色（卡片）。右下角浮层、亮色清爽、
 // 默认 pointer-events-none 不挡交互；可折叠（默认展开）。
 function Legend() {
@@ -307,7 +277,7 @@ function Legend() {
             {open && (
                 <div className="mt-2 space-y-2">
                     <div>
-                        <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">关系走廊</div>
+                        <div className="mb-1 text-[10px] uppercase text-slate-400">关系走廊</div>
                         {BUNDLE_LEGEND.map((it) => (
                             <div key={it.label} className="flex items-center gap-2 py-0.5">
                                 <span className="h-[3px] w-5 rounded-full" style={{ background: it.color }} />
@@ -316,7 +286,7 @@ function Legend() {
                         ))}
                     </div>
                     <div>
-                        <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">节点类型</div>
+                        <div className="mb-1 text-[10px] uppercase text-slate-400">节点类型</div>
                         {KIND_LEGEND.map((it) => (
                             <div key={it.label} className="flex items-center gap-2 py-0.5">
                                 <span
@@ -580,12 +550,12 @@ function wireInteractions(
     map: MapLibreMap,
     setFocus: (g: FocusGraph | null) => void,
     index: GraphIndex,
-    setSelPkg: (p: SelectedPkg | null) => void,
-    setSelKind: (k: 'symbol' | 'package' | null) => void,
+    setSelKind: (k: 'symbol' | 'package' | 'file' | null) => void,
     setMenu: (m: MenuVM | null) => void,
+    setInfoEntity: (entity: GraphInfoEntity | null) => void,
 ) {
     // 统一选中态（互斥）：当前选中的是哪个符号/哪座岛，供"再点取消"(D) 与互斥切换判定。
-    let curSel: { kind: 'symbol' | 'package'; id: string } | null = null
+    let curSel: { kind: 'symbol' | 'package' | 'file'; id: string } | null = null
     for (const layer of ['symbol', 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
             map.getCanvas().style.cursor = 'pointer'
@@ -786,7 +756,6 @@ function wireInteractions(
         map.setFilter('district-highlight-outline', byPkg)
         map.setFilter('district-sel-strong-fill', byIsland) // strong：点中那座岛（最亮）
         map.setFilter('district-sel-strong-outline', byIsland)
-        setSelPkg(info)
     }
     const clearPackage = () => {
         if (savedDistrict) {
@@ -799,7 +768,6 @@ function wireInteractions(
         map.setFilter('district-highlight-outline', NO_SEL_PKG)
         map.setFilter('district-sel-strong-fill', NO_SEL_ISL)
         map.setFilter('district-sel-strong-outline', NO_SEL_ISL)
-        setSelPkg(null)
     }
 
     // ── 统一清除入口（A 按钮 / B ESC / C 点背景 / D 再点 都走 clearAll）。清符号 focus + 包高亮 + 选中态。
@@ -810,6 +778,7 @@ function wireInteractions(
         curSel = null
         setSelKind(null)
         setMenu(null)
+        setInfoEntity(null)
     }
 
     // 房间（方法/函数/常量…）与容器楼（类/结构体/接口）：点 → 符号 focus（地理高亮 + 关系边 + 压暗背景）。
@@ -825,6 +794,37 @@ function wireInteractions(
         focusSymbol(symId) // 默认：仅函数/方法画 CALLS，其它 kind 只高亮不画边
         curSel = { kind: 'symbol', id: symId }
         setSelKind('symbol')
+        const symbol = index.info.symbols.get(symId)
+        if (symbol) {
+            setInfoEntity({
+                kind: 'symbol',
+                key: symId,
+                title: symbol.name || symId,
+                symbol,
+                file: index.info.files.get(symbol.fileId),
+            })
+        }
+    }
+    const selectFile = (file: GraphInfoFile) => {
+        if (!file.id) return
+        setMenu(null)
+        if (curSel?.kind === 'file' && curSel.id === file.id) {
+            clearAll()
+            return
+        }
+        clearPackage()
+        clearFocus()
+        const fileFilter = ['all', ['==', ['get', 'kind'], 'building'], ['==', ['get', 'fileId'], file.id]] as unknown as ExpressionSpecification
+        for (const l of ['building-focus-fill', 'building-focus-outline']) {
+            try {
+                map.setFilter(l, fileFilter)
+            } catch {
+                /* layer 未加 */
+            }
+        }
+        curSel = { kind: 'file', id: file.id }
+        setSelKind('file')
+        setInfoEntity({ kind: 'file', key: file.id, title: file.id, file })
     }
     // 右键符号 → 上下文菜单：自选显示哪类一跳关系边（精确控制，不默认无差别全画）。
     map.on('contextmenu', (e) => {
@@ -888,33 +888,19 @@ function wireInteractions(
     map.on('click', 'building-fill', (e) => {
         // 点到符号徽章时不再重复弹楼 popup（消除双 popup）。
         if (map.queryRenderedFeatures(e.point, { layers: ['symbol'] }).length > 0) return
-        if (curSel?.kind === 'symbol') {
-            clearAll() // C：符号焦点态点楼缝 = 退出焦点（不弹 popup）
-            return
-        }
+        if (curSel?.kind === 'symbol') clearAll()
         const f = e.features?.[0]
         if (!f) return
-        const name = String(f.properties?.name ?? '')
-        const pkg = String(f.properties?.packageId ?? '')
-        const html = `<div style="font:12px/1.4 system-ui,sans-serif;color:#0f172a">
-            <div style="font-weight:600">${escapeHtml(name)}</div>
-            ${pkg ? `<div style="color:#64748b;margin-top:2px">${escapeHtml(pkg)}</div>` : ''}
-        </div>`
-        new Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px' })
-            .setLngLat(e.lngLat)
-            .setHTML(html)
-            .addTo(map)
+        const fileId = String(f.properties?.fileId ?? '')
+        const file = index.info.files.get(fileId) ?? fallbackInfoFile(fileId, String(f.properties?.name ?? ''), String(f.properties?.packageId ?? ''), String(f.properties?.color ?? ''))
+        selectFile(file)
     })
     map.on('click', 'district-fill', (e) => {
         // 深景点符号徽章/楼时不抢（territory 在底层）。
         if (map.queryRenderedFeatures(e.point, { layers: ['symbol', 'building-fill'] }).length > 0) return
         const f = e.features?.[0]
         if (!f) return
-        // C：符号焦点态点色域 = 退出焦点（先清，不顺手选包）；要选包得再点一次。
-        if (curSel?.kind === 'symbol') {
-            clearAll()
-            return
-        }
+        if (curSel?.kind === 'symbol') clearAll()
         const pkg = String(f.properties?.packageId ?? '')
         if (!pkg) return
         const islandId = String(f.properties?.islandId ?? '')
@@ -931,6 +917,13 @@ function wireInteractions(
             spread: Number(f.properties?.spread ?? 0),
             files: Number(f.properties?.fileCount ?? 0),
         })
+        const pkgInfo = index.info.packages.get(pkg) ?? fallbackInfoPackage(pkg, islandId, f.properties)
+        setInfoEntity({
+            kind: 'package',
+            key: pkg,
+            title: pkg,
+            pkg: { ...pkgInfo, islandId },
+        })
         curSel = { kind: 'package', id: islandId }
         setSelKind('package')
     })
@@ -941,7 +934,7 @@ function wireInteractions(
         if (hits.length === 0) clearAll()
     })
 
-    return { focusById, clear, clearPackage, clearAll }
+    return { focusById, selectSymbol, clear, clearPackage, clearAll }
 }
 
 // GraphIndex：从完整 geojson 一次性建的"节点名/类型索引 + 出/入边邻接表"。**不用 querySourceFeatures**
@@ -954,6 +947,13 @@ type GraphIndex = {
     // relGeom：(source|target|relType) → relEdge 路由折线坐标（沿街道走廊、带拐弯）。
     // 画焦点边时取它，首尾两点吸附成两徽章中心 → 既沿路由又端点落徽章。
     relGeom: Map<string, [number, number][]>
+    info: GraphInfoIndex
+}
+
+type GraphInfoIndex = {
+    packages: Map<string, GraphInfoPackage>
+    files: Map<string, GraphInfoFile>
+    symbols: Map<string, GraphInfoSymbol>
 }
 
 function buildGraphIndex(data: MapGeoJSON): GraphIndex {
@@ -1000,7 +1000,182 @@ function buildGraphIndex(data: MapGeoJSON): GraphIndex {
             inAdj.get(t)!.push({ id: s, rel })
         }
     }
-    return { nodeIndex, pos, outAdj, inAdj, relGeom }
+    return { nodeIndex, pos, outAdj, inAdj, relGeom, info: buildGraphInfoIndex(data) }
+}
+
+function buildGraphInfoIndex(data: MapGeoJSON): GraphInfoIndex {
+    const packages = new Map<string, GraphInfoPackage>()
+    const files = new Map<string, GraphInfoFile>()
+    const symbols = new Map<string, GraphInfoSymbol>()
+    const rels: Array<{ source: string; target: string; type: string; scope?: string }> = []
+
+    for (const f of data.features) {
+        const p = (f as { properties?: Record<string, unknown> }).properties
+        if (!p) continue
+        const kind = strProp(p, 'kind')
+        if (kind === 'district') {
+            const pkg = strProp(p, 'packageId')
+            if (!pkg) continue
+            const current = packages.get(pkg)
+            packages.set(pkg, {
+                id: pkg,
+                title: pkg,
+                islandId: strProp(p, 'islandId'),
+                islandCount: Math.max(current?.islandCount ?? 0, numProp(p, 'islandCount', 1)),
+                fileCount: Math.max(current?.fileCount ?? 0, numProp(p, 'fileCount', 0)),
+                spread: Math.max(current?.spread ?? 0, numProp(p, 'spread', 0)),
+                color: current?.color || strProp(p, 'color'),
+                files: current?.files ?? [],
+            })
+        } else if (kind === 'building') {
+            const fileId = strProp(p, 'fileId')
+            if (!fileId) continue
+            const pkg = strProp(p, 'packageId')
+            files.set(fileId, {
+                id: fileId,
+                name: strProp(p, 'name') || baseNameClient(fileId),
+                packageId: pkg,
+                color: strProp(p, 'color'),
+                symbolCount: files.get(fileId)?.symbolCount ?? 0,
+                loc: files.get(fileId)?.loc ?? 0,
+                symbols: files.get(fileId)?.symbols ?? [],
+            })
+            if (pkg && !packages.has(pkg)) {
+                packages.set(pkg, { id: pkg, title: pkg, islandCount: 1, fileCount: 0, spread: 0, color: strProp(p, 'color'), files: [] })
+            }
+        } else if (kind === 'symbol') {
+            const id = strProp(p, 'symbolId')
+            const fileId = strProp(p, 'fileId')
+            if (!id || !fileId || symbols.has(id)) continue
+            const sym: GraphInfoSymbol = {
+                id,
+                name: strProp(p, 'name') || id,
+                kind: strProp(p, 'symbolKind'),
+                fileId,
+                loc: numProp(p, 'loc', 0),
+                startLine: optionalNumProp(p, 'startLine'),
+                endLine: optionalNumProp(p, 'endLine'),
+                isContainer: boolProp(p, 'isContainer'),
+                memberCount: optionalNumProp(p, 'memberCount'),
+                incoming: [],
+                outgoing: [],
+            }
+            symbols.set(id, sym)
+            const file = files.get(fileId) ?? fallbackInfoFile(fileId, baseNameClient(fileId), '', '')
+            file.symbolCount += 1
+            file.loc += sym.loc || 0
+            file.symbols.push(sym)
+            files.set(fileId, file)
+        } else if (kind === 'relEdge') {
+            const source = strProp(p, 'source')
+            const target = strProp(p, 'target')
+            const type = strProp(p, 'relType')
+            if (source && target && type) rels.push({ source, target, type, scope: strProp(p, 'scope') })
+        }
+    }
+
+    for (const rel of rels) {
+        const source = symbols.get(rel.source)
+        const target = symbols.get(rel.target)
+        if (!source || !target) continue
+        const out = buildInfoRelation(rel, source, target, 'out')
+        const inc = buildInfoRelation(rel, source, target, 'in')
+        source.outgoing.push(out)
+        target.incoming.push(inc)
+    }
+
+    for (const file of Array.from(files.values())) {
+        file.symbols.sort((a, b) => (a.startLine ?? 0) - (b.startLine ?? 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    }
+    for (const file of Array.from(files.values())) {
+        const pkg = file.packageId
+        if (!pkg) continue
+        const current: GraphInfoPackage = packages.get(pkg) ?? { id: pkg, title: pkg, islandCount: 1, fileCount: 0, spread: 0, color: file.color, files: [] }
+        if (!current.files.some((x) => x.id === file.id)) current.files.push(file)
+        current.fileCount = Math.max(current.fileCount, current.files.length)
+        if (!current.color) current.color = file.color
+        packages.set(pkg, current)
+    }
+    for (const pkg of Array.from(packages.values())) {
+        pkg.files.sort((a, b) => a.id.localeCompare(b.id))
+    }
+    return { packages, files, symbols }
+}
+
+function buildInfoRelation(
+    rel: { source: string; target: string; type: string; scope?: string },
+    source: GraphInfoSymbol,
+    target: GraphInfoSymbol,
+    direction: 'in' | 'out',
+): GraphInfoRelation {
+    const other = direction === 'out' ? target : source
+    return {
+        id: `${rel.type}:${rel.source}:${rel.target}:${direction}`,
+        type: rel.type,
+        direction,
+        from: source.name || rel.source,
+        to: target.name || rel.target,
+        fromId: rel.source,
+        toId: rel.target,
+        otherId: other.id,
+        otherName: other.name,
+        otherKind: other.kind,
+        scope: rel.scope,
+        explanation: relationExplanation(rel.type, direction),
+    }
+}
+
+function relationExplanation(rel: string, dir: 'in' | 'out'): string {
+    if (rel === 'CALLS') return dir === 'out' ? '当前符号调用另一端，执行流从这里流向对方。' : '另一端调用当前符号，当前符号是被依赖的一端。'
+    if (rel === 'RETURNS') return '这条边表示返回类型与另一端符号有关。'
+    if (rel === 'IMPLEMENTS') return '这条边表示接口实现关系。'
+    if (rel === 'EMBEDS') return '这条边表示类型内嵌或组合关系。'
+    return '这条边表示两个符号之间存在图谱关系。'
+}
+
+function fallbackInfoFile(fileId: string, name: string, packageId: string, color?: string): GraphInfoFile {
+    return { id: fileId, name: name || baseNameClient(fileId), packageId, color, symbolCount: 0, loc: 0, symbols: [] }
+}
+
+function fallbackInfoPackage(pkg: string, islandId: string, props: Record<string, unknown> | undefined): GraphInfoPackage {
+    return {
+        id: pkg,
+        title: pkg,
+        islandId,
+        islandCount: numProp(props, 'islandCount', 1),
+        fileCount: numProp(props, 'fileCount', 0),
+        spread: numProp(props, 'spread', 0),
+        color: strProp(props, 'color'),
+        files: [],
+    }
+}
+
+function strProp(props: Record<string, unknown> | undefined, key: string): string {
+    const v = props?.[key]
+    return typeof v === 'string' ? v : v == null ? '' : String(v)
+}
+
+function numProp(props: Record<string, unknown> | undefined, key: string, fallback: number): number {
+    const v = props?.[key]
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+    const n = Number(v)
+    return Number.isFinite(n) ? n : fallback
+}
+
+function optionalNumProp(props: Record<string, unknown> | undefined, key: string): number | undefined {
+    const v = props?.[key]
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+    const n = Number(v)
+    return Number.isFinite(n) ? n : undefined
+}
+
+function boolProp(props: Record<string, unknown> | undefined, key: string): boolean {
+    return props?.[key] === true || props?.[key] === 'true'
+}
+
+function baseNameClient(path: string): string {
+    const parts = path.split(/[\\/]/).filter(Boolean)
+    return parts[parts.length - 1] || path
 }
 
 // gatherSubgraph：纯索引查找构造"源 + 一跳邻居（带 relType/方向）"。入边(s→源)=谁指向它；出边(源→t)=它指向谁。
@@ -1018,10 +1193,4 @@ function gatherSubgraph(index: GraphIndex, symId: string): FocusGraph | null {
         incoming: (index.inAdj.get(symId) ?? []).map(toN).sort(sortN),
         outgoing: (index.outAdj.get(symId) ?? []).map(toN).sort(sortN),
     }
-}
-
-function escapeHtml(s: string): string {
-    return s.replace(/[&<>"']/g, (c) =>
-        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
-    )
 }

@@ -657,6 +657,47 @@ func (h *Handler) GetPackageStructure(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// GetMapEntityInsight handles lazy generation/cache lookup for clicked map entities.
+func (h *Handler) GetMapEntityInsight(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	var req GraphMapInsightRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+
+	resp, err := h.service.GetMapEntityInsight(c.Request.Context(), projectID, userID, req)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		if errors.Is(err, ErrGraphMapInsightContextTooLarge) || errors.Is(err, ErrGraphMapInsightInvalidRequest) {
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get map entity insight"})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 // RegisterRoutes registers graph routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	projects := rg.Group("/projects")
@@ -676,6 +717,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/insights", h.GetProjectInsights)
 		projects.POST("/:id/graph/layout/rebuild", h.RebuildProjectLayout)
 		projects.GET("/:id/graph/layout/communities", h.GetLayoutCommunities)
+		projects.POST("/:id/graph/map/insight", h.GetMapEntityInsight)
 		// 地图 GeoJSON（ADR 0023 修订三 / M2）：MapLibre 渲染源，从固化布局产 lng/lat 几何。
 		projects.GET("/:id/graph/map/geojson", h.GetMapGeoJSONHandler)
 		// 地图瓦片分发（ADR 0023 / 设计 D6）：manifest + 批量瓦片（R2，留 dormant，前端不再消费）。

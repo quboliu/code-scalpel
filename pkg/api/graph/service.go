@@ -1,7 +1,9 @@
 package graph
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,9 +30,11 @@ import (
 )
 
 var (
-	ErrProjectNotFound               = errors.New("project not found")
-	ErrNotAuthorized                 = errors.New("not authorized to access this project")
-	ErrNoSuccessfulAnalysisForLayout = errors.New("successful analysis required for layout rebuild")
+	ErrProjectNotFound                = errors.New("project not found")
+	ErrNotAuthorized                  = errors.New("not authorized to access this project")
+	ErrNoSuccessfulAnalysisForLayout  = errors.New("successful analysis required for layout rebuild")
+	ErrGraphMapInsightInvalidRequest  = errors.New("invalid map insight request")
+	ErrGraphMapInsightContextTooLarge = errors.New("map insight context is too large")
 )
 
 // Service handles graph query business logic.
@@ -1168,6 +1172,234 @@ func (s *Service) GetFileGraph(ctx context.Context, projectID, userID uuid.UUID,
 		ExternalCount: result.ExternalCount,
 		Truncated:     result.Truncated,
 	}, nil
+}
+
+const maxGraphMapInsightContextBytes = 64 * 1024
+
+// GetMapEntityInsight lazily generates and caches a short explanation for one
+// package/file/symbol selected in the city-map UI.
+func (s *Service) GetMapEntityInsight(ctx context.Context, projectID, userID uuid.UUID, req GraphMapInsightRequest) (*GraphMapInsightResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+	kind := strings.TrimSpace(req.Kind)
+	key := strings.TrimSpace(req.Key)
+	title := strings.TrimSpace(req.Title)
+	if kind != "package" && kind != "file" && kind != "symbol" {
+		return nil, ErrGraphMapInsightInvalidRequest
+	}
+	if key == "" {
+		return nil, ErrGraphMapInsightInvalidRequest
+	}
+	contextJSON, err := normalizeMapInsightContext(req.Context)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(contextJSON)
+	contextHash := fmt.Sprintf("%x", sum[:])
+
+	if !req.Refresh && s.db != nil {
+		var cached models.GraphMapEntityInsight
+		err := s.db.WithContext(ctx).
+			Where("project_id = ? AND entity_kind = ? AND entity_key = ? AND context_hash = ?", projectID, kind, key, contextHash).
+			First(&cached).Error
+		if err == nil {
+			return graphMapInsightResponse(cached, true), nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+	}
+
+	answer, source, modelName, genErr := s.generateMapEntityInsight(ctx, kind, key, title, contextJSON)
+	errMsg := ""
+	if genErr != nil {
+		errMsg = genErr.Error()
+	}
+	now := time.Now().UTC()
+	rec := models.GraphMapEntityInsight{
+		ID:           uuid.New(),
+		ProjectID:    projectID,
+		EntityKind:   kind,
+		EntityKey:    key,
+		ContextHash:  contextHash,
+		Title:        title,
+		ContextJSON:  string(contextJSON),
+		Answer:       answer,
+		Source:       source,
+		ModelName:    modelName,
+		ErrorMessage: errMsg,
+		GeneratedAt:  now,
+	}
+	if s.db != nil {
+		assign := models.GraphMapEntityInsight{
+			Title:        title,
+			ContextJSON:  string(contextJSON),
+			Answer:       answer,
+			Source:       source,
+			ModelName:    modelName,
+			ErrorMessage: errMsg,
+			GeneratedAt:  now,
+		}
+		if err := s.db.WithContext(ctx).
+			Where("project_id = ? AND entity_kind = ? AND entity_key = ? AND context_hash = ?", projectID, kind, key, contextHash).
+			Assign(assign).
+			FirstOrCreate(&rec).Error; err != nil {
+			return nil, err
+		}
+	}
+	return graphMapInsightResponse(rec, false), nil
+}
+
+func normalizeMapInsightContext(raw json.RawMessage) ([]byte, error) {
+	if len(raw) == 0 {
+		return []byte("{}"), nil
+	}
+	if len(raw) > maxGraphMapInsightContextBytes {
+		return nil, ErrGraphMapInsightContextTooLarge
+	}
+	if !json.Valid(raw) {
+		return nil, ErrGraphMapInsightInvalidRequest
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, raw); err != nil {
+		return nil, ErrGraphMapInsightInvalidRequest
+	}
+	if buf.Len() > maxGraphMapInsightContextBytes {
+		return nil, ErrGraphMapInsightContextTooLarge
+	}
+	return buf.Bytes(), nil
+}
+
+func (s *Service) generateMapEntityInsight(ctx context.Context, kind, key, title string, contextJSON []byte) (answer, source, modelName string, genErr error) {
+	if s.llmProvider == nil || !s.llmProvider.Available() {
+		return fallbackMapEntityInsight(kind, key, title, contextJSON), "fallback", "", nil
+	}
+	systemPrompt := `你是资深软件架构分析助手。用户点击了代码地图中的一个 package、file 或 symbol。请只基于提供的 JSON 上下文，用新加坡中文输出简洁说明。
+
+要求：
+- 先说明这个实体是什么、规模和位置。
+- 如果上下文里有 relations/pathExplanations，必须逐条解释每条路径或边。
+- 不要编造 JSON 中不存在的调用或文件。
+- 输出 200 到 500 字，使用短段落和项目符号。`
+	userPrompt := fmt.Sprintf("实体类型：%s\n实体 key：%s\n标题：%s\n\n上下文 JSON：\n%s", kind, key, title, string(contextJSON))
+	result, err := s.llmProvider.Complete(ctx, generation.CompletionRequest{
+		Model:        s.llmModel,
+		SystemPrompt: systemPrompt,
+		UserPrompt:   userPrompt,
+		MaxTokens:    900,
+	})
+	if err != nil {
+		return fallbackMapEntityInsight(kind, key, title, contextJSON), "fallback", "", err
+	}
+	content := strings.TrimSpace(result.Content)
+	if content == "" {
+		return fallbackMapEntityInsight(kind, key, title, contextJSON), "fallback", result.Model, errors.New("empty LLM response")
+	}
+	model := result.Model
+	if model == "" {
+		model = s.llmModel
+	}
+	return content, "llm", model, nil
+}
+
+func fallbackMapEntityInsight(kind, key, title string, contextJSON []byte) string {
+	var ctx map[string]any
+	_ = json.Unmarshal(contextJSON, &ctx)
+	display := title
+	if display == "" {
+		display = key
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "### 概览\n%s `%s` 已根据当前地图上下文加载。\n", mapEntityKindLabel(kind), display)
+	if summary, ok := ctx["summary"].(string); ok && strings.TrimSpace(summary) != "" {
+		fmt.Fprintf(&sb, "\n%s\n", strings.TrimSpace(summary))
+	}
+	if facts, ok := ctx["facts"].([]any); ok && len(facts) > 0 {
+		sb.WriteString("\n### 关键信息\n")
+		for _, item := range facts {
+			if text := strings.TrimSpace(fmt.Sprint(item)); text != "" {
+				fmt.Fprintf(&sb, "- %s\n", text)
+			}
+		}
+	}
+	if rels, ok := ctx["relations"].([]any); ok && len(rels) > 0 {
+		sb.WriteString("\n### 关系路径\n")
+		for _, rel := range rels {
+			if m, ok := rel.(map[string]any); ok {
+				from := strings.TrimSpace(fmt.Sprint(m["from"]))
+				to := strings.TrimSpace(fmt.Sprint(m["to"]))
+				typ := strings.TrimSpace(fmt.Sprint(m["type"]))
+				dir := strings.TrimSpace(fmt.Sprint(m["direction"]))
+				explain := strings.TrimSpace(fmt.Sprint(m["explanation"]))
+				if explain == "" {
+					explain = mapRelationExplanation(typ, dir)
+				}
+				if from != "" || to != "" || typ != "" {
+					fmt.Fprintf(&sb, "- %s --%s--> %s：%s\n", fallbackDash(from), fallbackDash(typ), fallbackDash(to), explain)
+				}
+			}
+		}
+	}
+	sb.WriteString("\n当前环境未使用大模型生成，以上为确定性说明；后续配置模型后会自动缓存模型解释。")
+	return strings.TrimSpace(sb.String())
+}
+
+func graphMapInsightResponse(rec models.GraphMapEntityInsight, cached bool) *GraphMapInsightResponse {
+	generatedAt := ""
+	if !rec.GeneratedAt.IsZero() {
+		generatedAt = rec.GeneratedAt.UTC().Format(time.RFC3339)
+	}
+	return &GraphMapInsightResponse{
+		Kind:        rec.EntityKind,
+		Key:         rec.EntityKey,
+		Title:       rec.Title,
+		Answer:      rec.Answer,
+		Source:      rec.Source,
+		Model:       rec.ModelName,
+		Cached:      cached,
+		ContextHash: rec.ContextHash,
+		GeneratedAt: generatedAt,
+		Error:       rec.ErrorMessage,
+	}
+}
+
+func mapEntityKindLabel(kind string) string {
+	switch kind {
+	case "package":
+		return "包块"
+	case "file":
+		return "文件"
+	case "symbol":
+		return "符号"
+	default:
+		return "实体"
+	}
+}
+
+func mapRelationExplanation(relType, direction string) string {
+	switch relType {
+	case "CALLS":
+		if direction == "in" {
+			return "另一端符号会调用当前符号，代表当前符号是被依赖或被复用的一端。"
+		}
+		return "当前符号会调用另一端符号，代表执行流或职责委托从当前符号流向对方。"
+	case "RETURNS":
+		return "这条边表示函数或方法的返回类型与另一端符号有关。"
+	case "IMPLEMENTS":
+		return "这条边表示当前类型或方法与接口实现关系有关。"
+	case "EMBEDS":
+		return "这条边表示类型内嵌或组合关系。"
+	default:
+		return "这条边表示两个符号之间存在图谱关系。"
+	}
+}
+
+func fallbackDash(v string) string {
+	if strings.TrimSpace(v) == "" || v == "<nil>" {
+		return "-"
+	}
+	return v
 }
 
 // --- Cypher Query & QA ---

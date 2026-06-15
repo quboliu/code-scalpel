@@ -137,6 +137,7 @@ func main() {
 		&models.ArtifactRun{},
 		&models.LexiconTerm{},
 		&models.GraphInsightSnapshot{},
+		&models.GraphMapEntityInsight{},
 		&models.DiagramSetCategory{},
 		&models.GenerationRun{},
 		&models.GenerationContextItem{},

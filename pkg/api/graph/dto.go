@@ -2,6 +2,8 @@
 package graph
 
 import (
+	"encoding/json"
+
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
@@ -379,6 +381,29 @@ type ExplainEdge struct {
 	Source string `json:"source"`
 	Target string `json:"target"`
 	Type   string `json:"type"`
+}
+
+// GraphMapInsightRequest asks the backend to lazily generate or read a cached
+// explanation for an entity clicked in the MapLibre city map.
+type GraphMapInsightRequest struct {
+	Kind    string          `json:"kind" binding:"required,oneof=package file symbol"`
+	Key     string          `json:"key" binding:"required"`
+	Title   string          `json:"title,omitempty"`
+	Context json.RawMessage `json:"context,omitempty"`
+	Refresh bool            `json:"refresh,omitempty"`
+}
+
+type GraphMapInsightResponse struct {
+	Kind        string `json:"kind"`
+	Key         string `json:"key"`
+	Title       string `json:"title,omitempty"`
+	Answer      string `json:"answer"`
+	Source      string `json:"source"`
+	Model       string `json:"model,omitempty"`
+	Cached      bool   `json:"cached"`
+	ContextHash string `json:"context_hash"`
+	GeneratedAt string `json:"generated_at,omitempty"`
+	Error       string `json:"error,omitempty"`
 }
 
 // ErrorResponse represents an error response.

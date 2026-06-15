@@ -349,7 +349,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			"kind":        "building",
 			"fileId":      n.FileID,
 			"name":        baseName(n.FileID),
-			"packageId":   n.PackageID,
+			"packageId":   pkg,
 			"communityId": n.CommunityID,
 			"color":       color, // 文件按包上色（同国同色，省界靠描边分）
 			"level":       int(layout.LevelFile),
@@ -1152,6 +1152,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				Properties: map[string]any{
 					"kind": "symbol", "symbolId": s.ID, "fileId": file,
 					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
+					"startLine": s.StartLine, "endLine": s.EndLine,
 				},
 			})
 		}
@@ -1186,6 +1187,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				Properties: map[string]any{
 					"kind": "symbol", "symbolId": s.ID, "fileId": file,
 					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
+					"startLine": s.StartLine, "endLine": s.EndLine,
 					"isContainer": true, "memberCount": sl.memberCount[s.ID],
 				},
 			})
