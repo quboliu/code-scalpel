@@ -5,11 +5,11 @@
 // 取代旧 deck.gl + protobuf 瓦片渲染路径。亮色基调（硬性 UI 原则）。
 
 import { useEffect, useRef, useState } from 'react'
-import { Map as MapLibreMap, NavigationControl, Popup, type ExpressionSpecification } from 'maplibre-gl'
+import { Map as MapLibreMap, NavigationControl, Popup, type ExpressionSpecification, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
-import { baseStyle, buildLayers, BUNDLE_LEGEND, KIND_LEGEND, REL_EDGE_COLORS, SOURCE_ID } from './lib/style'
+import { baseStyle, buildLayers, BUNDLE_LEGEND, FOCUS_SOURCE, KIND_LEGEND, REL_EDGE_COLORS, SOURCE_ID } from './lib/style'
 import { FocusSubgraph, type FocusGraph, type FocusNeighbor } from './FocusSubgraph'
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
@@ -72,6 +72,8 @@ export default function MapLibreView({ projectId }: Props) {
                 map.on('load', () => {
                     if (disposed || controller.signal.aborted) return
                     map.addSource(SOURCE_ID, { type: 'geojson', data: data as unknown as GeoJSON.FeatureCollection })
+                    // 聚焦关系网专用空 source（点符号时 setData 注入 glyph→glyph 直线，清除时置空）。须在 buildLayers 前加。
+                    map.addSource(FOCUS_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection })
                     registerKindIcons(map) // 每类元素的量身 logo（room-label 的 icon-image 用），须在 buildLayers 前注册
                     const api = wireInteractions(map, setFocus, buildGraphIndex(data), setSelPkg, setSelKind)
                     focusApiRef.current = api
@@ -314,7 +316,7 @@ function TopControls({ showClear, onClear, onFit }: { showClear: boolean; onClea
 // 符号体系：F=Function M=Method C=Class S=Struct I=Interface E=Enum T=Type K=Const V=Var），map.addImage
 // 注册，供 symbol 层 icon-image 取用。须在 buildLayers 前调用。色块仅到文件层级，符号一律用此徽章（不用方块/三角/菱形）。
 function registerKindIcons(map: MapLibreMap) {
-    const S = 48
+    const S = 64 // 高分辨率底图（放大后仍清晰；pixelRatio 2 → icon-size=1 时显 32px）
     const c = S / 2
     const r = S * 0.42
     const add = (name: string, color: string, letter: string) => {
@@ -330,12 +332,12 @@ function registerKindIcons(map: MapLibreMap) {
         x.beginPath()
         x.arc(c, c, r, 0, Math.PI * 2)
         x.fill()
-        x.lineWidth = 2.5
+        x.lineWidth = 3
         x.strokeStyle = 'rgba(255,255,255,0.95)'
         x.stroke()
         // 白色粗体字母。
         x.fillStyle = '#ffffff'
-        x.font = `bold ${Math.round(S * 0.5)}px ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`
+        x.font = `bold ${Math.round(S * 0.46)}px ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`
         x.textAlign = 'center'
         x.textBaseline = 'middle'
         x.fillText(letter, c, c + S * 0.04)
@@ -428,9 +430,19 @@ function resolveBbox(data: MapGeoJSON): [number, number, number, number] | null 
     return [minLng, minLat, maxLng, maxLat]
 }
 
-// 点击追踪高亮（round-3）：聚焦层默认 filter（匹配空）。
-const NO_FOCUS_EDGE = ['==', ['get', 'kind'], '__nofocus__'] as unknown as ExpressionSpecification
+// 聚焦层默认 filter（匹配空 → 无聚焦时不渲染）。
 const NO_FOCUS_NODE = ['==', ['get', 'symbolId'], '__nofocus__'] as unknown as ExpressionSpecification
+const NO_FOCUS_BUILDING = ['==', ['get', 'kind'], '__nofocus__'] as unknown as ExpressionSpecification
+const EMPTY_FC = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection
+
+// focusEdgeColor：聚焦关系边按关系类型 + 方向分色（对标 REL_EDGE_COLORS）。outgoing = 选中→邻居。
+function focusEdgeColor(rel: string, outgoing: boolean): string {
+    if (rel === 'CALLS') return outgoing ? REL_EDGE_COLORS.CALLS_OUT : REL_EDGE_COLORS.CALLS_IN
+    if (rel === 'RETURNS') return REL_EDGE_COLORS.RETURNS
+    if (rel === 'IMPLEMENTS') return REL_EDGE_COLORS.IMPLEMENTS
+    if (rel === 'EMBEDS') return REL_EDGE_COLORS.EMBEDS
+    return REL_EDGE_COLORS.OTHER
+}
 
 // wireInteractions：hover 指针 + 点击房间 → 地理高亮（背景上下文）+ 弹出紧凑焦点子图覆盖层；
 // 点楼弹文件 popup；点空白复位。返回 {focusById, clear} 供覆盖层内点击邻居卡片再聚焦/关闭。
@@ -454,13 +466,17 @@ function wireInteractions(
 
     // 焦点态背景压暗（Codex P1：非相关背景 desaturate，让焦点子图浮起）。聚焦时存原 paint、设暗值；
     // 复位时还原。layer 只建一次（fitWhenSized 有 fitted 守卫），故 setPaintProperty 状态稳定。
+    // 聚焦态背景压暗：territory / 文件块 / 基底符号徽章 / 路网 / 捆绑走廊全压淡，让 glyph→glyph 焦点网络浮起。
+    // 基底 symbol 的 icon/text 一并压暗（焦点徽章由 symbol-focus-icon 在最顶 allow-overlap 重绘，始终亮）。
     const DIM: Array<[string, string, number]> = [
         ['district-fill', 'fill-opacity', 0.03],
-        ['building-fill', 'fill-opacity', 0.45],
-        // 符号徽章焦点态不压暗（暂无 symbol-focus 层；保持可见，焦点靠关系边高亮 + 背景压暗体现）。
-        ['symbol', 'text-opacity', 0.25],
-        ['road-call', 'line-opacity', 0.05],
-        ['road-bundle-intra', 'line-opacity', 0.06],
+        ['building-fill', 'fill-opacity', 0.22],
+        ['building-outline', 'line-opacity', 0.12],
+        ['symbol', 'icon-opacity', 0.16],
+        ['symbol', 'text-opacity', 0.0],
+        ['road-highway', 'line-opacity', 0.04],
+        ['road-highway-casing', 'line-opacity', 0.04],
+        ['road-bundle-intra', 'line-opacity', 0.05],
         ['road-bundle-intra-arrow', 'text-opacity', 0],
         ['road-bundle-cross', 'line-opacity', 0.04],
         ['road-bundle-cross-arrow', 'text-opacity', 0],
@@ -490,112 +506,102 @@ function wireInteractions(
     }
 
     const clearFocus = () => {
-        map.setFilter('road-call-focus', NO_FOCUS_EDGE)
-        map.setFilter('road-call-focus-arrow', NO_FOCUS_EDGE)
-        map.setFilter('room-focus-outline', NO_FOCUS_NODE)
-        map.setFilter('room-focus-source', NO_FOCUS_NODE)
-        map.setFilter('room-focus-fill', NO_FOCUS_NODE)
-        map.setFilter('room-focus-label', NO_FOCUS_NODE)
+        try {
+            ;(map.getSource(FOCUS_SOURCE) as GeoJSONSource | undefined)?.setData(EMPTY_FC)
+        } catch {
+            /* source 未加 */
+        }
+        for (const l of ['symbol-focus-ring', 'symbol-focus-icon', 'symbol-focus-label']) {
+            try {
+                map.setFilter(l, NO_FOCUS_NODE)
+            } catch {
+                /* layer 未加 */
+            }
+        }
+        for (const l of ['building-focus-fill', 'building-focus-outline']) {
+            try {
+                map.setFilter(l, NO_FOCUS_BUILDING)
+            } catch {
+                /* layer 未加 */
+            }
+        }
         restoreBackground()
     }
+    // focusSymbol：点击符号 → 织 glyph→glyph 关系网（FOCUS_SOURCE 直线 + 箭头，端点精确落两徽章中心、
+    // 箭头指目标）+ 高亮选中徽章/一跳邻居/所在文件，背景压暗降噪 → 清晰的 node-edge-node 网络（问题 3a + 3b）。
     const focusSymbol = (symId: string) => {
-        // 点击追踪：亮该节点的全部关系边（CALLS/RETURNS/IMPLEMENTS/EMBEDS），不止调用——叶子函数
-        // 没有内部调用，仍可能返回内部类型/实现接口，让"点任一节点都有邻域可看"。
-        const edgeFilter = [
-            'all',
-            ['==', ['get', 'kind'], 'relEdge'],
-            ['any', ['==', ['get', 'source'], symId], ['==', ['get', 'target'], symId]],
-        ] as unknown as ExpressionSpecification
-        // 分色：CALLS 按方向（出边/被调=橙、入边/调用方=蓝）；其余关系类型各一色（对标设计图带标签连线）。
-        const relColor = [
-            'case',
-            ['==', ['get', 'relType'], 'CALLS'],
-            ['case', ['==', ['get', 'source'], symId], REL_EDGE_COLORS.CALLS_OUT, REL_EDGE_COLORS.CALLS_IN],
-            ['==', ['get', 'relType'], 'RETURNS'],
-            REL_EDGE_COLORS.RETURNS,
-            ['==', ['get', 'relType'], 'IMPLEMENTS'],
-            REL_EDGE_COLORS.IMPLEMENTS,
-            ['==', ['get', 'relType'], 'EMBEDS'],
-            REL_EDGE_COLORS.EMBEDS,
-            REL_EDGE_COLORS.OTHER,
-        ] as unknown as ExpressionSpecification
-        map.setFilter('road-call-focus', edgeFilter)
-        map.setFilter('road-call-focus-arrow', edgeFilter)
-        map.setPaintProperty('road-call-focus', 'line-color', relColor)
-        map.setPaintProperty('road-call-focus-arrow', 'text-color', relColor)
-        // 连通函数（另一端，不含源）描次级边；源函数单独醒目描边。按关系类型 + 方向分别计数
-        // （出 = 该节点为 source、入 = 为 target）——接口被点时要数"被实现"，类型被点要数"被返回"。
+        const selPos = index.pos.get(symId)
         const others = new Set<string>()
-        const seenEdge = new Set<string>()
-        const counts = {
-            callers: 0, // 入：谁调它
-            callees: 0, // 出：它调谁
-            returns: 0, // 出：它返回的类型
-            returnedBy: 0, // 入：谁返回它（点到类型时）
-            implements: 0, // 出：它实现的接口（点到 struct）
-            implementedBy: 0, // 入：谁实现它（点到 interface）
-            embeds: 0, // 出：它内嵌的类型
-            embeddedBy: 0, // 入：谁内嵌它
-        }
-        for (const e of map.querySourceFeatures(SOURCE_ID, { filter: edgeFilter })) {
-            const s = e.properties?.source ? String(e.properties.source) : ''
-            const t = e.properties?.target ? String(e.properties.target) : ''
-            const rel = e.properties?.relType ? String(e.properties.relType) : ''
-            const key = rel + '|' + s + '|' + t
-            if (!seenEdge.has(key)) {
-                seenEdge.add(key)
-                const isOut = s === symId && !!t
-                const isIn = t === symId && !!s
-                if (rel === 'CALLS') {
-                    if (isOut) counts.callees++
-                    if (isIn) counts.callers++
-                } else if (rel === 'RETURNS') {
-                    if (isOut) counts.returns++
-                    if (isIn) counts.returnedBy++
-                } else if (rel === 'IMPLEMENTS') {
-                    if (isOut) counts.implements++
-                    if (isIn) counts.implementedBy++
-                } else if (rel === 'EMBEDS') {
-                    if (isOut) counts.embeds++
-                    if (isIn) counts.embeddedBy++
-                }
+        const edges: GeoJSON.Feature[] = []
+        const lineFeat = (a: [number, number], b: [number, number], color: string): GeoJSON.Feature => ({
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: [a, b] },
+            properties: { color },
+        })
+        if (selPos) {
+            // 出边：选中 → 邻居（箭头指被调/目标）。
+            for (const e of index.outAdj.get(symId) ?? []) {
+                const p = index.pos.get(e.id)
+                if (!p) continue
+                others.add(e.id)
+                edges.push(lineFeat(selPos, p, focusEdgeColor(e.rel, true)))
             }
-            if (s && s !== symId) others.add(s)
-            if (t && t !== symId) others.add(t)
+            // 入边：邻居 → 选中（箭头指选中）。
+            for (const e of index.inAdj.get(symId) ?? []) {
+                const p = index.pos.get(e.id)
+                if (!p) continue
+                others.add(e.id)
+                edges.push(lineFeat(p, selPos, focusEdgeColor(e.rel, false)))
+            }
         }
-        map.setFilter('room-focus-source', [
-            'all',
-            ['==', ['get', 'kind'], 'room'],
-            ['==', ['get', 'symbolId'], symId],
-        ] as unknown as ExpressionSpecification)
-        map.setFilter('room-focus-outline', [
-            'all',
-            ['==', ['get', 'kind'], 'room'],
-            ['in', ['get', 'symbolId'], ['literal', Array.from(others)]],
-        ] as unknown as ExpressionSpecification)
-        // 焦点子图：源 + 一跳邻居的卡片底 + 名字 at-any-zoom。
+        try {
+            ;(map.getSource(FOCUS_SOURCE) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: edges })
+        } catch {
+            /* noop */
+        }
+
         const focusIds = [symId, ...Array.from(others)]
-        const focusNodeFilter = [
+        const nodeFilter = [
             'all',
-            ['==', ['get', 'kind'], 'room'],
+            ['==', ['get', 'kind'], 'symbol'],
             ['in', ['get', 'symbolId'], ['literal', focusIds]],
         ] as unknown as ExpressionSpecification
-        map.setFilter('room-focus-fill', focusNodeFilter)
-        // 焦点标签走 roomLabel **点**（与 room-label 同源，避免大卡片多瓦片重复）。
-        map.setFilter('room-focus-label', [
-            'all',
-            ['==', ['get', 'kind'], 'roomLabel'],
-            ['in', ['get', 'symbolId'], ['literal', focusIds]],
-        ] as unknown as ExpressionSpecification)
-        map.setPaintProperty('room-focus-label', 'text-color', [
-            'case',
-            ['==', ['get', 'symbolId'], symId],
-            '#ea580c',
-            '#1e293b',
-        ] as unknown as ExpressionSpecification)
-        // 背景压暗，焦点子图浮起。
+        for (const l of ['symbol-focus-ring', 'symbol-focus-icon', 'symbol-focus-label']) {
+            try {
+                map.setFilter(l, nodeFilter)
+            } catch {
+                /* noop */
+            }
+        }
+        // 选中徽章 vs 邻居徽章的差异化强调（case-on-symbolId；circle-radius 把 zoom 留最外层）。
+        const isSel = ['==', ['get', 'symbolId'], symId]
+        try {
+            map.setPaintProperty('symbol-focus-ring', 'circle-radius', [
+                'interpolate', ['linear'], ['zoom'],
+                0, ['case', isSel, 13, 9],
+                22, ['case', isSel, 40, 24],
+            ] as unknown as ExpressionSpecification)
+            map.setPaintProperty('symbol-focus-ring', 'circle-stroke-color', ['case', isSel, '#ea580c', '#2563eb'] as unknown as ExpressionSpecification)
+            map.setPaintProperty('symbol-focus-ring', 'circle-stroke-width', ['case', isSel, 4, 2.4] as unknown as ExpressionSpecification)
+            map.setPaintProperty('symbol-focus-ring', 'circle-color', ['case', isSel, 'rgba(234,88,12,0.14)', 'rgba(0,0,0,0)'] as unknown as ExpressionSpecification)
+            map.setPaintProperty('symbol-focus-label', 'text-color', ['case', isSel, '#c2410c', '#1e293b'] as unknown as ExpressionSpecification)
+        } catch {
+            /* layer 未加 */
+        }
+        // 选中符号所在文件色块高亮（填充 + 亮边）→ 一眼确认"点中的符号在这个文件"。
+        const fid = index.nodeIndex.get(symId)?.file
+        const fileFilter = fid
+            ? (['all', ['==', ['get', 'kind'], 'building'], ['==', ['get', 'fileId'], fid]] as unknown as ExpressionSpecification)
+            : NO_FOCUS_BUILDING
+        for (const l of ['building-focus-fill', 'building-focus-outline']) {
+            try {
+                map.setFilter(l, fileFilter)
+            } catch {
+                /* noop */
+            }
+        }
+        // 背景压暗，焦点网络浮起。
         dimBackground()
-        return counts
     }
 
     // focusById：地理高亮（背景上下文）+ 构造紧凑焦点子图数据 → 弹覆盖层。覆盖层内点邻居卡片复用它。
@@ -735,13 +741,15 @@ function wireInteractions(
 // GraphIndex：从完整 geojson 一次性建的"节点名/类型索引 + 出/入边邻接表"。**不用 querySourceFeatures**
 // （那只返回当前已加载瓦片内的要素，远邻居拿不到名字 → 退化成显 id）；用全量索引保证任意位置邻居都解析到名。
 type GraphIndex = {
-    nodeIndex: Map<string, { name: string; kind: string }>
+    nodeIndex: Map<string, { name: string; kind: string; file: string }>
+    pos: Map<string, [number, number]> // 符号 id → 徽章经纬度（聚焦关系网 glyph→glyph 端点精确对齐）
     outAdj: Map<string, Array<{ id: string; rel: string }>>
     inAdj: Map<string, Array<{ id: string; rel: string }>>
 }
 
 function buildGraphIndex(data: MapGeoJSON): GraphIndex {
-    const nodeIndex = new Map<string, { name: string; kind: string }>()
+    const nodeIndex = new Map<string, { name: string; kind: string; file: string }>()
+    const pos = new Map<string, [number, number]>()
     const outAdj = new Map<string, Array<{ id: string; rel: string }>>()
     const inAdj = new Map<string, Array<{ id: string; rel: string }>>()
     const seen = new Set<string>()
@@ -750,7 +758,13 @@ function buildGraphIndex(data: MapGeoJSON): GraphIndex {
         if (!p) continue
         if (p.kind === 'symbol') {
             const id = String(p.symbolId ?? '')
-            if (id && !nodeIndex.has(id)) nodeIndex.set(id, { name: String(p.name ?? ''), kind: String(p.symbolKind ?? '') })
+            if (id && !nodeIndex.has(id)) {
+                nodeIndex.set(id, { name: String(p.name ?? ''), kind: String(p.symbolKind ?? ''), file: String(p.fileId ?? '') })
+                const g = (f as { geometry?: { type?: string; coordinates?: unknown } }).geometry
+                if (g?.type === 'Point' && Array.isArray(g.coordinates) && typeof g.coordinates[0] === 'number' && typeof g.coordinates[1] === 'number') {
+                    pos.set(id, [g.coordinates[0] as number, g.coordinates[1] as number])
+                }
+            }
         } else if (p.kind === 'relEdge') {
             const s = String(p.source ?? '')
             const t = String(p.target ?? '')
@@ -765,7 +779,7 @@ function buildGraphIndex(data: MapGeoJSON): GraphIndex {
             inAdj.get(t)!.push({ id: s, rel })
         }
     }
-    return { nodeIndex, outAdj, inAdj }
+    return { nodeIndex, pos, outAdj, inAdj }
 }
 
 // gatherSubgraph：纯索引查找构造"源 + 一跳邻居（带 relType/方向）"。入边(s→源)=谁指向它；出边(源→t)=它指向谁。

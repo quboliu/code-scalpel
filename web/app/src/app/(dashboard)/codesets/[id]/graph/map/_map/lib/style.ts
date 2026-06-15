@@ -12,6 +12,9 @@ import type {
 } from 'maplibre-gl'
 
 export const SOURCE_ID = 'map'
+// 聚焦关系网专用 source（点击符号时客户端按符号坐标织成 glyph→glyph 直线，端点精确落徽章中心）。
+// 与主 source 分离：聚焦时 setData 注入、清除时置空，互不污染主图层。
+export const FOCUS_SOURCE = 'focus'
 
 const GLYPHS_URL =
     process.env.NEXT_PUBLIC_MAP_GLYPHS_URL ||
@@ -105,29 +108,15 @@ function tierWidth(
     ] as unknown as ExpressionSpecification
 }
 
-// roomColor：房间卡片底色——近白 + 极淡类型 tint（Codex #1：白卡片+类型小信号，非整块大色块）。
-function roomColor(): ExpressionSpecification {
+// glyphSize：符号徽章 icon-size = per-file glyphScale × zoom 曲线。zoom 必须最外层（MapLibre 硬约束：
+// 不许把 zoom interpolate 嵌进 * / case），故外层 interpolate(zoom)、每个 zoom 端点 = glyphScale×常数
+// （纯数据表达式，无 zoom）。lo/hi = zStart 与 zStart+5 处中位文件(glyphScale≈1)的基准尺寸。
+function glyphSize(zStart: number, lo: number, hi: number): ExpressionSpecification {
+    const g = ['coalesce', ['get', 'glyphScale'], 1]
     return [
-        'match',
-        ['get', 'symbolKind'],
-        'Function', '#f4f8ff', // 极淡蓝
-        'Method', '#f2fcf7', // 极淡绿
-        ['Struct', 'Class', 'Interface', 'NamedType', 'TypeAlias', 'Enum'], '#f8f5ff', // 极淡紫
-        ['Constant', 'Variable'], '#fffcf2', // 极淡琥珀
-        '#fbfcfe',
-    ] as unknown as ExpressionSpecification
-}
-
-// roomBorderColor：房间卡片描边——按类型用饱和色（500 档）。白卡片靠彩色描边读出类型（对标设计图）。
-function roomBorderColor(): ExpressionSpecification {
-    return [
-        'match',
-        ['get', 'symbolKind'],
-        'Function', '#3b82f6', // blue-500
-        'Method', '#22c55e', // green-500
-        ['Struct', 'Class', 'Interface', 'NamedType', 'TypeAlias', 'Enum'], '#8b5cf6', // violet-500
-        ['Constant', 'Variable'], '#f59e0b', // amber-500
-        '#94a3b8', // slate-400 兜底
+        'interpolate', ['linear'], ['zoom'],
+        zStart, ['*', g, lo],
+        zStart + 5, ['*', g, hi],
     ] as unknown as ExpressionSpecification
 }
 
@@ -420,6 +409,15 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'line-opacity': interpZoom(zBuilding, 0.65, zBuilding + 3, 0.95),
             },
         },
+        // 选中符号所在文件高亮（问题 3a）：点徽章 → 该文件色块琥珀提亮填充（描边在最上层另画，见 building-focus-outline）。
+        // filter 默认不匹配，MapLibreView 点击时 setFilter 到该 fileId。置于 building-fill 之上、连线/徽章之下作底色。
+        {
+            id: 'building-focus-fill',
+            type: 'fill',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'kind'], '__nofocus__'],
+            paint: { 'fill-color': '#fbbf24', 'fill-opacity': 0.18 },
+        },
         // 符号/容器不再画色块（色块仅到文件层级）——改用 symbol 层的"圆圈+字母徽章"点（见下方）。
         // 这一改去掉了符号级 + 容器级的全部多边形与边界线（杂乱根源），并大幅降低 geojson 体积。
         // 跨文件边捆绑（scope=cross）：符号→符号沿 backbone 走廊路由 + 逐段流量累加（map_router.go），
@@ -517,20 +515,6 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-opacity': interpZoom(zRoom + 0.5, 0.7, zRoom + 2, 0.95),
             },
         },
-        // road-call（每边 intra 直线）：降为 focus-only（default filter 不匹配，click-to-trace 时由
-        // MapLibreView 设到调用链）。常显已由 road-bundle-intra 取代，per-edge relEdge 几何保留供 focus。
-        {
-            id: 'road-call',
-            type: 'line',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], '__nofocus__'],
-            layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: {
-                'line-color': CALL_EDGE,
-                'line-width': interpZoom(zRoom, 0.4, zRoom + 5, 1.6),
-                'line-opacity': interpZoom(zRoom, 0.3, zRoom + 1, 0.75),
-            },
-        },
         {
             id: 'building-label',
             type: 'symbol',
@@ -560,8 +544,10 @@ export function buildLayers(wz: number): LayerSpecification[] {
             },
         },
         {
-            // 符号 = 圆圈+字母徽章点（kind==symbol；色块仅到文件层级）。icon 按 symbolKind（F/M/C/S/I/E/T/K/V），
-            // 大小 ∝ LOC + zoom（大符号徽章更大）；名字落徽章下方。原生碰撞剔除（密时只显大的/容器类型）。
+            // 符号 = 圆圈+字母徽章点（kind==symbol；色块仅到文件层级）。icon 按 symbolKind（F/M/C/S/I/E/T/K/V）。
+            // 大小**不随类型/LOC 变**（问题 1）：icon-size = per-file glyphScale × zoom 曲线 → 同文件所有徽章一致；
+            // glyphScale 由后端按"文件色块面积 / 符号数"算（疏的文件徽章大、密的小 → 充分利用空间，问题 2）。
+            // zoom 必须最外层（MapLibre 不许 zoom interpolate 嵌进 *），故外 interpolate(zoom)、每端点 = glyphScale×常数。
             id: 'symbol',
             type: 'symbol',
             source: SOURCE_ID,
@@ -569,24 +555,20 @@ export function buildLayers(wz: number): LayerSpecification[] {
             minzoom: zSym,
             layout: {
                 'icon-image': kindIconImage(),
-                'icon-size': [
-                    'interpolate', ['linear'], ['zoom'],
-                    zSym, ['interpolate', ['linear'], ['get', 'loc'], 1, 0.34, 80, 0.72],
-                    zSym + 5, ['interpolate', ['linear'], ['get', 'loc'], 1, 0.75, 80, 1.7],
-                ] as unknown as ExpressionSpecification,
+                'icon-size': glyphSize(zSym, 0.55, 2.0),
                 'icon-anchor': 'center',
                 'icon-allow-overlap': false,
                 'icon-optional': false,
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
                 'text-font': [FONT_BOLD],
-                'text-size': interpZoom(zSym + 1, 9, zSym + 5, 13),
+                'text-size': interpZoom(zSym + 1, 10, zSym + 5, 14),
                 'text-anchor': 'top',
-                'text-offset': [0, 0.9], // 名字落在徽章下方
+                'text-offset': [0, 1.5], // 名字落在放大后的徽章下方（避免压住徽章）
                 'text-allow-overlap': false,
                 'text-optional': true, // 名字挤不下时只保留徽章
                 'text-padding': 1,
                 'text-max-width': 10,
-                // 大符号（LOC 多）+ 容器类型优先显（god object / 类先冒头）。
+                // 大符号（LOC 多）+ 容器类型优先显（god object / 类先冒头；仅影响碰撞优先级，不影响尺寸）。
                 'symbol-sort-key': ['*', -1, ['+', ['get', 'loc'], ['case', ['==', ['get', 'isContainer'], true], 1000, 0]]] as unknown as ExpressionSpecification,
             },
             paint: {
@@ -622,75 +604,95 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-halo-width': 2,
             },
         },
-        // ── 点击追踪高亮（round-3）：默认 filter 匹配空，MapLibreView 在点击函数时 setFilter 到
-        // 该函数的调用链（入边/出边，含跨文件）。橙色醒目、置于最顶、低 minzoom（点了任何缩放都看得见链）。
+        // ── 聚焦关系网（问题 3b）：点击符号 → MapLibreView 按徽章坐标在 FOCUS_SOURCE 织成 glyph→glyph
+        // 直线（端点精确落两徽章中心、箭头指目标）+ 高亮选中徽章/邻居/所在文件，其余背景压暗降噪。
+        // 清晰的 node-edge-node 网络，取代旧 road-call-focus（沿走廊弯绕、端点不对齐徽章）。
         {
-            id: 'road-call-focus',
+            id: 'focus-edge-line',
             type: 'line',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], '__nofocus__'],
-            // 无 minzoom：聚焦是显式点击，链路在任意缩放都要可见（hub 的链跨全图，fitBounds 会到很低 zoom）。
+            source: FOCUS_SOURCE, // 只含聚焦边（清除时置空）→ 无需 filter；颜色 per-feature（按关系类型/方向，客户端写入）。
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': FOCUS_EDGE, 'line-width': interpZoom(0, 1.0, 22, 3.4), 'line-opacity': 0.95 },
+            paint: {
+                'line-color': ['get', 'color'] as unknown as ExpressionSpecification,
+                'line-width': interpZoom(0, 1.6, 22, 4.5),
+                'line-opacity': 0.92,
+            },
         },
         {
-            id: 'road-call-focus-arrow',
+            id: 'focus-edge-arrow',
             type: 'symbol',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], '__nofocus__'],
+            source: FOCUS_SOURCE,
             layout: {
                 'symbol-placement': 'line',
-                'symbol-spacing': 80,
+                'symbol-spacing': 110,
                 'text-field': '→',
                 'text-font': [FONT],
-                'text-size': interpZoom(0, 11, 22, 22),
+                'text-size': interpZoom(0, 13, 22, 24),
                 'text-keep-upright': false,
                 'text-allow-overlap': true,
                 'text-rotation-alignment': 'map',
             },
-            paint: { 'text-color': FOCUS_EDGE, 'text-halo-color': HALO, 'text-halo-width': 1.4 },
+            paint: {
+                'text-color': ['get', 'color'] as unknown as ExpressionSpecification,
+                'text-halo-color': HALO,
+                'text-halo-width': 1.6,
+            },
         },
-        // 焦点节点卡片底（Codex P1：焦点子图是真卡片不是空心框）。基底 room-fill 被压暗时，焦点节点
-        // 仍以类型底色实填——源+一跳邻居都填。minzoom 0 任意缩放可见。filter 由 MapLibreView 设。
+        // 选中文件色块亮边（问题 3a）：醒目琥珀粗描边围住选中符号所在文件，置于连线之上让"它在这个文件"一眼可见。
+        // filter 默认不匹配，MapLibreView 点击时 setFilter 到该 fileId。
         {
-            id: 'room-focus-fill',
-            type: 'fill',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'symbolId'], '__nofocus__'],
-            paint: { 'fill-color': roomColor(), 'fill-opacity': 0.95 },
-        },
-        {
-            id: 'room-focus-outline',
+            id: 'building-focus-outline',
             type: 'line',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'symbolId'], '__nofocus__'],
-            layout: { 'line-join': 'round' },
-            paint: { 'line-color': roomBorderColor(), 'line-width': 1.8, 'line-opacity': 0.95 }, // 连通节点：类型彩描边
+            filter: ['==', ['get', 'kind'], '__nofocus__'],
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': FOCUS_EDGE, 'line-width': interpZoom(0, 2.5, 22, 6), 'line-opacity': 0.95 },
         },
+        // 焦点符号光环（问题 3a）：选中符号 + 一跳邻居徽章加描边光环（circle）。选中=琥珀大环、邻居=蓝小环
+        // （circle-radius / circle-stroke-color 的 case-on-symbolId 由 MapLibreView 点击时设）。filter 默认不匹配。
         {
-            id: 'room-focus-source',
-            type: 'line',
+            id: 'symbol-focus-ring',
+            type: 'circle',
             source: SOURCE_ID,
             filter: ['==', ['get', 'symbolId'], '__nofocus__'],
-            paint: { 'line-color': FOCUS_EDGE, 'line-width': 3.4, 'line-opacity': 1 }, // 点击的源函数：醒目粗描边
+            paint: {
+                'circle-radius': interpZoom(0, 9, 22, 26),
+                'circle-color': 'rgba(0,0,0,0)',
+                'circle-stroke-color': FOCUS_EDGE,
+                'circle-stroke-width': 3,
+                'circle-stroke-opacity': 0.95,
+            },
         },
-        // 焦点子图标签（Codex P1：聚焦时源+一跳邻居的名字 at-any-zoom 强制可读）。无 minzoom、
-        // allow-overlap=true：缩放退远到看全 trace 时，参与节点的名字也不消失（解"卡片消失只剩浮线"）。
-        // 字底加白底胶囊感（halo 粗）；置于最顶。filter 由 MapLibreView 动态设为焦点节点集合。
+        // 焦点徽章重绘（问题 3a）：选中 + 邻居徽章 allow-overlap 重画在最顶（基底 symbol 被压暗/碰撞剔除也始终亮）。
         {
-            id: 'room-focus-label',
+            id: 'symbol-focus-icon',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'symbolId'], '__nofocus__'],
+            layout: {
+                'icon-image': kindIconImage(),
+                'icon-size': glyphSize(zSym, 0.85, 2.6),
+                'icon-anchor': 'center',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+            },
+        },
+        // 焦点符号名（问题 3a/3b）：选中 + 邻居名 at-any-zoom 强制可读（选中名橙、邻居深灰，case 由 MapLibreView 设）。
+        {
+            id: 'symbol-focus-label',
             type: 'symbol',
             source: SOURCE_ID,
             filter: ['==', ['get', 'symbolId'], '__nofocus__'],
             layout: {
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
                 'text-font': [FONT_BOLD],
-                'text-size': 12,
+                'text-size': interpZoom(0, 11, 22, 15),
+                'text-anchor': 'top',
+                'text-offset': [0, 1.7],
                 'text-allow-overlap': true,
                 'text-max-width': 14,
             },
             paint: {
-                // 默认深灰；源节点名由 MapLibreView 动态设为橙(case on symId)。白色粗 halo 当卡片底。
                 'text-color': DISTRICT_LABEL_TEXT,
                 'text-halo-color': HALO,
                 'text-halo-width': 2.4,

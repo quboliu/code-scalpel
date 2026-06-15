@@ -1112,6 +1112,11 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	feats := make([]geoFeature, 0, 2048)
 	roomRectByID := map[string]layout.Rect{}
 	roomRectsByFile := map[string]map[string]layout.Rect{} // 每文件房间矩形（街道网格路由用）
+	// 符号徽章延后发射：先收集（缺 glyphScale），全文件扫完算出每文件代表格元尺寸 + 全局参考后，
+	// 回填 per-file glyphScale（同文件所有徽章同尺寸 → 类型/LOC 间一致；疏的文件徽章大、密的小）。
+	symbolFeats := make([]geoFeature, 0, 2048)
+	symbolFeatFile := make([]string, 0, 2048) // 与 symbolFeats 平行：每徽章所属文件（回填 glyphScale 用）
+	fileCell := map[string]float64{}          // 文件 → 代表格元尺寸（叶子种子 min(W,H) 中位数）= 该文件每符号可占的世界跨度
 	count := 0
 	for _, file := range files {
 		syms := symbolsByFile[file]
@@ -1133,9 +1138,20 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			return sorted[i].ID < sorted[j].ID
 		})
 		// 符号 = 圆圈+字母徽章点（前端按 symbolKind 画 F/M/C/S/I/E/T/K/V；色块仅到文件层级，不再画符号/容器多边形）。
-		// 位置 = 叶子种子矩形中心，loc 供前端定徽章大小；roomRectByID 仍记录种子矩形供楼内关系路由（不破）。
+		// 位置 = 叶子种子矩形中心；roomRectByID 仍记录种子矩形供楼内关系路由（不破）。
 		sl := arrangeSymbols(syms, membership, box)
 		roomRectsByFile[file] = sl.leaf // 路由街道网格用种子矩形
+		// 文件代表格元尺寸 = 叶子种子 min(W,H) 的中位数（每符号在该文件内典型可占的世界跨度，越大越疏）。
+		dims := make([]float64, 0, len(sl.leaf))
+		for _, r := range sl.leaf {
+			if d := math.Min(r.W, r.H); d > 0 {
+				dims = append(dims, d)
+			}
+		}
+		if len(dims) > 0 {
+			sort.Float64s(dims)
+			fileCell[file] = dims[len(dims)/2]
+		}
 		for i := range sorted {
 			s := sorted[i]
 			r, isLeaf := sl.leaf[s.ID]
@@ -1144,7 +1160,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			roomRectByID[s.ID] = r
 			count++
-			feats = append(feats, geoFeature{
+			symbolFeats = append(symbolFeats, geoFeature{
 				Type:     "Feature",
 				ID:       "symbol:" + s.ID,
 				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(r.CenterX(), r.CenterY())},
@@ -1153,6 +1169,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
 				},
 			})
+			symbolFeatFile = append(symbolFeatFile, file)
 		}
 		// 容器类型（类/结构体，有成员，不在 leaf）= 徽章点，落其成员 bbox 顶部中点（徽章在方法群上方）。
 		for i := range sorted {
@@ -1178,7 +1195,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				continue
 			}
 			roomRectByID[s.ID] = layout.Rect{X: minx, Y: miny, W: maxx - minx, H: maxy - miny}
-			feats = append(feats, geoFeature{
+			symbolFeats = append(symbolFeats, geoFeature{
 				Type:     "Feature",
 				ID:       "symbol:" + s.ID,
 				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt((minx+maxx)/2, miny)},
@@ -1188,8 +1205,38 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 					"isContainer": true, "memberCount": sl.memberCount[s.ID],
 				},
 			})
+			symbolFeatFile = append(symbolFeatFile, file)
 		}
 	}
+	// per-file glyphScale：徽章尺寸 = f(文件格元尺寸 / 全局参考)。参考 = 各文件代表格元的中位数 → 中位文件
+	// glyphScale≈1；疏的文件（格元大）glyphScale 高=徽章大、密的文件低=徽章小。同文件所有徽章同 scale →
+	// 类型/LOC 间天然一致（问题 1），且充分利用文件色块空间（问题 2，前端 icon-size 乘以它）。
+	refCell := 1.0
+	if len(fileCell) > 0 {
+		cells := make([]float64, 0, len(fileCell))
+		for _, v := range fileCell {
+			cells = append(cells, v)
+		}
+		sort.Float64s(cells)
+		if m := cells[len(cells)/2]; m > 0 {
+			refCell = m
+		}
+	}
+	const glyphScaleMin, glyphScaleMax = 0.55, 2.4
+	for i := range symbolFeats {
+		g := 1.0
+		if c, ok := fileCell[symbolFeatFile[i]]; ok {
+			g = c / refCell
+			if g < glyphScaleMin {
+				g = glyphScaleMin
+			}
+			if g > glyphScaleMax {
+				g = glyphScaleMax
+			}
+		}
+		symbolFeats[i].Properties["glyphScale"] = roundCoord(g)
+	}
+	feats = append(feats, symbolFeats...)
 
 	// 楼内关系边（符号级边捆绑，map_router.go）：沿文件街道网格 Dijkstra 路由 + 逐段流量累加 →
 	// 共享段合并成粗街道（路网观感、bundling），取代「每两点一条独立直线」。确定性顺序。
