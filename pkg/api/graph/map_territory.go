@@ -182,54 +182,83 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 	cornerWorld := func(cid int) [2]float64 {
 		return [2]float64{minX + float64(cid%(N+1))*gw, minY + float64(cid/(N+1))*gh}
 	}
-	extract := func(edges map[int]map[[2]int]bool, ids []string) map[string][][][2]float64 {
-		out := make(map[string][][][2]float64, len(edges))
-		for idx, es := range edges {
-			if len(es) == 0 {
-				continue
-			}
-			for _, ring := range chainEdges(es) {
-				if len(ring) < 4 {
-					continue
-				}
-				world := make([][2]float64, len(ring))
-				for i, cid := range ring {
-					world[i] = cornerWorld(cid)
-				}
-				out[ids[idx]] = append(out[ids[idx]], chaikinClosed(world, territoryChaikin))
-			}
-		}
-		return out
+	// 共享简化（两侧丢同一批点）+ 各自 Chaikin 圆滑 → 相邻文件/包边界既无缝又自然弯曲。
+	// 包边界 ⊆ 文件边界，故用文件边算 keep、两级复用。
+	keep := sharedKeepSet(fileEdges, cornerWorld, math.Min(gw, gh)*sharedSimplifyMul)
+	return territoryResult{
+		pkg:  reconstructChaikin(pkgEdges, pkgIDs, cornerWorld, keep, territoryChaikin),
+		file: reconstructChaikin(fileEdges, fileIDs, cornerWorld, keep, territoryChaikin),
 	}
-	return territoryResult{pkg: extract(pkgEdges, pkgIDs), file: extract(fileEdges, fileIDs)}
 }
 
-const symbolGridN = 72      // 符号级 territory 每文件局部栅格分辨率（够分辨符号又不爆点数；配 simplify 控体积）
-const symbolChaikin = 2     // 符号环 Chaikin 平滑迭代（比省/国少一档，压点数）
-const symbolSimplify = 0.75 // 符号环简化容差 = 此倍格宽（塌掉楼梯直段，5930 环防 geojson 爆炸）
+const symbolGridN = 72        // 符号级 territory 每文件局部栅格分辨率（够分辨符号又不爆点数）
+const symbolChaikin = 2       // 符号环 Chaikin 平滑迭代（比省/国少一档，压点数）
+const sharedSimplifyMul = 0.5 // 共享简化容差 = 此倍格宽（两侧丢同一批点 → 简化后仍无缝）
 
-// simplifyClosed 闭合环简化：丢掉到"前后邻接线段"垂距 < eps 的点（塌平楼梯直段），多趟收敛。
-// 不丢角点（垂距大）。5930 个符号环若不简化，原始楼梯+Chaikin 会让 geojson 爆到 200MB+。
-func simplifyClosed(ring [][2]float64, eps float64) [][2]float64 {
-	for pass := 0; pass < 3 && len(ring) > 8; pass++ {
-		n := len(ring)
-		out := make([][2]float64, 0, n)
-		dropped := false
-		for i := 0; i < n; i++ {
-			prev := ring[(i-1+n)%n]
-			next := ring[(i+1)%n]
-			if len(out) > 0 && distPointSeg(ring[i], prev, next) < eps {
-				dropped = true
-				continue
-			}
-			out = append(out, ring[i])
+// sharedKeepSet 在**共享**边界图上算"保留哪些角点"：相邻区域共用同一 cornerID，故丢点决策一致 →
+// 简化后两侧边界仍完全重合（无缝），再各自 Chaikin 圆滑也对称重合 = 既无缝又自然弯曲。
+// 保留：junction(degree≠2，三块交汇/端点) + 垂距≥eps 的显著拐点；丢：degree2 的近共线点（塌楼梯直段）。
+func sharedKeepSet(allEdges map[int]map[[2]int]bool, cornerWorld func(int) [2]float64, eps float64) map[int]bool {
+	adj := map[int]map[int]bool{}
+	link := func(a, b int) {
+		if adj[a] == nil {
+			adj[a] = map[int]bool{}
 		}
-		ring = out
-		if !dropped {
-			break
+		adj[a][b] = true
+	}
+	for _, es := range allEdges {
+		for e := range es {
+			link(e[0], e[1])
+			link(e[1], e[0])
 		}
 	}
-	return ring
+	keep := make(map[int]bool, len(adj))
+	for c := range adj {
+		if len(adj[c]) != 2 { // junction / 端点：保留（防三岔口撕裂）
+			keep[c] = true
+			continue
+		}
+		ns := make([]int, 0, 2)
+		for n := range adj[c] {
+			ns = append(ns, n)
+		}
+		if distPointSeg(cornerWorld(c), cornerWorld(ns[0]), cornerWorld(ns[1])) >= eps {
+			keep[c] = true // 显著拐点：保留
+		}
+	}
+	return keep
+}
+
+// reconstructChaikin 用共享保留集重建各区域环并 Chaikin 圆滑：相邻区域共用角点 + 共享丢点 →
+// 简化后边界重合，Chaikin（共享边上两侧对称同点）后仍**无缝**且**自然弯曲**。小块兜底不塌没。
+func reconstructChaikin(byRegion map[int]map[[2]int]bool, names []string, cornerWorld func(int) [2]float64, keep map[int]bool, chaikinIters int) map[string][][][2]float64 {
+	out := make(map[string][][][2]float64, len(byRegion))
+	for idx, es := range byRegion {
+		if len(es) == 0 {
+			continue
+		}
+		for _, ring := range chainEdges(es) {
+			if len(ring) < 4 {
+				continue
+			}
+			pts := make([][2]float64, 0, len(ring))
+			for _, cid := range ring {
+				if keep[cid] {
+					pts = append(pts, cornerWorld(cid))
+				}
+			}
+			if len(pts) < 4 { // 兜底：简化后太少（孤立小块）→ 用全角点，不让小区域消失
+				pts = pts[:0]
+				for _, cid := range ring {
+					pts = append(pts, cornerWorld(cid))
+				}
+			}
+			if len(pts) >= 3 {
+				out[names[idx]] = append(out[names[idx]], chaikinClosed(pts, chaikinIters))
+			}
+		}
+	}
+	return out
 }
 
 // computeSymbolTerritories 把"栅格 Voronoi + Chaikin"下沉到符号层：在**文件省多边形内**（扫描线裁剪）
@@ -411,28 +440,11 @@ func computeSymbolTerritories(symRects map[string]layout.Rect, groupOf map[strin
 	cornerWorld := func(cid int) [2]float64 {
 		return [2]float64{minX + float64(cid%(N+1))*gw, minY + float64(cid/(N+1))*gh}
 	}
-	eps := math.Min(gw, gh) * symbolSimplify
-	extract := func(edges map[int]map[[2]int]bool, names []string) map[string][][][2]float64 {
-		out := make(map[string][][][2]float64, len(edges))
-		for idx, es := range edges {
-			if len(es) == 0 {
-				continue
-			}
-			for _, ring := range chainEdges(es) {
-				if len(ring) < 4 {
-					continue
-				}
-				world := make([][2]float64, len(ring))
-				for i, cid := range ring {
-					world[i] = cornerWorld(cid)
-				}
-				// 简化（塌楼梯直段）→ Chaikin 平滑。5930 环必须先简化,否则 geojson 爆炸。
-				out[names[idx]] = append(out[names[idx]], chaikinClosed(simplifyClosed(world, eps), symbolChaikin))
-			}
-		}
-		return out
-	}
-	return extract(symEdges, symIDs), extract(grpEdges, grpIDs)
+	// 共享简化 + 各自 Chaikin → 相邻符号色块既无缝又自然弯曲（取代旧 per-ring simplify 造的缝）。
+	// 容器组边界 ⊆ 符号边界，故用符号边算 keep、两级复用。
+	keep := sharedKeepSet(symEdges, cornerWorld, math.Min(gw, gh)*sharedSimplifyMul)
+	return reconstructChaikin(symEdges, symIDs, cornerWorld, keep, symbolChaikin),
+		reconstructChaikin(grpEdges, grpIDs, cornerWorld, keep, symbolChaikin)
 }
 
 // ringInteriorPoint 求环内部一个稳健的标签锚点（近似 pole of inaccessibility）：在 bbox 内撒点、
