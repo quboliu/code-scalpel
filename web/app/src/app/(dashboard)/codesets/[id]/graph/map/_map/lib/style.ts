@@ -528,11 +528,11 @@ export function buildLayers(wz: number): LayerSpecification[] {
             maxzoom: zSym + 1.5, // 符号名接管后隐去文件名（避免文件名压在符号名上）
 
             layout: {
-                // 文件名 = 贴边"长方形小色块"(chip)：白底圆角 chip(label-chip，icon-text-fit 随文字撑大) + 粗黑字
-                // → 明显易辨、每块明确标出文件名（用户要：文件名更显眼、贴边）。锚点 top → chip 贴文件色块上边缘内侧。
+                // 文件名 = 贴边"长方形彩色色块"(chip)：圆角 chip(label-chip SDF，icon-text-fit 随文字撑成长条) + 白粗字
+                // → 明显易辨、每块明确标出文件名。chip 色 = 该文件区域色(icon-color=['get','color'])；锚点 top → 贴文件色块上边缘内侧。
                 'icon-image': 'label-chip',
                 'icon-text-fit': 'both',
-                'icon-text-fit-padding': [2, 7, 2, 7],
+                'icon-text-fit-padding': [2.5, 10, 2.5, 10], // 横向多留白 → 更像贴边长色条
                 'icon-anchor': 'top',
                 'icon-allow-overlap': false,
                 'icon-optional': false,
@@ -546,7 +546,10 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'symbol-sort-key': ['*', -1, ['get', 'areaTier']] as unknown as ExpressionSpecification,
             },
             paint: {
-                'text-color': '#1e293b', // slate-800 深字（chip 白底上清晰）
+                'icon-color': ['get', 'color'] as unknown as ExpressionSpecification, // chip 底色 = 文件区域色
+                'text-color': '#ffffff', // 白字（彩色 chip 上清晰）
+                'text-halo-color': 'rgba(15,23,42,0.35)', // 浅色 chip 上也读得出
+                'text-halo-width': 1,
             },
         },
         {

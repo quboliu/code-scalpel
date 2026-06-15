@@ -411,7 +411,8 @@ function registerKindIcons(map: MapLibreMap) {
     add('sym-Variable', BLUE, 'V')
     add('sym-default', SLATE, '•')
 
-    // label-chip：可拉伸圆角矩形底（icon-text-fit 用）→ 文件名做成"贴边长方形小色块"，醒目易辨。
+    // label-chip：可拉伸圆角矩形 **SDF** 底（icon-text-fit 随文字撑成长条 + icon-color 按文件区域色重着色）→
+    // 文件名做成"贴边的长方形彩色色块"（色 = 该文件区域色）。SDF=实心白形状，运行时由 icon-color 染色。
     if (!map.hasImage('label-chip')) {
         const W = 32
         const H = 24
@@ -429,16 +430,14 @@ function registerKindIcons(map: MapLibreMap) {
             x.arcTo(0, H, 0, 0, r)
             x.arcTo(0, 0, W, 0, r)
             x.closePath()
-            x.fillStyle = 'rgba(255,255,255,0.95)' // 近白小色块
+            x.fillStyle = '#ffffff' // SDF 掩膜：实心白形状，icon-color 重着色为文件区域色
             x.fill()
-            x.lineWidth = 2
-            x.strokeStyle = 'rgba(71,85,105,0.7)' // slate-600 描边，贴在色块上读得出
-            x.stroke()
             map.addImage('label-chip', x.getImageData(0, 0, W, H), {
                 pixelRatio: 2,
+                sdf: true,
                 stretchX: [[r, W - r]],
                 stretchY: [[r, H - r]],
-                content: [r, 4, W - r, H - 4],
+                content: [r, 3, W - r, H - 3],
             })
         }
     }
@@ -595,6 +594,8 @@ function wireInteractions(
             map.getCanvas().style.cursor = ''
         })
     }
+    // 阻止浏览器原生右键菜单（否则盖住/抢占我们的符号上下文菜单 → "右键不生效"根因）。
+    map.getCanvas().addEventListener('contextmenu', (ev) => ev.preventDefault())
 
     // 焦点态背景压暗（Codex P1：非相关背景 desaturate，让焦点子图浮起）。聚焦时存原 paint、设暗值；
     // 复位时还原。layer 只建一次（fitWhenSized 有 fitted 守卫），故 setPaintProperty 状态稳定。
@@ -827,12 +828,18 @@ function wireInteractions(
     }
     // 右键符号 → 上下文菜单：自选显示哪类一跳关系边（精确控制，不默认无差别全画）。
     map.on('contextmenu', (e) => {
-        const f = map.queryRenderedFeatures(e.point, { layers: ['symbol'] })[0]
+        e.preventDefault()
+        // 容差框：badge 小、右键难精确命中，点附近 ±9px 内有符号即算中。
+        const r = 9
+        const box: [[number, number], [number, number]] = [
+            [e.point.x - r, e.point.y - r],
+            [e.point.x + r, e.point.y + r],
+        ]
+        const f = map.queryRenderedFeatures(box, { layers: ['symbol'] })[0]
         if (!f) {
             setMenu(null)
             return
         }
-        e.preventDefault()
         const symId = String(f.properties?.symbolId ?? '')
         if (!symId) return
         const name = String(f.properties?.name ?? '')

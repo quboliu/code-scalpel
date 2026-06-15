@@ -403,6 +403,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 				"fileId":       n.FileID,
 				"name":         fname,
 				"areaTier":     areaTier,
+				"color":        color,
 				"minLabelZoom": labelMinZoom(labelW, len([]rune(fname)), proj.scale),
 			},
 		})
