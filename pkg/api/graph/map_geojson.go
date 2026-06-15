@@ -5,7 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
-	"hash/fnv"
+	"fmt"
 	"math"
 	"net/http"
 	"path"
@@ -33,7 +33,6 @@ const (
 	coordPrecision   = 1e7 // 经纬度保留 7 位小数（控 JSON 体积）
 	defaultBuildingW = 220.0
 	defaultBuildingH = 96.0
-	mapColorPaletteN = 18 // 与前端 DISTRICT_COLORS 档数一致（评审 P1：10→18 降相邻包撞色）
 )
 
 // GetMapGeoJSON 从已固化布局（Neo4j，M1 写盘）产出 GeoJSON FeatureCollection（lng/lat），
@@ -244,6 +243,13 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		pkgOfFile[n.FileID] = pkg
 		pkgFileCount[pkg]++
 	}
+	// 包配色（路标）：顶层目录 → 基色相（大区），包在族内色相微抖 + 黄金比明度散开（邻包可分、仍同族）。
+	// 一次性算好全包→hex，district/building 同包同色。取代旧"无意义哈希调色板"（colorIndex）。
+	allPkgs := make([]string, 0, len(pkgFileCount))
+	for p := range pkgFileCount {
+		allPkgs = append(allPkgs, p)
+	}
+	pkgColor := pkgColors(allPkgs)
 	// 楼 = level2 文件，嵌套 treemap（社区→包→文件，同包聚拢）。territory 按**包**画（平滑有机色块，map_territory.go）。
 	buildingRects := arrangeBuildings(result, blockByFile, pkgOfFile)
 	territories := computeTerritories(buildingRects, pkgOfFile)
@@ -262,7 +268,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			if len(rings) == 0 {
 				continue
 			}
-			ci := colorIndex(pkg)
+			color := pkgColor[pkg]
 			label := shortPkgName(pkg)
 			spread := roundCoord(packageSpread(pkg, buildingRects, pkgOfFile, world))
 			// 每座岛 = 一个独立 district 要素（Polygon）+ 标签，带 islandId（点击差异化高亮：选中岛更亮、
@@ -283,7 +289,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 					"communityId": pkg, // 兼容前端旧字段（现承载包 id）
 					"islandId":    islandID,
 					"label":       label,
-					"colorIndex":  ci,
+					"color":       color, // 包色（顶层目录色系，前端 ['get','color']）
 					"level":       int(layout.LevelCommunity),
 					"fileCount":   pkgFileCount[pkg],
 					"islandCount": len(rings),
@@ -307,7 +313,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 						"communityId": pkg,
 						"islandId":    islandID,
 						"label":       label,
-						"colorIndex":  ci,
+						"color":       color,
 						"fileCount":   pkgFileCount[pkg],
 						"islandCount": len(rings),
 						"spread":      spread,
@@ -332,14 +338,14 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		seenFile[n.FileID] = true
 		areaTier := blockByFile[n.FileID].AreaTier
 		pkg := pkgOfFile[n.FileID]
-		ci := colorIndex(pkg)
+		color := pkgColor[pkg]
 		props := map[string]any{
 			"kind":        "building",
 			"fileId":      n.FileID,
 			"name":        baseName(n.FileID),
 			"packageId":   n.PackageID,
 			"communityId": n.CommunityID,
-			"colorIndex":  ci, // 文件按包上色（同国同色，省界靠描边分）
+			"color":       color, // 文件按包上色（同国同色，省界靠描边分）
 			"level":       int(layout.LevelFile),
 			"areaTier":    areaTier,
 		}
@@ -511,11 +517,102 @@ func dominantPackage(counts map[string]int) string {
 	return best
 }
 
-// colorIndex 把社区 id 稳定哈希到调色板档位（同社区永远同色，与前端 colorIndex 对齐口径）。
-func colorIndex(id string) int {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(id))
-	return int(h.Sum32() % mapColorPaletteN)
+// familyHues 是顶层目录"大区"基色相（HSL 色相度，0..360）。精选、彼此远离、鲜明耐看。
+// 数量 > 本仓库顶层目录数（9），目录多于此则环绕复用（极少见）。相邻索引≠相邻色相（刻意打散），
+// 故按名字排序的相邻目录也得醒目区分色。
+var familyHues = []float64{215, 145, 30, 270, 190, 345, 95, 45, 245, 320, 170, 5}
+
+// topDir 取包路径首段（顶层目录 = 配色"大区"）。根/空 → "(root)"。
+func topDir(pkg string) string {
+	pkg = strings.Trim(pkg, "/")
+	if pkg == "" || pkg == "." || pkg == "(root)" {
+		return "(root)"
+	}
+	if i := strings.IndexByte(pkg, '/'); i >= 0 {
+		return pkg[:i]
+	}
+	return pkg
+}
+
+// pkgColors 给每个包算一个鲜明 hex 色，编码目录层级（路标 + 可分性）：
+//
+//	顶层目录 → 基色相（同目录同族 → 一眼认出"大区"，如 pkg=蓝、cmd=橙）；
+//	包在族内 → 色相微抖（±band/2）+ 黄金比明度散开 → 同族邻包仍可分、整体同色调。
+//
+// 大目录（本仓库 pkg=73% 包）拿最显眼的基色相（按包数降序分配），是诚实呈现"代码极度集中在 pkg/*"。
+// 确定性：目录按 (包数降序, 名字) 排序，包按名字排序。饱和度固定 → 平整地图观感（描边鲜、填充淡 tint）。
+func pkgColors(pkgs []string) map[string]string {
+	byTop := map[string][]string{}
+	for _, p := range pkgs {
+		t := topDir(p)
+		byTop[t] = append(byTop[t], p)
+	}
+	tops := make([]string, 0, len(byTop))
+	for t := range byTop {
+		tops = append(tops, t)
+	}
+	// 大目录优先拿靠前的基色相（pkg→蓝），确定性 tie-break 名字。
+	sort.Slice(tops, func(i, j int) bool {
+		ni, nj := len(byTop[tops[i]]), len(byTop[tops[j]])
+		if ni != nj {
+			return ni > nj
+		}
+		return tops[i] < tops[j]
+	})
+	const band = 42.0 // 族内色相带宽（度）：同目录包散在 base±band/2 内 → 仍是一族，但邻包可分
+	out := make(map[string]string, len(pkgs))
+	for ti, t := range tops {
+		base := familyHues[ti%len(familyHues)]
+		members := byTop[t]
+		sort.Strings(members)
+		m := len(members)
+		for j, p := range members {
+			frac := 0.5
+			if m > 1 {
+				frac = float64(j) / float64(m-1)
+			}
+			hue := base + (frac-0.5)*band
+			// 黄金比低差异序列散明度：按排序序相邻的包也拿到拉开的明度（叠加色相抖动 → 局部更易分）。
+			li := math.Mod(float64(j)*0.6180339887498949, 1.0)
+			light := 0.44 + li*0.20 // 0.44..0.64
+			out[p] = hslHex(hue, 0.62, light)
+		}
+	}
+	return out
+}
+
+// hslHex 把 HSL（h 度、s/l ∈ [0,1]）转成 "#rrggbb"。
+func hslHex(h, s, l float64) string {
+	h = math.Mod(math.Mod(h, 360)+360, 360)
+	c := (1 - math.Abs(2*l-1)) * s
+	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
+	mm := l - c/2
+	var r, g, b float64
+	switch {
+	case h < 60:
+		r, g, b = c, x, 0
+	case h < 120:
+		r, g, b = x, c, 0
+	case h < 180:
+		r, g, b = 0, c, x
+	case h < 240:
+		r, g, b = 0, x, c
+	case h < 300:
+		r, g, b = x, 0, c
+	default:
+		r, g, b = c, 0, x
+	}
+	to := func(v float64) int {
+		n := int(math.Round((v + mm) * 255))
+		if n < 0 {
+			n = 0
+		}
+		if n > 255 {
+			n = 255
+		}
+		return n
+	}
+	return fmt.Sprintf("#%02x%02x%02x", to(r), to(g), to(b))
 }
 
 // baseName 取文件路径末段（楼标题 = 文件名）。
@@ -959,7 +1056,7 @@ func weightTier(w int) int {
 
 const (
 	districtInset = 56.0 // 区边到楼块的留白（世界单位）
-	packageSubPad = 60.0 // 社区内"包"子块间留白（同包文件聚拢成块、包间留缝 → territory 按包成岛）
+	packageSubPad = 96.0 // 社区内"包"子块间留白（同包文件聚拢成块、包间留缝 → territory 按包成岛；加宽=包国间更通透）
 	streetPad     = 44.0 // 楼块间留白 = 街道
 	buildingWall  = 7.0  // 楼墙内缩（房间不贴楼边）
 	roomPad       = 5.0  // 房间间留白 = 走廊
@@ -1191,7 +1288,6 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	feats = append(feats, buildBundleFeatures("cross", "g", crossSegs, proj)...)
 	return feats, count
 }
-
 
 // shortPkgName 取包路径末 1-2 段作显示标签（如 pkg/graph/neo4j → graph/neo4j），全路径太长。
 func shortPkgName(pkg string) string {

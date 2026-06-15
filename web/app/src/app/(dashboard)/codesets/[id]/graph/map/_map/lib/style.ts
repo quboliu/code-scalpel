@@ -19,28 +19,8 @@ const GLYPHS_URL =
 const FONT = process.env.NEXT_PUBLIC_MAP_FONT || 'Noto Sans Regular'
 const FONT_BOLD = process.env.NEXT_PUBLIC_MAP_FONT_BOLD || 'Noto Sans Bold'
 
-// ── 调色板（18 色，按色相均分降低相邻包撞色概率；与后端 mapColorPaletteN 必须一致）─────
-// 饱和色用作描边/标签；区填充用同色低不透明度 → 淡 tint。评审 P1：10 色复用于 ~93 包 → 撞色，扩到 18。
-const DISTRICT_COLORS = [
-    '#3b82f6', // blue
-    '#22c55e', // green
-    '#f97316', // orange
-    '#8b5cf6', // violet
-    '#06b6d4', // cyan
-    '#f43f5e', // rose
-    '#84cc16', // lime
-    '#ca8a04', // amber
-    '#6366f1', // indigo
-    '#ec4899', // pink
-    '#14b8a6', // teal
-    '#ef4444', // red
-    '#a855f7', // purple
-    '#0ea5e9', // sky
-    '#eab308', // yellow
-    '#10b981', // emerald
-    '#f59e0b', // amber2
-    '#0891b2', // cyan-dark
-]
+// 区（包国）配色：后端按"顶层目录色系"算好每包 hex，前端直接 ['get','color']（见 map_geojson.go
+// pkgColors）。不再前端维护调色板/match——顶层目录=基色相（大区路标），族内色相抖+明度散开区分邻包。
 
 // 楼（文件卡片）。
 const CARD_FILL = '#ffffff'
@@ -64,16 +44,6 @@ const EDGE_TRUNK = '#94a3b8' // 跨社区干道
 // 干道（高速）专用路色：中性 slate，读作"道路"而非语义边（高速是聚合走廊，无单一语义类）。
 const ROAD_HIGHWAY = '#475569' // slate-600
 const ROAD_HIGHWAY_CASING = '#cbd5e1' // 高速描边（casing，地图高速观感）
-
-// districtColor：colorIndex → 调色板色（match 表达式）。
-function districtColor(): ExpressionSpecification {
-    const expr: unknown[] = ['match', ['get', 'colorIndex']]
-    DISTRICT_COLORS.forEach((c, i) => {
-        expr.push(i, c)
-    })
-    expr.push(DISTRICT_COLORS[0]) // fallback
-    return expr as unknown as ExpressionSpecification
-}
 
 // edgeColor：跨社区干道统一灰，否则按 semanticClass 着色。
 function edgeColor(): ExpressionSpecification {
@@ -255,7 +225,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
     const zLabel = wz + 3
     const zRoom = wz + 5 // z3 房间：拉进楼内才显
     const eColor = edgeColor()
-    const dColor = districtColor()
+    // 区色直接取后端算好的包 hex（顶层目录色系）。filter/opacity 的高亮逻辑不变，只换填充/描边色源。
+    const dColor = ['get', 'color'] as unknown as ExpressionSpecification
     return [
         {
             id: 'district-fill',
@@ -414,10 +385,11 @@ export function buildLayers(wz: number): LayerSpecification[] {
             minzoom: zBuilding,
             layout: { 'line-join': 'round' },
             paint: {
-                // 省界：中性细描边（slate），把包地盘分成文件子色块。
-                'line-color': '#94a3b8',
-                'line-width': interpZoom(zBuilding, 0.4, zBuilding + 5, 1.6),
-                'line-opacity': interpZoom(zBuilding, 0.4, zBuilding + 3, 0.8),
+                // 省界：中性描边（slate-500，比原 400 深一档更清晰），把包地盘分成文件子色块。加粗 + 提不透明度，
+                // 让"色块内部的文件块边界"看得清（用户反馈：再清晰粗一点）。
+                'line-color': '#64748b',
+                'line-width': interpZoom(zBuilding, 0.9, zBuilding + 5, 3.0),
+                'line-opacity': interpZoom(zBuilding, 0.65, zBuilding + 3, 0.95),
             },
         },
         // z3 房间（A1）：楼内函数房间，深缩放才显（LOD），面积∝LOC，按符号类型淡彩。

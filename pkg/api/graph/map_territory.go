@@ -19,7 +19,7 @@ import (
 const (
 	territoryGridN     = 340 // 栅格分辨率（每轴格数）—— 够细以把单个文件解析成省级子色块
 	territoryChaikin   = 3   // Chaikin 平滑迭代次数（海岸线圆滑度）
-	territoryCutoffMul = 2.6 // 海洋判定：距最近建筑 > 此倍中位建筑宽 → 海洋（控色块 vs 海洋比例，非整体缩放）
+	territoryCutoffMul = 1.8 // 海洋判定：距最近建筑 > 此倍中位建筑宽 → 海洋。调小 = 海岸线收紧、海洋更宽（更通透的群岛观感）
 )
 
 // territoryResult 同时含两级平滑色块：包(国，pkg→环组) + 文件(省，fileID→环组)。文件天然嵌在包内
@@ -43,8 +43,8 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 	}
 	sort.Strings(files)
 	type bpt struct {
-		x, y             float64
-		fileIdx, pkgIdx  int
+		x, y            float64
+		fileIdx, pkgIdx int
 	}
 	pts := make([]bpt, 0, len(files))
 	fileIDs := make([]string, 0, len(files))
@@ -329,7 +329,6 @@ func ringArea(ring [][2]float64) float64 {
 	return math.Abs(s) / 2
 }
 
-
 // chainEdges 把边集合链成闭环（角点序列，首≠尾）。确定性：起点取最小角点、按邻接最小走。
 func chainEdges(edges map[[2]int]bool) [][]int {
 	adj := map[int][]int{}
@@ -341,8 +340,18 @@ func chainEdges(edges map[[2]int]bool) [][]int {
 		sort.Ints(adj[k])
 	}
 	used := map[[2]int]bool{}
-	mark := func(a, b int) { if a > b { a, b = b, a }; used[[2]int{a, b}] = true }
-	isUsed := func(a, b int) bool { if a > b { a, b = b, a }; return used[[2]int{a, b}] }
+	mark := func(a, b int) {
+		if a > b {
+			a, b = b, a
+		}
+		used[[2]int{a, b}] = true
+	}
+	isUsed := func(a, b int) bool {
+		if a > b {
+			a, b = b, a
+		}
+		return used[[2]int{a, b}]
+	}
 
 	// 确定性起点顺序。
 	starts := make([]int, 0, len(adj))

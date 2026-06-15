@@ -2,7 +2,10 @@ package graph
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"regexp"
+	"sort"
 	"testing"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
@@ -480,6 +483,109 @@ func TestBuildRooms(t *testing.T) {
 	if !(topLat("A") > topLat("B") && topLat("B") > topLat("C")) {
 		t.Fatalf("layering not top-down by call flow: A=%.2f B=%.2f C=%.2f", topLat("A"), topLat("B"), topLat("C"))
 	}
+}
+
+// TestTopDir 验证顶层目录提取（配色"大区"键）。
+func TestTopDir(t *testing.T) {
+	cases := map[string]string{
+		"pkg/api/graph": "pkg",
+		"pkg":           "pkg",
+		"cmd/server":    "cmd",
+		"/internal/x/":  "internal",
+		"":              "(root)",
+		".":             "(root)",
+		"(root)":        "(root)",
+	}
+	for in, want := range cases {
+		if got := topDir(in); got != want {
+			t.Errorf("topDir(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestPkgColors 验证包配色：每包一个合法 #rrggbb、确定性、同顶层目录同基色相（族内聚拢）。
+func TestPkgColors(t *testing.T) {
+	pkgs := []string{
+		"pkg/api/graph", "pkg/api/draw", "pkg/analyzer", "pkg/graph/neo4j",
+		"cmd/server", "cmd/worker", "internal/models", "(root)",
+	}
+	c1 := pkgColors(pkgs)
+	if len(c1) != len(pkgs) {
+		t.Fatalf("pkgColors 覆盖 %d 包, want %d", len(c1), len(pkgs))
+	}
+	hex := regexp.MustCompile(`^#[0-9a-f]{6}$`)
+	for p, c := range c1 {
+		if !hex.MatchString(c) {
+			t.Errorf("包 %q 色 %q 非合法 #rrggbb", p, c)
+		}
+	}
+	// 确定性：同输入两次完全一致（顺序无关，pkgColors 内部排序）。
+	c2 := pkgColors(append([]string(nil), pkgs...))
+	for p, c := range c1 {
+		if c2[p] != c {
+			t.Fatalf("pkgColors 不确定：%q = %q vs %q", p, c, c2[p])
+		}
+	}
+	// 同顶层目录 → 同族（色相相近）：pkg/* 四包的色相极差应 <= band（族内带宽），不跨到别的大区。
+	pkgHues := []float64{}
+	for _, p := range []string{"pkg/api/graph", "pkg/api/draw", "pkg/analyzer", "pkg/graph/neo4j"} {
+		pkgHues = append(pkgHues, hexHue(t, c1[p]))
+	}
+	if spread := hueSpread(pkgHues); spread > 60 {
+		t.Errorf("pkg/* 族内色相极差 %.0f° 过大（应同族聚拢，band≈42）", spread)
+	}
+}
+
+// hexHue 从 #rrggbb 反推 HSL 色相（度），供测试断言同族聚拢。
+func hexHue(t *testing.T, hexc string) float64 {
+	t.Helper()
+	var r, g, b int
+	if _, err := fmt.Sscanf(hexc, "#%02x%02x%02x", &r, &g, &b); err != nil {
+		t.Fatalf("解析色 %q: %v", hexc, err)
+	}
+	rf, gf, bf := float64(r)/255, float64(g)/255, float64(b)/255
+	mx := math.Max(rf, math.Max(gf, bf))
+	mn := math.Min(rf, math.Min(gf, bf))
+	d := mx - mn
+	if d == 0 {
+		return 0
+	}
+	var h float64
+	switch mx {
+	case rf:
+		h = math.Mod((gf-bf)/d, 6)
+	case gf:
+		h = (bf-rf)/d + 2
+	default:
+		h = (rf-gf)/d + 4
+	}
+	h *= 60
+	if h < 0 {
+		h += 360
+	}
+	return h
+}
+
+// hueSpread 求一组色相的极差（度，考虑环绕，取最小弧跨度）。
+func hueSpread(hues []float64) float64 {
+	if len(hues) < 2 {
+		return 0
+	}
+	sorted := append([]float64(nil), hues...)
+	sort.Float64s(sorted)
+	maxGap, gapAt := 0.0, 0
+	for i := range sorted {
+		next := sorted[(i+1)%len(sorted)]
+		gap := next - sorted[i]
+		if i == len(sorted)-1 {
+			gap = next + 360 - sorted[i]
+		}
+		if gap > maxGap {
+			maxGap, gapAt = gap, i
+		}
+	}
+	_ = gapAt
+	return 360 - maxGap
 }
 
 func samePt(a, b []float64) bool {
