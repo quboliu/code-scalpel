@@ -259,6 +259,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	// 楼 = level2 文件，嵌套 treemap（社区→包→文件，同包聚拢）。territory 按**包**画（平滑有机色块，map_territory.go）。
 	buildingRects := arrangeBuildings(result, blockByFile, pkgOfFile)
 	territories := computeTerritories(buildingRects, pkgOfFile)
+	fileRegions := buildFileRegions(buildingRects, territories.file)
 
 	// 区 = **包**（territory 按包画）：每包一个 district 要素（MultiPolygon 含其所有岛屿），按包上色/标签，
 	// 带 islandCount + spread（分散度 = 内聚性信号）。确定性按包名排序。点击高亮同包 = 点这一个要素即整包亮。
@@ -334,7 +335,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 
 	// 楼 = level2 文件，画成**文件子色块（省）**：包国地盘内按文件再划平滑色块（territories.file），
 	// 替掉方框。缺子色块（兜底）回退矩形。文件名标在子色块内部（kind=buildingLabel，每文件一点）。
-	// buildingRects 仍保留供楼内房间布局（深景）。
+	// FileRegion 是楼内符号布局与路由的唯一文件级几何事实源。
 	buildings := make([]geoFeature, 0, len(result.Nodes))
 	seenFile := map[string]bool{}
 	for _, n := range result.Nodes {
@@ -355,29 +356,20 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			"level":       int(layout.LevelFile),
 			"areaTier":    areaTier,
 		}
-		frings := territories.file[n.FileID]
+		region := fileRegions[n.FileID]
+		frings := region.Rings
 		var geom geoGeometry
 		var labelPt []float64
 		var labelW float64 // 标签所在岛/矩形的世界宽（算 minLabelZoom）
 		if len(frings) > 0 {
-			mp := make([][][][]float64, 0, len(frings))
 			biggest, biggestA := frings[0], -1.0
 			for _, ring := range frings {
-				coords := make([][]float64, 0, len(ring)+1)
-				for _, p := range ring {
-					coords = append(coords, proj.pt(p[0], p[1]))
-				}
-				if len(coords) > 0 {
-					coords = append(coords, coords[0])
-				}
-				mp = append(mp, [][][]float64{coords})
 				if a := ringArea(ring); a > biggestA {
 					biggestA, biggest = a, ring
 				}
 			}
-			geom = geoGeometry{Type: "MultiPolygon", Coordinates: mp}
-			ip := ringTopAnchor(biggest) // 文件名 chip 贴该文件色块上边缘
-			labelPt = proj.pt(ip[0], ip[1])
+			geom = geoGeometry{Type: "MultiPolygon", Coordinates: ringsToMultiPolygon(frings, proj)}
+			labelPt = proj.pt(region.LabelAnchor.x, region.LabelAnchor.y)
 			labelW = ringWidthWorld(biggest)
 		} else {
 			rect, ok := buildingRects[n.FileID]
@@ -412,14 +404,14 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 	features = append(features, buildings...)
 
 	// 路由共享上下文（社区/文件骨架）：道路与函数调用边共用同一套走廊。
-	rc := buildRouteCtx(result, buildingRects)
+	rc := buildRouteCtx(result, fileRegions)
 
 	// z3 楼内房间（A1）：每楼内按调用关系分层布局摆函数房间 + 楼内/跨文件调用箭头，深缩放 LOD 才显。
-	rooms, roomCount := buildRooms(buildingRects, symbolsByFile, relEdges, membership, territories.file, proj, rc)
+	rooms, roomCount := buildRooms(fileRegions, symbolsByFile, relEdges, membership, proj, rc)
 	features = append(features, rooms...)
 
 	// 路网（M3 三段式 + M3-B/B1 Gabriel 骨架走廊）：读时从固化几何 + 重排后楼位纯函数派生。
-	roads, roadCounts := buildRoadNetwork(result, proj, buildingRects, rc)
+	roads, roadCounts := buildRoadNetwork(result, proj, fileRegions, rc)
 	features = append(features, roads...)
 
 	fc := geoFeatureCollection{
@@ -652,7 +644,7 @@ type routeCtx struct {
 	commByFile map[string]string
 }
 
-func buildRouteCtx(result *layout.Result, buildingRects map[string]layout.Rect) *routeCtx {
+func buildRouteCtx(result *layout.Result, fileRegions map[string]FileRegion) *routeCtx {
 	commByFile := make(map[string]string, len(result.Nodes))
 	for _, n := range result.Nodes {
 		if n.Level == layout.LevelFile && n.FileID != "" {
@@ -661,12 +653,12 @@ func buildRouteCtx(result *layout.Result, buildingRects map[string]layout.Rect) 
 	}
 	return &routeCtx{
 		commBB:     buildBackbone(result),
-		fileBB:     buildFileBackbones(buildingRects, commByFile),
+		fileBB:     buildFileBackbones(fileRegions, commByFile),
 		commByFile: commByFile,
 	}
 }
 
-func buildRoadNetwork(result *layout.Result, proj projection, buildingRects map[string]layout.Rect, rc *routeCtx) ([]geoFeature, roadCounts) {
+func buildRoadNetwork(result *layout.Result, proj projection, fileRegions map[string]FileRegion, rc *routeCtx) ([]geoFeature, roadCounts) {
 	var counts roadCounts
 
 	commBB := rc.commBB
@@ -674,8 +666,8 @@ func buildRoadNetwork(result *layout.Result, proj projection, buildingRects map[
 	fileBB := rc.fileBB
 	// 路端点 = 重排后楼中心（与 building 几何一致）。
 	endpoint := func(fileID string, fallback [2]float64) [2]float64 {
-		if r, ok := buildingRects[fileID]; ok {
-			return [2]float64{r.CenterX(), r.CenterY()}
+		if r, ok := fileRegions[fileID]; ok {
+			return [2]float64{r.VisualCenter.x, r.VisualCenter.y}
 		}
 		return fallback
 	}
@@ -838,6 +830,7 @@ type backbone struct {
 	bounds   []layout.Rect
 	adj      [][]int
 	predMemo map[int][]int // dijkstra pred 缓存（按 src）
+	gateFunc func(from, to int) [2]float64
 }
 
 // newBackbone 用给定中心点集合建 Gabriel 图：边 (i,j) ⟺ 无第三点落在以 ij 为直径的闭圆内。
@@ -886,6 +879,36 @@ func rectsToBackbone(ids []string, rects []layout.Rect) *backbone {
 	return newBackbone(ids, centers, rects)
 }
 
+func regionsToBackbone(ids []string, regions []FileRegion) *backbone {
+	centers := make([][2]float64, len(ids))
+	bounds := make([]layout.Rect, len(ids))
+	for i, r := range regions {
+		centers[i] = [2]float64{r.VisualCenter.x, r.VisualCenter.y}
+		bounds[i] = r.BBox
+	}
+	bb := newBackbone(ids, centers, bounds)
+	bb.gateFunc = func(from, to int) [2]float64 {
+		p := regions[from].BoundaryExit(
+			point2{x: bb.center[from][0], y: bb.center[from][1]},
+			point2{x: bb.center[to][0], y: bb.center[to][1]},
+		)
+		return [2]float64{p.x, p.y}
+	}
+	return bb
+}
+
+func pointsToBackbone(ids []string, centers [][2]float64) *backbone {
+	bounds := make([]layout.Rect, len(centers))
+	for i, c := range centers {
+		bounds[i] = layout.Rect{X: c[0] - 0.5, Y: c[1] - 0.5, W: 1, H: 1}
+	}
+	bb := newBackbone(ids, centers, bounds)
+	bb.gateFunc = func(from, to int) [2]float64 {
+		return bb.center[from]
+	}
+	return bb
+}
+
 // buildBackbone 用社区 bounds 建社区级骨架（M3-B 跨包干道路网地基）。
 func buildBackbone(result *layout.Result) *backbone {
 	type cc struct {
@@ -907,23 +930,23 @@ func buildBackbone(result *layout.Result) *backbone {
 	return rectsToBackbone(ids, rects)
 }
 
-// buildFileBackbones 每社区用其文件楼 rect（重排后）建一套文件级骨架（B1 包内递归走廊地基）。
+// buildFileBackbones 每社区用其文件地块建一套文件级骨架（B1 包内递归走廊地基）。
 // 单文件社区无包内路网（跳过）。
-func buildFileBackbones(buildingRects map[string]layout.Rect, commByFile map[string]string) map[string]*backbone {
+func buildFileBackbones(fileRegions map[string]FileRegion, commByFile map[string]string) map[string]*backbone {
 	type fr struct {
-		id string
-		r  layout.Rect
+		id     string
+		region FileRegion
 	}
 	byComm := map[string][]fr{}
-	for fileID, r := range buildingRects {
-		if r.W <= 0 || r.H <= 0 {
+	for fileID, region := range fileRegions {
+		if region.Area <= 0 {
 			continue
 		}
 		c := commByFile[fileID]
 		if c == "" {
 			continue
 		}
-		byComm[c] = append(byComm[c], fr{fileID, r})
+		byComm[c] = append(byComm[c], fr{fileID, region})
 	}
 	out := make(map[string]*backbone, len(byComm))
 	for c, files := range byComm {
@@ -932,11 +955,11 @@ func buildFileBackbones(buildingRects map[string]layout.Rect, commByFile map[str
 		}
 		sort.Slice(files, func(i, j int) bool { return files[i].id < files[j].id })
 		ids := make([]string, len(files))
-		rects := make([]layout.Rect, len(files))
+		regions := make([]FileRegion, len(files))
 		for i, f := range files {
-			ids[i], rects[i] = f.id, f.r
+			ids[i], regions[i] = f.id, f.region
 		}
-		out[c] = rectsToBackbone(ids, rects)
+		out[c] = regionsToBackbone(ids, regions)
 	}
 	return out
 }
@@ -949,6 +972,9 @@ func (bb *backbone) dist2(a, b int) float64 {
 
 // gate(from,to)：from 区中心朝 to 区中心方向、from 区边界出口点（匝道接驳点）。
 func (bb *backbone) gate(from, to int) [2]float64 {
+	if bb.gateFunc != nil {
+		return bb.gateFunc(from, to)
+	}
 	return rectExit(bb.center[from][0], bb.center[from][1], bb.center[to][0], bb.center[to][1], bb.bounds[from])
 }
 
@@ -1077,7 +1103,7 @@ type relE struct {
 	src, dst, rel string
 }
 
-func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, fileProvinces map[string][][][2]float64, proj projection, rc *routeCtx) ([]geoFeature, int) {
+func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
@@ -1112,24 +1138,25 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		}
 	}
 
-	files := make([]string, 0, len(buildingRects))
-	for f := range buildingRects {
-		files = append(files, f)
+	files := make([]string, 0, len(symbolsByFile))
+	for f := range symbolsByFile {
+		if _, ok := fileRegions[f]; ok {
+			files = append(files, f)
+		}
 	}
 	sort.Strings(files)
 
 	feats := make([]geoFeature, 0, 2048)
-	roomRectByID := map[string]layout.Rect{}
 	symbolAnchorByID := map[string][2]float64{}
-	roomRectsByFile := map[string]map[string]layout.Rect{} // 每文件房间矩形（街道网格路由用）
+	symbolIDsByFile := map[string][]string{}
 	count := 0
 	for _, file := range files {
 		syms := symbolsByFile[file]
 		if len(syms) == 0 {
 			continue
 		}
-		box := insetRect(buildingRects[file], buildingWall)
-		if box.W <= 0 || box.H <= 0 {
+		region := fileRegions[file]
+		if region.Area <= 0 {
 			continue
 		}
 		sorted := append([]csneo4j.ProjectSymbol(nil), syms...)
@@ -1143,18 +1170,16 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			return sorted[i].ID < sorted[j].ID
 		})
 		// 符号 = 圆圈+字母徽章点（前端按 symbolKind 画 F/M/C/S/I/E/T/K/V；色块仅到文件层级，不再画符号/容器多边形）。
-		// 位置 = degree 中心优先的可见符号种子矩形中心；roomRectByID 记录种子矩形供楼内关系路由。
-		sl := arrangeSymbolsByDegreeInProvince(syms, membership, degreeBySymbol, box, fileProvinces[file])
-		roomRectsByFile[file] = sl.seed // 路由街道网格用种子矩形
+		// 位置 = FileRegion 内 degree 中心优先的真实 symbol anchor；seed rect 不再作为路由事实源。
+		sl := arrangeSymbolsInRegion(syms, membership, degreeBySymbol, region)
 		for i := range sorted {
 			s := sorted[i]
-			r, ok := sl.seed[s.ID]
+			anchor, ok := sl.anchor[s.ID]
 			if !ok {
 				continue
 			}
-			roomRectByID[s.ID] = r
-			anchor := [2]float64{r.CenterX(), r.CenterY()}
-			symbolAnchorByID[s.ID] = anchor
+			symbolAnchorByID[s.ID] = [2]float64{anchor.x, anchor.y}
+			symbolIDsByFile[file] = append(symbolIDsByFile[file], s.ID)
 			count++
 			props := map[string]any{
 				"kind": "symbol", "symbolId": s.ID, "fileId": file,
@@ -1169,7 +1194,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			feats = append(feats, geoFeature{
 				Type:       "Feature",
 				ID:         "symbol:" + s.ID,
-				Geometry:   geoGeometry{Type: "Point", Coordinates: proj.pt(anchor[0], anchor[1])},
+				Geometry:   geoGeometry{Type: "Point", Coordinates: proj.pt(anchor.x, anchor.y)},
 				Properties: props,
 			})
 		}
@@ -1179,15 +1204,11 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		if p, ok := symbolAnchorByID[id]; ok {
 			return p, true
 		}
-		r, ok := roomRectByID[id]
-		if !ok {
-			return [2]float64{}, false
-		}
-		return [2]float64{r.CenterX(), r.CenterY()}, true
+		return [2]float64{}, false
 	}
 
-	// 楼内关系边（符号级边捆绑，map_router.go）：沿文件街道网格 Dijkstra 路由 + 逐段流量累加 →
-	// 共享段合并成粗街道（路网观感、bundling），取代「每两点一条独立直线」。确定性顺序。
+	// 楼内关系边（符号级边捆绑）：沿符号级 backbone 路由 + 逐段流量累加 →
+	// 共享段合并成粗街道（路网观感、bundling），取代旧矩形网格 fileRouter。确定性顺序。
 	// 每条 relEdge 要素保留（几何 = 路由折线，供未来 focus 重接，dormant）；新增 bundle 段要素作常显路网。
 	for _, file := range files {
 		edges := intraEdges[file]
@@ -1203,24 +1224,28 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			return edges[i].rel < edges[j].rel
 		})
-		router := newFileRouter(roomRectsByFile[file])
+		router := symbolBackbone(symbolIDsByFile[file], symbolAnchorByID)
 		segs := map[[4]int64]*latticeSeg{}
 		for _, e := range edges {
-			su, ok1 := roomRectByID[e.src]
-			dv, ok2 := roomRectByID[e.dst]
+			sp, ok1 := symbolAnchor(e.src)
+			dp, ok2 := symbolAnchor(e.dst)
 			if !ok1 || !ok2 {
 				continue
 			}
 			var pts [][2]float64
 			if router != nil {
-				pts = router.route(e.src, e.dst, e.rel, segs)
+				if si, ok3 := router.idx[e.src]; ok3 {
+					if di, ok4 := router.idx[e.dst]; ok4 && si != di {
+						if path := router.pathDirected(si, di); len(path) >= 2 {
+							pts = compactPolyline(routeAlongBackbone(router, path, sp, dp))
+						}
+					}
+				}
 			}
 			if pts == nil {
-				sp, _ := symbolAnchor(e.src)
-				dp, _ := symbolAnchor(e.dst)
-				pts = routeOrthogonalAnchored(su, dv, sp, dp) // 兜底（无路由器/不可达），不丢边
-				accumulatePolyWithStubDepth(segs, pts, e.rel, 2)
+				pts = [][2]float64{sp, dp}
 			}
+			accumulatePolyWithStubDepth(segs, pts, e.rel, 2)
 			coords := make([][]float64, 0, len(pts))
 			for _, p := range pts {
 				coords = append(coords, proj.pt(p[0], p[1]))
@@ -1313,6 +1338,46 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	}
 	feats = append(feats, buildBundleFeatures("cross", "g", crossSegs, proj)...)
 	return feats, count
+}
+
+func symbolBackbone(ids []string, anchors map[string][2]float64) *backbone {
+	unique := make([]string, 0, len(ids))
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		if _, ok := anchors[id]; !ok {
+			continue
+		}
+		seen[id] = true
+		unique = append(unique, id)
+	}
+	sort.Strings(unique)
+	if len(unique) < 2 {
+		return nil
+	}
+	centers := make([][2]float64, len(unique))
+	for i, id := range unique {
+		centers[i] = anchors[id]
+	}
+	return pointsToBackbone(unique, centers)
+}
+
+func compactPolyline(poly [][2]float64) [][2]float64 {
+	if len(poly) < 2 {
+		return poly
+	}
+	out := make([][2]float64, 0, len(poly))
+	for _, p := range poly {
+		if len(out) == 0 || math.Hypot(out[len(out)-1][0]-p[0], out[len(out)-1][1]-p[1]) > 1e-6 {
+			out = append(out, p)
+		}
+	}
+	if len(out) < 2 {
+		return poly[:2]
+	}
+	return out
 }
 
 func relationshipPathID(rel, src, dst string) string {

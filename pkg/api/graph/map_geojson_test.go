@@ -209,12 +209,12 @@ func TestBuildRoadNetwork(t *testing.T) {
 	})
 	proj, _, _ := computeProjection(res)
 
-	// 空 buildingRects → 端点取 e.Points（保持本测试对社区级走廊/bundling 的断言口径）。
-	br := map[string]layout.Rect{}
-	rc := buildRouteCtx(res, br)
-	feats, counts := buildRoadNetwork(res, proj, br, rc)
+	// 空 FileRegion → 端点取 e.Points（保持本测试对社区级走廊/bundling 的断言口径）。
+	regions := map[string]FileRegion{}
+	rc := buildRouteCtx(res, regions)
+	feats, counts := buildRoadNetwork(res, proj, regions, rc)
 	// 确定性：同输入两次产物完全一致。
-	feats2, _ := buildRoadNetwork(res, proj, br, rc)
+	feats2, _ := buildRoadNetwork(res, proj, regions, rc)
 	if b1, _ := json.Marshal(feats); string(b1) != mustJSON(t, feats2) {
 		t.Fatal("buildRoadNetwork not deterministic")
 	}
@@ -301,7 +301,8 @@ func TestBackboneGabrielCorridor(t *testing.T) {
 		t.Fatalf("A-C must NOT be a direct Gabriel edge (B inside diameter circle); adj=%v", bb.adj)
 	}
 
-	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, map[string]layout.Rect{}, buildRouteCtx(res, map[string]layout.Rect{}))
+	regions := map[string]FileRegion{}
+	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, regions, buildRouteCtx(res, regions))
 	// 干道 = 骨架边 A-B + B-C（A→C 流量途经两段，各承载 5）。
 	if counts.highway != 2 || counts.street != 1 || counts.local != 0 {
 		t.Fatalf("counts = %+v, want highway:2 street:1 local:0", counts)
@@ -347,7 +348,8 @@ func TestIntraPackageBackboneRouting(t *testing.T) {
 	for _, b := range res.Blocks {
 		brects[b.FileID] = b.Rect
 	}
-	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, brects, buildRouteCtx(res, brects))
+	regions := buildFileRegions(brects, nil)
+	feats, counts := buildRoadNetwork(res, projection{cx: 0, cy: 0, scale: 1}, regions, buildRouteCtx(res, regions))
 	if counts.local != 1 || counts.highway != 0 || counts.street != 0 {
 		t.Fatalf("counts = %+v, want local:1 highway:0 street:0", counts)
 	}
@@ -424,7 +426,8 @@ func TestBuildRooms(t *testing.T) {
 		{SrcID: "fn:B", DstID: "fn:C", RelType: "CALLS"},
 	}
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
-	feats, count := buildRooms(buildingRects, syms, relEdges, nil, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
+	regions := buildFileRegions(buildingRects, nil)
+	feats, count := buildRooms(regions, syms, relEdges, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
 	if count != 3 {
 		t.Fatalf("symbols = %d, want 3", count)
 	}
@@ -528,7 +531,8 @@ func TestBuildRooms_RelEdgeEndsAtContainerSymbolAnchor(t *testing.T) {
 		{SrcID: "method:Analyze", DstID: "struct:AnalysisResult", RelType: "RETURNS"},
 	}
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
-	feats, _ := buildRooms(buildingRects, syms, relEdges, membership, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
+	regions := buildFileRegions(buildingRects, nil)
+	feats, _ := buildRooms(regions, syms, relEdges, membership, projection{cx: 0, cy: 0, scale: 1}, rc)
 
 	var targetSymbol *geoFeature
 	var relEdge *geoFeature
@@ -777,13 +781,10 @@ func TestArrangeSymbolsInProvinceRadial(t *testing.T) {
 		{ID: "type:mode", Kind: "Enum", Name: "Mode", StartLine: 125, EndLine: 135},
 	}
 
-	sl := arrangeSymbolsInProvince(syms, nil, box, province)
+	region := newFileRegion("f.go", box, province)
+	sl := arrangeSymbolsInRegion(syms, nil, nil, region)
 	if len(sl.seed) != len(syms) {
 		t.Fatalf("seed count = %d, want %d", len(sl.seed), len(syms))
-	}
-	center, ok := radialLayoutCenter(box, province)
-	if !ok {
-		t.Fatal("radialLayoutCenter 未使用 province")
 	}
 	for id, r := range sl.seed {
 		p := point2{x: r.CenterX(), y: r.CenterY()}
@@ -793,12 +794,12 @@ func TestArrangeSymbolsInProvinceRadial(t *testing.T) {
 	}
 	dist := func(id string) float64 {
 		r := sl.seed[id]
-		return math.Hypot(r.CenterX()-center.x, r.CenterY()-center.y)
+		return math.Hypot(r.CenterX()-region.VisualCenter.x, r.CenterY()-region.VisualCenter.y)
 	}
 	if !(dist("fn:main") < dist("type:svc") && dist("fn:main") < dist("var:cache")) {
 		t.Fatalf("函数未优先靠中心：main=%.2f type=%.2f var=%.2f", dist("fn:main"), dist("type:svc"), dist("var:cache"))
 	}
-	sl2 := arrangeSymbolsInProvince(syms, nil, box, province)
+	sl2 := arrangeSymbolsInRegion(syms, nil, nil, region)
 	for id, r := range sl.seed {
 		if sl2.seed[id] != r {
 			t.Fatalf("province 径向布局不确定：%s %+v vs %+v", id, r, sl2.seed[id])
@@ -817,7 +818,8 @@ func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *test
 	}
 	degree := map[string]int{"hub": 9, "mid": 3, "low": 1}
 
-	sl := arrangeSymbolsByDegreeInProvince(syms, nil, degree, box, province)
+	region := newFileRegion("f.go", box, province)
+	sl := arrangeSymbolsInRegion(syms, nil, degree, region)
 	if sl.rank["hub"] != 0 {
 		t.Fatalf("高连接 hub rank=%d，期望 0", sl.rank["hub"])
 	}
@@ -825,10 +827,9 @@ func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *test
 		t.Fatalf("rank 未按 degree 优先：hub=%d mid=%d low=%d cold=%d", sl.rank["hub"], sl.rank["mid"], sl.rank["low"], sl.rank["cold"])
 	}
 
-	center, _ := radialLayoutCenter(box, province)
 	dist := func(id string) float64 {
 		r := sl.seed[id]
-		return math.Hypot(r.CenterX()-center.x, r.CenterY()-center.y)
+		return math.Hypot(r.CenterX()-region.VisualCenter.x, r.CenterY()-region.VisualCenter.y)
 	}
 	if !(dist("hub") <= dist("mid") && dist("mid") <= dist("low")) {
 		t.Fatalf("连接数高的符号未更靠中心：hub=%.2f mid=%.2f low=%.2f", dist("hub"), dist("mid"), dist("low"))
@@ -838,6 +839,66 @@ func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *test
 		if !pointInProvince(p, province) {
 			t.Fatalf("symbol %s center %+v 不在 province 内，rect=%+v", id, p, r)
 		}
+	}
+}
+
+func TestArrangeSymbolsInRegionUsesFileProvinceCenter(t *testing.T) {
+	oldRect := layout.Rect{X: 20, Y: 260, W: 140, H: 100}
+	province := [][][2]float64{{{0, 0}, {600, 0}, {600, 400}, {0, 400}}}
+	region := buildFileRegions(map[string]layout.Rect{"f.go": oldRect}, map[string][][][2]float64{"f.go": province})["f.go"]
+	syms := []csneo4j.ProjectSymbol{
+		{ID: "hub", Kind: "Function", Name: "Hub", StartLine: 1, EndLine: 80},
+		{ID: "s1", Kind: "Function", Name: "S1", StartLine: 81, EndLine: 100},
+		{ID: "s2", Kind: "Method", Name: "S2", StartLine: 101, EndLine: 120},
+		{ID: "s3", Kind: "Struct", Name: "S3", StartLine: 121, EndLine: 140},
+		{ID: "s4", Kind: "Constant", Name: "S4", StartLine: 141, EndLine: 141},
+		{ID: "s5", Kind: "Variable", Name: "S5", StartLine: 142, EndLine: 145},
+		{ID: "s6", Kind: "Function", Name: "S6", StartLine: 146, EndLine: 170},
+		{ID: "s7", Kind: "Method", Name: "S7", StartLine: 171, EndLine: 190},
+		{ID: "s8", Kind: "Enum", Name: "S8", StartLine: 191, EndLine: 210},
+	}
+	sl := arrangeSymbolsInRegion(syms, nil, map[string]int{"hub": 20}, region)
+	if sl.rank["hub"] != 0 {
+		t.Fatalf("hub rank=%d，期望 0", sl.rank["hub"])
+	}
+	hub := sl.anchor["hub"]
+	if d := math.Hypot(hub.x-region.VisualCenter.x, hub.y-region.VisualCenter.y); d > 1e-6 {
+		t.Fatalf("hub 未落在 FileRegion visual center：dist=%.6f hub=%+v center=%+v", d, hub, region.VisualCenter)
+	}
+	outsideOldRect := 0
+	for id, p := range sl.anchor {
+		if !region.Contains(p) {
+			t.Fatalf("symbol %s anchor %+v 不在 FileRegion 内", id, p)
+		}
+		if !pointInRect(p, oldRect) {
+			outsideOldRect++
+		}
+	}
+	if outsideOldRect < 3 {
+		t.Fatalf("只有 %d 个符号落在旧 rect 外，说明仍被旧矩形束缚", outsideOldRect)
+	}
+}
+
+func TestFileBackboneGateUsesFileRegionBoundary(t *testing.T) {
+	regions := buildFileRegions(
+		map[string]layout.Rect{
+			"a.go": {X: 20, Y: 260, W: 140, H: 100},
+			"b.go": {X: 1020, Y: 260, W: 140, H: 100},
+		},
+		map[string][][][2]float64{
+			"a.go": {{{0, 0}, {600, 0}, {600, 400}, {0, 400}}},
+			"b.go": {{{1000, 0}, {1600, 0}, {1600, 400}, {1000, 400}}},
+		},
+	)
+	bbs := buildFileBackbones(regions, map[string]string{"a.go": "c", "b.go": "c"})
+	bb := bbs["c"]
+	if bb == nil {
+		t.Fatal("missing file backbone")
+	}
+	ai, bi := bb.idx["a.go"], bb.idx["b.go"]
+	g := bb.gate(ai, bi)
+	if g[0] < 590 {
+		t.Fatalf("gate x=%.2f，仍像旧 rect 边界；期望接近 FileRegion 右边界 600", g[0])
 	}
 }
 

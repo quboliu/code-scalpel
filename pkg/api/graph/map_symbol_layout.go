@@ -29,6 +29,7 @@ const (
 // （未来 territory 可聚合到容器/kind 区）+ 容器成员数 + degree/rank。矩形只作种子/路由，不直接画。
 type symbolLayout struct {
 	seed        map[string]layout.Rect // 可见符号种子矩形（包含有成员的容器符号）
+	anchor      map[string]point2      // 符号真实锚点；新 FileRegion 主链路以此为准
 	groupOf     map[string]string      // 符号 → 组 key（"C:容器" / "G:func/type/const/var"），territory 聚合
 	memberCount map[string]int         // 容器 id → 文件内成员数
 	degree      map[string]int         // 符号 → 关系连接数（与关系路网同源）
@@ -37,27 +38,19 @@ type symbolLayout struct {
 
 // arrangeSymbols 文件内符号布局。container = member_id→container_id（语言无关，来自 DEFINES/CONTAINS）。
 func arrangeSymbols(syms []csneo4j.ProjectSymbol, container map[string]string, box layout.Rect) symbolLayout {
-	return arrangeSymbolsByDegreeInProvince(syms, container, nil, box, nil)
+	return arrangeSymbolsInRegion(syms, container, nil, newFileRegion("", box, nil))
 }
 
-// arrangeSymbolsInProvince 文件内符号布局：
-//   - 保留容器聚合和 kind 分组语义；
-//   - degree 高的符号优先从中心向外铺开；
-//   - province 可用时，用文件色块边界裁剪射线，保证 symbol 中心落在文件色块内；
-//   - 无 province 时回退到文件矩形内的确定性中心扩散。
-func arrangeSymbolsInProvince(syms []csneo4j.ProjectSymbol, container map[string]string, box layout.Rect, province [][][2]float64) symbolLayout {
-	return arrangeSymbolsByDegreeInProvince(syms, container, nil, box, province)
-}
-
-func arrangeSymbolsByDegreeInProvince(syms []csneo4j.ProjectSymbol, container map[string]string, degree map[string]int, box layout.Rect, province [][][2]float64) symbolLayout {
+func arrangeSymbolsInRegion(syms []csneo4j.ProjectSymbol, container map[string]string, degree map[string]int, region FileRegion) symbolLayout {
 	out := symbolLayout{
 		seed:        map[string]layout.Rect{},
+		anchor:      map[string]point2{},
 		groupOf:     map[string]string{},
 		memberCount: map[string]int{},
 		degree:      map[string]int{},
 		rank:        map[string]int{},
 	}
-	if len(syms) == 0 || box.W <= 0 || box.H <= 0 {
+	if len(syms) == 0 || region.Area <= 0 {
 		return out
 	}
 	byID := make(map[string]csneo4j.ProjectSymbol, len(syms))
@@ -66,7 +59,6 @@ func arrangeSymbolsByDegreeInProvince(syms []csneo4j.ProjectSymbol, container ma
 		byID[s.ID] = s
 		idset[s.ID] = true
 	}
-	// containerOf：解析符号的容器（须同文件、是容器 kind、非自身），否则 ""。
 	containerOf := func(id string) string {
 		c := container[id]
 		if c == "" || c == id || !idset[c] {
@@ -77,7 +69,6 @@ func arrangeSymbolsByDegreeInProvince(syms []csneo4j.ProjectSymbol, container ma
 		}
 		return c
 	}
-	// 哪些容器有≥1 成员。容器自身仍作为可见符号参与统一布局。
 	usedContainer := map[string]bool{}
 	for _, s := range syms {
 		if c := containerOf(s.ID); c != "" {
@@ -144,10 +135,11 @@ func arrangeSymbolsByDegreeInProvince(syms []csneo4j.ProjectSymbol, container ma
 	if totalLoc <= 0 {
 		totalLoc = float64(len(items))
 	}
-	centers := centerOutSymbolCenters(items, box, province)
+	centers := centerOutSymbolCentersInRegion(items, region)
 	for i, item := range items {
 		c := centers[i]
-		out.seed[item.id] = symbolSeedRect(c, item.loc, totalLoc, len(items), box)
+		out.anchor[item.id] = c
+		out.seed[item.id] = symbolSeedRectInRegion(c, item.loc, totalLoc, len(items), region)
 		out.groupOf[item.id] = item.group
 		out.degree[item.id] = item.degree
 		out.rank[item.id] = i
@@ -185,40 +177,47 @@ type point2 struct {
 	y float64
 }
 
-func centerOutSymbolCenters(items []symbolLayoutItem, box layout.Rect, province [][][2]float64) []point2 {
+func centerOutSymbolCentersInRegion(items []symbolLayoutItem, region FileRegion) []point2 {
 	centers := make([]point2, len(items))
 	if len(items) == 0 {
 		return centers
 	}
-	center, useProvince := radialLayoutCenter(box, province)
+	center := region.VisualCenter
 	centers[0] = center
 	phase := radialPhase(items)
-	margin := math.Min(box.W, box.H) * 0.035
-	if margin < 4 {
-		margin = 4
+	spacing := math.Sqrt(region.Area / float64(len(items)))
+	if spacing <= 0 || math.IsNaN(spacing) || math.IsInf(spacing, 0) {
+		spacing = math.Max(math.Min(region.BBox.W, region.BBox.H)/math.Sqrt(float64(len(items))), 1)
+	}
+	clearance := math.Min(spacing*0.28, math.Max(region.InRadius*0.35, 1))
+	if clearance < 1 {
+		clearance = 1
 	}
 	attempts := centerOutCandidateAttempts(len(items))
 	for i := 1; i < len(items); i++ {
-		frac := 1.0
-		if len(items) > 1 {
-			frac = math.Sqrt(float64(i) / float64(len(items)-1))
-		}
+		radius := spacing * math.Sqrt(float64(i)) * 0.92
 		best := point2{}
 		bestScore := math.Inf(-1)
 		found := false
 		for a := 0; a < attempts; a++ {
-			theta := phase + float64(i-1)*goldenAngle + float64(a)*2*math.Pi/float64(attempts)
-			p := centerOutCandidate(center, theta, frac, margin, box, province, useProvince)
-			if !validSymbolPoint(p, box, province, useProvince) {
+			theta := phase + float64(i)*goldenAngle + float64(a)*2*math.Pi/float64(attempts)
+			raw := point2{x: center.x + math.Cos(theta)*radius, y: center.y + math.Sin(theta)*radius}
+			p := region.InsetFromBoundary(center, raw, clearance)
+			if !region.Contains(p) {
 				continue
 			}
 			score := nearestDistance2(p, centers[:i])
+			// 轻微奖励远离中心，避免大量外圈候选被拉回同一内点。
+			dc := (p.x-center.x)*(p.x-center.x) + (p.y-center.y)*(p.y-center.y)
+			score += dc * 0.015
 			if score > bestScore {
 				best, bestScore, found = p, score, true
 			}
 		}
 		if !found {
-			best = centerOutCandidate(center, phase+float64(i-1)*goldenAngle, frac, margin, box, province, useProvince)
+			theta := phase + float64(i)*goldenAngle
+			raw := point2{x: center.x + math.Cos(theta)*radius, y: center.y + math.Sin(theta)*radius}
+			best = region.InsetFromBoundary(center, raw, clearance)
 		}
 		centers[i] = best
 	}
@@ -234,35 +233,6 @@ func centerOutCandidateAttempts(n int) int {
 	default:
 		return 48
 	}
-}
-
-func centerOutCandidate(center point2, theta, frac, margin float64, box layout.Rect, province [][][2]float64, useProvince bool) point2 {
-	dx, dy := math.Cos(theta), math.Sin(theta)
-	limit := rayRectExitDistance(center, dx, dy, box)
-	if useProvince {
-		if d := rayProvinceExitDistance(center, dx, dy, province); d > 0 && d < limit {
-			limit = d
-		}
-	}
-	if limit < margin {
-		limit = margin
-	}
-	radius := (limit - margin) * frac * 0.94
-	if radius < 0 {
-		radius = 0
-	}
-	p := point2{x: center.x + dx*radius, y: center.y + dy*radius}
-	if useProvince && !pointInProvince(p, province) {
-		p = pullTowardCenterUntilInside(center, p, province)
-	}
-	return clampPointToRect(p, box)
-}
-
-func validSymbolPoint(p point2, box layout.Rect, province [][][2]float64, useProvince bool) bool {
-	if !pointInRect(p, box) {
-		return false
-	}
-	return !useProvince || pointInProvince(p, province)
 }
 
 func nearestDistance2(p point2, placed []point2) float64 {
@@ -291,24 +261,7 @@ func radialPhase(items []symbolLayoutItem) float64 {
 	return float64(h.Sum64()%mod) / mod * 2 * math.Pi
 }
 
-func radialLayoutCenter(box layout.Rect, province [][][2]float64) (point2, bool) {
-	boxCenter := point2{x: box.CenterX(), y: box.CenterY()}
-	if len(province) == 0 {
-		return boxCenter, false
-	}
-	if pointInProvince(boxCenter, province) {
-		return boxCenter, true
-	}
-	if c, ok := largestRingCentroid(province); ok && pointInRect(c, box) && pointInProvince(c, province) {
-		return c, true
-	}
-	if c, ok := nearestPointInProvinceWithinBox(boxCenter, box, province); ok {
-		return c, true
-	}
-	return boxCenter, false
-}
-
-func symbolSeedRect(center point2, loc, totalLoc float64, n int, box layout.Rect) layout.Rect {
+func symbolSeedRectInRegion(center point2, loc, totalLoc float64, n int, region FileRegion) layout.Rect {
 	if loc <= 0 {
 		loc = 1
 	}
@@ -318,49 +271,23 @@ func symbolSeedRect(center point2, loc, totalLoc float64, n int, box layout.Rect
 	if n < 1 {
 		n = 1
 	}
-	base := math.Sqrt(box.W*box.H/float64(n)) * 0.44
+	base := math.Sqrt(region.Area/float64(n)) * 0.28
 	avgLoc := totalLoc / float64(n)
 	locScale := math.Sqrt(loc / avgLoc)
-	locScale = clampFloat(locScale, 0.75, 1.35)
+	locScale = clampFloat(locScale, 0.75, 1.25)
 	side := base * locScale
-	minSide := math.Min(box.W, box.H) * 0.025
-	if minSide < 6 {
-		minSide = math.Min(box.W, box.H) * 0.08
+	limit := region.DistanceToBoundary(center) * 1.6
+	if limit > 0 && !math.IsInf(limit, 0) && !math.IsNaN(limit) {
+		side = math.Min(side, limit)
 	}
-	maxSide := math.Min(box.W, box.H) * 0.22
-	if maxSide < minSide {
-		maxSide = minSide
-	}
+	minSide := math.Max(math.Sqrt(region.Area/float64(n))*0.08, 2)
+	maxSide := math.Max(math.Sqrt(region.Area/float64(n))*0.42, minSide)
 	side = clampFloat(side, minSide, maxSide)
-	aspect := math.Sqrt(box.W / box.H)
-	aspect = clampFloat(aspect, 0.75, 1.33)
-	w, h := side*aspect, side/aspect
-	if w > box.W {
-		w = box.W
-	}
-	if h > box.H {
-		h = box.H
-	}
-	if room := 2 * math.Min(center.x-box.X, box.Right()-center.x); room > 0 {
-		w = math.Min(w, room)
-	}
-	if room := 2 * math.Min(center.y-box.Y, box.Bottom()-center.y); room > 0 {
-		h = math.Min(h, room)
-	}
-	x := center.x - w/2
-	y := center.y - h/2
-	return layout.Rect{X: x, Y: y, W: w, H: h}
+	return layout.Rect{X: center.x - side/2, Y: center.y - side/2, W: side, H: side}
 }
 
 func pointInRect(p point2, r layout.Rect) bool {
 	return p.x >= r.X-1e-6 && p.y >= r.Y-1e-6 && p.x <= r.Right()+1e-6 && p.y <= r.Bottom()+1e-6
-}
-
-func clampPointToRect(p point2, r layout.Rect) point2 {
-	return point2{
-		x: clampFloat(p.x, r.X, r.Right()),
-		y: clampFloat(p.y, r.Y, r.Bottom()),
-	}
 }
 
 func clampFloat(v, lo, hi float64) float64 {
@@ -404,117 +331,6 @@ func pointOnRing(p [2]float64, ring [][2]float64) bool {
 	return false
 }
 
-func largestRingCentroid(province [][][2]float64) (point2, bool) {
-	var best [][2]float64
-	bestArea := 0.0
-	for _, ring := range province {
-		if len(ring) < 3 {
-			continue
-		}
-		a := math.Abs(signedRingArea(ring))
-		if a > bestArea {
-			bestArea = a
-			best = ring
-		}
-	}
-	if len(best) == 0 {
-		return point2{}, false
-	}
-	c, ok := areaRingCentroid(best)
-	if ok {
-		return c, true
-	}
-	p := ringCentroid(best)
-	return point2{x: p[0], y: p[1]}, true
-}
-
-func signedRingArea(ring [][2]float64) float64 {
-	area2 := 0.0
-	for i := range ring {
-		a, b := ring[i], ring[(i+1)%len(ring)]
-		area2 += a[0]*b[1] - b[0]*a[1]
-	}
-	return area2 / 2
-}
-
-func areaRingCentroid(ring [][2]float64) (point2, bool) {
-	area2 := 0.0
-	cx, cy := 0.0, 0.0
-	for i := range ring {
-		a, b := ring[i], ring[(i+1)%len(ring)]
-		cross := a[0]*b[1] - b[0]*a[1]
-		area2 += cross
-		cx += (a[0] + b[0]) * cross
-		cy += (a[1] + b[1]) * cross
-	}
-	if math.Abs(area2) < 1e-9 {
-		return point2{}, false
-	}
-	return point2{x: cx / (3 * area2), y: cy / (3 * area2)}, true
-}
-
-func nearestPointInProvinceWithinBox(target point2, box layout.Rect, province [][][2]float64) (point2, bool) {
-	const n = 28
-	best := point2{}
-	bestD := math.Inf(1)
-	for gy := 0; gy < n; gy++ {
-		y := box.Y + (float64(gy)+0.5)/n*box.H
-		for gx := 0; gx < n; gx++ {
-			x := box.X + (float64(gx)+0.5)/n*box.W
-			p := point2{x: x, y: y}
-			if !pointInProvince(p, province) {
-				continue
-			}
-			dx, dy := p.x-target.x, p.y-target.y
-			if d := dx*dx + dy*dy; d < bestD {
-				bestD = d
-				best = p
-			}
-		}
-	}
-	if math.IsInf(bestD, 1) {
-		return point2{}, false
-	}
-	return best, true
-}
-
-func rayRectExitDistance(origin point2, dx, dy float64, box layout.Rect) float64 {
-	const eps = 1e-9
-	best := math.Inf(1)
-	if dx > eps {
-		best = math.Min(best, (box.Right()-origin.x)/dx)
-	} else if dx < -eps {
-		best = math.Min(best, (box.X-origin.x)/dx)
-	}
-	if dy > eps {
-		best = math.Min(best, (box.Bottom()-origin.y)/dy)
-	} else if dy < -eps {
-		best = math.Min(best, (box.Y-origin.y)/dy)
-	}
-	if math.IsInf(best, 1) || best <= 0 {
-		return math.Min(box.W, box.H) / 2
-	}
-	return best
-}
-
-func rayProvinceExitDistance(origin point2, dx, dy float64, province [][][2]float64) float64 {
-	best := math.Inf(1)
-	for _, ring := range province {
-		if len(ring) < 3 {
-			continue
-		}
-		for i := range ring {
-			if t, ok := raySegmentIntersection(origin, dx, dy, ring[i], ring[(i+1)%len(ring)]); ok && t < best {
-				best = t
-			}
-		}
-	}
-	if math.IsInf(best, 1) {
-		return 0
-	}
-	return best
-}
-
 func raySegmentIntersection(origin point2, dx, dy float64, a, b [2]float64) (float64, bool) {
 	const eps = 1e-9
 	sx, sy := b[0]-a[0], b[1]-a[1]
@@ -533,16 +349,6 @@ func raySegmentIntersection(origin point2, dx, dy float64, a, b [2]float64) (flo
 
 func cross2(ax, ay, bx, by float64) float64 {
 	return ax*by - ay*bx
-}
-
-func pullTowardCenterUntilInside(center, p point2, province [][][2]float64) point2 {
-	for i := 0; i < 18; i++ {
-		if pointInProvince(p, province) {
-			return p
-		}
-		p = point2{x: (p.x + center.x) / 2, y: (p.y + center.y) / 2}
-	}
-	return center
 }
 
 func isContainerKind(k string) bool {
