@@ -47,3 +47,9 @@
 | 45 | `git diff --check && git diff -- CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
 | 46 | `git add CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交关系邻域默认权重策略文档 | 成功 |
 | 47 | `git push` | 推送关系邻域默认权重策略文档 | 成功 |
+| 48 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `sed -n ... CONTEXT.md docs/adr/0026...` / `tail -n 12 .../commands.md` / `rg -n "关系信息框|Package Island|Relationship Info Panel" ...` | 按 `grill-with-docs` 继续记录用户确认的包岛解释面板最小内容，并定位待更新词条 | 成功 |
+| 49 | `sed -n '216,268p' CONTEXT.md` | 阅读 Package Island 与 Relationship Info Panel 当前词条，确定补充方式 | 成功 |
+| 50 | `apply_patch` | 将包岛解释面板最小内容补入 `CONTEXT.md`、ADR 0026 和任务交付/命令记录 | 成功 |
+| 51 | `git diff --check && git diff -- CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
+| 52 | `git add CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交包岛解释面板最小内容文档 | 成功 |
+| 53 | `git push` | 推送包岛解释面板文档 | 成功 |
