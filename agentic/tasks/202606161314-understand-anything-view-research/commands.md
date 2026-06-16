@@ -33,3 +33,6 @@
 | 31 | `git diff --check && git diff -- CONTEXT.md agentic/tasks/202606161314-understand-anything-view-research/05-delivery.md agentic/tasks/202606161314-understand-anything-view-research/commands.md` | 检查文档变更无空白错误并复核 diff | 成功 |
 | 32 | `git add CONTEXT.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交 `Scope` / `Loose File` 领域决策 | 成功 |
 | 33 | `git push` | 推送领域决策文档到远端 | 成功 |
+| 34 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `tail -n 12 .../commands.md` | 继续按 `grill-with-docs` 流程讨论 package 打散布局语义，并查看命令记录位置 | 成功 |
+| 35 | `git add agentic/tasks/202606161314-understand-anything-view-research/commands.md && git commit -m ...` | 提交本轮讨论命令记录，避免主分支残留脏工作区 | 成功 |
+| 36 | `git push` | 推送命令记录 | 成功 |
