@@ -626,14 +626,14 @@ export function buildLayers(wz: number): LayerSpecification[] {
             },
         },
         {
-            // 方向箭头（问题 4）：沿线重复的**大号实心三角箭头**（▶，rotation-alignment=map 随线转向指向 target），
-            // 任意缩放方向一眼可辨。白 halo 衬底在密图上突出；尺寸远大于旧 → 细箭头。
+            // 方向箭头（问题 4）：每条聚焦线保留少量大号实心三角箭头（▶，rotation-alignment=map 随线转向指向 target）。
+            // spacing 拉大，避免短距离聚焦时一条关系线上重复冒出一串箭头。
             id: 'focus-edge-arrow',
             type: 'symbol',
             source: FOCUS_SOURCE,
             layout: {
                 'symbol-placement': 'line',
-                'symbol-spacing': 118,
+                'symbol-spacing': 10000,
                 'text-field': '▶',
                 'text-font': [FONT],
                 'text-size': interpZoom(0, 17, 22, 30),

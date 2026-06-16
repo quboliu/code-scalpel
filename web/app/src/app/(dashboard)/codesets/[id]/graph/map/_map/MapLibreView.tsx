@@ -544,6 +544,25 @@ function bezierArc(a: [number, number], b: [number, number], bend = 0.16): [numb
     return pts
 }
 
+const MAX_FOCUS_ROUTE_DETOUR = 1.6
+
+function lineLength(points: [number, number][]): number {
+    let total = 0
+    for (let i = 1; i < points.length; i++) {
+        total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+    }
+    return total
+}
+
+function isReadableFocusRoute(points: [number, number][]): boolean {
+    if (points.length < 2) return false
+    const first = points[0]
+    const last = points[points.length - 1]
+    const direct = Math.hypot(last[0] - first[0], last[1] - first[1])
+    if (direct <= 0) return false
+    return lineLength(points) / direct <= MAX_FOCUS_ROUTE_DETOUR
+}
+
 // wireInteractions：hover 指针 + 点击房间 → 地理高亮（背景上下文）+ 弹出紧凑焦点子图覆盖层；
 // 点楼弹文件 popup；点空白复位。返回 {focusById, clear} 供覆盖层内点击邻居卡片再聚焦/关闭。
 function wireInteractions(
@@ -641,7 +660,7 @@ function wireInteractions(
             const line = routed.map((c) => [c[0], c[1]] as [number, number])
             line[0] = a
             line[line.length - 1] = b // 首尾吸附到徽章中心
-            return line
+            if (isReadableFocusRoute(line)) return line
         }
         return bezierArc(a, b)
     }
