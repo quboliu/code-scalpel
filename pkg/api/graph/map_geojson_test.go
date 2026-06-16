@@ -690,8 +690,8 @@ func hueSpread(hues []float64) float64 {
 	return 360 - maxGap
 }
 
-// TestArrangeSymbols 验证文件内符号布局：容器聚合（方法落所属类内）、按 Kind 分组、面积∝LOC、
-// 成员不越容器、确定性。
+// TestArrangeSymbols 验证文件内符号布局：容器聚合（方法落所属类内）、容器作为可见 seed、
+// 按 Kind 分组、面积轻量随 LOC、确定性。
 func TestArrangeSymbols(t *testing.T) {
 	syms := []csneo4j.ProjectSymbol{
 		{ID: "Svc", Kind: "Struct", Name: "Svc", StartLine: 1, EndLine: 4},
@@ -704,20 +704,23 @@ func TestArrangeSymbols(t *testing.T) {
 	box := layout.Rect{X: 0, Y: 0, W: 1000, H: 1000}
 	sl := arrangeSymbols(syms, container, box)
 
-	// 容器聚合：Svc 含 2 成员、不作叶子（容器作"组"，方法归该组）。
+	// 容器聚合：Svc 含 2 成员；容器自身也作为可见 seed，方法归该容器组。
 	if sl.memberCount["Svc"] != 2 {
 		t.Fatalf("Svc memberCount = %d, want 2", sl.memberCount["Svc"])
 	}
-	if _, isLeaf := sl.leaf["Svc"]; isLeaf {
-		t.Fatal("容器 Svc 不应同时是叶子")
+	if _, ok := sl.seed["Svc"]; !ok {
+		t.Fatal("容器 Svc 应参与统一可见符号布局")
 	}
-	// 叶子：m1 m2 F K 都有种子矩形。
-	for _, id := range []string{"m1", "m2", "F", "K"} {
-		if _, ok := sl.leaf[id]; !ok {
-			t.Fatalf("叶子 %s 缺种子矩形", id)
+	// 所有可见符号都有种子矩形。
+	for _, id := range []string{"Svc", "m1", "m2", "F", "K"} {
+		if _, ok := sl.seed[id]; !ok {
+			t.Fatalf("符号 %s 缺种子矩形", id)
 		}
 	}
-	// 方法归到容器组 "C:Svc"；自由函数/常量归 kind 组（不进容器组）。
+	// 容器及其方法归到容器组 "C:Svc"；自由函数/常量归 kind 组（不进容器组）。
+	if sl.groupOf["Svc"] != "C:Svc" {
+		t.Fatalf("容器未归自身容器组：Svc=%q want C:Svc", sl.groupOf["Svc"])
+	}
 	if sl.groupOf["m1"] != "C:Svc" || sl.groupOf["m2"] != "C:Svc" {
 		t.Fatalf("方法未归容器组：m1=%q m2=%q want C:Svc", sl.groupOf["m1"], sl.groupOf["m2"])
 	}
@@ -732,30 +735,30 @@ func TestArrangeSymbols(t *testing.T) {
 	}
 	// 面积∝LOC（同容器内）：m1(loc31) 面积 > m2(loc6)。
 	area := func(r layout.Rect) float64 { return r.W * r.H }
-	if !(area(sl.leaf["m1"]) > area(sl.leaf["m2"])) {
-		t.Fatalf("面积未随 LOC：m1=%.1f m2=%.1f", area(sl.leaf["m1"]), area(sl.leaf["m2"]))
+	if !(area(sl.seed["m1"]) > area(sl.seed["m2"])) {
+		t.Fatalf("面积未随 LOC：m1=%.1f m2=%.1f", area(sl.seed["m1"]), area(sl.seed["m2"]))
 	}
-	// 径向优先：最大的函数/方法 leaf 落在文件中心。
+	// 中心优先：无 degree 时，最大的函数/方法 symbol 落在文件中心。
 	distToCenter := func(r layout.Rect) float64 {
 		return math.Hypot(r.CenterX()-box.CenterX(), r.CenterY()-box.CenterY())
 	}
-	if d := distToCenter(sl.leaf["m1"]); d > 1e-6 {
-		t.Fatalf("最大函数/方法未落中心：dist=%.6f rect=%+v", d, sl.leaf["m1"])
+	if d := distToCenter(sl.seed["m1"]); d > 1e-6 {
+		t.Fatalf("最大函数/方法未落中心：dist=%.6f rect=%+v", d, sl.seed["m1"])
 	}
 	// 种子全在 box 内。
-	for id, r := range sl.leaf {
+	for id, r := range sl.seed {
 		if !inside(r, box) {
-			t.Fatalf("叶子 %s %+v 越出 box", id, r)
+			t.Fatalf("符号 %s %+v 越出 box", id, r)
 		}
 	}
 	// 确定性。
 	sl2 := arrangeSymbols(syms, container, box)
-	if len(sl2.leaf) != len(sl.leaf) || len(sl2.memberCount) != len(sl.memberCount) {
+	if len(sl2.seed) != len(sl.seed) || len(sl2.memberCount) != len(sl.memberCount) {
 		t.Fatal("arrangeSymbols 不确定")
 	}
-	for id, r := range sl.leaf {
-		if sl2.leaf[id] != r {
-			t.Fatalf("arrangeSymbols 不确定：%s %+v vs %+v", id, r, sl2.leaf[id])
+	for id, r := range sl.seed {
+		if sl2.seed[id] != r {
+			t.Fatalf("arrangeSymbols 不确定：%s %+v vs %+v", id, r, sl2.seed[id])
 		}
 	}
 }
@@ -775,30 +778,65 @@ func TestArrangeSymbolsInProvinceRadial(t *testing.T) {
 	}
 
 	sl := arrangeSymbolsInProvince(syms, nil, box, province)
-	if len(sl.leaf) != len(syms) {
-		t.Fatalf("leaf count = %d, want %d", len(sl.leaf), len(syms))
+	if len(sl.seed) != len(syms) {
+		t.Fatalf("seed count = %d, want %d", len(sl.seed), len(syms))
 	}
 	center, ok := radialLayoutCenter(box, province)
 	if !ok {
 		t.Fatal("radialLayoutCenter 未使用 province")
 	}
-	for id, r := range sl.leaf {
+	for id, r := range sl.seed {
 		p := point2{x: r.CenterX(), y: r.CenterY()}
 		if !pointInProvince(p, province) {
 			t.Fatalf("symbol %s center %+v 不在 province 内，rect=%+v", id, p, r)
 		}
 	}
 	dist := func(id string) float64 {
-		r := sl.leaf[id]
+		r := sl.seed[id]
 		return math.Hypot(r.CenterX()-center.x, r.CenterY()-center.y)
 	}
 	if !(dist("fn:main") < dist("type:svc") && dist("fn:main") < dist("var:cache")) {
 		t.Fatalf("函数未优先靠中心：main=%.2f type=%.2f var=%.2f", dist("fn:main"), dist("type:svc"), dist("var:cache"))
 	}
 	sl2 := arrangeSymbolsInProvince(syms, nil, box, province)
-	for id, r := range sl.leaf {
-		if sl2.leaf[id] != r {
-			t.Fatalf("province 径向布局不确定：%s %+v vs %+v", id, r, sl2.leaf[id])
+	for id, r := range sl.seed {
+		if sl2.seed[id] != r {
+			t.Fatalf("province 径向布局不确定：%s %+v vs %+v", id, r, sl2.seed[id])
+		}
+	}
+}
+
+func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *testing.T) {
+	province := [][][2]float64{{{0, 0}, {600, 0}, {600, 420}, {0, 420}}}
+	box := layout.Rect{X: 0, Y: 0, W: 600, H: 420}
+	syms := []csneo4j.ProjectSymbol{
+		{ID: "hub", Kind: "Variable", Name: "Hub", StartLine: 50, EndLine: 50},
+		{ID: "mid", Kind: "Function", Name: "Mid", StartLine: 1, EndLine: 80},
+		{ID: "low", Kind: "Method", Name: "Low", StartLine: 90, EndLine: 110},
+		{ID: "cold", Kind: "Function", Name: "Cold", StartLine: 120, EndLine: 160},
+	}
+	degree := map[string]int{"hub": 9, "mid": 3, "low": 1}
+
+	sl := arrangeSymbolsByDegreeInProvince(syms, nil, degree, box, province)
+	if sl.rank["hub"] != 0 {
+		t.Fatalf("高连接 hub rank=%d，期望 0", sl.rank["hub"])
+	}
+	if !(sl.rank["hub"] < sl.rank["mid"] && sl.rank["mid"] < sl.rank["low"] && sl.rank["low"] < sl.rank["cold"]) {
+		t.Fatalf("rank 未按 degree 优先：hub=%d mid=%d low=%d cold=%d", sl.rank["hub"], sl.rank["mid"], sl.rank["low"], sl.rank["cold"])
+	}
+
+	center, _ := radialLayoutCenter(box, province)
+	dist := func(id string) float64 {
+		r := sl.seed[id]
+		return math.Hypot(r.CenterX()-center.x, r.CenterY()-center.y)
+	}
+	if !(dist("hub") <= dist("mid") && dist("mid") <= dist("low")) {
+		t.Fatalf("连接数高的符号未更靠中心：hub=%.2f mid=%.2f low=%.2f", dist("hub"), dist("mid"), dist("low"))
+	}
+	for id, r := range sl.seed {
+		p := point2{x: r.CenterX(), y: r.CenterY()}
+		if !pointInProvince(p, province) {
+			t.Fatalf("symbol %s center %+v 不在 province 内，rect=%+v", id, p, r)
 		}
 	}
 }

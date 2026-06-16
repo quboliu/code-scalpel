@@ -2,12 +2,13 @@ package graph
 
 // map_symbol_layout.go：文件内符号布局。
 //
-// 当前算法是「容器聚合 + 确定性径向铺开 + LOC 种子面积」：
+// 当前算法是「统一可见符号 + 连接度中心优先 + 确定性均匀扩散 + 路由种子矩形」：
 //   ① 容器聚合（语言无关）：方法/成员按 DEFINES/CONTAINS 边聚到它的类/结构体/接口/枚举；
-//      无容器的符号（自由函数、常量、变量、Rust 全部方法）按 Kind 分组；
-//   ② 径向铺开：Function/Method 优先从文件中心开始，后续符号沿黄金角螺旋均匀向外扩散；
-//   ③ province 裁剪：有文件色块多边形时，用中心射线到边界的距离限制落点，保证 symbol 中心在色块内；
-//   ④ 面积∝LOC：每符号种子矩形面积按代码行数估算，大函数/方法在 territory 计算中仍有更大影响。
+//      容器自身也作为可见符号参与同一套布局，不再使用独立顶部锚点；
+//   ② 中心优先：关系连接数(degree)越高越靠近文件色块中心；
+//   ③ 均匀扩散：每个 rank 从中心向外扩展，并在多个候选方向里选离已放置点最远的位置；
+//   ④ province 裁剪：有文件色块多边形时，用中心射线到边界的距离限制落点，保证 symbol 中心在色块内；
+//   ⑤ 种子矩形：每符号输出一个以锚点为中心的路由矩形，LOC 只作轻量缩放，避免大函数破坏均匀性。
 // 纯函数、确定性（排序后布局；phase 来自稳定 hash）。
 
 import (
@@ -24,27 +25,38 @@ const (
 	goldenAngle = 2.39996322972865332
 )
 
-// symbolLayout 是 arrangeSymbols 产物：符号种子矩形（territory 种子 + 路由用）+ 符号→组映射
-// （territory 聚合到容器/kind 区）+ 容器成员数。符号最终渲染成平滑色块（computeSymbolTerritories），
-// 矩形只作种子/路由，不直接画。
+// symbolLayout 是 arrangeSymbols 产物：可见符号种子矩形（路由用）+ 符号→组映射
+// （未来 territory 可聚合到容器/kind 区）+ 容器成员数 + degree/rank。矩形只作种子/路由，不直接画。
 type symbolLayout struct {
-	leaf        map[string]layout.Rect // 符号种子矩形（面积∝LOC → 平滑色块大小∝LOC）
+	seed        map[string]layout.Rect // 可见符号种子矩形（包含有成员的容器符号）
 	groupOf     map[string]string      // 符号 → 组 key（"C:容器" / "G:func/type/const/var"），territory 聚合
 	memberCount map[string]int         // 容器 id → 文件内成员数
+	degree      map[string]int         // 符号 → 关系连接数（与关系路网同源）
+	rank        map[string]int         // 符号 → 布局 rank，0 最靠中心
 }
 
 // arrangeSymbols 文件内符号布局。container = member_id→container_id（语言无关，来自 DEFINES/CONTAINS）。
 func arrangeSymbols(syms []csneo4j.ProjectSymbol, container map[string]string, box layout.Rect) symbolLayout {
-	return arrangeSymbolsInProvince(syms, container, box, nil)
+	return arrangeSymbolsByDegreeInProvince(syms, container, nil, box, nil)
 }
 
-// arrangeSymbolsInProvince 文件内符号径向布局：
+// arrangeSymbolsInProvince 文件内符号布局：
 //   - 保留容器聚合和 kind 分组语义；
-//   - Function/Method 优先从中心向外铺开；
+//   - degree 高的符号优先从中心向外铺开；
 //   - province 可用时，用文件色块边界裁剪射线，保证 symbol 中心落在文件色块内；
-//   - 无 province 时回退到文件矩形内的确定性黄金角螺旋。
+//   - 无 province 时回退到文件矩形内的确定性中心扩散。
 func arrangeSymbolsInProvince(syms []csneo4j.ProjectSymbol, container map[string]string, box layout.Rect, province [][][2]float64) symbolLayout {
-	out := symbolLayout{leaf: map[string]layout.Rect{}, groupOf: map[string]string{}, memberCount: map[string]int{}}
+	return arrangeSymbolsByDegreeInProvince(syms, container, nil, box, province)
+}
+
+func arrangeSymbolsByDegreeInProvince(syms []csneo4j.ProjectSymbol, container map[string]string, degree map[string]int, box layout.Rect, province [][][2]float64) symbolLayout {
+	out := symbolLayout{
+		seed:        map[string]layout.Rect{},
+		groupOf:     map[string]string{},
+		memberCount: map[string]int{},
+		degree:      map[string]int{},
+		rank:        map[string]int{},
+	}
 	if len(syms) == 0 || box.W <= 0 || box.H <= 0 {
 		return out
 	}
@@ -65,11 +77,12 @@ func arrangeSymbolsInProvince(syms []csneo4j.ProjectSymbol, container map[string
 		}
 		return c
 	}
-	// 哪些容器有≥1 成员（这些作 frame；无成员的类落 types 组当普通卡片）。
+	// 哪些容器有≥1 成员。容器自身仍作为可见符号参与统一布局。
 	usedContainer := map[string]bool{}
 	for _, s := range syms {
 		if c := containerOf(s.ID); c != "" {
 			usedContainer[c] = true
+			out.memberCount[c]++
 		}
 	}
 	loc := func(id string) float64 {
@@ -80,67 +93,76 @@ func arrangeSymbolsInProvince(syms []csneo4j.ProjectSymbol, container map[string
 		}
 		return l
 	}
-	leaves := make([]symbolRadialItem, 0, len(syms))
+	items := make([]symbolLayoutItem, 0, len(syms))
 	for _, s := range syms {
-		if usedContainer[s.ID] {
-			continue
-		}
 		group := kindBucket(s.Kind)
 		if c := containerOf(s.ID); c != "" {
 			group = "C:" + c
-			out.memberCount[c]++
+		} else if usedContainer[s.ID] {
+			group = "C:" + s.ID
 		}
-		leaves = append(leaves, symbolRadialItem{
+		d := degree[s.ID]
+		if d < 0 {
+			d = 0
+		}
+		items = append(items, symbolLayoutItem{
 			id:        s.ID,
 			kind:      s.Kind,
 			name:      s.Name,
 			startLine: s.StartLine,
 			loc:       loc(s.ID),
 			group:     group,
+			degree:    d,
 		})
 	}
-	if len(leaves) == 0 {
+	if len(items) == 0 {
 		return out
 	}
-	sort.Slice(leaves, func(i, j int) bool {
-		pi, pj := radialKindPriority(leaves[i].kind), radialKindPriority(leaves[j].kind)
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].degree != items[j].degree {
+			return items[i].degree > items[j].degree
+		}
+		pi, pj := radialKindPriority(items[i].kind), radialKindPriority(items[j].kind)
 		if pi != pj {
 			return pi < pj
 		}
-		if leaves[i].loc != leaves[j].loc {
-			return leaves[i].loc > leaves[j].loc
+		if items[i].loc != items[j].loc {
+			return items[i].loc > items[j].loc
 		}
-		if leaves[i].startLine != leaves[j].startLine {
-			return leaves[i].startLine < leaves[j].startLine
+		if items[i].startLine != items[j].startLine {
+			return items[i].startLine < items[j].startLine
 		}
-		if leaves[i].name != leaves[j].name {
-			return leaves[i].name < leaves[j].name
+		if items[i].name != items[j].name {
+			return items[i].name < items[j].name
 		}
-		return leaves[i].id < leaves[j].id
+		return items[i].id < items[j].id
 	})
 	totalLoc := 0.0
-	for i := range leaves {
-		totalLoc += leaves[i].loc
+	for i := range items {
+		totalLoc += items[i].loc
 	}
 	if totalLoc <= 0 {
-		totalLoc = float64(len(leaves))
+		totalLoc = float64(len(items))
 	}
-	centers := radialSymbolCenters(leaves, box, province)
-	for i, item := range leaves {
+	centers := centerOutSymbolCenters(items, box, province)
+	for i, item := range items {
 		c := centers[i]
-		out.leaf[item.id] = radialSymbolRect(c, item.loc, totalLoc, len(leaves), box)
+		out.seed[item.id] = symbolSeedRect(c, item.loc, totalLoc, len(items), box)
 		out.groupOf[item.id] = item.group
+		out.degree[item.id] = item.degree
+		out.rank[item.id] = i
 	}
 	return out
 }
 
-type symbolRadialItem struct {
+type symbolLayoutItem struct {
 	id        string
 	kind      string
 	name      string
 	startLine int
 	loc       float64
 	group     string
+	degree    int
 }
 
 func radialKindPriority(k string) int {
@@ -163,7 +185,7 @@ type point2 struct {
 	y float64
 }
 
-func radialSymbolCenters(items []symbolRadialItem, box layout.Rect, province [][][2]float64) []point2 {
+func centerOutSymbolCenters(items []symbolLayoutItem, box layout.Rect, province [][][2]float64) []point2 {
 	centers := make([]point2, len(items))
 	if len(items) == 0 {
 		return centers
@@ -175,30 +197,86 @@ func radialSymbolCenters(items []symbolRadialItem, box layout.Rect, province [][
 	if margin < 4 {
 		margin = 4
 	}
+	attempts := centerOutCandidateAttempts(len(items))
 	for i := 1; i < len(items); i++ {
-		theta := phase + float64(i-1)*goldenAngle
-		dx, dy := math.Cos(theta), math.Sin(theta)
-		limit := rayRectExitDistance(center, dx, dy, box)
-		if useProvince {
-			if d := rayProvinceExitDistance(center, dx, dy, province); d > 0 && d < limit {
-				limit = d
+		frac := 1.0
+		if len(items) > 1 {
+			frac = math.Sqrt(float64(i) / float64(len(items)-1))
+		}
+		best := point2{}
+		bestScore := math.Inf(-1)
+		found := false
+		for a := 0; a < attempts; a++ {
+			theta := phase + float64(i-1)*goldenAngle + float64(a)*2*math.Pi/float64(attempts)
+			p := centerOutCandidate(center, theta, frac, margin, box, province, useProvince)
+			if !validSymbolPoint(p, box, province, useProvince) {
+				continue
+			}
+			score := nearestDistance2(p, centers[:i])
+			if score > bestScore {
+				best, bestScore, found = p, score, true
 			}
 		}
-		if limit < margin {
-			limit = margin
+		if !found {
+			best = centerOutCandidate(center, phase+float64(i-1)*goldenAngle, frac, margin, box, province, useProvince)
 		}
-		frac := math.Sqrt(float64(i) / float64(len(items)))
-		radius := (limit - margin) * frac * 0.92
-		p := point2{x: center.x + dx*radius, y: center.y + dy*radius}
-		if useProvince && !pointInProvince(p, province) {
-			p = pullTowardCenterUntilInside(center, p, province)
-		}
-		centers[i] = clampPointToRect(p, box)
+		centers[i] = best
 	}
 	return centers
 }
 
-func radialPhase(items []symbolRadialItem) float64 {
+func centerOutCandidateAttempts(n int) int {
+	switch {
+	case n <= 12:
+		return 24
+	case n <= 80:
+		return 36
+	default:
+		return 48
+	}
+}
+
+func centerOutCandidate(center point2, theta, frac, margin float64, box layout.Rect, province [][][2]float64, useProvince bool) point2 {
+	dx, dy := math.Cos(theta), math.Sin(theta)
+	limit := rayRectExitDistance(center, dx, dy, box)
+	if useProvince {
+		if d := rayProvinceExitDistance(center, dx, dy, province); d > 0 && d < limit {
+			limit = d
+		}
+	}
+	if limit < margin {
+		limit = margin
+	}
+	radius := (limit - margin) * frac * 0.94
+	if radius < 0 {
+		radius = 0
+	}
+	p := point2{x: center.x + dx*radius, y: center.y + dy*radius}
+	if useProvince && !pointInProvince(p, province) {
+		p = pullTowardCenterUntilInside(center, p, province)
+	}
+	return clampPointToRect(p, box)
+}
+
+func validSymbolPoint(p point2, box layout.Rect, province [][][2]float64, useProvince bool) bool {
+	if !pointInRect(p, box) {
+		return false
+	}
+	return !useProvince || pointInProvince(p, province)
+}
+
+func nearestDistance2(p point2, placed []point2) float64 {
+	best := math.Inf(1)
+	for _, q := range placed {
+		dx, dy := p.x-q.x, p.y-q.y
+		if d := dx*dx + dy*dy; d < best {
+			best = d
+		}
+	}
+	return best
+}
+
+func radialPhase(items []symbolLayoutItem) float64 {
 	ids := make([]string, 0, len(items))
 	for _, item := range items {
 		ids = append(ids, item.id)
@@ -230,24 +308,26 @@ func radialLayoutCenter(box layout.Rect, province [][][2]float64) (point2, bool)
 	return boxCenter, false
 }
 
-func radialSymbolRect(center point2, loc, totalLoc float64, n int, box layout.Rect) layout.Rect {
+func symbolSeedRect(center point2, loc, totalLoc float64, n int, box layout.Rect) layout.Rect {
 	if loc <= 0 {
 		loc = 1
 	}
 	if totalLoc <= 0 {
 		totalLoc = loc
 	}
-	fill := 0.58
-	if n > 80 {
-		fill = 0.44
+	if n < 1 {
+		n = 1
 	}
-	area := box.W * box.H * fill * loc / totalLoc
-	side := math.Sqrt(area)
-	minSide := math.Min(box.W, box.H) * 0.035
+	base := math.Sqrt(box.W*box.H/float64(n)) * 0.44
+	avgLoc := totalLoc / float64(n)
+	locScale := math.Sqrt(loc / avgLoc)
+	locScale = clampFloat(locScale, 0.75, 1.35)
+	side := base * locScale
+	minSide := math.Min(box.W, box.H) * 0.025
 	if minSide < 6 {
-		minSide = math.Min(box.W, box.H) * 0.6
+		minSide = math.Min(box.W, box.H) * 0.08
 	}
-	maxSide := math.Min(box.W, box.H) * 0.32
+	maxSide := math.Min(box.W, box.H) * 0.22
 	if maxSide < minSide {
 		maxSide = minSide
 	}
@@ -261,8 +341,14 @@ func radialSymbolRect(center point2, loc, totalLoc float64, n int, box layout.Re
 	if h > box.H {
 		h = box.H
 	}
-	x := clampFloat(center.x-w/2, box.X, box.Right()-w)
-	y := clampFloat(center.y-h/2, box.Y, box.Bottom()-h)
+	if room := 2 * math.Min(center.x-box.X, box.Right()-center.x); room > 0 {
+		w = math.Min(w, room)
+	}
+	if room := 2 * math.Min(center.y-box.Y, box.Bottom()-center.y); room > 0 {
+		h = math.Min(h, room)
+	}
+	x := center.x - w/2
+	y := center.y - h/2
 	return layout.Rect{X: x, Y: y, W: w, H: h}
 }
 

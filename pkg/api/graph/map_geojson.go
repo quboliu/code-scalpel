@@ -1092,10 +1092,18 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	// IMPLEMENTS/EMBEDS）供前端分色——点任一节点都有邻域可看（叶子函数无调用，仍有返回/实现等关系）。
 	intraEdges := map[string][]relE{}
 	crossEdges := make([]relE, 0)
+	degreeBySymbol := map[string]int{}
+	seenRelForDegree := map[string]bool{}
 	for _, e := range relEdges {
 		sf, df := fileOfSym[e.SrcID], fileOfSym[e.DstID]
 		if sf == "" || df == "" {
 			continue
+		}
+		degreeKey := e.SrcID + "\x00" + e.DstID + "\x00" + e.RelType
+		if !seenRelForDegree[degreeKey] {
+			seenRelForDegree[degreeKey] = true
+			degreeBySymbol[e.SrcID]++
+			degreeBySymbol[e.DstID]++
 		}
 		if sf == df {
 			intraEdges[sf] = append(intraEdges[sf], relE{e.SrcID, e.DstID, e.RelType})
@@ -1135,66 +1143,34 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			return sorted[i].ID < sorted[j].ID
 		})
 		// 符号 = 圆圈+字母徽章点（前端按 symbolKind 画 F/M/C/S/I/E/T/K/V；色块仅到文件层级，不再画符号/容器多边形）。
-		// 位置 = 叶子种子矩形中心；roomRectByID 仍记录种子矩形供楼内关系路由（不破）。
-		sl := arrangeSymbolsInProvince(syms, membership, box, fileProvinces[file])
-		roomRectsByFile[file] = sl.leaf // 路由街道网格用种子矩形
+		// 位置 = degree 中心优先的可见符号种子矩形中心；roomRectByID 记录种子矩形供楼内关系路由。
+		sl := arrangeSymbolsByDegreeInProvince(syms, membership, degreeBySymbol, box, fileProvinces[file])
+		roomRectsByFile[file] = sl.seed // 路由街道网格用种子矩形
 		for i := range sorted {
 			s := sorted[i]
-			r, isLeaf := sl.leaf[s.ID]
-			if !isLeaf {
+			r, ok := sl.seed[s.ID]
+			if !ok {
 				continue
 			}
 			roomRectByID[s.ID] = r
 			anchor := [2]float64{r.CenterX(), r.CenterY()}
 			symbolAnchorByID[s.ID] = anchor
 			count++
+			props := map[string]any{
+				"kind": "symbol", "symbolId": s.ID, "fileId": file,
+				"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
+				"startLine": s.StartLine, "endLine": s.EndLine,
+				"degree": sl.degree[s.ID], "layoutRank": sl.rank[s.ID],
+			}
+			if sl.memberCount[s.ID] > 0 {
+				props["isContainer"] = true
+				props["memberCount"] = sl.memberCount[s.ID]
+			}
 			feats = append(feats, geoFeature{
-				Type:     "Feature",
-				ID:       "symbol:" + s.ID,
-				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(anchor[0], anchor[1])},
-				Properties: map[string]any{
-					"kind": "symbol", "symbolId": s.ID, "fileId": file,
-					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
-					"startLine": s.StartLine, "endLine": s.EndLine,
-				},
-			})
-		}
-		// 容器类型（类/结构体，有成员，不在 leaf）= 徽章点，落其成员 bbox 顶部中点（徽章在方法群上方）。
-		for i := range sorted {
-			s := sorted[i]
-			if sl.memberCount[s.ID] == 0 {
-				continue
-			}
-			minx, miny, maxx, maxy := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-			members := 0
-			for mid, g := range sl.groupOf {
-				if g != "C:"+s.ID {
-					continue
-				}
-				mr, ok := sl.leaf[mid]
-				if !ok {
-					continue
-				}
-				minx, miny = math.Min(minx, mr.X), math.Min(miny, mr.Y)
-				maxx, maxy = math.Max(maxx, mr.Right()), math.Max(maxy, mr.Bottom())
-				members++
-			}
-			if members == 0 {
-				continue
-			}
-			roomRectByID[s.ID] = layout.Rect{X: minx, Y: miny, W: maxx - minx, H: maxy - miny}
-			anchor := [2]float64{(minx + maxx) / 2, miny}
-			symbolAnchorByID[s.ID] = anchor
-			feats = append(feats, geoFeature{
-				Type:     "Feature",
-				ID:       "symbol:" + s.ID,
-				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(anchor[0], anchor[1])},
-				Properties: map[string]any{
-					"kind": "symbol", "symbolId": s.ID, "fileId": file,
-					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
-					"startLine": s.StartLine, "endLine": s.EndLine,
-					"isContainer": true, "memberCount": sl.memberCount[s.ID],
-				},
+				Type:       "Feature",
+				ID:         "symbol:" + s.ID,
+				Geometry:   geoGeometry{Type: "Point", Coordinates: proj.pt(anchor[0], anchor[1])},
+				Properties: props,
 			})
 		}
 	}

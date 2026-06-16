@@ -624,8 +624,18 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-optional': true, // 名字挤不下时只保留徽章
                 'text-padding': 1,
                 'text-max-width': 10,
-                // 大符号（LOC 多）+ 容器类型优先显（god object / 类先冒头；仅影响碰撞优先级，不影响尺寸）。
-                'symbol-sort-key': ['*', -1, ['+', ['get', 'loc'], ['case', ['==', ['get', 'isContainer'], true], 1000, 0]]] as unknown as ExpressionSpecification,
+                // 高连接符号优先显；layoutRank 越小越靠中心，作为 degree 后的稳定次序。
+                'symbol-sort-key': [
+                    '*',
+                    -1,
+                    [
+                        '+',
+                        ['*', ['coalesce', ['get', 'degree'], 0], 100000],
+                        ['*', ['-', 100000, ['coalesce', ['get', 'layoutRank'], 100000]], 10],
+                        ['get', 'loc'],
+                        ['case', ['==', ['get', 'isContainer'], true], 1000, 0],
+                    ],
+                ] as unknown as ExpressionSpecification,
             },
             paint: {
                 'text-color': LABEL_TEXT,
