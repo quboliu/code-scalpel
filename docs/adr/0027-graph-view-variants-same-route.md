@@ -22,6 +22,7 @@ Graph 仍以 `/codesets/[id]/graph` 作为唯一用户入口，MapLibre 色块�
 - cards 视图不能另建独立数据模型或独立关系布局；它应读取与 map 视图一致的图谱事实源和语义世界坐标，再应用自己的 UI 投影。
 - cards 视图的投影参数应可复现、可版本化；同一输入不应因为前端临时布局而产生不可解释抖动。
 - cards 视图首版默认常显 package island 与 file card，symbol 通过 In-Card Reveal 在高 zoom 或选中文件时显现，避免初始信息密度失控。
+- file card 默认承担地图阅读：展示文件名、Scope/package、主导关系摘要和 1-3 个关键指标徽章；完整文件内容、完整 symbol 列表、详细路径和 LLM 解说进入 Relationship Info Panel，不直接塞进地图卡片。
 - 后续清理旧 `engine=rf/g6` 时不能把它们提升为正式视图参数；正式视图切换只认 `view=map|cards`。
 - cards 内部若需要 package/layer/domain 等模式切换，应使用 `group`、`mode` 或更具体的参数，不得复用顶层 `view`。
 
@@ -30,4 +31,4 @@ Graph 仍以 `/codesets/[id]/graph` 作为唯一用户入口，MapLibre 色块�
 - ADR 0023：知识图谱地图化：世界坐标固化 + 道路路由 + MapLibre 演进
 - ADR 0024：统一图谱路网与关系高亮事实源
 - ADR 0026：关系驱动的文件坐标与包岛表达
-- `CONTEXT.md`「图谱地图化可视化」词条：图谱视图变体、视图投影、卡片内显现、世界坐标、RelationshipPath、Package Island
+- `CONTEXT.md`「图谱地图化可视化」词条：图谱视图变体、视图投影、卡片内显现、文件卡片、世界坐标、RelationshipPath、Package Island

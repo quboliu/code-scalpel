@@ -19,3 +19,5 @@
 追加决策：用户确认“进入卡片内部”应改称“卡片内显现（In-Card Reveal）”，并明确它不是跳转或 drill-in。cards 视图中 symbol 作为 file card 的内部细节，随 zoom 或选中文件在同一大地图、同一文件卡片内部显现；选中 symbol 后侧边信息框展示详情和一跳关系，不换路由、不换画布、不生成子图、不隐藏外部上下文。该术语已补入 `CONTEXT.md` 和 ADR 0027。
 
 追加决策：用户确认 cards 视图首版范围：默认常显 package island 与 file card，symbol 不在初始全量常显层直接铺满，而是通过 In-Card Reveal 在高 zoom 或选中文件时显现，以保留大地图完整性并避免初始信息密度爆炸。该范围已补入 `CONTEXT.md` 的 In-Card Reveal 词条和 ADR 0027。
+
+追加决策：用户确认 file card 的信息密度边界。首版默认 file card 只展示文件名、Scope/package、主导关系摘要和 1-3 个关键指标徽章；选中或高 zoom 后可通过 In-Card Reveal 显示 symbol 摘要或关键 symbols。完整文件内容、完整 symbol 列表、详细 RelationshipPath、LLM 解说和长文本解释进入侧边 Relationship Info Panel，不直接塞进地图卡片。该规则已补入 `CONTEXT.md` 的 File Card 词条和 ADR 0027。

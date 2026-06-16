@@ -89,3 +89,9 @@
 | 87 | `git add CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research && git diff --cached --check && git diff --cached --stat` | 暂存本轮文档变更并复核范围 | 成功 |
 | 88 | `git commit -m ...` | 提交 cards 首版范围文档 | 成功 |
 | 89 | `git push` | 推送 cards 首版范围文档 | 成功 |
+| 90 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `git status --short --branch` / `sed -n ... CONTEXT.md docs/adr/0027...` / `tail -n 12 .../commands.md` | 按 `grill-with-docs` 继续记录用户确认的 file card 默认信息密度边界 | 成功 |
+| 91 | `apply_patch` | 新增 `文件卡片（File Card）` 词条，并将默认字段与侧边信息框职责补入 ADR 0027 和任务记录 | 成功 |
+| 92 | `git diff --check && git diff -- CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
+| 93 | `git add CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research && git diff --cached --check && git diff --cached --stat` | 暂存本轮文档变更并复核范围 | 成功 |
+| 94 | `git commit -m ...` | 提交 File Card 信息密度边界文档 | 成功 |
+| 95 | `git push` | 推送 File Card 信息密度边界文档 | 成功 |

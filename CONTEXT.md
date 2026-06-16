@@ -217,6 +217,10 @@ _Avoid_: 把 cards 投影当第二套 canonical layout、为了卡片好看改�
 `cards` 视图中 symbol 等细粒度内容在同一大地图、同一文件卡片内部随 zoom 或选中状态显现的 LOD 行为。cards 首版默认常显 package island / file card；放大或选中文件后，文件卡片内部显示函数、类、方法、变量等 symbols；选中 symbol 后侧边信息框展示 symbol 详情和一跳关系。卡片内显现不是跳转、不是 drill-in、不是新画布，也不隐藏外部地图上下文。
 _Avoid_: 把文件卡片点击做成路由跳转、进入子图布局、用 drill-in 隐藏外部上下文、把 symbol 只放在独立详情页而不在大地图上显现
 
+**文件卡片（File Card）**：
+`cards` 视图中一个 file 在大地图上的默认可读实体，承担地图阅读而非深度阅读。首版默认 file card 只展示文件名、Scope/package、主导关系摘要，以及 1-3 个关键指标徽章；选中或高 zoom 后可通过 In-Card Reveal 显示 symbol 摘要或关键 symbols。完整文件内容、完整 symbol 列表、详细 RelationshipPath、LLM 解说和长文本解释属于侧边 Relationship Info Panel，不直接塞进地图卡片。
+_Avoid_: 默认卡片显示完整代码、把 file card 做成迷你 IDE、在地图卡片里堆满 symbol 列表、让卡片信息密度压过地图结构阅读
+
 **文件归属域（Scope）**：
 一个 file 在地图布局、筛选、导航和指标聚合中的归属桶。Scope 可以来自真实 `package`、真实 module、目录结构、外部依赖，或无法判定归属时的 fallback；它是布局/聚合概念，不等同于 package。package 只是 `scope.kind = package` 的一种情况。所有文件都必须有可渲染的 FileRegion，但不是所有文件都必须有真实 package。
 _Avoid_: 假设每个文件都有 package、把 scope 与 package 混用、为了布局把非 package 文件硬塞进 `unknown package`
