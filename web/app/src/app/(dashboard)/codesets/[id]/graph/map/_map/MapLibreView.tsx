@@ -9,7 +9,18 @@ import { Map as MapLibreMap, NavigationControl, type ExpressionSpecification, ty
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
-import { baseStyle, buildLayers, BUNDLE_LEGEND, FOCUS_SOURCE, KIND_LEGEND, REL_EDGE_COLORS, SOURCE_ID, symbolSafetyFilter } from './lib/style'
+import {
+    baseStyle,
+    buildLayers,
+    BUNDLE_LEGEND,
+    FOCUS_SOURCE,
+    KIND_LEGEND,
+    REL_EDGE_COLORS,
+    SOURCE_ID,
+    SYMBOL_CORE_LAYER_ID,
+    SYMBOL_LABEL_LAYER_ID,
+    symbolRevealFilter,
+} from './lib/style'
 import { FocusSubgraph, type FocusGraph, type FocusNeighbor } from './FocusSubgraph'
 import {
     GraphInfoPanel,
@@ -535,7 +546,7 @@ function wireInteractions(
 ) {
     // 统一选中态（互斥）：当前选中的是哪个符号/哪座岛，供"再点取消"(D) 与互斥切换判定。
     let curSel: { kind: 'symbol' | 'package' | 'file'; id: string } | null = null
-    for (const layer of ['symbol', 'building-fill', 'district-fill']) {
+    for (const layer of [SYMBOL_CORE_LAYER_ID, 'building-fill', 'district-fill']) {
         map.on('mouseenter', layer, () => {
             map.getCanvas().style.cursor = 'pointer'
         })
@@ -554,8 +565,8 @@ function wireInteractions(
         ['district-fill', 'fill-opacity', 0.03],
         ['building-fill', 'fill-opacity', 0.22],
         ['building-outline', 'line-opacity', 0.12],
-        ['symbol', 'icon-opacity', 0.16],
-        ['symbol', 'text-opacity', 0.0],
+        [SYMBOL_CORE_LAYER_ID, 'icon-opacity', 0.16],
+        [SYMBOL_LABEL_LAYER_ID, 'text-opacity', 0.0],
         ['road-highway', 'line-opacity', 0.04],
         ['road-highway-casing', 'line-opacity', 0.04],
         ['road-bundle-intra', 'line-opacity', 0.05],
@@ -677,7 +688,7 @@ function wireInteractions(
         const nodeFilter = [
             'all',
             ['==', ['get', 'kind'], 'symbol'],
-            symbolSafetyFilter(),
+            symbolRevealFilter(),
             ['in', ['get', 'symbolId'], ['literal', focusIds]],
         ] as unknown as ExpressionSpecification
         for (const l of ['symbol-focus-ring', 'symbol-focus-icon', 'symbol-focus-label']) {
@@ -830,7 +841,7 @@ function wireInteractions(
             [e.point.x - r, e.point.y - r],
             [e.point.x + r, e.point.y + r],
         ]
-        const f = map.queryRenderedFeatures(box, { layers: ['symbol'] })[0]
+        const f = map.queryRenderedFeatures(box, { layers: [SYMBOL_CORE_LAYER_ID] })[0]
         if (!f) {
             setMenu(null)
             return
@@ -876,13 +887,13 @@ function wireInteractions(
         setMenu(build())
     })
     // 符号图标点（函数/方法/类/结构体…）：点徽章 → 符号 focus（关系边 + 压暗背景）。
-    map.on('click', 'symbol', (e) => {
+    map.on('click', SYMBOL_CORE_LAYER_ID, (e) => {
         const f = e.features?.[0]
         if (f) selectSymbol(String(f.properties?.symbolId ?? ''))
     })
     map.on('click', 'building-fill', (e) => {
         // 点到符号徽章时不再重复弹楼 popup（消除双 popup）。
-        if (map.queryRenderedFeatures(e.point, { layers: ['symbol'] }).length > 0) return
+        if (map.queryRenderedFeatures(e.point, { layers: [SYMBOL_CORE_LAYER_ID] }).length > 0) return
         if (curSel?.kind === 'symbol') clearAll()
         const f = e.features?.[0]
         if (!f) return
@@ -892,7 +903,7 @@ function wireInteractions(
     })
     map.on('click', 'district-fill', (e) => {
         // 深景点符号徽章/楼时不抢（territory 在底层）。
-        if (map.queryRenderedFeatures(e.point, { layers: ['symbol', 'building-fill'] }).length > 0) return
+        if (map.queryRenderedFeatures(e.point, { layers: [SYMBOL_CORE_LAYER_ID, 'building-fill'] }).length > 0) return
         const f = e.features?.[0]
         if (!f) return
         if (curSel?.kind === 'symbol') clearAll()
@@ -926,7 +937,7 @@ function wireInteractions(
 
     // C：点真空白（未命中符号/楼/色块 = 海洋）→ 统一清除。
     map.on('click', (e) => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: ['symbol', 'building-fill', 'district-fill'] })
+        const hits = map.queryRenderedFeatures(e.point, { layers: [SYMBOL_CORE_LAYER_ID, 'building-fill', 'district-fill'] })
         if (hits.length === 0) clearAll()
     })
 

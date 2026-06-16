@@ -29,12 +29,14 @@ const (
 // symbolLayout 是 arrangeSymbols 产物：可见符号种子矩形（路由用）+ 符号→组映射
 // （未来 territory 可聚合到容器/kind 区）+ 容器成员数 + degree/rank。矩形只作种子/路由，不直接画。
 type symbolLayout struct {
-	seed        map[string]layout.Rect // 可见符号种子矩形（包含有成员的容器符号）
-	anchor      map[string]point2      // 符号真实锚点；新 FileRegion 主链路以此为准
-	groupOf     map[string]string      // 符号 → 组 key（"C:容器" / "G:func/type/const/var"），territory 聚合
-	memberCount map[string]int         // 容器 id → 文件内成员数
-	degree      map[string]int         // 符号 → 关系连接数（与关系路网同源）
-	rank        map[string]int         // 符号 → 布局 rank，0 最靠中心
+	seed           map[string]layout.Rect // 可见符号种子矩形（包含有成员的容器符号）
+	anchor         map[string]point2      // 符号真实锚点；新 FileRegion 主链路以此为准
+	groupOf        map[string]string      // 符号 → 组 key（"C:容器" / "G:func/type/const/var"），territory 聚合
+	memberCount    map[string]int         // 容器 id → 文件内成员数
+	degree         map[string]int         // 符号 → 关系连接数（与关系路网同源）
+	rank           map[string]int         // 符号 → 布局 rank，0 最靠中心
+	nearestSpacing map[string]float64     // 符号 → 到更高优先级已放置符号的最近距离；首个符号为 +Inf
+	visibilityRank map[string]int         // 符号 → 显式显示优先级，数值越高越优先
 }
 
 type symbolLayoutOptions struct {
@@ -52,12 +54,14 @@ func arrangeSymbolsInRegion(syms []csneo4j.ProjectSymbol, container map[string]s
 
 func arrangeSymbolsInRegionWithOptions(syms []csneo4j.ProjectSymbol, container map[string]string, degree map[string]int, region FileRegion, opts symbolLayoutOptions) symbolLayout {
 	out := symbolLayout{
-		seed:        map[string]layout.Rect{},
-		anchor:      map[string]point2{},
-		groupOf:     map[string]string{},
-		memberCount: map[string]int{},
-		degree:      map[string]int{},
-		rank:        map[string]int{},
+		seed:           map[string]layout.Rect{},
+		anchor:         map[string]point2{},
+		groupOf:        map[string]string{},
+		memberCount:    map[string]int{},
+		degree:         map[string]int{},
+		rank:           map[string]int{},
+		nearestSpacing: map[string]float64{},
+		visibilityRank: map[string]int{},
 	}
 	if len(syms) == 0 || region.Area <= 0 {
 		return out
@@ -106,13 +110,14 @@ func arrangeSymbolsInRegionWithOptions(syms []csneo4j.ProjectSymbol, container m
 			d = 0
 		}
 		items = append(items, symbolLayoutItem{
-			id:        s.ID,
-			kind:      s.Kind,
-			name:      s.Name,
-			startLine: s.StartLine,
-			loc:       loc(s.ID),
-			group:     group,
-			degree:    d,
+			id:          s.ID,
+			kind:        s.Kind,
+			name:        s.Name,
+			startLine:   s.StartLine,
+			loc:         loc(s.ID),
+			group:       group,
+			degree:      d,
+			isContainer: usedContainer[s.ID],
 		})
 	}
 	if len(items) == 0 {
@@ -144,26 +149,46 @@ func arrangeSymbolsInRegionWithOptions(syms []csneo4j.ProjectSymbol, container m
 	if totalLoc <= 0 {
 		totalLoc = float64(len(items))
 	}
-	centers := centerOutSymbolCentersInRegion(items, region, opts.minBoundaryClearance)
+	placement := centerOutSymbolPlacementInRegion(items, region, opts.minBoundaryClearance)
 	for i, item := range items {
-		c := centers[i]
+		c := placement.centers[i]
 		out.anchor[item.id] = c
 		out.seed[item.id] = symbolSeedRectInRegion(c, item.loc, totalLoc, len(items), region)
 		out.groupOf[item.id] = item.group
 		out.degree[item.id] = item.degree
 		out.rank[item.id] = i
+		out.nearestSpacing[item.id] = placement.nearestSpacing[i]
+		out.visibilityRank[item.id] = symbolVisibilityRank(item.degree, i, item.loc, item.isContainer)
 	}
 	return out
 }
 
 type symbolLayoutItem struct {
-	id        string
-	kind      string
-	name      string
-	startLine int
-	loc       float64
-	group     string
-	degree    int
+	id          string
+	kind        string
+	name        string
+	startLine   int
+	loc         float64
+	group       string
+	degree      int
+	isContainer bool
+}
+
+func symbolVisibilityRank(degree, layoutRank int, loc float64, isContainer bool) int {
+	if degree < 0 {
+		degree = 0
+	}
+	if layoutRank < 0 {
+		layoutRank = 100000
+	}
+	if loc < 1 || math.IsNaN(loc) || math.IsInf(loc, 0) {
+		loc = 1
+	}
+	score := degree*100_000_000 + (100_000-layoutRank)*100 + int(math.Ceil(loc))
+	if isContainer {
+		score += 1_000
+	}
+	return score
 }
 
 func radialKindPriority(k string) int {
@@ -186,13 +211,20 @@ type point2 struct {
 	y float64
 }
 
-func centerOutSymbolCentersInRegion(items []symbolLayoutItem, region FileRegion, minBoundaryClearance float64) []point2 {
+type symbolPlacement struct {
+	centers        []point2
+	nearestSpacing []float64
+}
+
+func centerOutSymbolPlacementInRegion(items []symbolLayoutItem, region FileRegion, minBoundaryClearance float64) symbolPlacement {
 	centers := make([]point2, len(items))
+	nearestSpacing := make([]float64, len(items))
 	if len(items) == 0 {
-		return centers
+		return symbolPlacement{centers: centers, nearestSpacing: nearestSpacing}
 	}
 	center := region.VisualCenter
 	centers[0] = center
+	nearestSpacing[0] = math.Inf(1)
 	phase := radialPhase(items)
 	spacing := math.Sqrt(region.Area / float64(len(items)))
 	if spacing <= 0 || math.IsNaN(spacing) || math.IsInf(spacing, 0) {
@@ -255,8 +287,9 @@ func centerOutSymbolCentersInRegion(items []symbolLayoutItem, region FileRegion,
 			best = pullTowardRegionCenterUntilClearance(center, best, clearance, region)
 		}
 		centers[i] = best
+		nearestSpacing[i] = math.Sqrt(nearestDistance2(best, centers[:i]))
 	}
-	return centers
+	return symbolPlacement{centers: centers, nearestSpacing: nearestSpacing}
 }
 
 func pullTowardRegionCenterUntilClearance(center, p point2, clearance float64, fr FileRegion) point2 {

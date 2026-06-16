@@ -507,6 +507,12 @@ func TestBuildRooms(t *testing.T) {
 		if z, ok := symbols[n].Properties["minSymbolZoom"].(float64); !ok || z < symbolSafetyReferenceZoom || z > symbolSafetyMaxZoom {
 			t.Fatalf("symbol %s minSymbolZoom=%v，期望在 [%.0f, %.0f]", n, symbols[n].Properties["minSymbolZoom"], symbolSafetyReferenceZoom, symbolSafetyMaxZoom)
 		}
+		if z, ok := symbols[n].Properties["revealZoom"].(float64); !ok || z < symbolSafetyReferenceZoom || z > symbolSafetyMaxZoom {
+			t.Fatalf("symbol %s revealZoom=%v，期望在 [%.0f, %.0f]", n, symbols[n].Properties["revealZoom"], symbolSafetyReferenceZoom, symbolSafetyMaxZoom)
+		}
+		if rank, ok := symbols[n].Properties["visibilityRank"].(int); !ok || rank <= 0 {
+			t.Fatalf("symbol %s visibilityRank=%v，期望正整数", n, symbols[n].Properties["visibilityRank"])
+		}
 	}
 	// 两条楼内调用边都画出。
 	if callEdgeN != 2 {
@@ -840,6 +846,15 @@ func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *test
 	if !(dist("hub") <= dist("mid") && dist("mid") <= dist("low")) {
 		t.Fatalf("连接数高的符号未更靠中心：hub=%.2f mid=%.2f low=%.2f", dist("hub"), dist("mid"), dist("low"))
 	}
+	if !math.IsInf(sl.nearestSpacing["hub"], 1) {
+		t.Fatalf("首个符号 nearestSpacing = %.2f，期望 +Inf", sl.nearestSpacing["hub"])
+	}
+	if sl.nearestSpacing["mid"] <= 0 || math.IsInf(sl.nearestSpacing["mid"], 0) {
+		t.Fatalf("mid nearestSpacing = %.2f，期望有限正数", sl.nearestSpacing["mid"])
+	}
+	if !(sl.visibilityRank["hub"] > sl.visibilityRank["mid"] && sl.visibilityRank["mid"] > sl.visibilityRank["low"]) {
+		t.Fatalf("visibilityRank 未按显示优先级递减：hub=%d mid=%d low=%d", sl.visibilityRank["hub"], sl.visibilityRank["mid"], sl.visibilityRank["low"])
+	}
 	for id, r := range sl.seed {
 		p := point2{x: r.CenterX(), y: r.CenterY()}
 		if !pointInProvince(p, province) {
@@ -893,6 +908,27 @@ func TestSymbolMinZoomForBoundaryClearance(t *testing.T) {
 	}
 	if got, want := worldToPixelsAtZoom(requiredWorld*0.5, proj, z), symbolBoundaryClearancePxAtZoom(z); got+1e-6 < want {
 		t.Fatalf("returned zoom does not satisfy clearance: got %.2fpx want %.2fpx at z %.2f", got, want, z)
+	}
+}
+
+func TestSymbolRevealZoomForNeighborSpacing(t *testing.T) {
+	proj := projection{cx: 0, cy: 0, scale: targetSpanDeg / 3000.0}
+	requiredWorld := pixelsToWorldAtZoom(symbolNeighborSpacingPxAtZoom(symbolSafetyReferenceZoom), proj, symbolSafetyReferenceZoom)
+	if requiredWorld <= 0 {
+		t.Fatalf("requiredWorld = %.6f, want > 0", requiredWorld)
+	}
+	if z := symbolRevealZoomForNeighborSpacing(proj, math.Inf(1)); z != symbolSafetyReferenceZoom {
+		t.Fatalf("first symbol reveal zoom = %.2f, want %.2f", z, symbolSafetyReferenceZoom)
+	}
+	if z := symbolRevealZoomForNeighborSpacing(proj, requiredWorld*1.01); z != symbolSafetyReferenceZoom {
+		t.Fatalf("reveal zoom for sufficient spacing = %.2f, want %.2f", z, symbolSafetyReferenceZoom)
+	}
+	z := symbolRevealZoomForNeighborSpacing(proj, requiredWorld*0.5)
+	if z <= symbolSafetyReferenceZoom || z > symbolSafetyMaxZoom {
+		t.Fatalf("reveal zoom for tight spacing = %.2f, want (%.2f, %.2f]", z, symbolSafetyReferenceZoom, symbolSafetyMaxZoom)
+	}
+	if got, want := worldToPixelsAtZoom(requiredWorld*0.5, proj, z), symbolNeighborSpacingPxAtZoom(z); got+1e-6 < want {
+		t.Fatalf("returned zoom does not satisfy spacing: got %.2fpx want %.2fpx at z %.2f", got, want, z)
 	}
 }
 

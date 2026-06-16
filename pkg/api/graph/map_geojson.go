@@ -1103,6 +1103,8 @@ const (
 	symbolIconMaxSize              = 2.4
 	symbolIconRampZoomSpan         = 5.0
 	symbolBoundaryClearanceFactor  = 2.5
+	symbolNeighborSpacingFactor    = 1.15
+	symbolNeighborSpacingPaddingPx = 4.0
 	symbolMinZoomRoundingPrecision = 100.0
 )
 
@@ -1114,6 +1116,10 @@ func symbolCircleDiameterPxAtZoom(z float64) float64 {
 
 func symbolBoundaryClearancePxAtZoom(z float64) float64 {
 	return symbolCircleDiameterPxAtZoom(z) * symbolBoundaryClearanceFactor
+}
+
+func symbolNeighborSpacingPxAtZoom(z float64) float64 {
+	return symbolCircleDiameterPxAtZoom(z)*symbolNeighborSpacingFactor + symbolNeighborSpacingPaddingPx
 }
 
 func pixelsToWorldAtZoom(px float64, proj projection, z float64) float64 {
@@ -1148,6 +1154,31 @@ func symbolMinZoomForBoundaryClearance(proj projection, boundaryWorld float64) f
 	for i := 0; i < 32; i++ {
 		mid := (lo + hi) / 2
 		if worldToPixelsAtZoom(boundaryWorld, proj, mid) >= symbolBoundaryClearancePxAtZoom(mid) {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	return math.Ceil(hi*symbolMinZoomRoundingPrecision) / symbolMinZoomRoundingPrecision
+}
+
+func symbolRevealZoomForNeighborSpacing(proj projection, spacingWorld float64) float64 {
+	if math.IsInf(spacingWorld, 1) {
+		return symbolSafetyReferenceZoom
+	}
+	if spacingWorld <= 0 || proj.scale <= 0 || math.IsNaN(spacingWorld) || math.IsInf(spacingWorld, 0) {
+		return symbolSafetyMaxZoom
+	}
+	lo, hi := symbolSafetyReferenceZoom, symbolSafetyMaxZoom
+	if worldToPixelsAtZoom(spacingWorld, proj, lo) >= symbolNeighborSpacingPxAtZoom(lo) {
+		return lo
+	}
+	if worldToPixelsAtZoom(spacingWorld, proj, hi) < symbolNeighborSpacingPxAtZoom(hi) {
+		return hi
+	}
+	for i := 0; i < 32; i++ {
+		mid := (lo + hi) / 2
+		if worldToPixelsAtZoom(spacingWorld, proj, mid) >= symbolNeighborSpacingPxAtZoom(mid) {
 			hi = mid
 		} else {
 			lo = mid
@@ -1244,13 +1275,21 @@ func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]cs
 			symbolIDsByFile[file] = append(symbolIDsByFile[file], s.ID)
 			count++
 			boundaryClearance := region.DistanceToBoundary(anchor)
+			neighborSpacing := sl.nearestSpacing[s.ID]
+			var neighborSpacingProp any
+			if !math.IsInf(neighborSpacing, 0) && !math.IsNaN(neighborSpacing) {
+				neighborSpacingProp = roundCoord(neighborSpacing)
+			}
 			props := map[string]any{
 				"kind": "symbol", "symbolId": s.ID, "fileId": file,
 				"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
 				"startLine": s.StartLine, "endLine": s.EndLine,
 				"degree": sl.degree[s.ID], "layoutRank": sl.rank[s.ID],
-				"boundaryClearanceWorld": roundCoord(boundaryClearance),
-				"minSymbolZoom":          symbolMinZoomForBoundaryClearance(proj, boundaryClearance),
+				"boundaryClearanceWorld":    roundCoord(boundaryClearance),
+				"minSymbolZoom":             symbolMinZoomForBoundaryClearance(proj, boundaryClearance),
+				"nearestSymbolSpacingWorld": neighborSpacingProp,
+				"revealZoom":                symbolRevealZoomForNeighborSpacing(proj, neighborSpacing),
+				"visibilityRank":            sl.visibilityRank[s.ID],
 			}
 			if sl.memberCount[s.ID] > 0 {
 				props["isContainer"] = true

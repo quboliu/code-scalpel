@@ -16,6 +16,8 @@ export const SOURCE_ID = 'map'
 // 与主 source 分离：聚焦时 setData 注入、清除时置空，互不污染主图层。
 export const FOCUS_SOURCE = 'focus'
 export const SYMBOL_SAFETY_MIN_ZOOM = 8
+export const SYMBOL_CORE_LAYER_ID = 'symbol-core'
+export const SYMBOL_LABEL_LAYER_ID = 'symbol-label'
 
 const GLYPHS_URL =
     process.env.NEXT_PUBLIC_MAP_GLYPHS_URL ||
@@ -160,12 +162,20 @@ function bundleFilter(scope: string): ExpressionSpecification {
     ] as unknown as ExpressionSpecification
 }
 
-export function symbolSafetyFilter(): ExpressionSpecification {
+export function symbolRevealFilter(): ExpressionSpecification {
     return [
-        '>=',
-        ['zoom'],
-        ['coalesce', ['get', 'minSymbolZoom'], SYMBOL_SAFETY_MIN_ZOOM],
+        'all',
+        ['>=', ['zoom'], ['coalesce', ['get', 'minSymbolZoom'], SYMBOL_SAFETY_MIN_ZOOM]],
+        ['>=', ['zoom'], ['coalesce', ['get', 'revealZoom'], SYMBOL_SAFETY_MIN_ZOOM]],
     ] as unknown as ExpressionSpecification
+}
+
+export function symbolSafetyFilter(): ExpressionSpecification {
+    return symbolRevealFilter()
+}
+
+function symbolPrioritySortKey(): ExpressionSpecification {
+    return ['*', -1, ['coalesce', ['get', 'visibilityRank'], 0]] as unknown as ExpressionSpecification
 }
 
 // bundleLineWidth：捆绑段线宽。zoom 最外层（MapLibre 硬约束：zoom interpolate 不可嵌进 case/match），
@@ -610,41 +620,41 @@ export function buildLayers(wz: number): LayerSpecification[] {
             },
         },
         {
-            // 符号 = 圆圈+字母徽章点（kind==symbol；色块仅到文件层级）。icon 按 symbolKind（F/M/C/S/I/E/T/K/V）。
-            // 大小**全局统一**（问题 1 硬要求）：icon-size 只随 zoom，全图任意文件/类型/LOC 同一缩放下一样大；
-            // 充分利用空间（问题 2）靠"统一的大尺寸 + zoom 渐进"，密集文件靠原生碰撞隐藏、拉近渐显，不靠按文件缩小。
-            id: 'symbol',
+            // 稳定符号本体：只画圆圈+字母徽章，不带完整名称，不进入 collision 生命周期。
+            // 密度由后端 revealZoom 管理；一旦出现，继续放大不得被 placement 剔除。
+            id: SYMBOL_CORE_LAYER_ID,
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['all', ['==', ['get', 'kind'], 'symbol'], symbolSafetyFilter()] as unknown as ExpressionSpecification,
+            filter: ['all', ['==', ['get', 'kind'], 'symbol'], symbolRevealFilter()] as unknown as ExpressionSpecification,
             minzoom: zSym,
             layout: {
                 'icon-image': kindIconImage(),
                 'icon-size': glyphSize(zSym, 0.8, 2.4),
                 'icon-anchor': 'center',
-                'icon-allow-overlap': false,
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
                 'icon-optional': false,
+                'symbol-sort-key': symbolPrioritySortKey(),
+            },
+        },
+        {
+            // 符号名称标签：完整名称是辅助信息，可被 MapLibre collision 隐藏；不参与点击/hover 等业务命中。
+            id: SYMBOL_LABEL_LAYER_ID,
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: ['all', ['==', ['get', 'kind'], 'symbol'], symbolRevealFilter()] as unknown as ExpressionSpecification,
+            minzoom: zSym + 1,
+            layout: {
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
                 'text-font': [FONT_BOLD],
                 'text-size': interpZoom(zSym + 1, 10, zSym + 5, 14),
                 'text-anchor': 'top',
                 'text-offset': [0, 1.5], // 名字落在放大后的徽章下方（避免压住徽章）
                 'text-allow-overlap': false,
-                'text-optional': true, // 名字挤不下时只保留徽章
+                'text-ignore-placement': false,
                 'text-padding': 1,
                 'text-max-width': 10,
-                // 高连接符号优先显；layoutRank 越小越靠中心，作为 degree 后的稳定次序。
-                'symbol-sort-key': [
-                    '*',
-                    -1,
-                    [
-                        '+',
-                        ['*', ['coalesce', ['get', 'degree'], 0], 100000],
-                        ['*', ['-', 100000, ['coalesce', ['get', 'layoutRank'], 100000]], 10],
-                        ['get', 'loc'],
-                        ['case', ['==', ['get', 'isContainer'], true], 1000, 0],
-                    ],
-                ] as unknown as ExpressionSpecification,
+                'symbol-sort-key': symbolPrioritySortKey(),
             },
             paint: {
                 'text-color': LABEL_TEXT,
