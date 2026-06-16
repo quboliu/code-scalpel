@@ -548,19 +548,19 @@ export function buildLayers(wz: number): LayerSpecification[] {
             minzoom: zRoom,
             layout: {
                 'symbol-placement': 'line',
-                'symbol-spacing': 120,
-                'text-field': '▶',
+                'symbol-spacing': 360,
+                'text-field': '→',
                 'text-font': [FONT],
-                'text-size': interpZoom(zRoom, 16, zRoom + 4, 28),
+                'text-size': interpZoom(zRoom, 10, zRoom + 4, 15),
                 'text-keep-upright': false,
-                'text-allow-overlap': true,
+                'text-allow-overlap': false,
                 'text-rotation-alignment': 'map',
             },
             paint: {
                 'text-color': bundleColor(),
                 'text-halo-color': HALO,
-                'text-halo-width': 2.2,
-                'text-opacity': 0.95,
+                'text-halo-width': 1.2,
+                'text-opacity': 0.72,
             },
         },
         {
@@ -675,25 +675,24 @@ export function buildLayers(wz: number): LayerSpecification[] {
             },
         },
         {
-            // 方向箭头（问题 4）：每条聚焦线保留少量大号实心三角箭头（▶，rotation-alignment=map 随线转向指向 target）。
-            // spacing 拉大，避免短距离聚焦时一条关系线上重复冒出一串箭头。
+            // 遗留 focus source 的方向提示保持轻量；产品点击态已改为上方 RoadSegment 高亮。
             id: 'focus-edge-arrow',
             type: 'symbol',
             source: FOCUS_SOURCE,
             layout: {
                 'symbol-placement': 'line',
                 'symbol-spacing': 10000,
-                'text-field': '▶',
+                'text-field': '→',
                 'text-font': [FONT],
-                'text-size': interpZoom(0, 17, 22, 30),
+                'text-size': interpZoom(0, 10, 22, 16),
                 'text-keep-upright': false,
-                'text-allow-overlap': true,
+                'text-allow-overlap': false,
                 'text-rotation-alignment': 'map',
             },
             paint: {
                 'text-color': ['get', 'color'] as unknown as ExpressionSpecification,
                 'text-halo-color': HALO,
-                'text-halo-width': 2.6,
+                'text-halo-width': 1.4,
             },
         },
         // 选中文件色块亮边（问题 3a）：醒目琥珀粗描边围住选中符号所在文件，置于连线之上让"它在这个文件"一眼可见。
