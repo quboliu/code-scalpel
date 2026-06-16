@@ -213,6 +213,10 @@ _Avoid_: 把 `buildingRects` / `box` 当文件真实几何、`box + province` �
 某个 Graph View Variant 为了阅读性和交互性，对同一语义世界坐标做的展示层转换。`cards` 视图可以有自己的卡片投影，用于矩形卡片防重叠、尺寸与文字排版、局部留白、边线避让、选中态展开和缩放层级；这些调整属于 UI 投影，不是重新计算关系布局。投影不得改变 Relationship Neighborhood、Package Island 归属、主导关系解释、实体身份或 RelationshipPath 事实。
 _Avoid_: 把 cards 投影当第二套 canonical layout、为了卡片好看改变文件邻近语义、让同一文件在 map/cards 中拥有相互矛盾的结构解释
 
+**卡片内显现（In-Card Reveal）**：
+`cards` 视图中 symbol 等细粒度内容在同一大地图、同一文件卡片内部随 zoom 或选中状态显现的 LOD 行为。远看时只显示 package island / file card；放大或选中文件后，文件卡片内部显示函数、类、方法、变量等 symbols；选中 symbol 后侧边信息框展示 symbol 详情和一跳关系。卡片内显现不是跳转、不是 drill-in、不是新画布，也不隐藏外部地图上下文。
+_Avoid_: 把文件卡片点击做成路由跳转、进入子图布局、用 drill-in 隐藏外部上下文、把 symbol 只放在独立详情页而不在大地图上显现
+
 **文件归属域（Scope）**：
 一个 file 在地图布局、筛选、导航和指标聚合中的归属桶。Scope 可以来自真实 `package`、真实 module、目录结构、外部依赖，或无法判定归属时的 fallback；它是布局/聚合概念，不等同于 package。package 只是 `scope.kind = package` 的一种情况。所有文件都必须有可渲染的 FileRegion，但不是所有文件都必须有真实 package。
 _Avoid_: 假设每个文件都有 package、把 scope 与 package 混用、为了布局把非 package 文件硬塞进 `unknown package`

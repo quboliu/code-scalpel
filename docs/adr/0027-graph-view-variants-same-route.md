@@ -12,6 +12,8 @@ Graph 仍以 `/codesets/[id]/graph` 作为唯一用户入口，MapLibre 色块�
 
 `cards` 不需要逐像素复用 MapLibre 的屏幕坐标。它允许拥有自己的 `View Projection`：可基于同一语义世界坐标做矩形卡片防重叠、尺寸与文字排版、局部留白、边线避让、选中态展开和缩放层级调整。但投影不得改变 Relationship Neighborhood、Package Island 归属、主导关系解释、实体身份或 RelationshipPath 事实；否则它就变成第二套关系布局，而不是同一图谱的表现形态。
 
+`cards` 中的 symbol 展示采用 `In-Card Reveal`：symbol 作为 file card 的内部细节，随 zoom 或选中文件在同一大地图和同一文件卡片内部显现。它不是路由跳转，不是 drill-in，不生成子图，也不隐藏外部上下文；点击 symbol 后仍通过同一 Relationship Info Panel 展示详情和一跳关系。
+
 `engine=rf/g6` 继续被视为隐藏调试/逃生口，不进入正式用户视图语义。由于现有 `_v2` 内部已使用 `view=layer` 表达 package/layer 分组，后续实现 `view=cards` 时必须把 cards 内部的分组模式改用其他参数（例如 `group=package|layer`），避免顶层 `view` 同时表达“视图变体”和“内部分组”。
 
 ## 后果
@@ -19,6 +21,7 @@ Graph 仍以 `/codesets/[id]/graph` 作为唯一用户入口，MapLibre 色块�
 - 前端导航和分享链接应使用 `/codesets/[id]/graph?view=map` 或 `/codesets/[id]/graph?view=cards`，缺省等同 `view=map`。
 - cards 视图不能另建独立数据模型或独立关系布局；它应读取与 map 视图一致的图谱事实源和语义世界坐标，再应用自己的 UI 投影。
 - cards 视图的投影参数应可复现、可版本化；同一输入不应因为前端临时布局而产生不可解释抖动。
+- cards 视图首版可以先展示 package island 与 file card，symbol 通过 In-Card Reveal 在高 zoom 或选中文件时显现，避免初始信息密度失控。
 - 后续清理旧 `engine=rf/g6` 时不能把它们提升为正式视图参数；正式视图切换只认 `view=map|cards`。
 - cards 内部若需要 package/layer/domain 等模式切换，应使用 `group`、`mode` 或更具体的参数，不得复用顶层 `view`。
 
@@ -27,4 +30,4 @@ Graph 仍以 `/codesets/[id]/graph` 作为唯一用户入口，MapLibre 色块�
 - ADR 0023：知识图谱地图化：世界坐标固化 + 道路路由 + MapLibre 演进
 - ADR 0024：统一图谱路网与关系高亮事实源
 - ADR 0026：关系驱动的文件坐标与包岛表达
-- `CONTEXT.md`「图谱地图化可视化」词条：图谱视图变体、视图投影、世界坐标、RelationshipPath、Package Island
+- `CONTEXT.md`「图谱地图化可视化」词条：图谱视图变体、视图投影、卡片内显现、世界坐标、RelationshipPath、Package Island
