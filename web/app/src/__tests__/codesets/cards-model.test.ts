@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest'
+
+import type { MapGeoJSON } from '@/app/(dashboard)/codesets/[id]/graph/map/_map/lib/geojsonApi'
+import { buildCardsGraphModel, LOOSE_PACKAGE_ID } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { projectCardsGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsProjection'
+
+function feature(
+    id: string,
+    kind: string,
+    properties: Record<string, unknown>,
+    geometry: GeoJSON.Geometry = { type: 'Point', coordinates: [0, 0] },
+): GeoJSON.Feature {
+    return {
+        type: 'Feature',
+        id,
+        geometry,
+        properties: { kind, ...properties },
+    }
+}
+
+function sampleGeoJSON(): MapGeoJSON {
+    return {
+        type: 'FeatureCollection',
+        properties: {
+            layoutVersion: 'v-test',
+            counts: { districts: 1, buildings: 2, edges: 1 },
+        },
+        features: [
+            feature('district:pkg/rag#0', 'district', {
+                packageId: 'pkg/rag',
+                label: 'rag',
+                color: '#0ea5e9',
+                fileCount: 1,
+                islandCount: 2,
+                spread: 0.42,
+            }),
+            feature('building:pkg/rag/context.go', 'building', {
+                fileId: 'pkg/rag/context.go',
+                name: 'context.go',
+                packageId: 'pkg/rag',
+                color: '#0ea5e9',
+            }, { type: 'Polygon', coordinates: [[[10, 10], [18, 10], [18, 14], [10, 14], [10, 10]]] }),
+            feature('building:loose.go', 'building', {
+                fileId: 'loose.go',
+                name: 'loose.go',
+                color: '#64748b',
+            }, { type: 'Polygon', coordinates: [[[80, 48], [88, 48], [88, 54], [80, 54], [80, 48]]] }),
+            feature('symbol:ContextAssembler', 'symbol', {
+                symbolId: 'ContextAssembler',
+                fileId: 'pkg/rag/context.go',
+                name: 'ContextAssembler',
+                symbolKind: 'Struct',
+                loc: 20,
+            }),
+            feature('symbol:NewContextAssembler', 'symbol', {
+                symbolId: 'NewContextAssembler',
+                fileId: 'pkg/rag/context.go',
+                name: 'NewContextAssembler',
+                symbolKind: 'Function',
+                loc: 12,
+            }),
+            feature('reledge:CALLS:NewContextAssembler|ContextAssembler', 'relEdge', {
+                pathId: 'CALLS:NewContextAssembler:ContextAssembler',
+                relType: 'CALLS',
+                source: 'NewContextAssembler',
+                target: 'ContextAssembler',
+                scope: 'intra',
+            }),
+        ],
+    }
+}
+
+describe('cards graph model', () => {
+    it('builds package and file cards from map GeoJSON facts', () => {
+        const model = buildCardsGraphModel(sampleGeoJSON())
+
+        expect(model.layoutVersion).toBe('v-test')
+        expect(model.totals.files).toBe(2)
+        expect(model.totals.symbols).toBe(2)
+        expect(model.totals.relations).toBe(1)
+
+        const rag = model.packages.find((pkg) => pkg.id === 'pkg/rag')
+        expect(rag).toBeTruthy()
+        expect(rag?.islandCount).toBe(2)
+        expect(rag?.files.map((file) => file.id)).toEqual(['pkg/rag/context.go'])
+
+        const file = model.files.find((item) => item.id === 'pkg/rag/context.go')
+        expect(file?.symbolCount).toBe(2)
+        expect(file?.loc).toBe(32)
+        expect(file?.dominantRelation).toEqual({ type: 'CALLS', count: 1 })
+        expect(file?.layoutAnchor).toEqual({ x: 14, y: 12 })
+    })
+
+    it('keeps files without package membership in Loose Files instead of inventing unknown packages', () => {
+        const model = buildCardsGraphModel(sampleGeoJSON())
+
+        expect(model.packages.some((pkg) => pkg.id === 'unknown')).toBe(false)
+        const loose = model.packages.find((pkg) => pkg.id === LOOSE_PACKAGE_ID)
+        expect(loose).toBeTruthy()
+        expect(loose?.files.map((file) => file.id)).toEqual(['loose.go'])
+        expect(model.totals.looseFiles).toBe(1)
+    })
+
+    it('projects cards deterministically from geometry anchors instead of a simple row grid', () => {
+        const model = buildCardsGraphModel(sampleGeoJSON())
+        const first = projectCardsGraph(model)
+        const second = projectCardsGraph(model)
+
+        expect(second).toEqual(first)
+        expect(first.files.length).toBe(2)
+        expect(first.width).toBeGreaterThan(0)
+        expect(first.height).toBeGreaterThan(0)
+
+        const context = first.files.find((item) => item.file.id === 'pkg/rag/context.go')!
+        const loose = first.files.find((item) => item.file.id === 'loose.go')!
+        expect(loose.x).toBeGreaterThan(context.x)
+        expect(loose.y).not.toBe(context.y)
+    })
+
+    it('keeps every file card inside a non-overlapping package domain', () => {
+        const projection = projectCardsGraph(buildCardsGraphModel(sampleGeoJSON()))
+
+        for (const file of projection.files) {
+            const pkg = projection.packages.find((item) => item.package.id === file.packageId)
+            expect(pkg, file.file.id).toBeTruthy()
+            expect(file.x).toBeGreaterThanOrEqual(pkg!.x)
+            expect(file.y).toBeGreaterThanOrEqual(pkg!.y)
+            expect(file.x + file.width).toBeLessThanOrEqual(pkg!.x + pkg!.width)
+            expect(file.y + file.height).toBeLessThanOrEqual(pkg!.y + pkg!.height)
+        }
+
+        for (let i = 0; i < projection.packages.length; i += 1) {
+            for (let j = i + 1; j < projection.packages.length; j += 1) {
+                expect(rectsOverlap(projection.packages[i], projection.packages[j])).toBe(false)
+            }
+        }
+    })
+})
+
+function rectsOverlap(
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number },
+): boolean {
+    return a.x < b.x + b.width
+        && a.x + a.width > b.x
+        && a.y < b.y + b.height
+        && a.y + a.height > b.y
+}

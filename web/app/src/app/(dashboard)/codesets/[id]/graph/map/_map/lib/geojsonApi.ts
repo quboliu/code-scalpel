@@ -19,6 +19,16 @@ export interface MapGeoJSON extends GeoJSON.FeatureCollection {
 // MapNotReadyError：项目尚无固化地图（端点 404），前端引导重建布局。
 export class MapNotReadyError extends Error {}
 
+export class MapGeoJSONRequestError extends Error {
+    constructor(
+        public readonly status: number,
+        message: string,
+    ) {
+        super(message)
+        this.name = 'MapGeoJSONRequestError'
+    }
+}
+
 function authHeaders(): HeadersInit {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
     return token ? { Authorization: `Bearer ${token}` } : {}
@@ -31,7 +41,23 @@ export async function fetchMapGeoJSON(projectId: string, signal?: AbortSignal): 
         throw new MapNotReadyError('地图尚未生成（geojson 404）')
     }
     if (!res.ok) {
-        throw new Error(`geojson 请求失败：${res.status}`)
+        const detail = await readErrorDetail(res)
+        throw new MapGeoJSONRequestError(res.status, detail ? `geojson 请求失败：${res.status} ${detail}` : `geojson 请求失败：${res.status}`)
     }
     return (await res.json()) as MapGeoJSON
+}
+
+async function readErrorDetail(res: Response): Promise<string> {
+    try {
+        const contentType = res.headers.get('content-type') ?? ''
+        if (contentType.includes('application/json')) {
+            const payload = await res.json() as { error?: unknown; details?: unknown }
+            const error = typeof payload.error === 'string' ? payload.error : ''
+            const details = typeof payload.details === 'string' ? payload.details : ''
+            return [error, details].filter(Boolean).join(' - ')
+        }
+        return (await res.text()).trim().slice(0, 240)
+    } catch {
+        return ''
+    }
 }
