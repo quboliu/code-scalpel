@@ -201,6 +201,10 @@ _Avoid_: 把「检测」逻辑在写入门与测试里各抄一份（历史曾�
 知识图谱所有可见实体（社区/文件/符号）共享的同一张固化坐标系，由后端布局管线预计算写盘；前端零现场布局。「展开一个包」= 相机 zoom 进该地块，不存在第二张画布。
 _Avoid_: 钻入视图、子图布局、前端布局
 
+**图谱视图变体（Graph View Variant）**：
+同一个 codeset graph 在同一世界坐标、同一实体索引和同一关系事实源上的不同表现形态。`map` 是现有 MapLibre 色块地图默认视图，`cards` 是拟新增的 UA 风格卡片大地图视图；二者不是两套图谱，也不应拥有分叉的数据解释。用户入口应保留在 `/codesets/[id]/graph`，用顶层 `view=map|cards` 切换表现形态，`view` 不再用于 cards 内部的 package/layer 等分组模式。
+_Avoid_: 为 cards 新开一套互不连通的图谱路由、让用户以为 map/cards 是两份数据、复用顶层 `view` 表达内部 grouping、把 `engine=rf/g6` 这类调试逃生口当正式视图切换
+
 **文件地块（FileRegion / File Region）**：
 一个 file 在最终图谱地图上被用户看到的不规则地块，是文件内符号布局、文件标签锚点、文件级道路锚点、边界出入口、点击命中和文件内路由的唯一几何事实源。文件地块来自最终可视的 file province；`buildingRects` 只能作为生成 province 的种子和 province 缺失时的兜底，不能再作为符号布局或道路路由的主空间。文件地块应提供视觉中心、边界、内部采样与边界出入口等几何能力，供符号和路网共用。
 _Avoid_: 把 `buildingRects` / `box` 当文件真实几何、`box + province` 双事实源、先矩形布局再投影回 province、把 `sl.seed` 当文件内路由事实源

@@ -63,3 +63,11 @@
 | 61 | `git diff --check && git diff -- CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
 | 62 | `git add CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交 Layout Anchor 约束语义文档 | 成功 |
 | 63 | `git push` | 推送 Layout Anchor 约束语义文档 | 成功 |
+| 64 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `git status --short --branch` / `rg --files docs/adr` / `sed -n ... CONTEXT.md` / `tail -n 10 .../commands.md` | 按 `grill-with-docs` 继续记录用户确认的 graph 视图变体路由策略，并确认现有 ADR 编号和工作区状态 | 成功 |
+| 65 | `rg -n "searchParams|engine=|view=|MapLibre|V2Graph|graph" web/app/src/app/(dashboard)/codesets/[id]/graph -S` / `sed -n ... graph/page.tsx graph/map/page.tsx` | 核对当前 graph 路由 query 参数与隐藏 engine 逃生口，确认 `_v2` 已使用 `view=layer` | 成功 |
+| 66 | `apply_patch` | 新增 `图谱视图变体（Graph View Variant）` 词条，创建 ADR 0027，并补充任务交付/命令记录 | 成功 |
+| 67 | `git diff --check && git diff -- CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 部分成功；已跟踪文件无空白错误，普通 `git diff` 不展示未跟踪的新 ADR，随后单独复核 |
+| 68 | `git status --short --branch` / `sed -n '1,220p' docs/adr/0027-graph-view-variants-same-route.md` | 确认 ADR 0027 为未跟踪文件并单独复核新 ADR 内容 | 成功 |
+| 69 | `git add CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research && git diff --cached --check && git diff --cached --stat` | 暂存本轮文档变更并对包含新 ADR 的暂存区做空白检查和范围复核 | 成功 |
+| 70 | `git commit -m ...` | 提交 graph 视图变体路由 ADR 与领域词条 | 成功 |
+| 71 | `git push` | 推送 graph 视图变体路由文档 | 成功 |

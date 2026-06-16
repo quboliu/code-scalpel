@@ -11,3 +11,5 @@
 追加决策：用户确认 Package Island 的生成边界。一个 package 什么时候算一个岛，不能只按视觉距离切，也不能只按 package 身份合并；应先在同 package 文件的坐标近邻图上形成候选连通簇，再要求簇内关系强于簇外背景关系，才构成一个包岛。该规则已补入 `CONTEXT.md` 的 Package Island 词条和 ADR 0026。
 
 追加决策：用户确认关系驱动布局允许人工或系统固定 anchor，但 anchor 只能作为布局约束输入，不能覆盖关系邻域解释。入口文件、核心包、架构层中心、用户收藏实体等锚点可以影响初值、软约束和导航重点；如果与强关系证据冲突，布局解释必须披露冲突，并以关系证据为主或把锚点降级为弱约束。该规则已补入 `CONTEXT.md` 的 Layout Anchor 词条和 ADR 0026。
+
+追加决策：用户确认新 UA 风格大地图作为当前 graph 的视图变体，而不是新开一套图谱。正式入口保持 `/codesets/[id]/graph`，默认 `view=map` 展示 MapLibre 色块地图，新增 `view=cards` 展示 UA 风格卡片大地图；两者共享同一分析版本、世界坐标、实体索引和关系事实源。当前代码里的 `engine=rf/g6` 继续视为隐藏逃生口；由于 `_v2` 内部已有 `view=layer`，后续实现 cards 视图时内部 package/layer 分组应改用 `group` 或其他参数，避免顶层 `view` 语义冲突。该决策已补入 `CONTEXT.md` 并新增 ADR 0027。
