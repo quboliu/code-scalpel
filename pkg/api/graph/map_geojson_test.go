@@ -505,6 +505,88 @@ func TestBuildRooms(t *testing.T) {
 	}
 }
 
+func TestBuildRooms_RelEdgeEndsAtContainerSymbolAnchor(t *testing.T) {
+	buildingRects := map[string]layout.Rect{
+		"analyzer.go": {X: 1000, Y: 2000, W: 260, H: 220},
+		"result.go":   {X: 1400, Y: 2000, W: 260, H: 220},
+	}
+	syms := map[string][]csneo4j.ProjectSymbol{
+		"analyzer.go": {
+			{ID: "method:Analyze", File: "analyzer.go", Kind: "Method", Name: "Analyze", StartLine: 1, EndLine: 80},
+		},
+		"result.go": {
+			{ID: "struct:AnalysisResult", File: "result.go", Kind: "Struct", Name: "AnalysisResult", StartLine: 1, EndLine: 30},
+			{ID: "field:AnalysisResult.Value", File: "result.go", Kind: "Field", Name: "Value", StartLine: 5, EndLine: 5},
+			{ID: "field:AnalysisResult.Error", File: "result.go", Kind: "Field", Name: "Error", StartLine: 6, EndLine: 6},
+		},
+	}
+	membership := map[string]string{
+		"field:AnalysisResult.Value": "struct:AnalysisResult",
+		"field:AnalysisResult.Error": "struct:AnalysisResult",
+	}
+	relEdges := []csneo4j.RelEdge{
+		{SrcID: "method:Analyze", DstID: "struct:AnalysisResult", RelType: "RETURNS"},
+	}
+	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
+	feats, _ := buildRooms(buildingRects, syms, relEdges, membership, nil, projection{cx: 0, cy: 0, scale: 1}, rc)
+
+	var targetSymbol *geoFeature
+	var relEdge *geoFeature
+	bundles := map[string]*geoFeature{}
+	for i := range feats {
+		f := &feats[i]
+		switch f.Properties["kind"] {
+		case "symbol":
+			if f.Properties["symbolId"] == "struct:AnalysisResult" {
+				targetSymbol = f
+			}
+		case "relEdge":
+			if f.Properties["target"] == "struct:AnalysisResult" {
+				relEdge = f
+			}
+		case "bundle":
+			if id, _ := f.Properties["roadSegmentId"].(string); id != "" {
+				bundles[id] = f
+			}
+		}
+	}
+	if targetSymbol == nil {
+		t.Fatal("missing container target symbol")
+	}
+	if relEdge == nil {
+		t.Fatal("missing RETURNS relEdge")
+	}
+	targetPoint := targetSymbol.Geometry.Coordinates.([]float64)
+	line := relEdge.Geometry.Coordinates.([][]float64)
+	if len(line) < 2 {
+		t.Fatalf("relEdge line too short: %v", line)
+	}
+	last := line[len(line)-1]
+	if math.Hypot(last[0]-targetPoint[0], last[1]-targetPoint[1]) > 1e-6 {
+		t.Fatalf("relEdge does not end at visible container symbol: end=%v target=%v", last, targetPoint)
+	}
+	segments, ok := relEdge.Properties["segmentIds"].([]string)
+	if !ok || len(segments) == 0 {
+		t.Fatalf("relEdge 缺 segmentIds：%+v", relEdge.Properties)
+	}
+	touched := false
+	for _, id := range segments {
+		b := bundles[id]
+		if b == nil {
+			t.Fatalf("relEdge segmentId %q 不存在于 bundle roadSegmentId 集合", id)
+		}
+		coords := b.Geometry.Coordinates.([][]float64)
+		for _, p := range coords {
+			if math.Hypot(p[0]-targetPoint[0], p[1]-targetPoint[1]) <= routerCoordEps*2 {
+				touched = true
+			}
+		}
+	}
+	if !touched {
+		t.Fatalf("bundle RoadSegment 未接到可见容器 symbol：target=%v", targetPoint)
+	}
+}
+
 // TestTopDir 验证顶层目录提取（配色"大区"键）。
 func TestTopDir(t *testing.T) {
 	cases := map[string]string{

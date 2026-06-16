@@ -1112,6 +1112,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 
 	feats := make([]geoFeature, 0, 2048)
 	roomRectByID := map[string]layout.Rect{}
+	symbolAnchorByID := map[string][2]float64{}
 	roomRectsByFile := map[string]map[string]layout.Rect{} // 每文件房间矩形（街道网格路由用）
 	count := 0
 	for _, file := range files {
@@ -1144,11 +1145,13 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				continue
 			}
 			roomRectByID[s.ID] = r
+			anchor := [2]float64{r.CenterX(), r.CenterY()}
+			symbolAnchorByID[s.ID] = anchor
 			count++
 			feats = append(feats, geoFeature{
 				Type:     "Feature",
 				ID:       "symbol:" + s.ID,
-				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(r.CenterX(), r.CenterY())},
+				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(anchor[0], anchor[1])},
 				Properties: map[string]any{
 					"kind": "symbol", "symbolId": s.ID, "fileId": file,
 					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
@@ -1180,10 +1183,12 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				continue
 			}
 			roomRectByID[s.ID] = layout.Rect{X: minx, Y: miny, W: maxx - minx, H: maxy - miny}
+			anchor := [2]float64{(minx + maxx) / 2, miny}
+			symbolAnchorByID[s.ID] = anchor
 			feats = append(feats, geoFeature{
 				Type:     "Feature",
 				ID:       "symbol:" + s.ID,
-				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt((minx+maxx)/2, miny)},
+				Geometry: geoGeometry{Type: "Point", Coordinates: proj.pt(anchor[0], anchor[1])},
 				Properties: map[string]any{
 					"kind": "symbol", "symbolId": s.ID, "fileId": file,
 					"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
@@ -1194,6 +1199,16 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		}
 	}
 	// 符号徽章尺寸全局统一（前端 icon-size 只随 zoom，不按文件/loc/类型）→ 后端不再发 glyphScale。
+	symbolAnchor := func(id string) ([2]float64, bool) {
+		if p, ok := symbolAnchorByID[id]; ok {
+			return p, true
+		}
+		r, ok := roomRectByID[id]
+		if !ok {
+			return [2]float64{}, false
+		}
+		return [2]float64{r.CenterX(), r.CenterY()}, true
+	}
 
 	// 楼内关系边（符号级边捆绑，map_router.go）：沿文件街道网格 Dijkstra 路由 + 逐段流量累加 →
 	// 共享段合并成粗街道（路网观感、bundling），取代「每两点一条独立直线」。确定性顺序。
@@ -1225,7 +1240,9 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 				pts = router.route(e.src, e.dst, e.rel, segs)
 			}
 			if pts == nil {
-				pts = routeOrthogonal(su, dv) // 兜底（无路由器/不可达），不丢边
+				sp, _ := symbolAnchor(e.src)
+				dp, _ := symbolAnchor(e.dst)
+				pts = routeOrthogonalAnchored(su, dv, sp, dp) // 兜底（无路由器/不可达），不丢边
 				accumulatePolyWithStubDepth(segs, pts, e.rel, 2)
 			}
 			coords := make([][]float64, 0, len(pts))
@@ -1255,13 +1272,6 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 	// 跨社区走社区骨架（不犁过），**逐段流量累加 → 共享走廊合并成粗街道**（cross 边捆绑，全图连成路网）。
 	// 缺骨架直线兜底。relEdge(每边)保留供 focus；bundle 段作常显（房间层 LOD，M3 文件路淡出后接管）。
 	crossSegs := map[[4]int64]*latticeSeg{}
-	roomCenter := func(id string) ([2]float64, bool) {
-		r, ok := roomRectByID[id]
-		if !ok {
-			return [2]float64{}, false
-		}
-		return [2]float64{r.CenterX(), r.CenterY()}, true
-	}
 	sort.Slice(crossEdges, func(i, j int) bool {
 		if crossEdges[i].src != crossEdges[j].src {
 			return crossEdges[i].src < crossEdges[j].src
@@ -1272,8 +1282,8 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		return crossEdges[i].rel < crossEdges[j].rel
 	})
 	for _, e := range crossEdges {
-		sc, ok1 := roomCenter(e.src)
-		dc, ok2 := roomCenter(e.dst)
+		sc, ok1 := symbolAnchor(e.src)
+		dc, ok2 := symbolAnchor(e.dst)
 		if !ok1 || !ok2 {
 			continue
 		}
