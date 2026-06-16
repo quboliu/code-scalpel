@@ -71,3 +71,9 @@
 | 69 | `git add CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research && git diff --cached --check && git diff --cached --stat` | 暂存本轮文档变更并对包含新 ADR 的暂存区做空白检查和范围复核 | 成功 |
 | 70 | `git commit -m ...` | 提交 graph 视图变体路由 ADR 与领域词条 | 成功 |
 | 71 | `git push` | 推送 graph 视图变体路由文档 | 成功 |
+| 72 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `git status --short --branch` / `sed -n ... CONTEXT.md docs/adr/0027...` / `tail -n 10 .../commands.md` | 按 `grill-with-docs` 继续记录用户确认的“语义世界坐标 + cards 视图投影”边界 | 成功 |
+| 73 | `apply_patch` | 新增 `视图投影（View Projection）` 词条，并将 cards 投影规则补入 ADR 0027 和任务记录 | 成功 |
+| 74 | `git diff --check && git diff -- CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
+| 75 | `git add CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research && git diff --cached --check && git diff --cached --stat` | 暂存本轮文档变更并复核范围 | 成功 |
+| 76 | `git commit -m ...` | 提交 cards 视图投影边界文档 | 成功 |
+| 77 | `git push` | 推送 cards 视图投影边界文档 | 成功 |

@@ -202,12 +202,16 @@ _Avoid_: 把「检测」逻辑在写入门与测试里各抄一份（历史曾�
 _Avoid_: 钻入视图、子图布局、前端布局
 
 **图谱视图变体（Graph View Variant）**：
-同一个 codeset graph 在同一世界坐标、同一实体索引和同一关系事实源上的不同表现形态。`map` 是现有 MapLibre 色块地图默认视图，`cards` 是拟新增的 UA 风格卡片大地图视图；二者不是两套图谱，也不应拥有分叉的数据解释。用户入口应保留在 `/codesets/[id]/graph`，用顶层 `view=map|cards` 切换表现形态，`view` 不再用于 cards 内部的 package/layer 等分组模式。
-_Avoid_: 为 cards 新开一套互不连通的图谱路由、让用户以为 map/cards 是两份数据、复用顶层 `view` 表达内部 grouping、把 `engine=rf/g6` 这类调试逃生口当正式视图切换
+同一个 codeset graph 在同一语义世界坐标、同一实体索引和同一关系事实源上的不同表现形态。`map` 是现有 MapLibre 色块地图默认视图，`cards` 是拟新增的 UA 风格卡片大地图视图；二者不是两套图谱，也不应拥有分叉的数据解释。用户入口应保留在 `/codesets/[id]/graph`，用顶层 `view=map|cards` 切换表现形态，`view` 不再用于 cards 内部的 package/layer 等分组模式。
+_Avoid_: 为 cards 新开一套互不连通的图谱路由、让用户以为 map/cards 是两份数据、复用顶层 `view` 表达内部 grouping、把 `engine=rf/g6` 这类调试逃生口当正式视图切换、让不同视图各自重算关系布局
 
 **文件地块（FileRegion / File Region）**：
 一个 file 在最终图谱地图上被用户看到的不规则地块，是文件内符号布局、文件标签锚点、文件级道路锚点、边界出入口、点击命中和文件内路由的唯一几何事实源。文件地块来自最终可视的 file province；`buildingRects` 只能作为生成 province 的种子和 province 缺失时的兜底，不能再作为符号布局或道路路由的主空间。文件地块应提供视觉中心、边界、内部采样与边界出入口等几何能力，供符号和路网共用。
 _Avoid_: 把 `buildingRects` / `box` 当文件真实几何、`box + province` 双事实源、先矩形布局再投影回 province、把 `sl.seed` 当文件内路由事实源
+
+**视图投影（View Projection）**：
+某个 Graph View Variant 为了阅读性和交互性，对同一语义世界坐标做的展示层转换。`cards` 视图可以有自己的卡片投影，用于矩形卡片防重叠、尺寸与文字排版、局部留白、边线避让、选中态展开和缩放层级；这些调整属于 UI 投影，不是重新计算关系布局。投影不得改变 Relationship Neighborhood、Package Island 归属、主导关系解释、实体身份或 RelationshipPath 事实。
+_Avoid_: 把 cards 投影当第二套 canonical layout、为了卡片好看改变文件邻近语义、让同一文件在 map/cards 中拥有相互矛盾的结构解释
 
 **文件归属域（Scope）**：
 一个 file 在地图布局、筛选、导航和指标聚合中的归属桶。Scope 可以来自真实 `package`、真实 module、目录结构、外部依赖，或无法判定归属时的 fallback；它是布局/聚合概念，不等同于 package。package 只是 `scope.kind = package` 的一种情况。所有文件都必须有可渲染的 FileRegion，但不是所有文件都必须有真实 package。
