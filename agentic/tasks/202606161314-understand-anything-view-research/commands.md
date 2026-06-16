@@ -36,3 +36,9 @@
 | 34 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `tail -n 12 .../commands.md` | 继续按 `grill-with-docs` 流程讨论 package 打散布局语义，并查看命令记录位置 | 成功 |
 | 35 | `git add agentic/tasks/202606161314-understand-anything-view-research/commands.md && git commit -m ...` | 提交本轮讨论命令记录，避免主分支残留脏工作区 | 成功 |
 | 36 | `git push` | 推送命令记录 | 成功 |
+| 37 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `cat .../ADR-FORMAT.md` / `rg --files docs/adr` / `sed -n ... CONTEXT.md` | 按 `grill-with-docs` 读取指令、ADR 格式、现有 ADR 编号与图谱地图词表 | 成功，确定新增 ADR 0026 |
+| 38 | `sed -n '1,120p' docs/adr/0025-graph-map-file-region-geometry.md` / `sed -n '1,80p' docs/adr/0024-unified-graph-road-network.md` | 参考现有 graph map ADR 写法和粒度 | 成功 |
+| 39 | `apply_patch` | 新增 `关系邻域`、`Package Island` 词条，创建 ADR 0026，并补充任务交付/命令记录 | 成功 |
+| 40 | `git diff --check && git diff -- CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
+| 41 | `git add CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交关系驱动包岛 ADR 与领域词条 | 成功 |
+| 42 | `git push` | 推送 ADR 0026 和任务文档到远端 | 成功 |
