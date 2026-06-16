@@ -214,7 +214,7 @@ _Avoid_: 把 `buildingRects` / `box` 当文件真实几何、`box + province` �
 _Avoid_: 把 cards 投影当第二套 canonical layout、为了卡片好看改变文件邻近语义、让同一文件在 map/cards 中拥有相互矛盾的结构解释
 
 **卡片内显现（In-Card Reveal）**：
-`cards` 视图中 symbol 等细粒度内容在同一大地图、同一文件卡片内部随 zoom 或选中状态显现的 LOD 行为。远看时只显示 package island / file card；放大或选中文件后，文件卡片内部显示函数、类、方法、变量等 symbols；选中 symbol 后侧边信息框展示 symbol 详情和一跳关系。卡片内显现不是跳转、不是 drill-in、不是新画布，也不隐藏外部地图上下文。
+`cards` 视图中 symbol 等细粒度内容在同一大地图、同一文件卡片内部随 zoom 或选中状态显现的 LOD 行为。cards 首版默认常显 package island / file card；放大或选中文件后，文件卡片内部显示函数、类、方法、变量等 symbols；选中 symbol 后侧边信息框展示 symbol 详情和一跳关系。卡片内显现不是跳转、不是 drill-in、不是新画布，也不隐藏外部地图上下文。
 _Avoid_: 把文件卡片点击做成路由跳转、进入子图布局、用 drill-in 隐藏外部上下文、把 symbol 只放在独立详情页而不在大地图上显现
 
 **文件归属域（Scope）**：

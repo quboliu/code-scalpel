@@ -17,3 +17,5 @@
 追加决策：用户确认“复用同一语义世界坐标，但允许 cards 拥有自己的展示投影”。cards 视图不逐像素复用 MapLibre 屏幕坐标，也不能另算一套关系布局；它可在同一语义世界坐标基础上做卡片防重叠、尺寸排版、局部留白、边线避让、选中态展开和缩放层级等 UI 投影。投影不得改变关系邻域、包岛归属、主导关系解释、实体身份或 RelationshipPath 事实。该规则已补入 `CONTEXT.md` 的 Graph View Variant / View Projection 词条和 ADR 0027。
 
 追加决策：用户确认“进入卡片内部”应改称“卡片内显现（In-Card Reveal）”，并明确它不是跳转或 drill-in。cards 视图中 symbol 作为 file card 的内部细节，随 zoom 或选中文件在同一大地图、同一文件卡片内部显现；选中 symbol 后侧边信息框展示详情和一跳关系，不换路由、不换画布、不生成子图、不隐藏外部上下文。该术语已补入 `CONTEXT.md` 和 ADR 0027。
+
+追加决策：用户确认 cards 视图首版范围：默认常显 package island 与 file card，symbol 不在初始全量常显层直接铺满，而是通过 In-Card Reveal 在高 zoom 或选中文件时显现，以保留大地图完整性并避免初始信息密度爆炸。该范围已补入 `CONTEXT.md` 的 In-Card Reveal 词条和 ADR 0027。

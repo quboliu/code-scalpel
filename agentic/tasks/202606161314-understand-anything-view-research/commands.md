@@ -83,3 +83,9 @@
 | 81 | `git add CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research && git diff --cached --check && git diff --cached --stat` | 暂存本轮文档变更并复核范围 | 成功 |
 | 82 | `git commit -m ...` | 提交 In-Card Reveal 术语文档 | 成功 |
 | 83 | `git push` | 推送 In-Card Reveal 术语文档 | 成功 |
+| 84 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `git status --short --branch` / `sed -n ... CONTEXT.md docs/adr/0027...` / `tail -n 10 .../commands.md` | 按 `grill-with-docs` 继续记录用户确认的 cards 首版常显范围 | 成功 |
+| 85 | `apply_patch` | 将 cards 首版默认常显 package island / file card、symbol 通过 In-Card Reveal 显现的范围写入 `CONTEXT.md`、ADR 0027 和任务记录 | 成功 |
+| 86 | `git diff --check && git diff -- CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
+| 87 | `git add CONTEXT.md docs/adr/0027-graph-view-variants-same-route.md agentic/tasks/202606161314-understand-anything-view-research && git diff --cached --check && git diff --cached --stat` | 暂存本轮文档变更并复核范围 | 成功 |
+| 88 | `git commit -m ...` | 提交 cards 首版范围文档 | 成功 |
+| 89 | `git push` | 推送 cards 首版范围文档 | 成功 |
