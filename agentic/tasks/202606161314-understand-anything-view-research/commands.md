@@ -20,3 +20,16 @@
 | 18 | `git status --short --branch` | 提交前确认本次只包含 task 文档 | 成功，仅有本 task 目录未跟踪 |
 | 19 | `git add agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交调研交付文档 | 成功 |
 | 20 | `git push` | 推送调研文档提交到远端 | 成功 |
+| 21 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` | 按用户指定 skill 读取完整 `grill-with-docs` 指令 | 成功 |
+| 22 | `rg --files | rg '(^CONTEXT\\.md$|^CONTEXT-MAP\\.md$|docs/adr/...)'` | 查找现有领域词表与图地图 ADR | 成功，定位到 `CONTEXT.md` 与 ADR 0021/0023/0024/0025 |
+| 23 | `sed -n ... CONTEXT.md docs/adr/0023... docs/adr/0024... docs/adr/0025...` | 阅读当前图地图领域模型与已接受决策 | 成功 |
+| 24 | `sed -n ... docs/adr/0021... CONTEXT-FORMAT.md ADR-FORMAT.md 05-delivery.md` | 阅读地图布局 ADR、skill 文档格式与上一轮调研结论 | 成功 |
+| 25 | `sed -n '1,280p' understand-anything-plugin/packages/dashboard/src/utils/containers.ts` | 确认 Understand-Anything 在 layer detail 中如何生成容器 | 成功，确认按目录首段分组，必要时 fallback 到 Louvain 社区 |
+| 26 | `sed -n '1,340p' understand-anything-plugin/packages/dashboard/src/utils/edgeAggregation.ts` | 确认 Understand-Anything 跨层、跨容器、容器内边的聚合方式 | 成功 |
+| 27 | `rg -n "package|folder|container|layer|contains|imports|calls|..." understand-anything-plugin/...` | 查找 package / layer / file / edge 相关实现 | 成功，确认其核心组织概念是 layer/container/file/function/class，而非 package |
+| 28 | `git status --short --branch && rg -n "Loose File|游离文件|FileRegion|Graph map|图谱地图|package" CONTEXT.md agentic/tasks/202606161314-understand-anything-view-research -S` | 确认当前工作区状态并查找是否已有游离文件领域词条 | 成功，确认尚未定义，且 `commands.md` 已有未提交记录 |
+| 29 | `sed -n '190,255p' CONTEXT.md` / `sed -n '1,220p' agentic/tasks/202606161314-understand-anything-view-research/05-delivery.md` / `sed -n '1,120p' .../commands.md` | 阅读图谱地图领域词表和本任务交付文档，确定补充位置 | 成功 |
+| 30 | `apply_patch` | 将 `Scope` 与 `Loose File` 决策写入 `CONTEXT.md`，并补充本任务交付与命令记录 | 成功 |
+| 31 | `git diff --check && git diff -- CONTEXT.md agentic/tasks/202606161314-understand-anything-view-research/05-delivery.md agentic/tasks/202606161314-understand-anything-view-research/commands.md` | 检查文档变更无空白错误并复核 diff | 成功 |
+| 32 | `git add CONTEXT.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交 `Scope` / `Loose File` 领域决策 | 成功 |
+| 33 | `git push` | 推送领域决策文档到远端 | 成功 |

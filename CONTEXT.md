@@ -205,6 +205,14 @@ _Avoid_: 钻入视图、子图布局、前端布局
 一个 file 在最终图谱地图上被用户看到的不规则地块，是文件内符号布局、文件标签锚点、文件级道路锚点、边界出入口、点击命中和文件内路由的唯一几何事实源。文件地块来自最终可视的 file province；`buildingRects` 只能作为生成 province 的种子和 province 缺失时的兜底，不能再作为符号布局或道路路由的主空间。文件地块应提供视觉中心、边界、内部采样与边界出入口等几何能力，供符号和路网共用。
 _Avoid_: 把 `buildingRects` / `box` 当文件真实几何、`box + province` 双事实源、先矩形布局再投影回 province、把 `sl.seed` 当文件内路由事实源
 
+**文件归属域（Scope）**：
+一个 file 在地图布局、筛选、导航和指标聚合中的归属桶。Scope 可以来自真实 `package`、真实 module、目录结构、外部依赖，或无法判定归属时的 fallback；它是布局/聚合概念，不等同于 package。package 只是 `scope.kind = package` 的一种情况。所有文件都必须有可渲染的 FileRegion，但不是所有文件都必须有真实 package。
+_Avoid_: 假设每个文件都有 package、把 scope 与 package 混用、为了布局把非 package 文件硬塞进 `unknown package`
+
+**游离文件（Loose File / Standalone File）**：
+没有可判定 package/module 归属但仍属于项目图谱的真实文件。游离文件是物理地图上的一等 file：拥有自己的 FileRegion/卡片、文件内符号布局、文件级/符号级道路和信息面板；它可被放入 `Loose Files` / `未归属文件` 这类 fallback Scope 以支持布局和导航，但该 Scope 不是真实 package。package 级内聚性、包岛屿数、包扩散度等指标对游离文件应显示为不适用或降级说明，不能硬算成 package 指标。
+_Avoid_: `unknown package`、把单文件项目伪装成一个包、因为没有 package 就丢弃文件或符号、让游离文件脱离路网
+
 **LOD 档位（z0–z3）**：
 地图缩放的语义细节分级：z0 城市轮廓（社区色块+干道）、z1 城区（包）、z2 街区（文件）、z3 建筑内部（符号）。首期范围 **z0–z2**（2026-06-13 定：z3 先不算坐标不渲染，schema 预留 level 字段，效果验证后二期加）。
 _Avoid_: 层级钻取、drill-down
