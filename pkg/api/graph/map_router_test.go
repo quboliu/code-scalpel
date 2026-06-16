@@ -80,7 +80,7 @@ func TestAccumulate_SharedSegmentBundles(t *testing.T) {
 
 func TestAccumulate_Bidirectional(t *testing.T) {
 	segs := map[[4]int64]*latticeSeg{}
-	accumulatePoly(segs, [][2]float64{{0, 0}, {10, 0}}, "CALLS", false)    // →
+	accumulatePoly(segs, [][2]float64{{0, 0}, {10, 0}}, "CALLS", false)   // →
 	accumulatePoly(segs, [][2]float64{{10, 0}, {0, 0}}, "RETURNS", false) // ←
 	s := findSeg(segs, 0, 0, 10, 0)
 	if s == nil || s.flow != 2 {
@@ -145,13 +145,13 @@ func TestRoute_PolylineEndpoints(t *testing.T) {
 	if len(poly) < 2 {
 		t.Fatalf("折线点数=%d，过少", len(poly))
 	}
-	// 起点 = A 列中心、A 底沿 (5,6)；终点 = D 列中心、D 顶沿 (20,10)。
-	if math.Abs(poly[0][0]-5) > 0.05 || math.Abs(poly[0][1]-6) > 0.05 {
-		t.Fatalf("起点=%v，期望≈(5,6)", poly[0])
+	// 起点/终点 = 符号中心；中心到房间边缘的接入段也属于统一 RoadSegment。
+	if math.Abs(poly[0][0]-5) > 0.05 || math.Abs(poly[0][1]-3) > 0.05 {
+		t.Fatalf("起点=%v，期望≈(5,3)", poly[0])
 	}
 	end := poly[len(poly)-1]
-	if math.Abs(end[0]-20) > 0.05 || math.Abs(end[1]-10) > 0.05 {
-		t.Fatalf("终点=%v，期望≈(20,10)", end)
+	if math.Abs(end[0]-20) > 0.05 || math.Abs(end[1]-13) > 0.05 {
+		t.Fatalf("终点=%v，期望≈(20,13)", end)
 	}
 }
 
@@ -195,6 +195,16 @@ func TestBuildBundleFeatures(t *testing.T) {
 		}
 		if _, ok := f.Properties["domRel"]; !ok {
 			t.Fatal("bundle 缺 domRel 属性")
+		}
+		roadID, ok := f.Properties["roadSegmentId"].(string)
+		if !ok || roadID == "" {
+			t.Fatalf("bundle 缺 roadSegmentId：%+v", f.Properties)
+		}
+		if f.ID != roadID {
+			t.Fatalf("bundle ID=%v roadSegmentId=%v，不一致", f.ID, roadID)
+		}
+		if segID, ok := f.Properties["segmentId"].(string); !ok || segID == "" {
+			t.Fatalf("bundle 缺 segmentId：%+v", f.Properties)
 		}
 	}
 	// 确定性：两次 emit 顺序/ID 一致。

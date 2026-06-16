@@ -17,6 +17,7 @@ export type GraphInfoRelation = {
     otherName: string
     otherKind: string
     scope?: string
+    pathSegmentCount?: number
     explanation: string
 }
 
@@ -319,6 +320,9 @@ function SymbolDetail({
                                 <span>{rel.type}</span>
                             </div>
                             <div className="mt-1 truncate text-xs text-slate-600">{`${rel.from} -> ${rel.to}`}</div>
+                            {typeof rel.pathSegmentCount === 'number' && (
+                                <div className="mt-1 text-xs text-slate-500">道路段：{rel.pathSegmentCount}</div>
+                            )}
                             <div className="mt-1 text-xs text-slate-500">{rel.explanation}</div>
                         </button>
                     ))}
@@ -510,6 +514,7 @@ function buildInsightContext(entity: GraphInfoEntity, content?: FileContentRespo
         to: rel.to,
         other: rel.otherName,
         otherKind: rel.otherKind,
+        roadSegments: rel.pathSegmentCount ?? 0,
         explanation: rel.explanation,
     }))
     return {

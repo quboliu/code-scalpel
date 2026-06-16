@@ -429,6 +429,8 @@ func TestBuildRooms(t *testing.T) {
 		t.Fatalf("symbols = %d, want 3", count)
 	}
 	symbols := map[string]*geoFeature{}
+	bundleIDs := map[string]bool{}
+	relEdgeSegments := [][]string{}
 	callEdgeN := 0
 	bundleN := 0
 	for i := range feats {
@@ -444,6 +446,14 @@ func TestBuildRooms(t *testing.T) {
 			if f.Properties["relType"] == "CALLS" {
 				callEdgeN++
 			}
+			segments, ok := f.Properties["segmentIds"].([]string)
+			if !ok || len(segments) == 0 {
+				t.Fatalf("relEdge 缺 segmentIds：%+v", f.Properties)
+			}
+			if f.Properties["pathId"] == "" {
+				t.Fatalf("relEdge 缺 pathId：%+v", f.Properties)
+			}
+			relEdgeSegments = append(relEdgeSegments, segments)
 		case "bundle":
 			// 楼内边捆绑段（map_router.go）：scope=intra，每段带 flow/domRel。
 			if f.Properties["scope"] != "intra" {
@@ -452,9 +462,27 @@ func TestBuildRooms(t *testing.T) {
 			if f.Geometry.Type != "LineString" {
 				t.Fatalf("bundle geometry = %q, want LineString", f.Geometry.Type)
 			}
+			roadID, ok := f.Properties["roadSegmentId"].(string)
+			if !ok || roadID == "" {
+				t.Fatalf("bundle 缺 roadSegmentId：%+v", f.Properties)
+			}
+			if f.ID != roadID {
+				t.Fatalf("bundle ID=%v roadSegmentId=%v，不一致", f.ID, roadID)
+			}
+			if segID, ok := f.Properties["segmentId"].(string); !ok || segID == "" {
+				t.Fatalf("bundle 缺 segmentId：%+v", f.Properties)
+			}
+			bundleIDs[roadID] = true
 			bundleN++
 		default:
 			t.Fatalf("unexpected feature kind %v", f.Properties["kind"])
+		}
+	}
+	for _, segments := range relEdgeSegments {
+		for _, id := range segments {
+			if !bundleIDs[id] {
+				t.Fatalf("relEdge segmentId %q 不存在于 bundle roadSegmentId 集合", id)
+			}
 		}
 	}
 	// A→B→C 两条调用边经街道网格路由必产出捆绑段。

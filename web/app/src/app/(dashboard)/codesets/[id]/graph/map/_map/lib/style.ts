@@ -514,6 +514,55 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 'text-opacity': interpZoom(zRoom + 0.5, 0.7, zRoom + 2, 0.95),
             },
         },
+        // 点击态道路高亮（ADR 0024）：不另画 focus 连线，只在既有 bundle RoadSegment 上叠加高亮。
+        // filter 默认不匹配，MapLibreView 点击 symbol/file/package 后按 roadSegmentId 设 filter。
+        {
+            id: 'road-bundle-highlight-casing',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'roadSegmentId'], '__nofocus__'],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': '#fef3c7',
+                'line-width': interpZoom(zRoom, 5.5, zRoom + 4, 24),
+                'line-opacity': 0.9,
+            },
+        },
+        {
+            id: 'road-bundle-highlight',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'roadSegmentId'], '__nofocus__'],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': bundleColor(),
+                'line-width': bundleLineWidth(zRoom),
+                'line-opacity': 1,
+            },
+        },
+        {
+            id: 'road-bundle-highlight-arrow',
+            type: 'symbol',
+            source: SOURCE_ID,
+            filter: ['==', ['get', 'roadSegmentId'], '__nofocus__'],
+            minzoom: zRoom,
+            layout: {
+                'symbol-placement': 'line',
+                'symbol-spacing': 120,
+                'text-field': '▶',
+                'text-font': [FONT],
+                'text-size': interpZoom(zRoom, 16, zRoom + 4, 28),
+                'text-keep-upright': false,
+                'text-allow-overlap': true,
+                'text-rotation-alignment': 'map',
+            },
+            paint: {
+                'text-color': bundleColor(),
+                'text-halo-color': HALO,
+                'text-halo-width': 2.2,
+                'text-opacity': 0.95,
+            },
+        },
         {
             id: 'building-label',
             type: 'symbol',

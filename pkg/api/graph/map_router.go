@@ -48,7 +48,8 @@ type fileRouter struct {
 	row    map[string]int     // roomID -> 行带索引（0..ny-2）
 	topY   map[string]float64 // 房间上沿 / 下沿（桩端点）
 	botY   map[string]float64
-	cx     map[string]float64 // 列中心 X（= xs[colIdx]）
+	cx     map[string]float64 // 路由列中心 X（= xs[colIdx]）
+	roomCX map[string]float64 // 房间真实中心 X（符号徽章中心）
 }
 
 // newFileRouter 用单文件的房间矩形（layeredLayout 整列对齐产出）构造街道网格路由器。
@@ -143,6 +144,7 @@ func newFileRouter(rects map[string]layout.Rect) *fileRouter {
 		topY:     make(map[string]float64, len(ids)),
 		botY:     make(map[string]float64, len(ids)),
 		cx:       make(map[string]float64, len(ids)),
+		roomCX:   make(map[string]float64, len(ids)),
 	}
 
 	// 房间占用：band(行带) × 列中心索引 → 该格垂直信道被房间阻断。
@@ -159,6 +161,7 @@ func newFileRouter(rects map[string]layout.Rect) *fileRouter {
 		fr.colIdx[id] = xi
 		fr.row[id] = rr
 		fr.cx[id] = cc
+		fr.roomCX[id] = r.CenterX()
 		fr.topY[id] = r.Y
 		fr.botY[id] = r.Bottom()
 		blocked[[2]int{rr, xi}] = true // 行带 rr 的列 xi 被占
@@ -219,7 +222,8 @@ func (fr *fileRouter) route(src, dst, rel string, segs map[[4]int64]*latticeSeg)
 		return nil
 	}
 
-	// 折线 = 源桩起点 + 路径节点坐标 + 目标桩终点。
+	// 折线 = 源符号中心 + 源桩接入点 + 路径节点坐标 + 目标桩接入点 + 目标符号中心。
+	// 中心接入段也是同一套 RoadSegment：深缩放点击徽章时，路网必须从被选中的点亮起，而不是只在房间边缘亮。
 	srcEdgeY := fr.botY[src]
 	if srcUp {
 		srcEdgeY = fr.topY[src]
@@ -228,12 +232,14 @@ func (fr *fileRouter) route(src, dst, rel string, segs map[[4]int64]*latticeSeg)
 	if !dstUp {
 		dstEdgeY = fr.botY[dst]
 	}
-	poly := make([][2]float64, 0, len(path)+2)
-	poly = append(poly, [2]float64{fr.cx[src], srcEdgeY})
+	srcCenterY := (fr.topY[src] + fr.botY[src]) / 2
+	dstCenterY := (fr.topY[dst] + fr.botY[dst]) / 2
+	poly := make([][2]float64, 0, len(path)+4)
+	poly = append(poly, [2]float64{fr.roomCX[src], srcCenterY}, [2]float64{fr.cx[src], srcEdgeY})
 	for _, n := range path {
 		poly = append(poly, [2]float64{fr.xs[n%fr.nx], fr.ys[n/fr.nx]})
 	}
-	poly = append(poly, [2]float64{fr.cx[dst], dstEdgeY})
+	poly = append(poly, [2]float64{fr.cx[dst], dstEdgeY}, [2]float64{fr.roomCX[dst], dstCenterY})
 	poly = dedupPoly(poly)
 	if len(poly) < 2 {
 		return nil
@@ -245,7 +251,7 @@ func (fr *fileRouter) route(src, dst, rel string, segs map[[4]int64]*latticeSeg)
 	poly = filletPolyline(poly, filletFrac, fr.cellW*0.6)
 	// 逐段累加（共享段合并 → bundling）。首/末段 = 卡片接入桩（房间边↔信道），标 stub 供前端恒细；
 	// 中间段 = 信道↔信道街道，按 flow 加宽（含竖向：自上而下调用链让纵向街道也成 trunk）。
-	accumulatePoly(segs, poly, rel, true)
+	accumulatePolyWithStubDepth(segs, poly, rel, 2)
 	return poly
 }
 
@@ -327,23 +333,30 @@ func reconstructPath(pred []int, src, dst int) []int {
 	return path
 }
 
-// accumulateSeg 把折线一段累加进 segs（规范化端点序，方向计净）。isStub=卡片接入桩段。
-func accumulateSeg(segs map[[4]int64]*latticeSeg, p, q [2]float64, rel string, isStub bool) {
+func segmentKey(p, q [2]float64) ([4]int64, bool, bool) {
 	pk, qk := quantize(p), quantize(q)
 	if pk == qk {
-		return // 零长段
+		return [4]int64{}, false, false
 	}
 	forward := lessKey(pk, qk) // 规范方向：pk<qk 为前向
 	a, b := pk, qk
 	if !forward {
 		a, b = qk, pk
 	}
-	key := [4]int64{a[0], a[1], b[0], b[1]}
+	return [4]int64{a[0], a[1], b[0], b[1]}, forward, true
+}
+
+// accumulateSeg 把折线一段累加进 segs（规范化端点序，方向计净）。isStub=卡片接入桩段。
+func accumulateSeg(segs map[[4]int64]*latticeSeg, p, q [2]float64, rel string, isStub bool) {
+	key, forward, ok := segmentKey(p, q)
+	if !ok {
+		return // 零长段
+	}
 	seg := segs[key]
 	if seg == nil {
 		seg = &latticeSeg{
-			a:     [2]float64{float64(a[0]) * routerCoordEps, float64(a[1]) * routerCoordEps},
-			b:     [2]float64{float64(b[0]) * routerCoordEps, float64(b[1]) * routerCoordEps},
+			a:     [2]float64{float64(key[0]) * routerCoordEps, float64(key[1]) * routerCoordEps},
+			b:     [2]float64{float64(key[2]) * routerCoordEps, float64(key[3]) * routerCoordEps},
 			byRel: map[string]int{},
 		}
 		segs[key] = seg
@@ -391,20 +404,24 @@ func buildBundleFeatures(scope, idPrefix string, segs map[[4]int64]*latticeSeg, 
 		}
 		// stub（卡片接入桩）恒细当"梯级"；信道街道段（含竖向调用链 trunk）按 flow 加宽。分流是"密网→路网"
 		// 的关键（评审 P1 根因 + 纠错：竖段不等于桩——自上而下调用链让纵向街道也是 trunk，故按 stub 而非朝向分）。
+		segmentID := segID(k)
+		roadSegmentID := roadSegmentID(scope, idPrefix, k)
 		out = append(out, geoFeature{
 			Type: "Feature",
-			ID:   "bundle:" + scope + ":" + idPrefix + ":" + segID(k),
+			ID:   roadSegmentID,
 			Geometry: geoGeometry{Type: "LineString", Coordinates: [][]float64{
 				proj.pt(a[0], a[1]), proj.pt(b[0], b[1]),
 			}},
 			Properties: map[string]any{
-				"kind":      "bundle",
-				"scope":     scope,
-				"flow":      s.flow,
-				"widthTier": weightTier(s.flow),
-				"domRel":    dominantRel(s.byRel),
-				"dir":       dir,
-				"stub":      s.stub,
+				"kind":          "bundle",
+				"scope":         scope,
+				"segmentId":     segmentID,
+				"roadSegmentId": roadSegmentID,
+				"flow":          s.flow,
+				"widthTier":     weightTier(s.flow),
+				"domRel":        dominantRel(s.byRel),
+				"dir":           dir,
+				"stub":          s.stub,
 			},
 		})
 	}
@@ -466,8 +483,17 @@ func quadBezier(p0, ctrl, p1 [2]float64, f float64) [2]float64 {
 // accumulatePoly 把一条折线（世界坐标）逐段累加进 segs（共享段合并 = bundling）。
 // stubEnds=true 时首/末段标 stub（恒细）；cross 走廊 fan 腿不标 stub（靠低 flow 自然变细）。
 func accumulatePoly(segs map[[4]int64]*latticeSeg, poly [][2]float64, rel string, stubEnds bool) {
+	stubDepth := 0
+	if stubEnds {
+		stubDepth = 1
+	}
+	accumulatePolyWithStubDepth(segs, poly, rel, stubDepth)
+}
+
+func accumulatePolyWithStubDepth(segs map[[4]int64]*latticeSeg, poly [][2]float64, rel string, stubDepth int) {
+	segCount := len(poly) - 1
 	for i := 0; i+1 < len(poly); i++ {
-		isStub := stubEnds && (i == 0 || i == len(poly)-2)
+		isStub := stubDepth > 0 && (i < stubDepth || i >= segCount-stubDepth)
 		accumulateSeg(segs, poly[i], poly[i+1], rel, isStub)
 	}
 }
@@ -486,6 +512,31 @@ func dominantRel(byRel map[string]int) string {
 func segID(k [4]int64) string {
 	return strconv.FormatInt(k[0], 10) + "_" + strconv.FormatInt(k[1], 10) + "_" +
 		strconv.FormatInt(k[2], 10) + "_" + strconv.FormatInt(k[3], 10)
+}
+
+func roadSegmentID(scope, idPrefix string, k [4]int64) string {
+	return "bundle:" + scope + ":" + idPrefix + ":" + segID(k)
+}
+
+func roadSegmentIDsForPolyline(scope, idPrefix string, poly [][2]float64) []string {
+	if len(poly) < 2 {
+		return nil
+	}
+	ids := make([]string, 0, len(poly)-1)
+	seen := make(map[string]bool, len(poly)-1)
+	for i := 0; i+1 < len(poly); i++ {
+		key, _, ok := segmentKey(poly[i], poly[i+1])
+		if !ok {
+			continue
+		}
+		id := roadSegmentID(scope, idPrefix, key)
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 // ── 几何/聚类小工具 ──────────────────────────────────────────────────────
@@ -550,7 +601,7 @@ func indexMap(xs []float64, eps float64) map[int64]int {
 	return m
 }
 
-func roundKey(v float64) int64    { return int64(math.Round(v / routerCoordEps)) }
+func roundKey(v float64) int64       { return int64(math.Round(v / routerCoordEps)) }
 func quantize(p [2]float64) [2]int64 { return [2]int64{roundKey(p[0]), roundKey(p[1])} }
 
 func lessKey(a, b [2]int64) bool {

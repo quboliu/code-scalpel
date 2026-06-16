@@ -1226,21 +1226,25 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			}
 			if pts == nil {
 				pts = routeOrthogonal(su, dv) // 兜底（无路由器/不可达），不丢边
+				accumulatePolyWithStubDepth(segs, pts, e.rel, 2)
 			}
 			coords := make([][]float64, 0, len(pts))
 			for _, p := range pts {
 				coords = append(coords, proj.pt(p[0], p[1]))
 			}
+			segmentIDs := roadSegmentIDsForPolyline("intra", file, pts)
 			feats = append(feats, geoFeature{
 				Type:     "Feature",
 				ID:       "reledge:" + e.rel + ":" + e.src + "|" + e.dst,
 				Geometry: geoGeometry{Type: "LineString", Coordinates: coords},
 				Properties: map[string]any{
-					"kind":    "relEdge",
-					"relType": e.rel,
-					"scope":   "intra",
-					"source":  e.src,
-					"target":  e.dst,
+					"kind":       "relEdge",
+					"pathId":     relationshipPathID(e.rel, e.src, e.dst),
+					"relType":    e.rel,
+					"scope":      "intra",
+					"source":     e.src,
+					"target":     e.dst,
+					"segmentIds": segmentIDs,
 				},
 			})
 		}
@@ -1301,6 +1305,7 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 		// 逐段累加进全局 crossSegs：同 file-pair/comm-pair 的符号边共用 backbone gate 段 → 合并成粗走廊。
 		// fan 腿（房间→gate）不标 stub，靠低 flow 自然变细（近楼发散、走廊汇聚的 fan-in 观感）。
 		accumulatePoly(crossSegs, pts, e.rel, false)
+		segmentIDs := roadSegmentIDsForPolyline("cross", "g", pts)
 		coords := make([][]float64, 0, len(pts))
 		for _, p := range pts {
 			coords = append(coords, proj.pt(p[0], p[1]))
@@ -1310,16 +1315,22 @@ func buildRooms(buildingRects map[string]layout.Rect, symbolsByFile map[string][
 			ID:       "reledge:" + e.rel + ":" + e.src + "|" + e.dst,
 			Geometry: geoGeometry{Type: "LineString", Coordinates: coords},
 			Properties: map[string]any{
-				"kind":    "relEdge",
-				"relType": e.rel,
-				"scope":   "cross",
-				"source":  e.src,
-				"target":  e.dst,
+				"kind":       "relEdge",
+				"pathId":     relationshipPathID(e.rel, e.src, e.dst),
+				"relType":    e.rel,
+				"scope":      "cross",
+				"source":     e.src,
+				"target":     e.dst,
+				"segmentIds": segmentIDs,
 			},
 		})
 	}
 	feats = append(feats, buildBundleFeatures("cross", "g", crossSegs, proj)...)
 	return feats, count
+}
+
+func relationshipPathID(rel, src, dst string) string {
+	return "path:" + rel + ":" + src + "|" + dst
 }
 
 // biggestRing 取环组里面积最大的环（标签锚点取它内部，避免落在小碎岛）。

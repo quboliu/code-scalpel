@@ -484,6 +484,7 @@ function resolveBbox(data: MapGeoJSON): [number, number, number, number] | null 
 // 聚焦层默认 filter（匹配空 → 无聚焦时不渲染）。
 const NO_FOCUS_NODE = ['==', ['get', 'symbolId'], '__nofocus__'] as unknown as ExpressionSpecification
 const NO_FOCUS_BUILDING = ['==', ['get', 'kind'], '__nofocus__'] as unknown as ExpressionSpecification
+const NO_FOCUS_ROAD = ['==', ['get', 'roadSegmentId'], '__nofocus__'] as unknown as ExpressionSpecification
 const EMPTY_FC = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection
 
 // focusEdgeColor：聚焦关系边按关系类型 + 方向分色（对标 REL_EDGE_COLORS）。outgoing = 选中→邻居。
@@ -497,6 +498,7 @@ function focusEdgeColor(rel: string, outgoing: boolean): string {
 
 // RelFilter：决定某条一跳边（关系类型 rel + 方向 dir）是否画出。默认点击/右键菜单都靠它过滤。
 type RelFilter = (rel: string, dir: 'out' | 'in') => boolean
+type GraphRelation = { id: string; rel: string; segmentIds: string[] }
 
 // MenuVM：右键上下文菜单的视图模型（wireInteractions 构造、React 纯渲染）。options 只列**实际存在**的关系。
 type MenuOption = { key: string; label: string; count: number; color: string; active: boolean }
@@ -519,48 +521,6 @@ const REL_DIR_LABEL: Record<string, { out: string; in: string }> = {
 }
 function relDirLabel(rel: string, dir: 'out' | 'in'): string {
     return REL_DIR_LABEL[rel]?.[dir] ?? `${rel} · ${dir === 'out' ? '出' : '入'}`
-}
-
-// bezierArc：两徽章中心之间的二次贝塞尔弧线（无 relEdge 路由几何时兜底，带弧度而非直线）。
-function bezierArc(a: [number, number], b: [number, number], bend = 0.16): [number, number][] {
-    const [ax, ay] = a
-    const [bx, by] = b
-    const dx = bx - ax
-    const dy = by - ay
-    const dist = Math.hypot(dx, dy)
-    if (dist === 0) return [a, b]
-    // 控制点 = 中点沿法向偏移（bend 比例于弦长）→ 平滑弧。
-    const mx = (ax + bx) / 2
-    const my = (ay + by) / 2
-    const cx = mx - (dy / dist) * dist * bend
-    const cy = my + (dx / dist) * dist * bend
-    const N = 24
-    const pts: [number, number][] = []
-    for (let i = 0; i <= N; i++) {
-        const t = i / N
-        const u = 1 - t
-        pts.push([u * u * ax + 2 * u * t * cx + t * t * bx, u * u * ay + 2 * u * t * cy + t * t * by])
-    }
-    return pts
-}
-
-const MAX_FOCUS_ROUTE_DETOUR = 1.6
-
-function lineLength(points: [number, number][]): number {
-    let total = 0
-    for (let i = 1; i < points.length; i++) {
-        total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
-    }
-    return total
-}
-
-function isReadableFocusRoute(points: [number, number][]): boolean {
-    if (points.length < 2) return false
-    const first = points[0]
-    const last = points[points.length - 1]
-    const direct = Math.hypot(last[0] - first[0], last[1] - first[1])
-    if (direct <= 0) return false
-    return lineLength(points) / direct <= MAX_FOCUS_ROUTE_DETOUR
 }
 
 // wireInteractions：hover 指针 + 点击房间 → 地理高亮（背景上下文）+ 弹出紧凑焦点子图覆盖层；
@@ -647,57 +607,71 @@ function wireInteractions(
                 /* layer 未加 */
             }
         }
+        setRoadHighlight(new Set())
         restoreBackground()
     }
-    // edgeLine：一条焦点边几何 = relEdge 路由折线（沿走廊带拐弯），首尾两点吸附成两徽章中心 → 端点插徽章；
-    // 无路由几何兜底为二次贝塞尔弧线（带弧度，非直线）。坐标序 = source→target，供箭头判向。
-    const edgeLine = (srcId: string, dstId: string, rel: string): [number, number][] => {
-        const a = index.pos.get(srcId)
-        const b = index.pos.get(dstId)
-        if (!a || !b) return []
-        const routed = index.relGeom.get(srcId + '|' + dstId + '|' + rel)
-        if (routed && routed.length >= 2) {
-            const line = routed.map((c) => [c[0], c[1]] as [number, number])
-            line[0] = a
-            line[line.length - 1] = b // 首尾吸附到徽章中心
-            if (isReadableFocusRoute(line)) return line
+    const roadHighlightFilter = (ids: string[], withDirection: boolean): ExpressionSpecification => {
+        if (ids.length === 0) return NO_FOCUS_ROAD
+        const filter: unknown[] = [
+            'all',
+            ['==', ['get', 'kind'], 'bundle'],
+            ['in', ['get', 'roadSegmentId'], ['literal', ids]],
+        ]
+        if (withDirection) {
+            filter.push(['!=', ['get', 'dir'], 0])
         }
-        return bezierArc(a, b)
+        return filter as unknown as ExpressionSpecification
     }
-    // focusSymbol：点击/右键符号 → 沿路由的曲线焦点边（端点插徽章）+ 高亮选中徽章/邻居/所在文件 + 背景压暗。
-    // relPred 决定画哪些一跳边：默认（左键）= **仅函数/方法画 CALLS**，其它 kind 默认不画边（靠右键菜单选）。
-    const focusSymbol = (symId: string, relPred?: RelFilter) => {
-        const kind = index.nodeIndex.get(symId)?.kind ?? ''
-        const isFnLike = kind === 'Function' || kind === 'Method'
-        const pred: RelFilter = relPred ?? ((rel) => isFnLike && rel === 'CALLS')
-        const others = new Set<string>()
-        const edges: GeoJSON.Feature[] = []
-        const mk = (coords: [number, number][], color: string, rel: string, dir: 'out' | 'in'): GeoJSON.Feature => ({
-            type: 'Feature',
-            geometry: { type: 'LineString', coordinates: coords },
-            properties: { color, rel, dir },
-        })
-        // 出边：选中 → 邻居（坐标序选中→邻居，箭头指邻居/被调）。
-        for (const e of index.outAdj.get(symId) ?? []) {
-            if (!pred(e.rel, 'out')) continue
-            const coords = edgeLine(symId, e.id, e.rel)
-            if (coords.length < 2) continue
-            others.add(e.id)
-            edges.push(mk(coords, focusEdgeColor(e.rel, true), e.rel, 'out'))
-        }
-        // 入边：邻居 → 选中（坐标序邻居→选中，箭头指选中）。
-        for (const e of index.inAdj.get(symId) ?? []) {
-            if (!pred(e.rel, 'in')) continue
-            const coords = edgeLine(e.id, symId, e.rel)
-            if (coords.length < 2) continue
-            others.add(e.id)
-            edges.push(mk(coords, focusEdgeColor(e.rel, false), e.rel, 'in'))
+    const setRoadHighlight = (ids: Set<string>) => {
+        const segmentIds = Array.from(ids).sort()
+        for (const l of ['road-bundle-highlight-casing', 'road-bundle-highlight']) {
+            try {
+                map.setFilter(l, roadHighlightFilter(segmentIds, false))
+            } catch {
+                /* layer 未加 */
+            }
         }
         try {
-            ;(map.getSource(FOCUS_SOURCE) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: edges })
+            map.setFilter('road-bundle-highlight-arrow', roadHighlightFilter(segmentIds, true))
+        } catch {
+            /* layer 未加 */
+        }
+    }
+    const collectSymbolRoads = (symId: string, pred: RelFilter): { segmentIds: Set<string>; others: Set<string> } => {
+        const segmentIds = new Set<string>()
+        const others = new Set<string>()
+        for (const e of index.outAdj.get(symId) ?? []) {
+            if (!pred(e.rel, 'out')) continue
+            others.add(e.id)
+            for (const id of e.segmentIds) segmentIds.add(id)
+        }
+        for (const e of index.inAdj.get(symId) ?? []) {
+            if (!pred(e.rel, 'in')) continue
+            others.add(e.id)
+            for (const id of e.segmentIds) segmentIds.add(id)
+        }
+        return { segmentIds, others }
+    }
+    const highlightRoadsForSymbols = (symIds: string[]) => {
+        const segmentIds = new Set<string>()
+        for (const symId of symIds) {
+            const roads = collectSymbolRoads(symId, () => true)
+            roads.segmentIds.forEach((id) => segmentIds.add(id))
+        }
+        setRoadHighlight(segmentIds)
+        if (segmentIds.size > 0) dimBackground()
+    }
+    // focusSymbol：点击/右键符号 → 高亮该符号一跳关系实际经过的既有 RoadSegment。
+    // relPred 决定高亮哪些一跳边；默认左键包含所有关系类型，右键菜单可过滤。
+    const focusSymbol = (symId: string, relPred?: RelFilter) => {
+        const pred: RelFilter = relPred ?? (() => true)
+        const { segmentIds, others } = collectSymbolRoads(symId, pred)
+        try {
+            ;(map.getSource(FOCUS_SOURCE) as GeoJSONSource | undefined)?.setData(EMPTY_FC)
         } catch {
             /* noop */
         }
+        setRoadHighlight(segmentIds)
 
         const focusIds = [symId, ...Array.from(others)]
         const nodeFilter = [
@@ -841,6 +815,7 @@ function wireInteractions(
                 /* layer 未加 */
             }
         }
+        highlightRoadsForSymbols(file.symbols.map((s) => s.id))
         curSel = { kind: 'file', id: file.id }
         setSelKind('file')
         setInfoEntity({ kind: 'file', key: file.id, title: file.id, file })
@@ -937,6 +912,7 @@ function wireInteractions(
             files: Number(f.properties?.fileCount ?? 0),
         })
         const pkgInfo = index.info.packages.get(pkg) ?? fallbackInfoPackage(pkg, islandId, f.properties)
+        highlightRoadsForSymbols(pkgInfo.files.flatMap((file) => file.symbols.map((s) => s.id)))
         setInfoEntity({
             kind: 'package',
             key: pkg,
@@ -960,12 +936,8 @@ function wireInteractions(
 // （那只返回当前已加载瓦片内的要素，远邻居拿不到名字 → 退化成显 id）；用全量索引保证任意位置邻居都解析到名。
 type GraphIndex = {
     nodeIndex: Map<string, { name: string; kind: string; file: string }>
-    pos: Map<string, [number, number]> // 符号 id → 徽章经纬度（聚焦关系网端点精确吸附到徽章）
-    outAdj: Map<string, Array<{ id: string; rel: string }>>
-    inAdj: Map<string, Array<{ id: string; rel: string }>>
-    // relGeom：(source|target|relType) → relEdge 路由折线坐标（沿街道走廊、带拐弯）。
-    // 画焦点边时取它，首尾两点吸附成两徽章中心 → 既沿路由又端点落徽章。
-    relGeom: Map<string, [number, number][]>
+    outAdj: Map<string, GraphRelation[]>
+    inAdj: Map<string, GraphRelation[]>
     info: GraphInfoIndex
 }
 
@@ -977,10 +949,8 @@ type GraphInfoIndex = {
 
 function buildGraphIndex(data: MapGeoJSON): GraphIndex {
     const nodeIndex = new Map<string, { name: string; kind: string; file: string }>()
-    const pos = new Map<string, [number, number]>()
-    const outAdj = new Map<string, Array<{ id: string; rel: string }>>()
-    const inAdj = new Map<string, Array<{ id: string; rel: string }>>()
-    const relGeom = new Map<string, [number, number][]>()
+    const outAdj = new Map<string, GraphRelation[]>()
+    const inAdj = new Map<string, GraphRelation[]>()
     const seen = new Set<string>()
     for (const f of data.features) {
         const p = (f as { properties?: Record<string, unknown> }).properties
@@ -989,44 +959,30 @@ function buildGraphIndex(data: MapGeoJSON): GraphIndex {
             const id = String(p.symbolId ?? '')
             if (id && !nodeIndex.has(id)) {
                 nodeIndex.set(id, { name: String(p.name ?? ''), kind: String(p.symbolKind ?? ''), file: String(p.fileId ?? '') })
-                const g = (f as { geometry?: { type?: string; coordinates?: unknown } }).geometry
-                if (g?.type === 'Point' && Array.isArray(g.coordinates) && typeof g.coordinates[0] === 'number' && typeof g.coordinates[1] === 'number') {
-                    pos.set(id, [g.coordinates[0] as number, g.coordinates[1] as number])
-                }
             }
         } else if (p.kind === 'relEdge') {
             const s = String(p.source ?? '')
             const t = String(p.target ?? '')
             const rel = String(p.relType ?? '')
             if (!s || !t) continue
-            // relEdge 路由折线几何索引（key=source|target|relType；首尾点替换为徽章中心见 focusSymbol）。
-            const g = (f as { geometry?: { type?: string; coordinates?: unknown } }).geometry
-            if (g?.type === 'LineString' && Array.isArray(g.coordinates) && g.coordinates.length >= 2) {
-                const line: [number, number][] = []
-                for (const c of g.coordinates as unknown[]) {
-                    if (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') {
-                        line.push([c[0] as number, c[1] as number])
-                    }
-                }
-                if (line.length >= 2) relGeom.set(s + '|' + t + '|' + rel, line)
-            }
             const key = rel + '|' + s + '|' + t
             if (seen.has(key)) continue
             seen.add(key)
+            const segmentIds = stringListProp(p, 'segmentIds')
             if (!outAdj.has(s)) outAdj.set(s, [])
-            outAdj.get(s)!.push({ id: t, rel })
+            outAdj.get(s)!.push({ id: t, rel, segmentIds })
             if (!inAdj.has(t)) inAdj.set(t, [])
-            inAdj.get(t)!.push({ id: s, rel })
+            inAdj.get(t)!.push({ id: s, rel, segmentIds })
         }
     }
-    return { nodeIndex, pos, outAdj, inAdj, relGeom, info: buildGraphInfoIndex(data) }
+    return { nodeIndex, outAdj, inAdj, info: buildGraphInfoIndex(data) }
 }
 
 function buildGraphInfoIndex(data: MapGeoJSON): GraphInfoIndex {
     const packages = new Map<string, GraphInfoPackage>()
     const files = new Map<string, GraphInfoFile>()
     const symbols = new Map<string, GraphInfoSymbol>()
-    const rels: Array<{ source: string; target: string; type: string; scope?: string }> = []
+    const rels: Array<{ source: string; target: string; type: string; scope?: string; segmentIds: string[] }> = []
 
     for (const f of data.features) {
         const p = (f as { properties?: Record<string, unknown> }).properties
@@ -1089,7 +1045,7 @@ function buildGraphInfoIndex(data: MapGeoJSON): GraphInfoIndex {
             const source = strProp(p, 'source')
             const target = strProp(p, 'target')
             const type = strProp(p, 'relType')
-            if (source && target && type) rels.push({ source, target, type, scope: strProp(p, 'scope') })
+            if (source && target && type) rels.push({ source, target, type, scope: strProp(p, 'scope'), segmentIds: stringListProp(p, 'segmentIds') })
         }
     }
 
@@ -1122,7 +1078,7 @@ function buildGraphInfoIndex(data: MapGeoJSON): GraphInfoIndex {
 }
 
 function buildInfoRelation(
-    rel: { source: string; target: string; type: string; scope?: string },
+    rel: { source: string; target: string; type: string; scope?: string; segmentIds: string[] },
     source: GraphInfoSymbol,
     target: GraphInfoSymbol,
     direction: 'in' | 'out',
@@ -1140,6 +1096,7 @@ function buildInfoRelation(
         otherName: other.name,
         otherKind: other.kind,
         scope: rel.scope,
+        pathSegmentCount: rel.segmentIds.length,
         explanation: relationExplanation(rel.type, direction),
     }
 }
@@ -1192,6 +1149,12 @@ function boolProp(props: Record<string, unknown> | undefined, key: string): bool
     return props?.[key] === true || props?.[key] === 'true'
 }
 
+function stringListProp(props: Record<string, unknown> | undefined, key: string): string[] {
+    const v = props?.[key]
+    if (!Array.isArray(v)) return []
+    return v.map((x) => String(x)).filter(Boolean)
+}
+
 function baseNameClient(path: string): string {
     const parts = path.split(/[\\/]/).filter(Boolean)
     return parts[parts.length - 1] || path
@@ -1202,7 +1165,7 @@ function gatherSubgraph(index: GraphIndex, symId: string): FocusGraph | null {
     const src = index.nodeIndex.get(symId)
     if (!src) return null
     const order = (rel: string) => (rel === 'CALLS' ? 0 : rel === 'RETURNS' ? 1 : rel === 'IMPLEMENTS' ? 2 : 3)
-    const toN = (x: { id: string; rel: string }): FocusNeighbor => {
+    const toN = (x: GraphRelation): FocusNeighbor => {
         const m = index.nodeIndex.get(x.id)
         return { id: x.id, rel: x.rel, name: m?.name || x.id, kind: m?.kind || '' }
     }
