@@ -42,3 +42,8 @@
 | 40 | `git diff --check && git diff -- CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
 | 41 | `git add CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交关系驱动包岛 ADR 与领域词条 | 成功 |
 | 42 | `git push` | 推送 ADR 0026 和任务文档到远端 | 成功 |
+| 43 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `sed -n ... CONTEXT.md docs/adr/0026...` / `tail -n 12 .../commands.md` | 按 `grill-with-docs` 继续记录用户确认的关系邻域默认权重策略 | 成功 |
+| 44 | `apply_patch` | 将关系邻域默认权重顺序补充到 `CONTEXT.md`、ADR 0026 和任务交付/命令记录 | 成功 |
+| 45 | `git diff --check && git diff -- CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
+| 46 | `git add CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交关系邻域默认权重策略文档 | 成功 |
+| 47 | `git push` | 推送关系邻域默认权重策略文档 | 成功 |
