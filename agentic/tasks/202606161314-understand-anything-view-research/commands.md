@@ -58,3 +58,8 @@
 | 56 | `git diff --check && git diff -- CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
 | 57 | `git add CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交包岛边界规则文档 | 成功 |
 | 58 | `git push` | 推送包岛边界规则文档 | 成功 |
+| 59 | `cat /home/quboliu/.agents/skills/grill-with-docs/SKILL.md` / `git status --short --branch` / `sed -n ... CONTEXT.md docs/adr/0026...` / `tail -n 10 .../commands.md` | 按 `grill-with-docs` 继续记录用户确认的 Layout Anchor 约束语义，并确认工作区状态 | 成功 |
+| 60 | `apply_patch` | 新增 `布局锚点（Layout Anchor）` 词条，并将锚点规则补入 ADR 0026 和任务记录 | 成功 |
+| 61 | `git diff --check && git diff -- CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research` | 检查文档变更无空白错误并复核 diff | 成功 |
+| 62 | `git add CONTEXT.md docs/adr/0026-relation-driven-package-islands.md agentic/tasks/202606161314-understand-anything-view-research && git commit -m ...` | 提交 Layout Anchor 约束语义文档 | 成功 |
+| 63 | `git push` | 推送 Layout Anchor 约束语义文档 | 成功 |
