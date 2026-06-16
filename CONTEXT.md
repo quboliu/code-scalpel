@@ -209,6 +209,39 @@ _Avoid_: 层级钻取、drill-down
 边的固化正交路由产物（8 方向折线+固定圆角档）。分级：高速（跨社区聚合干道）→ 街道（文件间）→ 小巷（符号间，z3 期）。上层只画高速，放大才显细路。
 _Avoid_: 连线、edge 直连、贝塞尔
 
+**路网（Road Network）**：
+图谱地图上所有道路的统一可视化系统，是边在地图模型中的唯一表达载体。路网不是背景装饰：点击节点后的关系展示必须复用并高亮既有路网，不能另起一套与路网脱节的临时连线系统。若路网路径难看、折返或方向表达混乱，应修正路网本身的路径与分级表达。
+_Avoid_: 把路网当纯背景、把点击态另画 focus 线、临时 overlay 连线
+
+**道路高亮（Road Highlight）**：
+用户选择一个图谱实体后，对既有路网中与该实体相关道路的强调状态。点击符号时，高亮其一跳符号级道路；若相关符号分属不同文件，同时高亮承载这条关系的文件级道路路径。点击文件时，聚合该文件内符号的一跳 RelationshipPath，并高亮这些路径对应的文件级或符号级 RoadSegment。点击 package 时，聚合包内文件与符号的一跳 RelationshipPath，并在同一套路网上高亮；包内关系用较弱高亮表达内部结构，包外关系用较强高亮表达依赖边界。道路高亮必须与路网几何重合。
+_Avoid_: 独立 focus line、单独的聚焦连线层、与底层道路不重合的高亮
+
+**关系路径的 LOD 表达（Relationship Path LOD）**：
+同一条图谱关系在不同缩放层级上的道路表达。符号级道路与文件级道路不是两套互不相干的线，而是同一条关系路径在不同 LOD 下的表达：拉远时以文件级道路（文件 A → 文件 B 的街道/干道）承载，拉近时展开为符号级道路（符号 A → 符号 B 的具体接入路径）。文件级道路是文件内符号 RelationshipPath 的聚合视图，不是独立的第二套关系。点击符号或文件时，道路高亮应覆盖当前可见 LOD，并在存在上下级承载关系时一并高亮。
+_Avoid_: 把符号级道路和文件级道路当两套独立解释、点击态只高亮其中一层
+
+**一跳语义道路（One-hop Semantic Roads）**：
+选中符号直接相连的所有语义关系道路集合。默认包含该符号的一跳语义边，而不只限 `CALLS`：`CALLS` 作为最强执行流道路展示，`RETURNS` / `IMPLEMENTS` / `EMBEDS` 等类型关系默认也纳入道路高亮，但用较弱视觉权重表达。界面可提供关系类型开关过滤一跳集合。
+_Avoid_: 左键只看 CALLS、把非调用关系排除在一跳路网之外
+
+**RoadSegment（道路段）**：
+路网的最小高亮单位。一条视觉上的公共路由多个 RoadSegment 拼接而成；每段保存稳定 `segmentId`、几何、流量、主导关系类型、道路分级等道路属性。公共路不是不可切分的大 LineString，而是多条 RelationshipPath 共享经过的一组 RoadSegment。点击节点后，公共路只高亮当前一跳 RelationshipPath 实际经过的道路段；同一段被当前路径集合经过得越多，视觉强度越高。
+RoadSegment 的切分边界至少包括道路交叉/汇合/分叉点、RelationshipPath 起止接入点、文件级与符号级 LOD 的接入/展开点、package/file 边界穿越点，以及道路等级或主导关系类型变化点。切分目标是让每个连续段都能被独立高亮，同时保持 RelationshipPath 由连续 `segmentIds` 拼接成完整路径。
+_Avoid_: 把整条公共主路当最小高亮单位、只存 flow 丢失可追踪性、把共享道路段固定成单一方向
+
+**RelationshipPath（关系路径）**：
+一条具体图谱关系在路网中的路径索引，记录 source/target 符号、source/target 文件、关系类型、方向，以及它经过的 `segmentIds`。点击符号时，先找该符号的一跳 RelationshipPath，再合并这些路径的 segmentIds，高亮对应 RoadSegment。RelationshipPath 是道路高亮的语义归属来源，避免在每个公共道路段里重复塞完整成员列表。常显路网可随地图数据下发 RoadSegment 几何；点击态按选中实体懒查询或索引查找 RelationshipPath，再回填要高亮的 `segmentIds` 与路径说明。方向提示绑定到 RelationshipPath：常显路网默认不画强方向箭头；点击态在被高亮的 RoadSegment 上贴合显示流向，若同一段在当前高亮集合中同时承载正反方向路径，则显示双向或弱化方向。
+_Avoid_: 只在 RoadSegment 上存总 flow、点击时另画临时关系线、把箭头画成脱离道路的独立连线
+
+**地图路网产物（Map Road Artifact）**：
+绑定到某个 codeset 分析版本的稳定地图路由产物，包含 `RoadSegment[]`、`RelationshipPath[]` 与实体索引。它随分析版本生成和持久化，前端刷新、缩放或点击时复用同一批稳定 `segmentId` 与路径归属；当分析版本变化时再重新计算。点击高亮、信息框路径说明、文件级与符号级 LOD 都应读取该产物，而不是在前端交互时临时重算路由。
+_Avoid_: 点击时临时算路、刷新后 segmentId 抖动、把路由归属只存在前端内存
+
+**关系信息框（Relationship Info Panel）**：
+用户点击 symbol、file 或 package 后出现的侧边信息框，是地图路网产物的阅读面。它展示当前实体基本信息、内聚性/耦合性等指标、命中的一跳 RelationshipPath 列表，以及每条路径的关系类型、source/target、经过的文件/package 与关键 RoadSegment 摘要。LLM 解说只能解释已有 RelationshipPath 与指标事实，不创造路径、不补画道路。
+_Avoid_: 信息框自己推断路径、LLM 生成事实、解释内容与道路高亮不一致
+
 ## Relationships
 
 - **Cody** 有三种**形态（Form）**，由常驻全局组件的状态机驱动、`motion` 动画切换：`inline`（栖在 **Perch** 栖木上待机）/ `floating`（**Companion panel** 悬浮对话框）/ `fullscreen`（全屏深度态）。形态切换不走真路由（见 `docs/adr/0009`）；窄屏（<768px）`floating` 退化为底部 sheet。
