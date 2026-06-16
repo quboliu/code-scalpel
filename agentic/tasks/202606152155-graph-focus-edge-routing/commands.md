@@ -32,3 +32,6 @@
 | 28 | `CS_API_URL=... CS_PASSWORD="$(...)" node - <<'NODE' ... click + screenshot ...` | 点击 `parseReadsAndWrites` 并截图验证 | 成功，panel 打开，console error 为 0，截图 `/tmp/graph-focus-edge-routing.png` |
 | 29 | `view_image /tmp/graph-focus-edge-routing.png` | 视觉检查修复后线条 | 成功，关系线清晰，箭头不再重复刷屏 |
 | 30 | `CS_API_URL=... CS_PASSWORD="$(...)" node - <<'NODE' ... rendered stats ...` | 统计 focus line / arrow layer 渲染数量 | 成功，`arrowRendered=1`，console error 为 0 |
+| 31 | `git diff --check` | 最终 diff 空白检查 | 成功 |
+| 32 | `git status --short && git diff --stat` | 提交前查看变更范围 | 成功 |
+| 33 | `git add ... && git commit -m "fix(graph): 修正符号聚焦关系线绕行" ...` | 提交本次修复 | 成功，提交 `53e781dd` |
