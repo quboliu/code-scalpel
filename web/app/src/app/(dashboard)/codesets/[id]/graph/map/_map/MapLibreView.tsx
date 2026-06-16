@@ -9,7 +9,7 @@ import { Map as MapLibreMap, NavigationControl, type ExpressionSpecification, ty
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
-import { baseStyle, buildLayers, BUNDLE_LEGEND, FOCUS_SOURCE, KIND_LEGEND, REL_EDGE_COLORS, SOURCE_ID } from './lib/style'
+import { baseStyle, buildLayers, BUNDLE_LEGEND, FOCUS_SOURCE, KIND_LEGEND, REL_EDGE_COLORS, SOURCE_ID, symbolSafetyFilter } from './lib/style'
 import { FocusSubgraph, type FocusGraph, type FocusNeighbor } from './FocusSubgraph'
 import {
     GraphInfoPanel,
@@ -677,6 +677,7 @@ function wireInteractions(
         const nodeFilter = [
             'all',
             ['==', ['get', 'kind'], 'symbol'],
+            symbolSafetyFilter(),
             ['in', ['get', 'symbolId'], ['literal', focusIds]],
         ] as unknown as ExpressionSpecification
         for (const l of ['symbol-focus-ring', 'symbol-focus-icon', 'symbol-focus-label']) {

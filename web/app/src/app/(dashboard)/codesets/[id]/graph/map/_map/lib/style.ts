@@ -15,6 +15,7 @@ export const SOURCE_ID = 'map'
 // 聚焦关系网专用 source（点击符号时客户端按符号坐标织成 glyph→glyph 直线，端点精确落徽章中心）。
 // 与主 source 分离：聚焦时 setData 注入、清除时置空，互不污染主图层。
 export const FOCUS_SOURCE = 'focus'
+export const SYMBOL_SAFETY_MIN_ZOOM = 8
 
 const GLYPHS_URL =
     process.env.NEXT_PUBLIC_MAP_GLYPHS_URL ||
@@ -156,6 +157,14 @@ function bundleFilter(scope: string): ExpressionSpecification {
         'all',
         ['==', ['get', 'kind'], 'bundle'],
         ['==', ['get', 'scope'], scope],
+    ] as unknown as ExpressionSpecification
+}
+
+export function symbolSafetyFilter(): ExpressionSpecification {
+    return [
+        '>=',
+        ['zoom'],
+        ['coalesce', ['get', 'minSymbolZoom'], SYMBOL_SAFETY_MIN_ZOOM],
     ] as unknown as ExpressionSpecification
 }
 
@@ -607,7 +616,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: 'symbol',
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['==', ['get', 'kind'], 'symbol'] as unknown as ExpressionSpecification,
+            filter: ['all', ['==', ['get', 'kind'], 'symbol'], symbolSafetyFilter()] as unknown as ExpressionSpecification,
             minzoom: zSym,
             layout: {
                 'icon-image': kindIconImage(),
@@ -653,6 +662,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
                 ['==', ['get', 'kind'], 'districtLabel'],
                 ['>=', ['zoom'], ['coalesce', ['get', 'minLabelZoom'], 0]],
             ] as unknown as ExpressionSpecification,
+            // 包名只服务远/中景定位；进入符号 LOD 后退场，避免和 symbol 徽章争同一个锚点。
+            maxzoom: zSym,
             layout: {
                 'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
                 'text-font': [FONT_BOLD],

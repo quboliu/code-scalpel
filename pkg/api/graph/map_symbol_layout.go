@@ -7,7 +7,8 @@ package graph
 //      容器自身也作为可见符号参与同一套布局，不再使用独立顶部锚点；
 //   ② 中心优先：关系连接数(degree)越高越靠近文件色块中心；
 //   ③ 均匀扩散：每个 rank 从中心向外扩展，并在多个候选方向里选离已放置点最远的位置；
-//   ④ province 裁剪：有文件色块多边形时，用中心射线到边界的距离限制落点，保证 symbol 中心在色块内；
+//   ④ province 裁剪：有文件色块多边形时，用中心射线到边界的距离限制落点，保证 symbol 中心在色块内，
+//      并尽量满足调用方传入的边界安全距；
 //   ⑤ 种子矩形：每符号输出一个以锚点为中心的路由矩形，LOC 只作轻量缩放，避免大函数破坏均匀性。
 // 纯函数、确定性（排序后布局；phase 来自稳定 hash）。
 
@@ -36,12 +37,20 @@ type symbolLayout struct {
 	rank        map[string]int         // 符号 → 布局 rank，0 最靠中心
 }
 
+type symbolLayoutOptions struct {
+	minBoundaryClearance float64
+}
+
 // arrangeSymbols 文件内符号布局。container = member_id→container_id（语言无关，来自 DEFINES/CONTAINS）。
 func arrangeSymbols(syms []csneo4j.ProjectSymbol, container map[string]string, box layout.Rect) symbolLayout {
 	return arrangeSymbolsInRegion(syms, container, nil, newFileRegion("", box, nil))
 }
 
 func arrangeSymbolsInRegion(syms []csneo4j.ProjectSymbol, container map[string]string, degree map[string]int, region FileRegion) symbolLayout {
+	return arrangeSymbolsInRegionWithOptions(syms, container, degree, region, symbolLayoutOptions{})
+}
+
+func arrangeSymbolsInRegionWithOptions(syms []csneo4j.ProjectSymbol, container map[string]string, degree map[string]int, region FileRegion, opts symbolLayoutOptions) symbolLayout {
 	out := symbolLayout{
 		seed:        map[string]layout.Rect{},
 		anchor:      map[string]point2{},
@@ -135,7 +144,7 @@ func arrangeSymbolsInRegion(syms []csneo4j.ProjectSymbol, container map[string]s
 	if totalLoc <= 0 {
 		totalLoc = float64(len(items))
 	}
-	centers := centerOutSymbolCentersInRegion(items, region)
+	centers := centerOutSymbolCentersInRegion(items, region, opts.minBoundaryClearance)
 	for i, item := range items {
 		c := centers[i]
 		out.anchor[item.id] = c
@@ -177,7 +186,7 @@ type point2 struct {
 	y float64
 }
 
-func centerOutSymbolCentersInRegion(items []symbolLayoutItem, region FileRegion) []point2 {
+func centerOutSymbolCentersInRegion(items []symbolLayoutItem, region FileRegion, minBoundaryClearance float64) []point2 {
 	centers := make([]point2, len(items))
 	if len(items) == 0 {
 		return centers
@@ -190,6 +199,12 @@ func centerOutSymbolCentersInRegion(items []symbolLayoutItem, region FileRegion)
 		spacing = math.Max(math.Min(region.BBox.W, region.BBox.H)/math.Sqrt(float64(len(items))), 1)
 	}
 	clearance := math.Min(spacing*0.28, math.Max(region.InRadius*0.35, 1))
+	if minBoundaryClearance > clearance && !math.IsNaN(minBoundaryClearance) && !math.IsInf(minBoundaryClearance, 0) {
+		clearance = minBoundaryClearance
+	}
+	if maxClearance := region.InRadius * 0.96; maxClearance > 0 && clearance > maxClearance {
+		clearance = maxClearance
+	}
 	if clearance < 1 {
 		clearance = 1
 	}
@@ -198,6 +213,9 @@ func centerOutSymbolCentersInRegion(items []symbolLayoutItem, region FileRegion)
 		radius := spacing * math.Sqrt(float64(i)) * 0.92
 		best := point2{}
 		bestScore := math.Inf(-1)
+		fallback := point2{}
+		fallbackScore := math.Inf(-1)
+		hasFallback := false
 		found := false
 		for a := 0; a < attempts; a++ {
 			theta := phase + float64(i)*goldenAngle + float64(a)*2*math.Pi/float64(attempts)
@@ -206,22 +224,56 @@ func centerOutSymbolCentersInRegion(items []symbolLayoutItem, region FileRegion)
 			if !region.Contains(p) {
 				continue
 			}
+			boundaryD := region.DistanceToBoundary(p)
 			score := nearestDistance2(p, centers[:i])
 			// 轻微奖励远离中心，避免大量外圈候选被拉回同一内点。
 			dc := (p.x-center.x)*(p.x-center.x) + (p.y-center.y)*(p.y-center.y)
 			score += dc * 0.015
+			// InsetFromBoundary 沿中心射线内缩；凹形/角落场景仍可能离其它边太近。
+			// 正式候选必须满足“最近边界距离”安全距，不满足者只可作为兜底。
+			if boundaryD+1e-6 < clearance {
+				fs := boundaryD*1_000_000 + score
+				if fs > fallbackScore {
+					fallback, fallbackScore, hasFallback = p, fs, true
+				}
+				continue
+			}
 			if score > bestScore {
 				best, bestScore, found = p, score, true
 			}
 		}
 		if !found {
-			theta := phase + float64(i)*goldenAngle
-			raw := point2{x: center.x + math.Cos(theta)*radius, y: center.y + math.Sin(theta)*radius}
-			best = region.InsetFromBoundary(center, raw, clearance)
+			if hasFallback {
+				best = fallback
+			} else {
+				theta := phase + float64(i)*goldenAngle
+				raw := point2{x: center.x + math.Cos(theta)*radius, y: center.y + math.Sin(theta)*radius}
+				best = region.InsetFromBoundary(center, raw, clearance)
+			}
+		}
+		if region.DistanceToBoundary(best)+1e-6 < clearance && region.DistanceToBoundary(center)+1e-6 >= clearance {
+			best = pullTowardRegionCenterUntilClearance(center, best, clearance, region)
 		}
 		centers[i] = best
 	}
 	return centers
+}
+
+func pullTowardRegionCenterUntilClearance(center, p point2, clearance float64, fr FileRegion) point2 {
+	best := p
+	bestD := fr.DistanceToBoundary(p)
+	for i := 0; i < 32; i++ {
+		if fr.Contains(p) {
+			if d := fr.DistanceToBoundary(p); d > bestD {
+				best, bestD = p, d
+			}
+			if bestD+1e-6 >= clearance {
+				return best
+			}
+		}
+		p = point2{x: (p.x + center.x) / 2, y: (p.y + center.y) / 2}
+	}
+	return best
 }
 
 func centerOutCandidateAttempts(n int) int {

@@ -501,6 +501,12 @@ func TestBuildRooms(t *testing.T) {
 		if c[0] < 1000-1e-6 || c[0] > 1400+1e-6 || c[1] < -2300-1e-6 || c[1] > -2000+1e-6 {
 			t.Fatalf("symbol %s out of building: %v", n, c)
 		}
+		if _, ok := symbols[n].Properties["boundaryClearanceWorld"].(float64); !ok {
+			t.Fatalf("symbol %s 缺 boundaryClearanceWorld：%+v", n, symbols[n].Properties)
+		}
+		if z, ok := symbols[n].Properties["minSymbolZoom"].(float64); !ok || z < symbolSafetyReferenceZoom || z > symbolSafetyMaxZoom {
+			t.Fatalf("symbol %s minSymbolZoom=%v，期望在 [%.0f, %.0f]", n, symbols[n].Properties["minSymbolZoom"], symbolSafetyReferenceZoom, symbolSafetyMaxZoom)
+		}
 	}
 	// 两条楼内调用边都画出。
 	if callEdgeN != 2 {
@@ -839,6 +845,54 @@ func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *test
 		if !pointInProvince(p, province) {
 			t.Fatalf("symbol %s center %+v 不在 province 内，rect=%+v", id, p, r)
 		}
+	}
+}
+
+func TestArrangeSymbolsInRegionHonorsBoundaryClearance(t *testing.T) {
+	province := [][][2]float64{{{0, 0}, {800, 0}, {800, 520}, {0, 520}}}
+	box := layout.Rect{X: 0, Y: 0, W: 800, H: 520}
+	syms := []csneo4j.ProjectSymbol{
+		{ID: "hub", Kind: "Function", Name: "Hub", StartLine: 1, EndLine: 80},
+		{ID: "a", Kind: "Method", Name: "A", StartLine: 81, EndLine: 100},
+		{ID: "b", Kind: "Method", Name: "B", StartLine: 101, EndLine: 120},
+		{ID: "c", Kind: "Struct", Name: "C", StartLine: 121, EndLine: 140},
+		{ID: "d", Kind: "Function", Name: "D", StartLine: 141, EndLine: 160},
+		{ID: "e", Kind: "Constant", Name: "E", StartLine: 161, EndLine: 161},
+		{ID: "f", Kind: "Variable", Name: "F", StartLine: 162, EndLine: 166},
+		{ID: "g", Kind: "Enum", Name: "G", StartLine: 167, EndLine: 180},
+	}
+	region := newFileRegion("f.go", box, province)
+	const clearance = 72.0
+
+	sl := arrangeSymbolsInRegionWithOptions(syms, nil, map[string]int{"hub": 20}, region, symbolLayoutOptions{minBoundaryClearance: clearance})
+	if len(sl.anchor) != len(syms) {
+		t.Fatalf("anchors = %d, want %d", len(sl.anchor), len(syms))
+	}
+	for id, p := range sl.anchor {
+		if !region.Contains(p) {
+			t.Fatalf("symbol %s anchor %+v 不在 FileRegion 内", id, p)
+		}
+		if d := region.DistanceToBoundary(p); d+1e-6 < clearance {
+			t.Fatalf("symbol %s boundary clearance %.2f < %.2f (p=%+v)", id, d, clearance, p)
+		}
+	}
+}
+
+func TestSymbolMinZoomForBoundaryClearance(t *testing.T) {
+	proj := projection{cx: 0, cy: 0, scale: targetSpanDeg / 3000.0}
+	requiredWorld := symbolBoundaryClearanceWorld(proj)
+	if requiredWorld <= 0 {
+		t.Fatalf("requiredWorld = %.6f, want > 0", requiredWorld)
+	}
+	if z := symbolMinZoomForBoundaryClearance(proj, requiredWorld*1.01); z != symbolSafetyReferenceZoom {
+		t.Fatalf("min zoom for sufficient clearance = %.2f, want %.2f", z, symbolSafetyReferenceZoom)
+	}
+	z := symbolMinZoomForBoundaryClearance(proj, requiredWorld*0.5)
+	if z <= symbolSafetyReferenceZoom || z > symbolSafetyMaxZoom {
+		t.Fatalf("min zoom for small clearance = %.2f, want (%.2f, %.2f]", z, symbolSafetyReferenceZoom, symbolSafetyMaxZoom)
+	}
+	if got, want := worldToPixelsAtZoom(requiredWorld*0.5, proj, z), symbolBoundaryClearancePxAtZoom(z); got+1e-6 < want {
+		t.Fatalf("returned zoom does not satisfy clearance: got %.2fpx want %.2fpx at z %.2f", got, want, z)
 	}
 }
 

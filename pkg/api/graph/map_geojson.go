@@ -1093,7 +1093,68 @@ const (
 	streetPad     = 44.0 // 楼块间留白 = 街道
 	buildingWall  = 7.0  // 楼墙内缩（房间不贴楼边）
 	roomPad       = 5.0  // 房间间留白 = 走廊
+
+	symbolSafetyReferenceZoom      = 8.0
+	symbolSafetyMaxZoom            = 22.0
+	symbolIconCanvasPx             = 64.0
+	symbolIconPixelRatio           = 2.0
+	symbolIconCircleDiameterRatio  = 0.84
+	symbolIconMinSize              = 0.8
+	symbolIconMaxSize              = 2.4
+	symbolIconRampZoomSpan         = 5.0
+	symbolBoundaryClearanceFactor  = 2.5
+	symbolMinZoomRoundingPrecision = 100.0
 )
+
+func symbolCircleDiameterPxAtZoom(z float64) float64 {
+	iconSize := symbolIconMinSize + (z-symbolSafetyReferenceZoom)*(symbolIconMaxSize-symbolIconMinSize)/symbolIconRampZoomSpan
+	iconSize = clampFloat(iconSize, symbolIconMinSize, symbolIconMaxSize)
+	return symbolIconCanvasPx * symbolIconCircleDiameterRatio / symbolIconPixelRatio * iconSize
+}
+
+func symbolBoundaryClearancePxAtZoom(z float64) float64 {
+	return symbolCircleDiameterPxAtZoom(z) * symbolBoundaryClearanceFactor
+}
+
+func pixelsToWorldAtZoom(px float64, proj projection, z float64) float64 {
+	if px <= 0 || proj.scale <= 0 || math.IsNaN(px) || math.IsInf(px, 0) {
+		return 0
+	}
+	return px * 360.0 / (proj.scale * 512.0 * math.Pow(2, z))
+}
+
+func worldToPixelsAtZoom(world float64, proj projection, z float64) float64 {
+	if world <= 0 || proj.scale <= 0 || math.IsNaN(world) || math.IsInf(world, 0) {
+		return 0
+	}
+	return world * proj.scale * 512.0 * math.Pow(2, z) / 360.0
+}
+
+func symbolBoundaryClearanceWorld(proj projection) float64 {
+	return pixelsToWorldAtZoom(symbolBoundaryClearancePxAtZoom(symbolSafetyReferenceZoom), proj, symbolSafetyReferenceZoom)
+}
+
+func symbolMinZoomForBoundaryClearance(proj projection, boundaryWorld float64) float64 {
+	if boundaryWorld <= 0 || proj.scale <= 0 || math.IsNaN(boundaryWorld) || math.IsInf(boundaryWorld, 0) {
+		return symbolSafetyMaxZoom
+	}
+	lo, hi := symbolSafetyReferenceZoom, symbolSafetyMaxZoom
+	if worldToPixelsAtZoom(boundaryWorld, proj, lo) >= symbolBoundaryClearancePxAtZoom(lo) {
+		return lo
+	}
+	if worldToPixelsAtZoom(boundaryWorld, proj, hi) < symbolBoundaryClearancePxAtZoom(hi) {
+		return hi
+	}
+	for i := 0; i < 32; i++ {
+		mid := (lo + hi) / 2
+		if worldToPixelsAtZoom(boundaryWorld, proj, mid) >= symbolBoundaryClearancePxAtZoom(mid) {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	return math.Ceil(hi*symbolMinZoomRoundingPrecision) / symbolMinZoomRoundingPrecision
+}
 
 // buildRooms 楼内函数房间（A1 + 关系）：每楼内按调用关系分层布局（layeredLayout，流向 + 留走线道）
 // 摆函数房间，楼内函数调用边走正交箭头。房间键 = 符号 id（与调用边端点对齐）。深缩放 LOD 才渲染。
@@ -1150,6 +1211,7 @@ func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]cs
 	symbolAnchorByID := map[string][2]float64{}
 	symbolIDsByFile := map[string][]string{}
 	count := 0
+	minBoundaryClearance := symbolBoundaryClearanceWorld(proj)
 	for _, file := range files {
 		syms := symbolsByFile[file]
 		if len(syms) == 0 {
@@ -1171,7 +1233,7 @@ func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]cs
 		})
 		// 符号 = 圆圈+字母徽章点（前端按 symbolKind 画 F/M/C/S/I/E/T/K/V；色块仅到文件层级，不再画符号/容器多边形）。
 		// 位置 = FileRegion 内 degree 中心优先的真实 symbol anchor；seed rect 不再作为路由事实源。
-		sl := arrangeSymbolsInRegion(syms, membership, degreeBySymbol, region)
+		sl := arrangeSymbolsInRegionWithOptions(syms, membership, degreeBySymbol, region, symbolLayoutOptions{minBoundaryClearance: minBoundaryClearance})
 		for i := range sorted {
 			s := sorted[i]
 			anchor, ok := sl.anchor[s.ID]
@@ -1181,11 +1243,14 @@ func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]cs
 			symbolAnchorByID[s.ID] = [2]float64{anchor.x, anchor.y}
 			symbolIDsByFile[file] = append(symbolIDsByFile[file], s.ID)
 			count++
+			boundaryClearance := region.DistanceToBoundary(anchor)
 			props := map[string]any{
 				"kind": "symbol", "symbolId": s.ID, "fileId": file,
 				"name": s.Name, "symbolKind": s.Kind, "loc": s.EndLine - s.StartLine + 1,
 				"startLine": s.StartLine, "endLine": s.EndLine,
 				"degree": sl.degree[s.ID], "layoutRank": sl.rank[s.ID],
+				"boundaryClearanceWorld": roundCoord(boundaryClearance),
+				"minSymbolZoom":          symbolMinZoomForBoundaryClearance(proj, boundaryClearance),
 			}
 			if sl.memberCount[s.ID] > 0 {
 				props["isContainer"] = true
