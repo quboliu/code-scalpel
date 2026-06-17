@@ -50,6 +50,7 @@ function EntityCard({ data, eyebrow, compact }: { data: CardsNodeData; eyebrow: 
             className={[
                 styles.entityCard,
                 compact ? styles.symbolCard : styles.fileCard,
+                data.isExpanded ? styles.nodeExpanded : '',
                 data.isSelected ? styles.nodeSelected : '',
                 data.isNeighbor ? styles.nodeNeighbor : '',
                 data.isDimmed ? styles.nodeDimmed : '',

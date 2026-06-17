@@ -27,3 +27,20 @@
 | 23 | `NEXT_TELEMETRY_DISABLED=1 npm run build` | 重跑语言切换改动后的构建验证 | 成功；仅有仓库既有 lint warning |
 | 24 | `setsid env PORT=3002 HOSTNAME=0.0.0.0 node .next/standalone/server.js ...` | 部署语言切换最终版本到 3002 | 成功；PID `510029` |
 | 25 | `frontend-verify withPage` 内联脚本 | 验证默认中文、切换英文、刷新持久化、header 高度和 console error | 成功；中英文 header 均 70px，console error 0 |
+| 26 | `git status --short --branch` / `sed -n ... CardsGraphView.tsx cardsModel.ts CardsNodes.tsx locales.ts` | 接续确认分支状态并阅读 Cards container 相关实现 | 成功；工作区初始干净，确认 package detail 原先直接铺开 file/symbol |
+| 27 | `apply_patch` | 更新 `01-requirements.md` 与 `03-design.md`，记录 file container 折叠/展开与统一边投影方案 | 成功 |
+| 28 | `apply_patch` | 调整 `cardsModel.ts` portal relation 边端点，本地端可保留已渲染 symbol 端点 | 成功 |
+| 29 | `apply_patch` | 在 `CardsGraphView.tsx` 增加 `expandedFileIdsByPackage`、可见节点过滤、边投影聚合和 file/symbol reveal 展开逻辑 | 成功 |
+| 30 | `apply_patch` | 补充 file card 展开状态样式与中英文文案 | 成功 |
+| 31 | `npm run test -- ua-cards-model` | 验证 Cards model 单测 | 成功 |
+| 32 | `NEXT_TELEMETRY_DISABLED=1 npm run build` | 首次构建 container 改动 | 失败；投影边 `sourceEntity/targetEntity` 类型兜底缺失，已修复 |
+| 33 | `npm run test -- ua-cards-model` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | 修复投影边类型后验证 | 成功；仅有仓库既有 lint warning |
+| 34 | `cp -R .next/static ...` / `setsid env PORT=3002 ...` | 准备并启动 3002 feature standalone | 首次启动失败；旧 PID `510029` 仍占用 3002 |
+| 35 | `kill 510029` / `setsid env PORT=3002 ...` / `curl -I ...` | 停旧进程并重新部署 3002 | 成功；后续新进程为 PID `566307`，HTTP 200 |
+| 36 | `frontend-verify withPage` 内联脚本 | 验证 `pkg/rag` 折叠/展开，初始使用 `context.go` 样例 | 失败；发现 `context.go` 仅有聚合符号，不是可展开 symbol 样例 |
+| 37 | `apply_patch` | 将展开后的 symbol 视图层重定位到 file card 周围，避免展开后符号仍在全局 force 远处 | 成功 |
+| 38 | `npm run test -- ua-cards-model` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | 验证 symbol 重定位改动 | 成功；仅有仓库既有 lint warning |
+| 39 | `kill 566307` / `setsid env PORT=3002 ...` / `curl -I ...` | 重部署最新构建到 3002 | 成功；当前 PID `575512`，HTTP 200 |
+| 40 | `frontend-verify withPage` 内联脚本 | 使用 `pipeline.go` 验证折叠、展开、收起、搜索 `Retrieve` 自动展开与 console error | 成功；折叠态 6 file/0 symbol，展开态 1 file/2 symbol，搜索后显示并选中 `Retrieve`，console error 0 |
+| 41 | `git diff --check` / `git diff --stat` / `git status --short --branch` | 提交前检查 diff、空白和工作区范围 | 成功；无空白错误，变更集中在 Cards 视图与任务文档 |
+| 42 | `git add ... && git commit ...` / `git push` / `git commit --amend --no-edit` / `git push --force-with-lease` | 提交、推送，并补录本命令记录后更新远端 feature 分支 | 成功；远端 `feat/graph-cards-view` 已更新到本轮提交 |

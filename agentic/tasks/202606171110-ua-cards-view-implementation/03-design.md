@@ -53,7 +53,23 @@
    - 使用 `code-scalpel-cards-locale` localStorage key 持久化用户选择。
    - header 提供语言切换按钮：中文态显示 `English`，英文态显示 `中文`。
    - 节点卡片、搜索、右侧 ProjectOverview 和实体信息面板都通过 locale 字典或渲染期本地化处理。
-8. 验证：
+8. Package detail container 展开：
+   - `buildUaCardsModel` 仍然产出完整事实图：file node、rendered symbol node、hierarchy edge、relation edge 和 portal edge。
+   - `CardsGraphView` 在 package 详情层增加 `expandedFileIdsByPackage` UI 状态，默认所有文件折叠。
+   - 可见节点投影规则：
+     - file node 和 portal package node 默认可见。
+     - symbol node 仅在所属 file 已展开且 symbol 类型筛选开启时可见。
+     - 搜索/信息栏选择 file 或 symbol 时，自动展开对应 file；点击 file card 切换展开/收起。
+   - 可见边投影规则：
+     - hierarchy edge 只在 file 与 symbol 都可见时显示。
+     - relation / aggregated edge 按端点当前可见状态重新映射：可见 symbol 保留 symbol 端点，隐藏 symbol 映射到所属 file。
+     - 投影后 source/target 相同的自环丢弃。
+     - 多条关系投影到同一可见端点对时合并为一条 aggregated edge，label 显示数量，线宽按 log 比例计算。
+   - 高亮规则：
+     - 一跳邻接表基于“投影后的当前可见边”重新计算。
+     - 选中节点只强化同一套边，不绘制独立 focus 线。
+   - 该方案保持后端 GeoJSON 契约不变，也不影响默认 MapLibre 地图。
+9. 验证：
    - 单元测试覆盖 GeoJSON → Cards model。
    - 构建验证。
    - 本地部署 3002 进行前端冒烟。
@@ -67,6 +83,7 @@
 ## 风险与控制
 
 - 大图渲染风险：首版设置 symbol 预算，优先显示 degree 高、loc 高或排序靠前的 symbol；其余通过 file 聚合。
+- 展开性能风险：symbol 只在文件展开时进入可见图；折叠态关系边按可见端点聚合，避免一次性展示完整 symbol 网。
 - UI 完整度风险：先对齐 UA 的核心工作台和画布交互，tour/diff/code viewer 作为后续片段。
 - 数据语义风险：GeoJSON 是地图视图契约，不是 Cards 专属契约；适配层集中封装，后续可替换为专门 API。
 

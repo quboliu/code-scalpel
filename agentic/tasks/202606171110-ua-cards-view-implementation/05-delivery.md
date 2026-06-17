@@ -26,6 +26,12 @@
   - header 新增中英文切换按钮。
   - 用户选择写入 `code-scalpel-cards-locale`，刷新后保持。
   - 补齐 header、搜索、ProjectOverview、节点卡片和信息面板的主要中文文案。
+- Package 详情层 container 交互：
+  - 默认只显示 file card 与外部 package portal，不一次性铺开所有 symbol。
+  - 点击 file card 展开/收起该文件内已渲染 symbol。
+  - 搜索或右侧选择已渲染 symbol 时，自动展开所属 file 并选中 symbol。
+  - relation 边复用同一套事实关系，在折叠态投影/聚合到 file-to-file 或 file-to-portal，展开态恢复到当前可见 symbol/file 端点。
+  - 一跳高亮基于当前可见边重新计算，不再引入第二套 focus 线。
 - 新增 `ua-cards-model` 单测。
 - 新增代码级对照文档：`06-code-level-comparison.md`。
 
@@ -36,7 +42,8 @@
 - 3002 真实部署：通过。
 - Chromium 症状级验证：overview、onboarding、搜索 `ContextAssembler`、搜索结果导航、选中节点居中、console error 均通过。
 - Chromium 症状级验证：默认中文、切换英文、刷新持久化、header 不换行均通过。
+- Chromium 症状级验证：`pkg/rag` 默认折叠、`pipeline.go` 展开/收起、搜索 `Retrieve` 自动展开并选中、console error 均通过。
 
 ## 闭环结论
 
-本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并部署在 3002 可验。仍需后续继续推进 container 折叠/展开、Path Finder、Code Viewer、Diff overlay 等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。
+本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开与统一边投影。当前版本已部署在 3002 可验；后续仍需继续推进 Path Finder、Code Viewer、Diff overlay 等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。

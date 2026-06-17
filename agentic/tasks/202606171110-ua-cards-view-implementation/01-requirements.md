@@ -21,6 +21,11 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
   - relEdge → symbol 关系边。
 - 做好首版国际化结构，界面文案集中在 Cards 本地 locale 中，不散落硬编码。
 - Cards 视图默认显示中文，并提供中英文切换按钮；用户切换结果需要持久化。
+- Package 详情层需要升级为 UA 风格的 container 交互：
+  - 默认不把一个 package 内的所有 symbol 一次性铺开，先以 file card 作为容器展示。
+  - 点击或搜索到文件/符号时，展开对应文件容器，露出该文件内已进入渲染预算的 symbol card。
+  - 边线必须复用同一套关系网络；符号隐藏时关系边投影到 file card，符号展开后关系边连接到可见 symbol card。
+  - 选中任一 file/symbol 后，高亮的仍是当前可见图中的一跳关系，不额外绘制第二套 focus 线。
 
 ## 非目标
 
@@ -63,3 +68,7 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
 - `npm run test` 中相关测试通过，`npm run build` 通过。
 - 清空语言设置后首次进入 Cards 视图应默认中文。
 - 点击语言按钮可切换英文，再次刷新后保持英文。
+- 进入 package 详情层时默认可见节点应以 file card / 外部 package portal 为主，避免文件内 symbol 全量平铺造成混乱。
+- 点击 file card 后，该文件内已渲染 symbol 展开；再次点击可收起。
+- 搜索或从右侧信息栏选择 symbol 时，应自动进入所属 package 并展开所属 file。
+- 同一批 symbol 关系在折叠态应聚合为 file-to-file / file-to-portal 边，展开态应自动恢复到可见 symbol-to-symbol / symbol-to-file 边。

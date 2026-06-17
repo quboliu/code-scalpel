@@ -39,12 +39,14 @@ import {
     packageCohesion,
     type CardsRelation,
     type CardsEdgeData,
+    type CardsFile,
     type CardsFlowEdge,
     type CardsFlowNode,
     type CardsGraphModel,
     type CardsNodeData,
     type CardsNodeKind,
     type CardsSelection,
+    type CardsSymbol,
 } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 
@@ -71,6 +73,11 @@ const INITIAL_FILTERS: Record<CardsNodeKind, boolean> = {
     file: true,
     symbol: true,
 }
+const EMPTY_FILE_IDS = new Set<string>()
+const FILE_CARD_W = 220
+const FILE_CARD_H = 112
+const SYMBOL_CARD_W = 220
+const SYMBOL_CARD_H = 104
 
 export default function CardsGraphView(props: Props) {
     return (
@@ -91,62 +98,107 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
     const [showOnboarding, setShowOnboarding] = useState(false)
     const [tourActive, setTourActive] = useState(false)
     const [tourIndex, setTourIndex] = useState(0)
+    const [expandedFileIdsByPackage, setExpandedFileIdsByPackage] = useState<Map<string, Set<string>>>(() => new Map())
     const { fitView } = useReactFlow()
     const activeLayer = activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null
     const activePackage = activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null
+    const expandedFileIds = useMemo(() => activePackageId ? expandedFileIdsByPackage.get(activePackageId) ?? EMPTY_FILE_IDS : EMPTY_FILE_IDS, [activePackageId, expandedFileIdsByPackage])
     const graphSlice = useMemo(() => {
         if (activePackageId) return model.detailByPackage.get(activePackageId) ?? { nodes: [], edges: [] }
         if (activeLayerId) return model.packageOverviewByLayer.get(activeLayerId) ?? { nodes: [], edges: [] }
         return { nodes: model.overviewNodes, edges: model.overviewEdges }
     }, [activeLayerId, activePackageId, model.detailByPackage, model.overviewEdges, model.overviewNodes, model.packageOverviewByLayer])
     const selectedSelection = selectedNodeId ? model.nodeToSelection.get(selectedNodeId) ?? null : null
-    const localAdjacency = useMemo(() => buildAdjacency(graphSlice.edges), [graphSlice.edges])
-    const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
-    const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
     const q = query.trim().toLowerCase()
     const searchHits = useMemo(() => buildSearchHits(model, q, graphSlice.nodes), [graphSlice.nodes, model, q])
     const searchResults = useMemo(() => buildSearchResults(model, q, locale), [locale, model, q])
+    const graphNodeById = useMemo(() => new Map(graphSlice.nodes.map((node) => [node.id, node])), [graphSlice.nodes])
     const viewLabel = activePackage
         ? locale.common.packageDetail
         : activeLayer
             ? locale.common.layerPackages
             : locale.common.projectOverviewView
 
-    const nodes = useMemo(() => {
-        const hasSelection = !!selectedNodeId
-        const hasSearch = q.length > 0
+    const setFileExpanded = useCallback((packageId: string, fileId: string, expanded: boolean) => {
+        setExpandedFileIdsByPackage((current) => {
+            const next = new Map(current)
+            const packageSet = new Set(next.get(packageId) ?? [])
+            if (expanded) packageSet.add(fileId)
+            else packageSet.delete(fileId)
+            if (packageSet.size > 0) next.set(packageId, packageSet)
+            else next.delete(packageId)
+            return next
+        })
+    }, [])
+
+    const baseNodes = useMemo(() => {
         return graphSlice.nodes.map((node) => {
             const kind = node.data.kind
             const forcedVisible = kind === 'package'
+            const selection = model.nodeToSelection.get(node.id)
             const visibleByFilter = forcedVisible || filters[kind]
+            const visibleByContainer = isNodeVisibleInPackageDetail(node, selection, !!activePackageId, expandedFileIds)
+            const isExpandedFile = selection?.kind === 'file' && expandedFileIds.has(selection.file.id)
+            const position = selection?.kind === 'symbol' && selection.file && expandedFileIds.has(selection.file.id)
+                ? expandedSymbolPosition(selection.symbol, selection.file, graphNodeById.get(selection.file.nodeId))
+                : node.position
+            const next: Node<CardsNodeData> = {
+                ...node,
+                position,
+                hidden: !visibleByFilter || !visibleByContainer,
+                selected: false,
+                data: {
+                    ...localizedNodeData(node, selection, locale, {
+                        isExpanded: isExpandedFile,
+                        isPackageDetail: !!activePackageId,
+                    }),
+                    isExpanded: isExpandedFile,
+                    isSelected: false,
+                    isNeighbor: false,
+                    isSearchHit: false,
+                    isDimmed: false,
+                },
+            }
+            return next
+        })
+    }, [activePackageId, expandedFileIds, filters, graphNodeById, graphSlice.nodes, locale, model.nodeToSelection])
+
+    const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
+    const displayGraphEdges = useMemo(() => {
+        return buildVisibleEdges(graphSlice.edges, model, expandedFileIds, visibleNodeIds, !!activePackageId)
+    }, [activePackageId, expandedFileIds, graphSlice.edges, model, visibleNodeIds])
+    const localAdjacency = useMemo(() => buildAdjacency(displayGraphEdges), [displayGraphEdges])
+    const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
+    const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
+
+    const nodes = useMemo(() => {
+        const hasSelection = !!selectedNodeId
+        const hasSearch = q.length > 0
+        return baseNodes.map((node) => {
+            const kind = node.data.kind
             const isSelected = node.id === selectedNodeId
             const isNeighbor = !isSelected && selectionNodes.has(node.id)
             const isSearchHit = hasSearch && searchHits.has(node.id)
             const isSearchDimmed = hasSearch && !searchHits.has(node.id) && kind !== 'package'
             const isSelectionDimmed = hasSelection && !selectionNodes.has(node.id)
-            const next: Node<CardsNodeData> = {
+            return {
                 ...node,
-                hidden: !visibleByFilter,
                 selected: isSelected,
                 data: {
-                    ...localizedNodeData(node, model.nodeToSelection.get(node.id), locale),
+                    ...node.data,
                     isSelected,
                     isNeighbor,
                     isSearchHit,
                     isDimmed: isSearchDimmed || isSelectionDimmed,
                 },
             }
-            return next
         })
-    }, [filters, graphSlice.nodes, locale, model.nodeToSelection, q.length, searchHits, selectedNodeId, selectionNodes])
+    }, [baseNodes, q.length, searchHits, selectedNodeId, selectionNodes])
 
-    const visibleNodeIds = useMemo(() => new Set(nodes.filter((n) => !n.hidden).map((n) => n.id)), [nodes])
     const edges = useMemo(() => {
         const hasSelection = !!selectedNodeId
-        return graphSlice.edges
-            .filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target))
-            .map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id)))
-    }, [graphSlice.edges, selectedNodeId, selectionEdges, visibleNodeIds])
+        return displayGraphEdges.map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id)))
+    }, [displayGraphEdges, selectedNodeId, selectionEdges])
 
     const onNodeClick = useCallback<NodeMouseHandler<CardsFlowNode>>((_, node) => {
         const selection = model.nodeToSelection.get(node.id)
@@ -163,8 +215,16 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
             setSelectedNodeId(null)
             return
         }
+        if (activePackageId && selection?.kind === 'file') {
+            setFileExpanded(selection.file.packageId, selection.file.id, !expandedFileIds.has(selection.file.id))
+            setSelectedNodeId(node.id)
+            return
+        }
+        if (activePackageId && selection?.kind === 'symbol' && selection.file) {
+            setFileExpanded(selection.file.packageId, selection.file.id, true)
+        }
         setSelectedNodeId((current) => current === node.id ? null : node.id)
-    }, [activeLayerId, activePackageId, model.layerByPackage, model.nodeToSelection])
+    }, [activeLayerId, activePackageId, expandedFileIds, model.layerByPackage, model.nodeToSelection, setFileExpanded])
 
     const onPaneClick = useCallback(() => setSelectedNodeId(null), [])
     const goBack = useCallback(() => {
@@ -190,15 +250,17 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
             const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : model.layerByPackage.get(selection.file.packageId)
             setActiveLayerId(layer?.id ?? null)
             setActivePackageId(selection.file.packageId)
+            setFileExpanded(selection.file.packageId, selection.file.id, true)
             setSelectedNodeId(nodeId)
         } else {
             const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : selection.file ? model.layerByPackage.get(selection.file.packageId) : null
             setActiveLayerId(layer?.id ?? null)
             setActivePackageId(selection.file?.packageId ?? selection.pkg?.id ?? null)
+            if (selection.file) setFileExpanded(selection.file.packageId, selection.file.id, true)
             setSelectedNodeId(nodeId)
         }
         setSearchOpen(false)
-    }, [model.layerByPackage])
+    }, [model.layerByPackage, setFileExpanded])
 
     const revealNode = useCallback((nodeId: string) => {
         const selection = model.nodeToSelection.get(nodeId)
@@ -401,7 +463,7 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
                     </div>
                     <div className={styles.graphHint}>
                         <span>{viewLabel}</span>
-                        <span>{locale.common.neighbors}: {selectedNodeId ? selectionEdges.size : graphSlice.edges.length}</span>
+                        <span>{locale.common.neighbors}: {selectedNodeId ? selectionEdges.size : displayGraphEdges.length}</span>
                         <span>{locale.common.pressKeyboard}</span>
                     </div>
                     {tourActive && (
@@ -555,6 +617,152 @@ function CardsSearchBar({
     )
 }
 
+type NodeLocalizationOptions = {
+    isPackageDetail?: boolean
+    isExpanded?: boolean
+}
+
+type ProjectedEdgeBucket = {
+    key: string
+    source: string
+    target: string
+    count: number
+    projected: boolean
+    relTypes: Set<string>
+    scopes: Set<string>
+    baseEdge: CardsFlowEdge
+}
+
+function isNodeVisibleInPackageDetail(
+    node: CardsFlowNode,
+    selection: CardsSelection | undefined,
+    isPackageDetail: boolean,
+    expandedFileIds: Set<string>,
+): boolean {
+    if (!isPackageDetail) return true
+    if (node.data.kind !== 'symbol') return true
+    return selection?.kind === 'symbol' ? expandedFileIds.has(selection.symbol.fileId) : false
+}
+
+function buildVisibleEdges(
+    edges: CardsFlowEdge[],
+    model: CardsGraphModel,
+    expandedFileIds: Set<string>,
+    visibleNodeIds: Set<string>,
+    isPackageDetail: boolean,
+): CardsFlowEdge[] {
+    if (!isPackageDetail) {
+        return edges.filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target))
+    }
+
+    const hierarchyEdges: CardsFlowEdge[] = []
+    const buckets = new Map<string, ProjectedEdgeBucket>()
+    for (const edge of edges) {
+        const kind = edge.data?.kind ?? 'relation'
+        if (kind === 'hierarchy') {
+            if (visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target)) hierarchyEdges.push(edge)
+            continue
+        }
+
+        const projectedSource = projectEdgeEndpoint(edge.source, model, expandedFileIds)
+        const projectedTarget = projectEdgeEndpoint(edge.target, model, expandedFileIds)
+        if (!projectedSource || !projectedTarget || projectedSource === projectedTarget) continue
+        if (!visibleNodeIds.has(projectedSource) || !visibleNodeIds.has(projectedTarget)) continue
+
+        const [source, target] = stableEdgeEndpoints(projectedSource, projectedTarget)
+        const key = `${source}\u0000${target}`
+        const current = buckets.get(key)
+        if (current) {
+            current.count += 1
+            current.projected = current.projected || projectedSource !== edge.source || projectedTarget !== edge.target
+            if (edge.data?.relType) current.relTypes.add(edge.data.relType)
+            if (edge.data?.scope) current.scopes.add(edge.data.scope)
+        } else {
+            buckets.set(key, {
+                key,
+                source,
+                target,
+                count: 1,
+                projected: projectedSource !== edge.source || projectedTarget !== edge.target,
+                relTypes: new Set(edge.data?.relType ? [edge.data.relType] : []),
+                scopes: new Set(edge.data?.scope ? [edge.data.scope] : []),
+                baseEdge: edge,
+            })
+        }
+    }
+
+    const projectedEdges = Array.from(buckets.values()).map((bucket) => {
+        const relType = Array.from(bucket.relTypes).sort().join(', ') || bucket.baseEdge.data?.relType || 'relation'
+        const aggregated = bucket.count > 1 || bucket.projected || bucket.baseEdge.data?.kind === 'aggregated'
+        const strokeWidth = aggregated ? Math.min(1 + Math.log2(bucket.count + 1), 5) : numericStrokeWidth(bucket.baseEdge.style?.strokeWidth, 1.5)
+        const scope = bucket.scopes.size === 1 ? Array.from(bucket.scopes)[0] : undefined
+        return {
+            ...bucket.baseEdge,
+            id: aggregated ? `projected:${bucket.key}:${bucket.count}:${relType}` : bucket.baseEdge.id,
+            source: bucket.source,
+            target: bucket.target,
+            label: bucket.count > 1 ? String(bucket.count) : bucket.baseEdge.label,
+            data: {
+                ...(bucket.baseEdge.data ?? {}),
+                kind: aggregated ? 'aggregated' : 'relation',
+                relType,
+                scope,
+                sourceEntity: bucket.baseEdge.data?.sourceEntity ?? bucket.source,
+                targetEntity: bucket.baseEdge.data?.targetEntity ?? bucket.target,
+            },
+            style: {
+                ...(bucket.baseEdge.style ?? {}),
+                stroke: aggregated ? 'rgba(212,165,116,0.32)' : (bucket.baseEdge.style?.stroke ?? 'rgba(212,165,116,0.42)'),
+                strokeWidth,
+                strokeDasharray: bucket.projected ? undefined : bucket.baseEdge.style?.strokeDasharray,
+            },
+            labelStyle: bucket.count > 1
+                ? { fill: '#a39787', fontSize: 11, fontWeight: 700 }
+                : bucket.baseEdge.labelStyle,
+        } satisfies CardsFlowEdge
+    })
+
+    return [...hierarchyEdges, ...projectedEdges]
+}
+
+function projectEdgeEndpoint(nodeId: string, model: CardsGraphModel, expandedFileIds: Set<string>): string {
+    const selection = model.nodeToSelection.get(nodeId)
+    if (selection?.kind !== 'symbol') return nodeId
+    if (expandedFileIds.has(selection.symbol.fileId)) return nodeId
+    return selection.file?.nodeId ?? nodeId
+}
+
+function stableEdgeEndpoints(source: string, target: string): [string, string] {
+    return source.localeCompare(target) <= 0 ? [source, target] : [target, source]
+}
+
+function numericStrokeWidth(value: unknown, fallback: number): number {
+    return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+function expandedSymbolPosition(symbol: CardsSymbol, file: CardsFile, fileNode: CardsFlowNode | undefined): { x: number; y: number } {
+    if (!fileNode) return { x: 0, y: 0 }
+    const renderedSymbols = file.symbols.filter((item) => item.rendered)
+    const index = Math.max(0, renderedSymbols.findIndex((item) => item.id === symbol.id))
+    const fileCenterX = fileNode.position.x + FILE_CARD_W / 2
+    const fileCenterY = fileNode.position.y + FILE_CARD_H / 2
+    const angle = deterministicAngle(file.id) + index * 2.399963229728653
+    const radius = 280 + Math.sqrt(index) * 82
+    return {
+        x: fileCenterX + Math.cos(angle) * radius - SYMBOL_CARD_W / 2,
+        y: fileCenterY + Math.sin(angle) * radius - SYMBOL_CARD_H / 2,
+    }
+}
+
+function deterministicAngle(id: string): number {
+    let hash = 2166136261
+    for (let i = 0; i < id.length; i++) {
+        hash ^= id.charCodeAt(i)
+        hash = Math.imul(hash, 16777619)
+    }
+    return (((hash >>> 0) % 6283) / 1000)
+}
+
 function decorateEdge(edge: CardsFlowEdge, hasSelection: boolean, selected: boolean): Edge<CardsEdgeData> {
     if (!hasSelection) return edge
     if (selected) {
@@ -698,7 +906,12 @@ function addSet(map: Map<string, Set<string>>, key: string, value: string) {
     map.set(key, set)
 }
 
-function localizedNodeData(node: CardsFlowNode, selection: CardsSelection | undefined, locale: CardsLocale): CardsNodeData {
+function localizedNodeData(
+    node: CardsFlowNode,
+    selection: CardsSelection | undefined,
+    locale: CardsLocale,
+    options: NodeLocalizationOptions = {},
+): CardsNodeData {
     if (selection?.kind === 'layer') {
         const layer = selection.layer
         return {
@@ -721,11 +934,14 @@ function localizedNodeData(node: CardsFlowNode, selection: CardsSelection | unde
     }
     if (selection?.kind === 'file') {
         const file = selection.file
+        const containerHint = options.isPackageDetail && file.renderedSymbolCount > 0
+            ? `${file.renderedSymbolCount} ${locale.common.symbols} · ${options.isExpanded ? locale.common.clickToCollapse : locale.common.clickToExpand}`
+            : null
         return {
             ...node.data,
             eyebrow: locale.nodeKinds.file,
             metric: `${file.symbolCount} ${locale.common.symbols}`,
-            mutedMetric: file.hiddenSymbolCount > 0 ? `+${file.hiddenSymbolCount} ${locale.panel.aggregated}` : `${file.loc} LOC`,
+            mutedMetric: containerHint ?? (file.hiddenSymbolCount > 0 ? `+${file.hiddenSymbolCount} ${locale.panel.aggregated}` : `${file.loc} LOC`),
         }
     }
     if (selection?.kind === 'symbol') {

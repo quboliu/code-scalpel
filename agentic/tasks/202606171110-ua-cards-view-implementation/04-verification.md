@@ -6,6 +6,7 @@
   - 结果：通过。
   - 覆盖：GeoJSON 到 Cards model 的三层结构、layer/package/detail slice、file/symbol selection、relation neighbor。
 - 本轮语言切换改动后再次执行 `npm run test -- ua-cards-model`，结果通过。
+- 本轮 package container 折叠/展开改动后再次执行 `npm run test -- ua-cards-model`，结果通过。
 
 ## 构建验证
 
@@ -13,11 +14,12 @@
   - 结果：通过。
   - 说明：构建过程中仍有仓库既有 lint warning，均不来自本次 Cards 文件；Next build 最终退出码为 0。
 - 本轮语言切换改动后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
+- 本轮 package container 折叠/展开改动后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 
 ## 部署验证
 
 - 已将 feature worktree 的 standalone 构建部署到 `http://192.168.67.3:3002`。
-- 当前 3002 进程：`next-server`，PID `510029`。
+- 当前 3002 进程：`next-server`，PID `575512`。
 - 验证页面：`/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`。
 
 ## 浏览器症状级验证
@@ -48,6 +50,18 @@
   - 刷新后仍保持英文。
   - 中英文 header 高度均为 70px，没有因语言切换发生换行。
   - console error：0。
+- Package detail container 折叠/展开：
+  - 进入 `Project Overview / Shared Packages / pkg/rag` 后，折叠态 DOM 为 6 个 file card、0 个 symbol card、8 条边。
+  - 折叠态 file card 显示 `点击展开` 提示。
+  - 点击 `pipeline.go` 后，DOM 为 1 个 file card + 2 个 symbol card，符号为 `Retrieve` / `Answer`，边为 10 条。
+  - 展开态 file card 显示 `点击收起` 提示。
+  - 再次点击 `pipeline.go` 后，symbol card 回到 0 个。
+  - 搜索 `Retrieve` 并点击结果后，自动进入 `pkg/rag`、展开 `pipeline.go`、显示 `Retrieve` symbol card 并选中节点。
+  - console error：0。
+
+验证过程中的关键发现：
+
+- `context.go` 内有 `ContextAssembler` 等符号，但在当前 symbol 渲染预算下这些符号是聚合态，不会显示为 symbol card；因此点击 `context.go` 只能选中文件并在右侧列出符号，不能作为“展开可见 symbol”的验证样例。
 
 截图证据：
 
@@ -57,9 +71,10 @@
 - `/tmp/ua-cards-search-contextassembler-v6.png`
 - `/tmp/ua-cards-locale-zh-final.png`
 - `/tmp/ua-cards-locale-en-final.png`
+- `/tmp/ua-cards-container-expanded.png`
 
 ## 已知剩余差距
 
 - 目前不是逐文件复制 UA 全部组件；Diff、Path Finder、Code Viewer 入口已有外观，但完整业务能力尚未搬迁。
-- package detail 仍是 file/symbol/portal 直接展示；尚未实现 UA container 折叠/展开及聚合边替换机制。
+- package detail 已实现 file container 折叠/展开和可见边投影；未渲染 symbol 仍按预算聚合到 file。
 - 未渲染 symbol 的搜索结果会定位到所属 file，而不是直接显示 symbol card；这是当前 symbol 渲染预算下的有意取舍。

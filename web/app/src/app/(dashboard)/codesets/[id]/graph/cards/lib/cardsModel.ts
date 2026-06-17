@@ -608,7 +608,8 @@ function buildPackageDetailSlice(
                 localNodeIds.add(portal.id)
                 communityByNode.set(portal.id, communityByNode.size)
             }
-            edges.push(portalRelationEdge(relation, sourceFile.nodeId, portal.id))
+            const localSourceNodeId = localNodeIds.has(relation.sourceNodeId) ? relation.sourceNodeId : sourceFile.nodeId
+            edges.push(portalRelationEdge(relation, localSourceNodeId, portal.id))
         } else if (targetFile?.packageId === pkg.id && sourceFile && localNodeIds.has(targetFile.nodeId)) {
             const portal = portalPackageNode(parsed.packageById.get(sourceFile.packageId), sourceFile.packageId)
             if (!localNodeIds.has(portal.id)) {
@@ -616,7 +617,8 @@ function buildPackageDetailSlice(
                 localNodeIds.add(portal.id)
                 communityByNode.set(portal.id, communityByNode.size)
             }
-            edges.push(portalRelationEdge(relation, portal.id, targetFile.nodeId))
+            const localTargetNodeId = localNodeIds.has(relation.targetNodeId) ? relation.targetNodeId : targetFile.nodeId
+            edges.push(portalRelationEdge(relation, portal.id, localTargetNodeId))
         }
     }
 
