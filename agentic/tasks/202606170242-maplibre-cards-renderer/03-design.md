@@ -31,13 +31,20 @@
 
 - `CardsGraphPage` 继续 fetch GeoJSON、构建 `CardsGraphModel` 与 `CardsProjection`。
 - 新 renderer 将 projection 转成 Cards 专用 GeoJSON：
-  - package feature: rectangle polygon + label point。
-  - file feature: rectangle polygon + label point + metric text point。
+  - package feature: shadow polygon + white card polygon + colored strip polygon + label/count point。
+  - file feature: rectangle polygon + strip polygon + label point + metric text point。
   - selected file highlight feature/filter。
 - `CardsMapLibreView` 初始化独立 MapLibre map，使用 `baseCardsStyle()` 和 `buildCardsLayers()`。
 - MapLibre camera 根据 projection bounds `cameraForBounds` 初始 fit；toolbar zoom in/out/fit 调用 MapLibre API。
 - 搜索通过 `map.setFilter` 或 source 重算属性控制 opacity/visibility。
 - 点击 file 使用 `queryRenderedFeatures` / layer click 选中，并以 layer filter 高亮。
+- 默认相机在 fit zoom 基础上适度提高 zoom，使首屏更接近可读 package card overview，而不是强行把所有 package 压进一屏。
+- LOD 分层：
+  - package card overview 从默认层级开始显示。
+  - file body 从 `FILE_BODY_MIN_ZOOM` 开始显示。
+  - file label 从 `FILE_LABEL_MIN_ZOOM` 开始显示。
+  - file metrics 从 `FILE_METRICS_MIN_ZOOM` 开始显示。
+  - package kicker 这类通用辅助文本不在默认概览层级显示，避免重复 `PACKAGE` 噪声。
 - 保留原 `CardsGraphView` 作为过渡参考，但 `CardsGraphPage` 默认返回 `CardsMapLibreView`。
 
 ### 3.2 选择理由
@@ -56,6 +63,7 @@
 | S-3 | Cards MapLibre renderer 首屏 | AFK | S-2 | 1,2 | 真实页面有 canvas、package/file layers、无 console error |
 | S-4 | 搜索、选中、toolbar camera | AFK | S-3 | 1,3 | Puppeteer 验证 zoom、fit、click selected、filter |
 | S-5 | 构建、部署 3002、交付 | AFK | S-4 | 1-5 | tests/tsc/build/frontend-verify 通过 |
+| S-6 | UA 风格 package overview LOD | AFK | S-3 | 2,6 | 默认 rendered file 为 `0`，package card/shadow 可见；放大后 file body 出现 |
 
 ## 5. 变更点清单
 
@@ -64,6 +72,7 @@
 | 代码（Module/Interface） | Cards renderer seam | `CardsGraphPage` 组装 model/projection，renderer 改为 MapLibre |
 | 代码（Adapter） | Cards MapLibre feature adapter | projection → FeatureCollection |
 | 代码（UI） | Cards toolbar overlay | zoom 百分比读取 MapLibre zoom，按钮调用 MapLibre camera |
+| 代码（Layer/LOD） | package-first card overview | package shadow/white fill/color strip/title/count 常驻；file body/label/metrics 分 zoom 显示 |
 | 测试 | Cards map adapter 测试 | 锁住 feature 数、属性、bounds |
 | 文档 | 新任务文档 | 记录迁移原因、方案和验证 |
 
@@ -95,6 +104,7 @@
 | 风险 | 影响 | 规避措施 | 监控点 |
 | --- | --- | --- | --- |
 | File Card 视觉和 DOM 版不同 | 用户短期感知变化 | 使用地图式卡片表达保留文件名、package、指标 | 截图和人工验收 |
+| Package overview 仍过密 | 默认层级无法保留 UA 参考图能力 | 默认隐藏 file body，减少通用 `PACKAGE` 文本，保留可读包名与统计 | rendered feature 计数、截图 |
 | MapLibre label 太密 | 标签碰撞导致部分文件名隐藏 | 用 priority、minzoom 和选中态 overlay 控制 | Puppeteer 抽样可见性 |
 | 搜索过滤性能问题 | 输入时卡顿 | 小数据先 setFilter；后续再 source diff | 输入响应和 console |
 | Layer id 与 map 视图冲突 | 影响默认地图 | Cards 使用独立 source/layer id，文件隔离 | `view=map` 冒烟 |
@@ -134,6 +144,9 @@
 - 3002 真实页面 `?view=cards`：
   - 存在 `.maplibregl-canvas`
   - 不存在旧主 DOM card 批量渲染或数量显著下降
+  - 默认 `100%` 层级 `cards-file-fill` rendered count 为 `0`
+  - 默认 package card、package shadow 和 package count 可见
+  - zoom 到 file LOD 后 `cards-file-fill` rendered count 大于 `20`
   - zoom 变化可观测
   - 点击 file 可选中
   - console error 为 0

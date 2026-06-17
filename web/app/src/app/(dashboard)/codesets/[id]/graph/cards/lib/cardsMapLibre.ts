@@ -17,10 +17,17 @@ const FILE_OUTLINE = '#cbd5e1'
 const TEXT = '#0f172a'
 const MUTED = '#64748b'
 const SELECTED = '#0891b2'
+const FILE_BODY_MIN_ZOOM = 4.2
+const FILE_LABEL_MIN_ZOOM = 5
+const FILE_METRICS_MIN_ZOOM = 5.8
 
 export type CardsMapKind =
+    | 'package-shadow'
     | 'package'
+    | 'package-strip'
+    | 'package-kicker'
     | 'package-label'
+    | 'package-count'
     | 'file'
     | 'file-strip'
     | 'file-label'
@@ -76,8 +83,12 @@ export function buildCardsMapFeatureCollection(
     const features: CardsMapFeature[] = []
 
     projection.packages.forEach((pkg, index) => {
+        features.push(packageShadowFeature(pkg, mapper, query, index))
         features.push(packageFeature(pkg, mapper, query, index))
+        features.push(packageStripFeature(pkg, mapper, query, index))
+        features.push(packageKickerFeature(pkg, mapper, query, index))
         features.push(packageLabelFeature(pkg, mapper, query, index))
+        features.push(packageCountFeature(pkg, mapper, query, index))
     })
 
     projection.files.forEach((file, index) => {
@@ -128,13 +139,33 @@ export function cardsBaseStyle(): StyleSpecification {
 export function buildCardsLayers(): LayerSpecification[] {
     return [
         {
+            id: 'cards-package-shadow',
+            type: 'fill',
+            source: CARDS_SOURCE_ID,
+            filter: kindFilter('package-shadow'),
+            paint: {
+                'fill-color': '#0f172a',
+                'fill-opacity': matchedOpacity(0.075, 0.012),
+            },
+        },
+        {
             id: 'cards-package-fill',
             type: 'fill',
             source: CARDS_SOURCE_ID,
             filter: kindFilter('package'),
             paint: {
+                'fill-color': FILE_FILL,
+                'fill-opacity': matchedOpacity(0.96, 0.18),
+            },
+        },
+        {
+            id: 'cards-package-strip',
+            type: 'fill',
+            source: CARDS_SOURCE_ID,
+            filter: kindFilter('package-strip'),
+            paint: {
                 'fill-color': ['get', 'color'] as unknown as ExpressionSpecification,
-                'fill-opacity': matchedOpacity(0.09, 0.025),
+                'fill-opacity': matchedOpacity(0.92, 0.22),
             },
         },
         {
@@ -145,8 +176,31 @@ export function buildCardsLayers(): LayerSpecification[] {
             layout: { 'line-join': 'round' },
             paint: {
                 'line-color': ['get', 'color'] as unknown as ExpressionSpecification,
-                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.4, 8, 3.8] as unknown as ExpressionSpecification,
-                'line-opacity': matchedOpacity(0.72, 0.16),
+                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.1, 8, 3.2] as unknown as ExpressionSpecification,
+                'line-opacity': matchedOpacity(0.62, 0.16),
+            },
+        },
+        {
+            id: 'cards-package-kicker',
+            type: 'symbol',
+            source: CARDS_SOURCE_ID,
+            filter: kindFilter('package-kicker'),
+            minzoom: FILE_BODY_MIN_ZOOM,
+            layout: {
+                'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
+                'text-font': [FONT],
+                'text-size': ['interpolate', ['linear'], ['zoom'], 1, 8, 8, 12] as unknown as ExpressionSpecification,
+                'text-anchor': 'top-left',
+                'text-letter-spacing': 0.08,
+                'text-allow-overlap': false,
+                'text-ignore-placement': false,
+                'symbol-sort-key': ['get', 'sortKey'] as unknown as ExpressionSpecification,
+            },
+            paint: {
+                'text-color': ['get', 'color'] as unknown as ExpressionSpecification,
+                'text-halo-color': '#ffffff',
+                'text-halo-width': 1.2,
+                'text-opacity': matchedOpacity(0.92, 0.22),
             },
         },
         {
@@ -157,8 +211,9 @@ export function buildCardsLayers(): LayerSpecification[] {
             layout: {
                 'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
                 'text-font': [FONT],
-                'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 8, 15] as unknown as ExpressionSpecification,
+                'text-size': ['interpolate', ['linear'], ['zoom'], 1, 12, 8, 18] as unknown as ExpressionSpecification,
                 'text-anchor': 'top-left',
+                'text-max-width': 18,
                 'text-allow-overlap': false,
                 'text-ignore-placement': false,
                 'symbol-sort-key': ['get', 'sortKey'] as unknown as ExpressionSpecification,
@@ -171,10 +226,32 @@ export function buildCardsLayers(): LayerSpecification[] {
             },
         },
         {
+            id: 'cards-package-count',
+            type: 'symbol',
+            source: CARDS_SOURCE_ID,
+            filter: kindFilter('package-count'),
+            layout: {
+                'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
+                'text-font': [FONT],
+                'text-size': ['interpolate', ['linear'], ['zoom'], 1, 9, 8, 12] as unknown as ExpressionSpecification,
+                'text-anchor': 'bottom-left',
+                'text-allow-overlap': false,
+                'text-ignore-placement': false,
+                'symbol-sort-key': ['get', 'sortKey'] as unknown as ExpressionSpecification,
+            },
+            paint: {
+                'text-color': MUTED,
+                'text-halo-color': '#ffffff',
+                'text-halo-width': 1,
+                'text-opacity': matchedOpacity(0.86, 0.22),
+            },
+        },
+        {
             id: CARDS_FILE_FILL_LAYER_ID,
             type: 'fill',
             source: CARDS_SOURCE_ID,
             filter: kindFilter('file'),
+            minzoom: FILE_BODY_MIN_ZOOM,
             paint: {
                 'fill-color': FILE_FILL,
                 'fill-opacity': matchedOpacity(0.94, 0.16),
@@ -185,6 +262,7 @@ export function buildCardsLayers(): LayerSpecification[] {
             type: 'fill',
             source: CARDS_SOURCE_ID,
             filter: kindFilter('file-strip'),
+            minzoom: FILE_BODY_MIN_ZOOM,
             paint: {
                 'fill-color': ['get', 'color'] as unknown as ExpressionSpecification,
                 'fill-opacity': matchedOpacity(0.95, 0.22),
@@ -195,6 +273,7 @@ export function buildCardsLayers(): LayerSpecification[] {
             type: 'line',
             source: CARDS_SOURCE_ID,
             filter: kindFilter('file'),
+            minzoom: FILE_BODY_MIN_ZOOM,
             layout: { 'line-join': 'round' },
             paint: {
                 'line-color': FILE_OUTLINE,
@@ -207,6 +286,7 @@ export function buildCardsLayers(): LayerSpecification[] {
             type: 'fill',
             source: CARDS_SOURCE_ID,
             filter: selectedFileFilter(),
+            minzoom: FILE_BODY_MIN_ZOOM,
             paint: {
                 'fill-color': SELECTED,
                 'fill-opacity': 0.13,
@@ -217,6 +297,7 @@ export function buildCardsLayers(): LayerSpecification[] {
             type: 'line',
             source: CARDS_SOURCE_ID,
             filter: selectedFileFilter(),
+            minzoom: FILE_BODY_MIN_ZOOM,
             layout: { 'line-join': 'round' },
             paint: {
                 'line-color': SELECTED,
@@ -229,11 +310,11 @@ export function buildCardsLayers(): LayerSpecification[] {
             type: 'symbol',
             source: CARDS_SOURCE_ID,
             filter: kindFilter('file-label'),
-            minzoom: 2,
+            minzoom: FILE_LABEL_MIN_ZOOM,
             layout: {
                 'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
                 'text-font': [FONT],
-                'text-size': ['interpolate', ['linear'], ['zoom'], 2, 10, 9, 15] as unknown as ExpressionSpecification,
+                'text-size': ['interpolate', ['linear'], ['zoom'], FILE_LABEL_MIN_ZOOM, 10, 9, 15] as unknown as ExpressionSpecification,
                 'text-anchor': 'top-left',
                 'text-max-width': 16,
                 'text-allow-overlap': false,
@@ -251,11 +332,11 @@ export function buildCardsLayers(): LayerSpecification[] {
             type: 'symbol',
             source: CARDS_SOURCE_ID,
             filter: kindFilter('file-package-label'),
-            minzoom: 3,
+            minzoom: FILE_LABEL_MIN_ZOOM + 0.4,
             layout: {
                 'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
                 'text-font': [FONT],
-                'text-size': ['interpolate', ['linear'], ['zoom'], 3, 8, 9, 11] as unknown as ExpressionSpecification,
+                'text-size': ['interpolate', ['linear'], ['zoom'], FILE_LABEL_MIN_ZOOM + 0.4, 8, 9, 11] as unknown as ExpressionSpecification,
                 'text-anchor': 'top-left',
                 'text-max-width': 18,
                 'text-allow-overlap': false,
@@ -273,11 +354,11 @@ export function buildCardsLayers(): LayerSpecification[] {
             type: 'symbol',
             source: CARDS_SOURCE_ID,
             filter: kindFilter('file-metrics'),
-            minzoom: 4,
+            minzoom: FILE_METRICS_MIN_ZOOM,
             layout: {
                 'text-field': ['get', 'label'] as unknown as ExpressionSpecification,
                 'text-font': [FONT],
-                'text-size': ['interpolate', ['linear'], ['zoom'], 4, 8, 9, 11] as unknown as ExpressionSpecification,
+                'text-size': ['interpolate', ['linear'], ['zoom'], FILE_METRICS_MIN_ZOOM, 8, 9, 11] as unknown as ExpressionSpecification,
                 'text-anchor': 'bottom-left',
                 'text-max-width': 18,
                 'text-allow-overlap': false,
@@ -310,9 +391,84 @@ function packageFeature(pkg: ProjectedPackage, mapper: Mapper, query: string, in
     })
 }
 
+function packageShadowFeature(pkg: ProjectedPackage, mapper: Mapper, query: string, index: number): CardsMapFeature {
+    return polygonFeature(
+        `package-shadow:${pkg.package.id}`,
+        'package-shadow',
+        rectPolygon(pkg.x + 5, pkg.y + 7, pkg.width, pkg.height, mapper),
+        {
+            entityId: pkg.package.id,
+            packageId: pkg.package.id,
+            label: pkg.package.label,
+            color: pkg.package.color,
+            queryText: packageQueryText(pkg),
+            matched: matchesPackage(pkg, query),
+            selected: false,
+            sortKey: index,
+            fileCount: pkg.package.fileCount,
+            islandCount: pkg.package.islandCount,
+            loose: pkg.package.loose,
+        },
+    )
+}
+
+function packageStripFeature(pkg: ProjectedPackage, mapper: Mapper, query: string, index: number): CardsMapFeature {
+    const stripWidth = Math.max(7, Math.min(12, pkg.width * 0.035))
+    return polygonFeature(
+        `package-strip:${pkg.package.id}`,
+        'package-strip',
+        rectPolygon(pkg.x, pkg.y, stripWidth, pkg.height, mapper),
+        {
+            entityId: pkg.package.id,
+            packageId: pkg.package.id,
+            label: pkg.package.label,
+            color: pkg.package.color,
+            queryText: packageQueryText(pkg),
+            matched: matchesPackage(pkg, query),
+            selected: false,
+            sortKey: index,
+            fileCount: pkg.package.fileCount,
+            islandCount: pkg.package.islandCount,
+            loose: pkg.package.loose,
+        },
+    )
+}
+
+function packageKickerFeature(pkg: ProjectedPackage, mapper: Mapper, query: string, index: number): CardsMapFeature {
+    return pointFeature(`package-kicker:${pkg.package.id}`, 'package-kicker', mapper.point({ x: pkg.x + 20, y: pkg.y + 20 }), {
+        entityId: pkg.package.id,
+        packageId: pkg.package.id,
+        label: pkg.package.loose ? 'LOOSE FILES' : 'PACKAGE',
+        color: pkg.package.color,
+        queryText: packageQueryText(pkg),
+        matched: matchesPackage(pkg, query),
+        selected: false,
+        sortKey: index,
+        fileCount: pkg.package.fileCount,
+        islandCount: pkg.package.islandCount,
+        loose: pkg.package.loose,
+    })
+}
+
 function packageLabelFeature(pkg: ProjectedPackage, mapper: Mapper, query: string, index: number): CardsMapFeature {
-    const label = `${pkg.package.label} · ${pkg.package.fileCount} files${pkg.package.islandCount > 1 ? ` · ${pkg.package.islandCount}i` : ''}`
-    return pointFeature(`package-label:${pkg.package.id}`, 'package-label', mapper.point({ x: pkg.x + 16, y: pkg.y + 14 }), {
+    return pointFeature(`package-label:${pkg.package.id}`, 'package-label', mapper.point({ x: pkg.x + 20, y: pkg.y + 44 }), {
+        entityId: pkg.package.id,
+        packageId: pkg.package.id,
+        label: pkg.package.label,
+        color: pkg.package.color,
+        queryText: packageQueryText(pkg),
+        matched: matchesPackage(pkg, query),
+        selected: false,
+        sortKey: index,
+        fileCount: pkg.package.fileCount,
+        islandCount: pkg.package.islandCount,
+        loose: pkg.package.loose,
+    })
+}
+
+function packageCountFeature(pkg: ProjectedPackage, mapper: Mapper, query: string, index: number): CardsMapFeature {
+    const label = `${pkg.package.fileCount} files${pkg.package.islandCount > 1 ? ` · ${pkg.package.islandCount} islands` : ''}`
+    return pointFeature(`package-count:${pkg.package.id}`, 'package-count', mapper.point({ x: pkg.x + 20, y: pkg.y + pkg.height - 16 }), {
         entityId: pkg.package.id,
         packageId: pkg.package.id,
         label,

@@ -29,9 +29,15 @@
 | File 选中验证 | `frontend-verify` + `queryRenderedFeatures` 点击真实 file | 通过，命中 `client.go`，出现 `cards-selected-file` 浮层，`CONSOLE_ERRORS: 0` |
 | Map 视图回归 | `frontend-verify withPage /graph?view=map` | 通过，`cardsGraph=false`、`cardsHost=false`、MapLibre canvas 存在、`window.__csmap` 存在 |
 | 截图验证 | `frontend-verify shot /tmp/cards-maplibre-renderer.png` + `view_image` | 通过，页面非空，Cards MapLibre 图层可见；随后调整 package label collision，减少首屏文字重叠 |
+| UA 参考图能力复查 | `view_image ~/WorkSpace/DataVolume/pics/PixPin_2026-06-17_15-16-51.png` | 确认目标是保留大卡片、白底、左侧彩色条、标题/统计和留白层次 |
+| 默认层级密度诊断 | 真实页面 feature 密度脚本 | 初版默认层级会渲染 `483` 个 file body，中位尺寸约 `11px × 6px`，造成文件块堆叠感 |
+| Package overview LOD 终验 | `frontend-verify` 自定义脚本打 3002 `?view=cards` | 通过：默认 `100%` 为 `73` 个 package、`73` 个 shadow、`0` 个 file body、`0` 个 package kicker；wheel 后 `100%→113%`；zoom `4.55` 后 `75` 个 file body 出现；点击 `pkg/storage/s3/client.go` 出现选中浮层；`CONSOLE_ERRORS: 0` |
+| 3002 服务检查 | `curl -fsS http://127.0.0.1:3002/login` | 通过，服务重启后可访问 |
 
 ## 3. 已知观察
 
 - 迁移前证据：`?view=cards` 是 DOM viewport，dogfood 页面约 `9701` 个 DOM 节点。
 - 迁移后证据：`?view=cards` 使用 MapLibre canvas，主画布不再依赖 DOM scroll/transform camera；真实页面 DOM 节点降至约 `269`。
 - 本切片保留旧 `CardsGraphView` 文件作为短期回滚参考，但 `CardsGraphPage` 默认已接入 `CardsMapLibreView`。
+- LOD 修复后，默认 Cards 不再提前显示全部 file body；file card 要放大到文件层级才出现，避免 package 域内文件块叠加导致全图混乱。
+- MapLibre 的 `map.loaded()` 在 dev/HMR 或 glyph 加载阶段可能不适合作为前端验证唯一等待条件；本次终验改用 source/layer 就绪并等待 `queryRenderedFeatures` 达到阈值。

@@ -18,12 +18,15 @@
 
 当前 Cards 视图虽然已经修复 Mac 触控板小 `deltaY` 被两位小数舍入吞掉的问题，但它仍是 DOM scroll viewport + CSS transform。与 `view=map` 的 MapLibre canvas/WebGL camera 相比，缩放和平移手感仍明显不足。
 
+后续用户补充了视觉约束：引入类似 Understand Anything 的 Cards 视图时，核心不是把当前色块图换成另一套密集小矩形，而是保留“可读的大卡片概览”能力。默认层级下如果 483 个文件块全部渲染，会像文件卡片无序堆叠在一起，丢失参考图中大卡片、留白、层次和可扫描性的展示效果。
+
 ### 1.3 当前痛点
 
 - Cards viewport 自己维护 `zoom/scrollLeft/scrollTop`、sizer 尺寸和 CSS transform，相当于继续自研地图 camera。
 - 页面含数百张 DOM card 和 package 容器，缩放时浏览器需要维护大量 DOM/compositing 状态。
 - `view=map` 已经用 MapLibre 获得成熟的 wheel/touch 归一化、渲染循环、LOD、标签碰撞和 hit-test；Cards 重做这些能力会形成重复且浅的 Module。
 - ADR 0023 已确认 MapLibre 是图谱地图底盘，ADR 0027 已确认 `cards` 是同一 graph 的 View Projection，不应成为第二套地图引擎。
+- 初版 MapLibre Cards 若在默认概览层级直接绘制所有 file fill，会把文件级内容提前铺满画布，造成“文件块互相叠加且全图很乱”的视觉结果。
 
 ## 2. 目标与非目标
 
@@ -33,6 +36,8 @@
 - 保留 `view=cards` 路由、Cards toolbar、搜索、package/file 语义和当前 package-first View Projection。
 - 将 Package Island 与 File Card 投影成 MapLibre source/layer，而非 DOM 绝对定位卡片。
 - 保留 `cardsModel` / `cardsProjection` 作为事实源到 View Projection 的 adapter，不引入第二套关系解释。
+- 默认层级保持 package card overview：先显示 package 级白底卡片、彩色边线/色条、包名与文件数量，不直接显示全部 file card。
+- 放大后再渐进显示 file card、file label 与 metrics，避免默认概览层级堆叠。
 - 提供真实 3002 前端冒烟证据，验证 `?view=cards` 使用 canvas、可缩放、可点击、无 console error。
 
 ### 2.2 非目标
@@ -49,6 +54,7 @@
 3. 作为图谱用户，我希望点击 File Card 后能看到稳定选中态，以便确认当前选择对象。
 4. 作为工程维护者，我希望 Cards 和 Map 共享 MapLibre camera 能力，以便后续 Road Highlight、Relationship Info Panel 和 LOD 能在同一底座上演进。
 5. 作为工程维护者，我希望 `cardsModel` 与 `cardsProjection` 可继续被单测覆盖，以便迁移 renderer 时不破坏语义投影。
+6. 作为图谱用户，我希望默认进入 Cards 视图时先看到包级大卡片概览，而不是所有文件卡片挤在一起，以便仍保留 Understand Anything 参考图的可读展示效果。
 
 ## 4. 输入与输出
 
@@ -99,6 +105,7 @@
 - 技术约束: MapLibre layers 不能渲染任意 HTML card，File Card 需要以 fill/line/symbol/icon/text/badge 等地图表达近似实现。
 - 兼容性约束: `view=map` 默认行为不得改变；`?view=cards` URL 保持。
 - 语义约束: Cards 只能做 View Projection，不得改变 Relationship Neighborhood、Package Island 归属和实体身份。
+- LOD 约束: 默认概览层级不可渲染全部 file body；file body、file label、metrics 必须分层渐进出现。
 - 验证约束: 必须用真实浏览器验证 canvas、缩放、点击和 console error。
 
 ## 7. 风险点
@@ -106,6 +113,7 @@
 | 风险点 | 影响 | 概率 | 应对方式 |
 | --- | --- | --- | --- |
 | MapLibre symbol/text 无法完全复刻 HTML card | Cards 视觉短期变简单 | 高 | 首切片先做地图式卡片表达，复杂内容后续用选中/hover overlay |
+| 默认层级文件块过早出现 | 概览变乱，失去 UA 风格卡片能力 | 高 | package 与 file 分离 LOD，默认只显示 package card overview |
 | 新 renderer 影响 `view=map` | 默认地图回退 | 低 | Cards 独立目录和独立 source/layer id，不改 map style |
 | 搜索过滤映射到 MapLibre filter 出错 | 搜索不可用或误隐藏 | 中 | 用测试锁住 query → filter，真实页面验证 |
 | DOM 测试选择器变化 | 既有验证脚本失效 | 中 | 添加新的 `data-testid`，验证 canvas 与 map feature 数 |
@@ -121,6 +129,7 @@
 | AC-4 | File 选中可用 | 点击 file 表达后出现稳定选中态，且无 console error | 3 |
 | AC-5 | Map 视图不回退 | `/graph?view=map` 仍为原 MapLibre 地图，非 Cards renderer | 4 |
 | AC-6 | 测试通过 | `cards-model` 相关单测、TypeScript 和构建通过 | 5 |
+| AC-7 | 默认卡片概览不混乱 | 默认 `100%` 层级渲染 package card overview，`cards-file-fill` rendered count 为 `0`，放大后 file body 再出现 | 6 |
 
 ## 9. 结论
 

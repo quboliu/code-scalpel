@@ -29,6 +29,7 @@ type CardsMapLibreViewProps = {
 }
 
 const ZOOM_STEP = 1.22
+const DEFAULT_CARDS_ZOOM_BOOST = 1.35
 
 export function CardsMapLibreView({ projectId, model, projection }: CardsMapLibreViewProps) {
     const containerRef = useRef<HTMLDivElement | null>(null)
@@ -93,8 +94,9 @@ export function CardsMapLibreView({ projectId, model, projection }: CardsMapLibr
                 map.resize()
                 const cam = map.cameraForBounds(bounds, { padding: 44 })
                 if (!cam) return
-                map.easeTo({ ...cam, duration: 0 })
-                baseZoomRef.current = cam.zoom ?? map.getZoom()
+                const targetZoom = (cam.zoom ?? map.getZoom()) + DEFAULT_CARDS_ZOOM_BOOST
+                map.easeTo({ ...cam, zoom: targetZoom, duration: 0 })
+                baseZoomRef.current = targetZoom
                 updateZoomPercent(map)
             }
             fitBoundsRef.current = fit

@@ -32,3 +32,20 @@
 | 28 | `frontend-verify restart final smoke` | 重启后最终验证 Cards 和 Map 两个路由 | 成功，Cards canvas `1`、旧 DOM card `0`、source `93` package/`483` file、小 delta `100%→149%`、大 delta `→224%`、点击 `client.go` 选中、`view=map` 未受影响、`CONSOLE_ERRORS: 0` |
 | 29 | `git status --short --branch` / `git diff --stat` / `git diff --check` | 提交前检查改动范围和 whitespace | 成功，范围为 Cards MapLibre renderer、adapter、测试和任务文档；无 whitespace 问题 |
 | 30 | `git add ... && git commit ... && git push origin feat/graph-cards-view` | 提交并推送 Cards MapLibre renderer 迁移 | 成功，最终提交以 `git log -1` 为准 |
+| 31 | `view_image ~/WorkSpace/DataVolume/pics/PixPin_2026-06-17_15-16-51.png` | 复查用户给出的 Understand Anything 参考展示效果 | 成功，确认目标是大卡片、白底、左侧彩色条、标题/统计和留白层次 |
+| 32 | `sed -n ... diagnose/SKILL.md` | 读取诊断 skill，按复现、证据、修复、回归验证流程处理视觉回归 | 成功 |
+| 33 | `frontend-verify density script` | 诊断 MapLibre Cards 初版默认层级是否过密 | 成功，发现默认层级渲染 `483` 个 file body，中位尺寸约 `11px × 6px`，造成文件块堆叠感 |
+| 34 | `apply_patch` | 增加 package shadow、白底 package card、左侧色条、package label/count，并给 file body/label/metrics 设置 minzoom | 成功 |
+| 35 | `frontend-verify UA final smoke` | 首次验证 package overview LOD | 成功，默认 `73` package、`0` file body；后续发现通用 `PACKAGE` kicker 在小卡片上形成噪声 |
+| 36 | `apply_patch` | 将 package kicker 推迟到 file body LOD，默认概览不显示重复 `PACKAGE` 文本 | 成功 |
+| 37 | `node <<'NODE' ... require('playwright') ... NODE` | 尝试用 Playwright 复验截图和交互 | 失败，`web/app` 未安装 `playwright`，改用项目 `frontend-verify`/`puppeteer-core` |
+| 38 | `frontend-verify` 依赖解析复验 | 在 worktree 中运行 harness | 前两次失败：`scripts/node_modules/puppeteer-core` 不存在、缺少登录凭证；随后用 `NODE_PATH=web/app/node_modules` 和 shell 内部 compose 凭证修正 |
+| 39 | `frontend-verify` 页面状态与 camera 调试 | 排查等待 `window.__cscardsmap.map` 超时和早截图只见一个包的问题 | 成功，根因为 `window.__cscardsmap` 本身就是 MapLibre map 实例，且早期截图未等待 rendered features；真实 camera center 正常，默认可见 package 约 `72-73` |
+| 40 | `frontend-verify final no-kicker smoke` | 终态症状级验证 Cards LOD、wheel、file reveal、click selected 和 console error | 成功，默认 `73` package、`73` shadow、`0` file body、`0` package kicker；wheel `100%→113%`；zoom `4.55` 后 `75` file body；点击 `pkg/storage/s3/client.go` 选中；`CONSOLE_ERRORS: 0` |
+| 41 | `view_image /tmp/cards-maplibre-ua-final-no-kicker.png` | 查看终态 screenshot | 成功，默认画面为 package-first card overview，不再显示全部文件块 |
+| 42 | `npm run test -- geojson-api cards-model && npx tsc --noEmit --pretty false && npm run build` | 最终单测、类型检查、生产构建 | 成功，2 个测试文件、6 个测试通过；TypeScript 通过；build 通过，仅仓库既有 lint warning |
+| 43 | `npm run dev -- --hostname 0.0.0.0 --port 3002` | 构建后重新拉起 3002 供用户验收 | 成功，3002 ready |
+| 44 | `curl -fsS http://127.0.0.1:3002/login` | 检查 3002 服务可访问 | 成功，返回 HTML `10263` bytes |
+| 45 | `apply_patch` | 更新本任务需求、现状、设计、验证、交付与命令文档 | 成功 |
+| 46 | `git status --short --branch` / `git diff --stat` / `git diff --check` / `ss -ltnp | rg ':3002'` | 提交前检查改动范围、whitespace 和 3002 监听状态 | 成功，8 个文件改动；无 whitespace 问题；3002 正在监听 |
+| 47 | `git add ... && git commit ... && git push origin feat/graph-cards-view` | 提交并推送 package overview LOD 修复 | 成功，最终提交以 `git log -1` 为准 |

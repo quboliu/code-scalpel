@@ -41,6 +41,8 @@ Map 当前路径：
 - 真实 3002 对比：`/graph?view=cards` 是 DOM renderer，dogfood 页面有 `483` 个 file card、`93` 个 package island、约 `9701` 个 DOM 节点。
 - Mac 触控板小步缩放缺陷已修复：80 次 `deltaY=-1` 从 `28%` 变为 `31%`，但仍是 DOM viewport。
 - 用户反馈核心不是小 delta 不动，而是手势缩放整体无法达到 MapLibre 的丝滑程度。
+- 初版 MapLibre Cards 迁移后，source 中虽然只有 `269` 左右 DOM 节点，但默认概览层级仍把 `483` 个 file body 放进 layer。真实页面密度探测显示概览层级的 file block 中位尺寸约 `11px × 6px`，视觉上接近大量细小文件块堆叠，和 Understand Anything 参考图的大卡片展示目标冲突。
+- 用户给出的参考图强调白底卡片、左侧彩色条、标题/统计信息和留白层次。当前 `cards` 如果把 package 域内的 file 细节提前全部铺开，会让 package 域不明显，用户会感知为“所有文件卡片无序堆放在一起”。
 
 ## 4. 架构摩擦
 
@@ -57,3 +59,5 @@ MapLibre 是深 Module：调用者提供 source/layer 和少量 camera 操作，
 ## 6. 结论
 
 应迁移 `cards` 的主 renderer seam：保留 `cardsModel` 和 `cardsProjection`，新增 `CardsMapLibreView` / `cardsMapStyle` adapter，把 package/file 投影转为 MapLibre layers。旧 DOM renderer 可作为短期 fallback 或删除前的参考实现，但不再作为主画布方向。
+
+迁移后的视觉层级必须同步收敛：默认层级只渲染 package card overview；file body、file label、metrics 按更深 zoom 分阶段显示。否则即使 renderer 已迁到 MapLibre，Cards View Variant 仍会失去自身 UI 价值。
