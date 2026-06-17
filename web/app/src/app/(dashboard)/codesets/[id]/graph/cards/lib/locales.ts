@@ -1,4 +1,7 @@
 export type CardsLocale = typeof zhCardsLocale
+export type CardsLocaleCode = 'zh' | 'en'
+
+export const CARDS_LOCALE_STORAGE_KEY = 'code-scalpel-cards-locale'
 
 const zhCardsLocale = {
     common: {
@@ -15,43 +18,68 @@ const zhCardsLocale = {
         selected: '已选中',
         neighbors: '一跳关系',
         hiddenSymbols: '已聚合符号',
+        packages: '包',
+        files: '文件',
+        symbols: '符号',
+        listSeparator: '，',
+        sentenceEnd: '。',
+        nodes: '节点',
+        edges: '边',
+        layers: '层',
+        types: '类型',
+        links: '连接',
         noSelection: '选择节点查看详情',
         noSelectionHint: '点击 package、file 或 symbol 卡片后，相关一跳边会高亮。',
-        overview: 'Overview',
-        learn: 'Learn',
-        deepDive: 'Deep Dive',
-        structural: 'Structural',
-        domain: 'Domain',
-        diff: 'Diff',
-        detail: 'Detail',
-        medium: 'Medium',
-        filter: 'Filter',
-        export: 'Export',
-        path: 'Path',
-        theme: 'Theme',
-        help: 'Help',
-        fuzzy: 'Fuzzy',
-        semantic: 'Semantic',
+        overview: '概览',
+        learn: '学习',
+        deepDive: '深入',
+        structural: '结构',
+        domain: '领域',
+        diff: '差异',
+        detail: '细节',
+        medium: '中等',
+        filter: '筛选',
+        export: '导出',
+        path: '路径',
+        theme: '主题',
+        help: '帮助',
+        language: '语言',
+        switchLanguage: 'English',
+        fuzzy: '模糊',
+        semantic: '语义',
         result: '结果',
-        projectOverview: 'Project Overview',
-        startGuidedTour: 'Start Guided Tour',
-        projectTour: 'Project Tour',
-        analyzed: 'Analyzed',
+        results: '结果',
+        projectOverview: '项目概览',
+        startGuidedTour: '开始导览',
+        projectTour: '项目导览',
+        analyzed: '已分析',
         avgConnections: '平均连接数 / 节点',
         topConnected: '连接最多节点',
-        layerDistribution: 'Layer 分布',
+        layerDistribution: '层级分布',
         nodeTypeDistribution: '节点类型分布',
-        code: 'Code',
-        config: 'Config',
-        docs: 'Docs',
-        infra: 'Infra',
-        data: 'Data',
+        code: '代码',
+        config: '配置',
+        docs: '文档',
+        infra: '基础设施',
+        data: '数据',
         locatingTour: '定位导览节点',
+        packageDetail: '包详情',
+        layerPackages: '层内包',
+        projectOverviewView: '项目概览',
+        backToPackages: '返回包',
+        backToOverview: '返回概览',
+        previous: '上一步',
+        next: '下一步',
+        end: '结束',
+        clickToExplore: '点击探索',
+        connectedPackage: '关联包',
+        portal: '入口',
+        stepsGuidedWalkthrough: '层导览步骤',
         onboardingHeader: 'Understand Anything',
-        onboardingSkip: 'Skip forever',
-        onboardingPrev: 'Previous',
-        onboardingNext: 'Next',
-        onboardingFinish: 'Finish',
+        onboardingSkip: '不再显示',
+        onboardingPrev: '上一步',
+        onboardingNext: '下一步',
+        onboardingFinish: '完成',
     },
     onboarding: [
         {
@@ -75,14 +103,15 @@ const zhCardsLocale = {
         files: '文件',
     },
     filters: {
-        package: 'Package',
-        file: 'File',
-        symbol: 'Symbol',
+        package: '包',
+        file: '文件',
+        symbol: '符号',
     },
     nodeKinds: {
-        package: 'Package',
-        file: 'File',
-        symbol: 'Symbol',
+        layer: '层',
+        package: '包',
+        file: '文件',
+        symbol: '符号',
     },
     panel: {
         overview: '概览',
@@ -121,6 +150,16 @@ const enCardsLocale: CardsLocale = {
         selected: 'Selected',
         neighbors: 'One-hop network',
         hiddenSymbols: 'Aggregated symbols',
+        packages: 'packages',
+        files: 'files',
+        symbols: 'symbols',
+        listSeparator: ', ',
+        sentenceEnd: '.',
+        nodes: 'Nodes',
+        edges: 'Edges',
+        layers: 'Layers',
+        types: 'Types',
+        links: 'links',
         noSelection: 'Select a node',
         noSelectionHint: 'Click a package, file, or symbol card to highlight its one-hop relationships.',
         overview: 'Overview',
@@ -136,9 +175,12 @@ const enCardsLocale: CardsLocale = {
         path: 'Path',
         theme: 'Theme',
         help: 'Help',
+        language: 'Language',
+        switchLanguage: '中文',
         fuzzy: 'Fuzzy',
         semantic: 'Semantic',
         result: 'result',
+        results: 'results',
         projectOverview: 'Project Overview',
         startGuidedTour: 'Start Guided Tour',
         projectTour: 'Project Tour',
@@ -153,6 +195,18 @@ const enCardsLocale: CardsLocale = {
         infra: 'Infra',
         data: 'Data',
         locatingTour: 'Locating tour highlight',
+        packageDetail: 'Package detail',
+        layerPackages: 'Layer packages',
+        projectOverviewView: 'Project overview',
+        backToPackages: 'Packages',
+        backToOverview: 'Overview',
+        previous: 'Prev',
+        next: 'Next',
+        end: 'End',
+        clickToExplore: 'Click to explore',
+        connectedPackage: 'Connected package',
+        portal: 'portal',
+        stepsGuidedWalkthrough: 'layer steps · guided walkthrough',
         onboardingHeader: 'Understand Anything',
         onboardingSkip: 'Skip forever',
         onboardingPrev: 'Previous',
@@ -186,6 +240,7 @@ const enCardsLocale: CardsLocale = {
         symbol: 'Symbol',
     },
     nodeKinds: {
+        layer: 'Layer',
         package: 'Package',
         file: 'File',
         symbol: 'Symbol',
@@ -212,9 +267,17 @@ const enCardsLocale: CardsLocale = {
     },
 }
 
-export function resolveCardsLocale(): CardsLocale {
-    if (typeof navigator !== 'undefined' && !navigator.language.toLowerCase().startsWith('zh')) {
-        return enCardsLocale
-    }
-    return zhCardsLocale
+export function getCardsLocale(code: CardsLocaleCode): CardsLocale {
+    return code === 'en' ? enCardsLocale : zhCardsLocale
+}
+
+export function resolveCardsLocaleCode(): CardsLocaleCode {
+    if (typeof window === 'undefined') return 'zh'
+    const stored = window.localStorage.getItem(CARDS_LOCALE_STORAGE_KEY)
+    return stored === 'en' ? 'en' : 'zh'
+}
+
+export function persistCardsLocaleCode(code: CardsLocaleCode): void {
+    if (typeof window === 'undefined') return
+    window.localStorage.setItem(CARDS_LOCALE_STORAGE_KEY, code)
 }

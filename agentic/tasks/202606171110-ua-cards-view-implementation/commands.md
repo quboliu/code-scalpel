@@ -23,3 +23,7 @@
 | 19 | `frontend-verify withPage` 内联脚本 | 验证 `ContextAssembler` 搜索结果和导航 | 成功；发现选中 file 未居中 |
 | 20 | `npm run test -- ua-cards-model && npm run build` | 增加 SelectedNodeFitView 和 z-index 修复后验证 | 成功 |
 | 21 | `frontend-verify withPage` 内联脚本 | 最终浏览器症状级验证 | 成功；overview 8 nodes / 6 edges，搜索 5 results，点击后选中节点居中，console error 0 |
+| 22 | `npm run test -- ua-cards-model && npm run build` | 默认中文与语言切换改动后的单测和构建验证 | 第一次成功通过类型检查但尾部进程未退出；已中断并重跑 |
+| 23 | `NEXT_TELEMETRY_DISABLED=1 npm run build` | 重跑语言切换改动后的构建验证 | 成功；仅有仓库既有 lint warning |
+| 24 | `setsid env PORT=3002 HOSTNAME=0.0.0.0 node .next/standalone/server.js ...` | 部署语言切换最终版本到 3002 | 成功；PID `510029` |
+| 25 | `frontend-verify withPage` 内联脚本 | 验证默认中文、切换英文、刷新持久化、header 高度和 console error | 成功；中英文 header 均 70px，console error 0 |

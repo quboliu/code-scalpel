@@ -21,6 +21,11 @@
   - 覆盖 layer/package/file/rendered symbol。
   - 全量搜索未渲染 symbol；命中后定位到所属 file。
   - 点击结果切换到目标层级并居中选中节点。
+- 国际化升级：
+  - Cards 默认中文，不再跟随浏览器语言自动切英文。
+  - header 新增中英文切换按钮。
+  - 用户选择写入 `code-scalpel-cards-locale`，刷新后保持。
+  - 补齐 header、搜索、ProjectOverview、节点卡片和信息面板的主要中文文案。
 - 新增 `ua-cards-model` 单测。
 - 新增代码级对照文档：`06-code-level-comparison.md`。
 
@@ -30,6 +35,7 @@
 - `npm run build`：通过。
 - 3002 真实部署：通过。
 - Chromium 症状级验证：overview、onboarding、搜索 `ContextAssembler`、搜索结果导航、选中节点居中、console error 均通过。
+- Chromium 症状级验证：默认中文、切换英文、刷新持久化、header 不换行均通过。
 
 ## 闭环结论
 

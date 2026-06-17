@@ -37,11 +37,11 @@ function PackageCard({ data }: NodeProps<CardsFlowNode>) {
 }
 
 function FileCard({ data }: NodeProps<CardsFlowNode>) {
-    return <EntityCard data={data} eyebrow="File" />
+    return <EntityCard data={data} eyebrow={data.eyebrow || 'File'} />
 }
 
 function SymbolCard({ data }: NodeProps<CardsFlowNode>) {
-    return <EntityCard data={data} eyebrow={data.subtitle || 'Symbol'} compact />
+    return <EntityCard data={data} eyebrow={data.eyebrow || data.subtitle || 'Symbol'} compact />
 }
 
 function EntityCard({ data, eyebrow, compact }: { data: CardsNodeData; eyebrow: string; compact?: boolean }) {

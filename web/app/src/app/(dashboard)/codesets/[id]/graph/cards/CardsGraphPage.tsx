@@ -1,11 +1,16 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from '../map/_map/lib/geojsonApi'
 import CardsGraphView from './components/CardsGraphView'
 import { buildUaCardsModel } from './lib/cardsModel'
-import { resolveCardsLocale } from './lib/locales'
+import {
+    getCardsLocale,
+    persistCardsLocaleCode,
+    resolveCardsLocaleCode,
+    type CardsLocaleCode,
+} from './lib/locales'
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 
@@ -18,7 +23,13 @@ export default function CardsGraphPage({ projectId }: Props) {
     const [data, setData] = useState<MapGeoJSON | null>(null)
     const [model, setModel] = useState<Awaited<ReturnType<typeof buildUaCardsModel>> | null>(null)
     const [errMsg, setErrMsg] = useState('')
-    const locale = useMemo(resolveCardsLocale, [])
+    const [localeCode, setLocaleCode] = useState<CardsLocaleCode>(() => resolveCardsLocaleCode())
+    const locale = getCardsLocale(localeCode)
+
+    const changeLocale = (nextCode: CardsLocaleCode) => {
+        setLocaleCode(nextCode)
+        persistCardsLocaleCode(nextCode)
+    }
 
     useEffect(() => {
         const controller = new AbortController()
@@ -63,7 +74,7 @@ export default function CardsGraphPage({ projectId }: Props) {
     }
     if (!data || !model) return null
 
-    return <CardsGraphView model={model} locale={locale} />
+    return <CardsGraphView model={model} locale={locale} localeCode={localeCode} onLocaleChange={changeLocale} />
 }
 
 function CardsShellMessage({ title, body, danger }: { title: string; body?: string; danger?: boolean }) {

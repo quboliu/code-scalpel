@@ -160,6 +160,9 @@ UA 有 `contexts/I18nContext.tsx` 与多语言 locale。
 
 - Cards 文案集中到 `lib/locales.ts`。
 - 当前提供中文和英文。
+- 默认语言固定为中文，用户可在 header 通过语言按钮切换英文。
+- 用户选择持久化到 `code-scalpel-cards-locale`。
+- 节点卡片中来自 model 的英文单位在渲染期通过 `localizedNodeData` 转换为当前语言。
 
 剩余差距：
 

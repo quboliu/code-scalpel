@@ -24,6 +24,7 @@ import {
     Filter,
     GitBranch,
     GitCompare,
+    Languages,
     Moon,
     Route,
     Search,
@@ -45,11 +46,13 @@ import {
     type CardsNodeKind,
     type CardsSelection,
 } from '../lib/cardsModel'
-import type { CardsLocale } from '../lib/locales'
+import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 
 interface Props {
     model: CardsGraphModel
     locale: CardsLocale
+    localeCode: CardsLocaleCode
+    onLocaleChange: (localeCode: CardsLocaleCode) => void
 }
 
 type SearchMode = 'fuzzy' | 'semantic'
@@ -77,7 +80,7 @@ export default function CardsGraphView(props: Props) {
     )
 }
 
-function CardsGraphViewInner({ model, locale }: Props) {
+function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Props) {
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
     const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
     const [activePackageId, setActivePackageId] = useState<string | null>(null)
@@ -102,8 +105,12 @@ function CardsGraphViewInner({ model, locale }: Props) {
     const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
     const q = query.trim().toLowerCase()
     const searchHits = useMemo(() => buildSearchHits(model, q, graphSlice.nodes), [graphSlice.nodes, model, q])
-    const searchResults = useMemo(() => buildSearchResults(model, q), [model, q])
-    const viewLabel = activePackage ? 'Package detail' : activeLayer ? 'Layer packages' : 'Project overview'
+    const searchResults = useMemo(() => buildSearchResults(model, q, locale), [locale, model, q])
+    const viewLabel = activePackage
+        ? locale.common.packageDetail
+        : activeLayer
+            ? locale.common.layerPackages
+            : locale.common.projectOverviewView
 
     const nodes = useMemo(() => {
         const hasSelection = !!selectedNodeId
@@ -122,7 +129,7 @@ function CardsGraphViewInner({ model, locale }: Props) {
                 hidden: !visibleByFilter,
                 selected: isSelected,
                 data: {
-                    ...node.data,
+                    ...localizedNodeData(node, model.nodeToSelection.get(node.id), locale),
                     isSelected,
                     isNeighbor,
                     isSearchHit,
@@ -131,7 +138,7 @@ function CardsGraphViewInner({ model, locale }: Props) {
             }
             return next
         })
-    }, [filters, graphSlice.nodes, q.length, searchHits, selectedNodeId, selectionNodes])
+    }, [filters, graphSlice.nodes, locale, model.nodeToSelection, q.length, searchHits, selectedNodeId, selectionNodes])
 
     const visibleNodeIds = useMemo(() => new Set(nodes.filter((n) => !n.hidden).map((n) => n.id)), [nodes])
     const edges = useMemo(() => {
@@ -254,10 +261,10 @@ function CardsGraphViewInner({ model, locale }: Props) {
                     <div className={styles.brandTitle}>{activePackage?.title ?? activeLayer?.title ?? locale.common.appName}</div>
                     <div className={styles.brandSubtitle}>
                         {activePackage
-                            ? `${activePackage.files.length} files · ${activePackage.files.reduce((sum, file) => sum + file.symbolCount, 0)} symbols`
+                            ? `${activePackage.files.length} ${locale.common.files} · ${activePackage.files.reduce((sum, file) => sum + file.symbolCount, 0)} ${locale.common.symbols}`
                             : activeLayer
-                                ? `${activeLayer.packageCount} packages · ${activeLayer.fileCount} files · ${activeLayer.symbolCount} symbols`
-                            : `${model.stats.packages} packages · ${model.stats.files} files · ${model.stats.renderedSymbols}/${model.stats.symbols} symbols`}
+                                ? `${activeLayer.packageCount} ${locale.common.packages} · ${activeLayer.fileCount} ${locale.common.files} · ${activeLayer.symbolCount} ${locale.common.symbols}`
+                            : `${model.stats.packages} ${locale.common.packages} · ${model.stats.files} ${locale.common.files} · ${model.stats.renderedSymbols}/${model.stats.symbols} ${locale.common.symbols}`}
                     </div>
                 </div>
                 <nav className={styles.primaryTabs}>
@@ -278,7 +285,7 @@ function CardsGraphViewInner({ model, locale }: Props) {
                 {(activeLayer || activePackage) && (
                     <button type="button" className={styles.headerButton} onClick={goBack}>
                         <ArrowLeft />
-                        {activePackage ? 'Packages' : 'Overview'}
+                        {activePackage ? locale.common.backToPackages : locale.common.backToOverview}
                     </button>
                 )}
                 <div className={styles.headerSpacer} />
@@ -319,6 +326,15 @@ function CardsGraphViewInner({ model, locale }: Props) {
                     <button type="button" className={styles.headerButton} onClick={() => fitView({ duration: 450, padding: 0.18 })}>
                         <Route />
                         {locale.common.path}
+                    </button>
+                    <button
+                        type="button"
+                        className={styles.headerButton}
+                        onClick={() => onLocaleChange(localeCode === 'zh' ? 'en' : 'zh')}
+                        aria-label={locale.common.language}
+                    >
+                        <Languages />
+                        {locale.common.switchLanguage}
                     </button>
                     <button type="button" className={styles.iconOnlyButton} onClick={() => document.documentElement.classList.toggle('ua-cards-alt-theme')} aria-label={locale.common.theme}>
                         <Moon />
@@ -392,9 +408,9 @@ function CardsGraphViewInner({ model, locale }: Props) {
                         <div className={styles.tourFloating}>
                             <Sparkles />
                             <span>{locale.common.locatingTour}: {model.layers[tourIndex]?.title}</span>
-                            <button type="button" onClick={() => goTourStep(tourIndex - 1)}>Prev</button>
-                            <button type="button" onClick={() => goTourStep(tourIndex + 1)}>Next</button>
-                            <button type="button" onClick={() => setTourActive(false)}>End</button>
+                            <button type="button" onClick={() => goTourStep(tourIndex - 1)}>{locale.common.previous}</button>
+                            <button type="button" onClick={() => goTourStep(tourIndex + 1)}>{locale.common.next}</button>
+                            <button type="button" onClick={() => setTourActive(false)}>{locale.common.end}</button>
                         </div>
                     )}
                 </section>
@@ -506,7 +522,7 @@ function CardsSearchBar({
                 </div>
                 {query.trim() && (
                     <span className={styles.searchCount}>
-                        {results.length} {locale.common.result}{results.length === 1 ? '' : 's'} ({mode})
+                        {results.length} {results.length === 1 ? locale.common.result : locale.common.results} ({mode === 'fuzzy' ? locale.common.fuzzy : locale.common.semantic})
                     </span>
                 )}
                 {query && (
@@ -576,7 +592,7 @@ function buildSearchHits(model: CardsGraphModel, query: string, nodes: CardsFlow
     return hits
 }
 
-function buildSearchResults(model: CardsGraphModel, query: string): CardsSearchResult[] {
+function buildSearchResults(model: CardsGraphModel, query: string, locale: CardsLocale): CardsSearchResult[] {
     if (!query) return []
     const seen = new Set<string>()
     const results: CardsSearchResult[] = []
@@ -584,8 +600,8 @@ function buildSearchResults(model: CardsGraphModel, query: string): CardsSearchR
         if (seen.has(selection.nodeId)) continue
         seen.add(selection.nodeId)
         const label = selectionLabel(selection)
-        const detail = selectionDetail(selection)
-        const type = selectionKind(selection)
+        const detail = selectionDetail(selection, locale)
+        const type = selectionKind(selection, locale)
         const haystack = `${label} ${detail} ${type} ${selection.id}`.toLowerCase()
         if (!haystack.includes(query)) continue
         const starts = label.toLowerCase().startsWith(query)
@@ -615,29 +631,29 @@ function buildSearchResults(model: CardsGraphModel, query: string): CardsSearchR
         results.push({
             nodeId: symbol.rendered ? symbol.nodeId : fileSelection.nodeId,
             label: symbol.name,
-            type: symbol.kind || 'Symbol',
-            detail: symbol.rendered ? symbol.fileId : `${symbol.fileId} · aggregated`,
+            type: symbol.kind || locale.nodeKinds.symbol,
+            detail: symbol.rendered ? symbol.fileId : `${symbol.fileId} · ${locale.panel.aggregated}`,
             relevance: exact ? 98 : starts ? 84 : Math.max(40, 74 - haystack.indexOf(query)),
             selection: symbol.rendered ? model.nodeToSelection.get(symbol.nodeId) ?? fileSelection : fileSelection,
         })
     }
     return results
-        .sort((a, b) => b.relevance - a.relevance || kindRank(a.type) - kindRank(b.type) || a.label.localeCompare(b.label))
+        .sort((a, b) => b.relevance - a.relevance || kindRank(a.selection.kind) - kindRank(b.selection.kind) || a.label.localeCompare(b.label))
         .slice(0, 5)
 }
 
 function kindRank(kind: string): number {
-    if (kind === 'Layer') return 0
-    if (kind === 'Package') return 1
-    if (kind === 'File') return 2
+    if (kind === 'layer') return 0
+    if (kind === 'package') return 1
+    if (kind === 'file') return 2
     return 3
 }
 
-function selectionKind(selection: CardsSelection): string {
-    if (selection.kind === 'layer') return 'Layer'
-    if (selection.kind === 'package') return 'Package'
-    if (selection.kind === 'file') return 'File'
-    return selection.symbol.kind || 'Symbol'
+function selectionKind(selection: CardsSelection, locale: CardsLocale): string {
+    if (selection.kind === 'layer') return locale.nodeKinds.layer
+    if (selection.kind === 'package') return locale.nodeKinds.package
+    if (selection.kind === 'file') return locale.nodeKinds.file
+    return selection.symbol.kind || locale.nodeKinds.symbol
 }
 
 function selectionLabel(selection: CardsSelection): string {
@@ -647,9 +663,9 @@ function selectionLabel(selection: CardsSelection): string {
     return selection.symbol.name
 }
 
-function selectionDetail(selection: CardsSelection): string {
-    if (selection.kind === 'layer') return `${selection.layer.packageCount} packages · ${selection.layer.fileCount} files`
-    if (selection.kind === 'package') return `${selection.pkg.files.length} files`
+function selectionDetail(selection: CardsSelection, locale: CardsLocale): string {
+    if (selection.kind === 'layer') return `${selection.layer.packageCount} ${locale.common.packages} · ${selection.layer.fileCount} ${locale.common.files}`
+    if (selection.kind === 'package') return `${selection.pkg.files.length} ${locale.common.files}`
     if (selection.kind === 'file') return selection.file.id
     return selection.symbol.fileId
 }
@@ -682,6 +698,55 @@ function addSet(map: Map<string, Set<string>>, key: string, value: string) {
     map.set(key, set)
 }
 
+function localizedNodeData(node: CardsFlowNode, selection: CardsSelection | undefined, locale: CardsLocale): CardsNodeData {
+    if (selection?.kind === 'layer') {
+        const layer = selection.layer
+        return {
+            ...node.data,
+            eyebrow: locale.nodeKinds.layer,
+            detail: `${layer.packageCount} ${locale.common.packages} · ${layer.fileCount} ${locale.common.files}`,
+            metric: `${layer.symbolCount} ${locale.common.symbols}`,
+            mutedMetric: locale.common.clickToExplore,
+        }
+    }
+    if (selection?.kind === 'package') {
+        const pkg = selection.pkg
+        return {
+            ...node.data,
+            eyebrow: locale.nodeKinds.package,
+            detail: `${pkg.files.length} ${locale.common.files} · ${pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)} ${locale.common.symbols}`,
+            metric: `${packageCohesion(pkg.spread)}% ${locale.panel.packageCohesion}`,
+            mutedMetric: `${Math.round(pkg.spread * 100)}% ${locale.panel.spread}`,
+        }
+    }
+    if (selection?.kind === 'file') {
+        const file = selection.file
+        return {
+            ...node.data,
+            eyebrow: locale.nodeKinds.file,
+            metric: `${file.symbolCount} ${locale.common.symbols}`,
+            mutedMetric: file.hiddenSymbolCount > 0 ? `+${file.hiddenSymbolCount} ${locale.panel.aggregated}` : `${file.loc} LOC`,
+        }
+    }
+    if (selection?.kind === 'symbol') {
+        const symbol = selection.symbol
+        return {
+            ...node.data,
+            metric: `${symbol.degree} ${locale.common.links}`,
+            mutedMetric: `${symbol.loc} LOC`,
+        }
+    }
+    if (node.id.startsWith('portal:')) {
+        return {
+            ...node.data,
+            eyebrow: locale.nodeKinds.package,
+            detail: locale.common.connectedPackage,
+            mutedMetric: locale.common.portal,
+        }
+    }
+    return node.data
+}
+
 function ProjectOverviewPanel({
     model,
     locale,
@@ -704,9 +769,9 @@ function ProjectOverviewPanel({
     const totalNodes = model.stats.packages + model.stats.files + model.stats.renderedSymbols
     const avgConnections = totalNodes > 0 ? ((model.stats.renderedRelations * 2) / totalNodes).toFixed(1) : '0'
     const typeRows = [
-        { label: 'Package', count: model.stats.packages, color: '#d4a574', icon: Box },
-        { label: 'File', count: model.stats.files, color: '#4a7c9b', icon: FileCode2 },
-        { label: 'Symbol', count: model.stats.renderedSymbols, color: '#5a9e6f', icon: Braces },
+        { label: locale.nodeKinds.package, count: model.stats.packages, color: '#d4a574', icon: Box },
+        { label: locale.nodeKinds.file, count: model.stats.files, color: '#4a7c9b', icon: FileCode2 },
+        { label: locale.nodeKinds.symbol, count: model.stats.renderedSymbols, color: '#5a9e6f', icon: Braces },
     ]
     const topConnected = Array.from(model.neighborsByNode.entries())
         .sort((a, b) => b[1].size - a[1].size)
@@ -718,14 +783,16 @@ function ProjectOverviewPanel({
         <div className={styles.projectOverview}>
             <h2>{locale.common.appName}</h2>
             <p>
-                {model.stats.packages} packages, {model.stats.files} files, and {model.stats.symbols} symbols are arranged into a React Flow knowledge map.
+                {model.stats.packages} {locale.common.packages}{locale.common.listSeparator}
+                {model.stats.files} {locale.common.files}{locale.common.listSeparator}
+                {model.stats.symbols} {locale.common.symbols}{locale.common.sentenceEnd}
             </p>
             <MetricGrid
                 items={[
-                    ['Nodes', totalNodes],
-                    ['Edges', model.stats.renderedRelations],
-                    ['Layers', model.layers.length],
-                    ['Types', 3],
+                    [locale.common.nodes, totalNodes],
+                    [locale.common.edges, model.stats.renderedRelations],
+                    [locale.common.layers, model.layers.length],
+                    [locale.common.types, 3],
                 ]}
             />
 
@@ -734,7 +801,7 @@ function ProjectOverviewPanel({
                     <Sparkles />
                     <span>{locale.common.projectTour}</span>
                 </div>
-                <p>{model.layers.length} layer steps · guided walkthrough</p>
+                <p>{model.layers.length} {locale.common.stepsGuidedWalkthrough}</p>
                 <button type="button" className={styles.tourButton} onClick={onStartTour}>
                     {locale.common.startGuidedTour}
                 </button>
@@ -748,7 +815,7 @@ function ProjectOverviewPanel({
                         >
                             <span>{index + 1}</span>
                             <strong>{layer.title}</strong>
-                            <em>{layer.fileCount} files</em>
+                            <em>{layer.fileCount} {locale.common.files}</em>
                         </button>
                     ))}
                 </div>
@@ -833,15 +900,15 @@ function InfoPanel({
         const layer = selection.layer
         return (
             <div className={styles.panelBody}>
-                <PanelTitle eyebrow="Layer" title={layer.title} />
+                <PanelTitle eyebrow={locale.nodeKinds.layer} title={layer.title} />
                 <MetricGrid
                     items={[
-                        ['Packages', layer.packageCount],
+                        [locale.common.packages, layer.packageCount],
                         [locale.panel.fileCount, layer.fileCount],
                         [locale.panel.symbolCount, layer.symbolCount],
                     ]}
                 />
-                <SectionTitle>Packages</SectionTitle>
+                <SectionTitle>{locale.common.packages}</SectionTitle>
                 <div className={styles.list}>
                     {layer.packages.slice(0, 80).map((pkg) => (
                         <button key={pkg.id} className={styles.listItem} onClick={() => onPick(pkg.nodeId)}>
@@ -920,8 +987,8 @@ function InfoPanel({
                     [locale.panel.outgoing, symbol.outgoing.length],
                 ]}
             />
-            <RelationList title={locale.panel.outgoing} relations={symbol.outgoing} onPick={onPick} />
-            <RelationList title={locale.panel.incoming} relations={symbol.incoming} onPick={onPick} incoming />
+            <RelationList title={locale.panel.outgoing} relations={symbol.outgoing} locale={locale} onPick={onPick} />
+            <RelationList title={locale.panel.incoming} relations={symbol.incoming} locale={locale} onPick={onPick} incoming />
         </div>
     )
 }
@@ -929,7 +996,7 @@ function InfoPanel({
 function FilesPanel({ model, locale, onPick }: { model: CardsGraphModel; locale: Props['locale']; onPick: (nodeId: string) => void }) {
     return (
         <div className={styles.panelBody}>
-            <PanelTitle eyebrow={locale.tabs.files} title={`${model.files.length} files`} />
+            <PanelTitle eyebrow={locale.tabs.files} title={`${model.files.length} ${locale.common.files}`} />
             <div className={styles.list}>
                 {model.files.map((file) => (
                     <button key={file.id} className={styles.listItem} onClick={() => onPick(file.nodeId)}>
@@ -946,11 +1013,13 @@ function FilesPanel({ model, locale, onPick }: { model: CardsGraphModel; locale:
 function RelationList({
     title,
     relations,
+    locale,
     onPick,
     incoming,
 }: {
     title: string
     relations: CardsRelation[]
+    locale: Props['locale']
     onPick: (nodeId: string) => void
     incoming?: boolean
 }) {
@@ -965,7 +1034,7 @@ function RelationList({
                         <button key={relation.id} className={styles.listItem} onClick={() => onPick(nodeId)}>
                             <span className={styles.kindPill}>{relation.relType}</span>
                             <span className={styles.listMain}>{incoming ? relation.source : relation.target}</span>
-                            <span className={styles.listMeta}>{relation.aggregated ? 'agg' : relation.scope}</span>
+                            <span className={styles.listMeta}>{relation.aggregated ? locale.panel.aggregated : relation.scope}</span>
                         </button>
                     )
                 })}

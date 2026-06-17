@@ -5,17 +5,19 @@
 - `npm run test -- ua-cards-model`
   - 结果：通过。
   - 覆盖：GeoJSON 到 Cards model 的三层结构、layer/package/detail slice、file/symbol selection、relation neighbor。
+- 本轮语言切换改动后再次执行 `npm run test -- ua-cards-model`，结果通过。
 
 ## 构建验证
 
 - `npm run build`
   - 结果：通过。
   - 说明：构建过程中仍有仓库既有 lint warning，均不来自本次 Cards 文件；Next build 最终退出码为 0。
+- 本轮语言切换改动后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 
 ## 部署验证
 
 - 已将 feature worktree 的 standalone 构建部署到 `http://192.168.67.3:3002`。
-- 当前 3002 进程：`next-server`，PID `438547`。
+- 当前 3002 进程：`next-server`，PID `510029`。
 - 验证页面：`/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`。
 
 ## 浏览器症状级验证
@@ -38,6 +40,14 @@
   - 右侧显示 `context.go` 文件和 `ContextAssembler` 等符号列表。
   - 选中 file card 被居中，DOM 中选中节点数为 1。
   - console error：0。
+- 语言切换：
+  - 清空 `code-scalpel-cards-locale` 后进入页面，默认显示中文。
+  - header 可见 `English` 切换按钮。
+  - 点击 `English` 后切换英文，header 可见 `中文` 按钮。
+  - localStorage 写入 `code-scalpel-cards-locale=en`。
+  - 刷新后仍保持英文。
+  - 中英文 header 高度均为 70px，没有因语言切换发生换行。
+  - console error：0。
 
 截图证据：
 
@@ -45,6 +55,8 @@
 - `/tmp/ua-cards-after-contextassembler-v7.png`
 - `/tmp/ua-cards-onboarding-v5.png`
 - `/tmp/ua-cards-search-contextassembler-v6.png`
+- `/tmp/ua-cards-locale-zh-final.png`
+- `/tmp/ua-cards-locale-en-final.png`
 
 ## 已知剩余差距
 

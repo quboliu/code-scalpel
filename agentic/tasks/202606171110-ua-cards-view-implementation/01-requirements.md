@@ -20,6 +20,7 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
   - symbol → function/class/method 等 symbol card。
   - relEdge → symbol 关系边。
 - 做好首版国际化结构，界面文案集中在 Cards 本地 locale 中，不散落硬编码。
+- Cards 视图默认显示中文，并提供中英文切换按钮；用户切换结果需要持久化。
 
 ## 非目标
 
@@ -60,3 +61,5 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
 - 节点和边来自本项目 GeoJSON。
 - 点击节点后高亮一跳关系，右侧信息区域切换到对应实体。
 - `npm run test` 中相关测试通过，`npm run build` 通过。
+- 清空语言设置后首次进入 Cards 视图应默认中文。
+- 点击语言按钮可切换英文，再次刷新后保持英文。

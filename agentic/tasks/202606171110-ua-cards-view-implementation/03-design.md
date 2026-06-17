@@ -49,7 +49,10 @@
    - 点击搜索结果会切换到目标所在 layer/package，并把选中节点居中。
 7. i18n：
    - `locales.ts` 提供 `zh` 和 `en`。
-   - 通过浏览器语言选择，默认中文。
+   - 默认语言固定为中文，不跟随浏览器语言。
+   - 使用 `code-scalpel-cards-locale` localStorage key 持久化用户选择。
+   - header 提供语言切换按钮：中文态显示 `English`，英文态显示 `中文`。
+   - 节点卡片、搜索、右侧 ProjectOverview 和实体信息面板都通过 locale 字典或渲染期本地化处理。
 8. 验证：
    - 单元测试覆盖 GeoJSON → Cards model。
    - 构建验证。
