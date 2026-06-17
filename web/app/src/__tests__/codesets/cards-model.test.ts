@@ -8,6 +8,7 @@ import {
     buildCardsMapFeatureCollection,
     cardsMapBounds,
     CARDS_FILE_EDGE_LAYER_ID,
+    CARDS_FILE_EDGE_SELECTED_HALO_LAYER_ID,
     CARDS_FILE_EDGE_SELECTED_LAYER_ID,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsMapLibre'
 
@@ -183,12 +184,96 @@ describe('cards graph model', () => {
         expect(selectedEdge?.properties.relationCount).toBe(1)
         expect(selectedEdge?.properties.selected).toBe(true)
         expect(selectedEdge?.geometry.type).toBe('LineString')
+        if (selectedEdge?.geometry.type === 'LineString') {
+            expect(selectedEdge.geometry.coordinates.length).toBeGreaterThanOrEqual(9)
+            const contextCenter = mapProjectionPoint(projection, fileCenter(projection.files.find((item) => item.file.id === 'pkg/rag/context.go')!))
+            const looseCenter = mapProjectionPoint(projection, fileCenter(projection.files.find((item) => item.file.id === 'loose.go')!))
+            const endpoints = [
+                selectedEdge.geometry.coordinates[0],
+                selectedEdge.geometry.coordinates[selectedEdge.geometry.coordinates.length - 1],
+            ]
+            for (const endpoint of endpoints) {
+                expect(distance(endpoint, contextCenter)).toBeGreaterThan(0.5)
+                expect(distance(endpoint, looseCenter)).toBeGreaterThan(0.5)
+            }
+        }
 
         const layerIds = buildCardsLayers().map((layer) => layer.id)
         expect(layerIds).toContain(CARDS_FILE_EDGE_LAYER_ID)
+        expect(layerIds).toContain(CARDS_FILE_EDGE_SELECTED_HALO_LAYER_ID)
         expect(layerIds).toContain(CARDS_FILE_EDGE_SELECTED_LAYER_ID)
     })
+
+    it('routes selected file edges through a shared trunk while keeping background edges hidden', () => {
+        const model = buildCardsGraphModel(sampleGeoJSONWithTwoSelectedEdges())
+        const projection = projectCardsGraph(model)
+        const collection = buildCardsMapFeatureCollection(model, projection, { selectedFileId: 'pkg/rag/context.go' })
+
+        const selectedEdges = collection.features
+            .filter((item) => item.properties.kind === 'file-edge' && item.properties.selected)
+            .map((item) => item.geometry)
+            .filter((geometry): geometry is GeoJSON.LineString => geometry.type === 'LineString')
+
+        expect(selectedEdges).toHaveLength(2)
+        for (const edge of selectedEdges) {
+            expect(edge.coordinates.length).toBeGreaterThanOrEqual(9)
+        }
+        for (let i = 0; i < 4; i += 1) {
+            expect(selectedEdges[1].coordinates[i]).toEqual(selectedEdges[0].coordinates[i])
+        }
+
+        const baseEdgeLayer = buildCardsLayers().find((layer) => layer.id === CARDS_FILE_EDGE_LAYER_ID)
+        expect(baseEdgeLayer?.layout).toMatchObject({ visibility: 'none' })
+    })
 })
+
+function sampleGeoJSONWithTwoSelectedEdges(): MapGeoJSON {
+    const base = sampleGeoJSON()
+    return {
+        ...base,
+        features: [
+            ...base.features,
+            feature('building:other.go', 'building', {
+                fileId: 'other.go',
+                name: 'other.go',
+                color: '#22c55e',
+            }, { type: 'Polygon', coordinates: [[[100, 24], [108, 24], [108, 30], [100, 30], [100, 24]]] }),
+            feature('symbol:OtherHandler', 'symbol', {
+                symbolId: 'OtherHandler',
+                fileId: 'other.go',
+                name: 'OtherHandler',
+                symbolKind: 'Function',
+                loc: 8,
+            }),
+            feature('reledge:CALLS:OtherHandler|ContextAssembler', 'relEdge', {
+                pathId: 'CALLS:OtherHandler:ContextAssembler',
+                relType: 'CALLS',
+                source: 'OtherHandler',
+                target: 'ContextAssembler',
+                scope: 'cross-file',
+            }),
+        ],
+    }
+}
+
+function fileCenter(file: { x: number; y: number; width: number; height: number }): { x: number; y: number } {
+    return {
+        x: file.x + file.width / 2,
+        y: file.y + file.height / 2,
+    }
+}
+
+function mapProjectionPoint(projection: { width: number; height: number }, point: { x: number; y: number }): [number, number] {
+    const scale = Math.max(projection.width / 160, projection.height / 110, 1)
+    return [
+        (point.x - projection.width / 2) / scale,
+        (projection.height / 2 - point.y) / scale,
+    ]
+}
+
+function distance(a: number[], b: [number, number]): number {
+    return Math.hypot(a[0] - b[0], a[1] - b[1])
+}
 
 function rectsOverlap(
     a: { x: number; y: number; width: number; height: number },

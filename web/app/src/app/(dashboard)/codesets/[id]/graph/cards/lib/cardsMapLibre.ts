@@ -5,6 +5,7 @@ import type { CardsProjection, ProjectedFile, ProjectedPackage } from './cardsPr
 export const CARDS_SOURCE_ID = 'cards-graph'
 export const CARDS_FILE_FILL_LAYER_ID = 'cards-file-fill'
 export const CARDS_FILE_EDGE_LAYER_ID = 'cards-file-edge'
+export const CARDS_FILE_EDGE_SELECTED_HALO_LAYER_ID = 'cards-file-edge-selected-halo'
 export const CARDS_FILE_EDGE_SELECTED_LAYER_ID = 'cards-file-edge-selected'
 export const CARDS_FILE_SELECTED_FILL_LAYER_ID = 'cards-file-selected-fill'
 export const CARDS_FILE_SELECTED_OUTLINE_LAYER_ID = 'cards-file-selected-outline'
@@ -19,6 +20,7 @@ const FILE_OUTLINE = '#cbd5e1'
 const TEXT = '#0f172a'
 const MUTED = '#64748b'
 const SELECTED = '#0891b2'
+const EDGE_FLOW = '#cf9658'
 const FILE_BODY_MIN_ZOOM = 4.2
 const FILE_EDGE_MIN_ZOOM = 5.8
 const FILE_EDGE_SELECTED_MIN_ZOOM = 4.35
@@ -265,6 +267,7 @@ export function buildCardsLayers(): LayerSpecification[] {
             filter: kindFilter('file-edge'),
             minzoom: FILE_EDGE_MIN_ZOOM,
             layout: {
+                visibility: 'none',
                 'line-cap': 'round',
                 'line-join': 'round',
             },
@@ -282,6 +285,30 @@ export function buildCardsLayers(): LayerSpecification[] {
             },
         },
         {
+            id: CARDS_FILE_EDGE_SELECTED_HALO_LAYER_ID,
+            type: 'line',
+            source: CARDS_SOURCE_ID,
+            filter: selectedFileEdgeFilter(),
+            minzoom: FILE_EDGE_SELECTED_MIN_ZOOM,
+            layout: {
+                'line-cap': 'round',
+                'line-join': 'round',
+            },
+            paint: {
+                'line-color': EDGE_FLOW,
+                'line-width': [
+                    'interpolate',
+                    ['linear'],
+                    ['get', 'relationCount'],
+                    1, 8,
+                    8, 12,
+                    24, 16,
+                ] as unknown as ExpressionSpecification,
+                'line-blur': 3.2,
+                'line-opacity': matchedOpacity(0.28, 0.06),
+            },
+        },
+        {
             id: CARDS_FILE_EDGE_SELECTED_LAYER_ID,
             type: 'line',
             source: CARDS_SOURCE_ID,
@@ -292,16 +319,16 @@ export function buildCardsLayers(): LayerSpecification[] {
                 'line-join': 'round',
             },
             paint: {
-                'line-color': SELECTED,
+                'line-color': EDGE_FLOW,
                 'line-width': [
                     'interpolate',
                     ['linear'],
                     ['get', 'relationCount'],
-                    1, 2.2,
-                    8, 3.8,
-                    24, 6,
+                    1, 1.8,
+                    8, 3,
+                    24, 4.4,
                 ] as unknown as ExpressionSpecification,
-                'line-opacity': matchedOpacity(0.82, 0.12),
+                'line-opacity': matchedOpacity(0.88, 0.18),
             },
         },
         {
@@ -548,6 +575,10 @@ type FileEdgeAccumulator = {
     typeCounts: Map<string, number>
 }
 
+type SelectedEdgeRoute = {
+    toward: { x: number; y: number }
+}
+
 function buildFileEdgeFeatures(
     model: CardsGraphModel,
     projection: CardsProjection,
@@ -577,9 +608,40 @@ function buildFileEdgeFeatures(
         edges.set(key, current)
     }
 
-    return Array.from(edges.values())
+    const edgeList = Array.from(edges.values())
+    const selectedRoute = selectedFileId ? selectedEdgeRoute(edgeList, selectedFileId) : null
+
+    return edgeList
         .sort((a, b) => b.count - a.count || a.sourceFile.file.id.localeCompare(b.sourceFile.file.id) || a.targetFile.file.id.localeCompare(b.targetFile.file.id))
-        .map((edge, index) => fileEdgeFeature(edge, mapper, query, selectedFileId, index))
+        .map((edge, index) => fileEdgeFeature(edge, mapper, query, selectedFileId, selectedRoute, index))
+}
+
+function selectedEdgeRoute(edges: FileEdgeAccumulator[], selectedFileId: string): SelectedEdgeRoute | null {
+    let weightedX = 0
+    let weightedY = 0
+    let totalWeight = 0
+
+    for (const edge of edges) {
+        const branch = edge.sourceFile.file.id === selectedFileId
+            ? edge.targetFile
+            : edge.targetFile.file.id === selectedFileId
+                ? edge.sourceFile
+                : null
+        if (!branch) continue
+        const center = fileCenter(branch)
+        const weight = Math.max(1, edge.count)
+        weightedX += center.x * weight
+        weightedY += center.y * weight
+        totalWeight += weight
+    }
+
+    if (totalWeight === 0) return null
+    return {
+        toward: {
+            x: weightedX / totalWeight,
+            y: weightedY / totalWeight,
+        },
+    }
 }
 
 function fileEdgeFeature(
@@ -587,6 +649,7 @@ function fileEdgeFeature(
     mapper: Mapper,
     query: string,
     selectedFileId: string | null,
+    selectedRoute: SelectedEdgeRoute | null,
     index: number,
 ): CardsMapFeature {
     const relationType = dominantType(edge.typeCounts)
@@ -596,7 +659,7 @@ function fileEdgeFeature(
     return lineFeature(
         `file-edge:${canonicalFileEdgeKey(edge.sourceFile.file.id, edge.targetFile.file.id)}`,
         'file-edge',
-        curvedLine(fileCenter(edge.sourceFile), fileCenter(edge.targetFile), mapper, `${edge.sourceFile.file.id}->${edge.targetFile.file.id}`),
+        routedFileEdgeLine(edge.sourceFile, edge.targetFile, mapper, `${edge.sourceFile.file.id}->${edge.targetFile.file.id}`, selectedFileId, selectedRoute),
         {
             entityId: `${edge.sourceFile.file.id}->${edge.targetFile.file.id}`,
             sourceFileId: edge.sourceFile.file.id,
@@ -624,39 +687,183 @@ function fileCenter(file: ProjectedFile): { x: number; y: number } {
     }
 }
 
+type CardPort = {
+    point: { x: number; y: number }
+    normal: { x: number; y: number }
+    tangent: { x: number; y: number }
+}
+
+function routedFileEdgeLine(
+    source: ProjectedFile,
+    target: ProjectedFile,
+    mapper: Mapper,
+    key: string,
+    selectedFileId: string | null,
+    selectedRoute: SelectedEdgeRoute | null,
+): [number, number][] {
+    if (selectedFileId === source.file.id) {
+        return selectedFileEdgeLine(source, target, mapper, key, selectedRoute)
+    }
+    if (selectedFileId === target.file.id) {
+        return selectedFileEdgeLine(target, source, mapper, key, selectedRoute)
+    }
+    return passiveFileEdgeLine(source, target, mapper, key)
+}
+
+function selectedFileEdgeLine(
+    root: ProjectedFile,
+    branch: ProjectedFile,
+    mapper: Mapper,
+    key: string,
+    selectedRoute: SelectedEdgeRoute | null,
+): [number, number][] {
+    const routeToward = selectedRoute?.toward ?? fileCenter(branch)
+    const rootPort = cardPort(root, routeToward, 14)
+    const routeDistance = Math.hypot(routeToward.x - fileCenter(root).x, routeToward.y - fileCenter(root).y)
+    const hubDistance = Math.min(190, Math.max(78, routeDistance * 0.16, Math.max(root.width, root.height) * 0.45))
+    const hub = {
+        x: rootPort.point.x + rootPort.normal.x * hubDistance,
+        y: rootPort.point.y + rootPort.normal.y * hubDistance,
+    }
+    const branchPort = cardPort(branch, hub, 12)
+    const distance = Math.hypot(branchPort.point.x - rootPort.point.x, branchPort.point.y - rootPort.point.y)
+    const first = sampleCubic(
+        rootPort.point,
+        offsetPoint(rootPort.point, rootPort.normal, hubDistance * 0.45),
+        offsetPoint(hub, rootPort.normal, -hubDistance * 0.12),
+        hub,
+        5,
+        true,
+    )
+    const branchLead = Math.min(260, Math.max(92, distance * 0.28))
+    const branchBend = (stableNoise(`${key}:branch`) - 0.5) * Math.min(180, Math.max(54, distance * 0.12))
+    const trunkExit = offsetPoint(hub, rootPort.normal, branchLead * 0.85)
+    const approachLead = Math.min(240, Math.max(84, distance * 0.24))
+    const branchApproach = offsetPoint(branchPort.point, branchPort.normal, approachLead)
+    const corner = Math.abs(rootPort.normal.x) > Math.abs(rootPort.normal.y)
+        ? { x: trunkExit.x, y: branchApproach.y + branchBend }
+        : { x: branchApproach.x + branchBend, y: trunkExit.y }
+    const second = [
+        ...sampleCubic(
+            hub,
+            offsetPoint(hub, rootPort.normal, branchLead * 0.34),
+            offsetPoint(trunkExit, rootPort.normal, -branchLead * 0.16),
+            trunkExit,
+            4,
+            false,
+        ),
+        ...sampleCubic(
+            trunkExit,
+            offsetPoint(trunkExit, rootPort.tangent, branchBend * 0.32),
+            offsetPoint(corner, rootPort.tangent, -branchBend * 0.16),
+            corner,
+            6,
+            false,
+        ),
+        ...sampleCubic(
+            corner,
+            offsetPoint(corner, branchPort.tangent, branchBend * 0.16),
+            offsetPoint(branchApproach, branchPort.tangent, -branchBend * 0.22),
+            branchApproach,
+            6,
+            false,
+        ),
+        ...sampleCubic(
+            branchApproach,
+            offsetPoint(branchApproach, branchPort.normal, -approachLead * 0.45),
+            offsetPoint(branchPort.point, branchPort.normal, approachLead * 0.34),
+            branchPort.point,
+            4,
+            false,
+        ),
+    ]
+    return [...first, ...second].map((point) => mapper.point(point))
+}
+
+function passiveFileEdgeLine(source: ProjectedFile, target: ProjectedFile, mapper: Mapper, key: string): [number, number][] {
+    const sourcePort = cardPort(source, fileCenter(target), 10)
+    const targetPort = cardPort(target, fileCenter(source), 10)
+    const dx = targetPort.point.x - sourcePort.point.x
+    const dy = targetPort.point.y - sourcePort.point.y
+    const distance = Math.hypot(dx, dy)
+    if (distance < 1e-6) return [mapper.point(sourcePort.point), mapper.point(targetPort.point)]
+    const normal = { x: -dy / distance, y: dx / distance }
+    const bend = Math.min(72, Math.max(18, distance * 0.08)) * (stableNoise(`${key}:bend`) > 0.5 ? 1 : -1)
+    const controlA = {
+        x: sourcePort.point.x + sourcePort.normal.x * distance * 0.18 + normal.x * bend,
+        y: sourcePort.point.y + sourcePort.normal.y * distance * 0.18 + normal.y * bend,
+    }
+    const controlB = {
+        x: targetPort.point.x + targetPort.normal.x * distance * 0.18 + normal.x * bend,
+        y: targetPort.point.y + targetPort.normal.y * distance * 0.18 + normal.y * bend,
+    }
+    return sampleCubic(sourcePort.point, controlA, controlB, targetPort.point, 10, true).map((point) => mapper.point(point))
+}
+
+function cardPort(file: ProjectedFile, toward: { x: number; y: number }, gap: number): CardPort {
+    const center = fileCenter(file)
+    const halfW = file.width / 2
+    const halfH = file.height / 2
+    const dx = toward.x - center.x
+    const dy = toward.y - center.y
+    if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) {
+        return {
+            point: { x: center.x + halfW + gap, y: center.y },
+            normal: { x: 1, y: 0 },
+            tangent: { x: 0, y: 1 },
+        }
+    }
+
+    if (Math.abs(dx) / halfW >= Math.abs(dy) / halfH) {
+        const sign = dx >= 0 ? 1 : -1
+        const y = center.y + dy * (halfW / Math.max(Math.abs(dx), 1e-6))
+        return {
+            point: { x: center.x + sign * (halfW + gap), y: clamp(y, file.y, file.y + file.height) },
+            normal: { x: sign, y: 0 },
+            tangent: { x: 0, y: sign },
+        }
+    }
+
+    const sign = dy >= 0 ? 1 : -1
+    const x = center.x + dx * (halfH / Math.max(Math.abs(dy), 1e-6))
+    return {
+        point: { x: clamp(x, file.x, file.x + file.width), y: center.y + sign * (halfH + gap) },
+        normal: { x: 0, y: sign },
+        tangent: { x: -sign, y: 0 },
+    }
+}
+
+function sampleCubic(
+    p0: { x: number; y: number },
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    p3: { x: number; y: number },
+    steps: number,
+    includeFirst: boolean,
+): Array<{ x: number; y: number }> {
+    const points: Array<{ x: number; y: number }> = []
+    const start = includeFirst ? 0 : 1
+    for (let i = start; i <= steps; i += 1) {
+        const t = i / steps
+        const mt = 1 - t
+        points.push({
+            x: mt * mt * mt * p0.x + 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t * p3.x,
+            y: mt * mt * mt * p0.y + 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t * p3.y,
+        })
+    }
+    return points
+}
+
+function offsetPoint(point: { x: number; y: number }, vector: { x: number; y: number }, amount: number): { x: number; y: number } {
+    return {
+        x: point.x + vector.x * amount,
+        y: point.y + vector.y * amount,
+    }
+}
+
 function dominantType(counts: Map<string, number>): string {
     return Array.from(counts.entries())
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? 'relation'
-}
-
-function curvedLine(
-    source: { x: number; y: number },
-    target: { x: number; y: number },
-    mapper: Mapper,
-    key: string,
-): [number, number][] {
-    const dx = target.x - source.x
-    const dy = target.y - source.y
-    const distance = Math.hypot(dx, dy)
-    if (distance < 1e-6) return [mapper.point(source), mapper.point(target)]
-
-    const normalX = -dy / distance
-    const normalY = dx / distance
-    const bend = Math.min(90, Math.max(22, distance * 0.12)) * (stableNoise(`${key}:bend`) > 0.5 ? 1 : -1)
-    const control = {
-        x: (source.x + target.x) / 2 + normalX * bend,
-        y: (source.y + target.y) / 2 + normalY * bend,
-    }
-    const points: [number, number][] = []
-    for (let i = 0; i <= 8; i += 1) {
-        const t = i / 8
-        const oneMinusT = 1 - t
-        points.push(mapper.point({
-            x: oneMinusT * oneMinusT * source.x + 2 * oneMinusT * t * control.x + t * t * target.x,
-            y: oneMinusT * oneMinusT * source.y + 2 * oneMinusT * t * control.y + t * t * target.y,
-        }))
-    }
-    return points
 }
 
 function fileFeature(file: ProjectedFile, mapper: Mapper, query: string, selected: boolean, index: number): CardsMapFeature {
@@ -864,6 +1071,10 @@ function matchesFileEdge(source: CardsFile, target: CardsFile, relationType: str
 
 function normalizeQuery(value: string | undefined): string {
     return (value ?? '').trim().toLowerCase()
+}
+
+function clamp(value: number, min: number, max: number): number {
+    return Math.max(min, Math.min(max, value))
 }
 
 function stableNoise(input: string): number {
