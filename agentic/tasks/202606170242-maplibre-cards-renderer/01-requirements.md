@@ -27,6 +27,7 @@
 - `view=map` 已经用 MapLibre 获得成熟的 wheel/touch 归一化、渲染循环、LOD、标签碰撞和 hit-test；Cards 重做这些能力会形成重复且浅的 Module。
 - ADR 0023 已确认 MapLibre 是图谱地图底盘，ADR 0027 已确认 `cards` 是同一 graph 的 View Projection，不应成为第二套地图引擎。
 - 初版 MapLibre Cards 若在默认概览层级直接绘制所有 file fill，会把文件级内容提前铺满画布，造成“文件块互相叠加且全图很乱”的视觉结果。
+- 迁移后用户追问“为什么把边丢了”：`cardsModel` 中 `relations` 仍存在，但 MapLibre Cards adapter 没有生成关系边 feature/layer，导致 Cards 主画布缺少图谱关系语义。
 
 ## 2. 目标与非目标
 
@@ -38,6 +39,8 @@
 - 保留 `cardsModel` / `cardsProjection` 作为事实源到 View Projection 的 adapter，不引入第二套关系解释。
 - 默认层级保持 package card overview：先显示 package 级白底卡片、彩色边线/色条、包名与文件数量，不直接显示全部 file card。
 - 放大后再渐进显示 file card、file label 与 metrics，避免默认概览层级堆叠。
+- 恢复 Cards 视图中的关系边表达：将 symbol relation 聚合为 file-to-file 关系边，默认不铺满背景；选中文件后高亮该文件的一跳关系边。
+- 避免默认概览层级出现满屏玻璃丝：关系边不得在 package overview 中强行铺满，必须受 LOD 与选中态控制。
 - 提供真实 3002 前端冒烟证据，验证 `?view=cards` 使用 canvas、可缩放、可点击、无 console error。
 
 ### 2.2 非目标
@@ -55,6 +58,7 @@
 4. 作为工程维护者，我希望 Cards 和 Map 共享 MapLibre camera 能力，以便后续 Road Highlight、Relationship Info Panel 和 LOD 能在同一底座上演进。
 5. 作为工程维护者，我希望 `cardsModel` 与 `cardsProjection` 可继续被单测覆盖，以便迁移 renderer 时不破坏语义投影。
 6. 作为图谱用户，我希望默认进入 Cards 视图时先看到包级大卡片概览，而不是所有文件卡片挤在一起，以便仍保留 Understand Anything 参考图的可读展示效果。
+7. 作为图谱用户，我希望点击或放大到文件层级时能看到文件之间的一跳关系边，以便 Cards 视图仍然是图谱而不是纯卡片看板。
 
 ## 4. 输入与输出
 
@@ -106,6 +110,7 @@
 - 兼容性约束: `view=map` 默认行为不得改变；`?view=cards` URL 保持。
 - 语义约束: Cards 只能做 View Projection，不得改变 Relationship Neighborhood、Package Island 归属和实体身份。
 - LOD 约束: 默认概览层级不可渲染全部 file body；file body、file label、metrics 必须分层渐进出现。
+- 关系约束: 关系边必须复用 `cardsModel.relations`，不重新解释后端事实；默认概览和普通文件层级不显示海量关系线，选中文件后高亮一跳关系，基础聚合边只允许在更深层级弱显示。
 - 验证约束: 必须用真实浏览器验证 canvas、缩放、点击和 console error。
 
 ## 7. 风险点
@@ -114,6 +119,8 @@
 | --- | --- | --- | --- |
 | MapLibre symbol/text 无法完全复刻 HTML card | Cards 视觉短期变简单 | 高 | 首切片先做地图式卡片表达，复杂内容后续用选中/hover overlay |
 | 默认层级文件块过早出现 | 概览变乱，失去 UA 风格卡片能力 | 高 | package 与 file 分离 LOD，默认只显示 package card overview |
+| 关系边缺失 | Cards 从图谱退化成纯卡片看板 | 高 | 从 `model.relations` 生成 file-level 聚合边，并在选中文件时高亮一跳 |
+| 关系边过密 | 重新变成满屏玻璃丝 | 中 | 默认概览隐藏，文件层级弱显示，选中一跳强显示 |
 | 新 renderer 影响 `view=map` | 默认地图回退 | 低 | Cards 独立目录和独立 source/layer id，不改 map style |
 | 搜索过滤映射到 MapLibre filter 出错 | 搜索不可用或误隐藏 | 中 | 用测试锁住 query → filter，真实页面验证 |
 | DOM 测试选择器变化 | 既有验证脚本失效 | 中 | 添加新的 `data-testid`，验证 canvas 与 map feature 数 |
@@ -130,6 +137,7 @@
 | AC-5 | Map 视图不回退 | `/graph?view=map` 仍为原 MapLibre 地图，非 Cards renderer | 4 |
 | AC-6 | 测试通过 | `cards-model` 相关单测、TypeScript 和构建通过 | 5 |
 | AC-7 | 默认卡片概览不混乱 | 默认 `100%` 层级渲染 package card overview，`cards-file-fill` rendered count 为 `0`，放大后 file body 再出现 | 6 |
+| AC-8 | 关系边恢复 | source 中包含 file relation edge feature；默认和普通文件层级不显示背景边；点击文件后该文件一跳 edge 高亮 | 7 |
 
 ## 9. 结论
 

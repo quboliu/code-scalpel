@@ -1,9 +1,11 @@
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl'
-import type { CardsGraphModel } from './cardsModel'
+import type { CardsFile, CardsGraphModel } from './cardsModel'
 import type { CardsProjection, ProjectedFile, ProjectedPackage } from './cardsProjection'
 
 export const CARDS_SOURCE_ID = 'cards-graph'
 export const CARDS_FILE_FILL_LAYER_ID = 'cards-file-fill'
+export const CARDS_FILE_EDGE_LAYER_ID = 'cards-file-edge'
+export const CARDS_FILE_EDGE_SELECTED_LAYER_ID = 'cards-file-edge-selected'
 export const CARDS_FILE_SELECTED_FILL_LAYER_ID = 'cards-file-selected-fill'
 export const CARDS_FILE_SELECTED_OUTLINE_LAYER_ID = 'cards-file-selected-outline'
 
@@ -18,6 +20,8 @@ const TEXT = '#0f172a'
 const MUTED = '#64748b'
 const SELECTED = '#0891b2'
 const FILE_BODY_MIN_ZOOM = 4.2
+const FILE_EDGE_MIN_ZOOM = 5.8
+const FILE_EDGE_SELECTED_MIN_ZOOM = 4.35
 const FILE_LABEL_MIN_ZOOM = 5
 const FILE_METRICS_MIN_ZOOM = 5.8
 
@@ -28,6 +32,7 @@ export type CardsMapKind =
     | 'package-kicker'
     | 'package-label'
     | 'package-count'
+    | 'file-edge'
     | 'file'
     | 'file-strip'
     | 'file-label'
@@ -39,6 +44,8 @@ export interface CardsMapProperties {
     entityId: string
     packageId?: string
     fileId?: string
+    sourceFileId?: string
+    targetFileId?: string
     label: string
     color: string
     queryText: string
@@ -49,6 +56,7 @@ export interface CardsMapProperties {
     symbolCount?: number
     loc?: number
     relationCount?: number
+    relationType?: string
     islandCount?: number
     loose?: boolean
 }
@@ -99,6 +107,10 @@ export function buildCardsMapFeatureCollection(
         features.push(filePackageLabelFeature(file, mapper, query, selected, index))
         features.push(fileMetricsFeature(file, mapper, query, selected, index))
     })
+
+    for (const feature of buildFileEdgeFeatures(model, projection, mapper, query, options.selectedFileId ?? null)) {
+        features.push(feature)
+    }
 
     return {
         type: 'FeatureCollection',
@@ -244,6 +256,52 @@ export function buildCardsLayers(): LayerSpecification[] {
                 'text-halo-color': '#ffffff',
                 'text-halo-width': 1,
                 'text-opacity': matchedOpacity(0.86, 0.22),
+            },
+        },
+        {
+            id: CARDS_FILE_EDGE_LAYER_ID,
+            type: 'line',
+            source: CARDS_SOURCE_ID,
+            filter: kindFilter('file-edge'),
+            minzoom: FILE_EDGE_MIN_ZOOM,
+            layout: {
+                'line-cap': 'round',
+                'line-join': 'round',
+            },
+            paint: {
+                'line-color': ['get', 'color'] as unknown as ExpressionSpecification,
+                'line-width': [
+                    'interpolate',
+                    ['linear'],
+                    ['get', 'relationCount'],
+                    1, 0.7,
+                    8, 1.8,
+                    24, 3.4,
+                ] as unknown as ExpressionSpecification,
+                'line-opacity': matchedOpacity(0.18, 0.035),
+            },
+        },
+        {
+            id: CARDS_FILE_EDGE_SELECTED_LAYER_ID,
+            type: 'line',
+            source: CARDS_SOURCE_ID,
+            filter: selectedFileEdgeFilter(),
+            minzoom: FILE_EDGE_SELECTED_MIN_ZOOM,
+            layout: {
+                'line-cap': 'round',
+                'line-join': 'round',
+            },
+            paint: {
+                'line-color': SELECTED,
+                'line-width': [
+                    'interpolate',
+                    ['linear'],
+                    ['get', 'relationCount'],
+                    1, 2.2,
+                    8, 3.8,
+                    24, 6,
+                ] as unknown as ExpressionSpecification,
+                'line-opacity': matchedOpacity(0.82, 0.12),
             },
         },
         {
@@ -483,6 +541,124 @@ function packageCountFeature(pkg: ProjectedPackage, mapper: Mapper, query: strin
     })
 }
 
+type FileEdgeAccumulator = {
+    sourceFile: ProjectedFile
+    targetFile: ProjectedFile
+    count: number
+    typeCounts: Map<string, number>
+}
+
+function buildFileEdgeFeatures(
+    model: CardsGraphModel,
+    projection: CardsProjection,
+    mapper: Mapper,
+    query: string,
+    selectedFileId: string | null,
+): CardsMapFeature[] {
+    const filesById = new Map<string, ProjectedFile>()
+    for (const file of projection.files) filesById.set(file.file.id, file)
+
+    const edges = new Map<string, FileEdgeAccumulator>()
+    for (const relation of model.relations) {
+        if (!relation.sourceFileId || !relation.targetFileId || relation.sourceFileId === relation.targetFileId) continue
+        const sourceFile = filesById.get(relation.sourceFileId)
+        const targetFile = filesById.get(relation.targetFileId)
+        if (!sourceFile || !targetFile) continue
+
+        const key = canonicalFileEdgeKey(relation.sourceFileId, relation.targetFileId)
+        const current = edges.get(key) ?? {
+            sourceFile,
+            targetFile,
+            count: 0,
+            typeCounts: new Map<string, number>(),
+        }
+        current.count += 1
+        current.typeCounts.set(relation.type, (current.typeCounts.get(relation.type) ?? 0) + 1)
+        edges.set(key, current)
+    }
+
+    return Array.from(edges.values())
+        .sort((a, b) => b.count - a.count || a.sourceFile.file.id.localeCompare(b.sourceFile.file.id) || a.targetFile.file.id.localeCompare(b.targetFile.file.id))
+        .map((edge, index) => fileEdgeFeature(edge, mapper, query, selectedFileId, index))
+}
+
+function fileEdgeFeature(
+    edge: FileEdgeAccumulator,
+    mapper: Mapper,
+    query: string,
+    selectedFileId: string | null,
+    index: number,
+): CardsMapFeature {
+    const relationType = dominantType(edge.typeCounts)
+    const selected = selectedFileId === edge.sourceFile.file.id || selectedFileId === edge.targetFile.file.id
+    const matched = matchesFileEdge(edge.sourceFile.file, edge.targetFile.file, relationType, query)
+
+    return lineFeature(
+        `file-edge:${canonicalFileEdgeKey(edge.sourceFile.file.id, edge.targetFile.file.id)}`,
+        'file-edge',
+        curvedLine(fileCenter(edge.sourceFile), fileCenter(edge.targetFile), mapper, `${edge.sourceFile.file.id}->${edge.targetFile.file.id}`),
+        {
+            entityId: `${edge.sourceFile.file.id}->${edge.targetFile.file.id}`,
+            sourceFileId: edge.sourceFile.file.id,
+            targetFileId: edge.targetFile.file.id,
+            label: `${edge.sourceFile.file.name} -> ${edge.targetFile.file.name}`,
+            color: edge.sourceFile.file.color,
+            queryText: fileEdgeQueryText(edge.sourceFile.file, edge.targetFile.file, relationType),
+            matched,
+            selected,
+            sortKey: -200000 - index,
+            relationCount: edge.count,
+            relationType,
+        },
+    )
+}
+
+function canonicalFileEdgeKey(a: string, b: string): string {
+    return a <= b ? `${a}|${b}` : `${b}|${a}`
+}
+
+function fileCenter(file: ProjectedFile): { x: number; y: number } {
+    return {
+        x: file.x + file.width / 2,
+        y: file.y + file.height / 2,
+    }
+}
+
+function dominantType(counts: Map<string, number>): string {
+    return Array.from(counts.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? 'relation'
+}
+
+function curvedLine(
+    source: { x: number; y: number },
+    target: { x: number; y: number },
+    mapper: Mapper,
+    key: string,
+): [number, number][] {
+    const dx = target.x - source.x
+    const dy = target.y - source.y
+    const distance = Math.hypot(dx, dy)
+    if (distance < 1e-6) return [mapper.point(source), mapper.point(target)]
+
+    const normalX = -dy / distance
+    const normalY = dx / distance
+    const bend = Math.min(90, Math.max(22, distance * 0.12)) * (stableNoise(`${key}:bend`) > 0.5 ? 1 : -1)
+    const control = {
+        x: (source.x + target.x) / 2 + normalX * bend,
+        y: (source.y + target.y) / 2 + normalY * bend,
+    }
+    const points: [number, number][] = []
+    for (let i = 0; i <= 8; i += 1) {
+        const t = i / 8
+        const oneMinusT = 1 - t
+        points.push(mapper.point({
+            x: oneMinusT * oneMinusT * source.x + 2 * oneMinusT * t * control.x + t * t * target.x,
+            y: oneMinusT * oneMinusT * source.y + 2 * oneMinusT * t * control.y + t * t * target.y,
+        }))
+    }
+    return points
+}
+
 function fileFeature(file: ProjectedFile, mapper: Mapper, query: string, selected: boolean, index: number): CardsMapFeature {
     const matched = matchesFile(file, query)
     return polygonFeature(`file:${file.file.id}`, 'file', fileRect(file, mapper), fileProps(file, matched, selected, index, file.file.name))
@@ -576,6 +752,20 @@ function pointFeature(
     }
 }
 
+function lineFeature(
+    id: string,
+    kind: CardsMapKind,
+    coordinates: [number, number][],
+    props: Omit<CardsMapProperties, 'kind'>,
+): CardsMapFeature {
+    return {
+        type: 'Feature',
+        id,
+        geometry: { type: 'LineString', coordinates },
+        properties: { kind, ...props },
+    }
+}
+
 function makeMapper(projection: CardsProjection): Mapper {
     const scale = Math.max(projection.width / 160, projection.height / 110, 1)
     return {
@@ -610,6 +800,14 @@ function selectedFileFilter(): ExpressionSpecification {
     ] as unknown as ExpressionSpecification
 }
 
+function selectedFileEdgeFilter(): ExpressionSpecification {
+    return [
+        'all',
+        ['==', ['get', 'kind'], 'file-edge'],
+        ['==', ['get', 'selected'], true],
+    ] as unknown as ExpressionSpecification
+}
+
 function kindFilter(kind: CardsMapKind): ExpressionSpecification {
     return ['==', ['get', 'kind'], kind] as unknown as ExpressionSpecification
 }
@@ -637,6 +835,18 @@ function fileQueryText(file: ProjectedFile): string {
     ].join(' ').toLowerCase()
 }
 
+function fileEdgeQueryText(source: CardsFile, target: CardsFile, relationType: string): string {
+    return [
+        source.id,
+        source.name,
+        source.packageLabel,
+        target.id,
+        target.name,
+        target.packageLabel,
+        relationType,
+    ].join(' ').toLowerCase()
+}
+
 function matchesPackage(pkg: ProjectedPackage, query: string): boolean {
     if (!query) return true
     return packageQueryText(pkg).includes(query)
@@ -647,6 +857,20 @@ function matchesFile(file: ProjectedFile, query: string): boolean {
     return fileQueryText(file).includes(query)
 }
 
+function matchesFileEdge(source: CardsFile, target: CardsFile, relationType: string, query: string): boolean {
+    if (!query) return true
+    return fileEdgeQueryText(source, target, relationType).includes(query)
+}
+
 function normalizeQuery(value: string | undefined): string {
     return (value ?? '').trim().toLowerCase()
+}
+
+function stableNoise(input: string): number {
+    let hash = 2166136261
+    for (let i = 0; i < input.length; i += 1) {
+        hash ^= input.charCodeAt(i)
+        hash = Math.imul(hash, 16777619)
+    }
+    return (hash >>> 0) / 4294967295
 }

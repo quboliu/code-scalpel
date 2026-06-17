@@ -7,3 +7,5 @@
 验证已闭环：`npm run test -- geojson-api cards-model` 通过，2 个测试文件、6 个测试；`npx tsc --noEmit --pretty false` 通过；`npm run build` 通过，只有仓库既有 lint warning，新 Cards 文件无新增 warning；3002 已重启并保持运行，验收 URL 为 `http://192.168.67.3:3002/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`。
 
 针对用户追加的 Understand Anything 参考图要求，本轮已把默认 Cards 层级改回 package-first 的可读卡片概览：package 使用白底卡片、彩色边线/左侧色条、标题与文件数量表达；默认 `100%` 不再渲染 `483` 个 file body，终验 rendered count 为 `0`，从根上避免“文件块互相叠加且全图很乱”。放大到文件层级后，file body 再渐进出现，点击真实文件仍能选中。若后续要逐像素接近参考图的圆角、长描述和富文本卡片，应在 MapLibre 底座上继续增加自定义 canvas layer 或少量选中态 HTML overlay，而不是退回 DOM 主画布。
+
+针对关系边遗漏，本轮已把 `cardsModel.relations` 接回 MapLibre Cards adapter：symbol relation 会聚合成 file-to-file `file-edge` feature，dogfood source 中当前有 `662` 条聚合边。为避免重新出现满屏玻璃丝，普通概览和普通文件层级不渲染基础边；点击有关系的文件后，只高亮该文件的一跳边。重启后的 3002 冒烟验证为：zoom `4.55` 时 `renderedBaseEdges=0`，点击 `tests/graphtest/facts.go` 后 `renderedSelectedEdges=2`，`CONSOLE_ERRORS: 0`。

@@ -32,6 +32,7 @@
 - `CardsGraphPage` 继续 fetch GeoJSON、构建 `CardsGraphModel` 与 `CardsProjection`。
 - 新 renderer 将 projection 转成 Cards 专用 GeoJSON：
   - package feature: shadow polygon + white card polygon + colored strip polygon + label/count point。
+  - file relation edge feature: 由 symbol relation 聚合成 file-to-file `LineString`，携带 `sourceFileId`、`targetFileId`、`relationCount`、`dominantRelationType` 与 `selected`。
   - file feature: rectangle polygon + strip polygon + label point + metric text point。
   - selected file highlight feature/filter。
 - `CardsMapLibreView` 初始化独立 MapLibre map，使用 `baseCardsStyle()` 和 `buildCardsLayers()`。
@@ -42,9 +43,15 @@
 - LOD 分层：
   - package card overview 从默认层级开始显示。
   - file body 从 `FILE_BODY_MIN_ZOOM` 开始显示。
+  - selected file relation edge 从 `FILE_EDGE_SELECTED_MIN_ZOOM` 开始显示，用于点击文件后的一跳高亮。
+  - base file relation edge 只从更深的 `FILE_EDGE_MIN_ZOOM` 开始弱显示，避免普通文件层级变成玻璃丝背景。
   - file label 从 `FILE_LABEL_MIN_ZOOM` 开始显示。
   - file metrics 从 `FILE_METRICS_MIN_ZOOM` 开始显示。
   - package kicker 这类通用辅助文本不在默认概览层级显示，避免重复 `PACKAGE` 噪声。
+- Edge highlight：
+  - 未选中时，普通 file relation edge 不在当前文件层级显示，只在更深层级低透明度显示。
+  - 选中文件后，与该文件相关的一跳 edge 通过 `selected=true` 进入 highlight layer，线宽和透明度提高。
+  - edge 只使用 `model.relations` 已解析出的 file endpoints；缺少 file endpoint 或 source/target 在同一文件内的 relation 不生成跨 file edge。
 - 保留原 `CardsGraphView` 作为过渡参考，但 `CardsGraphPage` 默认返回 `CardsMapLibreView`。
 
 ### 3.2 选择理由
@@ -64,6 +71,7 @@
 | S-4 | 搜索、选中、toolbar camera | AFK | S-3 | 1,3 | Puppeteer 验证 zoom、fit、click selected、filter |
 | S-5 | 构建、部署 3002、交付 | AFK | S-4 | 1-5 | tests/tsc/build/frontend-verify 通过 |
 | S-6 | UA 风格 package overview LOD | AFK | S-3 | 2,6 | 默认 rendered file 为 `0`，package card/shadow 可见；放大后 file body 出现 |
+| S-7 | Cards file relation edge | AFK | S-6 | 2,7 | 单测断言 edge 聚合；真实页面普通文件层级不显示背景边，点击 file 后一跳 edge 高亮 |
 
 ## 5. 变更点清单
 
@@ -73,6 +81,7 @@
 | 代码（Adapter） | Cards MapLibre feature adapter | projection → FeatureCollection |
 | 代码（UI） | Cards toolbar overlay | zoom 百分比读取 MapLibre zoom，按钮调用 MapLibre camera |
 | 代码（Layer/LOD） | package-first card overview | package shadow/white fill/color strip/title/count 常驻；file body/label/metrics 分 zoom 显示 |
+| 代码（Layer/Relation） | file-level 聚合边 | symbol relation → file-to-file LineString，selected file 一跳高亮 |
 | 测试 | Cards map adapter 测试 | 锁住 feature 数、属性、bounds |
 | 文档 | 新任务文档 | 记录迁移原因、方案和验证 |
 
@@ -105,6 +114,7 @@
 | --- | --- | --- | --- |
 | File Card 视觉和 DOM 版不同 | 用户短期感知变化 | 使用地图式卡片表达保留文件名、package、指标 | 截图和人工验收 |
 | Package overview 仍过密 | 默认层级无法保留 UA 参考图能力 | 默认隐藏 file body，减少通用 `PACKAGE` 文本，保留可读包名与统计 | rendered feature 计数、截图 |
+| Edge 默认过密 | Cards 变成玻璃丝背景 | 普通文件层级不显示 base edge；选中一跳才强显示；base edge 只在更深层级低透明显示 | rendered edge 数、截图 |
 | MapLibre label 太密 | 标签碰撞导致部分文件名隐藏 | 用 priority、minzoom 和选中态 overlay 控制 | Puppeteer 抽样可见性 |
 | 搜索过滤性能问题 | 输入时卡顿 | 小数据先 setFilter；后续再 source diff | 输入响应和 console |
 | Layer id 与 map 视图冲突 | 影响默认地图 | Cards 使用独立 source/layer id，文件隔离 | `view=map` 冒烟 |
@@ -147,6 +157,8 @@
   - 默认 `100%` 层级 `cards-file-fill` rendered count 为 `0`
   - 默认 package card、package shadow 和 package count 可见
   - zoom 到 file LOD 后 `cards-file-fill` rendered count 大于 `20`
+  - zoom 到普通 file LOD 后 `cards-file-edge` rendered count 仍为 `0`
+  - 点击 file 后 `cards-file-edge-selected` rendered count 大于 `0`
   - zoom 变化可观测
   - 点击 file 可选中
   - console error 为 0

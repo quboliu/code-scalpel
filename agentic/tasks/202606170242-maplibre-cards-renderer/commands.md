@@ -49,3 +49,17 @@
 | 45 | `apply_patch` | 更新本任务需求、现状、设计、验证、交付与命令文档 | 成功 |
 | 46 | `git status --short --branch` / `git diff --stat` / `git diff --check` / `ss -ltnp | rg ':3002'` | 提交前检查改动范围、whitespace 和 3002 监听状态 | 成功，8 个文件改动；无 whitespace 问题；3002 正在监听 |
 | 47 | `git add ... && git commit ... && git push origin feat/graph-cards-view` | 提交并推送 package overview LOD 修复 | 成功，最终提交以 `git log -1` 为准 |
+| 48 | `rg -n "relation|edge|path|line" .../graph/cards` / `sed -n ... cardsModel/cardsMapLibre` | 诊断 Cards 边缺失根因 | 成功，确认 `cardsModel` 有 `relations`，但 `cardsMapLibre` 没有生成 edge feature/layer |
+| 49 | `apply_patch` | 补充关系边需求、现状和设计文档 | 成功 |
+| 50 | `apply_patch` | 在 `cards-model.test.ts` 增加跨文件 relation fixture 和 `file-edge` feature/layer 断言 | 成功 |
+| 51 | `npm run test -- cards-model` | 跑红灯测试 | 失败，`file-edge` 数为 `0`，符合缺陷预期 |
+| 52 | `apply_patch` | 实现 `file-edge` 聚合 feature、曲线 LineString、base/selected edge layer 和 selected file 一跳高亮 | 成功 |
+| 53 | `npm run test -- cards-model && npx tsc --noEmit --pretty false` | 修复后聚焦单测和类型检查 | 成功，1 个测试文件、5 个测试通过；TypeScript 通过 |
+| 54 | `frontend-verify` Cards edge smoke | 验证 source edge、默认隐藏、file zoom、点击一跳高亮 | 第一次脚本找不到第一条边的可见端点；修正为查找可见端点后成功，`file-edge=662`、zoom `4.55` 后点击文件高亮 `11` 条边 |
+| 55 | `view_image /tmp/cards-file-edge-selected.png` | 检查初版 edge 视觉 | 发现普通文件层级显示 `438` 条基础边，仍接近玻璃丝 |
+| 56 | `apply_patch` | 收紧 base edge LOD：普通基础边更深层级才显示，一跳 selected edge 保持文件层级可见 | 成功 |
+| 57 | `frontend-verify` selected-only edge smoke / `view_image /tmp/cards-file-edge-selected-only.png` | 验证普通文件层级无背景边，点击后只显示一跳边 | 成功，`edgeFeatures=662`、zoom `4.55` 后 `renderedBaseEdges=0`、点击后 `renderedSelectedEdges=2`、`CONSOLE_ERRORS: 0` |
+| 58 | `npm run test -- geojson-api cards-model && npx tsc --noEmit --pretty false && npm run build` | 最终单测、类型检查、生产构建 | 成功，2 个测试文件、6 个测试通过；TypeScript 通过；build 通过，仅仓库既有 lint warning |
+| 59 | `npm run dev -- --hostname 0.0.0.0 --port 3002` / `curl -fsS http://127.0.0.1:3002/login` | 构建后重新拉起并检查 3002 | 成功，3002 ready，login HTML `10263` bytes |
+| 60 | `frontend-verify` restart edge smoke | 重启后复验 Cards edge 行为 | 成功，`edgeFeatures=662`、`renderedFiles=75`、`renderedBaseEdges=0`、`renderedSelectedEdges=2`、`CONSOLE_ERRORS: 0` |
+| 61 | `apply_patch` | 更新验证、交付、命令文档 | 成功 |

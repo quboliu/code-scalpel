@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 import type { MapGeoJSON } from '@/app/(dashboard)/codesets/[id]/graph/map/_map/lib/geojsonApi'
 import { buildCardsGraphModel, LOOSE_PACKAGE_ID } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { projectCardsGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsProjection'
-import { buildCardsMapFeatureCollection, cardsMapBounds } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsMapLibre'
+import {
+    buildCardsLayers,
+    buildCardsMapFeatureCollection,
+    cardsMapBounds,
+    CARDS_FILE_EDGE_LAYER_ID,
+    CARDS_FILE_EDGE_SELECTED_LAYER_ID,
+} from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsMapLibre'
 
 function feature(
     id: string,
@@ -60,12 +66,26 @@ function sampleGeoJSON(): MapGeoJSON {
                 symbolKind: 'Function',
                 loc: 12,
             }),
+            feature('symbol:LooseHandler', 'symbol', {
+                symbolId: 'LooseHandler',
+                fileId: 'loose.go',
+                name: 'LooseHandler',
+                symbolKind: 'Function',
+                loc: 8,
+            }),
             feature('reledge:CALLS:NewContextAssembler|ContextAssembler', 'relEdge', {
                 pathId: 'CALLS:NewContextAssembler:ContextAssembler',
                 relType: 'CALLS',
                 source: 'NewContextAssembler',
                 target: 'ContextAssembler',
                 scope: 'intra',
+            }),
+            feature('reledge:CALLS:LooseHandler|ContextAssembler', 'relEdge', {
+                pathId: 'CALLS:LooseHandler:ContextAssembler',
+                relType: 'CALLS',
+                source: 'LooseHandler',
+                target: 'ContextAssembler',
+                scope: 'cross-file',
             }),
         ],
     }
@@ -77,8 +97,8 @@ describe('cards graph model', () => {
 
         expect(model.layoutVersion).toBe('v-test')
         expect(model.totals.files).toBe(2)
-        expect(model.totals.symbols).toBe(2)
-        expect(model.totals.relations).toBe(1)
+        expect(model.totals.symbols).toBe(3)
+        expect(model.totals.relations).toBe(2)
 
         const rag = model.packages.find((pkg) => pkg.id === 'pkg/rag')
         expect(rag).toBeTruthy()
@@ -88,7 +108,7 @@ describe('cards graph model', () => {
         const file = model.files.find((item) => item.id === 'pkg/rag/context.go')
         expect(file?.symbolCount).toBe(2)
         expect(file?.loc).toBe(32)
-        expect(file?.dominantRelation).toEqual({ type: 'CALLS', count: 1 })
+        expect(file?.dominantRelation).toEqual({ type: 'CALLS', count: 2 })
         expect(file?.layoutAnchor).toEqual({ x: 14, y: 12 })
     })
 
@@ -146,6 +166,7 @@ describe('cards graph model', () => {
         expect(collection.features.filter((item) => item.properties.kind === 'package-label')).toHaveLength(model.packages.length)
         expect(collection.features.filter((item) => item.properties.kind === 'file')).toHaveLength(model.files.length)
         expect(collection.features.filter((item) => item.properties.kind === 'file-label')).toHaveLength(model.files.length)
+        expect(collection.features.filter((item) => item.properties.kind === 'file-edge')).toHaveLength(1)
         expect(collection.bbox).toEqual(cardsMapBounds(projection))
 
         const selectedFile = collection.features.find((item) => item.properties.kind === 'file' && item.properties.fileId === 'pkg/rag/context.go')
@@ -155,6 +176,17 @@ describe('cards graph model', () => {
         expect(looseFile?.properties.selected).toBe(false)
         expect(looseFile?.properties.matched).toBe(false)
         expect(selectedFile?.geometry.type).toBe('Polygon')
+
+        const selectedEdge = collection.features.find((item) => item.properties.kind === 'file-edge')
+        expect(selectedEdge?.properties.sourceFileId).toBe('loose.go')
+        expect(selectedEdge?.properties.targetFileId).toBe('pkg/rag/context.go')
+        expect(selectedEdge?.properties.relationCount).toBe(1)
+        expect(selectedEdge?.properties.selected).toBe(true)
+        expect(selectedEdge?.geometry.type).toBe('LineString')
+
+        const layerIds = buildCardsLayers().map((layer) => layer.id)
+        expect(layerIds).toContain(CARDS_FILE_EDGE_LAYER_ID)
+        expect(layerIds).toContain(CARDS_FILE_EDGE_SELECTED_LAYER_ID)
     })
 })
 
