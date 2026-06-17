@@ -1,0 +1,62 @@
+# 需求分析：基于 Understand Anything 重做 Cards 视图
+
+## 背景
+
+旧 Cards 视图已经在 `feat/graph-cards-view` 分支移除。用户要求新实现不要继续沿用旧 MapLibre Cards，而是全面接入 Understand Anything 项目的 UI 与交互形态；底层数据源替换为本项目自己的知识图谱数据。
+
+Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 MIT。
+
+## 目标
+
+- 恢复 `/codesets/[id]/graph?view=cards` 入口，但使用新的 React Flow / XYFlow 视图。
+- UI 和交互以 Understand Anything dashboard 为目标：
+  - 全屏深色工作台。
+  - 顶部 header、搜索、筛选/图例、右侧信息栏。
+  - React Flow 画布、点状背景、Controls、MiniMap。
+  - 固定卡片节点、柔和曲线边、点击节点选中并高亮一跳关系。
+- 底层数据接入本项目 `/graph/map/geojson`：
+  - package → layer/package cluster card。
+  - file → file card。
+  - symbol → function/class/method 等 symbol card。
+  - relEdge → symbol 关系边。
+- 做好首版国际化结构，界面文案集中在 Cards 本地 locale 中，不散落硬编码。
+
+## 非目标
+
+- 本次不复制旧 MapLibre Cards 实现。
+- 本次不做 LLM 实时解释的新后端能力；先复用已有 `GraphInfoPanel` 的懒加载说明能力。
+- 本次不做完整 diff overlay、代码查看器弹层、path finder modal 的全量搬迁。
+- 本次提供 UA 风格 Project Tour 入口与 layer 导览，但不接入后端生成的完整 tour 文案。
+- 本次不新增后端 API。
+
+## 用户故事
+
+作为用户，我可以在同一 graph 页面切到 `view=cards`，看到类似 Understand Anything 的卡片知识图谱；点击任意 package/file/symbol 后，相关一跳节点和边被高亮，右侧信息栏展示该实体的基本信息和已有解释能力。
+
+## 输入输出
+
+- 输入：项目 ID、现有 GeoJSON 图谱数据、浏览器本地语言。
+- 输出：可运行的 UA 风格 Cards graph view。
+
+## 影响范围
+
+- 前端 graph dispatcher。
+- 新增 `web/app/src/app/(dashboard)/codesets/[id]/graph/cards/`。
+- 可能新增 focused 单元测试覆盖 GeoJSON → Cards model 转换。
+
+## 约束
+
+- 保持默认 `/graph` MapLibre 地图不变。
+- `?engine=rf` / `?engine=g6` 隐藏逃生口不变。
+- React Flow 节点必须非拖拽、不可连线，作为阅读型大地图。
+- 大图性能优先：首版需要限制超大 symbol 节点数量，不能一次渲染无限节点导致浏览器卡死。
+- 参考 Understand Anything 的交互形态，但源码实现落在本项目自己的 Cards 适配层中。
+
+## 验收
+
+- `/graph?view=cards` 能打开新视图。
+- 页面不是旧 MapLibre Cards；应使用 React Flow。
+- 鼠标滚轮、触控板缩放、拖拽平移可用。
+- 节点和边来自本项目 GeoJSON。
+- 点击节点后高亮一跳关系，右侧信息区域切换到对应实体。
+- `npm run test` 中相关测试通过，`npm run build` 通过。

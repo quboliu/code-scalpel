@@ -1,0 +1,78 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+
+import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from '../map/_map/lib/geojsonApi'
+import CardsGraphView from './components/CardsGraphView'
+import { buildUaCardsModel } from './lib/cardsModel'
+import { resolveCardsLocale } from './lib/locales'
+
+type Status = 'loading' | 'ready' | 'empty' | 'error'
+
+interface Props {
+    projectId: string
+}
+
+export default function CardsGraphPage({ projectId }: Props) {
+    const [status, setStatus] = useState<Status>('loading')
+    const [data, setData] = useState<MapGeoJSON | null>(null)
+    const [model, setModel] = useState<Awaited<ReturnType<typeof buildUaCardsModel>> | null>(null)
+    const [errMsg, setErrMsg] = useState('')
+    const locale = useMemo(resolveCardsLocale, [])
+
+    useEffect(() => {
+        const controller = new AbortController()
+        setStatus('loading')
+        setData(null)
+        setModel(null)
+        setErrMsg('')
+
+        fetchMapGeoJSON(projectId, controller.signal)
+            .then(async (geojson) => {
+                if (!geojson.features || geojson.features.length === 0) {
+                    setStatus('empty')
+                    return
+                }
+                const nextModel = await buildUaCardsModel(geojson)
+                if (controller.signal.aborted) return
+                setData(geojson)
+                setModel(nextModel)
+                setStatus('ready')
+            })
+            .catch((err) => {
+                if (controller.signal.aborted) return
+                if (err instanceof MapNotReadyError) {
+                    setStatus('empty')
+                    return
+                }
+                setErrMsg(err instanceof Error ? err.message : String(err))
+                setStatus('error')
+            })
+
+        return () => controller.abort()
+    }, [projectId])
+
+    if (status === 'loading') {
+        return <CardsShellMessage title={locale.common.loading} />
+    }
+    if (status === 'empty') {
+        return <CardsShellMessage title={locale.common.emptyTitle} body={locale.common.emptyBody} />
+    }
+    if (status === 'error') {
+        return <CardsShellMessage title={locale.common.errorTitle} body={errMsg} danger />
+    }
+    if (!data || !model) return null
+
+    return <CardsGraphView model={model} locale={locale} />
+}
+
+function CardsShellMessage({ title, body, danger }: { title: string; body?: string; danger?: boolean }) {
+    return (
+        <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-[#0a0a0a] text-[#f5f0eb]">
+            <div className="max-w-md rounded-lg border border-[rgba(212,165,116,0.14)] bg-[#111111] px-5 py-4 text-center shadow-2xl">
+                <div className={danger ? 'text-sm font-semibold text-red-300' : 'text-sm font-semibold text-[#d4a574]'}>{title}</div>
+                {body && <div className="mt-2 text-xs leading-5 text-[#a39787]">{body}</div>}
+            </div>
+        </div>
+    )
+}

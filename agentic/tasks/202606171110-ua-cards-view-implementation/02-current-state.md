@@ -1,0 +1,34 @@
+# 现状分析：Cards 视图重做前状态
+
+## 分支状态
+
+当前分支为 `feat/graph-cards-view`，上一提交 `a47d78aa` 已移除旧 Cards 实现并推送。旧实现未进入 `origin/main`。
+
+## 默认地图现状
+
+默认 `/codesets/[id]/graph` 使用 MapLibre 真实地图，数据来自：
+
+- `web/app/src/app/(dashboard)/codesets/[id]/graph/map/_map/lib/geojsonApi.ts`
+- `/projects/:id/graph/map/geojson`
+
+该 GeoJSON 内已有：
+
+- `kind=district`：package 岛，包含 `packageId`、`islandId`、`islandCount`、`fileCount`、`spread`、`color`。
+- `kind=building`：file 色块，包含 `fileId`、`packageId`、`name`、`color` 等。
+- `kind=symbol`：符号点，包含 `symbolId`、`fileId`、`name`、`symbolKind`、`loc`、`startLine`、`endLine`、`degree` 等。
+- `kind=relEdge`：符号级关系边，包含 `source`、`target`、`relType`、`scope`、`segmentIds`。
+
+## 可复用能力
+
+- `GraphInfoPanel` 已能展示 package/file/symbol 信息，并包含文件内容和 `mapInsight` 懒加载说明逻辑。
+- `@xyflow/react` 已在前端依赖中。
+- `elkjs` 和 `d3-force` 已在前端依赖中。
+- UA 源码确认使用 React Flow、ELK、d3-force、深色主题、顶部工具栏、右侧信息栏、MiniMap 和 Controls。
+
+## 当前缺口
+
+- `view=cards` 入口已被删除，需要重新接入。
+- 需要新增 GeoJSON → UA Cards model 的适配层。
+- 需要新增 UA 风格 React Flow renderer、节点卡片、边高亮和 i18n 文案。
+- 需要避免一次性渲染过多 symbol 节点导致首屏不可用。
+

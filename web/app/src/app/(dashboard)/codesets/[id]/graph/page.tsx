@@ -6,18 +6,23 @@
 // 文件楼 → 函数房间，四级缩放 + 分级走廊路网）。旧两套图谱前端**已下线**（不再有任何 UI 入口）：
 //   - React Flow（_v2/）
 //   - G6 city-map + 深度功能（_legacy/）
-// 二者仅保留 `?engine=rf` / `?engine=g6` 隐藏逃生口（待确认地图功能对等后清理删除），
-// 正常用户（Graph 标签）只会进地图。
+// 二者仅保留 `?engine=rf` / `?engine=g6` 隐藏逃生口（待确认地图功能对等后清理删除）。
+// 正式 view 参数目前支持：
+//   - view=map/default：MapLibre 真地图
+//   - view=cards：Understand Anything 风格 Cards graph
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useParams } from 'next/navigation'
 
-type GraphEngine = 'map' | 'rf' | 'g6'
+type GraphTarget = 'map' | 'cards' | 'rf' | 'g6'
 
-function resolveEngine(): GraphEngine {
+function resolveTarget(): GraphTarget {
     if (typeof window === 'undefined') return 'map'
-    const v = new URLSearchParams(window.location.search).get('engine')
-    if (v === 'g6' || v === 'rf') return v
+    const params = new URLSearchParams(window.location.search)
+    const engine = params.get('engine')
+    if (engine === 'g6' || engine === 'rf') return engine
+    const view = params.get('view')
+    if (view === 'cards') return 'cards'
     return 'map'
 }
 
@@ -34,6 +39,10 @@ const LegacyGraphPage = dynamic(() => import('./_legacy/LegacyGraphPage'), {
     ssr: false,
     loading: () => <GraphPageLoading />,
 })
+const CardsGraphPage = dynamic(() => import('./cards/CardsGraphPage'), {
+    ssr: false,
+    loading: () => <GraphPageLoading />,
+})
 
 function GraphPageLoading() {
     return (
@@ -46,12 +55,13 @@ function GraphPageLoading() {
 export default function GraphPage() {
     const params = useParams()
     const id = typeof params.id === 'string' ? params.id : Array.isArray(params.id) ? params.id[0] : ''
-    const [engine, setEngine] = useState<GraphEngine>('map')
+    const [target, setTarget] = useState<GraphTarget>('map')
     useEffect(() => {
-        setEngine(resolveEngine())
+        setTarget(resolveTarget())
     }, [])
-    if (engine === 'g6') return <LegacyGraphPage />
-    if (engine === 'rf') return <V2GraphPage />
+    if (target === 'g6') return <LegacyGraphPage />
+    if (target === 'rf') return <V2GraphPage />
     if (!id) return null
+    if (target === 'cards') return <CardsGraphPage projectId={id} />
     return <MapLibreView projectId={id} />
 }

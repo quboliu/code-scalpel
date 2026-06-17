@@ -1,0 +1,1069 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+    Background,
+    BackgroundVariant,
+    Controls,
+    MiniMap,
+    ReactFlow,
+    ReactFlowProvider,
+    useReactFlow,
+    type Edge,
+    type Node,
+    type NodeMouseHandler,
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import {
+    ArrowLeft,
+    Box,
+    Braces,
+    CircleHelp,
+    Download,
+    FileCode2,
+    Filter,
+    GitBranch,
+    GitCompare,
+    Moon,
+    Route,
+    Search,
+    SlidersHorizontal,
+    Sparkles,
+    X,
+} from 'lucide-react'
+
+import styles from '../cards.module.css'
+import { cardsNodeTypes } from './CardsNodes'
+import {
+    packageCohesion,
+    type CardsRelation,
+    type CardsEdgeData,
+    type CardsFlowEdge,
+    type CardsFlowNode,
+    type CardsGraphModel,
+    type CardsNodeData,
+    type CardsNodeKind,
+    type CardsSelection,
+} from '../lib/cardsModel'
+import type { CardsLocale } from '../lib/locales'
+
+interface Props {
+    model: CardsGraphModel
+    locale: CardsLocale
+}
+
+type SearchMode = 'fuzzy' | 'semantic'
+
+type CardsSearchResult = {
+    nodeId: string
+    label: string
+    type: string
+    detail: string
+    relevance: number
+    selection: CardsSelection
+}
+
+const INITIAL_FILTERS: Record<CardsNodeKind, boolean> = {
+    package: true,
+    file: true,
+    symbol: true,
+}
+
+export default function CardsGraphView(props: Props) {
+    return (
+        <ReactFlowProvider>
+            <CardsGraphViewInner {...props} />
+        </ReactFlowProvider>
+    )
+}
+
+function CardsGraphViewInner({ model, locale }: Props) {
+    const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+    const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
+    const [activePackageId, setActivePackageId] = useState<string | null>(null)
+    const [query, setQuery] = useState('')
+    const [searchMode, setSearchMode] = useState<SearchMode>('fuzzy')
+    const [searchOpen, setSearchOpen] = useState(false)
+    const [filters, setFilters] = useState<Record<CardsNodeKind, boolean>>(INITIAL_FILTERS)
+    const [showOnboarding, setShowOnboarding] = useState(false)
+    const [tourActive, setTourActive] = useState(false)
+    const [tourIndex, setTourIndex] = useState(0)
+    const { fitView } = useReactFlow()
+    const activeLayer = activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null
+    const activePackage = activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null
+    const graphSlice = useMemo(() => {
+        if (activePackageId) return model.detailByPackage.get(activePackageId) ?? { nodes: [], edges: [] }
+        if (activeLayerId) return model.packageOverviewByLayer.get(activeLayerId) ?? { nodes: [], edges: [] }
+        return { nodes: model.overviewNodes, edges: model.overviewEdges }
+    }, [activeLayerId, activePackageId, model.detailByPackage, model.overviewEdges, model.overviewNodes, model.packageOverviewByLayer])
+    const selectedSelection = selectedNodeId ? model.nodeToSelection.get(selectedNodeId) ?? null : null
+    const localAdjacency = useMemo(() => buildAdjacency(graphSlice.edges), [graphSlice.edges])
+    const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
+    const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
+    const q = query.trim().toLowerCase()
+    const searchHits = useMemo(() => buildSearchHits(model, q, graphSlice.nodes), [graphSlice.nodes, model, q])
+    const searchResults = useMemo(() => buildSearchResults(model, q), [model, q])
+    const viewLabel = activePackage ? 'Package detail' : activeLayer ? 'Layer packages' : 'Project overview'
+
+    const nodes = useMemo(() => {
+        const hasSelection = !!selectedNodeId
+        const hasSearch = q.length > 0
+        return graphSlice.nodes.map((node) => {
+            const kind = node.data.kind
+            const forcedVisible = kind === 'package'
+            const visibleByFilter = forcedVisible || filters[kind]
+            const isSelected = node.id === selectedNodeId
+            const isNeighbor = !isSelected && selectionNodes.has(node.id)
+            const isSearchHit = hasSearch && searchHits.has(node.id)
+            const isSearchDimmed = hasSearch && !searchHits.has(node.id) && kind !== 'package'
+            const isSelectionDimmed = hasSelection && !selectionNodes.has(node.id)
+            const next: Node<CardsNodeData> = {
+                ...node,
+                hidden: !visibleByFilter,
+                selected: isSelected,
+                data: {
+                    ...node.data,
+                    isSelected,
+                    isNeighbor,
+                    isSearchHit,
+                    isDimmed: isSearchDimmed || isSelectionDimmed,
+                },
+            }
+            return next
+        })
+    }, [filters, graphSlice.nodes, q.length, searchHits, selectedNodeId, selectionNodes])
+
+    const visibleNodeIds = useMemo(() => new Set(nodes.filter((n) => !n.hidden).map((n) => n.id)), [nodes])
+    const edges = useMemo(() => {
+        const hasSelection = !!selectedNodeId
+        return graphSlice.edges
+            .filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target))
+            .map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id)))
+    }, [graphSlice.edges, selectedNodeId, selectionEdges, visibleNodeIds])
+
+    const onNodeClick = useCallback<NodeMouseHandler<CardsFlowNode>>((_, node) => {
+        const selection = model.nodeToSelection.get(node.id)
+        if (!activeLayerId && !activePackageId && selection?.kind === 'layer') {
+            setActiveLayerId(selection.id)
+            setActivePackageId(null)
+            setSelectedNodeId(null)
+            return
+        }
+        if (!activePackageId && selection?.kind === 'package') {
+            const layer = model.layerByPackage.get(selection.id)
+            if (layer) setActiveLayerId(layer.id)
+            setActivePackageId(selection.id)
+            setSelectedNodeId(null)
+            return
+        }
+        setSelectedNodeId((current) => current === node.id ? null : node.id)
+    }, [activeLayerId, activePackageId, model.layerByPackage, model.nodeToSelection])
+
+    const onPaneClick = useCallback(() => setSelectedNodeId(null), [])
+    const goBack = useCallback(() => {
+        if (activePackageId) {
+            setActivePackageId(null)
+        } else if (activeLayerId) {
+            setActiveLayerId(null)
+        }
+        setSelectedNodeId(null)
+    }, [activeLayerId, activePackageId])
+
+    const revealSelection = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
+        if (selection.kind === 'layer') {
+            setActiveLayerId(null)
+            setActivePackageId(null)
+            setSelectedNodeId(nodeId)
+        } else if (selection.kind === 'package') {
+            const layer = model.layerByPackage.get(selection.id)
+            setActiveLayerId(layer?.id ?? null)
+            setActivePackageId(null)
+            setSelectedNodeId(nodeId)
+        } else if (selection.kind === 'file') {
+            const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : model.layerByPackage.get(selection.file.packageId)
+            setActiveLayerId(layer?.id ?? null)
+            setActivePackageId(selection.file.packageId)
+            setSelectedNodeId(nodeId)
+        } else {
+            const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : selection.file ? model.layerByPackage.get(selection.file.packageId) : null
+            setActiveLayerId(layer?.id ?? null)
+            setActivePackageId(selection.file?.packageId ?? selection.pkg?.id ?? null)
+            setSelectedNodeId(nodeId)
+        }
+        setSearchOpen(false)
+    }, [model.layerByPackage])
+
+    const revealNode = useCallback((nodeId: string) => {
+        const selection = model.nodeToSelection.get(nodeId)
+        if (selection) revealSelection(selection, nodeId)
+        else setSelectedNodeId(nodeId)
+    }, [model.nodeToSelection, revealSelection])
+
+    const goTourStep = useCallback((index: number) => {
+        if (model.layers.length === 0) return
+        const nextIndex = (index + model.layers.length) % model.layers.length
+        setTourActive(true)
+        setTourIndex(nextIndex)
+        const layer = model.layers[nextIndex]
+        setActiveLayerId(null)
+        setActivePackageId(null)
+        setSelectedNodeId(layer.nodeId)
+    }, [model.layers])
+
+    const exportGraph = useCallback(() => {
+        const payload = {
+            stats: model.stats,
+            layers: model.layers.map((layer) => ({
+                id: layer.id,
+                packages: layer.packageCount,
+                files: layer.fileCount,
+                symbols: layer.symbolCount,
+            })),
+        }
+        const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
+        const link = document.createElement('a')
+        link.href = url
+        link.download = 'code-scalpel-cards-overview.json'
+        link.click()
+        URL.revokeObjectURL(url)
+    }, [model.layers, model.stats])
+
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setSelectedNodeId(null)
+                setSearchOpen(false)
+            }
+            if (event.key === '?') setShowOnboarding(true)
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [])
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return
+        if (window.localStorage.getItem('ua-cards-onboarding-dismissed') !== '1') {
+            setShowOnboarding(true)
+        }
+    }, [])
+
+    return (
+        <div className={`${styles.uaRoot} ${styles.noiseOverlay}`}>
+            <header className={styles.header}>
+                <div className={styles.brandBlock}>
+                    <div className={styles.brandTitle}>{activePackage?.title ?? activeLayer?.title ?? locale.common.appName}</div>
+                    <div className={styles.brandSubtitle}>
+                        {activePackage
+                            ? `${activePackage.files.length} files · ${activePackage.files.reduce((sum, file) => sum + file.symbolCount, 0)} symbols`
+                            : activeLayer
+                                ? `${activeLayer.packageCount} packages · ${activeLayer.fileCount} files · ${activeLayer.symbolCount} symbols`
+                            : `${model.stats.packages} packages · ${model.stats.files} files · ${model.stats.renderedSymbols}/${model.stats.symbols} symbols`}
+                    </div>
+                </div>
+                <nav className={styles.primaryTabs}>
+                    <button type="button" className={styles.primaryTabActive} onClick={() => {
+                        setActiveLayerId(null)
+                        setActivePackageId(null)
+                        setSelectedNodeId(null)
+                    }}>
+                        {locale.common.overview}
+                    </button>
+                    <button type="button" className={tourActive ? styles.primaryTabActive : styles.primaryTab} onClick={() => goTourStep(tourIndex)}>
+                        {locale.common.learn}
+                    </button>
+                    <button type="button" className={activePackage ? styles.primaryTabActive : styles.primaryTab} onClick={() => fitView({ duration: 450, padding: 0.18 })}>
+                        {locale.common.deepDive}
+                    </button>
+                </nav>
+                {(activeLayer || activePackage) && (
+                    <button type="button" className={styles.headerButton} onClick={goBack}>
+                        <ArrowLeft />
+                        {activePackage ? 'Packages' : 'Overview'}
+                    </button>
+                )}
+                <div className={styles.headerSpacer} />
+                <div className={styles.modeToggle}>
+                    <button type="button" className={styles.modeToggleActive}>{locale.common.structural}</button>
+                    <button type="button">{locale.common.domain}</button>
+                </div>
+                <button type="button" className={styles.headerButton} onClick={() => setSelectedNodeId(null)}>
+                    <GitCompare />
+                    {locale.common.diff}
+                </button>
+                <button type="button" className={styles.headerButton} onClick={() => fitView({ duration: 450, padding: 0.18 })}>
+                    <SlidersHorizontal />
+                    {locale.common.detail}: {locale.common.medium}
+                </button>
+                <div className={styles.filterGroup}>
+                    {(Object.keys(filters) as CardsNodeKind[]).map((kind) => (
+                        <button
+                            key={kind}
+                            type="button"
+                            onClick={() => setFilters((current) => ({ ...current, [kind]: !current[kind] }))}
+                            className={filters[kind] ? styles.filterActive : styles.filterInactive}
+                        >
+                            <span className={styles.filterDot} data-kind={kind} />
+                            {locale.filters[kind]}
+                        </button>
+                    ))}
+                </div>
+                <div className={styles.actionGroup}>
+                    <button type="button" className={styles.headerButton} onClick={() => setFilters(INITIAL_FILTERS)}>
+                        <Filter />
+                        {locale.common.filter}
+                    </button>
+                    <button type="button" className={styles.headerButton} onClick={exportGraph}>
+                        <Download />
+                        {locale.common.export}
+                    </button>
+                    <button type="button" className={styles.headerButton} onClick={() => fitView({ duration: 450, padding: 0.18 })}>
+                        <Route />
+                        {locale.common.path}
+                    </button>
+                    <button type="button" className={styles.iconOnlyButton} onClick={() => document.documentElement.classList.toggle('ua-cards-alt-theme')} aria-label={locale.common.theme}>
+                        <Moon />
+                    </button>
+                    <button type="button" className={styles.iconOnlyButton} onClick={() => setShowOnboarding(true)} aria-label={locale.common.help}>
+                        <CircleHelp />
+                    </button>
+                </div>
+            </header>
+
+            <CardsSearchBar
+                locale={locale}
+                query={query}
+                setQuery={setQuery}
+                open={searchOpen}
+                setOpen={setSearchOpen}
+                mode={searchMode}
+                setMode={setSearchMode}
+                results={searchResults}
+                onReveal={(result) => revealSelection(result.selection, result.nodeId)}
+            />
+
+            <main className={styles.main}>
+                <section className={styles.flowWrap}>
+                    <ReactFlow<CardsFlowNode, CardsFlowEdge>
+                        nodes={nodes as CardsFlowNode[]}
+                        edges={edges as CardsFlowEdge[]}
+                        nodeTypes={cardsNodeTypes}
+                        onNodeClick={onNodeClick}
+                        onPaneClick={onPaneClick}
+                        nodesDraggable={false}
+                        nodesConnectable={false}
+                        edgesFocusable={false}
+                        edgesReconnectable={false}
+                        elementsSelectable
+                        fitView
+                        fitViewOptions={{ padding: 0.18, minZoom: 0.08, maxZoom: 1.15 }}
+                        minZoom={0.03}
+                        maxZoom={2}
+                        panOnScroll
+                        selectionOnDrag={false}
+                        colorMode="dark"
+                        onlyRenderVisibleElements
+                    >
+                        <Background variant={BackgroundVariant.Dots} color="rgba(212,165,116,0.15)" gap={20} size={1} />
+                        <Controls />
+                        <MiniMap
+                            nodeColor={(node) => (node.data as CardsNodeData).accent || '#1a1a1a'}
+                            maskColor="rgba(10,10,10,0.72)"
+                            className={styles.minimap}
+                        />
+                        <AutoFitOnModel sliceKey={activePackageId ?? activeLayerId ?? 'overview'} nodeCount={graphSlice.nodes.length} />
+                        <SelectedNodeFitView selectedNodeId={selectedNodeId} sliceKey={activePackageId ?? activeLayerId ?? 'overview'} />
+                    </ReactFlow>
+                    <div className={styles.breadcrumb}>
+                        <GitBranch />
+                        <button type="button" onClick={() => {
+                            setActiveLayerId(null)
+                            setActivePackageId(null)
+                            setSelectedNodeId(null)
+                        }}>{locale.common.projectOverview}</button>
+                        {activeLayer && <><span>/</span><button type="button" onClick={() => setActivePackageId(null)}>{activeLayer.title}</button></>}
+                        {activePackage && <><span>/</span><span>{activePackage.title}</span></>}
+                    </div>
+                    <div className={styles.graphHint}>
+                        <span>{viewLabel}</span>
+                        <span>{locale.common.neighbors}: {selectedNodeId ? selectionEdges.size : graphSlice.edges.length}</span>
+                        <span>{locale.common.pressKeyboard}</span>
+                    </div>
+                    {tourActive && (
+                        <div className={styles.tourFloating}>
+                            <Sparkles />
+                            <span>{locale.common.locatingTour}: {model.layers[tourIndex]?.title}</span>
+                            <button type="button" onClick={() => goTourStep(tourIndex - 1)}>Prev</button>
+                            <button type="button" onClick={() => goTourStep(tourIndex + 1)}>Next</button>
+                            <button type="button" onClick={() => setTourActive(false)}>End</button>
+                        </div>
+                    )}
+                </section>
+
+                <aside className={styles.sidebar}>
+                    {selectedSelection
+                        ? <InfoPanel selection={selectedSelection} model={model} locale={locale} onPick={revealNode} />
+                        : (
+                            <ProjectOverviewPanel
+                                model={model}
+                                locale={locale}
+                                activeLayerId={activeLayerId}
+                                tourActive={tourActive}
+                                tourIndex={tourIndex}
+                                onStartTour={() => goTourStep(0)}
+                                onTourStep={goTourStep}
+                                onReveal={revealNode}
+                            />
+                        )}
+                </aside>
+            </main>
+            {showOnboarding && (
+                <OnboardingOverlay
+                    locale={locale}
+                    onDismiss={(remember) => {
+                        if (remember && typeof window !== 'undefined') window.localStorage.setItem('ua-cards-onboarding-dismissed', '1')
+                        setShowOnboarding(false)
+                    }}
+                />
+            )}
+        </div>
+    )
+}
+
+function AutoFitOnModel({ sliceKey, nodeCount }: { sliceKey: string; nodeCount: number }) {
+    const fittedRef = useRef(false)
+    const { fitView } = useReactFlow()
+    useEffect(() => {
+        fittedRef.current = false
+    }, [sliceKey, nodeCount])
+    useEffect(() => {
+        if (fittedRef.current) return
+        fittedRef.current = true
+        const raf = requestAnimationFrame(() => fitView({ duration: 400, padding: 0.18 }))
+        return () => cancelAnimationFrame(raf)
+    }, [fitView, sliceKey, nodeCount])
+    return null
+}
+
+function SelectedNodeFitView({ selectedNodeId, sliceKey }: { selectedNodeId: string | null; sliceKey: string }) {
+    const { getNode, setCenter } = useReactFlow()
+    useEffect(() => {
+        if (!selectedNodeId) return
+        const timeout = window.setTimeout(() => {
+            const node = getNode(selectedNodeId)
+            if (!node) return
+            const width = typeof node.width === 'number' ? node.width : Number(node.style?.width ?? 240)
+            const height = typeof node.height === 'number' ? node.height : Number(node.style?.height ?? 120)
+            setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: 450 })
+        }, 140)
+        return () => window.clearTimeout(timeout)
+    }, [getNode, selectedNodeId, setCenter, sliceKey])
+    return null
+}
+
+function CardsSearchBar({
+    locale,
+    query,
+    setQuery,
+    open,
+    setOpen,
+    mode,
+    setMode,
+    results,
+    onReveal,
+}: {
+    locale: Props['locale']
+    query: string
+    setQuery: (query: string) => void
+    open: boolean
+    setOpen: (open: boolean) => void
+    mode: SearchMode
+    setMode: (mode: SearchMode) => void
+    results: CardsSearchResult[]
+    onReveal: (result: CardsSearchResult) => void
+}) {
+    const showDropdown = open && query.trim().length > 0 && results.length > 0
+    return (
+        <div className={styles.searchRow}>
+            <div className={styles.searchRowInner}>
+                <Search className={styles.searchIcon} />
+                <input
+                    value={query}
+                    onChange={(event) => {
+                        setQuery(event.target.value)
+                        setOpen(true)
+                    }}
+                    onFocus={() => setOpen(true)}
+                    placeholder={locale.common.searchPlaceholder}
+                    data-testid="ua-cards-search-input"
+                />
+                <div className={styles.searchModeToggle}>
+                    <button type="button" className={mode === 'fuzzy' ? styles.searchModeActive : ''} onClick={() => setMode('fuzzy')}>
+                        {locale.common.fuzzy}
+                    </button>
+                    <button type="button" className={mode === 'semantic' ? styles.searchModeActive : ''} onClick={() => setMode('semantic')}>
+                        {locale.common.semantic}
+                    </button>
+                </div>
+                {query.trim() && (
+                    <span className={styles.searchCount}>
+                        {results.length} {locale.common.result}{results.length === 1 ? '' : 's'} ({mode})
+                    </span>
+                )}
+                {query && (
+                    <button type="button" onClick={() => setQuery('')} className={styles.iconButton} aria-label="Clear search">
+                        <X />
+                    </button>
+                )}
+            </div>
+            {showDropdown && (
+                <div className={styles.searchDropdown}>
+                    {results.map((result) => (
+                        <button
+                            key={result.nodeId}
+                            type="button"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => onReveal(result)}
+                        >
+                            <span className={styles.resultBadge}>{result.type}</span>
+                            <span className={styles.resultMain}>{result.label}</span>
+                            <span className={styles.resultDetail}>{result.detail}</span>
+                            <span className={styles.relevanceBar}>
+                                <span style={{ width: `${result.relevance}%` }} />
+                            </span>
+                            <span className={styles.resultScore}>{result.relevance}%</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
+function decorateEdge(edge: CardsFlowEdge, hasSelection: boolean, selected: boolean): Edge<CardsEdgeData> {
+    if (!hasSelection) return edge
+    if (selected) {
+        return {
+            ...edge,
+            animated: true,
+            style: { ...(edge.style ?? {}), stroke: 'rgba(212,165,116,0.88)', strokeWidth: 2.6 },
+            labelStyle: { fill: '#d4a574', fontSize: 11, fontWeight: 700 },
+        }
+    }
+    return {
+        ...edge,
+        animated: false,
+        style: { ...(edge.style ?? {}), stroke: 'rgba(212,165,116,0.08)', strokeWidth: 1 },
+        labelStyle: { fill: 'rgba(163,151,135,0.2)', fontSize: 10 },
+    }
+}
+
+function buildSearchHits(model: CardsGraphModel, query: string, nodes: CardsFlowNode[]): Set<string> {
+    if (!query) return new Set()
+    const hits = new Set<string>()
+    for (const node of nodes) {
+        const haystack = `${node.data.label} ${node.data.subtitle} ${node.data.detail} ${node.data.metric}`.toLowerCase()
+        if (haystack.includes(query)) {
+            hits.add(node.id)
+            const selection = model.nodeToSelection.get(node.id)
+            if (selection?.kind === 'file') hits.add(selection.file.packageId ? `pkg:${selection.file.packageId}` : '')
+            if (selection?.kind === 'symbol') {
+                if (selection.file) hits.add(selection.file.nodeId)
+                if (selection.pkg) hits.add(selection.pkg.nodeId)
+            }
+        }
+    }
+    hits.delete('')
+    return hits
+}
+
+function buildSearchResults(model: CardsGraphModel, query: string): CardsSearchResult[] {
+    if (!query) return []
+    const seen = new Set<string>()
+    const results: CardsSearchResult[] = []
+    for (const selection of Array.from(model.nodeToSelection.values())) {
+        if (seen.has(selection.nodeId)) continue
+        seen.add(selection.nodeId)
+        const label = selectionLabel(selection)
+        const detail = selectionDetail(selection)
+        const type = selectionKind(selection)
+        const haystack = `${label} ${detail} ${type} ${selection.id}`.toLowerCase()
+        if (!haystack.includes(query)) continue
+        const starts = label.toLowerCase().startsWith(query)
+        const exact = label.toLowerCase() === query || selection.id.toLowerCase() === query
+        results.push({
+            nodeId: selection.nodeId,
+            label,
+            type,
+            detail,
+            relevance: exact ? 99 : starts ? 86 : Math.max(42, 78 - haystack.indexOf(query)),
+            selection,
+        })
+    }
+    const fileSelectionById = new Map<string, Extract<CardsSelection, { kind: 'file' }>>()
+    for (const selection of Array.from(model.nodeToSelection.values())) {
+        if (selection.kind === 'file') fileSelectionById.set(selection.id, selection)
+    }
+    for (const symbol of model.symbols) {
+        if (seen.has(symbol.nodeId)) continue
+        const fileSelection = fileSelectionById.get(symbol.fileId)
+        if (!fileSelection) continue
+        const haystack = `${symbol.name} ${symbol.kind} ${symbol.fileId} ${symbol.id}`.toLowerCase()
+        if (!haystack.includes(query)) continue
+        const starts = symbol.name.toLowerCase().startsWith(query)
+        const exact = symbol.name.toLowerCase() === query || symbol.id.toLowerCase() === query
+        seen.add(symbol.nodeId)
+        results.push({
+            nodeId: symbol.rendered ? symbol.nodeId : fileSelection.nodeId,
+            label: symbol.name,
+            type: symbol.kind || 'Symbol',
+            detail: symbol.rendered ? symbol.fileId : `${symbol.fileId} · aggregated`,
+            relevance: exact ? 98 : starts ? 84 : Math.max(40, 74 - haystack.indexOf(query)),
+            selection: symbol.rendered ? model.nodeToSelection.get(symbol.nodeId) ?? fileSelection : fileSelection,
+        })
+    }
+    return results
+        .sort((a, b) => b.relevance - a.relevance || kindRank(a.type) - kindRank(b.type) || a.label.localeCompare(b.label))
+        .slice(0, 5)
+}
+
+function kindRank(kind: string): number {
+    if (kind === 'Layer') return 0
+    if (kind === 'Package') return 1
+    if (kind === 'File') return 2
+    return 3
+}
+
+function selectionKind(selection: CardsSelection): string {
+    if (selection.kind === 'layer') return 'Layer'
+    if (selection.kind === 'package') return 'Package'
+    if (selection.kind === 'file') return 'File'
+    return selection.symbol.kind || 'Symbol'
+}
+
+function selectionLabel(selection: CardsSelection): string {
+    if (selection.kind === 'layer') return selection.layer.title
+    if (selection.kind === 'package') return selection.pkg.title
+    if (selection.kind === 'file') return selection.file.name
+    return selection.symbol.name
+}
+
+function selectionDetail(selection: CardsSelection): string {
+    if (selection.kind === 'layer') return `${selection.layer.packageCount} packages · ${selection.layer.fileCount} files`
+    if (selection.kind === 'package') return `${selection.pkg.files.length} files`
+    if (selection.kind === 'file') return selection.file.id
+    return selection.symbol.fileId
+}
+
+function buildAdjacency(edges: CardsFlowEdge[]) {
+    const neighborsByNode = new Map<string, Set<string>>()
+    const edgeIdsByNode = new Map<string, Set<string>>()
+    for (const edge of edges) {
+        addSet(neighborsByNode, edge.source, edge.target)
+        addSet(neighborsByNode, edge.target, edge.source)
+        addSet(edgeIdsByNode, edge.source, edge.id)
+        addSet(edgeIdsByNode, edge.target, edge.id)
+    }
+    return { neighborsByNode, edgeIdsByNode }
+}
+
+function localSelectedNodes(neighborsByNode: Map<string, Set<string>>, selectedNodeId: string | null): Set<string> {
+    if (!selectedNodeId) return new Set()
+    return new Set([selectedNodeId, ...Array.from(neighborsByNode.get(selectedNodeId) ?? new Set<string>())])
+}
+
+function localSelectedEdges(edgeIdsByNode: Map<string, Set<string>>, selectedNodeId: string | null): Set<string> {
+    if (!selectedNodeId) return new Set()
+    return new Set(Array.from(edgeIdsByNode.get(selectedNodeId) ?? new Set<string>()))
+}
+
+function addSet(map: Map<string, Set<string>>, key: string, value: string) {
+    const set = map.get(key) ?? new Set<string>()
+    set.add(value)
+    map.set(key, set)
+}
+
+function ProjectOverviewPanel({
+    model,
+    locale,
+    activeLayerId,
+    tourActive,
+    tourIndex,
+    onStartTour,
+    onTourStep,
+    onReveal,
+}: {
+    model: CardsGraphModel
+    locale: Props['locale']
+    activeLayerId: string | null
+    tourActive: boolean
+    tourIndex: number
+    onStartTour: () => void
+    onTourStep: (index: number) => void
+    onReveal: (nodeId: string) => void
+}) {
+    const totalNodes = model.stats.packages + model.stats.files + model.stats.renderedSymbols
+    const avgConnections = totalNodes > 0 ? ((model.stats.renderedRelations * 2) / totalNodes).toFixed(1) : '0'
+    const typeRows = [
+        { label: 'Package', count: model.stats.packages, color: '#d4a574', icon: Box },
+        { label: 'File', count: model.stats.files, color: '#4a7c9b', icon: FileCode2 },
+        { label: 'Symbol', count: model.stats.renderedSymbols, color: '#5a9e6f', icon: Braces },
+    ]
+    const topConnected = Array.from(model.neighborsByNode.entries())
+        .sort((a, b) => b[1].size - a[1].size)
+        .slice(0, 5)
+        .map(([nodeId, neighbors]) => ({ nodeId, count: neighbors.size, selection: model.nodeToSelection.get(nodeId) }))
+        .filter((item): item is { nodeId: string; count: number; selection: CardsSelection } => !!item.selection)
+
+    return (
+        <div className={styles.projectOverview}>
+            <h2>{locale.common.appName}</h2>
+            <p>
+                {model.stats.packages} packages, {model.stats.files} files, and {model.stats.symbols} symbols are arranged into a React Flow knowledge map.
+            </p>
+            <MetricGrid
+                items={[
+                    ['Nodes', totalNodes],
+                    ['Edges', model.stats.renderedRelations],
+                    ['Layers', model.layers.length],
+                    ['Types', 3],
+                ]}
+            />
+
+            <div className={styles.overviewCard}>
+                <div className={styles.overviewCardHeader}>
+                    <Sparkles />
+                    <span>{locale.common.projectTour}</span>
+                </div>
+                <p>{model.layers.length} layer steps · guided walkthrough</p>
+                <button type="button" className={styles.tourButton} onClick={onStartTour}>
+                    {locale.common.startGuidedTour}
+                </button>
+                <div className={styles.tourList}>
+                    {model.layers.map((layer, index) => (
+                        <button
+                            key={layer.id}
+                            type="button"
+                            className={(tourActive && tourIndex === index) || activeLayerId === layer.id ? styles.tourStepActive : styles.tourStep}
+                            onClick={() => onTourStep(index)}
+                        >
+                            <span>{index + 1}</span>
+                            <strong>{layer.title}</strong>
+                            <em>{layer.fileCount} files</em>
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <SectionTitle>{locale.common.nodeTypeDistribution}</SectionTitle>
+            <div className={styles.typeBreakdown}>
+                {typeRows.map((row) => {
+                    const Icon = row.icon
+                    return (
+                        <div key={row.label} className={styles.typeRow}>
+                            <Icon />
+                            <span className={styles.typeDot} style={{ background: row.color }} />
+                            <span>{row.label}</span>
+                            <strong>{row.count}</strong>
+                            <div className={styles.progressTrack}>
+                                <div style={{ width: `${totalNodes > 0 ? Math.max(2, (row.count / totalNodes) * 100) : 0}%`, background: row.color }} />
+                            </div>
+                        </div>
+                    )
+                })}
+            </div>
+
+            <SectionTitle>{locale.common.layerDistribution}</SectionTitle>
+            <div className={styles.list}>
+                {model.layers.map((layer) => (
+                    <button key={layer.id} type="button" className={styles.listItem} onClick={() => onReveal(layer.nodeId)}>
+                        <span className={styles.swatch} style={{ background: layer.color }} />
+                        <span className={styles.listMain}>{layer.title}</span>
+                        <span className={styles.listMeta}>{layer.fileCount}</span>
+                    </button>
+                ))}
+            </div>
+
+            <SectionTitle>{locale.common.topConnected}</SectionTitle>
+            <div className={styles.list}>
+                {topConnected.map((item, index) => (
+                    <button key={item.nodeId} type="button" className={styles.listItem} onClick={() => onReveal(item.nodeId)}>
+                        <span className={styles.rankBadge}>{index + 1}</span>
+                        <span className={styles.listMain}>{selectionLabel(item.selection)}</span>
+                        <span className={styles.listMeta}>{item.count}</span>
+                    </button>
+                ))}
+            </div>
+
+            <div className={styles.avgCard}>
+                <span>{locale.common.avgConnections}</span>
+                <strong>{avgConnections}</strong>
+            </div>
+        </div>
+    )
+}
+
+function InfoPanel({
+    selection,
+    model,
+    locale,
+    onPick,
+}: {
+    selection: CardsSelection | null
+    model: CardsGraphModel
+    locale: Props['locale']
+    onPick: (nodeId: string) => void
+}) {
+    if (!selection) {
+        return (
+            <div className={styles.emptyPanel}>
+                <Filter />
+                <h2>{locale.common.noSelection}</h2>
+                <p>{locale.common.noSelectionHint}</p>
+                <MetricGrid
+                    items={[
+                        [locale.panel.fileCount, model.stats.files],
+                        [locale.panel.symbolCount, `${model.stats.renderedSymbols}/${model.stats.symbols}`],
+                        [locale.panel.relations, model.stats.renderedRelations],
+                    ]}
+                />
+            </div>
+        )
+    }
+    if (selection.kind === 'layer') {
+        const layer = selection.layer
+        return (
+            <div className={styles.panelBody}>
+                <PanelTitle eyebrow="Layer" title={layer.title} />
+                <MetricGrid
+                    items={[
+                        ['Packages', layer.packageCount],
+                        [locale.panel.fileCount, layer.fileCount],
+                        [locale.panel.symbolCount, layer.symbolCount],
+                    ]}
+                />
+                <SectionTitle>Packages</SectionTitle>
+                <div className={styles.list}>
+                    {layer.packages.slice(0, 80).map((pkg) => (
+                        <button key={pkg.id} className={styles.listItem} onClick={() => onPick(pkg.nodeId)}>
+                            <span className={styles.swatch} style={{ background: pkg.color }} />
+                            <span className={styles.listMain}>{pkg.title}</span>
+                            <span className={styles.listMeta}>{pkg.files.length}</span>
+                        </button>
+                    ))}
+                </div>
+            </div>
+        )
+    }
+    if (selection.kind === 'package') {
+        const pkg = selection.pkg
+        return (
+            <div className={styles.panelBody}>
+                <PanelTitle eyebrow={locale.nodeKinds.package} title={pkg.title} />
+                <MetricGrid
+                    items={[
+                        [locale.panel.packageCohesion, `${packageCohesion(pkg.spread)}%`],
+                        [locale.panel.fileCount, pkg.files.length],
+                        [locale.panel.symbolCount, pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)],
+                        [locale.panel.islandCount, pkg.islandCount],
+                        [locale.panel.spread, `${Math.round(pkg.spread * 100)}%`],
+                    ]}
+                />
+                <SectionTitle>{locale.panel.files}</SectionTitle>
+                <div className={styles.list}>
+                    {pkg.files.slice(0, 80).map((file) => (
+                        <button key={file.id} className={styles.listItem} onClick={() => onPick(file.nodeId)}>
+                            <span className={styles.swatch} style={{ background: file.color }} />
+                            <span className={styles.listMain}>{file.id}</span>
+                            <span className={styles.listMeta}>{file.symbolCount}</span>
+                        </button>
+                    ))}
+                </div>
+            </div>
+        )
+    }
+    if (selection.kind === 'file') {
+        const file = selection.file
+        return (
+            <div className={styles.panelBody}>
+                <PanelTitle eyebrow={locale.nodeKinds.file} title={file.name} subtitle={file.id} />
+                <MetricGrid
+                    items={[
+                        [locale.panel.symbolCount, file.symbolCount],
+                        [locale.panel.rendered, file.renderedSymbolCount],
+                        [locale.panel.aggregated, file.hiddenSymbolCount],
+                        [locale.panel.loc, file.loc],
+                    ]}
+                />
+                <SectionTitle>{locale.panel.symbols}</SectionTitle>
+                <div className={styles.list}>
+                    {file.symbols.slice(0, 100).map((symbol) => (
+                        <button key={symbol.id} className={styles.listItem} onClick={() => onPick(symbol.rendered ? symbol.nodeId : file.nodeId)}>
+                            <span className={styles.kindPill}>{symbol.kind}</span>
+                            <span className={styles.listMain}>{symbol.name}</span>
+                            <span className={styles.listMeta}>{symbol.degree}</span>
+                        </button>
+                    ))}
+                </div>
+            </div>
+        )
+    }
+    if (selection.kind !== 'symbol') return null
+    const symbol = selection.symbol
+    return (
+        <div className={styles.panelBody}>
+            <PanelTitle eyebrow={symbol.kind} title={symbol.name} subtitle={symbol.fileId} />
+            <MetricGrid
+                items={[
+                    [locale.panel.degree, symbol.degree],
+                    [locale.panel.loc, symbol.loc],
+                    [locale.panel.incoming, symbol.incoming.length],
+                    [locale.panel.outgoing, symbol.outgoing.length],
+                ]}
+            />
+            <RelationList title={locale.panel.outgoing} relations={symbol.outgoing} onPick={onPick} />
+            <RelationList title={locale.panel.incoming} relations={symbol.incoming} onPick={onPick} incoming />
+        </div>
+    )
+}
+
+function FilesPanel({ model, locale, onPick }: { model: CardsGraphModel; locale: Props['locale']; onPick: (nodeId: string) => void }) {
+    return (
+        <div className={styles.panelBody}>
+            <PanelTitle eyebrow={locale.tabs.files} title={`${model.files.length} files`} />
+            <div className={styles.list}>
+                {model.files.map((file) => (
+                    <button key={file.id} className={styles.listItem} onClick={() => onPick(file.nodeId)}>
+                        <span className={styles.swatch} style={{ background: file.color }} />
+                        <span className={styles.listMain}>{file.id}</span>
+                        <span className={styles.listMeta}>{file.symbolCount}</span>
+                    </button>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+function RelationList({
+    title,
+    relations,
+    onPick,
+    incoming,
+}: {
+    title: string
+    relations: CardsRelation[]
+    onPick: (nodeId: string) => void
+    incoming?: boolean
+}) {
+    if (relations.length === 0) return null
+    return (
+        <>
+            <SectionTitle>{title}</SectionTitle>
+            <div className={styles.list}>
+                {relations.slice(0, 80).map((relation) => {
+                    const nodeId = incoming ? relation.sourceNodeId : relation.targetNodeId
+                    return (
+                        <button key={relation.id} className={styles.listItem} onClick={() => onPick(nodeId)}>
+                            <span className={styles.kindPill}>{relation.relType}</span>
+                            <span className={styles.listMain}>{incoming ? relation.source : relation.target}</span>
+                            <span className={styles.listMeta}>{relation.aggregated ? 'agg' : relation.scope}</span>
+                        </button>
+                    )
+                })}
+            </div>
+        </>
+    )
+}
+
+function PanelTitle({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle?: string }) {
+    return (
+        <div className={styles.panelTitle}>
+            <div className={styles.eyebrow}>{eyebrow}</div>
+            <h2 title={title}>{title}</h2>
+            {subtitle && <p title={subtitle}>{subtitle}</p>}
+        </div>
+    )
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+    return <div className={styles.sectionTitle}>{children}</div>
+}
+
+function MetricGrid({ items }: { items: Array<[string, string | number]> }) {
+    return (
+        <div className={styles.metricGrid}>
+            {items.map(([label, value]) => (
+                <div key={label} className={styles.metric}>
+                    <div>{value}</div>
+                    <span>{label}</span>
+                </div>
+            ))}
+        </div>
+    )
+}
+
+function OnboardingOverlay({ locale, onDismiss }: { locale: Props['locale']; onDismiss: (remember: boolean) => void }) {
+    const [stepIndex, setStepIndex] = useState(0)
+    const steps = locale.onboarding
+    const step = steps[stepIndex]
+    const isFirst = stepIndex === 0
+    const isLast = stepIndex === steps.length - 1
+
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                event.stopPropagation()
+                onDismiss(false)
+            }
+        }
+        document.addEventListener('keydown', onKey, true)
+        return () => document.removeEventListener('keydown', onKey, true)
+    }, [onDismiss])
+
+    return (
+        <div className={styles.onboardingOverlay} onClick={(event) => {
+            if (event.target === event.currentTarget) onDismiss(false)
+        }}>
+            <div className={styles.onboardingCard} role="dialog" aria-modal="true" aria-labelledby="ua-cards-onboarding-title">
+                <div className={styles.onboardingTag}>
+                    <span>0{stepIndex + 1}</span>
+                    <em>/ 0{steps.length}</em>
+                    <i />
+                    <strong>{locale.common.onboardingHeader}</strong>
+                </div>
+                <h2 id="ua-cards-onboarding-title">{step.title}</h2>
+                <p>{step.body}</p>
+                {step.hint && (
+                    <blockquote>
+                        <span>·</span>
+                        {step.hint}
+                    </blockquote>
+                )}
+                <div className={styles.onboardingProgress}>
+                    {steps.map((_, index) => (
+                        <span key={index} className={index === stepIndex ? styles.onboardingProgressActive : ''} />
+                    ))}
+                </div>
+                <div className={styles.onboardingActions}>
+                    <button type="button" className={styles.onboardingGhost} onClick={() => onDismiss(true)}>
+                        {locale.common.onboardingSkip}
+                    </button>
+                    <div />
+                    {!isFirst && (
+                        <button type="button" className={styles.onboardingGhost} onClick={() => setStepIndex(stepIndex - 1)}>
+                            {locale.common.onboardingPrev}
+                        </button>
+                    )}
+                    {!isLast ? (
+                        <button type="button" className={styles.onboardingPrimary} onClick={() => setStepIndex(stepIndex + 1)}>
+                            {locale.common.onboardingNext}
+                        </button>
+                    ) : (
+                        <button type="button" className={styles.onboardingPrimary} onClick={() => onDismiss(true)}>
+                            {locale.common.onboardingFinish}
+                        </button>
+                    )}
+                </div>
+            </div>
+        </div>
+    )
+}

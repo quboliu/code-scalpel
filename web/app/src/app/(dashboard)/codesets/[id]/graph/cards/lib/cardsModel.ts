@@ -1,0 +1,1037 @@
+import { Position, type Edge, type Node } from '@xyflow/react'
+import {
+    forceCenter,
+    forceCollide,
+    forceLink,
+    forceManyBody,
+    forceSimulation,
+    forceX,
+    forceY,
+    type SimulationLinkDatum,
+    type SimulationNodeDatum,
+} from 'd3-force'
+import ELK from 'elkjs/lib/elk.bundled.js'
+
+import type { MapGeoJSON } from '../../map/_map/lib/geojsonApi'
+
+export type CardsNodeKind = 'package' | 'file' | 'symbol'
+export type CardsEdgeKind = 'hierarchy' | 'relation' | 'aggregated'
+
+export type CardsNodeData = Record<string, unknown> & {
+    kind: CardsNodeKind
+    label: string
+    subtitle: string
+    detail: string
+    accent: string
+    metric: string
+    mutedMetric?: string
+    eyebrow?: string
+    isSelected?: boolean
+    isNeighbor?: boolean
+    isDimmed?: boolean
+    isSearchHit?: boolean
+}
+
+export type CardsEdgeData = Record<string, unknown> & {
+    kind: CardsEdgeKind
+    relType: string
+    scope?: string
+    sourceEntity: string
+    targetEntity: string
+}
+
+export type CardsFlowNode = Node<CardsNodeData>
+export type CardsFlowEdge = Edge<CardsEdgeData>
+
+export type CardsRelation = {
+    id: string
+    source: string
+    target: string
+    sourceNodeId: string
+    targetNodeId: string
+    relType: string
+    scope?: string
+    aggregated: boolean
+}
+
+export type CardsSymbol = {
+    id: string
+    nodeId: string
+    fileId: string
+    name: string
+    kind: string
+    loc: number
+    degree: number
+    startLine?: number
+    endLine?: number
+    rendered: boolean
+    incoming: CardsRelation[]
+    outgoing: CardsRelation[]
+}
+
+export type CardsFile = {
+    id: string
+    nodeId: string
+    name: string
+    packageId: string
+    color: string
+    loc: number
+    symbolCount: number
+    renderedSymbolCount: number
+    hiddenSymbolCount: number
+    symbols: CardsSymbol[]
+}
+
+export type CardsPackage = {
+    id: string
+    nodeId: string
+    title: string
+    color: string
+    islandCount: number
+    fileCount: number
+    spread: number
+    files: CardsFile[]
+}
+
+export type CardsLayer = {
+    id: string
+    nodeId: string
+    title: string
+    color: string
+    packageCount: number
+    fileCount: number
+    symbolCount: number
+    packages: CardsPackage[]
+}
+
+export type CardsSelection =
+    | { kind: 'layer'; id: string; nodeId: string; layer: CardsLayer }
+    | { kind: 'package'; id: string; nodeId: string; pkg: CardsPackage }
+    | { kind: 'file'; id: string; nodeId: string; file: CardsFile; pkg?: CardsPackage }
+    | { kind: 'symbol'; id: string; nodeId: string; symbol: CardsSymbol; file?: CardsFile; pkg?: CardsPackage }
+
+export type CardsGraphStats = {
+    packages: number
+    files: number
+    symbols: number
+    renderedSymbols: number
+    hiddenSymbols: number
+    relations: number
+    renderedRelations: number
+}
+
+export type CardsGraphSlice = {
+    nodes: CardsFlowNode[]
+    edges: CardsFlowEdge[]
+}
+
+export type CardsGraphModel = {
+    nodes: CardsFlowNode[]
+    edges: CardsFlowEdge[]
+    overviewNodes: CardsFlowNode[]
+    overviewEdges: CardsFlowEdge[]
+    packageOverviewByLayer: Map<string, CardsGraphSlice>
+    layerByPackage: Map<string, CardsLayer>
+    detailByPackage: Map<string, CardsGraphSlice>
+    layers: CardsLayer[]
+    packages: CardsPackage[]
+    files: CardsFile[]
+    symbols: CardsSymbol[]
+    relations: CardsRelation[]
+    nodeToSelection: Map<string, CardsSelection>
+    neighborsByNode: Map<string, Set<string>>
+    edgeIdsByNode: Map<string, Set<string>>
+    stats: CardsGraphStats
+}
+
+const PACKAGE_W = 300
+const PACKAGE_H = 180
+const FILE_W = 220
+const FILE_H = 112
+const SYMBOL_W = 220
+const SYMBOL_H = 104
+const SYMBOL_RENDER_LIMIT = 1400
+const DEFAULT_COLOR = '#d4a574'
+const elk = new ELK()
+
+export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphModel> {
+    const parsed = parseGeoJSON(data)
+    const renderedSymbolIds = chooseRenderedSymbols(parsed.symbols)
+    const nodeToSelection = new Map<string, CardsSelection>()
+    const relations: CardsRelation[] = []
+    const relationDedupe = new Set<string>()
+    const layers = deriveLayers(parsed.packages)
+    const layerByPackage = new Map<string, CardsLayer>()
+    for (const layer of layers) {
+        for (const pkg of layer.packages) layerByPackage.set(pkg.id, layer)
+    }
+
+    const overviewNodes = layers.map((layer) => {
+        const node = layerNode(layer)
+        nodeToSelection.set(layer.nodeId, { kind: 'layer', id: layer.id, nodeId: layer.nodeId, layer })
+        return node
+    })
+
+    for (const raw of parsed.rawRelations) {
+        const source = parsed.symbolById.get(raw.source)
+        const target = parsed.symbolById.get(raw.target)
+        if (!source || !target) continue
+        const sourceRendered = renderedSymbolIds.has(source.id)
+        const targetRendered = renderedSymbolIds.has(target.id)
+        const sourceFile = parsed.fileById.get(source.fileId)
+        const targetFile = parsed.fileById.get(target.fileId)
+        const sourceNodeId = sourceRendered ? source.nodeId : sourceFile?.nodeId
+        const targetNodeId = targetRendered ? target.nodeId : targetFile?.nodeId
+        if (!sourceNodeId || !targetNodeId || sourceNodeId === targetNodeId) continue
+
+        const aggregated = !sourceRendered || !targetRendered
+        const dedupeKey = `${raw.relType}|${sourceNodeId}|${targetNodeId}|${aggregated ? 'agg' : 'raw'}`
+        if (relationDedupe.has(dedupeKey)) continue
+        relationDedupe.add(dedupeKey)
+
+        const relation: CardsRelation = {
+            id: `rel:${dedupeKey}`,
+            source: source.id,
+            target: target.id,
+            sourceNodeId,
+            targetNodeId,
+            relType: raw.relType,
+            scope: raw.scope,
+            aggregated,
+        }
+        relations.push(relation)
+        source.outgoing.push(relation)
+        target.incoming.push(relation)
+    }
+
+    const overviewEdges = aggregateLayerEdges(relations, parsed, layerByPackage)
+    const layoutedOverviewNodes = await layoutOverviewWithElk(overviewNodes, overviewEdges)
+    const packageOverviewByLayer = new Map<string, CardsGraphSlice>()
+    const detailByPackage = new Map<string, CardsGraphSlice>()
+    const nonOverviewEdgesForAdjacency: CardsFlowEdge[] = []
+
+    for (const layer of layers) {
+        const packageIds = new Set(layer.packages.map((pkg) => pkg.id))
+        const packageNodes = layer.packages.map((pkg) => {
+            const node = packageNode(pkg)
+            nodeToSelection.set(pkg.nodeId, { kind: 'package', id: pkg.id, nodeId: pkg.nodeId, pkg })
+            return node
+        })
+        const packageEdges = aggregatePackageEdges(relations, parsed, packageIds)
+        const layoutedPackageNodes = await layoutOverviewWithElk(packageNodes, packageEdges)
+        packageOverviewByLayer.set(layer.id, { nodes: layoutedPackageNodes, edges: packageEdges })
+        nonOverviewEdgesForAdjacency.push(...packageEdges)
+    }
+    for (const pkg of parsed.packages) {
+        const detail = buildPackageDetailSlice(pkg, parsed, renderedSymbolIds, relations, nodeToSelection)
+        detailByPackage.set(pkg.id, detail)
+        nonOverviewEdgesForAdjacency.push(...detail.edges)
+    }
+
+    const allEdges = [...overviewEdges, ...nonOverviewEdgesForAdjacency]
+    const neighborsByNode = new Map<string, Set<string>>()
+    const edgeIdsByNode = new Map<string, Set<string>>()
+    for (const edge of allEdges) {
+        addSet(neighborsByNode, edge.source, edge.target)
+        addSet(neighborsByNode, edge.target, edge.source)
+        addSet(edgeIdsByNode, edge.source, edge.id)
+        addSet(edgeIdsByNode, edge.target, edge.id)
+    }
+
+    const renderedSymbols = Array.from(renderedSymbolIds).filter((id) => parsed.symbolById.has(id)).length
+    return {
+        nodes: layoutedOverviewNodes,
+        edges: overviewEdges,
+        overviewNodes: layoutedOverviewNodes,
+        overviewEdges,
+        packageOverviewByLayer,
+        layerByPackage,
+        detailByPackage,
+        layers,
+        packages: parsed.packages,
+        files: parsed.files,
+        symbols: parsed.symbols,
+        relations,
+        nodeToSelection,
+        neighborsByNode,
+        edgeIdsByNode,
+        stats: {
+            packages: parsed.packages.length,
+            files: parsed.files.length,
+            symbols: parsed.symbols.length,
+            renderedSymbols,
+            hiddenSymbols: Math.max(0, parsed.symbols.length - renderedSymbols),
+            relations: parsed.rawRelations.length,
+            renderedRelations: relations.length,
+        },
+    }
+}
+
+type ParsedGraph = {
+    packages: CardsPackage[]
+    files: CardsFile[]
+    symbols: CardsSymbol[]
+    packageById: Map<string, CardsPackage>
+    fileById: Map<string, CardsFile>
+    symbolById: Map<string, CardsSymbol>
+    rawRelations: Array<{ source: string; target: string; relType: string; scope?: string }>
+}
+
+type PackageItem = { type: 'file'; file: CardsFile } | { type: 'symbol'; symbol: CardsSymbol }
+
+function parseGeoJSON(data: MapGeoJSON): ParsedGraph {
+    const packageById = new Map<string, CardsPackage>()
+    const fileById = new Map<string, CardsFile>()
+    const symbolById = new Map<string, CardsSymbol>()
+    const rawRelations: Array<{ source: string; target: string; relType: string; scope?: string }> = []
+
+    for (const feature of data.features) {
+        const props = feature.properties as Record<string, unknown> | undefined
+        if (!props) continue
+        const kind = strProp(props, 'kind')
+        if (kind === 'district') {
+            const id = strProp(props, 'packageId')
+            if (!id) continue
+            const current = packageById.get(id)
+            packageById.set(id, {
+                id,
+                nodeId: packageNodeId(id),
+                title: id,
+                color: current?.color || strProp(props, 'color') || DEFAULT_COLOR,
+                islandCount: Math.max(current?.islandCount ?? 0, numProp(props, 'islandCount', 1)),
+                fileCount: Math.max(current?.fileCount ?? 0, numProp(props, 'fileCount', 0)),
+                spread: Math.max(current?.spread ?? 0, numProp(props, 'spread', 0)),
+                files: current?.files ?? [],
+            })
+        } else if (kind === 'building') {
+            const id = strProp(props, 'fileId')
+            if (!id) continue
+            const packageId = strProp(props, 'packageId') || '(root)'
+            const file: CardsFile = fileById.get(id) ?? {
+                id,
+                nodeId: fileNodeId(id),
+                name: strProp(props, 'name') || baseNameClient(id),
+                packageId,
+                color: strProp(props, 'color') || DEFAULT_COLOR,
+                loc: 0,
+                symbolCount: 0,
+                renderedSymbolCount: 0,
+                hiddenSymbolCount: 0,
+                symbols: [],
+            }
+            file.name = strProp(props, 'name') || file.name
+            file.packageId = packageId
+            file.color = strProp(props, 'color') || file.color
+            fileById.set(id, file)
+            ensurePackage(packageById, packageId, file.color)
+        } else if (kind === 'symbol') {
+            const id = strProp(props, 'symbolId')
+            const fileId = strProp(props, 'fileId')
+            if (!id || !fileId || symbolById.has(id)) continue
+            const symbol: CardsSymbol = {
+                id,
+                nodeId: symbolNodeId(id),
+                fileId,
+                name: strProp(props, 'name') || id,
+                kind: strProp(props, 'symbolKind') || 'Symbol',
+                loc: numProp(props, 'loc', 0),
+                degree: numProp(props, 'degree', 0),
+                startLine: optionalNumProp(props, 'startLine'),
+                endLine: optionalNumProp(props, 'endLine'),
+                rendered: false,
+                incoming: [],
+                outgoing: [],
+            }
+            symbolById.set(id, symbol)
+            const file = fileById.get(fileId) ?? {
+                id: fileId,
+                nodeId: fileNodeId(fileId),
+                name: baseNameClient(fileId),
+                packageId: '(root)',
+                color: DEFAULT_COLOR,
+                loc: 0,
+                symbolCount: 0,
+                renderedSymbolCount: 0,
+                hiddenSymbolCount: 0,
+                symbols: [],
+            }
+            file.symbols.push(symbol)
+            file.symbolCount += 1
+            file.loc += symbol.loc
+            fileById.set(fileId, file)
+            ensurePackage(packageById, file.packageId, file.color)
+        } else if (kind === 'relEdge') {
+            const source = strProp(props, 'source')
+            const target = strProp(props, 'target')
+            const relType = strProp(props, 'relType')
+            if (source && target && relType) rawRelations.push({ source, target, relType, scope: strProp(props, 'scope') })
+        }
+    }
+
+    for (const file of Array.from(fileById.values())) {
+        file.symbols.sort(compareSymbols)
+        const pkg = ensurePackage(packageById, file.packageId || '(root)', file.color)
+        if (!pkg.files.some((f) => f.id === file.id)) pkg.files.push(file)
+    }
+    for (const pkg of Array.from(packageById.values())) {
+        pkg.files.sort((a, b) => a.id.localeCompare(b.id))
+        pkg.fileCount = Math.max(pkg.fileCount, pkg.files.length)
+    }
+
+    const packages = Array.from(packageById.values()).sort((a, b) => b.files.length - a.files.length || a.id.localeCompare(b.id))
+    const files = Array.from(fileById.values()).sort((a, b) => a.id.localeCompare(b.id))
+    const symbols = Array.from(symbolById.values()).sort(compareSymbols)
+    return { packages, files, symbols, packageById, fileById, symbolById, rawRelations }
+}
+
+function buildPackageItems(pkg: CardsPackage, renderedSymbolIds: Set<string>): PackageItem[] {
+    const items: PackageItem[] = []
+    for (const file of pkg.files) {
+        items.push({ type: 'file', file })
+        for (const symbol of file.symbols) {
+            if (renderedSymbolIds.has(symbol.id)) items.push({ type: 'symbol', symbol })
+        }
+    }
+    return items.length > 0 ? items : pkg.files.map((file) => ({ type: 'file', file }))
+}
+
+function chooseRenderedSymbols(symbols: CardsSymbol[]): Set<string> {
+    const sorted = [...symbols].sort(compareSymbols)
+    return new Set(sorted.slice(0, SYMBOL_RENDER_LIMIT).map((s) => s.id))
+}
+
+function compareSymbols(a: CardsSymbol, b: CardsSymbol): number {
+    return b.degree - a.degree || b.loc - a.loc || (a.startLine ?? 0) - (b.startLine ?? 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+}
+
+function ensurePackage(packageById: Map<string, CardsPackage>, id: string, color?: string): CardsPackage {
+    const existing = packageById.get(id)
+    if (existing) return existing
+    const pkg: CardsPackage = {
+        id,
+        nodeId: packageNodeId(id),
+        title: id,
+        color: color || DEFAULT_COLOR,
+        islandCount: 1,
+        fileCount: 0,
+        spread: 0,
+        files: [],
+    }
+    packageById.set(id, pkg)
+    return pkg
+}
+
+function packageNode(pkg: CardsPackage): CardsFlowNode {
+    return {
+        id: pkg.nodeId,
+        type: 'package-card',
+        position: { x: 0, y: 0 },
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        selectable: true,
+        draggable: false,
+        connectable: false,
+        zIndex: 0,
+        style: { width: PACKAGE_W, height: PACKAGE_H },
+        data: {
+            kind: 'package',
+            label: shortPackageName(pkg.title),
+            subtitle: pkg.title,
+            detail: `${pkg.files.length} files · ${pkg.files.reduce((sum, f) => sum + f.symbolCount, 0)} symbols`,
+            accent: pkg.color,
+            metric: `${packageCohesion(pkg.spread)}% cohesion`,
+            mutedMetric: `${Math.round(pkg.spread * 100)}% spread`,
+        },
+    }
+}
+
+function layerNode(layer: CardsLayer): CardsFlowNode {
+    return {
+        id: layer.nodeId,
+        type: 'package-card',
+        position: { x: 0, y: 0 },
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        selectable: true,
+        draggable: false,
+        connectable: false,
+        zIndex: 0,
+        style: { width: PACKAGE_W, height: PACKAGE_H },
+        data: {
+            kind: 'package',
+            eyebrow: 'Layer',
+            label: layer.title,
+            subtitle: layer.id,
+            detail: `${layer.packageCount} packages · ${layer.fileCount} files`,
+            accent: layer.color,
+            metric: `${layer.symbolCount} symbols`,
+            mutedMetric: 'Click to explore',
+        },
+    }
+}
+
+function fileNode(file: CardsFile, pkg: CardsPackage): CardsFlowNode {
+    return {
+        id: file.nodeId,
+        type: 'file-card',
+        position: { x: 0, y: 0 },
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        selectable: true,
+        draggable: false,
+        connectable: false,
+        zIndex: 2,
+        style: { width: FILE_W, height: FILE_H },
+        data: {
+            kind: 'file',
+            label: file.name,
+            subtitle: file.id,
+            detail: pkg.title,
+            accent: file.color || pkg.color,
+            metric: `${file.symbolCount} symbols`,
+            mutedMetric: file.hiddenSymbolCount > 0 ? `+${file.hiddenSymbolCount} aggregated` : `${file.loc} LOC`,
+        },
+    }
+}
+
+function symbolNode(symbol: CardsSymbol): CardsFlowNode {
+    return {
+        id: symbol.nodeId,
+        type: 'symbol-card',
+        position: { x: 0, y: 0 },
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        selectable: true,
+        draggable: false,
+        connectable: false,
+        zIndex: 3,
+        style: { width: SYMBOL_W, height: SYMBOL_H },
+        data: {
+            kind: 'symbol',
+            label: symbol.name,
+            subtitle: symbol.kind || 'Symbol',
+            detail: symbol.fileId,
+            accent: symbolColor(symbol.kind),
+            metric: `${symbol.degree} links`,
+            mutedMetric: `${symbol.loc} LOC`,
+        },
+    }
+}
+
+function deriveLayers(packages: CardsPackage[]): CardsLayer[] {
+    const byId = new Map<string, CardsLayer>()
+    for (const pkg of packages) {
+        const id = layerIdForPackage(pkg.id)
+        const current = byId.get(id) ?? {
+            id,
+            nodeId: layerNodeId(id),
+            title: id,
+            color: pkg.color || DEFAULT_COLOR,
+            packageCount: 0,
+            fileCount: 0,
+            symbolCount: 0,
+            packages: [],
+        }
+        current.packages.push(pkg)
+        current.packageCount += 1
+        current.fileCount += pkg.files.length
+        current.symbolCount += pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)
+        byId.set(id, current)
+    }
+    return Array.from(byId.values()).sort((a, b) => b.fileCount - a.fileCount || a.id.localeCompare(b.id))
+}
+
+function layerIdForPackage(packageId: string): string {
+    const parts = packageId.split('/').filter(Boolean)
+    if (parts[0] === 'agentic') return 'Project Support'
+    if (parts[0] === 'web') return 'Web App'
+    if (parts[0] === 'internal') return 'Internal Services'
+    if (parts[0] === 'pkg') {
+        if (['agent', 'api', 'analyzer', 'graph', 'scalpel', 'workers'].includes(parts[1])) {
+            return `Runtime ${parts[1]}`
+        }
+        return 'Shared Packages'
+    }
+    if (parts[0] === 'cmd') return 'Command Line'
+    if (parts[0] === 'deployments' || parts[0] === 'docker' || parts[0] === 'scripts') return 'Project Support'
+    if (parts[0] === 'docs' || parts[0] === 'README.md') return 'Project Support'
+    if (parts[0] === 'tests') return 'Project Support'
+    return 'Project Support'
+}
+
+function buildPackageDetailSlice(
+    pkg: CardsPackage,
+    parsed: ParsedGraph,
+    renderedSymbolIds: Set<string>,
+    relations: CardsRelation[],
+    nodeToSelection: Map<string, CardsSelection>,
+): CardsGraphSlice {
+    const nodes: CardsFlowNode[] = []
+    const edges: CardsFlowEdge[] = []
+    const communityByNode = new Map<string, number>()
+    const localNodeIds = new Set<string>()
+
+    pkg.files.forEach((file, fileIndex) => {
+        const renderedSymbols = file.symbols.filter((symbol) => renderedSymbolIds.has(symbol.id))
+        file.renderedSymbolCount = renderedSymbols.length
+        file.hiddenSymbolCount = Math.max(0, file.symbolCount - file.renderedSymbolCount)
+        const fNode = fileNode(file, pkg)
+        nodes.push(fNode)
+        localNodeIds.add(fNode.id)
+        communityByNode.set(fNode.id, fileIndex)
+        nodeToSelection.set(file.nodeId, { kind: 'file', id: file.id, nodeId: file.nodeId, file, pkg })
+
+        for (const symbol of renderedSymbols) {
+            symbol.rendered = true
+            const sNode = symbolNode(symbol)
+            nodes.push(sNode)
+            localNodeIds.add(sNode.id)
+            communityByNode.set(sNode.id, fileIndex)
+            nodeToSelection.set(symbol.nodeId, { kind: 'symbol', id: symbol.id, nodeId: symbol.nodeId, symbol, file, pkg })
+            edges.push(hierarchyEdge(`file-symbol:${file.id}:${symbol.id}`, file.nodeId, symbol.nodeId, 'symbol'))
+        }
+    })
+
+    for (const relation of relations) {
+        if (localNodeIds.has(relation.sourceNodeId) && localNodeIds.has(relation.targetNodeId)) {
+            edges.push(relationEdge(relation))
+            continue
+        }
+        const source = parsed.symbolById.get(relation.source)
+        const target = parsed.symbolById.get(relation.target)
+        const sourceFile = source ? parsed.fileById.get(source.fileId) : undefined
+        const targetFile = target ? parsed.fileById.get(target.fileId) : undefined
+        if (sourceFile?.packageId === pkg.id && targetFile && localNodeIds.has(sourceFile.nodeId)) {
+            const portal = portalPackageNode(parsed.packageById.get(targetFile.packageId), targetFile.packageId)
+            if (!localNodeIds.has(portal.id)) {
+                nodes.push(portal)
+                localNodeIds.add(portal.id)
+                communityByNode.set(portal.id, communityByNode.size)
+            }
+            edges.push(portalRelationEdge(relation, sourceFile.nodeId, portal.id))
+        } else if (targetFile?.packageId === pkg.id && sourceFile && localNodeIds.has(targetFile.nodeId)) {
+            const portal = portalPackageNode(parsed.packageById.get(sourceFile.packageId), sourceFile.packageId)
+            if (!localNodeIds.has(portal.id)) {
+                nodes.push(portal)
+                localNodeIds.add(portal.id)
+                communityByNode.set(portal.id, communityByNode.size)
+            }
+            edges.push(portalRelationEdge(relation, portal.id, targetFile.nodeId))
+        }
+    }
+
+    return {
+        nodes: layoutCardsWithForce(nodes, edges, communityByNode),
+        edges,
+    }
+}
+
+function aggregateLayerEdges(
+    relations: CardsRelation[],
+    parsed: ParsedGraph,
+    layerByPackage: Map<string, CardsLayer>,
+): CardsFlowEdge[] {
+    const buckets = new Map<string, { source: CardsLayer; target: CardsLayer; count: number; relTypes: Set<string> }>()
+    for (const relation of relations) {
+        const sourceSymbol = parsed.symbolById.get(relation.source)
+        const targetSymbol = parsed.symbolById.get(relation.target)
+        const sourceFile = sourceSymbol ? parsed.fileById.get(sourceSymbol.fileId) : undefined
+        const targetFile = targetSymbol ? parsed.fileById.get(targetSymbol.fileId) : undefined
+        if (!sourceFile || !targetFile) continue
+        const sourceLayer = layerByPackage.get(sourceFile.packageId)
+        const targetLayer = layerByPackage.get(targetFile.packageId)
+        if (!sourceLayer || !targetLayer || sourceLayer.id === targetLayer.id) continue
+        const [edgeSource, edgeTarget] = sourceLayer.id < targetLayer.id ? [sourceLayer, targetLayer] : [targetLayer, sourceLayer]
+        const key = `${edgeSource.id.length}:${edgeSource.id}\u0000${edgeTarget.id}`
+        const existing = buckets.get(key)
+        if (existing) {
+            existing.count += 1
+            existing.relTypes.add(relation.relType)
+        } else {
+            buckets.set(key, { source: edgeSource, target: edgeTarget, count: 1, relTypes: new Set([relation.relType]) })
+        }
+    }
+    return Array.from(buckets.values()).sort((a, b) => b.count - a.count).slice(0, 6).map((bucket, index) => ({
+        id: `layer-rel:${index}:${bucket.source.id}->${bucket.target.id}`,
+        source: bucket.source.nodeId,
+        target: bucket.target.nodeId,
+        label: String(bucket.count),
+        data: {
+            kind: 'aggregated',
+            relType: Array.from(bucket.relTypes).join(', '),
+            sourceEntity: bucket.source.id,
+            targetEntity: bucket.target.id,
+        },
+        style: {
+            stroke: 'rgba(212,165,116,0.42)',
+            strokeWidth: Math.min(1 + Math.log2(bucket.count + 1), 5),
+        },
+        labelStyle: { fill: '#a39787', fontSize: 11, fontWeight: 600 },
+    }))
+}
+
+function aggregatePackageEdges(relations: CardsRelation[], parsed: ParsedGraph, packageFilter?: Set<string>): CardsFlowEdge[] {
+    const buckets = new Map<string, { source: CardsPackage; target: CardsPackage; count: number; relTypes: Set<string> }>()
+    for (const relation of relations) {
+        const source = parsed.symbolById.get(relation.source)
+        const target = parsed.symbolById.get(relation.target)
+        const sourceFile = source ? parsed.fileById.get(source.fileId) : undefined
+        const targetFile = target ? parsed.fileById.get(target.fileId) : undefined
+        if (!sourceFile || !targetFile || sourceFile.packageId === targetFile.packageId) continue
+        if (packageFilter && (!packageFilter.has(sourceFile.packageId) || !packageFilter.has(targetFile.packageId))) continue
+        const sourcePkg = parsed.packageById.get(sourceFile.packageId)
+        const targetPkg = parsed.packageById.get(targetFile.packageId)
+        if (!sourcePkg || !targetPkg) continue
+        const key = `${sourcePkg.id.length}:${sourcePkg.id}\u0000${targetPkg.id}`
+        const existing = buckets.get(key)
+        if (existing) {
+            existing.count += 1
+            existing.relTypes.add(relation.relType)
+        } else {
+            buckets.set(key, { source: sourcePkg, target: targetPkg, count: 1, relTypes: new Set([relation.relType]) })
+        }
+    }
+    return Array.from(buckets.values()).sort((a, b) => b.count - a.count).slice(0, 24).map((bucket, index) => ({
+        id: `pkg-rel:${index}:${bucket.source.id}->${bucket.target.id}`,
+        source: bucket.source.nodeId,
+        target: bucket.target.nodeId,
+        label: String(bucket.count),
+        data: {
+            kind: 'aggregated',
+            relType: Array.from(bucket.relTypes).join(', '),
+            sourceEntity: bucket.source.id,
+            targetEntity: bucket.target.id,
+        },
+        style: {
+            stroke: 'rgba(212,165,116,0.42)',
+            strokeWidth: Math.min(1 + Math.log2(bucket.count + 1), 5),
+        },
+        labelStyle: { fill: '#a39787', fontSize: 11, fontWeight: 600 },
+    }))
+}
+
+async function layoutOverviewWithElk(nodes: CardsFlowNode[], edges: CardsFlowEdge[]): Promise<CardsFlowNode[]> {
+    if (nodes.length === 0) return nodes
+    try {
+        const positioned = await elk.layout({
+            id: 'ua-cards-overview',
+            layoutOptions: {
+                algorithm: 'layered',
+                'elk.direction': 'DOWN',
+                'elk.layered.spacing.nodeNodeBetweenLayers': '72',
+                'elk.spacing.nodeNode': '42',
+                'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+                'elk.edgeRouting': 'ORTHOGONAL',
+                'elk.padding': '[top=40,left=40,right=40,bottom=40]',
+            },
+            children: nodes.map((node) => ({ id: node.id, width: PACKAGE_W, height: PACKAGE_H })),
+            edges: edges.map((edge) => ({ id: edge.id, sources: [edge.source], targets: [edge.target] })),
+        })
+        const positions = new Map<string, { x: number; y: number }>()
+        for (const child of positioned.children ?? []) {
+            positions.set(child.id, { x: child.x ?? 0, y: child.y ?? 0 })
+        }
+        return nodes.map((node) => ({ ...node, position: positions.get(node.id) ?? node.position }))
+    } catch (err) {
+        console.error('[ua-cards] overview ELK layout failed; using fallback', err)
+        return fallbackLayeredLayout(nodes)
+    }
+}
+
+function hierarchyEdge(id: string, source: string, target: string, relType: string): CardsFlowEdge {
+    return {
+        id,
+        source,
+        target,
+        data: { kind: 'hierarchy', relType, sourceEntity: source, targetEntity: target },
+        style: { stroke: 'rgba(212,165,116,0.18)', strokeWidth: 1, strokeDasharray: '4 4' },
+    }
+}
+
+function portalPackageNode(pkg: CardsPackage | undefined, fallbackId: string): CardsFlowNode {
+    const id = `portal:${fallbackId}`
+    return {
+        id,
+        type: 'package-card',
+        position: { x: 0, y: 0 },
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        selectable: true,
+        draggable: false,
+        connectable: false,
+        zIndex: 1,
+        style: { width: PACKAGE_W, height: PACKAGE_H },
+        data: {
+            kind: 'package',
+            label: shortPackageName(pkg?.title ?? fallbackId),
+            subtitle: pkg?.title ?? fallbackId,
+            detail: 'Connected package',
+            accent: pkg?.color ?? DEFAULT_COLOR,
+            metric: `${pkg?.fileCount ?? 0} files`,
+            mutedMetric: 'portal',
+        },
+    }
+}
+
+function portalRelationEdge(relation: CardsRelation, source: string, target: string): CardsFlowEdge {
+    return {
+        id: `portal:${relation.id}:${source}->${target}`,
+        source,
+        target,
+        data: {
+            kind: 'aggregated',
+            relType: relation.relType,
+            scope: relation.scope,
+            sourceEntity: relation.source,
+            targetEntity: relation.target,
+        },
+        style: { stroke: 'rgba(212,165,116,0.22)', strokeWidth: 1, strokeDasharray: '4 4' },
+    }
+}
+
+function relationEdge(relation: CardsRelation): CardsFlowEdge {
+    return {
+        id: relation.id,
+        source: relation.sourceNodeId,
+        target: relation.targetNodeId,
+        data: {
+            kind: relation.aggregated ? 'aggregated' : 'relation',
+            relType: relation.relType,
+            scope: relation.scope,
+            sourceEntity: relation.source,
+            targetEntity: relation.target,
+        },
+        style: {
+            stroke: relation.aggregated ? 'rgba(212,165,116,0.28)' : 'rgba(212,165,116,0.42)',
+            strokeWidth: relation.aggregated ? 1.15 : 1.5,
+        },
+    }
+}
+
+interface CardsForceNode extends SimulationNodeDatum {
+    id: string
+    community: number
+    kind: CardsNodeKind
+}
+
+interface CardsForceLink extends SimulationLinkDatum<CardsForceNode> {
+    source: string | CardsForceNode
+    target: string | CardsForceNode
+    kind: CardsEdgeKind
+}
+
+function layoutCardsWithForce(
+    nodes: CardsFlowNode[],
+    edges: CardsFlowEdge[],
+    communityByNode: Map<string, number>,
+): CardsFlowNode[] {
+    if (nodes.length === 0) return nodes
+
+    const nodeIds = new Set(nodes.map((node) => node.id))
+    const simNodes: CardsForceNode[] = nodes.map((node, index) => {
+        const community = communityByNode.get(node.id) ?? 0
+        const center = communityCenter(community, communityByNode)
+        const jitter = deterministicJitter(node.id, index)
+        return {
+            id: node.id,
+            community,
+            kind: node.data.kind,
+            x: center.x + jitter.x,
+            y: center.y + jitter.y,
+        }
+    })
+    const simLinks: CardsForceLink[] = edges
+        .filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target) && edge.source !== edge.target)
+        .map((edge) => ({
+            source: edge.source,
+            target: edge.target,
+            kind: edge.data?.kind ?? 'relation',
+        }))
+
+    const communityCount = Math.max(1, new Set(communityByNode.values()).size)
+    const graphScale = Math.max(1200, Math.min(10000, communityCount * 120))
+    const isLarge = nodes.length > 900
+    const simulation = forceSimulation<CardsForceNode>(simNodes)
+        .force(
+            'link',
+            forceLink<CardsForceNode, CardsForceLink>(simLinks)
+                .id((node) => node.id)
+                .distance((link) => (link.kind === 'hierarchy' ? 125 : link.kind === 'aggregated' ? 260 : 190))
+                .strength((link) => (link.kind === 'hierarchy' ? 0.34 : 0.12)),
+        )
+        .force('charge', forceManyBody().strength(isLarge ? -680 : -520).distanceMax(1600))
+        .force('center', forceCenter(0, 0).strength(0.025))
+        .force(
+            'collide',
+            forceCollide<CardsForceNode>()
+                .radius((node) => collisionRadius(node.kind))
+                .strength(0.86),
+        )
+        .force(
+            'clusterX',
+            forceX<CardsForceNode>((node) => Math.cos(communityAngle(node.community, communityCount)) * graphScale).strength(0.22),
+        )
+        .force(
+            'clusterY',
+            forceY<CardsForceNode>((node) => Math.sin(communityAngle(node.community, communityCount)) * graphScale).strength(0.22),
+        )
+
+    simulation.tick(isLarge ? 220 : 180)
+    simulation.stop()
+
+    const positions = new Map(simNodes.map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]))
+    return nodes.map((node) => {
+        const size = nodeSize(node)
+        const position = positions.get(node.id) ?? { x: 0, y: 0 }
+        return {
+            ...node,
+            position: {
+                x: position.x - size.width / 2,
+                y: position.y - size.height / 2,
+            },
+            style: { ...(node.style ?? {}), width: size.width, height: size.height },
+        }
+    })
+}
+
+function nodeSize(node: CardsFlowNode): { width: number; height: number } {
+    if (node.data.kind === 'package') return { width: PACKAGE_W, height: PACKAGE_H }
+    if (node.data.kind === 'file') return { width: FILE_W, height: FILE_H }
+    return { width: SYMBOL_W, height: SYMBOL_H }
+}
+
+function fallbackLayeredLayout(nodes: CardsFlowNode[]): CardsFlowNode[] {
+    const buckets: Record<CardsNodeKind, CardsFlowNode[]> = { package: [], file: [], symbol: [] }
+    for (const node of nodes) buckets[node.data.kind].push(node)
+    const columns = Math.max(1, Math.ceil(Math.sqrt(nodes.length)))
+    const gapX = 96
+    const gapY = 180
+    let y = 0
+    const output: CardsFlowNode[] = []
+    for (const kind of ['package', 'file', 'symbol'] as CardsNodeKind[]) {
+        const bucket = buckets[kind]
+        const maxH = kind === 'package' ? PACKAGE_H : kind === 'file' ? FILE_H : SYMBOL_H
+        for (let i = 0; i < bucket.length; i++) {
+            const size = nodeSize(bucket[i])
+            output.push({
+                ...bucket[i],
+                position: {
+                    x: (i % columns) * (FILE_W + gapX),
+                    y: y + Math.floor(i / columns) * (maxH + 40),
+                },
+                style: { ...(bucket[i].style ?? {}), width: size.width, height: size.height },
+            })
+        }
+        y += Math.ceil(bucket.length / columns) * (maxH + 40) + gapY
+    }
+    return output
+}
+
+function communityAngle(index: number, count: number): number {
+    if (count <= 1) return 0
+    return (2 * Math.PI * index) / count
+}
+
+function communityCenter(index: number, communityByNode: Map<string, number>): { x: number; y: number } {
+    const communityCount = Math.max(1, new Set(communityByNode.values()).size)
+    const radius = Math.max(1200, Math.min(10000, communityCount * 120))
+    const angle = communityAngle(index, communityCount)
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+}
+
+function deterministicJitter(id: string, index: number): { x: number; y: number } {
+    let hash = 2166136261
+    for (let i = 0; i < id.length; i++) {
+        hash ^= id.charCodeAt(i)
+        hash = Math.imul(hash, 16777619)
+    }
+    const a = ((hash >>> 0) % 6283) / 1000
+    const r = 40 + ((hash >>> 8) % 220) + (index % 17) * 3
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r }
+}
+
+function collisionRadius(kind: CardsNodeKind): number {
+    if (kind === 'package') return Math.max(PACKAGE_W, PACKAGE_H) / 2 + 40
+    if (kind === 'file') return Math.max(FILE_W, FILE_H) / 2 + 34
+    return Math.max(SYMBOL_W, SYMBOL_H) / 2 + 28
+}
+
+export function selectedNodes(model: CardsGraphModel, selectedNodeId: string | null): Set<string> {
+    if (!selectedNodeId) return new Set()
+    return new Set([selectedNodeId, ...Array.from(model.neighborsByNode.get(selectedNodeId) ?? new Set<string>())])
+}
+
+export function selectedEdges(model: CardsGraphModel, selectedNodeId: string | null): Set<string> {
+    if (!selectedNodeId) return new Set()
+    return new Set(Array.from(model.edgeIdsByNode.get(selectedNodeId) ?? new Set<string>()))
+}
+
+export function packageCohesion(spread: number): number {
+    const safe = Math.max(0, Math.min(1, spread))
+    return Math.max(0, Math.min(100, Math.round((1 - safe) * 100)))
+}
+
+function addSet(map: Map<string, Set<string>>, key: string, value: string) {
+    const set = map.get(key) ?? new Set<string>()
+    set.add(value)
+    map.set(key, set)
+}
+
+function packageNodeId(id: string): string {
+    return `pkg:${id}`
+}
+
+function layerNodeId(id: string): string {
+    return `layer:${id}`
+}
+
+function fileNodeId(id: string): string {
+    return `file:${id}`
+}
+
+function symbolNodeId(id: string): string {
+    return `sym:${id}`
+}
+
+function symbolColor(kind: string): string {
+    if (kind === 'Function') return '#3b82f6'
+    if (kind === 'Method') return '#22c55e'
+    if (kind === 'Class') return '#f59e0b'
+    if (kind === 'Struct') return '#8b5cf6'
+    if (kind === 'Interface') return '#06b6d4'
+    if (kind === 'Enum') return '#ec4899'
+    if (kind === 'NamedType' || kind === 'TypeAlias' || kind === 'Type') return '#8b5cf6'
+    if (kind === 'Constant') return '#f59e0b'
+    if (kind === 'Variable') return '#3b82f6'
+    return '#94a3b8'
+}
+
+function shortPackageName(pkg: string): string {
+    const parts = pkg.split('/').filter(Boolean)
+    if (parts.length <= 2) return pkg || '(root)'
+    return parts.slice(-2).join('/')
+}
+
+function strProp(props: Record<string, unknown> | undefined, key: string): string {
+    const v = props?.[key]
+    return typeof v === 'string' ? v : v == null ? '' : String(v)
+}
+
+function numProp(props: Record<string, unknown> | undefined, key: string, fallback: number): number {
+    const v = props?.[key]
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+    const n = Number(v)
+    return Number.isFinite(n) ? n : fallback
+}
+
+function optionalNumProp(props: Record<string, unknown> | undefined, key: string): number | undefined {
+    const v = props?.[key]
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+    const n = Number(v)
+    return Number.isFinite(n) ? n : undefined
+}
+
+function baseNameClient(path: string): string {
+    const parts = path.split(/[\\/]/).filter(Boolean)
+    return parts[parts.length - 1] || path
+}

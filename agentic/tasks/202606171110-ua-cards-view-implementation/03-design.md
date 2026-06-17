@@ -1,0 +1,72 @@
+# 方案设计：UA 风格 Cards graph 首版
+
+## 候选方案
+
+### 方案 A：继续基于 MapLibre 画 Cards
+
+已被用户否定。旧实现缩放与 UI 展示不符合 Understand Anything 的交互形态，且线条无法做到 React Flow 默认曲线边的观感。
+
+### 方案 B：直接引入 React Flow，前端适配现有 GeoJSON
+
+优点是能快速对齐 Understand Anything 的画布、节点、边和交互手感，并复用现有后端事实源。缺点是首版仍需要前端限制大图规模和做投影布局。
+
+### 方案 C：新增专门后端 Cards API
+
+优点是数据契约更干净。缺点是会扩大后端范围，当前用户要求先开干，不适合作为第一片。
+
+## 最终方案
+
+采用方案 B，并按 Understand Anything 源码对照升级为三层 React Flow 视图：
+
+1. 项目概览层：先展示 layer cluster，不一次性铺开所有文件与符号。
+2. Layer 包层：点击 layer 后展示该 layer 下的 package card 与 package 间聚合关系。
+3. Package 详情层：点击 package 后展示该 package 内 file/symbol card 和外部 package portal 关系。
+
+## 实施切片
+
+1. 路由壳：恢复 `view=cards`，dynamic import 新 `CardsGraphPage`。
+2. 数据适配：新增 `buildUaCardsModel(data)`，从 GeoJSON 构造 package/file/symbol 节点和关系边，并同步构造 `GraphInfoPanel` 所需索引。
+3. 布局：
+   - overview 与 layer package view 使用 ELK layered，对齐 UA 的结构视图。
+   - package detail 使用 d3-force，并按 file community 聚类。
+   - relEdge 优先连接真实 symbol；如果 symbol 未进入渲染预算，则聚合到 file 节点。
+4. Renderer：使用 React Flow：
+   - `BackgroundVariant.Dots`。
+   - `Controls`。
+   - `MiniMap`。
+   - 默认曲线边。
+   - nodes 不可拖拽，不可连线。
+5. UA 风格 UI：
+   - 深色根背景、gold accent、elevated cards。
+   - 顶部 header + 独立 SearchBar 双行结构。
+   - Overview / Learn / Deep Dive、Structural / Domain、Diff、Detail、类型筛选、Filter / Export / Path / Theme / Help 入口。
+   - 右侧未选中态为 ProjectOverview + Project Tour；选中态为实体信息面板。
+   - 节点点击高亮选中节点、邻居节点和一跳边。
+   - 首次进入显示 onboarding overlay，可 Skip forever。
+6. 搜索：
+   - 搜索覆盖 layer/package/file/rendered symbol。
+   - 对未渲染 symbol 也做全量搜索；命中后导航到所属 file，并在右侧文件信息里展示符号列表。
+   - 点击搜索结果会切换到目标所在 layer/package，并把选中节点居中。
+7. i18n：
+   - `locales.ts` 提供 `zh` 和 `en`。
+   - 通过浏览器语言选择，默认中文。
+8. 验证：
+   - 单元测试覆盖 GeoJSON → Cards model。
+   - 构建验证。
+   - 本地部署 3002 进行前端冒烟。
+
+## 兼容性
+
+- 默认 `view=map` 和缺省 `/graph` 不变。
+- `view=cards` 仅加载新增 React Flow bundle。
+- 不影响 `_v2` / `_legacy` 隐藏入口。
+
+## 风险与控制
+
+- 大图渲染风险：首版设置 symbol 预算，优先显示 degree 高、loc 高或排序靠前的 symbol；其余通过 file 聚合。
+- UI 完整度风险：先对齐 UA 的核心工作台和画布交互，tour/diff/code viewer 作为后续片段。
+- 数据语义风险：GeoJSON 是地图视图契约，不是 Cards 专属契约；适配层集中封装，后续可替换为专门 API。
+
+## 回滚方案
+
+回滚本次提交即可移除新 `view=cards` 入口，不影响默认地图。

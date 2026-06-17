@@ -1,0 +1,36 @@
+# 交付总结：UA 风格 Cards graph 首版
+
+本次在 `feat/graph-cards-view` 分支恢复并重做了 `/codesets/[id]/graph?view=cards`。
+
+## 交付内容
+
+- 新增 Cards 视图入口，默认 `/graph` MapLibre 地图不变。
+- 新增 GeoJSON 到 UA Cards model 的适配层：
+  - 项目概览层为 layer card。
+  - layer 层为 package card。
+  - package 层为 file/symbol card 与外部 package portal。
+  - 关系边复用同一套 relEdge 数据，按层级做聚合或真实连接。
+- 新增 UA 风格 React Flow 工作台：
+  - 全屏深色 UI。
+  - header + SearchBar 双行结构。
+  - Overview / Learn / Deep Dive、Structural / Domain、Diff、Detail、类型筛选、Filter / Export / Path / Theme / Help。
+  - Controls、MiniMap、点状背景。
+  - 右侧 ProjectOverview / Project Tour / 实体信息面板。
+  - onboarding overlay。
+- 搜索升级：
+  - 覆盖 layer/package/file/rendered symbol。
+  - 全量搜索未渲染 symbol；命中后定位到所属 file。
+  - 点击结果切换到目标层级并居中选中节点。
+- 新增 `ua-cards-model` 单测。
+- 新增代码级对照文档：`06-code-level-comparison.md`。
+
+## 验证结论
+
+- `npm run test -- ua-cards-model`：通过。
+- `npm run build`：通过。
+- 3002 真实部署：通过。
+- Chromium 症状级验证：overview、onboarding、搜索 `ContextAssembler`、搜索结果导航、选中节点居中、console error 均通过。
+
+## 闭环结论
+
+本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并部署在 3002 可验。仍需后续继续推进 container 折叠/展开、Path Finder、Code Viewer、Diff overlay 等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。
