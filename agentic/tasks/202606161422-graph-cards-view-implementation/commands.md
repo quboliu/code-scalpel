@@ -120,3 +120,22 @@
 | 118 | `git add ...` | 暂存本轮 cards layout、GeoJSON 错误处理与任务文档 | 成功 |
 | 119 | `git commit --amend --no-edit` | 将本轮改动合入 feature 分支现有提交 | 成功，最终提交以 `git log -1` 为准 |
 | 120 | `git push --force-with-lease origin feat/graph-cards-view` | 安全更新远端 feature 分支 | 成功，最终远端提交以 `origin/feat/graph-cards-view` 为准 |
+| 121 | `sed -n ... diagnose/SKILL.md` / `sed -n ... frontend-verify/SKILL.md` | Mac 触控板缩放缺陷诊断前读取相关 skill | 成功 |
+| 122 | `frontend-verify withPage cards small-delta repro` | 复现当前小步 wheel delta 被吞掉 | 成功复现，80 次 `deltaY=-1` 后 zoom `28%→28%`，`CONSOLE_ERRORS: 0` |
+| 123 | `apply_patch` | 补充 Mac 触控板缩放的需求、现状和设计文档 | 成功 |
+| 124 | `apply_patch` | 将 cards viewport 缩放重构为高精度 camera ref + rAF 合批 DOM 写入 | 成功 |
+| 125 | `npm run test -- geojson-api cards-model` / `npx tsc --noEmit --pretty false` | 重构后跑单测和类型检查 | 成功，2 个测试文件、5 个测试通过，TypeScript 通过 |
+| 126 | `frontend-verify withPage cards small-delta after` | 验证触控板式小 delta 可连续缩放 | 成功，80 次 `deltaY=-1` 后 zoom `28%→31%`，高精度 transform `scale(0.308213)`，`CONSOLE_ERRORS: 0` |
+| 127 | `frontend-verify withPage cards zoom/pan regression` | 验证大 delta wheel、拖拽平移和内容渲染未回退 | 成功，大 delta zoom `28%→51%`，拖拽 scroll 变化，`483` 个 file card、`93` 个 package，`CONSOLE_ERRORS: 0` |
+| 128 | `apply_patch` | 补充 Mac 触控板缩放修复的验证和交付记录 | 成功 |
+| 129 | `sed -n ... diagnose/SKILL.md` / `sed -n ... frontend-verify/SKILL.md` | 对比 cards 与 map 缩放丝滑度前读取相关 skill | 成功 |
+| 130 | `git status --short --branch` / `ss -ltnp` | 检查 feature 分支改动和 3002 服务状态 | 成功，3002 ready，工作区仍为本任务未提交改动 |
+| 131 | `frontend-verify withPage /graph and /graph?view=map` | 核对用户贴出的两个 URL 实际渲染路径 | 成功，二者均为 MapLibre canvas，`cards=0`、`canvasCount=1`、`mapCanvas=true`、`CONSOLE_ERRORS: 0` |
+| 132 | `frontend-verify withPage map/cards zoom compare` / `sed -n ... page.tsx CardsGraphView.tsx MapLibreView.tsx` | 对比 MapLibre 与 Cards 视图的渲染底座和缩放链路 | 成功，map 为 `1` 个 canvas / `271` DOM 节点；cards 为 `483` file card / `93` package / `9701` DOM 节点；cards zoom `28%→32%`，map zoom `5.70→6.56` |
+| 133 | `nl -ba ... page.tsx CardsGraphView.tsx MapLibreView.tsx` | 记录路由分发、Cards camera 和 MapLibre 初始化关键行号 | 成功，确认 `/graph` 默认 `map`，Cards 使用 DOM viewport camera，MapLibre 使用 `new MapLibreMap(...)` |
+| 134 | `sed -n ... improve-codebase-architecture/SKILL.md` / `sed -n ... LANGUAGE.md` / `sed -n ... ADR 0023/0027/0024` | Cards 迁移开工前读取架构评估 skill、术语和相关 ADR | 成功 |
+| 135 | `git status --short --branch` / `git log --oneline -3` / `date +%Y%m%d%H%M` | 开始迁移前核对 feature 分支、现有未提交改动和新任务时间戳 | 成功，当前分支 `feat/graph-cards-view`，新任务时间戳 `202606170242` |
+| 136 | `git diff --stat` / `git diff --check` | 触控板修复提交前检查改动范围和 whitespace | 成功，范围为 cards viewport 和任务文档；无 whitespace 问题 |
+| 137 | `npm run test -- geojson-api cards-model` / `npx tsc --noEmit --pretty false` | 提交触控板修复前跑聚焦测试和类型检查 | 成功，2 个测试文件、5 个测试通过；TypeScript 通过 |
+| 138 | `git add ... && git commit ... && git push origin feat/graph-cards-view` | 提交并推送 Mac 触控板缩放修复 | 成功，提交 `b68cf3c3` 推送到远端 feature 分支 |
+| 139 | `apply_patch` + `git commit --amend --no-edit` + `git push --force-with-lease origin feat/graph-cards-view` | 补记 commit/push 命令并更新远端提交 | 成功，最终提交以 `git log -1` 为准 |

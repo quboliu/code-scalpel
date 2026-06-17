@@ -22,25 +22,97 @@ const MIN_ZOOM = 0.16
 const MAX_ZOOM = 2.4
 const READABLE_MIN_ZOOM = 0.28
 const ZOOM_STEP = 1.22
+const INITIAL_ZOOM = 0.86
+const WHEEL_ZOOM_SENSITIVITY = 0.0012
+
+type ViewportCamera = {
+    zoom: number
+    scrollLeft: number
+    scrollTop: number
+}
 
 export function CardsGraphView({ projectId, model, projection }: CardsGraphViewProps) {
     const viewportRef = useRef<HTMLDivElement | null>(null)
+    const sizerRef = useRef<HTMLDivElement | null>(null)
+    const layerRef = useRef<HTMLDivElement | null>(null)
+    const zoomBadgeRef = useRef<HTMLSpanElement | null>(null)
+    const cameraRef = useRef<ViewportCamera>({ zoom: INITIAL_ZOOM, scrollLeft: 0, scrollTop: 0 })
+    const zoomRef = useRef(INITIAL_ZOOM)
+    const frameRef = useRef<number | null>(null)
     const panRef = useRef<{ pointerId: number; x: number; y: number; scrollLeft: number; scrollTop: number } | null>(null)
-    const [zoom, setZoom] = useState(0.86)
     const [query, setQuery] = useState('')
     const [selectedFileId, setSelectedFileId] = useState<string | null>(null)
     const [isPanning, setIsPanning] = useState(false)
 
     const normalizedQuery = query.trim().toLowerCase()
 
-    const centerViewport = useCallback((nextZoom: number) => {
+    const updateZoomBadge = useCallback((nextZoom: number) => {
+        const badge = zoomBadgeRef.current
+        if (badge) badge.textContent = `${Math.round(nextZoom * 100)}%`
+    }, [])
+
+    const applyCameraNow = useCallback(() => {
         const viewport = viewportRef.current
-        if (!viewport) return
-        requestAnimationFrame(() => {
-            viewport.scrollLeft = Math.max(0, (projection.width * nextZoom - viewport.clientWidth) / 2)
-            viewport.scrollTop = Math.max(0, (projection.height * nextZoom - viewport.clientHeight) / 2)
+        const sizer = sizerRef.current
+        const layer = layerRef.current
+        if (!viewport || !sizer || !layer) return
+
+        const camera = cameraRef.current
+        const nextZoom = clamp(camera.zoom, MIN_ZOOM, MAX_ZOOM)
+        const width = Math.ceil(projection.width * nextZoom)
+        const height = Math.ceil(projection.height * nextZoom)
+        const maxLeft = Math.max(0, width - viewport.clientWidth)
+        const maxTop = Math.max(0, height - viewport.clientHeight)
+        const nextLeft = clamp(camera.scrollLeft, 0, maxLeft)
+        const nextTop = clamp(camera.scrollTop, 0, maxTop)
+
+        camera.zoom = nextZoom
+        camera.scrollLeft = nextLeft
+        camera.scrollTop = nextTop
+        zoomRef.current = nextZoom
+
+        sizer.style.width = `${width}px`
+        sizer.style.height = `${height}px`
+        layer.style.transform = `translateZ(0) scale(${nextZoom})`
+        viewport.scrollLeft = nextLeft
+        viewport.scrollTop = nextTop
+        updateZoomBadge(nextZoom)
+    }, [projection.height, projection.width, updateZoomBadge])
+
+    const scheduleCameraApply = useCallback(() => {
+        if (frameRef.current != null) return
+        frameRef.current = requestAnimationFrame(() => {
+            frameRef.current = null
+            applyCameraNow()
         })
-    }, [projection.height, projection.width])
+    }, [applyCameraNow])
+
+    const syncCameraFromDom = useCallback(() => {
+        if (frameRef.current != null) return cameraRef.current
+        const viewport = viewportRef.current
+        if (!viewport) return cameraRef.current
+        cameraRef.current = {
+            zoom: zoomRef.current,
+            scrollLeft: viewport.scrollLeft,
+            scrollTop: viewport.scrollTop,
+        }
+        return cameraRef.current
+    }, [])
+
+    const setCamera = useCallback((nextZoom: number, scrollLeft: number, scrollTop: number, immediate = false) => {
+        cameraRef.current.zoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM)
+        cameraRef.current.scrollLeft = scrollLeft
+        cameraRef.current.scrollTop = scrollTop
+        if (immediate) {
+            if (frameRef.current != null) {
+                cancelAnimationFrame(frameRef.current)
+                frameRef.current = null
+            }
+            applyCameraNow()
+        } else {
+            scheduleCameraApply()
+        }
+    }, [applyCameraNow, scheduleCameraApply])
 
     const fitAllToViewport = useCallback(() => {
         const viewport = viewportRef.current
@@ -49,43 +121,66 @@ export function CardsGraphView({ projectId, model, projection }: CardsGraphViewP
             1.1,
             Math.max(MIN_ZOOM, Math.min((viewport.clientWidth - 40) / projection.width, (viewport.clientHeight - 40) / projection.height)),
         )
-        setZoom(roundZoom(next))
-        centerViewport(roundZoom(next))
-    }, [centerViewport, projection.height, projection.width])
+        setCamera(
+            next,
+            Math.max(0, (projection.width * next - viewport.clientWidth) / 2),
+            Math.max(0, (projection.height * next - viewport.clientHeight) / 2),
+            true,
+        )
+    }, [projection.height, projection.width, setCamera])
 
     const fitReadableToViewport = useCallback(() => {
         const viewport = viewportRef.current
         if (!viewport || projection.width <= 0 || projection.height <= 0) return
         const fitAll = Math.min((viewport.clientWidth - 40) / projection.width, (viewport.clientHeight - 40) / projection.height)
-        const next = roundZoom(clamp(Math.max(READABLE_MIN_ZOOM, fitAll), MIN_ZOOM, 1.1))
-        setZoom(next)
-        centerViewport(next)
-    }, [centerViewport, projection.height, projection.width])
+        const next = clamp(Math.max(READABLE_MIN_ZOOM, fitAll), MIN_ZOOM, 1.1)
+        setCamera(
+            next,
+            Math.max(0, (projection.width * next - viewport.clientWidth) / 2),
+            Math.max(0, (projection.height * next - viewport.clientHeight) / 2),
+            true,
+        )
+    }, [projection.height, projection.width, setCamera])
 
     const zoomAtViewportPoint = useCallback((nextZoom: number, clientX: number, clientY: number) => {
         const viewport = viewportRef.current
-        if (!viewport) {
-            setZoom(nextZoom)
-            return
-        }
+        if (!viewport) return
+        const camera = syncCameraFromDom()
         const rect = viewport.getBoundingClientRect()
-        const worldX = (viewport.scrollLeft + clientX - rect.left) / zoom
-        const worldY = (viewport.scrollTop + clientY - rect.top) / zoom
-        setZoom(nextZoom)
-        requestAnimationFrame(() => {
-            viewport.scrollLeft = Math.max(0, worldX * nextZoom - (clientX - rect.left))
-            viewport.scrollTop = Math.max(0, worldY * nextZoom - (clientY - rect.top))
-        })
-    }, [zoom])
+        const anchorX = clientX - rect.left
+        const anchorY = clientY - rect.top
+        const currentZoom = camera.zoom || zoomRef.current
+        const clampedZoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM)
+        const worldX = (camera.scrollLeft + anchorX) / currentZoom
+        const worldY = (camera.scrollTop + anchorY) / currentZoom
+        setCamera(clampedZoom, worldX * clampedZoom - anchorX, worldY * clampedZoom - anchorY)
+    }, [setCamera, syncCameraFromDom])
+
+    const zoomAtViewportCenter = useCallback((nextZoom: number) => {
+        const viewport = viewportRef.current
+        if (!viewport) return
+        const rect = viewport.getBoundingClientRect()
+        zoomAtViewportPoint(nextZoom, rect.left + rect.width / 2, rect.top + rect.height / 2)
+    }, [zoomAtViewportPoint])
 
     const handleWheel = useCallback((event: WheelEvent) => {
         if (event.ctrlKey || Math.abs(event.deltaY) >= Math.abs(event.deltaX)) {
             event.preventDefault()
-            const factor = Math.exp(-event.deltaY * 0.0012)
-            const next = roundZoom(clamp(zoom * factor, MIN_ZOOM, MAX_ZOOM))
-            if (next !== zoom) zoomAtViewportPoint(next, event.clientX, event.clientY)
+            const viewport = viewportRef.current
+            if (!viewport) return
+            const camera = syncCameraFromDom()
+            const rect = viewport.getBoundingClientRect()
+            const anchorX = event.clientX - rect.left
+            const anchorY = event.clientY - rect.top
+            const currentZoom = camera.zoom || zoomRef.current
+            const deltaY = normalizeWheelDeltaY(event, viewport)
+            const nextZoom = clamp(currentZoom * Math.exp(-deltaY * WHEEL_ZOOM_SENSITIVITY), MIN_ZOOM, MAX_ZOOM)
+            if (Math.abs(nextZoom - currentZoom) < 1e-6) return
+            const worldX = (camera.scrollLeft + anchorX) / currentZoom
+            const worldY = (camera.scrollTop + anchorY) / currentZoom
+            setCamera(nextZoom, worldX * nextZoom - anchorX, worldY * nextZoom - anchorY)
         }
-    }, [zoom, zoomAtViewportPoint])
+    }, [setCamera, syncCameraFromDom])
 
     const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
         if (event.button !== 0) return
@@ -110,6 +205,8 @@ export function CardsGraphView({ projectId, model, projection }: CardsGraphViewP
         if (!pan || !viewport || pan.pointerId !== event.pointerId) return
         viewport.scrollLeft = pan.scrollLeft - (event.clientX - pan.x)
         viewport.scrollTop = pan.scrollTop - (event.clientY - pan.y)
+        cameraRef.current.scrollLeft = viewport.scrollLeft
+        cameraRef.current.scrollTop = viewport.scrollTop
     }, [])
 
     const finishPan = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
@@ -132,6 +229,12 @@ export function CardsGraphView({ projectId, model, projection }: CardsGraphViewP
         return () => viewport.removeEventListener('wheel', handleWheel)
     }, [handleWheel])
 
+    useEffect(() => {
+        return () => {
+            if (frameRef.current != null) cancelAnimationFrame(frameRef.current)
+        }
+    }, [])
+
     return (
         <TooltipProvider delayDuration={180}>
             <div data-testid="cards-graph-view" className="flex h-full min-h-0 flex-1 flex-col bg-[#f6f7f9] text-slate-950">
@@ -144,7 +247,7 @@ export function CardsGraphView({ projectId, model, projection }: CardsGraphViewP
                             <div className="flex items-center gap-2">
                                 <h1 className="truncate text-sm font-semibold">Cards Graph</h1>
                                 <Badge data-testid="cards-zoom-percent" variant="outline" className="hidden border-slate-300 text-slate-600 sm:inline-flex">
-                                    {Math.round(zoom * 100)}%
+                                    <span ref={zoomBadgeRef}>{Math.round(zoomRef.current * 100)}%</span>
                                 </Badge>
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
@@ -168,10 +271,10 @@ export function CardsGraphView({ projectId, model, projection }: CardsGraphViewP
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1">
-                        <IconButton label="Zoom out" onClick={() => zoomAtViewportPoint(roundZoom(Math.max(MIN_ZOOM, zoom / ZOOM_STEP)), window.innerWidth / 2, window.innerHeight / 2)}>
+                        <IconButton label="Zoom out" onClick={() => zoomAtViewportCenter(Math.max(MIN_ZOOM, zoomRef.current / ZOOM_STEP))}>
                             <ZoomOut className="h-4 w-4" />
                         </IconButton>
-                        <IconButton label="Zoom in" onClick={() => zoomAtViewportPoint(roundZoom(Math.min(MAX_ZOOM, zoom * ZOOM_STEP)), window.innerWidth / 2, window.innerHeight / 2)}>
+                        <IconButton label="Zoom in" onClick={() => zoomAtViewportCenter(Math.min(MAX_ZOOM, zoomRef.current * ZOOM_STEP))}>
                             <ZoomIn className="h-4 w-4" />
                         </IconButton>
                         <IconButton label="Fit view" onClick={fitAllToViewport}>
@@ -204,19 +307,22 @@ export function CardsGraphView({ projectId, model, projection }: CardsGraphViewP
                         )}
                     >
                         <div
+                            ref={sizerRef}
                             className="relative"
                             style={{
-                                width: Math.ceil(projection.width * zoom),
-                                height: Math.ceil(projection.height * zoom),
+                                width: Math.ceil(projection.width * zoomRef.current),
+                                height: Math.ceil(projection.height * zoomRef.current),
                             }}
                         >
                             <div
+                                ref={layerRef}
                                 className="absolute left-0 top-0"
                                 style={{
                                     width: projection.width,
                                     height: projection.height,
-                                    transform: `scale(${zoom})`,
+                                    transform: `translateZ(0) scale(${zoomRef.current})`,
                                     transformOrigin: 'top left',
+                                    willChange: 'transform',
                                 }}
                             >
                                 {projection.packages.map((pkg) => (
@@ -348,8 +454,10 @@ function matchesFile(file: CardsFile, query: string): boolean {
         || file.packageLabel.toLowerCase().includes(query)
 }
 
-function roundZoom(value: number): number {
-    return Math.round(value * 100) / 100
+function normalizeWheelDeltaY(event: WheelEvent, viewport: HTMLElement): number {
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 16
+    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * viewport.clientHeight
+    return event.deltaY
 }
 
 function clamp(value: number, min: number, max: number): number {

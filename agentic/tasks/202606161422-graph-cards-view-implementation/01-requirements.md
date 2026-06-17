@@ -19,6 +19,7 @@ Issue #47 已确认新增 `cards` Graph View Variant。该视图必须和现有 
 - 2026-06-17 追加反馈：缩放仍困难，布局仍差，页面不合理；右侧信息栏在整体图布局稳定前先移除。
 - 2026-06-17 再追加反馈：package 域分解、叠加且不明显，导致全图像所有文件卡片无序堆放在一起。
 - 2026-06-17 追加缺陷：访问 cards 视图时出现 `Cards Graph is not ready` / `geojson 请求失败：400`，错误信息无法说明真实根因。
+- 2026-06-17 追加缺陷：Mac 触控板手势缩放仍然很差；小步 `wheel` delta 被吞掉，无法像地图视图一样连续缩放。
 
 ## 2. 目标与非目标
 
@@ -37,6 +38,7 @@ Issue #47 已确认新增 `cards` Graph View Variant。该视图必须和现有 
 - 缩放应默认进入相对可读状态，并提供更顺滑的滚轮缩放与拖拽平移。
 - package 必须在 cards 视图里成为清晰的一级容器；同一 package 的文件卡片必须落在自己的 package 域内，package 域之间不能互相视觉覆盖。
 - GeoJSON 请求失败时必须展示后端错误详情；非法 project id 不能被误导性展示为布局未 ready。
+- cards viewport 缩放必须支持 Mac 触控板的小步连续 delta；缩放计算不得在交互路径里做两位小数舍入，且不得每个 wheel 事件触发整棵 cards DOM 的 React 重渲染。
 
 ### 2.2 非目标
 
@@ -60,6 +62,7 @@ Issue #47 已确认新增 `cards` Graph View Variant。该视图必须和现有 
 8. 作为代码阅读者，我希望布局未稳定前不要被右侧栏占空间，以便优先检验主图布局和缩放体验。
 9. 作为代码阅读者，我希望每个 package 域清楚包住自己的文件卡片，以便一眼看出文件归属，而不是看到一堆无序卡片。
 10. 作为代码阅读者，我希望 cards 加载失败时看到真实错误原因，以便区分布局未生成、URL 错误和后端错误。
+11. 作为 Mac 触控板用户，我希望 cards 视图能响应细粒度手势缩放，以便像 MapLibre 地图一样顺滑地缩进和缩出。
 
 ## 4. 输入与输出
 
@@ -102,6 +105,7 @@ Issue #47 已确认新增 `cards` Graph View Variant。该视图必须和现有 
 | GeoJSON 坐标过密导致卡片重叠 | 可读性差 | 中 | 使用 anchor pull + 碰撞松弛，保留语义位置但避免重叠 |
 | wheel 缩放抢占页面滚动 | 交互混乱 | 低 | 仅在 cards viewport 内阻止默认行为，并保持 scroll anchor |
 | package bbox 分散过大导致容器叠加 | 全图像无序堆放 | 高 | cards 视图不直接使用碎片 bbox 做容器尺寸，改为 package-first 容器布局 |
+| 小 delta 被 `roundZoom` 吞掉 | Mac 触控板缩放无响应/卡顿 | 高 | 改为高精度 camera ref + rAF 合批；UI 百分比只作为显示值 |
 
 ## 8. 验收标准
 
@@ -117,6 +121,7 @@ Issue #47 已确认新增 `cards` Graph View Variant。该视图必须和现有 
 | AC-8 | 右侧栏移除 | cards 页面不再渲染右侧 Context 信息栏，主画布占满剩余宽度 | 8 |
 | AC-9 | package 域清晰 | 每个 File Card 落在所属 Package 容器内，Package 容器之间无视觉重叠 | 9 |
 | AC-10 | GeoJSON 错误可诊断 | 后端 400 `Invalid project ID` 会显示到 cards 错误面板，标题不再误称 `not ready` | 10 |
+| AC-11 | 触控板小步缩放 | 连续 80 次 `deltaY=-1` 后缩放百分比必须变化，并且正常 cards 页面无 console error | 11 |
 
 ## 9. 结论
 

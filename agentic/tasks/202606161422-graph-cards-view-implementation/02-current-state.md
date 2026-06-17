@@ -60,3 +60,10 @@
 - 后端 `GetMapGeoJSONHandler` 只有在 `uuid.Parse(c.Param("id"))` 失败时返回 `400 Bad Request`，响应体为 `{"error":"Invalid project ID"}`；布局缺失走 `404`，非 400。
 - 复现非法 `/codesets/%5Bxx%5D/graph?view=cards` 时，后端返回 `400 Invalid project ID`。
 - 前端 `fetchMapGeoJSON` 原实现没有读取错误响应体，只抛 `geojson 请求失败：400`；`CardsGraphPage` 又统一显示 `Cards Graph is not ready`，导致用户无法判断是 URL/projectId 错误还是布局未生成。
+
+## 9. Mac 触控板缩放诊断
+
+- 复现脚本在真实 3002 cards 页面连续发送 80 次 `deltaY=-1`，缩放仍为 `28% -> 28%`，说明细粒度触控板 delta 被吞掉。
+- 当前 `CardsGraphView` 在 wheel 路径中执行 `roundZoom(clamp(zoom * factor, ...))`；在 `zoom=0.28` 时，单次 `deltaY=-1` 只会得到约 `0.280336`，两位小数舍入后仍是 `0.28`，因此没有任何视觉变化。
+- 当前缩放状态放在 React state 中，每次有效 wheel 都会触发 `CardsGraphView` 重渲染，并重新遍历渲染 483 张 file card 和 93 个 package island；这与 MapLibre 的 canvas camera 模型差距很大。
+- 当前滚动锚点通过 `setZoom` 后的 `requestAnimationFrame` 调整 `scrollLeft/scrollTop`，但 zoom、scroll extent 和 transform 不属于同一个高精度 camera 状态，触控板连续小步输入时会丢增量。

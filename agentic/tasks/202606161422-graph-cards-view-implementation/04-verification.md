@@ -39,6 +39,10 @@
 | cards 正常路径复查 | `frontend-verify withPage /codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards` | 通过，`483` 个 file card、`93` 个 package、无错误面板，`CONSOLE_ERRORS: 0` |
 | GeoJSON 错误修复后 build | `npm run build` | 通过；仍只有既有 lint warning，未见 cards/geojson 相关 warning |
 | build 后 3002 冒烟 | `frontend-verify withPage` | 通过，`483` 个 file card、`93` 个 package、无错误面板，`CONSOLE_ERRORS: 0` |
+| Mac 触控板小步缩放复现 | `frontend-verify withPage` + 80 次 `deltaY=-1` | 修复前复现失败，zoom `28%→28%`，说明小 delta 被吞掉 |
+| Mac 触控板小步缩放修复 | `frontend-verify withPage` + 80 次 `deltaY=-1` | 通过，zoom `28%→31%`，transform 为高精度 `scale(0.308213)`，`CONSOLE_ERRORS: 0` |
+| zoom/pan 回归 | `frontend-verify withPage` + 大 delta wheel + drag | 通过，大 delta zoom `28%→51%`，拖拽 scroll 变化，`483` 个 file card、`93` 个 package，`CONSOLE_ERRORS: 0` |
+| Mac 触控板 build 后最终冒烟 | `npm run build` + 重启 3002 + `frontend-verify withPage` | 通过，重启后 80 次 `deltaY=-1` 仍为 `28%→31%`，高精度 transform `scale(0.308213)`，`483` 个 file card、`93` 个 package，`CONSOLE_ERRORS: 0` |
 
 ## 3. 已知观察
 
@@ -48,3 +52,5 @@
 - 追加反馈已验证：wheel / 触控板缩放可用，cards projection 已改为基于 GeoJSON geometry anchor，而非顺序网格。
 - 最新追加反馈已验证：右侧信息栏已移除；package-first 两级投影已避免 package 容器视觉重叠，文件卡片被所属 package 容器包住。
 - GeoJSON 400 追加缺陷已验证：非法 project id 不再被误报为 `not ready`，后端真实错误可见；合法 dogfood UUID 正常渲染 cards。
+- Mac 触控板缩放已从两位小数 React state 改为高精度 camera；小 delta 真实页面验证已能连续累积。
+- Mac 触控板缩放最终冒烟已在 build 后重启的 3002 页面上复查，确认不是 dev 热更新中的偶发现象。
