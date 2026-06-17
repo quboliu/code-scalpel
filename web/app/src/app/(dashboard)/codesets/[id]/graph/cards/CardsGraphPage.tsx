@@ -6,7 +6,7 @@ import { AlertCircle, RefreshCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 import { fetchMapGeoJSON, MapGeoJSONRequestError, MapNotReadyError } from '../map/_map/lib/geojsonApi'
-import { CardsGraphView } from './components/CardsGraphView'
+import { CardsMapLibreView } from './components/CardsMapLibreView'
 import { buildCardsGraphModel } from './lib/cardsModel'
 import { projectCardsGraph } from './lib/cardsProjection'
 
@@ -69,5 +69,5 @@ export default function CardsGraphPage({ projectId }: CardsGraphPageProps) {
         )
     }
 
-    return <CardsGraphView projectId={projectId} model={model} projection={projection} />
+    return <CardsMapLibreView projectId={projectId} model={model} projection={projection} />
 }

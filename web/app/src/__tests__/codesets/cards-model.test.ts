@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { MapGeoJSON } from '@/app/(dashboard)/codesets/[id]/graph/map/_map/lib/geojsonApi'
 import { buildCardsGraphModel, LOOSE_PACKAGE_ID } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { projectCardsGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsProjection'
+import { buildCardsMapFeatureCollection, cardsMapBounds } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsMapLibre'
 
 function feature(
     id: string,
@@ -134,6 +135,26 @@ describe('cards graph model', () => {
                 expect(rectsOverlap(projection.packages[i], projection.packages[j])).toBe(false)
             }
         }
+    })
+
+    it('adapts cards projection into MapLibre features without changing identity', () => {
+        const model = buildCardsGraphModel(sampleGeoJSON())
+        const projection = projectCardsGraph(model)
+        const collection = buildCardsMapFeatureCollection(model, projection, { query: 'context', selectedFileId: 'pkg/rag/context.go' })
+
+        expect(collection.features.filter((item) => item.properties.kind === 'package')).toHaveLength(model.packages.length)
+        expect(collection.features.filter((item) => item.properties.kind === 'package-label')).toHaveLength(model.packages.length)
+        expect(collection.features.filter((item) => item.properties.kind === 'file')).toHaveLength(model.files.length)
+        expect(collection.features.filter((item) => item.properties.kind === 'file-label')).toHaveLength(model.files.length)
+        expect(collection.bbox).toEqual(cardsMapBounds(projection))
+
+        const selectedFile = collection.features.find((item) => item.properties.kind === 'file' && item.properties.fileId === 'pkg/rag/context.go')
+        const looseFile = collection.features.find((item) => item.properties.kind === 'file' && item.properties.fileId === 'loose.go')
+        expect(selectedFile?.properties.selected).toBe(true)
+        expect(selectedFile?.properties.matched).toBe(true)
+        expect(looseFile?.properties.selected).toBe(false)
+        expect(looseFile?.properties.matched).toBe(false)
+        expect(selectedFile?.geometry.type).toBe('Polygon')
     })
 })
 
