@@ -26,6 +26,12 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
   - 点击或搜索到文件/符号时，展开对应文件容器，露出该文件内已进入渲染预算的 symbol card。
   - 边线必须复用同一套关系网络；符号隐藏时关系边投影到 file card，符号展开后关系边连接到可见 symbol card。
   - 选中任一 file/symbol 后，高亮的仍是当前可见图中的一跳关系，不额外绘制第二套 focus 线。
+- Cards 视图需要补齐 UA 的 Code Viewer 基础能力：
+  - 在 file / symbol 信息面板提供打开源码入口。
+  - 打开后以底部 slide-up 面板展示文件内容。
+  - 支持扩大为居中 modal，并可关闭。
+  - symbol 打开源码时应高亮其起止行；file 打开源码时展示完整文件。
+  - 数据复用现有 `/projects/:id/files/content` API，不新增后端接口。
 
 ## 非目标
 
@@ -72,3 +78,4 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
 - 点击 file card 后，该文件内已渲染 symbol 展开；再次点击可收起。
 - 搜索或从右侧信息栏选择 symbol 时，应自动进入所属 package 并展开所属 file。
 - 同一批 symbol 关系在折叠态应聚合为 file-to-file / file-to-portal 边，展开态应自动恢复到可见 symbol-to-symbol / symbol-to-file 边。
+- file / symbol 信息面板点击“打开代码”后，应出现 UA 风格源码查看器；源码请求失败、二进制文件、截断文件都要有明确状态提示。

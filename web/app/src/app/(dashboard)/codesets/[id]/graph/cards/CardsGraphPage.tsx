@@ -74,7 +74,7 @@ export default function CardsGraphPage({ projectId }: Props) {
     }
     if (!data || !model) return null
 
-    return <CardsGraphView model={model} locale={locale} localeCode={localeCode} onLocaleChange={changeLocale} />
+    return <CardsGraphView projectId={projectId} model={model} locale={locale} localeCode={localeCode} onLocaleChange={changeLocale} />
 }
 
 function CardsShellMessage({ title, body, danger }: { title: string; body?: string; danger?: boolean }) {

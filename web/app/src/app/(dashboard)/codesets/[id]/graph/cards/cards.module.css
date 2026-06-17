@@ -961,6 +961,242 @@
     padding: 16px;
 }
 
+.panelActionButton {
+    display: inline-flex;
+    width: 100%;
+    height: 34px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 2px 0 14px;
+    border: 1px solid rgba(212, 165, 116, .3);
+    border-radius: 8px;
+    background: rgba(212, 165, 116, .1);
+    color: var(--ua-accent);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.panelActionButton:hover {
+    background: rgba(212, 165, 116, .18);
+}
+
+.panelActionButton svg {
+    width: 15px;
+    height: 15px;
+}
+
+.codeViewerDock {
+    position: fixed;
+    z-index: 2147480010;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 40vh;
+    min-height: 280px;
+    border-top: 1px solid var(--ua-border-medium);
+    background: var(--ua-surface);
+    box-shadow: 0 -18px 48px rgba(0, 0, 0, .48);
+}
+
+.codeViewerBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2147480020;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, .65);
+    backdrop-filter: blur(8px);
+    padding: 24px;
+}
+
+.codeViewerModal {
+    width: min(1120px, calc(100vw - 48px));
+    height: min(820px, calc(100vh - 48px));
+    overflow: hidden;
+    border: 1px solid var(--ua-border-medium);
+    border-radius: 10px;
+    background: var(--ua-surface);
+    box-shadow: 0 26px 80px rgba(0, 0, 0, .58);
+}
+
+.codeViewer {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ua-surface);
+}
+
+.codeViewerHeader {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--ua-border-subtle);
+    background: var(--ua-elevated);
+    padding: 12px 14px;
+}
+
+.codeViewerTitleBlock {
+    min-width: 0;
+    flex: 1;
+}
+
+.codeViewerMeta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.codeViewerMeta span {
+    border: 1px solid rgba(74, 124, 155, .35);
+    border-radius: 6px;
+    background: rgba(74, 124, 155, .12);
+    color: #8fb8d3;
+    padding: 2px 7px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.codeViewerTitle {
+    overflow: hidden;
+    color: var(--ua-text-primary);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 16px;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.codeViewerPath {
+    overflow: hidden;
+    margin-top: 2px;
+    color: var(--ua-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.codeViewerActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.codeViewerActions button {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ua-text-muted);
+}
+
+.codeViewerActions button:hover {
+    background: rgba(212, 165, 116, .1);
+    color: var(--ua-accent);
+}
+
+.codeViewerActions svg {
+    width: 16px;
+    height: 16px;
+}
+
+.codeViewerBody {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: var(--ua-root);
+}
+
+.codeViewerState {
+    display: flex;
+    min-height: 180px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    padding: 24px;
+    color: var(--ua-text-muted);
+    font-size: 13px;
+}
+
+.codeViewerState strong {
+    color: var(--ua-text-primary);
+    font-size: 14px;
+}
+
+.codeViewerFileMeta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-bottom: 1px solid var(--ua-border-subtle);
+    background: rgba(20, 20, 20, .94);
+    color: var(--ua-text-muted);
+    padding: 7px 14px;
+    font-size: 11px;
+}
+
+.codeViewerFileMeta strong {
+    color: var(--ua-accent);
+}
+
+.codeViewerPre {
+    min-width: max-content;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #d8d2cc;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    line-height: 20px;
+}
+
+.codeLine,
+.codeLineHighlighted {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    min-height: 20px;
+}
+
+.codeLine:hover {
+    background: rgba(255, 255, 255, .035);
+}
+
+.codeLineHighlighted {
+    background: rgba(212, 165, 116, .14);
+}
+
+.codeLineNumber {
+    user-select: none;
+    border-right: 1px solid rgba(212, 165, 116, .08);
+    background: rgba(17, 17, 17, .62);
+    color: rgba(163, 151, 135, .62);
+    padding-right: 12px;
+    text-align: right;
+}
+
+.codeLine code,
+.codeLineHighlighted code {
+    white-space: pre;
+    padding: 0 18px 0 12px;
+}
+
 .emptyPanel {
     display: flex;
     flex: 1;

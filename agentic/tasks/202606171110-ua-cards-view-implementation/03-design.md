@@ -69,7 +69,17 @@
      - 一跳邻接表基于“投影后的当前可见边”重新计算。
      - 选中节点只强化同一套边，不绘制独立 focus 线。
    - 该方案保持后端 GeoJSON 契约不变，也不影响默认 MapLibre 地图。
-9. 验证：
+9. Code Viewer：
+   - `CardsGraphPage` 把 `projectId` 传入 `CardsGraphView`。
+   - `InfoPanel` 在 file / symbol 详情中提供 `打开代码` 按钮，按钮触发 `codeViewerSelection`。
+   - 新增 `CardsCodeViewer` 组件：
+     - 用 `api.files.content(projectId, filePath)` 读取源码。
+     - file selection 展示完整文件。
+     - symbol selection 使用 `startLine/endLine` 高亮对应行。
+     - 底部 dock 模式高度约 40vh，支持 expand 为居中 modal。
+     - 不新增后端 API，不影响默认地图。
+   - 首版用轻量 `<pre>` + 行号 + 高亮行，避免引入新的语法高亮依赖；后续可替换成 Monaco 或 Prism。
+10. 验证：
    - 单元测试覆盖 GeoJSON → Cards model。
    - 构建验证。
    - 本地部署 3002 进行前端冒烟。

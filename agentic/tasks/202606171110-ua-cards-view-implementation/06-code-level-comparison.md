@@ -84,11 +84,11 @@ UA `edgeAggregation.ts` 与 `GraphView.tsx`：
 - overview：layer pair 聚合边。
 - layer：package pair 聚合边。
 - package detail：file/symbol 真实关系边和外部 package portal 边。
+- package detail：file container 默认折叠，展开后露出已渲染 symbol，并按当前可见端点投影/聚合边。
 - selected node：复用当前 slice 的边做一跳高亮，不额外画 focus 线。
 
 剩余差距：
 
-- 尚未实现 UA 的 container 展开与聚合边替换机制。
 - overview 当前为控制杂乱取 top 6 聚合边；后续可改为完整聚合加样式弱化。
 
 ## 布局
@@ -109,7 +109,7 @@ UA `layout.ts`：
 
 剩余差距：
 
-- package detail 尚未使用 UA container 折叠模型，符号量大的 package 仍可能需要进一步聚合。
+- package detail 已使用 file container 折叠模型；符号量大的 package 后续仍可继续优化展开后的局部布局和预算策略。
 
 ## 搜索
 
@@ -170,4 +170,4 @@ UA 有 `contexts/I18nContext.tsx` 与多语言 locale。
 
 ## 结论
 
-本轮已完成从旧 Cards 平铺版到 UA 三层 React Flow 工作台的代码级第一轮对齐。剩余最大差距不是视觉壳，而是 UA 的深层交互能力：container 折叠/展开、聚合边替换、完整 Path Finder、Code Viewer、Diff overlay、完整 LearnPanel。下一轮应优先推进 container 折叠/展开，因为它决定大 package 下 file/symbol 的可读性和性能上限。
+本轮已完成从旧 Cards 平铺版到 UA 三层 React Flow 工作台的代码级第一轮对齐，并补上 package detail 的 file container 折叠/展开与聚合边投影。剩余最大差距不是视觉壳，而是 UA 的深层交互能力：完整 Path Finder、Code Viewer、Diff overlay、完整 LearnPanel。下一轮应优先推进 Code Viewer，因为它直接补齐点击 file/symbol 后查看源码内容的基础阅读能力。

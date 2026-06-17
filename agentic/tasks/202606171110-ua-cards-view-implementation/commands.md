@@ -44,3 +44,17 @@
 | 40 | `frontend-verify withPage` 内联脚本 | 使用 `pipeline.go` 验证折叠、展开、收起、搜索 `Retrieve` 自动展开与 console error | 成功；折叠态 6 file/0 symbol，展开态 1 file/2 symbol，搜索后显示并选中 `Retrieve`，console error 0 |
 | 41 | `git diff --check` / `git diff --stat` / `git status --short --branch` | 提交前检查 diff、空白和工作区范围 | 成功；无空白错误，变更集中在 Cards 视图与任务文档 |
 | 42 | `git add ... && git commit ...` / `git push` / `git commit --amend --no-edit` / `git push --force-with-lease` | 提交、推送，并补录本命令记录后更新远端 feature 分支 | 成功；远端 `feat/graph-cards-view` 已更新到本轮提交 |
+| 43 | `rg -n "CodeViewer\|PathFinder..." /tmp/understand-anything-src/...` / `sed -n ... CodeViewer.tsx NodeInfo.tsx App.tsx` | 对照 UA Code Viewer 源码、触发入口和布局方式 | 成功；确认 UA 使用底部 slide-up + expanded modal |
+| 44 | `rg -n "api.files.content..." web/app/src/lib/api.ts web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx` | 查现有文件内容 API 能否复用 | 成功；确认 `api.files.content(projectId, filePath)` 可取源码 |
+| 45 | `apply_patch` | 更新需求、设计和代码级对照文档，加入 Code Viewer 切片 | 成功 |
+| 46 | `apply_patch` | `CardsGraphPage` 传入 `projectId`，`CardsGraphView` 增加 Code Viewer 状态、按钮、dock/modal、源码请求、行号和高亮 | 成功 |
+| 47 | `apply_patch` | 补充 Code Viewer 中英文文案和 CSS | 成功 |
+| 48 | `npm run test -- ua-cards-model` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | Code Viewer 首轮验证 | 成功；仅有仓库既有 lint warning |
+| 49 | `kill 575512` / `setsid env PORT=3002 ...` / `curl -I ...` | 部署 Code Viewer 首版到 3002 | 成功；PID `603014`，HTTP 200 |
+| 50 | `frontend-verify withPage` 内联脚本 | 验证 Code Viewer dock 加载源码 | 失败；发现图谱 fileId 是 `/tmp/job-.../source/...`，文件内容 API 需要相对路径 |
+| 51 | `apply_patch` | 新增 `normalizeSourcePath`，Code Viewer 请求与展示使用源码树相对路径，并归一化 file/symbol 信息面板路径 | 成功 |
+| 52 | `npm run test -- ua-cards-model` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | 路径归一化后验证 | 成功；首次出现本轮 hook warning，已继续修复 |
+| 53 | `apply_patch` | 将 `highlightedRange` 包成 `useMemo`，并让 Code Viewer 自动滚动到第一条高亮行 | 成功 |
+| 54 | `npm run test -- ua-cards-model` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | 最终 Code Viewer 构建验证 | 成功；无本轮新增 lint warning，仅仓库既有 warning |
+| 55 | `kill 624412` / `setsid env PORT=3002 ...` / `curl -I ...` | 部署最终 Code Viewer 版本到 3002 | 成功；当前 PID `632599`，HTTP 200 |
+| 56 | `frontend-verify withPage` 内联脚本 | 验证 `Retrieve` Code Viewer dock/modal、源码渲染、行高亮、自动滚动、Esc 关闭和 console error | 成功；536 行、3 行高亮、modal 1120px、console error 0 |

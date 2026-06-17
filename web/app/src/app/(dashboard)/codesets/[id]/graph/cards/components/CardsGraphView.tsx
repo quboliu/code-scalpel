@@ -19,12 +19,14 @@ import {
     Box,
     Braces,
     CircleHelp,
+    Code2,
     Download,
     FileCode2,
     Filter,
     GitBranch,
     GitCompare,
     Languages,
+    Maximize2,
     Moon,
     Route,
     Search,
@@ -32,9 +34,11 @@ import {
     Sparkles,
     X,
 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 
 import styles from '../cards.module.css'
 import { cardsNodeTypes } from './CardsNodes'
+import { api } from '@/lib/api'
 import {
     packageCohesion,
     type CardsRelation,
@@ -51,6 +55,7 @@ import {
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 
 interface Props {
+    projectId: string
     model: CardsGraphModel
     locale: CardsLocale
     localeCode: CardsLocaleCode
@@ -67,6 +72,10 @@ type CardsSearchResult = {
     relevance: number
     selection: CardsSelection
 }
+
+type CodeViewerSelection =
+    | { kind: 'file'; file: Extract<CardsSelection, { kind: 'file' }>['file'] }
+    | { kind: 'symbol'; symbol: Extract<CardsSelection, { kind: 'symbol' }>['symbol']; file?: Extract<CardsSelection, { kind: 'symbol' }>['file'] }
 
 const INITIAL_FILTERS: Record<CardsNodeKind, boolean> = {
     package: true,
@@ -87,7 +96,7 @@ export default function CardsGraphView(props: Props) {
     )
 }
 
-function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Props) {
+function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleChange }: Props) {
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
     const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
     const [activePackageId, setActivePackageId] = useState<string | null>(null)
@@ -99,6 +108,8 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
     const [tourActive, setTourActive] = useState(false)
     const [tourIndex, setTourIndex] = useState(0)
     const [expandedFileIdsByPackage, setExpandedFileIdsByPackage] = useState<Map<string, Set<string>>>(() => new Map())
+    const [codeViewerSelection, setCodeViewerSelection] = useState<CodeViewerSelection | null>(null)
+    const [codeViewerExpanded, setCodeViewerExpanded] = useState(false)
     const { fitView } = useReactFlow()
     const activeLayer = activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null
     const activePackage = activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null
@@ -268,6 +279,21 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
         else setSelectedNodeId(nodeId)
     }, [model.nodeToSelection, revealSelection])
 
+    const openCodeViewer = useCallback((selection: CardsSelection) => {
+        if (selection.kind === 'file') {
+            setCodeViewerSelection({ kind: 'file', file: selection.file })
+            setCodeViewerExpanded(false)
+        } else if (selection.kind === 'symbol') {
+            setCodeViewerSelection({ kind: 'symbol', symbol: selection.symbol, file: selection.file })
+            setCodeViewerExpanded(false)
+        }
+    }, [])
+
+    const closeCodeViewer = useCallback(() => {
+        setCodeViewerSelection(null)
+        setCodeViewerExpanded(false)
+    }, [])
+
     const goTourStep = useCallback((index: number) => {
         if (model.layers.length === 0) return
         const nextIndex = (index + model.layers.length) % model.layers.length
@@ -300,14 +326,20 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
-                setSelectedNodeId(null)
+                if (codeViewerExpanded) {
+                    setCodeViewerExpanded(false)
+                } else if (codeViewerSelection) {
+                    closeCodeViewer()
+                } else {
+                    setSelectedNodeId(null)
+                }
                 setSearchOpen(false)
             }
             if (event.key === '?') setShowOnboarding(true)
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-    }, [])
+    }, [closeCodeViewer, codeViewerExpanded, codeViewerSelection])
 
     useEffect(() => {
         if (typeof window === 'undefined') return
@@ -479,7 +511,7 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
 
                 <aside className={styles.sidebar}>
                     {selectedSelection
-                        ? <InfoPanel selection={selectedSelection} model={model} locale={locale} onPick={revealNode} />
+                        ? <InfoPanel selection={selectedSelection} model={model} locale={locale} onPick={revealNode} onOpenCode={openCodeViewer} />
                         : (
                             <ProjectOverviewPanel
                                 model={model}
@@ -494,6 +526,30 @@ function CardsGraphViewInner({ model, locale, localeCode, onLocaleChange }: Prop
                         )}
                 </aside>
             </main>
+            {codeViewerSelection && !codeViewerExpanded && (
+                <div className={styles.codeViewerDock}>
+                    <CardsCodeViewer
+                        projectId={projectId}
+                        selection={codeViewerSelection}
+                        locale={locale}
+                        onClose={closeCodeViewer}
+                        onExpand={() => setCodeViewerExpanded(true)}
+                    />
+                </div>
+            )}
+            {codeViewerSelection && codeViewerExpanded && (
+                <div className={styles.codeViewerBackdrop} onMouseDown={() => setCodeViewerExpanded(false)}>
+                    <div className={styles.codeViewerModal} onMouseDown={(event) => event.stopPropagation()}>
+                        <CardsCodeViewer
+                            projectId={projectId}
+                            selection={codeViewerSelection}
+                            locale={locale}
+                            presentation="modal"
+                            onClose={() => setCodeViewerExpanded(false)}
+                        />
+                    </div>
+                </div>
+            )}
             {showOnboarding && (
                 <OnboardingOverlay
                     locale={locale}
@@ -615,6 +671,139 @@ function CardsSearchBar({
             )}
         </div>
     )
+}
+
+function CardsCodeViewer({
+    projectId,
+    selection,
+    locale,
+    presentation = 'dock',
+    onClose,
+    onExpand,
+}: {
+    projectId: string
+    selection: CodeViewerSelection
+    locale: Props['locale']
+    presentation?: 'dock' | 'modal'
+    onClose: () => void
+    onExpand?: () => void
+}) {
+    const filePath = selection.kind === 'file' ? selection.file.id : selection.symbol.fileId
+    const sourcePath = normalizeSourcePath(filePath)
+    const title = selection.kind === 'file' ? selection.file.name : selection.symbol.name
+    const highlightedRange = useMemo(() => {
+        if (selection.kind !== 'symbol' || !selection.symbol.startLine) return null
+        return {
+            start: selection.symbol.startLine,
+            end: selection.symbol.endLine ?? selection.symbol.startLine,
+        }
+    }, [selection])
+    const query = useQuery({
+        queryKey: ['ua-cards-code-viewer', projectId, sourcePath],
+        queryFn: () => api.files.content(projectId, sourcePath),
+        staleTime: 5 * 60 * 1000,
+    })
+    const bodyRef = useRef<HTMLDivElement | null>(null)
+    const content = query.data?.content ?? ''
+    const lines = useMemo(() => content.split('\n'), [content])
+    const language = query.data?.extension ? query.data.extension.replace(/^\./, '') : fallbackLanguage(sourcePath)
+    const lineInfo = highlightedRange
+        ? `${locale.codeViewer.lines} ${highlightedRange.start}-${highlightedRange.end}`
+        : locale.codeViewer.fullFile
+    const isModal = presentation === 'modal'
+
+    useEffect(() => {
+        if (!query.data || !highlightedRange) return
+        const frame = requestAnimationFrame(() => {
+            bodyRef.current
+                ?.querySelector('[data-highlighted-line="true"]')
+                ?.scrollIntoView({ block: 'center' })
+        })
+        return () => cancelAnimationFrame(frame)
+    }, [highlightedRange, query.data])
+
+    return (
+        <div className={styles.codeViewer}>
+            <div className={styles.codeViewerHeader}>
+                <div className={styles.codeViewerTitleBlock}>
+                    <div className={styles.codeViewerMeta}>
+                        <span>{language || 'text'}</span>
+                        <span>{lineInfo}</span>
+                    </div>
+                    <div className={styles.codeViewerTitle} title={title}>{title}</div>
+                    <div className={styles.codeViewerPath} title={sourcePath}>{sourcePath}</div>
+                </div>
+                <div className={styles.codeViewerActions}>
+                    {onExpand && !isModal && (
+                        <button type="button" onClick={onExpand} title={locale.codeViewer.openLarger} aria-label={locale.codeViewer.openLarger}>
+                            <Maximize2 />
+                        </button>
+                    )}
+                    <button type="button" onClick={onClose} title={isModal ? locale.codeViewer.closeExpanded : locale.codeViewer.closeViewer} aria-label={isModal ? locale.codeViewer.closeExpanded : locale.codeViewer.closeViewer}>
+                        <X />
+                    </button>
+                </div>
+            </div>
+            <div className={styles.codeViewerBody} ref={bodyRef}>
+                {query.isLoading ? (
+                    <div className={styles.codeViewerState}>{locale.codeViewer.loading}</div>
+                ) : query.isError ? (
+                    <div className={styles.codeViewerState}>
+                        <strong>{locale.codeViewer.sourceUnavailable}</strong>
+                        <span>{query.error instanceof Error ? query.error.message : String(query.error)}</span>
+                    </div>
+                ) : query.data?.is_binary ? (
+                    <div className={styles.codeViewerState}>
+                        <strong>{locale.codeViewer.binaryTitle}</strong>
+                        <span>{locale.codeViewer.binaryHint}</span>
+                    </div>
+                ) : query.data ? (
+                    <>
+                        <div className={styles.codeViewerFileMeta}>
+                            <span>{query.data.line_count} {locale.codeViewer.linesLabel}</span>
+                            <span>{formatBytes(query.data.size)}</span>
+                            {query.data.truncated && <strong>{locale.codeViewer.truncated}</strong>}
+                        </div>
+                        <pre className={styles.codeViewerPre}>
+                            {lines.map((line, index) => {
+                                const lineNumber = index + 1
+                                const highlighted = highlightedRange
+                                    ? lineNumber >= highlightedRange.start && lineNumber <= highlightedRange.end
+                                    : false
+                                return (
+                                    <div key={lineNumber} className={highlighted ? styles.codeLineHighlighted : styles.codeLine} data-highlighted-line={highlighted ? 'true' : undefined}>
+                                        <span className={styles.codeLineNumber}>{lineNumber}</span>
+                                        <code>{line || ' '}</code>
+                                    </div>
+                                )
+                            })}
+                        </pre>
+                    </>
+                ) : (
+                    <div className={styles.codeViewerState}>{locale.codeViewer.noFile}</div>
+                )}
+            </div>
+        </div>
+    )
+}
+
+function fallbackLanguage(filePath: string): string {
+    const ext = filePath.split('.').pop()?.toLowerCase()
+    if (!ext || ext === filePath) return 'text'
+    return ext
+}
+
+function normalizeSourcePath(path: string): string {
+    const normalized = path.replace(/\\/g, '/')
+    const sourceIndex = normalized.lastIndexOf('/source/')
+    if (sourceIndex >= 0) return normalized.slice(sourceIndex + '/source/'.length)
+    return normalized.replace(/^\/+/, '')
+}
+
+function formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 type NodeLocalizationOptions = {
@@ -874,8 +1063,8 @@ function selectionLabel(selection: CardsSelection): string {
 function selectionDetail(selection: CardsSelection, locale: CardsLocale): string {
     if (selection.kind === 'layer') return `${selection.layer.packageCount} ${locale.common.packages} · ${selection.layer.fileCount} ${locale.common.files}`
     if (selection.kind === 'package') return `${selection.pkg.files.length} ${locale.common.files}`
-    if (selection.kind === 'file') return selection.file.id
-    return selection.symbol.fileId
+    if (selection.kind === 'file') return normalizeSourcePath(selection.file.id)
+    return normalizeSourcePath(selection.symbol.fileId)
 }
 
 function buildAdjacency(edges: CardsFlowEdge[]) {
@@ -948,6 +1137,7 @@ function localizedNodeData(
         const symbol = selection.symbol
         return {
             ...node.data,
+            detail: normalizeSourcePath(symbol.fileId),
             metric: `${symbol.degree} ${locale.common.links}`,
             mutedMetric: `${symbol.loc} LOC`,
         }
@@ -1090,11 +1280,13 @@ function InfoPanel({
     model,
     locale,
     onPick,
+    onOpenCode,
 }: {
     selection: CardsSelection | null
     model: CardsGraphModel
     locale: Props['locale']
     onPick: (nodeId: string) => void
+    onOpenCode: (selection: CardsSelection) => void
 }) {
     if (!selection) {
         return (
@@ -1156,7 +1348,7 @@ function InfoPanel({
                     {pkg.files.slice(0, 80).map((file) => (
                         <button key={file.id} className={styles.listItem} onClick={() => onPick(file.nodeId)}>
                             <span className={styles.swatch} style={{ background: file.color }} />
-                            <span className={styles.listMain}>{file.id}</span>
+                            <span className={styles.listMain}>{normalizeSourcePath(file.id)}</span>
                             <span className={styles.listMeta}>{file.symbolCount}</span>
                         </button>
                     ))}
@@ -1168,7 +1360,7 @@ function InfoPanel({
         const file = selection.file
         return (
             <div className={styles.panelBody}>
-                <PanelTitle eyebrow={locale.nodeKinds.file} title={file.name} subtitle={file.id} />
+                <PanelTitle eyebrow={locale.nodeKinds.file} title={file.name} subtitle={normalizeSourcePath(file.id)} />
                 <MetricGrid
                     items={[
                         [locale.panel.symbolCount, file.symbolCount],
@@ -1177,6 +1369,10 @@ function InfoPanel({
                         [locale.panel.loc, file.loc],
                     ]}
                 />
+                <button type="button" className={styles.panelActionButton} onClick={() => onOpenCode(selection)}>
+                    <Code2 />
+                    {locale.common.openCode}
+                </button>
                 <SectionTitle>{locale.panel.symbols}</SectionTitle>
                 <div className={styles.list}>
                     {file.symbols.slice(0, 100).map((symbol) => (
@@ -1194,7 +1390,7 @@ function InfoPanel({
     const symbol = selection.symbol
     return (
         <div className={styles.panelBody}>
-            <PanelTitle eyebrow={symbol.kind} title={symbol.name} subtitle={symbol.fileId} />
+            <PanelTitle eyebrow={symbol.kind} title={symbol.name} subtitle={normalizeSourcePath(symbol.fileId)} />
             <MetricGrid
                 items={[
                     [locale.panel.degree, symbol.degree],
@@ -1203,6 +1399,10 @@ function InfoPanel({
                     [locale.panel.outgoing, symbol.outgoing.length],
                 ]}
             />
+            <button type="button" className={styles.panelActionButton} onClick={() => onOpenCode(selection)}>
+                <Code2 />
+                {locale.common.openCode}
+            </button>
             <RelationList title={locale.panel.outgoing} relations={symbol.outgoing} locale={locale} onPick={onPick} />
             <RelationList title={locale.panel.incoming} relations={symbol.incoming} locale={locale} onPick={onPick} incoming />
         </div>
@@ -1217,7 +1417,7 @@ function FilesPanel({ model, locale, onPick }: { model: CardsGraphModel; locale:
                 {model.files.map((file) => (
                     <button key={file.id} className={styles.listItem} onClick={() => onPick(file.nodeId)}>
                         <span className={styles.swatch} style={{ background: file.color }} />
-                        <span className={styles.listMain}>{file.id}</span>
+                        <span className={styles.listMain}>{normalizeSourcePath(file.id)}</span>
                         <span className={styles.listMeta}>{file.symbolCount}</span>
                     </button>
                 ))}

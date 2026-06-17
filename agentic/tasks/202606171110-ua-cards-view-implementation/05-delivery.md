@@ -32,6 +32,12 @@
   - 搜索或右侧选择已渲染 symbol 时，自动展开所属 file 并选中 symbol。
   - relation 边复用同一套事实关系，在折叠态投影/聚合到 file-to-file 或 file-to-portal，展开态恢复到当前可见 symbol/file 端点。
   - 一跳高亮基于当前可见边重新计算，不再引入第二套 focus 线。
+- Code Viewer：
+  - file / symbol 信息面板新增 `打开代码`。
+  - 底部 dock 展示源码，可扩大为 modal。
+  - symbol 打开源码时高亮并自动滚动到符号起止行。
+  - 源码路径从 `/tmp/job-.../source/...` 归一化为源码树相对路径。
+  - 复用现有 `api.files.content(projectId, path)`，未新增后端 API。
 - 新增 `ua-cards-model` 单测。
 - 新增代码级对照文档：`06-code-level-comparison.md`。
 
@@ -43,7 +49,8 @@
 - Chromium 症状级验证：overview、onboarding、搜索 `ContextAssembler`、搜索结果导航、选中节点居中、console error 均通过。
 - Chromium 症状级验证：默认中文、切换英文、刷新持久化、header 不换行均通过。
 - Chromium 症状级验证：`pkg/rag` 默认折叠、`pipeline.go` 展开/收起、搜索 `Retrieve` 自动展开并选中、console error 均通过。
+- Chromium 症状级验证：`Retrieve` 的 Code Viewer dock、modal、源码行渲染、行高亮、自动滚动、Esc 关闭链路、临时路径隐藏、console error 均通过。
 
 ## 闭环结论
 
-本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开与统一边投影。当前版本已部署在 3002 可验；后续仍需继续推进 Path Finder、Code Viewer、Diff overlay 等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。
+本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开、统一边投影与 Code Viewer 基础能力。当前版本已部署在 3002 可验；后续仍需继续推进 Path Finder、Diff overlay、完整 LearnPanel 等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。
