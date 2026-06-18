@@ -50,6 +50,7 @@ import {
     localSelectedNodes,
 } from '../lib/cardsVisibleGraph'
 import { localizedNodeData } from '../lib/cardsNodeLocalization'
+import { buildCardsHelpShortcuts, cardsShortcutById, formatCardsShortcut } from '../lib/cardsShortcutRegistry'
 
 interface Props {
     projectId: string
@@ -231,6 +232,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         : activeLayer
             ? locale.common.layerPackages
             : locale.common.projectOverviewView
+    const helpShortcuts = useMemo(() => buildCardsHelpShortcuts(locale), [locale])
 
     const baseNodes = useMemo(() => {
         return graphSlice.nodes.map((node) => {
@@ -325,7 +327,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 title: locale.commandPalette.actions.searchTitle,
                 description: locale.commandPalette.actions.searchDescription,
                 icon: <Search />,
-                shortcut: '/',
+                shortcut: formatCardsShortcut(cardsShortcutById.search),
                 keywords: ['find', 'query', 'search'],
                 run: openSearchInput,
             },
@@ -380,7 +382,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 title: locale.commandPalette.actions.helpTitle,
                 description: locale.commandPalette.actions.helpDescription,
                 icon: <HelpCircle />,
-                shortcut: '?',
+                shortcut: formatCardsShortcut(cardsShortcutById.help),
                 keywords: ['shortcuts', 'guide', 'tour'],
                 run: openHelp,
             },
@@ -593,6 +595,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     {helpOpen && (
                         <CardsHelpOverlay
                             locale={locale}
+                            shortcuts={helpShortcuts}
                             onClose={closeHelp}
                             onStartOnboarding={() => {
                                 closeHelp()

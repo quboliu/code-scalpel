@@ -201,6 +201,12 @@ const zhCardsLocale = {
             { title: '代码查看', body: '文件和符号详情可直接打开源代码。' },
         ],
     },
+    keyboardShortcuts: {
+        escape: '关闭打开的面板，或清除当前选中。',
+        commandPalette: '打开命令面板。',
+        focusSearch: '聚焦搜索框。',
+        openHelp: '打开本帮助面板。',
+    },
     complexities: {
         simple: '简单',
         moderate: '中等',
@@ -522,6 +528,12 @@ const enCardsLocale: CardsLocale = {
             { title: 'Relation Details', body: 'The selected detail panel lists one-hop edges, peers, and entity paths.' },
             { title: 'Code Viewer', body: 'Open source directly from file and symbol details.' },
         ],
+    },
+    keyboardShortcuts: {
+        escape: 'Close an open panel, or clear the current selection.',
+        commandPalette: 'Open the command palette.',
+        focusSearch: 'Focus the search box.',
+        openHelp: 'Open this help panel.',
     },
     complexities: {
         simple: 'Simple',

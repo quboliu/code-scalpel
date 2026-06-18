@@ -2,16 +2,19 @@ import { useEffect } from 'react'
 import { BookOpen, Download, Filter, GitBranch, Keyboard, MousePointer2, Route, Search, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
+import type { CardsHelpShortcut } from '../lib/cardsShortcutRegistry'
 import type { CardsLocale } from '../lib/locales'
 
 const featureIcons = [Search, Filter, Route, Download, GitBranch, MousePointer2]
 
 export function CardsHelpOverlay({
     locale,
+    shortcuts,
     onClose,
     onStartOnboarding,
 }: {
     locale: CardsLocale
+    shortcuts: CardsHelpShortcut[]
     onClose: () => void
     onStartOnboarding: () => void
 }) {
@@ -67,8 +70,8 @@ export function CardsHelpOverlay({
                     <section className={styles.helpSection}>
                         <h3>{locale.helpPanel.shortcutsTitle}</h3>
                         <div className={styles.helpShortcutList}>
-                            {locale.helpPanel.shortcuts.map((shortcut) => (
-                                <div key={shortcut.key} className={styles.helpShortcutItem}>
+                            {shortcuts.map((shortcut) => (
+                                <div key={shortcut.id} className={styles.helpShortcutItem}>
                                     <kbd>{shortcut.key}</kbd>
                                     <span>{shortcut.description}</span>
                                 </div>

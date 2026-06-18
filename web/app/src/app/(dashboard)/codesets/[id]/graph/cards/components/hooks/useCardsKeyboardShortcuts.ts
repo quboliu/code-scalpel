@@ -1,5 +1,11 @@
 import { useEffect } from 'react'
 
+import {
+    cardsShortcutById,
+    cardsShortcutMatches,
+    isCardsTextEntryTarget,
+} from '../../lib/cardsShortcutRegistry'
+
 export function useCardsKeyboardShortcuts({
     filterPanelOpen,
     closeFilterPanel,
@@ -39,20 +45,20 @@ export function useCardsKeyboardShortcuts({
 }) {
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
-            const textEntry = isTextEntryTarget(event.target)
-            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !textEntry) {
+            const textEntry = isCardsTextEntryTarget(event.target)
+            if (matchesShortcut(event, 'commandPalette', textEntry)) {
                 event.preventDefault()
                 event.stopPropagation()
                 openCommandPalette()
                 return
             }
-            if (event.key === '/' && !textEntry) {
+            if (matchesShortcut(event, 'search', textEntry)) {
                 event.preventDefault()
                 event.stopPropagation()
                 openSearch()
                 return
             }
-            if (event.key === 'Escape') {
+            if (matchesShortcut(event, 'escape', textEntry)) {
                 if (commandPaletteOpen) {
                     event.preventDefault()
                     event.stopPropagation()
@@ -82,7 +88,7 @@ export function useCardsKeyboardShortcuts({
                 }
                 closeSearch()
             }
-            if (event.key === '?' && !textEntry) {
+            if (matchesShortcut(event, 'help', textEntry)) {
                 event.preventDefault()
                 event.stopPropagation()
                 openHelp()
@@ -111,8 +117,8 @@ export function useCardsKeyboardShortcuts({
     ])
 }
 
-function isTextEntryTarget(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement)) return false
-    const tag = target.tagName.toLowerCase()
-    return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable
+function matchesShortcut(event: KeyboardEvent, shortcutId: keyof typeof cardsShortcutById, textEntry: boolean): boolean {
+    const shortcut = cardsShortcutById[shortcutId]
+    if (textEntry && !shortcut.allowInTextEntry) return false
+    return cardsShortcutMatches(event, shortcut)
 }
