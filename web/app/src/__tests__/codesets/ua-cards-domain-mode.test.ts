@@ -10,7 +10,8 @@ import type {
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { layoutCardsDomainSlice } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainElkLayout'
-import { buildCardsDomainDetail, buildCardsDomainOverview } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
+import { buildCardsDomainDetail, buildCardsDomainOverview, filterCardsDomainSlice } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
+import { createInitialFilterState } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('Cards domain mode foundation', () => {
@@ -49,6 +50,39 @@ describe('Cards domain mode foundation', () => {
         expect(detailLayout.edges).toHaveLength(detail.edges.length)
         expect(detailLayout.nodes.every((node) => Number.isFinite(node.position.x) && Number.isFinite(node.position.y))).toBe(true)
         expect(hasPositionChanged(detail.nodes, detailLayout.nodes)).toBe(true)
+    })
+
+    it('applies existing Cards filters to domain overview and detail slices', () => {
+        const model = modelFixture()
+        const locale = getCardsLocale('zh')
+        const overview = buildCardsDomainOverview(model, locale)
+
+        const packageOff = {
+            ...createInitialFilterState(model),
+            nodeKinds: { package: false, file: true, symbol: true },
+        }
+        expect(filterCardsDomainSlice(overview, packageOff, model).nodes).toHaveLength(0)
+
+        const layerOnly = createInitialFilterState(model)
+        layerOnly.layerIds = new Set(['Runtime graph'])
+        const layerFiltered = filterCardsDomainSlice(overview, layerOnly, model)
+        expect(layerFiltered.nodes.map((node) => node.data.label)).toEqual(['Runtime graph'])
+        expect(layerFiltered.edges).toHaveLength(0)
+
+        const edgeOff = {
+            ...createInitialFilterState(model),
+            edgeCategories: { ...createInitialFilterState(model).edgeCategories, domain: false },
+        }
+        expect(filterCardsDomainSlice(overview, edgeOff, model).edges).toHaveLength(0)
+
+        const detail = buildCardsDomainDetail(model.layers[0], locale)
+        const fileOff = {
+            ...createInitialFilterState(model),
+            nodeKinds: { package: true, file: false, symbol: true },
+        }
+        const detailFiltered = filterCardsDomainSlice(detail, fileOff, model)
+        expect(detailFiltered.nodes.map((node) => node.data.kind)).toEqual(['flow'])
+        expect(detailFiltered.edges).toHaveLength(0)
     })
 })
 

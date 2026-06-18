@@ -1,7 +1,9 @@
 import type { Edge, Node } from '@xyflow/react'
 
 import type { CardsFile, CardsGraphModel, CardsLayer, CardsPackage, CardsSelection } from './cardsModel'
+import { cardsComplexityForSelection, edgeCategoriesForRelType } from './cardsVisibleGraph'
 import type { CardsLocale } from './locales'
+import type { CardsFilterState } from './cardsViewTypes'
 
 export type CardsDomainNodeKind = 'domain' | 'flow' | 'step'
 
@@ -12,6 +14,9 @@ export type CardsDomainNodeData = Record<string, unknown> & {
     metric: string
     accent: string
     sourceNodeId: string
+    layerId?: string
+    packageId?: string
+    fileId?: string
     domainId?: string
     flowId?: string
     entryPoint?: string
@@ -22,7 +27,7 @@ export type CardsDomainNodeData = Record<string, unknown> & {
 }
 
 export type CardsDomainFlowNode = Node<CardsDomainNodeData>
-export type CardsDomainFlowEdge = Edge<{ label?: string }>
+export type CardsDomainFlowEdge = Edge<{ label?: string; relType?: string }>
 
 export type CardsDomainSlice = {
     nodes: CardsDomainFlowNode[]
@@ -53,21 +58,37 @@ export function buildCardsDomainDetail(layer: CardsLayer, locale: CardsLocale): 
 
     packages.forEach((pkg, packageIndex) => {
         const flowPosition = { x: 0, y: packageIndex * 220 }
-        nodes.push(flowNode(pkg, locale, flowPosition))
+        nodes.push(flowNode(pkg, layer.id, locale, flowPosition))
         topFiles(pkg.files, MAX_FILES_PER_PACKAGE).forEach((file, fileIndex) => {
             const stepId = `${pkg.nodeId}:step:${file.id}`
-            nodes.push(stepNode(file, pkg, locale, packageIndex, fileIndex, { x: 380 + fileIndex * 250, y: packageIndex * 220 + 10 }))
+            nodes.push(stepNode(file, pkg, layer.id, locale, packageIndex, fileIndex, { x: 380 + fileIndex * 250, y: packageIndex * 220 + 10 }))
             edges.push({
                 id: `domain-step:${pkg.nodeId}:${file.id}`,
                 source: pkg.nodeId,
                 target: stepId,
                 type: 'smoothstep',
                 animated: false,
+                data: { relType: 'flow_step' },
                 style: { stroke: 'rgba(212,165,116,.36)', strokeWidth: 1.4 },
             })
         })
     })
 
+    return { nodes, edges }
+}
+
+export function filterCardsDomainSlice(
+    slice: CardsDomainSlice,
+    filters: CardsFilterState,
+    model: CardsGraphModel,
+): CardsDomainSlice {
+    const nodes = slice.nodes.filter((node) => isDomainNodeAllowed(node, filters, model))
+    const visibleNodeIds = new Set(nodes.map((node) => node.id))
+    const edges = slice.edges.filter((edge) => (
+        visibleNodeIds.has(edge.source)
+        && visibleNodeIds.has(edge.target)
+        && isDomainEdgeAllowed(edge, filters)
+    ))
     return { nodes, edges }
 }
 
@@ -83,13 +104,14 @@ function domainNode(layer: CardsLayer, locale: CardsLocale, position: { x: numbe
             metric: `${layer.packageCount} ${locale.domainView.flows}`,
             accent: layer.color,
             sourceNodeId: layer.nodeId,
+            layerId: layer.id,
             domainId: layer.id,
         },
         style: { width: DOMAIN_W, height: DOMAIN_H },
     }
 }
 
-function flowNode(pkg: CardsPackage, locale: CardsLocale, position: { x: number; y: number }): CardsDomainFlowNode {
+function flowNode(pkg: CardsPackage, layerId: string, locale: CardsLocale, position: { x: number; y: number }): CardsDomainFlowNode {
     return {
         id: pkg.nodeId,
         type: 'domain-flow-card',
@@ -101,6 +123,8 @@ function flowNode(pkg: CardsPackage, locale: CardsLocale, position: { x: number;
             metric: `${Math.min(pkg.files.length, MAX_FILES_PER_PACKAGE)} ${locale.domainView.steps}`,
             accent: pkg.color,
             sourceNodeId: pkg.nodeId,
+            layerId,
+            packageId: pkg.id,
             flowId: pkg.id,
             entryPoint: pkg.title,
         },
@@ -111,6 +135,7 @@ function flowNode(pkg: CardsPackage, locale: CardsLocale, position: { x: number;
 function stepNode(
     file: CardsFile,
     pkg: CardsPackage,
+    layerId: string,
     locale: CardsLocale,
     packageIndex: number,
     fileIndex: number,
@@ -127,6 +152,9 @@ function stepNode(
             metric: pkg.title,
             accent: file.color,
             sourceNodeId: file.nodeId,
+            layerId,
+            packageId: pkg.id,
+            fileId: file.id,
             order: packageIndex * MAX_FILES_PER_PACKAGE + fileIndex + 1,
         },
         style: { width: STEP_W, height: STEP_H },
@@ -158,7 +186,28 @@ function buildLayerEdges(model: CardsGraphModel): CardsDomainFlowEdge[] {
         labelBgStyle: { fill: 'rgba(18,18,18,.88)', fillOpacity: 0.9 },
         labelBgPadding: [5, 3],
         labelBgBorderRadius: 4,
+        data: { label: String(edge.weight), relType: 'cross_domain' },
     }))
+}
+
+function isDomainNodeAllowed(node: CardsDomainFlowNode, filters: CardsFilterState, model: CardsGraphModel): boolean {
+    if (node.data.kind === 'domain' && !filters.nodeKinds.package) return false
+    if (node.data.kind === 'flow' && !filters.nodeKinds.package) return false
+    if (node.data.kind === 'step' && !filters.nodeKinds.file) return false
+
+    if (filters.layerIds.size > 0 && (!node.data.layerId || !filters.layerIds.has(node.data.layerId))) return false
+
+    const selection = model.nodeToSelection.get(node.data.sourceNodeId)
+    const complexity = cardsComplexityForSelection(selection, node.data.sourceNodeId)
+    return filters.complexities[complexity]
+}
+
+function isDomainEdgeAllowed(edge: CardsDomainFlowEdge, filters: CardsFilterState): boolean {
+    const relType = edge.data?.relType
+    if (!relType) return true
+    const categories = edgeCategoriesForRelType(relType)
+    if (categories.length === 0) return true
+    return categories.some((category) => filters.edgeCategories[category])
 }
 
 function layerIdForNode(model: CardsGraphModel, nodeId: string): CardsLayer | null {
