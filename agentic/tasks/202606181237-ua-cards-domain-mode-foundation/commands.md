@@ -26,4 +26,7 @@
 | 22 | `frontend-verify withPage` | 修正后真实浏览器验证领域切换、进入详情、返回总览、截图、console error | 成功：总览 8 个领域节点，详情 12 个流程节点和 45 个步骤节点，console error 为 0 |
 | 23 | `git diff --check` / `git diff --stat` / `git status --short --branch` | 提交前检查变更范围和空白错误 | 成功，无空白错误，工作区仅本任务相关变更 |
 | 24 | `git add ...` / `git commit -m "feat(graph): 接入 Cards 领域视图" -m "task: 202606181237-ua-cards-domain-mode-foundation"` | 提交本任务 | 成功 |
-| 25 | `git push origin main` | 推送到远端 main | 成功 |
+| 25 | `git push origin main && git status --short --branch` | 推送到远端 main 并确认同步状态 | 失败：连接 `ssh.github.com:443` 超时，未执行后续 status |
+| 26 | `git push origin main` | 重试推送到远端 main | 成功，`main -> main` |
+| 27 | `git status --short --branch` | 确认本地 main 与 origin/main 同步 | 成功，`## main...origin/main` |
+| 28 | `git add ...` / `git commit -m "docs(agentic): 补充 Cards 领域视图命令记录" -m "task: 202606181237-ua-cards-domain-mode-foundation"` / `git push origin main` | 补充失败 push 记录并推送 | 成功 |
