@@ -3,11 +3,13 @@ import { useCallback, useState } from 'react'
 import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsSelection } from '../lib/cardsModel'
 import type { CardsLocale } from '../lib/locales'
+import type { CardsTrailItem } from './hooks/useCardsReadingTrail'
 import { FilesPanel } from './panels/CardsFilesPanel'
 import { InfoPanel } from './panels/CardsSelectionInfoPanel'
 import { ProjectOverviewPanel } from './panels/CardsProjectOverviewPanel'
+import { CardsReadingTrailPanel } from './panels/CardsReadingTrailPanel'
 
-type CardsSidebarTab = 'info' | 'files'
+type CardsSidebarTab = 'info' | 'files' | 'trail'
 
 export function CardsSidebar({
     model,
@@ -16,10 +18,12 @@ export function CardsSidebar({
     activeLayerId,
     tourActive,
     tourIndex,
+    trailItems,
     onStartTour,
     onTourStep,
     onReveal,
     onOpenCode,
+    onClearTrail,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
@@ -27,13 +31,19 @@ export function CardsSidebar({
     activeLayerId: string | null
     tourActive: boolean
     tourIndex: number
+    trailItems: CardsTrailItem[]
     onStartTour: () => void
     onTourStep: (index: number) => void
     onReveal: (nodeId: string) => void
     onOpenCode: (selection: CardsSelection) => void
+    onClearTrail: () => void
 }) {
     const [activeTab, setActiveTab] = useState<CardsSidebarTab>('info')
     const revealFromFiles = useCallback((nodeId: string) => {
+        onReveal(nodeId)
+        setActiveTab('info')
+    }, [onReveal])
+    const revealFromTrail = useCallback((nodeId: string) => {
         onReveal(nodeId)
         setActiveTab('info')
     }, [onReveal])
@@ -61,9 +71,21 @@ export function CardsSidebar({
                 >
                     {locale.tabs.files}
                 </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'trail'}
+                    className={activeTab === 'trail' ? styles.tabActive : undefined}
+                    onClick={() => setActiveTab('trail')}
+                    data-testid="ua-cards-sidebar-tab-trail"
+                >
+                    {locale.tabs.trail}
+                </button>
             </div>
             {activeTab === 'files' ? (
                 <FilesPanel model={model} locale={locale} onPick={revealFromFiles} />
+            ) : activeTab === 'trail' ? (
+                <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
             ) : selection ? (
                 <InfoPanel selection={selection} model={model} locale={locale} onPick={onReveal} onOpenCode={onOpenCode} />
             ) : (

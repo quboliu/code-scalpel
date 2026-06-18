@@ -21,6 +21,7 @@ import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
 import { useCardsNavigation } from './hooks/useCardsNavigation'
 import { useCardsOnboarding } from './hooks/useCardsOnboarding'
 import { useCardsPathFinder } from './hooks/useCardsPathFinder'
+import { useCardsReadingTrail } from './hooks/useCardsReadingTrail'
 import { useCardsSearch } from './hooks/useCardsSearch'
 import { useCardsTheme } from './hooks/useCardsTheme'
 import { useCardsTour } from './hooks/useCardsTour'
@@ -125,6 +126,12 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         expandCodeViewer,
         collapseCodeViewer,
     } = useCardsCodeViewer()
+    const { trailItems, clearTrail } = useCardsReadingTrail({
+        selection: selectedSelection,
+        activeLayer,
+        activePackage,
+        locale,
+    })
     const {
         showOnboarding,
         openOnboarding,
@@ -469,10 +476,12 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     activeLayerId={activeLayerId}
                     tourActive={tourActive}
                     tourIndex={tourIndex}
+                    trailItems={trailItems}
                     onStartTour={() => goTourStep(0)}
                     onTourStep={goTourStep}
                     onReveal={revealNode}
                     onOpenCode={openCodeViewer}
+                    onClearTrail={clearTrail}
                 />
             </main>
             {codeViewerSelection && !codeViewerExpanded && (

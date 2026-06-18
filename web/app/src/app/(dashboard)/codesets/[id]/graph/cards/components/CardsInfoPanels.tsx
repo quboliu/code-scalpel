@@ -1,4 +1,5 @@
 export { FilesPanel } from './panels/CardsFilesPanel'
 export { ProjectOverviewPanel } from './panels/CardsProjectOverviewPanel'
 export { InfoPanel } from './panels/CardsSelectionInfoPanel'
+export { CardsReadingTrailPanel } from './panels/CardsReadingTrailPanel'
 export { MetricGrid, PanelTitle, SectionTitle } from './panels/CardsPanelPrimitives'

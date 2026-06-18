@@ -226,6 +226,16 @@ const zhCardsLocale = {
     tabs: {
         info: '信息',
         files: '文件',
+        trail: '轨迹',
+    },
+    trail: {
+        clear: '清空',
+        recentItems: '条最近访问',
+        emptyTitle: '暂无阅读轨迹',
+        emptyBody: '点击地图上的 layer、package、file 或 symbol 后，会在这里形成最近访问路径。',
+        justNow: '刚刚',
+        minutesAgo: '分钟前',
+        hoursAgo: '小时前',
     },
     filters: {
         package: '包',
@@ -487,6 +497,16 @@ const enCardsLocale: CardsLocale = {
     tabs: {
         info: 'Info',
         files: 'Files',
+        trail: 'Trail',
+    },
+    trail: {
+        clear: 'Clear',
+        recentItems: 'recent items',
+        emptyTitle: 'No reading trail yet',
+        emptyBody: 'Click layers, packages, files, or symbols on the map to build a recent reading path.',
+        justNow: 'now',
+        minutesAgo: 'm ago',
+        hoursAgo: 'h ago',
     },
     filters: {
         package: 'Package',
