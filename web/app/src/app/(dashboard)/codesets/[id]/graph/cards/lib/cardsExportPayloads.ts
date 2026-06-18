@@ -1,10 +1,15 @@
 import type { Edge, Node, Viewport } from '@xyflow/react'
 
-import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel, CardsNodeData } from './cardsModel'
+import type { CardsFile, CardsFlowEdge, CardsFlowNode, CardsGraphModel, CardsNodeData, CardsPackage, CardsRelation, CardsSymbol } from './cardsModel'
+import type { CardsLocale } from './locales'
 import { normalizeSourcePath } from './cardsViewUtils'
 
 type ExportableNode = Pick<Node, 'id' | 'position' | 'width' | 'height' | 'type' | 'data'> & { hidden?: boolean }
 type ExportableEdge = Pick<Edge, 'id' | 'source' | 'target' | 'type' | 'data'> & { hidden?: boolean }
+const GUIDE_FILE_LIMIT = 40
+const GUIDE_HOTSPOT_LIMIT = 20
+const GUIDE_RELATION_LIMIT = 40
+const GUIDE_PACKAGES_PER_LAYER_LIMIT = 8
 
 export function buildCardsOverviewExport(model: CardsGraphModel, exportedAt = new Date().toISOString()) {
     return {
@@ -121,6 +126,131 @@ export function buildCardsEdgesCsv(model: CardsGraphModel): string {
         ])
     }
     return rowsToCsv(rows)
+}
+
+export function buildCardsOnboardingGuideMarkdown(
+    model: CardsGraphModel,
+    locale: CardsLocale,
+    generatedAt = new Date().toISOString(),
+): string {
+    const labels = locale.onboardingGuide
+    const lines: string[] = []
+    const filesById = new Map(model.files.map((file) => [file.id, file]))
+    const packagesById = new Map(model.packages.map((pkg) => [pkg.id, pkg]))
+    const symbolsById = new Map(model.symbols.map((symbol) => [symbol.id, symbol]))
+
+    lines.push(`# ${labels.title}`)
+    lines.push('')
+    lines.push(`> ${labels.intro}`)
+    lines.push('')
+    lines.push(`| ${labels.metric} | ${labels.value} |`)
+    lines.push('|---|---|')
+    lines.push(`| ${labels.generatedAt} | ${escapeTable(generatedAt)} |`)
+    lines.push(`| ${locale.common.packages} | ${model.stats.packages} |`)
+    lines.push(`| ${locale.common.files} | ${model.stats.files} |`)
+    lines.push(`| ${locale.common.symbols} | ${model.stats.symbols} |`)
+    lines.push(`| ${locale.common.edges} | ${model.stats.relations} |`)
+    lines.push(`| ${locale.common.hiddenSymbols} | ${model.stats.hiddenSymbols} |`)
+    lines.push('')
+
+    lines.push(`## ${labels.architecture}`)
+    lines.push('')
+    if (model.layers.length === 0) {
+        lines.push(labels.noLayers)
+        lines.push('')
+    } else {
+        for (let index = 0; index < model.layers.length; index += 1) {
+            const layer = model.layers[index]
+            lines.push(`### ${index + 1}. ${escapeMarkdown(layer.title)}`)
+            lines.push('')
+            lines.push(`- ${locale.common.packages}: ${layer.packageCount}`)
+            lines.push(`- ${locale.common.files}: ${layer.fileCount}`)
+            lines.push(`- ${locale.common.symbols}: ${layer.symbolCount}`)
+            const packageNames = layer.packages
+                .slice(0, GUIDE_PACKAGES_PER_LAYER_LIMIT)
+                .map((pkg) => pkg.title)
+                .join(locale.common.listSeparator)
+            if (packageNames) lines.push(`- ${labels.keyPackages}: ${escapeMarkdown(packageNames)}`)
+            appendOmitted(lines, layer.packages.length, GUIDE_PACKAGES_PER_LAYER_LIMIT, labels.omitted)
+            lines.push('')
+        }
+    }
+
+    lines.push(`## ${labels.guidedTour}`)
+    lines.push('')
+    if (model.layers.length === 0) {
+        lines.push(labels.noTour)
+        lines.push('')
+    } else {
+        for (let index = 0; index < model.layers.length; index += 1) {
+            const layer = model.layers[index]
+            const leadPackages = layer.packages.slice(0, 3).map((pkg) => pkg.title).join(locale.common.listSeparator)
+            lines.push(`### ${labels.step} ${index + 1}: ${escapeMarkdown(layer.title)}`)
+            lines.push('')
+            lines.push(`- ${labels.readFirst}: ${escapeMarkdown(leadPackages || layer.title)}`)
+            lines.push(`- ${labels.why}: ${labels.layerReason
+                .replace('{packages}', String(layer.packageCount))
+                .replace('{files}', String(layer.fileCount))
+                .replace('{symbols}', String(layer.symbolCount))}`)
+            lines.push('')
+        }
+    }
+
+    const fileRows = [...model.files]
+        .sort((a, b) => b.loc - a.loc || b.symbolCount - a.symbolCount || a.id.localeCompare(b.id))
+        .slice(0, GUIDE_FILE_LIMIT)
+    lines.push(`## ${labels.fileMap}`)
+    lines.push('')
+    if (fileRows.length === 0) {
+        lines.push(labels.noFiles)
+        lines.push('')
+    } else {
+        lines.push(`| ${labels.file} | ${locale.common.packages} | ${locale.common.symbols} | LOC |`)
+        lines.push('|---|---|---:|---:|')
+        for (const file of fileRows) {
+            const pkg = packagesById.get(file.packageId)
+            lines.push(`| \`${escapeTable(normalizeSourcePath(file.id))}\` | ${escapeTable(pkg?.title ?? file.packageId)} | ${file.symbolCount} | ${file.loc} |`)
+        }
+        appendOmitted(lines, model.files.length, GUIDE_FILE_LIMIT, labels.omitted)
+        lines.push('')
+    }
+
+    lines.push(`## ${labels.complexityHotspots}`)
+    lines.push('')
+    const allHotspots = buildGuideHotspots(model, filesById, packagesById, labels)
+    const hotspots = allHotspots.slice(0, GUIDE_HOTSPOT_LIMIT)
+    if (hotspots.length === 0) {
+        lines.push(labels.noHotspots)
+        lines.push('')
+    } else {
+        for (const hotspot of hotspots) {
+            lines.push(`- **${escapeMarkdown(hotspot.name)}** (${escapeMarkdown(hotspot.kind)}): ${hotspot.detail}`)
+        }
+        appendOmitted(lines, allHotspots.length, GUIDE_HOTSPOT_LIMIT, labels.omitted)
+        lines.push('')
+    }
+
+    lines.push(`## ${labels.relationshipSummary}`)
+    lines.push('')
+    const relationRows = [...model.relations]
+        .sort(compareGuideRelations)
+        .slice(0, GUIDE_RELATION_LIMIT)
+    if (relationRows.length === 0) {
+        lines.push(labels.noRelations)
+        lines.push('')
+    } else {
+        for (const relation of relationRows) {
+            lines.push(formatGuideRelation(relation, symbolsById, filesById, labels))
+        }
+        appendOmitted(lines, model.relations.length, GUIDE_RELATION_LIMIT, labels.omitted)
+        lines.push('')
+    }
+
+    lines.push('---')
+    lines.push('')
+    lines.push(`*${labels.footer}*`)
+    lines.push('')
+    return lines.join('\n')
 }
 
 export function buildCardsCleanSvg(nodes: ExportableNode[], edges: ExportableEdge[]): { svgContent: string; width: number; height: number } | null {
@@ -262,6 +392,95 @@ function csvEscape(value: string): string {
     const normalized = normalizeSourcePath(value)
     if (/[",\n\r]/.test(normalized)) return `"${normalized.replace(/"/g, '""')}"`
     return normalized
+}
+
+function buildGuideHotspots(
+    model: CardsGraphModel,
+    filesById: Map<string, CardsFile>,
+    packagesById: Map<string, CardsPackage>,
+    labels: CardsLocale['onboardingGuide'],
+): Array<{ name: string; kind: string; score: number; detail: string }> {
+    const symbolHotspots = model.symbols
+        .filter((symbol) => symbol.degree > 0 || symbol.loc > 0)
+        .map((symbol) => {
+            const file = filesById.get(symbol.fileId)
+            const pkg = file ? packagesById.get(file.packageId) : undefined
+            return {
+                name: symbol.name,
+                kind: symbol.kind,
+                score: symbol.degree * 1000 + symbol.loc,
+                detail: [
+                    `${symbol.degree} ${labels.links}`,
+                    `${symbol.loc} LOC`,
+                    file ? `\`${normalizeSourcePath(file.id)}\`` : '',
+                    pkg ? pkg.title : '',
+                ].filter(Boolean).join(' · '),
+            }
+        })
+    const fileHotspots = model.files
+        .filter((file) => file.loc > 0 || file.symbolCount > 0)
+        .map((file) => {
+            const pkg = packagesById.get(file.packageId)
+            return {
+                name: normalizeSourcePath(file.id),
+                kind: labels.file,
+                score: file.loc * 10 + file.symbolCount,
+                detail: [
+                    `${file.loc} LOC`,
+                    `${file.symbolCount} ${labels.symbolCount}`,
+                    pkg ? pkg.title : '',
+                ].filter(Boolean).join(' · '),
+            }
+        })
+    return [...symbolHotspots, ...fileHotspots].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+}
+
+function compareGuideRelations(a: CardsRelation, b: CardsRelation): number {
+    if (a.aggregated !== b.aggregated) return a.aggregated ? 1 : -1
+    return a.relType.localeCompare(b.relType) || a.source.localeCompare(b.source) || a.target.localeCompare(b.target)
+}
+
+function formatGuideRelation(
+    relation: CardsRelation,
+    symbolsById: Map<string, CardsSymbol>,
+    filesById: Map<string, CardsFile>,
+    labels: CardsLocale['onboardingGuide'],
+): string {
+    const source = guideEntityLabel(relation.source, symbolsById, filesById)
+    const target = guideEntityLabel(relation.target, symbolsById, filesById)
+    const parts = [
+        `- ${escapeMarkdown(source)} --[${escapeMarkdown(relation.relType)}]--> ${escapeMarkdown(target)}`,
+    ]
+    if (relation.scope) parts.push(` (${escapeMarkdown(relation.scope)})`)
+    if (relation.aggregated) parts.push(` - ${labels.aggregated}`)
+    return parts.join('')
+}
+
+function guideEntityLabel(
+    entityId: string,
+    symbolsById: Map<string, CardsSymbol>,
+    filesById: Map<string, CardsFile>,
+): string {
+    const symbol = symbolsById.get(entityId)
+    if (symbol) {
+        const file = filesById.get(symbol.fileId)
+        return file ? `${symbol.name} (${normalizeSourcePath(file.id)})` : symbol.name
+    }
+    const file = filesById.get(entityId)
+    if (file) return normalizeSourcePath(file.id)
+    return entityId
+}
+
+function appendOmitted(lines: string[], total: number, limit: number, template: string) {
+    if (total > limit) lines.push(template.replace('{count}', String(total - limit)))
+}
+
+function escapeMarkdown(value: string): string {
+    return value.replace(/([\\`*_{}[\]()#+.!|-])/g, '\\$1')
+}
+
+function escapeTable(value: string): string {
+    return escapeMarkdown(value).replace(/\|/g, '\\|').replace(/\n/g, ' ')
 }
 
 function escapeXml(s: string): string {

@@ -11,6 +11,7 @@ import {
     buildCardsVisibleGraph,
     buildCardsEdgesCsv,
     buildCardsNodesCsv,
+    buildCardsOnboardingGuideMarkdown,
     buildCardsOverviewExport,
     downloadBlob,
     downloadText,
@@ -63,6 +64,15 @@ export function CardsExportMenu({
         )
         updateOpen(false)
     }, [model, updateOpen])
+
+    const exportOnboardingGuide = useCallback(() => {
+        downloadText(
+            'code-scalpel-cards-onboarding.md',
+            'text/markdown;charset=utf-8',
+            buildCardsOnboardingGuideMarkdown(model, locale),
+        )
+        updateOpen(false)
+    }, [locale, model, updateOpen])
 
     const exportGraphJson = useCallback(() => {
         const nodes = reactFlow.getNodes() as CardsFlowNode[]
@@ -154,6 +164,13 @@ export function CardsExportMenu({
                         <span>
                             <strong>{locale.exportMenu.overviewJson}</strong>
                             <em>{locale.exportMenu.overviewDescription}</em>
+                        </span>
+                    </button>
+                    <button type="button" className={styles.exportMenuItem} onClick={exportOnboardingGuide} data-testid="ua-cards-export-onboarding-md">
+                        <FileText />
+                        <span>
+                            <strong>{locale.exportMenu.onboardingMarkdown}</strong>
+                            <em>{locale.exportMenu.onboardingDescription}</em>
                         </span>
                     </button>
                     <button type="button" className={styles.exportMenuItem} onClick={exportNodes} data-testid="ua-cards-export-nodes-csv">

@@ -5,11 +5,13 @@ import {
     buildCardsCurrentGraphExport,
     buildCardsEdgesCsv,
     buildCardsNodesCsv,
+    buildCardsOnboardingGuideMarkdown,
     buildCardsOverviewExport,
     buildCardsVisibleGraph,
     rowsToCsv,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExportPayloads'
 import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('cardsExportPayloads', () => {
     it('escapes CSV values', () => {
@@ -27,6 +29,25 @@ describe('cardsExportPayloads', () => {
         })
         expect(buildCardsNodesCsv(model)).toContain('symbol,symbol-analyze,symbol-node,Analyze,pkg-runtime,file-analyzer,method,12,3')
         expect(buildCardsEdgesCsv(model)).toContain('rel-1,file-node,symbol-node,file-analyzer,symbol-analyze,calls,,false')
+    })
+
+    it('builds a UA-style onboarding guide markdown export', () => {
+        const guide = buildCardsOnboardingGuideMarkdown(
+            fixtureModel(),
+            getCardsLocale('zh'),
+            '2026-06-18T00:00:00.000Z',
+        )
+
+        expect(guide).toContain('# 项目导读')
+        expect(guide).toContain('## 架构层')
+        expect(guide).toContain('### 1. Runtime')
+        expect(guide).toContain('## 推荐导览')
+        expect(guide).toContain('## 文件地图')
+        expect(guide).toContain('`file-analyzer`')
+        expect(guide).toContain('## 复杂度热点')
+        expect(guide).toContain('Analyze')
+        expect(guide).toContain('## 关系摘要')
+        expect(guide).toContain('--[calls]-->')
     })
 
     it('builds a sanitized current graph JSON export', () => {
