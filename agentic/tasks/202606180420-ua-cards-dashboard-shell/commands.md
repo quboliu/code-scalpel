@@ -33,3 +33,8 @@
 | 29 | `git status --short --branch` | 最终提交前确认分支和改动范围 | 成功，位于 `main...origin/main`，只有本切片相关改动 |
 | 30 | `git diff --stat && git diff --name-only` | 查看已跟踪文件 diff 摘要 | 成功；未跟踪新增文件将在提交时显式 add |
 | 31 | `git diff --check && git add ... && git commit -m ... && git push` | 提交并推送本切片 | commit 成功，`ac68ceb5`；push 失败，远端连接被关闭 |
+| 32 | `git add commands.md && git commit --amend --no-edit && git push` | 补记首次 push 失败并 amend 后重推 | amend 成功为 `1225b4aa`；push 仍失败，远端连接被关闭 |
+| 33 | `git status --short --branch && git log -1 --oneline --decorate && git remote -v` | 检查本地分支、最新 commit 和 remote | 成功，本地 `main` ahead 1，remote 为 `git@github.com:quboliu/code-scalpel.git` |
+| 34 | `ssh -T -o BatchMode=yes -o ConnectTimeout=15 git@github.com` | 验证 GitHub SSH 鉴权 | 成功，GitHub 返回已认证 |
+| 35 | `GIT_TRACE=1 GIT_SSH_COMMAND='ssh -vvv ...' git ls-remote --heads origin main` | 诊断远端读取方向连通性 | 成功，远端 `main` 仍为上一轮 `c05156e0` |
+| 36 | `GIT_TRACE=1 git push origin main` | 显式推送当前 `main` 到 origin | 成功，远端 `main` 更新为 `1225b4aa` |
