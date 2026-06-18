@@ -185,7 +185,7 @@ export function CardsHeader({
                     onReset={onFilterReset}
                 />
                 <CardsExportMenu model={model} locale={locale} open={exportMenuOpen} onOpenChange={onExportMenuOpenChange} />
-                <button type="button" className={styles.headerButton} onClick={onOpenPathFinder}>
+                <button type="button" className={styles.headerButton} onClick={onOpenPathFinder} data-testid="ua-cards-path-button">
                     <Route />
                     {locale.common.path}
                 </button>
