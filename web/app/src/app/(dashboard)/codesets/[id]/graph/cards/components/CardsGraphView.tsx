@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ReactFlowProvider, useReactFlow, type Node, type NodeMouseHandler } from '@xyflow/react'
+import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import { ReactFlowProvider, useReactFlow, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
 import styles from '../cards.module.css'
@@ -12,22 +12,26 @@ import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
 import { CardsPathFinderModal } from './CardsPathFinderModal'
 import { CardsSearchBar } from './CardsSearchBar'
 import { InfoPanel, ProjectOverviewPanel } from './CardsInfoPanels'
+import { useCardsCodeViewer } from './hooks/useCardsCodeViewer'
+import { useCardsFilters } from './hooks/useCardsFilters'
+import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
+import { useCardsNavigation } from './hooks/useCardsNavigation'
+import { useCardsOnboarding } from './hooks/useCardsOnboarding'
+import { useCardsPathFinder } from './hooks/useCardsPathFinder'
+import { useCardsSearch } from './hooks/useCardsSearch'
+import { useCardsTour } from './hooks/useCardsTour'
 import {
     type CardsFlowEdge,
     type CardsFlowNode,
     type CardsGraphModel,
     type CardsNodeData,
-    type CardsSelection,
 } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import {
-    allEdgeTypes,
-    areFiltersActive,
     buildAdjacency,
     buildSearchHits,
     buildSearchResults,
     buildVisibleEdges,
-    createInitialFilterState,
     decorateEdge,
     expandedSymbolPosition,
     isEdgeAllowedByFilters,
@@ -36,14 +40,6 @@ import {
     localSelectedEdges,
     localSelectedNodes,
 } from '../lib/cardsVisibleGraph'
-import {
-    EMPTY_FILE_IDS,
-    type CardsFilterState,
-    type CardsSearchResult,
-    type CodeViewerSelection,
-    type PathFinderResult,
-    type SearchMode,
-} from '../lib/cardsViewTypes'
 import { localizedNodeData } from '../lib/cardsNodeLocalization'
 
 interface Props {
@@ -64,34 +60,89 @@ export default function CardsGraphView(props: Props) {
 }
 
 function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleChange, viewSwitch }: Props) {
-    const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-    const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
-    const [activePackageId, setActivePackageId] = useState<string | null>(null)
-    const [query, setQuery] = useState('')
-    const [searchMode, setSearchMode] = useState<SearchMode>('fuzzy')
-    const [searchOpen, setSearchOpen] = useState(false)
-    const [filters, setFilters] = useState<CardsFilterState>(() => createInitialFilterState(model))
-    const [filterPanelOpen, setFilterPanelOpen] = useState(false)
-    const [showOnboarding, setShowOnboarding] = useState(false)
-    const [tourActive, setTourActive] = useState(false)
-    const [tourIndex, setTourIndex] = useState(0)
-    const [expandedFileIdsByPackage, setExpandedFileIdsByPackage] = useState<Map<string, Set<string>>>(() => new Map())
-    const [codeViewerSelection, setCodeViewerSelection] = useState<CodeViewerSelection | null>(null)
-    const [codeViewerExpanded, setCodeViewerExpanded] = useState(false)
-    const [pathFinderOpen, setPathFinderOpen] = useState(false)
-    const [pathFinderResult, setPathFinderResult] = useState<PathFinderResult | null>(null)
     const { fitView } = useReactFlow()
-    const activeLayer = activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null
-    const activePackage = activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null
-    const sliceKey = activePackageId ?? activeLayerId ?? 'overview'
-    const availableEdgeTypes = useMemo(() => allEdgeTypes(model), [model])
-    const expandedFileIds = useMemo(() => activePackageId ? expandedFileIdsByPackage.get(activePackageId) ?? EMPTY_FILE_IDS : EMPTY_FILE_IDS, [activePackageId, expandedFileIdsByPackage])
+    const {
+        selectedNodeId,
+        activeLayerId,
+        activePackageId,
+        activeLayer,
+        activePackage,
+        sliceKey,
+        expandedFileIds,
+        selectedSelection,
+        clearSelection,
+        showProjectOverview,
+        showLayerOverview,
+        focusProjectNode,
+        goBack,
+        revealSelection,
+        revealNode,
+        onNodeClick,
+    } = useCardsNavigation(model)
+    const {
+        query,
+        setQuery,
+        searchMode,
+        setSearchMode,
+        searchOpen,
+        setSearchOpen,
+        closeSearch,
+    } = useCardsSearch()
+    const {
+        pathFinderOpen,
+        pathFinderNodeIds,
+        pathFinderEdgeIds,
+        openPathFinder,
+        closePathFinder,
+        resetPathFinder,
+        resetPathFinderView,
+        setPathFinderResult,
+    } = useCardsPathFinder()
+    const {
+        filters,
+        filterPanelOpen,
+        setFilterPanelOpen,
+        availableEdgeTypes,
+        hasActiveFilters,
+        resetFilters,
+        updateFilters,
+        toggleNodeKindFilter,
+        closeFilterPanel,
+    } = useCardsFilters(model, resetPathFinder)
+    const {
+        codeViewerSelection,
+        codeViewerExpanded,
+        openCodeViewer,
+        closeCodeViewer,
+        expandCodeViewer,
+        collapseCodeViewer,
+    } = useCardsCodeViewer()
+    const {
+        showOnboarding,
+        openOnboarding,
+        dismissOnboarding,
+    } = useCardsOnboarding()
+    const { tourActive, tourIndex, goTourStep, endTour } = useCardsTour(model, focusProjectNode)
+
+    useCardsKeyboardShortcuts({
+        filterPanelOpen,
+        closeFilterPanel,
+        pathFinderOpen,
+        closePathFinder,
+        codeViewerExpanded,
+        collapseCodeViewer,
+        hasCodeViewerSelection: !!codeViewerSelection,
+        closeCodeViewer,
+        clearSelection,
+        closeSearch,
+        openOnboarding,
+    })
+
     const graphSlice = useMemo(() => {
         if (activePackageId) return model.detailByPackage.get(activePackageId) ?? { nodes: [], edges: [] }
         if (activeLayerId) return model.packageOverviewByLayer.get(activeLayerId) ?? { nodes: [], edges: [] }
         return { nodes: model.overviewNodes, edges: model.overviewEdges }
     }, [activeLayerId, activePackageId, model.detailByPackage, model.overviewEdges, model.overviewNodes, model.packageOverviewByLayer])
-    const selectedSelection = selectedNodeId ? model.nodeToSelection.get(selectedNodeId) ?? null : null
     const q = query.trim().toLowerCase()
     const searchHits = useMemo(() => buildSearchHits(model, q, graphSlice.nodes), [graphSlice.nodes, model, q])
     const searchResults = useMemo(() => buildSearchResults(model, q, locale), [locale, model, q])
@@ -101,18 +152,6 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         : activeLayer
             ? locale.common.layerPackages
             : locale.common.projectOverviewView
-
-    const setFileExpanded = useCallback((packageId: string, fileId: string, expanded: boolean) => {
-        setExpandedFileIdsByPackage((current) => {
-            const next = new Map(current)
-            const packageSet = new Set(next.get(packageId) ?? [])
-            if (expanded) packageSet.add(fileId)
-            else packageSet.delete(fileId)
-            if (packageSet.size > 0) next.set(packageId, packageSet)
-            else next.delete(packageId)
-            return next
-        })
-    }, [])
 
     const baseNodes = useMemo(() => {
         return graphSlice.nodes.map((node) => {
@@ -148,8 +187,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
 
     const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
     useEffect(() => {
-        if (selectedNodeId && !visibleNodeIds.has(selectedNodeId)) setSelectedNodeId(null)
-    }, [selectedNodeId, visibleNodeIds])
+        if (selectedNodeId && !visibleNodeIds.has(selectedNodeId)) clearSelection()
+    }, [clearSelection, selectedNodeId, visibleNodeIds])
     const edgeFilteredGraphEdges = useMemo(() => {
         return graphSlice.edges.filter((edge) => isEdgeAllowedByFilters(edge, filters))
     }, [filters, graphSlice.edges])
@@ -159,8 +198,6 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const localAdjacency = useMemo(() => buildAdjacency(displayGraphEdges), [displayGraphEdges])
     const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
     const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
-    const pathFinderNodeIds = useMemo(() => new Set(pathFinderResult?.nodeIds ?? []), [pathFinderResult])
-    const pathFinderEdgeIds = useMemo(() => new Set(pathFinderResult?.edgeIds ?? []), [pathFinderResult])
     const pathFinderCandidates = useMemo(() => baseNodes.filter((node) => !node.hidden), [baseNodes])
 
     const nodes = useMemo(() => {
@@ -194,117 +231,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         return displayGraphEdges.map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id), pathFinderEdgeIds.has(edge.id)))
     }, [displayGraphEdges, pathFinderEdgeIds, selectedNodeId, selectionEdges])
 
-    const onNodeClick = useCallback<NodeMouseHandler<CardsFlowNode>>((_, node) => {
-        const selection = model.nodeToSelection.get(node.id)
-        if (!activeLayerId && !activePackageId && selection?.kind === 'layer') {
-            setActiveLayerId(selection.id)
-            setActivePackageId(null)
-            setSelectedNodeId(null)
-            return
-        }
-        if (!activePackageId && selection?.kind === 'package') {
-            const layer = model.layerByPackage.get(selection.id)
-            if (layer) setActiveLayerId(layer.id)
-            setActivePackageId(selection.id)
-            setSelectedNodeId(null)
-            return
-        }
-        if (activePackageId && selection?.kind === 'file') {
-            setFileExpanded(selection.file.packageId, selection.file.id, !expandedFileIds.has(selection.file.id))
-            setSelectedNodeId(node.id)
-            return
-        }
-        if (activePackageId && selection?.kind === 'symbol' && selection.file) {
-            setFileExpanded(selection.file.packageId, selection.file.id, true)
-        }
-        setSelectedNodeId((current) => current === node.id ? null : node.id)
-    }, [activeLayerId, activePackageId, expandedFileIds, model.layerByPackage, model.nodeToSelection, setFileExpanded])
-
-    const onPaneClick = useCallback(() => setSelectedNodeId(null), [])
-    const goBack = useCallback(() => {
-        if (activePackageId) {
-            setActivePackageId(null)
-        } else if (activeLayerId) {
-            setActiveLayerId(null)
-        }
-        setSelectedNodeId(null)
-    }, [activeLayerId, activePackageId])
-
-    const revealSelection = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
-        if (selection.kind === 'layer') {
-            setActiveLayerId(null)
-            setActivePackageId(null)
-            setSelectedNodeId(nodeId)
-        } else if (selection.kind === 'package') {
-            const layer = model.layerByPackage.get(selection.id)
-            setActiveLayerId(layer?.id ?? null)
-            setActivePackageId(null)
-            setSelectedNodeId(nodeId)
-        } else if (selection.kind === 'file') {
-            const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : model.layerByPackage.get(selection.file.packageId)
-            setActiveLayerId(layer?.id ?? null)
-            setActivePackageId(selection.file.packageId)
-            setFileExpanded(selection.file.packageId, selection.file.id, true)
-            setSelectedNodeId(nodeId)
-        } else {
-            const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : selection.file ? model.layerByPackage.get(selection.file.packageId) : null
-            setActiveLayerId(layer?.id ?? null)
-            setActivePackageId(selection.file?.packageId ?? selection.pkg?.id ?? null)
-            if (selection.file) setFileExpanded(selection.file.packageId, selection.file.id, true)
-            setSelectedNodeId(nodeId)
-        }
-        setSearchOpen(false)
-    }, [model.layerByPackage, setFileExpanded])
-
-    const revealNode = useCallback((nodeId: string) => {
-        const selection = model.nodeToSelection.get(nodeId)
-        if (selection) revealSelection(selection, nodeId)
-        else setSelectedNodeId(nodeId)
-    }, [model.nodeToSelection, revealSelection])
-
-    const openCodeViewer = useCallback((selection: CardsSelection) => {
-        if (selection.kind === 'file') {
-            setCodeViewerSelection({ kind: 'file', file: selection.file })
-            setCodeViewerExpanded(false)
-        } else if (selection.kind === 'symbol') {
-            setCodeViewerSelection({ kind: 'symbol', symbol: selection.symbol, file: selection.file })
-            setCodeViewerExpanded(false)
-        }
-    }, [])
-
-    const closeCodeViewer = useCallback(() => {
-        setCodeViewerSelection(null)
-        setCodeViewerExpanded(false)
-    }, [])
-
-    const resetFilters = useCallback(() => {
-        setFilters(createInitialFilterState(model))
-        setPathFinderResult(null)
-    }, [model])
-
-    const updateFilters = useCallback((next: (current: CardsFilterState) => CardsFilterState) => {
-        setFilters((current) => next(current))
-        setPathFinderResult(null)
-    }, [])
-
-    const hasActiveFilters = useMemo(() => areFiltersActive(filters, model), [filters, model])
-
-    const showProjectOverview = useCallback(() => {
-        setActiveLayerId(null)
-        setActivePackageId(null)
-        setSelectedNodeId(null)
-    }, [])
-
-    const showLayerOverview = useCallback(() => {
-        setActivePackageId(null)
-    }, [])
-
-    const toggleNodeKindFilter = useCallback((kind: keyof CardsFilterState['nodeKinds']) => {
-        updateFilters((current) => ({
-            ...current,
-            nodeKinds: { ...current.nodeKinds, [kind]: !current.nodeKinds[kind] },
-        }))
-    }, [updateFilters])
+    const onPaneClick = useCallback(() => clearSelection(), [clearSelection])
 
     const fitCurrentView = useCallback(() => {
         fitView({ duration: 450, padding: 0.18 })
@@ -313,17 +240,6 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const toggleTheme = useCallback(() => {
         document.documentElement.classList.toggle('ua-cards-alt-theme')
     }, [])
-
-    const goTourStep = useCallback((index: number) => {
-        if (model.layers.length === 0) return
-        const nextIndex = (index + model.layers.length) % model.layers.length
-        setTourActive(true)
-        setTourIndex(nextIndex)
-        const layer = model.layers[nextIndex]
-        setActiveLayerId(null)
-        setActivePackageId(null)
-        setSelectedNodeId(layer.nodeId)
-    }, [model.layers])
 
     const exportGraph = useCallback(() => {
         const payload = {
@@ -344,39 +260,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     }, [model.layers, model.stats])
 
     useEffect(() => {
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                if (filterPanelOpen) {
-                    setFilterPanelOpen(false)
-                } else if (pathFinderOpen) {
-                    setPathFinderOpen(false)
-                    setPathFinderResult(null)
-                } else if (codeViewerExpanded) {
-                    setCodeViewerExpanded(false)
-                } else if (codeViewerSelection) {
-                    closeCodeViewer()
-                } else {
-                    setSelectedNodeId(null)
-                }
-                setSearchOpen(false)
-            }
-            if (event.key === '?') setShowOnboarding(true)
-        }
-        window.addEventListener('keydown', onKey)
-        return () => window.removeEventListener('keydown', onKey)
-    }, [closeCodeViewer, codeViewerExpanded, codeViewerSelection, filterPanelOpen, pathFinderOpen])
-
-    useEffect(() => {
-        setPathFinderResult(null)
-        setPathFinderOpen(false)
-    }, [sliceKey])
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return
-        if (window.localStorage.getItem('ua-cards-onboarding-dismissed') !== '1') {
-            setShowOnboarding(true)
-        }
-    }, [])
+        resetPathFinderView()
+    }, [resetPathFinderView, sliceKey])
 
     return (
         <div className={`${styles.uaRoot} ${styles.noiseOverlay}`}>
@@ -397,16 +282,16 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 onLearn={goTourStep}
                 onBack={goBack}
                 onFitView={fitCurrentView}
-                onClearSelection={() => setSelectedNodeId(null)}
+                onClearSelection={clearSelection}
                 onToggleNodeKind={toggleNodeKindFilter}
                 onFilterPanelOpenChange={setFilterPanelOpen}
                 onFilterUpdate={updateFilters}
                 onFilterReset={resetFilters}
                 onExport={exportGraph}
-                onOpenPathFinder={() => setPathFinderOpen(true)}
+                onOpenPathFinder={openPathFinder}
                 onLocaleChange={onLocaleChange}
                 onToggleTheme={toggleTheme}
-                onOpenHelp={() => setShowOnboarding(true)}
+                onOpenHelp={openOnboarding}
             />
 
             <CardsSearchBar
@@ -418,7 +303,10 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 mode={searchMode}
                 setMode={setSearchMode}
                 results={searchResults}
-                onReveal={(result) => revealSelection(result.selection, result.nodeId)}
+                onReveal={(result) => {
+                    revealSelection(result.selection, result.nodeId)
+                    closeSearch()
+                }}
             />
 
             <main className={styles.main}>
@@ -442,7 +330,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     onLayerOverview={showLayerOverview}
                     onTourPrevious={() => goTourStep(tourIndex - 1)}
                     onTourNext={() => goTourStep(tourIndex + 1)}
-                    onTourEnd={() => setTourActive(false)}
+                    onTourEnd={endTour}
                 />
 
                 <aside className={styles.sidebar}>
@@ -469,19 +357,19 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         selection={codeViewerSelection}
                         locale={locale}
                         onClose={closeCodeViewer}
-                        onExpand={() => setCodeViewerExpanded(true)}
+                        onExpand={expandCodeViewer}
                     />
                 </div>
             )}
             {codeViewerSelection && codeViewerExpanded && (
-                <div className={styles.codeViewerBackdrop} onMouseDown={() => setCodeViewerExpanded(false)}>
+                <div className={styles.codeViewerBackdrop} onMouseDown={collapseCodeViewer}>
                     <div className={styles.codeViewerModal} onMouseDown={(event) => event.stopPropagation()}>
                         <CardsCodeViewer
                             projectId={projectId}
                             selection={codeViewerSelection}
                             locale={locale}
                             presentation="modal"
-                            onClose={() => setCodeViewerExpanded(false)}
+                            onClose={collapseCodeViewer}
                         />
                     </div>
                 </div>
@@ -492,10 +380,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     edges={displayGraphEdges}
                     locale={locale}
                     selectedNodeId={selectedNodeId}
-                    onClose={() => {
-                        setPathFinderOpen(false)
-                        setPathFinderResult(null)
-                    }}
+                    onClose={closePathFinder}
                     onReveal={revealNode}
                     onResult={setPathFinderResult}
                 />
@@ -503,10 +388,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             {showOnboarding && (
                 <CardsOnboardingOverlay
                     locale={locale}
-                    onDismiss={(remember) => {
-                        if (remember && typeof window !== 'undefined') window.localStorage.setItem('ua-cards-onboarding-dismissed', '1')
-                        setShowOnboarding(false)
-                    }}
+                    onDismiss={dismissOnboarding}
                 />
             )}
         </div>
