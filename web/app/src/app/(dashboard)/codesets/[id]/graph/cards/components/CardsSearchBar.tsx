@@ -1,3 +1,4 @@
+import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { Search, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
@@ -25,7 +26,59 @@ export function CardsSearchBar({
     results: CardsSearchResult[]
     onReveal: (result: CardsSearchResult) => void
 }) {
+    const listboxId = useId()
+    const [activeIndex, setActiveIndex] = useState(-1)
     const showDropdown = open && query.trim().length > 0 && results.length > 0
+    const boundedActiveIndex = results.length > 0 ? Math.min(Math.max(activeIndex, 0), results.length - 1) : -1
+
+    useEffect(() => {
+        setActiveIndex((current) => {
+            if (results.length === 0) return -1
+            if (current < 0) return 0
+            return Math.min(current, results.length - 1)
+        })
+    }, [mode, query, results.length])
+
+    const revealResult = (result: CardsSearchResult) => {
+        setOpen(false)
+        onReveal(result)
+    }
+
+    const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'ArrowDown') {
+            if (results.length === 0) return
+            event.preventDefault()
+            event.stopPropagation()
+            setOpen(true)
+            setActiveIndex((current) => current < 0 ? 0 : (current + 1) % results.length)
+            return
+        }
+
+        if (event.key === 'ArrowUp') {
+            if (results.length === 0) return
+            event.preventDefault()
+            event.stopPropagation()
+            setOpen(true)
+            setActiveIndex((current) => current < 0 ? results.length - 1 : (current - 1 + results.length) % results.length)
+            return
+        }
+
+        if (event.key === 'Enter' && showDropdown && boundedActiveIndex >= 0) {
+            event.preventDefault()
+            event.stopPropagation()
+            revealResult(results[boundedActiveIndex])
+            return
+        }
+
+        if (event.key === 'Escape' && open) {
+            event.preventDefault()
+            event.stopPropagation()
+            setOpen(false)
+        }
+    }
+
+    const optionId = (index: number) => `${listboxId}-option-${index}`
+
     return (
         <div className={styles.searchRow}>
             <div className={styles.searchRowInner}>
@@ -37,8 +90,14 @@ export function CardsSearchBar({
                         setOpen(true)
                     }}
                     onFocus={() => setOpen(true)}
+                    onKeyDown={onInputKeyDown}
                     placeholder={locale.common.searchPlaceholder}
                     data-testid="ua-cards-search-input"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={showDropdown}
+                    aria-controls={listboxId}
+                    aria-activedescendant={showDropdown && boundedActiveIndex >= 0 ? optionId(boundedActiveIndex) : undefined}
                 />
                 <div className={styles.searchModeToggle}>
                     <button type="button" className={mode === 'fuzzy' ? styles.searchModeActive : ''} onClick={() => setMode('fuzzy')}>
@@ -54,19 +113,27 @@ export function CardsSearchBar({
                     </span>
                 )}
                 {query && (
-                    <button type="button" onClick={() => setQuery('')} className={styles.iconButton} aria-label="Clear search">
+                    <button type="button" onClick={() => {
+                        setQuery('')
+                        setOpen(false)
+                    }} className={styles.iconButton} aria-label="Clear search">
                         <X />
                     </button>
                 )}
             </div>
             {showDropdown && (
-                <div className={styles.searchDropdown}>
-                    {results.map((result) => (
+                <div className={styles.searchDropdown} id={listboxId} role="listbox">
+                    {results.map((result, index) => (
                         <button
-                            key={result.nodeId}
+                            key={`${result.nodeId}:${index}`}
+                            id={optionId(index)}
                             type="button"
+                            role="option"
+                            aria-selected={index === boundedActiveIndex}
+                            className={index === boundedActiveIndex ? styles.searchResultActive : undefined}
                             onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => onReveal(result)}
+                            onMouseEnter={() => setActiveIndex(index)}
+                            onClick={() => revealResult(result)}
                         >
                             <span className={styles.resultBadge}>{result.type}</span>
                             <span className={styles.resultMain}>{result.label}</span>
