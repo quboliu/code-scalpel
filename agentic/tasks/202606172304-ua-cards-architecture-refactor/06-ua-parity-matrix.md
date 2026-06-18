@@ -45,6 +45,7 @@
 | `CodeViewer.tsx` | 源码查看、行高亮、展开 | `CardsCodeViewer` 仍在 `CardsGraphView.tsx` | 部分完成；可读文件和 symbol 行范围 | 抽成 feature，补 UA 风格工具栏、复制、折叠和错误态 |
 | `DiffToggle.tsx` | diff overlay 入口与 changed/affected 高亮 | Header 有按钮，缺真实数据 | 未完成 | 等后端 diff overlay 契约；前端先保留 adapter interface |
 | `KeyboardShortcutsHelp.tsx` + hook | 快捷键 registry 与帮助弹窗 | `cardsShortcutRegistry` + `useCardsKeyboardShortcuts` + `CardsHelpOverlay` | 已完成基础 registry；实际按键处理、帮助面板、命令面板 shortcut 展示共用同一事实源 | 继续补 Path Finder / Filter / Diff / Export 等 UA 快捷键分组 |
+| Command action registry | UA 用快捷键数组作为一等交互数据；Cards 需要同等 registry 化命令入口 | `cardsCommandRegistry` + `CardsCommandPalette` | 已完成；命令 id/order/group/shortcut/active/run 集中构建，`CardsGraphView` 只传运行上下文 | 后续新增 UA 功能入口先挂 registry，再补具体 feature 实现 |
 | `LearnPanel.tsx` + `PersonaSelector.tsx` | persona、讲解面板、tour 辅助 | 当前只有简单 tour | 部分完成 | 接 persona 状态与 LearnPanel，文案默认中文 |
 | `OnboardingOverlay.tsx` | 新手引导、localStorage dismiss | `OnboardingOverlay` 仍在 `CardsGraphView.tsx` | 部分完成 | 抽成独立模块，复用 UA 交互节奏 |
 | `WarningBanner.tsx` | validation/layout issue 汇总展示 | `CardsWarningBanner` + `CardsGraphModel.issues` | 已完成基础接入；展示真实 Cards 模型构建与布局诊断 | 后续可继续接后端分析链路的结构化诊断 |

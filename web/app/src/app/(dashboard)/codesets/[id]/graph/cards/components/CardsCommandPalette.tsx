@@ -1,20 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
 import type { CardsLocale } from '../lib/locales'
-
-export interface CardsCommandPaletteAction {
-    id: string
-    group: string
-    title: string
-    description: string
-    icon: ReactNode
-    shortcut?: string
-    active?: boolean
-    keywords?: string[]
-    run: () => void
-}
+import type { CardsCommandPaletteAction } from '../lib/cardsCommandRegistry'
 
 export function CardsCommandPalette({
     locale,
