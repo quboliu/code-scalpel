@@ -3,7 +3,17 @@ import { useCallback, useState } from 'react'
 import { useCardsTheme } from './useCardsTheme'
 
 export function useCardsDashboardChrome() {
-    const { theme, setTheme } = useCardsTheme()
+    const {
+        theme,
+        themeConfig,
+        activePreset,
+        activeAccent,
+        presets,
+        setTheme,
+        setPreset,
+        setAccent,
+        setHeadingFont,
+    } = useCardsTheme()
     const [helpOpen, setHelpOpen] = useState(false)
     const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
     const [exportMenuOpen, setExportMenuOpen] = useState(false)
@@ -15,7 +25,14 @@ export function useCardsDashboardChrome() {
 
     return {
         theme,
+        themeConfig,
+        activePreset,
+        activeAccent,
+        presets,
         setTheme,
+        setPreset,
+        setAccent,
+        setHeadingFont,
         helpOpen,
         openHelp,
         closeHelp,

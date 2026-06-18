@@ -73,7 +73,14 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const { fitView } = useReactFlow()
     const {
         theme,
+        themeConfig,
+        activePreset,
+        activeAccent,
+        presets,
         setTheme,
+        setPreset,
+        setAccent,
+        setHeadingFont,
         helpOpen,
         openHelp,
         closeHelp,
@@ -387,12 +394,18 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     return (
         <CardsDashboardShell
             theme={theme}
+            themeConfig={themeConfig}
+            activePreset={activePreset}
+            activeAccent={activeAccent}
             header={(
                 <CardsHeader
                     model={model}
                     locale={locale}
                     localeCode={localeCode}
-                    theme={theme}
+                    themeConfig={themeConfig}
+                    activePreset={activePreset}
+                    activeAccent={activeAccent}
+                    themePresets={presets}
                     viewSwitch={viewSwitch}
                     activeLayer={activeLayer}
                     activePackage={activePackage}
@@ -421,7 +434,9 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     onOpenPathFinder={openPathFinder}
                     onExportMenuOpenChange={setExportMenuOpen}
                     onLocaleChange={onLocaleChange}
-                    onThemeChange={setTheme}
+                    onPresetChange={setPreset}
+                    onAccentChange={setAccent}
+                    onHeadingFontChange={setHeadingFont}
                     onOpenCommandPalette={openCommandPalette}
                     onOpenHelp={openHelp}
                 />

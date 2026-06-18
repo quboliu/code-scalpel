@@ -17,14 +17,23 @@ import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsFilterState } from '../lib/cardsViewTypes'
-import type { CardsTheme } from './hooks/useCardsTheme'
+import type {
+    CardsAccentSwatch,
+    CardsHeadingFont,
+    CardsThemeConfig,
+    CardsThemePreset,
+    CardsThemePresetId,
+} from './hooks/useCardsTheme'
 import type { CardsPersonaMode } from './hooks/useCardsPersonaMode'
 
 export function CardsHeader({
     model,
     locale,
     localeCode,
-    theme,
+    themeConfig,
+    activePreset,
+    activeAccent,
+    themePresets,
     viewSwitch,
     activeLayer,
     activePackage,
@@ -53,14 +62,19 @@ export function CardsHeader({
     onOpenPathFinder,
     onExportMenuOpenChange,
     onLocaleChange,
-    onThemeChange,
+    onPresetChange,
+    onAccentChange,
+    onHeadingFontChange,
     onOpenCommandPalette,
     onOpenHelp,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
     localeCode: CardsLocaleCode
-    theme: CardsTheme
+    themeConfig: CardsThemeConfig
+    activePreset: CardsThemePreset
+    activeAccent: CardsAccentSwatch
+    themePresets: CardsThemePreset[]
     viewSwitch?: ReactNode
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
@@ -89,7 +103,9 @@ export function CardsHeader({
     onOpenPathFinder: () => void
     onExportMenuOpenChange: (open: boolean) => void
     onLocaleChange: (localeCode: CardsLocaleCode) => void
-    onThemeChange: (theme: CardsTheme) => void
+    onPresetChange: (presetId: CardsThemePresetId) => void
+    onAccentChange: (accentId: string) => void
+    onHeadingFontChange: (font: CardsHeadingFont) => void
     onOpenCommandPalette: () => void
     onOpenHelp: () => void
 }) {
@@ -209,7 +225,17 @@ export function CardsHeader({
                     <Languages />
                     {locale.common.switchLanguage}
                 </button>
-                <CardsThemeMenu theme={theme} locale={locale} onThemeChange={onThemeChange} />
+                <CardsThemeMenu
+                    themeConfig={themeConfig}
+                    activePreset={activePreset}
+                    activeAccent={activeAccent}
+                    presets={themePresets}
+                    locale={locale}
+                    localeCode={localeCode}
+                    onPresetChange={onPresetChange}
+                    onAccentChange={onAccentChange}
+                    onHeadingFontChange={onHeadingFontChange}
+                />
                 <button type="button" className={styles.iconOnlyButton} onClick={onOpenHelp} aria-label={locale.common.help}>
                     <CircleHelp />
                 </button>
