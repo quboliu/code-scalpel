@@ -56,7 +56,7 @@
 | --- | --- | --- | --- | --- |
 | `NodeInfo.tsx` | 选中节点详情、关系、解释、操作入口 | `components/CardsInfoPanels.tsx` 的 `InfoPanel` | 第一切片完成模块抽离；内容仍是旧版简化信息 | 升级为 Relationship Info Panel，展示 package/file/symbol 的路径说明和内聚性指标 |
 | `ProjectOverview.tsx` | 未选中时项目概览、统计、导览 | `CardsInfoPanels.tsx` 的 `ProjectOverviewPanel` | 第一切片完成模块抽离 | 补 UA 项目概览排版、风险/复杂度摘要 |
-| `FileExplorer.tsx` | 文件树/列表浏览，侧栏 tab | `CardsInfoPanels.tsx` 的 `FilesPanel` | 已保留模块，但当前未挂入侧栏 tab | 添加 Info/Files tab，与 UA 结构一致 |
+| `FileExplorer.tsx` | 文件树/列表浏览，侧栏 tab；folder 展开，双击文件导航并打开源码 | `CardsFilesPanel` + `CardsSidebar` | 已完成文件树切片；Files tab 已挂入侧栏，支持 folder 展开与双击打开 Code Viewer | 后续可补搜索/折叠全部/展开全部等增强能力 |
 | `Breadcrumb.tsx` | overview/layer detail 导航 | 当前 breadcrumb 内联在主文件 | 部分完成 | 抽成 `CardsBreadcrumb`，与状态真源连接 |
 | `LayerLegend.tsx` | layer legend 和类型开关 | `CardsLayerLegend` 渲染在画布顶部，Header 保留节点类型开关 | 已完成基础接入；layer 图例不再挤入 Header | 后续可评估是否为 legend item 增加导航/筛选动作 |
 | `NodeTooltip.tsx` | 节点 hover 信息 | `CardsNodeTooltip` + `CardsGraphCanvas` hover 统计 | 已完成基础接入；使用当前可见边计算入/出/总连接数 | 后续可继续补更丰富的语义摘要 |

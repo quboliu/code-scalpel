@@ -68,6 +68,10 @@ export function CardsSidebar({
         onReveal(nodeId)
         setActiveTab('info')
     }, [onReveal])
+    const openCodeFromFiles = useCallback((selection: CardsSelection) => {
+        onOpenCode(selection)
+        setActiveTab('info')
+    }, [onOpenCode])
     const revealFromTrail = useCallback((nodeId: string) => {
         onReveal(nodeId)
         setActiveTab('info')
@@ -118,7 +122,7 @@ export function CardsSidebar({
                 />
             )}
             {activeTab === 'files' ? (
-                <FilesPanel model={model} locale={locale} onPick={revealFromFiles} />
+                <FilesPanel model={model} locale={locale} onReveal={revealFromFiles} onOpenCode={openCodeFromFiles} />
             ) : activeTab === 'trail' ? (
                 <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
             ) : selection && personaMode === 'learn' ? (

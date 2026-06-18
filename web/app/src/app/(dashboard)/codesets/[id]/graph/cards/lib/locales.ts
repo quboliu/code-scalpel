@@ -265,6 +265,12 @@ const zhCardsLocale = {
         files: '文件',
         trail: '轨迹',
     },
+    fileExplorer: {
+        analyzedFiles: '已分析文件',
+        filesFromGraph: '个图谱文件',
+        noFilePathsFound: '没有可浏览的文件路径',
+        doubleClickToOpen: '双击打开源码',
+    },
     trail: {
         clear: '清空',
         recentItems: '条最近访问',
@@ -623,6 +629,12 @@ const enCardsLocale: CardsLocale = {
         info: 'Info',
         files: 'Files',
         trail: 'Trail',
+    },
+    fileExplorer: {
+        analyzedFiles: 'Analyzed Files',
+        filesFromGraph: 'files from graph',
+        noFilePathsFound: 'No file paths found',
+        doubleClickToOpen: 'double-click to open source',
     },
     trail: {
         clear: 'Clear',

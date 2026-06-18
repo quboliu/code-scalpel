@@ -3275,6 +3275,70 @@
     font-size: 11px;
 }
 
+.fileTree {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .015);
+}
+
+.fileTreeFolder,
+.fileTreeFile {
+    display: grid;
+    width: 100%;
+    min-height: 32px;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-bottom: 1px solid rgba(212, 165, 116, .07);
+    background: transparent;
+    color: var(--ua-text-secondary);
+    padding-top: 6px;
+    padding-right: 9px;
+    padding-bottom: 6px;
+    text-align: left;
+}
+
+.fileTreeFolder {
+    grid-template-columns: 12px 15px minmax(0, 1fr) auto;
+    font-weight: 700;
+}
+
+.fileTreeFile {
+    grid-template-columns: 10px 15px minmax(0, 1fr) auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.fileTreeFolder:hover,
+.fileTreeFile:hover {
+    background: rgba(212, 165, 116, .08);
+    color: var(--ua-text-primary);
+}
+
+.fileTreeFolder svg,
+.fileTreeFile svg {
+    width: 13px;
+    height: 13px;
+    color: var(--ua-accent);
+}
+
+.fileTreeFolder span,
+.fileTreeFile span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fileTreeFolder em,
+.fileTreeFile em {
+    color: var(--ua-text-muted);
+    font-size: 10px;
+    font-style: normal;
+}
+
 .relationshipPanel {
     margin-bottom: 16px;
 }
