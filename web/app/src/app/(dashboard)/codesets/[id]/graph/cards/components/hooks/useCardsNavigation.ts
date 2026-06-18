@@ -40,6 +40,23 @@ export function useCardsNavigation(model: CardsGraphModel) {
         })
     }, [])
 
+    const expandFilesForPackage = useCallback((packageId: string, fileIds: string[]) => {
+        if (fileIds.length === 0) return
+        setExpandedFileIdsByPackage((current) => {
+            const packageSet = new Set(current.get(packageId) ?? [])
+            let changed = false
+            for (const fileId of fileIds) {
+                if (packageSet.has(fileId)) continue
+                packageSet.add(fileId)
+                changed = true
+            }
+            if (!changed) return current
+            const next = new Map(current)
+            next.set(packageId, packageSet)
+            return next
+        })
+    }, [])
+
     const navigateToContext = useCallback((next: CardsNavigationContext, options: { recordHistory?: boolean } = {}) => {
         const recordHistory = options.recordHistory ?? true
         if (recordHistory) {
@@ -163,6 +180,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
         goHistoryIndex,
         revealSelection,
         revealNode,
+        expandFilesForPackage,
         onNodeClick,
     }
 }

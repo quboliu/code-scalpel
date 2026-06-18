@@ -7,6 +7,7 @@ import {
     ReactFlow,
     useReactFlow,
     type NodeMouseHandler,
+    type Viewport,
 } from '@xyflow/react'
 import { Sparkles } from 'lucide-react'
 
@@ -47,6 +48,8 @@ export function CardsGraphCanvas({
     onTourPrevious,
     onTourNext,
     onTourEnd,
+    onViewportMoveStart,
+    onViewportMove,
 }: {
     nodes: CardsFlowNode[]
     edges: CardsFlowEdge[]
@@ -70,6 +73,8 @@ export function CardsGraphCanvas({
     onTourPrevious: () => void
     onTourNext: () => void
     onTourEnd: () => void
+    onViewportMoveStart?: (event: MouseEvent | TouchEvent | null, viewport: Viewport) => void
+    onViewportMove?: (event: MouseEvent | TouchEvent | null, viewport: Viewport) => void
 }) {
     const [tooltip, setTooltip] = useState<CardsNodeTooltipState | null>(null)
     const [tourFitPending, setTourFitPending] = useState(false)
@@ -102,6 +107,8 @@ export function CardsGraphCanvas({
                 onNodeMouseMove={showTooltip}
                 onNodeMouseLeave={hideTooltip}
                 onPaneClick={handlePaneClick}
+                onMoveStart={onViewportMoveStart}
+                onMove={onViewportMove}
                 nodesDraggable={false}
                 nodesConnectable={false}
                 edgesFocusable={false}

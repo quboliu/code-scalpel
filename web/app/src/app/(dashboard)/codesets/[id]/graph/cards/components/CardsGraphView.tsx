@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ReactFlowProvider, useReactFlow, type Node } from '@xyflow/react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ReactFlowProvider, useReactFlow, type Node, type Viewport } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
 import styles from '../cards.module.css'
@@ -53,6 +53,7 @@ import {
 import { localizedNodeData } from '../lib/cardsNodeLocalization'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
+import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 
 interface Props {
     projectId: string
@@ -113,6 +114,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         goHistoryIndex,
         revealSelection,
         revealNode,
+        expandFilesForPackage,
         onNodeClick,
     } = useCardsNavigation(model)
     const {
@@ -180,10 +182,28 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const isMobile = useCardsIsMobile()
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+    const previousUserZoomRef = useRef<number | null>(null)
+    const zoomExpandTimeoutRef = useRef<number | null>(null)
 
     useEffect(() => {
         if (isMobile && selectedNodeId) setMobileTab('info')
     }, [isMobile, selectedNodeId])
+
+    useEffect(() => {
+        previousUserZoomRef.current = null
+        if (zoomExpandTimeoutRef.current !== null) {
+            window.clearTimeout(zoomExpandTimeoutRef.current)
+            zoomExpandTimeoutRef.current = null
+        }
+    }, [activePackage?.id])
+
+    useEffect(() => {
+        return () => {
+            if (zoomExpandTimeoutRef.current !== null) {
+                window.clearTimeout(zoomExpandTimeoutRef.current)
+            }
+        }
+    }, [])
 
     const showOverviewMode = useCallback(() => {
         setOverviewMode()
@@ -367,6 +387,36 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
 
     const onPaneClick = useCallback(() => clearSelection(), [clearSelection])
 
+    const handleViewportMoveStart = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+        if (event === null || !activePackage) return
+        if (zoomExpandTimeoutRef.current !== null) {
+            window.clearTimeout(zoomExpandTimeoutRef.current)
+            zoomExpandTimeoutRef.current = null
+        }
+        previousUserZoomRef.current = viewport.zoom
+    }, [activePackage])
+
+    const handleViewportMove = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+        if (event === null || !activePackage) return
+        if (zoomExpandTimeoutRef.current !== null) window.clearTimeout(zoomExpandTimeoutRef.current)
+        const previousZoom = previousUserZoomRef.current
+        previousUserZoomRef.current = viewport.zoom
+        zoomExpandTimeoutRef.current = window.setTimeout(() => {
+            const shouldExpand = shouldAutoExpandFilesOnZoom({
+                hasActivePackage: true,
+                previousZoom,
+                nextZoom: viewport.zoom,
+                totalFiles: activePackage.files.length,
+                expandedFiles: expandedFileIds.size,
+            })
+            if (!shouldExpand) return
+            const missingFileIds = activePackage.files
+                .map((file) => file.id)
+                .filter((fileId) => !expandedFileIds.has(fileId))
+            expandFilesForPackage(activePackage.id, missingFileIds)
+        }, 180)
+    }, [activePackage, expandFilesForPackage, expandedFileIds])
+
     const fitCurrentView = useCallback(() => {
         fitView({ duration: 450, padding: 0.18 })
     }, [fitView])
@@ -518,6 +568,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             tourLayerTitle={model.layers[tourIndex]?.title}
             onNodeClick={onNodeClick}
             onPaneClick={onPaneClick}
+            onViewportMoveStart={handleViewportMoveStart}
+            onViewportMove={handleViewportMove}
             onProjectOverview={showOverviewMode}
             onLayerOverview={showLayerOverview}
             onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
