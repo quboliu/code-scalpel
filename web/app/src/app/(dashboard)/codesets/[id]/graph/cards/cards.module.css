@@ -3001,6 +3001,17 @@
     text-overflow: ellipsis;
 }
 
+.nodeIdentityActions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 7px;
+    max-width: 54%;
+}
+
+.nodeIdentityCopyButton,
+.nodeIdentityCopyActive,
 .nodeIdentityFocusButton,
 .nodeIdentityFocusActive {
     display: inline-flex;
@@ -3020,17 +3031,27 @@
     white-space: nowrap;
 }
 
+.nodeIdentityCopyButton,
+.nodeIdentityCopyActive {
+    width: 31px;
+    padding: 6px;
+}
+
+.nodeIdentityCopyButton:hover,
 .nodeIdentityFocusButton:hover {
     border-color: rgba(212, 165, 116, .34);
     color: var(--ua-accent);
 }
 
+.nodeIdentityCopyActive,
 .nodeIdentityFocusActive {
     border-color: rgba(212, 165, 116, .42);
     background: rgba(212, 165, 116, .16);
     color: var(--ua-accent);
 }
 
+.nodeIdentityCopyButton svg,
+.nodeIdentityCopyActive svg,
 .nodeIdentityFocusButton svg,
 .nodeIdentityFocusActive svg {
     width: 13px;

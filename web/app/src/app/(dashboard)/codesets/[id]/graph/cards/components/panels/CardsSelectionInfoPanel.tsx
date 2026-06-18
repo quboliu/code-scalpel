@@ -1,4 +1,5 @@
-import { Code2, Crosshair, FileCode2, Filter } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, Clipboard, Code2, Crosshair, FileCode2, Filter } from 'lucide-react'
 
 import styles from '../../cards.module.css'
 import {
@@ -12,6 +13,8 @@ import type { CardsLocale } from '../../lib/locales'
 import { normalizeSourcePath } from '../../lib/cardsViewUtils'
 import { cardsComplexityForSelection } from '../../lib/cardsVisibleGraph'
 import type { CardsComplexity } from '../../lib/cardsViewTypes'
+import { copyTextToClipboard } from '../../lib/cardsClipboard'
+import { buildCardsExplainPrompt } from '../../lib/cardsExplainContext'
 import { CardsRelationshipPanel } from './CardsRelationshipPanel'
 import { MetricGrid, SectionTitle } from './CardsPanelPrimitives'
 
@@ -206,6 +209,29 @@ function NodeIdentityCard({
 }) {
     const identity = identityForSelection(selection, model, locale)
     const focused = focusedNodeId === selection.nodeId
+    const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+    useEffect(() => {
+        setCopyState('idle')
+    }, [selection.nodeId])
+
+    const copyExplainContext = async () => {
+        try {
+            await copyTextToClipboard(buildCardsExplainPrompt(model, selection, locale))
+            setCopyState('copied')
+            window.setTimeout(() => setCopyState('idle'), 1600)
+        } catch {
+            setCopyState('failed')
+            window.setTimeout(() => setCopyState('idle'), 2200)
+        }
+    }
+
+    const copyLabel = copyState === 'copied'
+        ? locale.explainContext.copied
+        : copyState === 'failed'
+            ? locale.explainContext.copyFailed
+            : locale.explainContext.copyPrompt
+
     return (
         <section className={styles.nodeIdentityCard} data-testid="ua-cards-node-identity">
             <div className={styles.nodeIdentityBadges}>
@@ -218,15 +244,27 @@ function NodeIdentityCard({
             </div>
             <div className={styles.nodeIdentityTitleRow}>
                 <h2 title={identity.title}>{identity.title}</h2>
-                <button
-                    type="button"
-                    className={focused ? styles.nodeIdentityFocusActive : styles.nodeIdentityFocusButton}
-                    onClick={() => onToggleFocus(selection.nodeId)}
-                    data-testid="ua-cards-focus-toggle"
-                >
-                    <Crosshair />
-                    {focused ? locale.common.unfocus : locale.common.focus}
-                </button>
+                <div className={styles.nodeIdentityActions}>
+                    <button
+                        type="button"
+                        className={copyState === 'copied' ? styles.nodeIdentityCopyActive : styles.nodeIdentityCopyButton}
+                        onClick={copyExplainContext}
+                        title={copyLabel}
+                        aria-label={copyLabel}
+                        data-testid="ua-cards-copy-explain"
+                    >
+                        {copyState === 'copied' ? <Check /> : <Clipboard />}
+                    </button>
+                    <button
+                        type="button"
+                        className={focused ? styles.nodeIdentityFocusActive : styles.nodeIdentityFocusButton}
+                        onClick={() => onToggleFocus(selection.nodeId)}
+                        data-testid="ua-cards-focus-toggle"
+                    >
+                        <Crosshair />
+                        {focused ? locale.common.unfocus : locale.common.focus}
+                    </button>
+                </div>
             </div>
             {identity.subtitle ? <p className={styles.nodeIdentitySubtitle} title={identity.subtitle}>{identity.subtitle}</p> : null}
             <p className={styles.nodeIdentitySummary}>{identity.summary}</p>
