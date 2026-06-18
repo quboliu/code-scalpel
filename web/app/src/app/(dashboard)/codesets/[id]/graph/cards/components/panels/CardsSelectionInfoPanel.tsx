@@ -9,8 +9,10 @@ import {
 } from '../../lib/cardsModel'
 import type { CardsLocale } from '../../lib/locales'
 import { normalizeSourcePath } from '../../lib/cardsViewUtils'
+import { cardsComplexityForSelection } from '../../lib/cardsVisibleGraph'
+import type { CardsComplexity } from '../../lib/cardsViewTypes'
 import { CardsRelationshipPanel } from './CardsRelationshipPanel'
-import { MetricGrid, PanelTitle, SectionTitle } from './CardsPanelPrimitives'
+import { MetricGrid, SectionTitle } from './CardsPanelPrimitives'
 
 export function InfoPanel({
     selection,
@@ -45,7 +47,7 @@ export function InfoPanel({
         const layer = selection.layer
         return (
             <div className={styles.panelBody}>
-                <PanelTitle eyebrow={locale.nodeKinds.layer} title={layer.title} />
+                <NodeIdentityCard selection={selection} model={model} locale={locale} />
                 <MetricGrid
                     items={[
                         [locale.common.packages, layer.packageCount],
@@ -71,7 +73,7 @@ export function InfoPanel({
         const pkg = selection.pkg
         return (
             <div className={styles.panelBody}>
-                <PanelTitle eyebrow={locale.nodeKinds.package} title={pkg.title} />
+                <NodeIdentityCard selection={selection} model={model} locale={locale} />
                 <MetricGrid
                     items={[
                         [locale.panel.packageCohesion, `${packageCohesion(pkg.spread)}%`],
@@ -99,7 +101,7 @@ export function InfoPanel({
         const file = selection.file
         return (
             <div className={styles.panelBody}>
-                <PanelTitle eyebrow={locale.nodeKinds.file} title={file.name} subtitle={normalizeSourcePath(file.id)} />
+                <NodeIdentityCard selection={selection} model={model} locale={locale} />
                 <MetricGrid
                     items={[
                         [locale.panel.symbolCount, file.symbolCount],
@@ -129,7 +131,7 @@ export function InfoPanel({
     const symbol = selection.symbol
     return (
         <div className={styles.panelBody}>
-            <PanelTitle eyebrow={symbol.kind} title={symbol.name} subtitle={normalizeSourcePath(symbol.fileId)} />
+            <NodeIdentityCard selection={selection} model={model} locale={locale} />
             <MetricGrid
                 items={[
                     [locale.panel.degree, symbol.degree],
@@ -147,6 +149,153 @@ export function InfoPanel({
             <RelationList title={locale.panel.incoming} relations={symbol.incoming} locale={locale} onPick={onPick} incoming />
         </div>
     )
+}
+
+function NodeIdentityCard({
+    selection,
+    model,
+    locale,
+}: {
+    selection: CardsSelection
+    model: CardsGraphModel
+    locale: CardsLocale
+}) {
+    const identity = identityForSelection(selection, model, locale)
+    return (
+        <section className={styles.nodeIdentityCard} data-testid="ua-cards-node-identity">
+            <div className={styles.nodeIdentityBadges}>
+                <span className={styles.nodeIdentityType} style={{ borderColor: identity.accent, color: identity.accent }}>
+                    {identity.typeLabel}
+                </span>
+                <span className={`${styles.nodeIdentityComplexity} ${styles[identity.complexityClass]}`}>
+                    {identity.complexityLabel}
+                </span>
+            </div>
+            <h2 title={identity.title}>{identity.title}</h2>
+            {identity.subtitle ? <p className={styles.nodeIdentitySubtitle} title={identity.subtitle}>{identity.subtitle}</p> : null}
+            <p className={styles.nodeIdentitySummary}>{identity.summary}</p>
+            {identity.path ? (
+                <div className={styles.nodeIdentityPath}>
+                    <span>{locale.panel.sourcePath}</span>
+                    <code title={identity.path}>{identity.path}</code>
+                </div>
+            ) : null}
+            <div className={styles.nodeIdentityStats}>
+                {identity.stats.map((stat) => (
+                    <span key={stat.label}>
+                        <strong>{stat.value}</strong>
+                        {stat.label}
+                    </span>
+                ))}
+            </div>
+        </section>
+    )
+}
+
+function identityForSelection(selection: CardsSelection, model: CardsGraphModel, locale: CardsLocale): {
+    typeLabel: string
+    complexityLabel: string
+    complexityClass: 'nodeIdentityComplexitySimple' | 'nodeIdentityComplexityModerate' | 'nodeIdentityComplexityComplex'
+    title: string
+    subtitle?: string
+    summary: string
+    path?: string
+    accent: string
+    stats: Array<{ label: string; value: string | number }>
+} {
+    const complexity = cardsComplexityForSelection(selection, selection.nodeId)
+    const related = model.neighborsByNode.get(selection.nodeId)?.size ?? 0
+    if (selection.kind === 'layer') {
+        const layer = selection.layer
+        return {
+            typeLabel: locale.nodeKinds.layer,
+            complexityLabel: complexityText(complexity, locale),
+            complexityClass: complexityClass(complexity),
+            title: layer.title,
+            subtitle: layer.id,
+            summary: `${layer.packageCount} ${locale.common.packages}${locale.common.listSeparator}${layer.fileCount} ${locale.common.files}${locale.common.listSeparator}${layer.symbolCount} ${locale.common.symbols}${locale.common.sentenceEnd}`,
+            accent: layer.color,
+            stats: [
+                { label: locale.panel.children, value: layer.packageCount },
+                { label: locale.panel.related, value: related },
+                { label: locale.panel.fileCount, value: layer.fileCount },
+            ],
+        }
+    }
+    if (selection.kind === 'package') {
+        const pkg = selection.pkg
+        const symbolCount = pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)
+        return {
+            typeLabel: locale.nodeKinds.package,
+            complexityLabel: complexityText(complexity, locale),
+            complexityClass: complexityClass(complexity),
+            title: pkg.title,
+            summary: `${locale.panel.packageCohesion} ${packageCohesion(pkg.spread)}%${locale.common.listSeparator}${pkg.files.length} ${locale.common.files}${locale.common.listSeparator}${symbolCount} ${locale.common.symbols}${locale.common.sentenceEnd}`,
+            accent: pkg.color,
+            stats: [
+                { label: locale.panel.children, value: pkg.files.length },
+                { label: locale.panel.related, value: related },
+                { label: locale.panel.islandCount, value: pkg.islandCount },
+            ],
+        }
+    }
+    if (selection.kind === 'file') {
+        const file = selection.file
+        const direction = relationDirectionCounts(file.nodeId, model)
+        return {
+            typeLabel: locale.nodeKinds.file,
+            complexityLabel: complexityText(complexity, locale),
+            complexityClass: complexityClass(complexity),
+            title: file.name,
+            subtitle: selection.pkg?.title,
+            summary: `${file.symbolCount} ${locale.common.symbols}${locale.common.listSeparator}${file.renderedSymbolCount} ${locale.panel.rendered}${locale.common.listSeparator}${file.hiddenSymbolCount} ${locale.panel.aggregated}${locale.common.listSeparator}${file.loc} ${locale.panel.loc}${locale.common.sentenceEnd}`,
+            path: normalizeSourcePath(file.id),
+            accent: file.color,
+            stats: [
+                { label: locale.panel.children, value: file.symbolCount },
+                { label: locale.panel.incoming, value: direction.incoming },
+                { label: locale.panel.outgoing, value: direction.outgoing },
+            ],
+        }
+    }
+    const symbol = selection.symbol
+    return {
+        typeLabel: symbol.kind || locale.nodeKinds.symbol,
+        complexityLabel: complexityText(complexity, locale),
+        complexityClass: complexityClass(complexity),
+        title: symbol.name,
+        subtitle: selection.file?.name ?? normalizeSourcePath(symbol.fileId),
+        summary: `${symbol.degree} ${locale.panel.degree}${locale.common.listSeparator}${symbol.incoming.length} ${locale.panel.incoming}${locale.common.listSeparator}${symbol.outgoing.length} ${locale.panel.outgoing}${locale.common.listSeparator}${symbol.loc} ${locale.panel.loc}${locale.common.sentenceEnd}`,
+        path: normalizeSourcePath(symbol.fileId),
+        accent: '#5a9e6f',
+        stats: [
+            { label: locale.panel.incoming, value: symbol.incoming.length },
+            { label: locale.panel.outgoing, value: symbol.outgoing.length },
+            { label: locale.panel.related, value: model.neighborsByNode.get(selection.nodeId)?.size ?? symbol.degree },
+        ],
+    }
+}
+
+function relationDirectionCounts(nodeId: string, model: CardsGraphModel): { incoming: number; outgoing: number } {
+    let incoming = 0
+    let outgoing = 0
+    for (const relation of model.relations) {
+        if (relation.sourceNodeId === nodeId) outgoing += 1
+        if (relation.targetNodeId === nodeId) incoming += 1
+    }
+    return { incoming, outgoing }
+}
+
+function complexityText(complexity: CardsComplexity, locale: CardsLocale): string {
+    if (complexity === 'simple') return locale.common.simple
+    if (complexity === 'complex') return locale.common.complex
+    return locale.common.moderate
+}
+
+function complexityClass(complexity: CardsComplexity): 'nodeIdentityComplexitySimple' | 'nodeIdentityComplexityModerate' | 'nodeIdentityComplexityComplex' {
+    if (complexity === 'simple') return 'nodeIdentityComplexitySimple'
+    if (complexity === 'complex') return 'nodeIdentityComplexityComplex'
+    return 'nodeIdentityComplexityModerate'
 }
 
 function RelationList({

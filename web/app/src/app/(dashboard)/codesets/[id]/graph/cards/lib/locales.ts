@@ -371,6 +371,12 @@ const zhCardsLocale = {
         pathExplanation: '路径说明',
         entityPath: '实体路径',
         noRelations: '当前节点没有可展示的一跳关系。',
+        identity: '身份',
+        summary: '摘要',
+        complexity: '复杂度',
+        sourcePath: '源码路径',
+        children: '子节点',
+        related: '相关',
     },
 }
 
@@ -742,6 +748,12 @@ const enCardsLocale: CardsLocale = {
         pathExplanation: 'Path explanation',
         entityPath: 'Entity path',
         noRelations: 'No one-hop relationships are available for this node.',
+        identity: 'Identity',
+        summary: 'Summary',
+        complexity: 'Complexity',
+        sourcePath: 'Source path',
+        children: 'Children',
+        related: 'Related',
     },
 }
 

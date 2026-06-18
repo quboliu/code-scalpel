@@ -2566,6 +2566,134 @@
     padding: 16px;
 }
 
+.nodeIdentityCard {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 14px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .018));
+    padding: 13px;
+}
+
+.nodeIdentityBadges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.nodeIdentityType,
+.nodeIdentityComplexity {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    border: 1px solid;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .035);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1;
+    padding: 5px 8px;
+    text-transform: uppercase;
+}
+
+.nodeIdentityComplexitySimple {
+    border-color: rgba(105, 193, 125, .35);
+    color: #69c17d;
+}
+
+.nodeIdentityComplexityModerate {
+    border-color: rgba(212, 165, 116, .38);
+    color: var(--ua-accent);
+}
+
+.nodeIdentityComplexityComplex {
+    border-color: rgba(210, 107, 107, .38);
+    color: #d26b6b;
+}
+
+.nodeIdentityCard h2 {
+    margin: 0;
+    overflow: hidden;
+    color: var(--ua-text-primary);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.22;
+    text-overflow: ellipsis;
+}
+
+.nodeIdentitySubtitle,
+.nodeIdentitySummary {
+    margin: 0;
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.nodeIdentitySubtitle {
+    overflow: hidden;
+    color: var(--ua-text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nodeIdentityPath {
+    display: grid;
+    gap: 4px;
+    border: 1px solid rgba(255, 255, 255, .04);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, .18);
+    padding: 8px 9px;
+}
+
+.nodeIdentityPath span {
+    color: var(--ua-text-muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: uppercase;
+}
+
+.nodeIdentityPath code {
+    overflow: hidden;
+    color: var(--ua-text-secondary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nodeIdentityStats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.nodeIdentityStats span {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+    border: 1px solid rgba(255, 255, 255, .04);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .025);
+    color: var(--ua-text-muted);
+    font-size: 10px;
+    padding: 7px;
+}
+
+.nodeIdentityStats strong {
+    overflow: hidden;
+    color: var(--ua-accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 15px;
+    text-overflow: ellipsis;
+}
+
 .infoLearnStack {
     display: flex;
     flex: 1;
