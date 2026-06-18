@@ -47,7 +47,7 @@
 | `KeyboardShortcutsHelp.tsx` + hook | 快捷键 registry 与帮助弹窗 | Header 有帮助按钮，缺完整 registry | 未完成 | 建 `cardsShortcutRegistry`，统一 Escape/Search/Path/Filter/Diff |
 | `LearnPanel.tsx` + `PersonaSelector.tsx` | persona、讲解面板、tour 辅助 | 当前只有简单 tour | 部分完成 | 接 persona 状态与 LearnPanel，文案默认中文 |
 | `OnboardingOverlay.tsx` | 新手引导、localStorage dismiss | `OnboardingOverlay` 仍在 `CardsGraphView.tsx` | 部分完成 | 抽成独立模块，复用 UA 交互节奏 |
-| `WarningBanner.tsx` | validation/layout issue 汇总展示 | 当前无 Cards 专用 warning banner | 未完成 | 接 GeoJSON/model 诊断结果和 layout warnings |
+| `WarningBanner.tsx` | validation/layout issue 汇总展示 | `CardsWarningBanner` + `CardsGraphModel.issues` | 已完成基础接入；展示真实 Cards 模型构建与布局诊断 | 后续可继续接后端分析链路的结构化诊断 |
 
 ## 5. 侧栏与信息面板对照
 

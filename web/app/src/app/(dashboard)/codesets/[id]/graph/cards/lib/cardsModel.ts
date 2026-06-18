@@ -16,6 +16,13 @@ import type { MapGeoJSON } from '../../map/_map/lib/geojsonApi'
 
 export type CardsNodeKind = 'package' | 'file' | 'symbol'
 export type CardsEdgeKind = 'hierarchy' | 'relation' | 'aggregated'
+export type CardsGraphIssueLevel = 'fatal' | 'dropped' | 'auto-corrected'
+
+export type CardsGraphIssue = {
+    level: CardsGraphIssueLevel
+    category: string
+    message: string
+}
 
 export type CardsNodeData = Record<string, unknown> & {
     kind: CardsNodeKind
@@ -143,6 +150,7 @@ export type CardsGraphModel = {
     neighborsByNode: Map<string, Set<string>>
     edgeIdsByNode: Map<string, Set<string>>
     stats: CardsGraphStats
+    issues: CardsGraphIssue[]
 }
 
 const PACKAGE_W = 300
@@ -156,7 +164,8 @@ const DEFAULT_COLOR = '#d4a574'
 const elk = new ELK()
 
 export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphModel> {
-    const parsed = parseGeoJSON(data)
+    const issues = createIssueCollector()
+    const parsed = parseGeoJSON(data, issues.add)
     const renderedSymbolIds = chooseRenderedSymbols(parsed.symbols)
     const nodeToSelection = new Map<string, CardsSelection>()
     const relations: CardsRelation[] = []
@@ -176,14 +185,33 @@ export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphMod
     for (const raw of parsed.rawRelations) {
         const source = parsed.symbolById.get(raw.source)
         const target = parsed.symbolById.get(raw.target)
-        if (!source || !target) continue
+        if (!source || !target) {
+            const missing = [
+                !source ? `source "${raw.source}"` : '',
+                !target ? `target "${raw.target}"` : '',
+            ].filter(Boolean).join(' and ')
+            issues.add({
+                level: 'dropped',
+                category: 'invalid-reference',
+                message: `relEdge "${raw.id}" references missing ${missing}; relation was dropped.`,
+            })
+            continue
+        }
         const sourceRendered = renderedSymbolIds.has(source.id)
         const targetRendered = renderedSymbolIds.has(target.id)
         const sourceFile = parsed.fileById.get(source.fileId)
         const targetFile = parsed.fileById.get(target.fileId)
         const sourceNodeId = sourceRendered ? source.nodeId : sourceFile?.nodeId
         const targetNodeId = targetRendered ? target.nodeId : targetFile?.nodeId
-        if (!sourceNodeId || !targetNodeId || sourceNodeId === targetNodeId) continue
+        if (!sourceNodeId || !targetNodeId) {
+            issues.add({
+                level: 'dropped',
+                category: 'unprojected-relation',
+                message: `relEdge "${raw.id}" could not be projected to visible Cards endpoints; relation was dropped.`,
+            })
+            continue
+        }
+        if (sourceNodeId === targetNodeId) continue
 
         const aggregated = !sourceRendered || !targetRendered
         const dedupeKey = `${raw.relType}|${sourceNodeId}|${targetNodeId}|${aggregated ? 'agg' : 'raw'}`
@@ -206,7 +234,7 @@ export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphMod
     }
 
     const overviewEdges = aggregateLayerEdges(relations, parsed, layerByPackage)
-    const layoutedOverviewNodes = await layoutOverviewWithElk(overviewNodes, overviewEdges)
+    const layoutedOverviewNodes = await layoutOverviewWithElk(overviewNodes, overviewEdges, issues.add, 'project overview')
     const packageOverviewByLayer = new Map<string, CardsGraphSlice>()
     const detailByPackage = new Map<string, CardsGraphSlice>()
     const nonOverviewEdgesForAdjacency: CardsFlowEdge[] = []
@@ -219,7 +247,7 @@ export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphMod
             return node
         })
         const packageEdges = aggregatePackageEdges(relations, parsed, packageIds)
-        const layoutedPackageNodes = await layoutOverviewWithElk(packageNodes, packageEdges)
+        const layoutedPackageNodes = await layoutOverviewWithElk(packageNodes, packageEdges, issues.add, `layer "${layer.id}"`)
         packageOverviewByLayer.set(layer.id, { nodes: layoutedPackageNodes, edges: packageEdges })
         nonOverviewEdgesForAdjacency.push(...packageEdges)
     }
@@ -265,6 +293,7 @@ export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphMod
             relations: parsed.rawRelations.length,
             renderedRelations: relations.length,
         },
+        issues: issues.items(),
     }
 }
 
@@ -275,16 +304,18 @@ type ParsedGraph = {
     packageById: Map<string, CardsPackage>
     fileById: Map<string, CardsFile>
     symbolById: Map<string, CardsSymbol>
-    rawRelations: Array<{ source: string; target: string; relType: string; scope?: string }>
+    rawRelations: Array<{ id: string; source: string; target: string; relType: string; scope?: string }>
 }
 
 type PackageItem = { type: 'file'; file: CardsFile } | { type: 'symbol'; symbol: CardsSymbol }
+type AddCardsGraphIssue = (issue: CardsGraphIssue) => void
 
-function parseGeoJSON(data: MapGeoJSON): ParsedGraph {
+function parseGeoJSON(data: MapGeoJSON, addIssue: AddCardsGraphIssue): ParsedGraph {
     const packageById = new Map<string, CardsPackage>()
     const fileById = new Map<string, CardsFile>()
     const symbolById = new Map<string, CardsSymbol>()
-    const rawRelations: Array<{ source: string; target: string; relType: string; scope?: string }> = []
+    const rawRelations: Array<{ id: string; source: string; target: string; relType: string; scope?: string }> = []
+    const buildingFileIds = new Set<string>()
 
     for (const feature of data.features) {
         const props = feature.properties as Record<string, unknown> | undefined
@@ -292,7 +323,14 @@ function parseGeoJSON(data: MapGeoJSON): ParsedGraph {
         const kind = strProp(props, 'kind')
         if (kind === 'district') {
             const id = strProp(props, 'packageId')
-            if (!id) continue
+            if (!id) {
+                addIssue({
+                    level: 'dropped',
+                    category: 'invalid-package',
+                    message: `district feature "${featureLabel(feature)}" has no packageId; package island was ignored.`,
+                })
+                continue
+            }
             const current = packageById.get(id)
             packageById.set(id, {
                 id,
@@ -306,7 +344,15 @@ function parseGeoJSON(data: MapGeoJSON): ParsedGraph {
             })
         } else if (kind === 'building') {
             const id = strProp(props, 'fileId')
-            if (!id) continue
+            if (!id) {
+                addIssue({
+                    level: 'dropped',
+                    category: 'invalid-file',
+                    message: `building feature "${featureLabel(feature)}" has no fileId; file card was ignored.`,
+                })
+                continue
+            }
+            buildingFileIds.add(id)
             const packageId = strProp(props, 'packageId') || '(root)'
             const file: CardsFile = fileById.get(id) ?? {
                 id,
@@ -328,7 +374,22 @@ function parseGeoJSON(data: MapGeoJSON): ParsedGraph {
         } else if (kind === 'symbol') {
             const id = strProp(props, 'symbolId')
             const fileId = strProp(props, 'fileId')
-            if (!id || !fileId || symbolById.has(id)) continue
+            if (!id || !fileId) {
+                addIssue({
+                    level: 'dropped',
+                    category: 'invalid-symbol',
+                    message: `symbol feature "${featureLabel(feature)}" is missing symbolId or fileId; symbol was ignored.`,
+                })
+                continue
+            }
+            if (symbolById.has(id)) {
+                addIssue({
+                    level: 'dropped',
+                    category: 'duplicate-symbol',
+                    message: `symbol "${id}" appears more than once; duplicate symbol was ignored.`,
+                })
+                continue
+            }
             const symbol: CardsSymbol = {
                 id,
                 nodeId: symbolNodeId(id),
@@ -365,11 +426,26 @@ function parseGeoJSON(data: MapGeoJSON): ParsedGraph {
             const source = strProp(props, 'source')
             const target = strProp(props, 'target')
             const relType = strProp(props, 'relType')
-            if (source && target && relType) rawRelations.push({ source, target, relType, scope: strProp(props, 'scope') })
+            if (source && target && relType) {
+                rawRelations.push({ id: featureLabel(feature), source, target, relType, scope: strProp(props, 'scope') })
+            } else {
+                addIssue({
+                    level: 'dropped',
+                    category: 'invalid-relation',
+                    message: `relEdge feature "${featureLabel(feature)}" is missing source, target, or relType; relation was ignored.`,
+                })
+            }
         }
     }
 
     for (const file of Array.from(fileById.values())) {
+        if (!buildingFileIds.has(file.id)) {
+            addIssue({
+                level: 'auto-corrected',
+                category: 'missing-file-building',
+                message: `file "${file.id}" has symbols but no building feature; a fallback file card was created.`,
+            })
+        }
         file.symbols.sort(compareSymbols)
         const pkg = ensurePackage(packageById, file.packageId || '(root)', file.color)
         if (!pkg.files.some((f) => f.id === file.id)) pkg.files.push(file)
@@ -713,7 +789,12 @@ function aggregatePackageEdges(relations: CardsRelation[], parsed: ParsedGraph, 
     }))
 }
 
-async function layoutOverviewWithElk(nodes: CardsFlowNode[], edges: CardsFlowEdge[]): Promise<CardsFlowNode[]> {
+async function layoutOverviewWithElk(
+    nodes: CardsFlowNode[],
+    edges: CardsFlowEdge[],
+    addIssue: AddCardsGraphIssue,
+    context: string,
+): Promise<CardsFlowNode[]> {
     if (nodes.length === 0) return nodes
     try {
         const positioned = await elk.layout({
@@ -736,7 +817,12 @@ async function layoutOverviewWithElk(nodes: CardsFlowNode[], edges: CardsFlowEdg
         }
         return nodes.map((node) => ({ ...node, position: positions.get(node.id) ?? node.position }))
     } catch (err) {
-        console.error('[ua-cards] overview ELK layout failed; using fallback', err)
+        addIssue({
+            level: 'fatal',
+            category: 'layout-fallback',
+            message: `ELK layout failed for ${context}; fallback layout was used. ${err instanceof Error ? err.message : String(err)}`,
+        })
+        console.warn('[ua-cards] overview ELK layout failed; using fallback', err)
         return fallbackLayeredLayout(nodes)
     }
 }
@@ -978,6 +1064,27 @@ function addSet(map: Map<string, Set<string>>, key: string, value: string) {
     const set = map.get(key) ?? new Set<string>()
     set.add(value)
     map.set(key, set)
+}
+
+function createIssueCollector() {
+    const list: CardsGraphIssue[] = []
+    const seen = new Set<string>()
+    return {
+        add(issue: CardsGraphIssue) {
+            const key = `${issue.level}|${issue.category}|${issue.message}`
+            if (seen.has(key)) return
+            seen.add(key)
+            list.push(issue)
+        },
+        items() {
+            return list
+        },
+    }
+}
+
+function featureLabel(feature: GeoJSON.Feature): string {
+    const id = feature.id
+    return typeof id === 'string' || typeof id === 'number' ? String(id) : '(unknown)'
 }
 
 function packageNodeId(id: string): string {

@@ -15,6 +15,7 @@ import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
 import { CardsPathFinderModal } from './CardsPathFinderModal'
 import { CardsSearchBar } from './CardsSearchBar'
 import { CardsSidebar } from './CardsSidebar'
+import { CardsWarningBanner } from './CardsWarningBanner'
 import { useCardsCodeViewer } from './hooks/useCardsCodeViewer'
 import { useCardsDiffOverlay } from './hooks/useCardsDiffOverlay'
 import { useCardsFilters } from './hooks/useCardsFilters'
@@ -489,6 +490,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     closeSearch()
                 }}
             />
+
+            <CardsWarningBanner issues={model.issues} locale={locale} />
 
             <main className={styles.main}>
                 <CardsGraphCanvas
