@@ -33,3 +33,5 @@
 - 需要避免一次性渲染过多 symbol 节点导致首屏不可用。
 - 当前 Cards header 已有 `Path` 按钮，但按钮行为仍是 `fitView`，不是 UA 的路径查找弹层。
 - 当前 Cards 已经有“当前可见边”聚合/投影逻辑，Path Finder 应直接基于这批可见边计算和高亮，避免引入第二套关系线。
+- 当前 Cards header 已有节点类型快速筛选按钮，但只有 `package/file/symbol` 三个 boolean；`Filter` 按钮只是把筛选重置成默认值，尚未实现 UA `FilterPanel.tsx` 的 dropdown panel。
+- 当前 Cards GeoJSON 没有 UA 原生的 `complexity` 字段；如需对齐 Filter Panel 的 complexity section，需要由 Cards 适配层按现有度量派生。

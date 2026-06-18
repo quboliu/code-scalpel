@@ -63,6 +63,7 @@ interface Props {
 }
 
 type SearchMode = 'fuzzy' | 'semantic'
+type CardsComplexity = 'simple' | 'moderate' | 'complex'
 
 type CardsSearchResult = {
     nodeId: string
@@ -82,10 +83,22 @@ type PathFinderResult = {
     edgeIds: string[]
 }
 
-const INITIAL_FILTERS: Record<CardsNodeKind, boolean> = {
+type CardsFilterState = {
+    nodeKinds: Record<CardsNodeKind, boolean>
+    complexities: Record<CardsComplexity, boolean>
+    layerIds: Set<string>
+    edgeTypes: Record<string, boolean>
+}
+
+const INITIAL_NODE_KIND_FILTERS: Record<CardsNodeKind, boolean> = {
     package: true,
     file: true,
     symbol: true,
+}
+const INITIAL_COMPLEXITY_FILTERS: Record<CardsComplexity, boolean> = {
+    simple: true,
+    moderate: true,
+    complex: true,
 }
 const EMPTY_FILE_IDS = new Set<string>()
 const FILE_CARD_W = 220
@@ -108,7 +121,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const [query, setQuery] = useState('')
     const [searchMode, setSearchMode] = useState<SearchMode>('fuzzy')
     const [searchOpen, setSearchOpen] = useState(false)
-    const [filters, setFilters] = useState<Record<CardsNodeKind, boolean>>(INITIAL_FILTERS)
+    const [filters, setFilters] = useState<CardsFilterState>(() => createInitialFilterState(model))
+    const [filterPanelOpen, setFilterPanelOpen] = useState(false)
     const [showOnboarding, setShowOnboarding] = useState(false)
     const [tourActive, setTourActive] = useState(false)
     const [tourIndex, setTourIndex] = useState(0)
@@ -121,6 +135,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const activeLayer = activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null
     const activePackage = activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null
     const sliceKey = activePackageId ?? activeLayerId ?? 'overview'
+    const availableEdgeTypes = useMemo(() => allEdgeTypes(model), [model])
     const expandedFileIds = useMemo(() => activePackageId ? expandedFileIdsByPackage.get(activePackageId) ?? EMPTY_FILE_IDS : EMPTY_FILE_IDS, [activePackageId, expandedFileIdsByPackage])
     const graphSlice = useMemo(() => {
         if (activePackageId) return model.detailByPackage.get(activePackageId) ?? { nodes: [], edges: [] }
@@ -153,9 +168,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const baseNodes = useMemo(() => {
         return graphSlice.nodes.map((node) => {
             const kind = node.data.kind
-            const forcedVisible = kind === 'package'
             const selection = model.nodeToSelection.get(node.id)
-            const visibleByFilter = forcedVisible || filters[kind]
+            const visibleByFilter = isNodeAllowedByFilters(node, selection, filters, model)
             const visibleByContainer = isNodeVisibleInPackageDetail(node, selection, !!activePackageId, expandedFileIds)
             const isExpandedFile = selection?.kind === 'file' && expandedFileIds.has(selection.file.id)
             const position = selection?.kind === 'symbol' && selection.file && expandedFileIds.has(selection.file.id)
@@ -181,12 +195,18 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             }
             return next
         })
-    }, [activePackageId, expandedFileIds, filters, graphNodeById, graphSlice.nodes, locale, model.nodeToSelection])
+    }, [activePackageId, expandedFileIds, filters, graphNodeById, graphSlice.nodes, locale, model])
 
     const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
+    useEffect(() => {
+        if (selectedNodeId && !visibleNodeIds.has(selectedNodeId)) setSelectedNodeId(null)
+    }, [selectedNodeId, visibleNodeIds])
+    const edgeFilteredGraphEdges = useMemo(() => {
+        return graphSlice.edges.filter((edge) => isEdgeAllowedByFilters(edge, filters))
+    }, [filters, graphSlice.edges])
     const displayGraphEdges = useMemo(() => {
-        return buildVisibleEdges(graphSlice.edges, model, expandedFileIds, visibleNodeIds, !!activePackageId)
-    }, [activePackageId, expandedFileIds, graphSlice.edges, model, visibleNodeIds])
+        return buildVisibleEdges(edgeFilteredGraphEdges, model, expandedFileIds, visibleNodeIds, !!activePackageId)
+    }, [activePackageId, edgeFilteredGraphEdges, expandedFileIds, model, visibleNodeIds])
     const localAdjacency = useMemo(() => buildAdjacency(displayGraphEdges), [displayGraphEdges])
     const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
     const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
@@ -308,6 +328,18 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         setCodeViewerExpanded(false)
     }, [])
 
+    const resetFilters = useCallback(() => {
+        setFilters(createInitialFilterState(model))
+        setPathFinderResult(null)
+    }, [model])
+
+    const updateFilters = useCallback((next: (current: CardsFilterState) => CardsFilterState) => {
+        setFilters((current) => next(current))
+        setPathFinderResult(null)
+    }, [])
+
+    const hasActiveFilters = useMemo(() => areFiltersActive(filters, model), [filters, model])
+
     const goTourStep = useCallback((index: number) => {
         if (model.layers.length === 0) return
         const nextIndex = (index + model.layers.length) % model.layers.length
@@ -340,7 +372,9 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
-                if (pathFinderOpen) {
+                if (filterPanelOpen) {
+                    setFilterPanelOpen(false)
+                } else if (pathFinderOpen) {
                     setPathFinderOpen(false)
                     setPathFinderResult(null)
                 } else if (codeViewerExpanded) {
@@ -356,7 +390,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-    }, [closeCodeViewer, codeViewerExpanded, codeViewerSelection, pathFinderOpen])
+    }, [closeCodeViewer, codeViewerExpanded, codeViewerSelection, filterPanelOpen, pathFinderOpen])
 
     useEffect(() => {
         setPathFinderResult(null)
@@ -418,12 +452,15 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     {locale.common.detail}: {locale.common.medium}
                 </button>
                 <div className={styles.filterGroup}>
-                    {(Object.keys(filters) as CardsNodeKind[]).map((kind) => (
+                    {(Object.keys(filters.nodeKinds) as CardsNodeKind[]).map((kind) => (
                         <button
                             key={kind}
                             type="button"
-                            onClick={() => setFilters((current) => ({ ...current, [kind]: !current[kind] }))}
-                            className={filters[kind] ? styles.filterActive : styles.filterInactive}
+                            onClick={() => updateFilters((current) => ({
+                                ...current,
+                                nodeKinds: { ...current.nodeKinds, [kind]: !current.nodeKinds[kind] },
+                            }))}
+                            className={filters.nodeKinds[kind] ? styles.filterActive : styles.filterInactive}
                         >
                             <span className={styles.filterDot} data-kind={kind} />
                             {locale.filters[kind]}
@@ -431,10 +468,17 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     ))}
                 </div>
                 <div className={styles.actionGroup}>
-                    <button type="button" className={styles.headerButton} onClick={() => setFilters(INITIAL_FILTERS)}>
-                        <Filter />
-                        {locale.common.filter}
-                    </button>
+                    <CardsFilterPanel
+                        model={model}
+                        locale={locale}
+                        filters={filters}
+                        availableEdgeTypes={availableEdgeTypes}
+                        open={filterPanelOpen}
+                        active={hasActiveFilters}
+                        onOpenChange={setFilterPanelOpen}
+                        onUpdate={updateFilters}
+                        onReset={resetFilters}
+                    />
                     <button type="button" className={styles.headerButton} onClick={exportGraph}>
                         <Download />
                         {locale.common.export}
@@ -703,6 +747,161 @@ function CardsSearchBar({
                             <span className={styles.resultScore}>{result.relevance}%</span>
                         </button>
                     ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
+function CardsFilterPanel({
+    model,
+    locale,
+    filters,
+    availableEdgeTypes,
+    open,
+    active,
+    onOpenChange,
+    onUpdate,
+    onReset,
+}: {
+    model: CardsGraphModel
+    locale: Props['locale']
+    filters: CardsFilterState
+    availableEdgeTypes: string[]
+    open: boolean
+    active: boolean
+    onOpenChange: (open: boolean) => void
+    onUpdate: (next: (current: CardsFilterState) => CardsFilterState) => void
+    onReset: () => void
+}) {
+    const panelRef = useRef<HTMLDivElement | null>(null)
+
+    useEffect(() => {
+        if (!open) return
+        const onMouseDown = (event: MouseEvent) => {
+            if (!panelRef.current?.contains(event.target as globalThis.Node)) onOpenChange(false)
+        }
+        document.addEventListener('mousedown', onMouseDown)
+        return () => document.removeEventListener('mousedown', onMouseDown)
+    }, [onOpenChange, open])
+
+    const toggleNodeKind = useCallback((kind: CardsNodeKind) => {
+        onUpdate((current) => ({
+            ...current,
+            nodeKinds: { ...current.nodeKinds, [kind]: !current.nodeKinds[kind] },
+        }))
+    }, [onUpdate])
+
+    const toggleComplexity = useCallback((complexity: CardsComplexity) => {
+        onUpdate((current) => ({
+            ...current,
+            complexities: { ...current.complexities, [complexity]: !current.complexities[complexity] },
+        }))
+    }, [onUpdate])
+
+    const toggleLayer = useCallback((layerId: string) => {
+        onUpdate((current) => {
+            const nextLayerIds = new Set(current.layerIds)
+            if (nextLayerIds.has(layerId)) nextLayerIds.delete(layerId)
+            else nextLayerIds.add(layerId)
+            return { ...current, layerIds: nextLayerIds }
+        })
+    }, [onUpdate])
+
+    const toggleEdgeType = useCallback((edgeType: string) => {
+        onUpdate((current) => ({
+            ...current,
+            edgeTypes: { ...current.edgeTypes, [edgeType]: current.edgeTypes[edgeType] === false },
+        }))
+    }, [onUpdate])
+
+    return (
+        <div className={styles.filterPanelRoot} ref={panelRef}>
+            <button
+                type="button"
+                className={`${styles.headerButton} ${active ? styles.headerButtonActive : ''}`}
+                onClick={() => onOpenChange(!open)}
+                title={locale.filterPanel.title}
+                data-testid="ua-cards-filter-button"
+            >
+                <Filter />
+                {locale.common.filter}
+            </button>
+            {open && (
+                <div className={styles.filterPanel} data-testid="ua-cards-filter-panel">
+                    <div className={styles.filterPanelSection}>
+                        <h3>{locale.filterPanel.nodeTypes}</h3>
+                        <div className={styles.filterOptionList}>
+                            {(Object.keys(filters.nodeKinds) as CardsNodeKind[]).map((kind) => (
+                                <label key={kind} className={styles.filterOption}>
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.nodeKinds[kind]}
+                                        onChange={() => toggleNodeKind(kind)}
+                                    />
+                                    <span className={styles.filterDot} data-kind={kind} />
+                                    <em>{locale.filters[kind]}</em>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className={styles.filterPanelSection}>
+                        <h3>{locale.filterPanel.complexity}</h3>
+                        <div className={styles.filterOptionList}>
+                            {(Object.keys(filters.complexities) as CardsComplexity[]).map((complexity) => (
+                                <label key={complexity} className={styles.filterOption}>
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.complexities[complexity]}
+                                        onChange={() => toggleComplexity(complexity)}
+                                    />
+                                    <span className={styles.complexityDot} data-complexity={complexity} />
+                                    <em>{locale.complexities[complexity]}</em>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className={styles.filterPanelSection}>
+                        <h3>{locale.filterPanel.layers}</h3>
+                        <p>{locale.filterPanel.layersHint}</p>
+                        <div className={styles.filterOptionList}>
+                            {model.layers.map((layer) => (
+                                <label key={layer.id} className={styles.filterOption}>
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.layerIds.has(layer.id)}
+                                        onChange={() => toggleLayer(layer.id)}
+                                    />
+                                    <span className={styles.filterSwatch} style={{ background: layer.color }} />
+                                    <em title={layer.title}>{layer.title}</em>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className={styles.filterPanelSection}>
+                        <h3>{locale.filterPanel.edgeCategories}</h3>
+                        <div className={styles.filterOptionList}>
+                            {availableEdgeTypes.map((edgeType) => (
+                                <label key={edgeType} className={styles.filterOption}>
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.edgeTypes[edgeType] !== false}
+                                        onChange={() => toggleEdgeType(edgeType)}
+                                    />
+                                    <span className={styles.edgeTypePill}>{edgeType}</span>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+
+                    {active && (
+                        <button type="button" className={styles.filterResetButton} onClick={onReset}>
+                            {locale.common.resetAll}
+                        </button>
+                    )}
                 </div>
             )}
         </div>
@@ -1025,6 +1224,108 @@ type ProjectedEdgeBucket = {
     relTypes: Set<string>
     scopes: Set<string>
     baseEdge: CardsFlowEdge
+}
+
+function createInitialFilterState(model: CardsGraphModel): CardsFilterState {
+    return {
+        nodeKinds: { ...INITIAL_NODE_KIND_FILTERS },
+        complexities: { ...INITIAL_COMPLEXITY_FILTERS },
+        layerIds: new Set<string>(),
+        edgeTypes: Object.fromEntries(allEdgeTypes(model).map((type) => [type, true])),
+    }
+}
+
+function allEdgeTypes(model: CardsGraphModel): string[] {
+    const types = new Set<string>(['contains'])
+    for (const relation of model.relations) types.add(relation.relType)
+    const slices = [
+        { edges: model.overviewEdges },
+        ...Array.from(model.packageOverviewByLayer.values()),
+        ...Array.from(model.detailByPackage.values()),
+    ]
+    for (const slice of slices) {
+        for (const edge of slice.edges) {
+            for (const type of splitEdgeTypes(edge.data?.relType)) types.add(type)
+        }
+    }
+    return Array.from(types).filter(Boolean).sort((a, b) => a.localeCompare(b))
+}
+
+function areFiltersActive(filters: CardsFilterState, model: CardsGraphModel): boolean {
+    return Object.values(filters.nodeKinds).some((enabled) => !enabled)
+        || Object.values(filters.complexities).some((enabled) => !enabled)
+        || filters.layerIds.size > 0
+        || allEdgeTypes(model).some((type) => filters.edgeTypes[type] === false)
+}
+
+function isNodeAllowedByFilters(
+    node: CardsFlowNode,
+    selection: CardsSelection | undefined,
+    filters: CardsFilterState,
+    model: CardsGraphModel,
+): boolean {
+    if (!filters.nodeKinds[node.data.kind]) return false
+    const complexity = complexityForNode(node, selection)
+    if (!filters.complexities[complexity]) return false
+    if (filters.layerIds.size === 0) return true
+    const layerId = layerIdForNode(node, selection, model)
+    return !!layerId && filters.layerIds.has(layerId)
+}
+
+function isEdgeAllowedByFilters(edge: CardsFlowEdge, filters: CardsFilterState): boolean {
+    const edgeTypes = splitEdgeTypes(edge.data?.relType)
+    if (edgeTypes.length === 0) return true
+    return edgeTypes.some((type) => filters.edgeTypes[type] !== false)
+}
+
+function splitEdgeTypes(relType: string | undefined): string[] {
+    if (!relType) return []
+    return relType.split(',').map((item) => item.trim()).filter(Boolean)
+}
+
+function layerIdForNode(
+    node: CardsFlowNode,
+    selection: CardsSelection | undefined,
+    model: CardsGraphModel,
+): string | null {
+    if (selection?.kind === 'layer') return selection.id
+    if (selection?.kind === 'package') return model.layerByPackage.get(selection.id)?.id ?? null
+    if (selection?.kind === 'file') return model.layerByPackage.get(selection.file.packageId)?.id ?? null
+    if (selection?.kind === 'symbol') {
+        const packageId = selection.file?.packageId ?? selection.pkg?.id
+        return packageId ? model.layerByPackage.get(packageId)?.id ?? null : null
+    }
+    if (node.id.startsWith('portal:')) {
+        const packageId = node.id.slice('portal:'.length)
+        return model.layerByPackage.get(packageId)?.id ?? null
+    }
+    return null
+}
+
+function complexityForNode(node: CardsFlowNode, selection: CardsSelection | undefined): CardsComplexity {
+    if (selection?.kind === 'layer') {
+        if (selection.layer.symbolCount > 1200 || selection.layer.packageCount > 20) return 'complex'
+        if (selection.layer.symbolCount > 250 || selection.layer.packageCount > 6) return 'moderate'
+        return 'simple'
+    }
+    if (selection?.kind === 'package') {
+        const symbolCount = selection.pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)
+        if (symbolCount > 350 || selection.pkg.files.length > 24 || selection.pkg.spread > 0.7) return 'complex'
+        if (symbolCount > 80 || selection.pkg.files.length > 8 || selection.pkg.spread > 0.35) return 'moderate'
+        return 'simple'
+    }
+    if (selection?.kind === 'file') {
+        if (selection.file.loc > 420 || selection.file.symbolCount > 28) return 'complex'
+        if (selection.file.loc > 120 || selection.file.symbolCount > 8) return 'moderate'
+        return 'simple'
+    }
+    if (selection?.kind === 'symbol') {
+        if (selection.symbol.degree > 12 || selection.symbol.loc > 90) return 'complex'
+        if (selection.symbol.degree > 3 || selection.symbol.loc > 30) return 'moderate'
+        return 'simple'
+    }
+    if (node.id.startsWith('portal:')) return 'moderate'
+    return 'moderate'
 }
 
 function isNodeVisibleInPackageDetail(

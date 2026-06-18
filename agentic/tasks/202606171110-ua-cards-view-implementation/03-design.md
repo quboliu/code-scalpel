@@ -90,7 +90,28 @@
      - React Flow 边在 `decorateEdge` 中叠加 path highlight 样式。
    - 路径高亮与一跳高亮复用同一批 `displayGraphEdges`，不创建额外 path/focus edge。
    - 切换 layer/package slice 或关闭 modal 时清理路径结果，避免旧路径残留到新视图。
-11. 验证：
+11. Filter Panel：
+   - 对照 UA `components/FilterPanel.tsx` 实现 header dropdown：
+     - 点击 `Filter` 展开/收起。
+     - 点击外部关闭。
+     - 有 active filter 时按钮使用 gold active 态。
+     - 包含 Node Types、Complexity、Layers、Edge Categories、Reset All。
+   - 状态结构从原来的 `Record<CardsNodeKind, boolean>` 扩展为 Cards 专用 filter state：
+     - `nodeKinds: Record<package|file|symbol, boolean>`。
+     - `complexities: Record<simple|moderate|complex, boolean>`。
+     - `layerIds: Set<string>`，空集合表示 layer filter 未启用；非空时只显示选中 layer 的节点。
+     - `edgeTypes: Record<string, boolean>`，来源为当前 model 中的真实 `relType`，并补入 hierarchy `contains`。
+   - 复杂度派生规则：
+     - layer/package 以 package/file/symbol 数量、spread/cohesion 粗略分档。
+     - file 以 LOC 与 symbol count 分档。
+     - symbol 以 degree 与 LOC 分档。
+     - portal/未知节点默认 moderate。
+   - 过滤管线：
+     - `baseNodes` 先应用 node kind、complexity、layer filter，再应用 package detail 的 file container 可见性。
+     - `graphSlice.edges` 先应用 edge type filter，再进入 `buildVisibleEdges` 的端点投影/聚合。
+     - 一跳邻接表、Path Finder 候选节点和候选边继续从过滤后的当前可见图派生。
+   - Header 上原有的 `package/file/symbol` 小按钮保留为快捷切换，并与 Filter Panel 共用同一份 `nodeKinds` 状态。
+12. 验证：
    - 单元测试覆盖 GeoJSON → Cards model。
    - 构建验证。
    - 本地部署 3002 进行前端冒烟。
@@ -107,6 +128,7 @@
 - 展开性能风险：symbol 只在文件展开时进入可见图；折叠态关系边按可见端点聚合，避免一次性展示完整 symbol 网。
 - UI 完整度风险：先对齐 UA 的核心工作台和画布交互，tour/diff 作为后续片段。
 - Path Finder 语义风险：不同层级的可见图是聚合/投影图，路径结果表达的是当前 LOD 下的最短可见路径，不声称等同完整符号图的全局最短路径；弹层标题和说明中需要明确“当前视图”。
+- Filter Panel 复杂度风险：复杂度是 Cards 适配层派生，不是后端事实字段；本轮只作为 UI 筛选维度，不写回后端，也不用于解释/分析结论。
 - 数据语义风险：GeoJSON 是地图视图契约，不是 Cards 专属契约；适配层集中封装，后续可替换为专门 API。
 
 ## 回滚方案

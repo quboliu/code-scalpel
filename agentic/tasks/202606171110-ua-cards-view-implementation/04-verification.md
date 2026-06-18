@@ -10,6 +10,7 @@
 - 本轮 Code Viewer 改动后再次执行 `npm run test -- ua-cards-model`，结果通过。
 - 本轮 Path Finder 改动后执行 `npm run test -- ua-cards-model`，结果通过。
 - Path Finder 路径展示去临时前缀后再次执行 `npm run test -- ua-cards-model`，结果通过。
+- 本轮 Filter Panel 改动后执行 `npm run test -- ua-cards-model`，结果通过。
 
 ## 构建验证
 
@@ -21,11 +22,12 @@
 - 本轮 Code Viewer 改动后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 - 本轮 Path Finder 改动后执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 - Path Finder 路径展示去临时前缀后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
+- 本轮 Filter Panel 改动后执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 
 ## 部署验证
 
 - 已将 feature worktree 的 standalone 构建部署到 `http://192.168.67.3:3002`。
-- 当前 3002 进程：`next-server`，PID `1359892`。
+- 当前 3002 进程：`next-server`，PID `115289`。
 - 验证页面：`/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`。
 
 ## 浏览器症状级验证
@@ -82,6 +84,15 @@
   - 点击路径结果中的节点后，modal 关闭，画布存在 1 个选中节点。
   - public 资源 `/brand-icon.png`、`/brand-wordmark.png`、`/favicon.ico` 已补同步到 standalone public 目录，最终验证没有 4xx response。
   - console error：0。
+- Filter Panel：
+  - 点击 header 的 `筛选` 按钮后，显示 UA 风格 dropdown panel。
+  - Panel 包含 `节点类型 / 复杂度 / 层级 / 边类别` 四组筛选。
+  - Overview 初始可见 8 个 layer node、6 条 edge；勾选第一个 layer 后，可见 node 收窄为 1。
+  - 在 layer filter 生效后打开 Path Finder，起点 select 候选数为 1，说明 Path Finder 候选节点复用同一套当前可见图。
+  - 点击 `重置全部` 后，overview 恢复。
+  - 搜索 `pipeline.go` 进入 `pkg/rag`，打开 Filter Panel，关闭 `contains` edge type 后，当前可见边数量下降。
+  - public 资源请求正常，4xx response=0。
+  - console error：0。
 
 验证过程中的关键发现：
 
@@ -99,11 +110,13 @@
 - `/tmp/ua-cards-container-expanded.png`
 - `/tmp/ua-cards-code-viewer-dock.png`
 - `/tmp/ua-cards-path-finder.png`
+- `/tmp/ua-cards-filter-panel.png`
 
 ## 已知剩余差距
 
-- 目前不是逐文件复制 UA 全部组件；Path Finder 已有基础能力，Diff 仍只有入口外观。
+- 目前不是逐文件复制 UA 全部组件；Path Finder 和 Filter Panel 已有基础能力，Diff 仍只有入口外观。
 - Code Viewer 已有底部 dock / expanded modal / 源码加载 / symbol 行高亮；首版未接 Monaco 或 Prism 语法高亮。
 - package detail 已实现 file container 折叠/展开和可见边投影；未渲染 symbol 仍按预算聚合到 file。
 - 未渲染 symbol 的搜索结果会定位到所属 file，而不是直接显示 symbol card；这是当前 symbol 渲染预算下的有意取舍。
 - Path Finder 当前计算的是“当前可见图”的最短路径，不是完整符号事实图的全局最短路径；这与当前 Cards 的 LOD 表达保持一致。
+- Filter Panel 的 complexity 是前端 Cards 适配层按现有度量派生，不是后端原生事实字段。

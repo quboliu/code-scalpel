@@ -97,3 +97,24 @@
 | 93 | `git add agentic/tasks/... web/app/src/app/(dashboard)/...` | 暂存提交文件 | 第一次失败；路径含括号未加引号导致 shell 解析错误。使用引号后成功暂存 |
 | 94 | `git commit -m 'feat(graph): 增加 Cards 路径查找器' ...` | 创建本轮提交 | 成功；最终哈希以提交后 `git log` 为准 |
 | 95 | `git commit --amend --no-edit` / `git push` | 补录提交命令记录并推送 feature 分支 | 成功；远端 `feat/graph-cards-view` 更新到本轮提交 |
+| 96 | `find ... Understand-Anything ...` / `sed -n LICENSE` | 回答 Understand Anything 开源协议问题 | 成功；确认 MIT License，Copyright 2026 Yuxiang Lin |
+| 97 | `rg --files .../packages/dashboard/src/components` / `sed -n ... App.tsx` / `rg -n "FilterPanel..."` | 对照 UA dashboard 组件清单和 FilterPanel 接入位置 | 成功；确认 UA `FilterPanel` 是 header dropdown |
+| 98 | `sed -n ... FilterPanel.tsx` / `sed -n ... store.ts` / `sed -n ... locales/zh.ts en.ts` | 阅读 UA FilterPanel 源码、filter state、locale 文案 | 成功；确认 nodeTypes/complexities/layerIds/edgeCategories 结构 |
+| 99 | `rg -n "filter|INITIAL_FILTERS..." CardsGraphView.tsx locales.ts` | 梳理当前 Cards 筛选实现 | 成功；确认 `Filter` 只是 reset，只有 package/file/symbol 三个 boolean |
+| 100 | `apply_patch` | 更新需求、现状、设计、代码级对照文档，加入 Filter Panel 切片 | 成功 |
+| 101 | `apply_patch` | 扩展 Cards filter state：nodeKinds、complexities、layerIds、edgeTypes | 成功 |
+| 102 | `apply_patch` | 接入节点过滤、边类型过滤、选中节点被隐藏时清空、Esc 关闭 FilterPanel | 成功 |
+| 103 | `apply_patch` | 新增 `CardsFilterPanel` 组件，按 UA dropdown 结构实现 node/complexity/layer/edge/reset | 成功 |
+| 104 | `apply_patch` | 补充 FilterPanel 中英文 locale 和 CSS 样式 | 成功 |
+| 105 | `rg -n "INITIAL_FILTERS..."` / `git diff --stat` | 检查旧筛选变量残留和变更范围 | 成功；无旧变量残留 |
+| 106 | `npm run test -- ua-cards-model` | Filter Panel 单测验证 | 成功 |
+| 107 | `NEXT_TELEMETRY_DISABLED=1 npm run build` | Filter Panel 构建验证 | 成功；仅仓库既有 lint warning |
+| 108 | `ss -lptn 'sport = :3002'` / `curl -I ...` | 部署前检查 3002 | 成功；3002 当时未运行 |
+| 109 | `rm -rf .next/standalone/.next/static .next/standalone/public` / `cp -R .next/static ...` / `cp -R public ...` / `setsid env PORT=3002 ...` | 部署 Filter Panel 版本到 3002 | 成功；新 PID `115289` |
+| 110 | `curl -I .../brand-icon.png` / `curl -I .../graph?view=cards` / `tail /tmp/code-scalpel-cards-3002.log` | 验证 3002 页面和 public 资源 | 成功；页面与 public 资源均 HTTP 200 |
+| 111 | `apply_patch /tmp/verify-ua-cards-filter.cjs` | 创建 FilterPanel 浏览器冒烟脚本 | 成功 |
+| 112 | `CS_BASE_URL=... node /tmp/verify-ua-cards-filter.cjs` | 真实浏览器验证 FilterPanel | 成功；overview 8 节点经 layer filter 变 1，Path Finder 候选变 1，edge filter 使边减少，4xx=0，console error=0 |
+| 113 | `view_image /tmp/ua-cards-filter-panel.png` | 查看 FilterPanel 截图 | 成功；面板结构和样式正常 |
+| 114 | `git diff --check` / `git diff --stat` / `git status --short --branch` | 提交前检查变更范围和空白错误 | 成功；无空白错误，变更集中在 Cards Filter Panel 与任务文档 |
+| 115 | `git add ...` / `git commit -m 'feat(graph): 增加 Cards 筛选面板' ...` | 暂存并创建 Filter Panel 提交 | 成功 |
+| 116 | `git commit --amend --no-edit` / `git push` | 补录提交命令记录并推送 feature 分支 | 成功；远端 `feat/graph-cards-view` 更新到本轮提交 |

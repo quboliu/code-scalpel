@@ -34,7 +34,8 @@ UA `App.tsx` 的桌面结构：
 
 1. Diff、Theme、Export 目前有入口与基础动作，但还不是 UA 全量业务能力。
 2. Code Viewer 已补上 slide-up dock、expanded modal、源码加载和 symbol 行高亮。
-3. Path Finder 当前正在补基础能力：modal、当前可见图 BFS、结果列表和同图边高亮。
+3. Path Finder 已有基础能力：modal、当前可见图 BFS、结果列表和同图边高亮。
+4. Filter Panel 已有基础能力：dropdown、node/complexity/layer/edge type 筛选和 reset。
 
 ## 首屏层级
 
@@ -184,6 +185,23 @@ UA `PathFinderModal.tsx`：
 - BFS 额外记录 edge id，使结果可直接高亮当前已有边。
 - 路径高亮复用当前节点和边样式，不新增第二套 path/focus edge。
 
+## Filter Panel
+
+UA `FilterPanel.tsx`：
+
+- `Filter` 按钮打开 dropdown。
+- 点击外部关闭。
+- active filter 时按钮变成 gold active 态。
+- 面板包含 node types、complexity、layers、edge categories。
+- `resetFilters` 恢复默认筛选。
+
+本项目已对齐：
+
+- 将 `Filter` 从重置按钮改为 dropdown 入口。
+- 保留 header 的 `package/file/symbol` 快捷筛选，但与 panel 共用状态。
+- 节点类型、层级、边类型都作用于同一套当前可见图。
+- complexity 使用 Cards 适配层派生，不作为后端事实字段。
+
 ## 国际化
 
 UA 有 `contexts/I18nContext.tsx` 与多语言 locale。
@@ -202,4 +220,4 @@ UA 有 `contexts/I18nContext.tsx` 与多语言 locale。
 
 ## 结论
 
-本轮已完成从旧 Cards 平铺版到 UA 三层 React Flow 工作台的代码级第一轮对齐，并补上 package detail 的 file container 折叠/展开、聚合边投影和 Code Viewer。当前继续补齐 Path Finder 基础能力；后续剩余较大的 UA 差距是 Diff overlay、完整 LearnPanel、Theme/Export 的完整业务化。
+本轮已完成从旧 Cards 平铺版到 UA 三层 React Flow 工作台的代码级第一轮对齐，并补上 package detail 的 file container 折叠/展开、聚合边投影、Code Viewer、Path Finder 和 Filter Panel 基础能力。后续剩余较大的 UA 差距是 ExportMenu、ThemePicker、KeyboardShortcutsHelp、Diff overlay、完整 LearnPanel、移动端布局和 NodeInfo/Tooltip 细节。

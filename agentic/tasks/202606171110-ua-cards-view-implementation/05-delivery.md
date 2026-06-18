@@ -45,6 +45,13 @@
   - 路径结果展示节点列表，点击任一节点会定位并关闭 modal。
   - 路径高亮复用当前 React Flow 的已有节点和已有边，不新增第二套 path/focus edge。
   - 候选节点路径显示使用源码树相对路径，不暴露 `/tmp/job-.../source/...` 临时绝对路径。
+- Filter Panel：
+  - header 的 `Filter/筛选` 按钮打开 UA 风格 dropdown panel。
+  - 面板包含节点类型、复杂度、层级、边类别。
+  - 节点类型快捷按钮和 Filter Panel 共享同一份 `nodeKinds` 状态。
+  - layer filter 默认不启用；勾选后收窄到指定 layer。
+  - edge type filter 作用在同一套当前可见边上，并影响一跳高亮和 Path Finder 候选边。
+  - complexity 使用 Cards 前端适配层派生，不写回后端。
 - 新增 `ua-cards-model` 单测。
 - 新增代码级对照文档：`06-code-level-comparison.md`。
 
@@ -58,7 +65,8 @@
 - Chromium 症状级验证：`pkg/rag` 默认折叠、`pipeline.go` 展开/收起、搜索 `Retrieve` 自动展开并选中、console error 均通过。
 - Chromium 症状级验证：`Retrieve` 的 Code Viewer dock、modal、源码行渲染、行高亮、自动滚动、Esc 关闭链路、临时路径隐藏、console error 均通过。
 - Chromium 症状级验证：Path Finder 的 modal、`pipeline.go -> Retrieve` 路径、2 个路径节点、1 条路径边、点击路径节点关闭 modal、临时路径隐藏、4xx response=0、console error=0 均通过。
+- Chromium 症状级验证：Filter Panel 的四组筛选、layer filter 收窄 overview、Path Finder 候选跟随可见节点、edge type filter 影响可见边、4xx response=0、console error=0 均通过。
 
 ## 闭环结论
 
-本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开、统一边投影、Code Viewer 和 Path Finder 基础能力。当前版本已部署在 3002 可验；后续仍需继续推进 Diff overlay、完整 LearnPanel、Theme/Export 完整业务化等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。
+本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开、统一边投影、Code Viewer、Path Finder 和 Filter Panel 基础能力。当前版本已部署在 3002 可验；后续仍需继续推进 ExportMenu、ThemePicker、KeyboardShortcutsHelp、Diff overlay、完整 LearnPanel 等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。

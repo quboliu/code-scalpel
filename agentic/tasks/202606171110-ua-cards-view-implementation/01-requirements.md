@@ -38,6 +38,13 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
   - 路径查找使用当前可见图上的同一批边，按无向 BFS 计算最短路径。
   - 找到路径后，节点列表可点击定位到对应节点。
   - 找到路径后，画布上必须复用当前可见节点和边做高亮，不额外绘制第二套 focus/path 线。
+- Cards 视图需要补齐 UA 的 Filter Panel 基础能力：
+  - Header 的 `Filter` 按钮应打开 UA 风格 dropdown panel，而不是重置筛选。
+  - Panel 至少包含节点类型、复杂度、层级、边类别四组筛选，对齐 UA `FilterPanel.tsx` 的结构。
+  - 节点类型筛选需要继续覆盖 package/file/symbol 的可见性。
+  - 层级筛选默认不启用；一旦选择 layer，只展示这些 layer 相关节点。
+  - 边类别筛选需要作用在同一套关系边上，并影响一跳高亮和 Path Finder 的候选边。
+  - 复杂度字段在本项目 GeoJSON 中没有原始事实字段，本轮允许由 Cards 适配层基于文件 LOC、符号度数、package/file/symbol 数量派生，但必须在设计文档中说明。
 
 ## 非目标
 
@@ -89,3 +96,5 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
 - 点击 `Path` 后，应出现 UA 风格路径查找弹层。
 - Path Finder 中选择当前画布可见的两个节点后，应能计算最短路径；有路径时展示路径节点列表，无路径时显示明确空状态。
 - Path Finder 的路径高亮必须落在当前画布已有节点和已有边上，不新增额外路径边。
+- 点击 `Filter` 后，应出现 UA 风格筛选面板。
+- 面板中切换节点类型、复杂度、层级、边类别后，React Flow 画布的节点、边、一跳高亮和 Path Finder 候选集合都应跟随同一套可见图更新。

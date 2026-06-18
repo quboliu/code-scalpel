@@ -39,6 +39,7 @@ const zhCardsLocale = {
         detail: '细节',
         medium: '中等',
         filter: '筛选',
+        resetAll: '重置全部',
         export: '导出',
         path: '路径',
         theme: '主题',
@@ -112,6 +113,19 @@ const zhCardsLocale = {
         nodes: '个节点',
         clickToReveal: '点击定位到该节点',
         currentViewOnly: '仅计算当前视图中的可见关系。',
+    },
+    filterPanel: {
+        title: '筛选图谱',
+        nodeTypes: '节点类型',
+        complexity: '复杂度',
+        layers: '层级',
+        layersHint: '默认不过滤层级；勾选后只显示这些层级。',
+        edgeCategories: '边类别',
+    },
+    complexities: {
+        simple: '简单',
+        moderate: '中等',
+        complex: '复杂',
     },
     onboarding: [
         {
@@ -203,6 +217,7 @@ const enCardsLocale: CardsLocale = {
         detail: 'Detail',
         medium: 'Medium',
         filter: 'Filter',
+        resetAll: 'Reset All',
         export: 'Export',
         path: 'Path',
         theme: 'Theme',
@@ -276,6 +291,19 @@ const enCardsLocale: CardsLocale = {
         nodes: 'nodes',
         clickToReveal: 'Click to reveal this node',
         currentViewOnly: 'Only visible relationships in the current view are searched.',
+    },
+    filterPanel: {
+        title: 'Filter graph',
+        nodeTypes: 'Node Types',
+        complexity: 'Complexity',
+        layers: 'Layers',
+        layersHint: 'No layer filter is active by default. Select layers to narrow the view.',
+        edgeCategories: 'Edge Categories',
+    },
+    complexities: {
+        simple: 'Simple',
+        moderate: 'Moderate',
+        complex: 'Complex',
     },
     onboarding: [
         {
