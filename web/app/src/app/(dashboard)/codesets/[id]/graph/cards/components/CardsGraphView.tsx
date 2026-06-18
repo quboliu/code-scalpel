@@ -523,6 +523,9 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     )
 
     const mobileTitle = activePackage?.title ?? activeLayer?.title ?? locale.common.appName
+    const showCodeViewerDock = Boolean(codeViewerSelection && !codeViewerExpanded && !isMobile)
+    const showCodeViewerModal = Boolean(codeViewerSelection && (codeViewerExpanded || isMobile))
+    const closeCodeViewerModal = isMobile ? closeCodeViewer : collapseCodeViewer
 
     return (
         <CardsDashboardShell
@@ -555,7 +558,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 files: renderSidebar('files'),
                 drawer: <div className={styles.mobileDrawerControls}>{headerNode}</div>,
             }}
-            dock={codeViewerSelection && !codeViewerExpanded ? (
+            dock={codeViewerSelection && showCodeViewerDock ? (
                 <div className={styles.codeViewerDock}>
                     <CardsCodeViewer
                         projectId={projectId}
@@ -566,15 +569,15 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     />
                 </div>
             ) : null}
-            modal={codeViewerSelection && codeViewerExpanded ? (
-                <div className={styles.codeViewerBackdrop} onMouseDown={collapseCodeViewer}>
+            modal={codeViewerSelection && showCodeViewerModal ? (
+                <div className={styles.codeViewerBackdrop} onMouseDown={closeCodeViewerModal}>
                     <div className={styles.codeViewerModal} onMouseDown={(event) => event.stopPropagation()}>
                         <CardsCodeViewer
                             projectId={projectId}
                             selection={codeViewerSelection}
                             locale={locale}
                             presentation="modal"
-                            onClose={collapseCodeViewer}
+                            onClose={closeCodeViewerModal}
                         />
                     </div>
                 </div>
