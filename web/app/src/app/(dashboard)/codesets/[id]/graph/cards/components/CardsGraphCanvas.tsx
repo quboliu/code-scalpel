@@ -12,6 +12,7 @@ import { Sparkles } from 'lucide-react'
 
 import styles from '../cards.module.css'
 import { CardsBreadcrumb } from './CardsBreadcrumb'
+import { CardsLayerLegend } from './CardsLayerLegend'
 import { CardsNodeTooltip, type CardsNodeTooltipState } from './CardsNodeTooltip'
 import { cardsNodeTypes } from './CardsNodes'
 import type {
@@ -27,6 +28,7 @@ export function CardsGraphCanvas({
     nodes,
     edges,
     locale,
+    layers,
     activeLayer,
     activePackage,
     sliceKey,
@@ -48,6 +50,7 @@ export function CardsGraphCanvas({
     nodes: CardsFlowNode[]
     edges: CardsFlowEdge[]
     locale: CardsLocale
+    layers: CardsLayer[]
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
     sliceKey: string
@@ -128,6 +131,7 @@ export function CardsGraphCanvas({
                 onProjectOverview={onProjectOverview}
                 onLayerOverview={onLayerOverview}
             />
+            <CardsLayerLegend layers={layers} activeLayer={activeLayer} locale={locale} />
             <div className={styles.graphHint}>
                 <span>{viewLabel}</span>
                 <span>{locale.common.neighbors}: {selectedNodeId ? selectedEdgeCount : displayEdgeCount}</span>

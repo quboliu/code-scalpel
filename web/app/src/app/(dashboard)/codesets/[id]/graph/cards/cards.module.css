@@ -121,6 +121,15 @@
     color: rgba(24, 32, 30, .72);
 }
 
+.uaRoot[data-theme="light"] .layerLegend {
+    background: rgba(255, 255, 255, .84);
+    box-shadow: 0 12px 32px rgba(21, 42, 38, .12);
+}
+
+.uaRoot[data-theme="light"] .layerLegendItem {
+    color: rgba(24, 32, 30, .74);
+}
+
 .noiseOverlay::before {
     content: "";
     position: fixed;
@@ -1354,6 +1363,95 @@
 
 .breadcrumb button:hover {
     color: var(--ua-accent);
+}
+
+.layerLegend {
+    position: absolute;
+    z-index: 10;
+    top: 12px;
+    left: clamp(224px, 21vw, 260px);
+    display: flex;
+    max-width: min(560px, calc(100% - 390px));
+    align-items: center;
+    gap: 12px;
+    overflow: hidden;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 999px;
+    background: rgba(17, 17, 17, .74);
+    color: var(--ua-text-secondary);
+    padding: 6px 10px;
+    backdrop-filter: blur(10px);
+}
+
+.layerLegendTitle {
+    flex-shrink: 0;
+    color: var(--ua-accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+
+.layerLegendItems {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 11px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.layerLegendItems::-webkit-scrollbar {
+    display: none;
+}
+
+.layerLegendItem {
+    display: inline-flex;
+    min-width: 0;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 5px;
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    transition: opacity .16s ease, color .16s ease;
+}
+
+.layerLegendItemActive {
+    color: var(--ua-text-primary);
+    font-weight: 800;
+}
+
+.layerLegendItemDimmed {
+    opacity: .38;
+}
+
+.layerLegendDot {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .04);
+}
+
+.layerLegendItem strong {
+    overflow: hidden;
+    max-width: 150px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.layerLegendItem em {
+    color: var(--ua-text-muted);
+    font-style: normal;
+    white-space: nowrap;
+}
+
+.layerLegendMore {
+    flex-shrink: 0;
+    color: var(--ua-text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
 .graphHint {

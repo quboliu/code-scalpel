@@ -498,6 +498,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     nodes={nodes as CardsFlowNode[]}
                     edges={edges as CardsFlowEdge[]}
                     locale={locale}
+                    layers={model.layers}
                     activeLayer={activeLayer}
                     activePackage={activePackage}
                     sliceKey={sliceKey}

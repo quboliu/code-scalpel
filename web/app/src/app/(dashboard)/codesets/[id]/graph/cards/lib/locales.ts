@@ -284,6 +284,10 @@ const zhCardsLocale = {
         total: '总计',
         visibleRelations: '当前可见关系类型',
     },
+    layerLegend: {
+        layerCount: (count: number) => `${count} 层`,
+        more: (count: number) => `+${count} 层`,
+    },
     filters: {
         package: '包',
         file: '文件',
@@ -601,6 +605,10 @@ const enCardsLocale: CardsLocale = {
         outgoing: 'out',
         total: 'total',
         visibleRelations: 'Visible relation types',
+    },
+    layerLegend: {
+        layerCount: (count: number) => `${count} layer${count === 1 ? '' : 's'}`,
+        more: (count: number) => `+${count} more`,
     },
     filters: {
         package: 'Package',
