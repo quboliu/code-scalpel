@@ -3827,10 +3827,32 @@
     gap: 8px;
 }
 
+.helpShortcutGroups {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.helpShortcutGroup {
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, .018);
+    padding: 10px;
+}
+
+.helpShortcutGroupTitle {
+    margin: 0 0 8px;
+    color: var(--ua-accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: uppercase;
+}
+
 .helpShortcutItem {
     display: grid;
     min-height: 42px;
-    grid-template-columns: 58px minmax(0, 1fr);
+    grid-template-columns: minmax(58px, max-content) minmax(0, 1fr);
     align-items: center;
     gap: 10px;
     border: 1px solid var(--ua-border-subtle);
@@ -3841,6 +3863,7 @@
 
 .helpShortcutItem kbd {
     display: inline-flex;
+    min-width: 58px;
     height: 26px;
     align-items: center;
     justify-content: center;
@@ -3851,6 +3874,8 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px;
     font-weight: 800;
+    padding: 0 8px;
+    white-space: nowrap;
 }
 
 .helpShortcutItem span {
@@ -3880,6 +3905,15 @@
     border-top: 1px solid var(--ua-border-subtle);
     background: rgba(26, 26, 26, .92);
     padding: 14px 18px;
+}
+
+.helpFooter p {
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+    color: var(--ua-text-muted);
+    font-size: 11px;
+    line-height: 1.4;
 }
 
 .helpFooter .onboardingPrimary {

@@ -211,7 +211,14 @@ const zhCardsLocale = {
         shortcutsTitle: '快捷键',
         featuresTitle: '工具入口',
         close: '关闭',
+        closeHint: '按 Esc 或点击背景可关闭本帮助面板。',
         startTour: '开始导览',
+        shortcutCategories: {
+            general: '通用',
+            navigation: '导航',
+            tour: '导览',
+            view: '视图',
+        },
         workflow: [
             { title: '先看项目层', body: '第一屏展示主要 layer 和跨层关系，先识别系统结构。' },
             { title: '逐层进入', body: '点击 layer 进入 package，再点击 package 进入文件和符号。' },
@@ -588,7 +595,14 @@ const enCardsLocale: CardsLocale = {
         shortcutsTitle: 'Shortcuts',
         featuresTitle: 'Tool Entries',
         close: 'Close',
+        closeHint: 'Press Esc or click the backdrop to close this help panel.',
         startTour: 'Start Guided Tour',
+        shortcutCategories: {
+            general: 'General',
+            navigation: 'Navigation',
+            tour: 'Tour',
+            view: 'View',
+        },
         workflow: [
             { title: 'Start at project layers', body: 'The first screen shows major layers and cross-layer relationships.' },
             { title: 'Drill by level', body: 'Click a layer to see packages, then click a package to see files and symbols.' },

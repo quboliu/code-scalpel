@@ -2,10 +2,11 @@ import { useEffect } from 'react'
 import { BookOpen, Download, Filter, GitBranch, Keyboard, MousePointer2, Route, Search, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
-import type { CardsHelpShortcut } from '../lib/cardsShortcutRegistry'
+import type { CardsHelpShortcut, CardsShortcutCategory } from '../lib/cardsShortcutRegistry'
 import type { CardsLocale } from '../lib/locales'
 
 const featureIcons = [Search, Filter, Route, Download, GitBranch, MousePointer2]
+const shortcutCategoryOrder: CardsShortcutCategory[] = ['general', 'navigation', 'tour', 'view']
 
 export function CardsHelpOverlay({
     locale,
@@ -18,6 +19,8 @@ export function CardsHelpOverlay({
     onClose: () => void
     onStartOnboarding: () => void
 }) {
+    const shortcutGroups = groupShortcuts(shortcuts, locale)
+
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
@@ -69,11 +72,18 @@ export function CardsHelpOverlay({
 
                     <section className={styles.helpSection}>
                         <h3>{locale.helpPanel.shortcutsTitle}</h3>
-                        <div className={styles.helpShortcutList}>
-                            {shortcuts.map((shortcut) => (
-                                <div key={shortcut.id} className={styles.helpShortcutItem}>
-                                    <kbd>{shortcut.key}</kbd>
-                                    <span>{shortcut.description}</span>
+                        <div className={styles.helpShortcutGroups}>
+                            {shortcutGroups.map((group) => (
+                                <div key={group.category} className={styles.helpShortcutGroup}>
+                                    <h4 className={styles.helpShortcutGroupTitle}>{group.label}</h4>
+                                    <div className={styles.helpShortcutList}>
+                                        {group.shortcuts.map((shortcut) => (
+                                            <div key={shortcut.id} className={styles.helpShortcutItem}>
+                                                <kbd>{shortcut.key}</kbd>
+                                                <span>{shortcut.description}</span>
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             ))}
                         </div>
@@ -97,6 +107,7 @@ export function CardsHelpOverlay({
                 </div>
 
                 <footer className={styles.helpFooter}>
+                    <p>{locale.helpPanel.closeHint}</p>
                     <button type="button" className={styles.onboardingGhost} onClick={onClose}>
                         {locale.helpPanel.close}
                     </button>
@@ -108,4 +119,19 @@ export function CardsHelpOverlay({
             </section>
         </div>
     )
+}
+
+function groupShortcuts(shortcuts: CardsHelpShortcut[], locale: CardsLocale): Array<{
+    category: CardsShortcutCategory
+    label: string
+    shortcuts: CardsHelpShortcut[]
+}> {
+    const labels: Record<CardsShortcutCategory, string> = locale.helpPanel.shortcutCategories
+    return shortcutCategoryOrder
+        .map((category) => ({
+            category,
+            label: labels[category],
+            shortcuts: shortcuts.filter((shortcut) => shortcut.category === category),
+        }))
+        .filter((group) => group.shortcuts.length > 0)
 }
