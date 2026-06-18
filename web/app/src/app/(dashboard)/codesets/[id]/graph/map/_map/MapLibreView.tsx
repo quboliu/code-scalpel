@@ -4,7 +4,7 @@
 // 用开源地图引擎 MapLibre GL JS 渲染——缩放/平移/标签碰撞/LOD 全部引擎免费提供，不自研。
 // 取代旧 deck.gl + protobuf 瓦片渲染路径。亮色基调（硬性 UI 原则）。
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Map as MapLibreMap, NavigationControl, type ExpressionSpecification, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
@@ -41,9 +41,10 @@ type Crumb = { pkg?: string; file?: string; cls?: string }
 
 interface Props {
     projectId: string
+    viewSwitch?: ReactNode
 }
 
-export default function MapLibreView({ projectId }: Props) {
+export default function MapLibreView({ projectId, viewSwitch }: Props) {
     const containerRef = useRef<HTMLDivElement | null>(null)
     const mapRef = useRef<MapLibreMap | null>(null)
     const focusApiRef = useRef<{ focusById: (id: string) => void; selectSymbol: (id: string) => void; clear: () => void; clearAll: () => void } | null>(null)
@@ -175,6 +176,7 @@ export default function MapLibreView({ projectId }: Props) {
     return (
         <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
             <div ref={containerRef} className="min-h-0 w-full flex-1" />
+            {viewSwitch && <div className="absolute left-4 top-4 z-20">{viewSwitch}</div>}
             {status === 'ready' && <Legend />}
             {status === 'ready' && crumb && <Breadcrumb crumb={crumb} />}
             {status === 'ready' && (

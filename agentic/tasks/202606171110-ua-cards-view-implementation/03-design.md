@@ -111,10 +111,19 @@
      - `graphSlice.edges` 先应用 edge type filter，再进入 `buildVisibleEdges` 的端点投影/聚合。
      - 一跳邻接表、Path Finder 候选节点和候选边继续从过滤后的当前可见图派生。
    - Header 上原有的 `package/file/symbol` 小按钮保留为快捷切换，并与 Filter Panel 共用同一份 `nodeKinds` 状态。
-12. 验证：
+12. `/graph` 视图切换入口与主分支部署：
+   - `graph/page.tsx` 作为唯一 dispatcher，维护公开视图状态 `map/cards`。
+   - 默认 `/graph` 仍解析为 `map`；点击 Cards 后写入 `?view=cards`；点击地图后移除 `view` 参数。
+   - `?engine=rf` / `?engine=g6` 隐藏入口继续保留，不展示公开切换按钮。
+   - 同一个 `GraphViewSwitch` 组件注入 MapLibre 和 Cards：
+     - MapLibre 视图挂在左上角，避开右上角 `TopControls`。
+     - Cards 视图挂在 header 内，且 `z-index` 高于 onboarding overlay，避免首次引导层阻断切换。
+   - 分支内容快进合并到 `main` 后，后续 Cards 开发和测试都以 `main` 为基线；正式部署走主 compose 的 `frontend` 容器。
+13. 验证：
    - 单元测试覆盖 GeoJSON → Cards model。
    - 构建验证。
-   - 本地部署 3002 进行前端冒烟。
+   - 本地部署 3002 进行 feature 前端冒烟。
+   - 合并主分支后正式部署 3000，并用真实浏览器验证 Map/Cards 切换、onboarding 遮挡和 console error。
 
 ## 兼容性
 

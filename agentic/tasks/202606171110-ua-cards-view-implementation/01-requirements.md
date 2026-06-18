@@ -81,6 +81,8 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
 ## 验收
 
 - `/graph?view=cards` 能打开新视图。
+- `/graph` 默认地图视图中必须有可见的 `地图 / Cards` 切换入口，不需要用户手写 query 参数。
+- Cards 视图顶部也必须保留同一切换入口；即使首次 onboarding 弹层显示，也不能遮挡或阻断切回地图。
 - 页面不是旧 MapLibre Cards；应使用 React Flow。
 - 鼠标滚轮、触控板缩放、拖拽平移可用。
 - 节点和边来自本项目 GeoJSON。
@@ -98,3 +100,4 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
 - Path Finder 的路径高亮必须落在当前画布已有节点和已有边上，不新增额外路径边。
 - 点击 `Filter` 后，应出现 UA 风格筛选面板。
 - 面板中切换节点类型、复杂度、层级、边类别后，React Flow 画布的节点、边、一跳高亮和 Path Finder 候选集合都应跟随同一套可见图更新。
+- Cards 分支合并到 `main` 后，正式前端部署在 `http://192.168.67.3:3000`；临时 3002 预览服务应清理。

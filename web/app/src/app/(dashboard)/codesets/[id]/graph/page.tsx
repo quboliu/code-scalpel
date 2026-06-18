@@ -10,11 +10,12 @@
 // 正式 view 参数目前支持：
 //   - view=map/default：MapLibre 真地图
 //   - view=cards：Understand Anything 风格 Cards graph
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { useParams } from 'next/navigation'
+import { useParams, usePathname, useRouter } from 'next/navigation'
 
 type GraphTarget = 'map' | 'cards' | 'rf' | 'g6'
+type PublicGraphTarget = 'map' | 'cards'
 
 function resolveTarget(): GraphTarget {
     if (typeof window === 'undefined') return 'map'
@@ -54,14 +55,71 @@ function GraphPageLoading() {
 
 export default function GraphPage() {
     const params = useParams()
+    const pathname = usePathname()
+    const router = useRouter()
     const id = typeof params.id === 'string' ? params.id : Array.isArray(params.id) ? params.id[0] : ''
     const [target, setTarget] = useState<GraphTarget>('map')
+
     useEffect(() => {
         setTarget(resolveTarget())
     }, [])
+
+    useEffect(() => {
+        const onPopState = () => setTarget(resolveTarget())
+        window.addEventListener('popstate', onPopState)
+        return () => window.removeEventListener('popstate', onPopState)
+    }, [])
+
+    const switchView = useCallback((nextTarget: PublicGraphTarget) => {
+        setTarget(nextTarget)
+        if (typeof window === 'undefined') return
+        const search = new URLSearchParams(window.location.search)
+        search.delete('engine')
+        if (nextTarget === 'cards') {
+            search.set('view', 'cards')
+        } else {
+            search.delete('view')
+        }
+        const query = search.toString()
+        router.push(query ? `${pathname}?${query}` : pathname)
+    }, [pathname, router])
+
     if (target === 'g6') return <LegacyGraphPage />
     if (target === 'rf') return <V2GraphPage />
     if (!id) return null
-    if (target === 'cards') return <CardsGraphPage projectId={id} />
-    return <MapLibreView projectId={id} />
+
+    const viewSwitch = (
+        <GraphViewSwitch current={target === 'cards' ? 'cards' : 'map'} onChange={switchView} />
+    )
+    if (target === 'cards') return <CardsGraphPage projectId={id} viewSwitch={viewSwitch} />
+    return <MapLibreView projectId={id} viewSwitch={viewSwitch} />
+}
+
+function GraphViewSwitch({ current, onChange }: { current: PublicGraphTarget; onChange: (target: PublicGraphTarget) => void }) {
+    return (
+        <div
+            data-testid="graph-view-switch"
+            className="pointer-events-auto inline-flex overflow-hidden rounded-lg border border-slate-200 bg-white/95 p-0.5 text-xs font-semibold shadow-md backdrop-blur-sm"
+            aria-label="图谱视图切换"
+        >
+            <button
+                type="button"
+                data-testid="graph-view-map"
+                aria-pressed={current === 'map'}
+                onClick={() => onChange('map')}
+                className={`rounded-md px-3 py-1.5 transition ${current === 'map' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+            >
+                地图
+            </button>
+            <button
+                type="button"
+                data-testid="graph-view-cards"
+                aria-pressed={current === 'cards'}
+                onClick={() => onChange('cards')}
+                className={`rounded-md px-3 py-1.5 transition ${current === 'cards' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+            >
+                Cards
+            </button>
+        </div>
+    )
 }

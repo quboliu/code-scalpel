@@ -118,3 +118,30 @@
 | 114 | `git diff --check` / `git diff --stat` / `git status --short --branch` | 提交前检查变更范围和空白错误 | 成功；无空白错误，变更集中在 Cards Filter Panel 与任务文档 |
 | 115 | `git add ...` / `git commit -m 'feat(graph): 增加 Cards 筛选面板' ...` | 暂存并创建 Filter Panel 提交 | 成功 |
 | 116 | `git commit --amend --no-edit` / `git push` | 补录提交命令记录并推送 feature 分支 | 成功；远端 `feat/graph-cards-view` 更新到本轮提交 |
+| 117 | `git status --short --branch` / `git worktree list` | 合并前确认 main、feature worktree 状态 | 成功；main 有两个未提交后端文件，feature 分支干净 |
+| 118 | `git fetch origin` / `git diff --name-only origin/main..origin/feat/graph-cards-view` / `git rev-list --left-right --count main...origin/feat/graph-cards-view` | 确认可快进合并且不会覆盖 main 本地后端改动 | 成功；`0 14`，差异集中在 Cards 前端与任务文档 |
+| 119 | `git merge --ff-only origin/feat/graph-cards-view` | 将 Cards feature 分支快进合并到 main | 成功；main 更新到 `e473a54d` |
+| 120 | `git push origin main` | 推送合并后的 main | 成功；`4697b5fa..e473a54d main -> main` |
+| 121 | `npm run test -- ua-cards-model geojson-api` | main 合并后验证 Cards model 与 GeoJSON API 单测 | 成功；2 个 test file / 2 个 test 通过 |
+| 122 | `NEXT_TELEMETRY_DISABLED=1 npm run build` | main 合并后执行前端生产构建 | 成功；仅有仓库既有 lint warning |
+| 123 | `sed -n ... graph/page.tsx CardsGraphPage.tsx CardsGraphView.tsx MapLibreView.tsx` / `rg -n "view=cards|Cards|Map|view"` | 检查 `/graph` dispatcher 和 Cards/Map 入口现状 | 成功；确认仅支持 query 参数，缺少显式按钮 |
+| 124 | `apply_patch` | 在 `graph/page.tsx` 新增 `GraphViewSwitch`，同步 `map/cards` 状态与 URL | 成功 |
+| 125 | `apply_patch` | 将 `viewSwitch` 注入 MapLibre 左上角、Cards header 和 Cards loading/error shell | 成功 |
+| 126 | `apply_patch` | 补充 Cards header 的 view switch slot CSS | 成功 |
+| 127 | `npm run test -- ua-cards-model geojson-api` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | 验证视图切换入口首版 | 成功；仅有仓库既有 lint warning |
+| 128 | `ss -ltnp` / `ps -eo ...` / `docker compose -f deployments/docker-compose.yml ps frontend` / `sed -n ... deployments/docker-compose.yml web/app/Dockerfile` | 确认 3000 部署形态与 3002 临时服务 | 成功；3000 为 `codescalpel-frontend` compose 容器，3002 为 standalone PID `115289` |
+| 129 | `docker compose -f deployments/docker-compose.yml build frontend` | 首次尝试按 compose 构建 frontend 镜像 | 成功；但 compose build 输出包含依赖服务构建图提示，后续改为直接 `docker build` 控制范围 |
+| 130 | `docker compose -f deployments/docker-compose.yml up -d --no-deps frontend` | 重启 3000 frontend 容器 | 成功；`codescalpel-frontend` 重建启动 |
+| 131 | `frontend-verify withPage` 内联脚本（凭证走 env，未落盘） | 首次验证 3000 Map/Cards 切换 | 失败；从 Cards 切回地图超时，截图显示 onboarding overlay 遮挡切换按钮 |
+| 132 | `view_image /tmp/graph-view-switch-map-3000.png` / `view_image /tmp/graph-view-switch-cards-3000.png` / `view_image /tmp/graph-view-switch-direct-cards-debug-3000.png` | 查看失败验证截图 | 成功；确认 Cards 首次引导层盖住 header，登录页截图来自过短 settle 的调试脚本 |
+| 133 | `rg -n "onboarding|z-index"` | 排查 Cards onboarding 与 header 层级 | 成功；`onboardingOverlay` z-index 高于 header slot |
+| 134 | `apply_patch` | 提升 Cards `viewSwitchSlot` 的 `position/z-index`，确保 onboarding 时仍可点击切换入口 | 成功 |
+| 135 | `npm run test -- ua-cards-model geojson-api` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | 验证 z-index 修复 | 成功；仅有仓库既有 lint warning |
+| 136 | `docker build -t code-scalpel:latest web/app` | 直接构建正式 frontend 镜像，避免 compose build 处理依赖构建图 | 成功；容器内 Next build 通过，仅有仓库既有 lint warning |
+| 137 | `docker compose -f deployments/docker-compose.yml up -d --no-deps frontend` | 将新镜像部署到 3000 | 成功；`codescalpel-frontend` 重新创建并启动 |
+| 138 | `frontend-verify withPage` 内联脚本（凭证走 env，未落盘） | 验证 3000 默认地图、点击 Cards、onboarding 存在时切回地图、URL 和 DOM 挂载状态 | 成功；MapLibre canvas / React Flow 状态正确，console error 0 |
+| 139 | `ss -ltnp` / `ps -eo ...` | 清理前确认 3002 占用 | 成功；3002 由旧 standalone PID `115289` 监听 |
+| 140 | `kill 115289` / `ss -ltnp` / `docker compose -f deployments/docker-compose.yml ps frontend` / `curl .../graph` | 清理 3002 并确认 3000 正常 | 成功；3002 未监听，3000 frontend 运行，目标页面 HTTP 200 |
+| 141 | `apply_patch` | 更新需求、设计、验证和交付文档，记录 main 合并、3000 部署和 3002 清理 | 成功 |
+| 142 | `git diff --check ...` / `git status --short --branch` / `git diff --stat ...` | 提交前检查视图切换入口与任务文档变更范围 | 成功；无空白错误，后端两个本地改动未纳入提交 |
+| 143 | `git add ...` / `git commit -m 'feat(graph): 增加 Cards 视图切换入口' ...` / `git commit --amend --no-edit` / `git push origin main` | 暂存、提交、补录命令记录并推送 main | 成功；main 推送到远端 |

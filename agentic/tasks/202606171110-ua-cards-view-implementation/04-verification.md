@@ -23,12 +23,20 @@
 - 本轮 Path Finder 改动后执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 - Path Finder 路径展示去临时前缀后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 - 本轮 Filter Panel 改动后执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
+- 合并到 `main` 并新增 `/graph` 视图切换入口后，再次执行 `npm run test -- ua-cards-model geojson-api`，结果通过。
+- 合并到 `main` 并新增 `/graph` 视图切换入口后，再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过；仅有仓库既有 lint warning。
+- 正式部署前执行 `docker build -t code-scalpel:latest web/app`，容器内 Next build 通过；仅有仓库既有 lint warning。
 
 ## 部署验证
 
-- 已将 feature worktree 的 standalone 构建部署到 `http://192.168.67.3:3002`。
-- 当前 3002 进程：`next-server`，PID `115289`。
-- 验证页面：`/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`。
+- feature 阶段曾将 standalone 构建部署到 `http://192.168.67.3:3002`。
+- feature 阶段最终 3002 进程：`next-server`，PID `115289`。
+- feature 阶段验证页面：`/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`。
+- 分支已快进合并到 `main` 并推送远端。
+- 正式前端已通过主 compose 的 `frontend` 服务部署到 `http://192.168.67.3:3000`。
+- `codescalpel-frontend` 容器使用 `code-scalpel:latest` 新镜像重建并启动。
+- 临时 3002 standalone 预览进程已停止；`ss -ltnp` 复查 3002 未监听。
+- 3000 目标页面 `curl` 返回 HTTP 200。
 
 ## 浏览器症状级验证
 
@@ -93,6 +101,13 @@
   - 搜索 `pipeline.go` 进入 `pkg/rag`，打开 Filter Panel，关闭 `contains` edge type 后，当前可见边数量下降。
   - public 资源请求正常，4xx response=0。
   - console error：0。
+- 3000 正式部署后的 Map/Cards 视图切换：
+  - 打开 `http://192.168.67.3:3000/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph`，默认仍为 MapLibre 地图。
+  - 页面左上角存在 `地图 / Cards` 切换入口，`地图` 为 active，MapLibre canvas 存在。
+  - 点击 `Cards` 后，URL 变为 `/graph?view=cards`，Cards React Flow 存在，`Cards` 为 active。
+  - Cards 首次 onboarding overlay 可见时，切换入口仍位于可点击层级；hit-test 命中 `地图` 按钮。
+  - 点击 `地图` 后，URL 回到裸 `/graph`，MapLibre canvas 恢复，React Flow 卸载。
+  - console error：0。
 
 验证过程中的关键发现：
 
@@ -111,6 +126,9 @@
 - `/tmp/ua-cards-code-viewer-dock.png`
 - `/tmp/ua-cards-path-finder.png`
 - `/tmp/ua-cards-filter-panel.png`
+- `/tmp/graph-view-switch-map-3000.png`
+- `/tmp/graph-view-switch-cards-3000.png`
+- `/tmp/graph-view-switch-back-map-3000.png`
 
 ## 已知剩余差距
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
     Background,
     BackgroundVariant,
@@ -60,6 +60,7 @@ interface Props {
     locale: CardsLocale
     localeCode: CardsLocaleCode
     onLocaleChange: (localeCode: CardsLocaleCode) => void
+    viewSwitch?: ReactNode
 }
 
 type SearchMode = 'fuzzy' | 'semantic'
@@ -114,7 +115,7 @@ export default function CardsGraphView(props: Props) {
     )
 }
 
-function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleChange }: Props) {
+function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleChange, viewSwitch }: Props) {
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
     const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
     const [activePackageId, setActivePackageId] = useState<string | null>(null)
@@ -417,6 +418,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                             : `${model.stats.packages} ${locale.common.packages} · ${model.stats.files} ${locale.common.files} · ${model.stats.renderedSymbols}/${model.stats.symbols} ${locale.common.symbols}`}
                     </div>
                 </div>
+                {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
                 <nav className={styles.primaryTabs}>
                     <button type="button" className={styles.primaryTabActive} onClick={() => {
                         setActiveLayerId(null)

@@ -5,6 +5,10 @@
 ## 交付内容
 
 - 新增 Cards 视图入口，默认 `/graph` MapLibre 地图不变。
+- `/graph` 页面新增可见的 `地图 / Cards` 切换入口：
+  - 默认地图视图左上角显示入口。
+  - Cards 视图 header 中显示同一入口。
+  - Cards 首次 onboarding 弹层不会遮挡或阻断切回地图。
 - 新增 GeoJSON 到 UA Cards model 的适配层：
   - 项目概览层为 layer card。
   - layer 层为 package card。
@@ -66,7 +70,13 @@
 - Chromium 症状级验证：`Retrieve` 的 Code Viewer dock、modal、源码行渲染、行高亮、自动滚动、Esc 关闭链路、临时路径隐藏、console error 均通过。
 - Chromium 症状级验证：Path Finder 的 modal、`pipeline.go -> Retrieve` 路径、2 个路径节点、1 条路径边、点击路径节点关闭 modal、临时路径隐藏、4xx response=0、console error=0 均通过。
 - Chromium 症状级验证：Filter Panel 的四组筛选、layer filter 收窄 overview、Path Finder 候选跟随可见节点、edge type filter 影响可见边、4xx response=0、console error=0 均通过。
+- 合并到 `main` 后，`npm run test -- ua-cards-model geojson-api` 通过。
+- 合并到 `main` 后，`NEXT_TELEMETRY_DISABLED=1 npm run build` 通过。
+- 正式 Docker frontend 镜像 `code-scalpel:latest` 构建通过。
+- `http://192.168.67.3:3000/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph` 已由主 compose 的 `codescalpel-frontend` 容器部署。
+- Chromium 症状级验证：3000 默认地图入口、点击 Cards、Cards onboarding 存在时切回地图、URL 状态、MapLibre canvas / React Flow 挂载状态、console error=0 均通过。
+- 临时 3002 standalone 预览服务已停止，3002 端口未监听。
 
 ## 闭环结论
 
-本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开、统一边投影、Code Viewer、Path Finder 和 Filter Panel 基础能力。当前版本已部署在 3002 可验；后续仍需继续推进 ExportMenu、ThemePicker、KeyboardShortcutsHelp、Diff overlay、完整 LearnPanel 等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。
+本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开、统一边投影、Code Viewer、Path Finder、Filter Panel 和 `/graph` 可见视图切换入口。分支内容已合并到 `main`，正式版本已部署到 3000，3002 临时预览已清理。后续 Cards 功能开发与测试以 `main` 为基线继续推进 ExportMenu、ThemePicker、KeyboardShortcutsHelp、Diff overlay、完整 LearnPanel 等 UA 深层能力。
