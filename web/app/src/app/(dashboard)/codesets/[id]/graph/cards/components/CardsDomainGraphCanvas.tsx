@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
     Background,
     BackgroundVariant,
@@ -12,9 +12,11 @@ import type { CardsGraphModel } from '../lib/cardsModel'
 import {
     buildCardsDomainDetail,
     buildCardsDomainOverview,
+    type CardsDomainSlice,
     type CardsDomainFlowEdge,
     type CardsDomainFlowNode,
 } from '../lib/cardsDomainGraph'
+import { layoutCardsDomainSlice, type CardsDomainLayoutMode } from '../lib/cardsDomainElkLayout'
 import type { CardsLocale } from '../lib/locales'
 import { cardsDomainNodeTypes } from './CardsDomainNodes'
 
@@ -38,6 +40,20 @@ export function CardsDomainGraphCanvas({
         if (activeLayer) return buildCardsDomainDetail(activeLayer, locale)
         return buildCardsDomainOverview(model, locale)
     }, [activeLayer, locale, model])
+    const layoutMode: CardsDomainLayoutMode = activeLayer ? 'detail' : 'overview'
+    const [layout, setLayout] = useState<CardsDomainSlice | null>(null)
+
+    useEffect(() => {
+        let cancelled = false
+        setLayout(null)
+        layoutCardsDomainSlice(slice, layoutMode)
+            .then((nextLayout) => {
+                if (!cancelled) setLayout(nextLayout)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [layoutMode, slice])
 
     const handleSelect = useCallback((nodeId: string) => {
         onReveal(nodeId)
@@ -48,7 +64,7 @@ export function CardsDomainGraphCanvas({
         setActiveDomainId(domainId)
     }, [onReveal])
 
-    const interactiveNodes = useMemo<CardsDomainFlowNode[]>(() => slice.nodes.map((node) => ({
+    const interactiveNodes = useMemo<CardsDomainFlowNode[]>(() => (layout?.nodes ?? []).map((node) => ({
         ...node,
         data: {
             ...node.data,
@@ -56,7 +72,8 @@ export function CardsDomainGraphCanvas({
             onSelect: handleSelect,
             onOpenDomain: handleOpenDomain,
         },
-    })), [handleOpenDomain, handleSelect, selectedNodeId, slice.nodes])
+    })), [handleOpenDomain, handleSelect, layout?.nodes, selectedNodeId])
+    const displayEdges = layout?.edges ?? []
 
     return (
         <section className={styles.flowWrap}>
@@ -65,29 +82,36 @@ export function CardsDomainGraphCanvas({
                     {locale.domainView.backToDomains}
                 </button>
             )}
-            <ReactFlow<CardsDomainFlowNode, CardsDomainFlowEdge>
-                nodes={interactiveNodes}
-                edges={slice.edges}
-                nodeTypes={cardsDomainNodeTypes}
-                nodesDraggable={false}
-                nodesConnectable={false}
-                edgesFocusable={false}
-                edgesReconnectable={false}
-                fitView
-                fitViewOptions={{ padding: 0.2, minZoom: 0.08, maxZoom: 1.05 }}
-                minZoom={0.05}
-                maxZoom={2}
-                colorMode="dark"
-                proOptions={{ hideAttribution: true }}
-            >
-                <Background variant={BackgroundVariant.Dots} color="rgba(212,165,116,0.15)" gap={20} size={1} />
-                <Controls />
-                <MiniMap
-                    nodeColor={(node) => (node.data as CardsDomainFlowNode['data']).accent || '#d4a574'}
-                    maskColor="rgba(10,10,10,0.72)"
-                    className={styles.minimap}
-                />
-            </ReactFlow>
+            {layout ? (
+                <ReactFlow<CardsDomainFlowNode, CardsDomainFlowEdge>
+                    key={`${layoutMode}:${activeLayer?.id ?? 'overview'}:${interactiveNodes.length}`}
+                    nodes={interactiveNodes}
+                    edges={displayEdges}
+                    nodeTypes={cardsDomainNodeTypes}
+                    nodesDraggable={false}
+                    nodesConnectable={false}
+                    edgesFocusable={false}
+                    edgesReconnectable={false}
+                    fitView
+                    fitViewOptions={{ padding: 0.2, minZoom: 0.08, maxZoom: 1.05 }}
+                    minZoom={0.05}
+                    maxZoom={2}
+                    colorMode="dark"
+                    proOptions={{ hideAttribution: true }}
+                >
+                    <Background variant={BackgroundVariant.Dots} color="rgba(212,165,116,0.15)" gap={20} size={1} />
+                    <Controls />
+                    <MiniMap
+                        nodeColor={(node) => (node.data as CardsDomainFlowNode['data']).accent || '#d4a574'}
+                        maskColor="rgba(10,10,10,0.72)"
+                        className={styles.minimap}
+                    />
+                </ReactFlow>
+            ) : (
+                <div className={styles.graphLoadingOverlay}>
+                    <span>{locale.common.loading}</span>
+                </div>
+            )}
             <div className={styles.domainModeBadge}>
                 <span>{activeLayer ? locale.domainView.domainDetail : locale.domainView.domainOverview}</span>
                 <strong>{activeLayer?.title ?? `${model.layers.length} ${locale.common.layers}`}</strong>

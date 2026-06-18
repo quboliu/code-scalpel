@@ -9,6 +9,7 @@ import type {
     CardsSelection,
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { layoutCardsDomainSlice } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainElkLayout'
 import { buildCardsDomainDetail, buildCardsDomainOverview } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
@@ -30,7 +31,34 @@ describe('Cards domain mode foundation', () => {
         expect(detail.nodes.some((node) => node.type === 'domain-step-card' && node.data.sourceNodeId === 'file:pkg/graph/renderer.go')).toBe(true)
         expect(detail.edges.some((edge) => edge.source === 'pkg:pkg/graph')).toBe(true)
     })
+
+    it('lays out domain overview and detail slices with ELK without dropping nodes or edges', async () => {
+        const model = modelFixture()
+        const overview = buildCardsDomainOverview(model, getCardsLocale('zh'))
+        const overviewLayout = await layoutCardsDomainSlice(overview, 'overview')
+
+        expect(overviewLayout.nodes).toHaveLength(overview.nodes.length)
+        expect(overviewLayout.edges).toHaveLength(overview.edges.length)
+        expect(overviewLayout.nodes.every((node) => Number.isFinite(node.position.x) && Number.isFinite(node.position.y))).toBe(true)
+        expect(hasPositionChanged(overview.nodes, overviewLayout.nodes)).toBe(true)
+
+        const detail = buildCardsDomainDetail(model.layers[0], getCardsLocale('zh'))
+        const detailLayout = await layoutCardsDomainSlice(detail, 'detail')
+
+        expect(detailLayout.nodes).toHaveLength(detail.nodes.length)
+        expect(detailLayout.edges).toHaveLength(detail.edges.length)
+        expect(detailLayout.nodes.every((node) => Number.isFinite(node.position.x) && Number.isFinite(node.position.y))).toBe(true)
+        expect(hasPositionChanged(detail.nodes, detailLayout.nodes)).toBe(true)
+    })
 })
+
+function hasPositionChanged(before: { id: string; position: { x: number; y: number } }[], after: { id: string; position: { x: number; y: number } }[]): boolean {
+    const beforeById = new Map(before.map((node) => [node.id, node.position]))
+    return after.some((node) => {
+        const previous = beforeById.get(node.id)
+        return !previous || previous.x !== node.position.x || previous.y !== node.position.y
+    })
+}
 
 function modelFixture(): CardsGraphModel {
     const graphFile = fileFixture('pkg/graph/renderer.go', 'pkg/graph', 12)
