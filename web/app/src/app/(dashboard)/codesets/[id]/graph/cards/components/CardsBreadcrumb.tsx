@@ -17,12 +17,40 @@ export function CardsBreadcrumb({
     onProjectOverview: () => void
     onLayerOverview: () => void
 }) {
+    const drilledIn = Boolean(activeLayer || activePackage)
     return (
-        <div className={styles.breadcrumb}>
+        <nav
+            className={`${styles.breadcrumb} ${drilledIn ? styles.breadcrumbActive : ''}`}
+            aria-label={locale.common.projectOverview}
+            data-testid="ua-cards-breadcrumb"
+        >
             <GitBranch />
-            <button type="button" onClick={onProjectOverview}>{locale.common.projectOverview}</button>
-            {activeLayer && <><span>/</span><button type="button" onClick={onLayerOverview}>{activeLayer.title}</button></>}
-            {activePackage && <><span>/</span><span>{activePackage.title}</span></>}
-        </div>
+            {drilledIn ? (
+                <button type="button" onClick={onProjectOverview}>{locale.common.projectOverview}</button>
+            ) : (
+                <span className={styles.breadcrumbCurrent}>{locale.common.projectOverview}</span>
+            )}
+            {activeLayer && (
+                <>
+                    <span aria-hidden="true">›</span>
+                    {activePackage ? (
+                        <button type="button" onClick={onLayerOverview}>{activeLayer.title}</button>
+                    ) : (
+                        <span className={styles.breadcrumbCurrent}>{activeLayer.title}</span>
+                    )}
+                </>
+            )}
+            {activePackage && (
+                <>
+                    <span aria-hidden="true">›</span>
+                    <span className={styles.breadcrumbCurrent}>{activePackage.title}</span>
+                </>
+            )}
+            {drilledIn && (
+                <small className={styles.breadcrumbEscHint} data-testid="ua-cards-breadcrumb-esc-hint">
+                    ({locale.common.escBackHint})
+                </small>
+            )}
+        </nav>
     )
 }

@@ -1355,14 +1355,38 @@
     backdrop-filter: blur(10px);
 }
 
+.breadcrumbActive {
+    border-color: rgba(212, 165, 116, .3);
+    background: rgba(26, 26, 26, .86);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .24);
+}
+
 .breadcrumb button {
     border: 0;
     background: transparent;
     color: var(--ua-text-secondary);
+    font-size: inherit;
+    font-weight: 700;
 }
 
 .breadcrumb button:hover {
     color: var(--ua-accent);
+}
+
+.breadcrumbCurrent {
+    min-width: 0;
+    max-width: 180px;
+    overflow: hidden;
+    color: var(--ua-text-primary);
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.breadcrumbEscHint {
+    color: var(--ua-text-muted);
+    font-size: 10px;
+    font-weight: 600;
 }
 
 .layerLegend {
