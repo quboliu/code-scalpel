@@ -566,6 +566,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         <CardsDomainGraphCanvas
             model={model}
             locale={locale}
+            selectedNodeId={selectedNodeId}
             onReveal={revealNode}
         />
     ) : (

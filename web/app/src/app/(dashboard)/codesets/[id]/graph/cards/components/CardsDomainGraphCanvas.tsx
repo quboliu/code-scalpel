@@ -5,7 +5,6 @@ import {
     Controls,
     MiniMap,
     ReactFlow,
-    type NodeMouseHandler,
 } from '@xyflow/react'
 
 import styles from '../cards.module.css'
@@ -22,10 +21,12 @@ import { cardsDomainNodeTypes } from './CardsDomainNodes'
 export function CardsDomainGraphCanvas({
     model,
     locale,
+    selectedNodeId,
     onReveal,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
+    selectedNodeId: string | null
     onReveal: (nodeId: string) => void
 }) {
     const [activeDomainId, setActiveDomainId] = useState<string | null>(null)
@@ -38,18 +39,24 @@ export function CardsDomainGraphCanvas({
         return buildCardsDomainOverview(model, locale)
     }, [activeLayer, locale, model])
 
-    const handleNodeClick = useCallback<NodeMouseHandler<CardsDomainFlowNode>>((_, node) => {
-        if (node.data.kind === 'domain' && node.data.domainId) {
-            setActiveDomainId(node.data.domainId)
-        }
-        onReveal(node.data.sourceNodeId)
+    const handleSelect = useCallback((nodeId: string) => {
+        onReveal(nodeId)
     }, [onReveal])
 
-    const handleNodeDoubleClick = useCallback<NodeMouseHandler<CardsDomainFlowNode>>((_, node) => {
-        if (node.data.kind === 'domain' && node.data.domainId) {
-            setActiveDomainId(node.data.domainId)
-        }
-    }, [])
+    const handleOpenDomain = useCallback((domainId: string, sourceNodeId: string) => {
+        onReveal(sourceNodeId)
+        setActiveDomainId(domainId)
+    }, [onReveal])
+
+    const interactiveNodes = useMemo<CardsDomainFlowNode[]>(() => slice.nodes.map((node) => ({
+        ...node,
+        data: {
+            ...node.data,
+            selected: selectedNodeId === node.data.sourceNodeId,
+            onSelect: handleSelect,
+            onOpenDomain: handleOpenDomain,
+        },
+    })), [handleOpenDomain, handleSelect, selectedNodeId, slice.nodes])
 
     return (
         <section className={styles.flowWrap}>
@@ -59,11 +66,9 @@ export function CardsDomainGraphCanvas({
                 </button>
             )}
             <ReactFlow<CardsDomainFlowNode, CardsDomainFlowEdge>
-                nodes={slice.nodes}
+                nodes={interactiveNodes}
                 edges={slice.edges}
                 nodeTypes={cardsDomainNodeTypes}
-                onNodeClick={handleNodeClick}
-                onNodeDoubleClick={handleNodeDoubleClick}
                 nodesDraggable={false}
                 nodesConnectable={false}
                 edgesFocusable={false}

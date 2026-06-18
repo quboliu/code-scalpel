@@ -16,6 +16,9 @@ export type CardsDomainNodeData = Record<string, unknown> & {
     flowId?: string
     entryPoint?: string
     order?: number
+    selected?: boolean
+    onSelect?: (nodeId: string) => void
+    onOpenDomain?: (domainId: string, sourceNodeId: string) => void
 }
 
 export type CardsDomainFlowNode = Node<CardsDomainNodeData>
