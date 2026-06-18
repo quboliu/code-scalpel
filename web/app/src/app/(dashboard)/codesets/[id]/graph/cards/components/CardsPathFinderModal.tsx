@@ -6,7 +6,7 @@ import styles from '../cards.module.css'
 import type { CardsFlowEdge, CardsNodeData } from '../lib/cardsModel'
 import type { CardsLocale } from '../lib/locales'
 import type { PathFinderResult } from '../lib/cardsViewTypes'
-import { findShortestVisiblePath, nodeOptionLabel } from '../lib/cardsVisibleGraph'
+import { findShortestVisiblePath, nodeOptionLabel, selectablePathNodes } from '../lib/cardsPathFinder'
 
 export function CardsPathFinderModal({
     nodes,
@@ -25,11 +25,7 @@ export function CardsPathFinderModal({
     onReveal: (nodeId: string) => void
     onResult: (result: PathFinderResult | null) => void
 }) {
-    const selectableNodes = useMemo(() => {
-        return [...nodes]
-            .filter((node) => !node.hidden)
-            .sort((a, b) => nodeOptionLabel(a).localeCompare(nodeOptionLabel(b)))
-    }, [nodes])
+    const selectableNodes = useMemo(() => selectablePathNodes(nodes), [nodes])
     const nodeMap = useMemo(() => new Map(selectableNodes.map((node) => [node.id, node])), [selectableNodes])
     const [fromNodeId, setFromNodeId] = useState('')
     const [toNodeId, setToNodeId] = useState('')
