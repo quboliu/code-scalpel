@@ -18,7 +18,8 @@ describe('useCardsTour UA highlight parity', () => {
 
         fireEvent.click(screen.getByText('end'))
 
-        expect(screen.getByTestId('tour-state').textContent).toBe('false:1:')
+        expect(screen.getByTestId('tour-state').textContent).toBe('false:0:')
+        expect(focusProjectNode).toHaveBeenCalledWith(null)
     })
 })
 

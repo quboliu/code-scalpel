@@ -178,7 +178,15 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         openOnboarding,
         dismissOnboarding,
     } = useCardsOnboarding()
-    const { tourActive, tourIndex, tourHighlightedNodeIds, goTourStep, endTour } = useCardsTour(model, focusProjectNode)
+    const {
+        tourActive,
+        tourIndex,
+        tourHighlightedNodeIds,
+        goTourStep,
+        nextTourStep,
+        previousTourStep,
+        endTour,
+    } = useCardsTour(model, focusProjectNode)
     const isMobile = useCardsIsMobile()
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
@@ -281,8 +289,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         canGoBack: Boolean(activePackageId || activeLayerId),
         goBack,
         tourActive,
-        onTourPrevious: () => goLearnTourStep(tourIndex - 1),
-        onTourNext: () => goLearnTourStep(tourIndex + 1),
+        onTourPrevious: previousTourStep,
+        onTourNext: nextTourStep,
         toggleDiffMode,
         toggleFilterPanel,
         toggleExportMenu,
@@ -471,8 +479,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             trailItems={trailItems}
             onStartTour={() => goLearnTourStep(0)}
             onTourStep={goLearnTourStep}
-            onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
-            onTourNext={() => goLearnTourStep(tourIndex + 1)}
+            onTourPrevious={previousTourStep}
+            onTourNext={nextTourStep}
             onTourEnd={endLearnTour}
             onHistoryBack={goHistoryBack}
             onHistoryPick={goHistoryIndex}
@@ -572,8 +580,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             onViewportMove={handleViewportMove}
             onProjectOverview={showOverviewMode}
             onLayerOverview={showLayerOverview}
-            onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
-            onTourNext={() => goLearnTourStep(tourIndex + 1)}
+            onTourPrevious={previousTourStep}
+            onTourNext={nextTourStep}
             onTourEnd={endLearnTour}
         />
     )

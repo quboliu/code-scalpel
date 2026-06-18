@@ -1,8 +1,10 @@
 import { Sparkles } from 'lucide-react'
+import { useMemo } from 'react'
 
 import styles from '../../cards.module.css'
 import type { CardsGraphModel } from '../../lib/cardsModel'
 import type { CardsLocale } from '../../lib/locales'
+import { buildCardsTourSteps } from '../../lib/cardsTour'
 import { PanelTitle } from './CardsPanelPrimitives'
 
 export function CardsLearnPanel({
@@ -15,6 +17,7 @@ export function CardsLearnPanel({
     onTourPrevious,
     onTourNext,
     onTourEnd,
+    onReveal,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
@@ -25,12 +28,15 @@ export function CardsLearnPanel({
     onTourPrevious: () => void
     onTourNext: () => void
     onTourEnd: () => void
+    onReveal: (nodeId: string) => void
 }) {
-    const layers = model.layers
-    const hasTour = layers.length > 0
-    const currentIndex = hasTour ? (tourIndex + layers.length) % layers.length : 0
-    const currentLayer = layers[currentIndex]
-    const progress = hasTour ? ((currentIndex + 1) / layers.length) * 100 : 0
+    const tourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
+    const hasTour = tourSteps.length > 0
+    const currentIndex = hasTour ? Math.max(0, Math.min(tourIndex, tourSteps.length - 1)) : 0
+    const currentStep = tourSteps[currentIndex]
+    const progress = hasTour ? ((currentIndex + 1) / tourSteps.length) * 100 : 0
+    const isFirst = currentIndex === 0
+    const isLast = currentIndex === tourSteps.length - 1
 
     if (!hasTour) {
         return (
@@ -42,67 +48,118 @@ export function CardsLearnPanel({
         )
     }
 
-    return (
-        <div className={styles.learnPanel} data-testid="ua-cards-learn-panel">
-            <div className={styles.learnHeader}>
-                <PanelTitle eyebrow={locale.common.learn} title={locale.learnPanel.projectTour} subtitle={`${layers.length} ${locale.learnPanel.steps}`} />
-                {!tourActive ? (
+    if (!tourActive) {
+        return (
+            <div className={styles.learnPanel} data-testid="ua-cards-learn-panel">
+                <div className={styles.learnHeader}>
+                    <PanelTitle
+                        eyebrow={locale.common.learn}
+                        title={locale.learnPanel.projectTour}
+                        subtitle={`${tourSteps.length} ${locale.learnPanel.steps} · ${locale.learnPanel.guidedWalkthrough}`}
+                    />
                     <button type="button" className={styles.tourButton} onClick={onStartTour} data-testid="ua-cards-learn-start">
                         {locale.learnPanel.startTour}
                     </button>
-                ) : (
-                    <button type="button" className={styles.learnSecondaryButton} onClick={onTourEnd} data-testid="ua-cards-learn-end">
-                        {locale.learnPanel.exitTour}
-                    </button>
-                )}
+                </div>
+
+                <p className={styles.learnIntro}>
+                    {locale.learnPanel.intro}
+                </p>
+
+                <section className={styles.learnStepList} aria-label={locale.learnPanel.stepsTitle}>
+                    <h3>{locale.learnPanel.stepsTitle}</h3>
+                    <div className={styles.tourList}>
+                        {tourSteps.map((step) => (
+                            <button
+                                key={step.order}
+                                type="button"
+                                className={styles.tourStep}
+                                onClick={() => onTourStep(step.order)}
+                                data-testid="ua-cards-learn-step"
+                            >
+                                <span>{step.order + 1}</span>
+                                <strong>{step.title}</strong>
+                                <em>{step.fileCount} {locale.common.files}</em>
+                            </button>
+                        ))}
+                    </div>
+                </section>
+            </div>
+        )
+    }
+
+    return (
+        <div className={styles.learnPanel} data-testid="ua-cards-learn-panel">
+            <div className={styles.learnTourTopBar}>
+                <div>
+                    <strong>{locale.learnPanel.tour}</strong>
+                    <span>{currentIndex + 1} / {tourSteps.length}</span>
+                </div>
+                <button type="button" onClick={onTourEnd} data-testid="ua-cards-learn-end">
+                    {locale.learnPanel.exitTour}
+                </button>
             </div>
 
-            {tourActive && currentLayer && (
+            <div className={styles.learnProgressTrack}>
+                <div style={{ width: `${progress}%` }} />
+            </div>
+
+            {currentStep && (
                 <section className={styles.learnActiveStep} data-testid="ua-cards-learn-active-step">
-                    <div className={styles.learnStepTopline}>
-                        <span>{currentIndex + 1} / {layers.length}</span>
-                        <span>{locale.learnPanel.guidedWalkthrough}</span>
-                    </div>
-                    <div className={styles.learnProgressTrack}>
-                        <div style={{ width: `${progress}%` }} />
-                    </div>
-                    <h3>{currentLayer.title}</h3>
+                    <h3>{currentStep.title}</h3>
                     <p>
-                        {currentLayer.packageCount} {locale.common.packages}{locale.common.listSeparator}
-                        {currentLayer.fileCount} {locale.common.files}{locale.common.listSeparator}
-                        {currentLayer.symbolCount} {locale.common.symbols}{locale.common.sentenceEnd}
+                        {currentStep.description}
                     </p>
-                    <div className={styles.learnControls}>
-                        <button type="button" onClick={onTourPrevious} data-testid="ua-cards-learn-prev">
-                            {locale.common.previous}
-                        </button>
-                        <button type="button" onClick={onTourNext} data-testid="ua-cards-learn-next">
-                            {locale.common.next}
-                        </button>
+
+                    <div className={styles.learnLesson}>
+                        <h4>{locale.learnPanel.languageLesson}</h4>
+                        <p>{currentStep.languageLesson}</p>
+                    </div>
+
+                    <div className={styles.learnReferences}>
+                        <h4>{locale.learnPanel.referencedComponents}</h4>
+                        <div>
+                            {currentStep.references.map((reference) => (
+                                <button
+                                    key={reference.nodeId}
+                                    type="button"
+                                    className={styles.learnReferencePill}
+                                    onClick={() => onReveal(reference.nodeId)}
+                                    data-testid="ua-cards-learn-reference"
+                                >
+                                    <span>{reference.title}</span>
+                                    <em>{reference.subtitle}</em>
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 </section>
             )}
 
-            {!tourActive && (
-                <p className={styles.learnIntro}>
-                    {locale.learnPanel.intro}
-                </p>
-            )}
-
-            <div className={styles.tourList}>
-                {layers.map((layer, index) => (
+            <div className={styles.learnDots}>
+                {tourSteps.map((step) => (
                     <button
-                        key={layer.id}
+                        key={step.order}
                         type="button"
-                        className={tourActive && currentIndex === index ? styles.tourStepActive : styles.tourStep}
-                        onClick={() => onTourStep(index)}
-                        data-testid="ua-cards-learn-step"
-                    >
-                        <span>{index + 1}</span>
-                        <strong>{layer.title}</strong>
-                        <em>{layer.fileCount} {locale.common.files}</em>
-                    </button>
+                        aria-label={`${locale.learnPanel.goToStep} ${step.order + 1}`}
+                        className={currentIndex === step.order ? styles.learnDotActive : styles.learnDot}
+                        onClick={() => onTourStep(step.order)}
+                        data-testid="ua-cards-learn-dot"
+                    />
                 ))}
+            </div>
+
+            <div className={styles.learnControls}>
+                <button type="button" onClick={onTourPrevious} disabled={isFirst} data-testid="ua-cards-learn-prev">
+                    {locale.learnPanel.previous}
+                </button>
+                <button
+                    type="button"
+                    onClick={onTourNext}
+                    data-testid={isLast ? 'ua-cards-learn-finish' : 'ua-cards-learn-next'}
+                >
+                    {isLast ? locale.learnPanel.finish : locale.learnPanel.next}
+                </button>
             </div>
         </div>
     )

@@ -1845,6 +1845,21 @@
     border-bottom: 1px solid var(--ua-border-subtle);
 }
 
+.learnStepList {
+    margin-top: 14px;
+}
+
+.learnStepList h3,
+.learnLesson h4,
+.learnReferences h4 {
+    margin: 0 0 8px;
+    color: var(--ua-accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
 .learnSecondaryButton {
     width: 100%;
     height: 34px;
@@ -1859,6 +1874,49 @@
 .learnSecondaryButton:hover {
     border-color: rgba(212, 165, 116, .3);
     color: var(--ua-accent);
+}
+
+.learnTourTopBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: -4px -2px 0;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--ua-border-subtle);
+}
+
+.learnTourTopBar div {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+}
+
+.learnTourTopBar strong {
+    color: var(--ua-accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.learnTourTopBar span {
+    color: var(--ua-text-muted);
+    font-size: 12px;
+}
+
+.learnTourTopBar button {
+    flex-shrink: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ua-text-muted);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.learnTourTopBar button:hover {
+    color: var(--ua-text-secondary);
 }
 
 .learnActiveStep {
@@ -1914,8 +1972,89 @@
     margin: 0;
 }
 
+.learnLesson {
+    margin-top: 14px;
+    border: 1px solid rgba(212, 165, 116, .18);
+    border-radius: 8px;
+    background: rgba(212, 165, 116, .05);
+    padding: 10px;
+}
+
+.learnLesson p {
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.learnReferences {
+    margin-top: 14px;
+}
+
+.learnReferences > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.learnReferencePill {
+    display: inline-flex;
+    max-width: 100%;
+    min-height: 28px;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .04);
+    color: var(--ua-text-secondary);
+    padding: 0 10px;
+    font-size: 11px;
+}
+
+.learnReferencePill:hover {
+    border-color: rgba(212, 165, 116, .3);
+    color: var(--ua-text-primary);
+}
+
+.learnReferencePill span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.learnReferencePill em {
+    flex-shrink: 0;
+    color: var(--ua-text-muted);
+    font-style: normal;
+}
+
 .learnIntro {
     margin: 14px 0 0;
+}
+
+.learnDots {
+    display: flex;
+    justify-content: center;
+    gap: 7px;
+    margin: 2px 0 12px;
+}
+
+.learnDot,
+.learnDotActive {
+    width: 8px;
+    height: 8px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ua-elevated);
+    padding: 0;
+}
+
+.learnDot:hover {
+    background: rgba(212, 165, 116, .34);
+}
+
+.learnDotActive {
+    background: var(--ua-accent);
 }
 
 .learnControls {
@@ -1938,6 +2077,11 @@
 .learnControls button:hover {
     border-color: rgba(212, 165, 116, .3);
     color: var(--ua-accent);
+}
+
+.learnControls button:disabled {
+    cursor: not-allowed;
+    opacity: .42;
 }
 
 .deepDivePanel {

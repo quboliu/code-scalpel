@@ -151,6 +151,7 @@ export function CardsSidebar({
                         onTourPrevious={onTourPrevious}
                         onTourNext={onTourNext}
                         onTourEnd={onTourEnd}
+                        onReveal={onReveal}
                     />
                 </div>
             ) : selection ? (
@@ -166,6 +167,7 @@ export function CardsSidebar({
                     onTourPrevious={onTourPrevious}
                     onTourNext={onTourNext}
                     onTourEnd={onTourEnd}
+                    onReveal={onReveal}
                 />
             ) : personaMode === 'deepDive' ? (
                 <CardsDeepDivePanel
