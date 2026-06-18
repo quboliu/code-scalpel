@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, FileJson, Table2 } from 'lucide-react'
+import { useReactFlow } from '@xyflow/react'
+import { Download, FileImage, FileJson, FileText, Table2 } from 'lucide-react'
 
 import styles from '../cards.module.css'
-import type { CardsGraphModel } from '../lib/cardsModel'
+import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel } from '../lib/cardsModel'
 import type { CardsLocale } from '../lib/locales'
-import { normalizeSourcePath } from '../lib/cardsViewUtils'
+import {
+    buildCardsCleanSvg,
+    buildCardsCurrentGraphExport,
+    buildCardsEdgesCsv,
+    buildCardsNodesCsv,
+    buildCardsOverviewExport,
+    downloadBlob,
+    downloadText,
+} from '../lib/cardsExportPayloads'
 
 export function CardsExportMenu({
     model,
@@ -17,6 +26,7 @@ export function CardsExportMenu({
     open?: boolean
     onOpenChange?: (open: boolean) => void
 }) {
+    const reactFlow = useReactFlow()
     const [internalOpen, setInternalOpen] = useState(false)
     const rootRef = useRef<HTMLDivElement | null>(null)
     const controlled = controlledOpen !== undefined
@@ -48,18 +58,54 @@ export function CardsExportMenu({
         downloadText(
             'code-scalpel-cards-overview.json',
             'application/json;charset=utf-8',
-            JSON.stringify(modelOverviewPayload(model), null, 2),
+            JSON.stringify(buildCardsOverviewExport(model), null, 2),
         )
         updateOpen(false)
     }, [model, updateOpen])
 
+    const exportGraphJson = useCallback(() => {
+        const nodes = reactFlow.getNodes() as CardsFlowNode[]
+        const edges = reactFlow.getEdges() as CardsFlowEdge[]
+        downloadText(
+            'code-scalpel-cards-graph.json',
+            'application/json;charset=utf-8',
+            JSON.stringify(buildCardsCurrentGraphExport(model, nodes, edges, reactFlow.getViewport()), null, 2),
+        )
+        updateOpen(false)
+    }, [model, reactFlow, updateOpen])
+
+    const exportGraphSvg = useCallback(() => {
+        const result = buildCardsCleanSvg(reactFlow.getNodes(), reactFlow.getEdges())
+        if (!result) {
+            window.alert(locale.exportMenu.noGraphData)
+            return
+        }
+        downloadText('code-scalpel-cards-graph.svg', 'image/svg+xml;charset=utf-8', result.svgContent)
+        updateOpen(false)
+    }, [locale.exportMenu.noGraphData, reactFlow, updateOpen])
+
+    const exportGraphPng = useCallback(async () => {
+        const result = buildCardsCleanSvg(reactFlow.getNodes(), reactFlow.getEdges())
+        if (!result) {
+            window.alert(locale.exportMenu.noGraphData)
+            return
+        }
+        try {
+            const blob = await svgToPngBlob(result.svgContent, result.width, result.height)
+            downloadBlob(blob, 'code-scalpel-cards-graph.png')
+            updateOpen(false)
+        } catch (error) {
+            window.alert(`${locale.exportMenu.pngFailed}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+    }, [locale.exportMenu.noGraphData, locale.exportMenu.pngFailed, reactFlow, updateOpen])
+
     const exportNodes = useCallback(() => {
-        downloadText('code-scalpel-cards-nodes.csv', 'text/csv;charset=utf-8', modelNodesCsv(model))
+        downloadText('code-scalpel-cards-nodes.csv', 'text/csv;charset=utf-8', buildCardsNodesCsv(model))
         updateOpen(false)
     }, [model, updateOpen])
 
     const exportEdges = useCallback(() => {
-        downloadText('code-scalpel-cards-edges.csv', 'text/csv;charset=utf-8', modelEdgesCsv(model))
+        downloadText('code-scalpel-cards-edges.csv', 'text/csv;charset=utf-8', buildCardsEdgesCsv(model))
         updateOpen(false)
     }, [model, updateOpen])
 
@@ -77,6 +123,27 @@ export function CardsExportMenu({
             </button>
             {open && (
                 <div className={styles.exportMenu} data-testid="ua-cards-export-menu">
+                    <button type="button" className={styles.exportMenuItem} onClick={exportGraphPng} data-testid="ua-cards-export-graph-png">
+                        <FileImage />
+                        <span>
+                            <strong>{locale.exportMenu.graphPng}</strong>
+                            <em>{locale.exportMenu.graphPngDescription}</em>
+                        </span>
+                    </button>
+                    <button type="button" className={styles.exportMenuItem} onClick={exportGraphSvg} data-testid="ua-cards-export-graph-svg">
+                        <FileText />
+                        <span>
+                            <strong>{locale.exportMenu.graphSvg}</strong>
+                            <em>{locale.exportMenu.graphSvgDescription}</em>
+                        </span>
+                    </button>
+                    <button type="button" className={styles.exportMenuItem} onClick={exportGraphJson} data-testid="ua-cards-export-graph-json">
+                        <FileJson />
+                        <span>
+                            <strong>{locale.exportMenu.graphJson}</strong>
+                            <em>{locale.exportMenu.graphJsonDescription}</em>
+                        </span>
+                    </button>
                     <button type="button" className={styles.exportMenuItem} onClick={exportOverview} data-testid="ua-cards-export-overview-json">
                         <FileJson />
                         <span>
@@ -104,108 +171,33 @@ export function CardsExportMenu({
     )
 }
 
-function modelOverviewPayload(model: CardsGraphModel) {
-    return {
-        exportedAt: new Date().toISOString(),
-        stats: model.stats,
-        layers: model.layers.map((layer) => ({
-            id: layer.id,
-            nodeId: layer.nodeId,
-            packages: layer.packageCount,
-            files: layer.fileCount,
-            symbols: layer.symbolCount,
-        })),
-        packages: model.packages.map((pkg) => ({
-            id: pkg.id,
-            nodeId: pkg.nodeId,
-            title: pkg.title,
-            files: pkg.files.length,
-            symbols: pkg.files.reduce((sum, file) => sum + file.symbolCount, 0),
-            islandCount: pkg.islandCount,
-            spread: pkg.spread,
-        })),
-    }
-}
-
-function modelNodesCsv(model: CardsGraphModel): string {
-    const packageIdByFile = new Map(model.files.map((file) => [file.id, file.packageId]))
-    const rows: string[][] = [[
-        'kind',
-        'id',
-        'nodeId',
-        'label',
-        'packageId',
-        'fileId',
-        'symbolKind',
-        'loc',
-        'degree',
-    ]]
-    for (const layer of model.layers) {
-        rows.push(['layer', layer.id, layer.nodeId, layer.title, '', '', '', '', ''])
-    }
-    for (const pkg of model.packages) {
-        rows.push(['package', pkg.id, pkg.nodeId, pkg.title, pkg.id, '', '', '', ''])
-    }
-    for (const file of model.files) {
-        rows.push(['file', file.id, file.nodeId, file.name, file.packageId, file.id, '', String(file.loc), ''])
-    }
-    for (const symbol of model.symbols) {
-        rows.push([
-            'symbol',
-            symbol.id,
-            symbol.nodeId,
-            symbol.name,
-            packageIdByFile.get(symbol.fileId) ?? '',
-            symbol.fileId,
-            symbol.kind,
-            String(symbol.loc),
-            String(symbol.degree),
-        ])
-    }
-    return rowsToCsv(rows)
-}
-
-function modelEdgesCsv(model: CardsGraphModel): string {
-    const rows: string[][] = [[
-        'id',
-        'sourceNodeId',
-        'targetNodeId',
-        'sourceEntity',
-        'targetEntity',
-        'relType',
-        'scope',
-        'aggregated',
-    ]]
-    for (const relation of model.relations) {
-        rows.push([
-            relation.id,
-            relation.sourceNodeId,
-            relation.targetNodeId,
-            relation.source,
-            relation.target,
-            relation.relType,
-            relation.scope ?? '',
-            relation.aggregated ? 'true' : 'false',
-        ])
-    }
-    return rowsToCsv(rows)
-}
-
-function rowsToCsv(rows: string[][]): string {
-    return rows.map((row) => row.map(csvEscape).join(',')).join('\n') + '\n'
-}
-
-function csvEscape(value: string): string {
-    const normalized = normalizeSourcePath(value)
-    if (/[",\n\r]/.test(normalized)) return `"${normalized.replace(/"/g, '""')}"`
-    return normalized
-}
-
-function downloadText(filename: string, mimeType: string, text: string) {
-    const url = URL.createObjectURL(new Blob([text], { type: mimeType }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+function svgToPngBlob(svgContent: string, width: number, height: number): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+        const svgUrl = URL.createObjectURL(new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' }))
+        const image = new Image()
+        image.onerror = () => {
+            URL.revokeObjectURL(svgUrl)
+            reject(new Error('could not render SVG as image'))
+        }
+        image.onload = () => {
+            const scale = 2
+            const canvas = document.createElement('canvas')
+            canvas.width = Math.ceil(width * scale)
+            canvas.height = Math.ceil(height * scale)
+            const context = canvas.getContext('2d')
+            if (!context) {
+                URL.revokeObjectURL(svgUrl)
+                reject(new Error('canvas context unavailable'))
+                return
+            }
+            context.scale(scale, scale)
+            context.drawImage(image, 0, 0, width, height)
+            URL.revokeObjectURL(svgUrl)
+            canvas.toBlob((blob) => {
+                if (blob) resolve(blob)
+                else reject(new Error('image encoding failed'))
+            }, 'image/png')
+        }
+        image.src = svgUrl
+    })
 }

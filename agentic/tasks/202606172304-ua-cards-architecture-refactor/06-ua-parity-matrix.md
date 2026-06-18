@@ -40,7 +40,7 @@
 | --- | --- | --- | --- | --- |
 | `SearchBar.tsx` | 顶部搜索、结果下拉、快捷键聚焦、fuzzy/semantic | `CardsSearchBar` 仍在 `CardsGraphView.tsx` | 部分完成；fuzzy 可用，semantic 只是 UI 状态 | 抽成 `components/CardsSearchBar.tsx`，接后端/本地 semantic adapter |
 | `FilterPanel.tsx` | 节点类型、复杂度、layer、edge category 筛选 | `CardsFilterPanel` 仍在 `CardsGraphView.tsx` | 部分完成 | 抽成 feature，并把 filter state 接统一状态真源 |
-| `ExportMenu.tsx` | 导出 PNG/SVG/JSON/报告等 | Header 有按钮，功能不全 | 未完成 | 先实现 JSON/PNG/SVG，报告导出等待后端契约 |
+| `ExportMenu.tsx` | 导出 PNG/SVG/JSON/报告等 | `CardsExportMenu` + `cardsExportPayloads` | 已完成 PNG/SVG/current graph JSON 基础导出，并保留 overview JSON / nodes CSV / edges CSV | 后续补报告导出、边标签和主题精细化导出样式 |
 | `PathFinderModal.tsx` | 节点选择、路径查找、结果高亮 | `CardsPathFinderModal` 仍在 `CardsGraphView.tsx` | 部分完成；可在当前可见边内找最短路 | 抽成 feature，并改为读取 RelationshipPath/RoadSegment 事实源 |
 | `CodeViewer.tsx` | 源码查看、行高亮、展开 | `CardsCodeViewer` 仍在 `CardsGraphView.tsx` | 部分完成；可读文件和 symbol 行范围 | 抽成 feature，补 UA 风格工具栏、复制、折叠和错误态 |
 | `DiffToggle.tsx` | diff overlay 入口与 changed/affected 高亮 | Header 有按钮，缺真实数据 | 未完成 | 等后端 diff overlay 契约；前端先保留 adapter interface |
