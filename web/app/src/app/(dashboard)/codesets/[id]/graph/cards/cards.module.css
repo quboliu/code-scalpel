@@ -1902,6 +1902,109 @@
     background: rgba(212, 165, 116, 0.14);
 }
 
+.navigationHistoryStrip {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ua-border-subtle);
+    background: rgba(255, 255, 255, .018);
+}
+
+.navigationHistoryBack,
+.navigationHistoryItem {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: var(--ua-text-muted);
+    font-size: 10px;
+}
+
+.navigationHistoryBack {
+    display: inline-flex;
+    height: 20px;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    color: var(--ua-accent);
+    font-weight: 800;
+}
+
+.navigationHistoryBack svg {
+    width: 11px;
+    height: 11px;
+}
+
+.navigationHistoryDivider {
+    width: 1px;
+    height: 18px;
+    flex-shrink: 0;
+    background: var(--ua-border-subtle);
+}
+
+.navigationHistoryItems {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+}
+
+.navigationHistoryItemWrap {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 3px;
+}
+
+.navigationHistoryItemWrap svg {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    color: var(--ua-text-muted);
+}
+
+.navigationHistoryItem,
+.navigationHistoryCurrent {
+    display: inline-flex;
+    max-width: 96px;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+}
+
+.navigationHistoryItem:hover {
+    color: var(--ua-accent);
+}
+
+.navigationHistoryItem small,
+.navigationHistoryCurrent small {
+    max-width: 34px;
+    flex-shrink: 0;
+    overflow: hidden;
+    color: var(--ua-text-muted);
+    font-size: 9px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.navigationHistoryItem span,
+.navigationHistoryCurrent span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.navigationHistoryCurrent {
+    color: var(--ua-text-primary);
+    font-size: 10px;
+    font-weight: 700;
+}
+
 .packageCard {
     position: relative;
     width: 100%;

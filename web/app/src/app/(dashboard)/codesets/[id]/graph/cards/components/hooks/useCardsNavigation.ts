@@ -3,6 +3,7 @@ import type { NodeMouseHandler } from '@xyflow/react'
 
 import type { CardsFlowNode, CardsGraphModel, CardsSelection } from '../../lib/cardsModel'
 import {
+    jumpCardsNavigationHistory,
     popCardsNavigationHistory,
     pushCardsNavigationContext,
     type CardsNavigationContext,
@@ -82,6 +83,15 @@ export function useCardsNavigation(model: CardsGraphModel) {
         setSelectedNodeId(popped.context.selectedNodeId)
     }, [navigationHistory])
 
+    const goHistoryIndex = useCallback((index: number) => {
+        const jumped = jumpCardsNavigationHistory(navigationHistory, index)
+        if (!jumped.context) return
+        setNavigationHistory(jumped.history)
+        setActiveLayerId(jumped.context.activeLayerId)
+        setActivePackageId(jumped.context.activePackageId)
+        setSelectedNodeId(jumped.context.selectedNodeId)
+    }, [navigationHistory])
+
     const revealSelection = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
         if (selection.kind === 'layer') {
             navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: nodeId })
@@ -138,6 +148,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
         activePackageId,
         activeLayer,
         activePackage,
+        navigationContext,
         navigationHistory,
         canGoHistoryBack: navigationHistory.length > 0,
         sliceKey,
@@ -149,6 +160,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
         focusProjectNode,
         goBack,
         goHistoryBack,
+        goHistoryIndex,
         revealSelection,
         revealNode,
         onNodeClick,

@@ -2,9 +2,11 @@ import { useCallback, useState } from 'react'
 
 import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsSelection } from '../lib/cardsModel'
+import type { CardsNavigationContext } from '../lib/cardsNavigationHistory'
 import type { CardsLocale } from '../lib/locales'
 import type { CardsTrailItem } from './hooks/useCardsReadingTrail'
 import type { CardsPersonaMode } from './hooks/useCardsPersonaMode'
+import { CardsNavigationHistoryStrip } from './CardsNavigationHistoryStrip'
 import { CardsDeepDivePanel } from './panels/CardsDeepDivePanel'
 import { FilesPanel } from './panels/CardsFilesPanel'
 import { InfoPanel } from './panels/CardsSelectionInfoPanel'
@@ -19,6 +21,8 @@ export function CardsSidebar({
     locale,
     selection,
     activeLayerId,
+    navigationContext,
+    navigationHistory,
     personaMode,
     tourActive,
     tourIndex,
@@ -28,6 +32,8 @@ export function CardsSidebar({
     onTourPrevious,
     onTourNext,
     onTourEnd,
+    onHistoryBack,
+    onHistoryPick,
     onReveal,
     onOpenCode,
     onOpenPathFinder,
@@ -38,6 +44,8 @@ export function CardsSidebar({
     locale: CardsLocale
     selection: CardsSelection | null
     activeLayerId: string | null
+    navigationContext: CardsNavigationContext
+    navigationHistory: CardsNavigationContext[]
     personaMode: CardsPersonaMode
     tourActive: boolean
     tourIndex: number
@@ -47,6 +55,8 @@ export function CardsSidebar({
     onTourPrevious: () => void
     onTourNext: () => void
     onTourEnd: () => void
+    onHistoryBack: () => void
+    onHistoryPick: (index: number) => void
     onReveal: (nodeId: string) => void
     onOpenCode: (selection: CardsSelection) => void
     onOpenPathFinder: () => void
@@ -97,6 +107,16 @@ export function CardsSidebar({
                     {locale.tabs.trail}
                 </button>
             </div>
+            {activeTab === 'info' && (
+                <CardsNavigationHistoryStrip
+                    model={model}
+                    locale={locale}
+                    history={navigationHistory}
+                    current={navigationContext}
+                    onBack={onHistoryBack}
+                    onPick={onHistoryPick}
+                />
+            )}
             {activeTab === 'files' ? (
                 <FilesPanel model={model} locale={locale} onPick={revealFromFiles} />
             ) : activeTab === 'trail' ? (

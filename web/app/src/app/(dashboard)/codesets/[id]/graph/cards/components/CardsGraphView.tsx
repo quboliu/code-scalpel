@@ -89,6 +89,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         activePackageId,
         activeLayer,
         activePackage,
+        navigationContext,
+        navigationHistory,
         canGoHistoryBack,
         sliceKey,
         expandedFileIds,
@@ -99,6 +101,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         focusProjectNode,
         goBack,
         goHistoryBack,
+        goHistoryIndex,
         revealSelection,
         revealNode,
         onNodeClick,
@@ -442,6 +445,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     locale={locale}
                     selection={selectedSelection}
                     activeLayerId={activeLayerId}
+                    navigationContext={navigationContext}
+                    navigationHistory={navigationHistory}
                     personaMode={personaMode}
                     tourActive={tourActive}
                     tourIndex={tourIndex}
@@ -451,6 +456,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
                     onTourNext={() => goLearnTourStep(tourIndex + 1)}
                     onTourEnd={endLearnTour}
+                    onHistoryBack={goHistoryBack}
+                    onHistoryPick={goHistoryIndex}
                     onReveal={revealNode}
                     onOpenCode={openCodeViewer}
                     onOpenPathFinder={openPathFinder}
