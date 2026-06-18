@@ -89,6 +89,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         activePackageId,
         activeLayer,
         activePackage,
+        canGoHistoryBack,
         sliceKey,
         expandedFileIds,
         selectedSelection,
@@ -97,6 +98,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         showLayerOverview,
         focusProjectNode,
         goBack,
+        goHistoryBack,
         revealSelection,
         revealNode,
         onNodeClick,
@@ -376,6 +378,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     onLearn={showLearnMode}
                     onDeepDive={showDeepDiveMode}
                     onBack={goBack}
+                    onHistoryBack={goHistoryBack}
+                    canGoHistoryBack={canGoHistoryBack}
                     onFitView={fitCurrentView}
                     onToggleDiffMode={toggleDiffMode}
                     onToggleNodeKind={toggleNodeKindFilter}

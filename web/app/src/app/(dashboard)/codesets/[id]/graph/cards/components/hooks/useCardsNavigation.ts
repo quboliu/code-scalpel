@@ -2,14 +2,25 @@ import { useCallback, useMemo, useState } from 'react'
 import type { NodeMouseHandler } from '@xyflow/react'
 
 import type { CardsFlowNode, CardsGraphModel, CardsSelection } from '../../lib/cardsModel'
+import {
+    popCardsNavigationHistory,
+    pushCardsNavigationContext,
+    type CardsNavigationContext,
+} from '../../lib/cardsNavigationHistory'
 import { EMPTY_FILE_IDS } from '../../lib/cardsViewTypes'
 
 export function useCardsNavigation(model: CardsGraphModel) {
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
     const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
     const [activePackageId, setActivePackageId] = useState<string | null>(null)
+    const [navigationHistory, setNavigationHistory] = useState<CardsNavigationContext[]>([])
     const [expandedFileIdsByPackage, setExpandedFileIdsByPackage] = useState<Map<string, Set<string>>>(() => new Map())
 
+    const navigationContext = useMemo<CardsNavigationContext>(() => ({
+        activeLayerId,
+        activePackageId,
+        selectedNodeId,
+    }), [activeLayerId, activePackageId, selectedNodeId])
     const activeLayer = useMemo(() => activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null, [activeLayerId, model.layers])
     const activePackage = useMemo(() => activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null, [activePackageId, model.packages])
     const sliceKey = activePackageId ?? activeLayerId ?? 'overview'
@@ -28,89 +39,97 @@ export function useCardsNavigation(model: CardsGraphModel) {
         })
     }, [])
 
-    const clearSelection = useCallback(() => setSelectedNodeId(null), [])
+    const navigateToContext = useCallback((next: CardsNavigationContext, options: { recordHistory?: boolean } = {}) => {
+        const recordHistory = options.recordHistory ?? true
+        if (recordHistory) {
+            setNavigationHistory((current) => pushCardsNavigationContext(current, navigationContext, next))
+        }
+        setActiveLayerId(next.activeLayerId)
+        setActivePackageId(next.activePackageId)
+        setSelectedNodeId(next.selectedNodeId)
+    }, [navigationContext])
+
+    const clearSelection = useCallback(() => {
+        navigateToContext({ activeLayerId, activePackageId, selectedNodeId: null })
+    }, [activeLayerId, activePackageId, navigateToContext])
 
     const showProjectOverview = useCallback(() => {
-        setActiveLayerId(null)
-        setActivePackageId(null)
-        setSelectedNodeId(null)
-    }, [])
+        navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: null })
+    }, [navigateToContext])
 
     const showLayerOverview = useCallback(() => {
-        setActivePackageId(null)
-    }, [])
+        navigateToContext({ activeLayerId, activePackageId: null, selectedNodeId: null })
+    }, [activeLayerId, navigateToContext])
 
     const focusProjectNode = useCallback((nodeId: string | null) => {
-        setActiveLayerId(null)
-        setActivePackageId(null)
-        setSelectedNodeId(nodeId)
-    }, [])
+        navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: nodeId })
+    }, [navigateToContext])
 
     const goBack = useCallback(() => {
         if (activePackageId) {
-            setActivePackageId(null)
+            navigateToContext({ activeLayerId, activePackageId: null, selectedNodeId: null })
         } else if (activeLayerId) {
-            setActiveLayerId(null)
+            navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: null })
         }
-        setSelectedNodeId(null)
-    }, [activeLayerId, activePackageId])
+    }, [activeLayerId, activePackageId, navigateToContext])
+
+    const goHistoryBack = useCallback(() => {
+        const popped = popCardsNavigationHistory(navigationHistory)
+        if (!popped.context) return
+        setNavigationHistory(popped.history)
+        setActiveLayerId(popped.context.activeLayerId)
+        setActivePackageId(popped.context.activePackageId)
+        setSelectedNodeId(popped.context.selectedNodeId)
+    }, [navigationHistory])
 
     const revealSelection = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
         if (selection.kind === 'layer') {
-            setActiveLayerId(null)
-            setActivePackageId(null)
-            setSelectedNodeId(nodeId)
+            navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: nodeId })
         } else if (selection.kind === 'package') {
             const layer = model.layerByPackage.get(selection.id)
-            setActiveLayerId(layer?.id ?? null)
-            setActivePackageId(null)
-            setSelectedNodeId(nodeId)
+            navigateToContext({ activeLayerId: layer?.id ?? null, activePackageId: null, selectedNodeId: nodeId })
         } else if (selection.kind === 'file') {
             const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : model.layerByPackage.get(selection.file.packageId)
-            setActiveLayerId(layer?.id ?? null)
-            setActivePackageId(selection.file.packageId)
             setFileExpanded(selection.file.packageId, selection.file.id, true)
-            setSelectedNodeId(nodeId)
+            navigateToContext({ activeLayerId: layer?.id ?? null, activePackageId: selection.file.packageId, selectedNodeId: nodeId })
         } else {
             const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : selection.file ? model.layerByPackage.get(selection.file.packageId) : null
-            setActiveLayerId(layer?.id ?? null)
-            setActivePackageId(selection.file?.packageId ?? selection.pkg?.id ?? null)
             if (selection.file) setFileExpanded(selection.file.packageId, selection.file.id, true)
-            setSelectedNodeId(nodeId)
+            navigateToContext({
+                activeLayerId: layer?.id ?? null,
+                activePackageId: selection.file?.packageId ?? selection.pkg?.id ?? null,
+                selectedNodeId: nodeId,
+            })
         }
-    }, [model.layerByPackage, setFileExpanded])
+    }, [model.layerByPackage, navigateToContext, setFileExpanded])
 
     const revealNode = useCallback((nodeId: string) => {
         const selection = model.nodeToSelection.get(nodeId)
         if (selection) revealSelection(selection, nodeId)
-        else setSelectedNodeId(nodeId)
-    }, [model.nodeToSelection, revealSelection])
+        else navigateToContext({ activeLayerId, activePackageId, selectedNodeId: nodeId })
+    }, [activeLayerId, activePackageId, model.nodeToSelection, navigateToContext, revealSelection])
 
     const onNodeClick = useCallback<NodeMouseHandler<CardsFlowNode>>((_, node) => {
         const selection = model.nodeToSelection.get(node.id)
         if (!activeLayerId && !activePackageId && selection?.kind === 'layer') {
-            setActiveLayerId(selection.id)
-            setActivePackageId(null)
-            setSelectedNodeId(null)
+            navigateToContext({ activeLayerId: selection.id, activePackageId: null, selectedNodeId: null })
             return
         }
         if (!activePackageId && selection?.kind === 'package') {
             const layer = model.layerByPackage.get(selection.id)
-            if (layer) setActiveLayerId(layer.id)
-            setActivePackageId(selection.id)
-            setSelectedNodeId(null)
+            navigateToContext({ activeLayerId: layer?.id ?? activeLayerId, activePackageId: selection.id, selectedNodeId: null })
             return
         }
         if (activePackageId && selection?.kind === 'file') {
             setFileExpanded(selection.file.packageId, selection.file.id, !expandedFileIds.has(selection.file.id))
-            setSelectedNodeId(node.id)
+            navigateToContext({ activeLayerId, activePackageId, selectedNodeId: node.id })
             return
         }
         if (activePackageId && selection?.kind === 'symbol' && selection.file) {
             setFileExpanded(selection.file.packageId, selection.file.id, true)
         }
-        setSelectedNodeId((current) => current === node.id ? null : node.id)
-    }, [activeLayerId, activePackageId, expandedFileIds, model.layerByPackage, model.nodeToSelection, setFileExpanded])
+        navigateToContext({ activeLayerId, activePackageId, selectedNodeId: selectedNodeId === node.id ? null : node.id })
+    }, [activeLayerId, activePackageId, expandedFileIds, model.layerByPackage, model.nodeToSelection, navigateToContext, selectedNodeId, setFileExpanded])
 
     return {
         selectedNodeId,
@@ -119,6 +138,8 @@ export function useCardsNavigation(model: CardsGraphModel) {
         activePackageId,
         activeLayer,
         activePackage,
+        navigationHistory,
+        canGoHistoryBack: navigationHistory.length > 0,
         sliceKey,
         expandedFileIds,
         selectedSelection,
@@ -127,6 +148,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
         showLayerOverview,
         focusProjectNode,
         goBack,
+        goHistoryBack,
         revealSelection,
         revealNode,
         onNodeClick,

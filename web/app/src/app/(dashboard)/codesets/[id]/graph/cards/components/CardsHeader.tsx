@@ -3,6 +3,7 @@ import {
     ArrowLeft,
     CircleHelp,
     Command,
+    History,
     Languages,
     Route,
     SlidersHorizontal,
@@ -41,6 +42,8 @@ export function CardsHeader({
     onLearn,
     onDeepDive,
     onBack,
+    onHistoryBack,
+    canGoHistoryBack,
     onFitView,
     onToggleDiffMode,
     onToggleNodeKind,
@@ -75,6 +78,8 @@ export function CardsHeader({
     onLearn: () => void
     onDeepDive: () => void
     onBack: () => void
+    onHistoryBack: () => void
+    canGoHistoryBack: boolean
     onFitView: () => void
     onToggleDiffMode: () => void
     onToggleNodeKind: (kind: CardsNodeKind) => void
@@ -131,6 +136,12 @@ export function CardsHeader({
                 <button type="button" className={styles.headerButton} onClick={onBack}>
                     <ArrowLeft />
                     {activePackage ? locale.common.backToPackages : locale.common.backToOverview}
+                </button>
+            )}
+            {canGoHistoryBack && (
+                <button type="button" className={styles.headerButton} onClick={onHistoryBack} data-testid="ua-cards-history-back">
+                    <History />
+                    {locale.common.historyBack}
                 </button>
             )}
             <div className={styles.headerSpacer} />
