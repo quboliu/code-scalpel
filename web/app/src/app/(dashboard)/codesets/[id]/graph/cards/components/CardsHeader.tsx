@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import {
     ArrowLeft,
     CircleHelp,
+    Command,
     GitCompare,
     Languages,
     Route,
@@ -30,6 +31,7 @@ export function CardsHeader({
     filters,
     availableEdgeTypes,
     filterPanelOpen,
+    exportMenuOpen,
     hasActiveFilters,
     onOverview,
     onLearn,
@@ -41,8 +43,10 @@ export function CardsHeader({
     onFilterUpdate,
     onFilterReset,
     onOpenPathFinder,
+    onExportMenuOpenChange,
     onLocaleChange,
     onThemeChange,
+    onOpenCommandPalette,
     onOpenHelp,
 }: {
     model: CardsGraphModel
@@ -57,6 +61,7 @@ export function CardsHeader({
     filters: CardsFilterState
     availableEdgeTypes: string[]
     filterPanelOpen: boolean
+    exportMenuOpen: boolean
     hasActiveFilters: boolean
     onOverview: () => void
     onLearn: (index: number) => void
@@ -68,8 +73,10 @@ export function CardsHeader({
     onFilterUpdate: (next: (current: CardsFilterState) => CardsFilterState) => void
     onFilterReset: () => void
     onOpenPathFinder: () => void
+    onExportMenuOpenChange: (open: boolean) => void
     onLocaleChange: (localeCode: CardsLocaleCode) => void
     onThemeChange: (theme: CardsTheme) => void
+    onOpenCommandPalette: () => void
     onOpenHelp: () => void
 }) {
     return (
@@ -129,6 +136,16 @@ export function CardsHeader({
                 ))}
             </div>
             <div className={styles.actionGroup}>
+                <button
+                    type="button"
+                    className={styles.headerButton}
+                    onClick={onOpenCommandPalette}
+                    aria-label={locale.commandPalette.open}
+                    data-testid="ua-cards-command-button"
+                >
+                    <Command />
+                    {locale.commandPalette.open}
+                </button>
                 <CardsFilterPanel
                     model={model}
                     locale={locale}
@@ -140,7 +157,7 @@ export function CardsHeader({
                     onUpdate={onFilterUpdate}
                     onReset={onFilterReset}
                 />
-                <CardsExportMenu model={model} locale={locale} />
+                <CardsExportMenu model={model} locale={locale} open={exportMenuOpen} onOpenChange={onExportMenuOpenChange} />
                 <button type="button" className={styles.headerButton} onClick={onOpenPathFinder}>
                     <Route />
                     {locale.common.path}

@@ -55,6 +55,7 @@
 
 .uaRoot[data-theme="light"] .header,
 .uaRoot[data-theme="light"] .searchRow,
+.uaRoot[data-theme="light"] .commandHeader,
 .uaRoot[data-theme="light"] .helpHeader,
 .uaRoot[data-theme="light"] .helpFooter,
 .uaRoot[data-theme="light"] .pathFinderHeader,
@@ -65,6 +66,7 @@
 .uaRoot[data-theme="light"] .filterPanel,
 .uaRoot[data-theme="light"] .exportMenu,
 .uaRoot[data-theme="light"] .themeMenu,
+.uaRoot[data-theme="light"] .commandDialog,
 .uaRoot[data-theme="light"] .helpDialog,
 .uaRoot[data-theme="light"] .pathFinderModal {
     background: rgba(255, 255, 255, .96);
@@ -590,6 +592,220 @@
     color: var(--ua-text-muted);
     font-size: 11px;
     font-style: normal;
+}
+
+.commandOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483020;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    background: rgba(0, 0, 0, .56);
+    backdrop-filter: blur(8px);
+    padding: min(12vh, 96px) 18px 18px;
+}
+
+.commandDialog {
+    display: flex;
+    width: min(720px, 100%);
+    max-height: min(720px, calc(100vh - 36px));
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--ua-border-medium);
+    border-radius: 12px;
+    background: rgba(20, 20, 20, .97);
+    box-shadow: 0 26px 82px rgba(0, 0, 0, .58);
+}
+
+.commandHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--ua-border-subtle);
+    background: rgba(26, 26, 26, .92);
+    padding: 16px;
+}
+
+.commandTitleBlock {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.commandIcon,
+.commandItemIcon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    color: var(--ua-accent);
+}
+
+.commandIcon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: rgba(212, 165, 116, .12);
+}
+
+.commandIcon svg,
+.commandSearchBox svg,
+.commandItemIcon svg {
+    width: 17px;
+    height: 17px;
+}
+
+.commandTitleBlock h2 {
+    margin: 0;
+    color: var(--ua-text-primary);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 23px;
+    font-weight: 400;
+    line-height: 1.2;
+}
+
+.commandTitleBlock p {
+    margin: 5px 0 0;
+    color: var(--ua-text-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.commandSearchBox {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--ua-border-subtle);
+    padding: 12px 16px;
+    color: var(--ua-accent);
+}
+
+.commandSearchBox input {
+    min-width: 0;
+    height: 36px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    outline: 0;
+    background: var(--ua-elevated);
+    color: var(--ua-text-primary);
+    padding: 0 12px;
+    font-size: 14px;
+}
+
+.commandSearchBox input:focus {
+    border-color: rgba(212, 165, 116, .52);
+}
+
+.commandSearchBox input::placeholder {
+    color: var(--ua-text-muted);
+}
+
+.commandList {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 8px;
+}
+
+.commandItem,
+.commandItemActive {
+    display: grid;
+    width: 100%;
+    min-height: 62px;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ua-text-secondary);
+    padding: 9px 10px;
+    text-align: left;
+}
+
+.commandItem:hover,
+.commandItemActive {
+    background: rgba(212, 165, 116, .09);
+    color: var(--ua-text-primary);
+}
+
+.commandItemText {
+    min-width: 0;
+}
+
+.commandItemText strong,
+.commandItemText span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.commandItemText strong {
+    color: var(--ua-text-primary);
+    font-size: 13px;
+}
+
+.commandItemText strong em {
+    display: inline-flex;
+    margin-left: 8px;
+    border: 1px solid var(--ua-border-medium);
+    border-radius: 999px;
+    color: var(--ua-accent);
+    padding: 1px 6px;
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 800;
+}
+
+.commandItemText span {
+    margin-top: 3px;
+    color: var(--ua-text-muted);
+    font-size: 12px;
+}
+
+.commandItemMeta {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    color: var(--ua-text-muted);
+}
+
+.commandItemMeta small {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.commandItemMeta kbd {
+    display: inline-flex;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(212, 165, 116, .28);
+    border-radius: 7px;
+    background: rgba(0, 0, 0, .24);
+    color: var(--ua-accent);
+    padding: 0 7px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.commandEmpty {
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: var(--ua-elevated);
+    color: var(--ua-text-muted);
+    padding: 18px;
+    text-align: center;
+    font-size: 13px;
 }
 
 .headerButton {

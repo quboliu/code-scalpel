@@ -6,17 +6,35 @@ import type { CardsGraphModel } from '../lib/cardsModel'
 import type { CardsLocale } from '../lib/locales'
 import { normalizeSourcePath } from '../lib/cardsViewUtils'
 
-export function CardsExportMenu({ model, locale }: { model: CardsGraphModel; locale: CardsLocale }) {
-    const [open, setOpen] = useState(false)
+export function CardsExportMenu({
+    model,
+    locale,
+    open: controlledOpen,
+    onOpenChange,
+}: {
+    model: CardsGraphModel
+    locale: CardsLocale
+    open?: boolean
+    onOpenChange?: (open: boolean) => void
+}) {
+    const [internalOpen, setInternalOpen] = useState(false)
     const rootRef = useRef<HTMLDivElement | null>(null)
+    const controlled = controlledOpen !== undefined
+    const open = controlledOpen ?? internalOpen
+
+    const updateOpen = useCallback((next: boolean | ((current: boolean) => boolean)) => {
+        const value = typeof next === 'function' ? next(open) : next
+        if (!controlled) setInternalOpen(value)
+        onOpenChange?.(value)
+    }, [controlled, onOpenChange, open])
 
     useEffect(() => {
         if (!open) return
         const onMouseDown = (event: MouseEvent) => {
-            if (!rootRef.current?.contains(event.target as globalThis.Node)) setOpen(false)
+            if (!rootRef.current?.contains(event.target as globalThis.Node)) updateOpen(false)
         }
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setOpen(false)
+            if (event.key === 'Escape') updateOpen(false)
         }
         document.addEventListener('mousedown', onMouseDown)
         document.addEventListener('keydown', onKeyDown)
@@ -24,7 +42,7 @@ export function CardsExportMenu({ model, locale }: { model: CardsGraphModel; loc
             document.removeEventListener('mousedown', onMouseDown)
             document.removeEventListener('keydown', onKeyDown)
         }
-    }, [open])
+    }, [open, updateOpen])
 
     const exportOverview = useCallback(() => {
         downloadText(
@@ -32,25 +50,25 @@ export function CardsExportMenu({ model, locale }: { model: CardsGraphModel; loc
             'application/json;charset=utf-8',
             JSON.stringify(modelOverviewPayload(model), null, 2),
         )
-        setOpen(false)
-    }, [model])
+        updateOpen(false)
+    }, [model, updateOpen])
 
     const exportNodes = useCallback(() => {
         downloadText('code-scalpel-cards-nodes.csv', 'text/csv;charset=utf-8', modelNodesCsv(model))
-        setOpen(false)
-    }, [model])
+        updateOpen(false)
+    }, [model, updateOpen])
 
     const exportEdges = useCallback(() => {
         downloadText('code-scalpel-cards-edges.csv', 'text/csv;charset=utf-8', modelEdgesCsv(model))
-        setOpen(false)
-    }, [model])
+        updateOpen(false)
+    }, [model, updateOpen])
 
     return (
         <div className={styles.exportMenuRoot} ref={rootRef}>
             <button
                 type="button"
                 className={styles.headerButton}
-                onClick={() => setOpen((current) => !current)}
+                onClick={() => updateOpen((current) => !current)}
                 aria-expanded={open}
                 data-testid="ua-cards-export-button"
             >

@@ -18,7 +18,9 @@ export function CardsHelpOverlay({
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
+                event.preventDefault()
                 event.stopPropagation()
+                event.stopImmediatePropagation()
                 onClose()
             }
         }
