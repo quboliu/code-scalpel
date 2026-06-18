@@ -14,7 +14,7 @@ import { CardsLearnPanel } from './panels/CardsLearnPanel'
 import { ProjectOverviewPanel } from './panels/CardsProjectOverviewPanel'
 import { CardsReadingTrailPanel } from './panels/CardsReadingTrailPanel'
 
-type CardsSidebarTab = 'info' | 'files' | 'trail'
+export type CardsSidebarTab = 'info' | 'files' | 'trail'
 
 export function CardsSidebar({
     model,
@@ -39,6 +39,9 @@ export function CardsSidebar({
     onOpenPathFinder,
     onOpenFilters,
     onClearTrail,
+    activeTab,
+    onActiveTabChange,
+    showTabs = true,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
@@ -62,56 +65,66 @@ export function CardsSidebar({
     onOpenPathFinder: () => void
     onOpenFilters: () => void
     onClearTrail: () => void
+    activeTab?: CardsSidebarTab
+    onActiveTabChange?: (tab: CardsSidebarTab) => void
+    showTabs?: boolean
 }) {
-    const [activeTab, setActiveTab] = useState<CardsSidebarTab>('info')
+    const [uncontrolledActiveTab, setUncontrolledActiveTab] = useState<CardsSidebarTab>('info')
+    const currentTab = activeTab ?? uncontrolledActiveTab
+    const setCurrentTab = useCallback((tab: CardsSidebarTab) => {
+        if (activeTab === undefined) setUncontrolledActiveTab(tab)
+        onActiveTabChange?.(tab)
+    }, [activeTab, onActiveTabChange])
     const revealFromFiles = useCallback((nodeId: string) => {
         onReveal(nodeId)
-        setActiveTab('info')
-    }, [onReveal])
+        setCurrentTab('info')
+    }, [onReveal, setCurrentTab])
     const openCodeFromFiles = useCallback((selection: CardsSelection) => {
         onOpenCode(selection)
-        setActiveTab('info')
-    }, [onOpenCode])
+        setCurrentTab('info')
+    }, [onOpenCode, setCurrentTab])
     const revealFromTrail = useCallback((nodeId: string) => {
         onReveal(nodeId)
-        setActiveTab('info')
-    }, [onReveal])
+        setCurrentTab('info')
+    }, [onReveal, setCurrentTab])
 
     return (
         <aside className={styles.sidebar}>
-            <div className={styles.sidebarTabs} role="tablist" aria-label="Cards sidebar">
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'info'}
-                    className={activeTab === 'info' ? styles.tabActive : undefined}
-                    onClick={() => setActiveTab('info')}
-                    data-testid="ua-cards-sidebar-tab-info"
-                >
-                    {locale.tabs.info}
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'files'}
-                    className={activeTab === 'files' ? styles.tabActive : undefined}
-                    onClick={() => setActiveTab('files')}
-                    data-testid="ua-cards-sidebar-tab-files"
-                >
-                    {locale.tabs.files}
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'trail'}
-                    className={activeTab === 'trail' ? styles.tabActive : undefined}
-                    onClick={() => setActiveTab('trail')}
-                    data-testid="ua-cards-sidebar-tab-trail"
-                >
-                    {locale.tabs.trail}
-                </button>
-            </div>
-            {activeTab === 'info' && (
+            {showTabs && (
+                <div className={styles.sidebarTabs} role="tablist" aria-label="Cards sidebar">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={currentTab === 'info'}
+                        className={currentTab === 'info' ? styles.tabActive : undefined}
+                        onClick={() => setCurrentTab('info')}
+                        data-testid="ua-cards-sidebar-tab-info"
+                    >
+                        {locale.tabs.info}
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={currentTab === 'files'}
+                        className={currentTab === 'files' ? styles.tabActive : undefined}
+                        onClick={() => setCurrentTab('files')}
+                        data-testid="ua-cards-sidebar-tab-files"
+                    >
+                        {locale.tabs.files}
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={currentTab === 'trail'}
+                        className={currentTab === 'trail' ? styles.tabActive : undefined}
+                        onClick={() => setCurrentTab('trail')}
+                        data-testid="ua-cards-sidebar-tab-trail"
+                    >
+                        {locale.tabs.trail}
+                    </button>
+                </div>
+            )}
+            {currentTab === 'info' && (
                 <CardsNavigationHistoryStrip
                     model={model}
                     locale={locale}
@@ -121,9 +134,9 @@ export function CardsSidebar({
                     onPick={onHistoryPick}
                 />
             )}
-            {activeTab === 'files' ? (
+            {currentTab === 'files' ? (
                 <FilesPanel model={model} locale={locale} onReveal={revealFromFiles} onOpenCode={openCodeFromFiles} />
-            ) : activeTab === 'trail' ? (
+            ) : currentTab === 'trail' ? (
                 <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
             ) : selection && personaMode === 'learn' ? (
                 <div className={styles.infoLearnStack}>

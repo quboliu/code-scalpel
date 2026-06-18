@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ReactFlowProvider, useReactFlow, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
@@ -11,15 +11,17 @@ import { CardsDashboardShell } from './CardsDashboardShell'
 import { CardsGraphCanvas } from './CardsGraphCanvas'
 import { CardsHeader } from './CardsHeader'
 import { CardsHelpOverlay } from './CardsHelpOverlay'
+import type { CardsMobileTab } from './CardsMobileDashboardShell'
 import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
 import { CardsPathFinderModal } from './CardsPathFinderModal'
 import { CardsSearchBar } from './CardsSearchBar'
-import { CardsSidebar } from './CardsSidebar'
+import { CardsSidebar, type CardsSidebarTab } from './CardsSidebar'
 import { CardsWarningBanner } from './CardsWarningBanner'
 import { useCardsCodeViewer } from './hooks/useCardsCodeViewer'
 import { useCardsDashboardChrome } from './hooks/useCardsDashboardChrome'
 import { useCardsDiffOverlay } from './hooks/useCardsDiffOverlay'
 import { useCardsFilters } from './hooks/useCardsFilters'
+import { useCardsIsMobile } from './hooks/useCardsIsMobile'
 import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
 import { useCardsNavigation } from './hooks/useCardsNavigation'
 import { useCardsOnboarding } from './hooks/useCardsOnboarding'
@@ -175,6 +177,13 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         dismissOnboarding,
     } = useCardsOnboarding()
     const { tourActive, tourIndex, goTourStep, endTour } = useCardsTour(model, focusProjectNode)
+    const isMobile = useCardsIsMobile()
+    const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
+    const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+
+    useEffect(() => {
+        if (isMobile && selectedNodeId) setMobileTab('info')
+    }, [isMobile, selectedNodeId])
 
     const showOverviewMode = useCallback(() => {
         setOverviewMode()
@@ -391,124 +400,161 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         resetPathFinderView()
     }, [resetPathFinderView, sliceKey])
 
+    const handleMobileSidebarTabChange = useCallback((tab: CardsSidebarTab) => {
+        if (tab === 'info' || tab === 'files') setMobileTab(tab)
+    }, [])
+
+    const renderSidebar = (tab?: Extract<CardsSidebarTab, 'info' | 'files'>) => (
+        <CardsSidebar
+            model={model}
+            locale={locale}
+            selection={selectedSelection}
+            activeLayerId={activeLayerId}
+            navigationContext={navigationContext}
+            navigationHistory={navigationHistory}
+            personaMode={personaMode}
+            tourActive={tourActive}
+            tourIndex={tourIndex}
+            trailItems={trailItems}
+            onStartTour={() => goLearnTourStep(0)}
+            onTourStep={goLearnTourStep}
+            onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
+            onTourNext={() => goLearnTourStep(tourIndex + 1)}
+            onTourEnd={endLearnTour}
+            onHistoryBack={goHistoryBack}
+            onHistoryPick={goHistoryIndex}
+            onReveal={revealNode}
+            onOpenCode={openCodeViewer}
+            onOpenPathFinder={openPathFinder}
+            onOpenFilters={() => setFilterPanelOpen(true)}
+            onClearTrail={clearTrail}
+            activeTab={tab}
+            onActiveTabChange={tab ? handleMobileSidebarTabChange : undefined}
+            showTabs={tab ? false : undefined}
+        />
+    )
+
+    const headerNode = (
+        <CardsHeader
+            model={model}
+            locale={locale}
+            localeCode={localeCode}
+            themeConfig={themeConfig}
+            activePreset={activePreset}
+            activeAccent={activeAccent}
+            themePresets={presets}
+            viewSwitch={viewSwitch}
+            activeLayer={activeLayer}
+            activePackage={activePackage}
+            personaMode={personaMode}
+            tourActive={tourActive}
+            filters={filters}
+            availableEdgeTypes={availableEdgeTypes}
+            filterPanelOpen={filterPanelOpen}
+            exportMenuOpen={exportMenuOpen}
+            hasActiveFilters={hasActiveFilters}
+            diffMode={diffMode}
+            changedCount={changedNodeIds.size}
+            affectedCount={affectedNodeIds.size}
+            onOverview={showOverviewMode}
+            onLearn={showLearnMode}
+            onDeepDive={showDeepDiveMode}
+            onBack={goBack}
+            onHistoryBack={goHistoryBack}
+            canGoHistoryBack={canGoHistoryBack}
+            onFitView={fitCurrentView}
+            onToggleDiffMode={toggleDiffMode}
+            onToggleNodeKind={toggleNodeKindFilter}
+            onFilterPanelOpenChange={setFilterPanelOpen}
+            onFilterUpdate={updateFilters}
+            onFilterReset={resetFilters}
+            onOpenPathFinder={openPathFinder}
+            onExportMenuOpenChange={setExportMenuOpen}
+            onLocaleChange={onLocaleChange}
+            onPresetChange={setPreset}
+            onAccentChange={setAccent}
+            onHeadingFontChange={setHeadingFont}
+            onOpenCommandPalette={openCommandPalette}
+            onOpenHelp={openHelp}
+        />
+    )
+
+    const searchNode = (
+        <CardsSearchBar
+            locale={locale}
+            query={query}
+            setQuery={setQuery}
+            open={searchOpen}
+            setOpen={setSearchOpen}
+            mode={searchMode}
+            setMode={setSearchMode}
+            results={searchResults}
+            onReveal={(result) => {
+                revealSelection(result.selection, result.nodeId)
+                closeSearch()
+            }}
+        />
+    )
+
+    const canvasNode = (
+        <CardsGraphCanvas
+            nodes={nodes as CardsFlowNode[]}
+            edges={edges as CardsFlowEdge[]}
+            locale={locale}
+            layers={model.layers}
+            activeLayer={activeLayer}
+            activePackage={activePackage}
+            sliceKey={sliceKey}
+            nodeCount={graphSlice.nodes.length}
+            selectedNodeId={selectedNodeId}
+            viewLabel={viewLabel}
+            selectedEdgeCount={selectionEdges.size}
+            displayEdgeCount={displayGraphEdges.length}
+            tourActive={tourActive}
+            tourLayerTitle={model.layers[tourIndex]?.title}
+            onNodeClick={onNodeClick}
+            onPaneClick={onPaneClick}
+            onProjectOverview={showOverviewMode}
+            onLayerOverview={showLayerOverview}
+            onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
+            onTourNext={() => goLearnTourStep(tourIndex + 1)}
+            onTourEnd={endLearnTour}
+        />
+    )
+
+    const mobileTitle = activePackage?.title ?? activeLayer?.title ?? locale.common.appName
+
     return (
         <CardsDashboardShell
             theme={theme}
             themeConfig={themeConfig}
             activePreset={activePreset}
             activeAccent={activeAccent}
-            header={(
-                <CardsHeader
-                    model={model}
-                    locale={locale}
-                    localeCode={localeCode}
-                    themeConfig={themeConfig}
-                    activePreset={activePreset}
-                    activeAccent={activeAccent}
-                    themePresets={presets}
-                    viewSwitch={viewSwitch}
-                    activeLayer={activeLayer}
-                    activePackage={activePackage}
-                    personaMode={personaMode}
-                    tourActive={tourActive}
-                    filters={filters}
-                    availableEdgeTypes={availableEdgeTypes}
-                    filterPanelOpen={filterPanelOpen}
-                    exportMenuOpen={exportMenuOpen}
-                    hasActiveFilters={hasActiveFilters}
-                    diffMode={diffMode}
-                    changedCount={changedNodeIds.size}
-                    affectedCount={affectedNodeIds.size}
-                    onOverview={showOverviewMode}
-                    onLearn={showLearnMode}
-                    onDeepDive={showDeepDiveMode}
-                    onBack={goBack}
-                    onHistoryBack={goHistoryBack}
-                    canGoHistoryBack={canGoHistoryBack}
-                    onFitView={fitCurrentView}
-                    onToggleDiffMode={toggleDiffMode}
-                    onToggleNodeKind={toggleNodeKindFilter}
-                    onFilterPanelOpenChange={setFilterPanelOpen}
-                    onFilterUpdate={updateFilters}
-                    onFilterReset={resetFilters}
-                    onOpenPathFinder={openPathFinder}
-                    onExportMenuOpenChange={setExportMenuOpen}
-                    onLocaleChange={onLocaleChange}
-                    onPresetChange={setPreset}
-                    onAccentChange={setAccent}
-                    onHeadingFontChange={setHeadingFont}
-                    onOpenCommandPalette={openCommandPalette}
-                    onOpenHelp={openHelp}
-                />
-            )}
-            search={(
-                <CardsSearchBar
-                    locale={locale}
-                    query={query}
-                    setQuery={setQuery}
-                    open={searchOpen}
-                    setOpen={setSearchOpen}
-                    mode={searchMode}
-                    setMode={setSearchMode}
-                    results={searchResults}
-                    onReveal={(result) => {
-                        revealSelection(result.selection, result.nodeId)
-                        closeSearch()
-                    }}
-                />
-            )}
+            header={headerNode}
+            search={searchNode}
             warning={<CardsWarningBanner issues={model.issues} locale={locale} />}
-            canvas={(
-                <CardsGraphCanvas
-                    nodes={nodes as CardsFlowNode[]}
-                    edges={edges as CardsFlowEdge[]}
-                    locale={locale}
-                    layers={model.layers}
-                    activeLayer={activeLayer}
-                    activePackage={activePackage}
-                    sliceKey={sliceKey}
-                    nodeCount={graphSlice.nodes.length}
-                    selectedNodeId={selectedNodeId}
-                    viewLabel={viewLabel}
-                    selectedEdgeCount={selectionEdges.size}
-                    displayEdgeCount={displayGraphEdges.length}
-                    tourActive={tourActive}
-                    tourLayerTitle={model.layers[tourIndex]?.title}
-                    onNodeClick={onNodeClick}
-                    onPaneClick={onPaneClick}
-                    onProjectOverview={showOverviewMode}
-                    onLayerOverview={showLayerOverview}
-                    onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
-                    onTourNext={() => goLearnTourStep(tourIndex + 1)}
-                    onTourEnd={endLearnTour}
-                />
-            )}
-            sidebar={(
-                <CardsSidebar
-                    model={model}
-                    locale={locale}
-                    selection={selectedSelection}
-                    activeLayerId={activeLayerId}
-                    navigationContext={navigationContext}
-                    navigationHistory={navigationHistory}
-                    personaMode={personaMode}
-                    tourActive={tourActive}
-                    tourIndex={tourIndex}
-                    trailItems={trailItems}
-                    onStartTour={() => goLearnTourStep(0)}
-                    onTourStep={goLearnTourStep}
-                    onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
-                    onTourNext={() => goLearnTourStep(tourIndex + 1)}
-                    onTourEnd={endLearnTour}
-                    onHistoryBack={goHistoryBack}
-                    onHistoryPick={goHistoryIndex}
-                    onReveal={revealNode}
-                    onOpenCode={openCodeViewer}
-                    onOpenPathFinder={openPathFinder}
-                    onOpenFilters={() => setFilterPanelOpen(true)}
-                    onClearTrail={clearTrail}
-                />
-            )}
+            canvas={canvasNode}
+            sidebar={renderSidebar()}
+            mobile={{
+                title: mobileTitle,
+                labels: {
+                    menu: locale.mobile.menu,
+                    search: locale.mobile.search,
+                    close: locale.mobile.close,
+                    graph: locale.mobile.graph,
+                    info: locale.mobile.info,
+                    files: locale.mobile.files,
+                },
+                activeTab: mobileTab,
+                onTabChange: setMobileTab,
+                drawerOpen: mobileDrawerOpen,
+                onDrawerOpenChange: setMobileDrawerOpen,
+                searchOpen,
+                onSearchOpenChange: setSearchOpen,
+                info: renderSidebar('info'),
+                files: renderSidebar('files'),
+                drawer: <div className={styles.mobileDrawerControls}>{headerNode}</div>,
+            }}
             dock={codeViewerSelection && !codeViewerExpanded ? (
                 <div className={styles.codeViewerDock}>
                     <CardsCodeViewer

@@ -278,6 +278,14 @@ const zhCardsLocale = {
         files: '文件',
         trail: '轨迹',
     },
+    mobile: {
+        menu: '打开菜单',
+        search: '打开搜索',
+        close: '关闭菜单',
+        graph: '地图',
+        info: '信息',
+        files: '文件',
+    },
     fileExplorer: {
         analyzedFiles: '已分析文件',
         filesFromGraph: '个图谱文件',
@@ -661,6 +669,14 @@ const enCardsLocale: CardsLocale = {
         info: 'Info',
         files: 'Files',
         trail: 'Trail',
+    },
+    mobile: {
+        menu: 'Open menu',
+        search: 'Open search',
+        close: 'Close menu',
+        graph: 'Graph',
+        info: 'Info',
+        files: 'Files',
     },
     fileExplorer: {
         analyzedFiles: 'Analyzed Files',
