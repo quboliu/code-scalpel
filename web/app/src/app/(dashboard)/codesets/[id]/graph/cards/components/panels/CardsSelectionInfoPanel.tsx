@@ -1,4 +1,4 @@
-import { Code2, Filter } from 'lucide-react'
+import { Code2, FileCode2, Filter } from 'lucide-react'
 
 import styles from '../../cards.module.css'
 import {
@@ -6,6 +6,7 @@ import {
     type CardsGraphModel,
     type CardsRelation,
     type CardsSelection,
+    type CardsSymbol,
 } from '../../lib/cardsModel'
 import type { CardsLocale } from '../../lib/locales'
 import { normalizeSourcePath } from '../../lib/cardsViewUtils'
@@ -46,7 +47,7 @@ export function InfoPanel({
     if (selection.kind === 'layer') {
         const layer = selection.layer
         return (
-            <div className={styles.panelBody}>
+            <div className={styles.panelBody} data-testid="ua-cards-info-panel">
                 <NodeIdentityCard selection={selection} model={model} locale={locale} />
                 <MetricGrid
                     items={[
@@ -72,7 +73,7 @@ export function InfoPanel({
     if (selection.kind === 'package') {
         const pkg = selection.pkg
         return (
-            <div className={styles.panelBody}>
+            <div className={styles.panelBody} data-testid="ua-cards-info-panel">
                 <NodeIdentityCard selection={selection} model={model} locale={locale} />
                 <MetricGrid
                     items={[
@@ -84,13 +85,18 @@ export function InfoPanel({
                     ]}
                 />
                 <CardsRelationshipPanel selection={selection} model={model} locale={locale} onPick={onPick} />
-                <SectionTitle>{locale.panel.files}</SectionTitle>
-                <div className={styles.list}>
+                <SectionTitle>{locale.panel.filesInPackage} · {pkg.files.length}</SectionTitle>
+                <div className={styles.childNodeList} data-testid="ua-cards-child-nodes">
                     {pkg.files.slice(0, 80).map((file) => (
-                        <button key={file.id} className={styles.listItem} onClick={() => onPick(file.nodeId)}>
+                        <button key={file.id} className={styles.childNodeRow} onClick={() => onPick(file.nodeId)}>
                             <span className={styles.swatch} style={{ background: file.color }} />
-                            <span className={styles.listMain}>{normalizeSourcePath(file.id)}</span>
-                            <span className={styles.listMeta}>{file.symbolCount}</span>
+                            <span className={styles.childNodeBody}>
+                                <span className={styles.childNodeTitle}>{normalizeSourcePath(file.id)}</span>
+                                <span className={styles.childNodeSummary}>
+                                    {file.symbolCount} {locale.common.symbols}{locale.common.listSeparator}{file.loc} {locale.panel.loc}
+                                </span>
+                            </span>
+                            <span className={styles.listMeta}>{file.renderedSymbolCount}/{file.symbolCount}</span>
                         </button>
                     ))}
                 </div>
@@ -100,7 +106,7 @@ export function InfoPanel({
     if (selection.kind === 'file') {
         const file = selection.file
         return (
-            <div className={styles.panelBody}>
+            <div className={styles.panelBody} data-testid="ua-cards-info-panel">
                 <NodeIdentityCard selection={selection} model={model} locale={locale} />
                 <MetricGrid
                     items={[
@@ -110,17 +116,20 @@ export function InfoPanel({
                         [locale.panel.loc, file.loc],
                     ]}
                 />
-                <button type="button" className={styles.panelActionButton} onClick={() => onOpenCode(selection)}>
-                    <Code2 />
-                    {locale.common.openCode}
-                </button>
+                <SourceLocator selection={selection} locale={locale} onOpenCode={onOpenCode} />
                 <CardsRelationshipPanel selection={selection} model={model} locale={locale} onPick={onPick} />
-                <SectionTitle>{locale.panel.symbols}</SectionTitle>
-                <div className={styles.list}>
+                <SectionTitle>{locale.panel.definedInThisFile} · {file.symbols.length}</SectionTitle>
+                <div className={styles.childNodeList} data-testid="ua-cards-child-nodes">
                     {file.symbols.slice(0, 100).map((symbol) => (
-                        <button key={symbol.id} className={styles.listItem} onClick={() => onPick(symbol.rendered ? symbol.nodeId : file.nodeId)}>
+                        <button key={symbol.id} className={styles.childNodeRow} onClick={() => onPick(symbol.rendered ? symbol.nodeId : file.nodeId)}>
                             <span className={styles.kindPill}>{symbol.kind}</span>
-                            <span className={styles.listMain}>{symbol.name}</span>
+                            <span className={styles.childNodeBody}>
+                                <span className={styles.childNodeTitle}>{symbol.name}</span>
+                                <span className={styles.childNodeSummary}>
+                                    {symbol.degree} {locale.panel.degree}{locale.common.listSeparator}{symbol.loc} {locale.panel.loc}
+                                    {lineRangeText(symbol) ? `${locale.common.listSeparator}${lineRangeText(symbol)}` : ''}
+                                </span>
+                            </span>
                             <span className={styles.listMeta}>{symbol.degree}</span>
                         </button>
                     ))}
@@ -130,7 +139,7 @@ export function InfoPanel({
     }
     const symbol = selection.symbol
     return (
-        <div className={styles.panelBody}>
+        <div className={styles.panelBody} data-testid="ua-cards-info-panel">
             <NodeIdentityCard selection={selection} model={model} locale={locale} />
             <MetricGrid
                 items={[
@@ -140,14 +149,41 @@ export function InfoPanel({
                     [locale.panel.outgoing, symbol.outgoing.length],
                 ]}
             />
-            <button type="button" className={styles.panelActionButton} onClick={() => onOpenCode(selection)}>
-                <Code2 />
-                {locale.common.openCode}
-            </button>
+            <SourceLocator selection={selection} locale={locale} onOpenCode={onOpenCode} />
             <CardsRelationshipPanel selection={selection} model={model} locale={locale} onPick={onPick} />
             <RelationList title={locale.panel.outgoing} relations={symbol.outgoing} locale={locale} onPick={onPick} />
             <RelationList title={locale.panel.incoming} relations={symbol.incoming} locale={locale} onPick={onPick} incoming />
         </div>
+    )
+}
+
+function SourceLocator({
+    selection,
+    locale,
+    onOpenCode,
+}: {
+    selection: Extract<CardsSelection, { kind: 'file' | 'symbol' }>
+    locale: CardsLocale
+    onOpenCode: (selection: CardsSelection) => void
+}) {
+    const fileId = selection.kind === 'file' ? selection.file.id : selection.symbol.fileId
+    const path = normalizeSourcePath(fileId)
+    const range = selection.kind === 'symbol' ? lineRangeText(selection.symbol) : locale.panel.fullFile
+    return (
+        <section className={styles.sourceLocator} data-testid="ua-cards-source-locator">
+            <div className={styles.sourceLocatorHeader}>
+                <FileCode2 />
+                <span>{locale.panel.sourceLocation}</span>
+                <button type="button" className={styles.sourceLocatorAction} onClick={() => onOpenCode(selection)}>
+                    <Code2 />
+                    {locale.common.openCode}
+                </button>
+            </div>
+            <code className={styles.sourceLocatorPath} title={path}>{path}</code>
+            <div className={styles.sourceLocatorMeta}>
+                <span>{range}</span>
+            </div>
+        </section>
     )
 }
 
@@ -284,6 +320,12 @@ function relationDirectionCounts(nodeId: string, model: CardsGraphModel): { inco
         if (relation.targetNodeId === nodeId) incoming += 1
     }
     return { incoming, outgoing }
+}
+
+function lineRangeText(symbol: CardsSymbol): string {
+    if (typeof symbol.startLine !== 'number') return ''
+    if (typeof symbol.endLine !== 'number' || symbol.endLine === symbol.startLine) return `L${symbol.startLine}`
+    return `L${symbol.startLine}-L${symbol.endLine}`
 }
 
 function complexityText(complexity: CardsComplexity, locale: CardsLocale): string {

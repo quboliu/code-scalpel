@@ -10,6 +10,7 @@ type RelationshipRow = {
     relatedNodeId: string
     relatedLabel: string
     relatedKind: string
+    arrow: string
     relType: string
     directionLabel: string
     scope?: string
@@ -49,6 +50,7 @@ export function CardsRelationshipPanel({
                         >
                             <span className={styles.relationshipRowHeader}>
                                 <span className={styles.kindPill}>{row.relType}</span>
+                                <span className={styles.relationshipArrow}>{row.arrow}</span>
                                 <span className={styles.relationshipNodeText}>{row.relatedLabel}</span>
                                 <span className={styles.listMeta}>{row.directionLabel}</span>
                             </span>
@@ -93,6 +95,7 @@ function relationshipRows(selection: CardsSelection, model: CardsGraphModel, loc
                 relatedNodeId,
                 relatedLabel: endpointLabel(edge, relatedRawNodeId, model),
                 relatedKind: relatedSelection ? selectionKindLabel(relatedSelection, locale) : nodeKindFallback(relatedRawNodeId, locale),
+                arrow: currentIsSource ? '->' : '<-',
                 relType,
                 directionLabel: currentIsSource ? locale.panel.outgoing : locale.panel.incoming,
                 scope: edge.data?.scope,

@@ -2739,6 +2739,82 @@
     height: 15px;
 }
 
+.sourceLocator {
+    display: grid;
+    gap: 7px;
+    margin: 2px 0 14px;
+    border: 1px solid rgba(212, 165, 116, .2);
+    border-radius: 9px;
+    background: rgba(212, 165, 116, .065);
+    padding: 10px;
+}
+
+.sourceLocatorHeader {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+    color: var(--ua-accent);
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.sourceLocatorHeader svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.sourceLocatorAction {
+    display: inline-flex;
+    height: 26px;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    border: 1px solid rgba(212, 165, 116, .28);
+    border-radius: 7px;
+    background: rgba(212, 165, 116, .09);
+    color: var(--ua-accent);
+    font-size: 10px;
+    font-weight: 800;
+    padding: 0 8px;
+}
+
+.sourceLocatorAction:hover {
+    background: rgba(212, 165, 116, .17);
+}
+
+.sourceLocatorAction svg {
+    width: 12px;
+    height: 12px;
+}
+
+.sourceLocatorPath {
+    overflow: hidden;
+    color: var(--ua-text-secondary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sourceLocatorMeta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.sourceLocatorMeta span {
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .035);
+    color: var(--ua-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    padding: 3px 7px;
+}
+
 .trailHeader {
     display: flex;
     align-items: flex-start;
@@ -3424,6 +3500,62 @@
     background: rgba(212, 165, 116, .08);
 }
 
+.childNodeList {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+}
+
+.childNodeRow {
+    display: flex;
+    width: 100%;
+    min-height: 46px;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-bottom: 1px solid rgba(212, 165, 116, .08);
+    background: var(--ua-elevated);
+    color: var(--ua-text-secondary);
+    padding: 8px 9px;
+    text-align: left;
+}
+
+.childNodeRow:last-child {
+    border-bottom: 0;
+}
+
+.childNodeRow:hover {
+    background: rgba(212, 165, 116, .08);
+    color: var(--ua-text-primary);
+}
+
+.childNodeBody {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.childNodeTitle,
+.childNodeSummary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.childNodeTitle {
+    color: var(--ua-text-primary);
+    font-size: 12px;
+}
+
+.childNodeSummary {
+    color: var(--ua-text-muted);
+    font-size: 10px;
+}
+
 .trailItemMain {
     display: flex;
     min-width: 0;
@@ -3619,6 +3751,13 @@
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.relationshipArrow {
+    color: var(--ua-accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 800;
 }
 
 .relationshipExplanation,
