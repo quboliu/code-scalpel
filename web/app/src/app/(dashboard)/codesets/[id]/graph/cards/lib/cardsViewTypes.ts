@@ -1,6 +1,7 @@
 import type { CardsNodeKind, CardsSelection } from './cardsModel'
 
 export type SearchMode = 'fuzzy' | 'semantic'
+export type CardsDomainViewMode = 'structural' | 'domain'
 export type CardsComplexity = 'simple' | 'moderate' | 'complex'
 export type CardsEdgeCategory =
     | 'structural'

@@ -8,6 +8,7 @@ import styles from '../cards.module.css'
 import { CardsCodeViewer } from './CardsCodeViewer'
 import { CardsCommandPalette } from './CardsCommandPalette'
 import { CardsDashboardShell } from './CardsDashboardShell'
+import { CardsDomainGraphCanvas } from './CardsDomainGraphCanvas'
 import { CardsGraphCanvas } from './CardsGraphCanvas'
 import { CardsHeader } from './CardsHeader'
 import { CardsHelpOverlay } from './CardsHelpOverlay'
@@ -54,6 +55,7 @@ import { localizedNodeData } from '../lib/cardsNodeLocalization'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
+import type { CardsDomainViewMode } from '../lib/cardsViewTypes'
 
 interface Props {
     projectId: string
@@ -190,6 +192,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const isMobile = useCardsIsMobile()
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+    const [domainViewMode, setDomainViewMode] = useState<CardsDomainViewMode>('structural')
     const previousUserZoomRef = useRef<number | null>(null)
     const zoomExpandTimeoutRef = useRef<number | null>(null)
 
@@ -507,6 +510,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             viewSwitch={viewSwitch}
             activeLayer={activeLayer}
             activePackage={activePackage}
+            domainViewMode={domainViewMode}
             personaMode={personaMode}
             tourActive={tourActive}
             filters={filters}
@@ -520,6 +524,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             onOverview={showOverviewMode}
             onLearn={showLearnMode}
             onDeepDive={showDeepDiveMode}
+            onDomainViewModeChange={setDomainViewMode}
             onBack={goBack}
             onHistoryBack={goHistoryBack}
             canGoHistoryBack={canGoHistoryBack}
@@ -557,7 +562,13 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         />
     )
 
-    const canvasNode = (
+    const canvasNode = domainViewMode === 'domain' ? (
+        <CardsDomainGraphCanvas
+            model={model}
+            locale={locale}
+            onReveal={revealNode}
+        />
+    ) : (
         <CardsGraphCanvas
             nodes={nodes as CardsFlowNode[]}
             edges={edges as CardsFlowEdge[]}

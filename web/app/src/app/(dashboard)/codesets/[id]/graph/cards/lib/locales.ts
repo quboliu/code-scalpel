@@ -139,6 +139,14 @@ const zhCardsLocale = {
         layersHint: '默认不过滤层级；勾选后只显示这些层级。',
         edgeCategories: '边类别',
     },
+    domainView: {
+        domainOverview: '领域总览',
+        domainDetail: '领域详情',
+        backToDomains: '返回领域',
+        flows: '流程',
+        steps: '步骤',
+        derivedHint: '由当前 layer / package / file 派生',
+    },
     exportMenu: {
         graphPng: '当前图 PNG',
         graphSvg: '当前图 SVG',
@@ -557,6 +565,14 @@ const enCardsLocale: CardsLocale = {
         layers: 'Layers',
         layersHint: 'No layer filter is active by default. Select layers to narrow the view.',
         edgeCategories: 'Edge Categories',
+    },
+    domainView: {
+        domainOverview: 'Domain Overview',
+        domainDetail: 'Domain Detail',
+        backToDomains: 'Back to domains',
+        flows: 'flows',
+        steps: 'steps',
+        derivedHint: 'Derived from current layers / packages / files',
     },
     exportMenu: {
         graphPng: 'Current graph PNG',

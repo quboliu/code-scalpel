@@ -16,7 +16,7 @@ import { CardsFilterPanel } from './CardsFilterPanel'
 import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
-import type { CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
+import type { CardsDomainViewMode, CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
 import type {
     CardsAccentSwatch,
     CardsHeadingFont,
@@ -37,6 +37,7 @@ export function CardsHeader({
     viewSwitch,
     activeLayer,
     activePackage,
+    domainViewMode,
     personaMode,
     tourActive,
     filters,
@@ -50,6 +51,7 @@ export function CardsHeader({
     onOverview,
     onLearn,
     onDeepDive,
+    onDomainViewModeChange,
     onBack,
     onHistoryBack,
     canGoHistoryBack,
@@ -78,6 +80,7 @@ export function CardsHeader({
     viewSwitch?: ReactNode
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
+    domainViewMode: CardsDomainViewMode
     personaMode: CardsPersonaMode
     tourActive: boolean
     filters: CardsFilterState
@@ -91,6 +94,7 @@ export function CardsHeader({
     onOverview: () => void
     onLearn: () => void
     onDeepDive: () => void
+    onDomainViewModeChange: (mode: CardsDomainViewMode) => void
     onBack: () => void
     onHistoryBack: () => void
     canGoHistoryBack: boolean
@@ -162,8 +166,22 @@ export function CardsHeader({
             )}
             <div className={styles.headerSpacer} />
             <div className={styles.modeToggle}>
-                <button type="button" className={styles.modeToggleActive}>{locale.common.structural}</button>
-                <button type="button">{locale.common.domain}</button>
+                <button
+                    type="button"
+                    className={domainViewMode === 'structural' ? styles.modeToggleActive : undefined}
+                    onClick={() => onDomainViewModeChange('structural')}
+                    data-testid="ua-cards-mode-structural"
+                >
+                    {locale.common.structural}
+                </button>
+                <button
+                    type="button"
+                    className={domainViewMode === 'domain' ? styles.modeToggleActive : undefined}
+                    onClick={() => onDomainViewModeChange('domain')}
+                    data-testid="ua-cards-mode-domain"
+                >
+                    {locale.common.domain}
+                </button>
             </div>
             <CardsDiffToggle
                 locale={locale}

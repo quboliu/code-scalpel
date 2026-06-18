@@ -1,0 +1,197 @@
+import type { Edge, Node } from '@xyflow/react'
+
+import type { CardsFile, CardsGraphModel, CardsLayer, CardsPackage, CardsSelection } from './cardsModel'
+import type { CardsLocale } from './locales'
+
+export type CardsDomainNodeKind = 'domain' | 'flow' | 'step'
+
+export type CardsDomainNodeData = Record<string, unknown> & {
+    kind: CardsDomainNodeKind
+    label: string
+    summary: string
+    metric: string
+    accent: string
+    sourceNodeId: string
+    domainId?: string
+    flowId?: string
+    entryPoint?: string
+    order?: number
+}
+
+export type CardsDomainFlowNode = Node<CardsDomainNodeData>
+export type CardsDomainFlowEdge = Edge<{ label?: string }>
+
+export type CardsDomainSlice = {
+    nodes: CardsDomainFlowNode[]
+    edges: CardsDomainFlowEdge[]
+}
+
+const DOMAIN_W = 320
+const DOMAIN_H = 180
+const FLOW_W = 260
+const FLOW_H = 126
+const STEP_W = 220
+const STEP_H = 96
+const MAX_DETAIL_PACKAGES = 12
+const MAX_FILES_PER_PACKAGE = 4
+
+export function buildCardsDomainOverview(model: CardsGraphModel, locale: CardsLocale): CardsDomainSlice {
+    const nodes = model.layers.map((layer, index) => domainNode(layer, locale, overviewPosition(index, model.layers.length)))
+    return {
+        nodes,
+        edges: buildLayerEdges(model),
+    }
+}
+
+export function buildCardsDomainDetail(layer: CardsLayer, locale: CardsLocale): CardsDomainSlice {
+    const packages = topPackages(layer.packages, MAX_DETAIL_PACKAGES)
+    const nodes: CardsDomainFlowNode[] = []
+    const edges: CardsDomainFlowEdge[] = []
+
+    packages.forEach((pkg, packageIndex) => {
+        const flowPosition = { x: 0, y: packageIndex * 220 }
+        nodes.push(flowNode(pkg, locale, flowPosition))
+        topFiles(pkg.files, MAX_FILES_PER_PACKAGE).forEach((file, fileIndex) => {
+            const stepId = `${pkg.nodeId}:step:${file.id}`
+            nodes.push(stepNode(file, pkg, locale, packageIndex, fileIndex, { x: 380 + fileIndex * 250, y: packageIndex * 220 + 10 }))
+            edges.push({
+                id: `domain-step:${pkg.nodeId}:${file.id}`,
+                source: pkg.nodeId,
+                target: stepId,
+                type: 'smoothstep',
+                animated: false,
+                style: { stroke: 'rgba(212,165,116,.36)', strokeWidth: 1.4 },
+            })
+        })
+    })
+
+    return { nodes, edges }
+}
+
+function domainNode(layer: CardsLayer, locale: CardsLocale, position: { x: number; y: number }): CardsDomainFlowNode {
+    return {
+        id: layer.nodeId,
+        type: 'domain-cluster-card',
+        position,
+        data: {
+            kind: 'domain',
+            label: layer.title,
+            summary: `${layer.packageCount} ${locale.common.packages}${locale.common.listSeparator}${layer.fileCount} ${locale.common.files}${locale.common.listSeparator}${layer.symbolCount} ${locale.common.symbols}`,
+            metric: `${layer.packageCount} ${locale.domainView.flows}`,
+            accent: layer.color,
+            sourceNodeId: layer.nodeId,
+            domainId: layer.id,
+        },
+        style: { width: DOMAIN_W, height: DOMAIN_H },
+    }
+}
+
+function flowNode(pkg: CardsPackage, locale: CardsLocale, position: { x: number; y: number }): CardsDomainFlowNode {
+    return {
+        id: pkg.nodeId,
+        type: 'domain-flow-card',
+        position,
+        data: {
+            kind: 'flow',
+            label: pkg.title,
+            summary: `${pkg.fileCount} ${locale.common.files}${locale.common.listSeparator}${packageSymbolCount(pkg)} ${locale.common.symbols}`,
+            metric: `${Math.min(pkg.files.length, MAX_FILES_PER_PACKAGE)} ${locale.domainView.steps}`,
+            accent: pkg.color,
+            sourceNodeId: pkg.nodeId,
+            flowId: pkg.id,
+            entryPoint: pkg.title,
+        },
+        style: { width: FLOW_W, height: FLOW_H },
+    }
+}
+
+function stepNode(
+    file: CardsFile,
+    pkg: CardsPackage,
+    locale: CardsLocale,
+    packageIndex: number,
+    fileIndex: number,
+    position: { x: number; y: number },
+): CardsDomainFlowNode {
+    return {
+        id: `${pkg.nodeId}:step:${file.id}`,
+        type: 'domain-step-card',
+        position,
+        data: {
+            kind: 'step',
+            label: file.name,
+            summary: `${file.symbolCount} ${locale.common.symbols}${locale.common.listSeparator}${file.loc} LOC`,
+            metric: pkg.title,
+            accent: file.color,
+            sourceNodeId: file.nodeId,
+            order: packageIndex * MAX_FILES_PER_PACKAGE + fileIndex + 1,
+        },
+        style: { width: STEP_W, height: STEP_H },
+    }
+}
+
+function buildLayerEdges(model: CardsGraphModel): CardsDomainFlowEdge[] {
+    const edgeWeights = new Map<string, { source: string; target: string; weight: number }>()
+
+    for (const relation of model.relations) {
+        const sourceLayer = layerIdForNode(model, relation.sourceNodeId)
+        const targetLayer = layerIdForNode(model, relation.targetNodeId)
+        if (!sourceLayer || !targetLayer || sourceLayer === targetLayer) continue
+        const key = `${sourceLayer.nodeId}->${targetLayer.nodeId}`
+        const current = edgeWeights.get(key)
+        if (current) current.weight += 1
+        else edgeWeights.set(key, { source: sourceLayer.nodeId, target: targetLayer.nodeId, weight: 1 })
+    }
+
+    return Array.from(edgeWeights.values()).map((edge) => ({
+        id: `domain-cross:${edge.source}:${edge.target}`,
+        source: edge.source,
+        target: edge.target,
+        type: 'smoothstep',
+        label: String(edge.weight),
+        animated: true,
+        style: { stroke: 'rgba(212,165,116,.5)', strokeDasharray: '6 4', strokeWidth: Math.min(4, 1.2 + edge.weight / 24) },
+        labelStyle: { fill: 'rgba(245,240,235,.72)', fontSize: 10 },
+        labelBgStyle: { fill: 'rgba(18,18,18,.88)', fillOpacity: 0.9 },
+        labelBgPadding: [5, 3],
+        labelBgBorderRadius: 4,
+    }))
+}
+
+function layerIdForNode(model: CardsGraphModel, nodeId: string): CardsLayer | null {
+    const selection = model.nodeToSelection.get(nodeId)
+    const pkg = packageForSelection(selection)
+    if (!pkg) return null
+    return model.layerByPackage.get(pkg.id) ?? null
+}
+
+function packageForSelection(selection: CardsSelection | undefined): CardsPackage | null {
+    if (!selection) return null
+    if (selection.kind === 'package') return selection.pkg
+    if (selection.kind === 'file') return selection.pkg ?? null
+    if (selection.kind === 'symbol') return selection.pkg ?? null
+    return null
+}
+
+function overviewPosition(index: number, total: number): { x: number; y: number } {
+    const columns = Math.max(2, Math.ceil(Math.sqrt(total)))
+    const col = index % columns
+    const row = Math.floor(index / columns)
+    return { x: col * 390, y: row * 250 }
+}
+
+function topPackages(packages: CardsPackage[], limit: number): CardsPackage[] {
+    return [...packages]
+        .sort((a, b) => packageSymbolCount(b) - packageSymbolCount(a) || b.fileCount - a.fileCount || a.title.localeCompare(b.title))
+        .slice(0, limit)
+}
+
+function topFiles(files: CardsFile[], limit: number): CardsFile[] {
+    return [...files]
+        .sort((a, b) => b.symbolCount - a.symbolCount || b.loc - a.loc || a.name.localeCompare(b.name))
+        .slice(0, limit)
+}
+
+function packageSymbolCount(pkg: CardsPackage): number {
+    return pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)
+}
