@@ -283,7 +283,8 @@
     color: var(--ua-text-muted);
 }
 
-.iconButton {
+.iconButton,
+.iconButtonActive {
     display: inline-flex;
     width: 24px;
     height: 24px;
@@ -295,7 +296,8 @@
     color: var(--ua-text-muted);
 }
 
-.iconButton:hover {
+.iconButton:hover,
+.iconButtonActive {
     color: var(--ua-accent);
     background: rgba(212, 165, 116, 0.08);
 }

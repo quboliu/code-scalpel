@@ -59,6 +59,8 @@ import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsDomainViewMode } from '../lib/cardsViewTypes'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
+import { copyTextToClipboard } from '../lib/cardsClipboard'
+import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
 
 interface Props {
     projectId: string
@@ -254,6 +256,10 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             document.querySelector<HTMLInputElement>('[data-testid="ua-cards-search-input"]')?.focus()
         })
     }, [setSearchOpen])
+
+    const copySearchChatContext = useCallback(async () => {
+        await copyTextToClipboard(buildCardsChatContextPrompt(model, query, locale, searchMode))
+    }, [locale, model, query, searchMode])
 
     const toggleFilterPanel = useCallback(() => {
         setFilterPanelOpen((open) => !open)
@@ -579,6 +585,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 revealSelection(result.selection, result.nodeId)
                 closeSearch()
             }}
+            onCopyContext={copySearchChatContext}
         />
     )
 

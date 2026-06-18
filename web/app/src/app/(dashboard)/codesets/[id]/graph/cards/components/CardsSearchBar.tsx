@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
-import { Search, X } from 'lucide-react'
+import { Check, Clipboard, Search, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
 import type { CardsLocale } from '../lib/locales'
@@ -15,6 +15,7 @@ export function CardsSearchBar({
     setMode,
     results,
     onReveal,
+    onCopyContext,
 }: {
     locale: CardsLocale
     query: string
@@ -25,9 +26,11 @@ export function CardsSearchBar({
     setMode: (mode: SearchMode) => void
     results: CardsSearchResult[]
     onReveal: (result: CardsSearchResult) => void
+    onCopyContext?: () => Promise<void>
 }) {
     const listboxId = useId()
     const [activeIndex, setActiveIndex] = useState(-1)
+    const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
     const showDropdown = open && query.trim().length > 0 && results.length > 0
     const boundedActiveIndex = results.length > 0 ? Math.min(Math.max(activeIndex, 0), results.length - 1) : -1
 
@@ -38,6 +41,10 @@ export function CardsSearchBar({
             return Math.min(current, results.length - 1)
         })
     }, [mode, query, results.length])
+
+    useEffect(() => {
+        setCopyState('idle')
+    }, [mode, query])
 
     const revealResult = (result: CardsSearchResult) => {
         setOpen(false)
@@ -77,7 +84,22 @@ export function CardsSearchBar({
         }
     }
 
+    const copyContext = async () => {
+        if (!onCopyContext) return
+        try {
+            await onCopyContext()
+            setCopyState('copied')
+        } catch {
+            setCopyState('failed')
+        }
+    }
+
     const optionId = (index: number) => `${listboxId}-option-${index}`
+    const copyLabel = copyState === 'copied'
+        ? locale.chatContext.copied
+        : copyState === 'failed'
+            ? locale.chatContext.copyFailed
+            : locale.chatContext.copyPrompt
 
     return (
         <div className={styles.searchRow}>
@@ -111,6 +133,18 @@ export function CardsSearchBar({
                     <span className={styles.searchCount}>
                         {results.length} {results.length === 1 ? locale.common.result : locale.common.results} ({mode === 'fuzzy' ? locale.common.fuzzy : locale.common.semantic})
                     </span>
+                )}
+                {query.trim() && onCopyContext && (
+                    <button
+                        type="button"
+                        onClick={copyContext}
+                        className={copyState === 'copied' ? styles.iconButtonActive : styles.iconButton}
+                        aria-label={copyLabel}
+                        title={copyLabel}
+                        data-testid="ua-cards-copy-chat-context"
+                    >
+                        {copyState === 'copied' ? <Check /> : <Clipboard />}
+                    </button>
                 )}
                 {query && (
                     <button type="button" onClick={() => {

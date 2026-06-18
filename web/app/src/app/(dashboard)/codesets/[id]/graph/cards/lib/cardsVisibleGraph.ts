@@ -391,7 +391,7 @@ export function buildSearchHits(model: CardsGraphModel, query: string, nodes: Ca
     return hits
 }
 
-export function buildSearchResults(model: CardsGraphModel, query: string, locale: CardsLocale, mode: SearchMode = 'fuzzy'): CardsSearchResult[] {
+export function buildSearchResults(model: CardsGraphModel, query: string, locale: CardsLocale, mode: SearchMode = 'fuzzy', limit = 5): CardsSearchResult[] {
     const normalizedQuery = normalizeSearchText(query)
     if (!normalizedQuery) return []
     const seen = new Set<string>()
@@ -435,7 +435,7 @@ export function buildSearchResults(model: CardsGraphModel, query: string, locale
     }
     return results
         .sort((a, b) => b.relevance - a.relevance || kindRank(a.selection.kind) - kindRank(b.selection.kind) || a.label.localeCompare(b.label))
-        .slice(0, 5)
+        .slice(0, limit)
 }
 
 const fallbackCardsLocale: SearchLocale = {
