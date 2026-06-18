@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import {
     ArrowLeft,
     CircleHelp,
-    Download,
     GitCompare,
     Languages,
     Moon,
@@ -11,6 +10,7 @@ import {
 } from 'lucide-react'
 
 import styles from '../cards.module.css'
+import { CardsExportMenu } from './CardsExportMenu'
 import { CardsFilterPanel } from './CardsFilterPanel'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
@@ -38,7 +38,6 @@ export function CardsHeader({
     onFilterPanelOpenChange,
     onFilterUpdate,
     onFilterReset,
-    onExport,
     onOpenPathFinder,
     onLocaleChange,
     onToggleTheme,
@@ -65,7 +64,6 @@ export function CardsHeader({
     onFilterPanelOpenChange: (open: boolean) => void
     onFilterUpdate: (next: (current: CardsFilterState) => CardsFilterState) => void
     onFilterReset: () => void
-    onExport: () => void
     onOpenPathFinder: () => void
     onLocaleChange: (localeCode: CardsLocaleCode) => void
     onToggleTheme: () => void
@@ -139,10 +137,7 @@ export function CardsHeader({
                     onUpdate={onFilterUpdate}
                     onReset={onFilterReset}
                 />
-                <button type="button" className={styles.headerButton} onClick={onExport}>
-                    <Download />
-                    {locale.common.export}
-                </button>
+                <CardsExportMenu model={model} locale={locale} />
                 <button type="button" className={styles.headerButton} onClick={onOpenPathFinder}>
                     <Route />
                     {locale.common.path}

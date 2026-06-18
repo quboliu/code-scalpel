@@ -241,24 +241,6 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         document.documentElement.classList.toggle('ua-cards-alt-theme')
     }, [])
 
-    const exportGraph = useCallback(() => {
-        const payload = {
-            stats: model.stats,
-            layers: model.layers.map((layer) => ({
-                id: layer.id,
-                packages: layer.packageCount,
-                files: layer.fileCount,
-                symbols: layer.symbolCount,
-            })),
-        }
-        const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
-        const link = document.createElement('a')
-        link.href = url
-        link.download = 'code-scalpel-cards-overview.json'
-        link.click()
-        URL.revokeObjectURL(url)
-    }, [model.layers, model.stats])
-
     useEffect(() => {
         resetPathFinderView()
     }, [resetPathFinderView, sliceKey])
@@ -287,7 +269,6 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 onFilterPanelOpenChange={setFilterPanelOpen}
                 onFilterUpdate={updateFilters}
                 onFilterReset={resetFilters}
-                onExport={exportGraph}
                 onOpenPathFinder={openPathFinder}
                 onLocaleChange={onLocaleChange}
                 onToggleTheme={toggleTheme}

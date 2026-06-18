@@ -122,6 +122,14 @@ const zhCardsLocale = {
         layersHint: '默认不过滤层级；勾选后只显示这些层级。',
         edgeCategories: '边类别',
     },
+    exportMenu: {
+        overviewJson: '概览 JSON',
+        nodesCsv: '节点 CSV',
+        edgesCsv: '边 CSV',
+        overviewDescription: '项目、层级和包摘要',
+        nodesDescription: '导出 layer、package、file、symbol',
+        edgesDescription: '导出符号关系和聚合状态',
+    },
     complexities: {
         simple: '简单',
         moderate: '中等',
@@ -303,6 +311,14 @@ const enCardsLocale: CardsLocale = {
         layers: 'Layers',
         layersHint: 'No layer filter is active by default. Select layers to narrow the view.',
         edgeCategories: 'Edge Categories',
+    },
+    exportMenu: {
+        overviewJson: 'Overview JSON',
+        nodesCsv: 'Nodes CSV',
+        edgesCsv: 'Edges CSV',
+        overviewDescription: 'Project, layer, and package summary',
+        nodesDescription: 'Export layers, packages, files, and symbols',
+        edgesDescription: 'Export symbol relations and aggregation state',
     },
     complexities: {
         simple: 'Simple',
