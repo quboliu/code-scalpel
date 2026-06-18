@@ -265,7 +265,7 @@ const zhCardsLocale = {
         {
             title: '搜索会导航到真实节点',
             body: '搜索 package、file 或 symbol 后，点击结果会进入它所在的图层，并高亮一跳关系。',
-            hint: 'Fuzzy 与 Semantic 入口先按 UA 交互保留，当前使用本地文本检索。',
+            hint: 'Fuzzy 使用直接文本匹配；Semantic 会基于 package、file、symbol 与关系上下文排序。',
         },
         {
             title: '边线复用同一套关系',
@@ -657,7 +657,7 @@ const enCardsLocale: CardsLocale = {
         {
             title: 'Search navigates to real graph nodes',
             body: 'Search for a package, file, or symbol, then click a result to enter its graph level and highlight one-hop relationships.',
-            hint: 'Fuzzy and Semantic controls are preserved in the UA interaction shape; current search is local text search.',
+            hint: 'Fuzzy uses direct text matching; Semantic ranks by package, file, symbol, and relation context.',
         },
         {
             title: 'Edges reuse the same relationship network',

@@ -274,8 +274,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         return { nodes: model.overviewNodes, edges: model.overviewEdges }
     }, [activeLayerId, activePackageId, model.detailByPackage, model.overviewEdges, model.overviewNodes, model.packageOverviewByLayer])
     const q = query.trim().toLowerCase()
-    const searchHits = useMemo(() => buildSearchHits(model, q, graphSlice.nodes), [graphSlice.nodes, model, q])
-    const searchResults = useMemo(() => buildSearchResults(model, q, locale), [locale, model, q])
+    const searchHits = useMemo(() => buildSearchHits(model, q, graphSlice.nodes, searchMode), [graphSlice.nodes, model, q, searchMode])
+    const searchResults = useMemo(() => buildSearchResults(model, q, locale, searchMode), [locale, model, q, searchMode])
     const graphNodeById = useMemo(() => new Map(graphSlice.nodes.map((node) => [node.id, node])), [graphSlice.nodes])
     const viewLabel = activePackage
         ? locale.common.packageDetail

@@ -7,6 +7,7 @@ import {
     type CardsFlowEdge,
     type CardsFlowNode,
     type CardsGraphModel,
+    type CardsPackage,
     type CardsSelection,
     type CardsSymbol,
 } from './cardsModel'
@@ -20,6 +21,7 @@ import {
     type CardsComplexity,
     type CardsFilterState,
     type CardsSearchResult,
+    type SearchMode,
 } from './cardsViewTypes'
 import { normalizeSourcePath } from './cardsViewUtils'
 
@@ -32,6 +34,33 @@ type ProjectedEdgeBucket = {
     relTypes: Set<string>
     scopes: Set<string>
     baseEdge: CardsFlowEdge
+}
+
+type SearchContextIndexes = {
+    packageById: Map<string, CardsPackage>
+    fileById: Map<string, CardsFile>
+    symbolById: Map<string, CardsSymbol>
+}
+
+type SearchCandidate = {
+    id: string
+    label: string
+    type: string
+    detail: string
+    directText: string
+    semanticText: string
+    centrality: number
+}
+
+type SearchScore = {
+    matched: boolean
+    relevance: number
+}
+
+type SearchLocale = {
+    nodeKinds: Pick<CardsLocale['nodeKinds'], 'layer' | 'package' | 'file' | 'symbol'>
+    common: Pick<CardsLocale['common'], 'packages' | 'files'>
+    panel: Pick<CardsLocale['panel'], 'aggregated'>
 }
 
 export function createInitialFilterState(model: CardsGraphModel): CardsFilterState {
@@ -296,45 +325,43 @@ export function decorateEdge(edge: CardsFlowEdge, hasSelection: boolean, selecte
     }
 }
 
-export function buildSearchHits(model: CardsGraphModel, query: string, nodes: CardsFlowNode[]): Set<string> {
-    if (!query) return new Set()
+export function buildSearchHits(model: CardsGraphModel, query: string, nodes: CardsFlowNode[], mode: SearchMode = 'fuzzy'): Set<string> {
+    const normalizedQuery = normalizeSearchText(query)
+    if (!normalizedQuery) return new Set()
     const hits = new Set<string>()
+    const indexes = buildSearchContextIndexes(model)
     for (const node of nodes) {
-        const haystack = `${node.data.label} ${node.data.subtitle} ${node.data.detail} ${node.data.metric}`.toLowerCase()
-        if (haystack.includes(query)) {
+        const selection = model.nodeToSelection.get(node.id)
+        const candidate = selection
+            ? candidateFromSelection(selection, model, fallbackCardsLocale, indexes)
+            : candidateFromNode(node)
+        if (scoreSearchCandidate(candidate, normalizedQuery, mode).matched) {
             hits.add(node.id)
-            const selection = model.nodeToSelection.get(node.id)
-            if (selection?.kind === 'file') hits.add(selection.file.packageId ? `pkg:${selection.file.packageId}` : '')
-            if (selection?.kind === 'symbol') {
-                if (selection.file) hits.add(selection.file.nodeId)
-                if (selection.pkg) hits.add(selection.pkg.nodeId)
-            }
+            addSearchAncestors(hits, selection)
         }
     }
     hits.delete('')
     return hits
 }
 
-export function buildSearchResults(model: CardsGraphModel, query: string, locale: CardsLocale): CardsSearchResult[] {
-    if (!query) return []
+export function buildSearchResults(model: CardsGraphModel, query: string, locale: CardsLocale, mode: SearchMode = 'fuzzy'): CardsSearchResult[] {
+    const normalizedQuery = normalizeSearchText(query)
+    if (!normalizedQuery) return []
     const seen = new Set<string>()
     const results: CardsSearchResult[] = []
+    const indexes = buildSearchContextIndexes(model)
     for (const selection of Array.from(model.nodeToSelection.values())) {
         if (seen.has(selection.nodeId)) continue
         seen.add(selection.nodeId)
-        const label = selectionLabel(selection)
-        const detail = selectionDetail(selection, locale)
-        const type = selectionKind(selection, locale)
-        const haystack = `${label} ${detail} ${type} ${selection.id}`.toLowerCase()
-        if (!haystack.includes(query)) continue
-        const starts = label.toLowerCase().startsWith(query)
-        const exact = label.toLowerCase() === query || selection.id.toLowerCase() === query
+        const candidate = candidateFromSelection(selection, model, locale, indexes)
+        const score = scoreSearchCandidate(candidate, normalizedQuery, mode)
+        if (!score.matched) continue
         results.push({
             nodeId: selection.nodeId,
-            label,
-            type,
-            detail,
-            relevance: exact ? 99 : starts ? 86 : Math.max(42, 78 - haystack.indexOf(query)),
+            label: candidate.label,
+            type: candidate.type,
+            detail: candidate.detail,
+            relevance: score.relevance,
             selection,
         })
     }
@@ -346,23 +373,260 @@ export function buildSearchResults(model: CardsGraphModel, query: string, locale
         if (seen.has(symbol.nodeId)) continue
         const fileSelection = fileSelectionById.get(symbol.fileId)
         if (!fileSelection) continue
-        const haystack = `${symbol.name} ${symbol.kind} ${symbol.fileId} ${symbol.id}`.toLowerCase()
-        if (!haystack.includes(query)) continue
-        const starts = symbol.name.toLowerCase().startsWith(query)
-        const exact = symbol.name.toLowerCase() === query || symbol.id.toLowerCase() === query
+        const candidate = candidateFromSymbol(symbol, fileSelection.file, fileSelection.pkg, model, locale, indexes)
+        const score = scoreSearchCandidate(candidate, normalizedQuery, mode)
+        if (!score.matched) continue
         seen.add(symbol.nodeId)
         results.push({
             nodeId: symbol.rendered ? symbol.nodeId : fileSelection.nodeId,
             label: symbol.name,
             type: symbol.kind || locale.nodeKinds.symbol,
             detail: symbol.rendered ? symbol.fileId : `${symbol.fileId} · ${locale.panel.aggregated}`,
-            relevance: exact ? 98 : starts ? 84 : Math.max(40, 74 - haystack.indexOf(query)),
+            relevance: score.relevance,
             selection: symbol.rendered ? model.nodeToSelection.get(symbol.nodeId) ?? fileSelection : fileSelection,
         })
     }
     return results
         .sort((a, b) => b.relevance - a.relevance || kindRank(a.selection.kind) - kindRank(b.selection.kind) || a.label.localeCompare(b.label))
         .slice(0, 5)
+}
+
+const fallbackCardsLocale: SearchLocale = {
+    nodeKinds: {
+        layer: 'layer',
+        package: 'package',
+        file: 'file',
+        symbol: 'symbol',
+    },
+    common: {
+        packages: 'packages',
+        files: 'files',
+    },
+    panel: {
+        aggregated: 'aggregated',
+    },
+}
+
+function buildSearchContextIndexes(model: CardsGraphModel): SearchContextIndexes {
+    return {
+        packageById: new Map(model.packages.map((pkg) => [pkg.id, pkg])),
+        fileById: new Map(model.files.map((file) => [file.id, file])),
+        symbolById: new Map(model.symbols.map((symbol) => [symbol.id, symbol])),
+    }
+}
+
+function candidateFromNode(node: CardsFlowNode): SearchCandidate {
+    const directText = [
+        node.id,
+        node.data.label,
+        node.data.subtitle,
+        node.data.detail,
+        node.data.metric,
+        node.data.mutedMetric,
+        node.data.eyebrow,
+        node.data.kind,
+    ].filter(Boolean).join(' ')
+    return {
+        id: node.id,
+        label: String(node.data.label ?? node.id),
+        type: String(node.data.kind ?? ''),
+        detail: String(node.data.detail ?? node.data.subtitle ?? ''),
+        directText,
+        semanticText: directText,
+        centrality: 0,
+    }
+}
+
+function candidateFromSelection(
+    selection: CardsSelection,
+    model: CardsGraphModel,
+    locale: SearchLocale,
+    indexes: SearchContextIndexes,
+): SearchCandidate {
+    if (selection.kind === 'symbol') {
+        return candidateFromSymbol(selection.symbol, selection.file, selection.pkg, model, locale, indexes)
+    }
+
+    const label = selectionLabel(selection)
+    const detail = selectionDetail(selection, locale)
+    const type = selectionKind(selection, locale)
+    const directParts = [label, detail, type, selection.id, selection.nodeId]
+    const semanticParts = [...directParts]
+
+    if (selection.kind === 'layer') {
+        semanticParts.push(
+            `${selection.layer.packageCount} packages`,
+            `${selection.layer.fileCount} files`,
+            `${selection.layer.symbolCount} symbols`,
+            ...limited(selection.layer.packages.map((pkg) => pkg.title), 120),
+            ...limited(selection.layer.packages.flatMap((pkg) => pkg.files.map((file) => file.name)), 160),
+        )
+    } else if (selection.kind === 'package') {
+        const layer = model.layerByPackage.get(selection.pkg.id)
+        if (layer?.title) semanticParts.push(layer.title)
+        semanticParts.push(
+            `${selection.pkg.files.length} files`,
+            `${selection.pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)} symbols`,
+            ...limited(selection.pkg.files.flatMap((file) => [file.name, file.id]), 160),
+            ...limited(selection.pkg.files.flatMap((file) => file.symbols.map((symbol) => `${symbol.name} ${symbol.kind}`)), 180),
+        )
+    } else if (selection.kind === 'file') {
+        const pkg = selection.pkg ?? indexes.packageById.get(selection.file.packageId)
+        if (pkg?.title) semanticParts.push(pkg.title)
+        semanticParts.push(
+            `${selection.file.symbolCount} symbols`,
+            `${selection.file.loc} loc`,
+            ...limited(selection.file.symbols.flatMap((symbol) => [symbol.name, symbol.kind]), 180),
+        )
+    }
+
+    const semanticText = semanticParts.filter(Boolean).join(' ')
+    return {
+        id: selection.id,
+        label,
+        type,
+        detail,
+        directText: directParts.filter(Boolean).join(' '),
+        semanticText,
+        centrality: semanticCentrality(selection),
+    }
+}
+
+function candidateFromSymbol(
+    symbol: CardsSymbol,
+    file: CardsFile | undefined,
+    pkg: CardsPackage | undefined,
+    model: CardsGraphModel,
+    locale: SearchLocale,
+    indexes: SearchContextIndexes,
+): SearchCandidate {
+    const fileFromIndex = file ?? indexes.fileById.get(symbol.fileId)
+    const pkgFromIndex = pkg ?? (fileFromIndex ? indexes.packageById.get(fileFromIndex.packageId) : undefined)
+    const label = symbol.name
+    const type = symbol.kind || locale.nodeKinds.symbol
+    const detail = normalizeSourcePath(symbol.fileId)
+    const directParts = [label, detail, type, symbol.id, symbol.nodeId, symbol.fileId]
+    const relationParts = symbolRelationTerms(symbol, indexes)
+    const semanticParts = [
+        ...directParts,
+        fileFromIndex?.name,
+        fileFromIndex?.id,
+        pkgFromIndex?.title,
+        `${symbol.degree} links`,
+        `${symbol.loc} loc`,
+        ...relationParts,
+    ]
+    return {
+        id: symbol.id,
+        label,
+        type,
+        detail,
+        directText: directParts.filter(Boolean).join(' '),
+        semanticText: semanticParts.filter(Boolean).join(' '),
+        centrality: symbol.degree,
+    }
+}
+
+function symbolRelationTerms(symbol: CardsSymbol, indexes: SearchContextIndexes): string[] {
+    const terms: string[] = []
+    for (const relation of [...symbol.incoming, ...symbol.outgoing]) {
+        const otherId = relation.source === symbol.id ? relation.target : relation.source
+        const other = indexes.symbolById.get(otherId)
+        const otherFile = other ? indexes.fileById.get(other.fileId) : undefined
+        const otherPackage = otherFile ? indexes.packageById.get(otherFile.packageId) : undefined
+        terms.push(relation.relType)
+        if (relation.scope) terms.push(relation.scope)
+        if (other?.name) terms.push(other.name)
+        if (other?.kind) terms.push(other.kind)
+        if (otherFile?.name) terms.push(otherFile.name)
+        if (otherPackage?.title) terms.push(otherPackage.title)
+    }
+    return terms.filter(Boolean) as string[]
+}
+
+function scoreSearchCandidate(candidate: SearchCandidate, query: string, mode: SearchMode): SearchScore {
+    return mode === 'semantic' ? semanticScore(candidate, query) : fuzzyScore(candidate, query)
+}
+
+function fuzzyScore(candidate: SearchCandidate, query: string): SearchScore {
+    const directText = normalizeSearchText(candidate.directText)
+    const index = directText.indexOf(query)
+    if (index < 0) return { matched: false, relevance: 0 }
+    const label = normalizeSearchText(candidate.label)
+    const exact = label === query || normalizeSearchText(candidate.id) === query
+    const starts = label.startsWith(query)
+    return {
+        matched: true,
+        relevance: clampRelevance(exact ? 99 : starts ? 86 : Math.max(42, 78 - index)),
+    }
+}
+
+function semanticScore(candidate: SearchCandidate, query: string): SearchScore {
+    const direct = fuzzyScore(candidate, query)
+    const tokens = tokenizeSearch(query)
+    const semanticText = normalizeSearchText(candidate.semanticText)
+    const directText = normalizeSearchText(candidate.directText)
+    const label = normalizeSearchText(candidate.label)
+    const detail = normalizeSearchText(candidate.detail)
+    const type = normalizeSearchText(candidate.type)
+    const queryParts = tokens.length > 0 ? tokens : [query]
+    let weightedMatches = 0
+    for (const token of queryParts) {
+        if (label.includes(token)) weightedMatches += 1
+        else if (detail.includes(token) || type.includes(token)) weightedMatches += 0.82
+        else if (directText.includes(token)) weightedMatches += 0.72
+        else if (semanticText.includes(token)) weightedMatches += 0.5
+    }
+    if (!direct.matched && weightedMatches === 0) return { matched: false, relevance: 0 }
+
+    const coverage = weightedMatches / queryParts.length
+    const directBoost = direct.matched ? Math.max(8, direct.relevance - 70) : 0
+    const labelBoost = label.includes(query) ? 14 : queryParts.some((token) => label.includes(token)) ? 8 : 0
+    const contextBoost = !direct.matched && semanticText.includes(query) ? 14 : semanticText.includes(query) ? 5 : 0
+    const centralityBoost = Math.min(8, Math.log2(Math.max(0, candidate.centrality) + 1) * 2)
+    const rawRelevance = 43 + coverage * 34 + directBoost + labelBoost + contextBoost + centralityBoost
+    const exact = label === query || normalizeSearchText(candidate.id) === query
+    const starts = label.startsWith(query)
+    const relevanceCap = exact ? 99 : starts ? 96 : direct.matched ? 90 : 84
+    return {
+        matched: true,
+        relevance: clampRelevance(Math.min(rawRelevance, relevanceCap)),
+    }
+}
+
+function normalizeSearchText(value: unknown): string {
+    return String(value ?? '').trim().toLowerCase()
+}
+
+function tokenizeSearch(value: string): string[] {
+    const expanded = String(value)
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[_./:#-]+/g, ' ')
+    const tokens = expanded.toLowerCase().match(/[a-z0-9]+/g) ?? []
+    return Array.from(new Set(tokens.filter((token) => token.length > 1)))
+}
+
+function clampRelevance(value: number): number {
+    return Math.max(1, Math.min(99, Math.round(value)))
+}
+
+function limited<T>(items: T[], limit: number): T[] {
+    return items.slice(0, limit)
+}
+
+function semanticCentrality(selection: CardsSelection): number {
+    if (selection.kind === 'symbol') return selection.symbol.degree
+    if (selection.kind === 'file') return selection.file.symbolCount
+    if (selection.kind === 'package') return selection.pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)
+    return selection.layer.symbolCount
+}
+
+function addSearchAncestors(hits: Set<string>, selection: CardsSelection | undefined) {
+    if (selection?.kind === 'file') hits.add(selection.file.packageId ? `pkg:${selection.file.packageId}` : '')
+    if (selection?.kind === 'symbol') {
+        if (selection.file) hits.add(selection.file.nodeId)
+        if (selection.pkg) hits.add(selection.pkg.nodeId)
+    }
 }
 
 function kindRank(kind: string): number {
@@ -372,7 +636,7 @@ function kindRank(kind: string): number {
     return 3
 }
 
-function selectionKind(selection: CardsSelection, locale: CardsLocale): string {
+function selectionKind(selection: CardsSelection, locale: SearchLocale): string {
     if (selection.kind === 'layer') return locale.nodeKinds.layer
     if (selection.kind === 'package') return locale.nodeKinds.package
     if (selection.kind === 'file') return locale.nodeKinds.file
@@ -386,7 +650,7 @@ export function selectionLabel(selection: CardsSelection): string {
     return selection.symbol.name
 }
 
-function selectionDetail(selection: CardsSelection, locale: CardsLocale): string {
+function selectionDetail(selection: CardsSelection, locale: SearchLocale): string {
     if (selection.kind === 'layer') return `${selection.layer.packageCount} ${locale.common.packages} · ${selection.layer.fileCount} ${locale.common.files}`
     if (selection.kind === 'package') return `${selection.pkg.files.length} ${locale.common.files}`
     if (selection.kind === 'file') return normalizeSourcePath(selection.file.id)
