@@ -6,6 +6,7 @@ import {
     buildCardsEdgesCsv,
     buildCardsNodesCsv,
     buildCardsOverviewExport,
+    buildCardsVisibleGraph,
     rowsToCsv,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExportPayloads'
 import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
@@ -31,13 +32,15 @@ describe('cardsExportPayloads', () => {
     it('builds a sanitized current graph JSON export', () => {
         const graph = buildCardsCurrentGraphExport(
             fixtureModel(),
-            fixtureNodes(),
-            fixtureEdges(),
+            fixtureNodesWithHidden(),
+            fixtureEdgesWithHidden(),
             { x: 10, y: 20, zoom: 0.75 },
             '2026-06-18T00:00:00.000Z',
         )
 
         expect(graph.viewport).toEqual({ x: 10, y: 20, zoom: 0.75 })
+        expect(graph.nodes.map((node) => node.id)).toEqual(['pkg-node', 'file-node'])
+        expect(graph.edges.map((edge) => edge.id)).toEqual(['edge-1'])
         expect(graph.nodes[0]).toEqual({
             id: 'pkg-node',
             type: 'cardsNode',
@@ -64,15 +67,27 @@ describe('cardsExportPayloads', () => {
         })
     })
 
+    it('normalizes current graph exports to visible nodes and valid visible edges', () => {
+        const visibleGraph = buildCardsVisibleGraph(fixtureNodesWithHidden(), fixtureEdgesWithHidden())
+
+        expect(visibleGraph.nodes.map((node) => node.id)).toEqual(['pkg-node', 'file-node'])
+        expect(visibleGraph.edges.map((edge) => edge.id)).toEqual(['edge-1'])
+    })
+
     it('builds clean SVG with escaped labels and curved edges', () => {
-        const svg = buildCardsCleanSvg(fixtureNodes(), fixtureEdges())
+        const svg = buildCardsCleanSvg(fixtureNodesWithHidden(), fixtureEdgesWithHidden())
 
         expect(svg).not.toBeNull()
         expect(svg?.width).toBeGreaterThan(300)
         expect(svg?.height).toBeGreaterThan(170)
         expect(svg?.svgContent).toContain('<path d="M')
         expect(svg?.svgContent).toContain('Runtime &lt;core&gt;')
+        expect(svg?.svgContent).not.toContain('Hidden dependency')
         expect(svg?.svgContent).toContain('stroke="#33aaff"')
+    })
+
+    it('returns null for clean SVG when the current graph has no visible nodes', () => {
+        expect(buildCardsCleanSvg(fixtureNodes().map((node) => ({ ...node, hidden: true })), fixtureEdges())).toBeNull()
     })
 })
 
@@ -195,6 +210,28 @@ function fixtureNodes(): CardsFlowNode[] {
     ]
 }
 
+function fixtureNodesWithHidden(): CardsFlowNode[] {
+    return [
+        ...fixtureNodes(),
+        {
+            id: 'hidden-node',
+            type: 'cardsNode',
+            hidden: true,
+            position: { x: 720, y: 120 },
+            width: 220,
+            height: 112,
+            data: {
+                kind: 'file',
+                label: 'Hidden dependency',
+                subtitle: 'Filtered',
+                detail: 'hidden',
+                accent: '#999999',
+                metric: 'hidden',
+            },
+        },
+    ]
+}
+
 function fixtureEdges(): CardsFlowEdge[] {
     return [
         {
@@ -202,6 +239,37 @@ function fixtureEdges(): CardsFlowEdge[] {
             source: 'pkg-node',
             target: 'file-node',
             type: 'smoothstep',
+            data: {
+                kind: 'relation',
+                relType: 'calls',
+                sourceEntity: 'pkg-runtime',
+                targetEntity: 'file-analyzer',
+            },
+        },
+    ]
+}
+
+function fixtureEdgesWithHidden(): CardsFlowEdge[] {
+    return [
+        ...fixtureEdges(),
+        {
+            id: 'edge-hidden-target',
+            source: 'pkg-node',
+            target: 'hidden-node',
+            type: 'smoothstep',
+            data: {
+                kind: 'relation',
+                relType: 'calls',
+                sourceEntity: 'pkg-runtime',
+                targetEntity: 'hidden-dependency',
+            },
+        },
+        {
+            id: 'edge-hidden-flag',
+            source: 'pkg-node',
+            target: 'file-node',
+            type: 'smoothstep',
+            hidden: true,
             data: {
                 kind: 'relation',
                 relType: 'calls',

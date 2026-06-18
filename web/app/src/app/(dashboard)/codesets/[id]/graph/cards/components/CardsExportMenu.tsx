@@ -8,6 +8,7 @@ import type { CardsLocale } from '../lib/locales'
 import {
     buildCardsCleanSvg,
     buildCardsCurrentGraphExport,
+    buildCardsVisibleGraph,
     buildCardsEdgesCsv,
     buildCardsNodesCsv,
     buildCardsOverviewExport,
@@ -66,13 +67,17 @@ export function CardsExportMenu({
     const exportGraphJson = useCallback(() => {
         const nodes = reactFlow.getNodes() as CardsFlowNode[]
         const edges = reactFlow.getEdges() as CardsFlowEdge[]
+        if (buildCardsVisibleGraph(nodes, edges).nodes.length === 0) {
+            window.alert(locale.exportMenu.noGraphData)
+            return
+        }
         downloadText(
             'code-scalpel-cards-graph.json',
             'application/json;charset=utf-8',
             JSON.stringify(buildCardsCurrentGraphExport(model, nodes, edges, reactFlow.getViewport()), null, 2),
         )
         updateOpen(false)
-    }, [model, reactFlow, updateOpen])
+    }, [locale.exportMenu.noGraphData, model, reactFlow, updateOpen])
 
     const exportGraphSvg = useCallback(() => {
         const result = buildCardsCleanSvg(reactFlow.getNodes(), reactFlow.getEdges())

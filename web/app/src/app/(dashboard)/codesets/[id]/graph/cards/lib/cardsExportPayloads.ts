@@ -3,8 +3,8 @@ import type { Edge, Node, Viewport } from '@xyflow/react'
 import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel, CardsNodeData } from './cardsModel'
 import { normalizeSourcePath } from './cardsViewUtils'
 
-type ExportableNode = Pick<Node, 'id' | 'position' | 'width' | 'height' | 'type' | 'data'>
-type ExportableEdge = Pick<Edge, 'id' | 'source' | 'target' | 'type' | 'data'>
+type ExportableNode = Pick<Node, 'id' | 'position' | 'width' | 'height' | 'type' | 'data'> & { hidden?: boolean }
+type ExportableEdge = Pick<Edge, 'id' | 'source' | 'target' | 'type' | 'data'> & { hidden?: boolean }
 
 export function buildCardsOverviewExport(model: CardsGraphModel, exportedAt = new Date().toISOString()) {
     return {
@@ -36,11 +36,12 @@ export function buildCardsCurrentGraphExport(
     viewport: Viewport,
     exportedAt = new Date().toISOString(),
 ) {
+    const visibleGraph = buildCardsVisibleGraph(nodes, edges)
     return {
         exportedAt,
         stats: model.stats,
         viewport,
-        nodes: nodes.map((node) => ({
+        nodes: visibleGraph.nodes.map((node) => ({
             id: node.id,
             type: node.type ?? null,
             position: node.position,
@@ -48,7 +49,7 @@ export function buildCardsCurrentGraphExport(
             height: node.height ?? null,
             data: sanitizeNodeData(node.data),
         })),
-        edges: edges.map((edge) => ({
+        edges: visibleGraph.edges.map((edge) => ({
             id: edge.id,
             source: edge.source,
             target: edge.target,
@@ -123,17 +124,20 @@ export function buildCardsEdgesCsv(model: CardsGraphModel): string {
 }
 
 export function buildCardsCleanSvg(nodes: ExportableNode[], edges: ExportableEdge[]): { svgContent: string; width: number; height: number } | null {
-    if (nodes.length === 0) return null
+    const visibleGraph = buildCardsVisibleGraph(nodes, edges)
+    const visibleNodes = visibleGraph.nodes
+    const visibleEdges = visibleGraph.edges
+    if (visibleNodes.length === 0) return null
 
-    const bounds = graphBounds(nodes)
+    const bounds = graphBounds(visibleNodes)
     const padding = 56
     const width = Math.ceil(bounds.maxX - bounds.minX + padding * 2)
     const height = Math.ceil(bounds.maxY - bounds.minY + padding * 2)
     const offsetX = -bounds.minX + padding
     const offsetY = -bounds.minY + padding
-    const nodeById = new Map(nodes.map((node) => [node.id, node]))
+    const nodeById = new Map(visibleNodes.map((node) => [node.id, node]))
 
-    const edgeSvg = edges.map((edge) => {
+    const edgeSvg = visibleEdges.map((edge) => {
         const source = nodeById.get(edge.source)
         const target = nodeById.get(edge.target)
         if (!source || !target) return ''
@@ -148,7 +152,7 @@ export function buildCardsCleanSvg(nodes: ExportableNode[], edges: ExportableEdg
         return `<path d="M ${round(sx)} ${round(sy)} Q ${round(mx)} ${round(my)} ${round(tx)} ${round(ty)}" fill="none" stroke="rgba(212,165,116,0.42)" stroke-width="2" stroke-linecap="round"/>`
     }).join('')
 
-    const nodeSvg = nodes.map((node) => {
+    const nodeSvg = visibleNodes.map((node) => {
         const box = nodeBox(node)
         const x = node.position.x + offsetX
         const y = node.position.y + offsetY
@@ -173,6 +177,20 @@ export function buildCardsCleanSvg(nodes: ExportableNode[], edges: ExportableEdg
     ].join('')
 
     return { svgContent, width, height }
+}
+
+export function buildCardsVisibleGraph<N extends ExportableNode, E extends ExportableEdge>(
+    nodes: N[],
+    edges: E[],
+): { nodes: N[]; edges: E[] } {
+    const visibleNodes = nodes.filter((node) => node.hidden !== true)
+    const visibleNodeIds = new Set(visibleNodes.map((node) => node.id))
+    const visibleEdges = edges.filter((edge) => (
+        edge.hidden !== true
+        && visibleNodeIds.has(edge.source)
+        && visibleNodeIds.has(edge.target)
+    ))
+    return { nodes: visibleNodes, edges: visibleEdges }
 }
 
 export function rowsToCsv(rows: string[][]): string {
