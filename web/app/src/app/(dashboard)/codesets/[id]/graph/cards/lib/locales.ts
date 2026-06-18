@@ -178,6 +178,10 @@ const zhCardsLocale = {
         scope: '范围',
         rendered: '已渲染',
         aggregated: '聚合',
+        oneHopNetwork: '一跳关系',
+        pathExplanation: '路径说明',
+        entityPath: '实体路径',
+        noRelations: '当前节点没有可展示的一跳关系。',
     },
 }
 
@@ -356,6 +360,10 @@ const enCardsLocale: CardsLocale = {
         scope: 'Scope',
         rendered: 'Rendered',
         aggregated: 'Aggregated',
+        oneHopNetwork: 'One-hop network',
+        pathExplanation: 'Path explanation',
+        entityPath: 'Entity path',
+        noRelations: 'No one-hop relationships are available for this node.',
     },
 }
 

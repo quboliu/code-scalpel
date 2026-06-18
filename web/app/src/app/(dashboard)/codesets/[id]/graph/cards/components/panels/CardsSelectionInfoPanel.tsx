@@ -9,6 +9,7 @@ import {
 } from '../../lib/cardsModel'
 import type { CardsLocale } from '../../lib/locales'
 import { normalizeSourcePath } from '../../lib/cardsViewUtils'
+import { CardsRelationshipPanel } from './CardsRelationshipPanel'
 import { MetricGrid, PanelTitle, SectionTitle } from './CardsPanelPrimitives'
 
 export function InfoPanel({
@@ -52,6 +53,7 @@ export function InfoPanel({
                         [locale.panel.symbolCount, layer.symbolCount],
                     ]}
                 />
+                <CardsRelationshipPanel selection={selection} model={model} locale={locale} onPick={onPick} />
                 <SectionTitle>{locale.common.packages}</SectionTitle>
                 <div className={styles.list}>
                     {layer.packages.slice(0, 80).map((pkg) => (
@@ -79,6 +81,7 @@ export function InfoPanel({
                         [locale.panel.spread, `${Math.round(pkg.spread * 100)}%`],
                     ]}
                 />
+                <CardsRelationshipPanel selection={selection} model={model} locale={locale} onPick={onPick} />
                 <SectionTitle>{locale.panel.files}</SectionTitle>
                 <div className={styles.list}>
                     {pkg.files.slice(0, 80).map((file) => (
@@ -109,6 +112,7 @@ export function InfoPanel({
                     <Code2 />
                     {locale.common.openCode}
                 </button>
+                <CardsRelationshipPanel selection={selection} model={model} locale={locale} onPick={onPick} />
                 <SectionTitle>{locale.panel.symbols}</SectionTitle>
                 <div className={styles.list}>
                     {file.symbols.slice(0, 100).map((symbol) => (
@@ -138,6 +142,7 @@ export function InfoPanel({
                 <Code2 />
                 {locale.common.openCode}
             </button>
+            <CardsRelationshipPanel selection={selection} model={model} locale={locale} onPick={onPick} />
             <RelationList title={locale.panel.outgoing} relations={symbol.outgoing} locale={locale} onPick={onPick} />
             <RelationList title={locale.panel.incoming} relations={symbol.incoming} locale={locale} onPick={onPick} incoming />
         </div>
