@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { FileText, Info, Menu, Network, Search, X, type LucideIcon } from 'lucide-react'
 
 import styles from '../cards.module.css'
@@ -65,6 +65,23 @@ export function CardsMobileDashboardShell({
     overlay,
     commandPalette,
 }: CardsMobileDashboardShellProps) {
+    useEffect(() => {
+        if (!drawerOpen) return
+        const originalOverflow = document.body.style.overflow
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            onDrawerOpenChange(false)
+        }
+
+        document.body.style.overflow = 'hidden'
+        document.addEventListener('keydown', onKeyDown)
+        return () => {
+            document.body.style.overflow = originalOverflow
+            document.removeEventListener('keydown', onKeyDown)
+        }
+    }, [drawerOpen, onDrawerOpenChange])
+
     return (
         <div
             className={`${rootClassName} ${styles.mobileRoot}`}
