@@ -11,9 +11,13 @@ export function useCardsKeyboardShortcuts({
     closeFilterPanel,
     pathFinderOpen,
     closePathFinder,
+    openPathFinder,
+    exportMenuOpen,
+    closeExportMenu,
     codeViewerExpanded,
     collapseCodeViewer,
     hasCodeViewerSelection,
+    hasSelectedNode,
     closeCodeViewer,
     clearSelection,
     closeSearch,
@@ -24,14 +28,26 @@ export function useCardsKeyboardShortcuts({
     closeHelp,
     openSearch,
     openHelp,
+    canGoBack,
+    goBack,
+    tourActive,
+    onTourPrevious,
+    onTourNext,
+    toggleDiffMode,
+    toggleFilterPanel,
+    toggleExportMenu,
 }: {
     filterPanelOpen: boolean
     closeFilterPanel: () => void
     pathFinderOpen: boolean
     closePathFinder: () => void
+    openPathFinder: () => void
+    exportMenuOpen: boolean
+    closeExportMenu: () => void
     codeViewerExpanded: boolean
     collapseCodeViewer: () => void
     hasCodeViewerSelection: boolean
+    hasSelectedNode: boolean
     closeCodeViewer: () => void
     clearSelection: () => void
     closeSearch: () => void
@@ -42,6 +58,14 @@ export function useCardsKeyboardShortcuts({
     closeHelp: () => void
     openSearch: () => void
     openHelp: () => void
+    canGoBack: boolean
+    goBack: () => void
+    tourActive: boolean
+    onTourPrevious: () => void
+    onTourNext: () => void
+    toggleDiffMode: () => void
+    toggleFilterPanel: () => void
+    toggleExportMenu: () => void
 }) {
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
@@ -59,39 +83,81 @@ export function useCardsKeyboardShortcuts({
                 return
             }
             if (matchesShortcut(event, 'escape', textEntry)) {
-                if (commandPaletteOpen) {
+                const consume = () => {
                     event.preventDefault()
                     event.stopPropagation()
+                }
+                if (commandPaletteOpen) {
+                    consume()
                     closeCommandPalette()
                 } else if (helpOpen) {
-                    event.preventDefault()
-                    event.stopPropagation()
+                    consume()
                     closeHelp()
                 } else if (filterPanelOpen) {
-                    event.preventDefault()
-                    event.stopPropagation()
+                    consume()
                     closeFilterPanel()
                 } else if (pathFinderOpen) {
-                    event.preventDefault()
-                    event.stopPropagation()
+                    consume()
                     closePathFinder()
+                } else if (exportMenuOpen) {
+                    consume()
+                    closeExportMenu()
                 } else if (codeViewerExpanded) {
-                    event.preventDefault()
-                    event.stopPropagation()
+                    consume()
                     collapseCodeViewer()
                 } else if (hasCodeViewerSelection) {
-                    event.preventDefault()
-                    event.stopPropagation()
+                    consume()
                     closeCodeViewer()
-                } else {
+                } else if (hasSelectedNode) {
+                    consume()
                     clearSelection()
+                } else if (canGoBack) {
+                    consume()
+                    goBack()
                 }
                 closeSearch()
+                return
             }
             if (matchesShortcut(event, 'help', textEntry)) {
                 event.preventDefault()
                 event.stopPropagation()
                 openHelp()
+                return
+            }
+            if (matchesShortcut(event, 'tourNext', textEntry)) {
+                event.preventDefault()
+                event.stopPropagation()
+                if (tourActive) onTourNext()
+                return
+            }
+            if (matchesShortcut(event, 'tourPrevious', textEntry)) {
+                event.preventDefault()
+                event.stopPropagation()
+                if (tourActive) onTourPrevious()
+                return
+            }
+            if (matchesShortcut(event, 'toggleDiff', textEntry)) {
+                event.preventDefault()
+                event.stopPropagation()
+                toggleDiffMode()
+                return
+            }
+            if (matchesShortcut(event, 'toggleFilter', textEntry)) {
+                event.preventDefault()
+                event.stopPropagation()
+                toggleFilterPanel()
+                return
+            }
+            if (matchesShortcut(event, 'toggleExport', textEntry)) {
+                event.preventDefault()
+                event.stopPropagation()
+                toggleExportMenu()
+                return
+            }
+            if (matchesShortcut(event, 'openPathFinder', textEntry)) {
+                event.preventDefault()
+                event.stopPropagation()
+                openPathFinder()
             }
         }
         document.addEventListener('keydown', onKey, true)
@@ -100,6 +166,7 @@ export function useCardsKeyboardShortcuts({
         clearSelection,
         closeCodeViewer,
         closeCommandPalette,
+        closeExportMenu,
         closeFilterPanel,
         closeHelp,
         closePathFinder,
@@ -107,13 +174,24 @@ export function useCardsKeyboardShortcuts({
         codeViewerExpanded,
         commandPaletteOpen,
         collapseCodeViewer,
+        canGoBack,
+        exportMenuOpen,
         filterPanelOpen,
+        goBack,
         hasCodeViewerSelection,
+        hasSelectedNode,
         helpOpen,
         openCommandPalette,
         openHelp,
+        openPathFinder,
         openSearch,
+        onTourNext,
+        onTourPrevious,
         pathFinderOpen,
+        toggleDiffMode,
+        toggleExportMenu,
+        toggleFilterPanel,
+        tourActive,
     ])
 }
 

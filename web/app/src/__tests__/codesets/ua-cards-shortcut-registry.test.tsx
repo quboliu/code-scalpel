@@ -24,7 +24,13 @@ describe('cardsShortcutRegistry', () => {
         expect(cardsShortcutMatches(keyEvent('k'), cardsShortcutById.commandPalette)).toBe(false)
         expect(cardsShortcutMatches(keyEvent('/'), cardsShortcutById.search)).toBe(true)
         expect(cardsShortcutMatches(keyEvent('?'), cardsShortcutById.help)).toBe(true)
+        expect(cardsShortcutMatches(keyEvent('/', { shiftKey: true }), cardsShortcutById.help)).toBe(true)
+        expect(cardsShortcutMatches(keyEvent('?', { shiftKey: true }), cardsShortcutById.help)).toBe(true)
         expect(cardsShortcutMatches(keyEvent('Escape'), cardsShortcutById.escape)).toBe(true)
+        expect(cardsShortcutMatches(keyEvent('d'), cardsShortcutById.toggleDiff)).toBe(true)
+        expect(cardsShortcutMatches(keyEvent('D', { shiftKey: true }), cardsShortcutById.toggleDiff)).toBe(false)
+        expect(cardsShortcutMatches(keyEvent('ArrowRight'), cardsShortcutById.tourNext)).toBe(true)
+        expect(cardsShortcutMatches(keyEvent('ArrowLeft'), cardsShortcutById.tourPrevious)).toBe(true)
     })
 
     it('detects text entry targets for shortcut guards', () => {
@@ -41,9 +47,21 @@ describe('cardsShortcutRegistry', () => {
     it('builds localized help shortcuts from the registry', () => {
         const shortcuts = buildCardsHelpShortcuts(getCardsLocale('zh'), 'MacIntel')
 
-        expect(shortcuts.map((shortcut) => shortcut.id)).toEqual(['escape', 'commandPalette', 'search', 'help'])
-        expect(shortcuts.map((shortcut) => shortcut.key)).toEqual(['Escape', '⌘ + K', '/', '?'])
+        expect(shortcuts.map((shortcut) => shortcut.id)).toEqual([
+            'escape',
+            'commandPalette',
+            'search',
+            'help',
+            'tourNext',
+            'tourPrevious',
+            'toggleDiff',
+            'toggleFilter',
+            'toggleExport',
+            'openPathFinder',
+        ])
+        expect(shortcuts.map((shortcut) => shortcut.key)).toEqual(['Escape', '⌘ + K', '/', '?', 'ArrowRight', 'ArrowLeft', 'D', 'F', 'E', 'P'])
         expect(shortcuts[1].description).toBe('打开命令面板。')
+        expect(shortcuts.find((shortcut) => shortcut.id === 'toggleFilter')?.description).toBe('切换筛选面板。')
     })
 })
 
@@ -62,6 +80,7 @@ describe('CardsHelpOverlay shortcuts', () => {
         expect(screen.getByText('Ctrl + K')).toBeTruthy()
         expect(screen.getByText('Open the command palette.')).toBeTruthy()
         expect(screen.getByText('Focus the search box.')).toBeTruthy()
+        expect(screen.getByText('Toggle the filter panel.')).toBeTruthy()
     })
 })
 

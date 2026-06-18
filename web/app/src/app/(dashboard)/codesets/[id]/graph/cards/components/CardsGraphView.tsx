@@ -203,14 +203,35 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         })
     }, [setSearchOpen])
 
+    const toggleFilterPanel = useCallback(() => {
+        setFilterPanelOpen((open) => !open)
+    }, [setFilterPanelOpen])
+
+    const toggleExportMenu = useCallback(() => {
+        setExportMenuOpen((open) => !open)
+    }, [setExportMenuOpen])
+
+    const closeExportMenu = useCallback(() => {
+        setExportMenuOpen(false)
+    }, [setExportMenuOpen])
+
+    const togglePathFinder = useCallback(() => {
+        if (pathFinderOpen) closePathFinder()
+        else openPathFinder()
+    }, [closePathFinder, openPathFinder, pathFinderOpen])
+
     useCardsKeyboardShortcuts({
         filterPanelOpen,
         closeFilterPanel,
         pathFinderOpen,
         closePathFinder,
+        openPathFinder: togglePathFinder,
+        exportMenuOpen,
+        closeExportMenu,
         codeViewerExpanded,
         collapseCodeViewer,
         hasCodeViewerSelection: !!codeViewerSelection,
+        hasSelectedNode: !!selectedNodeId,
         closeCodeViewer,
         clearSelection,
         closeSearch,
@@ -221,6 +242,14 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         closeHelp,
         openSearch: openSearchInput,
         openHelp,
+        canGoBack: Boolean(activePackageId || activeLayerId),
+        goBack,
+        tourActive,
+        onTourPrevious: () => goLearnTourStep(tourIndex - 1),
+        onTourNext: () => goLearnTourStep(tourIndex + 1),
+        toggleDiffMode,
+        toggleFilterPanel,
+        toggleExportMenu,
     })
 
     const graphSlice = useMemo(() => {
