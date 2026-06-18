@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     Background,
     BackgroundVariant,
@@ -12,6 +12,7 @@ import { Sparkles } from 'lucide-react'
 
 import styles from '../cards.module.css'
 import { CardsBreadcrumb } from './CardsBreadcrumb'
+import { CardsNodeTooltip, type CardsNodeTooltipState } from './CardsNodeTooltip'
 import { cardsNodeTypes } from './CardsNodes'
 import type {
     CardsFlowEdge,
@@ -65,6 +66,25 @@ export function CardsGraphCanvas({
     onTourNext: () => void
     onTourEnd: () => void
 }) {
+    const [tooltip, setTooltip] = useState<CardsNodeTooltipState | null>(null)
+    const countsByNode = useMemo(() => buildNodeHoverStats(edges), [edges])
+    const showTooltip = useCallback<NodeMouseHandler<CardsFlowNode>>((event, node) => {
+        const stats = countsByNode.get(node.id) ?? { incomingCount: 0, outgoingCount: 0, tags: [] }
+        setTooltip({
+            node,
+            x: event.clientX,
+            y: event.clientY,
+            incomingCount: stats.incomingCount,
+            outgoingCount: stats.outgoingCount,
+            tags: stats.tags,
+        })
+    }, [countsByNode])
+    const hideTooltip = useCallback<NodeMouseHandler<CardsFlowNode>>(() => setTooltip(null), [])
+    const handlePaneClick = useCallback(() => {
+        setTooltip(null)
+        onPaneClick()
+    }, [onPaneClick])
+
     return (
         <section className={styles.flowWrap}>
             <ReactFlow<CardsFlowNode, CardsFlowEdge>
@@ -72,7 +92,10 @@ export function CardsGraphCanvas({
                 edges={edges}
                 nodeTypes={cardsNodeTypes}
                 onNodeClick={onNodeClick}
-                onPaneClick={onPaneClick}
+                onNodeMouseEnter={showTooltip}
+                onNodeMouseMove={showTooltip}
+                onNodeMouseLeave={hideTooltip}
+                onPaneClick={handlePaneClick}
                 nodesDraggable={false}
                 nodesConnectable={false}
                 edgesFocusable={false}
@@ -97,6 +120,7 @@ export function CardsGraphCanvas({
                 <AutoFitOnModel sliceKey={sliceKey} nodeCount={nodeCount} />
                 <SelectedNodeFitView selectedNodeId={selectedNodeId} sliceKey={sliceKey} />
             </ReactFlow>
+            <CardsNodeTooltip tooltip={tooltip} locale={locale} />
             <CardsBreadcrumb
                 locale={locale}
                 activeLayer={activeLayer}
@@ -120,6 +144,41 @@ export function CardsGraphCanvas({
             )}
         </section>
     )
+}
+
+function buildNodeHoverStats(edges: CardsFlowEdge[]): Map<string, { incomingCount: number; outgoingCount: number; tags: string[] }> {
+    const stats = new Map<string, { incomingCount: number; outgoingCount: number; tags: Set<string> }>()
+    const ensure = (nodeId: string) => {
+        const current = stats.get(nodeId)
+        if (current) return current
+        const next = { incomingCount: 0, outgoingCount: 0, tags: new Set<string>() }
+        stats.set(nodeId, next)
+        return next
+    }
+
+    for (const edge of edges) {
+        if (edge.hidden) continue
+        const source = ensure(edge.source)
+        const target = ensure(edge.target)
+        source.outgoingCount += 1
+        target.incomingCount += 1
+        const relType = edge.data?.relType
+        if (relType) {
+            for (const part of relType.split(',').map((item) => item.trim()).filter(Boolean)) {
+                source.tags.add(part)
+                target.tags.add(part)
+            }
+        }
+    }
+
+    return new Map(Array.from(stats.entries()).map(([nodeId, value]) => [
+        nodeId,
+        {
+            incomingCount: value.incomingCount,
+            outgoingCount: value.outgoingCount,
+            tags: Array.from(value.tags).sort(),
+        },
+    ]))
 }
 
 function AutoFitOnModel({ sliceKey, nodeCount }: { sliceKey: string; nodeCount: number }) {

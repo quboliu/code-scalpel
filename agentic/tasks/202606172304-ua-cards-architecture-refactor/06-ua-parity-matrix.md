@@ -58,7 +58,7 @@
 | `FileExplorer.tsx` | 文件树/列表浏览，侧栏 tab | `CardsInfoPanels.tsx` 的 `FilesPanel` | 已保留模块，但当前未挂入侧栏 tab | 添加 Info/Files tab，与 UA 结构一致 |
 | `Breadcrumb.tsx` | overview/layer detail 导航 | 当前 breadcrumb 内联在主文件 | 部分完成 | 抽成 `CardsBreadcrumb`，与状态真源连接 |
 | `LayerLegend.tsx` | layer legend 和类型开关 | Header 内联 | 部分完成 | 抽成组件，减少 header 复杂度 |
-| `NodeTooltip.tsx` | 节点 hover 信息 | 当前节点组件内样式为主 | 部分完成 | 独立 tooltip，统一 node option label |
+| `NodeTooltip.tsx` | 节点 hover 信息 | `CardsNodeTooltip` + `CardsGraphCanvas` hover 统计 | 已完成基础接入；使用当前可见边计算入/出/总连接数 | 后续可继续补更丰富的语义摘要 |
 
 ## 6. 视图模式对照
 

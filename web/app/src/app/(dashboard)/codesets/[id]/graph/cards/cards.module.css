@@ -106,6 +106,21 @@
     background: rgba(255, 255, 255, .42);
 }
 
+.uaRoot[data-theme="light"] .nodeTooltip {
+    background: rgba(255, 255, 255, .94);
+    box-shadow: 0 18px 42px rgba(21, 42, 38, .2);
+}
+
+.uaRoot[data-theme="light"] .nodeTooltip h4 {
+    color: #18201e;
+}
+
+.uaRoot[data-theme="light"] .nodeTooltip p,
+.uaRoot[data-theme="light"] .nodeTooltipStats span,
+.uaRoot[data-theme="light"] .nodeTooltipMuted {
+    color: rgba(24, 32, 30, .72);
+}
+
 .noiseOverlay::before {
     content: "";
     position: fixed;
@@ -1877,6 +1892,151 @@
 .entityCard:hover {
     border-color: rgba(212, 165, 116, .34);
     box-shadow: 0 8px 24px rgba(0, 0, 0, .36);
+}
+
+.nodeTooltip {
+    position: fixed;
+    z-index: 2147483002;
+    width: min(320px, calc(100vw - 24px));
+    pointer-events: none;
+    border: 1px solid rgba(212, 165, 116, .2);
+    border-radius: 10px;
+    background: rgba(20, 20, 20, .92);
+    box-shadow: 0 22px 58px rgba(0, 0, 0, .44);
+    backdrop-filter: blur(18px);
+    padding: 12px;
+    animation: tooltipFadeIn .12s ease-out;
+}
+
+.nodeTooltipHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--ua-border-subtle);
+}
+
+.nodeTooltipHeader span {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ua-accent);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.nodeTooltipHeader em {
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--ua-elevated);
+    color: var(--ua-text-muted);
+    padding: 2px 7px;
+    font-size: 10px;
+    font-style: normal;
+    white-space: nowrap;
+}
+
+.nodeTooltip h4 {
+    margin: 9px 0 5px;
+    overflow: hidden;
+    color: var(--ua-text-primary);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 15px;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nodeTooltip p {
+    display: -webkit-box;
+    overflow: hidden;
+    margin: 0 0 9px;
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.nodeTooltipStats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.nodeTooltipStats span {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, .045);
+    color: var(--ua-text-secondary);
+    padding: 5px 6px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.nodeTooltipStats svg {
+    width: 12px;
+    height: 12px;
+    color: var(--ua-accent);
+}
+
+.nodeTooltipMuted {
+    margin-top: 8px;
+    overflow: hidden;
+    color: var(--ua-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nodeTooltipTags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 9px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ua-border-subtle);
+}
+
+.nodeTooltipTags span,
+.nodeTooltipTags em {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid rgba(212, 165, 116, .22);
+    border-radius: 999px;
+    background: rgba(212, 165, 116, .08);
+    color: var(--ua-accent);
+    padding: 2px 7px;
+    font-size: 10px;
+    font-style: normal;
+    line-height: 1.4;
+}
+
+.nodeTooltipTags svg {
+    width: 10px;
+    height: 10px;
+}
+
+@keyframes tooltipFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(3px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .symbolCard {

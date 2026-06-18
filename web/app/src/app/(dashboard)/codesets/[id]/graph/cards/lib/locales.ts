@@ -278,6 +278,12 @@ const zhCardsLocale = {
         copyFatalIntro: 'Cards 渲染过程中发现以下严重问题：',
         copyAgentIntro: 'Cards 图谱模型构建过程中发现以下问题：',
     },
+    nodeTooltip: {
+        incoming: '入',
+        outgoing: '出',
+        total: '总计',
+        visibleRelations: '当前可见关系类型',
+    },
     filters: {
         package: '包',
         file: '文件',
@@ -589,6 +595,12 @@ const enCardsLocale: CardsLocale = {
         copyAgentHint: 'Copy these issues and ask an agent to inspect graph data or model construction.',
         copyFatalIntro: 'Cards rendering found these fatal issues:',
         copyAgentIntro: 'Cards graph model construction found these issues:',
+    },
+    nodeTooltip: {
+        incoming: 'in',
+        outgoing: 'out',
+        total: 'total',
+        visibleRelations: 'Visible relation types',
     },
     filters: {
         package: 'Package',
