@@ -11,7 +11,7 @@ import { CardsHeader } from './CardsHeader'
 import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
 import { CardsPathFinderModal } from './CardsPathFinderModal'
 import { CardsSearchBar } from './CardsSearchBar'
-import { InfoPanel, ProjectOverviewPanel } from './CardsInfoPanels'
+import { CardsSidebar } from './CardsSidebar'
 import { useCardsCodeViewer } from './hooks/useCardsCodeViewer'
 import { useCardsFilters } from './hooks/useCardsFilters'
 import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
@@ -333,22 +333,18 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     onTourEnd={endTour}
                 />
 
-                <aside className={styles.sidebar}>
-                    {selectedSelection
-                        ? <InfoPanel selection={selectedSelection} model={model} locale={locale} onPick={revealNode} onOpenCode={openCodeViewer} />
-                        : (
-                            <ProjectOverviewPanel
-                                model={model}
-                                locale={locale}
-                                activeLayerId={activeLayerId}
-                                tourActive={tourActive}
-                                tourIndex={tourIndex}
-                                onStartTour={() => goTourStep(0)}
-                                onTourStep={goTourStep}
-                                onReveal={revealNode}
-                            />
-                        )}
-                </aside>
+                <CardsSidebar
+                    model={model}
+                    locale={locale}
+                    selection={selectedSelection}
+                    activeLayerId={activeLayerId}
+                    tourActive={tourActive}
+                    tourIndex={tourIndex}
+                    onStartTour={() => goTourStep(0)}
+                    onTourStep={goTourStep}
+                    onReveal={revealNode}
+                    onOpenCode={openCodeViewer}
+                />
             </main>
             {codeViewerSelection && !codeViewerExpanded && (
                 <div className={styles.codeViewerDock}>
