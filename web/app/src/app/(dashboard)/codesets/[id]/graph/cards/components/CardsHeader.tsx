@@ -4,7 +4,6 @@ import {
     CircleHelp,
     GitCompare,
     Languages,
-    Moon,
     Route,
     SlidersHorizontal,
 } from 'lucide-react'
@@ -12,14 +11,17 @@ import {
 import styles from '../cards.module.css'
 import { CardsExportMenu } from './CardsExportMenu'
 import { CardsFilterPanel } from './CardsFilterPanel'
+import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsFilterState } from '../lib/cardsViewTypes'
+import type { CardsTheme } from './hooks/useCardsTheme'
 
 export function CardsHeader({
     model,
     locale,
     localeCode,
+    theme,
     viewSwitch,
     activeLayer,
     activePackage,
@@ -40,12 +42,13 @@ export function CardsHeader({
     onFilterReset,
     onOpenPathFinder,
     onLocaleChange,
-    onToggleTheme,
+    onThemeChange,
     onOpenHelp,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
     localeCode: CardsLocaleCode
+    theme: CardsTheme
     viewSwitch?: ReactNode
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
@@ -66,7 +69,7 @@ export function CardsHeader({
     onFilterReset: () => void
     onOpenPathFinder: () => void
     onLocaleChange: (localeCode: CardsLocaleCode) => void
-    onToggleTheme: () => void
+    onThemeChange: (theme: CardsTheme) => void
     onOpenHelp: () => void
 }) {
     return (
@@ -151,9 +154,7 @@ export function CardsHeader({
                     <Languages />
                     {locale.common.switchLanguage}
                 </button>
-                <button type="button" className={styles.iconOnlyButton} onClick={onToggleTheme} aria-label={locale.common.theme}>
-                    <Moon />
-                </button>
+                <CardsThemeMenu theme={theme} locale={locale} onThemeChange={onThemeChange} />
                 <button type="button" className={styles.iconOnlyButton} onClick={onOpenHelp} aria-label={locale.common.help}>
                     <CircleHelp />
                 </button>

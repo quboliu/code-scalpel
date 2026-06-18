@@ -130,6 +130,14 @@ const zhCardsLocale = {
         nodesDescription: '导出 layer、package、file、symbol',
         edgesDescription: '导出符号关系和聚合状态',
     },
+    themeMenu: {
+        dark: '深色',
+        darkDescription: '默认沉浸式地图阅读界面',
+        light: '浅色',
+        lightDescription: '适合明亮环境和长时间阅读',
+        contrast: '对比增强',
+        contrastDescription: '更高文字与边界对比度',
+    },
     helpPanel: {
         title: 'Cards 帮助',
         subtitle: '随时查看当前视图的阅读路径、快捷键和关键工具。',
@@ -345,6 +353,14 @@ const enCardsLocale: CardsLocale = {
         overviewDescription: 'Project, layer, and package summary',
         nodesDescription: 'Export layers, packages, files, and symbols',
         edgesDescription: 'Export symbol relations and aggregation state',
+    },
+    themeMenu: {
+        dark: 'Dark',
+        darkDescription: 'Default immersive map reading theme',
+        light: 'Light',
+        lightDescription: 'For bright rooms and long reading sessions',
+        contrast: 'High Contrast',
+        contrastDescription: 'Stronger text and boundary contrast',
     },
     helpPanel: {
         title: 'Cards Help',

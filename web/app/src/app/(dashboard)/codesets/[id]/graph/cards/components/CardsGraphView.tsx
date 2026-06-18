@@ -20,6 +20,7 @@ import { useCardsNavigation } from './hooks/useCardsNavigation'
 import { useCardsOnboarding } from './hooks/useCardsOnboarding'
 import { useCardsPathFinder } from './hooks/useCardsPathFinder'
 import { useCardsSearch } from './hooks/useCardsSearch'
+import { useCardsTheme } from './hooks/useCardsTheme'
 import { useCardsTour } from './hooks/useCardsTour'
 import {
     type CardsFlowEdge,
@@ -63,6 +64,7 @@ export default function CardsGraphView(props: Props) {
 function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleChange, viewSwitch }: Props) {
     const { fitView } = useReactFlow()
     const [helpOpen, setHelpOpen] = useState(false)
+    const { theme, setTheme } = useCardsTheme()
     const {
         selectedNodeId,
         activeLayerId,
@@ -239,20 +241,17 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         fitView({ duration: 450, padding: 0.18 })
     }, [fitView])
 
-    const toggleTheme = useCallback(() => {
-        document.documentElement.classList.toggle('ua-cards-alt-theme')
-    }, [])
-
     useEffect(() => {
         resetPathFinderView()
     }, [resetPathFinderView, sliceKey])
 
     return (
-        <div className={`${styles.uaRoot} ${styles.noiseOverlay}`}>
+        <div className={`${styles.uaRoot} ${styles.noiseOverlay}`} data-theme={theme}>
             <CardsHeader
                 model={model}
                 locale={locale}
                 localeCode={localeCode}
+                theme={theme}
                 viewSwitch={viewSwitch}
                 activeLayer={activeLayer}
                 activePackage={activePackage}
@@ -273,7 +272,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 onFilterReset={resetFilters}
                 onOpenPathFinder={openPathFinder}
                 onLocaleChange={onLocaleChange}
-                onToggleTheme={toggleTheme}
+                onThemeChange={setTheme}
                 onOpenHelp={() => setHelpOpen(true)}
             />
 
