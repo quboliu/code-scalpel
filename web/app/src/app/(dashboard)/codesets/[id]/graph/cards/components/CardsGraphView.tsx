@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ReactFlowProvider, useReactFlow, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
@@ -8,6 +8,7 @@ import styles from '../cards.module.css'
 import { CardsCodeViewer } from './CardsCodeViewer'
 import { CardsGraphCanvas } from './CardsGraphCanvas'
 import { CardsHeader } from './CardsHeader'
+import { CardsHelpOverlay } from './CardsHelpOverlay'
 import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
 import { CardsPathFinderModal } from './CardsPathFinderModal'
 import { CardsSearchBar } from './CardsSearchBar'
@@ -61,6 +62,7 @@ export default function CardsGraphView(props: Props) {
 
 function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleChange, viewSwitch }: Props) {
     const { fitView } = useReactFlow()
+    const [helpOpen, setHelpOpen] = useState(false)
     const {
         selectedNodeId,
         activeLayerId,
@@ -135,7 +137,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         closeCodeViewer,
         clearSelection,
         closeSearch,
-        openOnboarding,
+        openHelp: () => setHelpOpen(true),
     })
 
     const graphSlice = useMemo(() => {
@@ -272,7 +274,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 onOpenPathFinder={openPathFinder}
                 onLocaleChange={onLocaleChange}
                 onToggleTheme={toggleTheme}
-                onOpenHelp={openOnboarding}
+                onOpenHelp={() => setHelpOpen(true)}
             />
 
             <CardsSearchBar
@@ -366,6 +368,16 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 <CardsOnboardingOverlay
                     locale={locale}
                     onDismiss={dismissOnboarding}
+                />
+            )}
+            {helpOpen && (
+                <CardsHelpOverlay
+                    locale={locale}
+                    onClose={() => setHelpOpen(false)}
+                    onStartOnboarding={() => {
+                        setHelpOpen(false)
+                        openOnboarding()
+                    }}
                 />
             )}
         </div>

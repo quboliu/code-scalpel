@@ -1,0 +1,106 @@
+import { useEffect } from 'react'
+import { BookOpen, Download, Filter, GitBranch, Keyboard, MousePointer2, Route, Search, X } from 'lucide-react'
+
+import styles from '../cards.module.css'
+import type { CardsLocale } from '../lib/locales'
+
+const featureIcons = [Search, Filter, Route, Download, GitBranch, MousePointer2]
+
+export function CardsHelpOverlay({
+    locale,
+    onClose,
+    onStartOnboarding,
+}: {
+    locale: CardsLocale
+    onClose: () => void
+    onStartOnboarding: () => void
+}) {
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                event.stopPropagation()
+                onClose()
+            }
+        }
+        document.addEventListener('keydown', onKey, true)
+        return () => document.removeEventListener('keydown', onKey, true)
+    }, [onClose])
+
+    return (
+        <div
+            className={styles.helpOverlay}
+            data-testid="ua-cards-help-overlay"
+            onMouseDown={(event) => {
+                if (event.target === event.currentTarget) onClose()
+            }}
+        >
+            <section className={styles.helpDialog} role="dialog" aria-modal="true" aria-labelledby="ua-cards-help-title">
+                <header className={styles.helpHeader}>
+                    <div className={styles.helpTitleBlock}>
+                        <span className={styles.helpIcon}><BookOpen /></span>
+                        <div>
+                            <h2 id="ua-cards-help-title">{locale.helpPanel.title}</h2>
+                            <p>{locale.helpPanel.subtitle}</p>
+                        </div>
+                    </div>
+                    <button type="button" className={styles.helpClose} onClick={onClose} aria-label={locale.helpPanel.close}>
+                        <X />
+                    </button>
+                </header>
+
+                <div className={styles.helpBody}>
+                    <section className={styles.helpSection}>
+                        <h3>{locale.helpPanel.workflowTitle}</h3>
+                        <div className={styles.helpWorkflow}>
+                            {locale.helpPanel.workflow.map((item, index) => (
+                                <div key={item.title} className={styles.helpWorkflowItem}>
+                                    <span>{index + 1}</span>
+                                    <strong>{item.title}</strong>
+                                    <p>{item.body}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+
+                    <section className={styles.helpSection}>
+                        <h3>{locale.helpPanel.shortcutsTitle}</h3>
+                        <div className={styles.helpShortcutList}>
+                            {locale.helpPanel.shortcuts.map((shortcut) => (
+                                <div key={shortcut.key} className={styles.helpShortcutItem}>
+                                    <kbd>{shortcut.key}</kbd>
+                                    <span>{shortcut.description}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+
+                    <section className={styles.helpSection}>
+                        <h3>{locale.helpPanel.featuresTitle}</h3>
+                        <div className={styles.helpFeatureGrid}>
+                            {locale.helpPanel.features.map((feature, index) => {
+                                const Icon = featureIcons[index % featureIcons.length]
+                                return (
+                                    <div key={feature.title} className={styles.helpFeatureItem}>
+                                        <Icon />
+                                        <strong>{feature.title}</strong>
+                                        <p>{feature.body}</p>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </section>
+                </div>
+
+                <footer className={styles.helpFooter}>
+                    <button type="button" className={styles.onboardingGhost} onClick={onClose}>
+                        {locale.helpPanel.close}
+                    </button>
+                    <button type="button" className={styles.onboardingPrimary} onClick={onStartOnboarding} data-testid="ua-cards-help-start-tour">
+                        <Keyboard />
+                        {locale.helpPanel.startTour}
+                    </button>
+                </footer>
+            </section>
+        </div>
+    )
+}

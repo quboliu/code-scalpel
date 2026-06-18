@@ -11,7 +11,7 @@ export function useCardsKeyboardShortcuts({
     closeCodeViewer,
     clearSelection,
     closeSearch,
-    openOnboarding,
+    openHelp,
 }: {
     filterPanelOpen: boolean
     closeFilterPanel: () => void
@@ -23,7 +23,7 @@ export function useCardsKeyboardShortcuts({
     closeCodeViewer: () => void
     clearSelection: () => void
     closeSearch: () => void
-    openOnboarding: () => void
+    openHelp: () => void
 }) {
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
@@ -41,7 +41,7 @@ export function useCardsKeyboardShortcuts({
                 }
                 closeSearch()
             }
-            if (event.key === '?') openOnboarding()
+            if (event.key === '?' && !isTextEntryTarget(event.target)) openHelp()
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
@@ -55,7 +55,13 @@ export function useCardsKeyboardShortcuts({
         collapseCodeViewer,
         filterPanelOpen,
         hasCodeViewerSelection,
-        openOnboarding,
+        openHelp,
         pathFinderOpen,
     ])
+}
+
+function isTextEntryTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false
+    const tag = target.tagName.toLowerCase()
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable
 }

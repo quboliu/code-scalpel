@@ -1937,6 +1937,235 @@
     line-height: 1.5;
 }
 
+.helpOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483010;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, .74);
+    backdrop-filter: blur(8px);
+    padding: 18px;
+}
+
+.helpDialog {
+    display: flex;
+    width: min(860px, 100%);
+    max-height: min(840px, calc(100vh - 36px));
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--ua-border-medium);
+    border-radius: 12px;
+    background: rgba(20, 20, 20, .96);
+    box-shadow: 0 26px 82px rgba(0, 0, 0, .58);
+}
+
+.helpHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    border-bottom: 1px solid var(--ua-border-subtle);
+    background: rgba(26, 26, 26, .92);
+    padding: 18px;
+}
+
+.helpTitleBlock {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.helpIcon {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: rgba(212, 165, 116, .12);
+    color: var(--ua-accent);
+}
+
+.helpIcon svg,
+.helpClose svg,
+.helpFooter svg {
+    width: 17px;
+    height: 17px;
+}
+
+.helpTitleBlock h2 {
+    margin: 0;
+    color: var(--ua-text-primary);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1.2;
+}
+
+.helpTitleBlock p {
+    margin: 5px 0 0;
+    color: var(--ua-text-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.helpClose {
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ua-text-muted);
+}
+
+.helpClose:hover {
+    background: rgba(212, 165, 116, .1);
+    color: var(--ua-accent);
+}
+
+.helpBody {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 18px;
+}
+
+.helpSection {
+    margin-bottom: 20px;
+}
+
+.helpSection:last-child {
+    margin-bottom: 0;
+}
+
+.helpSection h3 {
+    margin: 0 0 10px;
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.helpWorkflow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.helpWorkflowItem,
+.helpFeatureItem {
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: var(--ua-elevated);
+    padding: 12px;
+}
+
+.helpWorkflowItem span {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(212, 165, 116, .14);
+    color: var(--ua-accent);
+    font-size: 11px;
+    font-weight: 900;
+}
+
+.helpWorkflowItem strong,
+.helpFeatureItem strong {
+    display: block;
+    margin-top: 9px;
+    color: var(--ua-text-primary);
+    font-size: 13px;
+}
+
+.helpWorkflowItem p,
+.helpFeatureItem p {
+    margin: 5px 0 0;
+    color: var(--ua-text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.helpShortcutList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.helpShortcutItem {
+    display: grid;
+    min-height: 42px;
+    grid-template-columns: 58px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: var(--ua-elevated);
+    padding: 8px;
+}
+
+.helpShortcutItem kbd {
+    display: inline-flex;
+    height: 26px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(212, 165, 116, .28);
+    border-radius: 7px;
+    background: rgba(0, 0, 0, .24);
+    color: var(--ua-accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.helpShortcutItem span {
+    min-width: 0;
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.helpFeatureGrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.helpFeatureItem svg {
+    width: 17px;
+    height: 17px;
+    color: var(--ua-accent);
+}
+
+.helpFooter {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    border-top: 1px solid var(--ua-border-subtle);
+    background: rgba(26, 26, 26, .92);
+    padding: 14px 18px;
+}
+
+.helpFooter .onboardingPrimary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
 .onboardingOverlay {
     position: fixed;
     inset: 0;
