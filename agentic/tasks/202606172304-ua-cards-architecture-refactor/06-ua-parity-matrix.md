@@ -19,8 +19,8 @@
 
 | UA 源码模块 | UA 行为 | Code Scalpel 对应模块 | 当前状态 | 下一步 |
 | --- | --- | --- | --- | --- |
-| `App.tsx` | TokenGate、数据加载、Theme/I18n Provider、Desktop/Mobile 分流、全局 header/sidebar/modal 编排 | `CardsGraphPage.tsx` + `CardsGraphView.tsx` | 部分完成；已接 Next 路由、React Query、语言切换；token gate 不适用 | 抽出 `CardsDashboardShell`，让主文件只编排数据和画布 |
-| `store.ts` | Zustand 统一状态真源：选中、搜索、筛选、tour、diff、focus、path、layout cache、view mode | 当前为 `CardsGraphView.tsx` 多个 `useState` | 未完成；状态分散，后续功能会继续推高复杂度 | 新增 `cardsStore` 或 `useCardsDashboardState`，先承接 UI 状态，不改变 model |
+| `App.tsx` | TokenGate、数据加载、Theme/I18n Provider、Desktop/Mobile 分流、全局 header/sidebar/modal 编排 | `CardsGraphPage.tsx` + `CardsDashboardShell` + `CardsGraphView.tsx` | 基础完成；已接 Next 路由、React Query、语言切换和 shell slot 编排；token gate 不适用 | 后续接移动端 shell / richer theme provider |
+| `store.ts` | Zustand 统一状态真源：选中、搜索、筛选、tour、diff、focus、path、layout cache、view mode | 局部 hooks + `useCardsDashboardChrome` | 部分完成；chrome 状态已收敛，graph/selection/filter 等仍由局部 hooks 管理 | 继续评估是否需要 `useCardsDashboardState` 或 store；有第二个 adapter 需求再升级 |
 | `contexts/I18nContext.tsx` + `locales/*` | 完整国际化上下文 | `lib/locales.ts` + 页面语言按钮 | 部分完成；已支持中英切换，默认中文 | 补齐 UA 文案域，语言按钮保留在 Cards header |
 | `themes/*` + `ThemePicker.tsx` | CSS variable theme engine，支持 preset/meta theme | 当前只有单一 Cards 主题和暗色样式 | 未完成 | 接 `CardsThemeProvider` 与 theme picker，默认保持 UA 风格 |
 
@@ -80,7 +80,7 @@
 
 ## 8. 后续推荐顺序
 
-1. **S-2 状态真源与 shell**: 新增 `cardsStore` 或 `useCardsDashboardState`，抽 `CardsDashboardShell`、`CardsBreadcrumb`、Header。
+1. **S-2 状态真源与 shell 后续**: `CardsDashboardShell` 与 `useCardsDashboardChrome` 已落地；后续继续抽 command actions / shortcut registry，并在出现 mobile shell adapter 时升级状态真源。
 2. **S-3 Search/Filter/Path/Code 四个 feature 模块**: 先移动现有实现，再补 UA parity 能力。
 3. **S-4 Relationship Info Panel**: 把侧栏从“节点属性列表”升级成“节点 + 一跳关系路径 + 内聚性/耦合性 + 解释”的正式信息框。
 4. **S-5 Theme/Keyboard/Export/Diff**: 接 UA 外围工具能力。

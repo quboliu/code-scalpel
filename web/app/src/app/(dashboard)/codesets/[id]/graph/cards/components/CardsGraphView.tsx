@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
 import { ReactFlowProvider, useReactFlow, type Node } from '@xyflow/react'
 import { Contrast, Download, Filter, HelpCircle, Home, Languages, Maximize2, Moon, Route, Search, Sun } from 'lucide-react'
 import '@xyflow/react/dist/style.css'
@@ -8,6 +8,7 @@ import '@xyflow/react/dist/style.css'
 import styles from '../cards.module.css'
 import { CardsCodeViewer } from './CardsCodeViewer'
 import { CardsCommandPalette, type CardsCommandPaletteAction } from './CardsCommandPalette'
+import { CardsDashboardShell } from './CardsDashboardShell'
 import { CardsGraphCanvas } from './CardsGraphCanvas'
 import { CardsHeader } from './CardsHeader'
 import { CardsHelpOverlay } from './CardsHelpOverlay'
@@ -17,6 +18,7 @@ import { CardsSearchBar } from './CardsSearchBar'
 import { CardsSidebar } from './CardsSidebar'
 import { CardsWarningBanner } from './CardsWarningBanner'
 import { useCardsCodeViewer } from './hooks/useCardsCodeViewer'
+import { useCardsDashboardChrome } from './hooks/useCardsDashboardChrome'
 import { useCardsDiffOverlay } from './hooks/useCardsDiffOverlay'
 import { useCardsFilters } from './hooks/useCardsFilters'
 import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
@@ -26,7 +28,6 @@ import { useCardsPathFinder } from './hooks/useCardsPathFinder'
 import { useCardsPersonaMode } from './hooks/useCardsPersonaMode'
 import { useCardsReadingTrail } from './hooks/useCardsReadingTrail'
 import { useCardsSearch } from './hooks/useCardsSearch'
-import { useCardsTheme } from './hooks/useCardsTheme'
 import { useCardsTour } from './hooks/useCardsTour'
 import {
     type CardsFlowEdge,
@@ -69,10 +70,18 @@ export default function CardsGraphView(props: Props) {
 
 function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleChange, viewSwitch }: Props) {
     const { fitView } = useReactFlow()
-    const [helpOpen, setHelpOpen] = useState(false)
-    const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
-    const [exportMenuOpen, setExportMenuOpen] = useState(false)
-    const { theme, setTheme } = useCardsTheme()
+    const {
+        theme,
+        setTheme,
+        helpOpen,
+        openHelp,
+        closeHelp,
+        commandPaletteOpen,
+        openCommandPalette,
+        closeCommandPalette,
+        exportMenuOpen,
+        setExportMenuOpen,
+    } = useCardsDashboardChrome()
     const {
         selectedNodeId,
         activeLayerId,
@@ -187,11 +196,6 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             document.querySelector<HTMLInputElement>('[data-testid="ua-cards-search-input"]')?.focus()
         })
     }, [setSearchOpen])
-
-    const openHelp = useCallback(() => setHelpOpen(true), [])
-    const closeHelp = useCallback(() => setHelpOpen(false), [])
-    const openCommandPalette = useCallback(() => setCommandPaletteOpen(true), [])
-    const closeCommandPalette = useCallback(() => setCommandPaletteOpen(false), [])
 
     useCardsKeyboardShortcuts({
         filterPanelOpen,
@@ -428,6 +432,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         openPathFinder,
         openHelp,
         openSearchInput,
+        setExportMenuOpen,
         setFilterPanelOpen,
         setTheme,
         showOverviewMode,
@@ -439,61 +444,63 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     }, [resetPathFinderView, sliceKey])
 
     return (
-        <div className={`${styles.uaRoot} ${styles.noiseOverlay}`} data-theme={theme}>
-            <CardsHeader
-                model={model}
-                locale={locale}
-                localeCode={localeCode}
-                theme={theme}
-                viewSwitch={viewSwitch}
-                activeLayer={activeLayer}
-                activePackage={activePackage}
-                personaMode={personaMode}
-                tourActive={tourActive}
-                filters={filters}
-                availableEdgeTypes={availableEdgeTypes}
-                filterPanelOpen={filterPanelOpen}
-                exportMenuOpen={exportMenuOpen}
-                hasActiveFilters={hasActiveFilters}
-                diffMode={diffMode}
-                changedCount={changedNodeIds.size}
-                affectedCount={affectedNodeIds.size}
-                onOverview={showOverviewMode}
-                onLearn={showLearnMode}
-                onDeepDive={showDeepDiveMode}
-                onBack={goBack}
-                onFitView={fitCurrentView}
-                onToggleDiffMode={toggleDiffMode}
-                onToggleNodeKind={toggleNodeKindFilter}
-                onFilterPanelOpenChange={setFilterPanelOpen}
-                onFilterUpdate={updateFilters}
-                onFilterReset={resetFilters}
-                onOpenPathFinder={openPathFinder}
-                onExportMenuOpenChange={setExportMenuOpen}
-                onLocaleChange={onLocaleChange}
-                onThemeChange={setTheme}
-                onOpenCommandPalette={openCommandPalette}
-                onOpenHelp={openHelp}
-            />
-
-            <CardsSearchBar
-                locale={locale}
-                query={query}
-                setQuery={setQuery}
-                open={searchOpen}
-                setOpen={setSearchOpen}
-                mode={searchMode}
-                setMode={setSearchMode}
-                results={searchResults}
-                onReveal={(result) => {
-                    revealSelection(result.selection, result.nodeId)
-                    closeSearch()
-                }}
-            />
-
-            <CardsWarningBanner issues={model.issues} locale={locale} />
-
-            <main className={styles.main}>
+        <CardsDashboardShell
+            theme={theme}
+            header={(
+                <CardsHeader
+                    model={model}
+                    locale={locale}
+                    localeCode={localeCode}
+                    theme={theme}
+                    viewSwitch={viewSwitch}
+                    activeLayer={activeLayer}
+                    activePackage={activePackage}
+                    personaMode={personaMode}
+                    tourActive={tourActive}
+                    filters={filters}
+                    availableEdgeTypes={availableEdgeTypes}
+                    filterPanelOpen={filterPanelOpen}
+                    exportMenuOpen={exportMenuOpen}
+                    hasActiveFilters={hasActiveFilters}
+                    diffMode={diffMode}
+                    changedCount={changedNodeIds.size}
+                    affectedCount={affectedNodeIds.size}
+                    onOverview={showOverviewMode}
+                    onLearn={showLearnMode}
+                    onDeepDive={showDeepDiveMode}
+                    onBack={goBack}
+                    onFitView={fitCurrentView}
+                    onToggleDiffMode={toggleDiffMode}
+                    onToggleNodeKind={toggleNodeKindFilter}
+                    onFilterPanelOpenChange={setFilterPanelOpen}
+                    onFilterUpdate={updateFilters}
+                    onFilterReset={resetFilters}
+                    onOpenPathFinder={openPathFinder}
+                    onExportMenuOpenChange={setExportMenuOpen}
+                    onLocaleChange={onLocaleChange}
+                    onThemeChange={setTheme}
+                    onOpenCommandPalette={openCommandPalette}
+                    onOpenHelp={openHelp}
+                />
+            )}
+            search={(
+                <CardsSearchBar
+                    locale={locale}
+                    query={query}
+                    setQuery={setQuery}
+                    open={searchOpen}
+                    setOpen={setSearchOpen}
+                    mode={searchMode}
+                    setMode={setSearchMode}
+                    results={searchResults}
+                    onReveal={(result) => {
+                        revealSelection(result.selection, result.nodeId)
+                        closeSearch()
+                    }}
+                />
+            )}
+            warning={<CardsWarningBanner issues={model.issues} locale={locale} />}
+            canvas={(
                 <CardsGraphCanvas
                     nodes={nodes as CardsFlowNode[]}
                     edges={edges as CardsFlowEdge[]}
@@ -517,7 +524,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     onTourNext={() => goLearnTourStep(tourIndex + 1)}
                     onTourEnd={endLearnTour}
                 />
-
+            )}
+            sidebar={(
                 <CardsSidebar
                     model={model}
                     locale={locale}
@@ -538,8 +546,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     onOpenFilters={() => setFilterPanelOpen(true)}
                     onClearTrail={clearTrail}
                 />
-            </main>
-            {codeViewerSelection && !codeViewerExpanded && (
+            )}
+            dock={codeViewerSelection && !codeViewerExpanded ? (
                 <div className={styles.codeViewerDock}>
                     <CardsCodeViewer
                         projectId={projectId}
@@ -549,8 +557,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         onExpand={expandCodeViewer}
                     />
                 </div>
-            )}
-            {codeViewerSelection && codeViewerExpanded && (
+            ) : null}
+            modal={codeViewerSelection && codeViewerExpanded ? (
                 <div className={styles.codeViewerBackdrop} onMouseDown={collapseCodeViewer}>
                     <div className={styles.codeViewerModal} onMouseDown={(event) => event.stopPropagation()}>
                         <CardsCodeViewer
@@ -562,40 +570,46 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         />
                     </div>
                 </div>
+            ) : null}
+            overlay={(
+                <>
+                    {pathFinderOpen && (
+                        <CardsPathFinderModal
+                            nodes={pathFinderCandidates}
+                            edges={displayGraphEdges}
+                            locale={locale}
+                            selectedNodeId={selectedNodeId}
+                            onClose={closePathFinder}
+                            onReveal={revealNode}
+                            onResult={setPathFinderResult}
+                        />
+                    )}
+                    {showOnboarding && (
+                        <CardsOnboardingOverlay
+                            locale={locale}
+                            onDismiss={dismissOnboarding}
+                        />
+                    )}
+                    {helpOpen && (
+                        <CardsHelpOverlay
+                            locale={locale}
+                            onClose={closeHelp}
+                            onStartOnboarding={() => {
+                                closeHelp()
+                                openOnboarding()
+                            }}
+                        />
+                    )}
+                </>
             )}
-            {pathFinderOpen && (
-                <CardsPathFinderModal
-                    nodes={pathFinderCandidates}
-                    edges={displayGraphEdges}
+            commandPalette={(
+                <CardsCommandPalette
                     locale={locale}
-                    selectedNodeId={selectedNodeId}
-                    onClose={closePathFinder}
-                    onReveal={revealNode}
-                    onResult={setPathFinderResult}
+                    open={commandPaletteOpen}
+                    actions={commandActions}
+                    onClose={closeCommandPalette}
                 />
             )}
-            {showOnboarding && (
-                <CardsOnboardingOverlay
-                    locale={locale}
-                    onDismiss={dismissOnboarding}
-                />
-            )}
-            {helpOpen && (
-                <CardsHelpOverlay
-                    locale={locale}
-                    onClose={closeHelp}
-                    onStartOnboarding={() => {
-                        closeHelp()
-                        openOnboarding()
-                    }}
-                />
-            )}
-            <CardsCommandPalette
-                locale={locale}
-                open={commandPaletteOpen}
-                actions={commandActions}
-                onClose={closeCommandPalette}
-            />
-        </div>
+        />
     )
 }
