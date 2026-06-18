@@ -4,8 +4,11 @@ import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsSelection } from '../lib/cardsModel'
 import type { CardsLocale } from '../lib/locales'
 import type { CardsTrailItem } from './hooks/useCardsReadingTrail'
+import type { CardsPersonaMode } from './hooks/useCardsPersonaMode'
+import { CardsDeepDivePanel } from './panels/CardsDeepDivePanel'
 import { FilesPanel } from './panels/CardsFilesPanel'
 import { InfoPanel } from './panels/CardsSelectionInfoPanel'
+import { CardsLearnPanel } from './panels/CardsLearnPanel'
 import { ProjectOverviewPanel } from './panels/CardsProjectOverviewPanel'
 import { CardsReadingTrailPanel } from './panels/CardsReadingTrailPanel'
 
@@ -16,26 +19,38 @@ export function CardsSidebar({
     locale,
     selection,
     activeLayerId,
+    personaMode,
     tourActive,
     tourIndex,
     trailItems,
     onStartTour,
     onTourStep,
+    onTourPrevious,
+    onTourNext,
+    onTourEnd,
     onReveal,
     onOpenCode,
+    onOpenPathFinder,
+    onOpenFilters,
     onClearTrail,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
     selection: CardsSelection | null
     activeLayerId: string | null
+    personaMode: CardsPersonaMode
     tourActive: boolean
     tourIndex: number
     trailItems: CardsTrailItem[]
     onStartTour: () => void
     onTourStep: (index: number) => void
+    onTourPrevious: () => void
+    onTourNext: () => void
+    onTourEnd: () => void
     onReveal: (nodeId: string) => void
     onOpenCode: (selection: CardsSelection) => void
+    onOpenPathFinder: () => void
+    onOpenFilters: () => void
     onClearTrail: () => void
 }) {
     const [activeTab, setActiveTab] = useState<CardsSidebarTab>('info')
@@ -86,8 +101,43 @@ export function CardsSidebar({
                 <FilesPanel model={model} locale={locale} onPick={revealFromFiles} />
             ) : activeTab === 'trail' ? (
                 <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
+            ) : selection && personaMode === 'learn' ? (
+                <div className={styles.infoLearnStack}>
+                    <InfoPanel selection={selection} model={model} locale={locale} onPick={onReveal} onOpenCode={onOpenCode} />
+                    <CardsLearnPanel
+                        model={model}
+                        locale={locale}
+                        tourActive={tourActive}
+                        tourIndex={tourIndex}
+                        onStartTour={onStartTour}
+                        onTourStep={onTourStep}
+                        onTourPrevious={onTourPrevious}
+                        onTourNext={onTourNext}
+                        onTourEnd={onTourEnd}
+                    />
+                </div>
             ) : selection ? (
                 <InfoPanel selection={selection} model={model} locale={locale} onPick={onReveal} onOpenCode={onOpenCode} />
+            ) : personaMode === 'learn' ? (
+                <CardsLearnPanel
+                    model={model}
+                    locale={locale}
+                    tourActive={tourActive}
+                    tourIndex={tourIndex}
+                    onStartTour={onStartTour}
+                    onTourStep={onTourStep}
+                    onTourPrevious={onTourPrevious}
+                    onTourNext={onTourNext}
+                    onTourEnd={onTourEnd}
+                />
+            ) : personaMode === 'deepDive' ? (
+                <CardsDeepDivePanel
+                    model={model}
+                    locale={locale}
+                    onReveal={onReveal}
+                    onOpenPathFinder={onOpenPathFinder}
+                    onOpenFilters={onOpenFilters}
+                />
             ) : (
                 <ProjectOverviewPanel
                     model={model}

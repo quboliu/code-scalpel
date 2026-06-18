@@ -17,6 +17,7 @@ import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '.
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsFilterState } from '../lib/cardsViewTypes'
 import type { CardsTheme } from './hooks/useCardsTheme'
+import type { CardsPersonaMode } from './hooks/useCardsPersonaMode'
 
 export function CardsHeader({
     model,
@@ -26,8 +27,8 @@ export function CardsHeader({
     viewSwitch,
     activeLayer,
     activePackage,
+    personaMode,
     tourActive,
-    tourIndex,
     filters,
     availableEdgeTypes,
     filterPanelOpen,
@@ -35,6 +36,7 @@ export function CardsHeader({
     hasActiveFilters,
     onOverview,
     onLearn,
+    onDeepDive,
     onBack,
     onFitView,
     onClearSelection,
@@ -56,15 +58,16 @@ export function CardsHeader({
     viewSwitch?: ReactNode
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
+    personaMode: CardsPersonaMode
     tourActive: boolean
-    tourIndex: number
     filters: CardsFilterState
     availableEdgeTypes: string[]
     filterPanelOpen: boolean
     exportMenuOpen: boolean
     hasActiveFilters: boolean
     onOverview: () => void
-    onLearn: (index: number) => void
+    onLearn: () => void
+    onDeepDive: () => void
     onBack: () => void
     onFitView: () => void
     onClearSelection: () => void
@@ -93,13 +96,28 @@ export function CardsHeader({
             </div>
             {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
             <nav className={styles.primaryTabs}>
-                <button type="button" className={styles.primaryTabActive} onClick={onOverview}>
+                <button
+                    type="button"
+                    className={personaMode === 'overview' ? styles.primaryTabActive : styles.primaryTab}
+                    onClick={onOverview}
+                    data-testid="ua-cards-persona-overview"
+                >
                     {locale.common.overview}
                 </button>
-                <button type="button" className={tourActive ? styles.primaryTabActive : styles.primaryTab} onClick={() => onLearn(tourIndex)}>
+                <button
+                    type="button"
+                    className={personaMode === 'learn' || tourActive ? styles.primaryTabActive : styles.primaryTab}
+                    onClick={onLearn}
+                    data-testid="ua-cards-persona-learn"
+                >
                     {locale.common.learn}
                 </button>
-                <button type="button" className={activePackage ? styles.primaryTabActive : styles.primaryTab} onClick={onFitView}>
+                <button
+                    type="button"
+                    className={personaMode === 'deepDive' ? styles.primaryTabActive : styles.primaryTab}
+                    onClick={onDeepDive}
+                    data-testid="ua-cards-persona-deep"
+                >
                     {locale.common.deepDive}
                 </button>
             </nav>

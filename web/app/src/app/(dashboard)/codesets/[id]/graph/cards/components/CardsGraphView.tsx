@@ -21,6 +21,7 @@ import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
 import { useCardsNavigation } from './hooks/useCardsNavigation'
 import { useCardsOnboarding } from './hooks/useCardsOnboarding'
 import { useCardsPathFinder } from './hooks/useCardsPathFinder'
+import { useCardsPersonaMode } from './hooks/useCardsPersonaMode'
 import { useCardsReadingTrail } from './hooks/useCardsReadingTrail'
 import { useCardsSearch } from './hooks/useCardsSearch'
 import { useCardsTheme } from './hooks/useCardsTheme'
@@ -126,6 +127,12 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         expandCodeViewer,
         collapseCodeViewer,
     } = useCardsCodeViewer()
+    const {
+        personaMode,
+        setOverviewMode,
+        setLearnMode,
+        setDeepDiveMode,
+    } = useCardsPersonaMode()
     const { trailItems, clearTrail } = useCardsReadingTrail({
         selection: selectedSelection,
         activeLayer,
@@ -138,6 +145,33 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         dismissOnboarding,
     } = useCardsOnboarding()
     const { tourActive, tourIndex, goTourStep, endTour } = useCardsTour(model, focusProjectNode)
+
+    const showOverviewMode = useCallback(() => {
+        setOverviewMode()
+        endTour()
+        showProjectOverview()
+    }, [endTour, setOverviewMode, showProjectOverview])
+
+    const showLearnMode = useCallback(() => {
+        setLearnMode()
+        clearSelection()
+    }, [clearSelection, setLearnMode])
+
+    const showDeepDiveMode = useCallback(() => {
+        setDeepDiveMode()
+        fitView({ duration: 450, padding: 0.18 })
+    }, [fitView, setDeepDiveMode])
+
+    const goLearnTourStep = useCallback((index: number) => {
+        setLearnMode()
+        goTourStep(index)
+    }, [goTourStep, setLearnMode])
+
+    const endLearnTour = useCallback(() => {
+        setLearnMode()
+        endTour()
+        clearSelection()
+    }, [clearSelection, endTour, setLearnMode])
 
     const openSearchInput = useCallback(() => {
         setSearchOpen(true)
@@ -326,7 +360,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 description: locale.commandPalette.actions.overviewDescription,
                 icon: <Home />,
                 keywords: ['home', 'project', 'root'],
-                run: showProjectOverview,
+                run: showOverviewMode,
             },
             {
                 id: 'help',
@@ -388,7 +422,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         openSearchInput,
         setFilterPanelOpen,
         setTheme,
-        showProjectOverview,
+        showOverviewMode,
         theme,
     ])
 
@@ -406,15 +440,16 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 viewSwitch={viewSwitch}
                 activeLayer={activeLayer}
                 activePackage={activePackage}
+                personaMode={personaMode}
                 tourActive={tourActive}
-                tourIndex={tourIndex}
                 filters={filters}
                 availableEdgeTypes={availableEdgeTypes}
                 filterPanelOpen={filterPanelOpen}
                 exportMenuOpen={exportMenuOpen}
                 hasActiveFilters={hasActiveFilters}
-                onOverview={showProjectOverview}
-                onLearn={goTourStep}
+                onOverview={showOverviewMode}
+                onLearn={showLearnMode}
+                onDeepDive={showDeepDiveMode}
                 onBack={goBack}
                 onFitView={fitCurrentView}
                 onClearSelection={clearSelection}
@@ -462,11 +497,11 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     tourLayerTitle={model.layers[tourIndex]?.title}
                     onNodeClick={onNodeClick}
                     onPaneClick={onPaneClick}
-                    onProjectOverview={showProjectOverview}
+                    onProjectOverview={showOverviewMode}
                     onLayerOverview={showLayerOverview}
-                    onTourPrevious={() => goTourStep(tourIndex - 1)}
-                    onTourNext={() => goTourStep(tourIndex + 1)}
-                    onTourEnd={endTour}
+                    onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
+                    onTourNext={() => goLearnTourStep(tourIndex + 1)}
+                    onTourEnd={endLearnTour}
                 />
 
                 <CardsSidebar
@@ -474,13 +509,19 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     locale={locale}
                     selection={selectedSelection}
                     activeLayerId={activeLayerId}
+                    personaMode={personaMode}
                     tourActive={tourActive}
                     tourIndex={tourIndex}
                     trailItems={trailItems}
-                    onStartTour={() => goTourStep(0)}
-                    onTourStep={goTourStep}
+                    onStartTour={() => goLearnTourStep(0)}
+                    onTourStep={goLearnTourStep}
+                    onTourPrevious={() => goLearnTourStep(tourIndex - 1)}
+                    onTourNext={() => goLearnTourStep(tourIndex + 1)}
+                    onTourEnd={endLearnTour}
                     onReveal={revealNode}
                     onOpenCode={openCodeViewer}
+                    onOpenPathFinder={openPathFinder}
+                    onOpenFilters={() => setFilterPanelOpen(true)}
                     onClearTrail={clearTrail}
                 />
             </main>

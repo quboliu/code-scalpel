@@ -1273,6 +1273,160 @@
     color: var(--ua-text-primary);
 }
 
+.learnPanel,
+.deepDivePanel {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 18px;
+}
+
+.learnHeader {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--ua-border-subtle);
+}
+
+.learnSecondaryButton {
+    width: 100%;
+    height: 34px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: var(--ua-elevated);
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.learnSecondaryButton:hover {
+    border-color: rgba(212, 165, 116, .3);
+    color: var(--ua-accent);
+}
+
+.learnActiveStep {
+    margin: 14px 0;
+    border: 1px solid rgba(212, 165, 116, .2);
+    border-radius: 8px;
+    background: rgba(212, 165, 116, .07);
+    padding: 12px;
+}
+
+.learnStepTopline {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--ua-text-muted);
+    font-size: 11px;
+}
+
+.learnProgressTrack {
+    height: 5px;
+    margin: 9px 0 12px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .06);
+}
+
+.learnProgressTrack div {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ua-accent);
+    transition: width .25s ease;
+}
+
+.learnActiveStep h3 {
+    margin: 0 0 5px;
+    overflow: hidden;
+    color: var(--ua-text-primary);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 20px;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.learnActiveStep p,
+.learnIntro {
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.learnActiveStep p {
+    margin: 0;
+}
+
+.learnIntro {
+    margin: 14px 0 0;
+}
+
+.learnControls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.learnControls button {
+    height: 32px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: var(--ua-elevated);
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.learnControls button:hover {
+    border-color: rgba(212, 165, 116, .3);
+    color: var(--ua-accent);
+}
+
+.deepDivePanel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.deepDiveActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.deepDiveActions button {
+    display: flex;
+    min-height: 56px;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: var(--ua-elevated);
+    color: var(--ua-text-secondary);
+    padding: 10px;
+    text-align: left;
+}
+
+.deepDiveActions button:hover {
+    border-color: rgba(212, 165, 116, .3);
+    color: var(--ua-accent);
+}
+
+.deepDiveActions svg,
+.listMeta svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.deepDiveActions span {
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    font-weight: 700;
+}
+
 .typeBreakdown {
     display: flex;
     flex-direction: column;
@@ -1537,6 +1691,25 @@
     flex: 1;
     overflow: auto;
     padding: 16px;
+}
+
+.infoLearnStack {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow: auto;
+}
+
+.infoLearnStack > .panelBody {
+    flex: 0 0 auto;
+    max-height: 48vh;
+    border-bottom: 1px solid var(--ua-border-subtle);
+}
+
+.infoLearnStack > .learnPanel {
+    flex: 1 0 auto;
+    min-height: 360px;
 }
 
 .panelActionButton {
