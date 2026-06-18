@@ -1,9 +1,14 @@
 import ELK from 'elkjs/lib/elk.bundled.js'
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api'
 
+import type { CardsGraphIssue } from './cardsModel'
 import type { CardsDomainFlowNode, CardsDomainSlice } from './cardsDomainGraph'
 
 export type CardsDomainLayoutMode = 'overview' | 'detail'
+export type CardsDomainLayoutResult = {
+    slice: CardsDomainSlice
+    issues: CardsGraphIssue[]
+}
 
 const elk = new ELK()
 
@@ -34,7 +39,14 @@ export async function layoutCardsDomainSlice(
     slice: CardsDomainSlice,
     mode: CardsDomainLayoutMode,
 ): Promise<CardsDomainSlice> {
-    if (slice.nodes.length === 0) return slice
+    return (await layoutCardsDomainSliceWithIssues(slice, mode)).slice
+}
+
+export async function layoutCardsDomainSliceWithIssues(
+    slice: CardsDomainSlice,
+    mode: CardsDomainLayoutMode,
+): Promise<CardsDomainLayoutResult> {
+    if (slice.nodes.length === 0) return { slice, issues: [] }
 
     const nodeIds = new Set(slice.nodes.map((node) => node.id))
     const graph: ElkNode = {
@@ -61,15 +73,25 @@ export async function layoutCardsDomainSlice(
             { x: node.x ?? 0, y: node.y ?? 0 },
         ]))
         return {
-            nodes: slice.nodes.map((node) => ({
-                ...node,
-                position: positions.get(node.id) ?? node.position,
-            })),
-            edges: slice.edges,
+            issues: [],
+            slice: {
+                nodes: slice.nodes.map((node) => ({
+                    ...node,
+                    position: positions.get(node.id) ?? node.position,
+                })),
+                edges: slice.edges,
+            },
         }
     } catch (error) {
         console.warn('[cards-domain-elk] layout failed, falling back to static positions', error)
-        return slice
+        return {
+            slice,
+            issues: [{
+                level: 'fatal',
+                category: 'cards-domain-elk-layout-failed',
+                message: `Cards domain ${mode} layout failed; fallback positions were used. ${error instanceof Error ? error.message : String(error)}`,
+            }],
+        }
     }
 }
 

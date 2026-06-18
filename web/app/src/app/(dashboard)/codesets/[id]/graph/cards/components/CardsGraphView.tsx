@@ -34,6 +34,7 @@ import { useCardsTour } from './hooks/useCardsTour'
 import {
     type CardsFlowEdge,
     type CardsFlowNode,
+    type CardsGraphIssue,
     type CardsGraphModel,
     type CardsNodeData,
 } from '../lib/cardsModel'
@@ -57,6 +58,7 @@ import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsDomainViewMode } from '../lib/cardsViewTypes'
+import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
 
 interface Props {
     projectId: string
@@ -195,6 +197,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
     const [domainViewMode, setDomainViewMode] = useState<CardsDomainViewMode>('structural')
     const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
+    const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
     const previousUserZoomRef = useRef<number | null>(null)
     const zoomExpandTimeoutRef = useRef<number | null>(null)
 
@@ -316,6 +319,10 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             ? locale.common.layerPackages
             : locale.common.projectOverviewView
     const helpShortcuts = useMemo(() => buildCardsHelpShortcuts(locale), [locale])
+    const allIssues = useMemo(() => [...model.issues, ...runtimeIssues], [model.issues, runtimeIssues])
+    const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
+        setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
+    }, [])
 
     const baseNodes = useMemo(() => {
         return graphSlice.nodes.map((node) => {
@@ -582,6 +589,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             filters={filters}
             selectedNodeId={selectedNodeId}
             onReveal={revealNode}
+            onLayoutIssues={appendRuntimeIssues}
         />
     ) : (
         <CardsGraphCanvas
@@ -627,7 +635,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             activeAccent={activeAccent}
             header={headerNode}
             search={searchNode}
-            warning={<CardsWarningBanner issues={model.issues} locale={locale} />}
+            warning={<CardsWarningBanner issues={allIssues} locale={locale} />}
             canvas={canvasNode}
             sidebar={renderSidebar()}
             mobile={{

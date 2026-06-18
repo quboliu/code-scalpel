@@ -19,7 +19,8 @@ import {
     type CardsDomainFlowEdge,
     type CardsDomainFlowNode,
 } from '../lib/cardsDomainGraph'
-import { layoutCardsDomainSlice, type CardsDomainLayoutMode } from '../lib/cardsDomainElkLayout'
+import { layoutCardsDomainSliceWithIssues, type CardsDomainLayoutMode } from '../lib/cardsDomainElkLayout'
+import type { CardsGraphIssue } from '../lib/cardsModel'
 import type { CardsFilterState } from '../lib/cardsViewTypes'
 import type { CardsLocale } from '../lib/locales'
 import { cardsDomainNodeTypes } from './CardsDomainNodes'
@@ -30,12 +31,14 @@ export function CardsDomainGraphCanvas({
     filters,
     selectedNodeId,
     onReveal,
+    onLayoutIssues,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
     filters: CardsFilterState
     selectedNodeId: string | null
     onReveal: (nodeId: string) => void
+    onLayoutIssues?: (issues: CardsGraphIssue[]) => void
 }) {
     const [activeDomainId, setActiveDomainId] = useState<string | null>(null)
     const lastAutoRevealNodeRef = useRef<string | null>(null)
@@ -71,14 +74,16 @@ export function CardsDomainGraphCanvas({
     useEffect(() => {
         let cancelled = false
         setLayout(null)
-        layoutCardsDomainSlice(filteredSlice, layoutMode)
-            .then((nextLayout) => {
-                if (!cancelled) setLayout(nextLayout)
+        layoutCardsDomainSliceWithIssues(filteredSlice, layoutMode)
+            .then((result) => {
+                if (cancelled) return
+                if (result.issues.length > 0) onLayoutIssues?.(result.issues)
+                setLayout(result.slice)
             })
         return () => {
             cancelled = true
         }
-    }, [filteredSlice, layoutMode])
+    }, [filteredSlice, layoutMode, onLayoutIssues])
 
     const handleSelect = useCallback((nodeId: string) => {
         onReveal(nodeId)
