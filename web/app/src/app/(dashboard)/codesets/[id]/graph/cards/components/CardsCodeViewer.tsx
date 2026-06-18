@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Maximize2, X } from 'lucide-react'
+import { Check, Clipboard, ListCollapse, ListTree, Maximize2, RefreshCcw, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
 import { api } from '@/lib/api'
+import { buildCodeViewerSegments, visibleCodeViewerText, type CodeViewerDisplayMode } from '../lib/cardsCodeViewer'
 import type { CardsLocale } from '../lib/locales'
 import type { CodeViewerSelection } from '../lib/cardsViewTypes'
 import { fallbackLanguage, formatBytes, normalizeSourcePath } from '../lib/cardsViewUtils'
@@ -23,6 +24,8 @@ export function CardsCodeViewer({
     onClose: () => void
     onExpand?: () => void
 }) {
+    const [displayMode, setDisplayMode] = useState<CodeViewerDisplayMode>('full')
+    const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
     const filePath = selection.kind === 'file' ? selection.file.id : selection.symbol.fileId
     const sourcePath = normalizeSourcePath(filePath)
     const title = selection.kind === 'file' ? selection.file.name : selection.symbol.name
@@ -40,12 +43,34 @@ export function CardsCodeViewer({
     })
     const bodyRef = useRef<HTMLDivElement | null>(null)
     const content = query.data?.content ?? ''
-    const lines = useMemo(() => content.split('\n'), [content])
     const language = query.data?.extension ? query.data.extension.replace(/^\./, '') : fallbackLanguage(sourcePath)
     const lineInfo = highlightedRange
         ? `${locale.codeViewer.lines} ${highlightedRange.start}-${highlightedRange.end}`
         : locale.codeViewer.fullFile
     const isModal = presentation === 'modal'
+    const canFocusRange = !!highlightedRange && !!query.data && !query.data.is_binary
+    const effectiveDisplayMode: CodeViewerDisplayMode = canFocusRange ? displayMode : 'full'
+    const segments = useMemo(
+        () => buildCodeViewerSegments(content, highlightedRange, effectiveDisplayMode),
+        [content, effectiveDisplayMode, highlightedRange],
+    )
+    const visibleText = useMemo(() => visibleCodeViewerText(segments), [segments])
+
+    const copyVisibleSource = useCallback(async () => {
+        try {
+            await copyTextToClipboard(visibleText)
+            setCopyState('copied')
+            window.setTimeout(() => setCopyState('idle'), 1600)
+        } catch {
+            setCopyState('failed')
+            window.setTimeout(() => setCopyState('idle'), 2200)
+        }
+    }, [visibleText])
+
+    useEffect(() => {
+        setDisplayMode('full')
+        setCopyState('idle')
+    }, [sourcePath, selection.kind, title])
 
     useEffect(() => {
         if (!query.data || !highlightedRange) return
@@ -58,7 +83,7 @@ export function CardsCodeViewer({
     }, [highlightedRange, query.data])
 
     return (
-        <div className={styles.codeViewer}>
+        <div className={styles.codeViewer} data-testid="ua-cards-code-viewer">
             <div className={styles.codeViewerHeader}>
                 <div className={styles.codeViewerTitleBlock}>
                     <div className={styles.codeViewerMeta}>
@@ -69,6 +94,29 @@ export function CardsCodeViewer({
                     <div className={styles.codeViewerPath} title={sourcePath}>{sourcePath}</div>
                 </div>
                 <div className={styles.codeViewerActions}>
+                    {query.data && !query.data.is_binary && (
+                        <button
+                            type="button"
+                            onClick={copyVisibleSource}
+                            title={copyState === 'copied' ? locale.codeViewer.copied : copyState === 'failed' ? locale.codeViewer.copyFailed : locale.codeViewer.copySource}
+                            aria-label={copyState === 'copied' ? locale.codeViewer.copied : copyState === 'failed' ? locale.codeViewer.copyFailed : locale.codeViewer.copySource}
+                            data-testid="ua-cards-code-copy"
+                        >
+                            {copyState === 'copied' ? <Check /> : <Clipboard />}
+                        </button>
+                    )}
+                    {canFocusRange && (
+                        <button
+                            type="button"
+                            onClick={() => setDisplayMode((current) => current === 'focused' ? 'full' : 'focused')}
+                            title={effectiveDisplayMode === 'focused' ? locale.codeViewer.showFullFile : locale.codeViewer.focusRange}
+                            aria-label={effectiveDisplayMode === 'focused' ? locale.codeViewer.showFullFile : locale.codeViewer.focusRange}
+                            aria-pressed={effectiveDisplayMode === 'focused'}
+                            data-testid="ua-cards-code-focus-toggle"
+                        >
+                            {effectiveDisplayMode === 'focused' ? <ListTree /> : <ListCollapse />}
+                        </button>
+                    )}
                     {onExpand && !isModal && (
                         <button type="button" onClick={onExpand} title={locale.codeViewer.openLarger} aria-label={locale.codeViewer.openLarger}>
                             <Maximize2 />
@@ -84,8 +132,14 @@ export function CardsCodeViewer({
                     <div className={styles.codeViewerState}>{locale.codeViewer.loading}</div>
                 ) : query.isError ? (
                     <div className={styles.codeViewerState}>
-                        <strong>{locale.codeViewer.sourceUnavailable}</strong>
-                        <span>{query.error instanceof Error ? query.error.message : String(query.error)}</span>
+                        <div className={styles.codeViewerStateCard}>
+                            <strong>{locale.codeViewer.sourceUnavailable}</strong>
+                            <span>{query.error instanceof Error ? query.error.message : String(query.error)}</span>
+                            <button type="button" onClick={() => query.refetch()} data-testid="ua-cards-code-retry">
+                                <RefreshCcw />
+                                {locale.codeViewer.retry}
+                            </button>
+                        </div>
                     </div>
                 ) : query.data?.is_binary ? (
                     <div className={styles.codeViewerState}>
@@ -100,15 +154,18 @@ export function CardsCodeViewer({
                             {query.data.truncated && <strong>{locale.codeViewer.truncated}</strong>}
                         </div>
                         <pre className={styles.codeViewerPre}>
-                            {lines.map((line, index) => {
-                                const lineNumber = index + 1
-                                const highlighted = highlightedRange
-                                    ? lineNumber >= highlightedRange.start && lineNumber <= highlightedRange.end
-                                    : false
+                            {segments.map((segment, index) => {
+                                if (segment.kind === 'fold') {
+                                    return (
+                                        <div key={`fold-${index}`} className={styles.codeFoldMarker} data-testid="ua-cards-code-fold">
+                                            {locale.codeViewer.foldedLines.replace('{count}', String(segment.omittedCount))}
+                                        </div>
+                                    )
+                                }
                                 return (
-                                    <div key={lineNumber} className={highlighted ? styles.codeLineHighlighted : styles.codeLine} data-highlighted-line={highlighted ? 'true' : undefined}>
-                                        <span className={styles.codeLineNumber}>{lineNumber}</span>
-                                        <code>{line || ' '}</code>
+                                    <div key={segment.lineNumber} className={segment.highlighted ? styles.codeLineHighlighted : styles.codeLine} data-highlighted-line={segment.highlighted ? 'true' : undefined}>
+                                        <span className={styles.codeLineNumber}>{segment.lineNumber}</span>
+                                        <code>{segment.text || ' '}</code>
                                     </div>
                                 )
                             })}
@@ -120,4 +177,25 @@ export function CardsCodeViewer({
             </div>
         </div>
     )
+}
+
+async function copyTextToClipboard(text: string): Promise<void> {
+    if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+        return
+    }
+
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', 'true')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    try {
+        const copied = document.execCommand('copy')
+        if (!copied) throw new Error('copy failed')
+    } finally {
+        document.body.removeChild(textarea)
+    }
 }
