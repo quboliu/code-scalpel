@@ -73,7 +73,7 @@ export function isNodeAllowedByFilters(
     model: CardsGraphModel,
 ): boolean {
     if (!filters.nodeKinds[node.data.kind]) return false
-    const complexity = complexityForNode(node, selection)
+    const complexity = cardsComplexityForNode(node, selection)
     if (!filters.complexities[complexity]) return false
     if (filters.layerIds.size === 0) return true
     const layerId = layerIdForNode(node, selection, model)
@@ -110,7 +110,7 @@ function layerIdForNode(
     return null
 }
 
-function complexityForNode(node: CardsFlowNode, selection: CardsSelection | undefined): CardsComplexity {
+export function cardsComplexityForSelection(selection: CardsSelection | undefined, nodeId?: string): CardsComplexity {
     if (selection?.kind === 'layer') {
         if (selection.layer.symbolCount > 1200 || selection.layer.packageCount > 20) return 'complex'
         if (selection.layer.symbolCount > 250 || selection.layer.packageCount > 6) return 'moderate'
@@ -132,8 +132,12 @@ function complexityForNode(node: CardsFlowNode, selection: CardsSelection | unde
         if (selection.symbol.degree > 3 || selection.symbol.loc > 30) return 'moderate'
         return 'simple'
     }
-    if (node.id.startsWith('portal:')) return 'moderate'
+    if (nodeId?.startsWith('portal:')) return 'moderate'
     return 'moderate'
+}
+
+export function cardsComplexityForNode(node: CardsFlowNode, selection: CardsSelection | undefined): CardsComplexity {
+    return cardsComplexityForSelection(selection, node.id)
 }
 
 export function isNodeVisibleInPackageDetail(

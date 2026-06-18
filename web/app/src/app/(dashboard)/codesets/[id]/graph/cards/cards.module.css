@@ -1967,6 +1967,97 @@
     gap: 10px;
 }
 
+.insightBreakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 2px 0;
+}
+
+.insightRow {
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+}
+
+.insightRow strong,
+.insightChip strong {
+    color: var(--ua-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+}
+
+.chipList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.insightChip {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .035);
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    line-height: 1;
+    padding: 7px 9px;
+}
+
+.complexityGrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.complexityCard {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: var(--ua-elevated);
+    padding: 9px 6px;
+    text-align: center;
+}
+
+.complexityCard strong {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 18px;
+}
+
+.complexityCard span {
+    overflow: hidden;
+    max-width: 100%;
+    color: var(--ua-text-muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.complexitySimple strong {
+    color: #69c17d;
+}
+
+.complexityModerate strong {
+    color: #d4a574;
+}
+
+.complexityComplex strong {
+    color: #d26b6b;
+}
+
 .typeRow {
     display: grid;
     grid-template-columns: 16px 10px minmax(0, 1fr) auto;

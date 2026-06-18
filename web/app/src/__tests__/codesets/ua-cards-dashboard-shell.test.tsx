@@ -3,12 +3,23 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { CardsDashboardShell } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDashboardShell'
 import { useCardsDashboardChrome } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsDashboardChrome'
+import { getCardsAccent, getCardsThemePreset } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme'
 
 describe('CardsDashboardShell', () => {
     it('renders the UA dashboard slots in a stable shell', () => {
+        const activePreset = getCardsThemePreset('high-contrast')
+        const activeAccent = getCardsAccent(activePreset, activePreset.defaultAccentId)
+
         render(
             <CardsDashboardShell
                 theme="contrast"
+                themeConfig={{
+                    presetId: activePreset.id,
+                    accentId: activeAccent.id,
+                    headingFont: 'serif',
+                }}
+                activePreset={activePreset}
+                activeAccent={activeAccent}
                 header={<div data-testid="slot-header">header</div>}
                 search={<div data-testid="slot-search">search</div>}
                 warning={<div data-testid="slot-warning">warning</div>}
@@ -49,7 +60,9 @@ describe('useCardsDashboardChrome', () => {
         fireEvent.click(screen.getByText('light'))
 
         expect(screen.getByTestId('chrome-state').textContent).toBe('light:true:true:true')
-        expect(window.localStorage.getItem('code-scalpel-cards-theme')).toBe('light')
+        expect(JSON.parse(window.localStorage.getItem('code-scalpel-cards-theme') ?? '{}')).toMatchObject({
+            presetId: 'light-minimal',
+        })
 
         fireEvent.click(screen.getByText('close-help'))
         fireEvent.click(screen.getByText('close-command'))
