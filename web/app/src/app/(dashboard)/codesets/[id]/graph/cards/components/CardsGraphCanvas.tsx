@@ -34,6 +34,7 @@ export function CardsGraphCanvas({
     sliceKey,
     nodeCount,
     selectedNodeId,
+    tourHighlightedNodeIds,
     viewLabel,
     selectedEdgeCount,
     displayEdgeCount,
@@ -56,6 +57,7 @@ export function CardsGraphCanvas({
     sliceKey: string
     nodeCount: number
     selectedNodeId: string | null
+    tourHighlightedNodeIds: string[]
     viewLabel: string
     selectedEdgeCount: number
     displayEdgeCount: number
@@ -70,6 +72,7 @@ export function CardsGraphCanvas({
     onTourEnd: () => void
 }) {
     const [tooltip, setTooltip] = useState<CardsNodeTooltipState | null>(null)
+    const [tourFitPending, setTourFitPending] = useState(false)
     const countsByNode = useMemo(() => buildNodeHoverStats(edges), [edges])
     const showTooltip = useCallback<NodeMouseHandler<CardsFlowNode>>((event, node) => {
         const stats = countsByNode.get(node.id) ?? { incomingCount: 0, outgoingCount: 0, tags: [] }
@@ -121,7 +124,12 @@ export function CardsGraphCanvas({
                     className={styles.minimap}
                 />
                 <AutoFitOnModel sliceKey={sliceKey} nodeCount={nodeCount} />
-                <SelectedNodeFitView selectedNodeId={selectedNodeId} sliceKey={sliceKey} />
+                <SelectedNodeFitView selectedNodeId={tourHighlightedNodeIds.length > 0 ? null : selectedNodeId} sliceKey={sliceKey} />
+                <TourHighlightedFitView
+                    tourHighlightedNodeIds={tourHighlightedNodeIds}
+                    sliceKey={sliceKey}
+                    onPendingChange={setTourFitPending}
+                />
             </ReactFlow>
             <CardsNodeTooltip tooltip={tooltip} locale={locale} />
             <CardsBreadcrumb
@@ -144,6 +152,11 @@ export function CardsGraphCanvas({
                     <button type="button" onClick={onTourPrevious}>{locale.common.previous}</button>
                     <button type="button" onClick={onTourNext}>{locale.common.next}</button>
                     <button type="button" onClick={onTourEnd}>{locale.common.end}</button>
+                </div>
+            )}
+            {tourFitPending && (
+                <div className={styles.graphLoadingOverlay} data-testid="ua-cards-tour-fit-pending">
+                    <span>{locale.common.locatingTour}...</span>
                 </div>
             )}
         </section>
@@ -213,5 +226,61 @@ function SelectedNodeFitView({ selectedNodeId, sliceKey }: { selectedNodeId: str
         }, 140)
         return () => window.clearTimeout(timeout)
     }, [getNode, selectedNodeId, setCenter, sliceKey])
+    return null
+}
+
+function TourHighlightedFitView({
+    tourHighlightedNodeIds,
+    sliceKey,
+    onPendingChange,
+}: {
+    tourHighlightedNodeIds: string[]
+    sliceKey: string
+    onPendingChange: (pending: boolean) => void
+}) {
+    const { fitView, getNode } = useReactFlow<CardsFlowNode, CardsFlowEdge>()
+    const targetKey = `${sliceKey}\n${tourHighlightedNodeIds.join('\n')}`
+    useEffect(() => {
+        if (tourHighlightedNodeIds.length === 0) {
+            onPendingChange(false)
+            return
+        }
+        let cancelled = false
+        let raf = 0
+        let frame = 0
+        onPendingChange(true)
+
+        const tick = () => {
+            if (cancelled) return
+            const ready = tourHighlightedNodeIds.every((id) => {
+                const node = getNode(id)
+                return !!node && !node.hidden
+            })
+            if (ready) {
+                fitView({
+                    nodes: tourHighlightedNodeIds.map((id) => ({ id })),
+                    duration: 450,
+                    padding: 0.3,
+                    maxZoom: 1.15,
+                    minZoom: 0.08,
+                })
+                onPendingChange(false)
+                return
+            }
+            frame += 1
+            if (frame < 180) {
+                raf = requestAnimationFrame(tick)
+                return
+            }
+            fitView({ duration: 450, padding: 0.18 })
+            onPendingChange(false)
+        }
+
+        raf = requestAnimationFrame(tick)
+        return () => {
+            cancelled = true
+            cancelAnimationFrame(raf)
+        }
+    }, [fitView, getNode, onPendingChange, targetKey, tourHighlightedNodeIds])
     return null
 }

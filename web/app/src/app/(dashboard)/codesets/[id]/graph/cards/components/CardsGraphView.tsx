@@ -176,7 +176,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         openOnboarding,
         dismissOnboarding,
     } = useCardsOnboarding()
-    const { tourActive, tourIndex, goTourStep, endTour } = useCardsTour(model, focusProjectNode)
+    const { tourActive, tourIndex, tourHighlightedNodeIds, goTourStep, endTour } = useCardsTour(model, focusProjectNode)
     const isMobile = useCardsIsMobile()
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
@@ -330,6 +330,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
     const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
     const pathFinderCandidates = useMemo(() => baseNodes.filter((node) => !node.hidden), [baseNodes])
+    const tourHighlightedNodeSet = useMemo(() => new Set(tourHighlightedNodeIds), [tourHighlightedNodeIds])
 
     const nodes = useMemo(() => {
         const hasSelection = !!selectedNodeId
@@ -340,6 +341,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             const isNeighbor = !isSelected && selectionNodes.has(node.id)
             const isSearchHit = hasSearch && searchHits.has(node.id)
             const isPathHit = pathFinderNodeIds.has(node.id)
+            const isTourHit = tourHighlightedNodeSet.has(node.id)
             const isSearchDimmed = hasSearch && !searchHits.has(node.id) && kind !== 'package'
             const isSelectionDimmed = hasSelection && !selectionNodes.has(node.id)
             return {
@@ -351,11 +353,12 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     isNeighbor,
                     isSearchHit,
                     isPathHit,
+                    isTourHit,
                     isDimmed: isSearchDimmed || isSelectionDimmed,
                 },
             }
         })
-    }, [baseNodes, pathFinderNodeIds, q.length, searchHits, selectedNodeId, selectionNodes])
+    }, [baseNodes, pathFinderNodeIds, q.length, searchHits, selectedNodeId, selectionNodes, tourHighlightedNodeSet])
 
     const edges = useMemo(() => {
         const hasSelection = !!selectedNodeId
@@ -507,6 +510,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             sliceKey={sliceKey}
             nodeCount={graphSlice.nodes.length}
             selectedNodeId={selectedNodeId}
+            tourHighlightedNodeIds={tourHighlightedNodeIds}
             viewLabel={viewLabel}
             selectedEdgeCount={selectionEdges.size}
             displayEdgeCount={displayGraphEdges.length}

@@ -1640,6 +1640,27 @@
     font-size: 11px;
 }
 
+.graphLoadingOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 13;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10, 10, 10, .5);
+    pointer-events: none;
+}
+
+.graphLoadingOverlay span {
+    border: 1px solid rgba(212, 165, 116, .28);
+    border-radius: 999px;
+    background: rgba(26, 26, 26, .88);
+    color: var(--ua-accent);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 8px 13px;
+}
+
 .flowWrap :global(.react-flow) {
     background: var(--ua-root);
 }
@@ -2541,6 +2562,12 @@
     outline: 2px solid rgba(117, 214, 169, .72);
     outline-offset: 4px;
     box-shadow: 0 0 24px rgba(117, 214, 169, .18), 0 8px 24px rgba(0, 0, 0, .38);
+}
+
+.nodeTourHit {
+    outline: 2px solid rgba(232, 196, 154, .82);
+    outline-offset: 5px;
+    box-shadow: 0 0 28px rgba(232, 196, 154, .22), 0 8px 24px rgba(0, 0, 0, .38);
 }
 
 .nodeExpanded {
