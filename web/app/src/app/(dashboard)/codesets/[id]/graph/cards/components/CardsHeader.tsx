@@ -3,13 +3,13 @@ import {
     ArrowLeft,
     CircleHelp,
     Command,
-    GitCompare,
     Languages,
     Route,
     SlidersHorizontal,
 } from 'lucide-react'
 
 import styles from '../cards.module.css'
+import { CardsDiffToggle } from './CardsDiffToggle'
 import { CardsExportMenu } from './CardsExportMenu'
 import { CardsFilterPanel } from './CardsFilterPanel'
 import { CardsThemeMenu } from './CardsThemeMenu'
@@ -34,12 +34,15 @@ export function CardsHeader({
     filterPanelOpen,
     exportMenuOpen,
     hasActiveFilters,
+    diffMode,
+    changedCount,
+    affectedCount,
     onOverview,
     onLearn,
     onDeepDive,
     onBack,
     onFitView,
-    onClearSelection,
+    onToggleDiffMode,
     onToggleNodeKind,
     onFilterPanelOpenChange,
     onFilterUpdate,
@@ -65,12 +68,15 @@ export function CardsHeader({
     filterPanelOpen: boolean
     exportMenuOpen: boolean
     hasActiveFilters: boolean
+    diffMode: boolean
+    changedCount: number
+    affectedCount: number
     onOverview: () => void
     onLearn: () => void
     onDeepDive: () => void
     onBack: () => void
     onFitView: () => void
-    onClearSelection: () => void
+    onToggleDiffMode: () => void
     onToggleNodeKind: (kind: CardsNodeKind) => void
     onFilterPanelOpenChange: (open: boolean) => void
     onFilterUpdate: (next: (current: CardsFilterState) => CardsFilterState) => void
@@ -132,10 +138,13 @@ export function CardsHeader({
                 <button type="button" className={styles.modeToggleActive}>{locale.common.structural}</button>
                 <button type="button">{locale.common.domain}</button>
             </div>
-            <button type="button" className={styles.headerButton} onClick={onClearSelection}>
-                <GitCompare />
-                {locale.common.diff}
-            </button>
+            <CardsDiffToggle
+                locale={locale}
+                diffMode={diffMode}
+                changedCount={changedCount}
+                affectedCount={affectedCount}
+                onToggle={onToggleDiffMode}
+            />
             <button type="button" className={styles.headerButton} onClick={onFitView}>
                 <SlidersHorizontal />
                 {locale.common.detail}: {locale.common.medium}

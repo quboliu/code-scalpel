@@ -253,6 +253,13 @@ const zhCardsLocale = {
         pathAction: '查找关系路径',
         filterAction: '打开筛选',
     },
+    diffToggle: {
+        showOverlay: '显示差异覆盖层',
+        hideOverlay: '隐藏差异覆盖层',
+        noData: '当前分析没有可展示的差异数据',
+        changed: '已变化',
+        affected: '受影响',
+    },
     filters: {
         package: '包',
         file: '文件',
@@ -539,6 +546,13 @@ const enCardsLocale: CardsLocale = {
         subtitle: 'Start with highly connected nodes, relationship paths, and focused filters.',
         pathAction: 'Find relationship path',
         filterAction: 'Open filters',
+    },
+    diffToggle: {
+        showOverlay: 'Show diff overlay',
+        hideOverlay: 'Hide diff overlay',
+        noData: 'No diff data is available for this analysis',
+        changed: 'Changed',
+        affected: 'Affected',
     },
     filters: {
         package: 'Package',

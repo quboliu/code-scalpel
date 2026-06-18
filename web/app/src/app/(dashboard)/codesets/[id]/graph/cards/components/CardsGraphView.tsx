@@ -16,6 +16,7 @@ import { CardsPathFinderModal } from './CardsPathFinderModal'
 import { CardsSearchBar } from './CardsSearchBar'
 import { CardsSidebar } from './CardsSidebar'
 import { useCardsCodeViewer } from './hooks/useCardsCodeViewer'
+import { useCardsDiffOverlay } from './hooks/useCardsDiffOverlay'
 import { useCardsFilters } from './hooks/useCardsFilters'
 import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
 import { useCardsNavigation } from './hooks/useCardsNavigation'
@@ -127,6 +128,12 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         expandCodeViewer,
         collapseCodeViewer,
     } = useCardsCodeViewer()
+    const {
+        diffMode,
+        changedNodeIds,
+        affectedNodeIds,
+        toggleDiffMode,
+    } = useCardsDiffOverlay()
     const {
         personaMode,
         setOverviewMode,
@@ -447,12 +454,15 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 filterPanelOpen={filterPanelOpen}
                 exportMenuOpen={exportMenuOpen}
                 hasActiveFilters={hasActiveFilters}
+                diffMode={diffMode}
+                changedCount={changedNodeIds.size}
+                affectedCount={affectedNodeIds.size}
                 onOverview={showOverviewMode}
                 onLearn={showLearnMode}
                 onDeepDive={showDeepDiveMode}
                 onBack={goBack}
                 onFitView={fitCurrentView}
-                onClearSelection={clearSelection}
+                onToggleDiffMode={toggleDiffMode}
                 onToggleNodeKind={toggleNodeKindFilter}
                 onFilterPanelOpenChange={setFilterPanelOpen}
                 onFilterUpdate={updateFilters}

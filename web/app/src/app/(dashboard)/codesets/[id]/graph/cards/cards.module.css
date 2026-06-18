@@ -834,6 +834,97 @@
     background: rgba(212, 165, 116, .18);
 }
 
+.diffToggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.diffButton,
+.diffButtonActive {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--ua-elevated);
+    padding: 0 10px;
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    transition: color .16s ease, background .16s ease, opacity .16s ease;
+    white-space: nowrap;
+}
+
+.diffButton svg,
+.diffButtonActive svg {
+    width: 16px;
+    height: 16px;
+}
+
+.diffButton em,
+.diffButtonActive em {
+    color: var(--ua-text-muted);
+    font-style: normal;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.diffButton:hover {
+    color: var(--ua-text-primary);
+    background: rgba(212, 165, 116, 0.08);
+}
+
+.diffButton:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+}
+
+.diffButton:disabled:hover {
+    color: var(--ua-text-secondary);
+    background: var(--ua-elevated);
+}
+
+.diffButtonActive,
+.diffButtonActive:hover {
+    color: #e05252;
+    background: rgba(224, 82, 82, .15);
+}
+
+.diffButtonActive em {
+    color: #e05252;
+}
+
+.diffLegend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.diffLegend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.diffLegend i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.diffLegend i[data-diff="changed"] {
+    background: #e05252;
+}
+
+.diffLegend i[data-diff="affected"] {
+    background: #d4a030;
+}
+
 .iconOnlyButton {
     display: inline-flex;
     width: 34px;
