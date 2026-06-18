@@ -35,6 +35,7 @@ export function CardsGraphCanvas({
     sliceKey,
     nodeCount,
     selectedNodeId,
+    focusedNodeId,
     tourHighlightedNodeIds,
     viewLabel,
     selectedEdgeCount,
@@ -48,6 +49,7 @@ export function CardsGraphCanvas({
     onTourPrevious,
     onTourNext,
     onTourEnd,
+    onClearFocus,
     onViewportMoveStart,
     onViewportMove,
 }: {
@@ -60,6 +62,7 @@ export function CardsGraphCanvas({
     sliceKey: string
     nodeCount: number
     selectedNodeId: string | null
+    focusedNodeId: string | null
     tourHighlightedNodeIds: string[]
     viewLabel: string
     selectedEdgeCount: number
@@ -73,6 +76,7 @@ export function CardsGraphCanvas({
     onTourPrevious: () => void
     onTourNext: () => void
     onTourEnd: () => void
+    onClearFocus: () => void
     onViewportMoveStart?: (event: MouseEvent | TouchEvent | null, viewport: Viewport) => void
     onViewportMove?: (event: MouseEvent | TouchEvent | null, viewport: Viewport) => void
 }) {
@@ -152,6 +156,12 @@ export function CardsGraphCanvas({
                 <span>{locale.common.neighbors}: {selectedNodeId ? selectedEdgeCount : displayEdgeCount}</span>
                 <span>{locale.common.pressKeyboard}</span>
             </div>
+            {focusedNodeId && (
+                <div className={styles.focusFloating} data-testid="ua-cards-focus-banner">
+                    <span>{locale.common.showingNeighborhood}</span>
+                    <button type="button" onClick={onClearFocus}>{locale.common.unfocus}</button>
+                </div>
+            )}
             {tourActive && (
                 <div className={styles.tourFloating}>
                     <Sparkles />

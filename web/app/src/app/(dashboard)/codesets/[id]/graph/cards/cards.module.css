@@ -1640,6 +1640,42 @@
     font-size: 11px;
 }
 
+.focusFloating {
+    position: absolute;
+    z-index: 12;
+    top: 18px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transform: translateX(-50%);
+    border: 1px solid rgba(212, 165, 116, .34);
+    border-radius: 999px;
+    background: rgba(26, 26, 26, .9);
+    color: var(--ua-accent);
+    padding: 8px 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .36);
+}
+
+.focusFloating span {
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+}
+
+.focusFloating button {
+    border: 0;
+    border-radius: 999px;
+    background: rgba(212, 165, 116, .12);
+    color: var(--ua-accent);
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.focusFloating button:hover {
+    background: rgba(212, 165, 116, .2);
+}
+
 .graphLoadingOverlay {
     position: absolute;
     inset: 0;
@@ -2946,7 +2982,15 @@
     color: #d26b6b;
 }
 
-.nodeIdentityCard h2 {
+.nodeIdentityTitleRow {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.nodeIdentityTitleRow h2 {
+    min-width: 0;
     margin: 0;
     overflow: hidden;
     color: var(--ua-text-primary);
@@ -2955,6 +2999,42 @@
     font-weight: 400;
     line-height: 1.22;
     text-overflow: ellipsis;
+}
+
+.nodeIdentityFocusButton,
+.nodeIdentityFocusActive {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .03);
+    color: var(--ua-text-muted);
+    padding: 6px 9px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.nodeIdentityFocusButton:hover {
+    border-color: rgba(212, 165, 116, .34);
+    color: var(--ua-accent);
+}
+
+.nodeIdentityFocusActive {
+    border-color: rgba(212, 165, 116, .42);
+    background: rgba(212, 165, 116, .16);
+    color: var(--ua-accent);
+}
+
+.nodeIdentityFocusButton svg,
+.nodeIdentityFocusActive svg {
+    width: 13px;
+    height: 13px;
 }
 
 .nodeIdentitySubtitle,

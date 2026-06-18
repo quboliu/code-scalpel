@@ -282,6 +282,32 @@ export function buildVisibleEdges(
     return [...hierarchyEdges, ...projectedEdges]
 }
 
+export function focusVisibleGraph(
+    nodes: CardsFlowNode[],
+    edges: CardsFlowEdge[],
+    focusedNodeId: string | null,
+): { nodes: CardsFlowNode[]; edges: CardsFlowEdge[]; focusedNodeVisible: boolean } {
+    if (!focusedNodeId) return { nodes, edges, focusedNodeVisible: true }
+
+    const visibleNodeIds = new Set(nodes.filter((node) => !node.hidden).map((node) => node.id))
+    if (!visibleNodeIds.has(focusedNodeId)) {
+        return { nodes, edges, focusedNodeVisible: false }
+    }
+
+    const focusNodeIds = new Set<string>([focusedNodeId])
+    for (const edge of edges) {
+        if (!visibleNodeIds.has(edge.source) || !visibleNodeIds.has(edge.target)) continue
+        if (edge.source === focusedNodeId) focusNodeIds.add(edge.target)
+        if (edge.target === focusedNodeId) focusNodeIds.add(edge.source)
+    }
+
+    return {
+        nodes: nodes.filter((node) => node.hidden || focusNodeIds.has(node.id)),
+        edges: edges.filter((edge) => focusNodeIds.has(edge.source) && focusNodeIds.has(edge.target)),
+        focusedNodeVisible: true,
+    }
+}
+
 function projectEdgeEndpoint(nodeId: string, model: CardsGraphModel, expandedFileIds: Set<string>): string {
     const selection = model.nodeToSelection.get(nodeId)
     if (selection?.kind !== 'symbol') return nodeId

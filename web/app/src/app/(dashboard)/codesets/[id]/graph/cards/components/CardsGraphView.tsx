@@ -45,6 +45,7 @@ import {
     buildVisibleEdges,
     decorateEdge,
     expandedSymbolPosition,
+    focusVisibleGraph,
     isEdgeAllowedByFilters,
     isNodeAllowedByFilters,
     isNodeVisibleInPackageDetail,
@@ -193,6 +194,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
     const [domainViewMode, setDomainViewMode] = useState<CardsDomainViewMode>('structural')
+    const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
     const previousUserZoomRef = useRef<number | null>(null)
     const zoomExpandTimeoutRef = useRef<number | null>(null)
 
@@ -351,22 +353,31 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     useEffect(() => {
         if (selectedNodeId && !visibleNodeIds.has(selectedNodeId)) clearSelection()
     }, [clearSelection, selectedNodeId, visibleNodeIds])
+    useEffect(() => {
+        if (focusedNodeId && selectedNodeId && focusedNodeId !== selectedNodeId) setFocusedNodeId(null)
+    }, [focusedNodeId, selectedNodeId])
     const edgeFilteredGraphEdges = useMemo(() => {
         return graphSlice.edges.filter((edge) => isEdgeAllowedByFilters(edge, filters))
     }, [filters, graphSlice.edges])
     const displayGraphEdges = useMemo(() => {
         return buildVisibleEdges(edgeFilteredGraphEdges, model, expandedFileIds, visibleNodeIds, !!activePackageId)
     }, [activePackageId, edgeFilteredGraphEdges, expandedFileIds, model, visibleNodeIds])
-    const localAdjacency = useMemo(() => buildAdjacency(displayGraphEdges), [displayGraphEdges])
+    const focusedGraph = useMemo(() => focusVisibleGraph(baseNodes, displayGraphEdges, focusedNodeId), [baseNodes, displayGraphEdges, focusedNodeId])
+    useEffect(() => {
+        if (focusedNodeId && !focusedGraph.focusedNodeVisible) setFocusedNodeId(null)
+    }, [focusedGraph.focusedNodeVisible, focusedNodeId])
+    const viewNodes = focusedGraph.nodes
+    const viewEdges = focusedGraph.edges
+    const localAdjacency = useMemo(() => buildAdjacency(viewEdges), [viewEdges])
     const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
     const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
-    const pathFinderCandidates = useMemo(() => baseNodes.filter((node) => !node.hidden), [baseNodes])
+    const pathFinderCandidates = useMemo(() => viewNodes.filter((node) => !node.hidden), [viewNodes])
     const tourHighlightedNodeSet = useMemo(() => new Set(tourHighlightedNodeIds), [tourHighlightedNodeIds])
 
     const nodes = useMemo(() => {
         const hasSelection = !!selectedNodeId
         const hasSearch = q.length > 0
-        return baseNodes.map((node) => {
+        return viewNodes.map((node) => {
             const kind = node.data.kind
             const isSelected = node.id === selectedNodeId
             const isNeighbor = !isSelected && selectionNodes.has(node.id)
@@ -389,12 +400,12 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 },
             }
         })
-    }, [baseNodes, pathFinderNodeIds, q.length, searchHits, selectedNodeId, selectionNodes, tourHighlightedNodeSet])
+    }, [pathFinderNodeIds, q.length, searchHits, selectedNodeId, selectionNodes, tourHighlightedNodeSet, viewNodes])
 
     const edges = useMemo(() => {
         const hasSelection = !!selectedNodeId
-        return displayGraphEdges.map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id), pathFinderEdgeIds.has(edge.id)))
-    }, [displayGraphEdges, pathFinderEdgeIds, selectedNodeId, selectionEdges])
+        return viewEdges.map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id), pathFinderEdgeIds.has(edge.id)))
+    }, [pathFinderEdgeIds, selectedNodeId, selectionEdges, viewEdges])
 
     const onPaneClick = useCallback(() => clearSelection(), [clearSelection])
 
@@ -462,7 +473,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
 
     useEffect(() => {
         resetPathFinderView()
-    }, [resetPathFinderView, sliceKey])
+    }, [focusedNodeId, resetPathFinderView, sliceKey])
 
     const handleMobileSidebarTabChange = useCallback((tab: CardsSidebarTab) => {
         if (tab === 'info' || tab === 'files') setMobileTab(tab)
@@ -491,6 +502,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             onOpenCode={openCodeViewer}
             onOpenPathFinder={openPathFinder}
             onOpenFilters={() => setFilterPanelOpen(true)}
+            focusedNodeId={focusedNodeId}
+            onToggleFocus={(nodeId) => setFocusedNodeId((current) => current === nodeId ? null : nodeId)}
             onClearTrail={clearTrail}
             activeTab={tab}
             onActiveTabChange={tab ? handleMobileSidebarTabChange : undefined}
@@ -578,13 +591,14 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             layers={model.layers}
             activeLayer={activeLayer}
             activePackage={activePackage}
-            sliceKey={sliceKey}
-            nodeCount={graphSlice.nodes.length}
+            sliceKey={focusedNodeId ? `${sliceKey}:focus:${focusedNodeId}` : sliceKey}
+            nodeCount={viewNodes.filter((node) => !node.hidden).length}
             selectedNodeId={selectedNodeId}
+            focusedNodeId={focusedNodeId}
             tourHighlightedNodeIds={tourHighlightedNodeIds}
             viewLabel={viewLabel}
             selectedEdgeCount={selectionEdges.size}
-            displayEdgeCount={displayGraphEdges.length}
+            displayEdgeCount={viewEdges.length}
             tourActive={tourActive}
             tourLayerTitle={model.layers[tourIndex]?.title}
             onNodeClick={onNodeClick}
@@ -596,6 +610,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             onTourPrevious={previousTourStep}
             onTourNext={nextTourStep}
             onTourEnd={endLearnTour}
+            onClearFocus={() => setFocusedNodeId(null)}
         />
     )
 
@@ -664,7 +679,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     {pathFinderOpen && (
                         <CardsPathFinderModal
                             nodes={pathFinderCandidates}
-                            edges={displayGraphEdges}
+                            edges={viewEdges}
                             locale={locale}
                             selectedNodeId={selectedNodeId}
                             onClose={closePathFinder}

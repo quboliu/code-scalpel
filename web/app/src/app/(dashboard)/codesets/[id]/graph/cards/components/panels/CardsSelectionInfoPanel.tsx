@@ -1,4 +1,4 @@
-import { Code2, FileCode2, Filter } from 'lucide-react'
+import { Code2, Crosshair, FileCode2, Filter } from 'lucide-react'
 
 import styles from '../../cards.module.css'
 import {
@@ -19,14 +19,18 @@ export function InfoPanel({
     selection,
     model,
     locale,
+    focusedNodeId = null,
     onPick,
     onOpenCode,
+    onToggleFocus = () => undefined,
 }: {
     selection: CardsSelection | null
     model: CardsGraphModel
     locale: CardsLocale
+    focusedNodeId?: string | null
     onPick: (nodeId: string) => void
     onOpenCode: (selection: CardsSelection) => void
+    onToggleFocus?: (nodeId: string) => void
 }) {
     if (!selection) {
         return (
@@ -48,7 +52,7 @@ export function InfoPanel({
         const layer = selection.layer
         return (
             <div className={styles.panelBody} data-testid="ua-cards-info-panel">
-                <NodeIdentityCard selection={selection} model={model} locale={locale} />
+                <NodeIdentityCard selection={selection} model={model} locale={locale} focusedNodeId={focusedNodeId} onToggleFocus={onToggleFocus} />
                 <MetricGrid
                     items={[
                         [locale.common.packages, layer.packageCount],
@@ -74,7 +78,7 @@ export function InfoPanel({
         const pkg = selection.pkg
         return (
             <div className={styles.panelBody} data-testid="ua-cards-info-panel">
-                <NodeIdentityCard selection={selection} model={model} locale={locale} />
+                <NodeIdentityCard selection={selection} model={model} locale={locale} focusedNodeId={focusedNodeId} onToggleFocus={onToggleFocus} />
                 <MetricGrid
                     items={[
                         [locale.panel.packageCohesion, `${packageCohesion(pkg.spread)}%`],
@@ -107,7 +111,7 @@ export function InfoPanel({
         const file = selection.file
         return (
             <div className={styles.panelBody} data-testid="ua-cards-info-panel">
-                <NodeIdentityCard selection={selection} model={model} locale={locale} />
+                <NodeIdentityCard selection={selection} model={model} locale={locale} focusedNodeId={focusedNodeId} onToggleFocus={onToggleFocus} />
                 <MetricGrid
                     items={[
                         [locale.panel.symbolCount, file.symbolCount],
@@ -140,7 +144,7 @@ export function InfoPanel({
     const symbol = selection.symbol
     return (
         <div className={styles.panelBody} data-testid="ua-cards-info-panel">
-            <NodeIdentityCard selection={selection} model={model} locale={locale} />
+            <NodeIdentityCard selection={selection} model={model} locale={locale} focusedNodeId={focusedNodeId} onToggleFocus={onToggleFocus} />
             <MetricGrid
                 items={[
                     [locale.panel.degree, symbol.degree],
@@ -191,12 +195,17 @@ function NodeIdentityCard({
     selection,
     model,
     locale,
+    focusedNodeId,
+    onToggleFocus,
 }: {
     selection: CardsSelection
     model: CardsGraphModel
     locale: CardsLocale
+    focusedNodeId: string | null
+    onToggleFocus: (nodeId: string) => void
 }) {
     const identity = identityForSelection(selection, model, locale)
+    const focused = focusedNodeId === selection.nodeId
     return (
         <section className={styles.nodeIdentityCard} data-testid="ua-cards-node-identity">
             <div className={styles.nodeIdentityBadges}>
@@ -207,7 +216,18 @@ function NodeIdentityCard({
                     {identity.complexityLabel}
                 </span>
             </div>
-            <h2 title={identity.title}>{identity.title}</h2>
+            <div className={styles.nodeIdentityTitleRow}>
+                <h2 title={identity.title}>{identity.title}</h2>
+                <button
+                    type="button"
+                    className={focused ? styles.nodeIdentityFocusActive : styles.nodeIdentityFocusButton}
+                    onClick={() => onToggleFocus(selection.nodeId)}
+                    data-testid="ua-cards-focus-toggle"
+                >
+                    <Crosshair />
+                    {focused ? locale.common.unfocus : locale.common.focus}
+                </button>
+            </div>
             {identity.subtitle ? <p className={styles.nodeIdentitySubtitle} title={identity.subtitle}>{identity.subtitle}</p> : null}
             <p className={styles.nodeIdentitySummary}>{identity.summary}</p>
             {identity.path ? (

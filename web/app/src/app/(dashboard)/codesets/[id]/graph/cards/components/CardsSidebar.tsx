@@ -38,6 +38,8 @@ export function CardsSidebar({
     onOpenCode,
     onOpenPathFinder,
     onOpenFilters,
+    focusedNodeId,
+    onToggleFocus,
     onClearTrail,
     activeTab,
     onActiveTabChange,
@@ -64,6 +66,8 @@ export function CardsSidebar({
     onOpenCode: (selection: CardsSelection) => void
     onOpenPathFinder: () => void
     onOpenFilters: () => void
+    focusedNodeId: string | null
+    onToggleFocus: (nodeId: string) => void
     onClearTrail: () => void
     activeTab?: CardsSidebarTab
     onActiveTabChange?: (tab: CardsSidebarTab) => void
@@ -140,7 +144,15 @@ export function CardsSidebar({
                 <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
             ) : selection && personaMode === 'learn' ? (
                 <div className={styles.infoLearnStack}>
-                    <InfoPanel selection={selection} model={model} locale={locale} onPick={onReveal} onOpenCode={onOpenCode} />
+                    <InfoPanel
+                        selection={selection}
+                        model={model}
+                        locale={locale}
+                        focusedNodeId={focusedNodeId}
+                        onPick={onReveal}
+                        onOpenCode={onOpenCode}
+                        onToggleFocus={onToggleFocus}
+                    />
                     <CardsLearnPanel
                         model={model}
                         locale={locale}
@@ -155,7 +167,15 @@ export function CardsSidebar({
                     />
                 </div>
             ) : selection ? (
-                <InfoPanel selection={selection} model={model} locale={locale} onPick={onReveal} onOpenCode={onOpenCode} />
+                <InfoPanel
+                    selection={selection}
+                    model={model}
+                    locale={locale}
+                    focusedNodeId={focusedNodeId}
+                    onPick={onReveal}
+                    onOpenCode={onOpenCode}
+                    onToggleFocus={onToggleFocus}
+                />
             ) : personaMode === 'learn' ? (
                 <CardsLearnPanel
                     model={model}
