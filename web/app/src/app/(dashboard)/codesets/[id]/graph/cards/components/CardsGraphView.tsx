@@ -138,7 +138,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         filters,
         filterPanelOpen,
         setFilterPanelOpen,
-        availableEdgeTypes,
+        availableEdgeCategories,
         hasActiveFilters,
         resetFilters,
         updateFilters,
@@ -449,7 +449,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             personaMode={personaMode}
             tourActive={tourActive}
             filters={filters}
-            availableEdgeTypes={availableEdgeTypes}
+            availableEdgeCategories={availableEdgeCategories}
             filterPanelOpen={filterPanelOpen}
             exportMenuOpen={exportMenuOpen}
             hasActiveFilters={hasActiveFilters}

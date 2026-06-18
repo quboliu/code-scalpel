@@ -14,11 +14,15 @@ import {
 import {
     FILE_CARD_H,
     FILE_CARD_W,
+    ALL_CARDS_EDGE_CATEGORIES,
+    CARDS_EDGE_CATEGORY_MAP,
     INITIAL_COMPLEXITY_FILTERS,
+    INITIAL_EDGE_CATEGORY_FILTERS,
     INITIAL_NODE_KIND_FILTERS,
     SYMBOL_CARD_H,
     SYMBOL_CARD_W,
     type CardsComplexity,
+    type CardsEdgeCategory,
     type CardsFilterState,
     type CardsSearchResult,
     type SearchMode,
@@ -68,7 +72,7 @@ export function createInitialFilterState(model: CardsGraphModel): CardsFilterSta
         nodeKinds: { ...INITIAL_NODE_KIND_FILTERS },
         complexities: { ...INITIAL_COMPLEXITY_FILTERS },
         layerIds: new Set<string>(),
-        edgeTypes: Object.fromEntries(allEdgeTypes(model).map((type) => [type, true])),
+        edgeCategories: { ...INITIAL_EDGE_CATEGORY_FILTERS },
     }
 }
 
@@ -88,11 +92,15 @@ export function allEdgeTypes(model: CardsGraphModel): string[] {
     return Array.from(types).filter(Boolean).sort((a, b) => a.localeCompare(b))
 }
 
-export function areFiltersActive(filters: CardsFilterState, model: CardsGraphModel): boolean {
+export function allEdgeCategories(): CardsEdgeCategory[] {
+    return [...ALL_CARDS_EDGE_CATEGORIES]
+}
+
+export function areFiltersActive(filters: CardsFilterState, _model: CardsGraphModel): boolean {
     return Object.values(filters.nodeKinds).some((enabled) => !enabled)
         || Object.values(filters.complexities).some((enabled) => !enabled)
         || filters.layerIds.size > 0
-        || allEdgeTypes(model).some((type) => filters.edgeTypes[type] === false)
+        || allEdgeCategories().some((category) => !filters.edgeCategories[category])
 }
 
 export function isNodeAllowedByFilters(
@@ -112,12 +120,25 @@ export function isNodeAllowedByFilters(
 export function isEdgeAllowedByFilters(edge: CardsFlowEdge, filters: CardsFilterState): boolean {
     const edgeTypes = splitEdgeTypes(edge.data?.relType)
     if (edgeTypes.length === 0) return true
-    return edgeTypes.some((type) => filters.edgeTypes[type] !== false)
+    let sawKnownCategory = false
+    for (const edgeType of edgeTypes) {
+        const categories = edgeCategoriesForRelType(edgeType)
+        if (categories.length === 0) return true
+        sawKnownCategory = true
+        if (categories.some((category) => filters.edgeCategories[category])) return true
+    }
+    return !sawKnownCategory
 }
 
 function splitEdgeTypes(relType: string | undefined): string[] {
     if (!relType) return []
     return relType.split(',').map((item) => item.trim()).filter(Boolean)
+}
+
+export function edgeCategoriesForRelType(relType: string): CardsEdgeCategory[] {
+    const normalized = relType.trim().toLowerCase()
+    if (!normalized) return []
+    return ALL_CARDS_EDGE_CATEGORIES.filter((category) => CARDS_EDGE_CATEGORY_MAP[category].includes(normalized))
 }
 
 function layerIdForNode(

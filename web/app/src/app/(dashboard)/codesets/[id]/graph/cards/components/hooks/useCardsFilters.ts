@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useState } from 'react'
 
 import type { CardsGraphModel, CardsNodeKind } from '../../lib/cardsModel'
-import { allEdgeTypes, areFiltersActive, createInitialFilterState } from '../../lib/cardsVisibleGraph'
+import { allEdgeCategories, areFiltersActive, createInitialFilterState } from '../../lib/cardsVisibleGraph'
 import type { CardsFilterState } from '../../lib/cardsViewTypes'
 
 export function useCardsFilters(model: CardsGraphModel, onFiltersChanged?: () => void) {
     const [filters, setFilters] = useState<CardsFilterState>(() => createInitialFilterState(model))
     const [filterPanelOpen, setFilterPanelOpen] = useState(false)
-    const availableEdgeTypes = useMemo(() => allEdgeTypes(model), [model])
+    const availableEdgeCategories = useMemo(() => allEdgeCategories(), [])
     const hasActiveFilters = useMemo(() => areFiltersActive(filters, model), [filters, model])
 
     const resetFilters = useCallback(() => {
@@ -33,7 +33,7 @@ export function useCardsFilters(model: CardsGraphModel, onFiltersChanged?: () =>
         filters,
         filterPanelOpen,
         setFilterPanelOpen,
-        availableEdgeTypes,
+        availableEdgeCategories,
         hasActiveFilters,
         resetFilters,
         updateFilters,

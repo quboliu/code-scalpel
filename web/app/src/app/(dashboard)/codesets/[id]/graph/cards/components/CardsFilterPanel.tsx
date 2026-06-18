@@ -4,13 +4,13 @@ import { Filter } from 'lucide-react'
 import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsNodeKind } from '../lib/cardsModel'
 import type { CardsLocale } from '../lib/locales'
-import type { CardsComplexity, CardsFilterState } from '../lib/cardsViewTypes'
+import type { CardsComplexity, CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
 
 export function CardsFilterPanel({
     model,
     locale,
     filters,
-    availableEdgeTypes,
+    availableEdgeCategories,
     open,
     active,
     onOpenChange,
@@ -20,7 +20,7 @@ export function CardsFilterPanel({
     model: CardsGraphModel
     locale: CardsLocale
     filters: CardsFilterState
-    availableEdgeTypes: string[]
+    availableEdgeCategories: CardsEdgeCategory[]
     open: boolean
     active: boolean
     onOpenChange: (open: boolean) => void
@@ -61,10 +61,10 @@ export function CardsFilterPanel({
         })
     }, [onUpdate])
 
-    const toggleEdgeType = useCallback((edgeType: string) => {
+    const toggleEdgeCategory = useCallback((edgeCategory: CardsEdgeCategory) => {
         onUpdate((current) => ({
             ...current,
-            edgeTypes: { ...current.edgeTypes, [edgeType]: current.edgeTypes[edgeType] === false },
+            edgeCategories: { ...current.edgeCategories, [edgeCategory]: !current.edgeCategories[edgeCategory] },
         }))
     }, [onUpdate])
 
@@ -137,14 +137,17 @@ export function CardsFilterPanel({
                     <div className={styles.filterPanelSection}>
                         <h3>{locale.filterPanel.edgeCategories}</h3>
                         <div className={styles.filterOptionList}>
-                            {availableEdgeTypes.map((edgeType) => (
-                                <label key={edgeType} className={styles.filterOption}>
+                            {availableEdgeCategories.map((edgeCategory) => (
+                                <label key={edgeCategory} className={styles.filterOption}>
                                     <input
                                         type="checkbox"
-                                        checked={filters.edgeTypes[edgeType] !== false}
-                                        onChange={() => toggleEdgeType(edgeType)}
+                                        checked={filters.edgeCategories[edgeCategory]}
+                                        onChange={() => toggleEdgeCategory(edgeCategory)}
+                                        data-testid={`ua-cards-edge-category-${edgeCategory}`}
                                     />
-                                    <span className={styles.edgeTypePill}>{edgeType}</span>
+                                    <span className={styles.edgeTypePill} data-edge-category={edgeCategory}>
+                                        {locale.edgeCategories[edgeCategory]}
+                                    </span>
                                 </label>
                             ))}
                         </div>

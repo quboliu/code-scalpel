@@ -357,6 +357,16 @@ const zhCardsLocale = {
         file: '文件',
         symbol: '符号',
     },
+    edgeCategories: {
+        structural: '结构',
+        behavioral: '行为',
+        'data-flow': '数据流',
+        dependencies: '依赖',
+        semantic: '语义',
+        infrastructure: '基础设施',
+        domain: '领域',
+        knowledge: '知识',
+    },
     nodeKinds: {
         layer: '层',
         package: '包',
@@ -748,6 +758,16 @@ const enCardsLocale: CardsLocale = {
         package: 'Package',
         file: 'File',
         symbol: 'Symbol',
+    },
+    edgeCategories: {
+        structural: 'Structural',
+        behavioral: 'Behavioral',
+        'data-flow': 'Data Flow',
+        dependencies: 'Dependencies',
+        semantic: 'Semantic',
+        infrastructure: 'Infrastructure',
+        domain: 'Domain',
+        knowledge: 'Knowledge',
     },
     nodeKinds: {
         layer: 'Layer',

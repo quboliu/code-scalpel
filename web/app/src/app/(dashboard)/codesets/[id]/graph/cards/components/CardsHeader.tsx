@@ -16,7 +16,7 @@ import { CardsFilterPanel } from './CardsFilterPanel'
 import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
-import type { CardsFilterState } from '../lib/cardsViewTypes'
+import type { CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
 import type {
     CardsAccentSwatch,
     CardsHeadingFont,
@@ -40,7 +40,7 @@ export function CardsHeader({
     personaMode,
     tourActive,
     filters,
-    availableEdgeTypes,
+    availableEdgeCategories,
     filterPanelOpen,
     exportMenuOpen,
     hasActiveFilters,
@@ -81,7 +81,7 @@ export function CardsHeader({
     personaMode: CardsPersonaMode
     tourActive: boolean
     filters: CardsFilterState
-    availableEdgeTypes: string[]
+    availableEdgeCategories: CardsEdgeCategory[]
     filterPanelOpen: boolean
     exportMenuOpen: boolean
     hasActiveFilters: boolean
@@ -204,7 +204,7 @@ export function CardsHeader({
                     model={model}
                     locale={locale}
                     filters={filters}
-                    availableEdgeTypes={availableEdgeTypes}
+                    availableEdgeCategories={availableEdgeCategories}
                     open={filterPanelOpen}
                     active={hasActiveFilters}
                     onOpenChange={onFilterPanelOpenChange}
