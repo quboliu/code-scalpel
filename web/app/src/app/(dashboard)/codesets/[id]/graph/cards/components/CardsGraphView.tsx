@@ -77,6 +77,11 @@ type CodeViewerSelection =
     | { kind: 'file'; file: Extract<CardsSelection, { kind: 'file' }>['file'] }
     | { kind: 'symbol'; symbol: Extract<CardsSelection, { kind: 'symbol' }>['symbol']; file?: Extract<CardsSelection, { kind: 'symbol' }>['file'] }
 
+type PathFinderResult = {
+    nodeIds: string[]
+    edgeIds: string[]
+}
+
 const INITIAL_FILTERS: Record<CardsNodeKind, boolean> = {
     package: true,
     file: true,
@@ -110,9 +115,12 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const [expandedFileIdsByPackage, setExpandedFileIdsByPackage] = useState<Map<string, Set<string>>>(() => new Map())
     const [codeViewerSelection, setCodeViewerSelection] = useState<CodeViewerSelection | null>(null)
     const [codeViewerExpanded, setCodeViewerExpanded] = useState(false)
+    const [pathFinderOpen, setPathFinderOpen] = useState(false)
+    const [pathFinderResult, setPathFinderResult] = useState<PathFinderResult | null>(null)
     const { fitView } = useReactFlow()
     const activeLayer = activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null
     const activePackage = activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null
+    const sliceKey = activePackageId ?? activeLayerId ?? 'overview'
     const expandedFileIds = useMemo(() => activePackageId ? expandedFileIdsByPackage.get(activePackageId) ?? EMPTY_FILE_IDS : EMPTY_FILE_IDS, [activePackageId, expandedFileIdsByPackage])
     const graphSlice = useMemo(() => {
         if (activePackageId) return model.detailByPackage.get(activePackageId) ?? { nodes: [], edges: [] }
@@ -167,6 +175,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     isSelected: false,
                     isNeighbor: false,
                     isSearchHit: false,
+                    isPathHit: false,
                     isDimmed: false,
                 },
             }
@@ -181,6 +190,9 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const localAdjacency = useMemo(() => buildAdjacency(displayGraphEdges), [displayGraphEdges])
     const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
     const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
+    const pathFinderNodeIds = useMemo(() => new Set(pathFinderResult?.nodeIds ?? []), [pathFinderResult])
+    const pathFinderEdgeIds = useMemo(() => new Set(pathFinderResult?.edgeIds ?? []), [pathFinderResult])
+    const pathFinderCandidates = useMemo(() => baseNodes.filter((node) => !node.hidden), [baseNodes])
 
     const nodes = useMemo(() => {
         const hasSelection = !!selectedNodeId
@@ -190,6 +202,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             const isSelected = node.id === selectedNodeId
             const isNeighbor = !isSelected && selectionNodes.has(node.id)
             const isSearchHit = hasSearch && searchHits.has(node.id)
+            const isPathHit = pathFinderNodeIds.has(node.id)
             const isSearchDimmed = hasSearch && !searchHits.has(node.id) && kind !== 'package'
             const isSelectionDimmed = hasSelection && !selectionNodes.has(node.id)
             return {
@@ -200,16 +213,17 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     isSelected,
                     isNeighbor,
                     isSearchHit,
+                    isPathHit,
                     isDimmed: isSearchDimmed || isSelectionDimmed,
                 },
             }
         })
-    }, [baseNodes, q.length, searchHits, selectedNodeId, selectionNodes])
+    }, [baseNodes, pathFinderNodeIds, q.length, searchHits, selectedNodeId, selectionNodes])
 
     const edges = useMemo(() => {
         const hasSelection = !!selectedNodeId
-        return displayGraphEdges.map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id)))
-    }, [displayGraphEdges, selectedNodeId, selectionEdges])
+        return displayGraphEdges.map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id), pathFinderEdgeIds.has(edge.id)))
+    }, [displayGraphEdges, pathFinderEdgeIds, selectedNodeId, selectionEdges])
 
     const onNodeClick = useCallback<NodeMouseHandler<CardsFlowNode>>((_, node) => {
         const selection = model.nodeToSelection.get(node.id)
@@ -326,7 +340,10 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
-                if (codeViewerExpanded) {
+                if (pathFinderOpen) {
+                    setPathFinderOpen(false)
+                    setPathFinderResult(null)
+                } else if (codeViewerExpanded) {
                     setCodeViewerExpanded(false)
                 } else if (codeViewerSelection) {
                     closeCodeViewer()
@@ -339,7 +356,12 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-    }, [closeCodeViewer, codeViewerExpanded, codeViewerSelection])
+    }, [closeCodeViewer, codeViewerExpanded, codeViewerSelection, pathFinderOpen])
+
+    useEffect(() => {
+        setPathFinderResult(null)
+        setPathFinderOpen(false)
+    }, [sliceKey])
 
     useEffect(() => {
         if (typeof window === 'undefined') return
@@ -417,7 +439,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         <Download />
                         {locale.common.export}
                     </button>
-                    <button type="button" className={styles.headerButton} onClick={() => fitView({ duration: 450, padding: 0.18 })}>
+                    <button type="button" className={styles.headerButton} onClick={() => setPathFinderOpen(true)}>
                         <Route />
                         {locale.common.path}
                     </button>
@@ -480,8 +502,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                             maskColor="rgba(10,10,10,0.72)"
                             className={styles.minimap}
                         />
-                        <AutoFitOnModel sliceKey={activePackageId ?? activeLayerId ?? 'overview'} nodeCount={graphSlice.nodes.length} />
-                        <SelectedNodeFitView selectedNodeId={selectedNodeId} sliceKey={activePackageId ?? activeLayerId ?? 'overview'} />
+                        <AutoFitOnModel sliceKey={sliceKey} nodeCount={graphSlice.nodes.length} />
+                        <SelectedNodeFitView selectedNodeId={selectedNodeId} sliceKey={sliceKey} />
                     </ReactFlow>
                     <div className={styles.breadcrumb}>
                         <GitBranch />
@@ -549,6 +571,20 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         />
                     </div>
                 </div>
+            )}
+            {pathFinderOpen && (
+                <CardsPathFinderModal
+                    nodes={pathFinderCandidates}
+                    edges={displayGraphEdges}
+                    locale={locale}
+                    selectedNodeId={selectedNodeId}
+                    onClose={() => {
+                        setPathFinderOpen(false)
+                        setPathFinderResult(null)
+                    }}
+                    onReveal={revealNode}
+                    onResult={setPathFinderResult}
+                />
             )}
             {showOnboarding && (
                 <OnboardingOverlay
@@ -669,6 +705,175 @@ function CardsSearchBar({
                     ))}
                 </div>
             )}
+        </div>
+    )
+}
+
+function CardsPathFinderModal({
+    nodes,
+    edges,
+    locale,
+    selectedNodeId,
+    onClose,
+    onReveal,
+    onResult,
+}: {
+    nodes: Node<CardsNodeData>[]
+    edges: CardsFlowEdge[]
+    locale: Props['locale']
+    selectedNodeId: string | null
+    onClose: () => void
+    onReveal: (nodeId: string) => void
+    onResult: (result: PathFinderResult | null) => void
+}) {
+    const selectableNodes = useMemo(() => {
+        return [...nodes]
+            .filter((node) => !node.hidden)
+            .sort((a, b) => nodeOptionLabel(a).localeCompare(nodeOptionLabel(b)))
+    }, [nodes])
+    const nodeMap = useMemo(() => new Map(selectableNodes.map((node) => [node.id, node])), [selectableNodes])
+    const [fromNodeId, setFromNodeId] = useState('')
+    const [toNodeId, setToNodeId] = useState('')
+    const [path, setPath] = useState<PathFinderResult | null>(null)
+    const [status, setStatus] = useState<'idle' | 'found' | 'none' | 'same'>('idle')
+    const [searching, setSearching] = useState(false)
+
+    useEffect(() => {
+        const candidateIds = new Set(selectableNodes.map((node) => node.id))
+        setFromNodeId((current) => {
+            if (current && candidateIds.has(current)) return current
+            if (selectedNodeId && candidateIds.has(selectedNodeId)) return selectedNodeId
+            return selectableNodes[0]?.id ?? ''
+        })
+        setToNodeId((current) => current && candidateIds.has(current) ? current : '')
+        setPath(null)
+        setStatus('idle')
+        onResult(null)
+    }, [onResult, selectableNodes, selectedNodeId])
+
+    const chooseFrom = useCallback((nodeId: string) => {
+        setFromNodeId(nodeId)
+        setPath(null)
+        setStatus('idle')
+        onResult(null)
+    }, [onResult])
+
+    const chooseTo = useCallback((nodeId: string) => {
+        setToNodeId(nodeId)
+        setPath(null)
+        setStatus('idle')
+        onResult(null)
+    }, [onResult])
+
+    const findPath = useCallback(() => {
+        if (!fromNodeId || !toNodeId) return
+        if (fromNodeId === toNodeId) {
+            setPath(null)
+            setStatus('same')
+            onResult(null)
+            return
+        }
+        setSearching(true)
+        const result = findShortestVisiblePath(edges, fromNodeId, toNodeId)
+        setPath(result)
+        setStatus(result ? 'found' : 'none')
+        onResult(result)
+        setSearching(false)
+    }, [edges, fromNodeId, onResult, toNodeId])
+
+    const handleReveal = useCallback((nodeId: string) => {
+        onReveal(nodeId)
+        onClose()
+    }, [onClose, onReveal])
+
+    const canFind = !!fromNodeId && !!toNodeId && fromNodeId !== toNodeId && !searching
+
+    return (
+        <div
+            className={styles.pathFinderBackdrop}
+            onMouseDown={(event) => {
+                if (event.target === event.currentTarget) onClose()
+            }}
+        >
+            <div className={styles.pathFinderModal} role="dialog" aria-modal="true" aria-labelledby="ua-cards-path-title">
+                <div className={styles.pathFinderHeader}>
+                    <div className={styles.pathFinderTitleBlock}>
+                        <div className={styles.pathFinderIcon}><Route /></div>
+                        <div>
+                            <h2 id="ua-cards-path-title">{locale.pathFinder.title}</h2>
+                            <p>{locale.pathFinder.currentViewOnly}</p>
+                        </div>
+                    </div>
+                    <button type="button" className={styles.pathFinderClose} onClick={onClose} aria-label={locale.codeViewer.closeViewer}>
+                        <X />
+                    </button>
+                </div>
+                <div className={styles.pathFinderBody}>
+                    <p className={styles.pathFinderIntro}>{locale.pathFinder.body}</p>
+                    <label className={styles.pathFinderField}>
+                        <span>{locale.pathFinder.fromNode}</span>
+                        <select value={fromNodeId} onChange={(event) => chooseFrom(event.target.value)} data-testid="ua-cards-path-from">
+                            <option value="">{locale.pathFinder.selectNode}</option>
+                            {selectableNodes.map((node) => (
+                                <option key={node.id} value={node.id}>
+                                    {nodeOptionLabel(node)}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className={styles.pathFinderField}>
+                        <span>{locale.pathFinder.toNode}</span>
+                        <select value={toNodeId} onChange={(event) => chooseTo(event.target.value)} data-testid="ua-cards-path-to">
+                            <option value="">{locale.pathFinder.selectNode}</option>
+                            {selectableNodes.map((node) => (
+                                <option key={node.id} value={node.id}>
+                                    {nodeOptionLabel(node)}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <button
+                        type="button"
+                        className={styles.pathFinderPrimary}
+                        disabled={!canFind}
+                        onClick={findPath}
+                        data-testid="ua-cards-path-find"
+                    >
+                        {searching ? locale.pathFinder.searching : locale.pathFinder.findPath}
+                    </button>
+                    {status === 'same' && <div className={styles.pathFinderEmpty}>{locale.pathFinder.sameNode}</div>}
+                    {status === 'none' && <div className={styles.pathFinderEmpty}>{locale.pathFinder.noPath}</div>}
+                    {status === 'found' && path && (
+                        <div className={styles.pathFinderResult} data-testid="ua-cards-path-result">
+                            <div className={styles.pathFinderResultHeader}>
+                                <strong>{locale.pathFinder.pathFound}</strong>
+                                <span>{path.nodeIds.length} {locale.pathFinder.nodes}</span>
+                            </div>
+                            <div className={styles.pathFinderSteps}>
+                                {path.nodeIds.map((nodeId, index) => {
+                                    const node = nodeMap.get(nodeId)
+                                    if (!node) return null
+                                    return (
+                                        <button
+                                            key={`${nodeId}:${index}`}
+                                            type="button"
+                                            className={styles.pathFinderStep}
+                                            onClick={() => handleReveal(nodeId)}
+                                            title={locale.pathFinder.clickToReveal}
+                                        >
+                                            <span>{index + 1}</span>
+                                            <div>
+                                                <strong>{node.data.label}</strong>
+                                                <em>{node.data.eyebrow || locale.filters[node.data.kind]} · {node.data.detail || node.data.subtitle}</em>
+                                            </div>
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
         </div>
     )
 }
@@ -952,7 +1157,15 @@ function deterministicAngle(id: string): number {
     return (((hash >>> 0) % 6283) / 1000)
 }
 
-function decorateEdge(edge: CardsFlowEdge, hasSelection: boolean, selected: boolean): Edge<CardsEdgeData> {
+function decorateEdge(edge: CardsFlowEdge, hasSelection: boolean, selected: boolean, pathHit: boolean): Edge<CardsEdgeData> {
+    if (pathHit) {
+        return {
+            ...edge,
+            animated: true,
+            style: { ...(edge.style ?? {}), stroke: 'rgba(117, 214, 169, 0.95)', strokeWidth: Math.max(numericStrokeWidth(edge.style?.strokeWidth, 1.5), 3.2) },
+            labelStyle: { fill: '#75d6a9', fontSize: 11, fontWeight: 800 },
+        }
+    }
     if (!hasSelection) return edge
     if (selected) {
         return {
@@ -1077,6 +1290,61 @@ function buildAdjacency(edges: CardsFlowEdge[]) {
         addSet(edgeIdsByNode, edge.target, edge.id)
     }
     return { neighborsByNode, edgeIdsByNode }
+}
+
+function findShortestVisiblePath(edges: CardsFlowEdge[], fromNodeId: string, toNodeId: string): PathFinderResult | null {
+    const adjacency = new Map<string, Array<{ nodeId: string; edgeId: string }>>()
+    for (const edge of edges) {
+        addPathNeighbor(adjacency, edge.source, edge.target, edge.id)
+        addPathNeighbor(adjacency, edge.target, edge.source, edge.id)
+    }
+
+    const queue = [fromNodeId]
+    const visited = new Set<string>([fromNodeId])
+    const parentByNode = new Map<string, { prevNodeId: string; edgeId: string }>()
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+        const nodeId = queue[cursor]
+        if (nodeId === toNodeId) break
+        for (const next of adjacency.get(nodeId) ?? []) {
+            if (visited.has(next.nodeId)) continue
+            visited.add(next.nodeId)
+            parentByNode.set(next.nodeId, { prevNodeId: nodeId, edgeId: next.edgeId })
+            queue.push(next.nodeId)
+        }
+    }
+
+    if (!visited.has(toNodeId)) return null
+
+    const nodeIds = [toNodeId]
+    const edgeIds: string[] = []
+    let current = toNodeId
+    while (current !== fromNodeId) {
+        const parent = parentByNode.get(current)
+        if (!parent) return null
+        edgeIds.unshift(parent.edgeId)
+        nodeIds.unshift(parent.prevNodeId)
+        current = parent.prevNodeId
+    }
+    return { nodeIds, edgeIds }
+}
+
+function addPathNeighbor(map: Map<string, Array<{ nodeId: string; edgeId: string }>>, source: string, target: string, edgeId: string) {
+    const list = map.get(source) ?? []
+    list.push({ nodeId: target, edgeId })
+    map.set(source, list)
+}
+
+function nodeOptionLabel(node: Node<CardsNodeData>): string {
+    const kind = node.data.eyebrow || (node.data.kind === 'symbol' && node.data.subtitle ? node.data.subtitle : node.data.kind)
+    const detail = nodeOptionDetail(node)
+    return detail ? `${node.data.label} (${kind}) · ${detail}` : `${node.data.label} (${kind})`
+}
+
+function nodeOptionDetail(node: Node<CardsNodeData>): string {
+    const rawDetail = node.data.kind === 'file'
+        ? node.data.subtitle
+        : node.data.detail || node.data.subtitle
+    return rawDetail ? normalizeSourcePath(rawDetail) : ''
 }
 
 function localSelectedNodes(neighborsByNode: Map<string, Set<string>>, selectedNodeId: string | null): Set<string> {

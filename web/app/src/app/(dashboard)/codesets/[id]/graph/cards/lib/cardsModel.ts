@@ -30,6 +30,7 @@ export type CardsNodeData = Record<string, unknown> & {
     isNeighbor?: boolean
     isDimmed?: boolean
     isSearchHit?: boolean
+    isPathHit?: boolean
 }
 
 export type CardsEdgeData = Record<string, unknown> & {

@@ -38,6 +38,13 @@
   - symbol 打开源码时高亮并自动滚动到符号起止行。
   - 源码路径从 `/tmp/job-.../source/...` 归一化为源码树相对路径。
   - 复用现有 `api.files.content(projectId, path)`，未新增后端 API。
+- Path Finder：
+  - header 的 `Path/路径` 按钮打开 UA 风格路径查找 modal。
+  - 起点/终点来自当前画布可见节点。
+  - 以当前投影/聚合后的可见边做无向 BFS，计算当前视图最短路径。
+  - 路径结果展示节点列表，点击任一节点会定位并关闭 modal。
+  - 路径高亮复用当前 React Flow 的已有节点和已有边，不新增第二套 path/focus edge。
+  - 候选节点路径显示使用源码树相对路径，不暴露 `/tmp/job-.../source/...` 临时绝对路径。
 - 新增 `ua-cards-model` 单测。
 - 新增代码级对照文档：`06-code-level-comparison.md`。
 
@@ -50,7 +57,8 @@
 - Chromium 症状级验证：默认中文、切换英文、刷新持久化、header 不换行均通过。
 - Chromium 症状级验证：`pkg/rag` 默认折叠、`pipeline.go` 展开/收起、搜索 `Retrieve` 自动展开并选中、console error 均通过。
 - Chromium 症状级验证：`Retrieve` 的 Code Viewer dock、modal、源码行渲染、行高亮、自动滚动、Esc 关闭链路、临时路径隐藏、console error 均通过。
+- Chromium 症状级验证：Path Finder 的 modal、`pipeline.go -> Retrieve` 路径、2 个路径节点、1 条路径边、点击路径节点关闭 modal、临时路径隐藏、4xx response=0、console error=0 均通过。
 
 ## 闭环结论
 
-本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开、统一边投影与 Code Viewer 基础能力。当前版本已部署在 3002 可验；后续仍需继续推进 Path Finder、Diff overlay、完整 LearnPanel 等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。
+本次完成了 Cards 视图向 Understand Anything UI/交互形态的第一轮代码级对齐，并补上 package detail 的 file container 折叠/展开、统一边投影、Code Viewer 和 Path Finder 基础能力。当前版本已部署在 3002 可验；后续仍需继续推进 Diff overlay、完整 LearnPanel、Theme/Export 完整业务化等 UA 深层能力，才能达到“整套 UI 与交互完整一致”的最终目标。

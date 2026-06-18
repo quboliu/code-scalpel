@@ -58,3 +58,42 @@
 | 54 | `npm run test -- ua-cards-model` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | 最终 Code Viewer 构建验证 | 成功；无本轮新增 lint warning，仅仓库既有 warning |
 | 55 | `kill 624412` / `setsid env PORT=3002 ...` / `curl -I ...` | 部署最终 Code Viewer 版本到 3002 | 成功；当前 PID `632599`，HTTP 200 |
 | 56 | `frontend-verify withPage` 内联脚本 | 验证 `Retrieve` Code Viewer dock/modal、源码渲染、行高亮、自动滚动、Esc 关闭和 console error | 成功；536 行、3 行高亮、modal 1120px、console error 0 |
+| 57 | `git status --short --branch` / `sed -n ... CardsGraphView.tsx CardsNodes.tsx cardsModel.ts locales.ts cards.module.css` | 接续确认分支状态并阅读 Path Finder 相关改造点 | 成功；确认 `Path` 按钮仍是 `fitView` 占位 |
+| 58 | `sed -n ... /tmp/understand-anything-src/.../locales/zh.ts` | 读取 UA Path Finder 文案路径 | 失败；路径写成 `src/lib/locales`，实际在 `src/locales` |
+| 59 | `rg --files /tmp/understand-anything-src ...` / `rg -n "pathFinder|PathFinder..."` | 重新定位 UA Path Finder 源码与 locale 文件 | 成功；确认 `components/PathFinderModal.tsx` 与 `src/locales/*.ts` |
+| 60 | `sed -n ... PathFinderModal.tsx zh.ts en.ts` | 阅读 UA Path Finder modal、无向 BFS 和文案 | 成功 |
+| 61 | `apply_patch` | 更新需求、现状、设计和代码级对照文档，加入 Path Finder 切片 | 成功 |
+| 62 | `apply_patch` | 为 Cards 节点数据和节点组件增加 `isPathHit` 状态 | 成功 |
+| 63 | `apply_patch` | 增加 Path Finder 中英文文案 | 成功 |
+| 64 | `apply_patch` | `CardsGraphView` 增加 Path Finder 状态、候选节点、路径命中集合和 header 按钮行为 | 成功 |
+| 65 | `apply_patch` | 新增 `CardsPathFinderModal`、当前可见图 BFS helper、路径边高亮样式和 modal CSS | 成功 |
+| 66 | `npm run test -- ua-cards-model` | Path Finder 首轮单测 | 成功 |
+| 67 | `NEXT_TELEMETRY_DISABLED=1 npm run build` | Path Finder 首轮构建验证 | 成功；仅仓库既有 lint warning |
+| 68 | `lsof -ti tcp:3002` / `ss -lptn 'sport = :3002'` / `curl -I ...` | 部署前检查 3002 与探活 | `lsof` 未返回 PID；`ss` 确认旧 PID `632599` 占用，第一次新启动因端口占用失败 |
+| 69 | `kill 632599` / `setsid env PORT=3002 ...` / `curl -I ...` | 停旧进程并部署 Path Finder 首版到 3002 | 成功；新 PID `1339971`，HTTP 200 |
+| 70 | `cat .agents/skills/frontend-verify/SKILL.md` / `ls ... verify.cjs` | 按 frontend-verify skill 准备真实浏览器验证 | 成功 |
+| 71 | `apply_patch /tmp/verify-ua-cards-path.cjs` | 创建 Path Finder 浏览器冒烟脚本 | 成功 |
+| 72 | `CS_BASE_URL=... node /tmp/verify-ua-cards-path.cjs` | 首次运行浏览器验证脚本 | 失败；feature worktree 缺 `scripts/node_modules/puppeteer-core` |
+| 73 | `apply_patch /tmp/verify-ua-cards-path.cjs` | 将验证脚本切到主仓库 frontend-verify harness | 成功 |
+| 74 | `CS_BASE_URL=... node /tmp/verify-ua-cards-path.cjs` | Path Finder 首次浏览器症状验证 | 成功；功能通过，发现 select 选项仍暴露 `/tmp/job-.../source/...` 临时路径 |
+| 75 | `apply_patch` | `nodeOptionLabel` 路径详情改为源码树相对路径 | 成功 |
+| 76 | `npm run test -- ua-cards-model` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | 路径展示修正后的单测与构建 | 成功；仅仓库既有 lint warning |
+| 77 | `kill 1339971` / `cp -R .next/static ...` / `setsid env PORT=3002 ...` | 部署路径展示修正版到 3002 | 成功；新 PID `1347751`，HTTP 200 |
+| 78 | `apply_patch /tmp/verify-ua-cards-path.cjs` | 给浏览器验证脚本增加临时路径泄漏断言 | 成功 |
+| 79 | `CS_BASE_URL=... node /tmp/verify-ua-cards-path.cjs` | 运行增强后的浏览器验证 | 功能断言通过，但 console 捕获 4 个 404 |
+| 80 | `apply_patch /tmp/verify-ua-cards-path.cjs` | 给浏览器验证脚本增加 4xx URL 采集并临时关闭 console error fail-fast | 成功 |
+| 81 | `CS_BASE_URL=... node /tmp/verify-ua-cards-path.cjs` | 定位 404 来源 | 成功；404 为 `/brand-icon.png`、`/brand-wordmark.png`、`/favicon.ico`，与 Path Finder 无关 |
+| 82 | `ls web/app/public/...` / `ls web/app/.next/standalone/public/...` | 检查 public 资源同步状态 | 成功；源 public 存在，standalone public 缺失 |
+| 83 | `cp -R public .next/standalone/public` / `curl -I ...` | 补同步 standalone public 资源并探测 | 复制成功；当前进程仍 404，需要重启 |
+| 84 | `kill 1347751` / `setsid env PORT=3002 ...` / `curl -I ...` | 重启 3002 使 standalone public 生效 | 成功；新 PID `1352446`，public 资源与页面均 HTTP 200 |
+| 85 | `apply_patch /tmp/verify-ua-cards-path.cjs` | 恢复 console error 门禁并增加 bad response 断言 | 成功 |
+| 86 | `CS_BASE_URL=... node /tmp/verify-ua-cards-path.cjs` / `view_image /tmp/ua-cards-path-finder.png` | 最终 Path Finder 浏览器症状验证与截图检查 | 成功；路径 2 节点、1 条已有边高亮、modal 点击节点后关闭、无临时路径、4xx=0、console error=0 |
+| 87 | `apply_patch` | 调整 Path Finder symbol 候选节点标签，优先显示 `Method` 等符号类型而不是内部 `symbol` fallback | 成功 |
+| 88 | `npm run test -- ua-cards-model` / `NEXT_TELEMETRY_DISABLED=1 npm run build` | symbol 候选节点标签修正后的最终单测与构建 | 成功；仅仓库既有 lint warning |
+| 89 | `kill 1352446` / `cp -R .next/static ...` / `cp -R public ...` / `setsid env PORT=3002 ...` | 部署最终 Path Finder 版本到 3002 | 成功；新 PID `1359892`，页面和 public 资源均 HTTP 200 |
+| 90 | `CS_BASE_URL=... node /tmp/verify-ua-cards-path.cjs` | 最终浏览器门禁验证 | 成功；`Retrieve (Method)`，路径 2 节点、1 条已有边高亮、4xx=0、console error=0 |
+| 91 | `view_image /tmp/ua-cards-path-finder.png` | 人工查看最终截图 | 成功；modal 布局正常，路径选项无临时绝对路径 |
+| 92 | `git diff --check` / `git diff --stat` / `git status --short --branch` | 提交前检查变更范围和空白错误 | 成功；无空白错误，变更集中在 Cards Path Finder 与任务文档 |
+| 93 | `git add agentic/tasks/... web/app/src/app/(dashboard)/...` | 暂存提交文件 | 第一次失败；路径含括号未加引号导致 shell 解析错误。使用引号后成功暂存 |
+| 94 | `git commit -m 'feat(graph): 增加 Cards 路径查找器' ...` | 创建本轮提交 | 成功；最终哈希以提交后 `git log` 为准 |
+| 95 | `git commit --amend --no-edit` / `git push` | 补录提交命令记录并推送 feature 分支 | 成功；远端 `feat/graph-cards-view` 更新到本轮提交 |

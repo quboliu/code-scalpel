@@ -79,7 +79,18 @@
      - 底部 dock 模式高度约 40vh，支持 expand 为居中 modal。
      - 不新增后端 API，不影响默认地图。
    - 首版用轻量 `<pre>` + 行号 + 高亮行，避免引入新的语法高亮依赖；后续可替换成 Monaco 或 Prism。
-10. 验证：
+10. Path Finder：
+   - `Path` header 按钮打开 `CardsPathFinderModal`，弹层风格对齐 UA `PathFinderModal.tsx`：深色 backdrop、标题、起点/终点 select、Find Path 按钮、结果列表。
+   - 候选节点取当前 slice 中未隐藏的 `baseNodes`，即用户当前画布真正可见的 layer/package/file/symbol。
+   - 候选边取 `displayGraphEdges`，即已按 file container 展开状态投影/聚合后的当前可见边。
+   - 路径算法采用 UA 相同语义的无向 BFS，但记录 parent edge id；返回 `nodeIds` 和 `edgeIds`。
+   - 找到路径后：
+     - modal 内展示路径节点列表，点击节点调用既有 `revealNode`。
+     - React Flow 节点叠加 `isPathHit` 状态。
+     - React Flow 边在 `decorateEdge` 中叠加 path highlight 样式。
+   - 路径高亮与一跳高亮复用同一批 `displayGraphEdges`，不创建额外 path/focus edge。
+   - 切换 layer/package slice 或关闭 modal 时清理路径结果，避免旧路径残留到新视图。
+11. 验证：
    - 单元测试覆盖 GeoJSON → Cards model。
    - 构建验证。
    - 本地部署 3002 进行前端冒烟。
@@ -94,7 +105,8 @@
 
 - 大图渲染风险：首版设置 symbol 预算，优先显示 degree 高、loc 高或排序靠前的 symbol；其余通过 file 聚合。
 - 展开性能风险：symbol 只在文件展开时进入可见图；折叠态关系边按可见端点聚合，避免一次性展示完整 symbol 网。
-- UI 完整度风险：先对齐 UA 的核心工作台和画布交互，tour/diff/code viewer 作为后续片段。
+- UI 完整度风险：先对齐 UA 的核心工作台和画布交互，tour/diff 作为后续片段。
+- Path Finder 语义风险：不同层级的可见图是聚合/投影图，路径结果表达的是当前 LOD 下的最短可见路径，不声称等同完整符号图的全局最短路径；弹层标题和说明中需要明确“当前视图”。
 - 数据语义风险：GeoJSON 是地图视图契约，不是 Cards 专属契约；适配层集中封装，后续可替换为专门 API。
 
 ## 回滚方案

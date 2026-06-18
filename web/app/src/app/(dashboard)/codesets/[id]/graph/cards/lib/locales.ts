@@ -98,6 +98,21 @@ const zhCardsLocale = {
         binaryHint: '该文件不是可直接预览的文本内容。',
         truncated: '已截断',
     },
+    pathFinder: {
+        title: '当前视图路径',
+        body: '在当前画布可见节点和关系边中，查找两个节点之间的最短路径。',
+        fromNode: '起点',
+        toNode: '终点',
+        selectNode: '选择节点...',
+        findPath: '查找路径',
+        searching: '查找中...',
+        pathFound: '已找到路径',
+        noPath: '这两个节点之间没有可见路径。',
+        sameNode: '请选择两个不同节点。',
+        nodes: '个节点',
+        clickToReveal: '点击定位到该节点',
+        currentViewOnly: '仅计算当前视图中的可见关系。',
+    },
     onboarding: [
         {
             title: '从项目层开始阅读',
@@ -246,6 +261,21 @@ const enCardsLocale: CardsLocale = {
         binaryTitle: 'Binary file',
         binaryHint: 'This file is not text previewable.',
         truncated: 'Truncated',
+    },
+    pathFinder: {
+        title: 'Current View Path',
+        body: 'Find the shortest path between two nodes using the nodes and relationship edges visible on the current canvas.',
+        fromNode: 'From Node',
+        toNode: 'To Node',
+        selectNode: 'Select a node...',
+        findPath: 'Find Path',
+        searching: 'Searching...',
+        pathFound: 'Path Found',
+        noPath: 'No visible path was found between these nodes.',
+        sameNode: 'Choose two different nodes.',
+        nodes: 'nodes',
+        clickToReveal: 'Click to reveal this node',
+        currentViewOnly: 'Only visible relationships in the current view are searched.',
     },
     onboarding: [
         {

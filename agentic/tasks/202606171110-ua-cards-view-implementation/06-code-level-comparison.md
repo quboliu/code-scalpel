@@ -32,8 +32,9 @@ UA `App.tsx` 的桌面结构：
 
 剩余差距：
 
-1. Diff、Path、Theme、Export 目前有入口与基础动作，但还不是 UA 全量业务能力。
-2. 还没有 UA 的 Code viewer slide-up/modal。
+1. Diff、Theme、Export 目前有入口与基础动作，但还不是 UA 全量业务能力。
+2. Code Viewer 已补上 slide-up dock、expanded modal、源码加载和 symbol 行高亮。
+3. Path Finder 当前正在补基础能力：modal、当前可见图 BFS、结果列表和同图边高亮。
 
 ## 首屏层级
 
@@ -152,6 +153,37 @@ UA `ProjectOverview.tsx`：
 - UA 的 `LearnPanel` 与完整 tour step 内容尚未实现。
 - UA 的 `NodeInfo` 更完整地整合 summary、tags、complexity，本项目目前依赖现有图谱字段。
 
+## Code Viewer
+
+UA `CodeViewer.tsx`：
+
+- 从底部 slide-up 展开。
+- 可扩大为 modal。
+- 选中代码实体时展示源码内容。
+
+本项目已对齐：
+
+- file / symbol 信息面板提供 `打开代码`。
+- `CardsCodeViewer` 复用现有 `api.files.content(projectId, sourcePath)`。
+- file selection 展示完整文件；symbol selection 按 `startLine/endLine` 高亮并自动滚动到可见区域。
+- 源码路径统一从 `/tmp/job-.../source/...` 归一化为源码树相对路径。
+
+## Path Finder
+
+UA `PathFinderModal.tsx`：
+
+- `Path` 按钮打开 modal。
+- modal 中选择 From Node / To Node。
+- 以无向 BFS 计算两个节点间最短路径。
+- 展示路径节点列表，点击节点选中并关闭 modal。
+
+本项目本轮对齐方案：
+
+- 候选节点来自当前 React Flow 画布可见节点。
+- 候选边来自当前 `displayGraphEdges`，也就是已投影/聚合后的同一套可见关系边。
+- BFS 额外记录 edge id，使结果可直接高亮当前已有边。
+- 路径高亮复用当前节点和边样式，不新增第二套 path/focus edge。
+
 ## 国际化
 
 UA 有 `contexts/I18nContext.tsx` 与多语言 locale。
@@ -170,4 +202,4 @@ UA 有 `contexts/I18nContext.tsx` 与多语言 locale。
 
 ## 结论
 
-本轮已完成从旧 Cards 平铺版到 UA 三层 React Flow 工作台的代码级第一轮对齐，并补上 package detail 的 file container 折叠/展开与聚合边投影。剩余最大差距不是视觉壳，而是 UA 的深层交互能力：完整 Path Finder、Code Viewer、Diff overlay、完整 LearnPanel。下一轮应优先推进 Code Viewer，因为它直接补齐点击 file/symbol 后查看源码内容的基础阅读能力。
+本轮已完成从旧 Cards 平铺版到 UA 三层 React Flow 工作台的代码级第一轮对齐，并补上 package detail 的 file container 折叠/展开、聚合边投影和 Code Viewer。当前继续补齐 Path Finder 基础能力；后续剩余较大的 UA 差距是 Diff overlay、完整 LearnPanel、Theme/Export 的完整业务化。

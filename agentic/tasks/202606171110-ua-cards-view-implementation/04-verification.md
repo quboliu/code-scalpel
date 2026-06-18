@@ -8,6 +8,8 @@
 - 本轮语言切换改动后再次执行 `npm run test -- ua-cards-model`，结果通过。
 - 本轮 package container 折叠/展开改动后再次执行 `npm run test -- ua-cards-model`，结果通过。
 - 本轮 Code Viewer 改动后再次执行 `npm run test -- ua-cards-model`，结果通过。
+- 本轮 Path Finder 改动后执行 `npm run test -- ua-cards-model`，结果通过。
+- Path Finder 路径展示去临时前缀后再次执行 `npm run test -- ua-cards-model`，结果通过。
 
 ## 构建验证
 
@@ -17,11 +19,13 @@
 - 本轮语言切换改动后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 - 本轮 package container 折叠/展开改动后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 - 本轮 Code Viewer 改动后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
+- 本轮 Path Finder 改动后执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
+- Path Finder 路径展示去临时前缀后再次执行 `NEXT_TELEMETRY_DISABLED=1 npm run build`，结果通过。
 
 ## 部署验证
 
 - 已将 feature worktree 的 standalone 构建部署到 `http://192.168.67.3:3002`。
-- 当前 3002 进程：`next-server`，PID `632599`。
+- 当前 3002 进程：`next-server`，PID `1359892`。
 - 验证页面：`/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`。
 
 ## 浏览器症状级验证
@@ -69,6 +73,15 @@
   - 点击扩大按钮后，显示宽度 1120px 的 modal。
   - 第一次按 Esc 从 modal 回到 dock，第二次按 Esc 关闭 dock。
   - console error：0。
+- Path Finder：
+  - 从 3002 打开 Cards 视图后，搜索 `pipeline.go` 并点击结果，进入 `pkg/rag` 且展开 `pipeline.go`。
+  - 点击 header 的 `路径` 按钮后，显示 `当前视图路径` modal。
+  - 起点选择 `pipeline.go (文件) · pkg/rag/pipeline.go`，终点选择 `Retrieve (Method) · pkg/rag/pipeline.go`；select 选项不再暴露 `/tmp/job-.../source/...` 临时绝对路径。
+  - 点击 `查找路径` 后，modal 显示 `已找到路径`，路径为 2 个节点：`pipeline.go -> Retrieve`。
+  - DOM 断言：路径命中节点数为 2，路径命中边数为 1，说明高亮复用了当前 React Flow 已有节点和已有边。
+  - 点击路径结果中的节点后，modal 关闭，画布存在 1 个选中节点。
+  - public 资源 `/brand-icon.png`、`/brand-wordmark.png`、`/favicon.ico` 已补同步到 standalone public 目录，最终验证没有 4xx response。
+  - console error：0。
 
 验证过程中的关键发现：
 
@@ -85,10 +98,12 @@
 - `/tmp/ua-cards-locale-en-final.png`
 - `/tmp/ua-cards-container-expanded.png`
 - `/tmp/ua-cards-code-viewer-dock.png`
+- `/tmp/ua-cards-path-finder.png`
 
 ## 已知剩余差距
 
-- 目前不是逐文件复制 UA 全部组件；Diff、Path Finder 入口已有外观，但完整业务能力尚未搬迁。
+- 目前不是逐文件复制 UA 全部组件；Path Finder 已有基础能力，Diff 仍只有入口外观。
 - Code Viewer 已有底部 dock / expanded modal / 源码加载 / symbol 行高亮；首版未接 Monaco 或 Prism 语法高亮。
 - package detail 已实现 file container 折叠/展开和可见边投影；未渲染 symbol 仍按预算聚合到 file。
 - 未渲染 symbol 的搜索结果会定位到所属 file，而不是直接显示 symbol card；这是当前 symbol 渲染预算下的有意取舍。
+- Path Finder 当前计算的是“当前可见图”的最短路径，不是完整符号事实图的全局最短路径；这与当前 Cards 的 LOD 表达保持一致。

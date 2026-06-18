@@ -32,12 +32,19 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
   - 支持扩大为居中 modal，并可关闭。
   - symbol 打开源码时应高亮其起止行；file 打开源码时展示完整文件。
   - 数据复用现有 `/projects/:id/files/content` API，不新增后端接口。
+- Cards 视图需要补齐 UA 的 Path Finder 基础能力：
+  - Header 的 `Path` 按钮应打开路径查找弹层，而不是占位式适应视图。
+  - 起点和终点必须来自当前画布可见节点。
+  - 路径查找使用当前可见图上的同一批边，按无向 BFS 计算最短路径。
+  - 找到路径后，节点列表可点击定位到对应节点。
+  - 找到路径后，画布上必须复用当前可见节点和边做高亮，不额外绘制第二套 focus/path 线。
 
 ## 非目标
 
 - 本次不复制旧 MapLibre Cards 实现。
 - 本次不做 LLM 实时解释的新后端能力；先复用已有 `GraphInfoPanel` 的懒加载说明能力。
-- 本次不做完整 diff overlay、代码查看器弹层、path finder modal 的全量搬迁。
+- 本次不做完整 diff overlay。
+- 本次只搬迁 Path Finder 的基础路径查找能力，不做后端持久化路径解释。
 - 本次提供 UA 风格 Project Tour 入口与 layer 导览，但不接入后端生成的完整 tour 文案。
 - 本次不新增后端 API。
 
@@ -79,3 +86,6 @@ Understand Anything 源码位于 `/tmp/understand-anything-src`，许可证为 M
 - 搜索或从右侧信息栏选择 symbol 时，应自动进入所属 package 并展开所属 file。
 - 同一批 symbol 关系在折叠态应聚合为 file-to-file / file-to-portal 边，展开态应自动恢复到可见 symbol-to-symbol / symbol-to-file 边。
 - file / symbol 信息面板点击“打开代码”后，应出现 UA 风格源码查看器；源码请求失败、二进制文件、截断文件都要有明确状态提示。
+- 点击 `Path` 后，应出现 UA 风格路径查找弹层。
+- Path Finder 中选择当前画布可见的两个节点后，应能计算最短路径；有路径时展示路径节点列表，无路径时显示明确空状态。
+- Path Finder 的路径高亮必须落在当前画布已有节点和已有边上，不新增额外路径边。

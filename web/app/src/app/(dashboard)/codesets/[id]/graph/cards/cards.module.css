@@ -937,6 +937,12 @@
     outline-offset: 2px;
 }
 
+.nodePathHit {
+    outline: 2px solid rgba(117, 214, 169, .72);
+    outline-offset: 4px;
+    box-shadow: 0 0 24px rgba(117, 214, 169, .18), 0 8px 24px rgba(0, 0, 0, .38);
+}
+
 .nodeExpanded {
     border-color: rgba(212, 165, 116, .48);
     box-shadow: inset 0 0 0 1px rgba(212, 165, 116, .16), 0 8px 24px rgba(0, 0, 0, .34);
@@ -1112,6 +1118,261 @@
 .codeViewerActions svg {
     width: 16px;
     height: 16px;
+}
+
+.pathFinderBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2147480025;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, .72);
+    backdrop-filter: blur(8px);
+    padding: 20px;
+}
+
+.pathFinderModal {
+    width: min(680px, calc(100vw - 40px));
+    max-height: min(780px, calc(100vh - 40px));
+    overflow: hidden;
+    border: 1px solid var(--ua-border-medium);
+    border-radius: 12px;
+    background: rgba(20, 20, 20, .96);
+    box-shadow: 0 26px 80px rgba(0, 0, 0, .58);
+}
+
+.pathFinderHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--ua-border-subtle);
+    background: rgba(26, 26, 26, .92);
+    padding: 16px 18px;
+}
+
+.pathFinderTitleBlock {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 12px;
+}
+
+.pathFinderIcon {
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: rgba(212, 165, 116, .12);
+    color: var(--ua-accent);
+}
+
+.pathFinderIcon svg,
+.pathFinderClose svg {
+    width: 17px;
+    height: 17px;
+}
+
+.pathFinderTitleBlock h2 {
+    margin: 0;
+    color: var(--ua-text-primary);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 21px;
+    font-weight: 400;
+    line-height: 1.25;
+}
+
+.pathFinderTitleBlock p {
+    margin: 3px 0 0;
+    color: var(--ua-text-muted);
+    font-size: 12px;
+}
+
+.pathFinderClose {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ua-text-muted);
+}
+
+.pathFinderClose:hover {
+    background: rgba(212, 165, 116, .1);
+    color: var(--ua-accent);
+}
+
+.pathFinderBody {
+    max-height: min(700px, calc(100vh - 108px));
+    overflow: auto;
+    padding: 18px;
+}
+
+.pathFinderIntro {
+    margin: 0 0 16px;
+    color: var(--ua-text-secondary);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.pathFinderField {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 13px;
+}
+
+.pathFinderField span {
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.pathFinderField select {
+    width: 100%;
+    min-height: 38px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    outline: 0;
+    background: var(--ua-elevated);
+    color: var(--ua-text-primary);
+    padding: 0 10px;
+    font-size: 13px;
+}
+
+.pathFinderField select:focus {
+    border-color: rgba(212, 165, 116, .52);
+}
+
+.pathFinderPrimary {
+    width: 100%;
+    height: 40px;
+    border: 1px solid rgba(212, 165, 116, .3);
+    border-radius: 8px;
+    background: rgba(212, 165, 116, .1);
+    color: var(--ua-accent);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.pathFinderPrimary:hover:not(:disabled) {
+    background: rgba(212, 165, 116, .18);
+}
+
+.pathFinderPrimary:disabled {
+    cursor: not-allowed;
+    opacity: .46;
+}
+
+.pathFinderEmpty {
+    margin-top: 14px;
+    border: 1px solid rgba(164, 76, 76, .42);
+    border-radius: 9px;
+    background: rgba(94, 31, 31, .18);
+    color: #f0b0a8;
+    padding: 14px;
+    text-align: center;
+    font-size: 13px;
+}
+
+.pathFinderResult {
+    margin-top: 14px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 9px;
+    background: var(--ua-elevated);
+    padding: 13px;
+}
+
+.pathFinderResultHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.pathFinderResultHeader strong {
+    color: var(--ua-text-primary);
+    font-size: 13px;
+}
+
+.pathFinderResultHeader span {
+    color: #75d6a9;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.pathFinderSteps {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.pathFinderStep {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 42px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--ua-surface);
+    color: var(--ua-text-secondary);
+    padding: 8px;
+    text-align: left;
+}
+
+.pathFinderStep:hover {
+    background: rgba(212, 165, 116, .08);
+    color: var(--ua-text-primary);
+}
+
+.pathFinderStep > span {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(117, 214, 169, .16);
+    color: #75d6a9;
+    font-size: 11px;
+    font-weight: 900;
+}
+
+.pathFinderStep div {
+    min-width: 0;
+}
+
+.pathFinderStep strong,
+.pathFinderStep em {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pathFinderStep strong {
+    color: var(--ua-text-primary);
+    font-size: 13px;
+}
+
+.pathFinderStep em {
+    margin-top: 2px;
+    color: var(--ua-text-muted);
+    font-size: 11px;
+    font-style: normal;
 }
 
 .codeViewerBody {

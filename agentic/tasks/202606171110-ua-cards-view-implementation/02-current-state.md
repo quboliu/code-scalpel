@@ -23,7 +23,7 @@
 - `GraphInfoPanel` 已能展示 package/file/symbol 信息，并包含文件内容和 `mapInsight` 懒加载说明逻辑。
 - `@xyflow/react` 已在前端依赖中。
 - `elkjs` 和 `d3-force` 已在前端依赖中。
-- UA 源码确认使用 React Flow、ELK、d3-force、深色主题、顶部工具栏、右侧信息栏、MiniMap 和 Controls。
+- UA 源码确认使用 React Flow、ELK、d3-force、深色主题、顶部工具栏、右侧信息栏、MiniMap、Controls、Code Viewer 和 Path Finder。
 
 ## 当前缺口
 
@@ -31,4 +31,5 @@
 - 需要新增 GeoJSON → UA Cards model 的适配层。
 - 需要新增 UA 风格 React Flow renderer、节点卡片、边高亮和 i18n 文案。
 - 需要避免一次性渲染过多 symbol 节点导致首屏不可用。
-
+- 当前 Cards header 已有 `Path` 按钮，但按钮行为仍是 `fitView`，不是 UA 的路径查找弹层。
+- 当前 Cards 已经有“当前可见边”聚合/投影逻辑，Path Finder 应直接基于这批可见边计算和高亮，避免引入第二套关系线。
