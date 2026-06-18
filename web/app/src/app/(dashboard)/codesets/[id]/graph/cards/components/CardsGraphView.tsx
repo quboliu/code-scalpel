@@ -1,44 +1,22 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-    Background,
-    BackgroundVariant,
-    Controls,
-    MiniMap,
-    ReactFlow,
-    ReactFlowProvider,
-    useReactFlow,
-    type Node,
-    type NodeMouseHandler,
-} from '@xyflow/react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ReactFlowProvider, useReactFlow, type Node, type NodeMouseHandler } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import {
-    ArrowLeft,
-    CircleHelp,
-    Download,
-    GitBranch,
-    GitCompare,
-    Languages,
-    Moon,
-    Route,
-    SlidersHorizontal,
-    Sparkles,
-} from 'lucide-react'
 
 import styles from '../cards.module.css'
 import { CardsCodeViewer } from './CardsCodeViewer'
-import { CardsFilterPanel } from './CardsFilterPanel'
+import { CardsGraphCanvas } from './CardsGraphCanvas'
+import { CardsHeader } from './CardsHeader'
+import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
 import { CardsPathFinderModal } from './CardsPathFinderModal'
 import { CardsSearchBar } from './CardsSearchBar'
-import { cardsNodeTypes } from './CardsNodes'
 import { InfoPanel, ProjectOverviewPanel } from './CardsInfoPanels'
 import {
     type CardsFlowEdge,
     type CardsFlowNode,
     type CardsGraphModel,
     type CardsNodeData,
-    type CardsNodeKind,
     type CardsSelection,
 } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
@@ -311,6 +289,31 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
 
     const hasActiveFilters = useMemo(() => areFiltersActive(filters, model), [filters, model])
 
+    const showProjectOverview = useCallback(() => {
+        setActiveLayerId(null)
+        setActivePackageId(null)
+        setSelectedNodeId(null)
+    }, [])
+
+    const showLayerOverview = useCallback(() => {
+        setActivePackageId(null)
+    }, [])
+
+    const toggleNodeKindFilter = useCallback((kind: keyof CardsFilterState['nodeKinds']) => {
+        updateFilters((current) => ({
+            ...current,
+            nodeKinds: { ...current.nodeKinds, [kind]: !current.nodeKinds[kind] },
+        }))
+    }, [updateFilters])
+
+    const fitCurrentView = useCallback(() => {
+        fitView({ duration: 450, padding: 0.18 })
+    }, [fitView])
+
+    const toggleTheme = useCallback(() => {
+        document.documentElement.classList.toggle('ua-cards-alt-theme')
+    }, [])
+
     const goTourStep = useCallback((index: number) => {
         if (model.layers.length === 0) return
         const nextIndex = (index + model.layers.length) % model.layers.length
@@ -377,105 +380,34 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
 
     return (
         <div className={`${styles.uaRoot} ${styles.noiseOverlay}`}>
-            <header className={styles.header}>
-                <div className={styles.brandBlock}>
-                    <div className={styles.brandTitle}>{activePackage?.title ?? activeLayer?.title ?? locale.common.appName}</div>
-                    <div className={styles.brandSubtitle}>
-                        {activePackage
-                            ? `${activePackage.files.length} ${locale.common.files} · ${activePackage.files.reduce((sum, file) => sum + file.symbolCount, 0)} ${locale.common.symbols}`
-                            : activeLayer
-                                ? `${activeLayer.packageCount} ${locale.common.packages} · ${activeLayer.fileCount} ${locale.common.files} · ${activeLayer.symbolCount} ${locale.common.symbols}`
-                            : `${model.stats.packages} ${locale.common.packages} · ${model.stats.files} ${locale.common.files} · ${model.stats.renderedSymbols}/${model.stats.symbols} ${locale.common.symbols}`}
-                    </div>
-                </div>
-                {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
-                <nav className={styles.primaryTabs}>
-                    <button type="button" className={styles.primaryTabActive} onClick={() => {
-                        setActiveLayerId(null)
-                        setActivePackageId(null)
-                        setSelectedNodeId(null)
-                    }}>
-                        {locale.common.overview}
-                    </button>
-                    <button type="button" className={tourActive ? styles.primaryTabActive : styles.primaryTab} onClick={() => goTourStep(tourIndex)}>
-                        {locale.common.learn}
-                    </button>
-                    <button type="button" className={activePackage ? styles.primaryTabActive : styles.primaryTab} onClick={() => fitView({ duration: 450, padding: 0.18 })}>
-                        {locale.common.deepDive}
-                    </button>
-                </nav>
-                {(activeLayer || activePackage) && (
-                    <button type="button" className={styles.headerButton} onClick={goBack}>
-                        <ArrowLeft />
-                        {activePackage ? locale.common.backToPackages : locale.common.backToOverview}
-                    </button>
-                )}
-                <div className={styles.headerSpacer} />
-                <div className={styles.modeToggle}>
-                    <button type="button" className={styles.modeToggleActive}>{locale.common.structural}</button>
-                    <button type="button">{locale.common.domain}</button>
-                </div>
-                <button type="button" className={styles.headerButton} onClick={() => setSelectedNodeId(null)}>
-                    <GitCompare />
-                    {locale.common.diff}
-                </button>
-                <button type="button" className={styles.headerButton} onClick={() => fitView({ duration: 450, padding: 0.18 })}>
-                    <SlidersHorizontal />
-                    {locale.common.detail}: {locale.common.medium}
-                </button>
-                <div className={styles.filterGroup}>
-                    {(Object.keys(filters.nodeKinds) as CardsNodeKind[]).map((kind) => (
-                        <button
-                            key={kind}
-                            type="button"
-                            onClick={() => updateFilters((current) => ({
-                                ...current,
-                                nodeKinds: { ...current.nodeKinds, [kind]: !current.nodeKinds[kind] },
-                            }))}
-                            className={filters.nodeKinds[kind] ? styles.filterActive : styles.filterInactive}
-                        >
-                            <span className={styles.filterDot} data-kind={kind} />
-                            {locale.filters[kind]}
-                        </button>
-                    ))}
-                </div>
-                <div className={styles.actionGroup}>
-                    <CardsFilterPanel
-                        model={model}
-                        locale={locale}
-                        filters={filters}
-                        availableEdgeTypes={availableEdgeTypes}
-                        open={filterPanelOpen}
-                        active={hasActiveFilters}
-                        onOpenChange={setFilterPanelOpen}
-                        onUpdate={updateFilters}
-                        onReset={resetFilters}
-                    />
-                    <button type="button" className={styles.headerButton} onClick={exportGraph}>
-                        <Download />
-                        {locale.common.export}
-                    </button>
-                    <button type="button" className={styles.headerButton} onClick={() => setPathFinderOpen(true)}>
-                        <Route />
-                        {locale.common.path}
-                    </button>
-                    <button
-                        type="button"
-                        className={styles.headerButton}
-                        onClick={() => onLocaleChange(localeCode === 'zh' ? 'en' : 'zh')}
-                        aria-label={locale.common.language}
-                    >
-                        <Languages />
-                        {locale.common.switchLanguage}
-                    </button>
-                    <button type="button" className={styles.iconOnlyButton} onClick={() => document.documentElement.classList.toggle('ua-cards-alt-theme')} aria-label={locale.common.theme}>
-                        <Moon />
-                    </button>
-                    <button type="button" className={styles.iconOnlyButton} onClick={() => setShowOnboarding(true)} aria-label={locale.common.help}>
-                        <CircleHelp />
-                    </button>
-                </div>
-            </header>
+            <CardsHeader
+                model={model}
+                locale={locale}
+                localeCode={localeCode}
+                viewSwitch={viewSwitch}
+                activeLayer={activeLayer}
+                activePackage={activePackage}
+                tourActive={tourActive}
+                tourIndex={tourIndex}
+                filters={filters}
+                availableEdgeTypes={availableEdgeTypes}
+                filterPanelOpen={filterPanelOpen}
+                hasActiveFilters={hasActiveFilters}
+                onOverview={showProjectOverview}
+                onLearn={goTourStep}
+                onBack={goBack}
+                onFitView={fitCurrentView}
+                onClearSelection={() => setSelectedNodeId(null)}
+                onToggleNodeKind={toggleNodeKindFilter}
+                onFilterPanelOpenChange={setFilterPanelOpen}
+                onFilterUpdate={updateFilters}
+                onFilterReset={resetFilters}
+                onExport={exportGraph}
+                onOpenPathFinder={() => setPathFinderOpen(true)}
+                onLocaleChange={onLocaleChange}
+                onToggleTheme={toggleTheme}
+                onOpenHelp={() => setShowOnboarding(true)}
+            />
 
             <CardsSearchBar
                 locale={locale}
@@ -490,62 +422,28 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             />
 
             <main className={styles.main}>
-                <section className={styles.flowWrap}>
-                    <ReactFlow<CardsFlowNode, CardsFlowEdge>
-                        nodes={nodes as CardsFlowNode[]}
-                        edges={edges as CardsFlowEdge[]}
-                        nodeTypes={cardsNodeTypes}
-                        onNodeClick={onNodeClick}
-                        onPaneClick={onPaneClick}
-                        nodesDraggable={false}
-                        nodesConnectable={false}
-                        edgesFocusable={false}
-                        edgesReconnectable={false}
-                        elementsSelectable
-                        fitView
-                        fitViewOptions={{ padding: 0.18, minZoom: 0.08, maxZoom: 1.15 }}
-                        minZoom={0.03}
-                        maxZoom={2}
-                        panOnScroll
-                        selectionOnDrag={false}
-                        colorMode="dark"
-                        onlyRenderVisibleElements
-                    >
-                        <Background variant={BackgroundVariant.Dots} color="rgba(212,165,116,0.15)" gap={20} size={1} />
-                        <Controls />
-                        <MiniMap
-                            nodeColor={(node) => (node.data as CardsNodeData).accent || '#1a1a1a'}
-                            maskColor="rgba(10,10,10,0.72)"
-                            className={styles.minimap}
-                        />
-                        <AutoFitOnModel sliceKey={sliceKey} nodeCount={graphSlice.nodes.length} />
-                        <SelectedNodeFitView selectedNodeId={selectedNodeId} sliceKey={sliceKey} />
-                    </ReactFlow>
-                    <div className={styles.breadcrumb}>
-                        <GitBranch />
-                        <button type="button" onClick={() => {
-                            setActiveLayerId(null)
-                            setActivePackageId(null)
-                            setSelectedNodeId(null)
-                        }}>{locale.common.projectOverview}</button>
-                        {activeLayer && <><span>/</span><button type="button" onClick={() => setActivePackageId(null)}>{activeLayer.title}</button></>}
-                        {activePackage && <><span>/</span><span>{activePackage.title}</span></>}
-                    </div>
-                    <div className={styles.graphHint}>
-                        <span>{viewLabel}</span>
-                        <span>{locale.common.neighbors}: {selectedNodeId ? selectionEdges.size : displayGraphEdges.length}</span>
-                        <span>{locale.common.pressKeyboard}</span>
-                    </div>
-                    {tourActive && (
-                        <div className={styles.tourFloating}>
-                            <Sparkles />
-                            <span>{locale.common.locatingTour}: {model.layers[tourIndex]?.title}</span>
-                            <button type="button" onClick={() => goTourStep(tourIndex - 1)}>{locale.common.previous}</button>
-                            <button type="button" onClick={() => goTourStep(tourIndex + 1)}>{locale.common.next}</button>
-                            <button type="button" onClick={() => setTourActive(false)}>{locale.common.end}</button>
-                        </div>
-                    )}
-                </section>
+                <CardsGraphCanvas
+                    nodes={nodes as CardsFlowNode[]}
+                    edges={edges as CardsFlowEdge[]}
+                    locale={locale}
+                    activeLayer={activeLayer}
+                    activePackage={activePackage}
+                    sliceKey={sliceKey}
+                    nodeCount={graphSlice.nodes.length}
+                    selectedNodeId={selectedNodeId}
+                    viewLabel={viewLabel}
+                    selectedEdgeCount={selectionEdges.size}
+                    displayEdgeCount={displayGraphEdges.length}
+                    tourActive={tourActive}
+                    tourLayerTitle={model.layers[tourIndex]?.title}
+                    onNodeClick={onNodeClick}
+                    onPaneClick={onPaneClick}
+                    onProjectOverview={showProjectOverview}
+                    onLayerOverview={showLayerOverview}
+                    onTourPrevious={() => goTourStep(tourIndex - 1)}
+                    onTourNext={() => goTourStep(tourIndex + 1)}
+                    onTourEnd={() => setTourActive(false)}
+                />
 
                 <aside className={styles.sidebar}>
                     {selectedSelection
@@ -603,7 +501,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 />
             )}
             {showOnboarding && (
-                <OnboardingOverlay
+                <CardsOnboardingOverlay
                     locale={locale}
                     onDismiss={(remember) => {
                         if (remember && typeof window !== 'undefined') window.localStorage.setItem('ua-cards-onboarding-dismissed', '1')
@@ -611,104 +509,6 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     }}
                 />
             )}
-        </div>
-    )
-}
-
-function AutoFitOnModel({ sliceKey, nodeCount }: { sliceKey: string; nodeCount: number }) {
-    const fittedRef = useRef(false)
-    const { fitView } = useReactFlow()
-    useEffect(() => {
-        fittedRef.current = false
-    }, [sliceKey, nodeCount])
-    useEffect(() => {
-        if (fittedRef.current) return
-        fittedRef.current = true
-        const raf = requestAnimationFrame(() => fitView({ duration: 400, padding: 0.18 }))
-        return () => cancelAnimationFrame(raf)
-    }, [fitView, sliceKey, nodeCount])
-    return null
-}
-
-function SelectedNodeFitView({ selectedNodeId, sliceKey }: { selectedNodeId: string | null; sliceKey: string }) {
-    const { getNode, setCenter } = useReactFlow()
-    useEffect(() => {
-        if (!selectedNodeId) return
-        const timeout = window.setTimeout(() => {
-            const node = getNode(selectedNodeId)
-            if (!node) return
-            const width = typeof node.width === 'number' ? node.width : Number(node.style?.width ?? 240)
-            const height = typeof node.height === 'number' ? node.height : Number(node.style?.height ?? 120)
-            setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: 450 })
-        }, 140)
-        return () => window.clearTimeout(timeout)
-    }, [getNode, selectedNodeId, setCenter, sliceKey])
-    return null
-}
-
-function OnboardingOverlay({ locale, onDismiss }: { locale: Props['locale']; onDismiss: (remember: boolean) => void }) {
-    const [stepIndex, setStepIndex] = useState(0)
-    const steps = locale.onboarding
-    const step = steps[stepIndex]
-    const isFirst = stepIndex === 0
-    const isLast = stepIndex === steps.length - 1
-
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.stopPropagation()
-                onDismiss(false)
-            }
-        }
-        document.addEventListener('keydown', onKey, true)
-        return () => document.removeEventListener('keydown', onKey, true)
-    }, [onDismiss])
-
-    return (
-        <div className={styles.onboardingOverlay} onClick={(event) => {
-            if (event.target === event.currentTarget) onDismiss(false)
-        }}>
-            <div className={styles.onboardingCard} role="dialog" aria-modal="true" aria-labelledby="ua-cards-onboarding-title">
-                <div className={styles.onboardingTag}>
-                    <span>0{stepIndex + 1}</span>
-                    <em>/ 0{steps.length}</em>
-                    <i />
-                    <strong>{locale.common.onboardingHeader}</strong>
-                </div>
-                <h2 id="ua-cards-onboarding-title">{step.title}</h2>
-                <p>{step.body}</p>
-                {step.hint && (
-                    <blockquote>
-                        <span>·</span>
-                        {step.hint}
-                    </blockquote>
-                )}
-                <div className={styles.onboardingProgress}>
-                    {steps.map((_, index) => (
-                        <span key={index} className={index === stepIndex ? styles.onboardingProgressActive : ''} />
-                    ))}
-                </div>
-                <div className={styles.onboardingActions}>
-                    <button type="button" className={styles.onboardingGhost} onClick={() => onDismiss(true)}>
-                        {locale.common.onboardingSkip}
-                    </button>
-                    <div />
-                    {!isFirst && (
-                        <button type="button" className={styles.onboardingGhost} onClick={() => setStepIndex(stepIndex - 1)}>
-                            {locale.common.onboardingPrev}
-                        </button>
-                    )}
-                    {!isLast ? (
-                        <button type="button" className={styles.onboardingPrimary} onClick={() => setStepIndex(stepIndex + 1)}>
-                            {locale.common.onboardingNext}
-                        </button>
-                    ) : (
-                        <button type="button" className={styles.onboardingPrimary} onClick={() => onDismiss(true)}>
-                            {locale.common.onboardingFinish}
-                        </button>
-                    )}
-                </div>
-            </div>
         </div>
     )
 }
