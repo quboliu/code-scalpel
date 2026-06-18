@@ -34,6 +34,17 @@ export type CardsDomainSlice = {
     edges: CardsDomainFlowEdge[]
 }
 
+export type CardsDomainDetailOptions = {
+    pinnedPackageId?: string
+    pinnedFileId?: string
+}
+
+export type CardsDomainRevealTarget = {
+    layerId: string
+    packageId?: string
+    fileId?: string
+}
+
 const DOMAIN_W = 320
 const DOMAIN_H = 180
 const FLOW_W = 260
@@ -51,15 +62,16 @@ export function buildCardsDomainOverview(model: CardsGraphModel, locale: CardsLo
     }
 }
 
-export function buildCardsDomainDetail(layer: CardsLayer, locale: CardsLocale): CardsDomainSlice {
-    const packages = topPackages(layer.packages, MAX_DETAIL_PACKAGES)
+export function buildCardsDomainDetail(layer: CardsLayer, locale: CardsLocale, options: CardsDomainDetailOptions = {}): CardsDomainSlice {
+    const packages = withPinned(topPackages(layer.packages, MAX_DETAIL_PACKAGES), layer.packages, options.pinnedPackageId)
     const nodes: CardsDomainFlowNode[] = []
     const edges: CardsDomainFlowEdge[] = []
 
     packages.forEach((pkg, packageIndex) => {
         const flowPosition = { x: 0, y: packageIndex * 220 }
         nodes.push(flowNode(pkg, layer.id, locale, flowPosition))
-        topFiles(pkg.files, MAX_FILES_PER_PACKAGE).forEach((file, fileIndex) => {
+        const files = withPinned(topFiles(pkg.files, MAX_FILES_PER_PACKAGE), pkg.files, pkg.id === options.pinnedPackageId ? options.pinnedFileId : undefined)
+        files.forEach((file, fileIndex) => {
             const stepId = `${pkg.nodeId}:step:${file.id}`
             nodes.push(stepNode(file, pkg, layer.id, locale, packageIndex, fileIndex, { x: 380 + fileIndex * 250, y: packageIndex * 220 + 10 }))
             edges.push({
@@ -75,6 +87,40 @@ export function buildCardsDomainDetail(layer: CardsLayer, locale: CardsLocale): 
     })
 
     return { nodes, edges }
+}
+
+export function cardsDomainRevealTargetForNode(model: CardsGraphModel, nodeId: string | null): CardsDomainRevealTarget | null {
+    if (!nodeId) return null
+    const selection = model.nodeToSelection.get(nodeId)
+    if (!selection || selection.kind === 'layer') return null
+    const pkg = packageForSelection(selection)
+    if (!pkg) return null
+    const layer = model.layerByPackage.get(pkg.id)
+    if (!layer) return null
+    return {
+        layerId: layer.id,
+        packageId: pkg.id,
+        fileId: selection.kind === 'file' || selection.kind === 'symbol' ? selection.file?.id : undefined,
+    }
+}
+
+export function isCardsDomainNodeSelected(node: CardsDomainFlowNode, model: CardsGraphModel, selectedNodeId: string | null): boolean {
+    if (!selectedNodeId) return false
+    if (node.data.sourceNodeId === selectedNodeId) return true
+
+    const selection = model.nodeToSelection.get(selectedNodeId)
+    if (!selection) return false
+
+    if (selection.kind === 'layer') {
+        return node.data.kind === 'domain' && node.data.layerId === selection.id
+    }
+    if (selection.kind === 'package') {
+        return node.data.kind === 'flow' && node.data.packageId === selection.id
+    }
+    if (selection.kind === 'file') {
+        return node.data.kind === 'step' && node.data.fileId === selection.file.id
+    }
+    return node.data.kind === 'step' && !!selection.file && node.data.fileId === selection.file.id
 }
 
 export function filterCardsDomainSlice(
@@ -242,6 +288,12 @@ function topFiles(files: CardsFile[], limit: number): CardsFile[] {
     return [...files]
         .sort((a, b) => b.symbolCount - a.symbolCount || b.loc - a.loc || a.name.localeCompare(b.name))
         .slice(0, limit)
+}
+
+function withPinned<T extends { id: string }>(items: T[], allItems: T[], pinnedId: string | undefined): T[] {
+    if (!pinnedId || items.some((item) => item.id === pinnedId)) return items
+    const pinned = allItems.find((item) => item.id === pinnedId)
+    return pinned ? [...items, pinned] : items
 }
 
 function packageSymbolCount(pkg: CardsPackage): number {

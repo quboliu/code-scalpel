@@ -10,7 +10,13 @@ import type {
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { layoutCardsDomainSlice } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainElkLayout'
-import { buildCardsDomainDetail, buildCardsDomainOverview, filterCardsDomainSlice } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
+import {
+    buildCardsDomainDetail,
+    buildCardsDomainOverview,
+    cardsDomainRevealTargetForNode,
+    filterCardsDomainSlice,
+    isCardsDomainNodeSelected,
+} from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
 import { createInitialFilterState } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
@@ -84,6 +90,44 @@ describe('Cards domain mode foundation', () => {
         expect(detailFiltered.nodes.map((node) => node.data.kind)).toEqual(['flow'])
         expect(detailFiltered.edges).toHaveLength(0)
     })
+
+    it('pins revealed package and file into domain detail and maps symbol selection to the file step', () => {
+        const model = largeModelFixture()
+        const locale = getCardsLocale('zh')
+        const pinnedPackage = model.layers[0].packages.at(-1)
+        expect(pinnedPackage).toBeDefined()
+        const pinnedFile = pinnedPackage!.files.at(-1)
+        expect(pinnedFile).toBeDefined()
+        const pinnedSymbol = pinnedFile!.symbols[0]
+        expect(pinnedSymbol).toBeDefined()
+
+        const defaultDetail = buildCardsDomainDetail(model.layers[0], locale)
+        expect(defaultDetail.nodes.some((node) => node.data.packageId === pinnedPackage!.id)).toBe(false)
+        expect(defaultDetail.nodes.some((node) => node.data.fileId === pinnedFile!.id)).toBe(false)
+
+        expect(cardsDomainRevealTargetForNode(model, pinnedPackage!.nodeId)).toMatchObject({
+            layerId: model.layers[0].id,
+            packageId: pinnedPackage!.id,
+        })
+        expect(cardsDomainRevealTargetForNode(model, pinnedSymbol.nodeId)).toMatchObject({
+            layerId: model.layers[0].id,
+            packageId: pinnedPackage!.id,
+            fileId: pinnedFile!.id,
+        })
+
+        const pinnedDetail = buildCardsDomainDetail(model.layers[0], locale, {
+            pinnedPackageId: pinnedPackage!.id,
+            pinnedFileId: pinnedFile!.id,
+        })
+        const pinnedFlow = pinnedDetail.nodes.find((node) => node.data.packageId === pinnedPackage!.id)
+        const pinnedStep = pinnedDetail.nodes.find((node) => node.data.fileId === pinnedFile!.id)
+
+        expect(pinnedFlow).toBeDefined()
+        expect(pinnedStep).toBeDefined()
+        expect(isCardsDomainNodeSelected(pinnedFlow!, model, pinnedPackage!.nodeId)).toBe(true)
+        expect(isCardsDomainNodeSelected(pinnedStep!, model, pinnedFile!.nodeId)).toBe(true)
+        expect(isCardsDomainNodeSelected(pinnedStep!, model, pinnedSymbol.nodeId)).toBe(true)
+    })
 })
 
 function hasPositionChanged(before: { id: string; position: { x: number; y: number } }[], after: { id: string; position: { x: number; y: number } }[]): boolean {
@@ -152,6 +196,72 @@ function modelFixture(): CardsGraphModel {
             hiddenSymbols: 0,
             relations: 1,
             renderedRelations: 1,
+        },
+        issues: [],
+    }
+}
+
+function largeModelFixture(): CardsGraphModel {
+    const packages: CardsPackage[] = []
+    const files: CardsFile[] = []
+    const symbols: CardsSymbol[] = []
+    const nodeToSelection = new Map<string, CardsSelection>()
+
+    for (let packageIndex = 0; packageIndex < 13; packageIndex += 1) {
+        const packageId = packageIndex === 12 ? 'pkg/pinned-low-score' : `pkg/top-${packageIndex}`
+        const packageFiles: CardsFile[] = []
+        for (let fileIndex = 0; fileIndex < 5; fileIndex += 1) {
+            const symbolCount = packageIndex === 12 && fileIndex === 4 ? 1 : 200 - packageIndex * 10 - fileIndex
+            const file = fileFixture(`${packageId}/file-${fileIndex}.go`, packageId, symbolCount)
+            const symbol = symbolFixture(`sym:${packageId}:file-${fileIndex}`, file.id, `sym:${packageId}:file-${fileIndex}`)
+            file.symbols = [symbol]
+            packageFiles.push(file)
+            files.push(file)
+            symbols.push(symbol)
+        }
+        const pkg = packageFixture(packageId, packageFiles)
+        packages.push(pkg)
+    }
+
+    const layer = layerFixture('Runtime graph', packages)
+    const layerByPackage = new Map<string, CardsLayer>()
+    nodeToSelection.set(layer.nodeId, { kind: 'layer', id: layer.id, nodeId: layer.nodeId, layer })
+
+    packages.forEach((pkg) => {
+        layerByPackage.set(pkg.id, layer)
+        nodeToSelection.set(pkg.nodeId, { kind: 'package', id: pkg.id, nodeId: pkg.nodeId, pkg })
+        pkg.files.forEach((file) => {
+            nodeToSelection.set(file.nodeId, { kind: 'file', id: file.id, nodeId: file.nodeId, file, pkg })
+            file.symbols.forEach((symbol) => {
+                nodeToSelection.set(symbol.nodeId, { kind: 'symbol', id: symbol.id, nodeId: symbol.nodeId, symbol, file, pkg })
+            })
+        })
+    })
+
+    return {
+        nodes: [],
+        edges: [],
+        overviewNodes: [],
+        overviewEdges: [],
+        packageOverviewByLayer: new Map(),
+        layerByPackage,
+        detailByPackage: new Map(),
+        layers: [layer],
+        packages,
+        files,
+        symbols,
+        relations: [],
+        nodeToSelection,
+        neighborsByNode: new Map(),
+        edgeIdsByNode: new Map(),
+        stats: {
+            packages: packages.length,
+            files: files.length,
+            symbols: symbols.length,
+            renderedSymbols: symbols.length,
+            hiddenSymbols: 0,
+            relations: 0,
+            renderedRelations: 0,
         },
         issues: [],
     }

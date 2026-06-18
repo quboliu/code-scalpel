@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     Background,
     BackgroundVariant,
@@ -12,7 +12,9 @@ import type { CardsGraphModel } from '../lib/cardsModel'
 import {
     buildCardsDomainDetail,
     buildCardsDomainOverview,
+    cardsDomainRevealTargetForNode,
     filterCardsDomainSlice,
+    isCardsDomainNodeSelected,
     type CardsDomainSlice,
     type CardsDomainFlowEdge,
     type CardsDomainFlowNode,
@@ -36,17 +38,35 @@ export function CardsDomainGraphCanvas({
     onReveal: (nodeId: string) => void
 }) {
     const [activeDomainId, setActiveDomainId] = useState<string | null>(null)
+    const lastAutoRevealNodeRef = useRef<string | null>(null)
+    const revealTarget = useMemo(() => cardsDomainRevealTargetForNode(model, selectedNodeId), [model, selectedNodeId])
     const activeLayer = useMemo(
         () => activeDomainId ? model.layers.find((layer) => layer.id === activeDomainId) ?? null : null,
         [activeDomainId, model.layers],
     )
     const slice = useMemo(() => {
-        if (activeLayer) return buildCardsDomainDetail(activeLayer, locale)
+        if (activeLayer) {
+            const pinOptions = revealTarget?.layerId === activeLayer.id
+                ? { pinnedPackageId: revealTarget.packageId, pinnedFileId: revealTarget.fileId }
+                : undefined
+            return buildCardsDomainDetail(activeLayer, locale, pinOptions)
+        }
         return buildCardsDomainOverview(model, locale)
-    }, [activeLayer, locale, model])
+    }, [activeLayer, locale, model, revealTarget?.fileId, revealTarget?.layerId, revealTarget?.packageId])
     const layoutMode: CardsDomainLayoutMode = activeLayer ? 'detail' : 'overview'
     const filteredSlice = useMemo(() => filterCardsDomainSlice(slice, filters, model), [filters, model, slice])
     const [layout, setLayout] = useState<CardsDomainSlice | null>(null)
+
+    useEffect(() => {
+        if (!selectedNodeId) {
+            lastAutoRevealNodeRef.current = null
+            return
+        }
+        if (!revealTarget?.layerId) return
+        if (lastAutoRevealNodeRef.current === selectedNodeId) return
+        setActiveDomainId(revealTarget.layerId)
+        lastAutoRevealNodeRef.current = selectedNodeId
+    }, [revealTarget?.layerId, selectedNodeId])
 
     useEffect(() => {
         let cancelled = false
@@ -73,11 +93,11 @@ export function CardsDomainGraphCanvas({
         ...node,
         data: {
             ...node.data,
-            selected: selectedNodeId === node.data.sourceNodeId,
+            selected: isCardsDomainNodeSelected(node, model, selectedNodeId),
             onSelect: handleSelect,
             onOpenDomain: handleOpenDomain,
         },
-    })), [handleOpenDomain, handleSelect, layout?.nodes, selectedNodeId])
+    })), [handleOpenDomain, handleSelect, layout?.nodes, model, selectedNodeId])
     const displayEdges = layout?.edges ?? []
 
     return (
