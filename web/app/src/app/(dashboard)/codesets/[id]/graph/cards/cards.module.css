@@ -3283,8 +3283,7 @@
     text-align: right;
 }
 
-.codeLine code,
-.codeLineHighlighted code {
+.codeLineContent {
     white-space: pre;
     padding: 0 18px 0 12px;
 }

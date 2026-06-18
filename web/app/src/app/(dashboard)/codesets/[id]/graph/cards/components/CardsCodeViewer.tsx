@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Clipboard, ListCollapse, ListTree, Maximize2, RefreshCcw, X } from 'lucide-react'
+import { Highlight, themes } from 'prism-react-renderer'
 
 import styles from '../cards.module.css'
 import { api } from '@/lib/api'
@@ -43,7 +44,7 @@ export function CardsCodeViewer({
     })
     const bodyRef = useRef<HTMLDivElement | null>(null)
     const content = query.data?.content ?? ''
-    const language = query.data?.extension ? query.data.extension.replace(/^\./, '') : fallbackLanguage(sourcePath)
+    const language = prismLanguage(query.data?.extension ? query.data.extension.replace(/^\./, '') : fallbackLanguage(sourcePath))
     const lineInfo = highlightedRange
         ? `${locale.codeViewer.lines} ${highlightedRange.start}-${highlightedRange.end}`
         : locale.codeViewer.fullFile
@@ -153,23 +154,38 @@ export function CardsCodeViewer({
                             <span>{formatBytes(query.data.size)}</span>
                             {query.data.truncated && <strong>{locale.codeViewer.truncated}</strong>}
                         </div>
-                        <pre className={styles.codeViewerPre}>
-                            {segments.map((segment, index) => {
-                                if (segment.kind === 'fold') {
-                                    return (
-                                        <div key={`fold-${index}`} className={styles.codeFoldMarker} data-testid="ua-cards-code-fold">
-                                            {locale.codeViewer.foldedLines.replace('{count}', String(segment.omittedCount))}
-                                        </div>
-                                    )
-                                }
-                                return (
-                                    <div key={segment.lineNumber} className={segment.highlighted ? styles.codeLineHighlighted : styles.codeLine} data-highlighted-line={segment.highlighted ? 'true' : undefined}>
-                                        <span className={styles.codeLineNumber}>{segment.lineNumber}</span>
-                                        <code>{segment.text || ' '}</code>
-                                    </div>
-                                )
-                            })}
-                        </pre>
+                        <Highlight code={content} language={language} theme={themes.vsDark}>
+                            {({ className, style, tokens, getTokenProps }) => (
+                                <pre
+                                    className={`${className} ${styles.codeViewerPre}`}
+                                    style={{ ...style, background: 'transparent' }}
+                                    data-testid="ua-cards-code-highlighted-source"
+                                >
+                                    {segments.map((segment, index) => {
+                                        if (segment.kind === 'fold') {
+                                            return (
+                                                <div key={`fold-${index}`} className={styles.codeFoldMarker} data-testid="ua-cards-code-fold">
+                                                    {locale.codeViewer.foldedLines.replace('{count}', String(segment.omittedCount))}
+                                                </div>
+                                            )
+                                        }
+                                        const tokenLine = tokens[segment.lineNumber - 1] ?? []
+                                        return (
+                                            <div key={segment.lineNumber} className={segment.highlighted ? styles.codeLineHighlighted : styles.codeLine} data-highlighted-line={segment.highlighted ? 'true' : undefined}>
+                                                <span className={styles.codeLineNumber}>{segment.lineNumber}</span>
+                                                <code className={styles.codeLineContent}>
+                                                    {tokenLine.length > 0
+                                                        ? tokenLine.map((token, key) => (
+                                                            <span key={key} {...getTokenProps({ token })} />
+                                                        ))
+                                                        : ' '}
+                                                </code>
+                                            </div>
+                                        )
+                                    })}
+                                </pre>
+                            )}
+                        </Highlight>
                     </>
                 ) : (
                     <div className={styles.codeViewerState}>{locale.codeViewer.noFile}</div>
@@ -198,4 +214,27 @@ async function copyTextToClipboard(text: string): Promise<void> {
     } finally {
         document.body.removeChild(textarea)
     }
+}
+
+function prismLanguage(language: string): string {
+    const normalized = language.replace(/^\./, '').toLowerCase()
+    const byExtension: Record<string, string> = {
+        cjs: 'javascript',
+        h: 'c',
+        hpp: 'cpp',
+        js: 'javascript',
+        jsx: 'jsx',
+        md: 'markdown',
+        mjs: 'javascript',
+        proto: 'protobuf',
+        py: 'python',
+        rb: 'ruby',
+        rs: 'rust',
+        sh: 'bash',
+        ts: 'typescript',
+        tsx: 'tsx',
+        yaml: 'yaml',
+        yml: 'yaml',
+    }
+    return byExtension[normalized] ?? (normalized || 'text')
 }
