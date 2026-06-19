@@ -69,19 +69,57 @@ func (s *Service) GetCardsUaKnowledgeGraph(ctx context.Context, projectID, userI
 	if err != nil {
 		return nil, err
 	}
-	cacheKey := "cards-knowledge:" + projectID.String() + ":" + version
-	if cached, ok := s.getCachedGraph(cacheKey); ok {
-		graph := cached
-		return s.buildCardsUaKnowledgeGraphWithSemanticAssets(ctx, projectID, version, project, &graph), nil
+
+	responseCacheKey := cardsUaKnowledgeResponseCacheKey(projectID, version)
+	if cached, ok := s.getCachedCardsUaKnowledge(responseCacheKey); ok {
+		response := cached
+		return &response, nil
 	}
 
+	built, err, _ := s.cardsUaKnowledgeGroup.Do(responseCacheKey, func() (any, error) {
+		if cached, ok := s.getCachedCardsUaKnowledge(responseCacheKey); ok {
+			return cached, nil
+		}
+
+		graph, err := s.getCardsUaKnowledgeBaseGraph(ctx, projectID, version)
+		if err != nil {
+			return CardsUaKnowledgeGraphResponse{}, err
+		}
+		response := s.buildCardsUaKnowledgeGraphWithSemanticAssets(ctx, projectID, version, project, graph)
+		s.setCachedCardsUaKnowledge(responseCacheKey, *response)
+		return *response, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	response, ok := built.(CardsUaKnowledgeGraphResponse)
+	if !ok {
+		return nil, errors.New("cards ua knowledge graph singleflight returned unexpected type")
+	}
+	return &response, nil
+}
+
+func (s *Service) getCardsUaKnowledgeBaseGraph(ctx context.Context, projectID uuid.UUID, version string) (*GraphResponse, error) {
+	cacheKey := cardsUaKnowledgeBaseGraphCacheKey(projectID, version)
+	if cached, ok := s.getCachedGraph(cacheKey); ok {
+		graph := cached
+		return &graph, nil
+	}
 	facts, err := s.neo4jClient.GetProjectKnowledgeFacts(ctx, projectID.String(), cardsUaKnowledgeMaxNodes)
 	if err != nil {
 		return nil, err
 	}
 	graph := graphResponseFromKnowledgeFacts(facts, version)
 	s.setCachedGraph(cacheKey, *graph)
-	return s.buildCardsUaKnowledgeGraphWithSemanticAssets(ctx, projectID, version, project, graph), nil
+	return graph, nil
+}
+
+func cardsUaKnowledgeResponseCacheKey(projectID uuid.UUID, version string) string {
+	return "cards-knowledge-response:" + projectID.String() + ":" + version
+}
+
+func cardsUaKnowledgeBaseGraphCacheKey(projectID uuid.UUID, version string) string {
+	return "cards-knowledge:" + projectID.String() + ":" + version
 }
 
 func (s *Service) buildCardsUaKnowledgeGraphWithSemanticAssets(

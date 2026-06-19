@@ -46,21 +46,23 @@ type Service struct {
 	ragPipeline *rag.Pipeline
 	// Unified-loop QA path (ADR 0016 §三/§七). QA 已常开（S3 cutover）；
 	// 旧 unifiedQAEnabled 开关已删除。Runner 注入即生效。
-	unifiedQARunner     UnifiedQARunner
-	qaConvStore         QAConversationResolver
-	mu                  sync.Mutex
-	graphCache          map[string]graphCacheEntry
-	insightsCache       map[string]insightsCacheEntry
-	drilldownCache      map[string]drilldownCacheEntry
-	catalogSummaryCache map[string]catalogSummaryCacheEntry
-	entityRelCache      map[string]entityRelCacheEntry
-	lastCacheCleanup    time.Time
-	insightsTTL         time.Duration
-	prewarmEnabled      bool
-	prewarmInterval     time.Duration
-	prewarmProjects     int
-	snapshotGroup       singleflight.Group
-	mapTileStore        *maptile.Store
+	unifiedQARunner       UnifiedQARunner
+	qaConvStore           QAConversationResolver
+	mu                    sync.Mutex
+	graphCache            map[string]graphCacheEntry
+	cardsUaKnowledgeCache map[string]cardsUaKnowledgeCacheEntry
+	insightsCache         map[string]insightsCacheEntry
+	drilldownCache        map[string]drilldownCacheEntry
+	catalogSummaryCache   map[string]catalogSummaryCacheEntry
+	entityRelCache        map[string]entityRelCacheEntry
+	lastCacheCleanup      time.Time
+	insightsTTL           time.Duration
+	prewarmEnabled        bool
+	prewarmInterval       time.Duration
+	prewarmProjects       int
+	snapshotGroup         singleflight.Group
+	cardsUaKnowledgeGroup singleflight.Group
+	mapTileStore          *maptile.Store
 	// 地图 GeoJSON 读时派生缓存（按 project + layoutVersion）：派生确定性，版本不变即复用，
 	// 免每次重跑 3 个 Neo4j 读 + treemap/分层/路网/房间派生（首开 7-8s 的主因）。
 	mapGeoMu    sync.RWMutex
@@ -87,18 +89,19 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		prewarmProjects = 3
 	}
 	svc := &Service{
-		db:                  db,
-		neo4jClient:         neo4jClient,
-		graphCache:          make(map[string]graphCacheEntry),
-		insightsCache:       make(map[string]insightsCacheEntry),
-		drilldownCache:      make(map[string]drilldownCacheEntry),
-		catalogSummaryCache: make(map[string]catalogSummaryCacheEntry),
-		entityRelCache:      make(map[string]entityRelCacheEntry),
-		mapGeoCache:         make(map[string]mapGeoEntry),
-		insightsTTL:         ttl,
-		prewarmEnabled:      cfg.InsightsPrewarmEnabled,
-		prewarmInterval:     prewarmInterval,
-		prewarmProjects:     prewarmProjects,
+		db:                    db,
+		neo4jClient:           neo4jClient,
+		graphCache:            make(map[string]graphCacheEntry),
+		cardsUaKnowledgeCache: make(map[string]cardsUaKnowledgeCacheEntry),
+		insightsCache:         make(map[string]insightsCacheEntry),
+		drilldownCache:        make(map[string]drilldownCacheEntry),
+		catalogSummaryCache:   make(map[string]catalogSummaryCacheEntry),
+		entityRelCache:        make(map[string]entityRelCacheEntry),
+		mapGeoCache:           make(map[string]mapGeoEntry),
+		insightsTTL:           ttl,
+		prewarmEnabled:        cfg.InsightsPrewarmEnabled,
+		prewarmInterval:       prewarmInterval,
+		prewarmProjects:       prewarmProjects,
 	}
 	if db != nil {
 		svc.mapTileStore = maptile.NewStore(db)
@@ -396,6 +399,11 @@ func (s *Service) InvalidateProjectCaches(projectID string) {
 			delete(s.graphCache, key)
 		}
 	}
+	for key := range s.cardsUaKnowledgeCache {
+		if containsProjectID(key, prefix) {
+			delete(s.cardsUaKnowledgeCache, key)
+		}
+	}
 	for key := range s.insightsCache {
 		if containsProjectID(key, prefix) {
 			delete(s.insightsCache, key)
@@ -500,6 +508,11 @@ type graphCacheEntry struct {
 	expiresAt time.Time
 }
 
+type cardsUaKnowledgeCacheEntry struct {
+	response  CardsUaKnowledgeGraphResponse
+	expiresAt time.Time
+}
+
 type insightsCacheEntry struct {
 	response  GraphInsightsResponse
 	expiresAt time.Time
@@ -570,6 +583,32 @@ func (s *Service) setCachedGraph(key string, response GraphResponse) {
 	defer s.mu.Unlock()
 	s.cleanupExpiredLocked(now)
 	s.graphCache[key] = graphCacheEntry{
+		response:  response,
+		expiresAt: now.Add(graphCacheTTL),
+	}
+}
+
+func (s *Service) getCachedCardsUaKnowledge(key string) (CardsUaKnowledgeGraphResponse, bool) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupExpiredLocked(now)
+	entry, ok := s.cardsUaKnowledgeCache[key]
+	if !ok || !entry.expiresAt.After(now) {
+		return CardsUaKnowledgeGraphResponse{}, false
+	}
+	return entry.response, true
+}
+
+func (s *Service) setCachedCardsUaKnowledge(key string, response CardsUaKnowledgeGraphResponse) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupExpiredLocked(now)
+	if s.cardsUaKnowledgeCache == nil {
+		s.cardsUaKnowledgeCache = make(map[string]cardsUaKnowledgeCacheEntry)
+	}
+	s.cardsUaKnowledgeCache[key] = cardsUaKnowledgeCacheEntry{
 		response:  response,
 		expiresAt: now.Add(graphCacheTTL),
 	}
@@ -699,6 +738,12 @@ func (s *Service) cleanupExpiredLocked(now time.Time) {
 			continue
 		}
 		delete(s.graphCache, key)
+	}
+	for key, entry := range s.cardsUaKnowledgeCache {
+		if entry.expiresAt.After(now) {
+			continue
+		}
+		delete(s.cardsUaKnowledgeCache, key)
 	}
 	for key := range s.insightsCache {
 		entry := s.insightsCache[key]

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -57,6 +58,66 @@ func TestGetCardsUaKnowledgeGraphKeepsProjectAuthorization(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusForbidden, rec.Body.String())
+	}
+}
+
+func TestCardsUaKnowledgeResponseCacheStoresAndInvalidates(t *testing.T) {
+	projectID := uuid.New()
+	service := &Service{
+		cardsUaKnowledgeCache: make(map[string]cardsUaKnowledgeCacheEntry),
+	}
+	cacheKey := cardsUaKnowledgeResponseCacheKey(projectID, "v1")
+	response := CardsUaKnowledgeGraphResponse{
+		Version: "v1",
+		Kind:    "knowledge",
+		Nodes: []CardsUaKnowledgeNode{{
+			ID:         "node:one",
+			Type:       "entity",
+			Name:       "Analyze",
+			Summary:    "fixture",
+			Tags:       []string{"method"},
+			Complexity: "simple",
+		}},
+	}
+
+	service.setCachedCardsUaKnowledge(cacheKey, response)
+	got, ok := service.getCachedCardsUaKnowledge(cacheKey)
+	if !ok {
+		t.Fatalf("expected cached UA knowledge response")
+	}
+	if got.Version != "v1" || len(got.Nodes) != 1 || got.Nodes[0].ID != "node:one" {
+		t.Fatalf("cached response = %#v", got)
+	}
+
+	service.InvalidateProjectCaches(projectID.String())
+	if _, ok := service.getCachedCardsUaKnowledge(cacheKey); ok {
+		t.Fatalf("expected project cache invalidation to remove UA knowledge response")
+	}
+}
+
+func TestCardsUaKnowledgeResponseCacheCleanupRemovesExpiredEntries(t *testing.T) {
+	now := time.Now()
+	service := &Service{
+		cardsUaKnowledgeCache: map[string]cardsUaKnowledgeCacheEntry{
+			"cards-knowledge-response:expired:v1": {
+				response:  CardsUaKnowledgeGraphResponse{Version: "expired", Kind: "knowledge"},
+				expiresAt: now.Add(-time.Minute),
+			},
+			"cards-knowledge-response:fresh:v1": {
+				response:  CardsUaKnowledgeGraphResponse{Version: "fresh", Kind: "knowledge"},
+				expiresAt: now.Add(time.Minute),
+			},
+		},
+		lastCacheCleanup: now.Add(-graphCacheCleanupInterval - time.Second),
+	}
+
+	service.cleanupExpiredLocked(now)
+
+	if _, ok := service.cardsUaKnowledgeCache["cards-knowledge-response:expired:v1"]; ok {
+		t.Fatalf("expected expired UA knowledge response to be removed")
+	}
+	if _, ok := service.cardsUaKnowledgeCache["cards-knowledge-response:fresh:v1"]; !ok {
+		t.Fatalf("expected fresh UA knowledge response to remain")
 	}
 }
 
