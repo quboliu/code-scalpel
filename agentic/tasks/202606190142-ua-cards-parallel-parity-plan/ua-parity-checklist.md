@@ -9,9 +9,12 @@
 - 文件树与基础资源浏览。
 - 选择节点后的基础信息面板。
 - 关系面板和路径说明的基础能力。
+- NodeInfo 关系按方向和类型分组展示，已部署验证。
+- ProjectOverview 文件类别 breakdown，已部署验证。
 - detail level toggle。
 - 符号 reveal 时自动切到 symbol detail level。
 - 命令面板、快捷键注册、帮助浮层。
+- Onboarding 首次进入、关闭、重开和进度持久化，已部署验证。
 - 导出菜单。
 - diff overlay、diff 输入和摘要。
 - pathfinder 基础路径查询。
@@ -22,9 +25,8 @@
 
 ## 正在并行推进
 
-- Onboarding 关闭、已读、持久化对齐：Archimedes。
-- NodeInfo 细节对齐切片：Harvey。
-- ProjectOverview 元信息和统计展示对齐：Dirac。
+- UA Graph contract/types/guards：Ptolemy，独立 worktree `code-scalpel-feat-ua-cards-graph-contracts`。
+- KnowledgeGraph canvas 原型：Hypatia，独立 worktree `code-scalpel-feat-ua-cards-knowledge-canvas-prototype`。
 
 ## 待做能力
 
@@ -38,16 +40,17 @@
   - 更接近 UA 的统计卡片和 breakdown。
   - top connected / important items 的呈现 polish。
 - Onboarding 完整对齐：
-  - 首次进入、关闭、重开、已读状态。
-  - live 验证中 onboarding overlay 遮挡截图的问题。
+  - 更贴近 UA 的文案、动效和移动端表现。
+  - onboarding 与命令面板、帮助浮层的联动 polish。
 - Drill-in/back/history：
-  - 所有 reveal 来源都应进入统一历史栈。
-  - back 行为要可预期，且能回到上一层上下文。
+  - 分离层级导航和节点访问历史。
+  - breadcrumb、portal、Esc、back 行为要可预期，且能回到上一层上下文。
 - Aggregated symbol UX：
   - 聚合符号点要有更清晰的展开、解释和降级展示。
 - Domain/KnowledgeGraph：
-  - 进一步对齐 UA 的 domain/knowledge 图视图。
-  - 明确我们知识图谱数据与 UA 示例数据的语义映射。
+  - 接入 UA 原生 domain / flow / step 语义，而不是只投影代码结构。
+  - 接入 UA 原生 article / entity / topic / claim / source 知识图语义。
+  - 明确我们代码知识图谱数据与 UA 示例数据之间的 adapter 边界。
 - 视觉和动效：
   - 面板间距、hover/focus、节点状态、线条风格继续贴近 UA。
   - 移动端细节继续补齐。
