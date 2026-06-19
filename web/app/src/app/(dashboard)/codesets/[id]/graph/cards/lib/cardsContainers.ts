@@ -1,3 +1,6 @@
+import Graph from 'graphology'
+import louvain from 'graphology-communities-louvain'
+
 export type CardsContainerNodeInput = {
     id: string
     path?: string | null
@@ -147,8 +150,8 @@ function folderContainers(groups: Map<string, string[]>, rooted: string[]): Card
 }
 
 function communityContainers(nodes: CardsContainerNodeInput[], edges: CardsContainerEdgeInput[]): CardsDerivedContainer[] {
-    const components = connectedComponents(nodes.map((node) => node.id), edges)
-    return components.map((nodeIds, index) => ({
+    const communities = detectLouvainCommunities(nodes.map((node) => node.id), edges)
+    return communities.map((nodeIds, index) => ({
         id: `container:community:${index + 1}`,
         name: index < 26 ? `Cluster ${String.fromCharCode(65 + index)}` : `Cluster ${index + 1}`,
         nodeIds,
@@ -224,35 +227,50 @@ function normalizedPath(path: string | null | undefined): string | null {
     return normalized || null
 }
 
-function connectedComponents(nodeIds: string[], edges: CardsContainerEdgeInput[]): string[][] {
-    const adjacency = new Map<string, Set<string>>()
-    for (const nodeId of nodeIds) adjacency.set(nodeId, new Set())
+function detectLouvainCommunities(nodeIds: string[], edges: CardsContainerEdgeInput[]): string[][] {
+    const sortedNodeIds = [...nodeIds].sort((a, b) => a.localeCompare(b))
+    const validNodeIds = new Set(sortedNodeIds)
+    const graph = new Graph({ type: 'undirected', multi: false })
+    for (const nodeId of sortedNodeIds) graph.addNode(nodeId)
+
+    const connectedNodeIds = new Set<string>()
+    const graphEdges = new Map<string, [string, string]>()
     for (const edge of edges) {
-        const source = adjacency.get(edge.source)
-        const target = adjacency.get(edge.target)
-        if (!source || !target || edge.source === edge.target) continue
-        source.add(edge.target)
-        target.add(edge.source)
+        if (!validNodeIds.has(edge.source) || !validNodeIds.has(edge.target) || edge.source === edge.target) continue
+        const [source, target] = orderedPair(edge.source, edge.target)
+        graphEdges.set(stablePairKey(source, target), [source, target])
+        connectedNodeIds.add(source)
+        connectedNodeIds.add(target)
+    }
+    for (const [source, target] of Array.from(graphEdges.values()).sort((a, b) => stablePairKey(a[0], a[1]).localeCompare(stablePairKey(b[0], b[1])))) {
+        graph.addEdge(source, target)
     }
 
-    const seen = new Set<string>()
-    const components: string[][] = []
-    for (const nodeId of [...nodeIds].sort((a, b) => a.localeCompare(b))) {
-        if (seen.has(nodeId)) continue
-        const stack = [nodeId]
-        const component: string[] = []
-        seen.add(nodeId)
-        while (stack.length > 0) {
-            const current = stack.pop()
-            if (!current) continue
-            component.push(current)
-            for (const next of Array.from(adjacency.get(current) ?? [])) {
-                if (seen.has(next)) continue
-                seen.add(next)
-                stack.push(next)
-            }
-        }
-        components.push(component.sort((a, b) => a.localeCompare(b)))
+    const detected = louvain(graph) as Record<string, number | undefined>
+    const byCommunity = new Map<string, string[]>()
+    for (const nodeId of sortedNodeIds) {
+        const community = detected[nodeId]
+        const communityKey = connectedNodeIds.has(nodeId) && typeof community === 'number' && Number.isFinite(community)
+            ? `louvain:${community}`
+            : `isolated:${nodeId}`
+        const bucket = byCommunity.get(communityKey) ?? []
+        bucket.push(nodeId)
+        byCommunity.set(communityKey, bucket)
     }
-    return components.sort((a, b) => a[0].localeCompare(b[0]))
+
+    return Array.from(byCommunity.values())
+        .map((ids) => ids.sort((a, b) => a.localeCompare(b)))
+        .sort((a, b) => b.length - a.length || stableCommunityKey(a).localeCompare(stableCommunityKey(b)))
+}
+
+function orderedPair(a: string, b: string): [string, string] {
+    return a.localeCompare(b) <= 0 ? [a, b] : [b, a]
+}
+
+function stablePairKey(source: string, target: string): string {
+    return `${source.length}:${source}\u0000${target.length}:${target}`
+}
+
+function stableCommunityKey(nodeIds: string[]): string {
+    return nodeIds.map((nodeId) => `${nodeId.length}:${nodeId}`).join('\u0000')
 }
