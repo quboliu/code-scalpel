@@ -37,8 +37,10 @@ export type CardsNodeData = Record<string, unknown> & {
     targetLayerName?: string
     connectionCount?: number
     containerId?: string
+    childNodeIds?: string[]
     childCount?: number
     containerStrategy?: 'folder' | 'community'
+    searchHitCount?: number
     onToggleContainer?: (containerId: string) => void
     isExpanded?: boolean
     isSelected?: boolean

@@ -2974,6 +2974,23 @@
     color: var(--ua-text-muted);
 }
 
+.containerSearchBadge {
+    display: inline-flex;
+    min-width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(232, 196, 154, .46);
+    border-radius: 999px;
+    background: rgba(232, 196, 154, .14);
+    color: #e8c49a;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 0 7px;
+}
+
 .containerFooter {
     position: absolute;
     right: 14px;

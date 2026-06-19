@@ -163,6 +163,7 @@ function containerNode(
             mutedMetric: container.strategy,
             eyebrow: 'Container',
             containerId: container.id,
+            childNodeIds: [...container.nodeIds],
             childCount: container.nodeIds.length,
             containerStrategy: container.strategy,
             isExpanded,

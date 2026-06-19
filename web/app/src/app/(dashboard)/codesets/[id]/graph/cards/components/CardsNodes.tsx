@@ -85,6 +85,7 @@ function PortalCard({ data }: NodeProps<CardsFlowNode>) {
 function ContainerCard({ data }: NodeProps<CardsFlowNode>) {
     const containerId = String(data.containerId ?? '')
     const isExpanded = Boolean(data.isExpanded)
+    const searchHitCount = typeof data.searchHitCount === 'number' ? data.searchHitCount : 0
     const onToggle = data.onToggleContainer
     return (
         <div
@@ -104,6 +105,7 @@ function ContainerCard({ data }: NodeProps<CardsFlowNode>) {
             data-testid="ua-cards-container-node"
             data-expanded={isExpanded ? 'true' : 'false'}
             data-node-kind="container"
+            data-search-hit-count={searchHitCount}
         >
             <Handle type="target" position={Position.Top} className={styles.hiddenHandle} />
             <button
@@ -120,6 +122,9 @@ function ContainerCard({ data }: NodeProps<CardsFlowNode>) {
                     <strong title={data.label}>{data.label}</strong>
                     <em>{data.metric}</em>
                 </span>
+                {searchHitCount > 0 && (
+                    <span className={styles.containerSearchBadge}>{searchHitCount}</span>
+                )}
                 <span className={styles.containerToggle} aria-hidden="true">
                     {isExpanded ? <ChevronDown /> : <ChevronRight />}
                 </span>

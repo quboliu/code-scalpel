@@ -26,6 +26,10 @@ describe('buildCardsLayerContainerSlice', () => {
             'portal:layer:Web',
         ])
         expect(result.nodes.find((node) => node.id === 'portal:layer:Web')?.data.kind).toBe('portal')
+        expect(result.nodes.find((node) => node.id === 'container:folder:auth')?.data.childNodeIds).toEqual([
+            'pkg:auth/login',
+            'pkg:auth/oauth',
+        ])
         expect(allEdgeEndpointsVisible(result.nodes, result.edges)).toBe(true)
         expect(result.edges.some((edge) => edge.source === 'container:folder:auth' && edge.target === 'portal:layer:Web')).toBe(true)
         expect(result.edges.some((edge) => edge.source === 'pkg:auth/login' || edge.target === 'pkg:auth/oauth')).toBe(false)

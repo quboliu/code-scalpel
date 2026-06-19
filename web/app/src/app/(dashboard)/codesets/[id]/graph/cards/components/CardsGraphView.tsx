@@ -69,6 +69,11 @@ import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
 import { expandedFileIdsForCardsDetailLevel, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
 import { buildCardsLayerContainerSlice } from '../lib/cardsLayerContainers'
+import {
+    findCardsContainerForChildNode,
+    packageNodeIdForCardsSelection,
+    propagateCardsContainerSearchHits,
+} from '../lib/cardsContainerSearch'
 
 interface Props {
     projectId: string
@@ -393,11 +398,37 @@ function CardsGraphViewInner({
         })
     }, [activeExpandedLayerContainerIds, activeLayerId, activePackageId, graphSlice.edges, graphSlice.nodes, toggleLayerContainer])
     const q = query.trim().toLowerCase()
-    const searchHits = useMemo(() => (
+    const structuralSearchResultLimit = useMemo(() => (
+        Math.max(5, model.packages.length + model.files.length + model.symbols.length)
+    ), [model.files.length, model.packages.length, model.symbols.length])
+    const structuralSearchResults = useMemo(() => (
         graphViewMode === 'knowledge'
-            ? new Set<string>()
-            : buildSearchHits(model, q, visibleGraphSlice.nodes, searchMode)
-    ), [graphViewMode, model, q, searchMode, visibleGraphSlice.nodes])
+            ? []
+            : buildSearchResults(model, q, locale, searchMode, structuralSearchResultLimit)
+    ), [graphViewMode, locale, model, q, searchMode, structuralSearchResultLimit])
+    const structuralSearchState = useMemo(() => {
+        if (graphViewMode === 'knowledge') {
+            return {
+                hitIds: new Set<string>(),
+                containerHitCounts: new Map<string, number>(),
+            }
+        }
+        const visibleHits = buildSearchHits(model, q, visibleGraphSlice.nodes, searchMode)
+        if (!activeLayerId || activePackageId || q.length === 0) {
+            return {
+                hitIds: visibleHits,
+                containerHitCounts: new Map<string, number>(),
+            }
+        }
+        const rawHitIds = buildSearchHits(model, q, graphSlice.nodes, searchMode)
+        for (const result of structuralSearchResults) {
+            const packageNodeId = packageNodeIdForCardsSelection(result.selection)
+            if (packageNodeId) rawHitIds.add(packageNodeId)
+        }
+        return propagateCardsContainerSearchHits(visibleGraphSlice.nodes, visibleHits, rawHitIds)
+    }, [activeLayerId, activePackageId, graphSlice.nodes, graphViewMode, model, q, searchMode, structuralSearchResults, visibleGraphSlice.nodes])
+    const searchHits = structuralSearchState.hitIds
+    const containerSearchHitCounts = structuralSearchState.containerHitCounts
     const knowledgeSearchHits = useMemo(() => (
         graphViewMode === 'knowledge'
             ? buildCardsKnowledgeSearchHits(knowledgeGraph, q, searchMode)
@@ -406,8 +437,8 @@ function CardsGraphViewInner({
     const searchResults = useMemo(() => (
         graphViewMode === 'knowledge'
             ? buildCardsKnowledgeSearchResults(knowledgeGraph, q, locale, searchMode)
-            : buildSearchResults(model, q, locale, searchMode)
-    ), [graphViewMode, knowledgeGraph, locale, model, q, searchMode])
+            : structuralSearchResults.slice(0, 5)
+    ), [graphViewMode, knowledgeGraph, locale, q, searchMode, structuralSearchResults])
     const graphNodeById = useMemo(() => new Map(visibleGraphSlice.nodes.map((node) => [node.id, node])), [visibleGraphSlice.nodes])
     const detailExpandedFileIds = useMemo(() => {
         return expandedFileIdsForCardsDetailLevel(detailLevel, activePackage, expandedFileIds)
@@ -426,10 +457,36 @@ function CardsGraphViewInner({
     const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
         setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
     }, [])
+    const expandLayerContainerForSelection = useCallback((selection: CardsSelection) => {
+        if (selection.kind !== 'package') return
+        const layer = model.layerByPackage.get(selection.id)
+        if (!layer) return
+        const layerSlice = model.packageOverviewByLayer.get(layer.id)
+        if (!layerSlice) return
+        const expandedContainerIds = new Set(expandedLayerContainerIdsByLayer[layer.id] ?? [])
+        const containerSlice = buildCardsLayerContainerSlice(layerSlice.nodes, layerSlice.edges, {
+            enabled: true,
+            activeLayerId: layer.id,
+            expandedContainerIds,
+        })
+        const container = findCardsContainerForChildNode(containerSlice.nodes, selection.nodeId)
+        const containerId = typeof container?.data.containerId === 'string' ? container.data.containerId : null
+        if (!containerId || expandedContainerIds.has(containerId)) return
+        setExpandedLayerContainerIdsByLayer((current) => {
+            const nextIds = new Set(current[layer.id] ?? [])
+            if (nextIds.has(containerId)) return current
+            nextIds.add(containerId)
+            return {
+                ...current,
+                [layer.id]: Array.from(nextIds).sort((a, b) => a.localeCompare(b)),
+            }
+        })
+    }, [expandedLayerContainerIdsByLayer, model.layerByPackage, model.packageOverviewByLayer])
     const revealSelectionWithDetail = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
         if (shouldPromoteRevealToSymbolDetailLevel(selection)) applyDetailLevel('symbol')
+        expandLayerContainerForSelection(selection)
         revealSelection(selection, nodeId)
-    }, [applyDetailLevel, revealSelection])
+    }, [applyDetailLevel, expandLayerContainerForSelection, revealSelection])
     const revealNodeWithDetail = useCallback((nodeId: string) => {
         const selection = model.nodeToSelection.get(nodeId)
         if (selection) {
@@ -447,6 +504,7 @@ function CardsGraphViewInner({
             const visibleByContainer = isNodeVisibleInPackageDetail(node, selection, !!activePackageId, detailExpandedFileIds)
             const isExpandedFile = selection?.kind === 'file' && detailExpandedFileIds.has(selection.file.id)
             const isExpanded = node.data.kind === 'container' ? Boolean(node.data.isExpanded) : isExpandedFile
+            const searchHitCount = containerSearchHitCounts.get(node.id) ?? 0
             const position = selection?.kind === 'symbol' && selection.file && detailExpandedFileIds.has(selection.file.id)
                 ? expandedSymbolPosition(selection.symbol, selection.file, graphNodeById.get(selection.file.nodeId))
                 : node.position
@@ -468,11 +526,12 @@ function CardsGraphViewInner({
                     isDiffChanged: false,
                     isDiffAffected: false,
                     isDimmed: false,
+                    searchHitCount,
                 },
             }
             return next
         })
-    }, [activePackageId, detailExpandedFileIds, filters, graphNodeById, locale, model, visibleGraphSlice.nodes])
+    }, [activePackageId, containerSearchHitCounts, detailExpandedFileIds, filters, graphNodeById, locale, model, visibleGraphSlice.nodes])
 
     const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
     useEffect(() => {
