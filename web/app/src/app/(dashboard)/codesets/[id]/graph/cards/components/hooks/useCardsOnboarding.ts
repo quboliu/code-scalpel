@@ -1,24 +1,68 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export function useCardsOnboarding() {
+export const CARDS_ONBOARDING_DISMISSED_STORAGE_KEY = 'ua-cards-onboarding-dismissed'
+export const CARDS_ONBOARDING_STEP_STORAGE_KEY = 'ua-cards-onboarding-step'
+
+function readLocalStorage(key: string): string | null {
+    if (typeof window === 'undefined') return null
+    try {
+        return window.localStorage.getItem(key)
+    } catch {
+        return null
+    }
+}
+
+function writeLocalStorage(key: string, value: string): void {
+    if (typeof window === 'undefined') return
+    try {
+        window.localStorage.setItem(key, value)
+    } catch {
+        // localStorage can be unavailable in private or embedded contexts.
+    }
+}
+
+function clampOnboardingStep(step: number, stepCount?: number): number {
+    if (!Number.isFinite(step)) return 0
+    const normalizedStep = Math.max(0, Math.floor(step))
+    if (!stepCount || stepCount < 1) return normalizedStep
+    return Math.min(normalizedStep, stepCount - 1)
+}
+
+function readStoredStep(stepCount?: number): number {
+    const stored = readLocalStorage(CARDS_ONBOARDING_STEP_STORAGE_KEY)
+    if (stored === null) return 0
+    const parsed = Number.parseInt(stored, 10)
+    return clampOnboardingStep(parsed, stepCount)
+}
+
+export function useCardsOnboarding(stepCount?: number) {
     const [showOnboarding, setShowOnboarding] = useState(false)
+    const [stepIndex, setStepIndex] = useState(0)
 
     useEffect(() => {
         if (typeof window === 'undefined') return
-        if (window.localStorage.getItem('ua-cards-onboarding-dismissed') !== '1') {
+        setStepIndex(readStoredStep(stepCount))
+        if (readLocalStorage(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY) !== '1') {
             setShowOnboarding(true)
         }
-    }, [])
+    }, [stepCount])
 
     const openOnboarding = useCallback(() => setShowOnboarding(true), [])
-    const dismissOnboarding = useCallback((remember: boolean) => {
-        if (remember && typeof window !== 'undefined') window.localStorage.setItem('ua-cards-onboarding-dismissed', '1')
+    const dismissOnboarding = useCallback(() => {
+        writeLocalStorage(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY, '1')
         setShowOnboarding(false)
     }, [])
+    const setOnboardingStep = useCallback((step: number) => {
+        const nextStep = clampOnboardingStep(step, stepCount)
+        setStepIndex(nextStep)
+        writeLocalStorage(CARDS_ONBOARDING_STEP_STORAGE_KEY, String(nextStep))
+    }, [stepCount])
 
     return {
         showOnboarding,
+        stepIndex,
         openOnboarding,
         dismissOnboarding,
+        setOnboardingStep,
     }
 }

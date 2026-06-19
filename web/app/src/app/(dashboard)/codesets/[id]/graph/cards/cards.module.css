@@ -4716,6 +4716,7 @@
 }
 
 .onboardingCard {
+    position: relative;
     width: min(580px, 100%);
     border: 1px solid var(--ua-border-subtle);
     border-top: 2px solid var(--ua-accent);
@@ -4723,6 +4724,26 @@
     color: var(--ua-text-primary);
     padding: 46px 46px 34px;
     box-shadow: 0 24px 80px rgba(0, 0, 0, .48);
+}
+
+.onboardingClose {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--ua-border-medium);
+    background: transparent;
+    color: var(--ua-text-muted);
+}
+
+.onboardingClose:hover,
+.onboardingClose:focus-visible {
+    border-color: var(--ua-accent);
+    color: var(--ua-accent);
 }
 
 .onboardingTag {

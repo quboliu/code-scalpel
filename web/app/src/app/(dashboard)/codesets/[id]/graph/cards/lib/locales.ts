@@ -97,6 +97,7 @@ const zhCardsLocale = {
         onboardingPrev: '上一步',
         onboardingNext: '下一步',
         onboardingFinish: '完成',
+        onboardingClose: '关闭引导',
     },
     codeViewer: {
         fullFile: '完整文件',
@@ -664,6 +665,7 @@ const enCardsLocale: CardsLocale = {
         onboardingPrev: 'Previous',
         onboardingNext: 'Next',
         onboardingFinish: 'Finish',
+        onboardingClose: 'Close onboarding',
     },
     codeViewer: {
         fullFile: 'Full file',

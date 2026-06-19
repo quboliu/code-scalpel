@@ -191,9 +191,11 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     })
     const {
         showOnboarding,
+        stepIndex: onboardingStepIndex,
         openOnboarding,
         dismissOnboarding,
-    } = useCardsOnboarding()
+        setOnboardingStep,
+    } = useCardsOnboarding(locale.onboarding.length)
     const {
         tourActive,
         tourIndex,
@@ -797,6 +799,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     {showOnboarding && (
                         <CardsOnboardingOverlay
                             locale={locale}
+                            stepIndex={onboardingStepIndex}
+                            onStepChange={setOnboardingStep}
                             onDismiss={dismissOnboarding}
                         />
                     )}
