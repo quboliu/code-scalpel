@@ -51,6 +51,8 @@ const EXTENSION_LANGUAGE_LABELS: Record<string, string> = {
     yml: 'YAML',
 }
 
+const FILE_CATEGORY_ORDER: CardsFileCategoryKey[] = ['code', 'config', 'docs', 'infra', 'data', 'domain']
+
 export function ProjectOverviewPanel({
     model,
     locale,
@@ -178,7 +180,7 @@ export function ProjectOverviewPanel({
             {fileCategoryRows.length > 0 ? (
                 <>
                     <SectionTitle>{locale.common.fileTypes}</SectionTitle>
-                    <div className={styles.insightBreakdown}>
+                    <div className={styles.insightBreakdown} data-testid="ua-cards-file-category-breakdown">
                         {fileCategoryRows.map((row) => (
                             <div key={row.key} className={styles.insightRow}>
                                 <span
@@ -358,6 +360,8 @@ function buildFileCategoryRows(files: CardsFile[], locale: CardsLocale): Array<{
         domain: 0,
     }
     for (const file of files) counts[fileCategory(file)] += 1
+    const hasNonCodeCategory = FILE_CATEGORY_ORDER.some((key) => key !== 'code' && counts[key] > 0)
+    if (!hasNonCodeCategory) return []
     const labels: Record<CardsFileCategoryKey, string> = {
         code: locale.common.code,
         config: locale.common.config,
@@ -366,10 +370,9 @@ function buildFileCategoryRows(files: CardsFile[], locale: CardsLocale): Array<{
         data: locale.common.data,
         domain: locale.common.domain,
     }
-    return (Object.keys(counts) as CardsFileCategoryKey[])
+    return FILE_CATEGORY_ORDER
         .map((key) => ({ key, label: labels[key], color: CARDS_FILE_CATEGORY_COLORS[key], count: counts[key] }))
         .filter((row) => row.count > 0)
-        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
 }
 
 function fileCategory(file: CardsFile): CardsFileCategoryKey {

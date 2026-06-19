@@ -34,19 +34,35 @@ describe('Cards ProjectOverviewPanel diff summary', () => {
     })
 
     it('renders overview distribution colors from UA theme variables', () => {
-        renderOverview()
+        renderOverview(undefined, mixedCategoryModelFixture())
 
         expect(screen.getByTestId('ua-cards-type-dot-package').getAttribute('style')).toContain('--color-node-module')
         expect(screen.getByTestId('ua-cards-type-dot-file').getAttribute('style')).toContain('--color-node-file')
         expect(screen.getByTestId('ua-cards-type-progress-symbol').getAttribute('style')).toContain('--color-node-function')
         expect(screen.getByTestId('ua-cards-file-category-dot-code').getAttribute('style')).toContain('--color-node-function')
     })
+
+    it('hides the file category breakdown for code-only projects like UA', () => {
+        renderOverview()
+
+        expect(screen.queryByTestId('ua-cards-file-category-breakdown')).toBeNull()
+    })
+
+    it('renders file categories in the UA canonical order when non-code files exist', () => {
+        renderOverview(undefined, mixedCategoryModelFixture())
+
+        const breakdown = screen.getByTestId('ua-cards-file-category-breakdown')
+        const text = breakdown.textContent ?? ''
+        expect(text.indexOf('代码')).toBeLessThan(text.indexOf('配置'))
+        expect(text.indexOf('配置')).toBeLessThan(text.indexOf('文档'))
+        expect(text.indexOf('文档')).toBeLessThan(text.indexOf('基础设施'))
+    })
 })
 
-function renderOverview(diffOverlay?: CardsDiffOverlay) {
+function renderOverview(diffOverlay?: CardsDiffOverlay, model = modelFixture()) {
     render(
         <ProjectOverviewPanel
-            model={modelFixture()}
+            model={model}
             locale={getCardsLocale('zh')}
             diffOverlay={diffOverlay}
             activeLayerId={null}
@@ -67,6 +83,42 @@ function diffOverlayFixture(): CardsDiffOverlay {
         changedNodeIds: new Set(['layer:Runtime agent', 'pkg:pkg/agent', 'file:pkg/agent/tool.go']),
         affectedNodeIds: new Set(['layer:Runtime api']),
         impactedRelationIds: new Set(['rel:1', 'rel:2']),
+    }
+}
+
+function mixedCategoryModelFixture(): CardsGraphModel {
+    const base = modelFixture()
+    const files: CardsFile[] = [
+        ...base.files,
+        fileFixture('app.config.json', 'pkg/agent'),
+        fileFixture('settings.yaml', 'pkg/agent'),
+        fileFixture('docs/overview.md', 'pkg/api'),
+        fileFixture('docs/api.md', 'pkg/api'),
+        fileFixture('docs/runbook.md', 'pkg/api'),
+        fileFixture('deployments/docker-compose.yml', 'pkg/api'),
+    ]
+    return {
+        ...base,
+        files,
+        stats: {
+            ...base.stats,
+            files: files.length,
+        },
+    }
+}
+
+function fileFixture(id: string, packageId: string): CardsFile {
+    return {
+        id,
+        nodeId: `file:${id}`,
+        name: id.split('/').pop() ?? id,
+        packageId,
+        color: '#d4a574',
+        loc: 20,
+        symbolCount: 0,
+        renderedSymbolCount: 0,
+        hiddenSymbolCount: 0,
+        symbols: [],
     }
 }
 
