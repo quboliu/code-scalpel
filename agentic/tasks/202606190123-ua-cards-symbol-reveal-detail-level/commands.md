@@ -24,3 +24,6 @@
 | 20 | `frontend-verify` 自定义脚本 | live 验证搜索 rendered symbol 后自动切 symbol detail level 并显示 InfoPanel | 成功；`StructClient` 详情显示，symbol detail level 激活，console error 为 0 |
 | 21 | `view_image` | 查看 live 冒烟截图 | 成功；页面非空，截图有新手引导遮罩但 DOM 验证已通过 |
 | 22 | `apply_patch` | 补充验证和交付文档 | 成功 |
+| 23 | `git status --short --branch && git diff --stat && git diff -- ...` | 复核工作区和本任务 diff | 成功；仍有两份既有无关脏文件 |
+| 24 | `git add ... && git status --short && git diff --cached --check && git diff --cached --name-only` | 暂存并检查本任务文件 | 成功；只暂存本任务文件，空白检查通过 |
+| 25 | `git commit -m "fix(graph): 稳定 Cards 符号 reveal 详情" ... && git push` | 提交并推送本任务 | 成功；commit `26207a40`，推送 `3df34353..26207a40 main -> main` |
