@@ -67,6 +67,10 @@ vi.mock('@xyflow/react', () => ({
         </div>
     ),
     ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
+    useReactFlow: () => ({
+        getNode: vi.fn(() => null),
+        setCenter: vi.fn(),
+    }),
 }))
 
 describe('Cards KnowledgeGraph prototype', () => {
@@ -143,6 +147,7 @@ describe('Cards KnowledgeGraph prototype', () => {
         expect(screen.getByTestId('cards-knowledge-minimap')).toBeTruthy()
         expect(screen.getByTestId('cards-knowledge-node-symbol:Analyze').getAttribute('data-selected')).toBe('true')
         expect(screen.getByTestId('cards-knowledge-node-symbol:Build').getAttribute('data-neighbor')).toBe('true')
+        expect(screen.getByTestId('cards-knowledge-node-symbol:Analyze').getAttribute('data-search-hit')).toBe('false')
         expect(screen.getByTestId('cards-knowledge-node-pkg:pkg/rag').getAttribute('data-dimmed')).toBe('true')
         expect(callEdge).toBeTruthy()
         expect(screen.getByTestId(`cards-knowledge-edge-${callEdge?.id}`).getAttribute('data-highlighted')).toBe('true')
@@ -152,6 +157,22 @@ describe('Cards KnowledgeGraph prototype', () => {
 
         fireEvent.click(screen.getByTestId('cards-knowledge-react-flow'))
         expect(onSelect).toHaveBeenCalledWith(null)
+    })
+
+    it('renders search hit overlay without replacing selection state', () => {
+        const graph = buildCardsKnowledgeGraph(modelFixture())
+
+        render(
+            <CardsKnowledgeGraphCanvas
+                nodes={graph.nodes}
+                edges={graph.edges}
+                searchHitIds={new Set(['symbol:Build'])}
+            />,
+        )
+
+        expect(screen.getByTestId('cards-knowledge-node-symbol:Build').getAttribute('data-search-hit')).toBe('true')
+        expect(screen.getByTestId('cards-knowledge-node-symbol:Analyze').getAttribute('data-search-hit')).toBe('false')
+        expect(screen.getByTestId('cards-knowledge-node-symbol:Analyze').getAttribute('data-dimmed')).toBe('true')
     })
 })
 

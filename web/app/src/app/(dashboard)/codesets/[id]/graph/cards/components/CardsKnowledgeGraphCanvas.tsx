@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useMemo, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
+import { memo, useEffect, useMemo, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
 import {
     Background,
     BackgroundVariant,
@@ -12,6 +12,7 @@ import {
     Position,
     ReactFlow,
     ReactFlowProvider,
+    useReactFlow,
     type Edge,
     type EdgeProps,
     type Node,
@@ -35,6 +36,7 @@ export type CardsKnowledgeGraphCanvasProps = {
     nodes: Array<CardsKnowledgeNode | CardsKnowledgePositionedNode>
     edges: CardsKnowledgeEdge[]
     selection?: string | null
+    searchHitIds?: Set<string>
     onSelect?: (nodeId: string | null) => void
     width?: number
     height?: number
@@ -51,6 +53,7 @@ type CardsKnowledgeFlowNodeData = Record<string, unknown> & {
     summary: string
     accent: string
     degree: number
+    isSearchHit: boolean
     isSelected: boolean
     isNeighbor: boolean
     isDimmed: boolean
@@ -94,6 +97,7 @@ function CardsKnowledgeGraphCanvasInner({
     nodes,
     edges,
     selection = null,
+    searchHitIds,
     onSelect,
     width = DEFAULT_WIDTH,
     height = DEFAULT_HEIGHT,
@@ -101,6 +105,7 @@ function CardsKnowledgeGraphCanvasInner({
     ariaLabel = 'Cards knowledge graph',
 }: CardsKnowledgeGraphCanvasProps) {
     const positionedNodes = useMemo(() => ensurePositionedNodes(nodes, edges, width, height), [edges, height, nodes, width])
+    const normalizedSearchHitIds = useMemo(() => searchHitIds ?? new Set<string>(), [searchHitIds])
     const renderable = useMemo(() => {
         const selected = applyCardsKnowledgeSelection({ nodes: positionedNodes, edges }, selection)
         return {
@@ -108,7 +113,7 @@ function CardsKnowledgeGraphCanvasInner({
             edges: selected.edges,
         }
     }, [edges, positionedNodes, selection])
-    const flowNodes = useMemo(() => toKnowledgeFlowNodes(renderable.nodes, onSelect), [onSelect, renderable.nodes])
+    const flowNodes = useMemo(() => toKnowledgeFlowNodes(renderable.nodes, normalizedSearchHitIds, onSelect), [normalizedSearchHitIds, onSelect, renderable.nodes])
     const flowEdges = useMemo(() => toKnowledgeFlowEdges(renderable.edges), [renderable.edges])
 
     if (renderable.nodes.length === 0) {
@@ -156,9 +161,26 @@ function CardsKnowledgeGraphCanvasInner({
                     maskColor="rgba(10,10,10,0.72)"
                     className={styles.minimap}
                 />
+                <SelectedKnowledgeNodeFitView selectedNodeId={selection} />
             </ReactFlow>
         </div>
     )
+}
+
+function SelectedKnowledgeNodeFitView({ selectedNodeId }: { selectedNodeId: string | null }) {
+    const { getNode, setCenter } = useReactFlow<CardsKnowledgeFlowNode, CardsKnowledgeFlowEdge>()
+    useEffect(() => {
+        if (!selectedNodeId) return
+        const timeout = window.setTimeout(() => {
+            const node = getNode(selectedNodeId)
+            if (!node) return
+            const width = typeof node.width === 'number' ? node.width : Number(node.style?.width ?? KNOWLEDGE_NODE_BASE_WIDTH)
+            const height = typeof node.height === 'number' ? node.height : Number(node.style?.height ?? KNOWLEDGE_NODE_BASE_HEIGHT)
+            setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: 450 })
+        }, 140)
+        return () => window.clearTimeout(timeout)
+    }, [getNode, selectedNodeId, setCenter])
+    return null
 }
 
 function CardsKnowledgeNodeCard({
@@ -184,11 +206,13 @@ function CardsKnowledgeNodeCard({
             data-node-kind={data.kind}
             data-selected={String(data.isSelected)}
             data-neighbor={String(data.isNeighbor)}
+            data-search-hit={String(data.isSearchHit)}
             data-dimmed={String(data.isDimmed)}
             className={[
                 styles.knowledgeNodeCard,
                 data.isSelected ? styles.knowledgeNodeSelected : '',
                 data.isNeighbor ? styles.knowledgeNodeNeighbor : '',
+                data.isSearchHit ? styles.knowledgeNodeSearchHit : '',
                 data.isDimmed ? styles.knowledgeNodeDimmed : '',
             ].filter(Boolean).join(' ')}
             style={{
@@ -281,10 +305,13 @@ function isPositionedNode(node: PositionedInputNode): node is CardsKnowledgePosi
 
 function toKnowledgeFlowNodes(
     nodes: RenderablePositionedNode[],
+    searchHitIds: Set<string>,
     onSelect?: (nodeId: string | null) => void,
 ): CardsKnowledgeFlowNode[] {
+    const hasSearch = searchHitIds.size > 0
     return nodes.map((node) => {
         const dimensions = nodeDimensions(node)
+        const isSearchHit = hasSearch && searchHitIds.has(node.id)
         return {
             id: node.id,
             type: 'knowledge-card',
@@ -298,9 +325,10 @@ function toKnowledgeFlowNodes(
                 summary: node.detail || node.subtitle,
                 accent: node.color,
                 degree: node.degree,
+                isSearchHit,
                 isSelected: node.isSelected,
                 isNeighbor: node.isNeighbor,
-                isDimmed: node.isDimmed,
+                isDimmed: node.isDimmed || (hasSearch && !isSearchHit && !node.isSelected && !node.isNeighbor),
                 width: dimensions.width,
                 height: dimensions.height,
                 onSelect: (nodeId) => onSelect?.(nodeId),

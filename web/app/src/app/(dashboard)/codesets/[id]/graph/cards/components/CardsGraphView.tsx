@@ -60,6 +60,7 @@ import { localizedNodeData } from '../lib/cardsNodeLocalization'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
+import { buildCardsKnowledgeSearchHits, buildCardsKnowledgeSearchResults } from '../lib/cardsKnowledgeSearch'
 import { buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
@@ -358,8 +359,21 @@ function CardsGraphViewInner({
         return { nodes: model.overviewNodes, edges: model.overviewEdges }
     }, [activeLayerId, activePackageId, model.detailByPackage, model.overviewEdges, model.overviewNodes, model.packageOverviewByLayer])
     const q = query.trim().toLowerCase()
-    const searchHits = useMemo(() => buildSearchHits(model, q, graphSlice.nodes, searchMode), [graphSlice.nodes, model, q, searchMode])
-    const searchResults = useMemo(() => buildSearchResults(model, q, locale, searchMode), [locale, model, q, searchMode])
+    const searchHits = useMemo(() => (
+        graphViewMode === 'knowledge'
+            ? new Set<string>()
+            : buildSearchHits(model, q, graphSlice.nodes, searchMode)
+    ), [graphSlice.nodes, graphViewMode, model, q, searchMode])
+    const knowledgeSearchHits = useMemo(() => (
+        graphViewMode === 'knowledge'
+            ? buildCardsKnowledgeSearchHits(knowledgeGraph, q, searchMode)
+            : new Set<string>()
+    ), [graphViewMode, knowledgeGraph, q, searchMode])
+    const searchResults = useMemo(() => (
+        graphViewMode === 'knowledge'
+            ? buildCardsKnowledgeSearchResults(knowledgeGraph, q, locale, searchMode)
+            : buildSearchResults(model, q, locale, searchMode)
+    ), [graphViewMode, knowledgeGraph, locale, model, q, searchMode])
     const graphNodeById = useMemo(() => new Map(graphSlice.nodes.map((node) => [node.id, node])), [graphSlice.nodes])
     const detailExpandedFileIds = useMemo(() => {
         return expandedFileIdsForCardsDetailLevel(detailLevel, activePackage, expandedFileIds)
@@ -661,7 +675,11 @@ function CardsGraphViewInner({
             setMode={setSearchMode}
             results={searchResults}
             onReveal={(result) => {
-                revealSelectionWithDetail(result.selection, result.nodeId)
+                if (result.selection) {
+                    revealSelectionWithDetail(result.selection, result.nodeId)
+                } else if (result.scope === 'knowledge') {
+                    focusProjectNode(result.nodeId)
+                }
                 closeSearch()
             }}
             onCopyContext={copySearchChatContext}
@@ -683,8 +701,9 @@ function CardsGraphViewInner({
                 nodes={knowledgeGraph.nodes}
                 edges={knowledgeGraph.edges}
                 selection={selectedNodeId}
+                searchHitIds={knowledgeSearchHits}
                 onSelect={(nodeId) => {
-                    if (nodeId) revealNodeWithDetail(nodeId)
+                    if (nodeId) focusProjectNode(nodeId)
                     else clearSelection()
                 }}
                 ariaLabel={locale.common.knowledge}

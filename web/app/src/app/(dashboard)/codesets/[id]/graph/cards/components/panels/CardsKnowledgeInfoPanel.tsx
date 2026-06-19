@@ -1,4 +1,5 @@
 import styles from '../../cards.module.css'
+import { cleanCardsKnowledgeDisplayPath, cleanCardsKnowledgeDisplayText } from '../../lib/cardsKnowledgeDisplay'
 import type { CardsKnowledgeNode } from '../../lib/cardsKnowledgeGraph'
 import type { CardsLocale } from '../../lib/locales'
 import { MetricGrid, PanelTitle, SectionTitle } from './CardsPanelPrimitives'
@@ -8,7 +9,8 @@ export function CardsKnowledgeInfoPanel({ node, locale }: {
     locale: CardsLocale
 }) {
     const metaRows = knowledgeMetaRows(node, locale)
-    const excerpt = stringMeta(node, 'excerpt')
+    const detail = cleanCardsKnowledgeDisplayText(node.detail || node.subtitle)
+    const excerpt = cleanCardsKnowledgeDisplayText(stringMeta(node, 'excerpt'))
 
     return (
         <div className={styles.panelBody} data-testid="ua-cards-knowledge-info-panel">
@@ -26,8 +28,8 @@ export function CardsKnowledgeInfoPanel({ node, locale }: {
                 ]}
             />
             <SectionTitle>{locale.knowledgePanel.summary}</SectionTitle>
-            <p className={styles.knowledgeDetailText}>{node.detail || node.subtitle}</p>
-            {excerpt && excerpt !== node.detail && (
+            <p className={styles.knowledgeDetailText}>{detail}</p>
+            {excerpt && excerpt !== detail && (
                 <>
                     <SectionTitle>{locale.knowledgePanel.excerpt}</SectionTitle>
                     <p className={styles.knowledgeExcerpt}>{excerpt}</p>
@@ -60,12 +62,12 @@ export function CardsKnowledgeInfoPanel({ node, locale }: {
 
 function knowledgeMetaRows(node: CardsKnowledgeNode, locale: CardsLocale): Array<[string, string]> {
     return [
-        [locale.knowledgePanel.assetKind, stringMeta(node, 'assetKind')],
-        [locale.common.path, stringMeta(node, 'path')],
-        [locale.knowledgePanel.category, stringMeta(node, 'category')],
-        [locale.knowledgePanel.sourceKind, stringMeta(node, 'sourceKind')],
-        [locale.common.language, stringMeta(node, 'locale')],
-        [locale.knowledgePanel.revision, stringMeta(node, 'revisionId')],
+        [locale.knowledgePanel.assetKind, cleanCardsKnowledgeDisplayText(stringMeta(node, 'assetKind'))],
+        [locale.common.path, cleanCardsKnowledgeDisplayPath(stringMeta(node, 'path'))],
+        [locale.knowledgePanel.category, cleanCardsKnowledgeDisplayText(stringMeta(node, 'category'))],
+        [locale.knowledgePanel.sourceKind, cleanCardsKnowledgeDisplayText(stringMeta(node, 'sourceKind'))],
+        [locale.common.language, cleanCardsKnowledgeDisplayText(stringMeta(node, 'locale'))],
+        [locale.knowledgePanel.revision, cleanCardsKnowledgeDisplayText(stringMeta(node, 'revisionId'))],
     ].filter((row): row is [string, string] => Boolean(row[1]))
 }
 

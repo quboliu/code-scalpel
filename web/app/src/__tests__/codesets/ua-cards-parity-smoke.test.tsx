@@ -139,6 +139,15 @@ describe('Cards UA parity smoke', () => {
 
         expect(screen.getByTestId('cards-knowledge-node-article:native-knowledge')).toBeTruthy()
         expect(screen.queryByTestId('cards-knowledge-node-symbol:AnalyzeFlow')).toBeNull()
+
+        const searchInput = screen.getByTestId('ua-cards-search-input')
+        fireEvent.change(searchInput, { target: { value: 'Native' } })
+
+        expect(screen.getByTestId('cards-knowledge-node-article:native-knowledge').getAttribute('data-search-hit')).toBe('true')
+        fireEvent.click(within(screen.getByRole('listbox')).getByText('Native Knowledge'))
+
+        expect(screen.getByTestId('cards-knowledge-node-article:native-knowledge').getAttribute('data-selected')).toBe('true')
+        expect(screen.getByTestId('ua-cards-knowledge-info-panel').textContent).toContain('Native Knowledge')
     })
 })
 

@@ -438,15 +438,16 @@ export function buildSearchResults(model: CardsGraphModel, query: string, locale
             .filter((result) => result.score.matched)
 
     return results
+        .filter(({ candidate }) => !!candidate.selection)
         .map(({ candidate, score }) => ({
             nodeId: candidate.nodeId,
             label: candidate.label,
             type: candidate.type,
             detail: candidate.detail,
             relevance: score.relevance,
-            selection: candidate.selection,
+            scope: 'structure' as const,
+            selection: candidate.selection as CardsSelection,
         }))
-        .filter((result): result is CardsSearchResult => !!result.selection)
         .sort((a, b) => b.relevance - a.relevance || kindRank(a.selection.kind) - kindRank(b.selection.kind) || a.label.localeCompare(b.label))
         .slice(0, limit)
 }

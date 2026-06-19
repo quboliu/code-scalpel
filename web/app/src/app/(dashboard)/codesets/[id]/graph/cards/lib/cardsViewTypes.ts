@@ -19,7 +19,8 @@ export type CardsSearchResult = {
     type: string
     detail: string
     relevance: number
-    selection: CardsSelection
+    scope?: 'structure' | 'knowledge'
+    selection?: CardsSelection
 }
 
 export type CodeViewerSelection =

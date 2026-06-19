@@ -12,8 +12,9 @@ describe('CardsKnowledgeInfoPanel', () => {
         expect(screen.getByTestId('ua-cards-knowledge-info-panel')).toBeTruthy()
         expect(screen.getByText('Project Profile Card')).toBeTruthy()
         expect(screen.getByText('artifacts/current/profile/project-profile.md')).toBeTruthy()
-        expect(screen.getByText('Profile document excerpt for the current project.')).toBeTruthy()
+        expect(screen.getByText('Profile document excerpt for pkg/profile/project.go.')).toBeTruthy()
         expect(screen.getAllByText('profile_card').length).toBeGreaterThan(0)
+        expect(screen.getByTestId('ua-cards-knowledge-info-panel').textContent).not.toContain('/tmp/job-abc/source')
     })
 })
 
@@ -35,8 +36,8 @@ function knowledgeNode(): CardsKnowledgeNode {
         meta: {
             assetKind: 'profile_card',
             category: 'Profile Card',
-            path: 'artifacts/current/profile/project-profile.md',
-            excerpt: 'Profile document excerpt for the current project.',
+            path: '/tmp/job-abc/source/artifacts/current/profile/project-profile.md',
+            excerpt: 'Profile document excerpt for /tmp/job-abc/source/pkg/profile/project.go.',
             sourceKind: 'generated',
             locale: 'zh',
         },

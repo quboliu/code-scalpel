@@ -26,7 +26,9 @@ export function buildCardsChatContext(
 ) {
     const trimmedQuery = query.trim()
     const directResults = buildSearchResults(model, trimmedQuery, locale, mode, MAX_DIRECT_RESULTS)
-    const directSelections = directResults.map((result) => result.selection)
+    const directSelections = directResults
+        .map((result) => result.selection)
+        .filter((selection): selection is CardsSelection => !!selection)
     const relevantSelections = new Map<string, CardsSelection>()
     const directEntityIds = new Set<string>()
     const symbolsById = new Map(model.symbols.map((symbol) => [symbol.id, symbol]))
