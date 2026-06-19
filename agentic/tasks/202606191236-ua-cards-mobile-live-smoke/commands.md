@@ -13,3 +13,8 @@
 | 9 | `CS_BASE_URL=... CS_API_URL=... CS_EMAIL=... CS_PASSWORD=... CS_CODESET_ID=... CS_VIEWPORT=390x844 node scripts/verify-ua-cards-parity.cjs` | 跑移动端 live smoke | 成功；profile `mobile`，console errors 0 |
 | 10 | `CS_BASE_URL=... CS_API_URL=... CS_EMAIL=... CS_PASSWORD=... CS_VIEWPORT=390x844 node .agents/skills/frontend-verify/verify.cjs shot ...` | 截图验证移动端真实页面 | 成功；截图保存到 `/tmp/ua-cards-mobile-live.png`，console errors 0 |
 | 11 | `view_image /tmp/ua-cards-mobile-live.png` | 人工查看移动端截图 | 成功；页面正常进入 Cards 移动壳 |
+| 12 | `git status --short --branch` | 提交前确认工作区 | 成功；仅本任务文件与既有无关脏文档并存 |
+| 13 | `git diff --stat scripts/verify-ua-cards-parity.cjs agentic/tasks/202606191236-ua-cards-mobile-live-smoke` | 检查本任务 diff 范围 | 成功；脚本与 task 目录符合预期 |
+| 14 | `git add scripts/verify-ua-cards-parity.cjs agentic/tasks/202606191236-ua-cards-mobile-live-smoke` | 仅暂存本任务文件 | 成功；未暂存既有无关脏文档 |
+| 15 | `git commit -m "test(cards): 增加 UA 移动端真实冒烟" ...` | 提交移动端 smoke | 成功；生成提交 `b3110354` |
+| 16 | `git push origin main` | 推送到远端 main | 成功；`a77606b5..b3110354` |
