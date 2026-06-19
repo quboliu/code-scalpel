@@ -23,10 +23,10 @@ func (a CardsUaSemanticAssets) Empty() bool {
 	return len(a.Nodes) == 0 && len(a.Edges) == 0
 }
 
-func BuildCardsUaSemanticAssets(terms []models.LexiconTerm, insights *GraphInsightsResponse, base *CardsUaKnowledgeGraphResponse) CardsUaSemanticAssets {
+func BuildCardsUaSemanticAssets(terms []models.LexiconTerm, insights *GraphInsightsResponse, documents []CardsUaDocumentAsset, base *CardsUaKnowledgeGraphResponse) CardsUaSemanticAssets {
 	index := newCardsUaKnowledgeIndex(base)
-	nodes := make([]CardsUaKnowledgeNode, 0, len(terms)+32)
-	edges := make([]CardsUaKnowledgeEdge, 0, len(terms)+64)
+	nodes := make([]CardsUaKnowledgeNode, 0, len(terms)+len(documents)+32)
+	edges := make([]CardsUaKnowledgeEdge, 0, len(terms)+len(documents)+64)
 
 	for _, term := range terms {
 		node := lexiconTermKnowledgeNode(term)
@@ -49,6 +49,10 @@ func BuildCardsUaSemanticAssets(terms []models.LexiconTerm, insights *GraphInsig
 	claimNodes, claimEdges := insightClaimAssets(insights, index)
 	nodes = append(nodes, claimNodes...)
 	edges = append(edges, claimEdges...)
+
+	documentNodes, documentEdges := documentKnowledgeAssets(documents, index, insightSourceID(insights))
+	nodes = append(nodes, documentNodes...)
+	edges = append(edges, documentEdges...)
 
 	sort.SliceStable(nodes, func(i, j int) bool {
 		return compareKnowledgeNodes(nodes[i], nodes[j]) < 0
@@ -381,6 +385,17 @@ func insightSourceNode(summary GraphInsightsSummary) (CardsUaKnowledgeNode, bool
 			"references": summary.References,
 		},
 	}, true
+}
+
+func insightSourceID(insights *GraphInsightsResponse) string {
+	if insights == nil {
+		return ""
+	}
+	node, ok := insightSourceNode(insights.Summary)
+	if !ok {
+		return ""
+	}
+	return node.ID
 }
 
 func appendHotspotClaims(kind, prefix string, items []GraphHotspotItem, appendClaim func(kind, title, content string, score int, targets ...string)) {

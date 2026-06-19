@@ -299,7 +299,17 @@ func TestMergeCardsUaSemanticAssetsAddsLexiconAndInsightNodes(t *testing.T) {
 		}},
 	}
 
-	assets := BuildCardsUaSemanticAssets(terms, insights, base)
+	documents := []CardsUaDocumentAsset{{
+		ID:        "source:profile-card:fixture",
+		Type:      "source",
+		Name:      "Project Profile Card",
+		Path:      "profile-card.md",
+		Content:   "# Project Profile\n\nContext assembly is a core profile topic.",
+		AssetKind: "profile_card",
+		Category:  "Profile Card",
+	}}
+
+	assets := BuildCardsUaSemanticAssets(terms, insights, documents, base)
 	merged := MergeCardsUaSemanticAssets(base, assets)
 
 	nodesByID := map[string]CardsUaKnowledgeNode{}
@@ -314,9 +324,13 @@ func TestMergeCardsUaSemanticAssetsAddsLexiconAndInsightNodes(t *testing.T) {
 	if nodesByID[sourceID].Type != "source" {
 		t.Fatalf("summary source = %#v, want source", nodesByID[sourceID])
 	}
+	if nodesByID["source:profile-card:fixture"].Type != "source" {
+		t.Fatalf("profile source = %#v, want source", nodesByID["source:profile-card:fixture"])
+	}
 
 	hasLexiconEvidenceEdge := false
 	hasInsightCitesEdge := false
+	hasProfileCitesEdge := false
 	hasDanglingEdge := false
 	nodeIDs := map[string]struct{}{}
 	for _, node := range merged.Nodes {
@@ -328,6 +342,9 @@ func TestMergeCardsUaSemanticAssetsAddsLexiconAndInsightNodes(t *testing.T) {
 		}
 		if edge.Type == "cites" && edge.Target == sourceID {
 			hasInsightCitesEdge = true
+		}
+		if edge.Source == "source:profile-card:fixture" && edge.Target == sourceID && edge.Type == "cites" {
+			hasProfileCitesEdge = true
 		}
 		if _, ok := nodeIDs[edge.Source]; !ok {
 			hasDanglingEdge = true
@@ -341,6 +358,9 @@ func TestMergeCardsUaSemanticAssetsAddsLexiconAndInsightNodes(t *testing.T) {
 	}
 	if !hasInsightCitesEdge {
 		t.Fatalf("expected insight claim to cite source, got %#v", merged.Edges)
+	}
+	if !hasProfileCitesEdge {
+		t.Fatalf("expected profile source to cite insight source, got %#v", merged.Edges)
 	}
 	if hasDanglingEdge {
 		t.Fatalf("merged graph contains dangling semantic edge: %#v", merged.Edges)

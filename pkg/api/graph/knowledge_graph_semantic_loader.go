@@ -29,10 +29,15 @@ func (s *Service) loadCardsUaSemanticAssets(ctx context.Context, projectID uuid.
 		}
 	}
 
-	if len(terms) == 0 && insights == nil {
+	documents, err := s.loadCardsUaSpaceDocuments(ctx, projectID, version, maxCardsUaSpaceDocuments)
+	if err != nil {
+		slog.Warn("failed to load Cards UA space document assets", "project_id", projectID, "version", version, "error", err)
+	}
+
+	if len(terms) == 0 && insights == nil && len(documents) == 0 {
 		return CardsUaSemanticAssets{}
 	}
-	return BuildCardsUaSemanticAssets(terms, insights, base)
+	return BuildCardsUaSemanticAssets(terms, insights, documents, base)
 }
 
 func (s *Service) loadCardsUaLexiconTerms(ctx context.Context, projectID uuid.UUID, limit int) ([]models.LexiconTerm, error) {
