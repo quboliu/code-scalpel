@@ -85,3 +85,10 @@
 | 81 | `npm run build` | rebase 后跑生产构建 | 成功；仅有仓库既有 warning |
 | 82 | `rm web/app/node_modules` | 移除临时依赖 symlink | 成功 |
 | 83 | `apply_patch` | 补充主线接收前验证记录 | 成功 |
+| 84 | `git commit --amend --no-edit` | 将接收前验证记录并入本任务提交 | 成功；commit `2ac00558` |
+| 85 | `git merge --ff-only fix/ua-cards-onboarding-dismiss-parity` | 将 Onboarding 切片 fast-forward 合入 main | 成功 |
+| 86 | `npm test -- src/__tests__/codesets/ua-cards-onboarding-dismiss-parity.test.tsx` | 主线合并后跑目标测试 | 成功；1 个测试文件、6 个测试通过 |
+| 87 | `npm run lint` | 主线合并后跑前端 lint | 成功；仅有仓库既有 warning |
+| 88 | `npx tsc --noEmit` | 主线合并后跑 TypeScript 检查 | 成功 |
+| 89 | `npm run build` | 主线合并后跑生产构建 | 成功；仅有仓库既有 warning |
+| 90 | `apply_patch` | 补充主线合并后验证记录 | 成功 |

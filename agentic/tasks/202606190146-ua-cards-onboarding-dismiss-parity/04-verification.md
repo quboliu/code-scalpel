@@ -24,6 +24,11 @@
   - rebase 后 `npx tsc --noEmit` 通过。
   - rebase 后 `git diff --check` 通过。
   - rebase 后 `npm run build` 通过，仅有仓库既有 warning。
+- 合并主线后复验:
+  - `npm test -- src/__tests__/codesets/ua-cards-onboarding-dismiss-parity.test.tsx` 通过，1 个测试文件、6 个测试通过。
+  - `npm run lint` 成功退出，仅有仓库既有 warning。
+  - `npx tsc --noEmit` 成功。
+  - `npm run build` 成功，仅有仓库既有 warning。
 - 目标测试红灯:
   - `npm test -- src/__tests__/codesets/ua-cards-onboarding-dismiss-parity.test.tsx` 初次因 worktree 缺少 `node_modules` 无法启动 Vitest。
   - 复用主工作区 Vitest 二进制仍因 worktree 缺少依赖解析失败。
