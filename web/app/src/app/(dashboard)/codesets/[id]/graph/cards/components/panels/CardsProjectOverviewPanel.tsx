@@ -79,13 +79,19 @@ export function ProjectOverviewPanel({
 }) {
     const totalNodes = model.stats.packages + model.stats.files + model.stats.renderedSymbols
     const avgConnections = totalNodes > 0 ? ((model.stats.renderedRelations * 2) / totalNodes).toFixed(1) : '0'
+    const projectTitle = model.project?.name ?? locale.common.appName
+    const projectDescription = model.project?.description ?? `${model.stats.packages} ${locale.common.packages}${locale.common.listSeparator}${model.stats.files} ${locale.common.files}${locale.common.listSeparator}${model.stats.symbols} ${locale.common.symbols}${locale.common.sentenceEnd}`
+    const analyzedAt = formatAnalyzedAt(model.project?.analyzedAt)
     const typeRows = [
         { key: 'package', label: locale.nodeKinds.package, count: model.stats.packages, color: CARDS_NODE_TYPE_COLORS.package, icon: Box },
         { key: 'file', label: locale.nodeKinds.file, count: model.stats.files, color: CARDS_NODE_TYPE_COLORS.file, icon: FileCode2 },
         { key: 'symbol', label: locale.nodeKinds.symbol, count: model.stats.renderedSymbols, color: CARDS_NODE_TYPE_COLORS.symbol, icon: Braces },
     ]
     const fileCategoryRows = buildFileCategoryRows(model.files, locale)
-    const languageRows = buildLanguageRows(model.files)
+    const languageRows: Array<{ label: string; count?: number }> = model.project?.languages.length
+        ? model.project.languages.map((label) => ({ label }))
+        : buildLanguageRows(model.files)
+    const frameworkRows = model.project?.frameworks ?? []
     const complexityRows = buildComplexityRows(model, locale)
     const activeDiffOverlay = diffOverlay && diffOverlay.changedNodeIds.size > 0 ? diffOverlay : null
     const diffSummary = activeDiffOverlay
@@ -99,12 +105,8 @@ export function ProjectOverviewPanel({
 
     return (
         <div className={styles.projectOverview}>
-            <h2>{locale.common.appName}</h2>
-            <p>
-                {model.stats.packages} {locale.common.packages}{locale.common.listSeparator}
-                {model.stats.files} {locale.common.files}{locale.common.listSeparator}
-                {model.stats.symbols} {locale.common.symbols}{locale.common.sentenceEnd}
-            </p>
+            <h2>{projectTitle}</h2>
+            <p>{projectDescription}</p>
             <MetricGrid
                 items={[
                     [locale.common.nodes, totalNodes],
@@ -113,6 +115,12 @@ export function ProjectOverviewPanel({
                     [locale.common.types, 3],
                 ]}
             />
+            {analyzedAt ? (
+                <div className={styles.avgCard} data-testid="ua-cards-project-analyzed-at">
+                    <span>{locale.common.analyzed}</span>
+                    <strong>{analyzedAt}</strong>
+                </div>
+            ) : null}
 
             {diffSummary ? (
                 <div className={styles.overviewCard} data-testid="ua-cards-diff-summary">
@@ -206,7 +214,20 @@ export function ProjectOverviewPanel({
                         {languageRows.map((row) => (
                             <span key={row.label} className={styles.insightChip}>
                                 {row.label}
-                                <strong>{row.count}</strong>
+                                {row.count !== undefined ? <strong>{row.count}</strong> : null}
+                            </span>
+                        ))}
+                    </div>
+                </>
+            ) : null}
+
+            {frameworkRows.length > 0 ? (
+                <>
+                    <SectionTitle>{locale.common.frameworks}</SectionTitle>
+                    <div className={styles.chipList}>
+                        {frameworkRows.map((framework) => (
+                            <span key={framework} className={styles.insightChip}>
+                                {framework}
                             </span>
                         ))}
                     </div>
@@ -346,6 +367,13 @@ function buildLanguageRows(files: CardsFile[]): Array<{ label: string; count: nu
         .map(([label, count]) => ({ label, count }))
         .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
         .slice(0, 8)
+}
+
+function formatAnalyzedAt(value: string | undefined): string | null {
+    if (!value) return null
+    const parsed = new Date(value)
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10)
+    return value
 }
 
 function buildFileCategoryRows(files: CardsFile[], locale: CardsLocale): Array<{

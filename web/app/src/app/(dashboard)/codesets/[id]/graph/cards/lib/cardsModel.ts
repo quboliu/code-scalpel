@@ -141,6 +141,15 @@ export type CardsGraphStats = {
     renderedRelations: number
 }
 
+export type CardsProjectMeta = {
+    name?: string
+    description?: string
+    languages: string[]
+    frameworks: string[]
+    analyzedAt?: string
+    gitCommitHash?: string
+}
+
 export type CardsGraphSlice = {
     nodes: CardsFlowNode[]
     edges: CardsFlowEdge[]
@@ -164,6 +173,7 @@ export type CardsGraphModel = {
     edgeIdsByNode: Map<string, Set<string>>
     stats: CardsGraphStats
     issues: CardsGraphIssue[]
+    project?: CardsProjectMeta | null
 }
 
 const PACKAGE_W = 300
@@ -310,6 +320,7 @@ export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphMod
             renderedRelations: relations.length,
         },
         issues: issues.items(),
+        project: parseProjectMeta(data.properties?.project),
     }
 }
 
@@ -475,6 +486,52 @@ function parseGeoJSON(data: MapGeoJSON, addIssue: AddCardsGraphIssue): ParsedGra
     const files = Array.from(fileById.values()).sort((a, b) => a.id.localeCompare(b.id))
     const symbols = Array.from(symbolById.values()).sort(compareSymbols)
     return { packages, files, symbols, packageById, fileById, symbolById, rawRelations }
+}
+
+function parseProjectMeta(value: unknown): CardsProjectMeta | null {
+    if (!isRecord(value)) return null
+    const project: CardsProjectMeta = {
+        languages: cleanStringArray(value.languages),
+        frameworks: cleanStringArray(value.frameworks),
+    }
+    project.name = cleanOptionalString(value.name)
+    project.description = cleanOptionalString(value.description)
+    project.analyzedAt = cleanOptionalString(value.analyzedAt)
+    project.gitCommitHash = cleanOptionalString(value.gitCommitHash)
+    if (
+        !project.name
+        && !project.description
+        && project.languages.length === 0
+        && project.frameworks.length === 0
+        && !project.analyzedAt
+        && !project.gitCommitHash
+    ) {
+        return null
+    }
+    return project
+}
+
+function cleanOptionalString(value: unknown): string | undefined {
+    if (typeof value !== 'string') return undefined
+    const trimmed = value.trim()
+    return trimmed.length > 0 ? trimmed : undefined
+}
+
+function cleanStringArray(value: unknown): string[] {
+    if (!Array.isArray(value)) return []
+    const seen = new Set<string>()
+    const result: string[] = []
+    for (const item of value) {
+        const cleaned = cleanOptionalString(item)
+        if (!cleaned || seen.has(cleaned)) continue
+        seen.add(cleaned)
+        result.push(cleaned)
+    }
+    return result
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function buildPackageItems(pkg: CardsPackage, renderedSymbolIds: Set<string>): PackageItem[] {

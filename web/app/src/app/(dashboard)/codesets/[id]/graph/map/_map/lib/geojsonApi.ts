@@ -13,6 +13,7 @@ export interface MapGeoJSON extends GeoJSON.FeatureCollection {
         scale?: number
         world?: { minX: number; minY: number; maxX: number; maxY: number }
         counts?: { districts: number; buildings: number; edges: number }
+        project?: unknown
     }
 }
 

@@ -14,6 +14,35 @@ import { buildCardsTourSteps } from '@/app/(dashboard)/codesets/[id]/graph/cards
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('Cards ProjectOverviewPanel diff summary', () => {
+    it('renders real project metadata when the model provides UA project meta', () => {
+        renderOverview(undefined, modelFixture({
+            name: 'Understand Anything',
+            description: 'Native UA project metadata.',
+            languages: ['TypeScript', 'Go'],
+            frameworks: ['Next.js', 'Gin'],
+            analyzedAt: '2026-06-19T12:00:00.000Z',
+            gitCommitHash: 'abc123',
+        }))
+
+        expect(screen.getByRole('heading', { name: 'Understand Anything' })).toBeTruthy()
+        expect(screen.getByText('Native UA project metadata.')).toBeTruthy()
+        expect(screen.getByText('TypeScript')).toBeTruthy()
+        expect(screen.getByText('Go')).toBeTruthy()
+        expect(screen.getByText('框架')).toBeTruthy()
+        expect(screen.getByText('Next.js')).toBeTruthy()
+        expect(screen.getByText('Gin')).toBeTruthy()
+        expect(screen.getByTestId('ua-cards-project-analyzed-at').textContent).toContain('2026-06-19')
+    })
+
+    it('falls back to the existing stats summary when project metadata is missing', () => {
+        renderOverview()
+
+        expect(screen.getByRole('heading', { name: 'Code Scalpel Cards' })).toBeTruthy()
+        expect(screen.getByText('2 包，2 文件，3 符号。')).toBeTruthy()
+        expect(screen.queryByText('框架')).toBeNull()
+        expect(screen.queryByTestId('ua-cards-project-analyzed-at')).toBeNull()
+    })
+
     it('hides the diff summary when no diff overlay is available', () => {
         renderOverview()
 
@@ -125,7 +154,7 @@ function fileFixture(id: string, packageId: string): CardsFile {
     }
 }
 
-function modelFixture(): CardsGraphModel {
+function modelFixture(project: CardsGraphModel['project'] = null): CardsGraphModel {
     const agentFile: CardsFile = {
         id: 'pkg/agent/tool.go',
         nodeId: 'file:pkg/agent/tool.go',
@@ -187,6 +216,7 @@ function modelFixture(): CardsGraphModel {
             renderedRelations: 2,
         },
         issues: [],
+        project,
     }
 }
 

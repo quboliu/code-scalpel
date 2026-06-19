@@ -7,6 +7,16 @@ describe('buildUaCardsModel', () => {
     it('projects packages, files, symbols, and relations into a React Flow cards model', async () => {
         const data: MapGeoJSON = {
             type: 'FeatureCollection',
+            properties: {
+                project: {
+                    name: 'Cards Meta Fixture',
+                    description: 'Project metadata from UA graph.',
+                    languages: ['TypeScript', 'Go', 'TypeScript', '  '],
+                    frameworks: ['Next.js', 'Gin'],
+                    analyzedAt: '2026-06-19T12:00:00.000Z',
+                    gitCommitHash: 'abc123',
+                },
+            },
             features: [
                 feature('district:pkg/rag', 'Polygon', [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], {
                     kind: 'district',
@@ -65,6 +75,14 @@ describe('buildUaCardsModel', () => {
         expect(model.stats.packages).toBe(1)
         expect(model.stats.files).toBe(2)
         expect(model.stats.symbols).toBe(2)
+        expect(model.project).toEqual({
+            name: 'Cards Meta Fixture',
+            description: 'Project metadata from UA graph.',
+            languages: ['TypeScript', 'Go'],
+            frameworks: ['Next.js', 'Gin'],
+            analyzedAt: '2026-06-19T12:00:00.000Z',
+            gitCommitHash: 'abc123',
+        })
         expect(model.issues).toEqual([])
         expect(model.nodes.some((node) => node.id === 'layer:Shared Packages')).toBe(true)
         expect(model.packageOverviewByLayer.get('Shared Packages')?.nodes.some((node) => node.id === 'pkg:pkg/rag')).toBe(true)
@@ -123,6 +141,7 @@ describe('buildUaCardsModel', () => {
 
         const model = await buildUaCardsModel(data)
 
+        expect(model.project).toBeNull()
         expect(model.relations).toHaveLength(0)
         expect(model.issues).toContainEqual({
             level: 'dropped',
