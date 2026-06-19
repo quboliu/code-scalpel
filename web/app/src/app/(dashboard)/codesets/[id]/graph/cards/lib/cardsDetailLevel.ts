@@ -1,4 +1,4 @@
-import type { CardsNodeKind, CardsPackage } from './cardsModel'
+import type { CardsNodeKind, CardsPackage, CardsSelection } from './cardsModel'
 
 export type CardsDetailLevel = 'file' | 'symbol'
 export type ResolvedCardsDetailLevel = CardsDetailLevel | 'custom'
@@ -31,6 +31,10 @@ export function expandedFileIdsForCardsDetailLevel(
         if (file.renderedSymbolCount > 0) next.add(file.id)
     }
     return next
+}
+
+export function shouldPromoteRevealToSymbolDetailLevel(selection: CardsSelection | null | undefined): boolean {
+    return selection?.kind === 'symbol'
 }
 
 function sameNodeKinds(left: Record<CardsNodeKind, boolean>, right: Record<CardsNodeKind, boolean>): boolean {

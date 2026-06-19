@@ -38,6 +38,7 @@ import {
     type CardsGraphIssue,
     type CardsGraphModel,
     type CardsNodeData,
+    type CardsSelection,
 } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import {
@@ -62,7 +63,7 @@ import type { CardsDomainViewMode } from '../lib/cardsViewTypes'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
-import { expandedFileIdsForCardsDetailLevel } from '../lib/cardsDetailLevel'
+import { expandedFileIdsForCardsDetailLevel, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
 
 interface Props {
     projectId: string
@@ -350,6 +351,18 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
         setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
     }, [])
+    const revealSelectionWithDetail = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
+        if (shouldPromoteRevealToSymbolDetailLevel(selection)) applyDetailLevel('symbol')
+        revealSelection(selection, nodeId)
+    }, [applyDetailLevel, revealSelection])
+    const revealNodeWithDetail = useCallback((nodeId: string) => {
+        const selection = model.nodeToSelection.get(nodeId)
+        if (selection) {
+            revealSelectionWithDetail(selection, nodeId)
+            return
+        }
+        revealNode(nodeId)
+    }, [model.nodeToSelection, revealNode, revealSelectionWithDetail])
 
     const baseNodes = useMemo(() => {
         return graphSlice.nodes.map((node) => {
@@ -540,7 +553,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             onTourEnd={endLearnTour}
             onHistoryBack={goHistoryBack}
             onHistoryPick={goHistoryIndex}
-            onReveal={revealNode}
+            onReveal={revealNodeWithDetail}
             onOpenCode={openCodeViewer}
             onOpenPathFinder={openPathFinder}
             onOpenFilters={() => setFilterPanelOpen(true)}
@@ -617,7 +630,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             setMode={setSearchMode}
             results={searchResults}
             onReveal={(result) => {
-                revealSelection(result.selection, result.nodeId)
+                revealSelectionWithDetail(result.selection, result.nodeId)
                 closeSearch()
             }}
             onCopyContext={copySearchChatContext}
@@ -630,7 +643,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             locale={locale}
             filters={filters}
             selectedNodeId={selectedNodeId}
-            onReveal={revealNode}
+            onReveal={revealNodeWithDetail}
             onLayoutIssues={appendRuntimeIssues}
         />
     ) : (
@@ -777,7 +790,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                             locale={locale}
                             selectedNodeId={selectedNodeId}
                             onClose={closePathFinder}
-                            onReveal={revealNode}
+                            onReveal={revealNodeWithDetail}
                             onResult={setPathFinderResult}
                         />
                     )}
