@@ -65,6 +65,18 @@ describe('Cards UA parity smoke', () => {
         expect(screen.getByPlaceholderText('Search packages, files, symbols, or relations...')).toBeTruthy()
         expect(screen.getByTestId('ua-cards-persona-overview').textContent).toBe('Overview')
 
+        fireEvent.click(screen.getByTestId('ua-cards-mode-knowledge'))
+        expect(screen.getByTestId('cards-knowledge-canvas')).toBeTruthy()
+        expect(screen.getByTestId('ua-cards-mode-knowledge').className).toContain('modeToggleActive')
+
+        fireEvent.click(screen.getByTestId('cards-knowledge-node-symbol:AnalyzeFlow'))
+        await waitFor(() => {
+            expect(screen.getByTestId('ua-cards-node-identity').textContent).toContain('AnalyzeFlow')
+        })
+
+        fireEvent.click(screen.getByTestId('ua-cards-mode-structural'))
+        expect(screen.getByTestId('ua-cards-react-flow')).toBeTruthy()
+
         const searchInput = screen.getByTestId('ua-cards-search-input')
         fireEvent.change(searchInput, { target: { value: 'AnalyzeFlow' } })
         fireEvent.click(within(screen.getByRole('listbox')).getByText('AnalyzeFlow'))

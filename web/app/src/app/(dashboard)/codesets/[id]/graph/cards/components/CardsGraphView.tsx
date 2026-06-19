@@ -12,6 +12,7 @@ import { CardsDomainGraphCanvas } from './CardsDomainGraphCanvas'
 import { CardsGraphCanvas } from './CardsGraphCanvas'
 import { CardsHeader } from './CardsHeader'
 import { CardsHelpOverlay } from './CardsHelpOverlay'
+import { CardsKnowledgeGraphCanvas } from './CardsKnowledgeGraphCanvas'
 import { CardsMobileControls } from './CardsMobileControls'
 import type { CardsMobileTab } from './CardsMobileDashboardShell'
 import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
@@ -58,8 +59,9 @@ import {
 import { localizedNodeData } from '../lib/cardsNodeLocalization'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
+import { buildCardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
-import type { CardsDomainViewMode } from '../lib/cardsViewTypes'
+import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
@@ -208,7 +210,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const isMobile = useCardsIsMobile()
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
-    const [domainViewMode, setDomainViewMode] = useState<CardsDomainViewMode>('structural')
+    const [graphViewMode, setGraphViewMode] = useState<CardsGraphViewMode>('structural')
     const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
     const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
     const previousUserZoomRef = useRef<number | null>(null)
@@ -350,6 +352,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             : locale.common.projectOverviewView
     const helpShortcuts = useMemo(() => buildCardsHelpShortcuts(locale), [locale])
     const allIssues = useMemo(() => [...model.issues, ...runtimeIssues], [model.issues, runtimeIssues])
+    const knowledgeGraph = useMemo(() => buildCardsKnowledgeGraph(model), [model])
     const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
         setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
     }, [])
@@ -580,7 +583,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             viewSwitch={viewSwitch}
             activeLayer={activeLayer}
             activePackage={activePackage}
-            domainViewMode={domainViewMode}
+            graphViewMode={graphViewMode}
             personaMode={personaMode}
             tourActive={tourActive}
             filters={filters}
@@ -597,7 +600,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             onOverview={showOverviewMode}
             onLearn={showLearnMode}
             onDeepDive={showDeepDiveMode}
-            onDomainViewModeChange={setDomainViewMode}
+            onGraphViewModeChange={setGraphViewMode}
             onBack={goBack}
             onHistoryBack={goHistoryBack}
             canGoHistoryBack={canGoHistoryBack}
@@ -639,7 +642,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         />
     )
 
-    const canvasNode = domainViewMode === 'domain' ? (
+    const canvasNode = graphViewMode === 'domain' ? (
         <CardsDomainGraphCanvas
             model={model}
             locale={locale}
@@ -648,6 +651,19 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             onReveal={revealNodeWithDetail}
             onLayoutIssues={appendRuntimeIssues}
         />
+    ) : graphViewMode === 'knowledge' ? (
+        <section className={styles.flowWrap}>
+            <CardsKnowledgeGraphCanvas
+                nodes={knowledgeGraph.nodes}
+                edges={knowledgeGraph.edges}
+                selection={selectedNodeId}
+                onSelect={(nodeId) => {
+                    if (nodeId) revealNodeWithDetail(nodeId)
+                    else clearSelection()
+                }}
+                ariaLabel={locale.common.knowledge}
+            />
+        </section>
     ) : (
         <CardsGraphCanvas
             nodes={nodes as CardsFlowNode[]}
@@ -723,7 +739,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         activeAccent={activeAccent}
                         themePresets={presets}
                         activeLayer={activeLayer}
-                        domainViewMode={domainViewMode}
+                        graphViewMode={graphViewMode}
                         personaMode={personaMode}
                         tourActive={tourActive}
                         filters={filters}
@@ -740,7 +756,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         onOverview={showOverviewMode}
                         onLearn={showLearnMode}
                         onDeepDive={showDeepDiveMode}
-                        onDomainViewModeChange={setDomainViewMode}
+                        onGraphViewModeChange={setGraphViewMode}
                         onDetailLevelChange={applyDetailLevel}
                         onToggleDiffMode={toggleDiffMode}
                         onApplyChangedFiles={applyChangedFilesText}

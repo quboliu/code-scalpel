@@ -19,7 +19,7 @@ import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '.
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsDetailLevel, ResolvedCardsDetailLevel } from '../lib/cardsDetailLevel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
-import type { CardsDomainViewMode, CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
+import type { CardsEdgeCategory, CardsFilterState, CardsGraphViewMode } from '../lib/cardsViewTypes'
 import type {
     CardsAccentSwatch,
     CardsHeadingFont,
@@ -40,7 +40,7 @@ export function CardsHeader({
     viewSwitch,
     activeLayer,
     activePackage,
-    domainViewMode,
+    graphViewMode,
     personaMode,
     tourActive,
     filters,
@@ -57,7 +57,7 @@ export function CardsHeader({
     onOverview,
     onLearn,
     onDeepDive,
-    onDomainViewModeChange,
+    onGraphViewModeChange,
     onBack,
     onHistoryBack,
     canGoHistoryBack,
@@ -89,7 +89,7 @@ export function CardsHeader({
     viewSwitch?: ReactNode
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
-    domainViewMode: CardsDomainViewMode
+    graphViewMode: CardsGraphViewMode
     personaMode: CardsPersonaMode
     tourActive: boolean
     filters: CardsFilterState
@@ -106,7 +106,7 @@ export function CardsHeader({
     onOverview: () => void
     onLearn: () => void
     onDeepDive: () => void
-    onDomainViewModeChange: (mode: CardsDomainViewMode) => void
+    onGraphViewModeChange: (mode: CardsGraphViewMode) => void
     onBack: () => void
     onHistoryBack: () => void
     canGoHistoryBack: boolean
@@ -183,19 +183,27 @@ export function CardsHeader({
             <div className={styles.modeToggle}>
                 <button
                     type="button"
-                    className={domainViewMode === 'structural' ? styles.modeToggleActive : undefined}
-                    onClick={() => onDomainViewModeChange('structural')}
+                    className={graphViewMode === 'structural' ? styles.modeToggleActive : undefined}
+                    onClick={() => onGraphViewModeChange('structural')}
                     data-testid="ua-cards-mode-structural"
                 >
                     {locale.common.structural}
                 </button>
                 <button
                     type="button"
-                    className={domainViewMode === 'domain' ? styles.modeToggleActive : undefined}
-                    onClick={() => onDomainViewModeChange('domain')}
+                    className={graphViewMode === 'domain' ? styles.modeToggleActive : undefined}
+                    onClick={() => onGraphViewModeChange('domain')}
                     data-testid="ua-cards-mode-domain"
                 >
                     {locale.common.domain}
+                </button>
+                <button
+                    type="button"
+                    className={graphViewMode === 'knowledge' ? styles.modeToggleActive : undefined}
+                    onClick={() => onGraphViewModeChange('knowledge')}
+                    data-testid="ua-cards-mode-knowledge"
+                >
+                    {locale.common.knowledge}
                 </button>
             </div>
             <CardsDetailLevelToggle locale={locale} detailLevel={detailLevel} onChange={onDetailLevelChange} />

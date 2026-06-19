@@ -6,17 +6,18 @@ import { CardsMobileControls } from '@/app/(dashboard)/codesets/[id]/graph/cards
 import type { CardsGraphModel, CardsLayer } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import type { CardsDiffOverlay } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import type { CardsGraphViewMode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
 import { CARDS_THEME_PRESETS } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme'
 
 describe('CardsMobileControls', () => {
     it('renders UA-style mobile drawer sections and routes key actions', () => {
         const onLearn = vi.fn()
-        const onDomainViewModeChange = vi.fn()
+        const onGraphViewModeChange = vi.fn()
         const onOpenPathFinder = vi.fn()
 
         renderControls({
             onLearn,
-            onDomainViewModeChange,
+            onGraphViewModeChange,
             onOpenPathFinder,
         })
 
@@ -33,7 +34,10 @@ describe('CardsMobileControls', () => {
         expect(onLearn).toHaveBeenCalledTimes(1)
 
         fireEvent.click(screen.getByTestId('ua-cards-mobile-mode-domain'))
-        expect(onDomainViewModeChange).toHaveBeenCalledWith('domain')
+        expect(onGraphViewModeChange).toHaveBeenCalledWith('domain')
+
+        fireEvent.click(screen.getByTestId('ua-cards-mobile-mode-knowledge'))
+        expect(onGraphViewModeChange).toHaveBeenCalledWith('knowledge')
 
         fireEvent.click(screen.getByTestId('ua-cards-mobile-path-button'))
         expect(onOpenPathFinder).toHaveBeenCalledTimes(1)
@@ -42,7 +46,7 @@ describe('CardsMobileControls', () => {
 
 function renderControls(overrides?: {
     onLearn?: () => void
-    onDomainViewModeChange?: (mode: 'structural' | 'domain') => void
+    onGraphViewModeChange?: (mode: CardsGraphViewMode) => void
     onOpenPathFinder?: () => void
 }) {
     const activePreset = CARDS_THEME_PRESETS[0]
@@ -59,7 +63,7 @@ function renderControls(overrides?: {
                 activeAccent={activeAccent}
                 themePresets={CARDS_THEME_PRESETS}
                 activeLayer={null}
-                domainViewMode="structural"
+                graphViewMode="structural"
                 personaMode="overview"
                 tourActive={false}
                 filters={{
@@ -90,7 +94,7 @@ function renderControls(overrides?: {
                 onOverview={vi.fn()}
                 onLearn={overrides?.onLearn ?? vi.fn()}
                 onDeepDive={vi.fn()}
-                onDomainViewModeChange={overrides?.onDomainViewModeChange ?? vi.fn()}
+                onGraphViewModeChange={overrides?.onGraphViewModeChange ?? vi.fn()}
                 onDetailLevelChange={vi.fn()}
                 onToggleDiffMode={vi.fn()}
                 onApplyChangedFiles={vi.fn()}

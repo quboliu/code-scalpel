@@ -12,7 +12,7 @@ import type { CardsGraphModel, CardsLayer, CardsNodeKind } from '../lib/cardsMod
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsDetailLevel, ResolvedCardsDetailLevel } from '../lib/cardsDetailLevel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
-import type { CardsDomainViewMode, CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
+import type { CardsEdgeCategory, CardsFilterState, CardsGraphViewMode } from '../lib/cardsViewTypes'
 import type {
     CardsAccentSwatch,
     CardsHeadingFont,
@@ -31,7 +31,7 @@ export function CardsMobileControls({
     activeAccent,
     themePresets,
     activeLayer,
-    domainViewMode,
+    graphViewMode,
     personaMode,
     tourActive,
     filters,
@@ -48,7 +48,7 @@ export function CardsMobileControls({
     onOverview,
     onLearn,
     onDeepDive,
-    onDomainViewModeChange,
+    onGraphViewModeChange,
     onDetailLevelChange,
     onToggleDiffMode,
     onApplyChangedFiles,
@@ -73,7 +73,7 @@ export function CardsMobileControls({
     activeAccent: CardsAccentSwatch
     themePresets: CardsThemePreset[]
     activeLayer: CardsLayer | null
-    domainViewMode: CardsDomainViewMode
+    graphViewMode: CardsGraphViewMode
     personaMode: CardsPersonaMode
     tourActive: boolean
     filters: CardsFilterState
@@ -90,7 +90,7 @@ export function CardsMobileControls({
     onOverview: () => void
     onLearn: () => void
     onDeepDive: () => void
-    onDomainViewModeChange: (mode: CardsDomainViewMode) => void
+    onGraphViewModeChange: (mode: CardsGraphViewMode) => void
     onDetailLevelChange: (level: CardsDetailLevel) => void
     onToggleDiffMode: () => void
     onApplyChangedFiles: (value: string) => void
@@ -142,19 +142,27 @@ export function CardsMobileControls({
                 <div className={styles.mobileSegmentedControls}>
                     <button
                         type="button"
-                        className={domainViewMode === 'structural' ? styles.mobileSegmentActive : undefined}
-                        onClick={() => onDomainViewModeChange('structural')}
+                        className={graphViewMode === 'structural' ? styles.mobileSegmentActive : undefined}
+                        onClick={() => onGraphViewModeChange('structural')}
                         data-testid="ua-cards-mobile-mode-structural"
                     >
                         {locale.common.structural}
                     </button>
                     <button
                         type="button"
-                        className={domainViewMode === 'domain' ? styles.mobileSegmentActive : undefined}
-                        onClick={() => onDomainViewModeChange('domain')}
+                        className={graphViewMode === 'domain' ? styles.mobileSegmentActive : undefined}
+                        onClick={() => onGraphViewModeChange('domain')}
                         data-testid="ua-cards-mobile-mode-domain"
                     >
                         {locale.common.domain}
+                    </button>
+                    <button
+                        type="button"
+                        className={graphViewMode === 'knowledge' ? styles.mobileSegmentActive : undefined}
+                        onClick={() => onGraphViewModeChange('knowledge')}
+                        data-testid="ua-cards-mobile-mode-knowledge"
+                    >
+                        {locale.common.knowledge}
                     </button>
                 </div>
             </MobileControlSection>
