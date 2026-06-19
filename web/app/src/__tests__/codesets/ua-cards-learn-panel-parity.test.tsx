@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { CardsLearnPanel } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsLearnPanel'
@@ -92,6 +92,42 @@ describe('Cards LearnPanel UA parity', () => {
 
         expect(screen.getByText('Knowledge concepts')).toBeTruthy()
         expect(screen.getByText('2 节点')).toBeTruthy()
+    })
+
+    it('renders active tour descriptions with UA markdown semantics', () => {
+        render(
+            <CardsLearnPanel
+                model={modelFixture()}
+                locale={getCardsLocale('zh')}
+                tourSteps={[{
+                    order: 0,
+                    title: 'Markdown tour',
+                    description: 'Read the **critical path** through `GraphService`.\n\n- Bootstrap\n- Route calls',
+                    languageLesson: 'Markdown descriptions mirror UA native learn cards.',
+                    nodeIds: [],
+                    references: [],
+                    packageCount: 0,
+                    fileCount: 0,
+                    symbolCount: 0,
+                    metricLabel: '1 step',
+                }]}
+                tourActive
+                tourIndex={0}
+                onStartTour={vi.fn()}
+                onTourStep={vi.fn()}
+                onTourPrevious={vi.fn()}
+                onTourNext={vi.fn()}
+                onTourEnd={vi.fn()}
+                onReveal={vi.fn()}
+            />,
+        )
+
+        const markdown = screen.getByTestId('ua-cards-learn-markdown')
+        expect(within(markdown).getByText('critical path').tagName).toBe('STRONG')
+        expect(within(markdown).getByText('GraphService').tagName).toBe('CODE')
+        expect(within(markdown).getByText('Bootstrap').tagName).toBe('LI')
+        expect(markdown.textContent).not.toContain('**')
+        expect(markdown.textContent).not.toContain('`GraphService`')
     })
 })
 

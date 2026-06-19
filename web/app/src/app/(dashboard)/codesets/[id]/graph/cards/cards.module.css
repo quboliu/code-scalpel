@@ -2333,6 +2333,61 @@
     margin: 0;
 }
 
+.learnMarkdown {
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.learnMarkdown p {
+    margin: 0 0 6px;
+}
+
+.learnMarkdown p:last-child,
+.learnMarkdown ul:last-child,
+.learnMarkdown ol:last-child,
+.learnMarkdown pre:last-child {
+    margin-bottom: 0;
+}
+
+.learnMarkdown strong {
+    color: var(--ua-text-primary);
+    font-weight: 600;
+}
+
+.learnMarkdown code {
+    border-radius: 4px;
+    background: rgba(255, 255, 255, .07);
+    padding: 1px 4px;
+    color: var(--ua-text-primary);
+    font-size: 11px;
+}
+
+.learnMarkdown pre {
+    margin: 0 0 6px;
+    overflow-x: auto;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, .07);
+    padding: 8px;
+}
+
+.learnMarkdown pre code {
+    display: block;
+    background: transparent;
+    padding: 0;
+    line-height: 1.55;
+}
+
+.learnMarkdown ul,
+.learnMarkdown ol {
+    margin: 0 0 6px 16px;
+    padding: 0;
+}
+
+.learnMarkdown li {
+    margin: 2px 0;
+}
+
 .learnLesson {
     margin-top: 14px;
     border: 1px solid rgba(212, 165, 116, .18);
