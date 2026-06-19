@@ -16,3 +16,5 @@
 | 12 | `scripts/deploy-frontend-cached.sh` | 部署修正后的 frontend 到 3000 | 成功，重建并启动 `codescalpel-frontend` |
 | 13 | `frontend-verify withPage` | 真实浏览器复验 zoom auto-expand/hysteresis | 成功，`before.expanded=0`、`zoomedIn.expanded=2`、`zoomedOut.expanded=0`、`CONSOLE_ERRORS=0` |
 | 14 | `multi_agent_v1.close_agent` | 关闭并行调研子代理 | 成功，`Hegel`、`Raman` 已关闭 |
+| 15 | `git commit -m "feat(cards): 支持 container 缩放自动展开" -m "task: 202606191046-ua-cards-container-zoom-auto-expand"` | 提交本任务实现 | 成功，提交 `3045c8a5` |
+| 16 | `git push` | 推送本任务实现到远端 main | 成功，`main -> main` |
