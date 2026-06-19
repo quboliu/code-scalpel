@@ -69,6 +69,7 @@ import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
 import { expandedFileIdsForCardsDetailLevel, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
 import { buildCardsLayerContainerSlice } from '../lib/cardsLayerContainers'
+import { cardsContainerIdsInViewport, type CardsViewportBounds } from '../lib/cardsContainerViewport'
 import {
     findCardsContainerForChildNode,
     packageNodeIdForCardsSelection,
@@ -242,7 +243,11 @@ function CardsGraphViewInner({
     const [expandedLayerContainerIdsByLayer, setExpandedLayerContainerIdsByLayer] = useState<Record<string, string[]>>({})
     const [pendingContainerFocusId, setPendingContainerFocusId] = useState<string | null>(null)
     const previousUserZoomRef = useRef<number | null>(null)
+    const previousContainerZoomRef = useRef<number | null>(null)
     const zoomExpandTimeoutRef = useRef<number | null>(null)
+    const containerZoomExpandTimeoutRef = useRef<number | null>(null)
+    const autoExpandedLayerContainerIdsByLayerRef = useRef<Record<string, Set<string>>>({})
+    const manualCollapsedLayerContainerIdsByLayerRef = useRef<Record<string, Set<string>>>({})
 
     const openMobilePathFinder = useCallback(() => {
         setMobileDrawerOpen(false)
@@ -260,11 +265,16 @@ function CardsGraphViewInner({
 
     useEffect(() => {
         previousUserZoomRef.current = null
+        previousContainerZoomRef.current = null
         if (zoomExpandTimeoutRef.current !== null) {
             window.clearTimeout(zoomExpandTimeoutRef.current)
             zoomExpandTimeoutRef.current = null
         }
-    }, [activePackage?.id])
+        if (containerZoomExpandTimeoutRef.current !== null) {
+            window.clearTimeout(containerZoomExpandTimeoutRef.current)
+            containerZoomExpandTimeoutRef.current = null
+        }
+    }, [activeLayerId, activePackage?.id])
     useEffect(() => {
         setPendingContainerFocusId(null)
     }, [activeLayerId, activePackageId])
@@ -273,6 +283,9 @@ function CardsGraphViewInner({
         return () => {
             if (zoomExpandTimeoutRef.current !== null) {
                 window.clearTimeout(zoomExpandTimeoutRef.current)
+            }
+            if (containerZoomExpandTimeoutRef.current !== null) {
+                window.clearTimeout(containerZoomExpandTimeoutRef.current)
             }
         }
     }, [])
@@ -378,8 +391,14 @@ function CardsGraphViewInner({
             const nextIds = new Set(current[activeLayerId] ?? [])
             if (nextIds.has(containerId)) {
                 nextIds.delete(containerId)
+                autoExpandedLayerContainerIdsByLayerRef.current[activeLayerId]?.delete(containerId)
+                const manualCollapsed = manualCollapsedLayerContainerIdsByLayerRef.current[activeLayerId] ?? new Set<string>()
+                manualCollapsed.add(containerId)
+                manualCollapsedLayerContainerIdsByLayerRef.current[activeLayerId] = manualCollapsed
             } else {
                 nextIds.add(containerId)
+                autoExpandedLayerContainerIdsByLayerRef.current[activeLayerId]?.delete(containerId)
+                manualCollapsedLayerContainerIdsByLayerRef.current[activeLayerId]?.delete(containerId)
                 setPendingContainerFocusId(containerId)
             }
             return {
@@ -609,7 +628,60 @@ function CardsGraphViewInner({
         previousUserZoomRef.current = viewport.zoom
     }, [activePackage])
 
-    const handleViewportMove = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+    const handleLayerContainerZoom = useCallback((viewport: Viewport, bounds?: CardsViewportBounds) => {
+        if (!activeLayerId || activePackageId || !bounds) return
+        const previousZoom = previousContainerZoomRef.current
+        previousContainerZoomRef.current = viewport.zoom
+        if (previousZoom === null) return
+        if (containerZoomExpandTimeoutRef.current !== null) window.clearTimeout(containerZoomExpandTimeoutRef.current)
+        containerZoomExpandTimeoutRef.current = window.setTimeout(() => {
+            if (viewport.zoom > 1) {
+                const visibleContainerIds = cardsContainerIdsInViewport(visibleGraphSlice.nodes, viewport, bounds)
+                if (visibleContainerIds.length === 0) return
+                setExpandedLayerContainerIdsByLayer((current) => {
+                    const currentIds = new Set(current[activeLayerId] ?? [])
+                    const autoExpanded = autoExpandedLayerContainerIdsByLayerRef.current[activeLayerId] ?? new Set<string>()
+                    const manualCollapsed = manualCollapsedLayerContainerIdsByLayerRef.current[activeLayerId] ?? new Set<string>()
+                    let changed = false
+                    for (const containerId of visibleContainerIds) {
+                        if (manualCollapsed.has(containerId) || currentIds.has(containerId)) continue
+                        currentIds.add(containerId)
+                        autoExpanded.add(containerId)
+                        changed = true
+                    }
+                    if (!changed) return current
+                    autoExpandedLayerContainerIdsByLayerRef.current[activeLayerId] = autoExpanded
+                    return {
+                        ...current,
+                        [activeLayerId]: Array.from(currentIds).sort((a, b) => a.localeCompare(b)),
+                    }
+                })
+                return
+            }
+
+            if (viewport.zoom >= 0.6) return
+            const autoExpanded = autoExpandedLayerContainerIdsByLayerRef.current[activeLayerId]
+            manualCollapsedLayerContainerIdsByLayerRef.current[activeLayerId] = new Set<string>()
+            if (!autoExpanded || autoExpanded.size === 0) return
+            setExpandedLayerContainerIdsByLayer((current) => {
+                const currentIds = new Set(current[activeLayerId] ?? [])
+                let changed = false
+                for (const containerId of Array.from(autoExpanded)) {
+                    if (!currentIds.delete(containerId)) continue
+                    changed = true
+                }
+                autoExpandedLayerContainerIdsByLayerRef.current[activeLayerId] = new Set<string>()
+                if (!changed) return current
+                return {
+                    ...current,
+                    [activeLayerId]: Array.from(currentIds).sort((a, b) => a.localeCompare(b)),
+                }
+            })
+        }, 180)
+    }, [activeLayerId, activePackageId, visibleGraphSlice.nodes])
+
+    const handleViewportMove = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport, bounds?: CardsViewportBounds) => {
+        handleLayerContainerZoom(viewport, bounds)
         if (event === null || !activePackage) return
         if (zoomExpandTimeoutRef.current !== null) window.clearTimeout(zoomExpandTimeoutRef.current)
         const previousZoom = previousUserZoomRef.current
@@ -628,7 +700,7 @@ function CardsGraphViewInner({
                 .filter((fileId) => !expandedFileIds.has(fileId))
             expandFilesForPackage(activePackage.id, missingFileIds)
         }, 180)
-    }, [activePackage, expandFilesForPackage, expandedFileIds])
+    }, [activePackage, expandFilesForPackage, expandedFileIds, handleLayerContainerZoom])
 
     const fitCurrentView = useCallback(() => {
         fitView({ duration: 450, padding: 0.18 })

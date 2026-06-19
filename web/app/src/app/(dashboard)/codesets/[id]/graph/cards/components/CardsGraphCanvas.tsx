@@ -24,6 +24,7 @@ import type {
     CardsPackage,
 } from '../lib/cardsModel'
 import type { CardsLocale } from '../lib/locales'
+import type { CardsViewportBounds } from '../lib/cardsContainerViewport'
 
 export function CardsGraphCanvas({
     nodes,
@@ -79,11 +80,12 @@ export function CardsGraphCanvas({
     onTourEnd: () => void
     onClearFocus: () => void
     onContainerFocusDone: () => void
-    onViewportMoveStart?: (event: MouseEvent | TouchEvent | null, viewport: Viewport) => void
-    onViewportMove?: (event: MouseEvent | TouchEvent | null, viewport: Viewport) => void
+    onViewportMoveStart?: (event: MouseEvent | TouchEvent | null, viewport: Viewport, bounds?: CardsViewportBounds) => void
+    onViewportMove?: (event: MouseEvent | TouchEvent | null, viewport: Viewport, bounds?: CardsViewportBounds) => void
 }) {
     const [tooltip, setTooltip] = useState<CardsNodeTooltipState | null>(null)
     const [tourFitPending, setTourFitPending] = useState(false)
+    const flowWrapRef = useRef<HTMLElement | null>(null)
     const countsByNode = useMemo(() => buildNodeHoverStats(edges), [edges])
     const showTooltip = useCallback<NodeMouseHandler<CardsFlowNode>>((event, node) => {
         const stats = countsByNode.get(node.id) ?? { incomingCount: 0, outgoingCount: 0, tags: [] }
@@ -101,9 +103,20 @@ export function CardsGraphCanvas({
         setTooltip(null)
         onPaneClick()
     }, [onPaneClick])
+    const currentBounds = useCallback((): CardsViewportBounds | undefined => {
+        const rect = flowWrapRef.current?.getBoundingClientRect()
+        if (!rect) return undefined
+        return { width: rect.width, height: rect.height }
+    }, [])
+    const handleMoveStart = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+        onViewportMoveStart?.(event, viewport, currentBounds())
+    }, [currentBounds, onViewportMoveStart])
+    const handleMove = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+        onViewportMove?.(event, viewport, currentBounds())
+    }, [currentBounds, onViewportMove])
 
     return (
-        <section className={styles.flowWrap}>
+        <section className={styles.flowWrap} ref={flowWrapRef} data-testid="ua-cards-flow-wrap">
             <ReactFlow<CardsFlowNode, CardsFlowEdge>
                 nodes={nodes}
                 edges={edges}
@@ -113,8 +126,8 @@ export function CardsGraphCanvas({
                 onNodeMouseMove={showTooltip}
                 onNodeMouseLeave={hideTooltip}
                 onPaneClick={handlePaneClick}
-                onMoveStart={onViewportMoveStart}
-                onMove={onViewportMove}
+                onMoveStart={handleMoveStart}
+                onMove={handleMove}
                 nodesDraggable={false}
                 nodesConnectable={false}
                 edgesFocusable={false}
