@@ -232,6 +232,12 @@ function isOptionalKnowledgeMeta(value: unknown): boolean {
         && isOptionalStringArray(value.backlinks)
         && isOptionalString(value.category)
         && isOptionalString(value.content)
+        && isOptionalString(value.excerpt)
+        && isOptionalString(value.assetKind)
+        && isOptionalString(value.path)
+        && isOptionalString(value.sourceKind)
+        && isOptionalString(value.locale)
+        && isOptionalString(value.revisionId)
     )
 }
 

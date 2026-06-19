@@ -4155,6 +4155,69 @@
     letter-spacing: .06em;
 }
 
+.knowledgeDetailText,
+.knowledgeExcerpt {
+    margin: 0;
+    color: var(--ua-text-secondary);
+    font-size: 13px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+.knowledgeExcerpt {
+    max-height: 220px;
+    overflow: auto;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .025);
+    padding: 10px;
+}
+
+.knowledgeMetaList {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 0;
+}
+
+.knowledgeMetaList div {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+    border-bottom: 1px solid var(--ua-border-subtle);
+    padding-bottom: 7px;
+}
+
+.knowledgeMetaList dt {
+    color: var(--ua-text-muted);
+    font-size: 11px;
+}
+
+.knowledgeMetaList dd {
+    margin: 0;
+    overflow: hidden;
+    color: var(--ua-text-primary);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.knowledgeTagList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.knowledgeTagList span {
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 999px;
+    background: var(--ua-elevated);
+    padding: 4px 8px;
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+}
+
 .sectionTitle {
     margin: 18px 0 8px;
     color: var(--ua-text-secondary);

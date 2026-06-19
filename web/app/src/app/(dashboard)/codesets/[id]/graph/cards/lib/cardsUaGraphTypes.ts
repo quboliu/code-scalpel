@@ -106,6 +106,12 @@ export type CardsUaKnowledgeMeta = Record<string, unknown> & {
     backlinks?: string[]
     category?: string
     content?: string
+    excerpt?: string
+    assetKind?: string
+    path?: string
+    sourceKind?: string
+    locale?: string
+    revisionId?: string
 }
 
 export type CardsUaProjectMeta = Record<string, unknown> & {

@@ -19,6 +19,17 @@ export type CardsKnowledgeNodeKind =
     | 'claim'
     | 'source'
 
+export type CardsKnowledgeNodeMeta = Record<string, unknown> & {
+    category?: string
+    content?: string
+    excerpt?: string
+    assetKind?: string
+    path?: string
+    sourceKind?: string
+    locale?: string
+    revisionId?: string
+}
+
 export type CardsKnowledgeEdgeType =
     | 'contains'
     | 'defines'
@@ -61,6 +72,8 @@ export type CardsKnowledgeNode = {
     inDegree: number
     outDegree: number
     radius: number
+    meta?: CardsKnowledgeNodeMeta
+    tags?: string[]
 }
 
 export type CardsKnowledgeEdge = {

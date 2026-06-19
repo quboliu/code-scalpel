@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 
 import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsSelection } from '../lib/cardsModel'
+import type { CardsKnowledgeNode } from '../lib/cardsKnowledgeGraph'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsNavigationContext } from '../lib/cardsNavigationHistory'
 import type { CardsLocale } from '../lib/locales'
@@ -11,6 +12,7 @@ import { CardsNavigationHistoryStrip } from './CardsNavigationHistoryStrip'
 import { CardsDeepDivePanel } from './panels/CardsDeepDivePanel'
 import { FilesPanel } from './panels/CardsFilesPanel'
 import { InfoPanel } from './panels/CardsSelectionInfoPanel'
+import { CardsKnowledgeInfoPanel } from './panels/CardsKnowledgeInfoPanel'
 import { CardsLearnPanel } from './panels/CardsLearnPanel'
 import { ProjectOverviewPanel } from './panels/CardsProjectOverviewPanel'
 import { CardsReadingTrailPanel } from './panels/CardsReadingTrailPanel'
@@ -21,6 +23,7 @@ export function CardsSidebar({
     model,
     locale,
     selection,
+    knowledgeSelection,
     activeLayerId,
     navigationContext,
     navigationHistory,
@@ -50,6 +53,7 @@ export function CardsSidebar({
     model: CardsGraphModel
     locale: CardsLocale
     selection: CardsSelection | null
+    knowledgeSelection?: CardsKnowledgeNode | null
     activeLayerId: string | null
     navigationContext: CardsNavigationContext
     navigationHistory: CardsNavigationContext[]
@@ -179,6 +183,8 @@ export function CardsSidebar({
                     onOpenCode={onOpenCode}
                     onToggleFocus={onToggleFocus}
                 />
+            ) : knowledgeSelection ? (
+                <CardsKnowledgeInfoPanel node={knowledgeSelection} locale={locale} />
             ) : personaMode === 'learn' ? (
                 <CardsLearnPanel
                     model={model}

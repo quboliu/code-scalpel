@@ -124,6 +124,8 @@ function projectKnowledgeNodes(
             inDegree: 0,
             outDegree: 0,
             radius: cardsKnowledgeNodeRadius(node.type, 0),
+            meta: node.knowledgeMeta,
+            tags: node.tags,
         })
     }
 
@@ -289,6 +291,8 @@ function subtitleForKnowledgeNode(node: CardsUaKnowledgeNode): string {
 function detailForKnowledgeNode(node: CardsUaKnowledgeNode): string {
     const content = node.knowledgeMeta?.content?.trim()
     if (content) return content
+    const excerpt = node.knowledgeMeta?.excerpt?.trim()
+    if (excerpt) return excerpt
     if (node.summary.trim()) return node.summary
     return node.tags.length > 0 ? node.tags.join(', ') : node.type
 }

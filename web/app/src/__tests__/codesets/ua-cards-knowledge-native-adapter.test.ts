@@ -48,6 +48,12 @@ describe('UA cards knowledge native adapter', () => {
             inDegree: 3,
             outDegree: 4,
             radius: 29,
+            meta: expect.objectContaining({
+                assetKind: 'space_document',
+                path: 'artifacts/current/readme/project-readme.md',
+                excerpt: 'A longer document excerpt for the detail panel.',
+            }),
+            tags: ['space', 'readme'],
         })
         expect(result.graph.edges.every((edgeItem) => (
             result.graph.nodeById.has(edgeItem.source) && result.graph.nodeById.has(edgeItem.target)
@@ -159,6 +165,9 @@ function knowledgeGraphFixture(): CardsUaKnowledgeGraph {
             node('article:graph-contracts', 'article', 'Graph contracts', {
                 category: 'Architecture',
                 content: 'Contracts keep graph ingestion explicit.',
+                assetKind: 'space_document',
+                path: 'artifacts/current/readme/project-readme.md',
+                excerpt: 'A longer document excerpt for the detail panel.',
             }),
         ],
         edges: [
@@ -199,7 +208,7 @@ function node<TType extends CardsUaKnowledgeNodeType>(
         type,
         name,
         summary: `${name} summary`,
-        tags: [],
+        tags: id === 'article:graph-contracts' ? ['space', 'readme'] : [],
         complexity,
         knowledgeMeta,
     }
