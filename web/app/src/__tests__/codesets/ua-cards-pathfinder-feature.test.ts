@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+    buildKnowledgePathSource,
+    buildStructuralPathSource,
+    buildUnsupportedPathSource,
     findShortestVisiblePath,
     nodeOptionLabel,
     selectablePathNodes,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsPathFinder'
 import type { CardsFlowEdge, CardsFlowNode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { createCardsKnowledgeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
+import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('cardsPathFinder', () => {
+    const locale = getCardsLocale('zh')
+
     it('finds the shortest visible path and preserves edge order', () => {
         expect(findShortestVisiblePath(edges(), 'a', 'd')).toEqual({
             nodeIds: ['a', 'b', 'd'],
@@ -35,6 +42,58 @@ describe('cardsPathFinder', () => {
         expect(nodeOptionLabel(selectable[0])).toBe('Analyze (analyzer.ts) · 42 loc')
         expect(nodeOptionLabel(selectable[1])).toBe('analyzer.ts (file) · pkg/runtime/analyzer.ts')
     })
+
+    it('builds a structural path source from visible ReactFlow nodes', () => {
+        const source = buildStructuralPathSource(nodes(), [
+            edge('edge-file-symbol', 'file', 'symbol'),
+            edge('edge-hidden-file', 'hidden', 'file'),
+        ], locale)
+
+        expect(source.mode).toBe('structural')
+        expect(source.label).toBe(locale.pathFinder.structuralSource)
+        expect(source.nodes.map((node) => node.id)).toEqual(['symbol', 'file', 'pkg'])
+        expect(source.edges).toEqual([{ id: 'edge-file-symbol', source: 'file', target: 'symbol' }])
+    })
+
+    it('builds a knowledge path source from the active KnowledgeGraph', () => {
+        const graph = createCardsKnowledgeGraph([
+            knowledgeNode('knowledge:file', 'article', 'analyzer.ts', 'pkg/runtime/analyzer.ts'),
+            knowledgeNode('knowledge:symbol', 'entity', 'Analyze', '42 loc'),
+        ], [{
+            id: 'knowledge-edge',
+            source: 'knowledge:file',
+            target: 'knowledge:symbol',
+            type: 'mentions',
+            relType: 'CALLS',
+            label: 'mentions',
+            weight: 1,
+            directed: true,
+            visual: { stroke: '#d4a574', strokeWidth: 1, opacity: 0.5 },
+        }])
+
+        const source = buildKnowledgePathSource(graph, locale)
+
+        expect(source.mode).toBe('knowledge')
+        expect(source.label).toBe(locale.pathFinder.knowledgeSource)
+        expect(source.nodes.map((node) => node.id)).toEqual(['knowledge:symbol', 'knowledge:file'])
+        expect(source.edges).toEqual([{ id: 'knowledge-edge', source: 'knowledge:file', target: 'knowledge:symbol' }])
+        expect(findShortestVisiblePath(source.edges, 'knowledge:symbol', 'knowledge:file')).toEqual({
+            nodeIds: ['knowledge:symbol', 'knowledge:file'],
+            edgeIds: ['knowledge-edge'],
+        })
+    })
+
+    it('returns an explicit unsupported source for domain mode', () => {
+        const source = buildUnsupportedPathSource('domain', locale.pathFinder.domainSource, locale.pathFinder.domainUnsupported)
+
+        expect(source).toMatchObject({
+            mode: 'domain',
+            label: locale.pathFinder.domainSource,
+            nodes: [],
+            edges: [],
+            disabledReason: locale.pathFinder.domainUnsupported,
+        })
+    })
 })
 
 function edges(): CardsFlowEdge[] {
@@ -44,6 +103,28 @@ function edges(): CardsFlowEdge[] {
         edge('edge-b-d', 'b', 'd'),
         edge('edge-c-d', 'c', 'd'),
     ]
+}
+
+function knowledgeNode(
+    id: string,
+    kind: 'article' | 'entity',
+    label: string,
+    detail: string,
+) {
+    return {
+        id,
+        sourceNodeId: id,
+        kind,
+        label,
+        subtitle: kind,
+        detail,
+        communityId: 'runtime',
+        color: '#d4a574',
+        degree: 1,
+        inDegree: 0,
+        outDegree: 0,
+        radius: 18,
+    }
 }
 
 function edge(id: string, source: string, target: string): CardsFlowEdge {

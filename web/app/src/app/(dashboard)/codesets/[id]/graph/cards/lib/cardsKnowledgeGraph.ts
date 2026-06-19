@@ -100,6 +100,7 @@ export type CardsKnowledgeTourStep = {
 export type CardsKnowledgeRenderableNode = CardsKnowledgeNode & {
     isSelected: boolean
     isNeighbor: boolean
+    isPathHit: boolean
     isDimmed: boolean
 }
 
@@ -419,6 +420,7 @@ export function applyCardsKnowledgeSelection(
             ...node,
             isSelected: node.id === selection.selectedNodeId,
             isNeighbor: hasSelection && selection.neighborIds.has(node.id) && node.id !== selection.selectedNodeId,
+            isPathHit: false,
             isDimmed: selection.dimmedNodeIds.has(node.id),
         })),
         edges: graph.edges.map((edge) => ({

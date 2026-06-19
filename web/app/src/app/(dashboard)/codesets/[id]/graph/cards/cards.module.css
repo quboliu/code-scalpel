@@ -1707,6 +1707,11 @@
     box-shadow: 0 14px 34px rgba(0, 0, 0, .34), 0 0 0 1px color-mix(in srgb, var(--node-accent) 34%, transparent);
 }
 
+.knowledgeNodePathHit {
+    border-color: rgba(232, 196, 154, .78);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, .38), 0 0 0 2px rgba(232, 196, 154, .42), 0 0 30px rgba(232, 196, 154, .18);
+}
+
 .knowledgeNodeSearchHit {
     outline: 2px solid rgba(232, 196, 154, .68);
     outline-offset: 3px;
@@ -4133,6 +4138,26 @@
     color: var(--ua-text-secondary);
     font-size: 13px;
     line-height: 1.55;
+}
+
+.pathFinderSource {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 13px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 6px;
+    padding: 9px 10px;
+    background: rgba(255, 255, 255, .035);
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+}
+
+.pathFinderSource strong {
+    color: var(--ua-text-primary);
+    font-family: var(--ua-heading-font);
+    font-size: 13px;
 }
 
 .pathFinderField {

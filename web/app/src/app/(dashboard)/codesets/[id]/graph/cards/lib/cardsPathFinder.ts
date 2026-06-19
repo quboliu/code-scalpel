@@ -1,8 +1,32 @@
 import type { Node } from '@xyflow/react'
 
 import type { CardsFlowEdge, CardsNodeData } from './cardsModel'
-import type { PathFinderResult } from './cardsViewTypes'
+import type { CardsKnowledgeGraph } from './cardsKnowledgeGraph'
+import type { CardsLocale } from './locales'
+import type { CardsGraphViewMode, PathFinderResult } from './cardsViewTypes'
 import { normalizeSourcePath } from './cardsViewUtils'
+
+export type CardsPathNodeOption = {
+    id: string
+    label: string
+    kindLabel: string
+    detail: string
+    accent?: string
+}
+
+export type CardsPathEdgeOption = {
+    id: string
+    source: string
+    target: string
+}
+
+export type CardsPathSource = {
+    mode: CardsGraphViewMode
+    label: string
+    nodes: CardsPathNodeOption[]
+    edges: CardsPathEdgeOption[]
+    disabledReason?: string
+}
 
 export function selectablePathNodes(nodes: Node<CardsNodeData>[]): Node<CardsNodeData>[] {
     return [...nodes]
@@ -10,7 +34,51 @@ export function selectablePathNodes(nodes: Node<CardsNodeData>[]): Node<CardsNod
         .sort((a, b) => nodeOptionLabel(a).localeCompare(nodeOptionLabel(b)))
 }
 
-export function findShortestVisiblePath(edges: CardsFlowEdge[], fromNodeId: string, toNodeId: string): PathFinderResult | null {
+export function buildStructuralPathSource(
+    nodes: Node<CardsNodeData>[],
+    edges: CardsFlowEdge[],
+    locale: CardsLocale,
+): CardsPathSource {
+    const selectableNodes = selectablePathNodes(nodes).map(structuralPathNodeOption)
+    const visibleNodeIds = new Set(selectableNodes.map((node) => node.id))
+    return {
+        mode: 'structural',
+        label: locale.pathFinder.structuralSource,
+        nodes: selectableNodes,
+        edges: edges
+            .filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target))
+            .map((edge) => ({ id: edge.id, source: edge.source, target: edge.target })),
+    }
+}
+
+export function buildKnowledgePathSource(graph: CardsKnowledgeGraph, locale: CardsLocale): CardsPathSource {
+    return {
+        mode: 'knowledge',
+        label: locale.pathFinder.knowledgeSource,
+        nodes: graph.nodes
+            .map((node) => ({
+                id: node.id,
+                label: node.label,
+                kindLabel: node.kind,
+                detail: normalizeSourcePath(node.detail || node.subtitle),
+                accent: node.color,
+            }))
+            .sort((a, b) => pathNodeOptionLabel(a).localeCompare(pathNodeOptionLabel(b))),
+        edges: graph.edges.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target })),
+    }
+}
+
+export function buildUnsupportedPathSource(mode: CardsGraphViewMode, label: string, reason: string): CardsPathSource {
+    return {
+        mode,
+        label,
+        nodes: [],
+        edges: [],
+        disabledReason: reason,
+    }
+}
+
+export function findShortestVisiblePath(edges: CardsPathEdgeOption[], fromNodeId: string, toNodeId: string): PathFinderResult | null {
     if (!fromNodeId || !toNodeId || fromNodeId === toNodeId) return null
 
     const adjacency = new Map<string, Array<{ nodeId: string; edgeId: string }>>()
@@ -49,9 +117,23 @@ export function findShortestVisiblePath(edges: CardsFlowEdge[], fromNodeId: stri
 }
 
 export function nodeOptionLabel(node: Node<CardsNodeData>): string {
+    return pathNodeOptionLabel(structuralPathNodeOption(node))
+}
+
+export function pathNodeOptionLabel(node: CardsPathNodeOption): string {
+    return node.detail ? `${node.label} (${node.kindLabel}) · ${node.detail}` : `${node.label} (${node.kindLabel})`
+}
+
+function structuralPathNodeOption(node: Node<CardsNodeData>): CardsPathNodeOption {
     const kind = node.data.eyebrow || (node.data.kind === 'symbol' && node.data.subtitle ? node.data.subtitle : node.data.kind)
     const detail = nodeOptionDetail(node)
-    return detail ? `${node.data.label} (${kind}) · ${detail}` : `${node.data.label} (${kind})`
+    return {
+        id: node.id,
+        label: node.data.label,
+        kindLabel: kind,
+        detail,
+        accent: node.data.accent,
+    }
 }
 
 function nodeOptionDetail(node: Node<CardsNodeData>): string {

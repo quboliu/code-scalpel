@@ -64,6 +64,12 @@ import { buildCardsKnowledgeSearchHits, buildCardsKnowledgeSearchResults } from 
 import { buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
+import {
+    buildKnowledgePathSource,
+    buildStructuralPathSource,
+    buildUnsupportedPathSource,
+    type CardsPathSource,
+} from '../lib/cardsPathFinder'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
@@ -578,6 +584,17 @@ function CardsGraphViewInner({
     const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
     const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
     const pathFinderCandidates = useMemo(() => viewNodes.filter((node) => !node.hidden), [viewNodes])
+    const pathFinderSource = useMemo<CardsPathSource>(() => {
+        if (graphViewMode === 'knowledge') return buildKnowledgePathSource(knowledgeGraph, locale)
+        if (graphViewMode === 'domain') {
+            return buildUnsupportedPathSource(
+                'domain',
+                locale.pathFinder.domainSource,
+                locale.pathFinder.domainUnsupported,
+            )
+        }
+        return buildStructuralPathSource(pathFinderCandidates, viewEdges, locale)
+    }, [graphViewMode, knowledgeGraph, locale, pathFinderCandidates, viewEdges])
     const tourHighlightedNodeSet = useMemo(() => new Set(tourHighlightedNodeIds), [tourHighlightedNodeIds])
 
     const nodes = useMemo(() => {
@@ -737,7 +754,7 @@ function CardsGraphViewInner({
 
     useEffect(() => {
         resetPathFinderView()
-    }, [focusedNodeId, resetPathFinderView, sliceKey])
+    }, [focusedNodeId, graphViewMode, resetPathFinderView, sliceKey])
 
     const handleMobileSidebarTabChange = useCallback((tab: CardsSidebarTab) => {
         if (tab === 'info' || tab === 'files') setMobileTab(tab)
@@ -871,6 +888,8 @@ function CardsGraphViewInner({
                 edges={knowledgeGraph.edges}
                 selection={selectedNodeId}
                 searchHitIds={knowledgeSearchHits}
+                pathNodeIds={pathFinderNodeIds}
+                pathEdgeIds={pathFinderEdgeIds}
                 onSelect={(nodeId) => {
                     if (nodeId) focusProjectNode(nodeId)
                     else clearSelection()
@@ -1019,8 +1038,7 @@ function CardsGraphViewInner({
                 <>
                     {pathFinderOpen && (
                         <CardsPathFinderModal
-                            nodes={pathFinderCandidates}
-                            edges={viewEdges}
+                            source={pathFinderSource}
                             locale={locale}
                             selectedNodeId={selectedNodeId}
                             onClose={closePathFinder}

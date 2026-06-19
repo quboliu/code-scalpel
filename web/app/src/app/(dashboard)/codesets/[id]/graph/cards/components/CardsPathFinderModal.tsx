@@ -1,31 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Node } from '@xyflow/react'
 import { Route, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
-import type { CardsFlowEdge, CardsNodeData } from '../lib/cardsModel'
 import type { CardsLocale } from '../lib/locales'
 import type { PathFinderResult } from '../lib/cardsViewTypes'
-import { findShortestVisiblePath, nodeOptionLabel, selectablePathNodes } from '../lib/cardsPathFinder'
+import type { CardsPathSource } from '../lib/cardsPathFinder'
+import { findShortestVisiblePath, pathNodeOptionLabel } from '../lib/cardsPathFinder'
 
 export function CardsPathFinderModal({
-    nodes,
-    edges,
+    source,
     locale,
     selectedNodeId,
     onClose,
     onReveal,
     onResult,
 }: {
-    nodes: Node<CardsNodeData>[]
-    edges: CardsFlowEdge[]
+    source: CardsPathSource
     locale: CardsLocale
     selectedNodeId: string | null
     onClose: () => void
     onReveal: (nodeId: string) => void
     onResult: (result: PathFinderResult | null) => void
 }) {
-    const selectableNodes = useMemo(() => selectablePathNodes(nodes), [nodes])
+    const selectableNodes = useMemo(() => source.nodes, [source.nodes])
     const nodeMap = useMemo(() => new Map(selectableNodes.map((node) => [node.id, node])), [selectableNodes])
     const [fromNodeId, setFromNodeId] = useState('')
     const [toNodeId, setToNodeId] = useState('')
@@ -44,7 +41,7 @@ export function CardsPathFinderModal({
         setPath(null)
         setStatus('idle')
         onResult(null)
-    }, [onResult, selectableNodes, selectedNodeId])
+    }, [onResult, selectableNodes, selectedNodeId, source.mode])
 
     const chooseFrom = useCallback((nodeId: string) => {
         setFromNodeId(nodeId)
@@ -69,19 +66,21 @@ export function CardsPathFinderModal({
             return
         }
         setSearching(true)
-        const result = findShortestVisiblePath(edges, fromNodeId, toNodeId)
+        const result = findShortestVisiblePath(source.edges, fromNodeId, toNodeId)
         setPath(result)
         setStatus(result ? 'found' : 'none')
         onResult(result)
         setSearching(false)
-    }, [edges, fromNodeId, onResult, toNodeId])
+    }, [fromNodeId, onResult, source.edges, toNodeId])
 
     const handleReveal = useCallback((nodeId: string) => {
         onReveal(nodeId)
         onClose()
     }, [onClose, onReveal])
 
-    const canFind = !!fromNodeId && !!toNodeId && fromNodeId !== toNodeId && !searching
+    const disabledReason = source.disabledReason
+        ?? (selectableNodes.length < 2 ? locale.pathFinder.notEnoughNodes : '')
+    const canFind = !disabledReason && !!fromNodeId && !!toNodeId && fromNodeId !== toNodeId && !searching
 
     return (
         <div
@@ -105,24 +104,33 @@ export function CardsPathFinderModal({
                 </div>
                 <div className={styles.pathFinderBody}>
                     <p className={styles.pathFinderIntro}>{locale.pathFinder.body}</p>
+                    <div className={styles.pathFinderSource} data-testid="ua-cards-path-source">
+                        <span>{locale.pathFinder.currentSource}</span>
+                        <strong>{source.label}</strong>
+                    </div>
+                    {disabledReason && (
+                        <div className={styles.pathFinderEmpty} data-testid="ua-cards-path-disabled">
+                            {disabledReason}
+                        </div>
+                    )}
                     <label className={styles.pathFinderField}>
                         <span>{locale.pathFinder.fromNode}</span>
-                        <select value={fromNodeId} onChange={(event) => chooseFrom(event.target.value)} data-testid="ua-cards-path-from">
+                        <select value={fromNodeId} onChange={(event) => chooseFrom(event.target.value)} disabled={!!disabledReason} data-testid="ua-cards-path-from">
                             <option value="">{locale.pathFinder.selectNode}</option>
                             {selectableNodes.map((node) => (
                                 <option key={node.id} value={node.id}>
-                                    {nodeOptionLabel(node)}
+                                    {pathNodeOptionLabel(node)}
                                 </option>
                             ))}
                         </select>
                     </label>
                     <label className={styles.pathFinderField}>
                         <span>{locale.pathFinder.toNode}</span>
-                        <select value={toNodeId} onChange={(event) => chooseTo(event.target.value)} data-testid="ua-cards-path-to">
+                        <select value={toNodeId} onChange={(event) => chooseTo(event.target.value)} disabled={!!disabledReason} data-testid="ua-cards-path-to">
                             <option value="">{locale.pathFinder.selectNode}</option>
                             {selectableNodes.map((node) => (
                                 <option key={node.id} value={node.id}>
-                                    {nodeOptionLabel(node)}
+                                    {pathNodeOptionLabel(node)}
                                 </option>
                             ))}
                         </select>
@@ -158,8 +166,8 @@ export function CardsPathFinderModal({
                                         >
                                             <span>{index + 1}</span>
                                             <div>
-                                                <strong>{node.data.label}</strong>
-                                                <em>{node.data.eyebrow || locale.filters[node.data.kind]} · {node.data.detail || node.data.subtitle}</em>
+                                                <strong>{node.label}</strong>
+                                                <em>{node.kindLabel}{node.detail ? ` · ${node.detail}` : ''}</em>
                                             </div>
                                         </button>
                                     )

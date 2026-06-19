@@ -37,6 +37,8 @@ export type CardsKnowledgeGraphCanvasProps = {
     edges: CardsKnowledgeEdge[]
     selection?: string | null
     searchHitIds?: Set<string>
+    pathNodeIds?: Set<string>
+    pathEdgeIds?: Set<string>
     onSelect?: (nodeId: string | null) => void
     width?: number
     height?: number
@@ -54,6 +56,7 @@ type CardsKnowledgeFlowNodeData = Record<string, unknown> & {
     accent: string
     degree: number
     isSearchHit: boolean
+    isPathHit: boolean
     isSelected: boolean
     isNeighbor: boolean
     isDimmed: boolean
@@ -98,6 +101,8 @@ function CardsKnowledgeGraphCanvasInner({
     edges,
     selection = null,
     searchHitIds,
+    pathNodeIds,
+    pathEdgeIds,
     onSelect,
     width = DEFAULT_WIDTH,
     height = DEFAULT_HEIGHT,
@@ -106,13 +111,30 @@ function CardsKnowledgeGraphCanvasInner({
 }: CardsKnowledgeGraphCanvasProps) {
     const positionedNodes = useMemo(() => ensurePositionedNodes(nodes, edges, width, height), [edges, height, nodes, width])
     const normalizedSearchHitIds = useMemo(() => searchHitIds ?? new Set<string>(), [searchHitIds])
+    const normalizedPathNodeIds = useMemo(() => pathNodeIds ?? new Set<string>(), [pathNodeIds])
+    const normalizedPathEdgeIds = useMemo(() => pathEdgeIds ?? new Set<string>(), [pathEdgeIds])
     const renderable = useMemo(() => {
         const selected = applyCardsKnowledgeSelection({ nodes: positionedNodes, edges }, selection)
+        const hasPath = normalizedPathNodeIds.size > 0 || normalizedPathEdgeIds.size > 0
         return {
-            nodes: selected.nodes as RenderablePositionedNode[],
-            edges: selected.edges,
+            nodes: selected.nodes.map((node) => {
+                const isPathHit = normalizedPathNodeIds.has(node.id)
+                return {
+                    ...node,
+                    isPathHit,
+                    isDimmed: node.isDimmed && (!hasPath || !isPathHit),
+                }
+            }) as RenderablePositionedNode[],
+            edges: selected.edges.map((edge) => {
+                const isPathHit = normalizedPathEdgeIds.has(edge.id)
+                return {
+                    ...edge,
+                    isHighlighted: edge.isHighlighted || isPathHit,
+                    isDimmed: edge.isDimmed && (!hasPath || !isPathHit),
+                }
+            }),
         }
-    }, [edges, positionedNodes, selection])
+    }, [edges, normalizedPathEdgeIds, normalizedPathNodeIds, positionedNodes, selection])
     const flowNodes = useMemo(() => toKnowledgeFlowNodes(renderable.nodes, normalizedSearchHitIds, onSelect), [normalizedSearchHitIds, onSelect, renderable.nodes])
     const flowEdges = useMemo(() => toKnowledgeFlowEdges(renderable.edges), [renderable.edges])
 
@@ -206,11 +228,13 @@ function CardsKnowledgeNodeCard({
             data-node-kind={data.kind}
             data-selected={String(data.isSelected)}
             data-neighbor={String(data.isNeighbor)}
+            data-path-hit={String(data.isPathHit)}
             data-search-hit={String(data.isSearchHit)}
             data-dimmed={String(data.isDimmed)}
             className={[
                 styles.knowledgeNodeCard,
                 data.isSelected ? styles.knowledgeNodeSelected : '',
+                data.isPathHit ? styles.knowledgeNodePathHit : '',
                 data.isNeighbor ? styles.knowledgeNodeNeighbor : '',
                 data.isSearchHit ? styles.knowledgeNodeSearchHit : '',
                 data.isDimmed ? styles.knowledgeNodeDimmed : '',
@@ -326,9 +350,10 @@ function toKnowledgeFlowNodes(
                 accent: node.color,
                 degree: node.degree,
                 isSearchHit,
+                isPathHit: node.isPathHit,
                 isSelected: node.isSelected,
                 isNeighbor: node.isNeighbor,
-                isDimmed: node.isDimmed || (hasSearch && !isSearchHit && !node.isSelected && !node.isNeighbor),
+                isDimmed: node.isDimmed || (hasSearch && !isSearchHit && !node.isSelected && !node.isNeighbor && !node.isPathHit),
                 width: dimensions.width,
                 height: dimensions.height,
                 onSelect: (nodeId) => onSelect?.(nodeId),
