@@ -7,9 +7,12 @@ import type { CardsLocale } from '../../lib/locales'
 import { cardsComplexityForSelection, selectionLabel } from '../../lib/cardsVisibleGraph'
 import type { CardsComplexity } from '../../lib/cardsViewTypes'
 import { normalizeSourcePath } from '../../lib/cardsViewUtils'
+import {
+    CARDS_FILE_CATEGORY_COLORS,
+    CARDS_NODE_TYPE_COLORS,
+    type CardsFileCategoryKey,
+} from '../../lib/cardsNodeColors'
 import { MetricGrid, SectionTitle } from './CardsPanelPrimitives'
-
-type FileCategoryKey = 'code' | 'config' | 'docs' | 'infra' | 'data' | 'domain'
 
 const EXTENSION_LANGUAGE_LABELS: Record<string, string> = {
     c: 'C',
@@ -48,15 +51,6 @@ const EXTENSION_LANGUAGE_LABELS: Record<string, string> = {
     yml: 'YAML',
 }
 
-const FILE_CATEGORY_COLORS: Record<FileCategoryKey, string> = {
-    code: '#5a9e6f',
-    config: '#8a7fd1',
-    docs: '#4a7c9b',
-    infra: '#d4a574',
-    data: '#d26b6b',
-    domain: '#c58bd6',
-}
-
 export function ProjectOverviewPanel({
     model,
     locale,
@@ -81,9 +75,9 @@ export function ProjectOverviewPanel({
     const totalNodes = model.stats.packages + model.stats.files + model.stats.renderedSymbols
     const avgConnections = totalNodes > 0 ? ((model.stats.renderedRelations * 2) / totalNodes).toFixed(1) : '0'
     const typeRows = [
-        { label: locale.nodeKinds.package, count: model.stats.packages, color: '#d4a574', icon: Box },
-        { label: locale.nodeKinds.file, count: model.stats.files, color: '#4a7c9b', icon: FileCode2 },
-        { label: locale.nodeKinds.symbol, count: model.stats.renderedSymbols, color: '#5a9e6f', icon: Braces },
+        { key: 'package', label: locale.nodeKinds.package, count: model.stats.packages, color: CARDS_NODE_TYPE_COLORS.package, icon: Box },
+        { key: 'file', label: locale.nodeKinds.file, count: model.stats.files, color: CARDS_NODE_TYPE_COLORS.file, icon: FileCode2 },
+        { key: 'symbol', label: locale.nodeKinds.symbol, count: model.stats.renderedSymbols, color: CARDS_NODE_TYPE_COLORS.symbol, icon: Braces },
     ]
     const fileCategoryRows = buildFileCategoryRows(model.files, locale)
     const languageRows = buildLanguageRows(model.files)
@@ -187,7 +181,11 @@ export function ProjectOverviewPanel({
                     <div className={styles.insightBreakdown}>
                         {fileCategoryRows.map((row) => (
                             <div key={row.key} className={styles.insightRow}>
-                                <span className={styles.typeDot} style={{ background: row.color }} />
+                                <span
+                                    className={styles.typeDot}
+                                    data-testid={`ua-cards-file-category-dot-${row.key}`}
+                                    style={{ background: row.color }}
+                                />
                                 <span>{row.label}</span>
                                 <strong>{row.count}</strong>
                             </div>
@@ -217,11 +215,18 @@ export function ProjectOverviewPanel({
                     return (
                         <div key={row.label} className={styles.typeRow}>
                             <Icon />
-                            <span className={styles.typeDot} style={{ background: row.color }} />
+                            <span
+                                className={styles.typeDot}
+                                data-testid={`ua-cards-type-dot-${row.key}`}
+                                style={{ background: row.color }}
+                            />
                             <span>{row.label}</span>
                             <strong>{row.count}</strong>
                             <div className={styles.progressTrack}>
-                                <div style={{ width: `${totalNodes > 0 ? Math.max(2, (row.count / totalNodes) * 100) : 0}%`, background: row.color }} />
+                                <div
+                                    data-testid={`ua-cards-type-progress-${row.key}`}
+                                    style={{ width: `${totalNodes > 0 ? Math.max(2, (row.count / totalNodes) * 100) : 0}%`, background: row.color }}
+                                />
                             </div>
                         </div>
                     )
@@ -339,12 +344,12 @@ function buildLanguageRows(files: CardsFile[]): Array<{ label: string; count: nu
 }
 
 function buildFileCategoryRows(files: CardsFile[], locale: CardsLocale): Array<{
-    key: FileCategoryKey
+    key: CardsFileCategoryKey
     label: string
     color: string
     count: number
 }> {
-    const counts: Record<FileCategoryKey, number> = {
+    const counts: Record<CardsFileCategoryKey, number> = {
         code: 0,
         config: 0,
         docs: 0,
@@ -353,7 +358,7 @@ function buildFileCategoryRows(files: CardsFile[], locale: CardsLocale): Array<{
         domain: 0,
     }
     for (const file of files) counts[fileCategory(file)] += 1
-    const labels: Record<FileCategoryKey, string> = {
+    const labels: Record<CardsFileCategoryKey, string> = {
         code: locale.common.code,
         config: locale.common.config,
         docs: locale.common.docs,
@@ -361,13 +366,13 @@ function buildFileCategoryRows(files: CardsFile[], locale: CardsLocale): Array<{
         data: locale.common.data,
         domain: locale.common.domain,
     }
-    return (Object.keys(counts) as FileCategoryKey[])
-        .map((key) => ({ key, label: labels[key], color: FILE_CATEGORY_COLORS[key], count: counts[key] }))
+    return (Object.keys(counts) as CardsFileCategoryKey[])
+        .map((key) => ({ key, label: labels[key], color: CARDS_FILE_CATEGORY_COLORS[key], count: counts[key] }))
         .filter((row) => row.count > 0)
         .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
 }
 
-function fileCategory(file: CardsFile): FileCategoryKey {
+function fileCategory(file: CardsFile): CardsFileCategoryKey {
     const source = fileSource(file)
     const extension = fileExtension(file)
     const base = baseFileName(source)

@@ -32,6 +32,15 @@ describe('Cards ProjectOverviewPanel diff summary', () => {
         expect(summary.textContent).toContain('Runtime api')
         expect(summary.textContent).toContain('1 个变更文件没有映射到图谱')
     })
+
+    it('renders overview distribution colors from UA theme variables', () => {
+        renderOverview()
+
+        expect(screen.getByTestId('ua-cards-type-dot-package').getAttribute('style')).toContain('--color-node-module')
+        expect(screen.getByTestId('ua-cards-type-dot-file').getAttribute('style')).toContain('--color-node-file')
+        expect(screen.getByTestId('ua-cards-type-progress-symbol').getAttribute('style')).toContain('--color-node-function')
+        expect(screen.getByTestId('ua-cards-file-category-dot-code').getAttribute('style')).toContain('--color-node-function')
+    })
 })
 
 function renderOverview(diffOverlay?: CardsDiffOverlay) {

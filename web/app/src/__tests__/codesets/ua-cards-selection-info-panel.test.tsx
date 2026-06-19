@@ -64,6 +64,7 @@ describe('Cards InfoPanel UA node info parity', () => {
 
         render(<InfoPanel selection={model.symbolSelection} model={model} locale={getCardsLocale('zh')} onPick={onPick} onOpenCode={onOpenCode} />)
 
+        expect(screen.getByText('Method').getAttribute('style')).toContain('--color-node-function')
         expect(screen.getByTestId('ua-cards-source-locator').textContent).toContain('L10-L18')
         expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('->')
         expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('Build')

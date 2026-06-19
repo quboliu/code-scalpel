@@ -15,6 +15,7 @@ import { cardsComplexityForSelection } from '../../lib/cardsVisibleGraph'
 import type { CardsComplexity } from '../../lib/cardsViewTypes'
 import { copyTextToClipboard } from '../../lib/cardsClipboard'
 import { buildCardsExplainPrompt } from '../../lib/cardsExplainContext'
+import { cardsIdentityAccent } from '../../lib/cardsNodeColors'
 import { CardsRelationshipPanel } from './CardsRelationshipPanel'
 import { MetricGrid, SectionTitle } from './CardsPanelPrimitives'
 
@@ -361,7 +362,7 @@ function identityForSelection(selection: CardsSelection, model: CardsGraphModel,
         subtitle: selection.file?.name ?? normalizeSourcePath(symbol.fileId),
         summary: `${symbol.degree} ${locale.panel.degree}${locale.common.listSeparator}${symbol.incoming.length} ${locale.panel.incoming}${locale.common.listSeparator}${symbol.outgoing.length} ${locale.panel.outgoing}${locale.common.listSeparator}${symbol.loc} ${locale.panel.loc}${locale.common.sentenceEnd}`,
         path: normalizeSourcePath(symbol.fileId),
-        accent: '#5a9e6f',
+        accent: cardsIdentityAccent(selection),
         stats: [
             { label: locale.panel.incoming, value: symbol.incoming.length },
             { label: locale.panel.outgoing, value: symbol.outgoing.length },
