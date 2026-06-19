@@ -42,3 +42,10 @@
 ## 5. 闭环结论
 
 本任务已完成最小闭环。当前分支提供了 UA 原生 graph 接入前的类型边界和 fail-closed runtime guard，可支撑后续 DomainGraph / KnowledgeGraph 原生数据接入。
+
+## 6. 主线接收状态
+
+- 已接收进 `main`。
+- 主线提交: `ab05cf17`。
+- 接收后测试、TypeScript 和 lint 均通过。
+- 当前仍未接入 UI 或数据加载流程，后续切片需要在 loader / adapter 层调用这些 guard。

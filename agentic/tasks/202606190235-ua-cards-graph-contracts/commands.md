@@ -52,3 +52,12 @@
 | 48 | `git add agentic/tasks/202606190235-ua-cards-graph-contracts web/app/src/__tests__/codesets/ua-cards-graph-contracts.test.ts web/app/src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaGraphTypes.ts web/app/src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaGraphGuards.ts` | 暂存本任务允许范围文件 | 成功 |
 | 49 | `git commit -m "feat(cards): 新增 UA graph 契约与 guard" -m "task: 202606190235-ua-cards-graph-contracts"` | 创建本地提交 | 成功 |
 | 50 | `git status --short` | 提交后确认 worktree 状态 | 成功，worktree clean |
+| 51 | `git show --stat --oneline 2fc4ca5b` / `git show --name-only --format=fuller 2fc4ca5b` | 主线接收前审查 worker 提交 | 成功；确认只包含 contract/guard/test 和本任务文档 |
+| 52 | `git show 2fc4ca5b:<path>` | 抽查类型、guard 和测试实现 | 成功 |
+| 53 | `git cherry-pick 2fc4ca5b` | 将 worker 提交接收到 `main` | 成功；生成主线提交 `ab05cf17` |
+| 54 | `npm test -- src/__tests__/codesets/ua-cards-graph-contracts.test.ts` | 主线接收后运行目标测试 | 成功；7 tests passed |
+| 55 | `npx tsc --noEmit` | 主线接收后运行 TypeScript 检查 | 成功 |
+| 56 | `npm run lint` | 主线接收后运行 lint | 成功；仅有仓库既有 warning |
+| 57 | `apply_patch` | 补充主线接收验证记录 | 成功 |
+| 58 | `git add ... && git commit ...` | 提交主线接收文档更新 | 成功 |
+| 59 | `git push` | 推送到 `origin/main` | 成功 |

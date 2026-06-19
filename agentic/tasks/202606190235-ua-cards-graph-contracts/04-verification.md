@@ -32,3 +32,12 @@
 ## 5. 结论
 
 最小必要验证已完成。UA graph contract 类型、guard 与 helper 满足 fail-closed 要求，可作为后续 DomainGraph / KnowledgeGraph 原生数据接入前置基础。
+
+## 6. 主线接收验证
+
+- 接收方式: 在 `main` 上 cherry-pick worker commit `2fc4ca5b`，生成主线提交 `ab05cf17`。
+- 主线验证:
+  - `npm test -- src/__tests__/codesets/ua-cards-graph-contracts.test.ts`: 通过，7 tests。
+  - `npx tsc --noEmit`: 通过。
+  - `npm run lint`: 通过，仅有仓库既有 warning。
+- 结论: 主线接收无冲突、无新增编译或 lint 错误。
