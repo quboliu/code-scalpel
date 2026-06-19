@@ -121,7 +121,8 @@ export function useCardsKeyboardShortcuts({
             if (matchesShortcut(event, 'help', textEntry)) {
                 event.preventDefault()
                 event.stopPropagation()
-                openHelp()
+                if (helpOpen) closeHelp()
+                else openHelp()
                 return
             }
             if (matchesShortcut(event, 'tourNext', textEntry)) {

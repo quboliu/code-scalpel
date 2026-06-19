@@ -40,6 +40,10 @@ const SELECTORS = {
     knowledgeInfo: tid('ua-cards-knowledge-info-panel'),
     knowledgeRelations: tid('ua-cards-knowledge-relations'),
     knowledgeRelationsEmpty: tid('ua-cards-knowledge-relations-empty'),
+    searchInput: tid('ua-cards-search-input'),
+    helpOverlay: tid('ua-cards-help-overlay'),
+    exportMenu: tid('ua-cards-export-menu'),
+    pathFinderDialog: '[role="dialog"][aria-labelledby="ua-cards-path-title"]',
     personaLearn: tid('ua-cards-persona-learn'),
     learnPanel: tid('ua-cards-learn-panel'),
     learnStart: tid('ua-cards-learn-start'),
@@ -273,6 +277,7 @@ async function runLiveSmoke(config) {
         await runCheck('load cards route', () => loadCardsRoute(page, config, route))
         await runCheck('cards canvas appears', () => checkCardsCanvas(page))
         await runCheck('view switch and mode buttons exist', () => checkModeButtons(page))
+        await runCheck('keyboard shortcuts operate panels', () => checkKeyboardShortcuts(page))
         await runCheck('files tab opens and searches', () => checkFilesTab(page))
         await runCheck('knowledge mode selects node and shows panel', () => checkKnowledgeMode(page))
         await runCheck('learn tab starts tour', () => checkLearnTour(page))
@@ -414,6 +419,41 @@ async function checkModeButtons(page) {
     return { controls: selectors.length, cardsPressed }
 }
 
+async function checkKeyboardShortcuts(page) {
+    await pressShortcut(page, '/')
+    await waitFor(page, SELECTORS.searchInput, 'Search input')
+    const searchFocused = await page.$eval(SELECTORS.searchInput, (el) => document.activeElement === el)
+    if (!searchFocused) throw new Error('Search input did not receive focus after / shortcut.')
+    await page.keyboard.press('Escape')
+    await blurActiveElement(page)
+    await sleep(150)
+
+    await pressShortcut(page, '?')
+    await waitFor(page, SELECTORS.helpOverlay, 'Help overlay')
+    await pressShortcut(page, '?')
+    await waitUntilGone(page, SELECTORS.helpOverlay, 'Help overlay')
+
+    await pressShortcut(page, 'f')
+    await waitFor(page, SELECTORS.filterPanel, 'Filter panel from keyboard')
+    await page.keyboard.press('Escape')
+    await waitUntilGone(page, SELECTORS.filterPanel, 'Filter panel')
+
+    await pressShortcut(page, 'e')
+    await waitFor(page, SELECTORS.exportMenu, 'Export menu from keyboard')
+    await page.keyboard.press('Escape')
+    await waitUntilGone(page, SELECTORS.exportMenu, 'Export menu')
+
+    await pressShortcut(page, 'p')
+    await waitFor(page, SELECTORS.pathFinderDialog, 'Path finder dialog from keyboard')
+    await page.keyboard.press('Escape')
+    await waitUntilGone(page, SELECTORS.pathFinderDialog, 'Path finder dialog')
+
+    return {
+        searchFocused,
+        checked: ['search', 'help-toggle', 'filter', 'export', 'pathfinder'],
+    }
+}
+
 async function checkFilesTab(page) {
     await click(page, SELECTORS.sidebarFiles, 'Files tab')
     await waitFor(page, SELECTORS.filesPanel, 'Files panel')
@@ -514,6 +554,18 @@ async function waitFor(page, selector, label, timeout = DEFAULT_TIMEOUT_MS) {
     }
 }
 
+async function waitUntilGone(page, selector, label, timeout = DEFAULT_TIMEOUT_MS) {
+    try {
+        await page.waitForFunction(
+            (targetSelector) => !document.querySelector(targetSelector),
+            { timeout },
+            selector,
+        )
+    } catch {
+        throw new Error(`Timed out waiting for ${label} to close: ${selector}`)
+    }
+}
+
 async function exists(page, selector) {
     return Boolean(await page.$(selector))
 }
@@ -526,6 +578,25 @@ async function click(page, selector, label) {
     await waitFor(page, selector, label)
     await page.click(selector)
     await sleep(250)
+}
+
+async function pressShortcut(page, key) {
+    if (key === '?') {
+        await page.keyboard.down('Shift')
+        await page.keyboard.press('/')
+        await page.keyboard.up('Shift')
+        await sleep(250)
+        return
+    }
+    await page.keyboard.press(key)
+    await sleep(250)
+}
+
+async function blurActiveElement(page) {
+    await page.evaluate(() => {
+        const active = document.activeElement
+        if (active instanceof HTMLElement) active.blur()
+    })
 }
 
 async function clearAndType(page, selector, text) {
