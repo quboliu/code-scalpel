@@ -57,7 +57,7 @@ describe('Cards InfoPanel UA node info parity', () => {
         expect(onPick).toHaveBeenCalledWith('symbol:Analyze')
     })
 
-    it('renders symbol line range and one-hop relationship direction', () => {
+    it('groups symbol one-hop relationships by direction and type', () => {
         const model = createModel()
         const onPick = vi.fn()
         const onOpenCode = vi.fn()
@@ -66,14 +66,21 @@ describe('Cards InfoPanel UA node info parity', () => {
 
         expect(screen.getByText('Method').getAttribute('style')).toContain('--color-node-function')
         expect(screen.getByTestId('ua-cards-source-locator').textContent).toContain('L10-L18')
-        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('->')
-        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('Build')
+        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('出边')
+        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('CALLS')
+        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('入边')
+        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('REFERENCES')
+        expect(screen.getAllByTestId('ua-cards-relationship-group')).toHaveLength(2)
+        expect(screen.getAllByTestId('ua-cards-relationship-group-count').map((item) => item.textContent)).toEqual(['1', '1'])
 
         fireEvent.click(screen.getByText('打开代码'))
         expect(onOpenCode).toHaveBeenCalledWith(model.symbolSelection)
 
-        fireEvent.click(screen.getByTestId('ua-cards-relationship-row'))
+        const rows = screen.getAllByTestId('ua-cards-relationship-row')
+        fireEvent.click(rows[0])
         expect(onPick).toHaveBeenCalledWith('symbol:Build')
+        fireEvent.click(rows[1])
+        expect(onPick).toHaveBeenCalledWith('symbol:Bootstrap')
     })
 })
 
@@ -84,13 +91,23 @@ type TestModel = CardsGraphModel & {
 }
 
 function createModel(): TestModel {
-    const relation: CardsRelation = {
+    const callsRelation: CardsRelation = {
         id: 'rel:Analyze->Build',
         source: 'Analyze',
         target: 'Build',
         sourceNodeId: 'symbol:Analyze',
         targetNodeId: 'symbol:Build',
         relType: 'CALLS',
+        scope: 'symbol',
+        aggregated: false,
+    }
+    const referencesRelation: CardsRelation = {
+        id: 'rel:Bootstrap->Analyze',
+        source: 'Bootstrap',
+        target: 'Analyze',
+        sourceNodeId: 'symbol:Bootstrap',
+        targetNodeId: 'symbol:Analyze',
+        relType: 'REFERENCES',
         scope: 'symbol',
         aggregated: false,
     }
@@ -105,8 +122,8 @@ function createModel(): TestModel {
         startLine: 10,
         endLine: 18,
         rendered: true,
-        incoming: [],
-        outgoing: [relation],
+        incoming: [referencesRelation],
+        outgoing: [callsRelation],
     }
     const build: CardsSymbol = {
         id: 'Build',
@@ -119,8 +136,22 @@ function createModel(): TestModel {
         startLine: 24,
         endLine: 29,
         rendered: true,
-        incoming: [relation],
+        incoming: [callsRelation],
         outgoing: [],
+    }
+    const bootstrap: CardsSymbol = {
+        id: 'Bootstrap',
+        nodeId: 'symbol:Bootstrap',
+        fileId: 'pkg/rag/context.ts',
+        name: 'Bootstrap',
+        kind: 'Function',
+        loc: 7,
+        degree: 1,
+        startLine: 31,
+        endLine: 37,
+        rendered: true,
+        incoming: [],
+        outgoing: [referencesRelation],
     }
     const file: CardsFile = {
         id: 'pkg/rag/context.ts',
@@ -129,10 +160,10 @@ function createModel(): TestModel {
         packageId: 'pkg/rag',
         color: '#d4a574',
         loc: 96,
-        symbolCount: 2,
-        renderedSymbolCount: 2,
+        symbolCount: 3,
+        renderedSymbolCount: 3,
         hiddenSymbolCount: 0,
-        symbols: [analyze, build],
+        symbols: [analyze, build, bootstrap],
     }
     const pkg: CardsPackage = {
         id: 'pkg/rag',
@@ -148,55 +179,71 @@ function createModel(): TestModel {
     const fileSelection: Extract<CardsSelection, { kind: 'file' }> = { kind: 'file', id: file.id, nodeId: file.nodeId, file, pkg }
     const symbolSelection: Extract<CardsSelection, { kind: 'symbol' }> = { kind: 'symbol', id: analyze.id, nodeId: analyze.nodeId, symbol: analyze, file, pkg }
     const buildSelection: Extract<CardsSelection, { kind: 'symbol' }> = { kind: 'symbol', id: build.id, nodeId: build.nodeId, symbol: build, file, pkg }
+    const bootstrapSelection: Extract<CardsSelection, { kind: 'symbol' }> = { kind: 'symbol', id: bootstrap.id, nodeId: bootstrap.nodeId, symbol: bootstrap, file, pkg }
     const nodeToSelection = new Map<string, CardsSelection>([
         [pkg.nodeId, packageSelection],
         [file.nodeId, fileSelection],
         [analyze.nodeId, symbolSelection],
         [build.nodeId, buildSelection],
+        [bootstrap.nodeId, bootstrapSelection],
     ])
-    const edge: CardsFlowEdge = {
-        id: relation.id,
-        source: relation.sourceNodeId,
-        target: relation.targetNodeId,
+    const callsEdge: CardsFlowEdge = {
+        id: callsRelation.id,
+        source: callsRelation.sourceNodeId,
+        target: callsRelation.targetNodeId,
         data: {
             kind: 'relation',
-            relType: relation.relType,
-            scope: relation.scope,
-            sourceEntity: relation.source,
-            targetEntity: relation.target,
+            relType: callsRelation.relType,
+            scope: callsRelation.scope,
+            sourceEntity: callsRelation.source,
+            targetEntity: callsRelation.target,
+        },
+    }
+    const referencesEdge: CardsFlowEdge = {
+        id: referencesRelation.id,
+        source: referencesRelation.sourceNodeId,
+        target: referencesRelation.targetNodeId,
+        data: {
+            kind: 'relation',
+            relType: referencesRelation.relType,
+            scope: referencesRelation.scope,
+            sourceEntity: referencesRelation.source,
+            targetEntity: referencesRelation.target,
         },
     }
 
     return {
         nodes: [],
-        edges: [edge],
+        edges: [callsEdge, referencesEdge],
         overviewNodes: [],
         overviewEdges: [],
         packageOverviewByLayer: new Map(),
         layerByPackage: new Map(),
-        detailByPackage: new Map([[pkg.id, { nodes: [], edges: [edge] }]]),
+        detailByPackage: new Map([[pkg.id, { nodes: [], edges: [callsEdge, referencesEdge] }]]),
         layers: [],
         packages: [pkg],
         files: [file],
-        symbols: [analyze, build],
-        relations: [relation],
+        symbols: [analyze, build, bootstrap],
+        relations: [callsRelation, referencesRelation],
         nodeToSelection,
         neighborsByNode: new Map([
-            [analyze.nodeId, new Set([build.nodeId])],
+            [analyze.nodeId, new Set([build.nodeId, bootstrap.nodeId])],
             [build.nodeId, new Set([analyze.nodeId])],
+            [bootstrap.nodeId, new Set([analyze.nodeId])],
         ]),
         edgeIdsByNode: new Map([
-            [analyze.nodeId, new Set([edge.id])],
-            [build.nodeId, new Set([edge.id])],
+            [analyze.nodeId, new Set([callsEdge.id, referencesEdge.id])],
+            [build.nodeId, new Set([callsEdge.id])],
+            [bootstrap.nodeId, new Set([referencesEdge.id])],
         ]),
         stats: {
             packages: 1,
             files: 1,
-            symbols: 2,
-            renderedSymbols: 2,
+            symbols: 3,
+            renderedSymbols: 3,
             hiddenSymbols: 0,
-            relations: 1,
-            renderedRelations: 1,
+            relations: 2,
+            renderedRelations: 2,
         },
         issues: [],
         packageSelection,

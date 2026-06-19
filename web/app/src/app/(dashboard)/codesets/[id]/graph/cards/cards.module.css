@@ -4289,6 +4289,60 @@
     border-radius: 8px;
 }
 
+.relationshipGroup {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid rgba(212, 165, 116, .14);
+}
+
+.relationshipGroup:last-child {
+    border-bottom: 0;
+}
+
+.relationshipGroupHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: rgba(212, 165, 116, .055);
+    border-bottom: 1px solid rgba(212, 165, 116, .08);
+    padding: 7px 9px;
+}
+
+.relationshipGroupTitle {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+    color: var(--ua-text-primary);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: uppercase;
+}
+
+.relationshipGroupType {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ua-accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.relationshipGroupCount {
+    display: inline-flex;
+    min-width: 22px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(212, 165, 116, .22);
+    border-radius: 999px;
+    color: var(--ua-text-muted);
+    font-size: 10px;
+    font-weight: 800;
+}
+
 .relationshipRow {
     display: flex;
     width: 100%;

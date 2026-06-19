@@ -10,6 +10,7 @@ type RelationshipRow = {
     relatedNodeId: string
     relatedLabel: string
     relatedKind: string
+    direction: 'outgoing' | 'incoming'
     arrow: string
     relType: string
     directionLabel: string
@@ -17,6 +18,13 @@ type RelationshipRow = {
     aggregated: boolean
     explanation: string
     entityPath?: string
+}
+
+type RelationshipGroup = {
+    id: string
+    directionLabel: string
+    relType: string
+    rows: RelationshipRow[]
 }
 
 const MAX_RELATIONSHIP_ROWS = 12
@@ -33,6 +41,7 @@ export function CardsRelationshipPanel({
     onPick: (nodeId: string) => void
 }) {
     const rows = relationshipRows(selection, model, locale)
+    const groups = groupRelationshipRows(rows.slice(0, MAX_RELATIONSHIP_ROWS))
     return (
         <section className={styles.relationshipPanel} data-testid="ua-cards-relationship-panel">
             <SectionTitle>{locale.panel.oneHopNetwork} · {rows.length}</SectionTitle>
@@ -40,36 +49,53 @@ export function CardsRelationshipPanel({
                 <div className={styles.relationshipEmpty}>{locale.panel.noRelations}</div>
             ) : (
                 <div className={styles.relationshipList}>
-                    {rows.slice(0, MAX_RELATIONSHIP_ROWS).map((row) => (
-                        <button
-                            key={row.id}
-                            type="button"
-                            className={styles.relationshipRow}
-                            onClick={() => onPick(row.relatedNodeId)}
-                            data-testid="ua-cards-relationship-row"
+                    {groups.map((group) => (
+                        <div
+                            key={group.id}
+                            className={styles.relationshipGroup}
+                            data-testid="ua-cards-relationship-group"
                         >
-                            <span className={styles.relationshipRowHeader}>
-                                <span className={styles.kindPill}>{row.relType}</span>
-                                <span className={styles.relationshipArrow}>{row.arrow}</span>
-                                <span className={styles.relationshipNodeText}>{row.relatedLabel}</span>
-                                <span className={styles.listMeta}>{row.directionLabel}</span>
-                            </span>
-                            <span className={styles.relationshipExplanation}>
-                                <strong>{locale.panel.pathExplanation}</strong>
-                                {row.explanation}
-                            </span>
-                            {row.entityPath ? (
-                                <span className={styles.relationshipEntityPath}>
-                                    <strong>{locale.panel.entityPath}</strong>
-                                    {row.entityPath}
+                            <div className={styles.relationshipGroupHeader}>
+                                <span className={styles.relationshipGroupTitle}>
+                                    <span>{group.directionLabel}</span>
+                                    <span className={styles.relationshipGroupType}>{group.relType}</span>
                                 </span>
-                            ) : null}
-                            <span className={styles.relationshipRowMeta}>
-                                <span>{row.relatedKind}</span>
-                                {row.scope ? <span>{locale.panel.scope}: {row.scope}</span> : null}
-                                {row.aggregated ? <span>{locale.panel.aggregated}</span> : null}
-                            </span>
-                        </button>
+                                <span className={styles.relationshipGroupCount} data-testid="ua-cards-relationship-group-count">
+                                    {group.rows.length}
+                                </span>
+                            </div>
+                            {group.rows.map((row) => (
+                                <button
+                                    key={row.id}
+                                    type="button"
+                                    className={styles.relationshipRow}
+                                    onClick={() => onPick(row.relatedNodeId)}
+                                    data-testid="ua-cards-relationship-row"
+                                >
+                                    <span className={styles.relationshipRowHeader}>
+                                        <span className={styles.kindPill}>{row.relType}</span>
+                                        <span className={styles.relationshipArrow}>{row.arrow}</span>
+                                        <span className={styles.relationshipNodeText}>{row.relatedLabel}</span>
+                                        <span className={styles.listMeta}>{row.directionLabel}</span>
+                                    </span>
+                                    <span className={styles.relationshipExplanation}>
+                                        <strong>{locale.panel.pathExplanation}</strong>
+                                        {row.explanation}
+                                    </span>
+                                    {row.entityPath ? (
+                                        <span className={styles.relationshipEntityPath}>
+                                            <strong>{locale.panel.entityPath}</strong>
+                                            {row.entityPath}
+                                        </span>
+                                    ) : null}
+                                    <span className={styles.relationshipRowMeta}>
+                                        <span>{row.relatedKind}</span>
+                                        {row.scope ? <span>{locale.panel.scope}: {row.scope}</span> : null}
+                                        {row.aggregated ? <span>{locale.panel.aggregated}</span> : null}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
                     ))}
                 </div>
             )}
@@ -82,6 +108,7 @@ function relationshipRows(selection: CardsSelection, model: CardsGraphModel, loc
         .filter((edge) => edge.source === selection.nodeId || edge.target === selection.nodeId)
         .map((edge) => {
             const currentIsSource = edge.source === selection.nodeId
+            const direction: RelationshipRow['direction'] = currentIsSource ? 'outgoing' : 'incoming'
             const relatedRawNodeId = currentIsSource ? edge.target : edge.source
             const relatedNodeId = clickableNodeId(relatedRawNodeId, model)
             const sourceLabel = endpointLabel(edge, edge.source, model)
@@ -95,6 +122,7 @@ function relationshipRows(selection: CardsSelection, model: CardsGraphModel, loc
                 relatedNodeId,
                 relatedLabel: endpointLabel(edge, relatedRawNodeId, model),
                 relatedKind: relatedSelection ? selectionKindLabel(relatedSelection, locale) : nodeKindFallback(relatedRawNodeId, locale),
+                direction,
                 arrow: currentIsSource ? '->' : '<-',
                 relType,
                 directionLabel: currentIsSource ? locale.panel.outgoing : locale.panel.incoming,
@@ -104,7 +132,33 @@ function relationshipRows(selection: CardsSelection, model: CardsGraphModel, loc
                 entityPath,
             }
         })
-        .sort((a, b) => Number(a.aggregated) - Number(b.aggregated) || a.relType.localeCompare(b.relType) || a.relatedLabel.localeCompare(b.relatedLabel))
+        .sort((a, b) => directionRank(a.direction) - directionRank(b.direction)
+            || Number(a.aggregated) - Number(b.aggregated)
+            || a.relType.localeCompare(b.relType)
+            || a.relatedLabel.localeCompare(b.relatedLabel))
+}
+
+function groupRelationshipRows(rows: RelationshipRow[]): RelationshipGroup[] {
+    const groups = new Map<string, RelationshipGroup>()
+    for (const row of rows) {
+        const id = `${row.direction}:${row.relType}`
+        const group = groups.get(id)
+        if (group) {
+            group.rows.push(row)
+            continue
+        }
+        groups.set(id, {
+            id,
+            directionLabel: row.directionLabel,
+            relType: row.relType,
+            rows: [row],
+        })
+    }
+    return Array.from(groups.values())
+}
+
+function directionRank(direction: RelationshipRow['direction']): number {
+    return direction === 'outgoing' ? 0 : 1
 }
 
 function collectRelationshipEdges(model: CardsGraphModel): CardsFlowEdge[] {
