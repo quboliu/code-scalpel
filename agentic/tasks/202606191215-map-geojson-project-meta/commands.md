@@ -12,3 +12,9 @@
 | 8 | `go test ./pkg/api/graph` | graph API 包测试 | 成功 |
 | 9 | `go test ./...` | 全量 Go 测试 | 成功 |
 | 10 | `rg -n "services:|server:|api:|backend:|code-scalpel-server|container_name|Dockerfile.server" deployments/...` | 确认后端 compose 服务名 | 成功 |
+| 11 | `docker compose -f deployments/docker-compose.yml up -d --build server` | 部署后端 server | 成功；server 重建并启动，decompiler 因依赖关系也重建 |
+| 12 | `docker ps --filter name=codescalpel-server ...` | 检查后端容器状态 | 成功，server healthy |
+| 13 | `curl -s -o /tmp/server-health.out -w '%{http_code}\n' http://localhost:8080/health` | 后端健康检查 | 成功，返回 200 |
+| 14 | `curl ... /api/v1/projects/.../graph/map/geojson` | live GeoJSON project meta 检查 | 成功，`properties.project` 存在并含真实项目元信息 |
+| 15 | `node scripts/verify-ua-cards-parity.cjs` | Cards live smoke | 成功，10 个检查全部通过，console error 0 |
+| 16 | `frontend-verify withPage` | 真实浏览器验证 Overview 显示项目元信息 | 成功，h2 为 `code-scalpel (dogfood)`，截图 `/tmp/ua-cards-project-meta-overview-live.png` |
