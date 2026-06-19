@@ -16,3 +16,5 @@
 | 12 | `curl -sS -o /tmp/cs-frontend-3000.html -w '%{http_code}\n' http://localhost:3000/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph` | 验证 3000 HTTP 可达 | 成功，HTTP 200 |
 | 13 | `frontend-verify withPage` | 真实浏览器验证 Cards container search propagation | 成功，`hitCounts=[3,0]`、`expanded=0`、`CONSOLE_ERRORS=0`，截图 `/tmp/ua-cards-container-search-propagation.png` |
 | 14 | `multi_agent_v1.close_agent` | 关闭 Schrodinger 子代理 | 成功 |
+| 15 | `git commit -m "feat(cards): 增加 container 搜索命中传播" -m "task: 202606191025-ua-cards-container-search-propagation"` | 提交本任务实现 | 成功，提交 `a0dc9a49` |
+| 16 | `git push` | 推送本任务实现到远端 main | 成功，`main -> main` |
