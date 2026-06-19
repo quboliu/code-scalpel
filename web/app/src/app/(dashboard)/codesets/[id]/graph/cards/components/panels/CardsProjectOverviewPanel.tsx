@@ -1,10 +1,12 @@
-import { Box, Braces, FileCode2, Sparkles } from 'lucide-react'
+import { Box, Braces, FileCode2, GitCompare, Sparkles } from 'lucide-react'
 
 import styles from '../../cards.module.css'
-import type { CardsFile, CardsGraphModel, CardsSelection } from '../../lib/cardsModel'
+import type { CardsFile, CardsGraphModel, CardsLayer, CardsSelection } from '../../lib/cardsModel'
+import type { CardsDiffOverlay } from '../../lib/cardsDiffOverlay'
 import type { CardsLocale } from '../../lib/locales'
 import { cardsComplexityForSelection, selectionLabel } from '../../lib/cardsVisibleGraph'
 import type { CardsComplexity } from '../../lib/cardsViewTypes'
+import { normalizeSourcePath } from '../../lib/cardsViewUtils'
 import { MetricGrid, SectionTitle } from './CardsPanelPrimitives'
 
 type FileCategoryKey = 'code' | 'config' | 'docs' | 'infra' | 'data' | 'domain'
@@ -58,6 +60,7 @@ const FILE_CATEGORY_COLORS: Record<FileCategoryKey, string> = {
 export function ProjectOverviewPanel({
     model,
     locale,
+    diffOverlay,
     activeLayerId,
     tourActive,
     tourIndex,
@@ -67,6 +70,7 @@ export function ProjectOverviewPanel({
 }: {
     model: CardsGraphModel
     locale: CardsLocale
+    diffOverlay?: CardsDiffOverlay
     activeLayerId: string | null
     tourActive: boolean
     tourIndex: number
@@ -84,6 +88,10 @@ export function ProjectOverviewPanel({
     const fileCategoryRows = buildFileCategoryRows(model.files, locale)
     const languageRows = buildLanguageRows(model.files)
     const complexityRows = buildComplexityRows(model, locale)
+    const activeDiffOverlay = diffOverlay && diffOverlay.changedNodeIds.size > 0 ? diffOverlay : null
+    const diffSummary = activeDiffOverlay
+        ? buildDiffSummaryRows(model, activeDiffOverlay)
+        : null
     const topConnected = Array.from(model.neighborsByNode.entries())
         .sort((a, b) => b[1].size - a[1].size)
         .slice(0, 5)
@@ -106,6 +114,47 @@ export function ProjectOverviewPanel({
                     [locale.common.types, 3],
                 ]}
             />
+
+            {diffSummary ? (
+                <div className={styles.overviewCard} data-testid="ua-cards-diff-summary">
+                    <div className={styles.overviewCardHeader}>
+                        <GitCompare />
+                        <span>{locale.common.diff}</span>
+                    </div>
+                    <MetricGrid
+                        items={[
+                            [locale.diffAnalysis.changedNodes, diffSummary.changedCount],
+                            [locale.diffAnalysis.affectedNodes, diffSummary.affectedCount],
+                            [locale.diffAnalysis.impactedRelations, diffSummary.impactedRelationCount],
+                            [locale.diffAnalysis.unmappedFiles, diffSummary.unmappedCount],
+                        ]}
+                    />
+                    <SectionTitle>{locale.diffAnalysis.changedFiles}</SectionTitle>
+                    <div className={styles.list}>
+                        {diffSummary.changedFiles.map((file) => (
+                            <div key={file} className={styles.listItem}>
+                                <span className={styles.listMain}>{file}</span>
+                            </div>
+                        ))}
+                    </div>
+                    {diffSummary.layers.length > 0 ? (
+                        <>
+                            <SectionTitle>{locale.diffAnalysis.affectedLayers}</SectionTitle>
+                            <div className={styles.chipList}>
+                                {diffSummary.layers.map((layer) => (
+                                    <span key={layer.id} className={styles.insightChip}>
+                                        {layer.title}
+                                        <strong>{layer.fileCount}</strong>
+                                    </span>
+                                ))}
+                            </div>
+                        </>
+                    ) : null}
+                    {diffSummary.unmappedCount > 0 ? (
+                        <p>{locale.diffAnalysis.riskUnmapped.replace('{count}', String(diffSummary.unmappedCount))}</p>
+                    ) : null}
+                </div>
+            ) : null}
 
             <div className={styles.overviewCard}>
                 <div className={styles.overviewCardHeader}>
@@ -217,6 +266,44 @@ export function ProjectOverviewPanel({
             </div>
         </div>
     )
+}
+
+function buildDiffSummaryRows(model: CardsGraphModel, overlay: CardsDiffOverlay): {
+    changedFiles: string[]
+    layers: CardsLayer[]
+    changedCount: number
+    affectedCount: number
+    impactedRelationCount: number
+    unmappedCount: number
+} {
+    const changedFiles = overlay.changedFiles
+        .slice(0, 5)
+        .map((file) => normalizeSourcePath(file))
+    const layersById = new Map<string, CardsLayer>()
+    for (const nodeId of [...Array.from(overlay.changedNodeIds), ...Array.from(overlay.affectedNodeIds)]) {
+        const selection = model.nodeToSelection.get(nodeId)
+        const layer = selection ? layerForSelection(model, selection) : null
+        if (layer) layersById.set(layer.id, layer)
+    }
+    return {
+        changedFiles,
+        layers: Array.from(layersById.values()).sort((a, b) => a.title.localeCompare(b.title)).slice(0, 5),
+        changedCount: overlay.changedNodeIds.size,
+        affectedCount: overlay.affectedNodeIds.size,
+        impactedRelationCount: overlay.impactedRelationIds.size,
+        unmappedCount: overlay.unmappedFiles.length,
+    }
+}
+
+function layerForSelection(model: CardsGraphModel, selection: CardsSelection): CardsLayer | null {
+    if (selection.kind === 'layer') return selection.layer
+    if (selection.kind === 'package') return model.layerByPackage.get(selection.pkg.id) ?? null
+    if (selection.kind === 'file') return model.layerByPackage.get(selection.file.packageId) ?? null
+    if (selection.kind === 'symbol') {
+        const packageId = selection.file?.packageId ?? selection.pkg?.id
+        return packageId ? model.layerByPackage.get(packageId) ?? null : null
+    }
+    return null
 }
 
 function buildComplexityRows(model: CardsGraphModel, locale: CardsLocale): Array<{

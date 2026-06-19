@@ -508,6 +508,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             activeLayerId={activeLayerId}
             navigationContext={navigationContext}
             navigationHistory={navigationHistory}
+            diffOverlay={diffOverlay}
             personaMode={personaMode}
             tourActive={tourActive}
             tourIndex={tourIndex}

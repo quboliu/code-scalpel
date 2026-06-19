@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 
 import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsSelection } from '../lib/cardsModel'
+import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsNavigationContext } from '../lib/cardsNavigationHistory'
 import type { CardsLocale } from '../lib/locales'
 import type { CardsTrailItem } from './hooks/useCardsReadingTrail'
@@ -23,6 +24,7 @@ export function CardsSidebar({
     activeLayerId,
     navigationContext,
     navigationHistory,
+    diffOverlay,
     personaMode,
     tourActive,
     tourIndex,
@@ -51,6 +53,7 @@ export function CardsSidebar({
     activeLayerId: string | null
     navigationContext: CardsNavigationContext
     navigationHistory: CardsNavigationContext[]
+    diffOverlay: CardsDiffOverlay
     personaMode: CardsPersonaMode
     tourActive: boolean
     tourIndex: number
@@ -201,6 +204,7 @@ export function CardsSidebar({
                 <ProjectOverviewPanel
                     model={model}
                     locale={locale}
+                    diffOverlay={diffOverlay}
                     activeLayerId={activeLayerId}
                     tourActive={tourActive}
                     tourIndex={tourIndex}
