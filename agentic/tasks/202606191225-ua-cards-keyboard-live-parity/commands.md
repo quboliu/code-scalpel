@@ -18,3 +18,7 @@
 | 14 | `CS_BASE_URL=... CS_API_URL=... CS_EMAIL=... CS_PASSWORD=... CS_CODESET_ID=... node scripts/verify-ua-cards-parity.cjs` | 运行 Cards 真实页面冒烟，含快捷键路径 | 成功；所有检查通过，console errors 0 |
 | 15 | `CS_BASE_URL=... CS_API_URL=... CS_EMAIL=... CS_PASSWORD=... node .agents/skills/frontend-verify/verify.cjs shot ...` | 截图验证真实页面并收集 console error | 成功；截图保存到 `/tmp/ua-cards-keyboard-live.png`，console errors 0 |
 | 16 | `view_image /tmp/ua-cards-keyboard-live.png` | 人工查看截图，确认不是错误页或空白页 | 成功 |
+| 17 | `git status --short --branch` | 提交前确认工作区状态 | 成功；仅本任务文件与既有无关脏文档并存 |
+| 18 | `git add ...` | 仅暂存本任务相关文件 | 成功；未暂存既有无关脏文档 |
+| 19 | `git commit -m "feat(cards): 对齐 UA 键盘快捷键冒烟" ...` | 提交本任务代码与文档 | 成功；生成提交 `b407a921` |
+| 20 | `git push origin main` | 推送本任务到远端 main | 成功；`f39b5b9e..b407a921` |
