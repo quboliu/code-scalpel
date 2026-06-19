@@ -7,7 +7,10 @@ import (
 	"regexp"
 	"sort"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
 	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
@@ -87,7 +90,15 @@ func TestComputeTerritories(t *testing.T) {
 }
 
 func TestBuildMapGeoJSONContract(t *testing.T) {
-	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil, nil, nil)
+	projectMeta := CardsUaProjectMeta{
+		Name:          "Code Scalpel",
+		Languages:     []string{"go"},
+		Frameworks:    []string{},
+		Description:   "semantic map",
+		AnalyzedAt:    "2026-06-19T12:00:00Z",
+		GitCommitHash: "abc123",
+	}
+	body, err := buildMapGeoJSON(fixtureLayoutResult(), "v-test", nil, nil, nil, &projectMeta)
 	if err != nil {
 		t.Fatalf("buildMapGeoJSON: %v", err)
 	}
@@ -112,6 +123,26 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 	// |lat| 应在 targetSpanDeg/2 内（小窗口，Mercator 失真可忽略）。
 	if math.Abs(fc.Bbox[1]) > targetSpanDeg/2+1e-6 || math.Abs(fc.Bbox[3]) > targetSpanDeg/2+1e-6 {
 		t.Fatalf("lat out of small window: %v", fc.Bbox)
+	}
+	project, ok := fc.Properties["project"].(map[string]any)
+	if !ok {
+		t.Fatalf("properties.project missing or malformed: %#v", fc.Properties["project"])
+	}
+	if got, _ := project["name"].(string); got != "Code Scalpel" {
+		t.Fatalf("project.name = %q, want Code Scalpel", got)
+	}
+	if got, _ := project["description"].(string); got != "semantic map" {
+		t.Fatalf("project.description = %q, want semantic map", got)
+	}
+	if got, _ := project["analyzedAt"].(string); got != "2026-06-19T12:00:00Z" {
+		t.Fatalf("project.analyzedAt = %q", got)
+	}
+	if got, _ := project["gitCommitHash"].(string); got != "abc123" {
+		t.Fatalf("project.gitCommitHash = %q", got)
+	}
+	languages, ok := project["languages"].([]any)
+	if !ok || len(languages) != 1 || languages[0] != "go" {
+		t.Fatalf("project.languages = %#v, want [go]", project["languages"])
 	}
 
 	byKind := map[string]int{}
@@ -196,6 +227,60 @@ func TestBuildMapGeoJSONContract(t *testing.T) {
 	if c0District.Geometry.Type != "MultiPolygon" && c0District.Geometry.Type != "Polygon" {
 		t.Fatalf("district geometry = %q, want MultiPolygon or Polygon", c0District.Geometry.Type)
 	}
+}
+
+func TestBuildMapProjectMetaUsesProjectAndLatestAnalysis(t *testing.T) {
+	completedAt := time.Date(2026, 6, 19, 12, 10, 30, 0, time.UTC)
+	project := &models.Project{
+		ID:          uuid.New(),
+		Name:        "Graph Cards",
+		Description: "UA style map",
+		Language:    "Go",
+		UpdatedAt:   completedAt.Add(-time.Hour),
+	}
+	meta := buildMapProjectMeta(project, mapProjectAnalysisMeta{
+		Language:    "go",
+		CommitHash:  "deadbeef",
+		CompletedAt: &completedAt,
+	}, "layout-v1")
+
+	if meta.Name != "Graph Cards" {
+		t.Fatalf("Name = %q", meta.Name)
+	}
+	if meta.Description != "UA style map" {
+		t.Fatalf("Description = %q", meta.Description)
+	}
+	if len(meta.Languages) != 1 || meta.Languages[0] != "go" {
+		t.Fatalf("Languages = %#v, want [go]", meta.Languages)
+	}
+	if meta.AnalyzedAt != completedAt.Format(time.RFC3339Nano) {
+		t.Fatalf("AnalyzedAt = %q", meta.AnalyzedAt)
+	}
+	if meta.GitCommitHash != "deadbeef" {
+		t.Fatalf("GitCommitHash = %q", meta.GitCommitHash)
+	}
+}
+
+func TestMapGeoCacheVersionIncludesProjectAndAnalysisMeta(t *testing.T) {
+	baseTime := time.Date(2026, 6, 19, 12, 0, 0, 0, time.UTC)
+	project := &models.Project{UpdatedAt: baseTime}
+	analysis := mapProjectAnalysisMeta{
+		Language:    "go",
+		CommitHash:  "a",
+		CompletedAt: ptrTime(baseTime.Add(time.Minute)),
+	}
+	base := mapGeoCacheVersion("layout-v1", project, analysis)
+	if base == mapGeoCacheVersion("layout-v1", &models.Project{UpdatedAt: baseTime.Add(time.Second)}, analysis) {
+		t.Fatal("cache version did not change with project updated_at")
+	}
+	analysis.CommitHash = "b"
+	if base == mapGeoCacheVersion("layout-v1", project, analysis) {
+		t.Fatal("cache version did not change with analysis commit hash")
+	}
+}
+
+func ptrTime(value time.Time) *time.Time {
+	return &value
 }
 
 // TestBuildRoadNetwork 验证路网派生：干道聚合（同区对累加流量）、街道三段式复用干道走廊

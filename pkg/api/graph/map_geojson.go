@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -13,10 +14,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
 	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
@@ -39,7 +43,8 @@ const (
 // 供前端 MapLibre 渲染（ADR 0023 修订三 / M2）。鉴权同 manifest/tiles（owner/public）。
 // 只读固化几何，绝不重算布局。无地图返回 (nil, "", nil)（handler → 404）。
 func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID) ([]byte, string, error) {
-	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+	project, err := s.loadAccessibleProject(ctx, projectID, userID)
+	if err != nil {
 		return nil, "", err
 	}
 	if s.neo4jClient == nil {
@@ -54,14 +59,20 @@ func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID
 	if version == "" {
 		return nil, "", nil
 	}
+	analysisMeta, err := s.latestMapProjectAnalysisMeta(ctx, projectID)
+	if err != nil {
+		return nil, "", err
+	}
+	projectMeta := buildMapProjectMeta(project, analysisMeta, version)
+	cacheVersion := mapGeoCacheVersion(version, project, analysisMeta)
 	s.mapGeoMu.RLock()
 	cached, ok := s.mapGeoCache[pid]
 	s.mapGeoMu.RUnlock()
-	if ok && cached.version == version {
+	if ok && cached.version == cacheVersion {
 		return cached.body, version, nil
 	}
 
-	body, err := s.computeMapGeoJSON(ctx, pid, version)
+	body, err := s.computeMapGeoJSON(ctx, pid, version, &projectMeta)
 	if err != nil {
 		return nil, "", err
 	}
@@ -69,14 +80,14 @@ func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID
 		return nil, "", nil
 	}
 	s.mapGeoMu.Lock()
-	s.mapGeoCache[pid] = mapGeoEntry{version: version, body: body}
+	s.mapGeoCache[pid] = mapGeoEntry{version: cacheVersion, body: body}
 	s.mapGeoMu.Unlock()
 	return body, version, nil
 }
 
 // computeMapGeoJSON 缓存未命中时重算：3 个 Neo4j 读（几何 / 符号 / 调用边）并行（互不依赖），
 // 再读时派生组装。并行把首开耗时从"三读之和"降到"最慢一读"。
-func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string) ([]byte, error) {
+func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string, projectMeta *CardsUaProjectMeta) ([]byte, error) {
 	var (
 		result     *layout.Result
 		geomErr    error
@@ -115,7 +126,7 @@ func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string) ([
 	if memErr != nil {
 		membership = nil // 容器聚合读失败不致命：arrangeSymbols 自动全按 Kind 分组降级
 	}
-	return buildMapGeoJSON(result, version, symbolsByFile, relEdges, membership)
+	return buildMapGeoJSON(result, version, symbolsByFile, relEdges, membership, projectMeta)
 }
 
 // GetMapGeoJSONHandler GET /:id/graph/map/geojson
@@ -222,7 +233,7 @@ func roundCoord(v float64) float64 { return math.Round(v*coordPrecision) / coord
 // buildMapGeoJSON 把固化布局 Result 组装成 GeoJSON FeatureCollection（纯函数，可测）。
 // 区 = Polygon（社区 bounds）+ 区标签 Point（左上角 tab 锚点）；楼 = Polygon（文件街区，
 // 只取 level2）；边 = LineString（M1 直线）。世界坐标线性投影到经纬度小窗口。
-func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string) ([]byte, error) {
+func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, projectMeta *CardsUaProjectMeta) ([]byte, error) {
 	// 空间组织 = Louvain 社区（worker 力导向地基），不重排。territory 按包/文件画平滑色块（map_territory.go）。
 	blockByFile := make(map[string]layout.FileBlock, len(result.Blocks))
 	for _, b := range result.Blocks {
@@ -436,7 +447,101 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 		},
 		Features: features,
 	}
+	if projectMeta != nil {
+		fc.Properties["project"] = projectMeta
+	}
 	return json.Marshal(fc)
+}
+
+type mapProjectAnalysisMeta struct {
+	Language    string
+	CommitHash  string
+	CompletedAt *time.Time
+}
+
+func (s *Service) latestMapProjectAnalysisMeta(ctx context.Context, projectID uuid.UUID) (mapProjectAnalysisMeta, error) {
+	var job models.Job
+	err := s.db.WithContext(ctx).
+		Where("project_id = ? AND job_type = ? AND status = ?",
+			projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess).
+		Order("completed_at DESC NULLS LAST, created_at DESC").
+		Limit(1).
+		First(&job).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return mapProjectAnalysisMeta{}, nil
+	}
+	if err != nil {
+		return mapProjectAnalysisMeta{}, err
+	}
+	return mapProjectAnalysisMeta{
+		Language:    strings.TrimSpace(job.Language),
+		CommitHash:  strings.TrimSpace(job.CommitHash),
+		CompletedAt: job.CompletedAt,
+	}, nil
+}
+
+func buildMapProjectMeta(project *models.Project, analysis mapProjectAnalysisMeta, layoutVersion string) CardsUaProjectMeta {
+	name := "Code graph"
+	description := "Map GeoJSON read model derived from the Neo4j layout."
+	languages := make([]string, 0, 2)
+	if project != nil {
+		if value := strings.TrimSpace(project.Name); value != "" {
+			name = value
+		}
+		if value := strings.TrimSpace(project.Description); value != "" {
+			description = value
+		}
+		languages = appendCleanLanguage(languages, project.Language)
+	}
+	languages = appendCleanLanguage(languages, analysis.Language)
+
+	analyzedAt := strings.TrimSpace(layoutVersion)
+	if analysis.CompletedAt != nil && !analysis.CompletedAt.IsZero() {
+		analyzedAt = analysis.CompletedAt.UTC().Format(time.RFC3339Nano)
+	}
+	gitCommitHash := strings.TrimSpace(analysis.CommitHash)
+	if gitCommitHash == "" {
+		gitCommitHash = strings.TrimSpace(layoutVersion)
+	}
+	return CardsUaProjectMeta{
+		Name:          name,
+		Languages:     languages,
+		Frameworks:    []string{},
+		Description:   description,
+		AnalyzedAt:    analyzedAt,
+		GitCommitHash: gitCommitHash,
+	}
+}
+
+func appendCleanLanguage(languages []string, value string) []string {
+	cleaned := strings.ToLower(strings.TrimSpace(value))
+	if cleaned == "" {
+		return languages
+	}
+	for _, existing := range languages {
+		if existing == cleaned {
+			return languages
+		}
+	}
+	return append(languages, cleaned)
+}
+
+func mapGeoCacheVersion(layoutVersion string, project *models.Project, analysis mapProjectAnalysisMeta) string {
+	projectUpdatedAt := ""
+	if project != nil && !project.UpdatedAt.IsZero() {
+		projectUpdatedAt = project.UpdatedAt.UTC().Format(time.RFC3339Nano)
+	}
+	analysisCompletedAt := ""
+	if analysis.CompletedAt != nil && !analysis.CompletedAt.IsZero() {
+		analysisCompletedAt = analysis.CompletedAt.UTC().Format(time.RFC3339Nano)
+	}
+	return strings.Join([]string{
+		strings.TrimSpace(layoutVersion),
+		projectUpdatedAt,
+		strings.ToLower(strings.TrimSpace(analysis.Language)),
+		strings.TrimSpace(analysis.CommitHash),
+		analysisCompletedAt,
+	}, "\x1f")
 }
 
 // computeProjection 求世界 bbox（社区 bounds ∪ 街区 ∪ 边点）并据此求投影参数。
