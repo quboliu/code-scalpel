@@ -69,7 +69,7 @@ type SearchScore = {
 }
 
 type SearchLocale = {
-    nodeKinds: Pick<CardsLocale['nodeKinds'], 'layer' | 'package' | 'file' | 'symbol'>
+    nodeKinds: Pick<CardsLocale['nodeKinds'], 'layer' | 'package' | 'file' | 'symbol' | 'container'>
     common: Pick<CardsLocale['common'], 'packages' | 'files'>
     panel: Pick<CardsLocale['panel'], 'aggregated'>
 }
@@ -176,6 +176,9 @@ function layerIdForNode(
     if (node.data.kind === 'portal' && typeof node.data.targetLayerId === 'string') {
         return node.data.targetLayerId
     }
+    if (node.data.kind === 'container' && typeof node.data.subtitle === 'string' && node.data.subtitle) {
+        return node.data.subtitle
+    }
     if (node.id.startsWith('portal:')) {
         const packageId = node.id.slice('portal:'.length)
         return model.layerByPackage.get(packageId)?.id ?? null
@@ -205,7 +208,7 @@ export function cardsComplexityForSelection(selection: CardsSelection | undefine
         if (selection.symbol.degree > 3 || selection.symbol.loc > 30) return 'moderate'
         return 'simple'
     }
-    if (nodeId?.startsWith('portal:')) return 'moderate'
+    if (nodeId?.startsWith('portal:') || nodeId?.startsWith('container:')) return 'moderate'
     return 'moderate'
 }
 
@@ -489,6 +492,7 @@ const fallbackCardsLocale: SearchLocale = {
         package: 'package',
         file: 'file',
         symbol: 'symbol',
+        container: 'container',
     },
     common: {
         packages: 'packages',

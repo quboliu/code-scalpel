@@ -3,6 +3,7 @@ import type { CardsSelection } from './cardsModel'
 export type CardsFileCategoryKey = 'code' | 'config' | 'docs' | 'infra' | 'data' | 'domain'
 
 export const CARDS_NODE_TYPE_COLORS = {
+    container: 'var(--color-node-service)',
     package: 'var(--color-node-module)',
     file: 'var(--color-node-file)',
     symbol: 'var(--color-node-function)',

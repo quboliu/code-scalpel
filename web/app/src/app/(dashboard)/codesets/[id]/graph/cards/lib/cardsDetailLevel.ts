@@ -7,9 +7,9 @@ export const CARDS_DETAIL_LEVELS: CardsDetailLevel[] = ['file', 'symbol']
 
 export function nodeKindsForCardsDetailLevel(level: CardsDetailLevel): Record<CardsNodeKind, boolean> {
     if (level === 'file') {
-        return { package: true, file: true, symbol: false, portal: true }
+        return { container: true, package: true, file: true, symbol: false, portal: true }
     }
-    return { package: true, file: true, symbol: true, portal: true }
+    return { container: true, package: true, file: true, symbol: true, portal: true }
 }
 
 export function resolveCardsDetailLevel(nodeKinds: Record<CardsNodeKind, boolean>): ResolvedCardsDetailLevel {
@@ -38,7 +38,8 @@ export function shouldPromoteRevealToSymbolDetailLevel(selection: CardsSelection
 }
 
 function sameNodeKinds(left: Record<CardsNodeKind, boolean>, right: Record<CardsNodeKind, boolean>): boolean {
-    return left.package === right.package
+    return left.container === right.container
+        && left.package === right.package
         && left.file === right.file
         && left.symbol === right.symbol
         && left.portal === right.portal

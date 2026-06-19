@@ -62,5 +62,16 @@ export function localizedNodeData(
             mutedMetric: locale.common.portal,
         }
     }
+    if (node.data.kind === 'container') {
+        const childCount = typeof node.data.childCount === 'number' ? node.data.childCount : 0
+        const strategy = node.data.containerStrategy === 'community' ? locale.common.community : locale.common.folder
+        return {
+            ...node.data,
+            eyebrow: locale.nodeKinds.container,
+            detail: `${childCount} ${locale.common.packages}`,
+            metric: `${childCount} ${locale.common.packages}`,
+            mutedMetric: strategy,
+        }
+    }
     return node.data
 }

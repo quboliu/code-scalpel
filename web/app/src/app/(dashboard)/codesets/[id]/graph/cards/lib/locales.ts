@@ -93,6 +93,9 @@ const zhCardsLocale = {
         connectedPackage: '关联包',
         connectedLayer: '关联层',
         portal: '入口',
+        container: '容器',
+        folder: '目录',
+        community: '社区',
         stepsGuidedWalkthrough: '层导览步骤',
         onboardingHeader: 'Understand Anything',
         onboardingSkip: '不再显示',
@@ -535,6 +538,7 @@ const zhCardsLocale = {
         more: (count: number) => `+${count} 层`,
     },
     filters: {
+        container: '容器',
         package: '包',
         file: '文件',
         symbol: '符号',
@@ -552,6 +556,7 @@ const zhCardsLocale = {
     },
     nodeKinds: {
         layer: '层',
+        container: '容器',
         package: '包',
         file: '文件',
         symbol: '符号',
@@ -684,6 +689,9 @@ const enCardsLocale: CardsLocale = {
         connectedPackage: 'Connected package',
         connectedLayer: 'Connected layer',
         portal: 'portal',
+        container: 'container',
+        folder: 'folder',
+        community: 'community',
         stepsGuidedWalkthrough: 'layer steps · guided walkthrough',
         onboardingHeader: 'Understand Anything',
         onboardingSkip: 'Skip forever',
@@ -1126,6 +1134,7 @@ const enCardsLocale: CardsLocale = {
         more: (count: number) => `+${count} more`,
     },
     filters: {
+        container: 'Container',
         package: 'Package',
         file: 'File',
         symbol: 'Symbol',
@@ -1143,6 +1152,7 @@ const enCardsLocale: CardsLocale = {
     },
     nodeKinds: {
         layer: 'Layer',
+        container: 'Container',
         package: 'Package',
         file: 'File',
         symbol: 'Symbol',

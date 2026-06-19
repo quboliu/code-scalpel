@@ -68,6 +68,7 @@ import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
 import { expandedFileIdsForCardsDetailLevel, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
+import { buildCardsLayerContainerSlice } from '../lib/cardsLayerContainers'
 
 interface Props {
     projectId: string
@@ -233,6 +234,7 @@ function CardsGraphViewInner({
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
     const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
     const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
+    const [expandedLayerContainerIdsByLayer, setExpandedLayerContainerIdsByLayer] = useState<Record<string, string[]>>({})
     const previousUserZoomRef = useRef<number | null>(null)
     const zoomExpandTimeoutRef = useRef<number | null>(null)
 
@@ -358,12 +360,35 @@ function CardsGraphViewInner({
         if (activeLayerId) return model.packageOverviewByLayer.get(activeLayerId) ?? { nodes: [], edges: [] }
         return { nodes: model.overviewNodes, edges: model.overviewEdges }
     }, [activeLayerId, activePackageId, model.detailByPackage, model.overviewEdges, model.overviewNodes, model.packageOverviewByLayer])
+    const activeExpandedLayerContainerIds = useMemo(() => (
+        new Set(activeLayerId ? expandedLayerContainerIdsByLayer[activeLayerId] ?? [] : [])
+    ), [activeLayerId, expandedLayerContainerIdsByLayer])
+    const toggleLayerContainer = useCallback((containerId: string) => {
+        if (!activeLayerId) return
+        setExpandedLayerContainerIdsByLayer((current) => {
+            const nextIds = new Set(current[activeLayerId] ?? [])
+            if (nextIds.has(containerId)) nextIds.delete(containerId)
+            else nextIds.add(containerId)
+            return {
+                ...current,
+                [activeLayerId]: Array.from(nextIds).sort((a, b) => a.localeCompare(b)),
+            }
+        })
+    }, [activeLayerId])
+    const visibleGraphSlice = useMemo(() => {
+        return buildCardsLayerContainerSlice(graphSlice.nodes, graphSlice.edges, {
+            enabled: !!activeLayerId && !activePackageId,
+            activeLayerId,
+            expandedContainerIds: activeExpandedLayerContainerIds,
+            onToggleContainer: toggleLayerContainer,
+        })
+    }, [activeExpandedLayerContainerIds, activeLayerId, activePackageId, graphSlice.edges, graphSlice.nodes, toggleLayerContainer])
     const q = query.trim().toLowerCase()
     const searchHits = useMemo(() => (
         graphViewMode === 'knowledge'
             ? new Set<string>()
-            : buildSearchHits(model, q, graphSlice.nodes, searchMode)
-    ), [graphSlice.nodes, graphViewMode, model, q, searchMode])
+            : buildSearchHits(model, q, visibleGraphSlice.nodes, searchMode)
+    ), [graphViewMode, model, q, searchMode, visibleGraphSlice.nodes])
     const knowledgeSearchHits = useMemo(() => (
         graphViewMode === 'knowledge'
             ? buildCardsKnowledgeSearchHits(knowledgeGraph, q, searchMode)
@@ -374,7 +399,7 @@ function CardsGraphViewInner({
             ? buildCardsKnowledgeSearchResults(knowledgeGraph, q, locale, searchMode)
             : buildSearchResults(model, q, locale, searchMode)
     ), [graphViewMode, knowledgeGraph, locale, model, q, searchMode])
-    const graphNodeById = useMemo(() => new Map(graphSlice.nodes.map((node) => [node.id, node])), [graphSlice.nodes])
+    const graphNodeById = useMemo(() => new Map(visibleGraphSlice.nodes.map((node) => [node.id, node])), [visibleGraphSlice.nodes])
     const detailExpandedFileIds = useMemo(() => {
         return expandedFileIdsForCardsDetailLevel(detailLevel, activePackage, expandedFileIds)
     }, [activePackage, detailLevel, expandedFileIds])
@@ -406,12 +431,13 @@ function CardsGraphViewInner({
     }, [model.nodeToSelection, revealNode, revealSelectionWithDetail])
 
     const baseNodes = useMemo(() => {
-        return graphSlice.nodes.map((node) => {
+        return visibleGraphSlice.nodes.map((node) => {
             const kind = node.data.kind
             const selection = model.nodeToSelection.get(node.id)
             const visibleByFilter = isNodeAllowedByFilters(node, selection, filters, model)
             const visibleByContainer = isNodeVisibleInPackageDetail(node, selection, !!activePackageId, detailExpandedFileIds)
             const isExpandedFile = selection?.kind === 'file' && detailExpandedFileIds.has(selection.file.id)
+            const isExpanded = node.data.kind === 'container' ? Boolean(node.data.isExpanded) : isExpandedFile
             const position = selection?.kind === 'symbol' && selection.file && detailExpandedFileIds.has(selection.file.id)
                 ? expandedSymbolPosition(selection.symbol, selection.file, graphNodeById.get(selection.file.nodeId))
                 : node.position
@@ -422,10 +448,10 @@ function CardsGraphViewInner({
                 selected: false,
                 data: {
                     ...localizedNodeData(node, selection, locale, {
-                        isExpanded: isExpandedFile,
+                        isExpanded,
                         isPackageDetail: !!activePackageId,
                     }),
-                    isExpanded: isExpandedFile,
+                    isExpanded,
                     isSelected: false,
                     isNeighbor: false,
                     isSearchHit: false,
@@ -437,7 +463,7 @@ function CardsGraphViewInner({
             }
             return next
         })
-    }, [activePackageId, detailExpandedFileIds, filters, graphNodeById, graphSlice.nodes, locale, model])
+    }, [activePackageId, detailExpandedFileIds, filters, graphNodeById, locale, model, visibleGraphSlice.nodes])
 
     const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
     useEffect(() => {
@@ -449,8 +475,8 @@ function CardsGraphViewInner({
         if (focusedNodeId && selectedNodeId && focusedNodeId !== selectedNodeId) setFocusedNodeId(null)
     }, [focusedNodeId, selectedNodeId])
     const edgeFilteredGraphEdges = useMemo(() => {
-        return graphSlice.edges.filter((edge) => isEdgeAllowedByFilters(edge, filters))
-    }, [filters, graphSlice.edges])
+        return visibleGraphSlice.edges.filter((edge) => isEdgeAllowedByFilters(edge, filters))
+    }, [filters, visibleGraphSlice.edges])
     const displayGraphEdges = useMemo(() => {
         return buildVisibleEdges(edgeFilteredGraphEdges, model, detailExpandedFileIds, visibleNodeIds, !!activePackageId)
     }, [activePackageId, detailExpandedFileIds, edgeFilteredGraphEdges, model, visibleNodeIds])

@@ -13,14 +13,14 @@ import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/
 
 describe('Cards detail level parity', () => {
     it('maps detail levels to node kind presets', () => {
-        expect(nodeKindsForCardsDetailLevel('file')).toEqual({ package: true, file: true, symbol: false })
-        expect(nodeKindsForCardsDetailLevel('symbol')).toEqual({ package: true, file: true, symbol: true })
+        expect(nodeKindsForCardsDetailLevel('file')).toEqual({ container: true, package: true, file: true, symbol: false, portal: true })
+        expect(nodeKindsForCardsDetailLevel('symbol')).toEqual({ container: true, package: true, file: true, symbol: true, portal: true })
     })
 
     it('resolves custom state when node kind filters do not match a preset', () => {
-        expect(resolveCardsDetailLevel({ package: true, file: true, symbol: false })).toBe('file')
-        expect(resolveCardsDetailLevel({ package: true, file: true, symbol: true })).toBe('symbol')
-        expect(resolveCardsDetailLevel({ package: false, file: true, symbol: true })).toBe('custom')
+        expect(resolveCardsDetailLevel({ container: true, package: true, file: true, symbol: false, portal: true })).toBe('file')
+        expect(resolveCardsDetailLevel({ container: true, package: true, file: true, symbol: true, portal: true })).toBe('symbol')
+        expect(resolveCardsDetailLevel({ container: true, package: false, file: true, symbol: true, portal: true })).toBe('custom')
     })
 
     it('expands all rendered files when symbol detail is active in a package', () => {

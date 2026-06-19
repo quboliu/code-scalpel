@@ -14,7 +14,7 @@ import ELK from 'elkjs/lib/elk.bundled.js'
 
 import type { MapGeoJSON } from '../../map/_map/lib/geojsonApi'
 
-export type CardsNodeKind = 'package' | 'file' | 'symbol' | 'portal'
+export type CardsNodeKind = 'package' | 'file' | 'symbol' | 'portal' | 'container'
 export type CardsEdgeKind = 'hierarchy' | 'relation' | 'aggregated'
 export type CardsGraphIssueLevel = 'fatal' | 'dropped' | 'auto-corrected'
 
@@ -36,6 +36,11 @@ export type CardsNodeData = Record<string, unknown> & {
     targetLayerId?: string
     targetLayerName?: string
     connectionCount?: number
+    containerId?: string
+    childCount?: number
+    containerStrategy?: 'folder' | 'community'
+    onToggleContainer?: (containerId: string) => void
+    isExpanded?: boolean
     isSelected?: boolean
     isNeighbor?: boolean
     isDimmed?: boolean
@@ -1142,21 +1147,21 @@ function layoutCardsWithForce(
 function nodeSize(node: CardsFlowNode): { width: number; height: number } {
     if (node.data.kind === 'package') return { width: PACKAGE_W, height: PACKAGE_H }
     if (node.data.kind === 'file') return { width: FILE_W, height: FILE_H }
-    if (node.data.kind === 'portal') return nodeLayoutSize(node)
+    if (node.data.kind === 'portal' || node.data.kind === 'container') return nodeLayoutSize(node)
     return { width: SYMBOL_W, height: SYMBOL_H }
 }
 
 function fallbackLayeredLayout(nodes: CardsFlowNode[]): CardsFlowNode[] {
-    const buckets: Record<CardsNodeKind, CardsFlowNode[]> = { package: [], file: [], symbol: [], portal: [] }
+    const buckets: Record<CardsNodeKind, CardsFlowNode[]> = { container: [], package: [], file: [], symbol: [], portal: [] }
     for (const node of nodes) buckets[node.data.kind].push(node)
     const columns = Math.max(1, Math.ceil(Math.sqrt(nodes.length)))
     const gapX = 96
     const gapY = 180
     let y = 0
     const output: CardsFlowNode[] = []
-    for (const kind of ['package', 'portal', 'file', 'symbol'] as CardsNodeKind[]) {
+    for (const kind of ['container', 'package', 'portal', 'file', 'symbol'] as CardsNodeKind[]) {
         const bucket = buckets[kind]
-        const maxH = kind === 'package' ? PACKAGE_H : kind === 'portal' ? 120 : kind === 'file' ? FILE_H : SYMBOL_H
+        const maxH = kind === 'package' ? PACKAGE_H : (kind === 'portal' || kind === 'container') ? 120 : kind === 'file' ? FILE_H : SYMBOL_H
         for (let i = 0; i < bucket.length; i++) {
             const size = nodeSize(bucket[i])
             output.push({
