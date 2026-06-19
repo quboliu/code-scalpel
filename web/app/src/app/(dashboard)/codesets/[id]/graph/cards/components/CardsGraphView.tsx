@@ -165,8 +165,11 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const {
         diffMode,
         overlay: diffOverlay,
+        changedFiles,
         changedNodeIds,
         affectedNodeIds,
+        applyChangedFilesText,
+        clearChangedFiles,
         toggleDiffMode,
     } = useCardsDiffOverlay(model)
     const {
@@ -557,6 +560,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             diffOverlay={diffOverlay}
             changedCount={changedNodeIds.size}
             affectedCount={affectedNodeIds.size}
+            changedFiles={changedFiles}
             onOverview={showOverviewMode}
             onLearn={showLearnMode}
             onDeepDive={showDeepDiveMode}
@@ -566,6 +570,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             canGoHistoryBack={canGoHistoryBack}
             onFitView={fitCurrentView}
             onToggleDiffMode={toggleDiffMode}
+            onApplyChangedFiles={applyChangedFilesText}
+            onClearChangedFiles={clearChangedFiles}
             onToggleNodeKind={toggleNodeKindFilter}
             onFilterPanelOpenChange={setFilterPanelOpen}
             onFilterUpdate={updateFilters}

@@ -14,6 +14,7 @@ import {
     buildCardsDiffAnalysisMarkdown,
     buildCardsDiffOverlay,
     parseCardsDiffFilesFromSearch,
+    parseCardsDiffFilesText,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
@@ -30,6 +31,13 @@ describe('ua cards diff overlay', () => {
             '?view=cards',
             '["./pkg/rag/context.go","pkg/rag/context.go","pkg/api/server.go"]',
         )).toEqual(['pkg/rag/context.go', 'pkg/api/server.go'])
+    })
+
+    it('parses editable diff source text with mixed separators and de-duplication', () => {
+        expect(parseCardsDiffFilesText(`
+            ./pkg/rag/context.go
+            pkg/api/server.go; /pkg/rag/context.go, pkg/agent/tool.go
+        `)).toEqual(['pkg/rag/context.go', 'pkg/api/server.go', 'pkg/agent/tool.go'])
     })
 
     it('marks changed files, visible symbols, ancestors, and one-hop affected endpoints', () => {

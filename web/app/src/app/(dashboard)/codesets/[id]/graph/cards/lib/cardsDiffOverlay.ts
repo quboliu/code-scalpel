@@ -30,6 +30,10 @@ export function parseCardsDiffFilesFromSearch(search: string, storageValue?: str
     return uniqueNormalizedDiffFiles(queryFiles.length > 0 ? queryFiles : storageFiles)
 }
 
+export function parseCardsDiffFilesText(value: string): string[] {
+    return uniqueNormalizedDiffFiles(splitDiffFilesValue(value))
+}
+
 export function buildCardsDiffOverlay(model: CardsGraphModel, changedFiles: string[]): CardsDiffOverlay {
     const normalizedChangedFiles = uniqueNormalizedDiffFiles(changedFiles)
     const indexes = buildDiffIndexes(model)

@@ -50,6 +50,7 @@ export function CardsHeader({
     diffOverlay,
     changedCount,
     affectedCount,
+    changedFiles,
     onOverview,
     onLearn,
     onDeepDive,
@@ -59,6 +60,8 @@ export function CardsHeader({
     canGoHistoryBack,
     onFitView,
     onToggleDiffMode,
+    onApplyChangedFiles,
+    onClearChangedFiles,
     onToggleNodeKind,
     onFilterPanelOpenChange,
     onFilterUpdate,
@@ -94,6 +97,7 @@ export function CardsHeader({
     diffOverlay: CardsDiffOverlay
     changedCount: number
     affectedCount: number
+    changedFiles: string[]
     onOverview: () => void
     onLearn: () => void
     onDeepDive: () => void
@@ -103,6 +107,8 @@ export function CardsHeader({
     canGoHistoryBack: boolean
     onFitView: () => void
     onToggleDiffMode: () => void
+    onApplyChangedFiles: (value: string) => void
+    onClearChangedFiles: () => void
     onToggleNodeKind: (kind: CardsNodeKind) => void
     onFilterPanelOpenChange: (open: boolean) => void
     onFilterUpdate: (next: (current: CardsFilterState) => CardsFilterState) => void
@@ -191,7 +197,10 @@ export function CardsHeader({
                 diffMode={diffMode}
                 changedCount={changedCount}
                 affectedCount={affectedCount}
+                changedFiles={changedFiles}
                 onToggle={onToggleDiffMode}
+                onApplyChangedFiles={onApplyChangedFiles}
+                onClearChangedFiles={onClearChangedFiles}
             />
             <button type="button" className={styles.headerButton} onClick={onFitView}>
                 <SlidersHorizontal />
