@@ -33,6 +33,9 @@ describe('CardsDashboardShell', () => {
         )
 
         expect(screen.getByTestId('ua-cards-dashboard-shell').getAttribute('data-theme')).toBe('contrast')
+        expect(screen.getByTestId('ua-cards-dashboard-shell').style.getPropertyValue('--color-root')).toBe('#040806')
+        expect(screen.getByTestId('ua-cards-dashboard-shell').style.getPropertyValue('--glass-bg')).toBe('rgba(20, 20, 20, 0.8)')
+        expect(screen.getByTestId('ua-cards-dashboard-shell').style.getPropertyValue('--ua-root')).toBe('#040806')
         expect(screen.getByTestId('ua-cards-dashboard-main').textContent).toBe('canvassidebar')
         expect(screen.getByTestId('slot-header')).toBeTruthy()
         expect(screen.getByTestId('slot-search')).toBeTruthy()

@@ -4,6 +4,7 @@ import styles from '../cards.module.css'
 import { CardsMobileDashboardShell, type CardsMobileTab } from './CardsMobileDashboardShell'
 import type { CardsAccentSwatch, CardsTheme, CardsThemeConfig, CardsThemePreset } from './hooks/useCardsTheme'
 import { useCardsIsMobile } from './hooks/useCardsIsMobile'
+import { buildCardsThemeVariables } from '../lib/cardsThemeEngine'
 
 export function CardsDashboardShell({
     theme,
@@ -56,21 +57,7 @@ export function CardsDashboardShell({
     }
 }) {
     const isMobile = useCardsIsMobile()
-    const themeStyle = {
-        '--ua-root': activePreset.colors.root,
-        '--ua-surface': activePreset.colors.surface,
-        '--ua-elevated': activePreset.colors.elevated,
-        '--ua-panel': activePreset.colors.panel,
-        '--ua-accent': activeAccent.accent,
-        '--ua-accent-dim': activeAccent.accentDim,
-        '--ua-accent-bright': activeAccent.accentBright,
-        '--ua-text-primary': activePreset.colors.textPrimary,
-        '--ua-text-secondary': activePreset.colors.textSecondary,
-        '--ua-text-muted': activePreset.colors.textMuted,
-        '--ua-border-subtle': activePreset.colors.borderSubtle,
-        '--ua-border-medium': activePreset.colors.borderMedium,
-        '--ua-heading-font': headingFontValue(themeConfig.headingFont),
-    } as CSSProperties
+    const themeStyle = buildCardsThemeVariables(activePreset, activeAccent, themeConfig.headingFont) as CSSProperties
     const rootClassName = `${styles.uaRoot} ${styles.noiseOverlay}`
     const rootData = {
         theme,
@@ -128,10 +115,4 @@ export function CardsDashboardShell({
             {commandPalette}
         </div>
     )
-}
-
-function headingFontValue(font: CardsThemeConfig['headingFont']): string {
-    if (font === 'sans') return 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    if (font === 'mono') return '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace'
-    return 'Georgia, "Times New Roman", serif'
 }
