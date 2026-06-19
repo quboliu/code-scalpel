@@ -12,6 +12,7 @@ import { CardsDomainGraphCanvas } from './CardsDomainGraphCanvas'
 import { CardsGraphCanvas } from './CardsGraphCanvas'
 import { CardsHeader } from './CardsHeader'
 import { CardsHelpOverlay } from './CardsHelpOverlay'
+import { CardsMobileControls } from './CardsMobileControls'
 import type { CardsMobileTab } from './CardsMobileDashboardShell'
 import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
 import { CardsPathFinderModal } from './CardsPathFinderModal'
@@ -206,6 +207,16 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
     const previousUserZoomRef = useRef<number | null>(null)
     const zoomExpandTimeoutRef = useRef<number | null>(null)
+
+    const openMobilePathFinder = useCallback(() => {
+        setMobileDrawerOpen(false)
+        openPathFinder()
+    }, [openPathFinder])
+
+    const openMobileHelp = useCallback(() => {
+        setMobileDrawerOpen(false)
+        openHelp()
+    }, [openHelp])
 
     useEffect(() => {
         if (isMobile && selectedNodeId) setMobileTab('info')
@@ -679,7 +690,49 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                 onSearchOpenChange: setSearchOpen,
                 info: renderSidebar('info'),
                 files: renderSidebar('files'),
-                drawer: <div className={styles.mobileDrawerControls}>{headerNode}</div>,
+                drawer: (
+                    <CardsMobileControls
+                        model={model}
+                        locale={locale}
+                        localeCode={localeCode}
+                        themeConfig={themeConfig}
+                        activePreset={activePreset}
+                        activeAccent={activeAccent}
+                        themePresets={presets}
+                        activeLayer={activeLayer}
+                        domainViewMode={domainViewMode}
+                        personaMode={personaMode}
+                        tourActive={tourActive}
+                        filters={filters}
+                        availableEdgeCategories={availableEdgeCategories}
+                        filterPanelOpen={filterPanelOpen}
+                        exportMenuOpen={exportMenuOpen}
+                        hasActiveFilters={hasActiveFilters}
+                        diffMode={diffMode}
+                        diffOverlay={diffOverlay}
+                        changedCount={changedNodeIds.size}
+                        affectedCount={affectedNodeIds.size}
+                        changedFiles={changedFiles}
+                        onOverview={showOverviewMode}
+                        onLearn={showLearnMode}
+                        onDeepDive={showDeepDiveMode}
+                        onDomainViewModeChange={setDomainViewMode}
+                        onToggleDiffMode={toggleDiffMode}
+                        onApplyChangedFiles={applyChangedFilesText}
+                        onClearChangedFiles={clearChangedFiles}
+                        onToggleNodeKind={toggleNodeKindFilter}
+                        onFilterPanelOpenChange={setFilterPanelOpen}
+                        onFilterUpdate={updateFilters}
+                        onFilterReset={resetFilters}
+                        onOpenPathFinder={openMobilePathFinder}
+                        onExportMenuOpenChange={setExportMenuOpen}
+                        onLocaleChange={onLocaleChange}
+                        onPresetChange={setPreset}
+                        onAccentChange={setAccent}
+                        onHeadingFontChange={setHeadingFont}
+                        onOpenHelp={openMobileHelp}
+                    />
+                ),
             }}
             dock={codeViewerSelection && showCodeViewerDock ? (
                 <div className={styles.codeViewerDock}>

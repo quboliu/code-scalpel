@@ -406,6 +406,14 @@ const zhCardsLocale = {
         info: '信息',
         files: '文件',
     },
+    mobileDrawer: {
+        role: '阅读模式',
+        view: '视图',
+        diffOverlay: '差异覆盖',
+        nodeTypes: '节点类型',
+        layers: '层级',
+        tools: '工具',
+    },
     fileExplorer: {
         analyzedFiles: '已分析文件',
         filesFromGraph: '个图谱文件',
@@ -955,6 +963,14 @@ const enCardsLocale: CardsLocale = {
         graph: 'Graph',
         info: 'Info',
         files: 'Files',
+    },
+    mobileDrawer: {
+        role: 'Reading Mode',
+        view: 'View',
+        diffOverlay: 'Diff Overlay',
+        nodeTypes: 'Node Types',
+        layers: 'Layers',
+        tools: 'Tools',
     },
     fileExplorer: {
         analyzedFiles: 'Analyzed Files',
