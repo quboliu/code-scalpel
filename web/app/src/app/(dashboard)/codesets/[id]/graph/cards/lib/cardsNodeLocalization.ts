@@ -51,10 +51,14 @@ export function localizedNodeData(
         }
     }
     if (node.id.startsWith('portal:')) {
+        const isLayerPortal = node.data.kind === 'portal' || node.id.startsWith('portal:layer:')
         return {
             ...node.data,
-            eyebrow: locale.nodeKinds.package,
-            detail: locale.common.connectedPackage,
+            eyebrow: isLayerPortal ? locale.nodeKinds.portal : locale.nodeKinds.package,
+            detail: isLayerPortal ? locale.common.connectedLayer : locale.common.connectedPackage,
+            metric: isLayerPortal && typeof node.data.connectionCount === 'number'
+                ? `${node.data.connectionCount} ${locale.common.links}`
+                : node.data.metric,
             mutedMetric: locale.common.portal,
         }
     }

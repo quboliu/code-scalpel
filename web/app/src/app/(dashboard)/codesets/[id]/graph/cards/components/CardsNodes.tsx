@@ -48,6 +48,39 @@ function SymbolCard({ data }: NodeProps<CardsFlowNode>) {
     return <EntityCard data={data} eyebrow={data.eyebrow || data.subtitle || 'Symbol'} compact />
 }
 
+function PortalCard({ data }: NodeProps<CardsFlowNode>) {
+    return (
+        <div
+            className={[
+                styles.portalCard,
+                data.isSelected ? styles.nodeSelected : '',
+                data.isNeighbor ? styles.nodeNeighbor : '',
+                data.isDimmed ? styles.nodeDimmed : '',
+                data.isSearchHit ? styles.nodeSearchHit : '',
+                data.isPathHit ? styles.nodePathHit : '',
+                data.isTourHit ? styles.nodeTourHit : '',
+                data.isDiffChanged ? styles.nodeDiffChanged : '',
+                data.isDiffAffected ? styles.nodeDiffAffected : '',
+            ].filter(Boolean).join(' ')}
+            style={{ '--node-accent': data.accent } as CSSProperties}
+        >
+            <Handle type="target" position={Position.Top} className={styles.hiddenHandle} />
+            <div className={styles.portalBody}>
+                <div className={styles.portalTitleRow}>
+                    <span className={styles.portalDot} />
+                    <strong title={data.targetLayerName || data.label}>{data.targetLayerName || data.label}</strong>
+                    <span aria-hidden="true">-&gt;</span>
+                </div>
+                <div className={styles.portalMeta}>
+                    <span>{data.metric}</span>
+                    <em>{data.mutedMetric || 'portal'}</em>
+                </div>
+            </div>
+            <Handle type="source" position={Position.Bottom} className={styles.hiddenHandle} />
+        </div>
+    )
+}
+
 function EntityCard({ data, eyebrow, compact }: { data: CardsNodeData; eyebrow: string; compact?: boolean }) {
     return (
         <div
@@ -84,4 +117,5 @@ export const cardsNodeTypes = {
     'package-card': memo(PackageCard),
     'file-card': memo(FileCard),
     'symbol-card': memo(SymbolCard),
+    'portal-card': memo(PortalCard),
 }

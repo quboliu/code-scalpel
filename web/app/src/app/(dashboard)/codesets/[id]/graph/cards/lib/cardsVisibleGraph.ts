@@ -173,6 +173,9 @@ function layerIdForNode(
         const packageId = selection.file?.packageId ?? selection.pkg?.id
         return packageId ? model.layerByPackage.get(packageId)?.id ?? null : null
     }
+    if (node.data.kind === 'portal' && typeof node.data.targetLayerId === 'string') {
+        return node.data.targetLayerId
+    }
     if (node.id.startsWith('portal:')) {
         const packageId = node.id.slice('portal:'.length)
         return model.layerByPackage.get(packageId)?.id ?? null

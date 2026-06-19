@@ -135,6 +135,27 @@ describe('cardsNavigationHistory', () => {
         expect(result.current.selectedNodeId).toBe('sym:Analyze')
         expect(result.current.navigationHistory).toEqual([ctx('layer-runtime', 'pkg/api', 'file:pkg/api/server.ts')])
     })
+
+    it('navigates layer portal clicks without recording node visit history', () => {
+        const model = modelFixture()
+        const { result } = renderHook(() => useCardsNavigation(model))
+
+        act(() => result.current.onNodeClick({} as never, { id: 'layer:layer-runtime' } as never))
+        expect(result.current.activeLayerId).toBe('layer-runtime')
+
+        act(() => result.current.onNodeClick({} as never, {
+            id: 'portal:layer:layer-web',
+            data: {
+                kind: 'portal',
+                targetLayerId: 'layer-web',
+            },
+        } as never))
+
+        expect(result.current.activeLayerId).toBe('layer-web')
+        expect(result.current.activePackageId).toBeNull()
+        expect(result.current.selectedNodeId).toBeNull()
+        expect(result.current.navigationHistory).toEqual([])
+    })
 })
 
 function ctx(activeLayerId: string | null = null, activePackageId: string | null = null, selectedNodeId: string | null = null): CardsNavigationContext {

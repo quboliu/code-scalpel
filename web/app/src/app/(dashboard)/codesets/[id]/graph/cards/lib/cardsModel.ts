@@ -14,7 +14,7 @@ import ELK from 'elkjs/lib/elk.bundled.js'
 
 import type { MapGeoJSON } from '../../map/_map/lib/geojsonApi'
 
-export type CardsNodeKind = 'package' | 'file' | 'symbol'
+export type CardsNodeKind = 'package' | 'file' | 'symbol' | 'portal'
 export type CardsEdgeKind = 'hierarchy' | 'relation' | 'aggregated'
 export type CardsGraphIssueLevel = 'fatal' | 'dropped' | 'auto-corrected'
 
@@ -33,6 +33,9 @@ export type CardsNodeData = Record<string, unknown> & {
     metric: string
     mutedMetric?: string
     eyebrow?: string
+    targetLayerId?: string
+    targetLayerName?: string
+    connectionCount?: number
     isSelected?: boolean
     isNeighbor?: boolean
     isDimmed?: boolean
@@ -250,9 +253,12 @@ export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphMod
             return node
         })
         const packageEdges = aggregatePackageEdges(relations, parsed, packageIds)
-        const layoutedPackageNodes = await layoutOverviewWithElk(packageNodes, packageEdges, issues.add, `layer "${layer.id}"`)
-        packageOverviewByLayer.set(layer.id, { nodes: layoutedPackageNodes, edges: packageEdges })
-        nonOverviewEdgesForAdjacency.push(...packageEdges)
+        const layerPortals = buildLayerPortalGraph(relations, parsed, layer, layerByPackage)
+        const layerNodes = [...packageNodes, ...layerPortals.nodes]
+        const layerEdges = [...packageEdges, ...layerPortals.edges]
+        const layoutedPackageNodes = await layoutOverviewWithElk(layerNodes, layerEdges, issues.add, `layer "${layer.id}"`)
+        packageOverviewByLayer.set(layer.id, { nodes: layoutedPackageNodes, edges: layerEdges })
+        nonOverviewEdgesForAdjacency.push(...layerEdges)
     }
     for (const pkg of parsed.packages) {
         const detail = buildPackageDetailSlice(pkg, parsed, renderedSymbolIds, relations, nodeToSelection)
@@ -550,6 +556,34 @@ function layerNode(layer: CardsLayer): CardsFlowNode {
     }
 }
 
+function portalLayerNode(layer: CardsLayer, connectionCount: number): CardsFlowNode {
+    return {
+        id: portalLayerNodeId(layer.id),
+        type: 'portal-card',
+        position: { x: 0, y: 0 },
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        selectable: true,
+        draggable: false,
+        connectable: false,
+        zIndex: 1,
+        style: { width: 220, height: 120 },
+        data: {
+            kind: 'portal',
+            eyebrow: 'Portal',
+            label: layer.title,
+            subtitle: layer.id,
+            detail: 'Connected layer',
+            accent: layer.color || DEFAULT_COLOR,
+            metric: `${connectionCount} connections`,
+            mutedMetric: 'Click to open',
+            targetLayerId: layer.id,
+            targetLayerName: layer.title,
+            connectionCount,
+        },
+    }
+}
+
 function fileNode(file: CardsFile, pkg: CardsPackage): CardsFlowNode {
     return {
         id: file.nodeId,
@@ -792,6 +826,117 @@ function aggregatePackageEdges(relations: CardsRelation[], parsed: ParsedGraph, 
     }))
 }
 
+function buildLayerPortalGraph(
+    relations: CardsRelation[],
+    parsed: ParsedGraph,
+    currentLayer: CardsLayer,
+    layerByPackage: Map<string, CardsLayer>,
+): CardsGraphSlice {
+    const currentPackageIds = new Set(currentLayer.packages.map((pkg) => pkg.id))
+    const targetCounts = new Map<string, { layer: CardsLayer; count: number }>()
+    const edgeBuckets = new Map<string, {
+        source: string
+        target: string
+        count: number
+        relTypes: Set<string>
+        sourceEntity: string
+        targetEntity: string
+    }>()
+
+    for (const relation of relations) {
+        const source = parsed.symbolById.get(relation.source)
+        const target = parsed.symbolById.get(relation.target)
+        const sourceFile = source ? parsed.fileById.get(source.fileId) : undefined
+        const targetFile = target ? parsed.fileById.get(target.fileId) : undefined
+        if (!sourceFile || !targetFile || sourceFile.packageId === targetFile.packageId) continue
+
+        const sourceInCurrent = currentPackageIds.has(sourceFile.packageId)
+        const targetInCurrent = currentPackageIds.has(targetFile.packageId)
+        if (sourceInCurrent === targetInCurrent) continue
+
+        const localPackageId = sourceInCurrent ? sourceFile.packageId : targetFile.packageId
+        const externalPackageId = sourceInCurrent ? targetFile.packageId : sourceFile.packageId
+        const externalLayer = layerByPackage.get(externalPackageId)
+        if (!externalLayer || externalLayer.id === currentLayer.id) continue
+
+        const localPackage = parsed.packageById.get(localPackageId)
+        if (!localPackage) continue
+
+        const portalId = portalLayerNodeId(externalLayer.id)
+        const sourceNodeId = sourceInCurrent ? localPackage.nodeId : portalId
+        const targetNodeId = sourceInCurrent ? portalId : localPackage.nodeId
+        const key = `${sourceNodeId}->${targetNodeId}`
+        const existing = edgeBuckets.get(key)
+        if (existing) {
+            existing.count += 1
+            existing.relTypes.add(relation.relType)
+        } else {
+            edgeBuckets.set(key, {
+                source: sourceNodeId,
+                target: targetNodeId,
+                count: 1,
+                relTypes: new Set([relation.relType]),
+                sourceEntity: sourceInCurrent ? localPackageId : externalLayer.id,
+                targetEntity: sourceInCurrent ? externalLayer.id : localPackageId,
+            })
+        }
+
+        const targetCount = targetCounts.get(externalLayer.id)
+        if (targetCount) targetCount.count += 1
+        else targetCounts.set(externalLayer.id, { layer: externalLayer, count: 1 })
+    }
+
+    const nodes = Array.from(targetCounts.values())
+        .sort((a, b) => b.count - a.count || a.layer.title.localeCompare(b.layer.title))
+        .slice(0, 8)
+        .map((item) => portalLayerNode(item.layer, item.count))
+    const allowedPortalIds = new Set(nodes.map((node) => node.id))
+    const edges = Array.from(edgeBuckets.values())
+        .filter((bucket) => allowedPortalIds.has(bucket.source) || allowedPortalIds.has(bucket.target))
+        .sort((a, b) => b.count - a.count || a.source.localeCompare(b.source) || a.target.localeCompare(b.target))
+        .slice(0, 24)
+        .map((bucket, index) => layerPortalEdge(bucket, index))
+
+    return { nodes, edges }
+}
+
+function layerPortalEdge(
+    bucket: {
+        source: string
+        target: string
+        count: number
+        relTypes: Set<string>
+        sourceEntity: string
+        targetEntity: string
+    },
+    index: number,
+): CardsFlowEdge {
+    return {
+        id: `layer-portal:${index}:${bucket.source}->${bucket.target}`,
+        source: bucket.source,
+        target: bucket.target,
+        label: String(bucket.count),
+        type: 'smoothstep',
+        animated: false,
+        data: {
+            kind: 'aggregated',
+            relType: Array.from(bucket.relTypes).join(', '),
+            scope: 'cross-layer',
+            sourceEntity: bucket.sourceEntity,
+            targetEntity: bucket.targetEntity,
+        },
+        style: {
+            stroke: 'rgba(212,165,116,0.25)',
+            strokeWidth: Math.min(1 + Math.log2(bucket.count + 1), 4),
+            strokeDasharray: '5 5',
+        },
+        labelStyle: { fill: '#a39787', fontSize: 11, fontWeight: 600 },
+        labelBgStyle: { fill: 'rgba(18,18,18,.88)', fillOpacity: 0.9 },
+        labelBgPadding: [5, 3],
+        labelBgBorderRadius: 4,
+    }
+}
+
 async function layoutOverviewWithElk(
     nodes: CardsFlowNode[],
     edges: CardsFlowEdge[],
@@ -811,7 +956,7 @@ async function layoutOverviewWithElk(
                 'elk.edgeRouting': 'ORTHOGONAL',
                 'elk.padding': '[top=40,left=40,right=40,bottom=40]',
             },
-            children: nodes.map((node) => ({ id: node.id, width: PACKAGE_W, height: PACKAGE_H })),
+            children: nodes.map((node) => ({ id: node.id, ...nodeLayoutSize(node) })),
             edges: edges.map((edge) => ({ id: edge.id, sources: [edge.source], targets: [edge.target] })),
         })
         const positions = new Map<string, { x: number; y: number }>()
@@ -837,6 +982,14 @@ function hierarchyEdge(id: string, source: string, target: string, relType: stri
         target,
         data: { kind: 'hierarchy', relType, sourceEntity: source, targetEntity: target },
         style: { stroke: 'rgba(212,165,116,0.18)', strokeWidth: 1, strokeDasharray: '4 4' },
+    }
+}
+
+function nodeLayoutSize(node: CardsFlowNode): { width: number; height: number } {
+    const style = node.style as { width?: unknown; height?: unknown } | undefined
+    return {
+        width: typeof style?.width === 'number' ? style.width : PACKAGE_W,
+        height: typeof style?.height === 'number' ? style.height : PACKAGE_H,
     }
 }
 
@@ -989,20 +1142,21 @@ function layoutCardsWithForce(
 function nodeSize(node: CardsFlowNode): { width: number; height: number } {
     if (node.data.kind === 'package') return { width: PACKAGE_W, height: PACKAGE_H }
     if (node.data.kind === 'file') return { width: FILE_W, height: FILE_H }
+    if (node.data.kind === 'portal') return nodeLayoutSize(node)
     return { width: SYMBOL_W, height: SYMBOL_H }
 }
 
 function fallbackLayeredLayout(nodes: CardsFlowNode[]): CardsFlowNode[] {
-    const buckets: Record<CardsNodeKind, CardsFlowNode[]> = { package: [], file: [], symbol: [] }
+    const buckets: Record<CardsNodeKind, CardsFlowNode[]> = { package: [], file: [], symbol: [], portal: [] }
     for (const node of nodes) buckets[node.data.kind].push(node)
     const columns = Math.max(1, Math.ceil(Math.sqrt(nodes.length)))
     const gapX = 96
     const gapY = 180
     let y = 0
     const output: CardsFlowNode[] = []
-    for (const kind of ['package', 'file', 'symbol'] as CardsNodeKind[]) {
+    for (const kind of ['package', 'portal', 'file', 'symbol'] as CardsNodeKind[]) {
         const bucket = buckets[kind]
-        const maxH = kind === 'package' ? PACKAGE_H : kind === 'file' ? FILE_H : SYMBOL_H
+        const maxH = kind === 'package' ? PACKAGE_H : kind === 'portal' ? 120 : kind === 'file' ? FILE_H : SYMBOL_H
         for (let i = 0; i < bucket.length; i++) {
             const size = nodeSize(bucket[i])
             output.push({
@@ -1045,6 +1199,7 @@ function deterministicJitter(id: string, index: number): { x: number; y: number 
 function collisionRadius(kind: CardsNodeKind): number {
     if (kind === 'package') return Math.max(PACKAGE_W, PACKAGE_H) / 2 + 40
     if (kind === 'file') return Math.max(FILE_W, FILE_H) / 2 + 34
+    if (kind === 'portal') return 150
     return Math.max(SYMBOL_W, SYMBOL_H) / 2 + 28
 }
 
@@ -1096,6 +1251,10 @@ function packageNodeId(id: string): string {
 
 function layerNodeId(id: string): string {
     return `layer:${id}`
+}
+
+function portalLayerNodeId(id: string): string {
+    return `portal:layer:${id}`
 }
 
 function fileNodeId(id: string): string {

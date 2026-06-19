@@ -188,6 +188,11 @@ function endpointLabel(edge: CardsFlowEdge, nodeId: string, model: CardsGraphMod
 
 function clickableNodeId(nodeId: string, model: CardsGraphModel): string {
     if (model.nodeToSelection.has(nodeId)) return nodeId
+    if (nodeId.startsWith('portal:layer:')) {
+        const layerId = nodeId.slice('portal:layer:'.length)
+        const layer = model.layers.find((item) => item.id === layerId)
+        if (layer) return layer.nodeId
+    }
     if (nodeId.startsWith('portal:')) {
         const packageId = nodeId.slice('portal:'.length)
         const pkg = model.packages.find((item) => item.id === packageId)

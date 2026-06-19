@@ -142,6 +142,11 @@ export function useCardsNavigation(model: CardsGraphModel) {
     }, [activeLayerId, activePackageId, model.nodeToSelection, navigateToContext, revealSelection])
 
     const onNodeClick = useCallback<NodeMouseHandler<CardsFlowNode>>((_, node) => {
+        const nodeData = node.data
+        if (nodeData?.kind === 'portal' && typeof nodeData.targetLayerId === 'string') {
+            navigateToContext({ activeLayerId: nodeData.targetLayerId, activePackageId: null, selectedNodeId: null }, { recordNodeHistory: false })
+            return
+        }
         const selection = model.nodeToSelection.get(node.id)
         if (!activeLayerId && !activePackageId && selection?.kind === 'layer') {
             navigateToContext({ activeLayerId: selection.id, activePackageId: null, selectedNodeId: null })

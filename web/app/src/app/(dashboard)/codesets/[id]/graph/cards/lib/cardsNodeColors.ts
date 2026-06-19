@@ -6,6 +6,7 @@ export const CARDS_NODE_TYPE_COLORS = {
     package: 'var(--color-node-module)',
     file: 'var(--color-node-file)',
     symbol: 'var(--color-node-function)',
+    portal: 'var(--color-node-service)',
 } as const
 
 export const CARDS_FILE_CATEGORY_COLORS: Record<CardsFileCategoryKey, string> = {

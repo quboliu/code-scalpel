@@ -130,6 +130,95 @@ describe('buildUaCardsModel', () => {
             message: 'relEdge "rel:missing" references missing target "sym:MissingTarget"; relation was dropped.',
         })
     })
+
+    it('adds layer portal nodes for cross-layer package relations', async () => {
+        const data: MapGeoJSON = {
+            type: 'FeatureCollection',
+            features: [
+                feature('district:pkg/rag', 'Polygon', [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], {
+                    kind: 'district',
+                    packageId: 'pkg/rag',
+                    islandCount: 1,
+                    fileCount: 1,
+                    spread: 0.2,
+                    color: '#d4a574',
+                }),
+                feature('district:web/app', 'Polygon', [[[20, 0], [30, 0], [30, 10], [20, 10], [20, 0]]], {
+                    kind: 'district',
+                    packageId: 'web/app',
+                    islandCount: 1,
+                    fileCount: 1,
+                    spread: 0.1,
+                    color: '#4a7c9b',
+                }),
+                feature('building:rag', 'Polygon', [[[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]]], {
+                    kind: 'building',
+                    fileId: 'pkg/rag/context.go',
+                    packageId: 'pkg/rag',
+                    name: 'context.go',
+                    color: '#d4a574',
+                }),
+                feature('building:web', 'Polygon', [[[21, 1], [22, 1], [22, 2], [21, 2], [21, 1]]], {
+                    kind: 'building',
+                    fileId: 'web/app/page.tsx',
+                    packageId: 'web/app',
+                    name: 'page.tsx',
+                    color: '#4a7c9b',
+                }),
+                feature('symbol:rag', 'Point', [1.5, 1.5], {
+                    kind: 'symbol',
+                    symbolId: 'sym:ContextAssembler',
+                    fileId: 'pkg/rag/context.go',
+                    name: 'ContextAssembler',
+                    symbolKind: 'Struct',
+                    loc: 12,
+                    degree: 8,
+                }),
+                feature('symbol:web', 'Point', [21.5, 1.5], {
+                    kind: 'symbol',
+                    symbolId: 'sym:CardsGraphView',
+                    fileId: 'web/app/page.tsx',
+                    name: 'CardsGraphView',
+                    symbolKind: 'Function',
+                    loc: 21,
+                    degree: 6,
+                }),
+                feature('rel:cross-layer', 'LineString', [[1.5, 1.5], [21.5, 1.5]], {
+                    kind: 'relEdge',
+                    source: 'sym:ContextAssembler',
+                    target: 'sym:CardsGraphView',
+                    relType: 'CALLS',
+                    scope: 'cross',
+                }),
+            ],
+        }
+
+        const model = await buildUaCardsModel(data)
+        const sharedLayer = model.packageOverviewByLayer.get('Shared Packages')
+
+        expect(sharedLayer?.nodes).toEqual(expect.arrayContaining([
+            expect.objectContaining({
+                id: 'portal:layer:Web App',
+                type: 'portal-card',
+                data: expect.objectContaining({
+                    kind: 'portal',
+                    targetLayerId: 'Web App',
+                    connectionCount: 1,
+                }),
+            }),
+        ]))
+        expect(sharedLayer?.edges).toEqual(expect.arrayContaining([
+            expect.objectContaining({
+                source: 'pkg:pkg/rag',
+                target: 'portal:layer:Web App',
+                label: '1',
+                data: expect.objectContaining({
+                    scope: 'cross-layer',
+                    relType: 'CALLS',
+                }),
+            }),
+        ]))
+    })
 })
 
 function feature(id: string, type: string, coordinates: unknown, properties: Record<string, unknown>) {

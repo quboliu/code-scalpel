@@ -48,6 +48,7 @@ export const INITIAL_NODE_KIND_FILTERS: Record<CardsNodeKind, boolean> = {
     package: true,
     file: true,
     symbol: false,
+    portal: true,
 }
 
 export const INITIAL_COMPLEXITY_FILTERS: Record<CardsComplexity, boolean> = {

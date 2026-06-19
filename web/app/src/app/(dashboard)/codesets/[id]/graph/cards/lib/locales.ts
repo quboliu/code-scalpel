@@ -91,6 +91,7 @@ const zhCardsLocale = {
         clickToExpand: '点击展开',
         clickToCollapse: '点击收起',
         connectedPackage: '关联包',
+        connectedLayer: '关联层',
         portal: '入口',
         stepsGuidedWalkthrough: '层导览步骤',
         onboardingHeader: 'Understand Anything',
@@ -537,6 +538,7 @@ const zhCardsLocale = {
         package: '包',
         file: '文件',
         symbol: '符号',
+        portal: '入口',
     },
     edgeCategories: {
         structural: '结构',
@@ -553,6 +555,7 @@ const zhCardsLocale = {
         package: '包',
         file: '文件',
         symbol: '符号',
+        portal: '入口',
     },
     panel: {
         overview: '概览',
@@ -679,6 +682,7 @@ const enCardsLocale: CardsLocale = {
         clickToExpand: 'Click to expand',
         clickToCollapse: 'Click to collapse',
         connectedPackage: 'Connected package',
+        connectedLayer: 'Connected layer',
         portal: 'portal',
         stepsGuidedWalkthrough: 'layer steps · guided walkthrough',
         onboardingHeader: 'Understand Anything',
@@ -1125,6 +1129,7 @@ const enCardsLocale: CardsLocale = {
         package: 'Package',
         file: 'File',
         symbol: 'Symbol',
+        portal: 'Portal',
     },
     edgeCategories: {
         structural: 'Structural',
@@ -1141,6 +1146,7 @@ const enCardsLocale: CardsLocale = {
         package: 'Package',
         file: 'File',
         symbol: 'Symbol',
+        portal: 'Portal',
     },
     panel: {
         overview: 'Overview',
