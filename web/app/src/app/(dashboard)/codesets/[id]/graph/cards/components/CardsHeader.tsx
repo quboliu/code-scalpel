@@ -18,6 +18,7 @@ import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsDetailLevel, ResolvedCardsDetailLevel } from '../lib/cardsDetailLevel'
+import type { CardsDomainGraph } from '../lib/cardsDomainGraph'
 import type { CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsEdgeCategory, CardsFilterState, CardsGraphViewMode } from '../lib/cardsViewTypes'
@@ -43,6 +44,7 @@ export function CardsHeader({
     activePackage,
     graphViewMode,
     knowledgeGraph,
+    domainGraph,
     personaMode,
     tourActive,
     filters,
@@ -93,6 +95,7 @@ export function CardsHeader({
     activePackage: CardsPackage | null
     graphViewMode: CardsGraphViewMode
     knowledgeGraph?: CardsKnowledgeGraph | null
+    domainGraph?: CardsDomainGraph | null
     personaMode: CardsPersonaMode
     tourActive: boolean
     filters: CardsFilterState
@@ -265,6 +268,7 @@ export function CardsHeader({
                     diffOverlay={diffOverlay}
                     graphViewMode={graphViewMode}
                     knowledgeGraph={knowledgeGraph}
+                    domainGraph={domainGraph}
                     open={exportMenuOpen}
                     onOpenChange={onExportMenuOpenChange}
                 />

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
     buildCardsCleanSvg,
     buildCardsCurrentGraphExport,
+    buildCardsDomainGraphExport,
     buildCardsEdgesCsv,
     buildCardsKnowledgeGraphExport,
     buildCardsNodesCsv,
@@ -12,6 +13,7 @@ import {
     rowsToCsv,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExportPayloads'
 import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { createCardsDomainGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
 import { createCardsKnowledgeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
@@ -158,6 +160,78 @@ describe('cardsExportPayloads', () => {
             ],
             edges: [{ id: 'knowledge:mentions', source: 'knowledge:file', target: 'knowledge:symbol', directed: true }],
             tour: [{ order: 1, title: 'Runtime tour', nodeIds: ['knowledge:file', 'knowledge:symbol'] }],
+        })
+        expect(Object.keys(exported)).not.toContain('nodeById')
+        expect(Object.keys(exported)).not.toContain('edgeIdsByNode')
+        expect(JSON.stringify(exported)).not.toContain('[object Map]')
+    })
+
+    it('builds a UA DomainGraph JSON export without runtime indexes', () => {
+        const graph = createCardsDomainGraph([
+            {
+                id: 'domain:runtime',
+                type: 'domain-cluster-card',
+                position: { x: 0, y: 0 },
+                style: { width: 320, height: 180 },
+                data: {
+                    kind: 'domain',
+                    label: 'Runtime',
+                    summary: 'Runtime domain',
+                    metric: '1 flow',
+                    accent: '#d4a574',
+                    sourceNodeId: 'domain:runtime',
+                    domainId: 'domain:runtime',
+                },
+            },
+            {
+                id: 'flow:runtime',
+                type: 'domain-flow-card',
+                position: { x: 360, y: 0 },
+                style: { width: 260, height: 126 },
+                data: {
+                    kind: 'flow',
+                    label: 'Runtime flow',
+                    summary: 'Runtime package flow',
+                    metric: '1 file',
+                    accent: '#7ba4c9',
+                    sourceNodeId: 'pkg-runtime',
+                    packageId: 'pkg-runtime',
+                    flowId: 'flow:runtime',
+                    entryPoint: 'runtime',
+                },
+            },
+        ], [{
+            id: 'domain:contains_flow',
+            source: 'domain:runtime',
+            target: 'flow:runtime',
+            type: 'smoothstep',
+            data: { label: 'contains flow', relType: 'contains_flow' },
+        }], [{
+            id: 'domain:runtime',
+            name: 'Runtime',
+            description: 'Runtime domain',
+            nodeIds: ['domain:runtime', 'flow:runtime'],
+        }], [{
+            order: 0,
+            title: 'Runtime tour',
+            description: 'Read runtime.',
+            nodeIds: ['domain:runtime', 'flow:runtime'],
+            languageLesson: 'Follow the domain flow.',
+        }])
+
+        const exported = buildCardsDomainGraphExport(graph, '2026-06-18T00:00:00.000Z')
+
+        expect(exported).toMatchObject({
+            exportedAt: '2026-06-18T00:00:00.000Z',
+            kind: 'domain',
+            stats: { nodes: 2, edges: 1, domains: 1, flows: 1, steps: 0 },
+            layers: [{ id: 'domain:runtime', nodeIds: ['domain:runtime', 'flow:runtime'] }],
+            nodes: [
+                { id: 'domain:runtime', data: { kind: 'domain', label: 'Runtime', domainId: 'domain:runtime' } },
+                { id: 'flow:runtime', data: { kind: 'flow', label: 'Runtime flow', packageId: 'pkg-runtime' } },
+            ],
+            edges: [{ id: 'domain:contains_flow', source: 'domain:runtime', target: 'flow:runtime' }],
+            tour: [{ order: 0, title: 'Runtime tour', nodeIds: ['domain:runtime', 'flow:runtime'] }],
         })
         expect(Object.keys(exported)).not.toContain('nodeById')
         expect(Object.keys(exported)).not.toContain('edgeIdsByNode')

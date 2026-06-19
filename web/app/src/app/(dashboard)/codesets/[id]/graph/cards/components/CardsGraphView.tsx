@@ -60,18 +60,21 @@ import { localizedNodeData } from '../lib/cardsNodeLocalization'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
+import type { CardsDomainGraph } from '../lib/cardsDomainGraph'
 import { buildCardsKnowledgeSearchHits, buildCardsKnowledgeSearchResults } from '../lib/cardsKnowledgeSearch'
 import { buildCardsKnowledgeSourceBadge } from '../lib/cardsKnowledgeSourceBadge'
-import { buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
+import { buildCardsDomainTourSteps, buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
 import {
+    buildDomainPathSource,
     buildKnowledgePathSource,
     buildStructuralPathSource,
     buildUnsupportedPathSource,
     type CardsPathSource,
 } from '../lib/cardsPathFinder'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
+import type { CardsUaDomainSourceStatus } from '../lib/cardsUaDomainApi'
 import type { CardsUaKnowledgeSourceStatus } from '../lib/cardsUaKnowledgeApi'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
@@ -91,6 +94,9 @@ interface Props {
     localeCode: CardsLocaleCode
     onLocaleChange: (localeCode: CardsLocaleCode) => void
     nativeKnowledgeGraph?: CardsKnowledgeGraph | null
+    nativeDomainGraph?: CardsDomainGraph | null
+    domainSourceStatus?: CardsUaDomainSourceStatus
+    domainSourceIssues?: CardsGraphIssue[]
     knowledgeSourceStatus?: CardsUaKnowledgeSourceStatus
     knowledgeSourceIssues?: CardsGraphIssue[]
     viewSwitch?: ReactNode
@@ -111,6 +117,9 @@ function CardsGraphViewInner({
     localeCode,
     onLocaleChange,
     nativeKnowledgeGraph,
+    nativeDomainGraph,
+    domainSourceStatus = 'missing',
+    domainSourceIssues = [],
     knowledgeSourceStatus = 'missing',
     knowledgeSourceIssues = [],
     viewSwitch,
@@ -220,13 +229,23 @@ function CardsGraphViewInner({
     const knowledgeGraph = nativeKnowledgeGraph && nativeKnowledgeGraph.stats.nodes > 0
         ? nativeKnowledgeGraph
         : projectedKnowledgeGraph
+    const domainGraph = domainSourceStatus === 'loaded' && nativeDomainGraph && nativeDomainGraph.stats.nodes > 0
+        ? nativeDomainGraph
+        : null
     const knowledgeSourceBadge = useMemo(
         () => buildCardsKnowledgeSourceBadge(knowledgeSourceStatus, knowledgeGraph, locale),
         [knowledgeGraph, knowledgeSourceStatus, locale],
     )
     const structuralTourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
     const knowledgeTourSteps = useMemo(() => buildCardsKnowledgeTourSteps(knowledgeGraph, locale), [knowledgeGraph, locale])
-    const activeTourSteps = graphViewMode === 'knowledge' ? knowledgeTourSteps : structuralTourSteps
+    const domainTourSteps = useMemo(() => (
+        domainGraph ? buildCardsDomainTourSteps(domainGraph, locale) : structuralTourSteps
+    ), [domainGraph, locale, structuralTourSteps])
+    const activeTourSteps = graphViewMode === 'knowledge'
+        ? knowledgeTourSteps
+        : graphViewMode === 'domain'
+            ? domainTourSteps
+            : structuralTourSteps
     const { trailItems, clearTrail } = useCardsReadingTrail({
         selection: selectedSelection,
         activeLayer,
@@ -483,7 +502,10 @@ function CardsGraphViewInner({
             ? locale.common.layerPackages
             : locale.common.projectOverviewView
     const helpShortcuts = useMemo(() => buildCardsHelpShortcuts(locale), [locale])
-    const allIssues = useMemo(() => [...model.issues, ...knowledgeSourceIssues, ...runtimeIssues], [knowledgeSourceIssues, model.issues, runtimeIssues])
+    const allIssues = useMemo(
+        () => [...model.issues, ...knowledgeSourceIssues, ...domainSourceIssues, ...runtimeIssues],
+        [domainSourceIssues, knowledgeSourceIssues, model.issues, runtimeIssues],
+    )
     const knowledgeSelection = useMemo(() => {
         if (graphViewMode !== 'knowledge' || !selectedNodeId) return null
         return knowledgeGraph.nodeById.get(selectedNodeId) ?? null
@@ -571,8 +593,9 @@ function CardsGraphViewInner({
     useEffect(() => {
         if (!selectedNodeId) return
         if (graphViewMode === 'knowledge' && knowledgeGraph.nodeById.has(selectedNodeId)) return
+        if (graphViewMode === 'domain' && domainGraph?.nodeById.has(selectedNodeId)) return
         if (!visibleNodeIds.has(selectedNodeId)) clearSelection()
-    }, [clearSelection, graphViewMode, knowledgeGraph.nodeById, selectedNodeId, visibleNodeIds])
+    }, [clearSelection, domainGraph?.nodeById, graphViewMode, knowledgeGraph.nodeById, selectedNodeId, visibleNodeIds])
     useEffect(() => {
         if (focusedNodeId && selectedNodeId && focusedNodeId !== selectedNodeId) setFocusedNodeId(null)
     }, [focusedNodeId, selectedNodeId])
@@ -594,6 +617,7 @@ function CardsGraphViewInner({
     const pathFinderCandidates = useMemo(() => viewNodes.filter((node) => !node.hidden), [viewNodes])
     const pathFinderSource = useMemo<CardsPathSource>(() => {
         if (graphViewMode === 'knowledge') return buildKnowledgePathSource(knowledgeGraph, locale)
+        if (graphViewMode === 'domain' && domainGraph) return buildDomainPathSource(domainGraph, locale)
         if (graphViewMode === 'domain') {
             return buildUnsupportedPathSource(
                 'domain',
@@ -602,7 +626,7 @@ function CardsGraphViewInner({
             )
         }
         return buildStructuralPathSource(pathFinderCandidates, viewEdges, locale)
-    }, [graphViewMode, knowledgeGraph, locale, pathFinderCandidates, viewEdges])
+    }, [domainGraph, graphViewMode, knowledgeGraph, locale, pathFinderCandidates, viewEdges])
     const tourHighlightedNodeSet = useMemo(() => new Set(tourHighlightedNodeIds), [tourHighlightedNodeIds])
 
     const nodes = useMemo(() => {
@@ -818,6 +842,7 @@ function CardsGraphViewInner({
             activePackage={activePackage}
             graphViewMode={graphViewMode}
             knowledgeGraph={knowledgeGraph}
+            domainGraph={domainGraph}
             personaMode={personaMode}
             tourActive={tourActive}
             filters={filters}
@@ -886,6 +911,7 @@ function CardsGraphViewInner({
             locale={locale}
             filters={filters}
             selectedNodeId={selectedNodeId}
+            nativeDomainGraph={domainGraph}
             onReveal={revealNodeWithDetail}
             onLayoutIssues={appendRuntimeIssues}
         />
@@ -995,6 +1021,7 @@ function CardsGraphViewInner({
                         activeLayer={activeLayer}
                         graphViewMode={graphViewMode}
                         knowledgeGraph={knowledgeGraph}
+                        domainGraph={domainGraph}
                         personaMode={personaMode}
                         tourActive={tourActive}
                         filters={filters}

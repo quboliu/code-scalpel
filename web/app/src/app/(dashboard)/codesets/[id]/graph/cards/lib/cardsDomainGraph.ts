@@ -34,6 +34,37 @@ export type CardsDomainSlice = {
     edges: CardsDomainFlowEdge[]
 }
 
+export type CardsDomainGraphLayer = {
+    id: string
+    name: string
+    description: string
+    nodeIds: string[]
+}
+
+export type CardsDomainTourStep = {
+    order: number
+    title: string
+    description: string
+    nodeIds: string[]
+    languageLesson?: string
+}
+
+export type CardsDomainGraph = {
+    nodes: CardsDomainFlowNode[]
+    edges: CardsDomainFlowEdge[]
+    nodeById: Map<string, CardsDomainFlowNode>
+    edgeIdsByNode: Map<string, Set<string>>
+    layers: CardsDomainGraphLayer[]
+    tour: CardsDomainTourStep[]
+    stats: {
+        nodes: number
+        edges: number
+        domains: number
+        flows: number
+        steps: number
+    }
+}
+
 export type CardsDomainDetailOptions = {
     pinnedPackageId?: string
     pinnedFileId?: string
@@ -53,6 +84,115 @@ const STEP_W = 220
 const STEP_H = 96
 const MAX_DETAIL_PACKAGES = 12
 const MAX_FILES_PER_PACKAGE = 4
+
+export const CARDS_DOMAIN_NODE_SIZE = {
+    domain: { width: DOMAIN_W, height: DOMAIN_H },
+    flow: { width: FLOW_W, height: FLOW_H },
+    step: { width: STEP_W, height: STEP_H },
+} as const
+
+export function createCardsDomainGraph(
+    nodes: CardsDomainFlowNode[],
+    edges: CardsDomainFlowEdge[],
+    layers: CardsDomainGraphLayer[] = [],
+    tour: CardsDomainTourStep[] = [],
+): CardsDomainGraph {
+    const nodeById = new Map(nodes.map((node) => [node.id, node]))
+    const validEdges = edges.filter((edge) => (
+        nodeById.has(edge.source)
+        && nodeById.has(edge.target)
+        && edge.source !== edge.target
+    ))
+    const edgeIdsByNode = new Map<string, Set<string>>()
+    for (const node of nodes) edgeIdsByNode.set(node.id, new Set())
+    for (const edge of validEdges) {
+        edgeIdsByNode.get(edge.source)?.add(edge.id)
+        edgeIdsByNode.get(edge.target)?.add(edge.id)
+    }
+    const normalizedLayers = layers
+        .map((layer) => ({
+            ...layer,
+            nodeIds: layer.nodeIds.filter((nodeId) => nodeById.has(nodeId)),
+        }))
+        .filter((layer) => layer.nodeIds.length > 0)
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    const normalizedTour = tour
+        .slice()
+        .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title))
+        .map((step, index) => ({
+            ...step,
+            order: index,
+            nodeIds: step.nodeIds.filter((nodeId) => nodeById.has(nodeId)),
+        }))
+        .filter((step) => step.nodeIds.length > 0)
+
+    return {
+        nodes,
+        edges: validEdges,
+        nodeById,
+        edgeIdsByNode,
+        layers: normalizedLayers,
+        tour: normalizedTour,
+        stats: {
+            nodes: nodes.length,
+            edges: validEdges.length,
+            domains: nodes.filter((node) => node.data.kind === 'domain').length,
+            flows: nodes.filter((node) => node.data.kind === 'flow').length,
+            steps: nodes.filter((node) => node.data.kind === 'step').length,
+        },
+    }
+}
+
+export function buildCardsNativeDomainOverview(graph: CardsDomainGraph): CardsDomainSlice {
+    const domainNodes = graph.nodes.filter((node) => node.data.kind === 'domain')
+    const nodes = domainNodes.map((node, index) => ({
+        ...node,
+        position: overviewPosition(index, domainNodes.length),
+    }))
+    const nodeIds = new Set(nodes.map((node) => node.id))
+    const edges = graph.edges.filter((edge) => (
+        edge.data?.relType === 'cross_domain'
+        && nodeIds.has(edge.source)
+        && nodeIds.has(edge.target)
+    ))
+    return { nodes, edges }
+}
+
+export function buildCardsNativeDomainDetail(graph: CardsDomainGraph, domainId: string): CardsDomainSlice {
+    const layer = graph.layers.find((candidate) => candidate.id === domainId)
+    const layerNodeIds = new Set(layer?.nodeIds ?? [])
+    const rawNodes = graph.nodes.filter((node) => (
+        layerNodeIds.has(node.id)
+        && node.data.kind !== 'domain'
+    ))
+    const nodes = rawNodes.map((node, index) => ({
+        ...node,
+        position: nativeDetailPosition(node, index),
+    }))
+    const nodeIds = new Set(nodes.map((node) => node.id))
+    const edges = graph.edges.filter((edge) => (
+        edge.data?.relType === 'flow_step'
+        && nodeIds.has(edge.source)
+        && nodeIds.has(edge.target)
+    ))
+    return { nodes, edges }
+}
+
+function nativeDetailPosition(node: CardsDomainFlowNode, index: number): { x: number; y: number } {
+    if (node.data.kind === 'flow') {
+        return { x: 0, y: index * 190 }
+    }
+    const stepIndex = Math.max(0, index)
+    return {
+        x: 380 + (stepIndex % 3) * 250,
+        y: Math.floor(stepIndex / 3) * 150,
+    }
+}
+
+export function cardsNativeDomainNodeSelected(node: CardsDomainFlowNode, selectedNodeId: string | null): boolean {
+    if (!selectedNodeId) return false
+    return node.id === selectedNodeId || node.data.sourceNodeId === selectedNodeId
+}
 
 export function buildCardsDomainOverview(model: CardsGraphModel, locale: CardsLocale): CardsDomainSlice {
     const nodes = model.layers.map((layer, index) => domainNode(layer, locale, overviewPosition(index, model.layers.length)))

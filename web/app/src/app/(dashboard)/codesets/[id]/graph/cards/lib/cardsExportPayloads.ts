@@ -1,6 +1,7 @@
 import type { Edge, Node, Viewport } from '@xyflow/react'
 
 import type { CardsFile, CardsFlowEdge, CardsFlowNode, CardsGraphModel, CardsNodeData, CardsPackage, CardsRelation, CardsSymbol } from './cardsModel'
+import type { CardsDomainGraph } from './cardsDomainGraph'
 import type { CardsKnowledgeGraph } from './cardsKnowledgeGraph'
 import type { CardsLocale } from './locales'
 import { normalizeSourcePath } from './cardsViewUtils'
@@ -105,6 +106,63 @@ export function buildCardsKnowledgeGraphExport(
             directed: edge.directed,
             aggregated: edge.aggregated ?? false,
             visual: edge.visual,
+        })),
+        tour: graph.tour.map((step) => ({
+            order: step.order,
+            title: step.title,
+            description: step.description,
+            nodeIds: step.nodeIds,
+            languageLesson: step.languageLesson ?? null,
+        })),
+    }
+}
+
+export function buildCardsDomainGraphExport(
+    graph: CardsDomainGraph,
+    exportedAt = new Date().toISOString(),
+) {
+    return {
+        exportedAt,
+        kind: 'domain',
+        stats: graph.stats,
+        layers: graph.layers.map((layer) => ({
+            id: layer.id,
+            name: layer.name,
+            description: layer.description,
+            nodeIds: layer.nodeIds,
+        })),
+        nodes: graph.nodes.map((node) => ({
+            id: node.id,
+            type: node.type ?? null,
+            position: node.position,
+            width: node.width ?? node.style?.width ?? null,
+            height: node.height ?? node.style?.height ?? null,
+            data: {
+                kind: node.data.kind,
+                label: node.data.label,
+                summary: node.data.summary,
+                metric: node.data.metric,
+                accent: node.data.accent,
+                sourceNodeId: node.data.sourceNodeId,
+                layerId: node.data.layerId ?? null,
+                packageId: node.data.packageId ?? null,
+                fileId: node.data.fileId ?? null,
+                domainId: node.data.domainId ?? null,
+                flowId: node.data.flowId ?? null,
+                entryPoint: node.data.entryPoint ?? null,
+                order: node.data.order ?? null,
+            },
+        })),
+        edges: graph.edges.map((edge) => ({
+            id: edge.id,
+            source: edge.source,
+            target: edge.target,
+            type: edge.type ?? null,
+            label: edge.label ?? null,
+            data: {
+                label: edge.data?.label ?? null,
+                relType: edge.data?.relType ?? null,
+            },
         })),
         tour: graph.tour.map((step) => ({
             order: step.order,

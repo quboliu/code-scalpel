@@ -7,6 +7,12 @@ import CardsGraphView from './components/CardsGraphView'
 import type { CardsGraphIssue } from './lib/cardsModel'
 import { buildUaCardsModel } from './lib/cardsModel'
 import type { CardsKnowledgeGraph } from './lib/cardsKnowledgeGraph'
+import type { CardsDomainGraph } from './lib/cardsDomainGraph'
+import {
+    cardsUaDomainSourceDiagnosticsToIssues,
+    fetchOptionalCardsUaDomainGraph,
+    type CardsUaDomainSourceStatus,
+} from './lib/cardsUaDomainApi'
 import {
     cardsUaKnowledgeSourceDiagnosticsToIssues,
     fetchOptionalCardsUaKnowledgeGraph,
@@ -31,8 +37,11 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     const [data, setData] = useState<MapGeoJSON | null>(null)
     const [model, setModel] = useState<Awaited<ReturnType<typeof buildUaCardsModel>> | null>(null)
     const [nativeKnowledgeGraph, setNativeKnowledgeGraph] = useState<CardsKnowledgeGraph | null>(null)
+    const [nativeDomainGraph, setNativeDomainGraph] = useState<CardsDomainGraph | null>(null)
     const [knowledgeSourceStatus, setKnowledgeSourceStatus] = useState<CardsUaKnowledgeSourceStatus>('missing')
     const [knowledgeSourceIssues, setKnowledgeSourceIssues] = useState<CardsGraphIssue[]>([])
+    const [domainSourceStatus, setDomainSourceStatus] = useState<CardsUaDomainSourceStatus>('missing')
+    const [domainSourceIssues, setDomainSourceIssues] = useState<CardsGraphIssue[]>([])
     const [errMsg, setErrMsg] = useState('')
     const [localeCode, setLocaleCode] = useState<CardsLocaleCode>(() => resolveCardsLocaleCode())
     const locale = getCardsLocale(localeCode)
@@ -48,15 +57,19 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
         setData(null)
         setModel(null)
         setNativeKnowledgeGraph(null)
+        setNativeDomainGraph(null)
         setKnowledgeSourceStatus('missing')
         setKnowledgeSourceIssues([])
+        setDomainSourceStatus('missing')
+        setDomainSourceIssues([])
         setErrMsg('')
 
         Promise.all([
             fetchMapGeoJSON(projectId, controller.signal),
             fetchOptionalCardsUaKnowledgeGraph(projectId, controller.signal),
+            fetchOptionalCardsUaDomainGraph(projectId, controller.signal),
         ])
-            .then(async ([geojson, knowledgeSource]) => {
+            .then(async ([geojson, knowledgeSource, domainSource]) => {
                 if (!geojson.features || geojson.features.length === 0) {
                     setStatus('empty')
                     return
@@ -66,8 +79,11 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
                 setData(geojson)
                 setModel(nextModel)
                 setNativeKnowledgeGraph(knowledgeSource.status === 'loaded' ? knowledgeSource.graph : null)
+                setNativeDomainGraph(domainSource.status === 'loaded' ? domainSource.graph : null)
                 setKnowledgeSourceStatus(knowledgeSource.status)
                 setKnowledgeSourceIssues(cardsUaKnowledgeSourceDiagnosticsToIssues(knowledgeSource))
+                setDomainSourceStatus(domainSource.status)
+                setDomainSourceIssues(cardsUaDomainSourceDiagnosticsToIssues(domainSource))
                 setStatus('ready')
             })
             .catch((err) => {
@@ -101,8 +117,11 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
             locale={locale}
             localeCode={localeCode}
             nativeKnowledgeGraph={nativeKnowledgeGraph}
+            nativeDomainGraph={nativeDomainGraph}
             knowledgeSourceStatus={knowledgeSourceStatus}
             knowledgeSourceIssues={knowledgeSourceIssues}
+            domainSourceStatus={domainSourceStatus}
+            domainSourceIssues={domainSourceIssues}
             onLocaleChange={changeLocale}
             viewSwitch={viewSwitch}
         />

@@ -1,6 +1,7 @@
 import type { Node } from '@xyflow/react'
 
 import type { CardsFlowEdge, CardsNodeData } from './cardsModel'
+import type { CardsDomainGraph } from './cardsDomainGraph'
 import type { CardsKnowledgeGraph } from './cardsKnowledgeGraph'
 import type { CardsLocale } from './locales'
 import type { CardsGraphViewMode, PathFinderResult } from './cardsViewTypes'
@@ -62,6 +63,23 @@ export function buildKnowledgePathSource(graph: CardsKnowledgeGraph, locale: Car
                 kindLabel: node.kind,
                 detail: normalizeSourcePath(node.detail || node.subtitle),
                 accent: node.color,
+            }))
+            .sort((a, b) => pathNodeOptionLabel(a).localeCompare(pathNodeOptionLabel(b))),
+        edges: graph.edges.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target })),
+    }
+}
+
+export function buildDomainPathSource(graph: CardsDomainGraph, locale: CardsLocale): CardsPathSource {
+    return {
+        mode: 'domain',
+        label: locale.pathFinder.domainSource,
+        nodes: graph.nodes
+            .map((node) => ({
+                id: node.id,
+                label: node.data.label,
+                kindLabel: node.data.kind,
+                detail: node.data.summary || node.data.metric,
+                accent: node.data.accent,
             }))
             .sort((a, b) => pathNodeOptionLabel(a).localeCompare(pathNodeOptionLabel(b))),
         edges: graph.edges.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target })),

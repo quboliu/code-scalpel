@@ -11,6 +11,7 @@ import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind } from '../lib/cardsModel'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsDetailLevel, ResolvedCardsDetailLevel } from '../lib/cardsDetailLevel'
+import type { CardsDomainGraph } from '../lib/cardsDomainGraph'
 import type { CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsEdgeCategory, CardsFilterState, CardsGraphViewMode } from '../lib/cardsViewTypes'
@@ -34,6 +35,7 @@ export function CardsMobileControls({
     activeLayer,
     graphViewMode,
     knowledgeGraph,
+    domainGraph,
     personaMode,
     tourActive,
     filters,
@@ -77,6 +79,7 @@ export function CardsMobileControls({
     activeLayer: CardsLayer | null
     graphViewMode: CardsGraphViewMode
     knowledgeGraph?: CardsKnowledgeGraph | null
+    domainGraph?: CardsDomainGraph | null
     personaMode: CardsPersonaMode
     tourActive: boolean
     filters: CardsFilterState
@@ -229,6 +232,7 @@ export function CardsMobileControls({
                         diffOverlay={diffOverlay}
                         graphViewMode={graphViewMode}
                         knowledgeGraph={knowledgeGraph}
+                        domainGraph={domainGraph}
                         open={exportMenuOpen}
                         onOpenChange={onExportMenuOpenChange}
                     />

@@ -1,4 +1,5 @@
 import type { CardsGraphModel, CardsLayer, CardsPackage } from './cardsModel'
+import type { CardsDomainFlowNode, CardsDomainGraph } from './cardsDomainGraph'
 import type { CardsKnowledgeGraph, CardsKnowledgeNode } from './cardsKnowledgeGraph'
 import type { CardsLocale } from './locales'
 
@@ -6,7 +7,7 @@ export type CardsTourReference = {
     nodeId: string
     title: string
     subtitle: string
-    kind: 'layer' | 'package' | 'knowledge'
+    kind: 'layer' | 'package' | 'knowledge' | 'domain'
 }
 
 export type CardsTourStep = {
@@ -90,6 +91,35 @@ export function buildCardsKnowledgeTourSteps(graph: CardsKnowledgeGraph, locale:
     return out
 }
 
+export function buildCardsDomainTourSteps(graph: CardsDomainGraph, locale: CardsLocale): CardsTourStep[] {
+    const out: CardsTourStep[] = []
+    graph.tour.forEach((step, index) => {
+        const nodes = step.nodeIds
+            .map((nodeId) => graph.nodeById.get(nodeId) ?? null)
+            .filter((node): node is CardsDomainFlowNode => Boolean(node))
+        if (nodes.length === 0) return
+        const counts = domainTourCounts(nodes)
+        out.push({
+            order: index,
+            title: step.title,
+            description: step.description,
+            languageLesson: step.languageLesson || locale.learnPanel.layerLessonFallback,
+            nodeIds: nodes.map((node) => node.id),
+            references: nodes.slice(0, 8).map((node) => ({
+                nodeId: node.id,
+                title: node.data.label,
+                subtitle: `${node.data.kind} · ${node.data.metric}`,
+                kind: 'domain' as const,
+            })),
+            packageCount: counts.domain,
+            fileCount: counts.flow,
+            symbolCount: counts.step,
+            metricLabel: `${nodes.length} ${locale.common.nodes}`,
+        })
+    })
+    return out
+}
+
 function topLayerPackages(layer: CardsLayer, limit: number): CardsPackage[] {
     return [...layer.packages]
         .sort((a, b) => packageScore(b) - packageScore(a) || a.title.localeCompare(b.title))
@@ -99,6 +129,20 @@ function topLayerPackages(layer: CardsLayer, limit: number): CardsPackage[] {
 function packageScore(pkg: CardsPackage): number {
     const symbolCount = pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)
     return symbolCount + pkg.fileCount * 5 + pkg.islandCount * 2
+}
+
+function domainTourCounts(nodes: CardsDomainFlowNode[]): { domain: number; flow: number; step: number } {
+    const counts = {
+        domain: 0,
+        flow: 0,
+        step: 0,
+    }
+    for (const node of nodes) {
+        if (node.data.kind === 'domain') counts.domain += 1
+        else if (node.data.kind === 'flow') counts.flow += 1
+        else if (node.data.kind === 'step') counts.step += 1
+    }
+    return counts
 }
 
 function knowledgeTourCounts(nodes: CardsKnowledgeNode[]): { article: number; entity: number; topic: number; claim: number; source: number } {

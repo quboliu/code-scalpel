@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+    buildDomainPathSource,
     buildKnowledgePathSource,
     buildStructuralPathSource,
     buildUnsupportedPathSource,
@@ -9,6 +10,7 @@ import {
     selectablePathNodes,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsPathFinder'
 import type { CardsFlowEdge, CardsFlowNode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { createCardsDomainGraph, type CardsDomainFlowEdge, type CardsDomainFlowNode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
 import { createCardsKnowledgeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
@@ -83,6 +85,31 @@ describe('cardsPathFinder', () => {
         })
     })
 
+    it('builds a domain path source from the active DomainGraph', () => {
+        const graph = createCardsDomainGraph([
+            domainNode('domain:runtime', 'domain', 'Runtime', '2 flows'),
+            domainNode('flow:runtime', 'flow', 'Runtime flow', '1 step'),
+            domainNode('step:analyzer', 'step', 'analyzer.ts', '2 symbols'),
+        ], [
+            domainEdge('domain-edge', 'domain:runtime', 'flow:runtime'),
+            domainEdge('flow-edge', 'flow:runtime', 'step:analyzer'),
+        ])
+
+        const source = buildDomainPathSource(graph, locale)
+
+        expect(source.mode).toBe('domain')
+        expect(source.label).toBe(locale.pathFinder.domainSource)
+        expect(source.nodes.map((nodeItem) => nodeItem.id)).toEqual(['step:analyzer', 'domain:runtime', 'flow:runtime'])
+        expect(source.edges).toEqual([
+            { id: 'domain-edge', source: 'domain:runtime', target: 'flow:runtime' },
+            { id: 'flow-edge', source: 'flow:runtime', target: 'step:analyzer' },
+        ])
+        expect(findShortestVisiblePath(source.edges, 'domain:runtime', 'step:analyzer')).toEqual({
+            nodeIds: ['domain:runtime', 'flow:runtime', 'step:analyzer'],
+            edgeIds: ['domain-edge', 'flow-edge'],
+        })
+    })
+
     it('returns an explicit unsupported source for domain mode', () => {
         const source = buildUnsupportedPathSource('domain', locale.pathFinder.domainSource, locale.pathFinder.domainUnsupported)
 
@@ -124,6 +151,38 @@ function knowledgeNode(
         inDegree: 0,
         outDegree: 0,
         radius: 18,
+    }
+}
+
+function domainNode(
+    id: string,
+    kind: CardsDomainFlowNode['data']['kind'],
+    label: string,
+    metric: string,
+): CardsDomainFlowNode {
+    return {
+        id,
+        type: `${kind}-card`,
+        position: { x: 0, y: 0 },
+        data: {
+            kind,
+            label,
+            summary: `${label} summary`,
+            metric,
+            accent: '#d4a574',
+            sourceNodeId: id,
+        },
+    }
+}
+
+function domainEdge(id: string, source: string, target: string): CardsDomainFlowEdge {
+    return {
+        id,
+        source,
+        target,
+        data: {
+            relType: 'flow_step',
+        },
     }
 }
 

@@ -10,6 +10,16 @@ type CardsUaKnowledgeGraphResponse struct {
 	Tour    []CardsUaTourStep      `json:"tour"`
 }
 
+type CardsUaDomainGraphResponse struct {
+	Version string              `json:"version"`
+	Kind    string              `json:"kind"`
+	Project CardsUaProjectMeta  `json:"project"`
+	Nodes   []CardsUaDomainNode `json:"nodes"`
+	Edges   []CardsUaDomainEdge `json:"edges"`
+	Layers  []CardsUaLayer      `json:"layers"`
+	Tour    []CardsUaTourStep   `json:"tour"`
+}
+
 type CardsUaProjectMeta struct {
 	Name          string   `json:"name"`
 	Languages     []string `json:"languages"`
@@ -32,7 +42,29 @@ type CardsUaKnowledgeNode struct {
 	KnowledgeMeta map[string]any `json:"knowledgeMeta,omitempty"`
 }
 
+type CardsUaDomainNode struct {
+	ID            string         `json:"id"`
+	Type          string         `json:"type"`
+	Name          string         `json:"name"`
+	FilePath      string         `json:"filePath,omitempty"`
+	LineRange     []int          `json:"lineRange,omitempty"`
+	Summary       string         `json:"summary"`
+	Tags          []string       `json:"tags"`
+	Complexity    string         `json:"complexity"`
+	LanguageNotes string         `json:"languageNotes,omitempty"`
+	DomainMeta    map[string]any `json:"domainMeta,omitempty"`
+}
+
 type CardsUaKnowledgeEdge struct {
+	Source      string  `json:"source"`
+	Target      string  `json:"target"`
+	Type        string  `json:"type"`
+	Direction   string  `json:"direction"`
+	Description string  `json:"description,omitempty"`
+	Weight      float64 `json:"weight"`
+}
+
+type CardsUaDomainEdge struct {
 	Source      string  `json:"source"`
 	Target      string  `json:"target"`
 	Type        string  `json:"type"`
