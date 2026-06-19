@@ -33,6 +33,8 @@ const SELECTORS = {
     fileSearchCount: tid('ua-cards-file-search-count'),
     fileSearchEmpty: tid('ua-cards-file-search-empty'),
     fileTree: tid('ua-cards-file-tree'),
+    fileTreeFolder: tid('ua-cards-file-tree-folder'),
+    fileTreeFile: tid('ua-cards-file-tree-file'),
     knowledgeCanvas: tid('cards-knowledge-canvas'),
     knowledgeNode: '[data-testid^="cards-knowledge-node-"]',
     knowledgeInfo: tid('ua-cards-knowledge-info-panel'),
@@ -415,9 +417,12 @@ async function checkModeButtons(page) {
 async function checkFilesTab(page) {
     await click(page, SELECTORS.sidebarFiles, 'Files tab')
     await waitFor(page, SELECTORS.filesPanel, 'Files panel')
-    const initialFileCount = await count(page, tid('ua-cards-file-tree-file'))
-    if (initialFileCount < 1) throw new Error('Files panel opened but no files are rendered.')
-    const query = await page.$eval(tid('ua-cards-file-tree-file'), (el) => {
+    const folderCount = await count(page, SELECTORS.fileTreeFolder)
+    const initialFileCount = await ensureVisibleFileRows(page)
+    if (initialFileCount < 1) {
+        throw new Error(`Files panel opened but no files are reachable. folders=${folderCount}`)
+    }
+    const query = await page.$eval(SELECTORS.fileTreeFile, (el) => {
         const text = (el.textContent || '').trim()
         return text.split(/[\/\s.]+/).find((part) => part.length >= 2)?.slice(0, 12) || text.slice(0, 12) || 'go'
     })
@@ -430,7 +435,7 @@ async function checkFilesTab(page) {
     if (value !== query) throw new Error('Files search input did not retain typed query.')
     if (!hasCount && !hasEmpty && !hasTree) throw new Error('Files search produced no visible result state.')
     await click(page, SELECTORS.sidebarInfo, 'Info tab')
-    return { initialFileCount, query, hasCount, hasEmpty, hasTree }
+    return { initialFileCount, folderCount, query, hasCount, hasEmpty, hasTree }
 }
 
 async function checkKnowledgeMode(page) {
@@ -443,7 +448,7 @@ async function checkKnowledgeMode(page) {
     }
     const nodeCount = await count(page, SELECTORS.knowledgeNode)
     if (nodeCount < 1) throw new Error('Knowledge mode rendered no selectable knowledge nodes.')
-    await page.$eval(SELECTORS.knowledgeNode, (el) => el.click())
+    await page.click(SELECTORS.knowledgeNode)
     await waitFor(page, SELECTORS.knowledgeInfo, 'Knowledge info panel')
     const hasRelations = await exists(page, SELECTORS.knowledgeRelations)
     const hasEmptyRelations = await exists(page, SELECTORS.knowledgeRelationsEmpty)
@@ -452,6 +457,24 @@ async function checkKnowledgeMode(page) {
     }
     const selected = await count(page, `${SELECTORS.knowledgeNode}[data-selected="true"]`)
     return { canvas, nodeCount, selected, hasRelations, hasEmptyRelations }
+}
+
+async function ensureVisibleFileRows(page) {
+    let fileCount = await count(page, SELECTORS.fileTreeFile)
+    for (let attempt = 0; attempt < 12 && fileCount < 1; attempt += 1) {
+        const expanded = await page.evaluate((folderSelector) => {
+            const folders = Array.from(document.querySelectorAll(folderSelector))
+            const target = folders.find((folder) => folder.getAttribute('aria-expanded') !== 'true')
+                || folders[0]
+            if (!target) return false
+            target.click()
+            return true
+        }, SELECTORS.fileTreeFolder)
+        if (!expanded) break
+        await sleep(180)
+        fileCount = await count(page, SELECTORS.fileTreeFile)
+    }
+    return fileCount
 }
 
 async function checkLearnTour(page) {
