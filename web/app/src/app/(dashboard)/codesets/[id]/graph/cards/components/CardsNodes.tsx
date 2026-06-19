@@ -18,6 +18,8 @@ function PackageCard({ data }: NodeProps<CardsFlowNode>) {
                 data.isSearchHit ? styles.nodeSearchHit : '',
                 data.isPathHit ? styles.nodePathHit : '',
                 data.isTourHit ? styles.nodeTourHit : '',
+                data.isDiffChanged ? styles.nodeDiffChanged : '',
+                data.isDiffAffected ? styles.nodeDiffAffected : '',
             ].filter(Boolean).join(' ')}
             style={{ '--node-accent': data.accent } as CSSProperties}
         >
@@ -59,6 +61,8 @@ function EntityCard({ data, eyebrow, compact }: { data: CardsNodeData; eyebrow: 
                 data.isSearchHit ? styles.nodeSearchHit : '',
                 data.isPathHit ? styles.nodePathHit : '',
                 data.isTourHit ? styles.nodeTourHit : '',
+                data.isDiffChanged ? styles.nodeDiffChanged : '',
+                data.isDiffAffected ? styles.nodeDiffAffected : '',
             ].filter(Boolean).join(' ')}
             style={{ '--node-accent': data.accent } as CSSProperties}
         >

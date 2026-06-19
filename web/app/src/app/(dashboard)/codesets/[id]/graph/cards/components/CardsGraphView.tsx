@@ -167,7 +167,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         changedNodeIds,
         affectedNodeIds,
         toggleDiffMode,
-    } = useCardsDiffOverlay()
+    } = useCardsDiffOverlay(model)
     const {
         personaMode,
         setOverviewMode,
@@ -355,6 +355,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     isNeighbor: false,
                     isSearchHit: false,
                     isPathHit: false,
+                    isDiffChanged: false,
+                    isDiffAffected: false,
                     isDimmed: false,
                 },
             }
@@ -397,8 +399,11 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             const isSearchHit = hasSearch && searchHits.has(node.id)
             const isPathHit = pathFinderNodeIds.has(node.id)
             const isTourHit = tourHighlightedNodeSet.has(node.id)
+            const isDiffChanged = diffMode && changedNodeIds.has(node.id)
+            const isDiffAffected = diffMode && !isDiffChanged && affectedNodeIds.has(node.id)
             const isSearchDimmed = hasSearch && !searchHits.has(node.id) && kind !== 'package'
             const isSelectionDimmed = hasSelection && !selectionNodes.has(node.id)
+            const isDiffDimmed = diffMode && !isDiffChanged && !isDiffAffected
             return {
                 ...node,
                 selected: isSelected,
@@ -409,11 +414,13 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                     isSearchHit,
                     isPathHit,
                     isTourHit,
-                    isDimmed: isSearchDimmed || isSelectionDimmed,
+                    isDiffChanged,
+                    isDiffAffected,
+                    isDimmed: isSearchDimmed || isSelectionDimmed || isDiffDimmed,
                 },
             }
         })
-    }, [pathFinderNodeIds, q.length, searchHits, selectedNodeId, selectionNodes, tourHighlightedNodeSet, viewNodes])
+    }, [affectedNodeIds, changedNodeIds, diffMode, pathFinderNodeIds, q.length, searchHits, selectedNodeId, selectionNodes, tourHighlightedNodeSet, viewNodes])
 
     const edges = useMemo(() => {
         const hasSelection = !!selectedNodeId

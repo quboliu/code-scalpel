@@ -39,6 +39,8 @@ export type CardsNodeData = Record<string, unknown> & {
     isSearchHit?: boolean
     isPathHit?: boolean
     isTourHit?: boolean
+    isDiffChanged?: boolean
+    isDiffAffected?: boolean
 }
 
 export type CardsEdgeData = Record<string, unknown> & {
