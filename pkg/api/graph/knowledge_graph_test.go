@@ -239,3 +239,113 @@ func TestGraphResponseFromKnowledgeFactsPreservesStableIDs(t *testing.T) {
 		t.Fatalf("edge target = %q, want stable id endpoint", got)
 	}
 }
+
+func TestMergeCardsUaSemanticAssetsAddsLexiconAndInsightNodes(t *testing.T) {
+	base := &CardsUaKnowledgeGraphResponse{
+		Version: "1.0.0",
+		Kind:    "knowledge",
+		Project: CardsUaProjectMeta{Name: "fixture", Languages: []string{}, Frameworks: []string{}, Description: "fixture"},
+		Nodes: []CardsUaKnowledgeNode{
+			{
+				ID:         "file:pkg/rag/context.go",
+				Type:       "article",
+				Name:       "context.go",
+				FilePath:   "pkg/rag/context.go",
+				Summary:    "file",
+				Tags:       []string{"file"},
+				Complexity: "simple",
+			},
+			{
+				ID:         "method:pkg/rag.ContextAssembler.Analyze",
+				Type:       "entity",
+				Name:       "Analyze",
+				FilePath:   "pkg/rag/context.go",
+				Summary:    "method",
+				Tags:       []string{"method"},
+				Complexity: "moderate",
+			},
+		},
+		Edges: []CardsUaKnowledgeEdge{},
+		Layers: []CardsUaLayer{{
+			ID:      "neo4j-derived",
+			NodeIDs: []string{"file:pkg/rag/context.go", "method:pkg/rag.ContextAssembler.Analyze"},
+		}},
+		Tour: []CardsUaTourStep{},
+	}
+	termID := uuid.New()
+	terms := []models.LexiconTerm{{
+		ID:         termID,
+		EntryKind:  models.LexiconEntryKindConcept,
+		Scope:      models.LexiconScopeFile,
+		ScopeRef:   "missing-node",
+		Term:       "Context assembly",
+		Category:   models.LexiconCategoryConcept,
+		Definition: "Context assembly prepares retrieval input.",
+		Aliases:    `["context builder"]`,
+		Evidence:   `[{"source":"graph","node_id":"method:pkg/rag.ContextAssembler.Analyze","file":"pkg/rag/context.go","start_line":31}]`,
+	}}
+	insights := &GraphInsightsResponse{
+		Summary: GraphInsightsSummary{Packages: 1, Functions: 2, Methods: 3, Calls: 4, References: 5},
+		HotFiles: []GraphHotspotItem{{
+			Name:  "context.go",
+			File:  "pkg/rag/context.go",
+			Score: 88,
+		}},
+		CrossPackageCalls: []GraphCallPairItem{{
+			Source: "pkg/rag",
+			Target: "pkg/graph",
+			Calls:  12,
+			Score:  12,
+		}},
+	}
+
+	assets := BuildCardsUaSemanticAssets(terms, insights, base)
+	merged := MergeCardsUaSemanticAssets(base, assets)
+
+	nodesByID := map[string]CardsUaKnowledgeNode{}
+	for _, node := range merged.Nodes {
+		nodesByID[node.ID] = node
+	}
+	lexiconID := "lexicon:concept:" + termID.String()
+	if nodesByID[lexiconID].Type != "topic" {
+		t.Fatalf("lexicon node = %#v, want topic", nodesByID[lexiconID])
+	}
+	sourceID := "source:graph-insights:" + shortSemanticHash("Project graph contains 1 packages, 2 functions, 3 methods, 4 calls, and 5 references.")
+	if nodesByID[sourceID].Type != "source" {
+		t.Fatalf("summary source = %#v, want source", nodesByID[sourceID])
+	}
+
+	hasLexiconEvidenceEdge := false
+	hasInsightCitesEdge := false
+	hasDanglingEdge := false
+	nodeIDs := map[string]struct{}{}
+	for _, node := range merged.Nodes {
+		nodeIDs[node.ID] = struct{}{}
+	}
+	for _, edge := range merged.Edges {
+		if edge.Source == lexiconID && edge.Target == "method:pkg/rag.ContextAssembler.Analyze" {
+			hasLexiconEvidenceEdge = true
+		}
+		if edge.Type == "cites" && edge.Target == sourceID {
+			hasInsightCitesEdge = true
+		}
+		if _, ok := nodeIDs[edge.Source]; !ok {
+			hasDanglingEdge = true
+		}
+		if _, ok := nodeIDs[edge.Target]; !ok {
+			hasDanglingEdge = true
+		}
+	}
+	if !hasLexiconEvidenceEdge {
+		t.Fatalf("expected lexicon evidence edge, got %#v", merged.Edges)
+	}
+	if !hasInsightCitesEdge {
+		t.Fatalf("expected insight claim to cite source, got %#v", merged.Edges)
+	}
+	if hasDanglingEdge {
+		t.Fatalf("merged graph contains dangling semantic edge: %#v", merged.Edges)
+	}
+	if len(merged.Layers) != 1 || len(merged.Layers[0].NodeIDs) != len(merged.Nodes) {
+		t.Fatalf("layer node ids were not refreshed: layer=%#v nodes=%d", merged.Layers, len(merged.Nodes))
+	}
+}

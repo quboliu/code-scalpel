@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
@@ -71,7 +72,7 @@ func (s *Service) GetCardsUaKnowledgeGraph(ctx context.Context, projectID, userI
 	cacheKey := "cards-knowledge:" + projectID.String() + ":" + version
 	if cached, ok := s.getCachedGraph(cacheKey); ok {
 		graph := cached
-		return BuildCardsUaKnowledgeGraph(project, &graph), nil
+		return s.buildCardsUaKnowledgeGraphWithSemanticAssets(ctx, projectID, version, project, &graph), nil
 	}
 
 	facts, err := s.neo4jClient.GetProjectKnowledgeFacts(ctx, projectID.String(), cardsUaKnowledgeMaxNodes)
@@ -80,7 +81,22 @@ func (s *Service) GetCardsUaKnowledgeGraph(ctx context.Context, projectID, userI
 	}
 	graph := graphResponseFromKnowledgeFacts(facts, version)
 	s.setCachedGraph(cacheKey, *graph)
-	return BuildCardsUaKnowledgeGraph(project, graph), nil
+	return s.buildCardsUaKnowledgeGraphWithSemanticAssets(ctx, projectID, version, project, graph), nil
+}
+
+func (s *Service) buildCardsUaKnowledgeGraphWithSemanticAssets(
+	ctx context.Context,
+	projectID uuid.UUID,
+	version string,
+	project *models.Project,
+	graph *GraphResponse,
+) *CardsUaKnowledgeGraphResponse {
+	out := BuildCardsUaKnowledgeGraph(project, graph)
+	assets := s.loadCardsUaSemanticAssets(ctx, projectID, version, out)
+	if assets.Empty() {
+		return out
+	}
+	return MergeCardsUaSemanticAssets(out, assets)
 }
 
 func graphResponseFromKnowledgeFacts(facts *neo4j.GraphData, graphVersion string) *GraphResponse {
