@@ -21,8 +21,15 @@
   - 结果: 通过，Vitest 实际匹配 2 个测试文件，6 个测试；`ua-cards-parity-smoke.test.tsx` 当前不存在，未被匹配。
 - 构建验证: `npm run build`
   - 结果: 通过。存在仓库既有 ESLint warning，本次未新增阻断错误。
+- 部署验证: `scripts/deploy-frontend-cached.sh`
+  - 结果: 通过，`codescalpel-frontend` 已重建并启动在 3000。
+- HTTP 验证: `curl ... /codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`
+  - 结果: 200。
+- 症状级前端验证: 使用 `frontend-verify` 技能在真实 3000 页面点击 Cards Learn persona 并启动 tour。
+  - 结果: `ua-cards-learn-panel=true`，`ua-cards-learn-markdown=true`，Markdown 文本长度 69，console error 0。
+  - 截图: `/tmp/ua-cards-learn-markdown-live.png`
+  - 说明: 当前真实数据的 tour description 没有 strong/code/list 标记；Markdown 语义元素由组件测试覆盖，live 验证覆盖真实路径与无控制台错误。
 
 ## 结论
 
-- Learn 面板 Markdown 渲染改造通过测试与构建验证。
-- 尚未执行 3000 live 冒烟，等待本轮并行切片合并后统一部署验证。
+- Learn 面板 Markdown 渲染改造通过测试、构建、部署和真实浏览器冒烟验证。
