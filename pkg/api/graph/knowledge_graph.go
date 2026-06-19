@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
 var ErrCardsUaKnowledgeGraphNotAvailable = errors.New("cards ua knowledge graph is not available")
@@ -63,9 +64,35 @@ func (s *Service) GetCardsUaKnowledgeGraph(ctx context.Context, projectID, userI
 		return nil, ErrCardsUaKnowledgeGraphNotAvailable
 	}
 
-	graph, err := s.GetProjectGraph(ctx, projectID, userID, cardsUaKnowledgeMaxNodes)
+	version, err := s.buildProjectVersion(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
+	cacheKey := "cards-knowledge:" + projectID.String() + ":" + version
+	if cached, ok := s.getCachedGraph(cacheKey); ok {
+		graph := cached
+		return BuildCardsUaKnowledgeGraph(project, &graph), nil
+	}
+
+	facts, err := s.neo4jClient.GetProjectKnowledgeFacts(ctx, projectID.String(), cardsUaKnowledgeMaxNodes)
+	if err != nil {
+		return nil, err
+	}
+	graph := graphResponseFromKnowledgeFacts(facts, version)
+	s.setCachedGraph(cacheKey, *graph)
 	return BuildCardsUaKnowledgeGraph(project, graph), nil
+}
+
+func graphResponseFromKnowledgeFacts(facts *neo4j.GraphData, graphVersion string) *GraphResponse {
+	if facts == nil {
+		facts = &neo4j.GraphData{}
+	}
+	return &GraphResponse{
+		Nodes:         graphNodesFromNeo4j(facts.Nodes),
+		Edges:         facts.Edges,
+		TotalNodes:    len(facts.Nodes),
+		TotalEdges:    len(facts.Edges),
+		GraphVersion:  graphVersion,
+		LayoutVersion: layoutVersionFromNodes(facts.Nodes),
+	}
 }

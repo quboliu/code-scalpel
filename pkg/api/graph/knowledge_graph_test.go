@@ -189,3 +189,53 @@ func TestBuildCardsUaKnowledgeGraphDerivesUaShapeFromGraphResponse(t *testing.T)
 		t.Fatalf("marshal UA knowledge graph: %v", err)
 	}
 }
+
+func TestGraphResponseFromKnowledgeFactsPreservesStableIDs(t *testing.T) {
+	facts := &neo4j.GraphData{
+		Nodes: []neo4j.Node{
+			{
+				ID:   "file:pkg/rag/context.go",
+				Type: "File",
+				Name: "context.go",
+				Properties: map[string]any{
+					"id":             "file:pkg/rag/context.go",
+					"layout_version": "layout-v2",
+				},
+			},
+			{
+				ID:   "method:pkg/rag.ContextAssembler.Analyze",
+				Type: "Method",
+				Name: "Analyze",
+				Properties: map[string]any{
+					"id":   "method:pkg/rag.ContextAssembler.Analyze",
+					"file": "pkg/rag/context.go",
+				},
+			},
+		},
+		Edges: []neo4j.Edge{
+			{
+				Source:     "method:pkg/rag.ContextAssembler.Analyze",
+				Target:     "file:pkg/rag/context.go",
+				Type:       "DECLARES",
+				Properties: map[string]any{"confidence": 1.0},
+			},
+		},
+	}
+
+	out := graphResponseFromKnowledgeFacts(facts, "graph-v2")
+	if out.GraphVersion != "graph-v2" {
+		t.Fatalf("graph version = %q, want graph-v2", out.GraphVersion)
+	}
+	if out.LayoutVersion != "layout-v2" {
+		t.Fatalf("layout version = %q, want layout-v2", out.LayoutVersion)
+	}
+	if got := out.Nodes[0].ID; got != "file:pkg/rag/context.go" {
+		t.Fatalf("node id = %q, want stable id", got)
+	}
+	if got := out.Edges[0].Source; got != "method:pkg/rag.ContextAssembler.Analyze" {
+		t.Fatalf("edge source = %q, want stable id endpoint", got)
+	}
+	if got := out.Edges[0].Target; got != "file:pkg/rag/context.go" {
+		t.Fatalf("edge target = %q, want stable id endpoint", got)
+	}
+}
