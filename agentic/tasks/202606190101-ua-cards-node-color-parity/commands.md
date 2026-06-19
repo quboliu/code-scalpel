@@ -36,3 +36,5 @@
 | 32 | `git diff --cached --stat` | 检查暂存变更规模 | 成功；12 个本任务文件 |
 | 33 | `git diff --cached --check` | 检查暂存内容空白错误 | 成功；无输出 |
 | 34 | `git diff --cached --name-only` | 复核暂存文件列表 | 成功；只包含本任务文档、Cards 色彩模块、面板和测试 |
+| 35 | `git add ... && git diff --cached --check && git commit ...` | 提交本任务改动 | 成功；commit `23278392` |
+| 36 | `git push` | 推送 main 到远端 | 成功；`0038a3d6..23278392 main -> main`，GitHub 返回既有 Dependabot 漏洞提示 |
