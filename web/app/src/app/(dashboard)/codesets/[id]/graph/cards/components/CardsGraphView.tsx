@@ -235,6 +235,7 @@ function CardsGraphViewInner({
     const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
     const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
     const [expandedLayerContainerIdsByLayer, setExpandedLayerContainerIdsByLayer] = useState<Record<string, string[]>>({})
+    const [pendingContainerFocusId, setPendingContainerFocusId] = useState<string | null>(null)
     const previousUserZoomRef = useRef<number | null>(null)
     const zoomExpandTimeoutRef = useRef<number | null>(null)
 
@@ -259,6 +260,9 @@ function CardsGraphViewInner({
             zoomExpandTimeoutRef.current = null
         }
     }, [activePackage?.id])
+    useEffect(() => {
+        setPendingContainerFocusId(null)
+    }, [activeLayerId, activePackageId])
 
     useEffect(() => {
         return () => {
@@ -367,14 +371,19 @@ function CardsGraphViewInner({
         if (!activeLayerId) return
         setExpandedLayerContainerIdsByLayer((current) => {
             const nextIds = new Set(current[activeLayerId] ?? [])
-            if (nextIds.has(containerId)) nextIds.delete(containerId)
-            else nextIds.add(containerId)
+            if (nextIds.has(containerId)) {
+                nextIds.delete(containerId)
+            } else {
+                nextIds.add(containerId)
+                setPendingContainerFocusId(containerId)
+            }
             return {
                 ...current,
                 [activeLayerId]: Array.from(nextIds).sort((a, b) => a.localeCompare(b)),
             }
         })
     }, [activeLayerId])
+    const clearPendingContainerFocus = useCallback(() => setPendingContainerFocusId(null), [])
     const visibleGraphSlice = useMemo(() => {
         return buildCardsLayerContainerSlice(graphSlice.nodes, graphSlice.edges, {
             enabled: !!activeLayerId && !activePackageId,
@@ -744,9 +753,9 @@ function CardsGraphViewInner({
             activeLayer={activeLayer}
             activePackage={activePackage}
             sliceKey={focusedNodeId ? `${sliceKey}:focus:${focusedNodeId}` : sliceKey}
-            nodeCount={viewNodes.filter((node) => !node.hidden).length}
             selectedNodeId={selectedNodeId}
             focusedNodeId={focusedNodeId}
+            containerFocusNodeId={tourHighlightedNodeIds.length > 0 ? null : pendingContainerFocusId}
             tourHighlightedNodeIds={tourHighlightedNodeIds}
             viewLabel={viewLabel}
             selectedEdgeCount={selectionEdges.size}
@@ -763,6 +772,7 @@ function CardsGraphViewInner({
             onTourNext={nextTourStep}
             onTourEnd={endLearnTour}
             onClearFocus={() => setFocusedNodeId(null)}
+            onContainerFocusDone={clearPendingContainerFocus}
         />
     )
 

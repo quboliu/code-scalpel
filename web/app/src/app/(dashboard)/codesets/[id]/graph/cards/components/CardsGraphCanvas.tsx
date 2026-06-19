@@ -33,9 +33,9 @@ export function CardsGraphCanvas({
     activeLayer,
     activePackage,
     sliceKey,
-    nodeCount,
     selectedNodeId,
     focusedNodeId,
+    containerFocusNodeId,
     tourHighlightedNodeIds,
     viewLabel,
     selectedEdgeCount,
@@ -50,6 +50,7 @@ export function CardsGraphCanvas({
     onTourNext,
     onTourEnd,
     onClearFocus,
+    onContainerFocusDone,
     onViewportMoveStart,
     onViewportMove,
 }: {
@@ -60,9 +61,9 @@ export function CardsGraphCanvas({
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
     sliceKey: string
-    nodeCount: number
     selectedNodeId: string | null
     focusedNodeId: string | null
+    containerFocusNodeId: string | null
     tourHighlightedNodeIds: string[]
     viewLabel: string
     selectedEdgeCount: number
@@ -77,6 +78,7 @@ export function CardsGraphCanvas({
     onTourNext: () => void
     onTourEnd: () => void
     onClearFocus: () => void
+    onContainerFocusDone: () => void
     onViewportMoveStart?: (event: MouseEvent | TouchEvent | null, viewport: Viewport) => void
     onViewportMove?: (event: MouseEvent | TouchEvent | null, viewport: Viewport) => void
 }) {
@@ -134,8 +136,9 @@ export function CardsGraphCanvas({
                     maskColor="rgba(10,10,10,0.72)"
                     className={styles.minimap}
                 />
-                <AutoFitOnModel sliceKey={sliceKey} nodeCount={nodeCount} />
+                <AutoFitOnModel sliceKey={sliceKey} />
                 <SelectedNodeFitView selectedNodeId={tourHighlightedNodeIds.length > 0 ? null : selectedNodeId} sliceKey={sliceKey} />
+                <ContainerFocusFitView containerFocusNodeId={containerFocusNodeId} onDone={onContainerFocusDone} />
                 <TourHighlightedFitView
                     tourHighlightedNodeIds={tourHighlightedNodeIds}
                     sliceKey={sliceKey}
@@ -180,6 +183,46 @@ export function CardsGraphCanvas({
     )
 }
 
+function ContainerFocusFitView({ containerFocusNodeId, onDone }: { containerFocusNodeId: string | null; onDone: () => void }) {
+    const { getNode, getViewport, setCenter } = useReactFlow<CardsFlowNode, CardsFlowEdge>()
+    const fittedRef = useRef<string | null>(null)
+    useEffect(() => {
+        if (!containerFocusNodeId) {
+            fittedRef.current = null
+            return
+        }
+        if (fittedRef.current === containerFocusNodeId) return
+        let cancelled = false
+        let raf = 0
+        let frame = 0
+        const tick = () => {
+            if (cancelled) return
+            const node = getNode(containerFocusNodeId)
+            if (node && !node.hidden) {
+                const width = typeof node.width === 'number' ? node.width : Number(node.style?.width ?? 360)
+                const height = typeof node.height === 'number' ? node.height : Number(node.style?.height ?? 180)
+                const { zoom } = getViewport()
+                setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration: 360 })
+                fittedRef.current = containerFocusNodeId
+                window.setTimeout(onDone, 380)
+                return
+            }
+            frame += 1
+            if (frame < 120) {
+                raf = requestAnimationFrame(tick)
+                return
+            }
+            onDone()
+        }
+        raf = requestAnimationFrame(tick)
+        return () => {
+            cancelled = true
+            cancelAnimationFrame(raf)
+        }
+    }, [containerFocusNodeId, getNode, getViewport, onDone, setCenter])
+    return null
+}
+
 function buildNodeHoverStats(edges: CardsFlowEdge[]): Map<string, { incomingCount: number; outgoingCount: number; tags: string[] }> {
     const stats = new Map<string, { incomingCount: number; outgoingCount: number; tags: Set<string> }>()
     const ensure = (nodeId: string) => {
@@ -215,18 +258,18 @@ function buildNodeHoverStats(edges: CardsFlowEdge[]): Map<string, { incomingCoun
     ]))
 }
 
-function AutoFitOnModel({ sliceKey, nodeCount }: { sliceKey: string; nodeCount: number }) {
+function AutoFitOnModel({ sliceKey }: { sliceKey: string }) {
     const fittedRef = useRef(false)
     const { fitView } = useReactFlow()
     useEffect(() => {
         fittedRef.current = false
-    }, [sliceKey, nodeCount])
+    }, [sliceKey])
     useEffect(() => {
         if (fittedRef.current) return
         fittedRef.current = true
         const raf = requestAnimationFrame(() => fitView({ duration: 400, padding: 0.18 }))
         return () => cancelAnimationFrame(raf)
-    }, [fitView, sliceKey, nodeCount])
+    }, [fitView, sliceKey])
     return null
 }
 
