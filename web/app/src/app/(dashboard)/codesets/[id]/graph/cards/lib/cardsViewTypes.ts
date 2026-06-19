@@ -74,7 +74,7 @@ export const CARDS_EDGE_CATEGORY_MAP: Record<CardsEdgeCategory, string[]> = {
     semantic: ['related', 'similar_to'],
     infrastructure: ['deploys', 'serves', 'provisions', 'triggers', 'migrates', 'documents', 'routes', 'defines_schema'],
     domain: ['contains_flow', 'flow_step', 'cross_domain'],
-    knowledge: ['cites', 'contradicts', 'builds_on', 'exemplifies', 'categorized_under', 'authored_by'],
+    knowledge: ['cites', 'contradicts', 'builds_on', 'exemplifies', 'categorized_under', 'authored_by', 'mentions', 'links_to'],
 }
 
 export const INITIAL_EDGE_CATEGORY_FILTERS: Record<CardsEdgeCategory, boolean> = {

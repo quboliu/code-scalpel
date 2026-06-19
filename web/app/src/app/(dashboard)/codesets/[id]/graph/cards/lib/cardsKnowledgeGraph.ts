@@ -8,7 +8,16 @@ import type {
     CardsSymbol,
 } from './cardsModel'
 
-export type CardsKnowledgeNodeKind = 'layer' | 'package' | 'file' | 'symbol'
+export type CardsKnowledgeNodeKind =
+    | 'layer'
+    | 'package'
+    | 'file'
+    | 'symbol'
+    | 'article'
+    | 'entity'
+    | 'topic'
+    | 'claim'
+    | 'source'
 
 export type CardsKnowledgeEdgeType =
     | 'contains'
@@ -19,6 +28,14 @@ export type CardsKnowledgeEdgeType =
     | 'writes'
     | 'cfg'
     | 'related'
+    | 'cites'
+    | 'contradicts'
+    | 'builds_on'
+    | 'exemplifies'
+    | 'categorized_under'
+    | 'authored_by'
+    | 'mentions'
+    | 'links_to'
 
 export type CardsKnowledgeEdgeVisual = {
     stroke: string
@@ -109,6 +126,11 @@ const NODE_KIND_ORDER: Record<CardsKnowledgeNodeKind, number> = {
     package: 1,
     file: 2,
     symbol: 3,
+    article: 4,
+    entity: 5,
+    topic: 6,
+    claim: 7,
+    source: 8,
 }
 
 const EDGE_TYPE_ORDER: Record<CardsKnowledgeEdgeType, number> = {
@@ -120,6 +142,26 @@ const EDGE_TYPE_ORDER: Record<CardsKnowledgeEdgeType, number> = {
     writes: 5,
     cfg: 6,
     related: 7,
+    cites: 8,
+    contradicts: 9,
+    builds_on: 10,
+    exemplifies: 11,
+    categorized_under: 12,
+    authored_by: 13,
+    mentions: 14,
+    links_to: 15,
+}
+
+const NODE_RADIUS_BASE: Record<CardsKnowledgeNodeKind, number> = {
+    layer: 26,
+    package: 22,
+    file: 17,
+    symbol: 12,
+    article: 20,
+    entity: 16,
+    topic: 22,
+    claim: 14,
+    source: 13,
 }
 
 export function buildCardsKnowledgeGraph(
@@ -198,7 +240,7 @@ export function buildCardsKnowledgeGraph(
             degree: totalDegree,
             inDegree: degree.inDegree,
             outDegree: degree.outDegree,
-            radius: radiusForNode(node.kind, totalDegree),
+            radius: cardsKnowledgeNodeRadius(node.kind, totalDegree),
         }
     }).sort(compareNodes)
 
@@ -257,6 +299,22 @@ export function cardsKnowledgeEdgeVisual(type: CardsKnowledgeEdgeType, weight = 
             return { stroke: '#fdba74', strokeWidth, strokeDasharray: '3 3', opacity: 0.8 }
         case 'cfg':
             return { stroke: '#94a3b8', strokeWidth, strokeDasharray: '2 5', opacity: 0.68 }
+        case 'cites':
+            return { stroke: '#7ba4c9', strokeWidth, strokeDasharray: '5 4', opacity: 0.82 }
+        case 'contradicts':
+            return { stroke: '#ef7373', strokeWidth, strokeDasharray: '2 4', opacity: 0.9 }
+        case 'builds_on':
+            return { stroke: '#5a9e6f', strokeWidth, opacity: 0.84 }
+        case 'exemplifies':
+            return { stroke: '#d4a574', strokeWidth, opacity: 0.82 }
+        case 'categorized_under':
+            return { stroke: '#a78bfa', strokeWidth, strokeDasharray: '7 5', opacity: 0.78 }
+        case 'authored_by':
+            return { stroke: '#f4d29a', strokeWidth, strokeDasharray: '4 5', opacity: 0.8 }
+        case 'mentions':
+            return { stroke: '#7dd3fc', strokeWidth, strokeDasharray: '3 3', opacity: 0.76 }
+        case 'links_to':
+            return { stroke: '#d1d5db', strokeWidth, opacity: 0.66 }
         case 'related':
         default:
             return { stroke: '#d1d5db', strokeWidth, opacity: 0.54 }
@@ -393,7 +451,7 @@ function baseKnowledgeNode(input: Omit<CardsKnowledgeNode, 'sourceNodeId' | 'deg
         degree: 0,
         inDegree: 0,
         outDegree: 0,
-        radius: radiusForNode(input.kind, 0),
+        radius: cardsKnowledgeNodeRadius(input.kind, 0),
     }
 }
 
@@ -493,8 +551,8 @@ function computeDegree(edges: CardsKnowledgeEdge[]): Map<string, { inDegree: num
     return degrees
 }
 
-function radiusForNode(kind: CardsKnowledgeNodeKind, degree: number): number {
-    const base = kind === 'layer' ? 26 : kind === 'package' ? 22 : kind === 'file' ? 17 : 12
+export function cardsKnowledgeNodeRadius(kind: CardsKnowledgeNodeKind, degree: number): number {
+    const base = NODE_RADIUS_BASE[kind]
     return Math.round((base + Math.min(22, Math.sqrt(Math.max(0, degree)) * 3.4)) * 10) / 10
 }
 

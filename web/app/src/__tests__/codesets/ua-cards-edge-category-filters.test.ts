@@ -27,6 +27,8 @@ describe('ua cards edge category filters', () => {
         expect(edgeCategoriesForRelType('CALLS')).toEqual(['behavioral'])
         expect(edgeCategoriesForRelType('contains')).toEqual(['structural'])
         expect(edgeCategoriesForRelType('reads_from')).toEqual(['data-flow'])
+        expect(edgeCategoriesForRelType('mentions')).toEqual(['knowledge'])
+        expect(edgeCategoriesForRelType('links_to')).toEqual(['knowledge'])
         expect(edgeCategoriesForRelType('unknown_relation')).toEqual([])
     })
 
