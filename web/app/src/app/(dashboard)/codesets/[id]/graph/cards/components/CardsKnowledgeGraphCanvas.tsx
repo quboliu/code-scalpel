@@ -1,17 +1,35 @@
 'use client'
 
-import { useMemo } from 'react'
+import { memo, useMemo, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
+import {
+    Background,
+    BackgroundVariant,
+    Controls,
+    getSmoothStepPath,
+    Handle,
+    MarkerType,
+    MiniMap,
+    Position,
+    ReactFlow,
+    ReactFlowProvider,
+    type Edge,
+    type EdgeProps,
+    type Node,
+    type NodeProps,
+} from '@xyflow/react'
 
+import styles from '../cards.module.css'
 import {
     applyCardsKnowledgeSelection,
     type CardsKnowledgeEdge,
     type CardsKnowledgeNode,
+    type CardsKnowledgeRenderableEdge,
+    type CardsKnowledgeRenderableNode,
 } from '../lib/cardsKnowledgeGraph'
 import {
     layoutCardsKnowledgeGraph,
     type CardsKnowledgePositionedNode,
 } from '../lib/cardsKnowledgeForceLayout'
-import { CardsKnowledgeNodes, type CardsKnowledgeRenderablePositionedNode } from './CardsKnowledgeNodes'
 
 export type CardsKnowledgeGraphCanvasProps = {
     nodes: Array<CardsKnowledgeNode | CardsKnowledgePositionedNode>
@@ -25,12 +43,54 @@ export type CardsKnowledgeGraphCanvasProps = {
 }
 
 type PositionedInputNode = CardsKnowledgeNode | CardsKnowledgePositionedNode
+type RenderablePositionedNode = CardsKnowledgeRenderableNode & CardsKnowledgePositionedNode
+
+type CardsKnowledgeFlowNodeData = Record<string, unknown> & {
+    label: string
+    kind: string
+    summary: string
+    accent: string
+    degree: number
+    isSelected: boolean
+    isNeighbor: boolean
+    isDimmed: boolean
+    width: number
+    height: number
+    onSelect?: (nodeId: string) => void
+}
+
+type CardsKnowledgeFlowEdgeData = Record<string, unknown> & {
+    edgeType: string
+    isHighlighted: boolean
+    isDimmed: boolean
+    label?: string
+}
+
+type CardsKnowledgeFlowNode = Node<CardsKnowledgeFlowNodeData, 'knowledge-card'>
+type CardsKnowledgeFlowEdge = Edge<CardsKnowledgeFlowEdgeData, 'knowledge-edge'>
 
 const DEFAULT_WIDTH = 960
 const DEFAULT_HEIGHT = 640
-const VIEWBOX_PADDING = 96
+const KNOWLEDGE_NODE_BASE_WIDTH = 188
+const KNOWLEDGE_NODE_BASE_HEIGHT = 76
 
-export function CardsKnowledgeGraphCanvas({
+const cardsKnowledgeNodeTypes = {
+    'knowledge-card': memo(CardsKnowledgeNodeCard),
+}
+
+const cardsKnowledgeEdgeTypes = {
+    'knowledge-edge': memo(CardsKnowledgeEdgePath),
+}
+
+export function CardsKnowledgeGraphCanvas(props: CardsKnowledgeGraphCanvasProps) {
+    return (
+        <ReactFlowProvider>
+            <CardsKnowledgeGraphCanvasInner {...props} />
+        </ReactFlowProvider>
+    )
+}
+
+function CardsKnowledgeGraphCanvasInner({
     nodes,
     edges,
     selection = null,
@@ -38,104 +98,170 @@ export function CardsKnowledgeGraphCanvas({
     width = DEFAULT_WIDTH,
     height = DEFAULT_HEIGHT,
     className,
-    ariaLabel = 'Cards knowledge graph prototype',
+    ariaLabel = 'Cards knowledge graph',
 }: CardsKnowledgeGraphCanvasProps) {
     const positionedNodes = useMemo(() => ensurePositionedNodes(nodes, edges, width, height), [edges, height, nodes, width])
     const renderable = useMemo(() => {
         const selected = applyCardsKnowledgeSelection({ nodes: positionedNodes, edges }, selection)
         return {
-            nodes: selected.nodes as CardsKnowledgeRenderablePositionedNode[],
+            nodes: selected.nodes as RenderablePositionedNode[],
             edges: selected.edges,
         }
     }, [edges, positionedNodes, selection])
-    const nodeById = useMemo(() => new Map(renderable.nodes.map((node) => [node.id, node])), [renderable.nodes])
-    const viewBox = useMemo(() => graphViewBox(renderable.nodes), [renderable.nodes])
-    const edgeTypes = useMemo(() => Array.from(new Set(renderable.edges.map((edge) => edge.type))).sort(), [renderable.edges])
+    const flowNodes = useMemo(() => toKnowledgeFlowNodes(renderable.nodes, onSelect), [onSelect, renderable.nodes])
+    const flowEdges = useMemo(() => toKnowledgeFlowEdges(renderable.edges), [renderable.edges])
 
     if (renderable.nodes.length === 0) {
         return (
-            <svg
+            <div
                 role="img"
                 aria-label={ariaLabel}
                 data-testid="cards-knowledge-canvas"
-                width={width}
-                height={height}
-                className={className}
-                viewBox={`0 0 ${width} ${height}`}
-                onClick={() => onSelect?.(null)}
-                style={{ display: 'block', width: '100%', height: '100%', minHeight: 280, background: '#111' }}
+                className={[styles.knowledgeFlowCanvas, className].filter(Boolean).join(' ')}
             >
-                <text x={width / 2} y={height / 2} textAnchor="middle" fill="rgba(245,240,235,0.72)" fontSize={13}>
-                    No knowledge graph nodes
-                </text>
-            </svg>
+                <div className={styles.graphLoadingOverlay}>
+                    <span>No knowledge graph nodes</span>
+                </div>
+            </div>
         )
     }
 
     return (
-        <svg
+        <div
             role="img"
             aria-label={ariaLabel}
             data-testid="cards-knowledge-canvas"
-            width={width}
-            height={height}
-            className={className}
-            viewBox={viewBox}
-            onClick={() => onSelect?.(null)}
-            style={{ display: 'block', width: '100%', height: '100%', minHeight: 280, background: '#111' }}
+            className={[styles.knowledgeFlowCanvas, className].filter(Boolean).join(' ')}
         >
-            <defs>
-                {edgeTypes.map((type) => (
-                    <marker
-                        key={type}
-                        id={`cards-knowledge-arrow-${type}`}
-                        viewBox="0 0 10 10"
-                        refX="8"
-                        refY="5"
-                        markerWidth="6"
-                        markerHeight="6"
-                        orient="auto-start-reverse"
-                    >
-                        <path d="M 0 0 L 10 5 L 0 10 z" fill={edgeMarkerColor(type, edges)} />
-                    </marker>
-                ))}
-            </defs>
-            <rect
-                x={viewBoxNumber(viewBox, 0)}
-                y={viewBoxNumber(viewBox, 1)}
-                width={viewBoxNumber(viewBox, 2)}
-                height={viewBoxNumber(viewBox, 3)}
-                fill="#111"
+            <ReactFlow<CardsKnowledgeFlowNode, CardsKnowledgeFlowEdge>
+                nodes={flowNodes}
+                edges={flowEdges}
+                nodeTypes={cardsKnowledgeNodeTypes}
+                edgeTypes={cardsKnowledgeEdgeTypes}
+                onPaneClick={() => onSelect?.(null)}
+                nodesConnectable={false}
+                edgesFocusable={false}
+                edgesReconnectable={false}
+                fitView
+                fitViewOptions={{ padding: 0.15, minZoom: 0.05, maxZoom: 1.2 }}
+                minZoom={0.05}
+                maxZoom={2}
+                colorMode="dark"
+                proOptions={{ hideAttribution: true }}
+            >
+                <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="rgba(212,165,116,0.14)" />
+                <Controls />
+                <MiniMap
+                    nodeColor={(node) => (node.data as CardsKnowledgeFlowNodeData).accent}
+                    maskColor="rgba(10,10,10,0.72)"
+                    className={styles.minimap}
+                />
+            </ReactFlow>
+        </div>
+    )
+}
+
+function CardsKnowledgeNodeCard({
+    id,
+    data,
+}: NodeProps<CardsKnowledgeFlowNode>) {
+    const handleSelect = (event: MouseEvent<HTMLDivElement>) => {
+        event.stopPropagation()
+        data.onSelect?.(id)
+    }
+    const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        data.onSelect?.(id)
+    }
+
+    return (
+        <div
+            role="button"
+            tabIndex={0}
+            data-testid={`cards-knowledge-node-${id}`}
+            data-node-id={id}
+            data-node-kind={data.kind}
+            data-selected={String(data.isSelected)}
+            data-neighbor={String(data.isNeighbor)}
+            data-dimmed={String(data.isDimmed)}
+            className={[
+                styles.knowledgeNodeCard,
+                data.isSelected ? styles.knowledgeNodeSelected : '',
+                data.isNeighbor ? styles.knowledgeNodeNeighbor : '',
+                data.isDimmed ? styles.knowledgeNodeDimmed : '',
+            ].filter(Boolean).join(' ')}
+            style={{
+                '--node-accent': data.accent,
+                width: data.width,
+                minHeight: data.height,
+            } as CSSProperties}
+            onClick={handleSelect}
+            onKeyDown={handleKeyDown}
+        >
+            <Handle type="target" position={Position.Top} className={styles.hiddenHandle} />
+            <div className={styles.knowledgeNodeStripe} />
+            <div className={styles.knowledgeNodeHeader}>
+                <span>{data.kind}</span>
+                <strong>{Math.round(data.degree)}</strong>
+            </div>
+            <div className={styles.knowledgeNodeTitle} title={data.label}>{data.label}</div>
+            <div className={styles.knowledgeNodeSummary} title={data.summary}>{data.summary}</div>
+            <Handle type="source" position={Position.Bottom} className={styles.hiddenHandle} />
+        </div>
+    )
+}
+
+function CardsKnowledgeEdgePath({
+    id,
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+    markerEnd,
+    style,
+    data,
+}: EdgeProps<CardsKnowledgeFlowEdge>) {
+    const [edgePath, labelX, labelY] = getSmoothStepPath({
+        sourceX,
+        sourceY,
+        sourcePosition,
+        targetX,
+        targetY,
+        targetPosition,
+        borderRadius: 18,
+    })
+
+    return (
+        <g
+            data-testid={`cards-knowledge-edge-${id}`}
+            data-edge-id={id}
+            data-edge-type={data?.edgeType}
+            data-highlighted={String(data?.isHighlighted ?? false)}
+            data-dimmed={String(data?.isDimmed ?? false)}
+        >
+            <path
+                id={id}
+                d={edgePath}
+                fill="none"
+                className="react-flow__edge-path"
+                markerEnd={markerEnd}
+                style={style}
             />
-            <g data-testid="cards-knowledge-edges">
-                {renderable.edges.map((edge) => {
-                    const source = nodeById.get(edge.source)
-                    const target = nodeById.get(edge.target)
-                    if (!source || !target) return null
-                    const opacity = edge.isDimmed ? 0.12 : edge.isHighlighted ? 0.95 : edge.visual.opacity
-                    return (
-                        <line
-                            key={edge.id}
-                            data-testid={`cards-knowledge-edge-${edge.id}`}
-                            data-edge-id={edge.id}
-                            data-edge-type={edge.type}
-                            data-highlighted={String(edge.isHighlighted)}
-                            data-dimmed={String(edge.isDimmed)}
-                            x1={source.x}
-                            y1={source.y}
-                            x2={target.x}
-                            y2={target.y}
-                            stroke={edge.visual.stroke}
-                            strokeWidth={edge.isHighlighted ? edge.visual.strokeWidth + 1.2 : edge.visual.strokeWidth}
-                            strokeDasharray={edge.visual.strokeDasharray}
-                            opacity={opacity}
-                            markerEnd={edge.directed ? `url(#cards-knowledge-arrow-${edge.type})` : undefined}
-                        />
-                    )
-                })}
-            </g>
-            <CardsKnowledgeNodes nodes={renderable.nodes} onSelect={(nodeId) => onSelect?.(nodeId)} />
-        </svg>
+            {data?.label && (
+                <text
+                    x={labelX}
+                    y={labelY}
+                    className={styles.knowledgeEdgeLabel}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                >
+                    {data.label}
+                </text>
+            )}
+        </g>
     )
 }
 
@@ -153,18 +279,75 @@ function isPositionedNode(node: PositionedInputNode): node is CardsKnowledgePosi
     return Number.isFinite((node as CardsKnowledgePositionedNode).x) && Number.isFinite((node as CardsKnowledgePositionedNode).y)
 }
 
-function graphViewBox(nodes: CardsKnowledgePositionedNode[]): string {
-    const minX = Math.min(...nodes.map((node) => node.x - node.radius)) - VIEWBOX_PADDING
-    const minY = Math.min(...nodes.map((node) => node.y - node.radius)) - VIEWBOX_PADDING
-    const maxX = Math.max(...nodes.map((node) => node.x + node.radius)) + VIEWBOX_PADDING
-    const maxY = Math.max(...nodes.map((node) => node.y + node.radius)) + VIEWBOX_PADDING
-    return `${minX} ${minY} ${maxX - minX} ${maxY - minY}`
+function toKnowledgeFlowNodes(
+    nodes: RenderablePositionedNode[],
+    onSelect?: (nodeId: string | null) => void,
+): CardsKnowledgeFlowNode[] {
+    return nodes.map((node) => {
+        const dimensions = nodeDimensions(node)
+        return {
+            id: node.id,
+            type: 'knowledge-card',
+            position: {
+                x: node.x - dimensions.width / 2,
+                y: node.y - dimensions.height / 2,
+            },
+            data: {
+                label: node.label,
+                kind: node.kind,
+                summary: node.detail || node.subtitle,
+                accent: node.color,
+                degree: node.degree,
+                isSelected: node.isSelected,
+                isNeighbor: node.isNeighbor,
+                isDimmed: node.isDimmed,
+                width: dimensions.width,
+                height: dimensions.height,
+                onSelect: (nodeId) => onSelect?.(nodeId),
+            },
+        }
+    })
 }
 
-function viewBoxNumber(viewBox: string, index: number): number {
-    return Number(viewBox.split(' ')[index] ?? 0)
+function toKnowledgeFlowEdges(edges: CardsKnowledgeRenderableEdge[]): CardsKnowledgeFlowEdge[] {
+    return edges.map((edge) => {
+        const opacity = edge.isDimmed ? 0.05 : edge.isHighlighted ? 1 : edge.visual.opacity
+        const strokeWidth = edge.isHighlighted ? Math.max(2, edge.visual.strokeWidth * 1.5) : edge.visual.strokeWidth
+        return {
+            id: edge.id,
+            source: edge.source,
+            target: edge.target,
+            type: 'knowledge-edge',
+            animated: edge.type === 'references' && (!edge.isDimmed || edge.isHighlighted),
+            label: edge.isHighlighted && edge.type !== 'contains' && edge.type !== 'defines' ? edge.label : undefined,
+            style: {
+                stroke: edge.visual.stroke,
+                strokeWidth,
+                strokeDasharray: edge.visual.strokeDasharray,
+                opacity,
+            },
+            markerEnd: edge.directed
+                ? {
+                    type: MarkerType.ArrowClosed,
+                    color: edge.visual.stroke,
+                    width: 14,
+                    height: 14,
+                }
+                : undefined,
+            data: {
+                edgeType: edge.type,
+                isHighlighted: edge.isHighlighted,
+                isDimmed: edge.isDimmed,
+                label: edge.isHighlighted && edge.type !== 'contains' && edge.type !== 'defines' ? edge.label : undefined,
+            },
+        }
+    })
 }
 
-function edgeMarkerColor(type: string, edges: CardsKnowledgeEdge[]): string {
-    return edges.find((edge) => edge.type === type)?.visual.stroke ?? '#d1d5db'
+function nodeDimensions(node: CardsKnowledgeNode): { width: number; height: number } {
+    const scale = Math.min(1.35, Math.max(0.92, 0.92 + node.degree * 0.025))
+    return {
+        width: Math.round(KNOWLEDGE_NODE_BASE_WIDTH * scale),
+        height: Math.round(KNOWLEDGE_NODE_BASE_HEIGHT * scale),
+    }
 }

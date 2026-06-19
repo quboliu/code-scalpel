@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useState } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 
 import CardsGraphView from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView'
 import { CARDS_ONBOARDING_DISMISSED_STORAGE_KEY } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsOnboarding'
@@ -21,7 +21,9 @@ vi.mock('@xyflow/react', () => ({
     Background: () => null,
     BackgroundVariant: { Dots: 'dots' },
     Controls: () => null,
+    getSmoothStepPath: () => ['M 0 0 L 1 1', 0, 0],
     Handle: () => null,
+    MarkerType: { ArrowClosed: 'arrowclosed' },
     MiniMap: () => null,
     Position: {
         Top: 'top',
@@ -29,10 +31,26 @@ vi.mock('@xyflow/react', () => ({
         Left: 'left',
         Right: 'right',
     },
-    ReactFlow: ({ children }: { children?: React.ReactNode }) => (
-        <div data-testid="ua-cards-react-flow">{children}</div>
+    ReactFlow: ({
+        children,
+        nodes = [],
+        nodeTypes,
+        onPaneClick,
+    }: {
+        children?: ReactNode
+        nodes?: Array<{ id: string; type?: string; data: Record<string, unknown> }>
+        nodeTypes?: Record<string, ComponentType<{ id: string; data: Record<string, unknown> }>>
+        onPaneClick?: () => void
+    }) => (
+        <div data-testid="ua-cards-react-flow" onClick={onPaneClick}>
+            {nodeTypes?.['knowledge-card'] && nodes.map((node) => {
+                const Component = nodeTypes[node.type ?? '']
+                return Component ? <Component key={node.id} id={node.id} data={node.data} /> : null
+            })}
+            {children}
+        </div>
     ),
-    ReactFlowProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+    ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
     useReactFlow: () => ({
         fitView: vi.fn(),
         getEdges: vi.fn(() => []),

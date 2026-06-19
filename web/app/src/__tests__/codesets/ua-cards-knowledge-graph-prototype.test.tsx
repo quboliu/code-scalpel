@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import type { ComponentType, ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { CardsKnowledgeGraphCanvas } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsKnowledgeGraphCanvas'
@@ -16,6 +17,57 @@ import type {
     CardsSelection,
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+
+vi.mock('@xyflow/react', () => ({
+    Background: () => <div data-testid="cards-knowledge-background" />,
+    BackgroundVariant: { Dots: 'dots' },
+    Controls: () => <div data-testid="cards-knowledge-controls" />,
+    getSmoothStepPath: () => ['M 0 0 L 1 1', 0, 0],
+    Handle: () => null,
+    MarkerType: { ArrowClosed: 'arrowclosed' },
+    MiniMap: () => <div data-testid="cards-knowledge-minimap" />,
+    Position: {
+        Top: 'top',
+        Bottom: 'bottom',
+        Left: 'left',
+        Right: 'right',
+    },
+    ReactFlow: ({
+        children,
+        nodes,
+        edges,
+        nodeTypes,
+        onPaneClick,
+    }: {
+        children?: ReactNode
+        nodes: Array<{ id: string; type?: string; data: Record<string, unknown> }>
+        edges: Array<{ id: string; data?: Record<string, unknown> }>
+        nodeTypes?: Record<string, ComponentType<{ id: string; data: Record<string, unknown> }>>
+        onPaneClick?: () => void
+    }) => (
+        <div
+            data-testid="cards-knowledge-react-flow"
+            data-node-count={nodes.length}
+            data-edge-count={edges.length}
+            onClick={onPaneClick}
+        >
+            {edges.map((edge) => (
+                <div
+                    key={edge.id}
+                    data-testid={`cards-knowledge-edge-${edge.id}`}
+                    data-highlighted={String(edge.data?.isHighlighted ?? false)}
+                    data-dimmed={String(edge.data?.isDimmed ?? false)}
+                />
+            ))}
+            {nodes.map((node) => {
+                const Component = nodeTypes?.[node.type ?? '']
+                return Component ? <Component key={node.id} id={node.id} data={node.data} /> : null
+            })}
+            {children}
+        </div>
+    ),
+    ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}))
 
 describe('Cards KnowledgeGraph prototype', () => {
     it('projects Cards model layers, packages, files, symbols, and knowledge edges', () => {
@@ -69,9 +121,10 @@ describe('Cards KnowledgeGraph prototype', () => {
         expect(selected.edges.find((edge) => edge.source === 'pkg:pkg/rag' && edge.target === 'file:pkg/rag/context.ts')?.isDimmed).toBe(true)
     })
 
-    it('renders SVG skeleton with selection state and node selection callback', () => {
+    it('renders ReactFlow canvas with selection state and node selection callback', () => {
         const graph = buildCardsKnowledgeGraph(modelFixture())
         const layout = layoutCardsKnowledgeGraph(graph, { width: 900, height: 620, seed: 7, ticks: 90 })
+        const callEdge = layout.edges.find((edge) => edge.relType === 'CALLS')
         const onSelect = vi.fn()
 
         render(
@@ -84,14 +137,20 @@ describe('Cards KnowledgeGraph prototype', () => {
         )
 
         expect(screen.getByTestId('cards-knowledge-canvas')).toBeTruthy()
+        expect(screen.getByTestId('cards-knowledge-react-flow').getAttribute('data-node-count')).toBe('6')
+        expect(screen.getByTestId('cards-knowledge-react-flow').getAttribute('data-edge-count')).toBe(String(layout.edges.length))
+        expect(screen.getByTestId('cards-knowledge-controls')).toBeTruthy()
+        expect(screen.getByTestId('cards-knowledge-minimap')).toBeTruthy()
         expect(screen.getByTestId('cards-knowledge-node-symbol:Analyze').getAttribute('data-selected')).toBe('true')
         expect(screen.getByTestId('cards-knowledge-node-symbol:Build').getAttribute('data-neighbor')).toBe('true')
         expect(screen.getByTestId('cards-knowledge-node-pkg:pkg/rag').getAttribute('data-dimmed')).toBe('true')
+        expect(callEdge).toBeTruthy()
+        expect(screen.getByTestId(`cards-knowledge-edge-${callEdge?.id}`).getAttribute('data-highlighted')).toBe('true')
 
         fireEvent.click(screen.getByTestId('cards-knowledge-node-symbol:Build'))
         expect(onSelect).toHaveBeenCalledWith('symbol:Build')
 
-        fireEvent.click(screen.getByTestId('cards-knowledge-canvas'))
+        fireEvent.click(screen.getByTestId('cards-knowledge-react-flow'))
         expect(onSelect).toHaveBeenCalledWith(null)
     })
 })
