@@ -40,4 +40,6 @@
 | 36 | `timeout 60 git push` | 带超时重试推送 | 失败：60 秒内无输出，退出码 124 |
 | 37 | `apply_patch` | 修正 push 记录，避免任务日志误报成功 | 成功 |
 | 38 | `git add ... && git commit --amend --no-edit` | 将修正后的任务日志补入本地 commit | 成功 |
-| 39 | `GIT_SSH_COMMAND='ssh -o BatchMode=yes ...' timeout 90 git push origin main` | 使用非交互 SSH 与超时重试推送 | 待执行 |
+| 39 | `GIT_SSH_COMMAND='ssh -o BatchMode=yes ...' timeout 90 git push origin main` | 使用非交互 SSH 与超时重试推送 | 成功，远端 `main` 更新到 `65b30266` |
+| 40 | `git add ... && git commit -m "docs(agentic): 修正 Cards Fuse 搜索推送记录" -m "task: 202606190023-ua-cards-fuse-search-parity"` | 提交 push 状态修正 | 成功 |
+| 41 | `git push origin main` | 推送 push 状态修正文档 | 成功 |
