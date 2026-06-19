@@ -1,0 +1,40 @@
+import type { CardsNodeKind, CardsPackage } from './cardsModel'
+
+export type CardsDetailLevel = 'file' | 'symbol'
+export type ResolvedCardsDetailLevel = CardsDetailLevel | 'custom'
+
+export const CARDS_DETAIL_LEVELS: CardsDetailLevel[] = ['file', 'symbol']
+
+export function nodeKindsForCardsDetailLevel(level: CardsDetailLevel): Record<CardsNodeKind, boolean> {
+    if (level === 'file') {
+        return { package: true, file: true, symbol: false }
+    }
+    return { package: true, file: true, symbol: true }
+}
+
+export function resolveCardsDetailLevel(nodeKinds: Record<CardsNodeKind, boolean>): ResolvedCardsDetailLevel {
+    for (const level of CARDS_DETAIL_LEVELS) {
+        if (sameNodeKinds(nodeKinds, nodeKindsForCardsDetailLevel(level))) return level
+    }
+    return 'custom'
+}
+
+export function expandedFileIdsForCardsDetailLevel(
+    detailLevel: ResolvedCardsDetailLevel,
+    activePackage: CardsPackage | null,
+    expandedFileIds: Set<string>,
+): Set<string> {
+    if (detailLevel !== 'symbol' || !activePackage) return expandedFileIds
+
+    const next = new Set(expandedFileIds)
+    for (const file of activePackage.files) {
+        if (file.renderedSymbolCount > 0) next.add(file.id)
+    }
+    return next
+}
+
+function sameNodeKinds(left: Record<CardsNodeKind, boolean>, right: Record<CardsNodeKind, boolean>): boolean {
+    return left.package === right.package
+        && left.file === right.file
+        && left.symbol === right.symbol
+}

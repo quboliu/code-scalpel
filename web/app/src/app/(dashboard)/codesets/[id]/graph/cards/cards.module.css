@@ -238,6 +238,18 @@
     padding: 3px;
 }
 
+.detailLevelCustom {
+    display: inline-flex;
+    height: 30px;
+    align-items: center;
+    border-left: 1px solid var(--ua-border-subtle);
+    color: var(--ua-text-muted);
+    padding: 0 8px;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
 .searchBox {
     display: flex;
     min-width: 260px;

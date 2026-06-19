@@ -457,6 +457,15 @@ const zhCardsLocale = {
         pathAction: '查找关系路径',
         filterAction: '打开筛选',
     },
+    detailLevel: {
+        title: '细节层级',
+        file: '文件',
+        symbol: '符号',
+        custom: '自定义',
+        customHint: '当前节点类型过滤不是标准细节层级预设',
+        fileTitle: '显示 package 和 file，适合阅读文件结构',
+        symbolTitle: '显示 package、file 和 symbol，适合深入函数、方法和类型',
+    },
     diffToggle: {
         showOverlay: '显示差异覆盖层',
         hideOverlay: '隐藏差异覆盖层',
@@ -1014,6 +1023,15 @@ const enCardsLocale: CardsLocale = {
         subtitle: 'Start with highly connected nodes, relationship paths, and focused filters.',
         pathAction: 'Find relationship path',
         filterAction: 'Open filters',
+    },
+    detailLevel: {
+        title: 'Detail Level',
+        file: 'Files',
+        symbol: 'Symbols',
+        custom: 'Custom',
+        customHint: 'The current node type filters do not match a standard detail preset',
+        fileTitle: 'Show packages and files for file structure reading',
+        symbolTitle: 'Show packages, files, and symbols for function, method, and type detail',
     },
     diffToggle: {
         showOverlay: 'Show diff overlay',

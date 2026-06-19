@@ -5,17 +5,19 @@ import {
     Command,
     History,
     Languages,
+    Maximize2,
     Route,
-    SlidersHorizontal,
 } from 'lucide-react'
 
 import styles from '../cards.module.css'
+import { CardsDetailLevelToggle } from './CardsDetailLevelToggle'
 import { CardsDiffToggle } from './CardsDiffToggle'
 import { CardsExportMenu } from './CardsExportMenu'
 import { CardsFilterPanel } from './CardsFilterPanel'
 import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
+import type { CardsDetailLevel, ResolvedCardsDetailLevel } from '../lib/cardsDetailLevel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsDomainViewMode, CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
 import type {
@@ -46,6 +48,7 @@ export function CardsHeader({
     filterPanelOpen,
     exportMenuOpen,
     hasActiveFilters,
+    detailLevel,
     diffMode,
     diffOverlay,
     changedCount,
@@ -59,6 +62,7 @@ export function CardsHeader({
     onHistoryBack,
     canGoHistoryBack,
     onFitView,
+    onDetailLevelChange,
     onToggleDiffMode,
     onApplyChangedFiles,
     onClearChangedFiles,
@@ -93,6 +97,7 @@ export function CardsHeader({
     filterPanelOpen: boolean
     exportMenuOpen: boolean
     hasActiveFilters: boolean
+    detailLevel: ResolvedCardsDetailLevel
     diffMode: boolean
     diffOverlay: CardsDiffOverlay
     changedCount: number
@@ -106,6 +111,7 @@ export function CardsHeader({
     onHistoryBack: () => void
     canGoHistoryBack: boolean
     onFitView: () => void
+    onDetailLevelChange: (level: CardsDetailLevel) => void
     onToggleDiffMode: () => void
     onApplyChangedFiles: (value: string) => void
     onClearChangedFiles: () => void
@@ -192,6 +198,7 @@ export function CardsHeader({
                     {locale.common.domain}
                 </button>
             </div>
+            <CardsDetailLevelToggle locale={locale} detailLevel={detailLevel} onChange={onDetailLevelChange} />
             <CardsDiffToggle
                 locale={locale}
                 diffMode={diffMode}
@@ -203,8 +210,8 @@ export function CardsHeader({
                 onClearChangedFiles={onClearChangedFiles}
             />
             <button type="button" className={styles.headerButton} onClick={onFitView}>
-                <SlidersHorizontal />
-                {locale.common.detail}: {locale.common.medium}
+                <Maximize2 />
+                {locale.common.fitView}
             </button>
             <div className={styles.filterGroup}>
                 {(Object.keys(filters.nodeKinds) as CardsNodeKind[]).map((kind) => (

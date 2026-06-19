@@ -46,7 +46,7 @@ export type NodeLocalizationOptions = {
 export const INITIAL_NODE_KIND_FILTERS: Record<CardsNodeKind, boolean> = {
     package: true,
     file: true,
-    symbol: true,
+    symbol: false,
 }
 
 export const INITIAL_COMPLEXITY_FILTERS: Record<CardsComplexity, boolean> = {

@@ -62,6 +62,7 @@ import type { CardsDomainViewMode } from '../lib/cardsViewTypes'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
+import { expandedFileIdsForCardsDetailLevel } from '../lib/cardsDetailLevel'
 
 interface Props {
     projectId: string
@@ -146,6 +147,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     } = useCardsPathFinder()
     const {
         filters,
+        detailLevel,
         filterPanelOpen,
         setFilterPanelOpen,
         availableEdgeCategories,
@@ -153,6 +155,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         resetFilters,
         updateFilters,
         toggleNodeKindFilter,
+        applyDetailLevel,
         closeFilterPanel,
     } = useCardsFilters(model, resetPathFinder)
     const {
@@ -334,6 +337,9 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     const searchHits = useMemo(() => buildSearchHits(model, q, graphSlice.nodes, searchMode), [graphSlice.nodes, model, q, searchMode])
     const searchResults = useMemo(() => buildSearchResults(model, q, locale, searchMode), [locale, model, q, searchMode])
     const graphNodeById = useMemo(() => new Map(graphSlice.nodes.map((node) => [node.id, node])), [graphSlice.nodes])
+    const detailExpandedFileIds = useMemo(() => {
+        return expandedFileIdsForCardsDetailLevel(detailLevel, activePackage, expandedFileIds)
+    }, [activePackage, detailLevel, expandedFileIds])
     const viewLabel = activePackage
         ? locale.common.packageDetail
         : activeLayer
@@ -350,9 +356,9 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             const kind = node.data.kind
             const selection = model.nodeToSelection.get(node.id)
             const visibleByFilter = isNodeAllowedByFilters(node, selection, filters, model)
-            const visibleByContainer = isNodeVisibleInPackageDetail(node, selection, !!activePackageId, expandedFileIds)
-            const isExpandedFile = selection?.kind === 'file' && expandedFileIds.has(selection.file.id)
-            const position = selection?.kind === 'symbol' && selection.file && expandedFileIds.has(selection.file.id)
+            const visibleByContainer = isNodeVisibleInPackageDetail(node, selection, !!activePackageId, detailExpandedFileIds)
+            const isExpandedFile = selection?.kind === 'file' && detailExpandedFileIds.has(selection.file.id)
+            const position = selection?.kind === 'symbol' && selection.file && detailExpandedFileIds.has(selection.file.id)
                 ? expandedSymbolPosition(selection.symbol, selection.file, graphNodeById.get(selection.file.nodeId))
                 : node.position
             const next: Node<CardsNodeData> = {
@@ -377,7 +383,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             }
             return next
         })
-    }, [activePackageId, expandedFileIds, filters, graphNodeById, graphSlice.nodes, locale, model])
+    }, [activePackageId, detailExpandedFileIds, filters, graphNodeById, graphSlice.nodes, locale, model])
 
     const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
     useEffect(() => {
@@ -390,8 +396,8 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
         return graphSlice.edges.filter((edge) => isEdgeAllowedByFilters(edge, filters))
     }, [filters, graphSlice.edges])
     const displayGraphEdges = useMemo(() => {
-        return buildVisibleEdges(edgeFilteredGraphEdges, model, expandedFileIds, visibleNodeIds, !!activePackageId)
-    }, [activePackageId, edgeFilteredGraphEdges, expandedFileIds, model, visibleNodeIds])
+        return buildVisibleEdges(edgeFilteredGraphEdges, model, detailExpandedFileIds, visibleNodeIds, !!activePackageId)
+    }, [activePackageId, detailExpandedFileIds, edgeFilteredGraphEdges, model, visibleNodeIds])
     const focusedGraph = useMemo(() => focusVisibleGraph(baseNodes, displayGraphEdges, focusedNodeId), [baseNodes, displayGraphEdges, focusedNodeId])
     useEffect(() => {
         if (focusedNodeId && !focusedGraph.focusedNodeVisible) setFocusedNodeId(null)
@@ -567,6 +573,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             filterPanelOpen={filterPanelOpen}
             exportMenuOpen={exportMenuOpen}
             hasActiveFilters={hasActiveFilters}
+            detailLevel={detailLevel}
             diffMode={diffMode}
             diffOverlay={diffOverlay}
             changedCount={changedNodeIds.size}
@@ -580,6 +587,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             onHistoryBack={goHistoryBack}
             canGoHistoryBack={canGoHistoryBack}
             onFitView={fitCurrentView}
+            onDetailLevelChange={applyDetailLevel}
             onToggleDiffMode={toggleDiffMode}
             onApplyChangedFiles={applyChangedFilesText}
             onClearChangedFiles={clearChangedFiles}
@@ -708,6 +716,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         filterPanelOpen={filterPanelOpen}
                         exportMenuOpen={exportMenuOpen}
                         hasActiveFilters={hasActiveFilters}
+                        detailLevel={detailLevel}
                         diffMode={diffMode}
                         diffOverlay={diffOverlay}
                         changedCount={changedNodeIds.size}
@@ -717,6 +726,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
                         onLearn={showLearnMode}
                         onDeepDive={showDeepDiveMode}
                         onDomainViewModeChange={setDomainViewMode}
+                        onDetailLevelChange={applyDetailLevel}
                         onToggleDiffMode={toggleDiffMode}
                         onApplyChangedFiles={applyChangedFilesText}
                         onClearChangedFiles={clearChangedFiles}

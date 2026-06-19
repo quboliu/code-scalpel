@@ -23,6 +23,7 @@ describe('CardsMobileControls', () => {
         const controls = screen.getByTestId('ua-cards-mobile-controls')
         expect(controls.textContent).toContain('阅读模式')
         expect(controls.textContent).toContain('视图')
+        expect(controls.textContent).toContain('细节层级')
         expect(controls.textContent).toContain('差异覆盖')
         expect(controls.textContent).toContain('节点类型')
         expect(controls.textContent).toContain('层级')
@@ -80,6 +81,7 @@ function renderControls(overrides?: {
                 filterPanelOpen={false}
                 exportMenuOpen={false}
                 hasActiveFilters={false}
+                detailLevel="symbol"
                 diffMode={false}
                 diffOverlay={diffOverlayFixture()}
                 changedCount={0}
@@ -89,6 +91,7 @@ function renderControls(overrides?: {
                 onLearn={overrides?.onLearn ?? vi.fn()}
                 onDeepDive={vi.fn()}
                 onDomainViewModeChange={overrides?.onDomainViewModeChange ?? vi.fn()}
+                onDetailLevelChange={vi.fn()}
                 onToggleDiffMode={vi.fn()}
                 onApplyChangedFiles={vi.fn()}
                 onClearChangedFiles={vi.fn()}

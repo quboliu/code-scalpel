@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { CircleHelp, Languages, Route } from 'lucide-react'
 
 import styles from '../cards.module.css'
+import { CardsDetailLevelToggle } from './CardsDetailLevelToggle'
 import { CardsDiffToggle } from './CardsDiffToggle'
 import { CardsExportMenu } from './CardsExportMenu'
 import { CardsFilterPanel } from './CardsFilterPanel'
@@ -9,6 +10,7 @@ import { CardsLayerLegend } from './CardsLayerLegend'
 import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind } from '../lib/cardsModel'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
+import type { CardsDetailLevel, ResolvedCardsDetailLevel } from '../lib/cardsDetailLevel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsDomainViewMode, CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
 import type {
@@ -37,6 +39,7 @@ export function CardsMobileControls({
     filterPanelOpen,
     exportMenuOpen,
     hasActiveFilters,
+    detailLevel,
     diffMode,
     diffOverlay,
     changedCount,
@@ -46,6 +49,7 @@ export function CardsMobileControls({
     onLearn,
     onDeepDive,
     onDomainViewModeChange,
+    onDetailLevelChange,
     onToggleDiffMode,
     onApplyChangedFiles,
     onClearChangedFiles,
@@ -77,6 +81,7 @@ export function CardsMobileControls({
     filterPanelOpen: boolean
     exportMenuOpen: boolean
     hasActiveFilters: boolean
+    detailLevel: ResolvedCardsDetailLevel
     diffMode: boolean
     diffOverlay: CardsDiffOverlay
     changedCount: number
@@ -86,6 +91,7 @@ export function CardsMobileControls({
     onLearn: () => void
     onDeepDive: () => void
     onDomainViewModeChange: (mode: CardsDomainViewMode) => void
+    onDetailLevelChange: (level: CardsDetailLevel) => void
     onToggleDiffMode: () => void
     onApplyChangedFiles: (value: string) => void
     onClearChangedFiles: () => void
@@ -151,6 +157,10 @@ export function CardsMobileControls({
                         {locale.common.domain}
                     </button>
                 </div>
+            </MobileControlSection>
+
+            <MobileControlSection title={locale.detailLevel.title}>
+                <CardsDetailLevelToggle locale={locale} detailLevel={detailLevel} onChange={onDetailLevelChange} />
             </MobileControlSection>
 
             <MobileControlSection title={locale.mobileDrawer.diffOverlay}>
