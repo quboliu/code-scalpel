@@ -211,6 +211,16 @@ const zhCardsLocale = {
     },
     filterPanel: {
         title: '筛选图谱',
+        summaryTitle: '当前范围',
+        summaryAll: '完整视图，没有启用额外筛选。',
+        summaryCount: '{active}/{total}',
+        selectAll: '全部',
+        groupLabels: {
+            nodeKinds: '节点',
+            complexities: '复杂度',
+            layers: '层级',
+            edgeCategories: '边',
+        },
         nodeTypes: '节点类型',
         complexity: '复杂度',
         layers: '层级',
@@ -807,6 +817,16 @@ const enCardsLocale: CardsLocale = {
     },
     filterPanel: {
         title: 'Filter graph',
+        summaryTitle: 'Current scope',
+        summaryAll: 'Full view with no extra filters.',
+        summaryCount: '{active}/{total}',
+        selectAll: 'All',
+        groupLabels: {
+            nodeKinds: 'Nodes',
+            complexities: 'Complexity',
+            layers: 'Layers',
+            edgeCategories: 'Edges',
+        },
         nodeTypes: 'Node Types',
         complexity: 'Complexity',
         layers: 'Layers',

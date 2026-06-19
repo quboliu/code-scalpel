@@ -3,6 +3,12 @@ import { Filter } from 'lucide-react'
 
 import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsNodeKind } from '../lib/cardsModel'
+import {
+    buildCardsFilterSummary,
+    enableAllCardsFilterGroup,
+    isCardsFilterGroupFullyEnabled,
+    type CardsFilterGroupKey,
+} from '../lib/cardsFilterSummary'
 import type { CardsLocale } from '../lib/locales'
 import type { CardsComplexity, CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
 
@@ -28,6 +34,7 @@ export function CardsFilterPanel({
     onReset: () => void
 }) {
     const panelRef = useRef<HTMLDivElement | null>(null)
+    const summary = buildCardsFilterSummary(filters, model, locale)
 
     useEffect(() => {
         if (!open) return
@@ -68,6 +75,27 @@ export function CardsFilterPanel({
         }))
     }, [onUpdate])
 
+    const enableGroup = useCallback((group: CardsFilterGroupKey) => {
+        onUpdate((current) => enableAllCardsFilterGroup(current, group))
+    }, [onUpdate])
+
+    const renderSectionHeader = (group: CardsFilterGroupKey, title: string, hint?: string) => (
+        <div className={styles.filterSectionHeader}>
+            <div>
+                <h3>{title}</h3>
+                {hint ? <p>{hint}</p> : null}
+            </div>
+            <button
+                type="button"
+                className={styles.filterQuickAction}
+                onClick={() => enableGroup(group)}
+                disabled={isCardsFilterGroupFullyEnabled(filters, model, group)}
+            >
+                {locale.filterPanel.selectAll}
+            </button>
+        </div>
+    )
+
     return (
         <div className={styles.filterPanelRoot} ref={panelRef}>
             <button
@@ -82,8 +110,12 @@ export function CardsFilterPanel({
             </button>
             {open && (
                 <div className={styles.filterPanel} data-testid="ua-cards-filter-panel">
+                    <div className={styles.filterSummary} data-testid="ua-cards-filter-summary">
+                        <strong>{locale.filterPanel.summaryTitle}</strong>
+                        <span>{summary.label}</span>
+                    </div>
                     <div className={styles.filterPanelSection}>
-                        <h3>{locale.filterPanel.nodeTypes}</h3>
+                        {renderSectionHeader('nodeKinds', locale.filterPanel.nodeTypes)}
                         <div className={styles.filterOptionList}>
                             {(Object.keys(filters.nodeKinds) as CardsNodeKind[]).map((kind) => (
                                 <label key={kind} className={styles.filterOption}>
@@ -100,7 +132,7 @@ export function CardsFilterPanel({
                     </div>
 
                     <div className={styles.filterPanelSection}>
-                        <h3>{locale.filterPanel.complexity}</h3>
+                        {renderSectionHeader('complexities', locale.filterPanel.complexity)}
                         <div className={styles.filterOptionList}>
                             {(Object.keys(filters.complexities) as CardsComplexity[]).map((complexity) => (
                                 <label key={complexity} className={styles.filterOption}>
@@ -117,8 +149,7 @@ export function CardsFilterPanel({
                     </div>
 
                     <div className={styles.filterPanelSection}>
-                        <h3>{locale.filterPanel.layers}</h3>
-                        <p>{locale.filterPanel.layersHint}</p>
+                        {renderSectionHeader('layers', locale.filterPanel.layers, locale.filterPanel.layersHint)}
                         <div className={styles.filterOptionList}>
                             {model.layers.map((layer) => (
                                 <label key={layer.id} className={styles.filterOption}>
@@ -135,7 +166,7 @@ export function CardsFilterPanel({
                     </div>
 
                     <div className={styles.filterPanelSection}>
-                        <h3>{locale.filterPanel.edgeCategories}</h3>
+                        {renderSectionHeader('edgeCategories', locale.filterPanel.edgeCategories)}
                         <div className={styles.filterOptionList}>
                             {availableEdgeCategories.map((edgeCategory) => (
                                 <label key={edgeCategory} className={styles.filterOption}>

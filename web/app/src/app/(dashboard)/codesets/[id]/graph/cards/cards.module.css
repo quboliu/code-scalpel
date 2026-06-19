@@ -378,11 +378,11 @@
 }
 
 .filterPanel {
-    position: absolute;
+    position: fixed;
     z-index: 80;
-    top: calc(100% + 8px);
-    right: 0;
-    width: 288px;
+    top: 60px;
+    right: max(16px, env(safe-area-inset-right));
+    width: min(288px, calc(100vw - 32px));
     max-height: min(720px, calc(100vh - 98px));
     overflow: auto;
     border: 1px solid var(--ua-border-subtle);
@@ -393,16 +393,55 @@
     padding: 14px;
 }
 
+.mobileDrawerTools .filterPanel {
+    top: auto;
+    right: max(14px, env(safe-area-inset-right));
+    max-height: min(620px, calc(100vh - 120px));
+}
+
 .filterPanelSection {
     margin-bottom: 16px;
+}
+
+.filterSummary {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-bottom: 14px;
+    border: 1px solid rgba(212, 165, 116, .18);
+    border-radius: 8px;
+    background: rgba(212, 165, 116, .08);
+    padding: 9px 10px;
+}
+
+.filterSummary strong {
+    color: var(--ua-accent);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.filterSummary span {
+    color: var(--ua-text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
 }
 
 .filterPanelSection:last-of-type {
     margin-bottom: 0;
 }
 
+.filterSectionHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
 .filterPanelSection h3 {
-    margin: 0 0 8px;
+    margin: 0;
     color: var(--ua-text-secondary);
     font-size: 11px;
     font-weight: 800;
@@ -411,10 +450,33 @@
 }
 
 .filterPanelSection p {
-    margin: -2px 0 8px;
+    margin: 4px 0 0;
     color: var(--ua-text-muted);
     font-size: 11px;
     line-height: 1.45;
+}
+
+.filterQuickAction {
+    height: 24px;
+    flex-shrink: 0;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .04);
+    color: var(--ua-text-secondary);
+    padding: 0 8px;
+    font-size: 11px;
+    font-weight: 800;
+    transition: border-color .16s ease, color .16s ease, opacity .16s ease;
+}
+
+.filterQuickAction:hover:not(:disabled) {
+    border-color: rgba(212, 165, 116, .4);
+    color: var(--ua-accent);
+}
+
+.filterQuickAction:disabled {
+    cursor: default;
+    opacity: .38;
 }
 
 .filterOptionList {
