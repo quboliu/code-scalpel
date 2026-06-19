@@ -30,4 +30,4 @@
 
 ## 闭环结论
 
-本切片已完成 Cards Project Overview 的文件类别 breakdown 对齐：排序与显示条件更贴近 UA 原生 ProjectOverview，且未修改 GraphView / Sidebar / 后端数据结构。切片已合入 main 并完成主线验证。剩余差距是 `project.name`、`project.description`、`frameworks`、`analyzedAt` 仍无可靠 Cards 数据源，本任务未处理。
+本切片已完成 Cards Project Overview 的文件类别 breakdown 对齐：排序与显示条件更贴近 UA 原生 ProjectOverview，且未修改 GraphView / Sidebar / 后端数据结构。切片已合入 main、推送并部署到 3000，真实页面症状级验证通过。剩余差距是 `project.name`、`project.description`、`frameworks`、`analyzedAt` 仍无可靠 Cards 数据源，本任务未处理。

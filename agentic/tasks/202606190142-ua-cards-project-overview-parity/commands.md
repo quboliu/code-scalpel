@@ -45,3 +45,8 @@
 | 41 | `npx tsc --noEmit` | 主线合并后跑 TypeScript 检查 | 成功 |
 | 42 | `npm run build` | 主线合并后跑生产构建 | 成功；仅有仓库既有 warning |
 | 43 | `apply_patch` | 补充主线合并后验证记录 | 成功 |
+| 44 | `git commit -m ... && git push` | 提交并推送 ProjectOverview 主线验证记录 | 成功；main 推送到 `79db8457` |
+| 45 | `scripts/deploy-frontend-cached.sh` | 部署 ProjectOverview 版本前端到 3000 | 成功；镜像构建通过，`codescalpel-frontend` 容器已重新创建并启动 |
+| 46 | `frontend-verify harness` | 首次真实页面验证 | 失败；概览态不渲染 `ua-cards-info-panel`，选择器使用错误 |
+| 47 | `frontend-verify diagnostic` | 诊断真实页面 test id 和 console | 成功；页面可打开，`ua-cards-file-category-breakdown` 已存在，console error 0 |
+| 48 | `frontend-verify harness` | 使用正确选择器验证 ProjectOverview 文件类别区块 | 成功；类别顺序正确，色彩变量正确，console error 0 |
