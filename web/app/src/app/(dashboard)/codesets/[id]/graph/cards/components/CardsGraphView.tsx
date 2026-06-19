@@ -164,6 +164,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
     } = useCardsCodeViewer()
     const {
         diffMode,
+        overlay: diffOverlay,
         changedNodeIds,
         affectedNodeIds,
         toggleDiffMode,
@@ -552,6 +553,7 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             exportMenuOpen={exportMenuOpen}
             hasActiveFilters={hasActiveFilters}
             diffMode={diffMode}
+            diffOverlay={diffOverlay}
             changedCount={changedNodeIds.size}
             affectedCount={affectedNodeIds.size}
             onOverview={showOverviewMode}

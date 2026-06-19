@@ -15,6 +15,7 @@ import { CardsExportMenu } from './CardsExportMenu'
 import { CardsFilterPanel } from './CardsFilterPanel'
 import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
+import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsDomainViewMode, CardsEdgeCategory, CardsFilterState } from '../lib/cardsViewTypes'
 import type {
@@ -46,6 +47,7 @@ export function CardsHeader({
     exportMenuOpen,
     hasActiveFilters,
     diffMode,
+    diffOverlay,
     changedCount,
     affectedCount,
     onOverview,
@@ -89,6 +91,7 @@ export function CardsHeader({
     exportMenuOpen: boolean
     hasActiveFilters: boolean
     diffMode: boolean
+    diffOverlay: CardsDiffOverlay
     changedCount: number
     affectedCount: number
     onOverview: () => void
@@ -229,7 +232,7 @@ export function CardsHeader({
                     onUpdate={onFilterUpdate}
                     onReset={onFilterReset}
                 />
-                <CardsExportMenu model={model} locale={locale} open={exportMenuOpen} onOpenChange={onExportMenuOpenChange} />
+                <CardsExportMenu model={model} locale={locale} diffOverlay={diffOverlay} open={exportMenuOpen} onOpenChange={onExportMenuOpenChange} />
                 <button type="button" className={styles.headerButton} onClick={onOpenPathFinder} data-testid="ua-cards-path-button">
                     <Route />
                     {locale.common.path}

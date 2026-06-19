@@ -4,6 +4,8 @@ import { Download, FileImage, FileJson, FileText, Table2 } from 'lucide-react'
 
 import styles from '../cards.module.css'
 import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel } from '../lib/cardsModel'
+import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
+import { buildCardsDiffAnalysisMarkdown } from '../lib/cardsDiffOverlay'
 import type { CardsLocale } from '../lib/locales'
 import {
     buildCardsCleanSvg,
@@ -20,11 +22,13 @@ import {
 export function CardsExportMenu({
     model,
     locale,
+    diffOverlay,
     open: controlledOpen,
     onOpenChange,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
+    diffOverlay?: CardsDiffOverlay
     open?: boolean
     onOpenChange?: (open: boolean) => void
 }) {
@@ -73,6 +77,16 @@ export function CardsExportMenu({
         )
         updateOpen(false)
     }, [locale, model, updateOpen])
+
+    const exportDiffAnalysis = useCallback(() => {
+        if (!diffOverlay || diffOverlay.changedNodeIds.size === 0) return
+        downloadText(
+            'code-scalpel-cards-diff-analysis.md',
+            'text/markdown;charset=utf-8',
+            buildCardsDiffAnalysisMarkdown(model, diffOverlay, locale),
+        )
+        updateOpen(false)
+    }, [diffOverlay, locale, model, updateOpen])
 
     const exportGraphJson = useCallback(() => {
         const nodes = reactFlow.getNodes() as CardsFlowNode[]
@@ -173,6 +187,15 @@ export function CardsExportMenu({
                             <em>{locale.exportMenu.onboardingDescription}</em>
                         </span>
                     </button>
+                    {diffOverlay && diffOverlay.changedNodeIds.size > 0 && (
+                        <button type="button" className={styles.exportMenuItem} onClick={exportDiffAnalysis} data-testid="ua-cards-export-diff-md">
+                            <FileText />
+                            <span>
+                                <strong>{locale.exportMenu.diffMarkdown}</strong>
+                                <em>{locale.exportMenu.diffDescription}</em>
+                            </span>
+                        </button>
+                    )}
                     <button type="button" className={styles.exportMenuItem} onClick={exportNodes} data-testid="ua-cards-export-nodes-csv">
                         <Table2 />
                         <span>

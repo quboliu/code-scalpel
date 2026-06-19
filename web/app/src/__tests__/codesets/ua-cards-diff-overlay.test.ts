@@ -10,7 +10,12 @@ import type {
     CardsSelection,
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { buildCardsDiffOverlay, parseCardsDiffFilesFromSearch } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
+import {
+    buildCardsDiffAnalysisMarkdown,
+    buildCardsDiffOverlay,
+    parseCardsDiffFilesFromSearch,
+} from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
+import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('ua cards diff overlay', () => {
     it('parses query diff files before local storage and normalizes paths', () => {
@@ -54,6 +59,24 @@ describe('ua cards diff overlay', () => {
         expect(overlay.changedNodeIds.size).toBe(0)
         expect(overlay.affectedNodeIds.size).toBe(0)
         expect(overlay.impactedRelationIds.size).toBe(0)
+    })
+
+    it('formats diff impact analysis markdown', () => {
+        const model = modelFixture()
+        const overlay = buildCardsDiffOverlay(model, ['pkg/rag/context.go', 'pkg/rag/missing.go'])
+        const markdown = buildCardsDiffAnalysisMarkdown(model, overlay, getCardsLocale('zh'), '2026-06-18T22:02:00.000Z')
+
+        expect(markdown).toContain('# 差异影响分析')
+        expect(markdown).toContain('## 变更组件')
+        expect(markdown).toContain('context.go')
+        expect(markdown).toContain('## 受影响组件')
+        expect(markdown).toContain('Analyze')
+        expect(markdown).toContain('## 相关关系路径')
+        expect(markdown).toContain('hiddenContextHelper')
+        expect(markdown).toContain('--[CALLS]-->')
+        expect(markdown).toContain('## 未映射文件')
+        expect(markdown).toContain('pkg/rag/missing.go')
+        expect(markdown).toContain('## 风险评估')
     })
 })
 
