@@ -29,6 +29,14 @@
   - `npm run lint` 成功退出，仅有仓库既有 warning。
   - `npx tsc --noEmit` 成功。
   - `npm run build` 成功，仅有仓库既有 warning。
+- 部署验证:
+  - `scripts/deploy-frontend-cached.sh` 成功，前端容器 `codescalpel-frontend` 已重新创建并启动，部署到 `http://192.168.67.3:3000`。
+  - 使用 `frontend-verify` harness 打真实 3000 页面，清空 `ua-cards-onboarding-dismissed` 与 `ua-cards-onboarding-step` 后进入 Cards 页面，首次 overlay 可见，几何为 `{w:1500,h:920,x:0,y:0}`。
+  - 点击“下一步”后 `ua-cards-onboarding-step` 写入 `1`；点击关闭后 `ua-cards-onboarding-dismissed` 写入 `1`，当前页面 overlay 数量为 `0`。
+  - 刷新同一路由后 overlay 数量仍为 `0`。
+  - 从 HelpOverlay 的 `ua-cards-help-start-tour` 入口手动重开后，onboarding overlay 数量为 `1`，并恢复第 2 步“搜索会导航到真实节点”。
+  - console error 为 0，截图保存到 `/tmp/ua-cards-onboarding-live.png`。
+  - 验证过程说明：第一次 live 脚本用文本全局匹配“开始导览”，误点到页面内其他同名按钮，导致手动重开断言失败；改用 HelpOverlay 专属 test id 后通过，因此不判定为产品缺陷。
 - 目标测试红灯:
   - `npm test -- src/__tests__/codesets/ua-cards-onboarding-dismiss-parity.test.tsx` 初次因 worktree 缺少 `node_modules` 无法启动 Vitest。
   - 复用主工作区 Vitest 二进制仍因 worktree 缺少依赖解析失败。
@@ -56,8 +64,7 @@
 
 ## 3. 未执行项
 
-- 未 push、未 merge main，符合用户约束。
-- 未在 live 前端验证本分支代码，因为本地改动未部署到 live；已用 worktree 本地 Next dev + 真实后端/API + Chromium 做症状级验证。
+- 无。已完成主线合并、推送、3000 部署和 live 症状级验证。
 
 ## 4. 验证结论
 

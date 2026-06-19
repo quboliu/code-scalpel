@@ -92,3 +92,10 @@
 | 88 | `npx tsc --noEmit` | 主线合并后跑 TypeScript 检查 | 成功 |
 | 89 | `npm run build` | 主线合并后跑生产构建 | 成功；仅有仓库既有 warning |
 | 90 | `apply_patch` | 补充主线合并后验证记录 | 成功 |
+| 91 | `git commit -m ... && git push` | 提交并推送 Onboarding 主线验证记录 | 成功；main 推送到 `e834ee88` |
+| 92 | `scripts/deploy-frontend-cached.sh` | 部署 Onboarding 版本前端到 3000 | 成功；镜像构建通过，`codescalpel-frontend` 容器已重新创建并启动 |
+| 93 | `frontend-verify harness` | 首次 live 验证 onboarding 持久关闭和手动重开 | 部分失败；脚本用全局文本误点到其他同名“开始导览”按钮 |
+| 94 | `rg` / `sed` | 诊断 HelpOverlay 与 GraphView 接线 | 成功；确认专属入口为 `ua-cards-help-start-tour` |
+| 95 | `frontend-verify harness` | 使用 HelpOverlay 专属 test id 重跑 live 验证 | 成功；关闭持久、刷新不显示、帮助入口重开、恢复第 2 步均通过，console error 0 |
+| 96 | `view_image /tmp/ua-cards-onboarding-live.png` | 查看 live 验证截图 | 成功；overlay 展示第 2 步“搜索会导航到真实节点” |
+| 97 | `apply_patch` | 补充部署与 live 验证记录 | 成功 |
