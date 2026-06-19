@@ -63,3 +63,8 @@
 | 59 | `apply_patch` | 补充主线接收验证记录并修正文档中过期的误写清理说明 | 成功 |
 | 60 | `git add ... && git commit --amend --no-edit` | 将主线接收记录合入 KnowledgeGraph 原型提交 | 成功 |
 | 61 | `git push` | 推送到 `origin/main` | 成功 |
+| 62 | `scripts/deploy-frontend-cached.sh` | 部署最新 `main` 前端到 3000 | 成功；`codescalpel-frontend` rebuilt and started |
+| 63 | `frontend-verify errors /codesets/.../graph?view=cards` | 对 3000 Cards 页面做 console 冒烟 | 成功；`CONSOLE_ERRORS: 0` |
+| 64 | `apply_patch` | 补充部署和 live 冒烟记录 | 成功 |
+| 65 | `git add ... && git commit ...` | 提交部署验证补记 | 成功 |
+| 66 | `git push` | 推送部署验证补记到 `origin/main` | 成功 |

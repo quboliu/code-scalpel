@@ -29,4 +29,5 @@
 
 - 已接收进 `main`。
 - 主线接收后目标测试、TypeScript 和 lint 均通过。
+- 最新 `main` 已部署到 3000，Cards 页面 console 冒烟通过。
 - 主工作区误写的重复 untracked 文件已在主线程比对一致后清理，未触碰用户历史脏文件。

@@ -28,5 +28,7 @@
   - `npm test -- src/__tests__/codesets/ua-cards-knowledge-graph-prototype.test.tsx`: 通过，4 tests。
   - `npx tsc --noEmit`: 通过。
   - `npm run lint`: 通过，仅有仓库既有 warning。
+  - `scripts/deploy-frontend-cached.sh`: 通过，最新 `main` 已部署到 3000。
+  - frontend-verify `errors /codesets/.../graph?view=cards`: 通过，`CONSOLE_ERRORS: 0`。
 - 补充审查: `CardsKnowledgeNodes` 的节点点击已有 `event.stopPropagation()`，不会因 SVG 背景点击冒泡导致刚选中又清空。
 - 结论: 主线接收无冲突，未接主入口，不改变现有用户路径。
