@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, Clipboard, Search, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
@@ -29,10 +29,23 @@ export function CardsSearchBar({
     onCopyContext?: () => Promise<void>
 }) {
     const listboxId = useId()
+    const containerRef = useRef<HTMLDivElement>(null)
     const [activeIndex, setActiveIndex] = useState(-1)
     const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
     const showDropdown = open && query.trim().length > 0 && results.length > 0
     const boundedActiveIndex = results.length > 0 ? Math.min(Math.max(activeIndex, 0), results.length - 1) : -1
+
+    useEffect(() => {
+        const onMouseDown = (event: MouseEvent) => {
+            const container = containerRef.current
+            const target = event.target
+            if (!container || !(target instanceof Node)) return
+            if (container.contains(target)) return
+            setOpen(false)
+        }
+        document.addEventListener('mousedown', onMouseDown, true)
+        return () => document.removeEventListener('mousedown', onMouseDown, true)
+    }, [setOpen])
 
     useEffect(() => {
         setActiveIndex((current) => {
@@ -102,7 +115,7 @@ export function CardsSearchBar({
             : locale.chatContext.copyPrompt
 
     return (
-        <div className={styles.searchRow}>
+        <div className={styles.searchRow} ref={containerRef}>
             <div className={styles.searchRowInner}>
                 <Search className={styles.searchIcon} />
                 <input

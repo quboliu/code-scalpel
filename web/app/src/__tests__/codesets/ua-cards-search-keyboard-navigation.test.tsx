@@ -55,6 +55,22 @@ describe('CardsSearchBar keyboard navigation', () => {
 
         expect(options[2].getAttribute('aria-selected')).toBe('true')
     })
+
+    it('closes the dropdown when clicking outside the search container', () => {
+        render(<SearchHarness />)
+
+        fireEvent.mouseDown(document.body)
+
+        expect(screen.queryByRole('listbox')).toBeNull()
+    })
+
+    it('keeps the dropdown open when clicking inside the search container', () => {
+        render(<SearchHarness />)
+
+        fireEvent.mouseDown(screen.getAllByRole('option')[1])
+
+        expect(screen.queryByRole('listbox')).not.toBeNull()
+    })
 })
 
 function SearchHarness({ onReveal = vi.fn() }: { onReveal?: (result: CardsSearchResult) => void }) {
