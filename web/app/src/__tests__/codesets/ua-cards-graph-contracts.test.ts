@@ -47,6 +47,7 @@ describe('UA cards graph contracts', () => {
             'exemplifies',
             'categorized_under',
             'authored_by',
+            'related',
             'mentions',
             'links_to',
         ])
@@ -199,6 +200,7 @@ function knowledgeGraphFixture(): CardsUaKnowledgeGraph {
             edge('article:concepts/graph-contracts', 'entity:understand-anything', 'authored_by', 0.6),
             edge('entity:understand-anything', 'article:concepts/graph-contracts', 'exemplifies', 0.7),
             edge('claim:graph-contracts:fail-closed', 'entity:understand-anything', 'contradicts', 0.4),
+            edge('article:concepts/graph-contracts', 'entity:understand-anything', 'related', 0.5),
             edge('article:concepts/graph-contracts', 'claim:graph-contracts:fail-closed', 'mentions', 0.5),
             edge('source:raw/ua-types', 'article:concepts/graph-contracts', 'links_to', 0.5),
         ],

@@ -52,8 +52,9 @@ const UA_KNOWLEDGE_EDGE_ORDER: Record<CardsUaKnowledgeEdgeType, number> = {
     exemplifies: 3,
     categorized_under: 4,
     authored_by: 5,
-    mentions: 6,
-    links_to: 7,
+    related: 6,
+    mentions: 7,
+    links_to: 8,
 }
 
 const UA_KNOWLEDGE_NODE_COLORS: Record<CardsUaKnowledgeNodeType, string> = {

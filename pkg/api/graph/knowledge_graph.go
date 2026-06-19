@@ -13,12 +13,13 @@ import (
 
 var ErrCardsUaKnowledgeGraphNotAvailable = errors.New("cards ua knowledge graph is not available")
 
+const cardsUaKnowledgeMaxNodes = 2000
+
 // GetCardsUaKnowledgeGraph handles the optional UA native Knowledge Graph source for Cards.
 //
-// The endpoint exists before the producer is implemented so the frontend can probe it
-// without generating browser-level 404 console errors. Returning 204 means "valid
-// project, no native UA knowledge graph content yet"; the Cards UI then falls back to
-// its current projection graph.
+// Neo4j remains the single source of truth. This endpoint returns a UA-shaped read
+// model derived from the existing graph service so the Cards Knowledge view does not
+// need to understand raw Neo4j labels and properties.
 func (h *Handler) GetCardsUaKnowledgeGraph(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
 	if !ok {
@@ -32,7 +33,8 @@ func (h *Handler) GetCardsUaKnowledgeGraph(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.GetCardsUaKnowledgeGraph(c.Request.Context(), projectID, userID); err != nil {
+	graph, err := h.service.GetCardsUaKnowledgeGraph(c.Request.Context(), projectID, userID)
+	if err != nil {
 		if errors.Is(err, ErrCardsUaKnowledgeGraphNotAvailable) {
 			c.Status(http.StatusNoContent)
 			return
@@ -49,12 +51,21 @@ func (h *Handler) GetCardsUaKnowledgeGraph(c *gin.Context) {
 		return
 	}
 
-	c.Status(http.StatusNoContent)
+	c.JSON(http.StatusOK, graph)
 }
 
-func (s *Service) GetCardsUaKnowledgeGraph(ctx context.Context, projectID, userID uuid.UUID) error {
-	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
-		return err
+func (s *Service) GetCardsUaKnowledgeGraph(ctx context.Context, projectID, userID uuid.UUID) (*CardsUaKnowledgeGraphResponse, error) {
+	project, err := s.loadAccessibleProject(ctx, projectID, userID)
+	if err != nil {
+		return nil, err
 	}
-	return ErrCardsUaKnowledgeGraphNotAvailable
+	if s.neo4jClient == nil {
+		return nil, ErrCardsUaKnowledgeGraphNotAvailable
+	}
+
+	graph, err := s.GetProjectGraph(ctx, projectID, userID, cardsUaKnowledgeMaxNodes)
+	if err != nil {
+		return nil, err
+	}
+	return BuildCardsUaKnowledgeGraph(project, graph), nil
 }

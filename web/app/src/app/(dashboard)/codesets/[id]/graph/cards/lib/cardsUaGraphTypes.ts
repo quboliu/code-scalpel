@@ -62,6 +62,7 @@ export const CARDS_UA_KNOWLEDGE_EDGE_TYPES = [
     'exemplifies',
     'categorized_under',
     'authored_by',
+    'related',
     'mentions',
     'links_to',
 ] as const
