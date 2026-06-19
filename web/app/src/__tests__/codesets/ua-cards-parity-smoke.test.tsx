@@ -1,0 +1,307 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+
+import CardsGraphView from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView'
+import { CARDS_ONBOARDING_DISMISSED_STORAGE_KEY } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsOnboarding'
+import type {
+    CardsFile,
+    CardsFlowEdge,
+    CardsFlowNode,
+    CardsGraphModel,
+    CardsLayer,
+    CardsPackage,
+    CardsRelation,
+    CardsSelection,
+    CardsSymbol,
+} from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { getCardsLocale, type CardsLocaleCode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+
+vi.mock('@xyflow/react', () => ({
+    Background: () => null,
+    BackgroundVariant: { Dots: 'dots' },
+    Controls: () => null,
+    Handle: () => null,
+    MiniMap: () => null,
+    Position: {
+        Top: 'top',
+        Bottom: 'bottom',
+        Left: 'left',
+        Right: 'right',
+    },
+    ReactFlow: ({ children }: { children?: React.ReactNode }) => (
+        <div data-testid="ua-cards-react-flow">{children}</div>
+    ),
+    ReactFlowProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+    useReactFlow: () => ({
+        fitView: vi.fn(),
+        getEdges: vi.fn(() => []),
+        getNode: vi.fn(() => null),
+        getNodes: vi.fn(() => []),
+        getViewport: vi.fn(() => ({ x: 0, y: 0, zoom: 1 })),
+        setCenter: vi.fn(),
+        setViewport: vi.fn(),
+    }),
+}))
+
+describe('Cards UA parity smoke', () => {
+    beforeEach(() => {
+        window.localStorage.clear()
+        window.localStorage.setItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY, '1')
+        window.requestAnimationFrame = (callback) => window.setTimeout(callback, 0)
+        window.cancelAnimationFrame = (id) => window.clearTimeout(id)
+    })
+
+    it('covers overview, language switch, search reveal, detail level, relationship, path panel, and dismissed onboarding', async () => {
+        render(<CardsParityHarness />)
+
+        expect(screen.queryByTestId('ua-cards-onboarding-overlay')).toBeNull()
+        expect(screen.getByPlaceholderText('搜索 package、文件、符号或关系...')).toBeTruthy()
+        expect(screen.getAllByText('项目概览').length).toBeGreaterThan(0)
+        expect(screen.getByTestId('ua-cards-dashboard-main').textContent).toContain('Code Scalpel Cards')
+
+        fireEvent.click(screen.getByRole('button', { name: '语言' }))
+
+        expect(screen.getByPlaceholderText('Search packages, files, symbols, or relations...')).toBeTruthy()
+        expect(screen.getByTestId('ua-cards-persona-overview').textContent).toBe('Overview')
+
+        const searchInput = screen.getByTestId('ua-cards-search-input')
+        fireEvent.change(searchInput, { target: { value: 'AnalyzeFlow' } })
+        fireEvent.click(within(screen.getByRole('listbox')).getByText('AnalyzeFlow'))
+
+        await waitFor(() => {
+            expect(screen.getByTestId('ua-cards-node-identity').textContent).toContain('AnalyzeFlow')
+        })
+
+        expect(screen.getByTestId('ua-cards-source-locator').textContent).toContain('pkg/rag/context.ts')
+        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('Outgoing')
+        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('CALLS')
+        expect(screen.getByTestId('ua-cards-relationship-panel').textContent).toContain('BuildPrompt')
+
+        fireEvent.click(screen.getByTestId('ua-cards-detail-level-symbol'))
+
+        expect(screen.getByTestId('ua-cards-detail-level-symbol').className).toContain('modeToggleActive')
+        expect(screen.getByTestId('ua-cards-node-identity').textContent).toContain('AnalyzeFlow')
+
+        fireEvent.click(screen.getByTestId('ua-cards-path-button'))
+
+        expect(screen.getByTestId('ua-cards-path-from').textContent).toContain('AnalyzeFlow')
+        expect(screen.getByTestId('ua-cards-path-to').textContent).toContain('BuildPrompt')
+        fireEvent.change(screen.getByTestId('ua-cards-path-to'), { target: { value: 'symbol:BuildPrompt' } })
+        fireEvent.click(screen.getByTestId('ua-cards-path-find'))
+
+        expect(screen.getByTestId('ua-cards-path-result').textContent).toContain('Path Found')
+        expect(screen.getByTestId('ua-cards-path-result').textContent).toContain('AnalyzeFlow')
+        expect(screen.getByTestId('ua-cards-path-result').textContent).toContain('BuildPrompt')
+    })
+})
+
+function CardsParityHarness() {
+    const [localeCode, setLocaleCode] = useState<CardsLocaleCode>('zh')
+    return (
+        <CardsGraphView
+            projectId="ua-cards-parity-smoke"
+            model={createSmokeModel()}
+            locale={getCardsLocale(localeCode)}
+            localeCode={localeCode}
+            onLocaleChange={setLocaleCode}
+        />
+    )
+}
+
+function createSmokeModel(): CardsGraphModel {
+    const callsRelation: CardsRelation = {
+        id: 'rel:AnalyzeFlow->BuildPrompt',
+        source: 'AnalyzeFlow',
+        target: 'BuildPrompt',
+        sourceNodeId: 'symbol:AnalyzeFlow',
+        targetNodeId: 'symbol:BuildPrompt',
+        relType: 'CALLS',
+        scope: 'symbol',
+        aggregated: false,
+    }
+    const analyze: CardsSymbol = {
+        id: 'AnalyzeFlow',
+        nodeId: 'symbol:AnalyzeFlow',
+        fileId: 'pkg/rag/context.ts',
+        name: 'AnalyzeFlow',
+        kind: 'Method',
+        loc: 18,
+        degree: 1,
+        startLine: 10,
+        endLine: 18,
+        rendered: true,
+        incoming: [],
+        outgoing: [callsRelation],
+    }
+    const build: CardsSymbol = {
+        id: 'BuildPrompt',
+        nodeId: 'symbol:BuildPrompt',
+        fileId: 'pkg/rag/context.ts',
+        name: 'BuildPrompt',
+        kind: 'Function',
+        loc: 12,
+        degree: 1,
+        startLine: 24,
+        endLine: 31,
+        rendered: true,
+        incoming: [callsRelation],
+        outgoing: [],
+    }
+    const file: CardsFile = {
+        id: 'pkg/rag/context.ts',
+        nodeId: 'file:pkg/rag/context.ts',
+        name: 'context.ts',
+        packageId: 'pkg/rag',
+        color: '#d4a574',
+        loc: 120,
+        symbolCount: 2,
+        renderedSymbolCount: 2,
+        hiddenSymbolCount: 0,
+        symbols: [analyze, build],
+    }
+    const pkg: CardsPackage = {
+        id: 'pkg/rag',
+        nodeId: 'pkg:pkg/rag',
+        title: 'pkg/rag',
+        color: '#d4a574',
+        islandCount: 1,
+        fileCount: 1,
+        spread: 0.25,
+        files: [file],
+    }
+    const layer: CardsLayer = {
+        id: 'runtime-api',
+        nodeId: 'layer:runtime-api',
+        title: 'Runtime API',
+        color: '#3b82f6',
+        packageCount: 1,
+        fileCount: 1,
+        symbolCount: 2,
+        packages: [pkg],
+    }
+    const overviewNodes = [
+        node(layer.nodeId, 'package', 'Runtime API', '1 package', '2 symbols', layer.color, { x: 0, y: 0 }),
+    ]
+    const packageNodes = [
+        node(pkg.nodeId, 'package', pkg.title, '1 file', '2 symbols', pkg.color, { x: 0, y: 0 }),
+    ]
+    const detailNodes = [
+        node(file.nodeId, 'file', file.name, pkg.title, '2 symbols', file.color, { x: 0, y: 0 }),
+        node(analyze.nodeId, 'symbol', analyze.name, file.name, 'Method', file.color, { x: 280, y: 0 }),
+        node(build.nodeId, 'symbol', build.name, file.name, 'Function', file.color, { x: 560, y: 0 }),
+    ]
+    const callsEdge: CardsFlowEdge = {
+        id: callsRelation.id,
+        source: callsRelation.sourceNodeId,
+        target: callsRelation.targetNodeId,
+        data: {
+            kind: 'relation',
+            relType: callsRelation.relType,
+            scope: callsRelation.scope,
+            sourceEntity: callsRelation.source,
+            targetEntity: callsRelation.target,
+        },
+    }
+    const layerSelection: Extract<CardsSelection, { kind: 'layer' }> = {
+        kind: 'layer',
+        id: layer.id,
+        nodeId: layer.nodeId,
+        layer,
+    }
+    const packageSelection: Extract<CardsSelection, { kind: 'package' }> = {
+        kind: 'package',
+        id: pkg.id,
+        nodeId: pkg.nodeId,
+        pkg,
+    }
+    const fileSelection: Extract<CardsSelection, { kind: 'file' }> = {
+        kind: 'file',
+        id: file.id,
+        nodeId: file.nodeId,
+        file,
+        pkg,
+    }
+    const analyzeSelection: Extract<CardsSelection, { kind: 'symbol' }> = {
+        kind: 'symbol',
+        id: analyze.id,
+        nodeId: analyze.nodeId,
+        symbol: analyze,
+        file,
+        pkg,
+    }
+    const buildSelection: Extract<CardsSelection, { kind: 'symbol' }> = {
+        kind: 'symbol',
+        id: build.id,
+        nodeId: build.nodeId,
+        symbol: build,
+        file,
+        pkg,
+    }
+
+    return {
+        nodes: overviewNodes,
+        edges: [],
+        overviewNodes,
+        overviewEdges: [],
+        packageOverviewByLayer: new Map([[layer.id, { nodes: packageNodes, edges: [] }]]),
+        layerByPackage: new Map([[pkg.id, layer]]),
+        detailByPackage: new Map([[pkg.id, { nodes: detailNodes, edges: [callsEdge] }]]),
+        layers: [layer],
+        packages: [pkg],
+        files: [file],
+        symbols: [analyze, build],
+        relations: [callsRelation],
+        nodeToSelection: new Map<string, CardsSelection>([
+            [layer.nodeId, layerSelection],
+            [pkg.nodeId, packageSelection],
+            [file.nodeId, fileSelection],
+            [analyze.nodeId, analyzeSelection],
+            [build.nodeId, buildSelection],
+        ]),
+        neighborsByNode: new Map([
+            [analyze.nodeId, new Set([build.nodeId])],
+            [build.nodeId, new Set([analyze.nodeId])],
+        ]),
+        edgeIdsByNode: new Map([
+            [analyze.nodeId, new Set([callsEdge.id])],
+            [build.nodeId, new Set([callsEdge.id])],
+        ]),
+        stats: {
+            packages: 1,
+            files: 1,
+            symbols: 2,
+            renderedSymbols: 2,
+            hiddenSymbols: 0,
+            relations: 1,
+            renderedRelations: 1,
+        },
+        issues: [],
+    }
+}
+
+function node(
+    id: string,
+    kind: CardsFlowNode['data']['kind'],
+    label: string,
+    subtitle: string,
+    metric: string,
+    accent: string,
+    position: { x: number; y: number },
+): CardsFlowNode {
+    return {
+        id,
+        type: kind,
+        position,
+        sourcePosition: 'bottom' as never,
+        targetPosition: 'top' as never,
+        data: {
+            kind,
+            label,
+            subtitle,
+            detail: subtitle,
+            accent,
+            metric,
+        },
+    }
+}
