@@ -1,16 +1,24 @@
 import styles from '../../cards.module.css'
 import { cleanCardsKnowledgeDisplayPath, cleanCardsKnowledgeDisplayText } from '../../lib/cardsKnowledgeDisplay'
-import type { CardsKnowledgeNode } from '../../lib/cardsKnowledgeGraph'
+import type { CardsKnowledgeGraph, CardsKnowledgeNode } from '../../lib/cardsKnowledgeGraph'
+import {
+    buildCardsKnowledgePanelRelations,
+    type CardsKnowledgePanelRelation,
+} from '../../lib/cardsKnowledgePanelRelations'
 import type { CardsLocale } from '../../lib/locales'
 import { MetricGrid, PanelTitle, SectionTitle } from './CardsPanelPrimitives'
 
-export function CardsKnowledgeInfoPanel({ node, locale }: {
+export function CardsKnowledgeInfoPanel({ node, graph, locale, onReveal }: {
     node: CardsKnowledgeNode
+    graph?: CardsKnowledgeGraph | null
     locale: CardsLocale
+    onReveal?: (nodeId: string) => void
 }) {
     const metaRows = knowledgeMetaRows(node, locale)
     const detail = cleanCardsKnowledgeDisplayText(node.detail || node.subtitle)
     const excerpt = cleanCardsKnowledgeDisplayText(stringMeta(node, 'excerpt'))
+    const relations = buildCardsKnowledgePanelRelations(node, graph)
+    const hasRelations = relations.outgoing.length > 0 || relations.incoming.length > 0
 
     return (
         <div className={styles.panelBody} data-testid="ua-cards-knowledge-info-panel">
@@ -27,6 +35,21 @@ export function CardsKnowledgeInfoPanel({ node, locale }: {
                     [locale.knowledgePanel.community, compactCommunity(node.communityId)],
                 ]}
             />
+            <SectionTitle>{locale.knowledgePanel.classification}</SectionTitle>
+            <dl className={styles.knowledgeMetaList}>
+                <div>
+                    <dt>{locale.knowledgePanel.type}</dt>
+                    <dd title={kindLabel(node.kind, locale)}>{kindLabel(node.kind, locale)}</dd>
+                </div>
+                {stringMeta(node, 'category') && (
+                    <div>
+                        <dt>{locale.knowledgePanel.category}</dt>
+                        <dd title={cleanCardsKnowledgeDisplayText(stringMeta(node, 'category'))}>
+                            {cleanCardsKnowledgeDisplayText(stringMeta(node, 'category'))}
+                        </dd>
+                    </div>
+                )}
+            </dl>
             <SectionTitle>{locale.knowledgePanel.summary}</SectionTitle>
             <p className={styles.knowledgeDetailText}>{detail}</p>
             {excerpt && excerpt !== detail && (
@@ -34,6 +57,29 @@ export function CardsKnowledgeInfoPanel({ node, locale }: {
                     <SectionTitle>{locale.knowledgePanel.excerpt}</SectionTitle>
                     <p className={styles.knowledgeExcerpt}>{excerpt}</p>
                 </>
+            )}
+            <SectionTitle>{locale.knowledgePanel.relationships}</SectionTitle>
+            {hasRelations ? (
+                <div className={styles.knowledgeRelationList} data-testid="ua-cards-knowledge-relations">
+                    <KnowledgeRelationGroup
+                        title={locale.knowledgePanel.outgoingRelations}
+                        empty={locale.knowledgePanel.noOutgoingRelations}
+                        relations={relations.outgoing}
+                        locale={locale}
+                        onReveal={onReveal}
+                    />
+                    <KnowledgeRelationGroup
+                        title={locale.knowledgePanel.incomingRelations}
+                        empty={locale.knowledgePanel.noIncomingRelations}
+                        relations={relations.incoming}
+                        locale={locale}
+                        onReveal={onReveal}
+                    />
+                </div>
+            ) : (
+                <p className={styles.relationshipEmpty} data-testid="ua-cards-knowledge-relations-empty">
+                    {locale.knowledgePanel.noRelations}
+                </p>
             )}
             {metaRows.length > 0 && (
                 <>
@@ -60,11 +106,59 @@ export function CardsKnowledgeInfoPanel({ node, locale }: {
     )
 }
 
+function KnowledgeRelationGroup({
+    title,
+    empty,
+    relations,
+    locale,
+    onReveal,
+}: {
+    title: string
+    empty: string
+    relations: CardsKnowledgePanelRelation[]
+    locale: CardsLocale
+    onReveal?: (nodeId: string) => void
+}) {
+    return (
+        <section className={styles.knowledgeRelationGroup}>
+            <div className={styles.knowledgeRelationHeader}>
+                <span>{title}</span>
+                <span>{relations.length}</span>
+            </div>
+            {relations.length > 0 ? relations.map((relation) => (
+                <button
+                    key={relation.id}
+                    type="button"
+                    className={styles.knowledgeRelationRow}
+                    disabled={!relation.targetNodeId || !onReveal}
+                    onClick={() => {
+                        if (relation.targetNodeId) onReveal?.(relation.targetNodeId)
+                    }}
+                    data-testid={`ua-cards-knowledge-relation-${relation.direction}-${relation.targetNodeId ?? relation.targetLabel}`}
+                >
+                    <span className={styles.knowledgeRelationRowTop}>
+                        <span className={styles.knowledgeRelationTarget}>{relation.targetLabel}</span>
+                        <span className={styles.knowledgeRelationType}>
+                            {relation.targetKind ? kindLabel(relation.targetKind, locale) : locale.knowledgePanel.unresolvedRelation}
+                        </span>
+                    </span>
+                    <span className={styles.knowledgeRelationMeta}>
+                        <span>{relation.label === 'wikilink' ? locale.knowledgePanel.wikilink : relation.label === 'backlink' ? locale.knowledgePanel.backlink : relation.label}</span>
+                        {relation.targetSubtitle && <span>{cleanCardsKnowledgeDisplayText(relation.targetSubtitle)}</span>}
+                    </span>
+                    {relation.preview && <span className={styles.knowledgeRelationPreview}>{relation.preview}</span>}
+                </button>
+            )) : (
+                <p className={styles.knowledgeRelationGroupEmpty}>{empty}</p>
+            )}
+        </section>
+    )
+}
+
 function knowledgeMetaRows(node: CardsKnowledgeNode, locale: CardsLocale): Array<[string, string]> {
     return [
         [locale.knowledgePanel.assetKind, cleanCardsKnowledgeDisplayText(stringMeta(node, 'assetKind'))],
         [locale.common.path, cleanCardsKnowledgeDisplayPath(stringMeta(node, 'path'))],
-        [locale.knowledgePanel.category, cleanCardsKnowledgeDisplayText(stringMeta(node, 'category'))],
         [locale.knowledgePanel.sourceKind, cleanCardsKnowledgeDisplayText(stringMeta(node, 'sourceKind'))],
         [locale.common.language, cleanCardsKnowledgeDisplayText(stringMeta(node, 'locale'))],
         [locale.knowledgePanel.revision, cleanCardsKnowledgeDisplayText(stringMeta(node, 'revisionId'))],

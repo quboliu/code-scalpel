@@ -4512,6 +4512,142 @@
     font-size: 11px;
 }
 
+.knowledgeRelationList {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.knowledgeRelationGroup {
+    overflow: hidden;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: var(--ua-elevated);
+}
+
+.knowledgeRelationHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid rgba(212, 165, 116, .1);
+    background: rgba(212, 165, 116, .055);
+    padding: 7px 9px;
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: uppercase;
+}
+
+.knowledgeRelationHeader span:last-child {
+    display: inline-flex;
+    min-width: 22px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(212, 165, 116, .2);
+    border-radius: 999px;
+    color: var(--ua-text-muted);
+    font-size: 10px;
+}
+
+.knowledgeRelationRow {
+    display: flex;
+    width: 100%;
+    min-height: 78px;
+    flex-direction: column;
+    gap: 6px;
+    border: 0;
+    border-bottom: 1px solid rgba(212, 165, 116, .08);
+    background: transparent;
+    padding: 9px;
+    color: var(--ua-text-secondary);
+    text-align: left;
+}
+
+.knowledgeRelationRow:last-child {
+    border-bottom: 0;
+}
+
+.knowledgeRelationRow:not(:disabled) {
+    cursor: pointer;
+}
+
+.knowledgeRelationRow:not(:disabled):hover {
+    background: rgba(212, 165, 116, .08);
+    color: var(--ua-text-primary);
+}
+
+.knowledgeRelationRow:disabled {
+    cursor: default;
+}
+
+.knowledgeRelationRowTop {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.knowledgeRelationTarget {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ua-text-primary);
+    font-size: 12px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.knowledgeRelationType {
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .04);
+    padding: 2px 6px;
+    color: var(--ua-text-muted);
+    font-size: 10px;
+}
+
+.knowledgeRelationMeta {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: var(--ua-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+}
+
+.knowledgeRelationMeta span {
+    max-width: 100%;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .035);
+    padding: 2px 6px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.knowledgeRelationPreview {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--ua-text-muted);
+    font-size: 11px;
+    line-height: 1.45;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.knowledgeRelationGroupEmpty {
+    margin: 0;
+    padding: 10px;
+    color: var(--ua-text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
 .sectionTitle {
     margin: 18px 0 8px;
     color: var(--ua-text-secondary);

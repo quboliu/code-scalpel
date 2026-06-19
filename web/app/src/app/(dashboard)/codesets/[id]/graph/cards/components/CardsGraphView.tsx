@@ -748,6 +748,7 @@ function CardsGraphViewInner({
             locale={locale}
             selection={selectedSelection}
             knowledgeSelection={knowledgeSelection}
+            knowledgeGraph={knowledgeGraph}
             tourSteps={activeTourSteps}
             activeLayerId={activeLayerId}
             navigationContext={navigationContext}

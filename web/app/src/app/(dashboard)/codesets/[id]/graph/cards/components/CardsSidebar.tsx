@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 
 import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsSelection } from '../lib/cardsModel'
-import type { CardsKnowledgeNode } from '../lib/cardsKnowledgeGraph'
+import type { CardsKnowledgeGraph, CardsKnowledgeNode } from '../lib/cardsKnowledgeGraph'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsNavigationContext } from '../lib/cardsNavigationHistory'
 import type { CardsTourStep } from '../lib/cardsTour'
@@ -25,6 +25,7 @@ export function CardsSidebar({
     locale,
     selection,
     knowledgeSelection,
+    knowledgeGraph,
     tourSteps,
     activeLayerId,
     navigationContext,
@@ -56,6 +57,7 @@ export function CardsSidebar({
     locale: CardsLocale
     selection: CardsSelection | null
     knowledgeSelection?: CardsKnowledgeNode | null
+    knowledgeGraph?: CardsKnowledgeGraph | null
     tourSteps: CardsTourStep[]
     activeLayerId: string | null
     navigationContext: CardsNavigationContext
@@ -179,7 +181,7 @@ export function CardsSidebar({
                 </div>
             ) : knowledgeSelection && personaMode === 'learn' ? (
                 <div className={styles.infoLearnStack}>
-                    <CardsKnowledgeInfoPanel node={knowledgeSelection} locale={locale} />
+                    <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onReveal} />
                     <CardsLearnPanel
                         model={model}
                         locale={locale}
@@ -205,7 +207,7 @@ export function CardsSidebar({
                     onToggleFocus={onToggleFocus}
                 />
             ) : knowledgeSelection ? (
-                <CardsKnowledgeInfoPanel node={knowledgeSelection} locale={locale} />
+                <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onReveal} />
             ) : personaMode === 'learn' ? (
                 <CardsLearnPanel
                     model={model}
