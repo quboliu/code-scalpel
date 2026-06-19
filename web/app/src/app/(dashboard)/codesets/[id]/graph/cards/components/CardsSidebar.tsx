@@ -149,7 +149,7 @@ export function CardsSidebar({
                 />
             )}
             {currentTab === 'files' ? (
-                <FilesPanel model={model} locale={locale} onReveal={revealFromFiles} onOpenCode={openCodeFromFiles} />
+                <FilesPanel model={model} locale={locale} activeSelection={selection} onReveal={revealFromFiles} onOpenCode={openCodeFromFiles} />
             ) : currentTab === 'trail' ? (
                 <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
             ) : selection && personaMode === 'learn' ? (

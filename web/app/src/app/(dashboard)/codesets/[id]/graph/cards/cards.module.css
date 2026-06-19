@@ -4698,6 +4698,59 @@
     background: rgba(255, 255, 255, .015);
 }
 
+.fileSearchBar {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) 24px;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .025);
+    padding: 0 7px;
+}
+
+.fileSearchBar svg {
+    width: 14px;
+    height: 14px;
+    color: var(--ua-accent);
+}
+
+.fileSearchBar input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ua-text-primary);
+    font-size: 12px;
+}
+
+.fileSearchBar input::placeholder {
+    color: var(--ua-text-muted);
+}
+
+.fileSearchBar button {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ua-text-muted);
+}
+
+.fileSearchBar button:hover {
+    background: rgba(212, 165, 116, .1);
+    color: var(--ua-text-primary);
+}
+
+.fileSearchMeta {
+    color: var(--ua-text-muted);
+    font-size: 11px;
+}
+
 .fileTreeFolder,
 .fileTreeFile {
     display: grid;
@@ -4731,6 +4784,16 @@
     color: var(--ua-text-primary);
 }
 
+.fileTreeFileActive {
+    background: rgba(212, 165, 116, .14);
+    color: var(--ua-text-primary);
+    box-shadow: inset 3px 0 0 var(--ua-accent);
+}
+
+.fileTreeFileActive:hover {
+    background: rgba(212, 165, 116, .18);
+}
+
 .fileTreeFolder svg,
 .fileTreeFile svg {
     width: 13px;
@@ -4751,6 +4814,25 @@
     color: var(--ua-text-muted);
     font-size: 10px;
     font-style: normal;
+}
+
+.fileTreeEmpty {
+    display: flex;
+    min-height: 86px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .015);
+    padding: 14px;
+    color: var(--ua-text-muted);
+    font-size: 12px;
+}
+
+.fileTreeEmpty strong {
+    color: var(--ua-text-secondary);
+    font-size: 13px;
 }
 
 .relationshipPanel {

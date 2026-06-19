@@ -454,6 +454,11 @@ const zhCardsLocale = {
         filesFromGraph: '个图谱文件',
         noFilePathsFound: '没有可浏览的文件路径',
         doubleClickToOpen: '双击打开源码',
+        searchPlaceholder: '搜索文件名或路径...',
+        clearSearch: '清除文件搜索',
+        matchingFiles: '个匹配文件',
+        noSearchResults: '没有匹配文件',
+        tryDifferentSearch: '换一个文件名或路径片段再试。',
     },
     trail: {
         clear: '清空',
@@ -1060,6 +1065,11 @@ const enCardsLocale: CardsLocale = {
         filesFromGraph: 'files from graph',
         noFilePathsFound: 'No file paths found',
         doubleClickToOpen: 'double-click to open source',
+        searchPlaceholder: 'Search file name or path...',
+        clearSearch: 'Clear file search',
+        matchingFiles: 'matching files',
+        noSearchResults: 'No matching files',
+        tryDifferentSearch: 'Try a different file name or path fragment.',
     },
     trail: {
         clear: 'Clear',

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, FileText, Folder } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Folder, Search, X } from 'lucide-react'
 
 import styles from '../../cards.module.css'
 import type { CardsFile, CardsGraphModel, CardsSelection } from '../../lib/cardsModel'
@@ -25,24 +25,51 @@ type FileTreeEntry =
 export function FilesPanel({
     model,
     locale,
+    activeSelection,
     onReveal,
     onOpenCode,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
+    activeSelection: CardsSelection | null
     onReveal: (nodeId: string) => void
     onOpenCode: (selection: CardsSelection) => void
 }) {
     const entries = useMemo(() => buildCardsFileTree(model.files), [model.files])
     const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+    const [searchQuery, setSearchQuery] = useState('')
     const revealTimerRef = useRef<number | null>(null)
     const totalFiles = useMemo(() => countTreeFiles(entries), [entries])
+    const activeFilePath = useMemo(() => activeFileTreePath(activeSelection, model.files), [activeSelection, model.files])
+    const normalizedSearchQuery = searchQuery.trim().toLowerCase()
+    const visibleEntries = useMemo(() => (
+        normalizedSearchQuery ? filterFileTree(entries, normalizedSearchQuery) : entries
+    ), [entries, normalizedSearchQuery])
+    const visibleFiles = useMemo(() => countTreeFiles(visibleEntries), [visibleEntries])
+    const isSearching = normalizedSearchQuery.length > 0
 
     useEffect(() => {
         return () => {
             if (revealTimerRef.current !== null) window.clearTimeout(revealTimerRef.current)
         }
     }, [])
+
+    useEffect(() => {
+        if (!activeFilePath) return
+        const parentPaths = parentFolderPaths(activeFilePath)
+        if (parentPaths.length === 0) return
+        setExpanded((current) => {
+            let changed = false
+            const next = new Set(current)
+            for (const path of parentPaths) {
+                if (!next.has(path)) {
+                    next.add(path)
+                    changed = true
+                }
+            }
+            return changed ? next : current
+        })
+    }, [activeFilePath])
 
     const toggleFolder = (folderPath: string) => {
         setExpanded((current) => {
@@ -81,20 +108,57 @@ export function FilesPanel({
             {entries.length === 0 ? (
                 <div className={styles.emptyPanel}>{locale.fileExplorer.noFilePathsFound}</div>
             ) : (
-                <div className={styles.fileTree} data-testid="ua-cards-file-tree">
-                    {entries.map((entry) => (
-                        <FileTreeRow
-                            key={entry.path}
-                            entry={entry}
-                            depth={0}
-                            expanded={expanded}
-                            locale={locale}
-                            onToggleFolder={toggleFolder}
-                            onRevealFile={revealFile}
-                            onOpenFile={openFile}
+                <>
+                    <div className={styles.fileSearchBar}>
+                        <Search />
+                        <input
+                            value={searchQuery}
+                            onChange={(event) => setSearchQuery(event.target.value)}
+                            placeholder={locale.fileExplorer.searchPlaceholder}
+                            aria-label={locale.fileExplorer.searchPlaceholder}
+                            data-testid="ua-cards-file-search-input"
                         />
-                    ))}
-                </div>
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery('')}
+                                title={locale.fileExplorer.clearSearch}
+                                aria-label={locale.fileExplorer.clearSearch}
+                                data-testid="ua-cards-file-search-clear"
+                            >
+                                <X />
+                            </button>
+                        )}
+                    </div>
+                    {isSearching && (
+                        <div className={styles.fileSearchMeta} data-testid="ua-cards-file-search-count">
+                            {visibleFiles} {locale.fileExplorer.matchingFiles}
+                        </div>
+                    )}
+                    {visibleEntries.length === 0 ? (
+                        <div className={styles.fileTreeEmpty} data-testid="ua-cards-file-search-empty">
+                            <strong>{locale.fileExplorer.noSearchResults}</strong>
+                            <span>{locale.fileExplorer.tryDifferentSearch}</span>
+                        </div>
+                    ) : (
+                        <div className={styles.fileTree} data-testid="ua-cards-file-tree">
+                            {visibleEntries.map((entry) => (
+                                <FileTreeRow
+                                    key={entry.path}
+                                    entry={entry}
+                                    depth={0}
+                                    expanded={expanded}
+                                    locale={locale}
+                                    activeFilePath={activeFilePath}
+                                    forceExpanded={isSearching}
+                                    onToggleFolder={toggleFolder}
+                                    onRevealFile={revealFile}
+                                    onOpenFile={openFile}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </>
             )}
         </div>
     )
@@ -105,6 +169,8 @@ function FileTreeRow({
     depth,
     expanded,
     locale,
+    activeFilePath,
+    forceExpanded,
     onToggleFolder,
     onRevealFile,
     onOpenFile,
@@ -113,6 +179,8 @@ function FileTreeRow({
     depth: number
     expanded: Set<string>
     locale: CardsLocale
+    activeFilePath: string | null
+    forceExpanded: boolean
     onToggleFolder: (path: string) => void
     onRevealFile: (file: CardsFile) => void
     onOpenFile: (file: CardsFile) => void
@@ -120,7 +188,7 @@ function FileTreeRow({
     const paddingLeft = 10 + depth * 14
 
     if (entry.type === 'folder') {
-        const isExpanded = expanded.has(entry.path)
+        const isExpanded = forceExpanded || expanded.has(entry.path)
         return (
             <>
                 <button
@@ -144,6 +212,8 @@ function FileTreeRow({
                         depth={depth + 1}
                         expanded={expanded}
                         locale={locale}
+                        activeFilePath={activeFilePath}
+                        forceExpanded={forceExpanded}
                         onToggleFolder={onToggleFolder}
                         onRevealFile={onRevealFile}
                         onOpenFile={onOpenFile}
@@ -153,14 +223,17 @@ function FileTreeRow({
         )
     }
 
+    const isActive = entry.path === activeFilePath
+
     return (
         <button
             type="button"
-            className={styles.fileTreeFile}
+            className={isActive ? `${styles.fileTreeFile} ${styles.fileTreeFileActive}` : styles.fileTreeFile}
             style={{ paddingLeft }}
             title={`${entry.path} - ${locale.fileExplorer.doubleClickToOpen}`}
             onClick={() => onRevealFile(entry.file)}
             onDoubleClick={() => onOpenFile(entry.file)}
+            aria-current={isActive ? 'true' : undefined}
             data-testid="ua-cards-file-tree-file"
         >
             <span className={styles.swatch} style={{ background: entry.file.color }} />
@@ -169,6 +242,15 @@ function FileTreeRow({
             <em>{entry.file.symbolCount}</em>
         </button>
     )
+}
+
+function activeFileTreePath(selection: CardsSelection | null, files: CardsFile[]): string | null {
+    if (!selection) return null
+    if (selection.kind === 'file') return normalizeFileTreePath(selection.file.id)
+    if (selection.kind !== 'symbol') return null
+    const selectedFileId = selection.file?.id
+        ?? files.find((file) => file.symbols.some((symbol) => symbol.id === selection.symbol.id || symbol.nodeId === selection.symbol.nodeId))?.id
+    return selectedFileId ? normalizeFileTreePath(selectedFileId) : null
 }
 
 function buildCardsFileTree(files: CardsFile[]): FileTreeEntry[] {
@@ -233,4 +315,33 @@ function sortFileTree(entries: FileTreeEntry[]): FileTreeEntry[] {
 
 function countTreeFiles(entries: FileTreeEntry[]): number {
     return entries.reduce((count, entry) => count + (entry.type === 'file' ? 1 : countTreeFiles(entry.children)), 0)
+}
+
+function parentFolderPaths(filePath: string): string[] {
+    const parts = filePath.split('/')
+    parts.pop()
+    const paths: string[] = []
+    let current = ''
+    for (const part of parts) {
+        current = current ? `${current}/${part}` : part
+        paths.push(current)
+    }
+    return paths
+}
+
+function filterFileTree(entries: FileTreeEntry[], query: string): FileTreeEntry[] {
+    const filtered: FileTreeEntry[] = []
+    for (const entry of entries) {
+        if (entry.type === 'file') {
+            const haystack = `${entry.name}\n${entry.path}`.toLowerCase()
+            if (haystack.includes(query)) filtered.push(entry)
+            continue
+        }
+
+        const children = filterFileTree(entry.children, query)
+        if (children.length > 0) {
+            filtered.push({ ...entry, children })
+        }
+    }
+    return filtered
 }
