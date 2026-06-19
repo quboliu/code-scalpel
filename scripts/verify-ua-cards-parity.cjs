@@ -15,6 +15,7 @@ const DEFAULT_VIEWPORT = '1500x920'
 const DEFAULT_TIMEOUT_MS = 12000
 const SETTLE_MS = 900
 const ONBOARDING_KEY = 'ua-cards-onboarding-dismissed'
+const MOBILE_VIEWPORT_MAX_WIDTH = 767
 
 const SELECTORS = {
     shell: tid('ua-cards-dashboard-shell'),
@@ -51,6 +52,20 @@ const SELECTORS = {
     learnEmpty: tid('ua-cards-learn-empty'),
     filterButton: tid('ua-cards-filter-button'),
     filterPanel: tid('ua-cards-filter-panel'),
+    mobileMain: tid('ua-cards-mobile-main'),
+    mobileBottomNav: tid('ua-cards-mobile-bottom-nav'),
+    mobileMenu: tid('ua-cards-mobile-menu'),
+    mobileSearch: tid('ua-cards-mobile-search'),
+    mobileDrawer: tid('ua-cards-mobile-drawer'),
+    mobileControls: tid('ua-cards-mobile-controls'),
+    mobileTabGraph: tid('ua-cards-mobile-tab-graph'),
+    mobileTabInfo: tid('ua-cards-mobile-tab-info'),
+    mobileTabFiles: tid('ua-cards-mobile-tab-files'),
+    mobilePaneGraph: tid('ua-cards-mobile-pane-graph'),
+    mobilePaneInfo: tid('ua-cards-mobile-pane-info'),
+    mobilePaneFiles: tid('ua-cards-mobile-pane-files'),
+    mobileModeKnowledge: tid('ua-cards-mobile-mode-knowledge'),
+    mobilePathButton: tid('ua-cards-mobile-path-button'),
 }
 
 function tid(value) {
@@ -76,6 +91,7 @@ Environment:
   CS_CODESET_ID     Target codeset/project id. Optional; script tries /projects when omitted.
   CS_CHROMIUM       Chromium executable. Default: /usr/bin/chromium
   CS_VIEWPORT       Browser viewport, e.g. 1500x920. Default: ${DEFAULT_VIEWPORT}
+                    Width <= ${MOBILE_VIEWPORT_MAX_WIDTH} runs the mobile Cards profile.
   CS_HEADFUL        Set to 1 to run non-headless.
 
 Options:
@@ -224,6 +240,7 @@ async function runLiveSmoke(config) {
     let page
     let route = null
     let codesetId = config.codesetId
+    const profile = isMobileViewport(config.viewport) ? 'mobile' : 'desktop'
 
     const runCheck = async (name, fn) => {
         const start = Date.now()
@@ -275,13 +292,20 @@ async function runLiveSmoke(config) {
 
         await runCheck('seed browser auth', () => seedBrowserAuth(page, config, token))
         await runCheck('load cards route', () => loadCardsRoute(page, config, route))
-        await runCheck('cards canvas appears', () => checkCardsCanvas(page))
-        await runCheck('view switch and mode buttons exist', () => checkModeButtons(page))
-        await runCheck('keyboard shortcuts operate panels', () => checkKeyboardShortcuts(page))
-        await runCheck('files tab opens and searches', () => checkFilesTab(page))
-        await runCheck('knowledge mode selects node and shows panel', () => checkKnowledgeMode(page))
-        await runCheck('learn tab starts tour', () => checkLearnTour(page))
-        await runCheck('filter panel is not clipped right', () => checkFilterPanel(page))
+        if (profile === 'mobile') {
+            await runCheck('mobile shell and canvas appear', () => checkMobileShell(page))
+            await runCheck('mobile tabs and search operate', () => checkMobileTabsAndSearch(page))
+            await runCheck('mobile drawer tools operate', () => checkMobileDrawerTools(page))
+            await runCheck('mobile knowledge mode selects node', () => checkMobileKnowledgeMode(page))
+        } else {
+            await runCheck('cards canvas appears', () => checkCardsCanvas(page))
+            await runCheck('view switch and mode buttons exist', () => checkModeButtons(page))
+            await runCheck('keyboard shortcuts operate panels', () => checkKeyboardShortcuts(page))
+            await runCheck('files tab opens and searches', () => checkFilesTab(page))
+            await runCheck('knowledge mode selects node and shows panel', () => checkKnowledgeMode(page))
+            await runCheck('learn tab starts tour', () => checkLearnTour(page))
+            await runCheck('filter panel is not clipped right', () => checkFilterPanel(page))
+        }
         await runCheck('console errors', () => {
             if (consoleErrors.length > 0) throw new Error(`${consoleErrors.length} console/page errors captured`)
             return { count: 0 }
@@ -308,6 +332,7 @@ async function runLiveSmoke(config) {
             route,
             codesetId: codesetId || null,
             viewport: config.viewport.raw,
+            profile,
         },
         checks,
         consoleErrors: {
@@ -316,6 +341,10 @@ async function runLiveSmoke(config) {
         },
         failures: failures.map((check) => ({ name: check.name, error: check.error || null })),
     }
+}
+
+function isMobileViewport(viewport) {
+    return viewport.width <= MOBILE_VIEWPORT_MAX_WIDTH
 }
 
 async function getAuthToken(config) {
@@ -454,6 +483,98 @@ async function checkKeyboardShortcuts(page) {
     }
 }
 
+async function checkMobileShell(page) {
+    await waitFor(page, SELECTORS.mobileMain, 'Mobile main')
+    await waitFor(page, SELECTORS.mobileBottomNav, 'Mobile bottom navigation')
+    await waitFor(page, SELECTORS.mobilePaneGraph, 'Mobile graph pane')
+    await waitFor(page, SELECTORS.flowWrap, 'Mobile Cards flow canvas')
+    const main = await measure(page, SELECTORS.mobileMain)
+    const nav = await measure(page, SELECTORS.mobileBottomNav)
+    const canvas = await measure(page, SELECTORS.flowWrap)
+    if (!main || main.w < 300 || main.h < 360) {
+        throw new Error(`Mobile main has invalid geometry: ${JSON.stringify(main)}`)
+    }
+    if (!nav || nav.w < 300 || nav.h < 44) {
+        throw new Error(`Mobile bottom nav has invalid geometry: ${JSON.stringify(nav)}`)
+    }
+    if (!canvas || canvas.w < 300 || canvas.h < 300) {
+        throw new Error(`Mobile canvas has invalid geometry: ${JSON.stringify(canvas)}`)
+    }
+    return { main, nav, canvas }
+}
+
+async function checkMobileTabsAndSearch(page) {
+    await click(page, SELECTORS.mobileSearch, 'Mobile search button')
+    await waitFor(page, SELECTORS.searchInput, 'Mobile search input')
+    await clearAndType(page, SELECTORS.searchInput, 'go')
+    await sleep(250)
+    const searchValue = await page.$eval(SELECTORS.searchInput, (el) => el.value)
+    if (searchValue !== 'go') throw new Error(`Mobile search did not accept input, got ${JSON.stringify(searchValue)}`)
+    await blurActiveElement(page)
+
+    await click(page, SELECTORS.mobileTabFiles, 'Mobile files tab')
+    await waitFor(page, SELECTORS.mobilePaneFiles, 'Mobile files pane')
+    await waitFor(page, SELECTORS.filesPanel, 'Mobile files panel')
+    const files = await measure(page, SELECTORS.filesPanel)
+    if (!files || files.w < 260 || files.h < 220) {
+        throw new Error(`Mobile files panel has invalid geometry: ${JSON.stringify(files)}`)
+    }
+
+    await click(page, SELECTORS.mobileTabInfo, 'Mobile info tab')
+    await waitFor(page, SELECTORS.mobilePaneInfo, 'Mobile info pane')
+    const info = await measure(page, SELECTORS.mobilePaneInfo)
+    if (!info || info.w < 260 || info.h < 220) {
+        throw new Error(`Mobile info pane has invalid geometry: ${JSON.stringify(info)}`)
+    }
+
+    await click(page, SELECTORS.mobileTabGraph, 'Mobile graph tab')
+    await waitFor(page, SELECTORS.mobilePaneGraph, 'Mobile graph pane')
+    return { searchValue, files, info }
+}
+
+async function checkMobileDrawerTools(page) {
+    await openMobileDrawer(page)
+    await waitFor(page, SELECTORS.mobileControls, 'Mobile controls')
+    await waitFor(page, SELECTORS.mobileModeKnowledge, 'Mobile knowledge mode button')
+    await waitFor(page, SELECTORS.mobilePathButton, 'Mobile path finder button')
+    const drawer = await measure(page, SELECTORS.mobileDrawer)
+    const controls = await measure(page, SELECTORS.mobileControls)
+    if (!drawer || drawer.w < 300 || drawer.h < 500) {
+        throw new Error(`Mobile drawer has invalid geometry: ${JSON.stringify(drawer)}`)
+    }
+    if (!controls || controls.w < 260 || controls.h < 300) {
+        throw new Error(`Mobile controls have invalid geometry: ${JSON.stringify(controls)}`)
+    }
+
+    await click(page, SELECTORS.mobilePathButton, 'Mobile path finder button')
+    await waitForMobileDrawerState(page, false)
+    await waitFor(page, SELECTORS.pathFinderDialog, 'Mobile path finder dialog')
+    await page.keyboard.press('Escape')
+    await waitUntilGone(page, SELECTORS.pathFinderDialog, 'Mobile path finder dialog')
+    return { drawer, controls }
+}
+
+async function checkMobileKnowledgeMode(page) {
+    await click(page, SELECTORS.mobileTabGraph, 'Mobile graph tab')
+    await openMobileDrawer(page)
+    await click(page, SELECTORS.mobileModeKnowledge, 'Mobile knowledge mode button')
+    await page.keyboard.press('Escape')
+    await waitForMobileDrawerState(page, false)
+    await waitFor(page, SELECTORS.knowledgeCanvas, 'Mobile knowledge canvas')
+    await sleep(SETTLE_MS)
+    const canvas = await measure(page, SELECTORS.knowledgeCanvas)
+    if (!canvas || canvas.w < 300 || canvas.h < 300) {
+        throw new Error(`Mobile knowledge canvas has invalid geometry: ${JSON.stringify(canvas)}`)
+    }
+    const nodeCount = await count(page, SELECTORS.knowledgeNode)
+    if (nodeCount < 1) throw new Error('Mobile knowledge mode rendered no selectable knowledge nodes.')
+    await page.click(SELECTORS.knowledgeNode)
+    await waitFor(page, SELECTORS.mobilePaneInfo, 'Mobile info pane after knowledge node select')
+    await waitFor(page, SELECTORS.knowledgeInfo, 'Mobile knowledge info panel')
+    const selected = await count(page, `${SELECTORS.knowledgeNode}[data-selected="true"]`)
+    return { canvas, nodeCount, selected }
+}
+
 async function checkFilesTab(page) {
     await click(page, SELECTORS.sidebarFiles, 'Files tab')
     await waitFor(page, SELECTORS.filesPanel, 'Files panel')
@@ -563,6 +684,27 @@ async function waitUntilGone(page, selector, label, timeout = DEFAULT_TIMEOUT_MS
         )
     } catch {
         throw new Error(`Timed out waiting for ${label} to close: ${selector}`)
+    }
+}
+
+async function openMobileDrawer(page) {
+    await click(page, SELECTORS.mobileMenu, 'Mobile menu button')
+    await waitForMobileDrawerState(page, true)
+}
+
+async function waitForMobileDrawerState(page, open, timeout = DEFAULT_TIMEOUT_MS) {
+    try {
+        await page.waitForFunction(
+            (selector, expected) => {
+                const el = document.querySelector(selector)
+                return Boolean(el) && el.getAttribute('aria-hidden') === (expected ? 'false' : 'true')
+            },
+            { timeout },
+            SELECTORS.mobileDrawer,
+            open,
+        )
+    } catch {
+        throw new Error(`Timed out waiting for mobile drawer open=${open}`)
     }
 }
 
