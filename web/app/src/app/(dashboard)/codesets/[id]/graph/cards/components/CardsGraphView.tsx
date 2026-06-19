@@ -59,7 +59,7 @@ import {
 import { localizedNodeData } from '../lib/cardsNodeLocalization'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
-import { buildCardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
+import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
@@ -73,6 +73,8 @@ interface Props {
     locale: CardsLocale
     localeCode: CardsLocaleCode
     onLocaleChange: (localeCode: CardsLocaleCode) => void
+    nativeKnowledgeGraph?: CardsKnowledgeGraph | null
+    knowledgeSourceIssues?: CardsGraphIssue[]
     viewSwitch?: ReactNode
 }
 
@@ -84,7 +86,16 @@ export default function CardsGraphView(props: Props) {
     )
 }
 
-function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleChange, viewSwitch }: Props) {
+function CardsGraphViewInner({
+    projectId,
+    model,
+    locale,
+    localeCode,
+    onLocaleChange,
+    nativeKnowledgeGraph,
+    knowledgeSourceIssues = [],
+    viewSwitch,
+}: Props) {
     const { fitView } = useReactFlow()
     const {
         theme,
@@ -351,8 +362,11 @@ function CardsGraphViewInner({ projectId, model, locale, localeCode, onLocaleCha
             ? locale.common.layerPackages
             : locale.common.projectOverviewView
     const helpShortcuts = useMemo(() => buildCardsHelpShortcuts(locale), [locale])
-    const allIssues = useMemo(() => [...model.issues, ...runtimeIssues], [model.issues, runtimeIssues])
-    const knowledgeGraph = useMemo(() => buildCardsKnowledgeGraph(model), [model])
+    const allIssues = useMemo(() => [...model.issues, ...knowledgeSourceIssues, ...runtimeIssues], [knowledgeSourceIssues, model.issues, runtimeIssues])
+    const projectedKnowledgeGraph = useMemo(() => buildCardsKnowledgeGraph(model), [model])
+    const knowledgeGraph = nativeKnowledgeGraph && nativeKnowledgeGraph.stats.nodes > 0
+        ? nativeKnowledgeGraph
+        : projectedKnowledgeGraph
     const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
         setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
     }, [])

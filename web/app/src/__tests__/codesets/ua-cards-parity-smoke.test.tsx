@@ -15,6 +15,13 @@ import type {
     CardsSelection,
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import {
+    adaptCardsUaKnowledgeGraph,
+} from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaKnowledgeAdapter'
+import type {
+    CardsUaKnowledgeGraph,
+    CardsUaProjectMeta,
+} from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaGraphTypes'
 import { getCardsLocale, type CardsLocaleCode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 vi.mock('@xyflow/react', () => ({
@@ -124,19 +131,66 @@ describe('Cards UA parity smoke', () => {
         expect(screen.getByTestId('ua-cards-path-result').textContent).toContain('AnalyzeFlow')
         expect(screen.getByTestId('ua-cards-path-result').textContent).toContain('BuildPrompt')
     })
+
+    it('uses native UA knowledge graph data before the projected Cards knowledge graph', () => {
+        render(<CardsParityHarness nativeKnowledge />)
+
+        fireEvent.click(screen.getByTestId('ua-cards-mode-knowledge'))
+
+        expect(screen.getByTestId('cards-knowledge-node-article:native-knowledge')).toBeTruthy()
+        expect(screen.queryByTestId('cards-knowledge-node-symbol:AnalyzeFlow')).toBeNull()
+    })
 })
 
-function CardsParityHarness() {
+function CardsParityHarness({ nativeKnowledge = false }: { nativeKnowledge?: boolean }) {
     const [localeCode, setLocaleCode] = useState<CardsLocaleCode>('zh')
+    const nativeKnowledgeGraph = nativeKnowledge
+        ? adaptCardsUaKnowledgeGraph(nativeKnowledgeGraphFixture()).graph
+        : null
     return (
         <CardsGraphView
             projectId="ua-cards-parity-smoke"
             model={createSmokeModel()}
             locale={getCardsLocale(localeCode)}
             localeCode={localeCode}
+            nativeKnowledgeGraph={nativeKnowledgeGraph}
             onLocaleChange={setLocaleCode}
         />
     )
+}
+
+function nativeKnowledgeGraphFixture(): CardsUaKnowledgeGraph {
+    return {
+        version: '1.0.0',
+        kind: 'knowledge',
+        project: projectFixture(),
+        nodes: [{
+            id: 'article:native-knowledge',
+            type: 'article',
+            name: 'Native Knowledge',
+            summary: 'Loaded from UA native graph',
+            tags: [],
+            complexity: 'moderate',
+            knowledgeMeta: {
+                category: 'Cards',
+                content: 'Native graph takes precedence over projection.',
+            },
+        }],
+        edges: [],
+        layers: [],
+        tour: [],
+    }
+}
+
+function projectFixture(): CardsUaProjectMeta {
+    return {
+        name: 'fixture-project',
+        languages: ['typescript'],
+        frameworks: ['next'],
+        description: 'Fixture graph',
+        analyzedAt: '2026-06-19T00:00:00.000Z',
+        gitCommitHash: 'abc123',
+    }
 }
 
 function createSmokeModel(): CardsGraphModel {

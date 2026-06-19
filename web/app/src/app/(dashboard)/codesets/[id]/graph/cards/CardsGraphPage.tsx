@@ -4,7 +4,13 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from '../map/_map/lib/geojsonApi'
 import CardsGraphView from './components/CardsGraphView'
+import type { CardsGraphIssue } from './lib/cardsModel'
 import { buildUaCardsModel } from './lib/cardsModel'
+import type { CardsKnowledgeGraph } from './lib/cardsKnowledgeGraph'
+import {
+    cardsUaKnowledgeSourceDiagnosticsToIssues,
+    fetchOptionalCardsUaKnowledgeGraph,
+} from './lib/cardsUaKnowledgeApi'
 import {
     getCardsLocale,
     persistCardsLocaleCode,
@@ -23,6 +29,8 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     const [status, setStatus] = useState<Status>('loading')
     const [data, setData] = useState<MapGeoJSON | null>(null)
     const [model, setModel] = useState<Awaited<ReturnType<typeof buildUaCardsModel>> | null>(null)
+    const [nativeKnowledgeGraph, setNativeKnowledgeGraph] = useState<CardsKnowledgeGraph | null>(null)
+    const [knowledgeSourceIssues, setKnowledgeSourceIssues] = useState<CardsGraphIssue[]>([])
     const [errMsg, setErrMsg] = useState('')
     const [localeCode, setLocaleCode] = useState<CardsLocaleCode>(() => resolveCardsLocaleCode())
     const locale = getCardsLocale(localeCode)
@@ -37,10 +45,15 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
         setStatus('loading')
         setData(null)
         setModel(null)
+        setNativeKnowledgeGraph(null)
+        setKnowledgeSourceIssues([])
         setErrMsg('')
 
-        fetchMapGeoJSON(projectId, controller.signal)
-            .then(async (geojson) => {
+        Promise.all([
+            fetchMapGeoJSON(projectId, controller.signal),
+            fetchOptionalCardsUaKnowledgeGraph(projectId, controller.signal),
+        ])
+            .then(async ([geojson, knowledgeSource]) => {
                 if (!geojson.features || geojson.features.length === 0) {
                     setStatus('empty')
                     return
@@ -49,6 +62,8 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
                 if (controller.signal.aborted) return
                 setData(geojson)
                 setModel(nextModel)
+                setNativeKnowledgeGraph(knowledgeSource.status === 'loaded' ? knowledgeSource.graph : null)
+                setKnowledgeSourceIssues(cardsUaKnowledgeSourceDiagnosticsToIssues(knowledgeSource))
                 setStatus('ready')
             })
             .catch((err) => {
@@ -75,7 +90,18 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     }
     if (!data || !model) return null
 
-    return <CardsGraphView projectId={projectId} model={model} locale={locale} localeCode={localeCode} onLocaleChange={changeLocale} viewSwitch={viewSwitch} />
+    return (
+        <CardsGraphView
+            projectId={projectId}
+            model={model}
+            locale={locale}
+            localeCode={localeCode}
+            nativeKnowledgeGraph={nativeKnowledgeGraph}
+            knowledgeSourceIssues={knowledgeSourceIssues}
+            onLocaleChange={changeLocale}
+            viewSwitch={viewSwitch}
+        />
+    )
 }
 
 function CardsShellMessage({ title, body, danger, viewSwitch }: { title: string; body?: string; danger?: boolean; viewSwitch?: ReactNode }) {
