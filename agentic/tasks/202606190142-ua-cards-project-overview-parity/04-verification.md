@@ -22,6 +22,7 @@
 - 已 rebase 到最新 `main`，无冲突。
 - 目标测试、lint、TypeScript 与生产构建均在 rebase 后重跑通过。
 - 改动范围仍限定在 ProjectOverview panel、目标测试与本任务文档，未修改 `CardsGraphView` / `CardsSidebar` / 数据模型。
+- 合并主线后复验：`npx vitest run src/__tests__/codesets/ua-cards-diff-summary-panel.test.tsx` 通过，5 个测试通过；`npm run lint` 成功退出，仅有仓库既有 warning；`npx tsc --noEmit` 成功；`npm run build` 成功。
 
 ## 过程说明
 

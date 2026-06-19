@@ -16,7 +16,7 @@
 - `npx vitest run src/__tests__/codesets/ua-cards-diff-summary-panel.test.tsx`：通过，5 个测试。
 - `npm run lint`：通过，保留仓库既有 warning。
 - `npx tsc --noEmit`：通过。
-- `npm run build`：通过。
+- `npm run build`：通过。合并主线后已重跑目标测试、lint、TypeScript 与生产构建，结果均通过。
 
 ## 主工作区误写说明
 
@@ -30,4 +30,4 @@
 
 ## 闭环结论
 
-本切片已完成 Cards Project Overview 的文件类别 breakdown 对齐：排序与显示条件更贴近 UA 原生 ProjectOverview，且未修改 GraphView / Sidebar / 后端数据结构。剩余差距是 `project.name`、`project.description`、`frameworks`、`analyzedAt` 仍无可靠 Cards 数据源，本任务未处理。
+本切片已完成 Cards Project Overview 的文件类别 breakdown 对齐：排序与显示条件更贴近 UA 原生 ProjectOverview，且未修改 GraphView / Sidebar / 后端数据结构。切片已合入 main 并完成主线验证。剩余差距是 `project.name`、`project.description`、`frameworks`、`analyzedAt` 仍无可靠 Cards 数据源，本任务未处理。

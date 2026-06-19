@@ -38,3 +38,10 @@
 | 34 | `npx tsc --noEmit` | rebase 后重跑 TypeScript 检查 | 成功 |
 | 35 | `npm run build` | rebase 后跑生产构建 | 成功；仅有仓库既有 warning |
 | 36 | `apply_patch` | 补充接收前验证记录 | 成功 |
+| 37 | `git commit --amend --no-edit` | 将接收前验证记录并入本任务提交 | 成功；commit `f1231826` |
+| 38 | `git merge --ff-only feat/ua-cards-project-overview-parity` | 将 ProjectOverview 切片 fast-forward 合入 main | 成功 |
+| 39 | `npx vitest run src/__tests__/codesets/ua-cards-diff-summary-panel.test.tsx` | 主线合并后跑目标测试 | 成功；1 个测试文件、5 个测试通过 |
+| 40 | `npm run lint` | 主线合并后跑前端 lint | 成功；仅有仓库既有 warning |
+| 41 | `npx tsc --noEmit` | 主线合并后跑 TypeScript 检查 | 成功 |
+| 42 | `npm run build` | 主线合并后跑生产构建 | 成功；仅有仓库既有 warning |
+| 43 | `apply_patch` | 补充主线合并后验证记录 | 成功 |
