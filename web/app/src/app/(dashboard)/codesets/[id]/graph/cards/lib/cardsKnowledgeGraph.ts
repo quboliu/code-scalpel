@@ -89,6 +89,14 @@ export type CardsKnowledgeEdge = {
     visual: CardsKnowledgeEdgeVisual
 }
 
+export type CardsKnowledgeTourStep = {
+    order: number
+    title: string
+    description: string
+    nodeIds: string[]
+    languageLesson?: string
+}
+
 export type CardsKnowledgeRenderableNode = CardsKnowledgeNode & {
     isSelected: boolean
     isNeighbor: boolean
@@ -107,6 +115,7 @@ export type CardsKnowledgeGraph = {
     adjacencyByNode: Map<string, Set<string>>
     edgeIdsByNode: Map<string, Set<string>>
     communityIds: string[]
+    tour: CardsKnowledgeTourStep[]
     stats: {
         nodes: number
         edges: number
@@ -118,6 +127,7 @@ export type CardsKnowledgeGraphInput = {
     nodes: CardsKnowledgeNode[]
     edges: CardsKnowledgeEdge[]
     nodeById?: Map<string, CardsKnowledgeNode>
+    tour?: CardsKnowledgeTourStep[]
 }
 
 export type CardsKnowledgeBuildOptions = {
@@ -260,7 +270,11 @@ export function buildCardsKnowledgeGraph(
     return createCardsKnowledgeGraph(enrichedNodes, edges)
 }
 
-export function createCardsKnowledgeGraph(nodes: CardsKnowledgeNode[], edges: CardsKnowledgeEdge[]): CardsKnowledgeGraph {
+export function createCardsKnowledgeGraph(
+    nodes: CardsKnowledgeNode[],
+    edges: CardsKnowledgeEdge[],
+    tour: CardsKnowledgeTourStep[] = [],
+): CardsKnowledgeGraph {
     const nodeById = new Map(nodes.map((node) => [node.id, node]))
     const adjacencyByNode = new Map<string, Set<string>>()
     const edgeIdsByNode = new Map<string, Set<string>>()
@@ -279,6 +293,7 @@ export function createCardsKnowledgeGraph(nodes: CardsKnowledgeNode[], edges: Ca
     }
 
     const communityIds = Array.from(new Set(nodes.map((node) => node.communityId))).sort((a, b) => a.localeCompare(b))
+    const renderableTour = normalizeCardsKnowledgeTour(tour, nodeById)
 
     return {
         nodes,
@@ -287,12 +302,28 @@ export function createCardsKnowledgeGraph(nodes: CardsKnowledgeNode[], edges: Ca
         adjacencyByNode,
         edgeIdsByNode,
         communityIds,
+        tour: renderableTour,
         stats: {
             nodes: nodes.length,
             edges: edges.length,
             communities: communityIds.length,
         },
     }
+}
+
+function normalizeCardsKnowledgeTour(
+    tour: CardsKnowledgeTourStep[],
+    nodeById: Map<string, CardsKnowledgeNode>,
+): CardsKnowledgeTourStep[] {
+    return tour
+        .slice()
+        .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title))
+        .map((step, index) => ({
+            ...step,
+            order: index + 1,
+            nodeIds: step.nodeIds.filter((nodeId) => nodeById.has(nodeId)),
+        }))
+        .filter((step) => step.nodeIds.length > 0)
 }
 
 export function cardsKnowledgeEdgeVisual(type: CardsKnowledgeEdgeType, weight = 1): CardsKnowledgeEdgeVisual {

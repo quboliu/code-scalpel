@@ -60,6 +60,7 @@ import { localizedNodeData } from '../lib/cardsNodeLocalization'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
+import { buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
@@ -196,6 +197,14 @@ function CardsGraphViewInner({
         setLearnMode,
         setDeepDiveMode,
     } = useCardsPersonaMode()
+    const [graphViewMode, setGraphViewMode] = useState<CardsGraphViewMode>('structural')
+    const projectedKnowledgeGraph = useMemo(() => buildCardsKnowledgeGraph(model), [model])
+    const knowledgeGraph = nativeKnowledgeGraph && nativeKnowledgeGraph.stats.nodes > 0
+        ? nativeKnowledgeGraph
+        : projectedKnowledgeGraph
+    const structuralTourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
+    const knowledgeTourSteps = useMemo(() => buildCardsKnowledgeTourSteps(knowledgeGraph, locale), [knowledgeGraph, locale])
+    const activeTourSteps = graphViewMode === 'knowledge' ? knowledgeTourSteps : structuralTourSteps
     const { trailItems, clearTrail } = useCardsReadingTrail({
         selection: selectedSelection,
         activeLayer,
@@ -217,11 +226,10 @@ function CardsGraphViewInner({
         nextTourStep,
         previousTourStep,
         endTour,
-    } = useCardsTour(model, focusProjectNode)
+    } = useCardsTour(activeTourSteps, focusProjectNode)
     const isMobile = useCardsIsMobile()
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
-    const [graphViewMode, setGraphViewMode] = useState<CardsGraphViewMode>('structural')
     const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
     const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
     const previousUserZoomRef = useRef<number | null>(null)
@@ -363,10 +371,6 @@ function CardsGraphViewInner({
             : locale.common.projectOverviewView
     const helpShortcuts = useMemo(() => buildCardsHelpShortcuts(locale), [locale])
     const allIssues = useMemo(() => [...model.issues, ...knowledgeSourceIssues, ...runtimeIssues], [knowledgeSourceIssues, model.issues, runtimeIssues])
-    const projectedKnowledgeGraph = useMemo(() => buildCardsKnowledgeGraph(model), [model])
-    const knowledgeGraph = nativeKnowledgeGraph && nativeKnowledgeGraph.stats.nodes > 0
-        ? nativeKnowledgeGraph
-        : projectedKnowledgeGraph
     const knowledgeSelection = useMemo(() => {
         if (graphViewMode !== 'knowledge' || !selectedNodeId) return null
         return knowledgeGraph.nodeById.get(selectedNodeId) ?? null
@@ -564,6 +568,7 @@ function CardsGraphViewInner({
             locale={locale}
             selection={selectedSelection}
             knowledgeSelection={knowledgeSelection}
+            tourSteps={activeTourSteps}
             activeLayerId={activeLayerId}
             navigationContext={navigationContext}
             navigationHistory={navigationHistory}

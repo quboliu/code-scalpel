@@ -138,6 +138,7 @@ func MergeCardsUaSemanticAssets(base *CardsUaKnowledgeGraphResponse, assets Card
 			out.Layers[0].NodeIDs = append(out.Layers[0].NodeIDs, node.ID)
 		}
 	}
+	out.Tour = buildCardsUaKnowledgeTour(out.Nodes, out.Edges, out.Layers)
 	return &out
 }
 

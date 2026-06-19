@@ -1,48 +1,66 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import type { CardsGraphModel } from '../../lib/cardsModel'
+import type { CardsTourStep } from '../../lib/cardsTour'
 
-export function useCardsTour(model: CardsGraphModel, focusProjectNode: (nodeId: string | null) => void) {
+export function useCardsTour(tourSteps: CardsTourStep[], focusTourNode: (nodeId: string | null) => void) {
     const [tourActive, setTourActive] = useState(false)
     const [tourIndex, setTourIndex] = useState(0)
-    const currentLayer = tourActive && model.layers.length > 0
-        ? model.layers[(tourIndex + model.layers.length) % model.layers.length]
+    const stepCount = tourSteps.length
+    const currentStep = tourActive && stepCount > 0
+        ? tourSteps[Math.max(0, Math.min(tourIndex, stepCount - 1))]
         : null
-    const tourHighlightedNodeIds = useMemo(() => currentLayer ? [currentLayer.nodeId] : [], [currentLayer])
+    const tourHighlightedNodeIds = useMemo(() => currentStep?.nodeIds ?? [], [currentStep])
+
+    useEffect(() => {
+        if (stepCount === 0) {
+            if (tourActive) focusTourNode(null)
+            setTourActive(false)
+            setTourIndex(0)
+            return
+        }
+        if (tourIndex >= stepCount) {
+            setTourIndex(stepCount - 1)
+        }
+    }, [focusTourNode, stepCount, tourActive, tourIndex])
+
+    useEffect(() => {
+        if (!tourActive) return
+        focusTourNode(currentStep?.nodeIds[0] ?? null)
+    }, [currentStep, focusTourNode, tourActive])
 
     const goTourStep = useCallback((index: number) => {
-        if (model.layers.length === 0) return
-        const nextIndex = Math.max(0, Math.min(index, model.layers.length - 1))
+        if (stepCount === 0) return
+        const nextIndex = Math.max(0, Math.min(index, stepCount - 1))
         setTourActive(true)
         setTourIndex(nextIndex)
-        focusProjectNode(model.layers[nextIndex].nodeId)
-    }, [focusProjectNode, model.layers])
+        focusTourNode(tourSteps[nextIndex]?.nodeIds[0] ?? null)
+    }, [focusTourNode, stepCount, tourSteps])
 
     const nextTourStep = useCallback(() => {
-        if (model.layers.length === 0) return
+        if (stepCount === 0) return
         if (!tourActive) {
             goTourStep(0)
             return
         }
-        if (tourIndex >= model.layers.length - 1) {
+        if (tourIndex >= stepCount - 1) {
             setTourActive(false)
             setTourIndex(0)
-            focusProjectNode(null)
+            focusTourNode(null)
             return
         }
         goTourStep(tourIndex + 1)
-    }, [focusProjectNode, goTourStep, model.layers.length, tourActive, tourIndex])
+    }, [focusTourNode, goTourStep, stepCount, tourActive, tourIndex])
 
     const previousTourStep = useCallback(() => {
-        if (model.layers.length === 0 || !tourActive) return
+        if (stepCount === 0 || !tourActive) return
         goTourStep(Math.max(0, tourIndex - 1))
-    }, [goTourStep, model.layers.length, tourActive, tourIndex])
+    }, [goTourStep, stepCount, tourActive, tourIndex])
 
     const endTour = useCallback(() => {
         setTourActive(false)
         setTourIndex(0)
-        focusProjectNode(null)
-    }, [focusProjectNode])
+        focusTourNode(null)
+    }, [focusTourNode])
 
     return {
         tourActive,

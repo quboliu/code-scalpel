@@ -257,7 +257,10 @@ function adapterDiagnosticToSourceDiagnostic(
 }
 
 function isAdapterCorrection(code: CardsUaKnowledgeSourceDiagnosticCode): boolean {
-    return code === 'duplicate_node' || code === 'dangling_edge' || code === 'self_loop_edge'
+    return code === 'duplicate_node'
+        || code === 'dangling_edge'
+        || code === 'self_loop_edge'
+        || code === 'dangling_tour_node'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

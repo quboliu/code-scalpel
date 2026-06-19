@@ -54,6 +54,45 @@ describe('Cards LearnPanel UA parity', () => {
         fireEvent.click(screen.getByTestId('ua-cards-learn-finish'))
         expect(onTourEnd).toHaveBeenCalled()
     })
+
+    it('renders native knowledge tour steps when supplied by the current graph mode', () => {
+        render(
+            <CardsLearnPanel
+                model={modelFixture()}
+                locale={getCardsLocale('zh')}
+                tourSteps={[{
+                    order: 0,
+                    title: 'Knowledge concepts',
+                    description: 'Read the semantic assets that explain the graph.',
+                    languageLesson: 'Knowledge nodes come from the UA read model.',
+                    nodeIds: ['source:profile-card:fixture', 'claim:graph-summary'],
+                    references: [
+                        {
+                            nodeId: 'source:profile-card:fixture',
+                            title: 'Project Profile Card',
+                            subtitle: 'source · 1 links',
+                            kind: 'knowledge',
+                        },
+                    ],
+                    packageCount: 0,
+                    fileCount: 1,
+                    symbolCount: 1,
+                    metricLabel: '2 节点',
+                }]}
+                tourActive={false}
+                tourIndex={0}
+                onStartTour={vi.fn()}
+                onTourStep={vi.fn()}
+                onTourPrevious={vi.fn()}
+                onTourNext={vi.fn()}
+                onTourEnd={vi.fn()}
+                onReveal={vi.fn()}
+            />,
+        )
+
+        expect(screen.getByText('Knowledge concepts')).toBeTruthy()
+        expect(screen.getByText('2 节点')).toBeTruthy()
+    })
 })
 
 function modelFixture(): CardsGraphModel {

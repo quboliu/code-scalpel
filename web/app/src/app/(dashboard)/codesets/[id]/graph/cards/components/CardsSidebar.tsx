@@ -5,6 +5,7 @@ import type { CardsGraphModel, CardsSelection } from '../lib/cardsModel'
 import type { CardsKnowledgeNode } from '../lib/cardsKnowledgeGraph'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsNavigationContext } from '../lib/cardsNavigationHistory'
+import type { CardsTourStep } from '../lib/cardsTour'
 import type { CardsLocale } from '../lib/locales'
 import type { CardsTrailItem } from './hooks/useCardsReadingTrail'
 import type { CardsPersonaMode } from './hooks/useCardsPersonaMode'
@@ -24,6 +25,7 @@ export function CardsSidebar({
     locale,
     selection,
     knowledgeSelection,
+    tourSteps,
     activeLayerId,
     navigationContext,
     navigationHistory,
@@ -54,6 +56,7 @@ export function CardsSidebar({
     locale: CardsLocale
     selection: CardsSelection | null
     knowledgeSelection?: CardsKnowledgeNode | null
+    tourSteps: CardsTourStep[]
     activeLayerId: string | null
     navigationContext: CardsNavigationContext
     navigationHistory: CardsNavigationContext[]
@@ -163,6 +166,24 @@ export function CardsSidebar({
                     <CardsLearnPanel
                         model={model}
                         locale={locale}
+                        tourSteps={tourSteps}
+                        tourActive={tourActive}
+                        tourIndex={tourIndex}
+                        onStartTour={onStartTour}
+                        onTourStep={onTourStep}
+                        onTourPrevious={onTourPrevious}
+                        onTourNext={onTourNext}
+                        onTourEnd={onTourEnd}
+                        onReveal={onReveal}
+                    />
+                </div>
+            ) : knowledgeSelection && personaMode === 'learn' ? (
+                <div className={styles.infoLearnStack}>
+                    <CardsKnowledgeInfoPanel node={knowledgeSelection} locale={locale} />
+                    <CardsLearnPanel
+                        model={model}
+                        locale={locale}
+                        tourSteps={tourSteps}
                         tourActive={tourActive}
                         tourIndex={tourIndex}
                         onStartTour={onStartTour}
@@ -189,6 +210,7 @@ export function CardsSidebar({
                 <CardsLearnPanel
                     model={model}
                     locale={locale}
+                    tourSteps={tourSteps}
                     tourActive={tourActive}
                     tourIndex={tourIndex}
                     onStartTour={onStartTour}
@@ -214,6 +236,7 @@ export function CardsSidebar({
                     activeLayerId={activeLayerId}
                     tourActive={tourActive}
                     tourIndex={tourIndex}
+                    tourSteps={tourSteps}
                     onStartTour={onStartTour}
                     onTourStep={onTourStep}
                     onReveal={onReveal}

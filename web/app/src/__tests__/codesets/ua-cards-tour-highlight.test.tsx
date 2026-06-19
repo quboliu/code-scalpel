@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { useCardsTour } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTour'
 import type { CardsGraphModel, CardsLayer } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { buildCardsTourSteps } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsTour'
+import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('useCardsTour UA highlight parity', () => {
     it('tracks tour highlighted node ids separately from selected state', () => {
@@ -30,7 +32,7 @@ function TourProbe({
     model: CardsGraphModel
     focusProjectNode: (nodeId: string | null) => void
 }) {
-    const tour = useCardsTour(model, focusProjectNode)
+    const tour = useCardsTour(buildCardsTourSteps(model, getCardsLocale('zh')), focusProjectNode)
     return (
         <div>
             <span data-testid="tour-state">

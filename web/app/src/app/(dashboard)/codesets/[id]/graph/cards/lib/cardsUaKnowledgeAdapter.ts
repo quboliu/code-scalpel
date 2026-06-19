@@ -5,6 +5,7 @@ import {
     type CardsKnowledgeEdge,
     type CardsKnowledgeGraph,
     type CardsKnowledgeNode,
+    type CardsKnowledgeTourStep,
 } from './cardsKnowledgeGraph'
 import { parseCardsUaKnowledgeGraph } from './cardsUaGraphGuards'
 import type {
@@ -13,6 +14,7 @@ import type {
     CardsUaKnowledgeGraph,
     CardsUaKnowledgeNode,
     CardsUaKnowledgeNodeType,
+    CardsUaTourStep,
 } from './cardsUaGraphTypes'
 
 export type CardsUaKnowledgeAdapterDiagnosticCode =
@@ -20,6 +22,7 @@ export type CardsUaKnowledgeAdapterDiagnosticCode =
     | 'duplicate_node'
     | 'dangling_edge'
     | 'self_loop_edge'
+    | 'dangling_tour_node'
 
 export type CardsUaKnowledgeAdapterDiagnostic = {
     code: CardsUaKnowledgeAdapterDiagnosticCode
@@ -30,6 +33,8 @@ export type CardsUaKnowledgeAdapterDiagnostic = {
     source?: string
     target?: string
     missingEndpoint?: 'source' | 'target' | 'both'
+    tourStepTitle?: string
+    tourNodeId?: string
 }
 
 export type CardsUaKnowledgeAdapterResult = {
@@ -86,9 +91,11 @@ function adaptValidCardsUaKnowledgeGraph(graph: CardsUaKnowledgeGraph): CardsUaK
     const nodeById = new Map(nodes.map((node) => [node.id, node]))
     const edges = projectKnowledgeEdges(graph.edges, nodeById, diagnostics)
     const enrichedNodes = applyKnowledgeDegrees(nodes, edges)
+    const enrichedNodeById = new Map(enrichedNodes.map((node) => [node.id, node]))
+    const tour = projectKnowledgeTour(graph.tour, enrichedNodeById, diagnostics)
 
     return {
-        graph: createCardsKnowledgeGraph(enrichedNodes, edges),
+        graph: createCardsKnowledgeGraph(enrichedNodes, edges, tour),
         diagnostics,
     }
 }
@@ -224,6 +231,39 @@ function applyKnowledgeDegrees(nodes: CardsKnowledgeNode[], edges: CardsKnowledg
             }
         })
         .sort(compareCardsKnowledgeNodes)
+}
+
+function projectKnowledgeTour(
+    tour: CardsUaTourStep[],
+    nodeById: Map<string, CardsKnowledgeNode>,
+    diagnostics: CardsUaKnowledgeAdapterDiagnostic[],
+): CardsKnowledgeTourStep[] {
+    return tour
+        .slice()
+        .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title))
+        .map((step, index) => {
+            const nodeIds: string[] = []
+            for (const nodeId of step.nodeIds) {
+                if (nodeById.has(nodeId)) {
+                    nodeIds.push(nodeId)
+                    continue
+                }
+                diagnostics.push({
+                    code: 'dangling_tour_node',
+                    message: `UA knowledge tour step references missing node: ${nodeId}.`,
+                    tourStepTitle: step.title,
+                    tourNodeId: nodeId,
+                })
+            }
+            return {
+                order: index + 1,
+                title: step.title,
+                description: step.description,
+                nodeIds,
+                languageLesson: step.languageLesson,
+            }
+        })
+        .filter((step) => step.nodeIds.length > 0)
 }
 
 function renderableEndpoints(edge: CardsUaKnowledgeEdge): { source: string; target: string; directed: boolean } {

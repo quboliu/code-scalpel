@@ -59,6 +59,13 @@ describe('UA cards knowledge native adapter', () => {
             result.graph.nodeById.has(edgeItem.source) && result.graph.nodeById.has(edgeItem.target)
         ))).toBe(true)
         expect(result.graph.edges.find((edgeItem) => edgeItem.type === 'contradicts')?.visual.stroke).toBe('#ef7373')
+        expect(result.graph.tour).toEqual([{
+            order: 1,
+            title: 'Read graph contracts',
+            description: 'Start from the graph contract article and connected UA entity.',
+            nodeIds: ['article:graph-contracts', 'entity:ua'],
+            languageLesson: 'Knowledge tour is supplied by the native UA graph.',
+        }])
     })
 
     it('fails closed for malformed UA knowledge graph input', () => {
@@ -124,6 +131,33 @@ describe('UA cards knowledge native adapter', () => {
 
         expect(second.nodes.map(nodeSnapshot)).toEqual(first.nodes.map(nodeSnapshot))
         expect(second.edges.map(edgeSnapshot)).toEqual(first.edges.map(edgeSnapshot))
+        expect(second.tour).toEqual(first.tour)
+    })
+
+    it('filters dangling tour node ids and reports stable diagnostics', () => {
+        const graph = knowledgeGraphFixture()
+        graph.tour = [{
+            order: 1,
+            title: 'Broken tour step',
+            description: 'Contains one valid and one missing node.',
+            nodeIds: ['article:graph-contracts', 'missing:tour-node'],
+        }]
+
+        const result = adaptCardsUaKnowledgeGraph(graph)
+
+        expect(result.graph.tour).toEqual([{
+            order: 1,
+            title: 'Broken tour step',
+            description: 'Contains one valid and one missing node.',
+            nodeIds: ['article:graph-contracts'],
+        }])
+        expect(result.diagnostics).toEqual([
+            expect.objectContaining({
+                code: 'dangling_tour_node',
+                tourNodeId: 'missing:tour-node',
+                tourStepTitle: 'Broken tour step',
+            }),
+        ])
     })
 
     it('reuses applyCardsKnowledgeSelection for adapter output', () => {
@@ -181,7 +215,13 @@ function knowledgeGraphFixture(): CardsUaKnowledgeGraph {
             edge('article:graph-contracts', 'source:ua-types', 'cites', 1),
         ],
         layers: [],
-        tour: [],
+        tour: [{
+            order: 1,
+            title: 'Read graph contracts',
+            description: 'Start from the graph contract article and connected UA entity.',
+            nodeIds: ['article:graph-contracts', 'entity:ua'],
+            languageLesson: 'Knowledge tour is supplied by the native UA graph.',
+        }],
     }
 }
 

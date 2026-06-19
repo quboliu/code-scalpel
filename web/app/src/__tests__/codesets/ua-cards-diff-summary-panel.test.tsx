@@ -10,6 +10,7 @@ import type {
     CardsSelection,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import type { CardsDiffOverlay } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
+import { buildCardsTourSteps } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsTour'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('Cards ProjectOverviewPanel diff summary', () => {
@@ -60,14 +61,16 @@ describe('Cards ProjectOverviewPanel diff summary', () => {
 })
 
 function renderOverview(diffOverlay?: CardsDiffOverlay, model = modelFixture()) {
+    const locale = getCardsLocale('zh')
     render(
         <ProjectOverviewPanel
             model={model}
-            locale={getCardsLocale('zh')}
+            locale={locale}
             diffOverlay={diffOverlay}
             activeLayerId={null}
             tourActive={false}
             tourIndex={0}
+            tourSteps={buildCardsTourSteps(model, locale)}
             onStartTour={vi.fn()}
             onTourStep={vi.fn()}
             onReveal={vi.fn()}

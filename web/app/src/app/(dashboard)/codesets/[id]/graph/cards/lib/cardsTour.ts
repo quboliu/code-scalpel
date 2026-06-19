@@ -1,11 +1,12 @@
 import type { CardsGraphModel, CardsLayer, CardsPackage } from './cardsModel'
+import type { CardsKnowledgeGraph, CardsKnowledgeNode } from './cardsKnowledgeGraph'
 import type { CardsLocale } from './locales'
 
 export type CardsTourReference = {
     nodeId: string
     title: string
     subtitle: string
-    kind: 'layer' | 'package'
+    kind: 'layer' | 'package' | 'knowledge'
 }
 
 export type CardsTourStep = {
@@ -18,6 +19,7 @@ export type CardsTourStep = {
     packageCount: number
     fileCount: number
     symbolCount: number
+    metricLabel?: string
 }
 
 export function buildCardsTourSteps(model: CardsGraphModel, locale: CardsLocale): CardsTourStep[] {
@@ -59,6 +61,35 @@ export function buildCardsTourSteps(model: CardsGraphModel, locale: CardsLocale)
     })
 }
 
+export function buildCardsKnowledgeTourSteps(graph: CardsKnowledgeGraph, locale: CardsLocale): CardsTourStep[] {
+    const out: CardsTourStep[] = []
+    graph.tour.forEach((step, index) => {
+        const nodes = step.nodeIds
+            .map((nodeId) => graph.nodeById.get(nodeId) ?? null)
+            .filter((node): node is CardsKnowledgeNode => Boolean(node))
+        if (nodes.length === 0) return
+        const counts = knowledgeTourCounts(nodes)
+        out.push({
+            order: index,
+            title: step.title,
+            description: step.description,
+            languageLesson: step.languageLesson || locale.learnPanel.layerLessonFallback,
+            nodeIds: nodes.map((node) => node.id),
+            references: nodes.slice(0, 8).map((node) => ({
+                nodeId: node.id,
+                title: node.label,
+                subtitle: `${node.kind} · ${Math.round(node.degree)} ${locale.common.links}`,
+                kind: 'knowledge' as const,
+            })),
+            packageCount: counts.topic,
+            fileCount: counts.article + counts.source,
+            symbolCount: counts.entity + counts.claim,
+            metricLabel: `${nodes.length} ${locale.common.nodes}`,
+        })
+    })
+    return out
+}
+
 function topLayerPackages(layer: CardsLayer, limit: number): CardsPackage[] {
     return [...layer.packages]
         .sort((a, b) => packageScore(b) - packageScore(a) || a.title.localeCompare(b.title))
@@ -68,4 +99,22 @@ function topLayerPackages(layer: CardsLayer, limit: number): CardsPackage[] {
 function packageScore(pkg: CardsPackage): number {
     const symbolCount = pkg.files.reduce((sum, file) => sum + file.symbolCount, 0)
     return symbolCount + pkg.fileCount * 5 + pkg.islandCount * 2
+}
+
+function knowledgeTourCounts(nodes: CardsKnowledgeNode[]): { article: number; entity: number; topic: number; claim: number; source: number } {
+    const counts = {
+        article: 0,
+        entity: 0,
+        topic: 0,
+        claim: 0,
+        source: 0,
+    }
+    for (const node of nodes) {
+        if (node.kind === 'article') counts.article += 1
+        else if (node.kind === 'entity') counts.entity += 1
+        else if (node.kind === 'topic') counts.topic += 1
+        else if (node.kind === 'claim') counts.claim += 1
+        else if (node.kind === 'source') counts.source += 1
+    }
+    return counts
 }

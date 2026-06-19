@@ -56,19 +56,21 @@ func BuildCardsUaKnowledgeGraph(project *models.Project, graph *GraphResponse) *
 		nodeIDsOrdered = append(nodeIDsOrdered, node.ID)
 	}
 
+	layers := []CardsUaLayer{{
+		ID:          "neo4j-derived",
+		Name:        "Neo4j derived graph",
+		Description: "UA KnowledgeGraph read model derived from the Neo4j code graph.",
+		NodeIDs:     nodeIDsOrdered,
+	}}
+
 	return &CardsUaKnowledgeGraphResponse{
 		Version: "1.0.0",
 		Kind:    "knowledge",
 		Project: cardsUaProjectMeta(project, graph, version),
 		Nodes:   nodes,
 		Edges:   edges,
-		Layers: []CardsUaLayer{{
-			ID:          "neo4j-derived",
-			Name:        "Neo4j derived graph",
-			Description: "UA KnowledgeGraph read model derived from the Neo4j code graph.",
-			NodeIDs:     nodeIDsOrdered,
-		}},
-		Tour: buildCardsUaKnowledgeTour(nodes),
+		Layers:  layers,
+		Tour:    buildCardsUaKnowledgeTour(nodes, edges, layers),
 	}
 }
 
@@ -348,22 +350,350 @@ func stableTags(values []string) []string {
 	return out
 }
 
-func buildCardsUaKnowledgeTour(nodes []CardsUaKnowledgeNode) []CardsUaTourStep {
+const (
+	cardsUaKnowledgeTourMaxSteps    = 12
+	cardsUaKnowledgeTourBatchSize   = 5
+	cardsUaKnowledgeTourConceptSize = 5
+)
+
+func buildCardsUaKnowledgeTour(nodes []CardsUaKnowledgeNode, edges []CardsUaKnowledgeEdge, layers []CardsUaLayer) []CardsUaTourStep {
 	if len(nodes) == 0 {
 		return []CardsUaTourStep{}
 	}
-	limit := min(len(nodes), 5)
-	nodeIDs := make([]string, 0, limit)
-	for _, node := range nodes[:limit] {
-		nodeIDs = append(nodeIDs, node.ID)
+
+	nodeByID := make(map[string]CardsUaKnowledgeNode, len(nodes))
+	for _, node := range nodes {
+		if strings.TrimSpace(node.ID) == "" {
+			continue
+		}
+		nodeByID[node.ID] = node
 	}
-	return []CardsUaTourStep{{
-		Order:          1,
-		Title:          "Neo4j knowledge overview",
-		Description:    "Start from high-signal code graph entities derived from Neo4j.",
-		NodeIDs:        nodeIDs,
-		LanguageLesson: "This view is a read model over the Neo4j code graph, not a second source of truth.",
-	}}
+
+	primaryIDs := make([]string, 0, len(nodes))
+	conceptIDs := make([]string, 0, len(nodes))
+	for _, node := range nodes {
+		if isKnowledgeConceptLike(node) {
+			conceptIDs = append(conceptIDs, node.ID)
+			continue
+		}
+		primaryIDs = append(primaryIDs, node.ID)
+	}
+	if len(primaryIDs) == 0 {
+		primaryIDs = append(primaryIDs, conceptIDs...)
+		conceptIDs = nil
+	}
+
+	degreeByNode := knowledgeTourDegree(nodes, edges)
+	orderedPrimaryIDs := knowledgeTourTopologicalOrder(primaryIDs, edges, nodeByID, degreeByNode)
+	steps := make([]CardsUaTourStep, 0, cardsUaKnowledgeTourMaxSteps)
+
+	if useLayerTourGrouping(layers, len(nodeByID)) {
+		steps = append(steps, knowledgeTourLayerSteps(orderedPrimaryIDs, layers, nodeByID)...)
+	} else {
+		steps = append(steps, knowledgeTourBatchSteps(orderedPrimaryIDs, nodeByID)...)
+	}
+
+	if len(conceptIDs) > 0 && len(steps) < cardsUaKnowledgeTourMaxSteps {
+		sort.SliceStable(conceptIDs, func(i, j int) bool {
+			left := nodeByID[conceptIDs[i]]
+			right := nodeByID[conceptIDs[j]]
+			if degreeByNode[left.ID] != degreeByNode[right.ID] {
+				return degreeByNode[left.ID] > degreeByNode[right.ID]
+			}
+			return compareKnowledgeNodes(left, right) < 0
+		})
+		limit := min(len(conceptIDs), cardsUaKnowledgeTourConceptSize)
+		selected := append([]string(nil), conceptIDs[:limit]...)
+		steps = append(steps, CardsUaTourStep{
+			Title:          "Knowledge concepts",
+			Description:    "Finish with semantic topics, claims, and source assets that explain how the code graph should be read.",
+			NodeIDs:        selected,
+			LanguageLesson: "Concept and source nodes are derived read-model assets over Neo4j facts and generated project documents.",
+		})
+	}
+
+	if len(steps) == 0 {
+		selected := append([]string(nil), knowledgeTourTopologicalOrder(knowledgeNodeIDs(nodes), edges, nodeByID, degreeByNode)...)
+		if len(selected) > cardsUaKnowledgeTourBatchSize {
+			selected = selected[:cardsUaKnowledgeTourBatchSize]
+		}
+		steps = append(steps, CardsUaTourStep{
+			Title:          "Neo4j knowledge overview",
+			Description:    "Start from high-signal code graph entities derived from Neo4j.",
+			NodeIDs:        selected,
+			LanguageLesson: "This view is a read model over the Neo4j code graph, not a second source of truth.",
+		})
+	}
+
+	if len(steps) > cardsUaKnowledgeTourMaxSteps {
+		steps = steps[:cardsUaKnowledgeTourMaxSteps]
+	}
+	for i := range steps {
+		steps[i].Order = i + 1
+	}
+	return steps
+}
+
+func isKnowledgeConceptLike(node CardsUaKnowledgeNode) bool {
+	switch node.Type {
+	case "topic", "claim", "source":
+		return true
+	default:
+		return false
+	}
+}
+
+func knowledgeNodeIDs(nodes []CardsUaKnowledgeNode) []string {
+	out := make([]string, 0, len(nodes))
+	for _, node := range nodes {
+		if strings.TrimSpace(node.ID) != "" {
+			out = append(out, node.ID)
+		}
+	}
+	return out
+}
+
+func useLayerTourGrouping(layers []CardsUaLayer, nodeCount int) bool {
+	if len(layers) <= 1 {
+		return false
+	}
+	meaningful := 0
+	for _, layer := range layers {
+		if len(layer.NodeIDs) == 0 {
+			continue
+		}
+		if len(layer.NodeIDs) >= nodeCount {
+			continue
+		}
+		meaningful++
+	}
+	return meaningful > 1
+}
+
+func knowledgeTourTopologicalOrder(
+	nodeIDs []string,
+	edges []CardsUaKnowledgeEdge,
+	nodeByID map[string]CardsUaKnowledgeNode,
+	degreeByNode map[string]int,
+) []string {
+	nodeSet := make(map[string]struct{}, len(nodeIDs))
+	inDegree := make(map[string]int, len(nodeIDs))
+	adjacency := make(map[string][]string, len(nodeIDs))
+	for _, nodeID := range nodeIDs {
+		if _, ok := nodeByID[nodeID]; !ok {
+			continue
+		}
+		nodeSet[nodeID] = struct{}{}
+		inDegree[nodeID] = 0
+		adjacency[nodeID] = []string{}
+	}
+
+	for _, edge := range edges {
+		source, target := knowledgeTourDirectedEndpoints(edge)
+		if _, ok := nodeSet[source]; !ok {
+			continue
+		}
+		if _, ok := nodeSet[target]; !ok {
+			continue
+		}
+		if source == target {
+			continue
+		}
+		adjacency[source] = append(adjacency[source], target)
+		inDegree[target]++
+	}
+	for nodeID := range adjacency {
+		sortKnowledgeTourNodeIDs(adjacency[nodeID], nodeByID, degreeByNode)
+	}
+
+	queue := make([]string, 0, len(inDegree))
+	for nodeID, degree := range inDegree {
+		if degree == 0 {
+			queue = append(queue, nodeID)
+		}
+	}
+	sortKnowledgeTourNodeIDs(queue, nodeByID, degreeByNode)
+
+	out := make([]string, 0, len(nodeSet))
+	seen := map[string]struct{}{}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		if _, exists := seen[current]; exists {
+			continue
+		}
+		seen[current] = struct{}{}
+		out = append(out, current)
+		for _, next := range adjacency[current] {
+			inDegree[next]--
+			if inDegree[next] == 0 {
+				queue = append(queue, next)
+			}
+		}
+		sortKnowledgeTourNodeIDs(queue, nodeByID, degreeByNode)
+	}
+
+	remainder := make([]string, 0, len(nodeSet)-len(seen))
+	for nodeID := range nodeSet {
+		if _, exists := seen[nodeID]; !exists {
+			remainder = append(remainder, nodeID)
+		}
+	}
+	sortKnowledgeTourNodeIDs(remainder, nodeByID, degreeByNode)
+	out = append(out, remainder...)
+	return out
+}
+
+func knowledgeTourDirectedEndpoints(edge CardsUaKnowledgeEdge) (string, string) {
+	if edge.Direction == "backward" {
+		return edge.Target, edge.Source
+	}
+	return edge.Source, edge.Target
+}
+
+func sortKnowledgeTourNodeIDs(nodeIDs []string, nodeByID map[string]CardsUaKnowledgeNode, degreeByNode map[string]int) {
+	sort.SliceStable(nodeIDs, func(i, j int) bool {
+		left := nodeByID[nodeIDs[i]]
+		right := nodeByID[nodeIDs[j]]
+		if knowledgeTourNodePriority(left) != knowledgeTourNodePriority(right) {
+			return knowledgeTourNodePriority(left) < knowledgeTourNodePriority(right)
+		}
+		if degreeByNode[left.ID] != degreeByNode[right.ID] {
+			return degreeByNode[left.ID] > degreeByNode[right.ID]
+		}
+		return compareKnowledgeNodes(left, right) < 0
+	})
+}
+
+func knowledgeTourNodePriority(node CardsUaKnowledgeNode) int {
+	switch node.Type {
+	case "article":
+		return 0
+	case "entity":
+		return 1
+	case "topic":
+		return 2
+	case "claim":
+		return 3
+	case "source":
+		return 4
+	default:
+		return 9
+	}
+}
+
+func knowledgeTourDegree(nodes []CardsUaKnowledgeNode, edges []CardsUaKnowledgeEdge) map[string]int {
+	out := make(map[string]int, len(nodes))
+	for _, node := range nodes {
+		out[node.ID] = 0
+	}
+	for _, edge := range edges {
+		if _, ok := out[edge.Source]; ok {
+			out[edge.Source]++
+		}
+		if _, ok := out[edge.Target]; ok {
+			out[edge.Target]++
+		}
+	}
+	return out
+}
+
+func knowledgeTourBatchSteps(orderedIDs []string, nodeByID map[string]CardsUaKnowledgeNode) []CardsUaTourStep {
+	steps := []CardsUaTourStep{}
+	for i := 0; i < len(orderedIDs) && len(steps) < cardsUaKnowledgeTourMaxSteps; i += cardsUaKnowledgeTourBatchSize {
+		end := min(i+cardsUaKnowledgeTourBatchSize, len(orderedIDs))
+		batch := append([]string(nil), orderedIDs[i:end]...)
+		if len(batch) == 0 {
+			continue
+		}
+		steps = append(steps, CardsUaTourStep{
+			Title:          knowledgeTourBatchTitle(len(steps)+1, batch, nodeByID),
+			Description:    knowledgeTourBatchDescription(batch, nodeByID),
+			NodeIDs:        batch,
+			LanguageLesson: "Follow the directed relationships from entry articles into code entities, then use connected topics and sources for context.",
+		})
+	}
+	return steps
+}
+
+func knowledgeTourLayerSteps(orderedIDs []string, layers []CardsUaLayer, nodeByID map[string]CardsUaKnowledgeNode) []CardsUaTourStep {
+	nodeToLayer := map[string]string{}
+	layerByID := map[string]CardsUaLayer{}
+	for _, layer := range layers {
+		layerByID[layer.ID] = layer
+		for _, nodeID := range layer.NodeIDs {
+			if _, ok := nodeByID[nodeID]; ok {
+				nodeToLayer[nodeID] = layer.ID
+			}
+		}
+	}
+
+	layerOrder := []string{}
+	layerNodes := map[string][]string{}
+	for _, nodeID := range orderedIDs {
+		layerID := nodeToLayer[nodeID]
+		if layerID == "" {
+			continue
+		}
+		if _, exists := layerNodes[layerID]; !exists {
+			layerOrder = append(layerOrder, layerID)
+		}
+		if len(layerNodes[layerID]) < cardsUaKnowledgeTourBatchSize {
+			layerNodes[layerID] = append(layerNodes[layerID], nodeID)
+		}
+	}
+
+	steps := []CardsUaTourStep{}
+	for _, layerID := range layerOrder {
+		if len(steps) >= cardsUaKnowledgeTourMaxSteps {
+			break
+		}
+		layer := layerByID[layerID]
+		nodeIDs := layerNodes[layerID]
+		if len(nodeIDs) == 0 {
+			continue
+		}
+		description := strings.TrimSpace(layer.Description)
+		if description == "" {
+			description = knowledgeTourBatchDescription(nodeIDs, nodeByID)
+		}
+		steps = append(steps, CardsUaTourStep{
+			Title:          strings.TrimSpace(layer.Name),
+			Description:    description,
+			NodeIDs:        append([]string(nil), nodeIDs...),
+			LanguageLesson: "This step follows the architecture layer grouping supplied by the UA KnowledgeGraph read model.",
+		})
+	}
+	return steps
+}
+
+func knowledgeTourBatchTitle(stepNumber int, nodeIDs []string, nodeByID map[string]CardsUaKnowledgeNode) string {
+	if len(nodeIDs) == 0 {
+		return "Knowledge step " + strconv.Itoa(stepNumber)
+	}
+	first := nodeByID[nodeIDs[0]]
+	switch first.Type {
+	case "article":
+		return "Start with " + first.Name
+	case "entity":
+		return "Code entities around " + first.Name
+	default:
+		return "Knowledge step " + strconv.Itoa(stepNumber)
+	}
+}
+
+func knowledgeTourBatchDescription(nodeIDs []string, nodeByID map[string]CardsUaKnowledgeNode) string {
+	names := make([]string, 0, len(nodeIDs))
+	for _, nodeID := range nodeIDs {
+		node := nodeByID[nodeID]
+		if strings.TrimSpace(node.Name) != "" {
+			names = append(names, node.Name)
+		}
+	}
+	if len(names) == 0 {
+		return "Explore the next KnowledgeGraph nodes in the derived Neo4j read model."
+	}
+	return "Explore " + strings.Join(names, ", ") + " as the next connected section of the KnowledgeGraph."
 }
 
 func compareKnowledgeNodes(a, b CardsUaKnowledgeNode) int {

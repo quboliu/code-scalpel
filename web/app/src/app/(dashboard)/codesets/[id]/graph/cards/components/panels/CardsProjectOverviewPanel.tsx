@@ -4,6 +4,7 @@ import styles from '../../cards.module.css'
 import type { CardsFile, CardsGraphModel, CardsLayer, CardsSelection } from '../../lib/cardsModel'
 import type { CardsDiffOverlay } from '../../lib/cardsDiffOverlay'
 import type { CardsLocale } from '../../lib/locales'
+import type { CardsTourStep } from '../../lib/cardsTour'
 import { cardsComplexityForSelection, selectionLabel } from '../../lib/cardsVisibleGraph'
 import type { CardsComplexity } from '../../lib/cardsViewTypes'
 import { normalizeSourcePath } from '../../lib/cardsViewUtils'
@@ -60,6 +61,7 @@ export function ProjectOverviewPanel({
     activeLayerId,
     tourActive,
     tourIndex,
+    tourSteps,
     onStartTour,
     onTourStep,
     onReveal,
@@ -70,6 +72,7 @@ export function ProjectOverviewPanel({
     activeLayerId: string | null
     tourActive: boolean
     tourIndex: number
+    tourSteps: CardsTourStep[]
     onStartTour: () => void
     onTourStep: (index: number) => void
     onReveal: (nodeId: string) => void
@@ -157,21 +160,21 @@ export function ProjectOverviewPanel({
                     <Sparkles />
                     <span>{locale.common.projectTour}</span>
                 </div>
-                <p>{model.layers.length} {locale.common.stepsGuidedWalkthrough}</p>
+                <p>{tourSteps.length} {locale.common.stepsGuidedWalkthrough}</p>
                 <button type="button" className={styles.tourButton} onClick={onStartTour}>
                     {locale.common.startGuidedTour}
                 </button>
                 <div className={styles.tourList}>
-                    {model.layers.map((layer, index) => (
+                    {tourSteps.map((step, index) => (
                         <button
-                            key={layer.id}
+                            key={`${step.order}:${step.title}`}
                             type="button"
-                            className={(tourActive && tourIndex === index) || activeLayerId === layer.id ? styles.tourStepActive : styles.tourStep}
+                            className={(tourActive && tourIndex === index) || activeLayerId === model.layers[index]?.id ? styles.tourStepActive : styles.tourStep}
                             onClick={() => onTourStep(index)}
                         >
                             <span>{index + 1}</span>
-                            <strong>{layer.title}</strong>
-                            <em>{layer.fileCount} {locale.common.files}</em>
+                            <strong>{step.title}</strong>
+                            <em>{step.metricLabel ?? `${step.fileCount} ${locale.common.files}`}</em>
                         </button>
                     ))}
                 </div>

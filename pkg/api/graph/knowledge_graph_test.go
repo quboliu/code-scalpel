@@ -182,8 +182,17 @@ func TestBuildCardsUaKnowledgeGraphDerivesUaShapeFromGraphResponse(t *testing.T)
 	if len(out.Layers) != 1 || len(out.Layers[0].NodeIDs) != 3 {
 		t.Fatalf("layers = %#v", out.Layers)
 	}
-	if len(out.Tour) != 1 || len(out.Tour[0].NodeIDs) == 0 {
+	if len(out.Tour) != 2 {
 		t.Fatalf("tour = %#v", out.Tour)
+	}
+	if out.Tour[0].Order != 1 || out.Tour[1].Order != 2 {
+		t.Fatalf("tour orders = %#v", out.Tour)
+	}
+	if !containsString(out.Tour[0].NodeIDs, "func:ContextAssembler.Analyze") || !containsString(out.Tour[0].NodeIDs, "file:rag/context.go") {
+		t.Fatalf("first tour step should contain primary code nodes, got %#v", out.Tour[0])
+	}
+	if !containsString(out.Tour[1].NodeIDs, "pkg:rag") {
+		t.Fatalf("second tour step should contain concept-like topic nodes, got %#v", out.Tour[1])
 	}
 	if _, err := json.Marshal(out); err != nil {
 		t.Fatalf("marshal UA knowledge graph: %v", err)
@@ -368,4 +377,57 @@ func TestMergeCardsUaSemanticAssetsAddsLexiconAndInsightNodes(t *testing.T) {
 	if len(merged.Layers) != 1 || len(merged.Layers[0].NodeIDs) != len(merged.Nodes) {
 		t.Fatalf("layer node ids were not refreshed: layer=%#v nodes=%d", merged.Layers, len(merged.Nodes))
 	}
+	if len(merged.Tour) < 2 {
+		t.Fatalf("merged tour should be regenerated with semantic assets, got %#v", merged.Tour)
+	}
+	tourNodeIDs := map[string]struct{}{}
+	for _, step := range merged.Tour {
+		for _, nodeID := range step.NodeIDs {
+			tourNodeIDs[nodeID] = struct{}{}
+		}
+	}
+	if _, ok := tourNodeIDs["source:profile-card:fixture"]; !ok {
+		t.Fatalf("merged tour should include profile document asset, got %#v", merged.Tour)
+	}
+}
+
+func TestBuildCardsUaKnowledgeTourUsesLayerGroupingWhenAvailable(t *testing.T) {
+	nodes := []CardsUaKnowledgeNode{
+		{ID: "article:entry", Type: "article", Name: "entry.go", Summary: "Entry", Tags: []string{}, Complexity: "simple"},
+		{ID: "entity:handler", Type: "entity", Name: "Handler", Summary: "Handler", Tags: []string{}, Complexity: "moderate"},
+		{ID: "article:store", Type: "article", Name: "store.go", Summary: "Store", Tags: []string{}, Complexity: "simple"},
+		{ID: "topic:auth", Type: "topic", Name: "Auth", Summary: "Auth concept", Tags: []string{}, Complexity: "simple"},
+	}
+	edges := []CardsUaKnowledgeEdge{
+		{Source: "article:entry", Target: "entity:handler", Type: "mentions", Direction: "forward", Weight: 0.8},
+		{Source: "entity:handler", Target: "article:store", Type: "builds_on", Direction: "forward", Weight: 0.6},
+	}
+	layers := []CardsUaLayer{
+		{ID: "api", Name: "API Layer", Description: "API entry points", NodeIDs: []string{"article:entry", "entity:handler"}},
+		{ID: "data", Name: "Data Layer", Description: "Persistence", NodeIDs: []string{"article:store"}},
+	}
+
+	tour := buildCardsUaKnowledgeTour(nodes, edges, layers)
+
+	if len(tour) != 3 {
+		t.Fatalf("tour = %#v, want 3 steps", tour)
+	}
+	if tour[0].Title != "API Layer" || tour[1].Title != "Data Layer" || tour[2].Title != "Knowledge concepts" {
+		t.Fatalf("tour titles = %#v", tour)
+	}
+	if !containsString(tour[0].NodeIDs, "article:entry") || !containsString(tour[0].NodeIDs, "entity:handler") {
+		t.Fatalf("api tour nodes = %#v", tour[0].NodeIDs)
+	}
+	if !containsString(tour[2].NodeIDs, "topic:auth") {
+		t.Fatalf("concept tour nodes = %#v", tour[2].NodeIDs)
+	}
+}
+
+func containsString(values []string, needle string) bool {
+	for _, value := range values {
+		if value == needle {
+			return true
+		}
+	}
+	return false
 }

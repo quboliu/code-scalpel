@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import styles from '../../cards.module.css'
 import type { CardsGraphModel } from '../../lib/cardsModel'
 import type { CardsLocale } from '../../lib/locales'
-import { buildCardsTourSteps } from '../../lib/cardsTour'
+import { buildCardsTourSteps, type CardsTourStep } from '../../lib/cardsTour'
 import { PanelTitle } from './CardsPanelPrimitives'
 
 export function CardsLearnPanel({
@@ -18,9 +18,11 @@ export function CardsLearnPanel({
     onTourNext,
     onTourEnd,
     onReveal,
+    tourSteps: controlledTourSteps,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
+    tourSteps?: CardsTourStep[]
     tourActive: boolean
     tourIndex: number
     onStartTour: () => void
@@ -30,7 +32,8 @@ export function CardsLearnPanel({
     onTourEnd: () => void
     onReveal: (nodeId: string) => void
 }) {
-    const tourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
+    const derivedTourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
+    const tourSteps = controlledTourSteps ?? derivedTourSteps
     const hasTour = tourSteps.length > 0
     const currentIndex = hasTour ? Math.max(0, Math.min(tourIndex, tourSteps.length - 1)) : 0
     const currentStep = tourSteps[currentIndex]
@@ -79,7 +82,7 @@ export function CardsLearnPanel({
                             >
                                 <span>{step.order + 1}</span>
                                 <strong>{step.title}</strong>
-                                <em>{step.fileCount} {locale.common.files}</em>
+                                <em>{step.metricLabel ?? `${step.fileCount} ${locale.common.files}`}</em>
                             </button>
                         ))}
                     </div>
@@ -107,6 +110,7 @@ export function CardsLearnPanel({
             {currentStep && (
                 <section className={styles.learnActiveStep} data-testid="ua-cards-learn-active-step">
                     <h3>{currentStep.title}</h3>
+                    <em>{currentStep.metricLabel ?? `${currentStep.fileCount} ${locale.common.files}`}</em>
                     <p>
                         {currentStep.description}
                     </p>

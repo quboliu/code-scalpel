@@ -2246,6 +2246,14 @@
     white-space: nowrap;
 }
 
+.learnActiveStep > em {
+    display: inline-flex;
+    margin-bottom: 8px;
+    color: var(--ua-text-muted);
+    font-size: 11px;
+    font-style: normal;
+}
+
 .learnActiveStep p,
 .learnIntro {
     color: var(--ua-text-secondary);
