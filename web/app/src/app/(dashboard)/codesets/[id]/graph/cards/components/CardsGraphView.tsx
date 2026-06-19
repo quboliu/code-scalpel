@@ -223,6 +223,7 @@ function CardsGraphViewInner({
         showOnboarding,
         stepIndex: onboardingStepIndex,
         openOnboarding,
+        closeOnboarding,
         dismissOnboarding,
         setOnboardingStep,
     } = useCardsOnboarding(locale.onboarding.length)
@@ -1030,7 +1031,13 @@ function CardsGraphViewInner({
                             locale={locale}
                             stepIndex={onboardingStepIndex}
                             onStepChange={setOnboardingStep}
-                            onDismiss={dismissOnboarding}
+                            onDismiss={(remember) => {
+                                if (remember) {
+                                    dismissOnboarding()
+                                    return
+                                }
+                                closeOnboarding()
+                            }}
                         />
                     )}
                     {helpOpen && (

@@ -13,7 +13,7 @@ export function CardsOnboardingOverlay({
     locale: CardsLocale
     stepIndex: number
     onStepChange: (stepIndex: number) => void
-    onDismiss: () => void
+    onDismiss: (remember: boolean) => void
 }) {
     const steps = locale.onboarding
     const safeStepIndex = Math.min(Math.max(0, stepIndex), Math.max(steps.length - 1, 0))
@@ -25,7 +25,7 @@ export function CardsOnboardingOverlay({
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 event.stopPropagation()
-                onDismiss()
+                onDismiss(false)
             }
         }
         document.addEventListener('keydown', onKey, true)
@@ -34,13 +34,13 @@ export function CardsOnboardingOverlay({
 
     return (
         <div className={styles.onboardingOverlay} onClick={(event) => {
-            if (event.target === event.currentTarget) onDismiss()
+            if (event.target === event.currentTarget) onDismiss(false)
         }} data-testid="ua-cards-onboarding-overlay">
             <div className={styles.onboardingCard} role="dialog" aria-modal="true" aria-labelledby="ua-cards-onboarding-title">
                 <button
                     type="button"
                     className={styles.onboardingClose}
-                    onClick={() => onDismiss()}
+                    onClick={() => onDismiss(false)}
                     aria-label={locale.common.onboardingClose}
                 >
                     <X size={16} aria-hidden="true" />
@@ -65,7 +65,7 @@ export function CardsOnboardingOverlay({
                     ))}
                 </div>
                 <div className={styles.onboardingActions}>
-                    <button type="button" className={styles.onboardingGhost} onClick={() => onDismiss()}>
+                    <button type="button" className={styles.onboardingGhost} onClick={() => onDismiss(true)}>
                         {locale.common.onboardingSkip}
                     </button>
                     <div />
@@ -79,7 +79,7 @@ export function CardsOnboardingOverlay({
                             {locale.common.onboardingNext}
                         </button>
                     ) : (
-                        <button type="button" className={styles.onboardingPrimary} onClick={() => onDismiss()}>
+                        <button type="button" className={styles.onboardingPrimary} onClick={() => onDismiss(true)}>
                             {locale.common.onboardingFinish}
                         </button>
                     )}

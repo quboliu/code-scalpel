@@ -14,7 +14,7 @@ describe('useCardsOnboarding UA dismiss parity', () => {
         window.localStorage.clear()
     })
 
-    it('persists a real user close so Cards is not covered again on remount', async () => {
+    it('persists a remembered dismiss so Cards is not covered again on remount', async () => {
         const { unmount } = render(<OnboardingProbe />)
 
         await waitFor(() => {
@@ -31,6 +31,26 @@ describe('useCardsOnboarding UA dismiss parity', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('onboarding-state').textContent).toBe('false:0')
+        })
+    })
+
+    it('temporarily closes without writing dismissed so first-visit users can see it again', async () => {
+        const { unmount } = render(<OnboardingProbe />)
+
+        await waitFor(() => {
+            expect(screen.getByTestId('onboarding-state').textContent).toBe('true:0')
+        })
+
+        fireEvent.click(screen.getByText('close'))
+
+        expect(screen.getByTestId('onboarding-state').textContent).toBe('false:0')
+        expect(window.localStorage.getItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY)).toBeNull()
+
+        unmount()
+        render(<OnboardingProbe />)
+
+        await waitFor(() => {
+            expect(screen.getByTestId('onboarding-state').textContent).toBe('true:0')
         })
     })
 
@@ -84,7 +104,7 @@ describe('useCardsOnboarding UA dismiss parity', () => {
 describe('CardsOnboardingOverlay UA close parity', () => {
     const locale = getCardsLocale('zh')
 
-    it('routes Escape, backdrop, close, skip, and finish through persistent dismiss', () => {
+    it('routes Escape, backdrop, close, skip, and finish with UA remember intent', () => {
         const onDismiss = vi.fn()
         render(
             <CardsOnboardingOverlay
@@ -102,11 +122,11 @@ describe('CardsOnboardingOverlay UA close parity', () => {
         fireEvent.click(document.querySelector('[data-testid="ua-cards-onboarding-overlay"]')!)
 
         expect(onDismiss).toHaveBeenCalledTimes(5)
-        expect(onDismiss).toHaveBeenNthCalledWith(1)
-        expect(onDismiss).toHaveBeenNthCalledWith(2)
-        expect(onDismiss).toHaveBeenNthCalledWith(3)
-        expect(onDismiss).toHaveBeenNthCalledWith(4)
-        expect(onDismiss).toHaveBeenNthCalledWith(5)
+        expect(onDismiss).toHaveBeenNthCalledWith(1, false)
+        expect(onDismiss).toHaveBeenNthCalledWith(2, false)
+        expect(onDismiss).toHaveBeenNthCalledWith(3, true)
+        expect(onDismiss).toHaveBeenNthCalledWith(4, true)
+        expect(onDismiss).toHaveBeenNthCalledWith(5, false)
     })
 
     it('emits controlled step changes for guided progress', () => {
@@ -146,6 +166,7 @@ function OnboardingProbe() {
                 {String(onboarding.showOnboarding)}:{onboarding.stepIndex}
             </span>
             <button type="button" onClick={onboarding.openOnboarding}>open</button>
+            <button type="button" onClick={onboarding.closeOnboarding}>close</button>
             <button type="button" onClick={onboarding.dismissOnboarding}>dismiss</button>
             <button type="button" onClick={() => onboarding.setOnboardingStep(1)}>step-1</button>
         </div>

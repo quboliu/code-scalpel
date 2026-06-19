@@ -48,6 +48,9 @@ export function useCardsOnboarding(stepCount?: number) {
     }, [stepCount])
 
     const openOnboarding = useCallback(() => setShowOnboarding(true), [])
+    const closeOnboarding = useCallback(() => {
+        setShowOnboarding(false)
+    }, [])
     const dismissOnboarding = useCallback(() => {
         writeLocalStorage(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY, '1')
         setShowOnboarding(false)
@@ -62,6 +65,7 @@ export function useCardsOnboarding(stepCount?: number) {
         showOnboarding,
         stepIndex,
         openOnboarding,
+        closeOnboarding,
         dismissOnboarding,
         setOnboardingStep,
     }
