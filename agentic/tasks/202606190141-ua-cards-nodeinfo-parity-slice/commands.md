@@ -49,3 +49,9 @@
 | 45 | `npx tsc --noEmit` | 主线合并后与 build 并行跑 TypeScript 检查 | 失败；`.next/types` 与 build 并发生成发生竞争，后续串行重跑通过 |
 | 46 | `npm run build` | 主线合并后跑前端生产构建 | 成功 |
 | 47 | `npx tsc --noEmit` | build 完成后串行重跑 TypeScript 检查 | 成功 |
+| 48 | `git push` | 推送主线 NodeInfo 切片 | 成功；main 推送到 `d1579fc4` |
+| 49 | `scripts/deploy-frontend-cached.sh` | 部署最新前端到 3000 | 成功；镜像构建通过，`codescalpel-frontend` 容器已重新创建并启动 |
+| 50 | `sed -n ... .agents/skills/frontend-verify/SKILL.md` | 按要求读取 frontend-verify skill | 成功 |
+| 51 | `frontend-verify harness` | 首次真实页面验证 | 失败；`CS_API_URL` 未带 `/api/v1`，登录接口返回 404 |
+| 52 | `frontend-verify harness` | 修正 API base 后验证真实 3000 Cards 页面和关系分组 | 成功；Cards shell `1500x920`，关系分组 1，关系行 3，console error 0 |
+| 53 | `view_image /tmp/ua-cards-nodeinfo-relationship-group.png` | 查看真实页面截图 | 成功；关系分组在右侧信息面板可见 |

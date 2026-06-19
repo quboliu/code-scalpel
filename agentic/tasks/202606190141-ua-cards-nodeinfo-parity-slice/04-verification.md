@@ -17,6 +17,9 @@
 - 修正后复验：`npm test -- ua-cards-selection-info-panel.test.tsx` 通过，4 个测试通过；`npm run lint` 成功退出，仅有仓库既有 warning；`npx tsc --noEmit` 成功；`git diff --check` 成功。
 - 合并主线后复验：`npm test -- ua-cards-selection-info-panel.test.tsx` 通过，4 个测试通过；`npm run lint` 成功退出，仅有仓库既有 warning；`npm run build` 成功；`npx tsc --noEmit` 串行重跑成功。
 - 说明：主线验证中曾将 `npx tsc --noEmit` 与 `npm run build` 并行执行，`tsc` 读到 `.next/types` 的半生成状态并报缺失文件；等待 build 完成后串行重跑通过，因此不判定为本切片代码错误。
+- 部署验证：`scripts/deploy-frontend-cached.sh` 成功，前端容器 `codescalpel-frontend` 已重新创建并启动，部署到 `http://192.168.67.3:3000`。
+- 症状级验证：使用 `frontend-verify` harness 打真实 3000 页面，打开 `/codesets/971fb8c1-fad7-4a8a-b181-33132db7f064/graph?view=cards`，搜索 `Analyze` 并选中结果后，Cards shell 尺寸为 `1500x920`，关系面板可见，关系分组数为 1，关系行数为 3，console error 为 0。截图保存到 `/tmp/ua-cards-nodeinfo-relationship-group.png`。
+- 验证失误说明：第一次 frontend-verify 使用了不带 `/api/v1` 的 `CS_API_URL`，登录接口返回 404；修正为 `http://localhost:8080/api/v1` 后通过。
 
 ## 范围复核
 
