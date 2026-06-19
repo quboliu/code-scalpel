@@ -3,9 +3,11 @@ import type { NodeMouseHandler } from '@xyflow/react'
 
 import type { CardsFlowNode, CardsGraphModel, CardsSelection } from '../../lib/cardsModel'
 import {
-    jumpCardsNavigationHistory,
-    popCardsNavigationHistory,
-    pushCardsNavigationContext,
+    cardsNavigationContextForNodeId,
+    cardsNavigationContextsForNodeHistory,
+    jumpCardsNavigationNodeHistory,
+    popCardsNavigationNodeHistory,
+    pushCardsNavigationNodeHistory,
     type CardsNavigationContext,
 } from '../../lib/cardsNavigationHistory'
 import { EMPTY_FILE_IDS } from '../../lib/cardsViewTypes'
@@ -14,7 +16,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
     const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
     const [activePackageId, setActivePackageId] = useState<string | null>(null)
-    const [navigationHistory, setNavigationHistory] = useState<CardsNavigationContext[]>([])
+    const [nodeHistory, setNodeHistory] = useState<string[]>([])
     const [expandedFileIdsByPackage, setExpandedFileIdsByPackage] = useState<Map<string, Set<string>>>(() => new Map())
 
     const navigationContext = useMemo<CardsNavigationContext>(() => ({
@@ -22,6 +24,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
         activePackageId,
         selectedNodeId,
     }), [activeLayerId, activePackageId, selectedNodeId])
+    const navigationHistory = useMemo(() => cardsNavigationContextsForNodeHistory(nodeHistory, model), [model, nodeHistory])
     const activeLayer = useMemo(() => activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null, [activeLayerId, model.layers])
     const activePackage = useMemo(() => activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null, [activePackageId, model.packages])
     const sliceKey = activePackageId ?? activeLayerId ?? 'overview'
@@ -57,15 +60,15 @@ export function useCardsNavigation(model: CardsGraphModel) {
         })
     }, [])
 
-    const navigateToContext = useCallback((next: CardsNavigationContext, options: { recordHistory?: boolean } = {}) => {
-        const recordHistory = options.recordHistory ?? true
-        if (recordHistory) {
-            setNavigationHistory((current) => pushCardsNavigationContext(current, navigationContext, next))
+    const navigateToContext = useCallback((next: CardsNavigationContext, options: { recordNodeHistory?: boolean } = {}) => {
+        const recordNodeHistory = options.recordNodeHistory ?? true
+        if (recordNodeHistory) {
+            setNodeHistory((current) => pushCardsNavigationNodeHistory(current, selectedNodeId, next.selectedNodeId))
         }
         setActiveLayerId(next.activeLayerId)
         setActivePackageId(next.activePackageId)
         setSelectedNodeId(next.selectedNodeId)
-    }, [navigationContext])
+    }, [selectedNodeId])
 
     const clearSelection = useCallback(() => {
         navigateToContext({ activeLayerId, activePackageId, selectedNodeId: null })
@@ -92,22 +95,24 @@ export function useCardsNavigation(model: CardsGraphModel) {
     }, [activeLayerId, activePackageId, navigateToContext])
 
     const goHistoryBack = useCallback(() => {
-        const popped = popCardsNavigationHistory(navigationHistory)
-        if (!popped.context) return
-        setNavigationHistory(popped.history)
-        setActiveLayerId(popped.context.activeLayerId)
-        setActivePackageId(popped.context.activePackageId)
-        setSelectedNodeId(popped.context.selectedNodeId)
-    }, [navigationHistory])
+        const popped = popCardsNavigationNodeHistory(nodeHistory)
+        if (!popped.nodeId) return
+        const context = cardsNavigationContextForNodeId(model, popped.nodeId)
+        setNodeHistory(popped.history)
+        setActiveLayerId(context.activeLayerId)
+        setActivePackageId(context.activePackageId)
+        setSelectedNodeId(context.selectedNodeId)
+    }, [model, nodeHistory])
 
     const goHistoryIndex = useCallback((index: number) => {
-        const jumped = jumpCardsNavigationHistory(navigationHistory, index)
-        if (!jumped.context) return
-        setNavigationHistory(jumped.history)
-        setActiveLayerId(jumped.context.activeLayerId)
-        setActivePackageId(jumped.context.activePackageId)
-        setSelectedNodeId(jumped.context.selectedNodeId)
-    }, [navigationHistory])
+        const jumped = jumpCardsNavigationNodeHistory(nodeHistory, index)
+        if (!jumped.nodeId) return
+        const context = cardsNavigationContextForNodeId(model, jumped.nodeId)
+        setNodeHistory(jumped.history)
+        setActiveLayerId(context.activeLayerId)
+        setActivePackageId(context.activePackageId)
+        setSelectedNodeId(context.selectedNodeId)
+    }, [model, nodeHistory])
 
     const revealSelection = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
         if (selection.kind === 'layer') {
@@ -167,7 +172,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
         activePackage,
         navigationContext,
         navigationHistory,
-        canGoHistoryBack: navigationHistory.length > 0,
+        canGoHistoryBack: nodeHistory.length > 0,
         sliceKey,
         expandedFileIds,
         selectedSelection,

@@ -10,9 +10,9 @@ export type CardsNavigationContext = {
     selectedNodeId: string | null
 }
 
-export type CardsNavigationHistoryPop = {
-    context: CardsNavigationContext | null
-    history: CardsNavigationContext[]
+export type CardsNodeHistoryPop = {
+    nodeId: string | null
+    history: string[]
 }
 
 export type CardsNavigationContextDescriptor = {
@@ -28,32 +28,57 @@ export function sameCardsNavigationContext(left: CardsNavigationContext, right: 
         && left.selectedNodeId === right.selectedNodeId
 }
 
-export function pushCardsNavigationContext(
-    history: CardsNavigationContext[],
-    current: CardsNavigationContext,
-    next: CardsNavigationContext,
+export function pushCardsNavigationNodeHistory(
+    history: string[],
+    currentNodeId: string | null,
+    nextNodeId: string | null,
     limit = CARDS_NAVIGATION_HISTORY_LIMIT,
-): CardsNavigationContext[] {
-    if (sameCardsNavigationContext(current, next)) return history
-    if (history.length > 0 && sameCardsNavigationContext(history[history.length - 1], current)) return history
-    const nextHistory = [...history, current]
+): string[] {
+    if (!currentNodeId || !nextNodeId || currentNodeId === nextNodeId) return history
+    if (history.length > 0 && history[history.length - 1] === currentNodeId) return history
+    const nextHistory = [...history, currentNodeId]
     return nextHistory.length > limit ? nextHistory.slice(nextHistory.length - limit) : nextHistory
 }
 
-export function popCardsNavigationHistory(history: CardsNavigationContext[]): CardsNavigationHistoryPop {
-    if (history.length === 0) return { context: null, history }
+export function popCardsNavigationNodeHistory(history: string[]): CardsNodeHistoryPop {
+    if (history.length === 0) return { nodeId: null, history }
     return {
-        context: history[history.length - 1],
+        nodeId: history[history.length - 1],
         history: history.slice(0, -1),
     }
 }
 
-export function jumpCardsNavigationHistory(history: CardsNavigationContext[], index: number): CardsNavigationHistoryPop {
-    if (index < 0 || index >= history.length) return { context: null, history }
+export function jumpCardsNavigationNodeHistory(history: string[], index: number): CardsNodeHistoryPop {
+    if (index < 0 || index >= history.length) return { nodeId: null, history }
     return {
-        context: history[index],
+        nodeId: history[index],
         history: history.slice(0, index),
     }
+}
+
+export function cardsNavigationContextForNodeId(model: CardsGraphModel, nodeId: string): CardsNavigationContext {
+    const selection = model.nodeToSelection.get(nodeId)
+    if (selection?.kind === 'package') {
+        const layer = model.layerByPackage.get(selection.id)
+        return { activeLayerId: layer?.id ?? null, activePackageId: null, selectedNodeId: nodeId }
+    }
+    if (selection?.kind === 'file') {
+        const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : model.layerByPackage.get(selection.file.packageId)
+        return { activeLayerId: layer?.id ?? null, activePackageId: selection.file.packageId, selectedNodeId: nodeId }
+    }
+    if (selection?.kind === 'symbol') {
+        const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : selection.file ? model.layerByPackage.get(selection.file.packageId) : null
+        return {
+            activeLayerId: layer?.id ?? null,
+            activePackageId: selection.file?.packageId ?? selection.pkg?.id ?? null,
+            selectedNodeId: nodeId,
+        }
+    }
+    return { activeLayerId: null, activePackageId: null, selectedNodeId: nodeId }
+}
+
+export function cardsNavigationContextsForNodeHistory(history: string[], model: CardsGraphModel): CardsNavigationContext[] {
+    return history.map((nodeId) => cardsNavigationContextForNodeId(model, nodeId))
 }
 
 export function describeCardsNavigationContext(
