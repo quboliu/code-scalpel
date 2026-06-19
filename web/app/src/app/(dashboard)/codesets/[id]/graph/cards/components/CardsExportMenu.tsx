@@ -10,6 +10,7 @@ import type { CardsLocale } from '../lib/locales'
 import {
     buildCardsCleanSvg,
     buildCardsCurrentGraphExport,
+    buildCardsKnowledgeGraphExport,
     buildCardsVisibleGraph,
     buildCardsEdgesCsv,
     buildCardsNodesCsv,
@@ -18,17 +19,23 @@ import {
     downloadBlob,
     downloadText,
 } from '../lib/cardsExportPayloads'
+import type { CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
+import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
 
 export function CardsExportMenu({
     model,
     locale,
     diffOverlay,
+    graphViewMode = 'structural',
+    knowledgeGraph,
     open: controlledOpen,
     onOpenChange,
 }: {
     model: CardsGraphModel
     locale: CardsLocale
     diffOverlay?: CardsDiffOverlay
+    graphViewMode?: CardsGraphViewMode
+    knowledgeGraph?: CardsKnowledgeGraph | null
     open?: boolean
     onOpenChange?: (open: boolean) => void
 }) {
@@ -89,6 +96,16 @@ export function CardsExportMenu({
     }, [diffOverlay, locale, model, updateOpen])
 
     const exportGraphJson = useCallback(() => {
+        if (graphViewMode === 'knowledge' && knowledgeGraph && knowledgeGraph.stats.nodes > 0) {
+            downloadText(
+                'code-scalpel-cards-knowledge-graph.json',
+                'application/json;charset=utf-8',
+                JSON.stringify(buildCardsKnowledgeGraphExport(knowledgeGraph), null, 2),
+            )
+            updateOpen(false)
+            return
+        }
+
         const nodes = reactFlow.getNodes() as CardsFlowNode[]
         const edges = reactFlow.getEdges() as CardsFlowEdge[]
         if (buildCardsVisibleGraph(nodes, edges).nodes.length === 0) {
@@ -101,7 +118,7 @@ export function CardsExportMenu({
             JSON.stringify(buildCardsCurrentGraphExport(model, nodes, edges, reactFlow.getViewport()), null, 2),
         )
         updateOpen(false)
-    }, [locale.exportMenu.noGraphData, model, reactFlow, updateOpen])
+    }, [graphViewMode, knowledgeGraph, locale.exportMenu.noGraphData, model, reactFlow, updateOpen])
 
     const exportGraphSvg = useCallback(() => {
         const result = buildCardsCleanSvg(reactFlow.getNodes(), reactFlow.getEdges())

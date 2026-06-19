@@ -18,6 +18,7 @@ import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsDetailLevel, ResolvedCardsDetailLevel } from '../lib/cardsDetailLevel'
+import type { CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import type { CardsEdgeCategory, CardsFilterState, CardsGraphViewMode } from '../lib/cardsViewTypes'
 import type {
@@ -41,6 +42,7 @@ export function CardsHeader({
     activeLayer,
     activePackage,
     graphViewMode,
+    knowledgeGraph,
     personaMode,
     tourActive,
     filters,
@@ -90,6 +92,7 @@ export function CardsHeader({
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
     graphViewMode: CardsGraphViewMode
+    knowledgeGraph?: CardsKnowledgeGraph | null
     personaMode: CardsPersonaMode
     tourActive: boolean
     filters: CardsFilterState
@@ -256,7 +259,15 @@ export function CardsHeader({
                     onUpdate={onFilterUpdate}
                     onReset={onFilterReset}
                 />
-                <CardsExportMenu model={model} locale={locale} diffOverlay={diffOverlay} open={exportMenuOpen} onOpenChange={onExportMenuOpenChange} />
+                <CardsExportMenu
+                    model={model}
+                    locale={locale}
+                    diffOverlay={diffOverlay}
+                    graphViewMode={graphViewMode}
+                    knowledgeGraph={knowledgeGraph}
+                    open={exportMenuOpen}
+                    onOpenChange={onExportMenuOpenChange}
+                />
                 <button type="button" className={styles.headerButton} onClick={onOpenPathFinder} data-testid="ua-cards-path-button">
                     <Route />
                     {locale.common.path}

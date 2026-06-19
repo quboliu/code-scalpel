@@ -1,6 +1,7 @@
 import type { Edge, Node, Viewport } from '@xyflow/react'
 
 import type { CardsFile, CardsFlowEdge, CardsFlowNode, CardsGraphModel, CardsNodeData, CardsPackage, CardsRelation, CardsSymbol } from './cardsModel'
+import type { CardsKnowledgeGraph } from './cardsKnowledgeGraph'
 import type { CardsLocale } from './locales'
 import { normalizeSourcePath } from './cardsViewUtils'
 
@@ -60,6 +61,57 @@ export function buildCardsCurrentGraphExport(
             target: edge.target,
             type: edge.type ?? null,
             data: sanitizeEdgeData(edge.data),
+        })),
+    }
+}
+
+export function buildCardsKnowledgeGraphExport(
+    graph: CardsKnowledgeGraph,
+    exportedAt = new Date().toISOString(),
+) {
+    return {
+        exportedAt,
+        kind: 'knowledge',
+        stats: graph.stats,
+        communityIds: graph.communityIds,
+        nodes: graph.nodes.map((node) => ({
+            id: node.id,
+            sourceNodeId: node.sourceNodeId,
+            kind: node.kind,
+            label: node.label,
+            subtitle: node.subtitle,
+            detail: node.detail,
+            communityId: node.communityId,
+            layerId: node.layerId ?? null,
+            packageId: node.packageId ?? null,
+            fileId: node.fileId ?? null,
+            symbolId: node.symbolId ?? null,
+            color: node.color,
+            degree: node.degree,
+            inDegree: node.inDegree,
+            outDegree: node.outDegree,
+            radius: node.radius,
+            meta: node.meta ?? null,
+            tags: node.tags ?? [],
+        })),
+        edges: graph.edges.map((edge) => ({
+            id: edge.id,
+            source: edge.source,
+            target: edge.target,
+            type: edge.type,
+            relType: edge.relType,
+            label: edge.label,
+            weight: edge.weight,
+            directed: edge.directed,
+            aggregated: edge.aggregated ?? false,
+            visual: edge.visual,
+        })),
+        tour: graph.tour.map((step) => ({
+            order: step.order,
+            title: step.title,
+            description: step.description,
+            nodeIds: step.nodeIds,
+            languageLesson: step.languageLesson ?? null,
         })),
     }
 }

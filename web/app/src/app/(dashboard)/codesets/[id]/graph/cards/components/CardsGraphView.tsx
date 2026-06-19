@@ -792,6 +792,7 @@ function CardsGraphViewInner({
             activeLayer={activeLayer}
             activePackage={activePackage}
             graphViewMode={graphViewMode}
+            knowledgeGraph={knowledgeGraph}
             personaMode={personaMode}
             tourActive={tourActive}
             filters={filters}
@@ -954,6 +955,7 @@ function CardsGraphViewInner({
                         themePresets={presets}
                         activeLayer={activeLayer}
                         graphViewMode={graphViewMode}
+                        knowledgeGraph={knowledgeGraph}
                         personaMode={personaMode}
                         tourActive={tourActive}
                         filters={filters}

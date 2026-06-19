@@ -4,6 +4,7 @@ import {
     buildCardsCleanSvg,
     buildCardsCurrentGraphExport,
     buildCardsEdgesCsv,
+    buildCardsKnowledgeGraphExport,
     buildCardsNodesCsv,
     buildCardsOnboardingGuideMarkdown,
     buildCardsOverviewExport,
@@ -11,6 +12,7 @@ import {
     rowsToCsv,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExportPayloads'
 import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
+import { createCardsKnowledgeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('cardsExportPayloads', () => {
@@ -86,6 +88,80 @@ describe('cardsExportPayloads', () => {
             sourceEntity: 'pkg-runtime',
             targetEntity: 'file-analyzer',
         })
+    })
+
+    it('builds a UA KnowledgeGraph JSON export without runtime indexes', () => {
+        const graph = createCardsKnowledgeGraph([
+            {
+                id: 'knowledge:file',
+                sourceNodeId: 'file-node',
+                kind: 'article',
+                label: 'analyzer.ts',
+                subtitle: 'Runtime',
+                detail: 'File summary',
+                communityId: 'runtime',
+                layerId: 'Runtime',
+                color: '#7ba4c9',
+                degree: 1,
+                inDegree: 0,
+                outDegree: 1,
+                radius: 24,
+                meta: { path: 'pkg/analyzer.ts' },
+                tags: ['go'],
+            },
+            {
+                id: 'knowledge:symbol',
+                sourceNodeId: 'symbol-node',
+                kind: 'entity',
+                label: 'Analyze',
+                subtitle: 'method',
+                detail: 'Symbol summary',
+                communityId: 'runtime',
+                fileId: 'file-analyzer',
+                symbolId: 'symbol-analyze',
+                color: '#d4a574',
+                degree: 1,
+                inDegree: 1,
+                outDegree: 0,
+                radius: 22,
+            },
+        ], [
+            {
+                id: 'knowledge:mentions',
+                source: 'knowledge:file',
+                target: 'knowledge:symbol',
+                type: 'mentions',
+                relType: 'CALLS',
+                label: 'mentions',
+                weight: 1,
+                directed: true,
+                visual: { stroke: '#d4a574', strokeWidth: 1, opacity: 0.5 },
+            },
+        ], [{
+            order: 1,
+            title: 'Runtime tour',
+            description: 'Read the runtime path.',
+            nodeIds: ['knowledge:file', 'knowledge:symbol'],
+            languageLesson: 'Follow the call chain.',
+        }])
+
+        const exported = buildCardsKnowledgeGraphExport(graph, '2026-06-18T00:00:00.000Z')
+
+        expect(exported).toMatchObject({
+            exportedAt: '2026-06-18T00:00:00.000Z',
+            kind: 'knowledge',
+            stats: { nodes: 2, edges: 1, communities: 1 },
+            communityIds: ['runtime'],
+            nodes: [
+                { id: 'knowledge:file', kind: 'article', meta: { path: 'pkg/analyzer.ts' }, tags: ['go'] },
+                { id: 'knowledge:symbol', kind: 'entity', meta: null, tags: [] },
+            ],
+            edges: [{ id: 'knowledge:mentions', source: 'knowledge:file', target: 'knowledge:symbol', directed: true }],
+            tour: [{ order: 1, title: 'Runtime tour', nodeIds: ['knowledge:file', 'knowledge:symbol'] }],
+        })
+        expect(Object.keys(exported)).not.toContain('nodeById')
+        expect(Object.keys(exported)).not.toContain('edgeIdsByNode')
+        expect(JSON.stringify(exported)).not.toContain('[object Map]')
     })
 
     it('normalizes current graph exports to visible nodes and valid visible edges', () => {
