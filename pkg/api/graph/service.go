@@ -350,7 +350,7 @@ func (s *Service) GetProjectInsights(ctx context.Context, projectID, userID uuid
 		return nil, err
 	}
 
-	version, err := s.buildProjectVersion(ctx, projectID)
+	version, err := s.latestGraphAnalysisVersion(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +360,7 @@ func (s *Service) GetProjectInsights(ctx context.Context, projectID, userID uuid
 // PrebuildProjectInsights ensures the latest successful version for a project
 // has a persisted insights snapshot without requiring a user request.
 func (s *Service) PrebuildProjectInsights(ctx context.Context, projectID uuid.UUID) error {
-	version, err := s.buildProjectVersion(ctx, projectID)
+	version, err := s.latestGraphAnalysisVersion(ctx, projectID)
 	if err != nil || version == "none" {
 		return err
 	}
@@ -473,7 +473,7 @@ func (s *Service) GetInsightDrilldown(ctx context.Context, projectID, userID uui
 		return nil, err
 	}
 
-	version, err := s.buildProjectVersion(ctx, projectID)
+	version, err := s.latestGraphAnalysisVersion(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -563,6 +563,19 @@ func (s *Service) latestCodeAnalysisVersion(ctx context.Context, projectID uuid.
 		return "", nil
 	}
 	return latest.CompletedAt.UTC().Format(time.RFC3339Nano), nil
+}
+
+// latestGraphAnalysisVersion returns the version boundary for Neo4j-derived read models.
+// 后置 artifact/hook/layout job 不改变源码知识图谱，不能参与 graph cache key。
+func (s *Service) latestGraphAnalysisVersion(ctx context.Context, projectID uuid.UUID) (string, error) {
+	version, err := s.latestCodeAnalysisVersion(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(version) == "" {
+		return "none", nil
+	}
+	return version, nil
 }
 
 func (s *Service) getCachedGraph(key string) (GraphResponse, bool) {

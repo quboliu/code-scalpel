@@ -65,7 +65,7 @@ func (s *Service) GetCardsUaKnowledgeGraph(ctx context.Context, projectID, userI
 		return nil, ErrCardsUaKnowledgeGraphNotAvailable
 	}
 
-	version, err := s.buildProjectVersion(ctx, projectID)
+	version, err := s.latestGraphAnalysisVersion(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}

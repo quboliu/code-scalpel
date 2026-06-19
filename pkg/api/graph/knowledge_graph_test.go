@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -58,6 +60,58 @@ func TestGetCardsUaKnowledgeGraphKeepsProjectAuthorization(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusForbidden, rec.Body.String())
+	}
+}
+
+func TestLatestGraphAnalysisVersionIgnoresLaterNonAnalysisJobs(t *testing.T) {
+	db := newLayoutRebuildTestDB(t)
+	projectID := uuid.New()
+	ownerID := uuid.New()
+	insertLayoutRebuildProject(t, db, projectID, ownerID)
+
+	codeAnalysisAt := time.Date(2026, 6, 18, 10, 0, 0, 123000000, time.UTC)
+	artifactAt := codeAnalysisAt.Add(time.Hour)
+	layoutAt := codeAnalysisAt.Add(2 * time.Hour)
+	hookAt := codeAnalysisAt.Add(3 * time.Hour)
+	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, codeAnalysisAt)
+	insertLayoutRebuildJob(t, db, projectID, models.JobTypeArtifactProfile, models.JobStatusSuccess, artifactAt)
+	insertLayoutRebuildJob(t, db, projectID, models.JobTypeLayoutRebuild, models.JobStatusSuccess, layoutAt)
+	insertLayoutRebuildJob(t, db, projectID, models.JobTypeHookExecute, models.JobStatusSuccess, hookAt)
+
+	got, err := NewService(db, nil, config.GraphConfig{}).latestGraphAnalysisVersion(context.Background(), projectID)
+	if err != nil {
+		t.Fatalf("latestGraphAnalysisVersion: %v", err)
+	}
+	want := codeAnalysisAt.UTC().Format(time.RFC3339Nano)
+	if got != want {
+		t.Fatalf("version = %q, want latest code_analysis %q", got, want)
+	}
+}
+
+func TestGetProjectInsightsUsesLatestCodeAnalysisVersion(t *testing.T) {
+	db := newLayoutRebuildTestDB(t)
+	projectID := uuid.New()
+	ownerID := uuid.New()
+	insertLayoutRebuildProject(t, db, projectID, ownerID)
+
+	codeAnalysisAt := time.Date(2026, 6, 18, 10, 0, 0, 123000000, time.UTC)
+	artifactAt := codeAnalysisAt.Add(time.Hour)
+	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, codeAnalysisAt)
+	insertLayoutRebuildJob(t, db, projectID, models.JobTypeArtifactProfile, models.JobStatusSuccess, artifactAt)
+
+	insertGraphInsightSnapshot(t, db, projectID, codeAnalysisAt.UTC().Format(time.RFC3339Nano), GraphInsightsResponse{
+		Summary: GraphInsightsSummary{Packages: 7},
+	})
+	insertGraphInsightSnapshot(t, db, projectID, artifactAt.UTC().Format(time.RFC3339Nano), GraphInsightsResponse{
+		Summary: GraphInsightsSummary{Packages: 99},
+	})
+
+	got, err := NewService(db, nil, config.GraphConfig{}).GetProjectInsights(context.Background(), projectID, ownerID)
+	if err != nil {
+		t.Fatalf("GetProjectInsights: %v", err)
+	}
+	if got.Summary.Packages != 7 {
+		t.Fatalf("summary.packages = %d, want code_analysis snapshot 7", got.Summary.Packages)
 	}
 }
 
@@ -491,4 +545,26 @@ func containsString(values []string, needle string) bool {
 		}
 	}
 	return false
+}
+
+func insertGraphInsightSnapshot(t *testing.T, db *gorm.DB, projectID uuid.UUID, version string, response GraphInsightsResponse) {
+	t.Helper()
+	payload, err := json.Marshal(response)
+	if err != nil {
+		t.Fatalf("marshal graph insight snapshot: %v", err)
+	}
+	now := time.Now().UTC()
+	mustExecLayoutRebuild(t, db, `CREATE TABLE IF NOT EXISTS graph_insight_snapshots (
+		id text primary key,
+		project_id text not null,
+		version text not null,
+		payload text not null,
+		built_at datetime,
+		created_at datetime,
+		updated_at datetime
+	)`)
+	mustExecLayoutRebuild(t, db,
+		`INSERT INTO graph_insight_snapshots (id, project_id, version, payload, built_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		uuid.New().String(), projectID.String(), version, string(payload), now, now, now)
 }
