@@ -135,6 +135,13 @@ const zhCardsLocale = {
         topic: '主题',
         entity: '实体',
     },
+    knowledgeSource: {
+        eyebrow: 'Knowledge Source',
+        nativeTitle: 'UA native',
+        projectedTitle: 'Projected fallback',
+        degradedTitle: 'Degraded fallback',
+        stats: '{nodes} 节点 / {edges} 边',
+    },
     codeViewer: {
         fullFile: '完整文件',
         lines: '行',
@@ -763,6 +770,13 @@ const enCardsLocale: CardsLocale = {
         claim: 'Claim',
         topic: 'Topic',
         entity: 'Entity',
+    },
+    knowledgeSource: {
+        eyebrow: 'Knowledge Source',
+        nativeTitle: 'UA native',
+        projectedTitle: 'Projected fallback',
+        degradedTitle: 'Degraded fallback',
+        stats: '{nodes} nodes / {edges} edges',
     },
     codeViewer: {
         fullFile: 'Full file',

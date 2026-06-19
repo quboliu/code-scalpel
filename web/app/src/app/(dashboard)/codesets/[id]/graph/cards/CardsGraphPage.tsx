@@ -10,6 +10,7 @@ import type { CardsKnowledgeGraph } from './lib/cardsKnowledgeGraph'
 import {
     cardsUaKnowledgeSourceDiagnosticsToIssues,
     fetchOptionalCardsUaKnowledgeGraph,
+    type CardsUaKnowledgeSourceStatus,
 } from './lib/cardsUaKnowledgeApi'
 import {
     getCardsLocale,
@@ -30,6 +31,7 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     const [data, setData] = useState<MapGeoJSON | null>(null)
     const [model, setModel] = useState<Awaited<ReturnType<typeof buildUaCardsModel>> | null>(null)
     const [nativeKnowledgeGraph, setNativeKnowledgeGraph] = useState<CardsKnowledgeGraph | null>(null)
+    const [knowledgeSourceStatus, setKnowledgeSourceStatus] = useState<CardsUaKnowledgeSourceStatus>('missing')
     const [knowledgeSourceIssues, setKnowledgeSourceIssues] = useState<CardsGraphIssue[]>([])
     const [errMsg, setErrMsg] = useState('')
     const [localeCode, setLocaleCode] = useState<CardsLocaleCode>(() => resolveCardsLocaleCode())
@@ -46,6 +48,7 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
         setData(null)
         setModel(null)
         setNativeKnowledgeGraph(null)
+        setKnowledgeSourceStatus('missing')
         setKnowledgeSourceIssues([])
         setErrMsg('')
 
@@ -63,6 +66,7 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
                 setData(geojson)
                 setModel(nextModel)
                 setNativeKnowledgeGraph(knowledgeSource.status === 'loaded' ? knowledgeSource.graph : null)
+                setKnowledgeSourceStatus(knowledgeSource.status)
                 setKnowledgeSourceIssues(cardsUaKnowledgeSourceDiagnosticsToIssues(knowledgeSource))
                 setStatus('ready')
             })
@@ -97,6 +101,7 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
             locale={locale}
             localeCode={localeCode}
             nativeKnowledgeGraph={nativeKnowledgeGraph}
+            knowledgeSourceStatus={knowledgeSourceStatus}
             knowledgeSourceIssues={knowledgeSourceIssues}
             onLocaleChange={changeLocale}
             viewSwitch={viewSwitch}

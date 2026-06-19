@@ -3498,7 +3498,8 @@
 }
 
 .domainBackButton,
-.domainModeBadge {
+.domainModeBadge,
+.knowledgeSourceBadge {
     position: absolute;
     z-index: 10;
     border: 1px solid var(--ua-border-subtle);
@@ -3531,7 +3532,18 @@
     pointer-events: none;
 }
 
-.domainModeBadge span {
+.knowledgeSourceBadge {
+    right: 14px;
+    bottom: 14px;
+    display: grid;
+    gap: 2px;
+    max-width: min(260px, calc(100% - 28px));
+    padding: 9px 12px;
+    pointer-events: none;
+}
+
+.domainModeBadge span,
+.knowledgeSourceBadge span {
     color: var(--ua-text-muted);
     font-size: 10px;
     font-weight: 800;
@@ -3539,9 +3551,36 @@
     text-transform: uppercase;
 }
 
-.domainModeBadge strong {
+.domainModeBadge strong,
+.knowledgeSourceBadge strong {
     color: var(--ua-text-primary);
     font-size: 12px;
+}
+
+.knowledgeSourceBadge em {
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    font-style: normal;
+}
+
+.knowledgeSourceBadge_native {
+    border-color: rgba(90, 158, 111, .34);
+}
+
+.knowledgeSourceBadge_native strong {
+    color: #9fd8ad;
+}
+
+.knowledgeSourceBadge_fallback {
+    border-color: rgba(212, 165, 116, .32);
+}
+
+.knowledgeSourceBadge_warning {
+    border-color: rgba(239, 115, 115, .38);
+}
+
+.knowledgeSourceBadge_warning strong {
+    color: #f29b9b;
 }
 
 .panelBody {

@@ -61,6 +61,7 @@ import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
 import { buildCardsKnowledgeSearchHits, buildCardsKnowledgeSearchResults } from '../lib/cardsKnowledgeSearch'
+import { buildCardsKnowledgeSourceBadge } from '../lib/cardsKnowledgeSourceBadge'
 import { buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
@@ -71,6 +72,7 @@ import {
     type CardsPathSource,
 } from '../lib/cardsPathFinder'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
+import type { CardsUaKnowledgeSourceStatus } from '../lib/cardsUaKnowledgeApi'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
 import { expandedFileIdsForCardsDetailLevel, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
@@ -89,6 +91,7 @@ interface Props {
     localeCode: CardsLocaleCode
     onLocaleChange: (localeCode: CardsLocaleCode) => void
     nativeKnowledgeGraph?: CardsKnowledgeGraph | null
+    knowledgeSourceStatus?: CardsUaKnowledgeSourceStatus
     knowledgeSourceIssues?: CardsGraphIssue[]
     viewSwitch?: ReactNode
 }
@@ -108,6 +111,7 @@ function CardsGraphViewInner({
     localeCode,
     onLocaleChange,
     nativeKnowledgeGraph,
+    knowledgeSourceStatus = 'missing',
     knowledgeSourceIssues = [],
     viewSwitch,
 }: Props) {
@@ -216,6 +220,10 @@ function CardsGraphViewInner({
     const knowledgeGraph = nativeKnowledgeGraph && nativeKnowledgeGraph.stats.nodes > 0
         ? nativeKnowledgeGraph
         : projectedKnowledgeGraph
+    const knowledgeSourceBadge = useMemo(
+        () => buildCardsKnowledgeSourceBadge(knowledgeSourceStatus, knowledgeGraph, locale),
+        [knowledgeGraph, knowledgeSourceStatus, locale],
+    )
     const structuralTourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
     const knowledgeTourSteps = useMemo(() => buildCardsKnowledgeTourSteps(knowledgeGraph, locale), [knowledgeGraph, locale])
     const activeTourSteps = graphViewMode === 'knowledge' ? knowledgeTourSteps : structuralTourSteps
@@ -896,6 +904,18 @@ function CardsGraphViewInner({
                 }}
                 ariaLabel={locale.common.knowledge}
             />
+            <div
+                className={[
+                    styles.knowledgeSourceBadge,
+                    styles[`knowledgeSourceBadge_${knowledgeSourceBadge.tone}`],
+                ].join(' ')}
+                data-testid="ua-cards-knowledge-source-badge"
+                data-source-tone={knowledgeSourceBadge.tone}
+            >
+                <span>{knowledgeSourceBadge.eyebrow}</span>
+                <strong>{knowledgeSourceBadge.title}</strong>
+                <em>{knowledgeSourceBadge.detail}</em>
+            </div>
         </section>
     ) : (
         <CardsGraphCanvas
