@@ -23,6 +23,20 @@ export type CardsLayerContainerSlice = {
 const CONTAINER_W = 360
 const CONTAINER_H = 168
 const CONTAINER_ACCENT = '#8fd8c0'
+const PACKAGE_W = 300
+const PACKAGE_H = 180
+const INNER_PADDING_X = 28
+const INNER_PADDING_TOP = 74
+const INNER_PADDING_BOTTOM = 28
+const INNER_GAP_X = 28
+const INNER_GAP_Y = 24
+
+type CardsContainerLayout = {
+    position: { x: number; y: number }
+    width: number
+    height: number
+    childPositions: Map<string, { x: number; y: number }>
+}
 
 export function buildCardsLayerContainerSlice(
     nodes: CardsFlowNode[],
@@ -59,8 +73,12 @@ export function buildCardsLayerContainerSlice(
         }
     }
 
+    const layoutsByContainer = new Map(derived.containers.map((container) => [
+        container.id,
+        layoutForContainer(container, packageNodeById, expanded.has(container.id)),
+    ]))
     const containerNodes = derived.containers
-        .map((container, index) => containerNode(container, packageNodeById, options, index, expanded.has(container.id)))
+        .map((container, index) => containerNode(container, layoutsByContainer.get(container.id), options, index, expanded.has(container.id)))
 
     const expandedContainerIds = new Set(
         derived.containers
@@ -73,14 +91,29 @@ export function buildCardsLayerContainerSlice(
             .flatMap((container) => container.nodeIds),
     )
 
-    const visibleNodes = [
+    const topLevelNodes = [
         ...containerNodes,
         ...nodes.filter((node) => {
             if (!containerByChild.has(node.id)) return true
             if (collapsedChildIds.has(node.id)) return false
-            return expandedContainerIds.has(node.id)
-        }).map((node) => expandedContainerIds.has(node.id) ? { ...node, zIndex: 2 } : node),
+            return false
+        }),
     ].sort(compareNodesByPosition)
+    const expandedChildNodes = nodes
+        .filter((node) => expandedContainerIds.has(node.id))
+        .map((node) => {
+            const container = containerByChild.get(node.id)
+            const layout = container ? layoutsByContainer.get(container.id) : undefined
+            const position = layout?.childPositions.get(node.id) ?? { x: INNER_PADDING_X, y: INNER_PADDING_TOP }
+            return {
+                ...node,
+                parentId: container?.id,
+                extent: 'parent' as const,
+                position,
+                zIndex: 2,
+            }
+        })
+    const visibleNodes = [...topLevelNodes, ...expandedChildNodes]
 
     const visibleNodeIds = new Set(visibleNodes.map((node) => node.id))
     const projectedEdges = projectContainerEdges(edges, nodeToContainer, visibleNodeIds)
@@ -102,21 +135,17 @@ function packagePath(node: CardsFlowNode): string {
 
 function containerNode(
     container: CardsDerivedContainer,
-    packageNodeById: Map<string, CardsFlowNode>,
+    layout: CardsContainerLayout | undefined,
     options: CardsLayerContainerSliceOptions,
     index: number,
     isExpanded: boolean,
 ): CardsFlowNode {
-    const bounds = boundsForContainer(container, packageNodeById)
-    const width = Math.max(CONTAINER_W, Math.min(520, bounds.width + 72))
-    const height = Math.max(CONTAINER_H, Math.min(260, bounds.height + 56))
+    const width = layout?.width ?? CONTAINER_W
+    const height = layout?.height ?? CONTAINER_H
     return {
         id: container.id,
         type: 'container-card',
-        position: {
-            x: bounds.centerX - width / 2,
-            y: bounds.centerY - height / 2,
-        },
+        position: layout?.position ?? { x: 0, y: 0 },
         sourcePosition: Position.Bottom,
         targetPosition: Position.Top,
         selectable: true,
@@ -142,17 +171,19 @@ function containerNode(
     }
 }
 
-function boundsForContainer(
+function layoutForContainer(
     container: CardsDerivedContainer,
     packageNodeById: Map<string, CardsFlowNode>,
-): { centerX: number; centerY: number; width: number; height: number } {
+    isExpanded: boolean,
+): CardsContainerLayout {
     const boxes = container.nodeIds
         .map((nodeId) => packageNodeById.get(nodeId))
         .filter((node): node is CardsFlowNode => !!node)
         .map((node) => {
-            const width = nodeSize(node, 'width', 300)
-            const height = nodeSize(node, 'height', 180)
+            const width = nodeSize(node, 'width', PACKAGE_W)
+            const height = nodeSize(node, 'height', PACKAGE_H)
             return {
+                id: node.id,
                 left: node.position.x,
                 top: node.position.y,
                 right: node.position.x + width,
@@ -161,18 +192,61 @@ function boundsForContainer(
         })
 
     if (boxes.length === 0) {
-        return { centerX: 0, centerY: 0, width: CONTAINER_W, height: CONTAINER_H }
+        return {
+            position: { x: 0, y: 0 },
+            width: CONTAINER_W,
+            height: CONTAINER_H,
+            childPositions: new Map(),
+        }
     }
 
     const left = Math.min(...boxes.map((box) => box.left))
     const top = Math.min(...boxes.map((box) => box.top))
     const right = Math.max(...boxes.map((box) => box.right))
     const bottom = Math.max(...boxes.map((box) => box.bottom))
+    const centerX = (left + right) / 2
+    const centerY = (top + bottom) / 2
+    const collapsedWidth = Math.max(CONTAINER_W, Math.min(520, right - left + 72))
+    const collapsedHeight = Math.max(CONTAINER_H, Math.min(260, bottom - top + 56))
+    if (!isExpanded) {
+        return {
+            position: { x: centerX - collapsedWidth / 2, y: centerY - collapsedHeight / 2 },
+            width: collapsedWidth,
+            height: collapsedHeight,
+            childPositions: new Map(),
+        }
+    }
+
+    const childCount = boxes.length
+    const columns = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(childCount * 1.35))))
+    const rows = Math.ceil(childCount / columns)
+    const childWidth = Math.max(...boxes.map((box) => box.right - box.left), PACKAGE_W)
+    const childHeight = Math.max(...boxes.map((box) => box.bottom - box.top), PACKAGE_H)
+    const width = Math.max(CONTAINER_W, columns * childWidth + (columns - 1) * INNER_GAP_X + INNER_PADDING_X * 2)
+    const height = Math.max(CONTAINER_H, INNER_PADDING_TOP + rows * childHeight + (rows - 1) * INNER_GAP_Y + INNER_PADDING_BOTTOM)
+    const childPositions = new Map<string, { x: number; y: number }>()
+    const ordered = [...container.nodeIds]
+        .filter((nodeId) => packageNodeById.has(nodeId))
+        .sort((a, b) => {
+            const leftNode = packageNodeById.get(a)
+            const rightNode = packageNodeById.get(b)
+            if (!leftNode || !rightNode) return a.localeCompare(b)
+            return leftNode.position.y - rightNode.position.y || leftNode.position.x - rightNode.position.x || a.localeCompare(b)
+        })
+    for (let index = 0; index < ordered.length; index++) {
+        const col = index % columns
+        const row = Math.floor(index / columns)
+        childPositions.set(ordered[index], {
+            x: INNER_PADDING_X + col * (childWidth + INNER_GAP_X),
+            y: INNER_PADDING_TOP + row * (childHeight + INNER_GAP_Y),
+        })
+    }
+
     return {
-        centerX: (left + right) / 2,
-        centerY: (top + bottom) / 2,
-        width: right - left,
-        height: bottom - top,
+        position: { x: centerX - width / 2, y: centerY - height / 2 },
+        width,
+        height,
+        childPositions,
     }
 }
 

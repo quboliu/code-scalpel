@@ -58,7 +58,16 @@ describe('buildCardsLayerContainerSlice', () => {
             'pkg:auth/oauth',
             'portal:layer:Web',
         ])
-        expect(result.nodes.find((node) => node.id === 'container:folder:auth')?.data.isExpanded).toBe(true)
+        const container = result.nodes.find((node) => node.id === 'container:folder:auth')
+        const login = result.nodes.find((node) => node.id === 'pkg:auth/login')
+        const oauth = result.nodes.find((node) => node.id === 'pkg:auth/oauth')
+        expect(container?.data.isExpanded).toBe(true)
+        expect(login?.parentId).toBe('container:folder:auth')
+        expect(oauth?.parentId).toBe('container:folder:auth')
+        expect(login?.extent).toBe('parent')
+        expect(oauth?.extent).toBe('parent')
+        expect(childFitsInsideParent(login, container)).toBe(true)
+        expect(childFitsInsideParent(oauth, container)).toBe(true)
         expect(allEdgeEndpointsVisible(result.nodes, result.edges)).toBe(true)
         expect(result.edges.some((edge) => edge.source === 'pkg:auth/login' && edge.target === 'portal:layer:Web')).toBe(true)
         expect(result.edges.some((edge) => edge.source === 'container:folder:cart' && edge.target === 'portal:layer:Web')).toBe(true)
@@ -107,6 +116,20 @@ describe('buildCardsLayerContainerSlice', () => {
 function allEdgeEndpointsVisible(nodes: CardsFlowNode[], edges: CardsFlowEdge[]): boolean {
     const ids = new Set(nodes.map((node) => node.id))
     return edges.every((edge) => ids.has(edge.source) && ids.has(edge.target))
+}
+
+function childFitsInsideParent(child: CardsFlowNode | undefined, parent: CardsFlowNode | undefined): boolean {
+    if (!child || !parent) return false
+    const childStyle = child.style as { width?: number; height?: number } | undefined
+    const parentStyle = parent.style as { width?: number; height?: number } | undefined
+    const childWidth = childStyle?.width ?? 300
+    const childHeight = childStyle?.height ?? 180
+    const parentWidth = parentStyle?.width ?? 0
+    const parentHeight = parentStyle?.height ?? 0
+    return child.position.x >= 0
+        && child.position.y >= 0
+        && child.position.x + childWidth <= parentWidth
+        && child.position.y + childHeight <= parentHeight
 }
 
 function pkg(id: string, path: string, x: number, y: number): CardsFlowNode {
