@@ -27,6 +27,16 @@ describe('ua cards search modes', () => {
         })
     })
 
+    it('matches UA-style multi-token fuzzy queries through Fuse', () => {
+        const model = modelFixture()
+        const results = buildSearchResults(model, 'retriever prompt', getCardsLocale('zh'), 'fuzzy')
+
+        expect(results[0]).toMatchObject({
+            nodeId: 'sym:sym:BuildRetrieverPrompt',
+            label: 'BuildRetrieverPrompt',
+        })
+    })
+
     it('uses semantic graph context for visible node highlights', () => {
         const model = modelFixture()
         const analyzerFileNode = model.detailByPackage.get('pkg/rag')?.nodes.find((node) => node.id === 'file:pkg/rag/analyzer.go')
