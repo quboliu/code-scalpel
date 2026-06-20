@@ -213,3 +213,24 @@ native `/graph/code` 后端**已返回 193 个 per-package 层 + 节点 `codeMet
 影响：对有 map 布局的项目（如 dogfood，原 GeoJSON 多层），native-first 后层级导航**变扁平 = 功能退化**，踩"对等才 cutover/不丢功能"铁律。修复方向（focused，数据已具备）：adapter 把 `codeMeta.communityId`（或后端 `layers[]`）透传进 synthetic feature properties，让 `buildUaCardsModel` 形成 per-package/per-community 层。**优先级高于 N2/W2**。
 
 附：α 的 L2/L3（languageNotes/tags）数据已确认在 native 全部节点上存在，plumbing 活跃可见（非休眠）。
+
+## native 层级塌平：根因修复（修正了上面的初判）
+
+上面的初判（"adapter 丢 communityId"）**经深挖被证伪**。真根因有两层，靠 live 真数据逐层钉死：
+
+1. 前端 `cardsModel.ts` 的 `layerIdForPackage` **硬编码 code-scalpel 自己的目录名**（`pkg`/`web`/`internal`/`cmd`…），别的项目一律 fallback `'Project Support'` → 任意项目塌 1 层。改为**通用 `parts[0]` 顶层段分组**，连根删硬编码（task `202606200414-cards-native-layer-grouping`，commit `d8366277`/`f1481e9c`）。
+2. 但通用化后 live 暴露第二层：**native `/graph/code` 吐的 packageId 是生 import id**（`pkg:github.com/org/repo/pkg/agent`、stdlib `pkg:go/ast`），`parts[0]` 得垃圾（dogfood 39 层、zod 136 层）；而 GeoJSON 路是干净相对路径（`cmd/cli`）。修：后端 `code_graph_builder.go` 把 packageId **规范化为相对路径**（取成员文件 `path.Dir(normalizeSemanticPath(filePath))`，与 GeoJSON 同套 `/source/` 约定；无文件的包归一个 **"External"** 层）；前端 adapter `districtFeature` 改用规范化 `meta.packageId` 分组。**不动 node.ID**（边靠它）。task `202606200414-code-graph-package-path`，commit `69c90eae`/`fb849b52`/`bfc5d168`。
+
+live 验收（部署 server+frontend 到 :3000）：
+- **dogfood（Go）完美**：10 个干净真实层 `Pkg(371)/Internal(86)/Cmd(12)/Tests(8)/Agentic/Deployments/Docs/Proto/Scripts/External`，console 0，通用算法零硬编码精准还原结构。
+- **zod（TS）136→2**：主层名 ".."（345 文件）+ External。已是坏输入下的最优。
+
+验证：`go test ./pkg/api/graph -run CardsUaCode` ok（含新 normalize 单测）；`npm test -- ua-cards` 261/58 全绿；`npm run build` 通过。
+
+### 新 follow-up（独立上游任务）：zod/TS 包归属错乱
+
+zod 的 ".." 层根因在**上游 TS worker**：345 个文件**全被分到同一个 package**，且该 package 指向 `../../../opt/worker-ts/node_modules/typescript/lib`（连 TS 编译器自身 lib 文件都混进了 zod 文件集）。包归属在进 CodeGraph builder 前就坏了，**层级 fix 无法修**。属 TS 分析子系统的数据质量问题，需单独立项（与本 parity 任务解耦）。
+
+## native 质量打磨进度小结（"对等才 cutover" 维度）
+
+native-first 的功能 cutover 已完成，质量对账逐层进行中：① 前端 layer 硬编码 ✅修 ② 后端 packageId 生格式 ✅修（Go 完美）③ TS 包归属错乱 ⏳上游 follow-up。synthetic-GeoJSON 桥接的"中性 IR 改名 + 去 geometry"仍为待办 cosmetic 债。
