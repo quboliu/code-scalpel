@@ -676,6 +676,8 @@ const zhCardsLocale = {
         filesInPackage: '包内文件',
         children: '子节点',
         related: '相关',
+        languageNotes: '概念说明',
+        tags: '标签',
     },
 }
 
@@ -1352,6 +1354,8 @@ const enCardsLocale: CardsLocale = {
         filesInPackage: 'Files in package',
         children: 'Children',
         related: 'Related',
+        languageNotes: 'Language Notes',
+        tags: 'Tags',
     },
 }
 

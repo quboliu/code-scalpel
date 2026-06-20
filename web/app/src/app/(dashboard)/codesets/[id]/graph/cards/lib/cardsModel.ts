@@ -88,6 +88,10 @@ export type CardsSymbol = {
     rendered: boolean
     incoming: CardsRelation[]
     outgoing: CardsRelation[]
+    /** Structural node tags from UA native CodeGraph (absent for GeoJSON path). */
+    tags?: string[]
+    /** LLM-generated language-concept note from UA native CodeGraph (absent for GeoJSON path). */
+    languageNotes?: string
 }
 
 export type CardsFile = {
@@ -430,6 +434,8 @@ function parseGeoJSON(data: MapGeoJSON, addIssue: AddCardsGraphIssue): ParsedGra
                 rendered: false,
                 incoming: [],
                 outgoing: [],
+                tags: strArrayProp(props, 'tags'),
+                languageNotes: optionalStrProp(props, 'languageNotes'),
             }
             symbolById.set(id, symbol)
             const file = fileById.get(fileId) ?? {
@@ -1370,4 +1376,16 @@ function optionalNumProp(props: Record<string, unknown> | undefined, key: string
 function baseNameClient(path: string): string {
     const parts = path.split(/[\\/]/).filter(Boolean)
     return parts[parts.length - 1] || path
+}
+
+function optionalStrProp(props: Record<string, unknown> | undefined, key: string): string | undefined {
+    const v = props?.[key]
+    return typeof v === 'string' && v.trim() ? v.trim() : undefined
+}
+
+function strArrayProp(props: Record<string, unknown> | undefined, key: string): string[] | undefined {
+    const v = props?.[key]
+    if (!Array.isArray(v)) return undefined
+    const cleaned = v.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    return cleaned.length > 0 ? cleaned : undefined
 }

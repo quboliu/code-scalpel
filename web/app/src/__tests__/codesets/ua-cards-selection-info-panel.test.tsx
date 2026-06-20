@@ -57,6 +57,37 @@ describe('Cards InfoPanel UA node info parity', () => {
         expect(onPick).toHaveBeenCalledWith('symbol:Analyze')
     })
 
+    it('renders languageNotes collapsible and tags chips for symbol with these fields', () => {
+        const model = createModel()
+        const notes = 'A Method is a function with a receiver in Go, giving it access to the type.'
+        model.symbolSelection.symbol.languageNotes = notes
+        model.symbolSelection.symbol.tags = ['go-method', 'receiver']
+
+        render(<InfoPanel selection={model.symbolSelection} model={model} locale={getCardsLocale('zh')} onPick={vi.fn()} onOpenCode={vi.fn()} />)
+
+        // Section present but content hidden until expanded
+        expect(screen.getByTestId('ua-cards-language-notes')).toBeTruthy()
+        expect(screen.queryByTestId('ua-cards-language-notes-content')).toBeNull()
+
+        // Expand
+        fireEvent.click(screen.getByTestId('ua-cards-language-notes-toggle'))
+        expect(screen.getByTestId('ua-cards-language-notes-content').textContent).toContain(notes)
+
+        // Tags shown as chips
+        const tagRow = screen.getByTestId('ua-cards-symbol-tags')
+        expect(tagRow.textContent).toContain('go-method')
+        expect(tagRow.textContent).toContain('receiver')
+    })
+
+    it('does not render languageNotes section or tags row when symbol has none', () => {
+        const model = createModel()
+
+        render(<InfoPanel selection={model.symbolSelection} model={model} locale={getCardsLocale('zh')} onPick={vi.fn()} onOpenCode={vi.fn()} />)
+
+        expect(screen.queryByTestId('ua-cards-language-notes')).toBeNull()
+        expect(screen.queryByTestId('ua-cards-symbol-tags')).toBeNull()
+    })
+
     it('groups symbol one-hop relationships by direction and type', () => {
         const model = createModel()
         const onPick = vi.fn()
