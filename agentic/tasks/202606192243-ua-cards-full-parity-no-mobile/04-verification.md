@@ -73,3 +73,35 @@ curl -I --max-time 20 http://127.0.0.1:3000/codesets/971fb8c1-fad7-4a8a-b181-331
 观察到的待排查现象：
 
 - 自动冒烟里点击 domain 按钮后，active button 仍显示 structural。需要后续确认是 domain source 不可用导致回退、点击命中问题，还是当前 source gate 缺少明确状态。
+
+## 第二轮 H：Path / Focus source-aware 合并验证
+
+合并内容：
+
+| 切片 | 分支/提交 | 合并结果 |
+| --- | --- | --- |
+| Path / Focus source-aware | `feat/ua-cards-path-focus-source-aware` / `4839cd1d` | 已合入 `main`，合并提交 `af8f42a9` |
+
+Focused tests：
+
+```bash
+npm test -- ua-cards-pathfinder-feature.test.ts ua-cards-pathfinder-source-aware.test.tsx
+```
+
+结果：通过。2 个测试文件、13 个测试用例全部通过。
+
+兼容性 focused tests：
+
+```bash
+npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts
+```
+
+结果：通过。5 个测试文件、23 个测试用例全部通过。
+
+生产构建：
+
+```bash
+npm run build
+```
+
+结果：通过。Next.js build 完成，仍只有既有 ESLint warning。

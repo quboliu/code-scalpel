@@ -81,3 +81,11 @@
 | 77 | `git restore -- ...` / `rm -rf ...` | 从主 worktree 清理 Tour / Performance 误写内容 | 成功；主 worktree 只剩总控文档更新和 4 个既有无关脏文件 |
 | 78 | `multi_agent_v1.send_input` | 通知第二轮 workers 恢复工作且只允许在各自 worktree 内操作 | 成功 |
 | 79 | `apply_patch` | 更新总控任务文档，记录部署、冒烟、explorer 结论和误写迁移 | 成功 |
+| 80 | `git worktree list` / `git log --oneline --decorate -12` / 读取总控任务文档 | 盘点当前 UA Cards 全量对标进度与第二轮 worktree 状态 | 成功；确认第一轮已合并，第二轮 H 已提交待合并，G/I/J 有未合并改动，Native CodeGraph worktree 未创建 |
+| 81 | `git -C ../code-scalpel-feat-ua-cards-path-focus-source-aware show --stat` / `diff --stat` / 读取 04/05 文档 | 审查 H Path / Focus source-aware 分支边界与验证记录 | 成功；确认改动集中在 PathFinder source-aware 合同、GraphView 接线和测试 |
+| 82 | `git -C ../code-scalpel-feat-ua-cards-path-focus-source-aware rebase main` | 将 H 分支接到当前主分支 | 成功，无冲突 |
+| 83 | `git merge --no-ff feat/ua-cards-path-focus-source-aware` | 合并 H Path / Focus source-aware 到 main | 成功；合并提交 `af8f42a9` |
+| 84 | `npm test -- ua-cards-pathfinder-feature.test.ts ua-cards-pathfinder-source-aware.test.tsx` | 验证 H 切片 focused suite | 成功；2 个测试文件、13 个用例通过 |
+| 85 | `npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts` | 验证 H 合并后与 search/command/navigation 合同兼容 | 成功；5 个测试文件、23 个用例通过 |
+| 86 | `npm run build` | 验证 H 合并后前端生产构建 | 成功；Next.js build 通过，仅既有 ESLint warning |
+| 87 | `apply_patch` | 更新总控任务文档和验证记录 | 成功 |

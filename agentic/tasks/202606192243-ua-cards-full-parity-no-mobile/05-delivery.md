@@ -26,6 +26,16 @@ Search / Command 合并后已通过扩展 Cards focused suite：12 个测试文�
 
 全量 UA parity 尚未完成，本总控任务继续打开。下一步优先处理：
 
-- 重新接管并验证 `feat/ua-cards-search-command-sources`，让搜索与命令面板真正 source-aware。
-- 启动第二轮并发切片：Tour/Learn 对标、source-aware path/focus、桌面 layout polish、性能预算与 live 冒烟。
+- 接管并合并第二轮并发切片：Tour/Learn 对标、桌面 layout polish、性能预算与 live 冒烟。
+- 启动 Native CodeGraph source P0 切片，让结构图 source 与 UA 原生 CodeGraph 模型靠齐。
 - 每轮完成后继续按“merge → conflict resolve → focused tests → build → deploy/smoke”的方式收口。
+
+## 第二轮进展
+
+已合入 H Path / Focus source-aware：PathFinder 结果现在绑定当前 `structural | domain | knowledge` source，source mismatch 会清理旧结果，路径步骤 reveal 会切换到对应 source 后再聚焦节点。
+
+验证已通过：
+
+- PathFinder focused suite：2 个测试文件、13 个用例。
+- Search / Command / Navigation 兼容 suite：5 个测试文件、23 个用例。
+- `npm run build`：通过，仅既有 ESLint warning。

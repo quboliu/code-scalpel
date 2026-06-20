@@ -87,6 +87,25 @@
 
 第二轮合并顺序暂定：J（低 UI 冲突）→ I（CSS/布局）→ G/H（都可能接线 `CardsGraphView.tsx`，按完成质量决定先后）。每个 worker 完成后先审 diff 与 focused tests；批量合并后跑 Cards focused suite、`npm run build`，再部署和症状级验证。
 
+## 第二轮合并进展
+
+已合入 `main`：
+
+- H Path / Focus source-aware：worker 提交 `4839cd1d`，合并提交 `af8f42a9`。
+
+H 切片合并后验证：
+
+- `npm test -- ua-cards-pathfinder-feature.test.ts ua-cards-pathfinder-source-aware.test.tsx`：通过，2 个测试文件、13 个用例。
+- `npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts`：通过，5 个测试文件、23 个用例。
+- `npm run build`：通过，仅既有 ESLint warning。
+
+待接管/待合并：
+
+- G Tour / Learn source-aware：worktree 有未合并改动。
+- I Desktop layout parity：worktree 有未合并改动。
+- J Performance budget：worktree 有未合并改动，优先接管。
+- Native CodeGraph source：P0 后续切片，worktree 尚未创建成功。
+
 ## Explorer 第二轮结论
 
 第二轮只读 explorer 已完成 UA 源码对照，核心结论：
