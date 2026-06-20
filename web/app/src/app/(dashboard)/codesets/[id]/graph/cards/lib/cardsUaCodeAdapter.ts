@@ -1,5 +1,9 @@
-import type { MapGeoJSON } from '../../map/_map/lib/geojsonApi'
-import { buildUaCardsModel, type CardsGraphModel } from './cardsModel'
+import {
+    buildUaCardsModel,
+    type CardsGraphModel,
+    type CardsStructuralFeature,
+    type CardsStructuralInput,
+} from './cardsModel'
 import { parseCardsUaCodeGraph } from './cardsUaGraphGuards'
 import type {
     CardsUaCodeEdge,
@@ -34,11 +38,11 @@ export type CardsUaCodeAdapterResult = {
 
 // adaptCardsUaCodeGraph converts a UA-shaped CodeGraph into the structural
 // CardsGraphModel. Rather than fork a second model builder (which would diverge
-// from the GeoJSON path and risk losing functionality), it projects the
-// validated CodeGraph onto a properties-only MapGeoJSON and reuses the single
+// from the map-GeoJSON path and risk losing functionality), it projects the
+// validated CodeGraph onto the neutral CardsStructuralInput and reuses the single
 // canonical buildUaCardsModel. buildUaCardsModel reads feature.properties only
 // (never geometry), so search/export/path/tour all consume the exact same
-// CardsGraphModel as the legacy GeoJSON path — parity by construction.
+// CardsGraphModel as the map-GeoJSON path — parity by construction.
 export async function adaptCardsUaCodeGraph(value: unknown): Promise<CardsUaCodeAdapterResult> {
     const graph = parseCardsUaCodeGraph(value)
     if (!graph) {
@@ -52,16 +56,16 @@ export async function adaptCardsUaCodeGraph(value: unknown): Promise<CardsUaCode
     }
 
     const diagnostics: CardsUaCodeAdapterDiagnostic[] = []
-    const geojson = projectCodeGraphToGeoJSON(graph, diagnostics)
-    const model = await buildUaCardsModel(geojson)
+    const structural = projectCodeGraphToStructuralInput(graph, diagnostics)
+    const model = await buildUaCardsModel(structural)
     return { model, diagnostics }
 }
 
-function projectCodeGraphToGeoJSON(
+function projectCodeGraphToStructuralInput(
     graph: CardsUaCodeGraph,
     diagnostics: CardsUaCodeAdapterDiagnostic[],
-): MapGeoJSON {
-    const features: GeoJSON.Feature[] = []
+): CardsStructuralInput {
+    const features: CardsStructuralFeature[] = []
     const roleById = new Map<string, CardsUaCodeRole>()
     const seenNodeIds = new Set<string>()
 
@@ -134,13 +138,12 @@ function projectCodeGraphToGeoJSON(
     }
 
     return {
-        type: 'FeatureCollection',
         features,
         properties: { project: projectMeta(graph.project) },
     }
 }
 
-function districtFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): GeoJSON.Feature {
+function districtFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): CardsStructuralFeature {
     // Group by the backend-normalized packageId (repo-relative path, or the shared
     // "External" group), NOT the raw package node id: node.id is the original
     // "pkg:<import-path>" whose first '/'-segment is garbage, and it must match the
@@ -155,7 +158,7 @@ function districtFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): GeoJSON.
     })
 }
 
-function buildingFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): GeoJSON.Feature {
+function buildingFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): CardsStructuralFeature {
     return propertiesFeature(`file:${node.id}`, {
         kind: 'building',
         fileId: node.id,
@@ -164,7 +167,7 @@ function buildingFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): GeoJSON.
     })
 }
 
-function symbolFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta, fileId: string): GeoJSON.Feature {
+function symbolFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta, fileId: string): CardsStructuralFeature {
     const [startLine, endLine] = node.lineRange ?? []
     const properties: Record<string, unknown> = {
         kind: 'symbol',
@@ -186,7 +189,7 @@ function symbolFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta, fileId: str
     return propertiesFeature(`sym:${node.id}`, properties)
 }
 
-function relEdgeFeature(edge: CardsUaCodeEdge, index: number): GeoJSON.Feature {
+function relEdgeFeature(edge: CardsUaCodeEdge, index: number): CardsStructuralFeature {
     return propertiesFeature(`code-rel:${index}:${edge.source}->${edge.target}`, {
         kind: 'relEdge',
         relType: edge.type,
@@ -195,15 +198,11 @@ function relEdgeFeature(edge: CardsUaCodeEdge, index: number): GeoJSON.Feature {
     })
 }
 
-function propertiesFeature(id: string, properties: Record<string, unknown>): GeoJSON.Feature {
-    return {
-        type: 'Feature',
-        id,
-        // Geometry is structurally irrelevant: buildUaCardsModel reads only
-        // feature.properties and recomputes every position with ELK / d3-force.
-        geometry: { type: 'Point', coordinates: [0, 0] },
-        properties,
-    }
+function propertiesFeature(id: string, properties: Record<string, unknown>): CardsStructuralFeature {
+    // A kind-tagged property bag — the only payload the structural builder reads.
+    // No geometry is emitted: buildUaCardsModel recomputes every position with
+    // ELK / d3-force, so any geometry would be dead weight.
+    return { id, properties }
 }
 
 function projectMeta(project: CardsUaProjectMeta): Record<string, unknown> {
