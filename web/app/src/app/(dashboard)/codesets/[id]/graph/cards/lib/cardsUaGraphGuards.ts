@@ -16,7 +16,13 @@ import type {
     CardsUaCodeGraph,
     CardsUaCodeGraphKind,
     CardsUaCodeNodeType,
+    CardsUaCodeRole,
     CardsUaComplexity,
+    CardsUaDependencyEdge,
+    CardsUaDiagnostics,
+    CardsUaDiagnosticsBudget,
+    CardsUaDiagnosticsCount,
+    CardsUaDiagnosticsTotals,
     CardsUaDomainEdgeType,
     CardsUaDomainGraph,
     CardsUaDomainNodeType,
@@ -94,6 +100,97 @@ export function parseCardsUaGraph(value: unknown): CardsUaGraph | null {
 
 export function parseCardsUaCodeGraph(value: unknown): CardsUaCodeGraph | null {
     return isCardsUaCodeGraph(value) ? value : null
+}
+
+// ---- additive native CodeGraph fields (dependencyEdges / diagnostics) -------
+// Parsed separately from isCardsUaCodeGraph so that a malformed *new* field never
+// rejects an otherwise-valid graph: bad dependency edges are dropped item-by-item
+// and bad diagnostics simply become undefined. Legacy graphs (no new fields) yield
+// [] / undefined.
+
+export function isCardsUaDependencyEdge(value: unknown): value is CardsUaDependencyEdge {
+    if (!isRecord(value)) return false
+    return (
+        typeof value.source === 'string'
+        && value.source.trim().length > 0
+        && typeof value.target === 'string'
+        && value.target.trim().length > 0
+        && typeof value.relType === 'string'
+        && value.relType.trim().length > 0
+    )
+}
+
+export function parseCardsUaDependencyEdges(value: unknown): CardsUaDependencyEdge[] {
+    if (!isRecord(value)) return []
+    const raw = value.dependencyEdges
+    if (!Array.isArray(raw)) return []
+    const edges: CardsUaDependencyEdge[] = []
+    for (const item of raw) {
+        if (!isCardsUaDependencyEdge(item)) continue
+        edges.push({
+            source: item.source,
+            target: item.target,
+            sourceRole: isCardsUaCodeRole(item.sourceRole) ? item.sourceRole : 'package',
+            targetRole: isCardsUaCodeRole(item.targetRole) ? item.targetRole : 'package',
+            relType: item.relType,
+            count: isFiniteNumber(item.count) ? item.count : 0,
+        })
+    }
+    return edges
+}
+
+export function parseCardsUaDiagnostics(value: unknown): CardsUaDiagnostics | undefined {
+    if (!isRecord(value)) return undefined
+    const raw = value.diagnostics
+    if (!isRecord(raw)) return undefined
+    const diagnostics: CardsUaDiagnostics = {}
+    if (typeof raw.truncated === 'boolean') diagnostics.truncated = raw.truncated
+    const budget = parseDiagnosticsBudget(raw.budget)
+    if (budget) diagnostics.budget = budget
+    const totals = parseDiagnosticsTotals(raw.totals)
+    if (totals) diagnostics.totals = totals
+    return diagnostics
+}
+
+function parseDiagnosticsBudget(value: unknown): CardsUaDiagnosticsBudget | undefined {
+    if (!isRecord(value)) return undefined
+    const budget: CardsUaDiagnosticsBudget = {}
+    if (isFiniteNumber(value.maxSymbolsTotal)) budget.maxSymbolsTotal = value.maxSymbolsTotal
+    if (isFiniteNumber(value.maxSymbolsPerPackage)) budget.maxSymbolsPerPackage = value.maxSymbolsPerPackage
+    if (isFiniteNumber(value.minSymbolsPerPackage)) budget.minSymbolsPerPackage = value.minSymbolsPerPackage
+    if (typeof value.policyVersion === 'string' && value.policyVersion.trim()) budget.policyVersion = value.policyVersion
+    return Object.keys(budget).length > 0 ? budget : undefined
+}
+
+function parseDiagnosticsTotals(value: unknown): CardsUaDiagnosticsTotals | undefined {
+    if (!isRecord(value)) return undefined
+    const totals: CardsUaDiagnosticsTotals = {}
+    const roles = parseDiagnosticsCountMap(value.roles)
+    if (roles) totals.roles = roles
+    const edges = parseDiagnosticsCountMap(value.edges)
+    if (edges) totals.edges = edges
+    return Object.keys(totals).length > 0 ? totals : undefined
+}
+
+function parseDiagnosticsCountMap(value: unknown): Record<string, CardsUaDiagnosticsCount> | undefined {
+    if (!isRecord(value)) return undefined
+    const map: Record<string, CardsUaDiagnosticsCount> = {}
+    for (const [key, raw] of Object.entries(value)) {
+        if (!isRecord(raw)) continue
+        const count: CardsUaDiagnosticsCount = {}
+        if (isFiniteNumber(raw.available)) count.available = raw.available
+        if (isFiniteNumber(raw.returned)) count.returned = raw.returned
+        if (Object.keys(count).length > 0) map[key] = count
+    }
+    return Object.keys(map).length > 0 ? map : undefined
+}
+
+function isCardsUaCodeRole(value: unknown): value is CardsUaCodeRole {
+    return value === 'package' || value === 'file' || value === 'symbol'
+}
+
+function isFiniteNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value)
 }
 
 export function parseCardsUaDomainGraph(value: unknown): CardsUaDomainGraph | null {

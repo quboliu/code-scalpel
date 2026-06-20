@@ -4,13 +4,20 @@ import {
     type CardsStructuralFeature,
     type CardsStructuralInput,
 } from './cardsModel'
-import { parseCardsUaCodeGraph } from './cardsUaGraphGuards'
+import {
+    parseCardsUaCodeGraph,
+    parseCardsUaDependencyEdges,
+    parseCardsUaDiagnostics,
+} from './cardsUaGraphGuards'
+import { CARDS_UA_CODE_SELECTION_REASONS } from './cardsUaGraphTypes'
 import type {
     CardsUaCodeEdge,
     CardsUaCodeGraph,
     CardsUaCodeMeta,
     CardsUaCodeNode,
     CardsUaCodeRole,
+    CardsUaCodeSelectionReason,
+    CardsUaDependencyEdge,
     CardsUaProjectMeta,
 } from './cardsUaGraphTypes'
 
@@ -137,9 +144,23 @@ function projectCodeGraphToStructuralInput(
         features.push(relEdgeFeature(edge, relIndex++))
     }
 
+    // IMPORTS are aggregated by the backend into package->package dependency edges.
+    // They are NOT symbol relations: project them onto their own neutral
+    // `kind:'dependencyEdge'` features (endpoints are clean packageIds = layer names),
+    // never into the symbol-relation `relEdge` channel.
+    const dependencyEdges = parseCardsUaDependencyEdges(graph)
+    dependencyEdges.forEach((dependency, index) => {
+        features.push(dependencyEdgeFeature(dependency, index))
+    })
+
     return {
         features,
-        properties: { project: projectMeta(graph.project) },
+        properties: {
+            project: projectMeta(graph.project),
+            // Bounded-projection diagnostics flow to buildUaCardsModel, which raises a
+            // "sampled view" issue (-> WarningBanner) when truncated.
+            diagnostics: parseCardsUaDiagnostics(graph),
+        },
     }
 }
 
@@ -150,21 +171,36 @@ function districtFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): CardsStr
     // packageId buildingFeature emits for member files so districts and buildings
     // aggregate into the same package. Falls back to the root layer to stay
     // consistent with buildingFeature when packageId is somehow absent.
-    return propertiesFeature(`pkg:${node.id}`, {
+    const properties: Record<string, unknown> = {
         kind: 'district',
         packageId: meta.packageId?.trim() || '(root)',
         name: node.name,
-        fileCount: meta.degree ?? 0,
-    })
+        // Prefer the explicit native fileCount; fall back to the legacy degree proxy.
+        fileCount: meta.fileCount ?? meta.degree ?? 0,
+    }
+    // Pass through the backend family colour + real structural metrics so package
+    // cards stop showing a single fallback colour and a constant 100% cohesion.
+    assignDefined(properties, 'color', meta.color)
+    assignDefined(properties, 'spread', meta.spread)
+    assignDefined(properties, 'cohesion', meta.cohesion)
+    assignDefined(properties, 'symbolCount', meta.symbolCount)
+    assignDefined(properties, 'internalEdges', meta.internalEdges)
+    assignDefined(properties, 'externalEdges', meta.externalEdges)
+    assignDefined(properties, 'selectionReason', meta.selectionReason)
+    return propertiesFeature(`pkg:${node.id}`, properties)
 }
 
 function buildingFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): CardsStructuralFeature {
-    return propertiesFeature(`file:${node.id}`, {
+    const properties: Record<string, unknown> = {
         kind: 'building',
         fileId: node.id,
         packageId: meta.packageId?.trim() || '(root)',
         name: node.name,
-    })
+    }
+    assignDefined(properties, 'color', meta.color)
+    assignDefined(properties, 'symbolCount', meta.symbolCount)
+    assignDefined(properties, 'selectionReason', meta.selectionReason)
+    return propertiesFeature(`file:${node.id}`, properties)
 }
 
 function symbolFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta, fileId: string): CardsStructuralFeature {
@@ -178,7 +214,9 @@ function symbolFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta, fileId: str
         // which is exactly what the Cards symbol palette keys on.
         symbolKind: meta.originalType?.trim() || 'Symbol',
         loc: meta.loc ?? 0,
-        degree: meta.degree ?? 0,
+        // Native projection computes displayDegree in-memory over the default relation
+        // types; prefer it over the raw global degree for the "links" metric and sort.
+        degree: meta.displayDegree ?? meta.degree ?? 0,
     }
     if (typeof startLine === 'number') properties.startLine = startLine
     if (typeof endLine === 'number') properties.endLine = endLine
@@ -186,6 +224,8 @@ function symbolFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta, fileId: str
     // Only written when non-empty to avoid polluting GeoJSON for nodes without this data.
     if (node.tags.length > 0) properties.tags = node.tags
     if (node.languageNotes) properties.languageNotes = node.languageNotes
+    assignDefined(properties, 'color', meta.color)
+    assignDefined(properties, 'selectionReason', meta.selectionReason)
     return propertiesFeature(`sym:${node.id}`, properties)
 }
 
@@ -196,6 +236,22 @@ function relEdgeFeature(edge: CardsUaCodeEdge, index: number): CardsStructuralFe
         source: edge.source,
         target: edge.target,
     })
+}
+
+function dependencyEdgeFeature(dependency: CardsUaDependencyEdge, index: number): CardsStructuralFeature {
+    return propertiesFeature(`code-dep:${index}:${dependency.source}->${dependency.target}`, {
+        kind: 'dependencyEdge',
+        sourceRole: dependency.sourceRole,
+        targetRole: dependency.targetRole,
+        source: dependency.source,
+        target: dependency.target,
+        relType: dependency.relType,
+        count: dependency.count,
+    })
+}
+
+function assignDefined(properties: Record<string, unknown>, key: string, value: unknown): void {
+    if (value !== undefined) properties[key] = value
 }
 
 function propertiesFeature(id: string, properties: Record<string, unknown>): CardsStructuralFeature {
@@ -229,6 +285,16 @@ function readCodeMeta(node: CardsUaCodeNode): CardsUaCodeMeta {
         originalType: optionalString(meta.originalType),
         qualifiedName: optionalString(meta.qualifiedName),
         sourceId: optionalString(meta.sourceId),
+        // ---- native CodeGraph display projection (additive) ----
+        selectionReason: optionalSelectionReason(meta.selectionReason),
+        color: optionalString(meta.color),
+        displayDegree: optionalNumber(meta.displayDegree),
+        symbolCount: optionalNumber(meta.symbolCount),
+        fileCount: optionalNumber(meta.fileCount),
+        internalEdges: optionalNumber(meta.internalEdges),
+        externalEdges: optionalNumber(meta.externalEdges),
+        spread: optionalNumber(meta.spread),
+        cohesion: optionalNumber(meta.cohesion),
     }
 }
 
@@ -259,6 +325,12 @@ function optionalString(value: unknown): string | undefined {
 
 function optionalNumber(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+function optionalSelectionReason(value: unknown): CardsUaCodeSelectionReason | undefined {
+    return typeof value === 'string' && (CARDS_UA_CODE_SELECTION_REASONS as readonly string[]).includes(value)
+        ? value as CardsUaCodeSelectionReason
+        : undefined
 }
 
 function missingEndpoint(hasSource: boolean, hasTarget: boolean): 'source' | 'target' | 'both' {
