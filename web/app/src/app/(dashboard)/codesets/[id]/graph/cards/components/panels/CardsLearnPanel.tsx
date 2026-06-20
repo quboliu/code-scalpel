@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown'
 import styles from '../../cards.module.css'
 import type { CardsGraphModel } from '../../lib/cardsModel'
 import type { CardsLocale } from '../../lib/locales'
-import { buildCardsTourSteps, type CardsTourStep } from '../../lib/cardsTour'
+import { buildCardsTourSteps, type CardsTourReference, type CardsTourStep } from '../../lib/cardsTour'
 import { PanelTitle } from './CardsPanelPrimitives'
 
 export function CardsLearnPanel({
@@ -31,7 +31,7 @@ export function CardsLearnPanel({
     onTourPrevious: () => void
     onTourNext: () => void
     onTourEnd: () => void
-    onReveal: (nodeId: string) => void
+    onReveal: (reference: CardsTourReference) => void
 }) {
     const derivedTourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
     const tourSteps = controlledTourSteps ?? derivedTourSteps
@@ -128,10 +128,10 @@ export function CardsLearnPanel({
                         <div>
                             {currentStep.references.map((reference) => (
                                 <button
-                                    key={reference.nodeId}
+                                    key={`${reference.source}:${reference.nodeId}`}
                                     type="button"
                                     className={styles.learnReferencePill}
-                                    onClick={() => onReveal(reference.nodeId)}
+                                    onClick={() => onReveal(reference)}
                                     data-testid="ua-cards-learn-reference"
                                 >
                                     <span>{reference.title}</span>

@@ -64,7 +64,13 @@ import type { CardsDomainGraph } from '../lib/cardsDomainGraph'
 import { buildCardsKnowledgeSearchHits, buildCardsKnowledgeSearchResults } from '../lib/cardsKnowledgeSearch'
 import { buildCardsDomainSearchResults } from '../lib/cardsDomainSearch'
 import { buildCardsKnowledgeSourceBadge } from '../lib/cardsKnowledgeSourceBadge'
-import { buildCardsDomainTourSteps, buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
+import {
+    buildCardsDomainTourSteps,
+    buildCardsKnowledgeTourSteps,
+    buildCardsTourSteps,
+    type CardsTourNodeRef,
+    type CardsTourReference,
+} from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsGraphViewMode, PathFinderRevealRequest } from '../lib/cardsViewTypes'
 import {
@@ -246,13 +252,21 @@ function CardsGraphViewInner({
     const structuralTourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
     const knowledgeTourSteps = useMemo(() => buildCardsKnowledgeTourSteps(knowledgeGraph, locale), [knowledgeGraph, locale])
     const domainTourSteps = useMemo(() => (
-        domainGraph ? buildCardsDomainTourSteps(domainGraph, locale) : structuralTourSteps
-    ), [domainGraph, locale, structuralTourSteps])
+        domainGraph ? buildCardsDomainTourSteps(domainGraph, locale) : []
+    ), [domainGraph, locale])
     const activeTourSteps = graphViewMode === 'knowledge'
         ? knowledgeTourSteps
         : graphViewMode === 'domain'
             ? domainTourSteps
             : structuralTourSteps
+    const focusTourNode = useCallback((target: CardsTourNodeRef | null) => {
+        if (!target) {
+            focusProjectNode(null)
+            return
+        }
+        if (target.source !== graphViewMode) return
+        focusProjectNode(target.nodeId)
+    }, [focusProjectNode, graphViewMode])
     const { trailItems, clearTrail } = useCardsReadingTrail({
         selection: selectedSelection,
         activeLayer,
@@ -275,7 +289,7 @@ function CardsGraphViewInner({
         nextTourStep,
         previousTourStep,
         endTour,
-    } = useCardsTour(activeTourSteps, focusProjectNode)
+    } = useCardsTour(graphViewMode, activeTourSteps, focusTourNode)
     const isMobile = useCardsIsMobile()
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
@@ -584,6 +598,20 @@ function CardsGraphViewInner({
         }
         revealNode(nodeId)
     }, [model.nodeToSelection, revealNode, revealSelectionWithDetail])
+    const revealTourReference = useCallback((reference: CardsTourReference) => {
+        if (reference.source !== graphViewMode) return
+        if (reference.source === 'structural') {
+            revealNodeWithDetail(reference.nodeId)
+            return
+        }
+        if (reference.source === 'knowledge') {
+            if (knowledgeGraph.nodeById.has(reference.nodeId)) focusProjectNode(reference.nodeId)
+            return
+        }
+        if (domainGraph?.nodeById.has(reference.nodeId)) {
+            focusProjectNode(reference.nodeId)
+        }
+    }, [domainGraph, focusProjectNode, graphViewMode, knowledgeGraph.nodeById, revealNodeWithDetail])
 
     const baseNodes = useMemo(() => {
         return visibleGraphSlice.nodes.map((node) => {
@@ -890,6 +918,7 @@ function CardsGraphViewInner({
             onHistoryBack={goHistoryBack}
             onHistoryPick={goHistoryIndex}
             onReveal={revealNodeWithDetail}
+            onTourReveal={revealTourReference}
             onKnowledgeReveal={revealKnowledgeNode}
             onDomainReveal={revealDomainNode}
             onOpenCode={openCodeViewer}
