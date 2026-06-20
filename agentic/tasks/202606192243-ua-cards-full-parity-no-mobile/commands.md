@@ -46,3 +46,14 @@
 | 42 | `npm test -- ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-export-menu.test.ts ua-cards-onboarding-dismiss-parity.test.tsx ua-cards-parity-smoke.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx ua-cards-domain-native-adapter.test.ts` | 验证第一轮合并后主分支 Cards focused suite | 成功；8 个测试文件、47 个用例通过 |
 | 43 | `npm run build` | 验证第一轮合并后主分支生产构建 | 成功；Next.js build 通过，仅既有 lint warning |
 | 44 | `apply_patch` | 更新第一轮验证与交付文档 | 成功 |
+| 45 | `git status --short --branch` / `git diff --stat` / `git diff --name-only` | 接管 Search / Command worker，审查未提交改动范围 | 成功；确认改动集中在 search、command、GraphView wiring、测试与 worker 文档 |
+| 46 | `npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx` | 验证 Search / Command worker 原分支 focused suite | 成功；4 个测试文件、13 个用例通过 |
+| 47 | `apply_patch` | 补齐 Search / Command worker 的 04/05 文档和 commands | 成功 |
+| 48 | `git commit` | 提交 Search / Command source-aware worker 切片 | 成功；rebase 后提交为 `758f05bb` |
+| 49 | `git rebase main` | 将 Search / Command worker 接到最新主分支 | 成功；无冲突 |
+| 50 | `npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-export-menu.test.ts` | 验证 Search / Command rebased 分支与第一轮功能兼容 | 成功；7 个测试文件、38 个用例通过 |
+| 51 | `rm web/app/node_modules` | 清理 Search / Command worktree 中未跟踪的 `node_modules` 软链接 | 成功 |
+| 52 | `git merge --no-ff feat/ua-cards-search-command-sources` | 合并 Search / Command source-aware 切片到主分支 | 成功；合并提交 `e3f2ffa2` |
+| 53 | `npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-export-menu.test.ts ua-cards-onboarding-dismiss-parity.test.tsx ua-cards-parity-smoke.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx ua-cards-domain-native-adapter.test.ts` | 验证 Search / Command 合并后主分支扩展 Cards focused suite | 成功；12 个测试文件、60 个用例通过 |
+| 54 | `npm run build` | 验证 Search / Command 合并后主分支生产构建 | 成功；Next.js build 通过，仅既有 lint warning |
+| 55 | `apply_patch` | 更新总控任务文档中的 D 切片合并和验证结果 | 成功 |

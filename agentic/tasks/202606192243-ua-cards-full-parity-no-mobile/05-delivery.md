@@ -10,10 +10,13 @@
 - 桌面 onboarding force/query：补齐桌面端 `?onboard=force` 与 UA key 兼容能力。
 - Current-view export：导出语义改为读取当前 active view，而不是误用外层结构图 fallback。
 - Native domain 详情面板：Domain 视图节点点击后有专属信息面板，并能通过同一套 reveal/focus 入口进入相关节点。
+- Search / Command source-aware：三类视图的搜索结果统一携带 `source/revealNodeId`，domain 搜索补齐，命令面板能按当前 source 执行搜索、过滤、路径、导出、导览和视图切换。
 
 ## 验证结论
 
 已通过 Cards focused suite：8 个测试文件、47 个测试用例全部通过。
+
+Search / Command 合并后已通过扩展 Cards focused suite：12 个测试文件、60 个测试用例全部通过。
 
 已通过 `npm run build`：Next.js 生产构建成功，只有既有 lint warning。
 

@@ -53,12 +53,12 @@
 - A Active View 合同：`2baf94b5`，合并提交 `d584a75c`。
 - B Native Domain 详情：`6001f1b2`，合并提交 `ffe8d84c`。
 - C Current View Export：`abfee77a`，合并提交 `00a8895a`。
-
-D Search / Command Source-aware 尚未合并。该 worktree 有未提交实现，需要接到当前 `main` 后重新审查、补测试并再合并。
+- D Search / Command Source-aware：`758f05bb`，合并提交 `e3f2ffa2`。
 
 第一轮合并后验证：
 
 - `npm test -- ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-export-menu.test.ts ua-cards-onboarding-dismiss-parity.test.tsx ua-cards-parity-smoke.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx ua-cards-domain-native-adapter.test.ts`：通过，47 个用例。
+- D 合并后扩展 suite：`npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-export-menu.test.ts ua-cards-onboarding-dismiss-parity.test.tsx ua-cards-parity-smoke.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx ua-cards-domain-native-adapter.test.ts`：通过，60 个用例。
 - `npm run build`：通过，仅既有 lint warning。
 
 ## 第二轮候选切片
@@ -67,7 +67,6 @@ D Search / Command Source-aware 尚未合并。该 worktree 有未提交实现�
 
 | 切片 | 并发策略 | 依赖 | 验收重点 |
 | --- | --- | --- | --- |
-| D 接管 Search / Command Source-aware | 复用现有 worktree，必要时转成新分支 | 第一轮 active view 合同 | 搜索结果带 `source`；command reveal 不跳错视图；补单测 |
 | G Tour / Learn 桌面对标 | 新 worktree | active view 合同 | tour step 能聚焦当前 source；不做移动端 |
 | H Path / Focus source-aware | 新 worktree | active view 合同与 search 语义 | PathFinder 能尊重当前 source；focus 不污染其他 source selection |
 | I Desktop layout polish | 新 worktree | detail panel 合并后 | Header、sidebar、warning、loading、空状态继续贴近 UA 桌面 |
