@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -115,12 +116,17 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 	if pkg.CodeMeta["role"] != "package" || pkg.Type != "module" {
 		t.Fatalf("package node = %#v", pkg)
 	}
+	// packageId is the normalized repo-relative path (derived from member file
+	// paths), not the raw "pkg:..." node id; node.ID itself is untouched.
+	if pkg.CodeMeta["packageId"] != "internal/rag" {
+		t.Fatalf("package packageId = %v, want internal/rag", pkg.CodeMeta["packageId"])
+	}
 	file := nodesByID["file:internal/rag/context.go"]
 	if file.CodeMeta["role"] != "file" || file.Type != "file" {
 		t.Fatalf("file node = %#v", file)
 	}
-	if file.CodeMeta["packageId"] != "pkg:internal/rag" {
-		t.Fatalf("file packageId = %v, want pkg:internal/rag", file.CodeMeta["packageId"])
+	if file.CodeMeta["packageId"] != "internal/rag" {
+		t.Fatalf("file packageId = %v, want internal/rag", file.CodeMeta["packageId"])
 	}
 	symbol := nodesByID["method:internal/rag.Analyze"]
 	if symbol.CodeMeta["role"] != "symbol" {
@@ -129,8 +135,8 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 	if symbol.CodeMeta["fileId"] != "file:internal/rag/context.go" {
 		t.Fatalf("symbol fileId = %v", symbol.CodeMeta["fileId"])
 	}
-	if symbol.CodeMeta["packageId"] != "pkg:internal/rag" {
-		t.Fatalf("symbol packageId = %v", symbol.CodeMeta["packageId"])
+	if symbol.CodeMeta["packageId"] != "internal/rag" {
+		t.Fatalf("symbol packageId = %v, want internal/rag", symbol.CodeMeta["packageId"])
 	}
 	if symbol.CodeMeta["originalType"] != "Method" {
 		t.Fatalf("symbol originalType = %v, want Method", symbol.CodeMeta["originalType"])
@@ -161,5 +167,94 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 	}
 	if _, err := json.Marshal(out); err != nil {
 		t.Fatalf("marshal UA code graph: %v", err)
+	}
+}
+
+// TestBuildCardsUaCodeGraphNormalizesPackageIds exercises the real native data
+// shape that broke layer grouping: package node ids carry the "pkg:" prefix plus a
+// full import path, file nodes carry absolute extraction-root file paths, and
+// external (stdlib / third-party) packages exist only as import targets with no
+// files. The normalized packageId must be a clean repo-relative path for internal
+// packages, "(root)" for module-root files and a single shared "External" layer for
+// every external package — while node.ID stays the raw id so edges never break.
+func TestBuildCardsUaCodeGraphNormalizesPackageIds(t *testing.T) {
+	const (
+		agentPkg = "pkg:github.com/quboliu/code-scalpel/backend/pkg/agent"
+		agentSrc = "/tmp/job-7/source/pkg/agent/agent.go"
+		rootPkg  = "pkg:github.com/quboliu/code-scalpel/backend"
+		rootSrc  = "/tmp/job-7/source/main.go"
+	)
+	graph := &GraphResponse{
+		GraphVersion: "graph-v1",
+		Nodes: []GraphNode{
+			{ID: agentPkg, Type: "Package", Name: "agent", Properties: map[string]any{"qualified_name": "github.com/quboliu/code-scalpel/backend/pkg/agent", "file_count": "1"}},
+			{ID: "file:agent/agent.go", Type: "File", Name: "agent.go", Properties: map[string]any{"file": agentSrc}},
+			{ID: "func:agent.Run", Type: "Function", Name: "Run", Properties: map[string]any{"file": agentSrc}},
+			{ID: rootPkg, Type: "Package", Name: "main", Properties: map[string]any{"file_count": "1"}},
+			{ID: "file:root/main.go", Type: "File", Name: "main.go", Properties: map[string]any{"file": rootSrc}},
+			{ID: "pkg:go/ast", Type: "Package", Name: "ast"},
+			{ID: "pkg:sync/atomic", Type: "Package", Name: "atomic"},
+		},
+		Edges: []neo4j.Edge{
+			{Source: agentPkg, Target: "file:agent/agent.go", Type: "CONTAINS"},
+			{Source: "file:agent/agent.go", Target: "func:agent.Run", Type: "DECLARES"},
+			{Source: rootPkg, Target: "file:root/main.go", Type: "CONTAINS"},
+			{Source: agentPkg, Target: "pkg:go/ast", Type: "IMPORTS"},
+			{Source: agentPkg, Target: "pkg:sync/atomic", Type: "IMPORTS"},
+		},
+	}
+
+	out := BuildCardsUaCodeGraph(&models.Project{Name: "Dogfood"}, graph)
+
+	nodesByID := map[string]CardsUaCodeNode{}
+	for _, node := range out.Nodes {
+		nodesByID[node.ID] = node
+	}
+	wantPackageID := map[string]string{
+		agentPkg:              "pkg/agent",
+		"file:agent/agent.go": "pkg/agent",
+		"func:agent.Run":      "pkg/agent",
+		rootPkg:               "(root)",
+		"file:root/main.go":   "(root)",
+		"pkg:go/ast":          "External",
+		"pkg:sync/atomic":     "External",
+	}
+	for id, want := range wantPackageID {
+		node, ok := nodesByID[id]
+		if !ok {
+			t.Fatalf("missing node %q in output", id)
+		}
+		if got := node.CodeMeta["packageId"]; got != want {
+			t.Fatalf("node %q packageId = %v, want %q", id, got, want)
+		}
+		// node.ID must remain the raw id (edge endpoints depend on it).
+		if node.ID != id {
+			t.Fatalf("node id mutated: got %q, want %q", node.ID, id)
+		}
+		// No normalized packageId may ever leak a raw "pkg:" import-path id.
+		if pid, _ := node.CodeMeta["packageId"].(string); strings.HasPrefix(pid, "pkg:") {
+			t.Fatalf("node %q leaked raw packageId %q", id, pid)
+		}
+	}
+
+	layersByName := map[string]CardsUaLayer{}
+	for _, layer := range out.Layers {
+		layersByName[layer.Name] = layer
+	}
+	for _, name := range []string{"pkg/agent", "(root)", "External"} {
+		if _, ok := layersByName[name]; !ok {
+			t.Fatalf("missing %q layer; layers = %#v", name, out.Layers)
+		}
+	}
+	if got := len(out.Layers); got != 3 {
+		t.Fatalf("layers = %d, want 3 (pkg/agent + (root) + External): %#v", got, out.Layers)
+	}
+	external := layersByName["External"]
+	gotExternal := map[string]bool{}
+	for _, id := range external.NodeIDs {
+		gotExternal[id] = true
+	}
+	if !gotExternal["pkg:go/ast"] || !gotExternal["pkg:sync/atomic"] {
+		t.Fatalf("External layer must collapse both external packages, got %#v", external.NodeIDs)
 	}
 }
