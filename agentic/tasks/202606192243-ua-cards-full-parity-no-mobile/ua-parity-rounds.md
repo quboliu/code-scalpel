@@ -233,4 +233,18 @@ zod 的 ".." 层根因在**上游 TS worker**：345 个文件**全被分到同�
 
 ## native 质量打磨进度小结（"对等才 cutover" 维度）
 
-native-first 的功能 cutover 已完成，质量对账逐层进行中：① 前端 layer 硬编码 ✅修 ② 后端 packageId 生格式 ✅修（Go 完美）③ TS 包归属错乱 ⏳上游 follow-up。synthetic-GeoJSON 桥接的"中性 IR 改名 + 去 geometry"仍为待办 cosmetic 债。
+native-first 的功能 cutover 已完成，质量对账逐层进行中：① 前端 layer 硬编码 ✅修 ② 后端 packageId 生格式 ✅修（Go 完美）③ TS 包归属错乱 ⏳上游 follow-up。
+
+## 第五轮（功能 backlog 收尾）
+
+- **N2 领域节点详情分项列表 + flow 可点击**（task `202606201057-ua-cards-domain-node-detail-lists`，worker `2466e320` → 合并 `011e63e1`）：`cardsDomainInfo.ts` 保留 entities/businessRules/crossDomainInteractions 数组结构（不再 join 单串）+ 结构化 flow steps；`CardsDomainInfoPanel` 渲染独立列表 + 有序可点击 step 卡片（onReveal 到实现节点）。单测 11/11 + 全量 426/426。
+- **改名：结构 builder 输入扶正为中性 IR**（task `202606201057-ua-cards-structural-input-rename`，worker `ee5df110`，refactor）：`buildUaCardsModel` 输入 `MapGeoJSON` → 中性 `CardsStructuralInput`（geometry 可选、properties 可空以兼容地图路赋值）；native adapter 去掉伪造的 dummy `geometry:[0,0]` 与 `type:'Feature'`/`'FeatureCollection'`；**cards→map 类型依赖彻底解除**。保形硬证据：**261 既有用例零测试改动全绿 + tsc 0 新错**（行为未变）。把"妥协"扶正成"好设计"，cosmetic 债已还。
+
+合并后验证：`npm test -- ua-cards` 58 文件 268 用例全绿；`npm run build` 通过。
+live 验收（部署 frontend）：dogfood structural 仍 10 干净层、sidebar 渲染、console 0 —— **改名零回归（中性 IR 保形成立）**；domain 视图渲染正常（107 节点 + cross-domain 边、console 0、无回归），N2 详情面板逻辑由单测覆盖（深层导航未用 harness 点到，非缺陷）。
+
+**进行中**：W2 i18n 补 ja/ko/ru/zh-TW 四 locale（sonnet 翻译中，TS build 兜底完整性）。
+
+## 功能对标收口状态
+
+规划内 UA 桌面**功能面对标实质收口**：R1-R5 + native 层级根因修复全部 land。剩余仅：① W2 i18n（进行中，翻译）② zod/TS 包归属（上游、主动延后）③ native 质量持续对账（目前无新已知缺口）。功能层面"还差哪些功能"已基本清零。
