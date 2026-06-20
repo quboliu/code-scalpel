@@ -173,6 +173,10 @@ function symbolFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta, fileId: str
     }
     if (typeof startLine === 'number') properties.startLine = startLine
     if (typeof endLine === 'number') properties.endLine = endLine
+    // Structural node metadata: tags and languageNotes from UA native CodeGraph node.
+    // Only written when non-empty to avoid polluting GeoJSON for nodes without this data.
+    if (node.tags.length > 0) properties.tags = node.tags
+    if (node.languageNotes) properties.languageNotes = node.languageNotes
     return propertiesFeature(`sym:${node.id}`, properties)
 }
 

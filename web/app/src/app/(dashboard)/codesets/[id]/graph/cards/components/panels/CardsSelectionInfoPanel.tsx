@@ -157,11 +157,53 @@ export function InfoPanel({
                     [locale.panel.outgoing, symbol.outgoing.length],
                 ]}
             />
+            {symbol.languageNotes && (
+                <LanguageNotesSection notes={symbol.languageNotes} locale={locale} />
+            )}
+            {symbol.tags && symbol.tags.length > 0 && (
+                <SymbolTagRow tags={symbol.tags} locale={locale} />
+            )}
             <SourceLocator selection={selection} locale={locale} onOpenCode={onOpenCode} />
             <CardsRelationshipPanel selection={selection} model={model} locale={locale} onPick={onPick} />
             <RelationList title={locale.panel.outgoing} relations={symbol.outgoing} locale={locale} onPick={onPick} />
             <RelationList title={locale.panel.incoming} relations={symbol.incoming} locale={locale} onPick={onPick} incoming />
         </div>
+    )
+}
+
+function LanguageNotesSection({ notes, locale }: { notes: string; locale: CardsLocale }) {
+    const [expanded, setExpanded] = useState(false)
+    return (
+        <section className={styles.languageNotesSection} data-testid="ua-cards-language-notes">
+            <button
+                type="button"
+                className={styles.languageNotesToggle}
+                onClick={() => setExpanded((v) => !v)}
+                aria-expanded={expanded}
+                data-testid="ua-cards-language-notes-toggle"
+            >
+                <span>{locale.panel.languageNotes}</span>
+                <span className={styles.languageNotesToggleHint}>
+                    {expanded ? locale.common.clickToCollapse : locale.common.clickToExpand}
+                </span>
+            </button>
+            {expanded && (
+                <p className={styles.languageNotesContent} data-testid="ua-cards-language-notes-content">
+                    {notes}
+                </p>
+            )}
+        </section>
+    )
+}
+
+function SymbolTagRow({ tags, locale }: { tags: string[]; locale: CardsLocale }) {
+    return (
+        <>
+            <SectionTitle>{locale.panel.tags}</SectionTitle>
+            <div className={styles.symbolTagList} data-testid="ua-cards-symbol-tags">
+                {tags.slice(0, 20).map((tag) => <span key={tag}>{tag}</span>)}
+            </div>
+        </>
     )
 }
 

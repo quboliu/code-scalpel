@@ -4903,6 +4903,66 @@
     font-size: 11px;
 }
 
+.languageNotesSection {
+    margin-bottom: 4px;
+}
+
+.languageNotesToggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 4px 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    margin: 14px 0 6px;
+}
+
+.languageNotesToggle:hover {
+    color: var(--ua-text-primary);
+}
+
+.languageNotesToggleHint {
+    color: var(--ua-text-muted);
+    font-size: 10px;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+}
+
+.languageNotesContent {
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    background: var(--ua-elevated);
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 6px;
+    color: var(--ua-text-primary);
+    font-size: 12.5px;
+    line-height: 1.65;
+}
+
+.symbolTagList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.symbolTagList span {
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 999px;
+    background: var(--ua-elevated);
+    padding: 4px 8px;
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+}
+
 .knowledgeRelationList {
     display: flex;
     flex-direction: column;

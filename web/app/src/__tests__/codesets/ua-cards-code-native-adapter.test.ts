@@ -60,6 +60,33 @@ describe('UA cards code native adapter', () => {
         ])
     })
 
+    it('passes through tags and languageNotes from UA code node to CardsSymbol', async () => {
+        const graph = codeGraphFixture()
+        // Inject languageNotes and tags into the Alpha symbol node (index 2)
+        graph.nodes[2] = {
+            ...graph.nodes[2],
+            languageNotes: 'In Go, a function is a first-class value that can be passed as an argument.',
+            tags: ['go-function', 'http-handler'],
+        }
+
+        const result = await adaptCardsUaCodeGraph(graph)
+
+        expect(result.model).not.toBeNull()
+        const alpha = result.model!.symbols.find((s) => s.id === 'sym:Alpha')
+        expect(alpha?.tags).toEqual(['go-function', 'http-handler'])
+        expect(alpha?.languageNotes).toBe('In Go, a function is a first-class value that can be passed as an argument.')
+    })
+
+    it('omits tags and languageNotes from CardsSymbol when UA node has empty tags and no languageNotes', async () => {
+        const result = await adaptCardsUaCodeGraph(codeGraphFixture())
+
+        expect(result.model).not.toBeNull()
+        const alpha = result.model!.symbols.find((s) => s.id === 'sym:Alpha')
+        // Fixture nodes have tags=[] and no languageNotes — adapter should leave both undefined
+        expect(alpha?.tags).toBeUndefined()
+        expect(alpha?.languageNotes).toBeUndefined()
+    })
+
     it('skips dangling relationship edges and records a diagnostic', async () => {
         const graph = codeGraphFixture()
         graph.edges.push(edge('sym:Alpha', 'sym:Missing', 'calls', 0.5))
