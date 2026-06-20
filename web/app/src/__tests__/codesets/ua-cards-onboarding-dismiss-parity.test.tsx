@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CardsOnboardingOverlay } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsOnboardingOverlay'
 import {
     CARDS_ONBOARDING_DISMISSED_STORAGE_KEY,
+    CARDS_ONBOARDING_LEGACY_DISMISSED_STORAGE_KEY,
     CARDS_ONBOARDING_STEP_STORAGE_KEY,
     useCardsOnboarding,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsOnboarding'
@@ -12,6 +13,7 @@ import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/
 describe('useCardsOnboarding UA dismiss parity', () => {
     beforeEach(() => {
         window.localStorage.clear()
+        window.history.replaceState(null, '', '/')
     })
 
     it('persists a remembered dismiss so Cards is not covered again on remount', async () => {
@@ -25,6 +27,7 @@ describe('useCardsOnboarding UA dismiss parity', () => {
 
         expect(screen.getByTestId('onboarding-state').textContent).toBe('false:0')
         expect(window.localStorage.getItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY)).toBe('1')
+        expect(window.localStorage.getItem(CARDS_ONBOARDING_LEGACY_DISMISSED_STORAGE_KEY)).toBeNull()
 
         unmount()
         render(<OnboardingProbe />)
@@ -45,6 +48,7 @@ describe('useCardsOnboarding UA dismiss parity', () => {
 
         expect(screen.getByTestId('onboarding-state').textContent).toBe('false:0')
         expect(window.localStorage.getItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY)).toBeNull()
+        expect(window.localStorage.getItem(CARDS_ONBOARDING_LEGACY_DISMISSED_STORAGE_KEY)).toBeNull()
 
         unmount()
         render(<OnboardingProbe />)
@@ -54,7 +58,7 @@ describe('useCardsOnboarding UA dismiss parity', () => {
         })
     })
 
-    it('keeps legacy dismissed users quiet while allowing manual replay', async () => {
+    it('uses the UA canonical dismissed key while allowing manual replay', async () => {
         window.localStorage.setItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY, '1')
         render(<OnboardingProbe />)
 
@@ -65,6 +69,34 @@ describe('useCardsOnboarding UA dismiss parity', () => {
         fireEvent.click(screen.getByText('open'))
 
         expect(screen.getByTestId('onboarding-state').textContent).toBe('true:0')
+        expect(window.localStorage.getItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY)).toBe('1')
+    })
+
+    it('keeps legacy dismissed users quiet and migrates them to the UA key', async () => {
+        window.localStorage.setItem(CARDS_ONBOARDING_LEGACY_DISMISSED_STORAGE_KEY, '1')
+        render(<OnboardingProbe />)
+
+        await waitFor(() => {
+            expect(screen.getByTestId('onboarding-state').textContent).toBe('false:0')
+        })
+
+        expect(window.localStorage.getItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY)).toBe('1')
+        expect(window.localStorage.getItem(CARDS_ONBOARDING_LEGACY_DISMISSED_STORAGE_KEY)).toBe('1')
+
+        fireEvent.click(screen.getByText('open'))
+
+        expect(screen.getByTestId('onboarding-state').textContent).toBe('true:0')
+    })
+
+    it('forces onboarding from the UA query even after a remembered dismiss', async () => {
+        window.history.replaceState(null, '', '/codesets/demo/graph/cards?onboard=force')
+        window.localStorage.setItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY, '1')
+        render(<OnboardingProbe />)
+
+        await waitFor(() => {
+            expect(screen.getByTestId('onboarding-state').textContent).toBe('true:0')
+        })
+
         expect(window.localStorage.getItem(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY)).toBe('1')
     })
 
