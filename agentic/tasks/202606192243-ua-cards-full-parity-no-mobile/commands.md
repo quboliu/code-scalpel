@@ -117,3 +117,15 @@
 | 113 | `docker compose -p deployments up -d --build frontend` | 重建 frontend 到 :3000 拉取 G+I | 成功；frontend 重建重启，HTTP 200 |
 | 114 | `frontend-verify`（withPage 临时脚本） | Cards 路由真实 Chromium 冒烟：截图+量 sidebar header/body 几何+console 门禁 | 成功；dogfood 完整 dashboard 渲染，header/body 垂直堆叠不重叠，console error 0；无 map 布局的样例进 empty 态 |
 | 115 | `apply_patch` | 更新 rounds / 05-delivery / commands 记录第二轮收口 | 成功 |
+| 116 | `git push origin main` | 推送第二轮 5 个 commit | 成功；`4495ca80..959f1d82`，照例 dependabot 漏洞提示（按既定要求不处理） |
+| 117 | `git -C ...native... rebase main` + `mv task docs` | rebase native worktree 到含 G/I 的 main，移入 task 文档 | 成功；确认 CardsGraphPage 含 I 改动 |
+| 118 | `Agent`（general-purpose, opus, 后台） | 派 opus subagent 在 worktree 纵切实施 R3 Native CodeGraph | 成功；3 commit（d7296af9/7710f6bf/3b0cfbd6） |
+| 119 | `go build ./pkg/api/...` + `go test CardsUaCode` + `npm test -- ua-cards`（worktree 独立复核） | 不盲信自报，复核 R3 | 成功；go ok、前端 236 用例全绿 |
+| 120 | `grep geometry/coordinates cardsModel.ts` + 读 cardsUaCodeAdapter.ts | 把关 synthetic-GeoJSON 桥接决策 | 成功；builder 零 geometry 引用、kind 对齐 → 判定非垫片，建议合并 |
+| 121 | `git merge --no-ff feat/ua-cards-native-codegraph-source` | 合并 R3 到 main | 成功；合并提交 `5fdc6759`，无冲突 |
+| 122 | `go test CardsUaCode` + `npm test -- ua-cards` + `npm run build`（main） | R3 post-merge 复核 | 成功；go ok、236 用例、build 通过 |
+| 123 | `docker compose -p deployments up -d --build server frontend` | 部署 R3（含后端新 endpoint）到 :3000 | 成功；server+frontend 重建启动 |
+| 124 | `curl /graph/code`（dogfood/zod/fastapi/redis） | 验证 native endpoint 返数据 | 成功；全项目 200 返 2000 节点；zod/fastapi 无 map 布局也有数据 |
+| 125 | `frontend-verify`（withPage，zod + dogfood） | live payoff 验收 | 成功；zod 经 native 渲染完整结构图（此前"尚未准备好"），SIDEBAR_READY=true、console 0；dogfood native-first 无回归 |
+| 126 | `Agent`（Explore, sonnet, 后台） | UA 桌面功能面 vs Cards delta 盘点 | 成功；产出剩余 backlog（P1-P4），无大件结构缺口 |
+| 127 | `apply_patch` | 更新 rounds / 05-delivery / commands 记录 R3 收口与剩余 backlog | 成功 |

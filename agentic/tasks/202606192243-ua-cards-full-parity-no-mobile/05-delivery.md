@@ -58,6 +58,16 @@ Search / Command 合并后已通过扩展 Cards focused suite：12 个测试文�
 - `npm run build`：通过，仅既有 ESLint warning。
 - 部署 :3000 真实 Chromium 冒烟（dogfood 19MB 真实布局）：完整 Cards dashboard 渲染，sidebar header/body 两层 wrapper 垂直堆叠不重叠，header toolbar/三类 source/persona/detail-level/各功能按钮/search 全在，onboarding tour 弹窗正常，console error 0。
 
-## 第三轮入口（待推进）
+## 第三轮收口（Native CodeGraph source）
 
-- Native CodeGraph source（task `202606200026`，worktree `feat/ua-cards-native-codegraph-source`）：让 Cards structural 优先消费 Neo4j 派生的 UA CodeGraph，Map GeoJSON 降为 fallback。live 冒烟已确认 structural 依赖预生成 map 布局是当前最大数据缺口，佐证此切片 P0 定位。
+opus subagent 在 worktree 纵切 S1-S4，主持 review + 独立复核后合并 `5fdc6759`（worker `d7296af9`/`7710f6bf`/`3b0cfbd6`）。
+
+- 后端新增只读 `GET /api/v1/projects/:id/graph/code`，从 Neo4j code facts 派生 UA CodeGraph，与 domain/knowledge 同级、复用 auth/cache、零新表。
+- 前端 native-first：先试 native code source，未 loaded 才回落 Map GeoJSON + `buildUaCardsModel`。核心决策 synthetic-GeoJSON 桥接（adapter 投射 properties-only GeoJSON 喂唯一 canonical builder），对等 by construction，非垫片。
+- 验证：`go test CardsUaCode` ok；`npm test -- ua-cards` 57 文件 236 用例；`npm run build` 通过。
+- **live payoff**：部署 :3000，zod（此前无 map 布局 → "尚未准备好"）现经 native 渲染完整结构图 dashboard，console error 0；dogfood native-first 无回归。结构图不再依赖预生成 map 布局。
+- follow-up（不阻塞）：builder 输入类型 `MapGeoJSON` 改名为中性结构输入类型；native 路径可顺带透传 `tags`/`languageNotes` 解锁 backlog L2/L3。
+
+## 剩余 UA parity backlog
+
+详见 `ua-parity-rounds.md`「剩余 UA parity backlog」节。规划内主体已走完，剩余为细粒度尾巴：P1 小件即可做（M2 知识 content 预览 / X2 LayerLegend 滚动 / G2 Fn 子开关）、P2 中件（N2 领域分项列表+flow 可点击）、P3（L2/L3 结构 languageNotes/tags，借 R3 native 解锁）、P4 大件纯翻译（W2 i18n 四 locale，优先级最低）。

@@ -166,3 +166,27 @@ J 切片合并后在 main 验证：
 - 当前 Knowledge 点击用 `focusProjectNode(nodeId)`，对 native Knowledge 节点是否等价于“选择该 source 节点”需要合并时重点确认。
 - 当前导出 SVG/PNG 依赖外层 `useReactFlow()`，Knowledge canvas 内层 provider 时容易导出错误 source。C 切片必须修成显式 current source payload。
 - 搜索和命令的结果必须可 reveal 到正确图源；不能只返回 node id，否则 domain/knowledge/structural 的导航语义会混淆。
+
+## 第三轮收口（Native CodeGraph source）
+
+- 实施：opus subagent 在 `feat/ua-cards-native-codegraph-source` worktree 纵切 S1-S4。worker 提交 `d7296af9`(S1 后端 endpoint)/`7710f6bf`(S2+S3 前端)/`3b0cfbd6`(S4 文档)，合并提交 `5fdc6759`。
+- 核心架构决策（主持已 review 认可）：**synthetic-GeoJSON 桥接**。adapter 不另写结构 builder，而是把校验后的 CodeGraph 投射成 properties-only 的 MapGeoJSON，喂给唯一 canonical `buildUaCardsModel`。亲验 `cardsModel.ts` 零 `geometry`/`coordinates` 引用、kind 分支（district/building/symbol/relEdge）与 adapter 投射精确对齐 → native 与 GeoJSON 两路产出同型 `CardsGraphModel`，对等 by construction，**非兼容垫片**。
+- 后端 `GET /graph/code` 与 domain/knowledge 同级、复用 auth/cache/`GetProjectKnowledgeFacts`、零新表零 migration、producer 不可用返 204。
+- 验证（合并后 main）：`go test ./pkg/api/graph -run CardsUaCode` ok；前端 `npm test -- ua-cards` 57 文件 236 用例全绿；`npm run build` 通过。
+- **live payoff 验收（部署 server+frontend 到 :3000 真实 Chromium）**：新 `/graph/code` 对全部样例返数据（dogfood 2000 节点/1416 边、zod 2000 节点/1365 边、fastapi 2000 节点、redis 2000 节点）。**zod（此前因无 map 布局显示"尚未准备好"）现 `SIDEBAR_READY=true`，经 native CodeGraph 渲染完整结构图 dashboard，`statusPanelText=null`，console error 0**；dogfood 走 native-first 无回归（SIDEBAR_READY=true、console 0）。结构图不再依赖预生成 map 布局——R3 根因目标达成。节点上限 2000（perf budget），超限经 WarningBanner 暴露 diagnostics。
+- follow-up（cosmetic、不阻塞）：把 builder 输入类型从 `MapGeoJSON` 改名为中性的结构输入类型，消除"构造假 GeoJSON"的阅读困惑。
+
+## 剩余 UA parity backlog（基于 UA 源码 delta，按重量级+优先级）
+
+只读 Explore 把 UA 桌面 24 功能域对照本项目实现，结论：规划内 parity 主体已走完，无大件结构缺口；剩余为细粒度尾巴。多个域我们更深（3 级导航/source-aware/Command Palette/Reading Trail/native sources）。
+
+- **P1 小件·数据就绪·即可做**：
+  - M2 知识节点 `content` 原始预览块（截断 1500 字 + Show More）—— `cardsKnowledgeGraph.ts:24` 已有 `content` 字段未渲染，~20 行，无依赖。
+  - X2 LayerLegend 全部层可滚动 —— 去掉 `CardsLayerLegend.tsx` 的 `slice(0,3)` 改滚动容器，~5-10 行。
+  - G2 `showFunctionsInClassView` Fn 子开关（symbol 视图隐藏 function 节点中间态）—— 小 UI + 1 state，filter 已有 symbol 路径。
+- **P2 中件·真实 UX 价值**：
+  - N2 领域节点 entities/businessRules/crossDomainInteractions 拆独立列表 + flow steps 可点击卡片 —— `cardsDomainInfo.ts:127-131` 已取数组但 `join` 成单行丢分项，需保留结构 + 面板按 UA `DomainNodeDetails` 渲染 + flow step onReveal 联动。
+- **P3 小件 UI·原卡数据管道·R3 顺带解锁**：
+  - L2 结构节点 `languageNotes` 可折叠块（UI ~30 行）/ L3 结构节点 `tags` chips（UI ~15 行）。原卡在 map GeoJSON 不输出这两字段；**R3 的 native CodeGraph node 合同已带 `tags`+`languageNotes`**，扩展 `cardsUaCodeAdapter` 透传进 properties 即可在 native 路径解锁。
+- **P4 大件但纯翻译·低风险·可延后**：
+  - W2 i18n 补 `ja/ko/ru/zh-TW` 四 locale —— `locales.ts` 基础设施就绪，4 locale × 150+ key，纯翻译工时；zh+en 已覆盖主受众，优先级最低。
