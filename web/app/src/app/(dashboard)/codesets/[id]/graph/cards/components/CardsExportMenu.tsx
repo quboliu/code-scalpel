@@ -8,11 +8,8 @@ import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import { buildCardsDiffAnalysisMarkdown } from '../lib/cardsDiffOverlay'
 import type { CardsLocale } from '../lib/locales'
 import {
-    buildCardsCleanSvg,
-    buildCardsCurrentGraphExport,
-    buildCardsDomainGraphExport,
-    buildCardsKnowledgeGraphExport,
-    buildCardsVisibleGraph,
+    buildCardsActiveGraphExport,
+    buildCardsActiveGraphSvg,
     buildCardsEdgesCsv,
     buildCardsNodesCsv,
     buildCardsOnboardingGuideMarkdown,
@@ -84,10 +81,10 @@ export function CardsExportMenu({
         downloadText(
             'code-scalpel-cards-onboarding.md',
             'text/markdown;charset=utf-8',
-            buildCardsOnboardingGuideMarkdown(model, locale),
+            buildCardsOnboardingGuideMarkdown(model, locale, undefined, graphViewMode),
         )
         updateOpen(false)
-    }, [locale, model, updateOpen])
+    }, [graphViewMode, locale, model, updateOpen])
 
     const exportDiffAnalysis = useCallback(() => {
         if (!diffOverlay || diffOverlay.changedNodeIds.size === 0) return
@@ -100,64 +97,65 @@ export function CardsExportMenu({
     }, [diffOverlay, locale, model, updateOpen])
 
     const exportGraphJson = useCallback(() => {
-        if (graphViewMode === 'knowledge' && knowledgeGraph && knowledgeGraph.stats.nodes > 0) {
-            downloadText(
-                'code-scalpel-cards-knowledge-graph.json',
-                'application/json;charset=utf-8',
-                JSON.stringify(buildCardsKnowledgeGraphExport(knowledgeGraph), null, 2),
-            )
-            updateOpen(false)
-            return
-        }
-
-        if (graphViewMode === 'domain' && domainGraph && domainGraph.stats.nodes > 0) {
-            downloadText(
-                'code-scalpel-cards-domain-graph.json',
-                'application/json;charset=utf-8',
-                JSON.stringify(buildCardsDomainGraphExport(domainGraph), null, 2),
-            )
-            updateOpen(false)
-            return
-        }
-
-        const nodes = reactFlow.getNodes() as CardsFlowNode[]
-        const edges = reactFlow.getEdges() as CardsFlowEdge[]
-        if (buildCardsVisibleGraph(nodes, edges).nodes.length === 0) {
+        const structuralNodes = graphViewMode === 'structural' ? reactFlow.getNodes() as CardsFlowNode[] : []
+        const structuralEdges = graphViewMode === 'structural' ? reactFlow.getEdges() as CardsFlowEdge[] : []
+        const result = buildCardsActiveGraphExport({
+            source: graphViewMode,
+            model,
+            structuralNodes,
+            structuralEdges,
+            viewport: graphViewMode === 'structural' ? reactFlow.getViewport() : { x: 0, y: 0, zoom: 1 },
+            knowledgeGraph,
+            domainGraph,
+        })
+        if (!result) {
             window.alert(locale.exportMenu.noGraphData)
             return
         }
         downloadText(
-            'code-scalpel-cards-graph.json',
+            result.filename,
             'application/json;charset=utf-8',
-            JSON.stringify(buildCardsCurrentGraphExport(model, nodes, edges, reactFlow.getViewport()), null, 2),
+            JSON.stringify(result.payload, null, 2),
         )
         updateOpen(false)
     }, [domainGraph, graphViewMode, knowledgeGraph, locale.exportMenu.noGraphData, model, reactFlow, updateOpen])
 
     const exportGraphSvg = useCallback(() => {
-        const result = buildCardsCleanSvg(reactFlow.getNodes(), reactFlow.getEdges())
+        const result = buildCardsActiveGraphSvg({
+            source: graphViewMode,
+            structuralNodes: graphViewMode === 'structural' ? reactFlow.getNodes() as CardsFlowNode[] : [],
+            structuralEdges: graphViewMode === 'structural' ? reactFlow.getEdges() as CardsFlowEdge[] : [],
+            knowledgeGraph,
+            domainGraph,
+        })
         if (!result) {
             window.alert(locale.exportMenu.noGraphData)
             return
         }
-        downloadText('code-scalpel-cards-graph.svg', 'image/svg+xml;charset=utf-8', result.svgContent)
+        downloadText(result.filename, 'image/svg+xml;charset=utf-8', result.svgContent)
         updateOpen(false)
-    }, [locale.exportMenu.noGraphData, reactFlow, updateOpen])
+    }, [domainGraph, graphViewMode, knowledgeGraph, locale.exportMenu.noGraphData, reactFlow, updateOpen])
 
     const exportGraphPng = useCallback(async () => {
-        const result = buildCardsCleanSvg(reactFlow.getNodes(), reactFlow.getEdges())
+        const result = buildCardsActiveGraphSvg({
+            source: graphViewMode,
+            structuralNodes: graphViewMode === 'structural' ? reactFlow.getNodes() as CardsFlowNode[] : [],
+            structuralEdges: graphViewMode === 'structural' ? reactFlow.getEdges() as CardsFlowEdge[] : [],
+            knowledgeGraph,
+            domainGraph,
+        })
         if (!result) {
             window.alert(locale.exportMenu.noGraphData)
             return
         }
         try {
             const blob = await svgToPngBlob(result.svgContent, result.width, result.height)
-            downloadBlob(blob, 'code-scalpel-cards-graph.png')
+            downloadBlob(blob, result.filename.replace(/\.svg$/, '.png'))
             updateOpen(false)
         } catch (error) {
             window.alert(`${locale.exportMenu.pngFailed}: ${error instanceof Error ? error.message : String(error)}`)
         }
-    }, [locale.exportMenu.noGraphData, locale.exportMenu.pngFailed, reactFlow, updateOpen])
+    }, [domainGraph, graphViewMode, knowledgeGraph, locale.exportMenu.noGraphData, locale.exportMenu.pngFailed, reactFlow, updateOpen])
 
     const exportNodes = useCallback(() => {
         downloadText('code-scalpel-cards-nodes.csv', 'text/csv;charset=utf-8', buildCardsNodesCsv(model))

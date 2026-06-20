@@ -3,15 +3,38 @@ import type { Edge, Node, Viewport } from '@xyflow/react'
 import type { CardsFile, CardsFlowEdge, CardsFlowNode, CardsGraphModel, CardsNodeData, CardsPackage, CardsRelation, CardsSymbol } from './cardsModel'
 import type { CardsDomainGraph } from './cardsDomainGraph'
 import type { CardsKnowledgeGraph } from './cardsKnowledgeGraph'
+import { layoutCardsKnowledgeGraph } from './cardsKnowledgeForceLayout'
 import type { CardsLocale } from './locales'
 import { normalizeSourcePath } from './cardsViewUtils'
+import type { CardsGraphViewMode } from './cardsViewTypes'
 
 type ExportableNode = Pick<Node, 'id' | 'position' | 'width' | 'height' | 'type' | 'data'> & { hidden?: boolean }
 type ExportableEdge = Pick<Edge, 'id' | 'source' | 'target' | 'type' | 'data'> & { hidden?: boolean }
+export type CardsGraphExportSource = CardsGraphViewMode
+export type CardsGraphExportScope = 'current-visible-graph' | 'full-graph'
+export type CardsActiveGraphExportInput = {
+    source: CardsGraphExportSource
+    model: CardsGraphModel
+    structuralNodes: CardsFlowNode[]
+    structuralEdges: CardsFlowEdge[]
+    viewport: Viewport
+    knowledgeGraph?: CardsKnowledgeGraph | null
+    domainGraph?: CardsDomainGraph | null
+    exportedAt?: string
+}
+export type CardsActiveGraphSvgInput = {
+    source: CardsGraphExportSource
+    structuralNodes: CardsFlowNode[]
+    structuralEdges: CardsFlowEdge[]
+    knowledgeGraph?: CardsKnowledgeGraph | null
+    domainGraph?: CardsDomainGraph | null
+}
 const GUIDE_FILE_LIMIT = 40
 const GUIDE_HOTSPOT_LIMIT = 20
 const GUIDE_RELATION_LIMIT = 40
 const GUIDE_PACKAGES_PER_LAYER_LIMIT = 8
+const KNOWLEDGE_EXPORT_NODE_BASE_WIDTH = 188
+const KNOWLEDGE_EXPORT_NODE_BASE_HEIGHT = 76
 
 export function buildCardsOverviewExport(model: CardsGraphModel, exportedAt = new Date().toISOString()) {
     return {
@@ -46,6 +69,8 @@ export function buildCardsCurrentGraphExport(
     const visibleGraph = buildCardsVisibleGraph(nodes, edges)
     return {
         exportedAt,
+        exportSource: 'structural' as const,
+        exportScope: 'current-visible-graph' as const,
         stats: model.stats,
         viewport,
         nodes: visibleGraph.nodes.map((node) => ({
@@ -72,6 +97,8 @@ export function buildCardsKnowledgeGraphExport(
 ) {
     return {
         exportedAt,
+        exportSource: 'knowledge' as const,
+        exportScope: 'full-graph' as const,
         kind: 'knowledge',
         stats: graph.stats,
         communityIds: graph.communityIds,
@@ -123,6 +150,8 @@ export function buildCardsDomainGraphExport(
 ) {
     return {
         exportedAt,
+        exportSource: 'domain' as const,
+        exportScope: 'full-graph' as const,
         kind: 'domain',
         stats: graph.stats,
         layers: graph.layers.map((layer) => ({
@@ -238,10 +267,62 @@ export function buildCardsEdgesCsv(model: CardsGraphModel): string {
     return rowsToCsv(rows)
 }
 
+export function buildCardsActiveGraphExport(input: CardsActiveGraphExportInput) {
+    const exportedAt = input.exportedAt ?? new Date().toISOString()
+
+    if (input.source === 'knowledge') {
+        if (!input.knowledgeGraph || input.knowledgeGraph.stats.nodes === 0) return null
+        return {
+            source: 'knowledge' as const,
+            scope: 'full-graph' as const,
+            filename: cardsGraphExportFilename('knowledge', 'json'),
+            payload: buildCardsKnowledgeGraphExport(input.knowledgeGraph, exportedAt),
+        }
+    }
+
+    if (input.source === 'domain') {
+        if (!input.domainGraph || input.domainGraph.stats.nodes === 0) return null
+        return {
+            source: 'domain' as const,
+            scope: 'full-graph' as const,
+            filename: cardsGraphExportFilename('domain', 'json'),
+            payload: buildCardsDomainGraphExport(input.domainGraph, exportedAt),
+        }
+    }
+
+    if (buildCardsVisibleGraph(input.structuralNodes, input.structuralEdges).nodes.length === 0) return null
+    return {
+        source: 'structural' as const,
+        scope: 'current-visible-graph' as const,
+        filename: cardsGraphExportFilename('structural', 'json'),
+        payload: buildCardsCurrentGraphExport(
+            input.model,
+            input.structuralNodes,
+            input.structuralEdges,
+            input.viewport,
+            exportedAt,
+        ),
+    }
+}
+
+export function buildCardsActiveGraphSvg(input: CardsActiveGraphSvgInput) {
+    const graph = activeGraphSvgGraph(input)
+    if (!graph) return null
+    const result = buildCardsCleanSvg(graph.nodes, graph.edges)
+    if (!result) return null
+    return {
+        source: graph.source,
+        scope: graph.scope,
+        filename: cardsGraphExportFilename(graph.source, 'svg'),
+        ...result,
+    }
+}
+
 export function buildCardsOnboardingGuideMarkdown(
     model: CardsGraphModel,
     locale: CardsLocale,
     generatedAt = new Date().toISOString(),
+    source: CardsGraphExportSource = 'structural',
 ): string {
     const labels = locale.onboardingGuide
     const lines: string[] = []
@@ -256,6 +337,7 @@ export function buildCardsOnboardingGuideMarkdown(
     lines.push(`| ${labels.metric} | ${labels.value} |`)
     lines.push('|---|---|')
     lines.push(`| ${labels.generatedAt} | ${escapeTable(generatedAt)} |`)
+    lines.push(`| Active source | ${source} |`)
     lines.push(`| ${locale.common.packages} | ${model.stats.packages} |`)
     lines.push(`| ${locale.common.files} | ${model.stats.files} |`)
     lines.push(`| ${locale.common.symbols} | ${model.stats.symbols} |`)
@@ -361,6 +443,83 @@ export function buildCardsOnboardingGuideMarkdown(
     lines.push(`*${labels.footer}*`)
     lines.push('')
     return lines.join('\n')
+}
+
+function activeGraphSvgGraph(input: CardsActiveGraphSvgInput): { source: CardsGraphExportSource; scope: CardsGraphExportScope; nodes: ExportableNode[]; edges: ExportableEdge[] } | null {
+    if (input.source === 'knowledge') {
+        if (!input.knowledgeGraph || input.knowledgeGraph.stats.nodes === 0) return null
+        return {
+            source: 'knowledge',
+            scope: 'full-graph',
+            nodes: knowledgeExportNodes(input.knowledgeGraph),
+            edges: input.knowledgeGraph.edges.map((edge) => ({
+                id: edge.id,
+                source: edge.source,
+                target: edge.target,
+                type: 'knowledge-edge',
+                data: {
+                    kind: 'relation',
+                    relType: edge.relType,
+                    sourceEntity: edge.source,
+                    targetEntity: edge.target,
+                },
+            })),
+        }
+    }
+
+    if (input.source === 'domain') {
+        if (!input.domainGraph || input.domainGraph.stats.nodes === 0) return null
+        return {
+            source: 'domain',
+            scope: 'full-graph',
+            nodes: input.domainGraph.nodes,
+            edges: input.domainGraph.edges,
+        }
+    }
+
+    return {
+        source: 'structural',
+        scope: 'current-visible-graph',
+        nodes: input.structuralNodes,
+        edges: input.structuralEdges,
+    }
+}
+
+function knowledgeExportNodes(graph: CardsKnowledgeGraph): ExportableNode[] {
+    return layoutCardsKnowledgeGraph(graph).nodes.map((node) => {
+        const dimensions = knowledgeExportNodeDimensions(node.degree)
+        return {
+            id: node.id,
+            type: 'knowledge-card',
+            position: {
+                x: node.x - dimensions.width / 2,
+                y: node.y - dimensions.height / 2,
+            },
+            width: dimensions.width,
+            height: dimensions.height,
+            data: {
+                kind: node.kind,
+                label: node.label,
+                subtitle: node.subtitle || node.detail,
+                detail: node.detail,
+                accent: node.color,
+                metric: `${node.degree} links`,
+            },
+        }
+    })
+}
+
+function knowledgeExportNodeDimensions(degree: number): { width: number; height: number } {
+    const scale = Math.min(1.35, Math.max(0.92, 0.92 + degree * 0.025))
+    return {
+        width: Math.round(KNOWLEDGE_EXPORT_NODE_BASE_WIDTH * scale),
+        height: Math.round(KNOWLEDGE_EXPORT_NODE_BASE_HEIGHT * scale),
+    }
+}
+
+function cardsGraphExportFilename(source: CardsGraphExportSource, extension: 'json' | 'svg' | 'png'): string {
+    if (source === 'structural') return `code-scalpel-cards-graph.${extension}`
+    return `code-scalpel-cards-${source}-graph.${extension}`
 }
 
 export function buildCardsCleanSvg(nodes: ExportableNode[], edges: ExportableEdge[]): { svgContent: string; width: number; height: number } | null {
