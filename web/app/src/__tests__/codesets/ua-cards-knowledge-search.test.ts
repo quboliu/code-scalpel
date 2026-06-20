@@ -27,8 +27,10 @@ describe('Cards Knowledge search', () => {
         const labelResults = buildCardsKnowledgeSearchResults(graph, 'ContextAssembler', getCardsLocale('zh'), 'fuzzy')
         expect(labelResults[0]).toMatchObject({
             nodeId: 'article:context-assembler',
+            revealNodeId: 'article:context-assembler',
             label: 'ContextAssembler overview',
             scope: 'knowledge',
+            source: 'knowledge',
         })
         expect(labelResults[0].selection).toBeUndefined()
         expect(labelResults[0].detail).toContain('pkg/rag/context.go')

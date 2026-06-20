@@ -62,6 +62,7 @@ import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
 import type { CardsDomainGraph } from '../lib/cardsDomainGraph'
 import { buildCardsKnowledgeSearchHits, buildCardsKnowledgeSearchResults } from '../lib/cardsKnowledgeSearch'
+import { buildCardsDomainSearchResults } from '../lib/cardsDomainSearch'
 import { buildCardsKnowledgeSourceBadge } from '../lib/cardsKnowledgeSourceBadge'
 import { buildCardsDomainTourSteps, buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
@@ -460,12 +461,12 @@ function CardsGraphViewInner({
         Math.max(5, model.packages.length + model.files.length + model.symbols.length)
     ), [model.files.length, model.packages.length, model.symbols.length])
     const structuralSearchResults = useMemo(() => (
-        graphViewMode === 'knowledge'
+        graphViewMode !== 'structural'
             ? []
             : buildSearchResults(model, q, locale, searchMode, structuralSearchResultLimit)
     ), [graphViewMode, locale, model, q, searchMode, structuralSearchResultLimit])
     const structuralSearchState = useMemo(() => {
-        if (graphViewMode === 'knowledge') {
+        if (graphViewMode !== 'structural') {
             return {
                 hitIds: new Set<string>(),
                 containerHitCounts: new Map<string, number>(),
@@ -492,11 +493,23 @@ function CardsGraphViewInner({
             ? buildCardsKnowledgeSearchHits(knowledgeGraph, q, searchMode)
             : new Set<string>()
     ), [graphViewMode, knowledgeGraph, q, searchMode])
+    const domainSearchSource = useMemo(() => ({
+        graph: domainGraph,
+        model,
+        locale,
+    }), [domainGraph, locale, model])
+    const domainSearchResults = useMemo(() => (
+        graphViewMode === 'domain'
+            ? buildCardsDomainSearchResults(domainSearchSource, q, searchMode)
+            : []
+    ), [domainSearchSource, graphViewMode, q, searchMode])
     const searchResults = useMemo(() => (
         graphViewMode === 'knowledge'
             ? buildCardsKnowledgeSearchResults(knowledgeGraph, q, locale, searchMode)
-            : structuralSearchResults.slice(0, 5)
-    ), [graphViewMode, knowledgeGraph, locale, q, searchMode, structuralSearchResults])
+            : graphViewMode === 'domain'
+                ? domainSearchResults
+                : structuralSearchResults.slice(0, 5)
+    ), [domainSearchResults, graphViewMode, knowledgeGraph, locale, q, searchMode, structuralSearchResults])
     const graphNodeById = useMemo(() => new Map(visibleGraphSlice.nodes.map((node) => [node.id, node])), [visibleGraphSlice.nodes])
     const detailExpandedFileIds = useMemo(() => {
         return expandedFileIdsForCardsDetailLevel(detailLevel, activePackage, expandedFileIds)
@@ -792,10 +805,13 @@ function CardsGraphViewInner({
         locale,
         localeCode,
         theme,
+        activeView: graphViewMode,
+        setGraphViewMode,
         openSearch: openSearchInput,
         openFilter: () => setFilterPanelOpen(true),
         openPathFinder,
         openExportMenu: () => setExportMenuOpen(true),
+        startCurrentTour: () => goLearnTourStep(0),
         fitCurrentView,
         showOverview: showOverviewMode,
         openHelp,
@@ -803,6 +819,8 @@ function CardsGraphViewInner({
         setTheme,
     }), [
         fitCurrentView,
+        graphViewMode,
+        goLearnTourStep,
         locale,
         localeCode,
         onLocaleChange,
@@ -933,7 +951,14 @@ function CardsGraphViewInner({
                 if (result.selection) {
                     revealSelectionWithDetail(result.selection, result.nodeId)
                 } else if (result.scope === 'knowledge') {
-                    focusProjectNode(result.nodeId)
+                    focusProjectNode(result.revealNodeId ?? result.nodeId)
+                } else if (result.scope === 'domain') {
+                    const revealNodeId = result.revealNodeId ?? result.nodeId
+                    if (domainGraph?.nodeById.has(revealNodeId)) {
+                        focusProjectNode(revealNodeId)
+                    } else {
+                        revealNodeWithDetail(revealNodeId)
+                    }
                 }
                 closeSearch()
             }}

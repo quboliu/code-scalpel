@@ -451,7 +451,9 @@ export function buildSearchResults(model: CardsGraphModel, query: string, locale
             type: candidate.type,
             detail: candidate.detail,
             relevance: score.relevance,
+            revealNodeId: candidate.nodeId,
             scope: 'structure' as const,
+            source: 'structural' as const,
             selection: candidate.selection as CardsSelection,
         }))
         .sort((a, b) => b.relevance - a.relevance || kindRank(a.selection.kind) - kindRank(b.selection.kind) || a.label.localeCompare(b.label))
