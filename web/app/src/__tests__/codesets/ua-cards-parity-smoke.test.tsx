@@ -96,7 +96,7 @@ describe('Cards UA parity smoke', () => {
 
         fireEvent.click(screen.getByTestId('cards-knowledge-node-symbol:AnalyzeFlow'))
         await waitFor(() => {
-            expect(screen.getByTestId('ua-cards-node-identity').textContent).toContain('AnalyzeFlow')
+            expect(screen.getByTestId('ua-cards-knowledge-info-panel').textContent).toContain('AnalyzeFlow')
         })
 
         fireEvent.click(screen.getByTestId('ua-cards-mode-structural'))
