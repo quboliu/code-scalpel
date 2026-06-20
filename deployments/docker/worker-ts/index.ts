@@ -66,7 +66,10 @@ class Emitter {
   private nodes = new Map<string, IRNode>();
   private edges = new Map<string, IREdge>();
   private declarationNodes = new Map<ts.Declaration, string>();
-  private packageId: string;
+  // 包归属：按相对源根的目录派包（package = 目录，对齐 Go/Java），key 为相对目录，
+  // 根目录文件用空字符串 key（根包）。
+  private packageIds = new Map<string, string>();
+  private rootPackageName: string;
   private fileIds = new Map<string, string>();
   private externalTypes = new Map<string, string>();
   private sourceRoot: string;
@@ -78,21 +81,13 @@ class Emitter {
     this.sourceRoot = sourceRoot;
     this.program = program;
     this.checker = checker;
-    const packageName = path.basename(sourceRoot) || "root";
-    this.packageId = `package:${stableKey(packageName)}`;
-    this.addNode({
-      id: this.packageId,
-      type: "NODE_TYPE_PACKAGE",
-      name: packageName,
-      qualifiedName: packageName,
-      properties: { provenance: "static" },
-    });
+    this.rootPackageName = path.basename(sourceRoot) || "root";
   }
 
   emit(): Record<string, unknown> {
     const sourceFiles = this.program
       .getSourceFiles()
-      .filter((file) => !file.isDeclarationFile && isUnderRoot(file.fileName, this.sourceRoot));
+      .filter((file) => this.isProjectSourceFile(file));
 
     for (const file of sourceFiles) {
       this.registerFile(file);
@@ -130,10 +125,24 @@ class Emitter {
   }
 
   private registerFile(file: ts.SourceFile): void {
+    this.linesOfCode += file.text.split(/\r\n|\r|\n/).length;
+    this.ensureFileNode(file);
+  }
+
+  // ensureFileNode 幂等登记一个项目 FILE 节点，并把它挂到「按目录推导的真实 package」下
+  // （package = 目录，对齐 Go/Java）。registerFile 主循环与 AST 遍历中的 fileId() 共用它，
+  // 保证同一文件只产出一个 FILE 节点和一条 PACKAGE→FILE CONTAINS 边。
+  private ensureFileNode(file: ts.SourceFile): string {
+    const existing = this.fileIds.get(file.fileName);
+    if (existing) {
+      return existing;
+    }
     const rel = relativePath(this.sourceRoot, file.fileName);
     const id = `file:${stableKey(rel)}`;
     this.fileIds.set(file.fileName, id);
-    this.linesOfCode += file.text.split(/\r\n|\r|\n/).length;
+    const pkgKey = packageKeyForRel(rel);
+    const pkgQualified = pkgKey === "" ? this.rootPackageName : pkgKey;
+    const pkgId = this.packageIdForKey(pkgKey);
     this.addNode({
       id,
       type: "NODE_TYPE_FILE",
@@ -146,9 +155,45 @@ class Emitter {
         endLine: file.getLineAndCharacterOfPosition(file.end).line + 1,
         endColumn: file.getLineAndCharacterOfPosition(file.end).character + 1,
       },
-      properties: { provenance: "static" },
+      properties: { provenance: "static", package: pkgQualified },
     });
-    this.addEdge(this.packageId, id, "EDGE_TYPE_CONTAINS");
+    this.addEdge(pkgId, id, "EDGE_TYPE_CONTAINS");
+    return id;
+  }
+
+  // packageIdForKey 懒创建（或复用）一个目录 package 节点。pkgKey 为相对源根的目录路径，
+  // 空字符串表示源根本身（根包，名取 sourceRoot 的 basename）。
+  private packageIdForKey(pkgKey: string): string {
+    const existing = this.packageIds.get(pkgKey);
+    if (existing) {
+      return existing;
+    }
+    const qualified = pkgKey === "" ? this.rootPackageName : pkgKey;
+    // id 基于 pkgKey（相对目录；根包用一个不可能成为相对目录的哨兵），保证根包不会与某个
+    // 恰好和源根 basename 同名的顶层子目录撞 id（如 src/src、app/app）。qualifiedName 仍取
+    // 可读的目录/根名用于展示与分组。
+    const idBasis = pkgKey === "" ? "(module-root)" : pkgKey;
+    const id = `package:${stableKey(idBasis)}`;
+    this.packageIds.set(pkgKey, id);
+    this.addNode({
+      id,
+      type: "NODE_TYPE_PACKAGE",
+      name: pkgKey === "" ? this.rootPackageName : path.posix.basename(pkgKey),
+      qualifiedName: qualified,
+      properties: { provenance: "static", package: qualified },
+    });
+    return id;
+  }
+
+  // isProjectSourceFile 判定一个 SourceFile 是否属于「被分析项目」：非声明文件(.d.ts)、位于
+  // 源根之内、且不在任何 node_modules 段下。编译器自带的 lib.*.d.ts（源根外）与第三方
+  // node_modules 依赖均被排除，避免它们被当成项目文件归进项目 package。
+  private isProjectSourceFile(file: ts.SourceFile): boolean {
+    return (
+      !file.isDeclarationFile &&
+      isUnderRoot(file.fileName, this.sourceRoot) &&
+      !isExternalPath(file.fileName)
+    );
   }
 
   private registerDeclarations(file: ts.SourceFile): void {
@@ -305,7 +350,11 @@ class Emitter {
       if (direct) {
         return direct;
       }
-      if (isFunctionLikeWithBodyOrSignature(declaration)) {
+      // 只把「位于项目源文件」的调用目标物化为项目函数节点。解析到编译器 lib
+      // (lib.*.d.ts) 或 node_modules 依赖的目标一律丢弃——它们是外部代码，不应被
+      // 当成项目符号，更不能借此把外部 .d.ts 文件挂进项目 package（对齐 Go
+      // shouldFilterPkg 过滤外部调用目标）。
+      if (isFunctionLikeWithBodyOrSignature(declaration) && this.isProjectSourceFile(declaration.getSourceFile())) {
         return this.addFunctionLikeDeclaration(declaration);
       }
     }
@@ -446,33 +495,10 @@ class Emitter {
   }
 
   private fileId(file: ts.SourceFile): string {
-    let id = this.fileIds.get(file.fileName);
-    if (id) {
-      return id;
-    }
-    // 懒注册：AST 遍历过程中可能引用源码根外的 .d.ts（TypeScript 自带 lib.*.d.ts /
-    // node_modules 类型定义）。这些文件没在 registerFile 主循环登记，但 type checker
-    // 解析签名时还是会回到它们。为了让 fileId() 不抛错，按需在此补 FILE 节点 +
-    // 一条 PACKAGE→FILE CONTAINS 边。standard lib / node_modules 走 provenance=external。
-    const rel = relativePath(this.sourceRoot, file.fileName);
-    id = `file:${stableKey(file.fileName)}`;
-    this.fileIds.set(file.fileName, id);
-    this.addNode({
-      id,
-      type: "NODE_TYPE_FILE",
-      name: path.basename(file.fileName),
-      qualifiedName: rel,
-      location: {
-        filePath: rel,
-        startLine: 1,
-        startColumn: 1,
-        endLine: file.getLineAndCharacterOfPosition(file.end).line + 1,
-        endColumn: file.getLineAndCharacterOfPosition(file.end).character + 1,
-      },
-      properties: { provenance: "external" },
-    });
-    this.addEdge(this.packageId, id, "EDGE_TYPE_CONTAINS");
-    return id;
+    // 所有项目文件已在 registerFile 主循环登记；外部文件已在 resolvedCallTarget 源头
+    // 排除（不会走到这里）。ensureFileNode 幂等：命中即返回，未命中则按目录派包补登记，
+    // 绝不再把外部 .d.ts 挂进项目 package。
+    return this.ensureFileNode(file);
   }
 
   private addNode(node: IRNode): void {
@@ -632,6 +658,25 @@ function findProtoPath(): string {
 function isUnderRoot(fileName: string, root: string): boolean {
   const relative = path.relative(root, fileName);
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+// isExternalPath 判定一个绝对/相对路径是否落在 node_modules 段下（编译器自身或第三方依赖）。
+// 用 posix 归一后匹配 "/node_modules/" 段（含开头与结尾边界），与平台分隔符无关。
+function isExternalPath(fileName: string): boolean {
+  const norm = fileName.split(path.sep).join("/");
+  return (
+    norm.includes("/node_modules/") ||
+    norm.startsWith("node_modules/") ||
+    norm.endsWith("/node_modules") ||
+    norm === "node_modules"
+  );
+}
+
+// packageKeyForRel 由「相对源根的文件路径」推导其 package key = 所在目录（posix）。
+// 根目录文件（dirname 为 "." 或空）返回空字符串，表示根包。
+function packageKeyForRel(rel: string): string {
+  const dir = path.posix.dirname(rel);
+  return dir === "." || dir === "" || dir === "/" ? "" : dir;
 }
 
 function relativePath(root: string, fileName: string): string {
