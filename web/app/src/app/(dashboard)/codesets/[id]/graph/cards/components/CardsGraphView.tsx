@@ -66,12 +66,13 @@ import { buildCardsDomainSearchResults } from '../lib/cardsDomainSearch'
 import { buildCardsKnowledgeSourceBadge } from '../lib/cardsKnowledgeSourceBadge'
 import { buildCardsDomainTourSteps, buildCardsKnowledgeTourSteps, buildCardsTourSteps } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
-import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
+import type { CardsGraphViewMode, PathFinderRevealRequest } from '../lib/cardsViewTypes'
 import {
     buildDomainPathSource,
     buildKnowledgePathSource,
     buildStructuralPathSource,
     buildUnsupportedPathSource,
+    resolveSelectedPathNodeId,
     type CardsPathSource,
 } from '../lib/cardsPathFinder'
 import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
@@ -189,7 +190,7 @@ function CardsGraphViewInner({
         resetPathFinder,
         resetPathFinderView,
         setPathFinderResult,
-    } = useCardsPathFinder()
+    } = useCardsPathFinder(graphViewMode)
     const {
         filters,
         detailLevel,
@@ -279,6 +280,7 @@ function CardsGraphViewInner({
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
     const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
+    const [pendingPathReveal, setPendingPathReveal] = useState<PathFinderRevealRequest | null>(null)
     const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
     const [expandedLayerContainerIdsByLayer, setExpandedLayerContainerIdsByLayer] = useState<Record<string, string[]>>({})
     const [pendingContainerFocusId, setPendingContainerFocusId] = useState<string | null>(null)
@@ -672,6 +674,10 @@ function CardsGraphViewInner({
         }
         return buildStructuralPathSource(pathFinderCandidates, viewEdges, locale)
     }, [domainGraph, graphViewMode, knowledgeGraph, locale, pathFinderCandidates, viewEdges])
+    const pathFinderSelectedNodeId = useMemo(
+        () => resolveSelectedPathNodeId(pathFinderSource, selectedNodeId),
+        [pathFinderSource, selectedNodeId],
+    )
     const tourHighlightedNodeSet = useMemo(() => new Set(tourHighlightedNodeIds), [tourHighlightedNodeIds])
 
     const nodes = useMemo(() => {
@@ -837,6 +843,22 @@ function CardsGraphViewInner({
     useEffect(() => {
         resetPathFinderView()
     }, [focusedNodeId, graphViewMode, resetPathFinderView, sliceKey])
+
+    const handlePathFinderReveal = useCallback((request: PathFinderRevealRequest) => {
+        setPendingPathReveal(request)
+        if (graphViewMode !== request.source) changeGraphViewMode(request.source)
+    }, [changeGraphViewMode, graphViewMode])
+
+    useEffect(() => {
+        if (!pendingPathReveal || graphViewMode !== pendingPathReveal.source) return
+
+        setPendingPathReveal(null)
+        if (pendingPathReveal.source === 'structural') {
+            revealNodeWithDetail(pendingPathReveal.nodeId)
+            return
+        }
+        focusProjectNode(pendingPathReveal.nodeId)
+    }, [focusProjectNode, graphViewMode, pendingPathReveal, revealNodeWithDetail])
 
     const handleMobileSidebarTabChange = useCallback((tab: CardsSidebarTab) => {
         if (tab === 'info' || tab === 'files') setMobileTab(tab)
@@ -1148,9 +1170,9 @@ function CardsGraphViewInner({
                         <CardsPathFinderModal
                             source={pathFinderSource}
                             locale={locale}
-                            selectedNodeId={selectedNodeId}
+                            selectedNodeId={pathFinderSelectedNodeId}
                             onClose={closePathFinder}
-                            onReveal={revealNodeWithDetail}
+                            onReveal={handlePathFinderReveal}
                             onResult={setPathFinderResult}
                         />
                     )}
