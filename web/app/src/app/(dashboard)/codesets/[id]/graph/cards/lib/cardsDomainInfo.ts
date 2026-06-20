@@ -19,6 +19,15 @@ export type CardsDomainPanelRelation = {
     targetSummary: string
 }
 
+/** 结构化的 flow step，用于 Panel 逐项列出并支持 reveal 跳转 */
+export type CardsDomainFlowStep = {
+    order: number
+    label: string
+    sourcePath: string
+    lineRange: string
+    revealNodeId: string
+}
+
 export type CardsDomainInfo = {
     nodeId: string
     title: string
@@ -31,6 +40,16 @@ export type CardsDomainInfo = {
     incoming: CardsDomainPanelRelation[]
     metadataRows: Array<[string, string]>
     sourceRows: Array<[string, string]>
+    /** domain 型：实体列表（分项，不 join） */
+    entityList: string[]
+    /** domain 型：业务规则列表（分项，不 join） */
+    businessRuleList: string[]
+    /** domain 型：跨领域交互列表（分项，不 join） */
+    crossDomainList: string[]
+    /** flow 型：入口点文本（突出显示） */
+    entryPointMeta: string
+    /** flow 型：有序 step 卡片列表（可 reveal） */
+    flowSteps: CardsDomainFlowStep[]
 }
 
 const MAX_DOMAIN_RELATIONS_PER_DIRECTION = 20
@@ -54,6 +73,11 @@ export function buildCardsDomainInfo(
         incoming,
         metadataRows: domainMetadataRows(node, locale),
         sourceRows: domainSourceRows(node, locale),
+        entityList: stringArrayMeta(node, 'entities'),
+        businessRuleList: stringArrayMeta(node, 'businessRules'),
+        crossDomainList: stringArrayMeta(node, 'crossDomainInteractions'),
+        entryPointMeta: stringMeta(node, 'entryPoint') || node.data.entryPoint || '',
+        flowSteps: domainFlowSteps(node, graph),
     }
 }
 
@@ -120,17 +144,39 @@ function countOutgoingRelations(node: CardsDomainFlowNode, graph: CardsDomainGra
 }
 
 function domainMetadataRows(node: CardsDomainFlowNode, locale: CardsLocale): Array<[string, string]> {
+    // entities / businessRules / crossDomainInteractions 已拆分为独立列表字段（entityList / businessRuleList / crossDomainList），
+    // 此处只保留标量字段，避免将数组 join 成单行丢失分项结构。
     return [
         [locale.domainPanel.type, domainKindLabel(node.data.kind, locale)],
         [locale.domainPanel.domainId, node.data.domainId],
         [locale.domainPanel.flowId, node.data.flowId],
         [locale.domainPanel.entryPoint, stringMeta(node, 'entryPoint') || node.data.entryPoint],
         [locale.domainPanel.entryType, stringMeta(node, 'entryType')],
-        [locale.domainPanel.entities, stringArrayMeta(node, 'entities').join(locale.common.listSeparator)],
-        [locale.domainPanel.businessRules, stringArrayMeta(node, 'businessRules').join(locale.common.listSeparator)],
-        [locale.domainPanel.crossDomainInteractions, stringArrayMeta(node, 'crossDomainInteractions').join(locale.common.listSeparator)],
         [locale.domainPanel.tags, stringArrayMeta(node, 'tags').join(locale.common.listSeparator)],
     ].filter((row): row is [string, string] => Boolean(row[1]))
+}
+
+/** 解析 flow 型节点下的有序 step 列表，供 Panel 逐项渲染并支持 onReveal 跳转 */
+function domainFlowSteps(node: CardsDomainFlowNode, graph: CardsDomainGraph): CardsDomainFlowStep[] {
+    if (node.data.kind !== 'flow') return []
+    return graph.edges
+        .filter((edge) => edge.source === node.id && edge.data?.relType === 'flow_step')
+        .map((edge) => {
+            const stepNode = graph.nodeById.get(edge.target)
+            if (!stepNode) return null
+            const sourcePath = stepNode.data.source?.path
+                ? normalizeSourcePath(stepNode.data.source.path)
+                : (stepNode.data.fileId ?? '')
+            return {
+                order: typeof stepNode.data.order === 'number' ? stepNode.data.order : 0,
+                label: stepNode.data.label,
+                sourcePath,
+                lineRange: lineRangeText(stepNode.data.source?.lineRange),
+                revealNodeId: stepNode.id,
+            }
+        })
+        .filter((step): step is CardsDomainFlowStep => step !== null)
+        .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label))
 }
 
 function domainSourceRows(node: CardsDomainFlowNode, locale: CardsLocale): Array<[string, string]> {
