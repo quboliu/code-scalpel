@@ -8,6 +8,7 @@ import {
     findShortestVisiblePath,
     nodeOptionLabel,
     selectablePathNodes,
+    resolveSelectedPathNodeId,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsPathFinder'
 import type { CardsFlowEdge, CardsFlowNode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { createCardsDomainGraph, type CardsDomainFlowEdge, type CardsDomainFlowNode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
@@ -18,23 +19,27 @@ describe('cardsPathFinder', () => {
     const locale = getCardsLocale('zh')
 
     it('finds the shortest visible path and preserves edge order', () => {
-        expect(findShortestVisiblePath(edges(), 'a', 'd')).toEqual({
+        expect(findShortestVisiblePath(edges(), 'a', 'd', 'structural')).toEqual({
+            source: 'structural',
+            mode: 'structural',
             nodeIds: ['a', 'b', 'd'],
             edgeIds: ['edge-a-b', 'edge-b-d'],
         })
     })
 
     it('traverses edges in both directions like UA path finder', () => {
-        expect(findShortestVisiblePath(edges(), 'd', 'a')).toEqual({
+        expect(findShortestVisiblePath(edges(), 'd', 'a', 'structural')).toEqual({
+            source: 'structural',
+            mode: 'structural',
             nodeIds: ['d', 'b', 'a'],
             edgeIds: ['edge-b-d', 'edge-a-b'],
         })
     })
 
     it('returns null when no path can be found or endpoints are invalid', () => {
-        expect(findShortestVisiblePath(edges(), 'a', 'missing')).toBeNull()
-        expect(findShortestVisiblePath(edges(), 'a', 'a')).toBeNull()
-        expect(findShortestVisiblePath([], 'a', 'd')).toBeNull()
+        expect(findShortestVisiblePath(edges(), 'a', 'missing', 'structural')).toBeNull()
+        expect(findShortestVisiblePath(edges(), 'a', 'a', 'structural')).toBeNull()
+        expect(findShortestVisiblePath([], 'a', 'd', 'structural')).toBeNull()
     })
 
     it('builds selectable node labels and excludes hidden nodes', () => {
@@ -79,7 +84,9 @@ describe('cardsPathFinder', () => {
         expect(source.label).toBe(locale.pathFinder.knowledgeSource)
         expect(source.nodes.map((node) => node.id)).toEqual(['knowledge:symbol', 'knowledge:file'])
         expect(source.edges).toEqual([{ id: 'knowledge-edge', source: 'knowledge:file', target: 'knowledge:symbol' }])
-        expect(findShortestVisiblePath(source.edges, 'knowledge:symbol', 'knowledge:file')).toEqual({
+        expect(findShortestVisiblePath(source.edges, 'knowledge:symbol', 'knowledge:file', source.mode)).toEqual({
+            source: 'knowledge',
+            mode: 'knowledge',
             nodeIds: ['knowledge:symbol', 'knowledge:file'],
             edgeIds: ['knowledge-edge'],
         })
@@ -104,7 +111,9 @@ describe('cardsPathFinder', () => {
             { id: 'domain-edge', source: 'domain:runtime', target: 'flow:runtime' },
             { id: 'flow-edge', source: 'flow:runtime', target: 'step:analyzer' },
         ])
-        expect(findShortestVisiblePath(source.edges, 'domain:runtime', 'step:analyzer')).toEqual({
+        expect(findShortestVisiblePath(source.edges, 'domain:runtime', 'step:analyzer', source.mode)).toEqual({
+            source: 'domain',
+            mode: 'domain',
             nodeIds: ['domain:runtime', 'flow:runtime', 'step:analyzer'],
             edgeIds: ['domain-edge', 'flow-edge'],
         })
@@ -120,6 +129,37 @@ describe('cardsPathFinder', () => {
             edges: [],
             disabledReason: locale.pathFinder.domainUnsupported,
         })
+    })
+
+    it('resolves selected nodes only within the active source', () => {
+        const analyzerStep = domainNode('step:analyzer', 'step', 'analyzer.ts', '2 symbols')
+        const domainSource = buildDomainPathSource(createCardsDomainGraph([
+            domainNode('domain:runtime', 'domain', 'Runtime', '2 flows'),
+            {
+                ...analyzerStep,
+                data: {
+                    ...analyzerStep.data,
+                    sourceNodeId: 'file:pkg/runtime/analyzer.ts',
+                },
+            },
+        ], []), locale)
+
+        expect(resolveSelectedPathNodeId(domainSource, 'domain:runtime')).toBe('domain:runtime')
+        expect(resolveSelectedPathNodeId(domainSource, 'file:pkg/runtime/analyzer.ts')).toBe('step:analyzer')
+        expect(resolveSelectedPathNodeId(domainSource, 'symbol:Analyze')).toBeNull()
+        expect(resolveSelectedPathNodeId(buildUnsupportedPathSource('domain', 'Domain', 'Missing'), 'domain:runtime')).toBeNull()
+    })
+
+    it('fails closed when a structural selection maps to multiple nodes in the current source', () => {
+        const first = domainNode('step:first', 'step', 'First', '1 file')
+        const second = domainNode('step:second', 'step', 'Second', '1 file')
+        const graph = createCardsDomainGraph([
+            { ...first, data: { ...first.data, sourceNodeId: 'file:shared.ts' } },
+            { ...second, data: { ...second.data, sourceNodeId: 'file:shared.ts' } },
+        ], [])
+        const source = buildDomainPathSource(graph, locale)
+
+        expect(resolveSelectedPathNodeId(source, 'file:shared.ts')).toBeNull()
     })
 })
 

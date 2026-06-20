@@ -1,25 +1,33 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import type { PathFinderResult } from '../../lib/cardsViewTypes'
+import type { CardsGraphViewMode, PathFinderResult } from '../../lib/cardsViewTypes'
 
-export function useCardsPathFinder() {
+export function useCardsPathFinder(activeSource: CardsGraphViewMode = 'structural') {
     const [pathFinderOpen, setPathFinderOpen] = useState(false)
-    const [pathFinderResult, setPathFinderResult] = useState<PathFinderResult | null>(null)
+    const [pathFinderResultState, setPathFinderResultState] = useState<PathFinderResult | null>(null)
+    const pathFinderResult = pathFinderResultState?.source === activeSource ? pathFinderResultState : null
     const pathFinderNodeIds = useMemo(() => new Set(pathFinderResult?.nodeIds ?? []), [pathFinderResult])
     const pathFinderEdgeIds = useMemo(() => new Set(pathFinderResult?.edgeIds ?? []), [pathFinderResult])
+
+    useEffect(() => {
+        setPathFinderResultState((current) => current?.source === activeSource ? current : null)
+    }, [activeSource])
 
     const openPathFinder = useCallback(() => setPathFinderOpen(true), [])
     const closePathFinder = useCallback(() => {
         setPathFinderOpen(false)
-        setPathFinderResult(null)
+        setPathFinderResultState(null)
     }, [])
     const resetPathFinder = useCallback(() => {
-        setPathFinderResult(null)
+        setPathFinderResultState(null)
     }, [])
     const resetPathFinderView = useCallback(() => {
-        setPathFinderResult(null)
+        setPathFinderResultState(null)
         setPathFinderOpen(false)
     }, [])
+    const setPathFinderResult = useCallback((result: PathFinderResult | null) => {
+        setPathFinderResultState(result?.source === activeSource ? result : null)
+    }, [activeSource])
 
     return {
         pathFinderOpen,

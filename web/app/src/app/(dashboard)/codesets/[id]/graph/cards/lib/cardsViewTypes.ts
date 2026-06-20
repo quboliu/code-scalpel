@@ -31,8 +31,15 @@ export type CodeViewerSelection =
     | { kind: 'symbol'; symbol: Extract<CardsSelection, { kind: 'symbol' }>['symbol']; file?: Extract<CardsSelection, { kind: 'symbol' }>['file'] }
 
 export type PathFinderResult = {
+    source: CardsGraphViewMode
+    mode: CardsGraphViewMode
     nodeIds: string[]
     edgeIds: string[]
+}
+
+export type PathFinderRevealRequest = {
+    source: CardsGraphViewMode
+    nodeId: string
 }
 
 export type CardsFilterState = {

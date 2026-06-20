@@ -9,6 +9,7 @@ import { normalizeSourcePath } from './cardsViewUtils'
 
 export type CardsPathNodeOption = {
     id: string
+    sourceNodeId?: string
     label: string
     kindLabel: string
     detail: string
@@ -59,6 +60,7 @@ export function buildKnowledgePathSource(graph: CardsKnowledgeGraph, locale: Car
         nodes: graph.nodes
             .map((node) => ({
                 id: node.id,
+                sourceNodeId: node.sourceNodeId,
                 label: node.label,
                 kindLabel: node.kind,
                 detail: normalizeSourcePath(node.detail || node.subtitle),
@@ -76,6 +78,7 @@ export function buildDomainPathSource(graph: CardsDomainGraph, locale: CardsLoca
         nodes: graph.nodes
             .map((node) => ({
                 id: node.id,
+                sourceNodeId: node.data.sourceNodeId,
                 label: node.data.label,
                 kindLabel: node.data.kind,
                 detail: node.data.summary || node.data.metric,
@@ -96,7 +99,12 @@ export function buildUnsupportedPathSource(mode: CardsGraphViewMode, label: stri
     }
 }
 
-export function findShortestVisiblePath(edges: CardsPathEdgeOption[], fromNodeId: string, toNodeId: string): PathFinderResult | null {
+export function findShortestVisiblePath(
+    edges: CardsPathEdgeOption[],
+    fromNodeId: string,
+    toNodeId: string,
+    source: CardsGraphViewMode,
+): PathFinderResult | null {
     if (!fromNodeId || !toNodeId || fromNodeId === toNodeId) return null
 
     const adjacency = new Map<string, Array<{ nodeId: string; edgeId: string }>>()
@@ -131,11 +139,21 @@ export function findShortestVisiblePath(edges: CardsPathEdgeOption[], fromNodeId
         nodeIds.unshift(parent.prevNodeId)
         current = parent.prevNodeId
     }
-    return { nodeIds, edgeIds }
+    return { source, mode: source, nodeIds, edgeIds }
 }
 
 export function nodeOptionLabel(node: Node<CardsNodeData>): string {
     return pathNodeOptionLabel(structuralPathNodeOption(node))
+}
+
+export function resolveSelectedPathNodeId(source: CardsPathSource, selectedNodeId: string | null): string | null {
+    if (!selectedNodeId || source.disabledReason) return null
+
+    const direct = source.nodes.find((node) => node.id === selectedNodeId)
+    if (direct) return direct.id
+
+    const sourceMatches = source.nodes.filter((node) => node.sourceNodeId === selectedNodeId)
+    return sourceMatches.length === 1 ? sourceMatches[0].id : null
 }
 
 export function pathNodeOptionLabel(node: CardsPathNodeOption): string {
@@ -147,6 +165,7 @@ function structuralPathNodeOption(node: Node<CardsNodeData>): CardsPathNodeOptio
     const detail = nodeOptionDetail(node)
     return {
         id: node.id,
+        sourceNodeId: node.id,
         label: node.data.label,
         kindLabel: kind,
         detail,

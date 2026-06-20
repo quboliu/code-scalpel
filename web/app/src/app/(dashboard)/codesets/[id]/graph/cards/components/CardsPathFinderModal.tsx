@@ -3,7 +3,7 @@ import { Route, X } from 'lucide-react'
 
 import styles from '../cards.module.css'
 import type { CardsLocale } from '../lib/locales'
-import type { PathFinderResult } from '../lib/cardsViewTypes'
+import type { PathFinderResult, PathFinderRevealRequest } from '../lib/cardsViewTypes'
 import type { CardsPathSource } from '../lib/cardsPathFinder'
 import { findShortestVisiblePath, pathNodeOptionLabel } from '../lib/cardsPathFinder'
 
@@ -19,7 +19,7 @@ export function CardsPathFinderModal({
     locale: CardsLocale
     selectedNodeId: string | null
     onClose: () => void
-    onReveal: (nodeId: string) => void
+    onReveal: (request: PathFinderRevealRequest) => void
     onResult: (result: PathFinderResult | null) => void
 }) {
     const selectableNodes = useMemo(() => source.nodes, [source.nodes])
@@ -66,17 +66,17 @@ export function CardsPathFinderModal({
             return
         }
         setSearching(true)
-        const result = findShortestVisiblePath(source.edges, fromNodeId, toNodeId)
+        const result = findShortestVisiblePath(source.edges, fromNodeId, toNodeId, source.mode)
         setPath(result)
         setStatus(result ? 'found' : 'none')
         onResult(result)
         setSearching(false)
-    }, [fromNodeId, onResult, source.edges, toNodeId])
+    }, [fromNodeId, onResult, source.edges, source.mode, toNodeId])
 
     const handleReveal = useCallback((nodeId: string) => {
-        onReveal(nodeId)
+        onReveal({ source: path?.source ?? source.mode, nodeId })
         onClose()
-    }, [onClose, onReveal])
+    }, [onClose, onReveal, path?.source, source.mode])
 
     const disabledReason = source.disabledReason
         ?? (selectableNodes.length < 2 ? locale.pathFinder.notEnoughNodes : '')
