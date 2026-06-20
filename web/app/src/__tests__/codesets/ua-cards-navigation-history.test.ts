@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
@@ -6,50 +7,63 @@ import {
     cardsNavigationContextForNodeId,
     cardsNavigationContextsForNodeHistory,
     describeCardsNavigationContext,
-    jumpCardsNavigationNodeHistory,
-    popCardsNavigationNodeHistory,
-    pushCardsNavigationNodeHistory,
+    jumpCardsNavigationContextHistory,
+    popCardsNavigationContextHistory,
+    pushCardsNavigationContextHistory,
     type CardsNavigationContext,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsNavigationHistory'
 import type { CardsFile, CardsGraphModel, CardsLayer, CardsPackage, CardsSelection, CardsSymbol } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import type { CardsGraphViewMode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
 
 describe('cardsNavigationHistory', () => {
     it('does not push missing, unchanged, or adjacent duplicate node visits', () => {
-        expect(pushCardsNavigationNodeHistory([], null, 'file:a.ts')).toEqual([])
-        expect(pushCardsNavigationNodeHistory([], 'file:a.ts', null)).toEqual([])
-        expect(pushCardsNavigationNodeHistory([], 'file:a.ts', 'file:a.ts')).toEqual([])
-        expect(pushCardsNavigationNodeHistory(['file:a.ts'], 'file:a.ts', 'sym:Analyze')).toEqual(['file:a.ts'])
+        expect(pushCardsNavigationContextHistory([], ctx(null, null, null), ctx(null, null, 'file:a.ts'))).toEqual([])
+        expect(pushCardsNavigationContextHistory([], ctx(null, null, 'file:a.ts'), ctx(null, null, null))).toEqual([])
+        expect(pushCardsNavigationContextHistory([], ctx(null, null, 'file:a.ts'), ctx(null, null, 'file:a.ts'))).toEqual([])
+        expect(pushCardsNavigationContextHistory([ctx(null, null, 'file:a.ts')], ctx(null, null, 'file:a.ts'), ctx(null, null, 'sym:Analyze'))).toEqual([ctx(null, null, 'file:a.ts')])
     })
 
-    it('pushes current selected node and pops it back later', () => {
-        const first = pushCardsNavigationNodeHistory([], 'file:pkg/api/server.ts', 'sym:Analyze')
-        const second = pushCardsNavigationNodeHistory(first, 'sym:Analyze', 'pkg:pkg/api')
+    it('pushes current selected context and pops it back later', () => {
+        const fileContext = ctx('layer-runtime', 'pkg/api', 'file:pkg/api/server.ts')
+        const symbolContext = ctx('layer-runtime', 'pkg/api', 'sym:Analyze')
+        const packageContext = ctx('layer-runtime', null, 'pkg:pkg/api')
+        const first = pushCardsNavigationContextHistory([], fileContext, symbolContext)
+        const second = pushCardsNavigationContextHistory(first, symbolContext, packageContext)
 
-        expect(second).toEqual(['file:pkg/api/server.ts', 'sym:Analyze'])
-        expect(popCardsNavigationNodeHistory(second)).toEqual({ nodeId: 'sym:Analyze', history: ['file:pkg/api/server.ts'] })
-        expect(popCardsNavigationNodeHistory(['file:pkg/api/server.ts'])).toEqual({ nodeId: 'file:pkg/api/server.ts', history: [] })
-        expect(popCardsNavigationNodeHistory([])).toEqual({ nodeId: null, history: [] })
+        expect(second).toEqual([fileContext, symbolContext])
+        expect(popCardsNavigationContextHistory(second)).toEqual({ context: symbolContext, history: [fileContext] })
+        expect(popCardsNavigationContextHistory([fileContext])).toEqual({ context: fileContext, history: [] })
+        expect(popCardsNavigationContextHistory([])).toEqual({ context: null, history: [] })
     })
 
     it('keeps only the newest entries when the limit is exceeded', () => {
-        const history = Array.from({ length: 4 }, (_, index) => `node-${index}`)
-        const next = pushCardsNavigationNodeHistory(history, 'node-4', 'node-5', 3)
+        const history = Array.from({ length: 4 }, (_, index) => ctx(null, null, `node-${index}`))
+        const next = pushCardsNavigationContextHistory(history, ctx(null, null, 'node-4'), ctx(null, null, 'node-5'), 3)
 
-        expect(next).toEqual(['node-2', 'node-3', 'node-4'])
+        expect(next).toEqual([ctx(null, null, 'node-2'), ctx(null, null, 'node-3'), ctx(null, null, 'node-4')])
     })
 
     it('jumps to a specific history item and truncates later entries', () => {
-        const history = ['layer:runtime', 'pkg:pkg/api', 'file:pkg/api/server.ts', 'sym:Analyze']
+        const history = [
+            ctx(null, null, 'layer:runtime'),
+            ctx(null, null, 'pkg:pkg/api'),
+            ctx(null, null, 'file:pkg/api/server.ts'),
+            ctx(null, null, 'sym:Analyze'),
+        ]
 
-        expect(jumpCardsNavigationNodeHistory(history, 1)).toEqual({ nodeId: 'pkg:pkg/api', history: ['layer:runtime'] })
-        expect(jumpCardsNavigationNodeHistory(history, -1)).toEqual({ nodeId: null, history })
-        expect(jumpCardsNavigationNodeHistory(history, 4)).toEqual({ nodeId: null, history })
+        expect(jumpCardsNavigationContextHistory(history, 1)).toEqual({ context: ctx(null, null, 'pkg:pkg/api'), history: [ctx(null, null, 'layer:runtime')] })
+        expect(jumpCardsNavigationContextHistory(history, -1)).toEqual({ context: null, history })
+        expect(jumpCardsNavigationContextHistory(history, 4)).toEqual({ context: null, history })
     })
 
     it('derives visible contexts from node history without storing pure layer breadcrumbs', () => {
         const model = modelFixture()
-        const history = ['file:pkg/api/server.ts', 'sym:Analyze', 'pkg:pkg/api']
+        const history = [
+            ctx('layer-runtime', 'pkg/api', 'file:pkg/api/server.ts'),
+            ctx('layer-runtime', 'pkg/api', 'sym:Analyze'),
+            ctx('layer-runtime', null, 'pkg:pkg/api'),
+        ]
 
         expect(cardsNavigationContextsForNodeHistory(history, model)).toEqual([
             ctx('layer-runtime', 'pkg/api', 'file:pkg/api/server.ts'),
@@ -57,6 +71,7 @@ describe('cardsNavigationHistory', () => {
             ctx('layer-runtime', null, 'pkg:pkg/api'),
         ])
         expect(cardsNavigationContextForNodeId(model, 'unknown:node')).toEqual(ctx(null, null, 'unknown:node'))
+        expect(cardsNavigationContextForNodeId(model, 'kg:topic', 'knowledge')).toEqual(ctx(null, null, 'kg:topic', 'knowledge'))
     })
 
     it('describes navigation contexts by visible graph level', () => {
@@ -82,6 +97,9 @@ describe('cardsNavigationHistory', () => {
         expect(describeCardsNavigationContext(ctx('layer-runtime', 'pkg/api', 'sym:Analyze'), model, locale)).toMatchObject({
             title: 'Analyze',
             kind: 'Method',
+        })
+        expect(describeCardsNavigationContext(ctx(null, null, 'kg:topic', 'knowledge'), model, locale)).toMatchObject({
+            kind: '知识',
         })
     })
 
@@ -156,10 +174,47 @@ describe('cardsNavigationHistory', () => {
         expect(result.current.selectedNodeId).toBeNull()
         expect(result.current.navigationHistory).toEqual([])
     })
+
+    it('restores graph view mode when history goes back across source-aware entries', () => {
+        const model = modelFixture()
+        const { result } = renderHook(() => {
+            const [mode, setMode] = useState<CardsGraphViewMode>('structural')
+            const navigation = useCardsNavigation(model, mode, setMode)
+            return { mode, setMode, navigation }
+        })
+
+        act(() => result.current.navigation.revealNode('file:pkg/api/server.ts'))
+        act(() => result.current.navigation.revealNode('sym:Analyze'))
+        act(() => {
+            result.current.navigation.syncGraphViewMode('knowledge')
+            result.current.setMode('knowledge')
+        })
+        act(() => result.current.navigation.focusProjectNode('kg:topic'))
+        act(() => result.current.navigation.focusProjectNode('kg:claim'))
+
+        expect(result.current.mode).toBe('knowledge')
+        expect(result.current.navigation.navigationHistory).toEqual([
+            ctx('layer-runtime', 'pkg/api', 'file:pkg/api/server.ts'),
+            ctx(null, null, 'kg:topic', 'knowledge'),
+        ])
+
+        act(() => result.current.navigation.goHistoryBack())
+        expect(result.current.mode).toBe('knowledge')
+        expect(result.current.navigation.selectedNodeId).toBe('kg:topic')
+
+        act(() => result.current.navigation.goHistoryBack())
+        expect(result.current.mode).toBe('structural')
+        expect(result.current.navigation.selectedNodeId).toBe('file:pkg/api/server.ts')
+    })
 })
 
-function ctx(activeLayerId: string | null = null, activePackageId: string | null = null, selectedNodeId: string | null = null): CardsNavigationContext {
-    return { activeLayerId, activePackageId, selectedNodeId }
+function ctx(
+    activeLayerId: string | null = null,
+    activePackageId: string | null = null,
+    selectedNodeId: string | null = null,
+    graphViewMode: CardsGraphViewMode = 'structural',
+): CardsNavigationContext {
+    return { graphViewMode, activeLayerId, activePackageId, selectedNodeId }
 }
 
 function modelFixture(): CardsGraphModel {

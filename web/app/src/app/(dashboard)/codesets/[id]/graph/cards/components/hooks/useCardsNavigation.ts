@@ -3,28 +3,32 @@ import type { NodeMouseHandler } from '@xyflow/react'
 
 import type { CardsFlowNode, CardsGraphModel, CardsSelection } from '../../lib/cardsModel'
 import {
-    cardsNavigationContextForNodeId,
     cardsNavigationContextsForNodeHistory,
-    jumpCardsNavigationNodeHistory,
-    popCardsNavigationNodeHistory,
-    pushCardsNavigationNodeHistory,
+    jumpCardsNavigationContextHistory,
+    popCardsNavigationContextHistory,
+    pushCardsNavigationContextHistory,
     type CardsNavigationContext,
 } from '../../lib/cardsNavigationHistory'
-import { EMPTY_FILE_IDS } from '../../lib/cardsViewTypes'
+import { EMPTY_FILE_IDS, type CardsGraphViewMode } from '../../lib/cardsViewTypes'
 
-export function useCardsNavigation(model: CardsGraphModel) {
+export function useCardsNavigation(
+    model: CardsGraphModel,
+    graphViewMode: CardsGraphViewMode = 'structural',
+    onGraphViewModeChange?: (mode: CardsGraphViewMode) => void,
+) {
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
     const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
     const [activePackageId, setActivePackageId] = useState<string | null>(null)
-    const [nodeHistory, setNodeHistory] = useState<string[]>([])
+    const [contextHistory, setContextHistory] = useState<CardsNavigationContext[]>([])
     const [expandedFileIdsByPackage, setExpandedFileIdsByPackage] = useState<Map<string, Set<string>>>(() => new Map())
 
     const navigationContext = useMemo<CardsNavigationContext>(() => ({
+        graphViewMode,
         activeLayerId,
         activePackageId,
         selectedNodeId,
-    }), [activeLayerId, activePackageId, selectedNodeId])
-    const navigationHistory = useMemo(() => cardsNavigationContextsForNodeHistory(nodeHistory, model), [model, nodeHistory])
+    }), [activeLayerId, activePackageId, graphViewMode, selectedNodeId])
+    const navigationHistory = useMemo(() => cardsNavigationContextsForNodeHistory(contextHistory, model), [contextHistory, model])
     const activeLayer = useMemo(() => activeLayerId ? model.layers.find((layer) => layer.id === activeLayerId) ?? null : null, [activeLayerId, model.layers])
     const activePackage = useMemo(() => activePackageId ? model.packages.find((pkg) => pkg.id === activePackageId) ?? null : null, [activePackageId, model.packages])
     const sliceKey = activePackageId ?? activeLayerId ?? 'overview'
@@ -63,83 +67,95 @@ export function useCardsNavigation(model: CardsGraphModel) {
     const navigateToContext = useCallback((next: CardsNavigationContext, options: { recordNodeHistory?: boolean } = {}) => {
         const recordNodeHistory = options.recordNodeHistory ?? true
         if (recordNodeHistory) {
-            setNodeHistory((current) => pushCardsNavigationNodeHistory(current, selectedNodeId, next.selectedNodeId))
+            setContextHistory((current) => pushCardsNavigationContextHistory(current, navigationContext, next))
         }
         setActiveLayerId(next.activeLayerId)
         setActivePackageId(next.activePackageId)
         setSelectedNodeId(next.selectedNodeId)
-    }, [selectedNodeId])
+    }, [navigationContext])
 
     const clearSelection = useCallback(() => {
-        navigateToContext({ activeLayerId, activePackageId, selectedNodeId: null })
-    }, [activeLayerId, activePackageId, navigateToContext])
+        navigateToContext({ graphViewMode, activeLayerId, activePackageId, selectedNodeId: null })
+    }, [activeLayerId, activePackageId, graphViewMode, navigateToContext])
 
     const showProjectOverview = useCallback(() => {
-        navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: null })
-    }, [navigateToContext])
+        navigateToContext({ graphViewMode, activeLayerId: null, activePackageId: null, selectedNodeId: null })
+    }, [graphViewMode, navigateToContext])
 
     const showLayerOverview = useCallback(() => {
-        navigateToContext({ activeLayerId, activePackageId: null, selectedNodeId: null })
-    }, [activeLayerId, navigateToContext])
+        navigateToContext({ graphViewMode, activeLayerId, activePackageId: null, selectedNodeId: null })
+    }, [activeLayerId, graphViewMode, navigateToContext])
 
     const focusProjectNode = useCallback((nodeId: string | null) => {
-        navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: nodeId })
-    }, [navigateToContext])
+        navigateToContext({ graphViewMode, activeLayerId: null, activePackageId: null, selectedNodeId: nodeId })
+    }, [graphViewMode, navigateToContext])
 
     const goBack = useCallback(() => {
         if (activePackageId) {
-            navigateToContext({ activeLayerId, activePackageId: null, selectedNodeId: null })
+            navigateToContext({ graphViewMode, activeLayerId, activePackageId: null, selectedNodeId: null })
         } else if (activeLayerId) {
-            navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: null })
+            navigateToContext({ graphViewMode, activeLayerId: null, activePackageId: null, selectedNodeId: null })
         }
-    }, [activeLayerId, activePackageId, navigateToContext])
+    }, [activeLayerId, activePackageId, graphViewMode, navigateToContext])
 
     const goHistoryBack = useCallback(() => {
-        const popped = popCardsNavigationNodeHistory(nodeHistory)
-        if (!popped.nodeId) return
-        const context = cardsNavigationContextForNodeId(model, popped.nodeId)
-        setNodeHistory(popped.history)
+        const popped = popCardsNavigationContextHistory(contextHistory)
+        if (!popped.context) return
+        const context = popped.context
+        setContextHistory(popped.history)
+        onGraphViewModeChange?.(context.graphViewMode)
         setActiveLayerId(context.activeLayerId)
         setActivePackageId(context.activePackageId)
         setSelectedNodeId(context.selectedNodeId)
-    }, [model, nodeHistory])
+    }, [contextHistory, onGraphViewModeChange])
 
     const goHistoryIndex = useCallback((index: number) => {
-        const jumped = jumpCardsNavigationNodeHistory(nodeHistory, index)
-        if (!jumped.nodeId) return
-        const context = cardsNavigationContextForNodeId(model, jumped.nodeId)
-        setNodeHistory(jumped.history)
+        const jumped = jumpCardsNavigationContextHistory(contextHistory, index)
+        if (!jumped.context) return
+        const context = jumped.context
+        setContextHistory(jumped.history)
+        onGraphViewModeChange?.(context.graphViewMode)
         setActiveLayerId(context.activeLayerId)
         setActivePackageId(context.activePackageId)
         setSelectedNodeId(context.selectedNodeId)
-    }, [model, nodeHistory])
+    }, [contextHistory, onGraphViewModeChange])
+
+    const syncGraphViewMode = useCallback((nextGraphViewMode: CardsGraphViewMode) => {
+        if (nextGraphViewMode === graphViewMode) return
+        setSelectedNodeId(null)
+        if (nextGraphViewMode !== 'structural') {
+            setActiveLayerId(null)
+            setActivePackageId(null)
+        }
+    }, [graphViewMode])
 
     const revealSelection = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
         if (selection.kind === 'layer') {
-            navigateToContext({ activeLayerId: null, activePackageId: null, selectedNodeId: nodeId })
+            navigateToContext({ graphViewMode, activeLayerId: null, activePackageId: null, selectedNodeId: nodeId })
         } else if (selection.kind === 'package') {
             const layer = model.layerByPackage.get(selection.id)
-            navigateToContext({ activeLayerId: layer?.id ?? null, activePackageId: null, selectedNodeId: nodeId })
+            navigateToContext({ graphViewMode, activeLayerId: layer?.id ?? null, activePackageId: null, selectedNodeId: nodeId })
         } else if (selection.kind === 'file') {
             const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : model.layerByPackage.get(selection.file.packageId)
             setFileExpanded(selection.file.packageId, selection.file.id, true)
-            navigateToContext({ activeLayerId: layer?.id ?? null, activePackageId: selection.file.packageId, selectedNodeId: nodeId })
+            navigateToContext({ graphViewMode, activeLayerId: layer?.id ?? null, activePackageId: selection.file.packageId, selectedNodeId: nodeId })
         } else {
             const layer = selection.pkg ? model.layerByPackage.get(selection.pkg.id) : selection.file ? model.layerByPackage.get(selection.file.packageId) : null
             if (selection.file) setFileExpanded(selection.file.packageId, selection.file.id, true)
             navigateToContext({
+                graphViewMode,
                 activeLayerId: layer?.id ?? null,
                 activePackageId: selection.file?.packageId ?? selection.pkg?.id ?? null,
                 selectedNodeId: nodeId,
             })
         }
-    }, [model.layerByPackage, navigateToContext, setFileExpanded])
+    }, [graphViewMode, model.layerByPackage, navigateToContext, setFileExpanded])
 
     const revealNode = useCallback((nodeId: string) => {
         const selection = model.nodeToSelection.get(nodeId)
         if (selection) revealSelection(selection, nodeId)
-        else navigateToContext({ activeLayerId, activePackageId, selectedNodeId: nodeId })
-    }, [activeLayerId, activePackageId, model.nodeToSelection, navigateToContext, revealSelection])
+        else navigateToContext({ graphViewMode, activeLayerId, activePackageId, selectedNodeId: nodeId })
+    }, [activeLayerId, activePackageId, graphViewMode, model.nodeToSelection, navigateToContext, revealSelection])
 
     const onNodeClick = useCallback<NodeMouseHandler<CardsFlowNode>>((_, node) => {
         const nodeData = node.data
@@ -148,29 +164,29 @@ export function useCardsNavigation(model: CardsGraphModel) {
             return
         }
         if (nodeData?.kind === 'portal' && typeof nodeData.targetLayerId === 'string') {
-            navigateToContext({ activeLayerId: nodeData.targetLayerId, activePackageId: null, selectedNodeId: null }, { recordNodeHistory: false })
+            navigateToContext({ graphViewMode, activeLayerId: nodeData.targetLayerId, activePackageId: null, selectedNodeId: null }, { recordNodeHistory: false })
             return
         }
         const selection = model.nodeToSelection.get(node.id)
         if (!activeLayerId && !activePackageId && selection?.kind === 'layer') {
-            navigateToContext({ activeLayerId: selection.id, activePackageId: null, selectedNodeId: null })
+            navigateToContext({ graphViewMode, activeLayerId: selection.id, activePackageId: null, selectedNodeId: null })
             return
         }
         if (!activePackageId && selection?.kind === 'package') {
             const layer = model.layerByPackage.get(selection.id)
-            navigateToContext({ activeLayerId: layer?.id ?? activeLayerId, activePackageId: selection.id, selectedNodeId: null })
+            navigateToContext({ graphViewMode, activeLayerId: layer?.id ?? activeLayerId, activePackageId: selection.id, selectedNodeId: null })
             return
         }
         if (activePackageId && selection?.kind === 'file') {
             setFileExpanded(selection.file.packageId, selection.file.id, !expandedFileIds.has(selection.file.id))
-            navigateToContext({ activeLayerId, activePackageId, selectedNodeId: node.id })
+            navigateToContext({ graphViewMode, activeLayerId, activePackageId, selectedNodeId: node.id })
             return
         }
         if (activePackageId && selection?.kind === 'symbol' && selection.file) {
             setFileExpanded(selection.file.packageId, selection.file.id, true)
         }
-        navigateToContext({ activeLayerId, activePackageId, selectedNodeId: selectedNodeId === node.id ? null : node.id })
-    }, [activeLayerId, activePackageId, expandedFileIds, model.layerByPackage, model.nodeToSelection, navigateToContext, selectedNodeId, setFileExpanded])
+        navigateToContext({ graphViewMode, activeLayerId, activePackageId, selectedNodeId: selectedNodeId === node.id ? null : node.id })
+    }, [activeLayerId, activePackageId, expandedFileIds, graphViewMode, model.layerByPackage, model.nodeToSelection, navigateToContext, selectedNodeId, setFileExpanded])
 
     return {
         selectedNodeId,
@@ -181,7 +197,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
         activePackage,
         navigationContext,
         navigationHistory,
-        canGoHistoryBack: nodeHistory.length > 0,
+        canGoHistoryBack: contextHistory.length > 0,
         sliceKey,
         expandedFileIds,
         selectedSelection,
@@ -189,6 +205,7 @@ export function useCardsNavigation(model: CardsGraphModel) {
         showProjectOverview,
         showLayerOverview,
         focusProjectNode,
+        syncGraphViewMode,
         goBack,
         goHistoryBack,
         goHistoryIndex,

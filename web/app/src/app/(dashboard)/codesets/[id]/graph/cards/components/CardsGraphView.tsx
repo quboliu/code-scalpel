@@ -144,6 +144,7 @@ function CardsGraphViewInner({
         exportMenuOpen,
         setExportMenuOpen,
     } = useCardsDashboardChrome()
+    const [graphViewMode, setGraphViewMode] = useState<CardsGraphViewMode>('structural')
     const {
         selectedNodeId,
         activeLayerId,
@@ -160,6 +161,7 @@ function CardsGraphViewInner({
         showProjectOverview,
         showLayerOverview,
         focusProjectNode,
+        syncGraphViewMode,
         goBack,
         goHistoryBack,
         goHistoryIndex,
@@ -167,7 +169,7 @@ function CardsGraphViewInner({
         revealNode,
         expandFilesForPackage,
         onNodeClick,
-    } = useCardsNavigation(model)
+    } = useCardsNavigation(model, graphViewMode, setGraphViewMode)
     const {
         query,
         setQuery,
@@ -224,7 +226,10 @@ function CardsGraphViewInner({
         setLearnMode,
         setDeepDiveMode,
     } = useCardsPersonaMode()
-    const [graphViewMode, setGraphViewMode] = useState<CardsGraphViewMode>('structural')
+    const changeGraphViewMode = useCallback((nextMode: CardsGraphViewMode) => {
+        syncGraphViewMode(nextMode)
+        setGraphViewMode(nextMode)
+    }, [syncGraphViewMode])
     const projectedKnowledgeGraph = useMemo(() => buildCardsKnowledgeGraph(model), [model])
     const knowledgeGraph = nativeKnowledgeGraph && nativeKnowledgeGraph.stats.nodes > 0
         ? nativeKnowledgeGraph
@@ -510,6 +515,7 @@ function CardsGraphViewInner({
         if (graphViewMode !== 'knowledge' || !selectedNodeId) return null
         return knowledgeGraph.nodeById.get(selectedNodeId) ?? null
     }, [graphViewMode, knowledgeGraph.nodeById, selectedNodeId])
+    const structuralSelection = graphViewMode === 'structural' ? selectedSelection : null
     const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
         setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
     }, [])
@@ -592,10 +598,24 @@ function CardsGraphViewInner({
     const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
     useEffect(() => {
         if (!selectedNodeId) return
-        if (graphViewMode === 'knowledge' && knowledgeGraph.nodeById.has(selectedNodeId)) return
-        if (graphViewMode === 'domain' && domainGraph?.nodeById.has(selectedNodeId)) return
+        if (graphViewMode === 'knowledge') {
+            if (knowledgeGraph.nodeById.has(selectedNodeId)) return
+            clearSelection()
+            return
+        }
+        if (graphViewMode === 'domain') {
+            if (!domainGraph) {
+                if (visibleNodeIds.has(selectedNodeId)) return
+                clearSelection()
+                return
+            }
+            if (domainGraph.nodeById.has(selectedNodeId)) return
+            if (domainGraph.nodes.some((node) => node.data.sourceNodeId === selectedNodeId)) return
+            clearSelection()
+            return
+        }
         if (!visibleNodeIds.has(selectedNodeId)) clearSelection()
-    }, [clearSelection, domainGraph?.nodeById, graphViewMode, knowledgeGraph.nodeById, selectedNodeId, visibleNodeIds])
+    }, [clearSelection, domainGraph, graphViewMode, knowledgeGraph.nodeById, selectedNodeId, visibleNodeIds])
     useEffect(() => {
         if (focusedNodeId && selectedNodeId && focusedNodeId !== selectedNodeId) setFocusedNodeId(null)
     }, [focusedNodeId, selectedNodeId])
@@ -796,7 +816,7 @@ function CardsGraphViewInner({
         <CardsSidebar
             model={model}
             locale={locale}
-            selection={selectedSelection}
+            selection={structuralSelection}
             knowledgeSelection={knowledgeSelection}
             knowledgeGraph={knowledgeGraph}
             tourSteps={activeTourSteps}
@@ -859,7 +879,7 @@ function CardsGraphViewInner({
             onOverview={showOverviewMode}
             onLearn={showLearnMode}
             onDeepDive={showDeepDiveMode}
-            onGraphViewModeChange={setGraphViewMode}
+            onGraphViewModeChange={changeGraphViewMode}
             onBack={goBack}
             onHistoryBack={goHistoryBack}
             canGoHistoryBack={canGoHistoryBack}
