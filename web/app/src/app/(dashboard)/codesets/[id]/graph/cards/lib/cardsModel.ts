@@ -12,8 +12,6 @@ import {
 } from 'd3-force'
 import ELK from 'elkjs/lib/elk.bundled.js'
 
-import type { MapGeoJSON } from '../../map/_map/lib/geojsonApi'
-
 export type CardsNodeKind = 'package' | 'file' | 'symbol' | 'portal' | 'container'
 export type CardsEdgeKind = 'hierarchy' | 'relation' | 'aggregated'
 export type CardsGraphIssueLevel = 'fatal' | 'dropped' | 'auto-corrected'
@@ -190,9 +188,40 @@ const SYMBOL_RENDER_LIMIT = 1400
 const DEFAULT_COLOR = '#d4a574'
 const elk = new ELK()
 
-export async function buildUaCardsModel(data: MapGeoJSON): Promise<CardsGraphModel> {
+/**
+ * Neutral structural input contract for the Cards model builder.
+ *
+ * Historically buildUaCardsModel took the map view's MapGeoJSON (features carrying
+ * geographic geometry) — a compromise written to piggyback on the map product. In
+ * reality the builder reads only feature.properties (a kind-tagged property bag) and
+ * the top-level project meta; it never reads geometry. This type makes the input
+ * honest: a collection of property bags where geometry is NOT part of the contract.
+ *
+ * geometry stays declared (optional) only so real map-path GeoJSON features remain
+ * structurally assignable; the builder never reads it.
+ */
+export type CardsStructuralFeature = {
+    /** Optional stable id (mirrors GeoJSON Feature.id; used only for diagnostic labels). */
+    id?: string | number
+    /** Kind-tagged property bag — the only payload the builder reads. Nullable so it stays
+     *  assignable from the map path's nullable GeoJSON properties. */
+    properties?: Record<string, unknown> | null
+    /** Geometry is not part of the structural contract; declared optional purely so
+     *  map-path features stay assignable. The builder never reads it. */
+    geometry?: unknown
+}
+
+/** Builder input: a collection of neutral features plus optional top-level project meta. */
+export type CardsStructuralInput = {
+    features: CardsStructuralFeature[]
+    properties?: {
+        project?: unknown
+    }
+}
+
+export async function buildUaCardsModel(data: CardsStructuralInput): Promise<CardsGraphModel> {
     const issues = createIssueCollector()
-    const parsed = parseGeoJSON(data, issues.add)
+    const parsed = parseStructuralInput(data, issues.add)
     const renderedSymbolIds = chooseRenderedSymbols(parsed.symbols)
     const nodeToSelection = new Map<string, CardsSelection>()
     const relations: CardsRelation[] = []
@@ -341,7 +370,7 @@ type ParsedGraph = {
 type PackageItem = { type: 'file'; file: CardsFile } | { type: 'symbol'; symbol: CardsSymbol }
 type AddCardsGraphIssue = (issue: CardsGraphIssue) => void
 
-function parseGeoJSON(data: MapGeoJSON, addIssue: AddCardsGraphIssue): ParsedGraph {
+function parseStructuralInput(data: CardsStructuralInput, addIssue: AddCardsGraphIssue): ParsedGraph {
     const packageById = new Map<string, CardsPackage>()
     const fileById = new Map<string, CardsFile>()
     const symbolById = new Map<string, CardsSymbol>()
@@ -1301,7 +1330,7 @@ function createIssueCollector() {
     }
 }
 
-function featureLabel(feature: GeoJSON.Feature): string {
+function featureLabel(feature: CardsStructuralFeature): string {
     const id = feature.id
     return typeof id === 'string' || typeof id === 'number' ? String(id) : '(unknown)'
 }
