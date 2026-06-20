@@ -1,4 +1,4 @@
-import { Position, type Edge, type Node } from '@xyflow/react'
+import { MarkerType, Position, type Edge, type Node } from '@xyflow/react'
 import {
     forceCenter,
     forceCollide,
@@ -13,13 +13,38 @@ import {
 import ELK from 'elkjs/lib/elk.bundled.js'
 
 export type CardsNodeKind = 'package' | 'file' | 'symbol' | 'portal' | 'container'
-export type CardsEdgeKind = 'hierarchy' | 'relation' | 'aggregated'
+export type CardsEdgeKind = 'hierarchy' | 'relation' | 'aggregated' | 'dependency'
 export type CardsGraphIssueLevel = 'fatal' | 'dropped' | 'auto-corrected'
 
 export type CardsGraphIssue = {
     level: CardsGraphIssueLevel
     category: string
     message: string
+}
+
+/** available/returned pair for a single role or edge type in the projection diagnostics. */
+export type CardsGraphDiagnosticsCount = {
+    available?: number
+    returned?: number
+}
+
+/**
+ * Bounded display-projection diagnostics carried through from the native CodeGraph
+ * contract. When `truncated` is true the view is a sampled subset (not the full
+ * structure) and buildUaCardsModel raises a "sampled view" issue for the WarningBanner.
+ */
+export type CardsGraphDiagnostics = {
+    truncated: boolean
+    budget?: {
+        maxSymbolsTotal?: number
+        maxSymbolsPerPackage?: number
+        minSymbolsPerPackage?: number
+        policyVersion?: string
+    }
+    totals?: {
+        roles?: Record<string, CardsGraphDiagnosticsCount>
+        edges?: Record<string, CardsGraphDiagnosticsCount>
+    }
 }
 
 export type CardsNodeData = Record<string, unknown> & {
@@ -57,6 +82,8 @@ export type CardsEdgeData = Record<string, unknown> & {
     scope?: string
     sourceEntity: string
     targetEntity: string
+    /** aggregated edge weight (relation/dependency count) — drives the edge label. */
+    count?: number
 }
 
 export type CardsFlowNode = Node<CardsNodeData>
@@ -113,6 +140,12 @@ export type CardsPackage = {
     islandCount: number
     fileCount: number
     spread: number
+    /** Real structural cohesion proxy in [0,1] from the native projection; undefined on
+     *  the GeoJSON path, where the package card derives cohesion from spread instead. */
+    cohesion?: number
+    /** Total available symbol count from the native projection (may exceed the rendered
+     *  symbols when the projection is sampled); undefined on the GeoJSON path. */
+    symbolCount?: number
     files: CardsFile[]
 }
 
@@ -176,6 +209,8 @@ export type CardsGraphModel = {
     stats: CardsGraphStats
     issues: CardsGraphIssue[]
     project?: CardsProjectMeta | null
+    /** Bounded-projection diagnostics (budget/truncated/totals); null on the GeoJSON path. */
+    diagnostics?: CardsGraphDiagnostics | null
 }
 
 const PACKAGE_W = 300
@@ -216,12 +251,20 @@ export type CardsStructuralInput = {
     features: CardsStructuralFeature[]
     properties?: {
         project?: unknown
+        /** Native CodeGraph bounded-projection diagnostics (budget/truncated/totals).
+         *  Neutral `unknown` so the builder stays decoupled from the UA contract types;
+         *  parsed defensively by parseGraphDiagnostics. */
+        diagnostics?: unknown
     }
 }
 
 export async function buildUaCardsModel(data: CardsStructuralInput): Promise<CardsGraphModel> {
     const issues = createIssueCollector()
     const parsed = parseStructuralInput(data, issues.add)
+    // A bounded projection that hit its budget is a *sampled* view, not the full
+    // structure — surface that to the user via the WarningBanner (model.issues path).
+    const diagnostics = parseGraphDiagnostics(data.properties?.diagnostics)
+    if (diagnostics?.truncated) issues.add(sampledViewIssue(diagnostics))
     const renderedSymbolIds = chooseRenderedSymbols(parsed.symbols)
     const nodeToSelection = new Map<string, CardsSelection>()
     const relations: CardsRelation[] = []
@@ -289,7 +332,14 @@ export async function buildUaCardsModel(data: CardsStructuralInput): Promise<Car
         target.incoming.push(relation)
     }
 
-    const overviewEdges = aggregateLayerEdges(relations, parsed, layerByPackage)
+    // Overview shows layer cards. Layer<->layer edges come from two sources: symbol
+    // call relations (aggregateLayerEdges) AND package->package IMPORTS dependencies
+    // (aggregateDependencyLayerEdges), the latter attaching to the layer node that
+    // owns each package. Dependency arrows render distinctly (blue, directional).
+    const overviewEdges = [
+        ...aggregateLayerEdges(relations, parsed, layerByPackage),
+        ...aggregateDependencyLayerEdges(parsed.rawDependencies, layerByPackage, issues.add),
+    ]
     const layoutedOverviewNodes = await layoutOverviewWithElk(overviewNodes, overviewEdges, issues.add, 'project overview')
     const packageOverviewByLayer = new Map<string, CardsGraphSlice>()
     const detailByPackage = new Map<string, CardsGraphSlice>()
@@ -303,9 +353,12 @@ export async function buildUaCardsModel(data: CardsStructuralInput): Promise<Car
             return node
         })
         const packageEdges = aggregatePackageEdges(relations, parsed, packageIds)
+        // Within a layer the package cards are rendered, so package->package IMPORTS
+        // dependencies between two packages of THIS layer draw as package-level arrows.
+        const dependencyPackageEdges = aggregateDependencyPackageEdges(parsed.rawDependencies, parsed, packageIds)
         const layerPortals = buildLayerPortalGraph(relations, parsed, layer, layerByPackage)
         const layerNodes = [...packageNodes, ...layerPortals.nodes]
-        const layerEdges = [...packageEdges, ...layerPortals.edges]
+        const layerEdges = [...packageEdges, ...dependencyPackageEdges, ...layerPortals.edges]
         const layoutedPackageNodes = await layoutOverviewWithElk(layerNodes, layerEdges, issues.add, `layer "${layer.id}"`)
         packageOverviewByLayer.set(layer.id, { nodes: layoutedPackageNodes, edges: layerEdges })
         nonOverviewEdgesForAdjacency.push(...layerEdges)
@@ -354,7 +407,17 @@ export async function buildUaCardsModel(data: CardsStructuralInput): Promise<Car
         },
         issues: issues.items(),
         project: parseProjectMeta(data.properties?.project),
+        diagnostics: diagnostics ?? null,
     }
+}
+
+type ParsedDependency = {
+    source: string
+    target: string
+    sourceRole: string
+    targetRole: string
+    relType: string
+    count: number
 }
 
 type ParsedGraph = {
@@ -365,6 +428,8 @@ type ParsedGraph = {
     fileById: Map<string, CardsFile>
     symbolById: Map<string, CardsSymbol>
     rawRelations: Array<{ id: string; source: string; target: string; relType: string; scope?: string }>
+    /** package->package IMPORTS dependencies (endpoints are clean packageIds = layer names). */
+    rawDependencies: ParsedDependency[]
 }
 
 type PackageItem = { type: 'file'; file: CardsFile } | { type: 'symbol'; symbol: CardsSymbol }
@@ -375,6 +440,7 @@ function parseStructuralInput(data: CardsStructuralInput, addIssue: AddCardsGrap
     const fileById = new Map<string, CardsFile>()
     const symbolById = new Map<string, CardsSymbol>()
     const rawRelations: Array<{ id: string; source: string; target: string; relType: string; scope?: string }> = []
+    const rawDependencies: ParsedDependency[] = []
     const buildingFileIds = new Set<string>()
 
     for (const feature of data.features) {
@@ -400,6 +466,9 @@ function parseStructuralInput(data: CardsStructuralInput, addIssue: AddCardsGrap
                 islandCount: Math.max(current?.islandCount ?? 0, numProp(props, 'islandCount', 1)),
                 fileCount: Math.max(current?.fileCount ?? 0, numProp(props, 'fileCount', 0)),
                 spread: Math.max(current?.spread ?? 0, numProp(props, 'spread', 0)),
+                // Real structural metrics from the native projection (undefined on GeoJSON).
+                cohesion: optionalNumProp(props, 'cohesion') ?? current?.cohesion,
+                symbolCount: optionalNumProp(props, 'symbolCount') ?? current?.symbolCount,
                 files: current?.files ?? [],
             })
         } else if (kind === 'building') {
@@ -497,6 +566,28 @@ function parseStructuralInput(data: CardsStructuralInput, addIssue: AddCardsGrap
                     message: `relEdge feature "${featureLabel(feature)}" is missing source, target, or relType; relation was ignored.`,
                 })
             }
+        } else if (kind === 'dependencyEdge') {
+            // package->package IMPORTS dependency: endpoints are clean packageIds, kept
+            // out of the symbol-relation channel and aggregated to layer/package arrows.
+            const source = strProp(props, 'source')
+            const target = strProp(props, 'target')
+            const relType = strProp(props, 'relType')
+            if (source && target && relType) {
+                rawDependencies.push({
+                    source,
+                    target,
+                    sourceRole: strProp(props, 'sourceRole') || 'package',
+                    targetRole: strProp(props, 'targetRole') || 'package',
+                    relType,
+                    count: numProp(props, 'count', 1),
+                })
+            } else {
+                addIssue({
+                    level: 'dropped',
+                    category: 'invalid-dependency',
+                    message: `dependencyEdge feature "${featureLabel(feature)}" is missing source, target, or relType; dependency was ignored.`,
+                })
+            }
         }
     }
 
@@ -520,7 +611,7 @@ function parseStructuralInput(data: CardsStructuralInput, addIssue: AddCardsGrap
     const packages = Array.from(packageById.values()).sort((a, b) => b.files.length - a.files.length || a.id.localeCompare(b.id))
     const files = Array.from(fileById.values()).sort((a, b) => a.id.localeCompare(b.id))
     const symbols = Array.from(symbolById.values()).sort(compareSymbols)
-    return { packages, files, symbols, packageById, fileById, symbolById, rawRelations }
+    return { packages, files, symbols, packageById, fileById, symbolById, rawRelations, rawDependencies }
 }
 
 function parseProjectMeta(value: unknown): CardsProjectMeta | null {
@@ -622,12 +713,27 @@ function packageNode(pkg: CardsPackage): CardsFlowNode {
             kind: 'package',
             label: shortPackageName(pkg.title),
             subtitle: pkg.title,
-            detail: `${pkg.files.length} files · ${pkg.files.reduce((sum, f) => sum + f.symbolCount, 0)} symbols`,
+            detail: `${pkg.files.length} files · ${packageSymbolCount(pkg)} symbols`,
             accent: pkg.color,
-            metric: `${packageCohesion(pkg.spread)}% cohesion`,
+            metric: `${packageCohesionPct(pkg)}% cohesion`,
             mutedMetric: `${Math.round(pkg.spread * 100)}% spread`,
         },
     }
+}
+
+/** Real cohesion from the native projection when present; otherwise derive from spread. */
+function packageCohesionPct(pkg: CardsPackage): number {
+    if (typeof pkg.cohesion === 'number' && Number.isFinite(pkg.cohesion)) {
+        return Math.max(0, Math.min(100, Math.round(pkg.cohesion * 100)))
+    }
+    return packageCohesion(pkg.spread)
+}
+
+/** True available symbol count from the native projection when present (may exceed
+ *  rendered symbols under sampling); otherwise sum the rendered file symbol counts. */
+function packageSymbolCount(pkg: CardsPackage): number {
+    if (typeof pkg.symbolCount === 'number' && Number.isFinite(pkg.symbolCount)) return pkg.symbolCount
+    return pkg.files.reduce((sum, f) => sum + f.symbolCount, 0)
 }
 
 function layerNode(layer: CardsLayer): CardsFlowNode {
@@ -914,6 +1020,120 @@ function aggregatePackageEdges(relations: CardsRelation[], parsed: ParsedGraph, 
         },
         labelStyle: { fill: '#a39787', fontSize: 11, fontWeight: 600 },
     }))
+}
+
+type DependencyBucket = {
+    sourceNodeId: string
+    targetNodeId: string
+    sourceEntity: string
+    targetEntity: string
+    count: number
+    relTypes: Set<string>
+}
+
+// IMPORTS dependencies at the overview: each package->package dependency attaches to
+// the LAYER node that owns its source/target package. Intra-layer dependencies are
+// skipped here (they surface as package-level arrows inside the layer view).
+function aggregateDependencyLayerEdges(
+    dependencies: ParsedDependency[],
+    layerByPackage: Map<string, CardsLayer>,
+    addIssue: AddCardsGraphIssue,
+): CardsFlowEdge[] {
+    const buckets = new Map<string, DependencyBucket>()
+    let unresolved = false
+    for (const dependency of dependencies) {
+        const sourceLayer = layerByPackage.get(dependency.source)
+        const targetLayer = layerByPackage.get(dependency.target)
+        if (!sourceLayer || !targetLayer) {
+            unresolved = true
+            continue
+        }
+        if (sourceLayer.id === targetLayer.id) continue
+        addToDependencyBucket(buckets, sourceLayer.nodeId, targetLayer.nodeId, sourceLayer.id, targetLayer.id, dependency)
+    }
+    if (unresolved) {
+        addIssue({
+            level: 'dropped',
+            category: 'unprojected-dependency',
+            message: 'Some package dependencies referenced packages absent from the view and were not drawn.',
+        })
+    }
+    return dependencyEdgesFromBuckets(buckets, 'layer-dep')
+}
+
+// IMPORTS dependencies inside one layer: package->package dependencies where BOTH
+// packages belong to the current layer draw as package-level arrows.
+function aggregateDependencyPackageEdges(
+    dependencies: ParsedDependency[],
+    parsed: ParsedGraph,
+    packageFilter: Set<string>,
+): CardsFlowEdge[] {
+    const buckets = new Map<string, DependencyBucket>()
+    for (const dependency of dependencies) {
+        if (dependency.source === dependency.target) continue
+        if (!packageFilter.has(dependency.source) || !packageFilter.has(dependency.target)) continue
+        const sourcePkg = parsed.packageById.get(dependency.source)
+        const targetPkg = parsed.packageById.get(dependency.target)
+        if (!sourcePkg || !targetPkg) continue
+        addToDependencyBucket(buckets, sourcePkg.nodeId, targetPkg.nodeId, sourcePkg.id, targetPkg.id, dependency)
+    }
+    return dependencyEdgesFromBuckets(buckets, 'pkg-dep')
+}
+
+function addToDependencyBucket(
+    buckets: Map<string, DependencyBucket>,
+    sourceNodeId: string,
+    targetNodeId: string,
+    sourceEntity: string,
+    targetEntity: string,
+    dependency: ParsedDependency,
+): void {
+    const weight = Math.max(1, dependency.count)
+    const key = `${sourceNodeId}\u0000${targetNodeId}`
+    const existing = buckets.get(key)
+    if (existing) {
+        existing.count += weight
+        existing.relTypes.add(dependency.relType)
+    } else {
+        buckets.set(key, { sourceNodeId, targetNodeId, sourceEntity, targetEntity, count: weight, relTypes: new Set([dependency.relType]) })
+    }
+}
+
+function dependencyEdgesFromBuckets(buckets: Map<string, DependencyBucket>, idPrefix: string): CardsFlowEdge[] {
+    return Array.from(buckets.values())
+        .sort((a, b) => b.count - a.count
+            || a.sourceEntity.localeCompare(b.sourceEntity)
+            || a.targetEntity.localeCompare(b.targetEntity))
+        .slice(0, 48)
+        .map((bucket, index) => dependencyEdge(`${idPrefix}:${index}:${bucket.sourceEntity}->${bucket.targetEntity}`, bucket))
+}
+
+// Directional, blue dashed arrow — visually distinct from the amber call/aggregated edges.
+function dependencyEdge(id: string, bucket: DependencyBucket): CardsFlowEdge {
+    const relType = Array.from(bucket.relTypes).sort().join(', ') || 'imports'
+    return {
+        id,
+        source: bucket.sourceNodeId,
+        target: bucket.targetNodeId,
+        label: String(bucket.count),
+        markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: 'rgba(96,165,250,0.85)' },
+        data: {
+            kind: 'dependency',
+            relType,
+            sourceEntity: bucket.sourceEntity,
+            targetEntity: bucket.targetEntity,
+            count: bucket.count,
+        },
+        style: {
+            stroke: 'rgba(96,165,250,0.6)',
+            strokeWidth: Math.min(1 + Math.log2(bucket.count + 1), 5),
+            strokeDasharray: '2 3',
+        },
+        labelStyle: { fill: '#93b4d6', fontSize: 11, fontWeight: 600 },
+        labelBgStyle: { fill: 'rgba(18,18,18,.88)', fillOpacity: 0.9 },
+        labelBgPadding: [5, 3],
+        labelBgBorderRadius: 4,
+    }
 }
 
 function buildLayerPortalGraph(
@@ -1306,6 +1526,71 @@ export function selectedEdges(model: CardsGraphModel, selectedNodeId: string | n
 export function packageCohesion(spread: number): number {
     const safe = Math.max(0, Math.min(1, spread))
     return Math.max(0, Math.min(100, Math.round((1 - safe) * 100)))
+}
+
+// Defensive parse of the bounded-projection diagnostics (already validated upstream
+// by the adapter, re-parsed here so the builder stays decoupled from the UA contract).
+function parseGraphDiagnostics(value: unknown): CardsGraphDiagnostics | null {
+    if (!isRecord(value)) return null
+    const diagnostics: CardsGraphDiagnostics = { truncated: value.truncated === true }
+    if (isRecord(value.budget)) {
+        const budget: NonNullable<CardsGraphDiagnostics['budget']> = {}
+        if (isFiniteNumber(value.budget.maxSymbolsTotal)) budget.maxSymbolsTotal = value.budget.maxSymbolsTotal
+        if (isFiniteNumber(value.budget.maxSymbolsPerPackage)) budget.maxSymbolsPerPackage = value.budget.maxSymbolsPerPackage
+        if (isFiniteNumber(value.budget.minSymbolsPerPackage)) budget.minSymbolsPerPackage = value.budget.minSymbolsPerPackage
+        if (typeof value.budget.policyVersion === 'string' && value.budget.policyVersion.trim()) budget.policyVersion = value.budget.policyVersion
+        if (Object.keys(budget).length > 0) diagnostics.budget = budget
+    }
+    if (isRecord(value.totals)) {
+        const totals: NonNullable<CardsGraphDiagnostics['totals']> = {}
+        const roles = parseDiagnosticsCountMap(value.totals.roles)
+        if (roles) totals.roles = roles
+        const edges = parseDiagnosticsCountMap(value.totals.edges)
+        if (edges) totals.edges = edges
+        if (Object.keys(totals).length > 0) diagnostics.totals = totals
+    }
+    return diagnostics
+}
+
+function parseDiagnosticsCountMap(value: unknown): Record<string, CardsGraphDiagnosticsCount> | undefined {
+    if (!isRecord(value)) return undefined
+    const map: Record<string, CardsGraphDiagnosticsCount> = {}
+    for (const [key, raw] of Object.entries(value)) {
+        if (!isRecord(raw)) continue
+        const count: CardsGraphDiagnosticsCount = {}
+        if (isFiniteNumber(raw.available)) count.available = raw.available
+        if (isFiniteNumber(raw.returned)) count.returned = raw.returned
+        if (Object.keys(count).length > 0) map[key] = count
+    }
+    return Object.keys(map).length > 0 ? map : undefined
+}
+
+// "This is a sampled view" notice with the budget numbers, surfaced via the
+// WarningBanner so the user knows the code graph is a bounded projection, not the
+// full structure. Level 'dropped' because symbols were withheld from the view.
+function sampledViewIssue(diagnostics: CardsGraphDiagnostics): CardsGraphIssue {
+    const parts: string[] = []
+    const symbolTotals = diagnostics.totals?.roles?.symbol
+    if (symbolTotals && isFiniteNumber(symbolTotals.returned) && isFiniteNumber(symbolTotals.available)) {
+        parts.push(`showing ${symbolTotals.returned} of ${symbolTotals.available} symbols`)
+    }
+    const budget = diagnostics.budget
+    if (budget) {
+        const budgetParts: string[] = []
+        if (isFiniteNumber(budget.maxSymbolsTotal)) budgetParts.push(`maxSymbolsTotal=${budget.maxSymbolsTotal}`)
+        if (isFiniteNumber(budget.maxSymbolsPerPackage)) budgetParts.push(`maxSymbolsPerPackage=${budget.maxSymbolsPerPackage}`)
+        if (budgetParts.length > 0) parts.push(`budget ${budgetParts.join(', ')}`)
+    }
+    const detail = parts.length > 0 ? ` (${parts.join('; ')})` : ''
+    return {
+        level: 'dropped',
+        category: 'sampled-view',
+        message: `Sampled view: this code graph is a bounded projection, not the full structure${detail}. Some symbols are not shown.`,
+    }
+}
+
+function isFiniteNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value)
 }
 
 function addSet(map: Map<string, Set<string>>, key: string, value: string) {

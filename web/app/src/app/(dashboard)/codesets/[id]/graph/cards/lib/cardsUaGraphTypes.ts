@@ -103,6 +103,9 @@ export type CardsUaDomainMeta = Record<string, unknown> & {
 
 export type CardsUaCodeRole = 'package' | 'file' | 'symbol'
 
+export const CARDS_UA_CODE_SELECTION_REASONS = ['all', 'top_degree', 'entrypoint', 'package_min'] as const
+export type CardsUaCodeSelectionReason = (typeof CARDS_UA_CODE_SELECTION_REASONS)[number]
+
 export type CardsUaCodeMeta = Record<string, unknown> & {
     role?: CardsUaCodeRole
     packageId?: string
@@ -113,6 +116,65 @@ export type CardsUaCodeMeta = Record<string, unknown> & {
     qualifiedName?: string
     sourceId?: string
     communityId?: string
+    // ---- native CodeGraph display projection (G3 additive contract) ----
+    /** Why this node survived the bounded projection sampler. */
+    selectionReason?: CardsUaCodeSelectionReason
+    /** Backend-assigned family/group colour (package/file/symbol all carry their group colour). */
+    color?: string
+    /** symbol: in-memory degree over the default relation types (CALLS/RETURNS/IMPLEMENTS/EMBEDS). */
+    displayDegree?: number
+    /** file: total symbol count; package: total available symbol count. */
+    symbolCount?: number
+    /** package: file count. */
+    fileCount?: number
+    /** package: edges that stay inside the package. */
+    internalEdges?: number
+    /** package: edges that cross the package boundary. */
+    externalEdges?: number
+    /** package: structural spread proxy in [0,1] (higher = more fragmented). */
+    spread?: number
+    /** package: structural cohesion proxy in [0,1] (higher = more cohesive). */
+    cohesion?: number
+}
+
+/**
+ * package -> package (or file -> file) dependency edge aggregated by the backend
+ * from IMPORTS. Endpoints are the clean grouping ids (packageId = layer name), NOT
+ * symbol ids. Kept in its own neutral contract `kind:'dependencyEdge'` rather than
+ * forced into the symbol-relation `relEdge` channel.
+ */
+export type CardsUaDependencyEdge = Record<string, unknown> & {
+    source: string
+    target: string
+    sourceRole: CardsUaCodeRole
+    targetRole: CardsUaCodeRole
+    relType: string
+    count: number
+}
+
+/** available/returned pair for a single role or edge type. */
+export type CardsUaDiagnosticsCount = Record<string, unknown> & {
+    available?: number
+    returned?: number
+}
+
+export type CardsUaDiagnosticsBudget = Record<string, unknown> & {
+    maxSymbolsTotal?: number
+    maxSymbolsPerPackage?: number
+    minSymbolsPerPackage?: number
+    policyVersion?: string
+}
+
+export type CardsUaDiagnosticsTotals = Record<string, unknown> & {
+    roles?: Record<string, CardsUaDiagnosticsCount>
+    edges?: Record<string, CardsUaDiagnosticsCount>
+}
+
+/** Bounded-projection diagnostics: did we sample, under which budget, and how much. */
+export type CardsUaDiagnostics = Record<string, unknown> & {
+    budget?: CardsUaDiagnosticsBudget
+    truncated?: boolean
+    totals?: CardsUaDiagnosticsTotals
 }
 
 export type CardsUaKnowledgeMeta = Record<string, unknown> & {
@@ -198,7 +260,12 @@ export type CardsUaGraphBase<
     tour: CardsUaTourStep[]
 }
 
-export type CardsUaCodeGraph = CardsUaGraphBase<CardsUaCodeGraphKind, CardsUaCodeNode, CardsUaCodeEdge>
+export type CardsUaCodeGraph = CardsUaGraphBase<CardsUaCodeGraphKind, CardsUaCodeNode, CardsUaCodeEdge> & {
+    /** package/file dependency edges aggregated from IMPORTS (additive; absent on legacy graphs). */
+    dependencyEdges?: CardsUaDependencyEdge[]
+    /** bounded-projection diagnostics (budget/truncated/totals); absent on legacy graphs. */
+    diagnostics?: CardsUaDiagnostics
+}
 export type CardsUaDomainGraph = CardsUaGraphBase<'domain', CardsUaDomainNode, CardsUaDomainEdge>
 export type CardsUaKnowledgeGraph = CardsUaGraphBase<'knowledge', CardsUaKnowledgeNode, CardsUaKnowledgeEdge>
 export type CardsUaGraph = CardsUaCodeGraph | CardsUaDomainGraph | CardsUaKnowledgeGraph
