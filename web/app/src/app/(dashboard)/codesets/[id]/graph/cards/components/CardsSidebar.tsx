@@ -116,73 +116,119 @@ export function CardsSidebar({
 
     return (
         <aside className={styles.sidebar}>
-            {showTabs && (
-                <div className={styles.sidebarTabs} role="tablist" aria-label="Cards sidebar">
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={currentTab === 'info'}
-                        className={currentTab === 'info' ? styles.tabActive : undefined}
-                        onClick={() => setCurrentTab('info')}
-                        data-testid="ua-cards-sidebar-tab-info"
-                    >
-                        {locale.tabs.info}
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={currentTab === 'files'}
-                        className={currentTab === 'files' ? styles.tabActive : undefined}
-                        onClick={() => setCurrentTab('files')}
-                        data-testid="ua-cards-sidebar-tab-files"
-                    >
-                        {locale.tabs.files}
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={currentTab === 'trail'}
-                        className={currentTab === 'trail' ? styles.tabActive : undefined}
-                        onClick={() => setCurrentTab('trail')}
-                        data-testid="ua-cards-sidebar-tab-trail"
-                    >
-                        {locale.tabs.trail}
-                    </button>
-                </div>
-            )}
-            {currentTab === 'info' && (
-                <CardsNavigationHistoryStrip
-                    model={model}
-                    locale={locale}
-                    history={navigationHistory}
-                    current={navigationContext}
-                    onBack={onHistoryBack}
-                    onPick={onHistoryPick}
-                />
-            )}
-            {currentTab === 'files' ? (
-                <FilesPanel model={model} locale={locale} activeSelection={selection} onReveal={revealFromFiles} onOpenCode={openCodeFromFiles} />
-            ) : currentTab === 'trail' ? (
-                <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
-            ) : domainSelection && domainGraph && personaMode === 'learn' ? (
-                <div className={styles.infoLearnStack}>
-                    <CardsDomainInfoPanel node={domainSelection} graph={domainGraph} locale={locale} onReveal={onDomainReveal ?? onReveal} />
-                    <CardsLearnPanel
+            <div className={styles.sidebarHeader} data-testid="ua-cards-sidebar-header">
+                {showTabs && (
+                    <div className={styles.sidebarTabs} role="tablist" aria-label="Cards sidebar">
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={currentTab === 'info'}
+                            className={currentTab === 'info' ? styles.tabActive : undefined}
+                            onClick={() => setCurrentTab('info')}
+                            data-testid="ua-cards-sidebar-tab-info"
+                        >
+                            {locale.tabs.info}
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={currentTab === 'files'}
+                            className={currentTab === 'files' ? styles.tabActive : undefined}
+                            onClick={() => setCurrentTab('files')}
+                            data-testid="ua-cards-sidebar-tab-files"
+                        >
+                            {locale.tabs.files}
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={currentTab === 'trail'}
+                            className={currentTab === 'trail' ? styles.tabActive : undefined}
+                            onClick={() => setCurrentTab('trail')}
+                            data-testid="ua-cards-sidebar-tab-trail"
+                        >
+                            {locale.tabs.trail}
+                        </button>
+                    </div>
+                )}
+                {currentTab === 'info' && (
+                    <CardsNavigationHistoryStrip
                         model={model}
                         locale={locale}
-                        tourSteps={tourSteps}
-                        tourActive={tourActive}
-                        tourIndex={tourIndex}
-                        onStartTour={onStartTour}
-                        onTourStep={onTourStep}
-                        onTourPrevious={onTourPrevious}
-                        onTourNext={onTourNext}
-                        onTourEnd={onTourEnd}
-                        onReveal={onReveal}
+                        history={navigationHistory}
+                        current={navigationContext}
+                        onBack={onHistoryBack}
+                        onPick={onHistoryPick}
                     />
-                </div>
-            ) : selection && personaMode === 'learn' ? (
-                <div className={styles.infoLearnStack}>
+                )}
+            </div>
+            <div className={styles.sidebarBody} data-testid="ua-cards-sidebar-body">
+                {currentTab === 'files' ? (
+                    <FilesPanel model={model} locale={locale} activeSelection={selection} onReveal={revealFromFiles} onOpenCode={openCodeFromFiles} />
+                ) : currentTab === 'trail' ? (
+                    <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
+                ) : domainSelection && domainGraph && personaMode === 'learn' ? (
+                    <div className={styles.infoLearnStack}>
+                        <CardsDomainInfoPanel node={domainSelection} graph={domainGraph} locale={locale} onReveal={onDomainReveal ?? onReveal} />
+                        <CardsLearnPanel
+                            model={model}
+                            locale={locale}
+                            tourSteps={tourSteps}
+                            tourActive={tourActive}
+                            tourIndex={tourIndex}
+                            onStartTour={onStartTour}
+                            onTourStep={onTourStep}
+                            onTourPrevious={onTourPrevious}
+                            onTourNext={onTourNext}
+                            onTourEnd={onTourEnd}
+                            onReveal={onReveal}
+                        />
+                    </div>
+                ) : selection && personaMode === 'learn' ? (
+                    <div className={styles.infoLearnStack}>
+                        <InfoPanel
+                            selection={selection}
+                            model={model}
+                            locale={locale}
+                            focusedNodeId={focusedNodeId}
+                            onPick={onReveal}
+                            onOpenCode={onOpenCode}
+                            onToggleFocus={onToggleFocus}
+                        />
+                        <CardsLearnPanel
+                            model={model}
+                            locale={locale}
+                            tourSteps={tourSteps}
+                            tourActive={tourActive}
+                            tourIndex={tourIndex}
+                            onStartTour={onStartTour}
+                            onTourStep={onTourStep}
+                            onTourPrevious={onTourPrevious}
+                            onTourNext={onTourNext}
+                            onTourEnd={onTourEnd}
+                            onReveal={onReveal}
+                        />
+                    </div>
+                ) : knowledgeSelection && personaMode === 'learn' ? (
+                    <div className={styles.infoLearnStack}>
+                        <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onKnowledgeReveal ?? onReveal} />
+                        <CardsLearnPanel
+                            model={model}
+                            locale={locale}
+                            tourSteps={tourSteps}
+                            tourActive={tourActive}
+                            tourIndex={tourIndex}
+                            onStartTour={onStartTour}
+                            onTourStep={onTourStep}
+                            onTourPrevious={onTourPrevious}
+                            onTourNext={onTourNext}
+                            onTourEnd={onTourEnd}
+                            onReveal={onReveal}
+                        />
+                    </div>
+                ) : domainSelection && domainGraph ? (
+                    <CardsDomainInfoPanel node={domainSelection} graph={domainGraph} locale={locale} onReveal={onDomainReveal ?? onReveal} />
+                ) : selection ? (
                     <InfoPanel
                         selection={selection}
                         model={model}
@@ -192,23 +238,9 @@ export function CardsSidebar({
                         onOpenCode={onOpenCode}
                         onToggleFocus={onToggleFocus}
                     />
-                    <CardsLearnPanel
-                        model={model}
-                        locale={locale}
-                        tourSteps={tourSteps}
-                        tourActive={tourActive}
-                        tourIndex={tourIndex}
-                        onStartTour={onStartTour}
-                        onTourStep={onTourStep}
-                        onTourPrevious={onTourPrevious}
-                        onTourNext={onTourNext}
-                        onTourEnd={onTourEnd}
-                        onReveal={onReveal}
-                    />
-                </div>
-            ) : knowledgeSelection && personaMode === 'learn' ? (
-                <div className={styles.infoLearnStack}>
+                ) : knowledgeSelection ? (
                     <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onKnowledgeReveal ?? onReveal} />
+                ) : personaMode === 'learn' ? (
                     <CardsLearnPanel
                         model={model}
                         locale={locale}
@@ -222,57 +254,29 @@ export function CardsSidebar({
                         onTourEnd={onTourEnd}
                         onReveal={onReveal}
                     />
-                </div>
-            ) : domainSelection && domainGraph ? (
-                <CardsDomainInfoPanel node={domainSelection} graph={domainGraph} locale={locale} onReveal={onDomainReveal ?? onReveal} />
-            ) : selection ? (
-                <InfoPanel
-                    selection={selection}
-                    model={model}
-                    locale={locale}
-                    focusedNodeId={focusedNodeId}
-                    onPick={onReveal}
-                    onOpenCode={onOpenCode}
-                    onToggleFocus={onToggleFocus}
-                />
-            ) : knowledgeSelection ? (
-                <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onKnowledgeReveal ?? onReveal} />
-            ) : personaMode === 'learn' ? (
-                <CardsLearnPanel
-                    model={model}
-                    locale={locale}
-                    tourSteps={tourSteps}
-                    tourActive={tourActive}
-                    tourIndex={tourIndex}
-                    onStartTour={onStartTour}
-                    onTourStep={onTourStep}
-                    onTourPrevious={onTourPrevious}
-                    onTourNext={onTourNext}
-                    onTourEnd={onTourEnd}
-                    onReveal={onReveal}
-                />
-            ) : personaMode === 'deepDive' ? (
-                <CardsDeepDivePanel
-                    model={model}
-                    locale={locale}
-                    onReveal={onReveal}
-                    onOpenPathFinder={onOpenPathFinder}
-                    onOpenFilters={onOpenFilters}
-                />
-            ) : (
-                <ProjectOverviewPanel
-                    model={model}
-                    locale={locale}
-                    diffOverlay={diffOverlay}
-                    activeLayerId={activeLayerId}
-                    tourActive={tourActive}
-                    tourIndex={tourIndex}
-                    tourSteps={tourSteps}
-                    onStartTour={onStartTour}
-                    onTourStep={onTourStep}
-                    onReveal={onReveal}
-                />
-            )}
+                ) : personaMode === 'deepDive' ? (
+                    <CardsDeepDivePanel
+                        model={model}
+                        locale={locale}
+                        onReveal={onReveal}
+                        onOpenPathFinder={onOpenPathFinder}
+                        onOpenFilters={onOpenFilters}
+                    />
+                ) : (
+                    <ProjectOverviewPanel
+                        model={model}
+                        locale={locale}
+                        diffOverlay={diffOverlay}
+                        activeLayerId={activeLayerId}
+                        tourActive={tourActive}
+                        tourIndex={tourIndex}
+                        tourSteps={tourSteps}
+                        onStartTour={onStartTour}
+                        onTourStep={onTourStep}
+                        onReveal={onReveal}
+                    />
+                )}
+            </div>
         </aside>
     )
 }

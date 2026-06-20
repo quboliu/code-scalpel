@@ -35,4 +35,27 @@ describe('CardsWarningBanner', () => {
         expect(screen.getByTestId('ua-cards-warning-details').textContent).toContain('missing-file-building')
         expect(screen.getByTestId('ua-cards-warning-copy')).toBeTruthy()
     })
+
+    it('escalates fatal diagnostics before recoverable warnings', () => {
+        const issues: CardsGraphIssue[] = [
+            {
+                level: 'auto-corrected',
+                category: 'fallback-card',
+                message: 'created fallback card',
+            },
+            {
+                level: 'fatal',
+                category: 'layout-failed',
+                message: 'ELK layout failed',
+            },
+        ]
+
+        render(<CardsWarningBanner issues={issues} locale={getCardsLocale('en')} />)
+
+        expect(screen.getByTestId('ua-cards-warning-banner').textContent).toContain('Cards rendering hit')
+        fireEvent.click(screen.getByTestId('ua-cards-warning-toggle'))
+
+        const details = screen.getByTestId('ua-cards-warning-details').textContent ?? ''
+        expect(details.indexOf('Fatal')).toBeLessThan(details.indexOf('Auto-corrected'))
+    })
 })
