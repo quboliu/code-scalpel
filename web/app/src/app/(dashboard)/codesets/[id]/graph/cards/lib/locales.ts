@@ -1,5 +1,10 @@
+import { jaCardsLocale } from './locales.ja'
+import { koCardsLocale } from './locales.ko'
+import { ruCardsLocale } from './locales.ru'
+import { zhTWCardsLocale } from './locales.zh-TW'
+
 export type CardsLocale = typeof zhCardsLocale
-export type CardsLocaleCode = 'zh' | 'en'
+export type CardsLocaleCode = 'zh' | 'en' | 'ja' | 'ko' | 'ru' | 'zh-TW'
 
 export const CARDS_LOCALE_STORAGE_KEY = 'code-scalpel-cards-locale'
 
@@ -1372,13 +1377,29 @@ const enCardsLocale: CardsLocale = {
 }
 
 export function getCardsLocale(code: CardsLocaleCode): CardsLocale {
-    return code === 'en' ? enCardsLocale : zhCardsLocale
+    switch (code) {
+        case 'en': return enCardsLocale
+        case 'ja': return jaCardsLocale
+        case 'ko': return koCardsLocale
+        case 'ru': return ruCardsLocale
+        case 'zh-TW': return zhTWCardsLocale
+        default: return zhCardsLocale
+    }
 }
+
+export const CARDS_LOCALE_OPTIONS: { code: CardsLocaleCode; label: string }[] = [
+    { code: 'zh', label: '中文' },
+    { code: 'en', label: 'English' },
+    { code: 'ja', label: '日本語' },
+    { code: 'ko', label: '한국어' },
+    { code: 'ru', label: 'Русский' },
+    { code: 'zh-TW', label: '繁體中文' },
+]
 
 export function resolveCardsLocaleCode(): CardsLocaleCode {
     if (typeof window === 'undefined') return 'zh'
     const stored = window.localStorage.getItem(CARDS_LOCALE_STORAGE_KEY)
-    return stored === 'en' ? 'en' : 'zh'
+    return CARDS_LOCALE_OPTIONS.some((option) => option.code === stored) ? (stored as CardsLocaleCode) : 'zh'
 }
 
 export function persistCardsLocaleCode(code: CardsLocaleCode): void {

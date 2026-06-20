@@ -86,6 +86,7 @@ describe('Cards UA parity smoke', () => {
         expect(screen.getByTestId('ua-cards-dashboard-main').textContent).toContain('Code Scalpel Cards')
 
         fireEvent.click(screen.getByRole('button', { name: '语言' }))
+        fireEvent.click(screen.getByTestId('ua-cards-language-option-en'))
 
         expect(screen.getByPlaceholderText('Search packages, files, symbols, or relations...')).toBeTruthy()
         expect(screen.getByTestId('ua-cards-persona-overview').textContent).toBe('Overview')

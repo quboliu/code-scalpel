@@ -4,7 +4,6 @@ import {
     CircleHelp,
     Command,
     History,
-    Languages,
     Maximize2,
     Route,
 } from 'lucide-react'
@@ -14,6 +13,7 @@ import { CardsDetailLevelToggle } from './CardsDetailLevelToggle'
 import { CardsDiffToggle } from './CardsDiffToggle'
 import { CardsExportMenu } from './CardsExportMenu'
 import { CardsFilterPanel } from './CardsFilterPanel'
+import { CardsLanguageMenu } from './CardsLanguageMenu'
 import { CardsThemeMenu } from './CardsThemeMenu'
 import type { CardsGraphModel, CardsLayer, CardsNodeKind, CardsPackage } from '../lib/cardsModel'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
@@ -302,15 +302,7 @@ export function CardsHeader({
                     <Route />
                     {locale.common.path}
                 </button>
-                <button
-                    type="button"
-                    className={styles.headerButton}
-                    onClick={() => onLocaleChange(localeCode === 'zh' ? 'en' : 'zh')}
-                    aria-label={locale.common.language}
-                >
-                    <Languages />
-                    {locale.common.switchLanguage}
-                </button>
+                <CardsLanguageMenu locale={locale} localeCode={localeCode} onLocaleChange={onLocaleChange} />
                 <CardsThemeMenu
                     themeConfig={themeConfig}
                     activePreset={activePreset}

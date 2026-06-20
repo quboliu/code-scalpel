@@ -248,3 +248,12 @@ live 验收（部署 frontend）：dogfood structural 仍 10 干净层、sidebar
 ## 功能对标收口状态
 
 规划内 UA 桌面**功能面对标实质收口**：R1-R5 + native 层级根因修复全部 land。剩余仅：① W2 i18n（进行中，翻译）② zod/TS 包归属（上游、主动延后）③ native 质量持续对账（目前无新已知缺口）。功能层面"还差哪些功能"已基本清零。
+
+## W2 i18n 收口（功能 backlog 最后一项）
+
+task `202606201057-ua-cards-i18n-locales`。补 ja/ko/ru/zh-TW 四个完整 locale + 6 路语言下拉。
+- 4 个并行 sonnet subagent 各产出 `locales.<code>.ts`（~685 行/全 key），主持拼装：`locales.ts` 接线（CardsLocaleCode 6 路 + getCardsLocale + CARDS_LOCALE_OPTIONS）+ 新 `CardsLanguageMenu` 下拉（复用 themeMenu 模式）+ CardsHeader 接入。
+- 异常：首轮单 agent 翻译**卡死在嵌套 spawn**（磁盘采样 + transcript 12 分钟静默确诊后 TaskStop）；改 4 并行解决。期间撞用量上限但文件已写出、限额已解，直接拼装未重译。
+- 验证：`tsc --noEmit` 完整性门禁零错误（4 语言 key 全齐）；`npm run build` + `npm test -- ua-cards` 268 全绿；真翻译抽查 4 语言均真译；live 部署 :3000 语言下拉 6 选项、切日語 UI 真变、console 0。
+
+**至此规划内 UA 桌面功能面对标全部清零。** 仅余主动延后项（zod/TS 包归属上游任务）+ native 质量持续对账。
