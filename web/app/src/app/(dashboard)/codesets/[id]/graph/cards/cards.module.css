@@ -5108,6 +5108,139 @@
     text-transform: uppercase;
 }
 
+/* ─── Domain 节点分项列表样式 ───────────────────────────────────────── */
+
+/** 实体 chips（domain 型 entities 字段，flex-wrap 平铺） */
+.domainEntityChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 6px;
+}
+
+.domainEntityChip {
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 999px;
+    background: var(--ua-elevated);
+    color: var(--ua-text-secondary);
+    padding: 3px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+/** 业务规则 / 跨领域交互 无序列表 */
+.domainDetailList {
+    margin: 0 0 6px;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.domainDetailListItem {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    color: var(--ua-text-secondary);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.domainDetailListBullet {
+    flex-shrink: 0;
+    color: var(--ua-accent);
+    font-size: 11px;
+}
+
+/* ─── Flow 入口点 & Step 卡片样式 ─────────────────────────────────── */
+
+/** 入口点文本（mono + accent 颜色，对标 UA entryPoint 渲染） */
+.domainEntryPoint {
+    margin-bottom: 6px;
+    padding: 6px 9px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 6px;
+    background: var(--ua-elevated);
+    color: var(--ua-accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    word-break: break-all;
+}
+
+/** Step 有序列表 */
+.domainFlowStepList {
+    margin: 0 0 6px;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/** Step 卡片按钮（可点击 reveal，禁用时不改变光标） */
+.domainFlowStepCard {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    align-items: flex-start;
+    gap: 8px;
+    border: 1px solid var(--ua-border-subtle);
+    border-radius: 7px;
+    background: var(--ua-elevated);
+    color: var(--ua-text-secondary);
+    padding: 7px 9px;
+    text-align: left;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.domainFlowStepCard:not(:disabled):hover {
+    background: rgba(212, 165, 116, .08);
+    border-color: rgba(212, 165, 116, .3);
+    color: var(--ua-text-primary);
+}
+
+.domainFlowStepCard:not(:disabled) {
+    cursor: pointer;
+}
+
+.domainFlowStepCard:disabled {
+    cursor: default;
+}
+
+.domainFlowStepOrder {
+    flex-shrink: 0;
+    color: var(--ua-accent);
+    font-size: 11px;
+    font-weight: 800;
+    min-width: 18px;
+}
+
+.domainFlowStepBody {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.domainFlowStepLabel {
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.domainFlowStepMeta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    color: var(--ua-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+}
+
 .list {
     display: flex;
     flex-direction: column;
