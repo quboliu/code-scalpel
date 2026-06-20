@@ -20,6 +20,8 @@ Search / Command 合并后已通过扩展 Cards focused suite：12 个测试文�
 
 已通过 `npm run build`：Next.js 生产构建成功，只有既有 lint warning。
 
+当前稳定 `main` 已部署到 3000，并完成真实 Chromium 冒烟：Cards 路由 HTTP 200，shell/header/main 存在，knowledge source 可切换，console error 为 0。
+
 ## 未闭环项
 
 全量 UA parity 尚未完成，本总控任务继续打开。下一步优先处理：

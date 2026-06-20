@@ -73,6 +73,46 @@
 | J Performance budget | 新 worktree | search/export/path 初步稳定 | 索引缓存、derived graph memo、导出保护、路径候选截断 |
 | K Live E2E smoke | 主线或独立验证 worktree | 至少 D/G/H 合并后 | 3000 live 桌面症状级验证 source switch、search、export、path、history、panel |
 
+## 第二轮实际启动
+
+已启动 1 个只读 explorer 与 4 个实现 worker，均排除移动端：
+
+| 切片 | Agent | Worktree / 分支 | Task ID | 边界 |
+| --- | --- | --- | --- | --- |
+| UA 剩余差距审计 | `Sagan` / `019ee30f-8060-7ed1-b08e-8620c5376c55` | 只读 | 无代码任务 | 对照 UA 源码，给剩余非移动端差距排序 |
+| G Tour / Learn source-aware | `James` / `019ee310-2841-7752-b003-20d21ff39df6` | `../code-scalpel-feat-ua-cards-tour-source-aware-desktop` / `feat/ua-cards-tour-source-aware-desktop` | `202606192324-ua-cards-tour-source-aware-desktop` | Tour/Learn 当前 source、highlight、reference reveal |
+| H Path / Focus source-aware | `Hilbert` / `019ee310-28c5-7ee2-9390-19d1929827a9` | `../code-scalpel-feat-ua-cards-path-focus-source-aware` / `feat/ua-cards-path-focus-source-aware` | `202606192324-ua-cards-path-focus-source-aware` | PathFinder source/mode、selected start、path highlight/reveal |
+| I Desktop layout parity | `Gauss` / `019ee310-291e-7312-8e86-a418079a4c24` | `../code-scalpel-feat-ua-cards-desktop-layout-parity` / `feat/ua-cards-desktop-layout-parity` | `202606192324-ua-cards-desktop-layout-parity` | 桌面 shell/header/sidebar/warning/loading/empty，不改移动端 |
+| J Performance budget | `Mendel` / `019ee310-2962-7173-baa5-eb0204f6590f` | `../code-scalpel-feat-ua-cards-performance-budget` / `feat/ua-cards-performance-budget` | `202606192324-ua-cards-performance-budget` | 大图预算、cache、导出/路径/搜索保护，尽量纯 helper |
+
+第二轮合并顺序暂定：J（低 UI 冲突）→ I（CSS/布局）→ G/H（都可能接线 `CardsGraphView.tsx`，按完成质量决定先后）。每个 worker 完成后先审 diff 与 focused tests；批量合并后跑 Cards focused suite、`npm run build`，再部署和症状级验证。
+
+## Explorer 第二轮结论
+
+第二轮只读 explorer 已完成 UA 源码对照，核心结论：
+
+- 当前最大的桌面 parity 缺口是结构图仍未使用 UA 原生 `CodeGraph`；当前 Cards 结构视图主要来自 Map GeoJSON 派生模型。
+- 在 native CodeGraph 未成为结构图 source 之前，继续补 structural tour、path、search、source viewer、performance cache 都只能停在适配层，容易形成第二套行为。
+- 知识图和领域图已经有 optional native source；结构图也应补齐同等级 native source，Map GeoJSON 只作为布局/兼容 fallback。
+- 移动端继续排除，不计入本轮 parity 缺口。
+
+因此第三轮 P0 候选应调整为：`CodeGraph source endpoint + frontend fetch/adapter + structural graph source switch`。当前第二轮已启动的 G/H/I/J 继续推进，但合并时要避免把 structural 合成逻辑做成长期根基。
+
+## 第二轮异常与处理
+
+第二轮启动后发现 worker 误把部分 patch 写入主 worktree：
+
+- Tour worker：误写 task 文档目录 `agentic/tasks/202606192324-ua-cards-tour-source-aware-desktop/`。
+- Performance worker：误写 task 文档目录、`cardsPerformanceBudget.ts` 以及若干 performance helper 接线文件。
+- Layout worker 曾误写 task 文档目录，但已自行复制到正确 worktree 并删除主 worktree 残留。
+- Path worker确认没有写入主 worktree。
+
+处理结果：
+
+- 已将 Tour task 文档复制到 `../code-scalpel-feat-ua-cards-tour-source-aware-desktop`。
+- 已将 Performance patch 与 task 文档复制到 `../code-scalpel-feat-ua-cards-performance-budget`。
+- 已从主 worktree 清理上述误写内容；主 worktree 只保留总控文档更新和 4 个既有无关脏文件。
+
 ## 风险点
 
 - `CardsGraphView.tsx` 是状态编排中枢，多个 worker 若同时改会产生冲突。优先让 worker 修改 helper / panel / menu，再由主线做少量接线。

@@ -57,3 +57,27 @@
 | 53 | `npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-export-menu.test.ts ua-cards-onboarding-dismiss-parity.test.tsx ua-cards-parity-smoke.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx ua-cards-domain-native-adapter.test.ts` | 验证 Search / Command 合并后主分支扩展 Cards focused suite | 成功；12 个测试文件、60 个用例通过 |
 | 54 | `npm run build` | 验证 Search / Command 合并后主分支生产构建 | 成功；Next.js build 通过，仅既有 lint warning |
 | 55 | `apply_patch` | 更新总控任务文档中的 D 切片合并和验证结果 | 成功 |
+| 56 | `git push` | 推送 Search / Command 合并和总控文档到远端 `main` | 成功；GitHub 返回既有依赖漏洞提示 |
+| 57 | `multi_agent_v1.close_agent` | 回收第一轮 worker / explorer agent 槽位 | 成功 |
+| 58 | `git worktree list` / 多个 `git status --short --branch` | 检查第一轮 worktree 是否可清理 | 成功；确认本轮相关 worktree 均干净 |
+| 59 | `git worktree remove ...` / `git branch -d ...` | 清理第一轮已合并或放弃的 worktree 和本地分支 | 成功 |
+| 60 | `find agentic/references/understand-anything ...` | 检查 UA 参考源码软链接 | 第一次 `find` 未跟随软链接无输出；随后 `readlink -f` 和 `ls -laL` 确认目标有效 |
+| 61 | `multi_agent_v1.spawn_agent` | 启动第二轮只读 UA 源码差距 explorer | 成功；`Sagan` / `019ee30f-8060-7ed1-b08e-8620c5376c55` |
+| 62 | `multi_agent_v1.spawn_agent` | 启动第二轮 Tour / Learn source-aware worker | 成功；`James` / `019ee310-2841-7752-b003-20d21ff39df6` |
+| 63 | `multi_agent_v1.spawn_agent` | 启动第二轮 Path / Focus source-aware worker | 成功；`Hilbert` / `019ee310-28c5-7ee2-9390-19d1929827a9` |
+| 64 | `multi_agent_v1.spawn_agent` | 启动第二轮 Desktop layout parity worker | 成功；`Gauss` / `019ee310-291e-7312-8e86-a418079a4c24` |
+| 65 | `multi_agent_v1.spawn_agent` | 启动第二轮 Performance budget worker | 成功；`Mendel` / `019ee310-2962-7173-baa5-eb0204f6590f` |
+| 66 | `rg -n "3000|compose|docker compose|frontend|next|web/app|code-scalpel" ...` | 查找 3000 部署方式 | 命令包含未匹配 glob 导致 exit 2，但输出足够确认历史使用 `deployments/docker-compose.yml` 的 `frontend` 服务 |
+| 67 | `apply_patch` | 记录第二轮实际启动状态 | 成功 |
+| 68 | `docker compose -f deployments/docker-compose.yml up -d --no-deps --build frontend` | 将当前稳定 `main` 部署到 3000 | 成功；frontend 镜像构建通过并重建 `codescalpel-frontend`；Docker 内 build 耗时较长，输出既有 Node engine / lint / audit warning |
+| 69 | `docker compose -f deployments/docker-compose.yml ps frontend` | 检查 frontend 容器状态 | 成功；`codescalpel-frontend` 为 `Up`，端口 `0.0.0.0:3000->3000/tcp` |
+| 70 | `curl -I --max-time 20 http://127.0.0.1:3000/codesets/.../graph?view=cards` | 检查 3000 Cards 路由 | 成功；`HTTP/1.1 200 OK` |
+| 71 | `frontend-verify` 临时 Chromium 脚本 | 真实浏览器冒烟 Cards 路由，切换 structural/domain/knowledge，收集 console error 并截图 | 成功；shell/header/main 存在，knowledge 可切换，console error 为 0，截图 `/tmp/ua-cards-smoke.png`；观察到 domain 点击后仍显示 structural，需后续排查 |
+| 72 | `multi_agent_v1.wait_agent` | 获取第二轮 UA 源码差距 explorer 结论 | 成功；确认 P0 为结构图 native CodeGraph source 缺口 |
+| 73 | `multi_agent_v1.send_input` / `wait_agent` | 中断第二轮 workers 核对是否误写主 worktree | 成功；确认 Tour / Performance 有误写 main，Layout 曾误写但已清理，Path 未误写 |
+| 74 | `git diff ... > /tmp/ua-cards-performance-main.patch` | 快照 Performance worker 误写 main 的代码 patch | 成功 |
+| 75 | `git apply /tmp/ua-cards-performance-main.patch` + `cp -a ...` | 将 Performance 误写 patch 与 task 文档迁移到正确 worktree | 成功 |
+| 76 | `cp -a ...` | 将 Tour 误写 task 文档迁移到正确 worktree | 成功 |
+| 77 | `git restore -- ...` / `rm -rf ...` | 从主 worktree 清理 Tour / Performance 误写内容 | 成功；主 worktree 只剩总控文档更新和 4 个既有无关脏文件 |
+| 78 | `multi_agent_v1.send_input` | 通知第二轮 workers 恢复工作且只允许在各自 worktree 内操作 | 成功 |
+| 79 | `apply_patch` | 更新总控任务文档，记录部署、冒烟、explorer 结论和误写迁移 | 成功 |
