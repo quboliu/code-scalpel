@@ -101,6 +101,20 @@ export type CardsUaDomainMeta = Record<string, unknown> & {
     entryType?: CardsUaDomainEntryType
 }
 
+export type CardsUaCodeRole = 'package' | 'file' | 'symbol'
+
+export type CardsUaCodeMeta = Record<string, unknown> & {
+    role?: CardsUaCodeRole
+    packageId?: string
+    fileId?: string
+    loc?: number
+    degree?: number
+    originalType?: string
+    qualifiedName?: string
+    sourceId?: string
+    communityId?: string
+}
+
 export type CardsUaKnowledgeMeta = Record<string, unknown> & {
     wikilinks?: string[]
     backlinks?: string[]
@@ -133,6 +147,7 @@ export type CardsUaGraphNode<TType extends CardsUaNodeType = CardsUaNodeType> = 
     tags: string[]
     complexity: CardsUaComplexity
     languageNotes?: string
+    codeMeta?: CardsUaCodeMeta
     domainMeta?: CardsUaDomainMeta
     knowledgeMeta?: CardsUaKnowledgeMeta
 }

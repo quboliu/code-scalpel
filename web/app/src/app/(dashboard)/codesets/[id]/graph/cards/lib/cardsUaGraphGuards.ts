@@ -92,6 +92,10 @@ export function parseCardsUaGraph(value: unknown): CardsUaGraph | null {
     return isCardsUaGraph(value) ? value : null
 }
 
+export function parseCardsUaCodeGraph(value: unknown): CardsUaCodeGraph | null {
+    return isCardsUaCodeGraph(value) ? value : null
+}
+
 export function parseCardsUaDomainGraph(value: unknown): CardsUaDomainGraph | null {
     return isCardsUaDomainGraph(value) ? value : null
 }
