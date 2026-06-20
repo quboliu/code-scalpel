@@ -141,9 +141,15 @@ function projectCodeGraphToGeoJSON(
 }
 
 function districtFeature(node: CardsUaCodeNode, meta: CardsUaCodeMeta): GeoJSON.Feature {
+    // Group by the backend-normalized packageId (repo-relative path, or the shared
+    // "External" group), NOT the raw package node id: node.id is the original
+    // "pkg:<import-path>" whose first '/'-segment is garbage, and it must match the
+    // packageId buildingFeature emits for member files so districts and buildings
+    // aggregate into the same package. Falls back to the root layer to stay
+    // consistent with buildingFeature when packageId is somehow absent.
     return propertiesFeature(`pkg:${node.id}`, {
         kind: 'district',
-        packageId: node.id,
+        packageId: meta.packageId?.trim() || '(root)',
         name: node.name,
         fileCount: meta.degree ?? 0,
     })
