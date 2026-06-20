@@ -67,6 +67,8 @@ export function CardsHeader({
     canGoHistoryBack,
     onFitView,
     onDetailLevelChange,
+    showFunctionsInSymbolView,
+    onToggleFunctionsInSymbolView,
     onToggleDiffMode,
     onApplyChangedFiles,
     onClearChangedFiles,
@@ -118,6 +120,9 @@ export function CardsHeader({
     canGoHistoryBack: boolean
     onFitView: () => void
     onDetailLevelChange: (level: CardsDetailLevel) => void
+    /** symbol 细节层级下 Fn 子开关：控制 Function / Method 节点可见性。undefined 则不渲染按钮。 */
+    showFunctionsInSymbolView?: boolean
+    onToggleFunctionsInSymbolView?: () => void
     onToggleDiffMode: () => void
     onApplyChangedFiles: (value: string) => void
     onClearChangedFiles: () => void
@@ -225,7 +230,13 @@ export function CardsHeader({
                         {locale.common.knowledge}
                     </button>
                 </div>
-                <CardsDetailLevelToggle locale={locale} detailLevel={detailLevel} onChange={onDetailLevelChange} />
+                <CardsDetailLevelToggle
+                    locale={locale}
+                    detailLevel={detailLevel}
+                    onChange={onDetailLevelChange}
+                    showFunctions={showFunctionsInSymbolView}
+                    onToggleFunctions={onToggleFunctionsInSymbolView}
+                />
                 <CardsDiffToggle
                     locale={locale}
                     diffMode={diffMode}

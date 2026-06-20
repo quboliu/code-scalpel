@@ -570,6 +570,9 @@ const zhCardsLocale = {
         customHint: '当前节点类型过滤不是标准细节层级预设',
         fileTitle: '显示 package 和 file，适合阅读文件结构',
         symbolTitle: '显示 package、file 和 symbol，适合深入函数、方法和类型',
+        fn: 'Fn',
+        fnTitleOn: '已显示 Function / Method 符号节点，点击隐藏',
+        fnTitleOff: '已隐藏 Function / Method 符号节点，点击显示',
     },
     diffToggle: {
         showOverlay: '显示差异覆盖层',
@@ -1246,6 +1249,9 @@ const enCardsLocale: CardsLocale = {
         customHint: 'The current node type filters do not match a standard detail preset',
         fileTitle: 'Show packages and files for file structure reading',
         symbolTitle: 'Show packages, files, and symbols for function, method, and type detail',
+        fn: 'Fn',
+        fnTitleOn: 'Function / Method symbol nodes are visible — click to hide',
+        fnTitleOff: 'Function / Method symbol nodes are hidden — click to show',
     },
     diffToggle: {
         showOverlay: 'Show diff overlay',

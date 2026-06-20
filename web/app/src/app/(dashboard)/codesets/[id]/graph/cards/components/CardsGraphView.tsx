@@ -86,7 +86,7 @@ import type { CardsUaDomainSourceStatus } from '../lib/cardsUaDomainApi'
 import type { CardsUaKnowledgeSourceStatus } from '../lib/cardsUaKnowledgeApi'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
-import { expandedFileIdsForCardsDetailLevel, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
+import { expandedFileIdsForCardsDetailLevel, isFunctionSymbolKind, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
 import { buildCardsLayerContainerSlice } from '../lib/cardsLayerContainers'
 import { cardsContainerIdsInViewport, type CardsViewportBounds } from '../lib/cardsContainerViewport'
 import {
@@ -294,6 +294,7 @@ function CardsGraphViewInner({
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
     const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
+    const [showFunctionsInSymbolView, setShowFunctionsInSymbolView] = useState(true)
     const [pendingPathReveal, setPendingPathReveal] = useState<PathFinderRevealRequest | null>(null)
     const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
     const [expandedLayerContainerIdsByLayer, setExpandedLayerContainerIdsByLayer] = useState<Record<string, string[]>>({})
@@ -383,6 +384,10 @@ function CardsGraphViewInner({
     const copySearchChatContext = useCallback(async () => {
         await copyTextToClipboard(buildCardsChatContextPrompt(model, query, locale, searchMode))
     }, [locale, model, query, searchMode])
+
+    const toggleFunctionsInSymbolView = useCallback(() => {
+        setShowFunctionsInSymbolView((prev) => !prev)
+    }, [])
 
     const toggleFilterPanel = useCallback(() => {
         setFilterPanelOpen((open) => !open)
@@ -619,6 +624,10 @@ function CardsGraphViewInner({
             const selection = model.nodeToSelection.get(node.id)
             const visibleByFilter = isNodeAllowedByFilters(node, selection, filters, model)
             const visibleByContainer = isNodeVisibleInPackageDetail(node, selection, !!activePackageId, detailExpandedFileIds)
+            const hiddenByFnToggle = !showFunctionsInSymbolView
+                && node.data.kind === 'symbol'
+                && selection?.kind === 'symbol'
+                && isFunctionSymbolKind(selection.symbol.kind)
             const isExpandedFile = selection?.kind === 'file' && detailExpandedFileIds.has(selection.file.id)
             const isExpanded = node.data.kind === 'container' ? Boolean(node.data.isExpanded) : isExpandedFile
             const searchHitCount = containerSearchHitCounts.get(node.id) ?? 0
@@ -628,7 +637,7 @@ function CardsGraphViewInner({
             const next: Node<CardsNodeData> = {
                 ...node,
                 position,
-                hidden: !visibleByFilter || !visibleByContainer,
+                hidden: !visibleByFilter || !visibleByContainer || hiddenByFnToggle,
                 selected: false,
                 data: {
                     ...localizedNodeData(node, selection, locale, {
@@ -648,7 +657,7 @@ function CardsGraphViewInner({
             }
             return next
         })
-    }, [activePackageId, containerSearchHitCounts, detailExpandedFileIds, filters, graphNodeById, locale, model, visibleGraphSlice.nodes])
+    }, [activePackageId, containerSearchHitCounts, detailExpandedFileIds, filters, graphNodeById, locale, model, showFunctionsInSymbolView, visibleGraphSlice.nodes])
 
     const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
     useEffect(() => {
@@ -970,6 +979,8 @@ function CardsGraphViewInner({
             canGoHistoryBack={canGoHistoryBack}
             onFitView={fitCurrentView}
             onDetailLevelChange={applyDetailLevel}
+            showFunctionsInSymbolView={showFunctionsInSymbolView}
+            onToggleFunctionsInSymbolView={toggleFunctionsInSymbolView}
             onToggleDiffMode={toggleDiffMode}
             onApplyChangedFiles={applyChangedFilesText}
             onClearChangedFiles={clearChangedFiles}

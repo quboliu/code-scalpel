@@ -5,6 +5,11 @@ export type ResolvedCardsDetailLevel = CardsDetailLevel | 'custom'
 
 export const CARDS_DETAIL_LEVELS: CardsDetailLevel[] = ['file', 'symbol']
 
+/** 判断 symbol kind 是否属于 Function / Method 类别（对应 UA 的 showFunctionsInClassView 子开关）。 */
+export function isFunctionSymbolKind(kind: string): boolean {
+    return kind === 'Function' || kind === 'Method'
+}
+
 export function nodeKindsForCardsDetailLevel(level: CardsDetailLevel): Record<CardsNodeKind, boolean> {
     if (level === 'file') {
         return { container: true, package: true, file: true, symbol: false, portal: true }
