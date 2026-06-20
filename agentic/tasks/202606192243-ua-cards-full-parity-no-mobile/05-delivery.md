@@ -1,0 +1,26 @@
+# 05 交付总结
+
+本任务为除移动端外 UA Cards 全量对标总控任务。移动端已按用户要求暂不纳入。
+
+## 第一轮闭环内容
+
+第一轮采用 subagent + worktree 并发推进，已经完成并合入主分支：
+
+- Active view 导航合同：把 `structural | domain | knowledge` 当前视图纳入导航上下文，返回/历史恢复不再只依赖结构图 node id。
+- 桌面 onboarding force/query：补齐桌面端 `?onboard=force` 与 UA key 兼容能力。
+- Current-view export：导出语义改为读取当前 active view，而不是误用外层结构图 fallback。
+- Native domain 详情面板：Domain 视图节点点击后有专属信息面板，并能通过同一套 reveal/focus 入口进入相关节点。
+
+## 验证结论
+
+已通过 Cards focused suite：8 个测试文件、47 个测试用例全部通过。
+
+已通过 `npm run build`：Next.js 生产构建成功，只有既有 lint warning。
+
+## 未闭环项
+
+全量 UA parity 尚未完成，本总控任务继续打开。下一步优先处理：
+
+- 重新接管并验证 `feat/ua-cards-search-command-sources`，让搜索与命令面板真正 source-aware。
+- 启动第二轮并发切片：Tour/Learn 对标、source-aware path/focus、桌面 layout polish、性能预算与 live 冒烟。
+- 每轮完成后继续按“merge → conflict resolve → focused tests → build → deploy/smoke”的方式收口。
