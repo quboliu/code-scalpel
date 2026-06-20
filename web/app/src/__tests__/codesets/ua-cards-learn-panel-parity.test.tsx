@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CardsLearnPanel } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsLearnPanel'
 import type { CardsGraphModel, CardsLayer, CardsPackage } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { buildCardsTourSteps } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsTour'
+import { buildCardsTourSteps, type CardsTourStep } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsTour'
+import type { CardsGraphViewMode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
 import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
 
 describe('Cards LearnPanel UA parity', () => {
@@ -12,11 +13,14 @@ describe('Cards LearnPanel UA parity', () => {
 
         expect(steps).toHaveLength(2)
         expect(steps[0]).toMatchObject({
+            source: 'structural',
             order: 0,
             title: 'Runtime graph',
             nodeIds: ['layer:Runtime graph'],
+            nodeRefs: [{ source: 'structural', nodeId: 'layer:Runtime graph' }],
             packageCount: 2,
         })
+        expect(steps[0].references.every((ref) => ref.source === 'structural')).toBe(true)
         expect(steps[0].references.map((ref) => ref.nodeId)).toEqual([
             'layer:Runtime graph',
             'pkg:pkg/graph',
@@ -49,7 +53,10 @@ describe('Cards LearnPanel UA parity', () => {
         expect(screen.getByText('阅读提示')).toBeTruthy()
 
         fireEvent.click(screen.getAllByTestId('ua-cards-learn-reference')[0])
-        expect(onReveal).toHaveBeenCalledWith('layer:Runtime agent')
+        expect(onReveal).toHaveBeenCalledWith(expect.objectContaining({
+            source: 'structural',
+            nodeId: 'layer:Runtime agent',
+        }))
 
         fireEvent.click(screen.getByTestId('ua-cards-learn-finish'))
         expect(onTourEnd).toHaveBeenCalled()
@@ -60,25 +67,16 @@ describe('Cards LearnPanel UA parity', () => {
             <CardsLearnPanel
                 model={modelFixture()}
                 locale={getCardsLocale('zh')}
-                tourSteps={[{
-                    order: 0,
+                tourSteps={[tourStep('knowledge', 0, ['source:profile-card:fixture', 'claim:graph-summary'], {
                     title: 'Knowledge concepts',
                     description: 'Read the semantic assets that explain the graph.',
                     languageLesson: 'Knowledge nodes come from the UA read model.',
-                    nodeIds: ['source:profile-card:fixture', 'claim:graph-summary'],
-                    references: [
-                        {
-                            nodeId: 'source:profile-card:fixture',
-                            title: 'Project Profile Card',
-                            subtitle: 'source · 1 links',
-                            kind: 'knowledge',
-                        },
-                    ],
-                    packageCount: 0,
+                    referenceTitle: 'Project Profile Card',
+                    referenceSubtitle: 'source · 1 links',
+                    metricLabel: '2 节点',
                     fileCount: 1,
                     symbolCount: 1,
-                    metricLabel: '2 节点',
-                }]}
+                })]}
                 tourActive={false}
                 tourIndex={0}
                 onStartTour={vi.fn()}
@@ -99,18 +97,12 @@ describe('Cards LearnPanel UA parity', () => {
             <CardsLearnPanel
                 model={modelFixture()}
                 locale={getCardsLocale('zh')}
-                tourSteps={[{
-                    order: 0,
+                tourSteps={[tourStep('structural', 0, [], {
                     title: 'Markdown tour',
                     description: 'Read the **critical path** through `GraphService`.\n\n- Bootstrap\n- Route calls',
                     languageLesson: 'Markdown descriptions mirror UA native learn cards.',
-                    nodeIds: [],
-                    references: [],
-                    packageCount: 0,
-                    fileCount: 0,
-                    symbolCount: 0,
                     metricLabel: '1 step',
-                }]}
+                })]}
                 tourActive
                 tourIndex={0}
                 onStartTour={vi.fn()}
@@ -130,6 +122,44 @@ describe('Cards LearnPanel UA parity', () => {
         expect(markdown.textContent).not.toContain('`GraphService`')
     })
 })
+
+function tourStep(
+    source: CardsGraphViewMode,
+    order: number,
+    nodeIds: string[],
+    options: {
+        title: string
+        description: string
+        languageLesson: string
+        referenceTitle?: string
+        referenceSubtitle?: string
+        metricLabel?: string
+        packageCount?: number
+        fileCount?: number
+        symbolCount?: number
+    },
+): CardsTourStep {
+    return {
+        source,
+        order,
+        title: options.title,
+        description: options.description,
+        languageLesson: options.languageLesson,
+        nodeIds,
+        nodeRefs: nodeIds.map((nodeId) => ({ source, nodeId })),
+        references: nodeIds.slice(0, 1).map((nodeId) => ({
+            source,
+            nodeId,
+            title: options.referenceTitle ?? nodeId,
+            subtitle: options.referenceSubtitle ?? source,
+            kind: source === 'domain' ? 'domain' : source === 'knowledge' ? 'knowledge' : 'layer',
+        })),
+        packageCount: options.packageCount ?? 0,
+        fileCount: options.fileCount ?? 0,
+        symbolCount: options.symbolCount ?? 0,
+        metricLabel: options.metricLabel,
+    }
+}
 
 function modelFixture(): CardsGraphModel {
     const graphPackage = packageFixture('pkg/graph', 8, 40)

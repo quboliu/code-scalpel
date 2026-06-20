@@ -2,20 +2,29 @@ import type { CardsGraphModel, CardsLayer, CardsPackage } from './cardsModel'
 import type { CardsDomainFlowNode, CardsDomainGraph } from './cardsDomainGraph'
 import type { CardsKnowledgeGraph, CardsKnowledgeNode } from './cardsKnowledgeGraph'
 import type { CardsLocale } from './locales'
+import type { CardsGraphViewMode } from './cardsViewTypes'
 
 export type CardsTourReference = {
+    source: CardsGraphViewMode
     nodeId: string
     title: string
     subtitle: string
     kind: 'layer' | 'package' | 'knowledge' | 'domain'
 }
 
+export type CardsTourNodeRef = {
+    source: CardsGraphViewMode
+    nodeId: string
+}
+
 export type CardsTourStep = {
+    source: CardsGraphViewMode
     order: number
     title: string
     description: string
     languageLesson: string
     nodeIds: string[]
+    nodeRefs: CardsTourNodeRef[]
     references: CardsTourReference[]
     packageCount: number
     fileCount: number
@@ -27,6 +36,7 @@ export function buildCardsTourSteps(model: CardsGraphModel, locale: CardsLocale)
     return model.layers.map((layer, index) => {
         const topPackages = topLayerPackages(layer, 3)
         return {
+            source: 'structural',
             order: index,
             title: layer.title,
             description: [
@@ -41,14 +51,17 @@ export function buildCardsTourSteps(model: CardsGraphModel, locale: CardsLocale)
                 ? `${locale.learnPanel.layerLessonPrefix} ${topPackages.map((pkg) => pkg.title).join(locale.common.listSeparator)}${locale.common.sentenceEnd}`
                 : locale.learnPanel.layerLessonFallback,
             nodeIds: [layer.nodeId],
+            nodeRefs: tourNodeRefs('structural', [layer.nodeId]),
             references: [
                 {
+                    source: 'structural',
                     nodeId: layer.nodeId,
                     title: layer.title,
                     subtitle: `${layer.packageCount} ${locale.common.packages}`,
                     kind: 'layer',
                 },
                 ...topPackages.map((pkg) => ({
+                    source: 'structural' as const,
                     nodeId: pkg.nodeId,
                     title: pkg.title,
                     subtitle: `${pkg.fileCount} ${locale.common.files}`,
@@ -70,13 +83,17 @@ export function buildCardsKnowledgeTourSteps(graph: CardsKnowledgeGraph, locale:
             .filter((node): node is CardsKnowledgeNode => Boolean(node))
         if (nodes.length === 0) return
         const counts = knowledgeTourCounts(nodes)
+        const nodeIds = nodes.map((node) => node.id)
         out.push({
+            source: 'knowledge',
             order: index,
             title: step.title,
             description: step.description,
             languageLesson: step.languageLesson || locale.learnPanel.layerLessonFallback,
-            nodeIds: nodes.map((node) => node.id),
+            nodeIds,
+            nodeRefs: tourNodeRefs('knowledge', nodeIds),
             references: nodes.slice(0, 8).map((node) => ({
+                source: 'knowledge' as const,
                 nodeId: node.id,
                 title: node.label,
                 subtitle: `${node.kind} · ${Math.round(node.degree)} ${locale.common.links}`,
@@ -99,13 +116,17 @@ export function buildCardsDomainTourSteps(graph: CardsDomainGraph, locale: Cards
             .filter((node): node is CardsDomainFlowNode => Boolean(node))
         if (nodes.length === 0) return
         const counts = domainTourCounts(nodes)
+        const nodeIds = nodes.map((node) => node.id)
         out.push({
+            source: 'domain',
             order: index,
             title: step.title,
             description: step.description,
             languageLesson: step.languageLesson || locale.learnPanel.layerLessonFallback,
-            nodeIds: nodes.map((node) => node.id),
+            nodeIds,
+            nodeRefs: tourNodeRefs('domain', nodeIds),
             references: nodes.slice(0, 8).map((node) => ({
+                source: 'domain' as const,
                 nodeId: node.id,
                 title: node.data.label,
                 subtitle: `${node.data.kind} · ${node.data.metric}`,
@@ -118,6 +139,15 @@ export function buildCardsDomainTourSteps(graph: CardsDomainGraph, locale: Cards
         })
     })
     return out
+}
+
+export function cardsTourPrimaryNodeRef(step: CardsTourStep | null | undefined): CardsTourNodeRef | null {
+    if (!step) return null
+    return step.nodeRefs[0] ?? (step.nodeIds[0] ? { source: step.source, nodeId: step.nodeIds[0] } : null)
+}
+
+function tourNodeRefs(source: CardsGraphViewMode, nodeIds: string[]): CardsTourNodeRef[] {
+    return nodeIds.map((nodeId) => ({ source, nodeId }))
 }
 
 function topLayerPackages(layer: CardsLayer, limit: number): CardsPackage[] {

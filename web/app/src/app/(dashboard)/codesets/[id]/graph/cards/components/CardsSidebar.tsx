@@ -6,7 +6,7 @@ import type { CardsKnowledgeGraph, CardsKnowledgeNode } from '../lib/cardsKnowle
 import type { CardsDomainFlowNode, CardsDomainGraph } from '../lib/cardsDomainGraph'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsNavigationContext } from '../lib/cardsNavigationHistory'
-import type { CardsTourStep } from '../lib/cardsTour'
+import type { CardsTourReference, CardsTourStep } from '../lib/cardsTour'
 import type { CardsLocale } from '../lib/locales'
 import type { CardsTrailItem } from './hooks/useCardsReadingTrail'
 import type { CardsPersonaMode } from './hooks/useCardsPersonaMode'
@@ -47,6 +47,7 @@ export function CardsSidebar({
     onHistoryBack,
     onHistoryPick,
     onReveal,
+    onTourReveal,
     onKnowledgeReveal,
     onDomainReveal,
     onOpenCode,
@@ -83,6 +84,7 @@ export function CardsSidebar({
     onHistoryBack: () => void
     onHistoryPick: (index: number) => void
     onReveal: (nodeId: string) => void
+    onTourReveal?: (reference: CardsTourReference) => void
     onKnowledgeReveal?: (nodeId: string) => void
     onDomainReveal?: (nodeId: string) => void
     onOpenCode: (selection: CardsSelection) => void
@@ -113,6 +115,13 @@ export function CardsSidebar({
         onReveal(nodeId)
         setCurrentTab('info')
     }, [onReveal, setCurrentTab])
+    const revealFromTour = useCallback((reference: CardsTourReference) => {
+        if (onTourReveal) {
+            onTourReveal(reference)
+            return
+        }
+        onReveal(reference.nodeId)
+    }, [onReveal, onTourReveal])
 
     return (
         <aside className={styles.sidebar}>
@@ -178,7 +187,7 @@ export function CardsSidebar({
                         onTourPrevious={onTourPrevious}
                         onTourNext={onTourNext}
                         onTourEnd={onTourEnd}
-                        onReveal={onReveal}
+                        onReveal={revealFromTour}
                     />
                 </div>
             ) : selection && personaMode === 'learn' ? (
@@ -203,7 +212,7 @@ export function CardsSidebar({
                         onTourPrevious={onTourPrevious}
                         onTourNext={onTourNext}
                         onTourEnd={onTourEnd}
-                        onReveal={onReveal}
+                        onReveal={revealFromTour}
                     />
                 </div>
             ) : knowledgeSelection && personaMode === 'learn' ? (
@@ -220,7 +229,7 @@ export function CardsSidebar({
                         onTourPrevious={onTourPrevious}
                         onTourNext={onTourNext}
                         onTourEnd={onTourEnd}
-                        onReveal={onReveal}
+                        onReveal={revealFromTour}
                     />
                 </div>
             ) : domainSelection && domainGraph ? (
@@ -249,7 +258,7 @@ export function CardsSidebar({
                     onTourPrevious={onTourPrevious}
                     onTourNext={onTourNext}
                     onTourEnd={onTourEnd}
-                    onReveal={onReveal}
+                    onReveal={revealFromTour}
                 />
             ) : personaMode === 'deepDive' ? (
                 <CardsDeepDivePanel
