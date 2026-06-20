@@ -16,8 +16,6 @@ export function CardsLayerLegend({
     const orderedLayers = activeLayer
         ? [activeLayer, ...layers.filter((layer) => layer.id !== activeLayer.id)]
         : layers
-    const visibleLayers = orderedLayers.slice(0, 3)
-    const hiddenLayerCount = Math.max(0, layers.length - visibleLayers.length)
 
     return (
         <section className={styles.layerLegend} data-testid="ua-cards-layer-legend">
@@ -25,7 +23,7 @@ export function CardsLayerLegend({
                 {activeLayer ? activeLayer.title : locale.layerLegend.layerCount(layers.length)}
             </div>
             <div className={styles.layerLegendItems}>
-                {visibleLayers.map((layer) => {
+                {orderedLayers.map((layer) => {
                     const active = activeLayer?.id === layer.id
                     const dimmed = !!activeLayer && !active
                     return (
@@ -44,9 +42,6 @@ export function CardsLayerLegend({
                         </div>
                     )
                 })}
-                {hiddenLayerCount > 0 && (
-                    <span className={styles.layerLegendMore}>{locale.layerLegend.more(hiddenLayerCount)}</span>
-                )}
             </div>
         </section>
     )

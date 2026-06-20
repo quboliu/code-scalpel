@@ -137,6 +137,9 @@ const zhCardsLocale = {
         claim: '断言',
         topic: '主题',
         entity: '实体',
+        contentPreview: '内容预览',
+        showMore: '展开全文',
+        showLess: '收起',
     },
     knowledgeSource: {
         eyebrow: 'Knowledge Source',
@@ -813,6 +816,9 @@ const enCardsLocale: CardsLocale = {
         claim: 'Claim',
         topic: 'Topic',
         entity: 'Entity',
+        contentPreview: 'Content Preview',
+        showMore: 'Show More',
+        showLess: 'Show Less',
     },
     knowledgeSource: {
         eyebrow: 'Knowledge Source',

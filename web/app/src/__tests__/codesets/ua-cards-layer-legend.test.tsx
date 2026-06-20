@@ -28,7 +28,7 @@ describe('CardsLayerLegend', () => {
         expect(screen.getByTestId('ua-cards-layer-legend').textContent).toContain('Shared Packages')
     })
 
-    it('keeps the legend compact when the project has many layers', () => {
+    it('shows all layers when the project has many layers (X2 scrollable legend)', () => {
         const manyLayers = [
             ...layers,
             layer('Runtime agent', '#38bdf8', 7),
@@ -38,9 +38,23 @@ describe('CardsLayerLegend', () => {
 
         render(<CardsLayerLegend layers={manyLayers} activeLayer={manyLayers[4]} locale={getCardsLocale('zh')} />)
 
-        expect(screen.getAllByTestId('ua-cards-layer-legend-item')).toHaveLength(3)
+        expect(screen.getAllByTestId('ua-cards-layer-legend-item')).toHaveLength(5)
         expect(screen.getByTestId('ua-cards-layer-legend').textContent).toContain('Project Support')
-        expect(screen.getByTestId('ua-cards-layer-legend').textContent).toContain('+2 层')
+        expect(screen.getByTestId('ua-cards-layer-legend').textContent).not.toContain('+')
+    })
+
+    it('renders all layers without truncation even beyond 3', () => {
+        const sixLayers = Array.from({ length: 6 }, (_, i) =>
+            layer(`Layer ${i + 1}`, '#888888', i + 1),
+        )
+
+        render(<CardsLayerLegend layers={sixLayers} activeLayer={null} locale={getCardsLocale('en')} />)
+
+        expect(screen.getAllByTestId('ua-cards-layer-legend-item')).toHaveLength(6)
+        sixLayers.forEach((l) => {
+            expect(screen.getByTestId('ua-cards-layer-legend').textContent).toContain(l.title)
+        })
+        expect(screen.queryByText(/\+\d/)).toBeNull()
     })
 })
 
