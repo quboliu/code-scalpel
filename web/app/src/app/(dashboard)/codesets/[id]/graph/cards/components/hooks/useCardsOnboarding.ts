@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export const CARDS_ONBOARDING_DISMISSED_STORAGE_KEY = 'ua-cards-onboarding-dismissed'
+export const CARDS_ONBOARDING_DISMISSED_STORAGE_KEY = 'ua-onboarding-dismissed-v1'
+export const CARDS_ONBOARDING_LEGACY_DISMISSED_STORAGE_KEY = 'ua-cards-onboarding-dismissed'
 export const CARDS_ONBOARDING_STEP_STORAGE_KEY = 'ua-cards-onboarding-step'
 
 function readLocalStorage(key: string): string | null {
@@ -35,6 +36,25 @@ function readStoredStep(stepCount?: number): number {
     return clampOnboardingStep(parsed, stepCount)
 }
 
+function shouldForceShowOnboarding(): boolean {
+    if (typeof window === 'undefined') return false
+    try {
+        const params = new URLSearchParams(window.location.search)
+        return params.get('onboard') === 'force'
+    } catch {
+        return false
+    }
+}
+
+function hasDismissedOnboarding(): boolean {
+    const dismissed = readLocalStorage(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY) === '1'
+    const legacyDismissed = readLocalStorage(CARDS_ONBOARDING_LEGACY_DISMISSED_STORAGE_KEY) === '1'
+    if (!dismissed && legacyDismissed) {
+        writeLocalStorage(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY, '1')
+    }
+    return dismissed || legacyDismissed
+}
+
 export function useCardsOnboarding(stepCount?: number) {
     const [showOnboarding, setShowOnboarding] = useState(false)
     const [stepIndex, setStepIndex] = useState(0)
@@ -42,7 +62,7 @@ export function useCardsOnboarding(stepCount?: number) {
     useEffect(() => {
         if (typeof window === 'undefined') return
         setStepIndex(readStoredStep(stepCount))
-        if (readLocalStorage(CARDS_ONBOARDING_DISMISSED_STORAGE_KEY) !== '1') {
+        if (shouldForceShowOnboarding() || !hasDismissedOnboarding()) {
             setShowOnboarding(true)
         }
     }, [stepCount])
