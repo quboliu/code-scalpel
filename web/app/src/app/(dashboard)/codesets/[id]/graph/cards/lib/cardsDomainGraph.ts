@@ -7,6 +7,25 @@ import type { CardsFilterState } from './cardsViewTypes'
 
 export type CardsDomainNodeKind = 'domain' | 'flow' | 'step'
 
+export type CardsDomainNodeMetadata = Record<string, unknown> & {
+    entities?: string[]
+    businessRules?: string[]
+    crossDomainInteractions?: string[]
+    entryPoint?: string
+    entryType?: string
+    fileCount?: number
+    symbolCount?: number
+    loc?: number
+}
+
+export type CardsDomainNodeSource = {
+    path?: string
+    lineRange?: [number, number]
+    packageId?: string
+    fileId?: string
+    sourceNodeId?: string
+}
+
 export type CardsDomainNodeData = Record<string, unknown> & {
     kind: CardsDomainNodeKind
     label: string
@@ -21,6 +40,8 @@ export type CardsDomainNodeData = Record<string, unknown> & {
     flowId?: string
     entryPoint?: string
     order?: number
+    metadata?: CardsDomainNodeMetadata
+    source?: CardsDomainNodeSource
     selected?: boolean
     onSelect?: (nodeId: string) => void
     onOpenDomain?: (domainId: string, sourceNodeId: string) => void
@@ -292,6 +313,13 @@ function domainNode(layer: CardsLayer, locale: CardsLocale, position: { x: numbe
             sourceNodeId: layer.nodeId,
             layerId: layer.id,
             domainId: layer.id,
+            metadata: {
+                fileCount: layer.fileCount,
+                symbolCount: layer.symbolCount,
+            },
+            source: {
+                sourceNodeId: layer.nodeId,
+            },
         },
         style: { width: DOMAIN_W, height: DOMAIN_H },
     }
@@ -313,6 +341,14 @@ function flowNode(pkg: CardsPackage, layerId: string, locale: CardsLocale, posit
             packageId: pkg.id,
             flowId: pkg.id,
             entryPoint: pkg.title,
+            metadata: {
+                fileCount: pkg.fileCount,
+                symbolCount: packageSymbolCount(pkg),
+            },
+            source: {
+                packageId: pkg.id,
+                sourceNodeId: pkg.nodeId,
+            },
         },
         style: { width: FLOW_W, height: FLOW_H },
     }
@@ -342,6 +378,16 @@ function stepNode(
             packageId: pkg.id,
             fileId: file.id,
             order: packageIndex * MAX_FILES_PER_PACKAGE + fileIndex + 1,
+            metadata: {
+                symbolCount: file.symbolCount,
+                loc: file.loc,
+            },
+            source: {
+                path: file.id,
+                packageId: pkg.id,
+                fileId: file.id,
+                sourceNodeId: file.nodeId,
+            },
         },
         style: { width: STEP_W, height: STEP_H },
     }

@@ -5,6 +5,8 @@ import {
     type CardsDomainFlowNode,
     type CardsDomainGraph,
     type CardsDomainGraphLayer,
+    type CardsDomainNodeMetadata,
+    type CardsDomainNodeSource,
     type CardsDomainTourStep,
 } from './cardsDomainGraph'
 import { parseCardsUaDomainGraph } from './cardsUaGraphGuards'
@@ -143,8 +145,38 @@ function projectDomainNode(node: CardsUaDomainNode, index: number): CardsDomainF
             fileId,
             entryPoint: readMetaString(meta, 'entryPoint') || label,
             order: node.type === 'step' ? index + 1 : undefined,
+            metadata: domainMetadataForNode(node, meta),
+            source: domainSourceForNode(node, {
+                fileId,
+                filePath,
+                packageId,
+            }),
         },
         style: { width: size.width, height: size.height },
+    }
+}
+
+function domainMetadataForNode(
+    node: CardsUaDomainNode,
+    meta: Record<string, unknown>,
+): CardsDomainNodeMetadata {
+    return {
+        ...meta,
+        tags: node.tags,
+        complexity: node.complexity,
+    }
+}
+
+function domainSourceForNode(
+    node: CardsUaDomainNode,
+    values: { fileId?: string; filePath?: string; packageId?: string },
+): CardsDomainNodeSource {
+    return {
+        path: values.filePath || values.fileId,
+        lineRange: node.lineRange,
+        packageId: values.packageId,
+        fileId: values.fileId,
+        sourceNodeId: sourceNodeIdForDomainNode(node, values.packageId, values.fileId),
     }
 }
 

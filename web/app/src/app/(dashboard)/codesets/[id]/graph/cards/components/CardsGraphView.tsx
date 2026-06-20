@@ -516,6 +516,18 @@ function CardsGraphViewInner({
         return knowledgeGraph.nodeById.get(selectedNodeId) ?? null
     }, [graphViewMode, knowledgeGraph.nodeById, selectedNodeId])
     const structuralSelection = graphViewMode === 'structural' ? selectedSelection : null
+    const domainSelection = useMemo(() => {
+        if (graphViewMode !== 'domain' || !domainGraph || !selectedNodeId) return null
+        return domainGraph.nodeById.get(selectedNodeId)
+            ?? domainGraph.nodes.find((node) => node.data.sourceNodeId === selectedNodeId)
+            ?? null
+    }, [domainGraph, graphViewMode, selectedNodeId])
+    const revealKnowledgeNode = useCallback((nodeId: string) => {
+        focusProjectNode(nodeId)
+    }, [focusProjectNode])
+    const revealDomainNode = useCallback((nodeId: string) => {
+        focusProjectNode(nodeId)
+    }, [focusProjectNode])
     const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
         setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
     }, [])
@@ -819,6 +831,8 @@ function CardsGraphViewInner({
             selection={structuralSelection}
             knowledgeSelection={knowledgeSelection}
             knowledgeGraph={knowledgeGraph}
+            domainSelection={domainSelection}
+            domainGraph={domainGraph}
             tourSteps={activeTourSteps}
             activeLayerId={activeLayerId}
             navigationContext={navigationContext}
@@ -836,6 +850,8 @@ function CardsGraphViewInner({
             onHistoryBack={goHistoryBack}
             onHistoryPick={goHistoryIndex}
             onReveal={revealNodeWithDetail}
+            onKnowledgeReveal={revealKnowledgeNode}
+            onDomainReveal={revealDomainNode}
             onOpenCode={openCodeViewer}
             onOpenPathFinder={openPathFinder}
             onOpenFilters={() => setFilterPanelOpen(true)}
