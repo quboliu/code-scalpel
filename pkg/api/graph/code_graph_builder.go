@@ -2,6 +2,7 @@ package graph
 
 import (
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 
@@ -11,6 +12,15 @@ import (
 const (
 	cardsUaCodeTourMaxSteps   = 8
 	cardsUaCodeTourSampleSize = 5
+
+	// cardsUaExternalPackageLayer is the single grouping id every external package
+	// (stdlib / third-party reached only through IMPORTS, i.e. no contained file
+	// node) collapses into, so the structural view shows one "External" layer
+	// instead of one garbage layer per raw import-path package id.
+	cardsUaExternalPackageLayer = "External"
+	// cardsUaRootPackageLayer is the grouping id for module-root files (a source
+	// file directly under the extraction root, no sub-directory).
+	cardsUaRootPackageLayer = "(root)"
 )
 
 // BuildCardsUaCodeGraph derives a UA-shaped CodeGraph read model from the shared
@@ -87,6 +97,11 @@ func BuildCardsUaCodeGraph(project *models.Project, graph *GraphResponse) *Cards
 		}
 	}
 
+	// Normalize every package node id to a clean, GeoJSON-aligned grouping id so
+	// the structural view groups by a repo-relative path / "External" instead of a
+	// raw import-path id whose first '/'-segment is garbage.
+	packageGroups := buildCardsUaPackageGroups(packages, files, packageForNode)
+
 	degree := make(map[string]int, len(nodesByID))
 	for _, edge := range graph.Edges {
 		if _, ok := nodesByID[edge.Source]; ok {
@@ -103,7 +118,7 @@ func BuildCardsUaCodeGraph(project *models.Project, graph *GraphResponse) *Cards
 		outNodes = append(outNodes, cardsUaCodeNodeFromGraphNode(
 			node,
 			role,
-			packageForNode[node.ID],
+			packageGroups[packageForNode[node.ID]],
 			fileForNode[node.ID],
 			degree[node.ID],
 			project,
@@ -125,6 +140,64 @@ func BuildCardsUaCodeGraph(project *models.Project, graph *GraphResponse) *Cards
 		Layers:  layers,
 		Tour:    buildCardsUaCodeTour(outNodes, outEdges),
 	}
+}
+
+// buildCardsUaPackageGroups maps every package node id to a clean grouping id used
+// for codeMeta.packageId, layers and tags. A package is internal iff it contains at
+// least one file node; its grouping id is the repo-relative directory of its files
+// (e.g. "pkg/agent", "internal/bootstrap"; module-root files -> "(root)"), matching
+// the Map GeoJSON packageId convention so the structural view groups by the same
+// top-level segment. External packages (no file: stdlib / third-party reached only
+// through IMPORTS) collapse into a single shared "External" group instead of leaking
+// their raw import-path node id (e.g. "pkg:github.com/org/repo/pkg/agent", "pkg:go/ast")
+// whose first '/'-segment produced one garbage layer per package.
+//
+// The relative path is derived from file paths (not an import-path common-prefix):
+// the extraction root ".../source/" is a fixed system marker independent of how
+// packages are distributed, so single-package and same-subtree projects normalize
+// correctly where a longest-common-prefix would over-strip.
+func buildCardsUaPackageGroups(packages, files map[string]GraphNode, packageForNode map[string]string) map[string]string {
+	relByPackage := make(map[string]string, len(packages))
+	for fileID, fileNode := range files {
+		packageID := packageForNode[fileID]
+		if packageID == "" {
+			continue
+		}
+		rel := cardsUaPackagePathFromFile(firstStringProperty(fileNode.Properties, "file_path", "file", "path"))
+		if rel == "" {
+			rel = cardsUaRootPackageLayer
+		}
+		// Every file of a package shares a directory; on the rare disagreement keep
+		// the lexicographically-smallest path so the grouping stays deterministic.
+		if existing, ok := relByPackage[packageID]; !ok || rel < existing {
+			relByPackage[packageID] = rel
+		}
+	}
+	groups := make(map[string]string, len(packages))
+	for packageID := range packages {
+		if rel, ok := relByPackage[packageID]; ok {
+			groups[packageID] = rel
+		} else {
+			groups[packageID] = cardsUaExternalPackageLayer
+		}
+	}
+	return groups
+}
+
+// cardsUaPackagePathFromFile derives a package's repo-relative directory from one of
+// its source-file paths, reusing normalizeSemanticPath to strip the job extraction
+// root (".../source/"), Windows separators and a leading "./". Module-root files
+// (no sub-directory) yield "" so the caller can map them to the root layer.
+func cardsUaPackagePathFromFile(filePath string) string {
+	rel := normalizeSemanticPath(filePath)
+	if rel == "" {
+		return ""
+	}
+	dir := path.Dir(rel)
+	if dir == "." || dir == "/" {
+		return ""
+	}
+	return strings.Trim(dir, "/")
 }
 
 func isCardsUaContainmentRel(relType string) bool {
@@ -326,7 +399,6 @@ func cardsUaCodeEdgeType(relType string) string {
 func buildCardsUaCodeLayers(nodes []CardsUaCodeNode) []CardsUaLayer {
 	order := make([]string, 0)
 	members := make(map[string][]string)
-	names := make(map[string]string)
 	for _, node := range nodes {
 		packageID := cardsUaCodePackageID(node)
 		if packageID == "" {
@@ -334,12 +406,8 @@ func buildCardsUaCodeLayers(nodes []CardsUaCodeNode) []CardsUaLayer {
 		}
 		if _, ok := members[packageID]; !ok {
 			order = append(order, packageID)
-			names[packageID] = packageID
 		}
 		members[packageID] = append(members[packageID], node.ID)
-		if cardsUaCodeRoleOf(node) == "package" {
-			names[packageID] = node.Name
-		}
 	}
 	sort.Strings(order)
 	layers := make([]CardsUaLayer, 0, len(order))
@@ -348,10 +416,14 @@ func buildCardsUaCodeLayers(nodes []CardsUaCodeNode) []CardsUaLayer {
 		if len(nodeIDs) == 0 {
 			continue
 		}
+		// The grouping id (regular package -> repo-relative path, external -> the
+		// shared "External" label) is itself the layer name. Naming by the package
+		// node's display name instead would let the many external package nodes that
+		// share the "External" group overwrite each other (last write wins).
 		layers = append(layers, CardsUaLayer{
 			ID:          "layer:" + packageID,
-			Name:        names[packageID],
-			Description: fmt.Sprintf("%d nodes grouped under %s", len(nodeIDs), names[packageID]),
+			Name:        packageID,
+			Description: fmt.Sprintf("%d nodes grouped under %s", len(nodeIDs), packageID),
 			NodeIDs:     nodeIDs,
 		})
 	}

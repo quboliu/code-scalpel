@@ -99,6 +99,56 @@ describe('UA cards code native adapter', () => {
             expect.objectContaining({ code: 'dangling_edge', source: 'sym:Alpha', target: 'sym:Missing', missingEndpoint: 'target' }),
         ])
     })
+
+    it('groups districts by the normalized codeMeta.packageId, not the raw package node id', async () => {
+        // The package node id stays the raw "pkg:<import-path>"; codeMeta.packageId
+        // carries the backend-normalized repo-relative path. The district must group
+        // by the latter so it aggregates with the member file's building (which also
+        // uses codeMeta.packageId) into a single package.
+        const graph: CardsUaCodeGraph = {
+            version: '1.0.0',
+            kind: 'code',
+            project: projectFixture(),
+            nodes: [
+                codeNode('pkg:github.com/org/repo/pkg/agent', 'module', 'agent', { role: 'package', packageId: 'pkg/agent' }),
+                codeNode('file:github.com/org/repo/pkg/agent/agent.go', 'file', 'agent.go', { role: 'file', packageId: 'pkg/agent' }, 'pkg/agent/agent.go'),
+            ],
+            edges: [],
+            layers: [],
+            tour: [],
+        }
+
+        const result = await adaptCardsUaCodeGraph(graph)
+
+        expect(result.model).not.toBeNull()
+        const model = result.model!
+        // One "pkg/agent" package (district + building merged), not a separate
+        // "pkg:github.com/..." district that strands the file.
+        expect(model.packages.map((pkg) => pkg.id)).toEqual(['pkg/agent'])
+        expect(model.files.map((file) => file.packageId)).toEqual(['pkg/agent'])
+    })
+
+    it('collapses external packages (no files) into a single "External" package', async () => {
+        const graph: CardsUaCodeGraph = {
+            version: '1.0.0',
+            kind: 'code',
+            project: projectFixture(),
+            nodes: [
+                codeNode('pkg:go/ast', 'module', 'ast', { role: 'package', packageId: 'External' }),
+                codeNode('pkg:sync/atomic', 'module', 'atomic', { role: 'package', packageId: 'External' }),
+            ],
+            edges: [],
+            layers: [],
+            tour: [],
+        }
+
+        const result = await adaptCardsUaCodeGraph(graph)
+
+        expect(result.model).not.toBeNull()
+        // Both external package districts share packageId "External" and merge into
+        // one package — the single External layer the design calls for.
+        expect(result.model!.packages.map((pkg) => pkg.id)).toEqual(['External'])
+    })
 })
 
 function codeGraphFixture(): CardsUaCodeGraph {
