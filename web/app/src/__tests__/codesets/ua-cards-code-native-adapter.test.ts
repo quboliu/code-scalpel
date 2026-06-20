@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest'
+
+import { adaptCardsUaCodeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaCodeAdapter'
+import type {
+    CardsUaCodeEdgeType,
+    CardsUaCodeGraph,
+    CardsUaCodeMeta,
+    CardsUaCodeNodeType,
+    CardsUaGraphEdge,
+    CardsUaGraphNode,
+    CardsUaProjectMeta,
+} from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaGraphTypes'
+
+describe('UA cards code native adapter', () => {
+    it('projects a UA code graph onto the canonical structural CardsGraphModel', async () => {
+        const result = await adaptCardsUaCodeGraph(codeGraphFixture())
+
+        expect(result.diagnostics).toEqual([])
+        expect(result.model).not.toBeNull()
+        const model = result.model!
+
+        expect(model.stats.packages).toBe(1)
+        expect(model.stats.files).toBe(1)
+        expect(model.stats.symbols).toBe(2)
+        expect(model.packages.map((pkg) => pkg.id)).toEqual(['pkg:core'])
+        expect(model.files.map((file) => file.id)).toEqual(['file:core/a.go'])
+        expect(model.symbols.map((symbol) => symbol.id).sort()).toEqual(['sym:Alpha', 'sym:Beta'])
+
+        // The single symbol<->symbol "calls" edge becomes a relation; the
+        // file->symbol "contains" hierarchy edge is carried structurally and is
+        // not duplicated as a relation.
+        expect(model.relations.map((relation) => [relation.source, relation.target, relation.relType])).toEqual([
+            ['sym:Alpha', 'sym:Beta', 'calls'],
+        ])
+        // CodeMeta.originalType drives the symbol palette / kind.
+        expect(model.symbols.find((symbol) => symbol.id === 'sym:Alpha')?.kind).toBe('Function')
+        expect(model.project?.name).toBe('Native Code Fixture')
+    })
+
+    it('fails closed for malformed UA code graph input without throwing', async () => {
+        const result = await adaptCardsUaCodeGraph({ kind: 'workflow', nodes: [] })
+
+        expect(result.model).toBeNull()
+        expect(result.diagnostics).toEqual([{
+            code: 'invalid_graph',
+            message: 'Input is not a valid UA code graph.',
+        }])
+    })
+
+    it('drops symbols with no fileId and records a diagnostic instead of throwing', async () => {
+        const graph = codeGraphFixture()
+        graph.nodes.push(codeNode('sym:Orphan', 'function', 'Orphan', { role: 'symbol', packageId: 'pkg:core', originalType: 'Function' }))
+
+        const result = await adaptCardsUaCodeGraph(graph)
+
+        expect(result.model).not.toBeNull()
+        expect(result.model!.symbols.map((symbol) => symbol.id).sort()).toEqual(['sym:Alpha', 'sym:Beta'])
+        expect(result.diagnostics).toEqual([
+            expect.objectContaining({ code: 'unanchored_symbol', nodeId: 'sym:Orphan' }),
+        ])
+    })
+
+    it('skips dangling relationship edges and records a diagnostic', async () => {
+        const graph = codeGraphFixture()
+        graph.edges.push(edge('sym:Alpha', 'sym:Missing', 'calls', 0.5))
+
+        const result = await adaptCardsUaCodeGraph(graph)
+
+        expect(result.model).not.toBeNull()
+        expect(result.model!.relations).toHaveLength(1)
+        expect(result.diagnostics).toEqual([
+            expect.objectContaining({ code: 'dangling_edge', source: 'sym:Alpha', target: 'sym:Missing', missingEndpoint: 'target' }),
+        ])
+    })
+})
+
+function codeGraphFixture(): CardsUaCodeGraph {
+    return {
+        version: '1.0.0',
+        kind: 'code',
+        project: projectFixture(),
+        nodes: [
+            codeNode('pkg:core', 'module', 'core', { role: 'package', packageId: 'pkg:core' }),
+            codeNode('file:core/a.go', 'file', 'a.go', { role: 'file', packageId: 'pkg:core' }, 'core/a.go'),
+            codeNode('sym:Alpha', 'function', 'Alpha', { role: 'symbol', packageId: 'pkg:core', fileId: 'file:core/a.go', originalType: 'Function', loc: 10, degree: 2 }, 'core/a.go'),
+            codeNode('sym:Beta', 'class', 'Beta', { role: 'symbol', packageId: 'pkg:core', fileId: 'file:core/a.go', originalType: 'Class', loc: 20, degree: 1 }, 'core/a.go'),
+        ],
+        edges: [
+            edge('sym:Alpha', 'sym:Beta', 'calls', 0.7),
+            edge('file:core/a.go', 'sym:Alpha', 'contains', 1),
+        ],
+        layers: [],
+        tour: [],
+    }
+}
+
+function projectFixture(): CardsUaProjectMeta {
+    return {
+        name: 'Native Code Fixture',
+        languages: ['go'],
+        frameworks: [],
+        description: 'Native CodeGraph fixture',
+        analyzedAt: '2026-06-20T00:00:00.000Z',
+        gitCommitHash: 'abc123',
+    }
+}
+
+function codeNode(
+    id: string,
+    type: CardsUaCodeNodeType,
+    name: string,
+    codeMeta: CardsUaCodeMeta,
+    filePath?: string,
+): CardsUaGraphNode<CardsUaCodeNodeType> {
+    return {
+        id,
+        type,
+        name,
+        summary: `${name} summary`,
+        tags: [],
+        complexity: 'moderate',
+        filePath,
+        codeMeta,
+    }
+}
+
+function edge(
+    source: string,
+    target: string,
+    type: CardsUaCodeEdgeType,
+    weight: number,
+): CardsUaGraphEdge<CardsUaCodeEdgeType> {
+    return {
+        source,
+        target,
+        type,
+        direction: 'forward',
+        weight,
+    }
+}

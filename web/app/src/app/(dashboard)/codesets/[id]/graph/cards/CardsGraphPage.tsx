@@ -3,15 +3,19 @@
 import type { CSSProperties } from 'react'
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from '../map/_map/lib/geojsonApi'
+import { fetchMapGeoJSON, MapNotReadyError } from '../map/_map/lib/geojsonApi'
 import styles from './cards.module.css'
 import CardsGraphView from './components/CardsGraphView'
 import { getCardsAccent, getCardsThemePreset } from './components/hooks/useCardsTheme'
-import type { CardsGraphIssue } from './lib/cardsModel'
+import type { CardsGraphIssue, CardsGraphModel } from './lib/cardsModel'
 import { buildUaCardsModel } from './lib/cardsModel'
 import type { CardsKnowledgeGraph } from './lib/cardsKnowledgeGraph'
 import type { CardsDomainGraph } from './lib/cardsDomainGraph'
 import { buildCardsThemeVariables } from './lib/cardsThemeEngine'
+import {
+    cardsUaCodeSourceDiagnosticsToIssues,
+    fetchOptionalCardsUaCodeGraph,
+} from './lib/cardsUaCodeApi'
 import {
     cardsUaDomainSourceDiagnosticsToIssues,
     fetchOptionalCardsUaDomainGraph,
@@ -32,6 +36,10 @@ import {
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 
+function cardsGraphModelHasContent(model: CardsGraphModel): boolean {
+    return model.packages.length > 0 || model.files.length > 0 || model.symbols.length > 0
+}
+
 interface Props {
     projectId: string
     viewSwitch?: ReactNode
@@ -39,8 +47,7 @@ interface Props {
 
 export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     const [status, setStatus] = useState<Status>('loading')
-    const [data, setData] = useState<MapGeoJSON | null>(null)
-    const [model, setModel] = useState<Awaited<ReturnType<typeof buildUaCardsModel>> | null>(null)
+    const [model, setModel] = useState<CardsGraphModel | null>(null)
     const [nativeKnowledgeGraph, setNativeKnowledgeGraph] = useState<CardsKnowledgeGraph | null>(null)
     const [nativeDomainGraph, setNativeDomainGraph] = useState<CardsDomainGraph | null>(null)
     const [knowledgeSourceStatus, setKnowledgeSourceStatus] = useState<CardsUaKnowledgeSourceStatus>('missing')
@@ -59,7 +66,6 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     useEffect(() => {
         const controller = new AbortController()
         setStatus('loading')
-        setData(null)
         setModel(null)
         setNativeKnowledgeGraph(null)
         setNativeDomainGraph(null)
@@ -69,20 +75,42 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
         setDomainSourceIssues([])
         setErrMsg('')
 
-        Promise.all([
-            fetchMapGeoJSON(projectId, controller.signal),
-            fetchOptionalCardsUaKnowledgeGraph(projectId, controller.signal),
-            fetchOptionalCardsUaDomainGraph(projectId, controller.signal),
-        ])
-            .then(async ([geojson, knowledgeSource, domainSource]) => {
-                if (!geojson.features || geojson.features.length === 0) {
-                    setStatus('empty')
-                    return
-                }
-                const nextModel = await buildUaCardsModel(geojson)
+        // Native-first structural source: try the UA-shaped CodeGraph (derived
+        // from Neo4j) before reaching for the Map GeoJSON product. Knowledge and
+        // Domain stay independent optional native sources for their view modes.
+        void (async () => {
+            try {
+                const [codeSource, knowledgeSource, domainSource] = await Promise.all([
+                    fetchOptionalCardsUaCodeGraph(projectId, controller.signal),
+                    fetchOptionalCardsUaKnowledgeGraph(projectId, controller.signal),
+                    fetchOptionalCardsUaDomainGraph(projectId, controller.signal),
+                ])
                 if (controller.signal.aborted) return
-                setData(geojson)
-                setModel(nextModel)
+
+                const codeIssues = cardsUaCodeSourceDiagnosticsToIssues(codeSource)
+                const nativeModel = codeSource.status === 'loaded' ? codeSource.model : null
+                let nextModel: CardsGraphModel | null =
+                    nativeModel && cardsGraphModelHasContent(nativeModel) ? nativeModel : null
+
+                if (!nextModel) {
+                    // Fallback: the native source is missing/invalid/empty, so
+                    // build the structural model from the Map GeoJSON product
+                    // exactly as before. GeoJSON remains a fully supported path.
+                    const geojson = await fetchMapGeoJSON(projectId, controller.signal)
+                    if (controller.signal.aborted) return
+                    if (!geojson.features || geojson.features.length === 0) {
+                        setStatus('empty')
+                        return
+                    }
+                    nextModel = await buildUaCardsModel(geojson)
+                    if (controller.signal.aborted) return
+                }
+
+                const finalModel = codeIssues.length > 0
+                    ? { ...nextModel, issues: [...nextModel.issues, ...codeIssues] }
+                    : nextModel
+
+                setModel(finalModel)
                 setNativeKnowledgeGraph(knowledgeSource.status === 'loaded' ? knowledgeSource.graph : null)
                 setNativeDomainGraph(domainSource.status === 'loaded' ? domainSource.graph : null)
                 setKnowledgeSourceStatus(knowledgeSource.status)
@@ -90,8 +118,7 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
                 setDomainSourceStatus(domainSource.status)
                 setDomainSourceIssues(cardsUaDomainSourceDiagnosticsToIssues(domainSource))
                 setStatus('ready')
-            })
-            .catch((err) => {
+            } catch (err) {
                 if (controller.signal.aborted) return
                 if (err instanceof MapNotReadyError) {
                     setStatus('empty')
@@ -99,7 +126,8 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
                 }
                 setErrMsg(err instanceof Error ? err.message : String(err))
                 setStatus('error')
-            })
+            }
+        })()
 
         return () => controller.abort()
     }, [projectId])
@@ -113,7 +141,7 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     if (status === 'error') {
         return <CardsShellMessage locale={locale} title={locale.common.errorTitle} body={errMsg} danger viewSwitch={viewSwitch} />
     }
-    if (!data || !model) return null
+    if (!model) return null
 
     return (
         <CardsGraphView
