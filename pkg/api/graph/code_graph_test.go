@@ -67,9 +67,8 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 		Description: "Semantic code graph",
 		Language:    "Go",
 	}
-	graph := &GraphResponse{
-		GraphVersion: "graph-v1",
-		Nodes: []GraphNode{
+	projection := &neo4j.CodeDisplayProjection{
+		Nodes: []neo4j.Node{
 			{ID: "pkg:internal/rag", Type: "Package", Name: "internal/rag", Properties: map[string]any{"package": "internal/rag"}},
 			{ID: "file:internal/rag/context.go", Type: "File", Name: "context.go", Properties: map[string]any{"file": "internal/rag/context.go", "loc": 120}},
 			{ID: "method:internal/rag.Analyze", Type: "Method", Name: "Analyze", Properties: map[string]any{"file": "internal/rag/context.go", "loc": "58"}},
@@ -77,17 +76,35 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 			{ID: "file:pkg/graph/query.go", Type: "File", Name: "query.go", Properties: map[string]any{"file": "pkg/graph/query.go", "loc": 80}},
 			{ID: "func:pkg/graph.Query", Type: "Function", Name: "Query", Properties: map[string]any{"file": "pkg/graph/query.go"}},
 		},
-		Edges: []neo4j.Edge{
-			{Source: "pkg:internal/rag", Target: "file:internal/rag/context.go", Type: "CONTAINS"},
-			{Source: "file:internal/rag/context.go", Target: "method:internal/rag.Analyze", Type: "DECLARES"},
-			{Source: "pkg:pkg/graph", Target: "file:pkg/graph/query.go", Type: "CONTAINS"},
-			{Source: "file:pkg/graph/query.go", Target: "func:pkg/graph.Query", Type: "DECLARES"},
-			{Source: "method:internal/rag.Analyze", Target: "func:pkg/graph.Query", Type: "CALLS"},
-			{Source: "method:internal/rag.Analyze", Target: "missing", Type: "CALLS"},
+		// symbol->symbol CALLS; the dangling CALLS to "missing" must be dropped by the builder.
+		RelationEdges: []neo4j.RelEdge{
+			{SrcID: "method:internal/rag.Analyze", DstID: "func:pkg/graph.Query", RelType: "CALLS"},
+			{SrcID: "method:internal/rag.Analyze", DstID: "missing", RelType: "CALLS"},
 		},
+		FilePackage: map[string]string{
+			"file:internal/rag/context.go": "pkg:internal/rag",
+			"file:pkg/graph/query.go":      "pkg:pkg/graph",
+		},
+		SymbolPackage: map[string]string{
+			"method:internal/rag.Analyze": "pkg:internal/rag",
+			"func:pkg/graph.Query":        "pkg:pkg/graph",
+		},
+		SymbolFile: map[string]string{
+			"method:internal/rag.Analyze": "file:internal/rag/context.go",
+			"func:pkg/graph.Query":        "file:pkg/graph/query.go",
+		},
+		DisplayDegree:   map[string]int{"method:internal/rag.Analyze": 1, "func:pkg/graph.Query": 1},
+		SelectionReason: map[string]string{"method:internal/rag.Analyze": "all", "func:pkg/graph.Query": "all"},
+		Budget:          neo4j.DefaultCodeDisplayBudget(),
+		RoleTotals: map[string]neo4j.CodeProjectionCount{
+			"package": {Available: 2, Returned: 2},
+			"file":    {Available: 2, Returned: 2},
+			"symbol":  {Available: 2, Returned: 2},
+		},
+		EdgeTotals: map[string]neo4j.CodeProjectionCount{"CALLS": {Available: 1, Returned: 1}},
 	}
 
-	out := BuildCardsUaCodeGraph(project, graph)
+	out := BuildCardsUaCodeGraph(project, projection, "graph-v1")
 	if out.Kind != "code" {
 		t.Fatalf("kind = %q, want code", out.Kind)
 	}
@@ -110,17 +127,33 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 		if node.CodeMeta["sourceId"] != node.ID {
 			t.Fatalf("node %s sourceId = %v, want %s", node.ID, node.CodeMeta["sourceId"], node.ID)
 		}
+		// Every node carries a color and a selection reason (sampling honesty).
+		if node.CodeMeta["color"] == nil || node.CodeMeta["color"] == "" {
+			t.Fatalf("node %s missing codeMeta.color", node.ID)
+		}
+		if node.CodeMeta["selectionReason"] != "all" {
+			t.Fatalf("node %s selectionReason = %v, want all", node.ID, node.CodeMeta["selectionReason"])
+		}
 	}
 
 	pkg := nodesByID["pkg:internal/rag"]
 	if pkg.CodeMeta["role"] != "package" || pkg.Type != "module" {
 		t.Fatalf("package node = %#v", pkg)
 	}
-	// packageId is the normalized repo-relative path (derived from member file
-	// paths), not the raw "pkg:..." node id; node.ID itself is untouched.
 	if pkg.CodeMeta["packageId"] != "internal/rag" {
 		t.Fatalf("package packageId = %v, want internal/rag", pkg.CodeMeta["packageId"])
 	}
+	// Real structural metrics live on the package (replacing the constant-0 spread).
+	if _, ok := pkg.CodeMeta["spread"]; !ok {
+		t.Fatalf("package missing codeMeta.spread: %#v", pkg.CodeMeta)
+	}
+	if pkg.CodeMeta["fileCount"] != 1 {
+		t.Fatalf("package fileCount = %v, want 1", pkg.CodeMeta["fileCount"])
+	}
+	if pkg.CodeMeta["symbolCount"] != 1 {
+		t.Fatalf("package symbolCount = %v, want 1", pkg.CodeMeta["symbolCount"])
+	}
+
 	file := nodesByID["file:internal/rag/context.go"]
 	if file.CodeMeta["role"] != "file" || file.Type != "file" {
 		t.Fatalf("file node = %#v", file)
@@ -128,6 +161,7 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 	if file.CodeMeta["packageId"] != "internal/rag" {
 		t.Fatalf("file packageId = %v, want internal/rag", file.CodeMeta["packageId"])
 	}
+
 	symbol := nodesByID["method:internal/rag.Analyze"]
 	if symbol.CodeMeta["role"] != "symbol" {
 		t.Fatalf("symbol node = %#v", symbol)
@@ -141,10 +175,11 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 	if symbol.CodeMeta["originalType"] != "Method" {
 		t.Fatalf("symbol originalType = %v, want Method", symbol.CodeMeta["originalType"])
 	}
+	if symbol.CodeMeta["displayDegree"] != 1 {
+		t.Fatalf("symbol displayDegree = %v, want 1", symbol.CodeMeta["displayDegree"])
+	}
 
-	// Containment edges are not emitted (hierarchy lives on CodeMeta);
-	// the dangling CALLS to "missing" is dropped; only the symbol->symbol
-	// CALLS survives as a "calls" edge.
+	// Only the symbol->symbol CALLS survives; the dangling CALLS to "missing" is dropped.
 	if got, want := len(out.Edges), 1; got != want {
 		t.Fatalf("edges len = %d, want %d: %#v", got, want, out.Edges)
 	}
@@ -165,46 +200,82 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 	if len(out.Tour) == 0 {
 		t.Fatalf("expected code tour steps")
 	}
+
+	// Diagnostics envelope.
+	if out.Diagnostics.Truncated {
+		t.Fatalf("expected not truncated for tiny projection")
+	}
+	if out.Diagnostics.Budget.PolicyVersion != "code-projection-v1" {
+		t.Fatalf("policyVersion = %q", out.Diagnostics.Budget.PolicyVersion)
+	}
+	if c := out.Diagnostics.Totals.Roles["symbol"]; c.Available != 2 || c.Returned != 2 {
+		t.Fatalf("symbol totals = %#v", c)
+	}
+	if c := out.Diagnostics.Totals.Edges["calls"]; c.Available != 1 || c.Returned != 1 {
+		t.Fatalf("calls totals = %#v", c)
+	}
+
 	if _, err := json.Marshal(out); err != nil {
 		t.Fatalf("marshal UA code graph: %v", err)
 	}
 }
 
-// TestBuildCardsUaCodeGraphNormalizesPackageIds exercises the real native data
-// shape that broke layer grouping: package node ids carry the "pkg:" prefix plus a
-// full import path, file nodes carry absolute extraction-root file paths, and
-// external (stdlib / third-party) packages exist only as import targets with no
-// files. The normalized packageId must be a clean repo-relative path for internal
-// packages, "(root)" for module-root files and a single shared "External" layer for
-// every external package — while node.ID stays the raw id so edges never break.
-func TestBuildCardsUaCodeGraphNormalizesPackageIds(t *testing.T) {
+// TestBuildCardsUaCodeGraphNormalizesPackageIdsAndDependencies exercises the real
+// native data shape: package node ids carry the "pkg:" prefix plus a full import
+// path, file nodes carry absolute extraction-root file paths, module-root files have
+// no sub-directory, and IMPORTS become package→package dependency edges (NOT symbol
+// relations) keyed by the normalized grouping id. External packages are no longer
+// emitted as nodes (they are dropped from the projection), so there is no "External"
+// layer; node.ID stays the raw id so edges never break.
+func TestBuildCardsUaCodeGraphNormalizesPackageIdsAndDependencies(t *testing.T) {
 	const (
 		agentPkg = "pkg:github.com/quboliu/code-scalpel/backend/pkg/agent"
 		agentSrc = "/tmp/job-7/source/pkg/agent/agent.go"
+		toolPkg  = "pkg:github.com/quboliu/code-scalpel/backend/pkg/tool"
+		toolSrc  = "/tmp/job-7/source/pkg/tool/tool.go"
 		rootPkg  = "pkg:github.com/quboliu/code-scalpel/backend"
 		rootSrc  = "/tmp/job-7/source/main.go"
 	)
-	graph := &GraphResponse{
-		GraphVersion: "graph-v1",
-		Nodes: []GraphNode{
-			{ID: agentPkg, Type: "Package", Name: "agent", Properties: map[string]any{"qualified_name": "github.com/quboliu/code-scalpel/backend/pkg/agent", "file_count": "1"}},
+	projection := &neo4j.CodeDisplayProjection{
+		Nodes: []neo4j.Node{
+			{ID: agentPkg, Type: "Package", Name: "agent", Properties: map[string]any{"qualified_name": "github.com/quboliu/code-scalpel/backend/pkg/agent"}},
 			{ID: "file:agent/agent.go", Type: "File", Name: "agent.go", Properties: map[string]any{"file": agentSrc}},
 			{ID: "func:agent.Run", Type: "Function", Name: "Run", Properties: map[string]any{"file": agentSrc}},
-			{ID: rootPkg, Type: "Package", Name: "main", Properties: map[string]any{"file_count": "1"}},
+			{ID: toolPkg, Type: "Package", Name: "tool", Properties: map[string]any{"qualified_name": "github.com/quboliu/code-scalpel/backend/pkg/tool"}},
+			{ID: "file:tool/tool.go", Type: "File", Name: "tool.go", Properties: map[string]any{"file": toolSrc}},
+			{ID: "func:tool.Help", Type: "Function", Name: "Help", Properties: map[string]any{"file": toolSrc}},
+			{ID: rootPkg, Type: "Package", Name: "main", Properties: map[string]any{}},
 			{ID: "file:root/main.go", Type: "File", Name: "main.go", Properties: map[string]any{"file": rootSrc}},
-			{ID: "pkg:go/ast", Type: "Package", Name: "ast"},
-			{ID: "pkg:sync/atomic", Type: "Package", Name: "atomic"},
 		},
-		Edges: []neo4j.Edge{
-			{Source: agentPkg, Target: "file:agent/agent.go", Type: "CONTAINS"},
-			{Source: "file:agent/agent.go", Target: "func:agent.Run", Type: "DECLARES"},
-			{Source: rootPkg, Target: "file:root/main.go", Type: "CONTAINS"},
-			{Source: agentPkg, Target: "pkg:go/ast", Type: "IMPORTS"},
-			{Source: agentPkg, Target: "pkg:sync/atomic", Type: "IMPORTS"},
+		// IMPORTS aggregated as internal->internal package dependency (raw package ids).
+		PackageImports: []neo4j.PackageDependency{
+			{SourceID: agentPkg, TargetID: toolPkg, Count: 1},
+		},
+		FilePackage: map[string]string{
+			"file:agent/agent.go": agentPkg,
+			"file:tool/tool.go":   toolPkg,
+			"file:root/main.go":   rootPkg,
+		},
+		SymbolPackage: map[string]string{
+			"func:agent.Run": agentPkg,
+			"func:tool.Help": toolPkg,
+		},
+		SymbolFile: map[string]string{
+			"func:agent.Run": "file:agent/agent.go",
+			"func:tool.Help": "file:tool/tool.go",
+		},
+		SelectionReason: map[string]string{"func:agent.Run": "all", "func:tool.Help": "all"},
+		Budget:          neo4j.DefaultCodeDisplayBudget(),
+		// 3 internal-source imports total (e.g. agent->tool + agent->2 stdlib), 1 internal->internal returned.
+		ImportAvailable: 3,
+		RoleTotals: map[string]neo4j.CodeProjectionCount{
+			"package": {Available: 3, Returned: 3},
+			"file":    {Available: 3, Returned: 3},
+			"symbol":  {Available: 2, Returned: 2},
 		},
 	}
 
-	out := BuildCardsUaCodeGraph(&models.Project{Name: "Dogfood"}, graph)
+	out := BuildCardsUaCodeGraph(&models.Project{Name: "Dogfood"}, projection, "graph-v1")
 
 	nodesByID := map[string]CardsUaCodeNode{}
 	for _, node := range out.Nodes {
@@ -214,10 +285,9 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIds(t *testing.T) {
 		agentPkg:              "pkg/agent",
 		"file:agent/agent.go": "pkg/agent",
 		"func:agent.Run":      "pkg/agent",
+		toolPkg:               "pkg/tool",
 		rootPkg:               "(root)",
 		"file:root/main.go":   "(root)",
-		"pkg:go/ast":          "External",
-		"pkg:sync/atomic":     "External",
 	}
 	for id, want := range wantPackageID {
 		node, ok := nodesByID[id]
@@ -227,13 +297,18 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIds(t *testing.T) {
 		if got := node.CodeMeta["packageId"]; got != want {
 			t.Fatalf("node %q packageId = %v, want %q", id, got, want)
 		}
-		// node.ID must remain the raw id (edge endpoints depend on it).
 		if node.ID != id {
 			t.Fatalf("node id mutated: got %q, want %q", node.ID, id)
 		}
-		// No normalized packageId may ever leak a raw "pkg:" import-path id.
 		if pid, _ := node.CodeMeta["packageId"].(string); strings.HasPrefix(pid, "pkg:") {
 			t.Fatalf("node %q leaked raw packageId %q", id, pid)
+		}
+	}
+
+	// No external package nodes survive (go/ast etc. are dropped from the projection).
+	for _, node := range out.Nodes {
+		if node.CodeMeta["packageId"] == "External" {
+			t.Fatalf("unexpected External-grouped node %q", node.ID)
 		}
 	}
 
@@ -241,20 +316,39 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIds(t *testing.T) {
 	for _, layer := range out.Layers {
 		layersByName[layer.Name] = layer
 	}
-	for _, name := range []string{"pkg/agent", "(root)", "External"} {
+	for _, name := range []string{"pkg/agent", "pkg/tool", "(root)"} {
 		if _, ok := layersByName[name]; !ok {
 			t.Fatalf("missing %q layer; layers = %#v", name, out.Layers)
 		}
 	}
+	if _, ok := layersByName["External"]; ok {
+		t.Fatalf("did not expect an External layer; layers = %#v", out.Layers)
+	}
 	if got := len(out.Layers); got != 3 {
-		t.Fatalf("layers = %d, want 3 (pkg/agent + (root) + External): %#v", got, out.Layers)
+		t.Fatalf("layers = %d, want 3 (pkg/agent + pkg/tool + (root)): %#v", got, out.Layers)
 	}
-	external := layersByName["External"]
-	gotExternal := map[string]bool{}
-	for _, id := range external.NodeIDs {
-		gotExternal[id] = true
+
+	// IMPORTS surface as a package dependency edge keyed by the normalized group id.
+	if got := len(out.DependencyEdges); got != 1 {
+		t.Fatalf("dependencyEdges = %d, want 1: %#v", got, out.DependencyEdges)
 	}
-	if !gotExternal["pkg:go/ast"] || !gotExternal["pkg:sync/atomic"] {
-		t.Fatalf("External layer must collapse both external packages, got %#v", external.NodeIDs)
+	dep := out.DependencyEdges[0]
+	if dep.Source != "pkg/agent" || dep.Target != "pkg/tool" {
+		t.Fatalf("dependency endpoints = %s -> %s, want pkg/agent -> pkg/tool", dep.Source, dep.Target)
+	}
+	if dep.RelType != "imports" || dep.SourceRole != "package" || dep.TargetRole != "package" || dep.Count != 1 {
+		t.Fatalf("dependency edge = %#v", dep)
+	}
+
+	// IMPORTS must NOT appear as a symbol relation edge.
+	for _, e := range out.Edges {
+		if e.Type == "imports" {
+			t.Fatalf("IMPORTS leaked into symbol edges: %#v", e)
+		}
+	}
+
+	// Dependency diagnostics: 3 internal-source imports available, 1 internal->internal returned.
+	if c := out.Diagnostics.Totals.Edges["dependency"]; c.Available != 3 || c.Returned != 1 {
+		t.Fatalf("dependency totals = %#v, want {3,1}", c)
 	}
 }

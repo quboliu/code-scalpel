@@ -2,11 +2,13 @@ package graph
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"sort"
 	"strings"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
 const (
@@ -23,30 +25,25 @@ const (
 	cardsUaRootPackageLayer = "(root)"
 )
 
-// BuildCardsUaCodeGraph derives a UA-shaped CodeGraph read model from the shared
-// Neo4j-derived GraphResponse. Package/file/symbol membership is recovered from
-// containment edges and node properties (the same derivation the Domain builder
-// uses) and surfaced on CodeMeta so the frontend adapter never has to inspect
-// raw Neo4j labels.
-func BuildCardsUaCodeGraph(project *models.Project, graph *GraphResponse) *CardsUaCodeGraphResponse {
-	if graph == nil {
-		graph = &GraphResponse{}
-	}
-	version := graph.GraphVersion
-	if strings.TrimSpace(version) == "" {
-		version = graph.LayoutVersion
+// BuildCardsUaCodeGraph derives a UA-shaped CodeGraph read model from the
+// dedicated Code Display Projection (task 202606201505). It no longer reuses the
+// KnowledgeGraph fetch: package/file/symbol membership comes from the projection's
+// explicit maps (not edge-recovery guessing); IMPORTS are aggregated into
+// package→package dependency edges (not symbol relations); family colors, real
+// structural metrics and per-node sampling diagnostics are surfaced on CodeMeta.
+func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisplayProjection, version string) *CardsUaCodeGraphResponse {
+	if projection == nil {
+		projection = &csneo4j.CodeDisplayProjection{}
 	}
 	if strings.TrimSpace(version) == "" {
 		version = "unknown"
 	}
 
-	nodesByID := make(map[string]GraphNode, len(graph.Nodes))
+	nodes := graphNodesFromNeo4j(projection.Nodes)
+	nodesByID := make(map[string]GraphNode, len(nodes))
 	packages := make(map[string]GraphNode)
 	files := make(map[string]GraphNode)
-	packageForNode := make(map[string]string)
-	fileForNode := make(map[string]string)
-
-	for _, node := range graph.Nodes {
+	for _, node := range nodes {
 		if strings.TrimSpace(node.ID) == "" {
 			continue
 		}
@@ -54,91 +51,253 @@ func BuildCardsUaCodeGraph(project *models.Project, graph *GraphResponse) *Cards
 		switch {
 		case isCardsUaPackageNode(node):
 			packages[node.ID] = node
-			packageForNode[node.ID] = node.ID
 		case isCardsUaFileNode(node):
 			files[node.ID] = node
-			fileForNode[node.ID] = node.ID
 		}
 	}
 
-	// Recover hierarchy from containment edges (package -> file, file -> symbol).
-	for _, edge := range graph.Edges {
-		if !isCardsUaContainmentRel(edge.Type) {
-			continue
-		}
-		if _, ok := packages[edge.Source]; ok {
-			packageForNode[edge.Target] = edge.Source
-		}
-		if _, ok := files[edge.Source]; ok {
-			fileForNode[edge.Target] = edge.Source
+	// Explicit membership from the projection (raw package ids). No single-pass
+	// containment-edge propagation guessing — the projection resolved every
+	// symbol's file (by path) and package (file -> CONTAINS package) directly.
+	packageForNode := make(map[string]string, len(nodesByID))
+	fileForNode := make(map[string]string, len(nodesByID))
+	for id := range packages {
+		packageForNode[id] = id
+	}
+	for fileID := range files {
+		if pkg := projection.FilePackage[fileID]; pkg != "" {
+			packageForNode[fileID] = pkg
 		}
 	}
-	for fileID, fileNode := range files {
-		if packageForNode[fileID] == "" {
-			packageForNode[fileID] = packageIDForGraphNode(fileNode, packages)
+	for symID, pkg := range projection.SymbolPackage {
+		if _, ok := nodesByID[symID]; ok && pkg != "" {
+			packageForNode[symID] = pkg
 		}
 	}
-	// Propagate the containing source's package to symbols one hop down.
-	for _, edge := range graph.Edges {
-		if !isCardsUaContainmentRel(edge.Type) {
-			continue
-		}
-		if sourcePackage := packageForNode[edge.Source]; sourcePackage != "" && packageForNode[edge.Target] == "" {
-			packageForNode[edge.Target] = sourcePackage
-		}
-	}
-	// Last resort: derive a symbol's package from its file.
-	for nodeID := range nodesByID {
-		if packageForNode[nodeID] != "" {
-			continue
-		}
-		if fileID := fileForNode[nodeID]; fileID != "" {
-			packageForNode[nodeID] = packageForNode[fileID]
+	for symID, fileID := range projection.SymbolFile {
+		if _, ok := nodesByID[symID]; ok && fileID != "" {
+			fileForNode[symID] = fileID
 		}
 	}
 
-	// Normalize every package node id to a clean, GeoJSON-aligned grouping id so
-	// the structural view groups by a repo-relative path / "External" instead of a
-	// raw import-path id whose first '/'-segment is garbage.
+	// Normalize every raw package node id to a clean, GeoJSON-aligned grouping id
+	// (repo-relative path) so the structural view groups by the same top-level
+	// segment as the Map; this clean id is also the dependency-edge endpoint key.
 	packageGroups := buildCardsUaPackageGroups(packages, files, packageForNode)
 
-	degree := make(map[string]int, len(nodesByID))
-	for _, edge := range graph.Edges {
-		if _, ok := nodesByID[edge.Source]; ok {
-			degree[edge.Source]++
+	// Family colors by clean package group, reusing the Map pkgColors palette so
+	// districts share a hue family with the Map (one color per top-level dir).
+	colors := pkgColors(distinctPackageGroups(packageGroups))
+
+	// Relation-edge degree (returned graph) + coupling metrics per clean group +
+	// per-file symbol counts (real structural metrics, replacing the constant-0
+	// geographic spread the frontend used to compute for the native source).
+	relDegree := make(map[string]int, len(nodesByID))
+	internalEdges := map[string]int{}
+	externalEdges := map[string]int{}
+	for _, e := range projection.RelationEdges {
+		relDegree[e.SrcID]++
+		relDegree[e.DstID]++
+		gs := packageGroups[packageForNode[e.SrcID]]
+		gt := packageGroups[packageForNode[e.DstID]]
+		if gs == "" || gt == "" {
+			continue
 		}
-		if _, ok := nodesByID[edge.Target]; ok {
-			degree[edge.Target]++
+		if gs == gt {
+			internalEdges[gs]++
+		} else {
+			externalEdges[gs]++
+			externalEdges[gt]++
+		}
+	}
+	symbolCountByGroup := map[string]int{}
+	fileCountByGroup := map[string]int{}
+	fileSymbolCount := map[string]int{}
+	for id, node := range nodesByID {
+		group := packageGroups[packageForNode[id]]
+		switch cardsUaCodeRole(node) {
+		case "symbol":
+			if group != "" {
+				symbolCountByGroup[group]++
+			}
+			if fileID := fileForNode[id]; fileID != "" {
+				fileSymbolCount[fileID]++
+			}
+		case "file":
+			if group != "" {
+				fileCountByGroup[group]++
+			}
 		}
 	}
 
 	outNodes := make([]CardsUaCodeNode, 0, len(nodesByID))
 	for _, node := range sortedGraphNodesByID(nodesByID) {
 		role := cardsUaCodeRole(node)
-		outNodes = append(outNodes, cardsUaCodeNodeFromGraphNode(
-			node,
-			role,
-			packageGroups[packageForNode[node.ID]],
-			fileForNode[node.ID],
-			degree[node.ID],
-			project,
-		))
+		group := packageGroups[packageForNode[node.ID]]
+		metric := codeNodeMetrics{
+			color:           colors[group],
+			displayDegree:   projection.DisplayDegree[node.ID],
+			relationDegree:  relDegree[node.ID],
+			selectionReason: codeSelectionReasonForNode(projection, node.ID, role),
+		}
+		switch role {
+		case "package":
+			metric.symbolCount = symbolCountByGroup[group]
+			metric.fileCount = fileCountByGroup[group]
+			metric.internalEdges = internalEdges[group]
+			metric.externalEdges = externalEdges[group]
+			metric.spread, metric.cohesion = codeSpreadCohesion(internalEdges[group], externalEdges[group])
+		case "file":
+			metric.symbolCount = fileSymbolCount[node.ID]
+		}
+		outNodes = append(outNodes, cardsUaCodeNodeFromGraphNode(node, role, group, fileForNode[node.ID], metric, project))
 	}
 	sort.SliceStable(outNodes, func(i, j int) bool {
 		return compareCardsUaCodeNodes(outNodes[i], outNodes[j]) < 0
 	})
 
-	outEdges := buildCardsUaCodeEdges(graph, nodesByID)
+	outEdges := buildCardsUaCodeEdges(projection.RelationEdges, nodesByID)
+	dependencyEdges := buildCardsUaCodeDependencyEdges(projection.PackageImports, packageGroups)
 	layers := buildCardsUaCodeLayers(outNodes)
 
 	return &CardsUaCodeGraphResponse{
-		Version: "1.0.0",
-		Kind:    "code",
-		Project: cardsUaProjectMeta(project, graph, version),
-		Nodes:   outNodes,
-		Edges:   outEdges,
-		Layers:  layers,
-		Tour:    buildCardsUaCodeTour(outNodes, outEdges),
+		Version:         "1.0.0",
+		Kind:            "code",
+		Project:         cardsUaProjectMeta(project, nil, version),
+		Nodes:           outNodes,
+		Edges:           outEdges,
+		DependencyEdges: dependencyEdges,
+		Layers:          layers,
+		Tour:            buildCardsUaCodeTour(outNodes, outEdges),
+		Diagnostics:     buildCardsUaCodeDiagnostics(projection, dependencyEdges),
+	}
+}
+
+// codeNodeMetrics carries the per-node metrics stamped onto CodeMeta.
+type codeNodeMetrics struct {
+	color           string
+	displayDegree   int
+	relationDegree  int
+	selectionReason string
+	symbolCount     int
+	fileCount       int
+	internalEdges   int
+	externalEdges   int
+	spread          float64
+	cohesion        float64
+}
+
+// distinctPackageGroups returns the deterministic set of non-empty clean group ids.
+func distinctPackageGroups(packageGroups map[string]string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(packageGroups))
+	for _, g := range packageGroups {
+		if g == "" {
+			continue
+		}
+		if _, ok := seen[g]; ok {
+			continue
+		}
+		seen[g] = struct{}{}
+		out = append(out, g)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// codeSpreadCohesion derives a structural coupling spread/cohesion (0..1) for a
+// package from its symbols' relation edges: cohesion = internal-endpoint share,
+// spread = 1 - cohesion (outward coupling). A package with no incident relations
+// is treated as fully cohesive (spread 0). This replaces the geographic spread the
+// native source could not compute (it has no固化布局), giving an honest software
+// metric that fits the frontend's "% cohesion / % spread" labels.
+func codeSpreadCohesion(internal, external int) (spread, cohesion float64) {
+	incident := 2*internal + external
+	if incident == 0 {
+		return 0, 1
+	}
+	cohesion = float64(2*internal) / float64(incident)
+	spread = 1 - cohesion
+	return roundCodeMetric(spread), roundCodeMetric(cohesion)
+}
+
+func roundCodeMetric(v float64) float64 { return math.Round(v*10000) / 10000 }
+
+// codeSelectionReasonForNode returns the node-level sampling reason. Packages and
+// files are always fully kept, so they report "all"; symbols carry the projection's
+// per-symbol reason (all/top_degree/entrypoint/package_min).
+func codeSelectionReasonForNode(projection *csneo4j.CodeDisplayProjection, id, role string) string {
+	if role == "symbol" {
+		if reason, ok := projection.SelectionReason[id]; ok && reason != "" {
+			return reason
+		}
+	}
+	return "all"
+}
+
+// buildCardsUaCodeDependencyEdges re-keys raw package→package IMPORTS onto the clean
+// grouping ids (= layer name / codeMeta.packageId) and merges counts. Endpoints that
+// do not normalize to a clean internal group, or self-loops, are dropped.
+func buildCardsUaCodeDependencyEdges(imports []csneo4j.PackageDependency, packageGroups map[string]string) []CardsUaCodeDependencyEdge {
+	counts := map[string]int{}
+	keys := make([]string, 0, len(imports))
+	for _, imp := range imports {
+		src := packageGroups[imp.SourceID]
+		dst := packageGroups[imp.TargetID]
+		if src == "" || dst == "" || src == dst {
+			continue
+		}
+		key := src + "\x00" + dst
+		if _, ok := counts[key]; !ok {
+			keys = append(keys, key)
+		}
+		counts[key] += imp.Count
+	}
+	sort.Strings(keys)
+	out := make([]CardsUaCodeDependencyEdge, 0, len(keys))
+	for _, key := range keys {
+		parts := strings.SplitN(key, "\x00", 2)
+		out = append(out, CardsUaCodeDependencyEdge{
+			Source:     parts[0],
+			Target:     parts[1],
+			SourceRole: "package",
+			TargetRole: "package",
+			RelType:    "imports",
+			Count:      counts[key],
+		})
+	}
+	return out
+}
+
+// buildCardsUaCodeDiagnostics assembles the budget/sampling honesty envelope.
+func buildCardsUaCodeDiagnostics(projection *csneo4j.CodeDisplayProjection, deps []CardsUaCodeDependencyEdge) CardsUaCodeDiagnostics {
+	roles := make(map[string]CardsUaCodeCount, len(projection.RoleTotals))
+	for role, c := range projection.RoleTotals {
+		roles[role] = CardsUaCodeCount{Available: c.Available, Returned: c.Returned}
+	}
+	edges := make(map[string]CardsUaCodeCount, len(projection.EdgeTotals)+1)
+	for relType, c := range projection.EdgeTotals {
+		edges[strings.ToLower(relType)] = CardsUaCodeCount{Available: c.Available, Returned: c.Returned}
+	}
+	depReturned := 0
+	for _, d := range deps {
+		depReturned += d.Count
+	}
+	edges["dependency"] = CardsUaCodeCount{Available: projection.ImportAvailable, Returned: depReturned}
+
+	budget := projection.Budget
+	if strings.TrimSpace(budget.PolicyVersion) == "" {
+		budget = csneo4j.DefaultCodeDisplayBudget()
+	}
+	return CardsUaCodeDiagnostics{
+		Budget: CardsUaCodeBudget{
+			MaxSymbolsTotal:      budget.MaxSymbolsTotal,
+			MaxSymbolsPerPackage: budget.MaxSymbolsPerPackage,
+			MinSymbolsPerPackage: budget.MinSymbolsPerPackage,
+			PolicyVersion:        budget.PolicyVersion,
+		},
+		Truncated: projection.Truncated,
+		Totals:    CardsUaCodeTotals{Roles: roles, Edges: edges},
 	}
 }
 
@@ -200,15 +359,6 @@ func cardsUaPackagePathFromFile(filePath string) string {
 	return strings.Trim(dir, "/")
 }
 
-func isCardsUaContainmentRel(relType string) bool {
-	switch normalizeRelType(relType) {
-	case "contains", "defines", "declares", "has", "member_of", "belongs_to":
-		return true
-	default:
-		return false
-	}
-}
-
 func cardsUaCodeRole(node GraphNode) string {
 	switch {
 	case isCardsUaPackageNode(node):
@@ -221,7 +371,7 @@ func cardsUaCodeRole(node GraphNode) string {
 }
 
 // cardsUaCodeNodeType maps the structural role and original Neo4j type onto the
-// UA code display vocabulary. The exact symbol colour in Cards still comes from
+// UA code display vocabulary. The exact symbol color in Cards still comes from
 // CodeMeta.originalType, so this is display vocabulary only.
 func cardsUaCodeNodeType(node GraphNode, role string) string {
 	switch role {
@@ -239,7 +389,7 @@ func cardsUaCodeNodeType(node GraphNode, role string) string {
 	}
 }
 
-func cardsUaCodeNodeFromGraphNode(node GraphNode, role, packageID, fileID string, degree int, project *models.Project) CardsUaCodeNode {
+func cardsUaCodeNodeFromGraphNode(node GraphNode, role, packageID, fileID string, metric codeNodeMetrics, project *models.Project) CardsUaCodeNode {
 	filePath := firstStringProperty(node.Properties, "file_path", "file", "path")
 	lineRange := lineRangeFromProperties(node.Properties)
 	name := strings.TrimSpace(node.Name)
@@ -252,11 +402,22 @@ func cardsUaCodeNodeFromGraphNode(node GraphNode, role, packageID, fileID string
 	loc := knowledgeIntFromAny(firstAnyProperty(node.Properties, "loc", "lines", "line_count"))
 	qualifiedName := firstStringProperty(node.Properties, "qualified_name", "full_name")
 
+	// degree keeps a role-appropriate meaning for existing consumers: symbols ->
+	// relation degree, packages -> file count, files -> contained symbol count.
+	degree := metric.relationDegree
+	switch role {
+	case "package":
+		degree = metric.fileCount
+	case "file":
+		degree = metric.symbolCount
+	}
+
 	codeMeta := map[string]any{
-		"role":         role,
-		"originalType": node.Type,
-		"degree":       degree,
-		"sourceId":     node.ID,
+		"role":            role,
+		"originalType":    node.Type,
+		"degree":          degree,
+		"sourceId":        node.ID,
+		"selectionReason": metric.selectionReason,
 	}
 	if packageID != "" {
 		codeMeta["packageId"] = packageID
@@ -272,6 +433,22 @@ func cardsUaCodeNodeFromGraphNode(node GraphNode, role, packageID, fileID string
 	}
 	if node.CommunityID != "" {
 		codeMeta["communityId"] = node.CommunityID
+	}
+	if metric.color != "" {
+		codeMeta["color"] = metric.color
+	}
+	switch role {
+	case "symbol":
+		codeMeta["displayDegree"] = metric.displayDegree
+	case "file":
+		codeMeta["symbolCount"] = metric.symbolCount
+	case "package":
+		codeMeta["symbolCount"] = metric.symbolCount
+		codeMeta["fileCount"] = metric.fileCount
+		codeMeta["internalEdges"] = metric.internalEdges
+		codeMeta["externalEdges"] = metric.externalEdges
+		codeMeta["spread"] = metric.spread
+		codeMeta["cohesion"] = metric.cohesion
 	}
 
 	return CardsUaCodeNode{
@@ -309,40 +486,36 @@ func cardsUaCodeSummary(node GraphNode, role, filePath string) string {
 	}
 }
 
-func buildCardsUaCodeEdges(graph *GraphResponse, nodesByID map[string]GraphNode) []CardsUaCodeEdge {
-	edges := make([]CardsUaCodeEdge, 0, len(graph.Edges))
-	seen := make(map[string]struct{}, len(graph.Edges))
-	for _, edge := range graph.Edges {
-		// Hierarchy lives on CodeMeta; only semantic relationships become edges.
-		if isCardsUaContainmentRel(edge.Type) {
+// buildCardsUaCodeEdges turns the projection's symbol↔symbol relation edges
+// (CALLS/RETURNS/IMPLEMENTS/EMBEDS) into UA code edges. Containment is NOT an edge
+// (hierarchy lives on CodeMeta) and IMPORTS is NOT a symbol relation (it becomes a
+// package dependency edge), so the projection already excludes both from RelationEdges.
+func buildCardsUaCodeEdges(relations []csneo4j.RelEdge, nodesByID map[string]GraphNode) []CardsUaCodeEdge {
+	edges := make([]CardsUaCodeEdge, 0, len(relations))
+	seen := make(map[string]struct{}, len(relations))
+	for _, rel := range relations {
+		if _, ok := nodesByID[rel.SrcID]; !ok {
 			continue
 		}
-		if _, ok := nodesByID[edge.Source]; !ok {
+		if _, ok := nodesByID[rel.DstID]; !ok {
 			continue
 		}
-		if _, ok := nodesByID[edge.Target]; !ok {
+		if rel.SrcID == rel.DstID {
 			continue
 		}
-		if edge.Source == edge.Target {
-			continue
-		}
-		edgeType := cardsUaCodeEdgeType(edge.Type)
-		key := edgeType + "\x00" + edge.Source + "\x00" + edge.Target
+		edgeType := cardsUaCodeEdgeType(rel.RelType)
+		key := edgeType + "\x00" + rel.SrcID + "\x00" + rel.DstID
 		if _, ok := seen[key]; ok {
 			continue
 		}
 		seen[key] = struct{}{}
-		description := firstStringProperty(edge.Properties, "description", "summary")
-		if description == "" {
-			description = strings.TrimSpace(edge.Type)
-		}
 		edges = append(edges, CardsUaCodeEdge{
-			Source:      edge.Source,
-			Target:      edge.Target,
+			Source:      rel.SrcID,
+			Target:      rel.DstID,
 			Type:        edgeType,
 			Direction:   "forward",
-			Description: description,
-			Weight:      weightForGraphEdge(edge),
+			Description: strings.TrimSpace(rel.RelType),
+			Weight:      weightForCodeRelType(rel.RelType),
 		})
 	}
 	sort.SliceStable(edges, func(i, j int) bool {
@@ -355,6 +528,23 @@ func buildCardsUaCodeEdges(graph *GraphResponse, nodesByID map[string]GraphNode)
 		return edges[i].Target < edges[j].Target
 	})
 	return edges
+}
+
+// weightForCodeRelType assigns a deterministic display weight per relation type
+// (no edge properties survive the房间级 read, so weight is type-derived).
+func weightForCodeRelType(relType string) float64 {
+	switch strings.ToUpper(strings.TrimSpace(relType)) {
+	case "CALLS":
+		return 0.9
+	case "IMPLEMENTS":
+		return 0.8
+	case "EMBEDS":
+		return 0.7
+	case "RETURNS":
+		return 0.6
+	default:
+		return 0.5
+	}
 }
 
 // cardsUaCodeEdgeType maps a Neo4j relationship type onto the UA code edge

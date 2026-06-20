@@ -67,11 +67,23 @@ type Service struct {
 	// 免每次重跑 3 个 Neo4j 读 + treemap/分层/路网/房间派生（首开 7-8s 的主因）。
 	mapGeoMu    sync.RWMutex
 	mapGeoCache map[string]mapGeoEntry
+	// Cards code display projection 缓存（按 project，存 marshaled bytes + etag）：
+	// 投影确定性，signature（含 version/scope/budget/policyVersion）不变即复用，免重跑
+	// Neo4j 读 + 采样 + builder + marshal。singleflight 防并发重算。对齐 map GeoJSON 缓存纪律。
+	codeGraphMu      sync.RWMutex
+	codeGraphCache   map[string]codeGraphEntry
+	cardsUaCodeGroup singleflight.Group
 }
 
 type mapGeoEntry struct {
 	version string
 	body    []byte
+}
+
+type codeGraphEntry struct {
+	signature string
+	etag      string
+	body      []byte
 }
 
 // NewService creates a new graph service.
@@ -98,6 +110,7 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		catalogSummaryCache:   make(map[string]catalogSummaryCacheEntry),
 		entityRelCache:        make(map[string]entityRelCacheEntry),
 		mapGeoCache:           make(map[string]mapGeoEntry),
+		codeGraphCache:        make(map[string]codeGraphEntry),
 		insightsTTL:           ttl,
 		prewarmEnabled:        cfg.InsightsPrewarmEnabled,
 		prewarmInterval:       prewarmInterval,
@@ -625,6 +638,27 @@ func (s *Service) setCachedCardsUaKnowledge(key string, response CardsUaKnowledg
 		response:  response,
 		expiresAt: now.Add(graphCacheTTL),
 	}
+}
+
+// getCachedCardsUaCode 命中条件：同一 project 且 signature（version/scope/budget/policy）一致。
+// 缓存 marshaled bytes + etag（不缓存 Go struct 每次重 marshal），对齐 map GeoJSON body cache。
+func (s *Service) getCachedCardsUaCode(pid, signature string) (codeGraphEntry, bool) {
+	s.codeGraphMu.RLock()
+	defer s.codeGraphMu.RUnlock()
+	entry, ok := s.codeGraphCache[pid]
+	if !ok || entry.signature != signature {
+		return codeGraphEntry{}, false
+	}
+	return entry, true
+}
+
+func (s *Service) setCachedCardsUaCode(pid string, entry codeGraphEntry) {
+	s.codeGraphMu.Lock()
+	defer s.codeGraphMu.Unlock()
+	if s.codeGraphCache == nil {
+		s.codeGraphCache = make(map[string]codeGraphEntry)
+	}
+	s.codeGraphCache[pid] = entry
 }
 
 func graphNodesFromNeo4j(nodes []neo4j.Node) []GraphNode {
