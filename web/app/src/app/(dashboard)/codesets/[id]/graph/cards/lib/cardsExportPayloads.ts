@@ -3,10 +3,16 @@ import type { Edge, Node, Viewport } from '@xyflow/react'
 import type { CardsFile, CardsFlowEdge, CardsFlowNode, CardsGraphModel, CardsNodeData, CardsPackage, CardsRelation, CardsSymbol } from './cardsModel'
 import type { CardsDomainGraph } from './cardsDomainGraph'
 import type { CardsKnowledgeGraph } from './cardsKnowledgeGraph'
-import { layoutCardsKnowledgeGraph } from './cardsKnowledgeForceLayout'
+import { memoizedCardsKnowledgeLayout } from './cardsKnowledgeForceLayout'
 import type { CardsLocale } from './locales'
 import { normalizeSourcePath } from './cardsViewUtils'
 import type { CardsGraphViewMode } from './cardsViewTypes'
+import {
+    CARDS_PERFORMANCE_BUDGETS,
+    checkCardsGraphBudget,
+    checkCardsSvgPixelBudget,
+    type CardsPerformanceBudgetState,
+} from './cardsPerformanceBudget'
 
 type ExportableNode = Pick<Node, 'id' | 'position' | 'width' | 'height' | 'type' | 'data'> & { hidden?: boolean }
 type ExportableEdge = Pick<Edge, 'id' | 'source' | 'target' | 'type' | 'data'> & { hidden?: boolean }
@@ -318,6 +324,28 @@ export function buildCardsActiveGraphSvg(input: CardsActiveGraphSvgInput) {
     }
 }
 
+export function getCardsActiveGraphSvgBudgetState(input: CardsActiveGraphSvgInput): CardsPerformanceBudgetState {
+    if (input.source === 'knowledge') {
+        return checkCardsGraphBudget({
+            nodes: input.knowledgeGraph?.stats.nodes ?? 0,
+            edges: input.knowledgeGraph?.stats.edges ?? 0,
+        }, CARDS_PERFORMANCE_BUDGETS.svgExport)
+    }
+
+    if (input.source === 'domain') {
+        return checkCardsGraphBudget({
+            nodes: input.domainGraph?.stats.nodes ?? 0,
+            edges: input.domainGraph?.stats.edges ?? 0,
+        }, CARDS_PERFORMANCE_BUDGETS.svgExport)
+    }
+
+    const visibleGraph = buildCardsVisibleGraph(input.structuralNodes, input.structuralEdges)
+    return checkCardsGraphBudget({
+        nodes: visibleGraph.nodes.length,
+        edges: visibleGraph.edges.length,
+    }, CARDS_PERFORMANCE_BUDGETS.svgExport)
+}
+
 export function buildCardsOnboardingGuideMarkdown(
     model: CardsGraphModel,
     locale: CardsLocale,
@@ -446,6 +474,8 @@ export function buildCardsOnboardingGuideMarkdown(
 }
 
 function activeGraphSvgGraph(input: CardsActiveGraphSvgInput): { source: CardsGraphExportSource; scope: CardsGraphExportScope; nodes: ExportableNode[]; edges: ExportableEdge[] } | null {
+    if (!getCardsActiveGraphSvgBudgetState(input).allowed) return null
+
     if (input.source === 'knowledge') {
         if (!input.knowledgeGraph || input.knowledgeGraph.stats.nodes === 0) return null
         return {
@@ -486,7 +516,7 @@ function activeGraphSvgGraph(input: CardsActiveGraphSvgInput): { source: CardsGr
 }
 
 function knowledgeExportNodes(graph: CardsKnowledgeGraph): ExportableNode[] {
-    return layoutCardsKnowledgeGraph(graph).nodes.map((node) => {
+    return memoizedCardsKnowledgeLayout(graph).nodes.map((node) => {
         const dimensions = knowledgeExportNodeDimensions(node.degree)
         return {
             id: node.id,
@@ -527,11 +557,17 @@ export function buildCardsCleanSvg(nodes: ExportableNode[], edges: ExportableEdg
     const visibleNodes = visibleGraph.nodes
     const visibleEdges = visibleGraph.edges
     if (visibleNodes.length === 0) return null
+    const budget = checkCardsGraphBudget({
+        nodes: visibleNodes.length,
+        edges: visibleEdges.length,
+    }, CARDS_PERFORMANCE_BUDGETS.svgExport)
+    if (!budget.allowed) return null
 
     const bounds = graphBounds(visibleNodes)
     const padding = 56
     const width = Math.ceil(bounds.maxX - bounds.minX + padding * 2)
     const height = Math.ceil(bounds.maxY - bounds.minY + padding * 2)
+    if (!checkCardsSvgPixelBudget(width, height).allowed) return null
     const offsetX = -bounds.minX + padding
     const offsetY = -bounds.minY + padding
     const nodeById = new Map(visibleNodes.map((node) => [node.id, node]))

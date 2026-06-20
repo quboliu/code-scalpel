@@ -6,6 +6,11 @@ import type { CardsKnowledgeGraph } from './cardsKnowledgeGraph'
 import type { CardsLocale } from './locales'
 import type { CardsGraphViewMode, PathFinderResult } from './cardsViewTypes'
 import { normalizeSourcePath } from './cardsViewUtils'
+import {
+    CARDS_PERFORMANCE_BUDGETS,
+    checkCardsGraphBudget,
+    checkCardsPathBfsBudget,
+} from './cardsPerformanceBudget'
 
 export type CardsPathNodeOption = {
     id: string
@@ -30,6 +35,11 @@ export type CardsPathSource = {
     disabledReason?: string
 }
 
+export type CardsShortestPathOptions = {
+    maxVisitedNodes?: number
+    maxEdges?: number
+}
+
 export function selectablePathNodes(nodes: Node<CardsNodeData>[]): Node<CardsNodeData>[] {
     return [...nodes]
         .filter((node) => !node.hidden)
@@ -43,17 +53,26 @@ export function buildStructuralPathSource(
 ): CardsPathSource {
     const selectableNodes = selectablePathNodes(nodes).map(structuralPathNodeOption)
     const visibleNodeIds = new Set(selectableNodes.map((node) => node.id))
+    const pathEdges = edges
+        .filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target))
+        .map((edge) => ({ id: edge.id, source: edge.source, target: edge.target }))
+    const budget = checkPathSourceBudget(selectableNodes.length, pathEdges.length)
+    if (!budget.allowed) {
+        return buildUnsupportedPathSource('structural', locale.pathFinder.structuralSource, budget.disabledReason ?? '')
+    }
     return {
         mode: 'structural',
         label: locale.pathFinder.structuralSource,
         nodes: selectableNodes,
-        edges: edges
-            .filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target))
-            .map((edge) => ({ id: edge.id, source: edge.source, target: edge.target })),
+        edges: pathEdges,
     }
 }
 
 export function buildKnowledgePathSource(graph: CardsKnowledgeGraph, locale: CardsLocale): CardsPathSource {
+    const budget = checkPathSourceBudget(graph.stats.nodes, graph.stats.edges)
+    if (!budget.allowed) {
+        return buildUnsupportedPathSource('knowledge', locale.pathFinder.knowledgeSource, budget.disabledReason ?? '')
+    }
     return {
         mode: 'knowledge',
         label: locale.pathFinder.knowledgeSource,
@@ -72,6 +91,10 @@ export function buildKnowledgePathSource(graph: CardsKnowledgeGraph, locale: Car
 }
 
 export function buildDomainPathSource(graph: CardsDomainGraph, locale: CardsLocale): CardsPathSource {
+    const budget = checkPathSourceBudget(graph.stats.nodes, graph.stats.edges)
+    if (!budget.allowed) {
+        return buildUnsupportedPathSource('domain', locale.pathFinder.domainSource, budget.disabledReason ?? '')
+    }
     return {
         mode: 'domain',
         label: locale.pathFinder.domainSource,
@@ -104,8 +127,15 @@ export function findShortestVisiblePath(
     fromNodeId: string,
     toNodeId: string,
     source: CardsGraphViewMode,
+    options: CardsShortestPathOptions = {},
 ): PathFinderResult | null {
     if (!fromNodeId || !toNodeId || fromNodeId === toNodeId) return null
+    const maxEdges = options.maxEdges ?? CARDS_PERFORMANCE_BUDGETS.pathBfs.maxEdges
+    if (!checkCardsPathBfsBudget(edges.length, {
+        ...CARDS_PERFORMANCE_BUDGETS.pathBfs,
+        maxEdges,
+    }).allowed) return null
+    const maxVisitedNodes = options.maxVisitedNodes ?? CARDS_PERFORMANCE_BUDGETS.pathBfs.maxVisitedNodes
 
     const adjacency = new Map<string, Array<{ nodeId: string; edgeId: string }>>()
     for (const edge of edges) {
@@ -121,6 +151,7 @@ export function findShortestVisiblePath(
         if (nodeId === toNodeId) break
         for (const next of adjacency.get(nodeId) ?? []) {
             if (visited.has(next.nodeId)) continue
+            if (visited.size >= maxVisitedNodes) return null
             visited.add(next.nodeId)
             parentByNode.set(next.nodeId, { prevNodeId: nodeId, edgeId: next.edgeId })
             queue.push(next.nodeId)
@@ -184,4 +215,8 @@ function addPathNeighbor(map: Map<string, Array<{ nodeId: string; edgeId: string
     const list = map.get(source) ?? []
     list.push({ nodeId: target, edgeId })
     map.set(source, list)
+}
+
+function checkPathSourceBudget(nodes: number, edges: number) {
+    return checkCardsGraphBudget({ nodes, edges }, CARDS_PERFORMANCE_BUDGETS.pathSource)
 }

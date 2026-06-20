@@ -11,6 +11,11 @@ import {
 } from 'd3-force'
 
 import type { CardsKnowledgeEdge, CardsKnowledgeGraphInput, CardsKnowledgeNode } from './cardsKnowledgeGraph'
+import {
+    CARDS_PERFORMANCE_BUDGETS,
+    checkCardsGraphBudget,
+    type CardsPerformanceBudgetState,
+} from './cardsPerformanceBudget'
 
 export type CardsKnowledgePositionedNode = CardsKnowledgeNode & {
     x: number
@@ -36,6 +41,19 @@ export type CardsKnowledgeLayoutResult = {
         height: number
     }
     seed: number
+    mode: 'force' | 'fallback'
+    budget: CardsPerformanceBudgetState
+}
+
+export type CardsKnowledgeLayoutMemo = {
+    (graph: CardsKnowledgeGraphInput, options?: CardsKnowledgeLayoutOptions): CardsKnowledgeLayoutResult
+    clear: () => void
+    size: () => number
+}
+
+export type CardsKnowledgeLayoutMemoOptions = {
+    maxEntries?: number
+    layout?: (graph: CardsKnowledgeGraphInput, options?: CardsKnowledgeLayoutOptions) => CardsKnowledgeLayoutResult
 }
 
 type CardsKnowledgeSimNode = SimulationNodeDatum & {
@@ -54,6 +72,7 @@ type CardsKnowledgeSimLink = SimulationLinkDatum<CardsKnowledgeSimNode> & {
 const DEFAULT_WIDTH = 1200
 const DEFAULT_HEIGHT = 800
 const DEFAULT_SEED = 20260619
+const DEFAULT_LAYOUT_CACHE_ENTRIES = 12
 
 export function layoutCardsKnowledgeGraph(
     graph: CardsKnowledgeGraphInput,
@@ -64,6 +83,7 @@ export function layoutCardsKnowledgeGraph(
     const height = options.height ?? DEFAULT_HEIGHT
     const nodes = graph.nodes.slice().sort(compareLayoutNodes)
     const edges = graph.edges.slice().sort(compareLayoutEdges)
+    const budget = getCardsKnowledgeLayoutBudgetState({ nodes: nodes.length, edges: edges.length })
 
     if (nodes.length === 0) {
         return {
@@ -71,10 +91,31 @@ export function layoutCardsKnowledgeGraph(
             edges,
             bounds: emptyBounds(),
             seed,
+            mode: 'fallback',
+            budget,
         }
     }
 
     const fallbackPositions = createCardsKnowledgeFallbackPositions(nodes, { width, height, seed })
+    if (!budget.allowed) {
+        const fallbackNodes = graph.nodes.map((node) => {
+            const position = fallbackPositions.get(node.id) ?? { x: 0, y: 0 }
+            return {
+                ...node,
+                x: position.x,
+                y: position.y,
+            }
+        })
+        return {
+            nodes: fallbackNodes,
+            edges,
+            bounds: graphBounds(fallbackNodes),
+            seed,
+            mode: 'fallback',
+            budget,
+        }
+    }
+
     const nodeIds = new Set(nodes.map((node) => node.id))
     const simNodes = nodes.map((node) => {
         const position = fallbackPositions.get(node.id) ?? { x: 0, y: 0 }
@@ -95,7 +136,7 @@ export function layoutCardsKnowledgeGraph(
             weight: edge.weight,
         }))
     const communityCenters = communityCenterMap(nodes, width, height)
-    const ticks = options.ticks ?? Math.max(90, Math.min(240, 120 + nodes.length * 3))
+    const ticks = options.ticks ?? defaultLayoutTicks(nodes.length)
     const simulation = forceSimulation<CardsKnowledgeSimNode>(simNodes)
         .randomSource(makePrng(seed))
         .force(
@@ -132,8 +173,83 @@ export function layoutCardsKnowledgeGraph(
         edges,
         bounds: graphBounds(positionedNodes),
         seed,
+        mode: 'force',
+        budget,
     }
 }
+
+export function getCardsKnowledgeLayoutBudgetState(size: { nodes: number; edges: number }): CardsPerformanceBudgetState {
+    return checkCardsGraphBudget(size, CARDS_PERFORMANCE_BUDGETS.knowledgeLayout)
+}
+
+export function cardsKnowledgeLayoutCacheKey(
+    graph: CardsKnowledgeGraphInput,
+    options: CardsKnowledgeLayoutOptions = {},
+): string {
+    const seed = options.seed ?? DEFAULT_SEED
+    const width = options.width ?? DEFAULT_WIDTH
+    const height = options.height ?? DEFAULT_HEIGHT
+    const ticks = options.ticks ?? defaultLayoutTicks(graph.nodes.length)
+    const nodes = graph.nodes
+        .slice()
+        .sort(compareLayoutNodes)
+        .map((node) => [
+            node.id,
+            node.kind,
+            node.label,
+            node.communityId,
+            stableNumber(node.radius),
+        ].join(':'))
+        .join('|')
+    const edges = graph.edges
+        .slice()
+        .sort(compareLayoutEdges)
+        .map((edge) => [
+            edge.source,
+            edge.target,
+            edge.type,
+            edge.relType,
+            stableNumber(edge.weight),
+        ].join(':'))
+        .join('|')
+    return [
+        'cards-knowledge-layout-v1',
+        `width=${stableNumber(width)}`,
+        `height=${stableNumber(height)}`,
+        `seed=${stableNumber(seed)}`,
+        `ticks=${stableNumber(ticks)}`,
+        `nodes=${nodes}`,
+        `edges=${edges}`,
+    ].join('\n')
+}
+
+export function createCardsKnowledgeLayoutMemo(options: CardsKnowledgeLayoutMemoOptions = {}): CardsKnowledgeLayoutMemo {
+    const maxEntries = Math.max(1, Math.floor(options.maxEntries ?? DEFAULT_LAYOUT_CACHE_ENTRIES))
+    const layout = options.layout ?? layoutCardsKnowledgeGraph
+    const cache = new Map<string, CardsKnowledgeLayoutResult>()
+    const memo = ((graph: CardsKnowledgeGraphInput, layoutOptions: CardsKnowledgeLayoutOptions = {}) => {
+        const key = cardsKnowledgeLayoutCacheKey(graph, layoutOptions)
+        const cached = cache.get(key)
+        if (cached) {
+            cache.delete(key)
+            cache.set(key, cached)
+            return cached
+        }
+        const result = layout(graph, layoutOptions)
+        cache.set(key, result)
+        while (cache.size > maxEntries) {
+            const oldestKey = cache.keys().next().value
+            if (oldestKey === undefined) break
+            cache.delete(oldestKey)
+        }
+        return result
+    }) as CardsKnowledgeLayoutMemo
+    memo.clear = () => cache.clear()
+    memo.size = () => cache.size
+    return memo
+}
+
+export const memoizedCardsKnowledgeLayout = createCardsKnowledgeLayoutMemo()
 
 export function createCardsKnowledgeFallbackPositions(
     nodes: CardsKnowledgeNode[],
@@ -240,6 +356,10 @@ function compareLayoutEdges(a: CardsKnowledgeEdge, b: CardsKnowledgeEdge): numbe
         || a.relType.localeCompare(b.relType)
 }
 
+function defaultLayoutTicks(nodeCount: number): number {
+    return Math.max(90, Math.min(240, 120 + nodeCount * 3))
+}
+
 function deterministicAngle(value: string): number {
     return deterministicUnit(value) * Math.PI * 2
 }
@@ -269,4 +389,8 @@ function makePrng(seed: number): () => number {
 
 function roundPosition(value: number): number {
     return Math.round(value * 1000) / 1000
+}
+
+function stableNumber(value: number): string {
+    return Number.isFinite(value) ? String(Math.round(value * 1000) / 1000) : '0'
 }

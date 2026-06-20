@@ -28,7 +28,7 @@ import {
     type CardsKnowledgeRenderableNode,
 } from '../lib/cardsKnowledgeGraph'
 import {
-    layoutCardsKnowledgeGraph,
+    memoizedCardsKnowledgeLayout,
     type CardsKnowledgePositionedNode,
 } from '../lib/cardsKnowledgeForceLayout'
 
@@ -320,7 +320,7 @@ function ensurePositionedNodes(
     height: number,
 ): CardsKnowledgePositionedNode[] {
     if (nodes.every(isPositionedNode)) return nodes
-    return layoutCardsKnowledgeGraph({ nodes, edges }, { width, height }).nodes
+    return memoizedCardsKnowledgeLayout({ nodes, edges }, { width, height }).nodes
 }
 
 function isPositionedNode(node: PositionedInputNode): node is CardsKnowledgePositionedNode {
