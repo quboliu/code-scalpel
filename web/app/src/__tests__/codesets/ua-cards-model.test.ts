@@ -84,8 +84,8 @@ describe('buildUaCardsModel', () => {
             gitCommitHash: 'abc123',
         })
         expect(model.issues).toEqual([])
-        expect(model.nodes.some((node) => node.id === 'layer:Shared Packages')).toBe(true)
-        expect(model.packageOverviewByLayer.get('Shared Packages')?.nodes.some((node) => node.id === 'pkg:pkg/rag')).toBe(true)
+        expect(model.nodes.some((node) => node.id === 'layer:Pkg')).toBe(true)
+        expect(model.packageOverviewByLayer.get('Pkg')?.nodes.some((node) => node.id === 'pkg:pkg/rag')).toBe(true)
         expect(model.nodes.some((node) => node.id === 'file:pkg/rag/context.go')).toBe(false)
 
         const detail = model.detailByPackage.get('pkg/rag')
@@ -213,15 +213,15 @@ describe('buildUaCardsModel', () => {
         }
 
         const model = await buildUaCardsModel(data)
-        const sharedLayer = model.packageOverviewByLayer.get('Shared Packages')
+        const sharedLayer = model.packageOverviewByLayer.get('Pkg')
 
         expect(sharedLayer?.nodes).toEqual(expect.arrayContaining([
             expect.objectContaining({
-                id: 'portal:layer:Web App',
+                id: 'portal:layer:Web',
                 type: 'portal-card',
                 data: expect.objectContaining({
                     kind: 'portal',
-                    targetLayerId: 'Web App',
+                    targetLayerId: 'Web',
                     connectionCount: 1,
                 }),
             }),
@@ -229,7 +229,7 @@ describe('buildUaCardsModel', () => {
         expect(sharedLayer?.edges).toEqual(expect.arrayContaining([
             expect.objectContaining({
                 source: 'pkg:pkg/rag',
-                target: 'portal:layer:Web App',
+                target: 'portal:layer:Web',
                 label: '1',
                 data: expect.objectContaining({
                     scope: 'cross-layer',

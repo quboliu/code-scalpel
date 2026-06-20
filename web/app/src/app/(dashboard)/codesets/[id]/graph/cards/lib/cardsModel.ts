@@ -727,20 +727,11 @@ function deriveLayers(packages: CardsPackage[]): CardsLayer[] {
 
 function layerIdForPackage(packageId: string): string {
     const parts = packageId.split('/').filter(Boolean)
-    if (parts[0] === 'agentic') return 'Project Support'
-    if (parts[0] === 'web') return 'Web App'
-    if (parts[0] === 'internal') return 'Internal Services'
-    if (parts[0] === 'pkg') {
-        if (['agent', 'api', 'analyzer', 'graph', 'scalpel', 'workers'].includes(parts[1])) {
-            return `Runtime ${parts[1]}`
-        }
-        return 'Shared Packages'
-    }
-    if (parts[0] === 'cmd') return 'Command Line'
-    if (parts[0] === 'deployments' || parts[0] === 'docker' || parts[0] === 'scripts') return 'Project Support'
-    if (parts[0] === 'docs' || parts[0] === 'README.md') return 'Project Support'
-    if (parts[0] === 'tests') return 'Project Support'
-    return 'Project Support'
+    if (parts.length === 0) return 'Other'
+    const segment = parts[0]
+    return segment
+        .replace(/[-_]/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 function buildPackageDetailSlice(
