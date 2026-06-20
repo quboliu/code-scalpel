@@ -4,6 +4,11 @@ import type { CardsKnowledgeGraph, CardsKnowledgeNode } from './cardsKnowledgeGr
 import type { CardsLocale } from './locales'
 import type { CardsSearchResult, SearchMode } from './cardsViewTypes'
 import { cleanCardsKnowledgeDisplayPath, cleanCardsKnowledgeDisplayText } from './cardsKnowledgeDisplay'
+import {
+    CARDS_PERFORMANCE_BUDGETS,
+    checkCardsGraphBudget,
+    type CardsPerformanceBudgetState,
+} from './cardsPerformanceBudget'
 
 type KnowledgeSearchCandidate = {
     node: CardsKnowledgeNode
@@ -67,6 +72,13 @@ export function buildCardsKnowledgeSearchResults(
         }))
 }
 
+export function getCardsKnowledgeSearchBudgetState(graph: CardsKnowledgeGraph): CardsPerformanceBudgetState {
+    return checkCardsGraphBudget({
+        nodes: graph.stats.nodes,
+        edges: graph.stats.edges,
+    }, CARDS_PERFORMANCE_BUDGETS.search)
+}
+
 function searchKnowledgeGraph(
     graph: CardsKnowledgeGraph,
     query: string,
@@ -75,6 +87,7 @@ function searchKnowledgeGraph(
 ): Array<{ candidate: KnowledgeSearchCandidate; score: KnowledgeSearchScore }> {
     const normalizedQuery = normalizeSearchText(query)
     if (!normalizedQuery) return []
+    if (!getCardsKnowledgeSearchBudgetState(graph).allowed) return []
 
     const candidates = graph.nodes.map(knowledgeCandidate)
     const results = mode === 'fuzzy'

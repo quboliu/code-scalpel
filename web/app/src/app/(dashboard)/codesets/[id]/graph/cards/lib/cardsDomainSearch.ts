@@ -10,6 +10,11 @@ import type { CardsGraphModel } from './cardsModel'
 import type { CardsSearchResult, SearchMode } from './cardsViewTypes'
 import type { CardsLocale } from './locales'
 import { normalizeSourcePath } from './cardsViewUtils'
+import {
+    CARDS_PERFORMANCE_BUDGETS,
+    checkCardsGraphBudget,
+    type CardsPerformanceBudgetState,
+} from './cardsPerformanceBudget'
 
 export type CardsDomainSearchSource = {
     graph?: CardsDomainGraph | null
@@ -78,6 +83,20 @@ export function buildCardsDomainSearchResults(
         }))
 }
 
+export function getCardsDomainSearchBudgetState(source: CardsDomainSearchSource): CardsPerformanceBudgetState {
+    if (source.graph && source.graph.stats.nodes > 0) {
+        return checkCardsGraphBudget({
+            nodes: source.graph.stats.nodes,
+            edges: source.graph.stats.edges,
+        }, CARDS_PERFORMANCE_BUDGETS.search)
+    }
+
+    return checkCardsGraphBudget({
+        nodes: source.model.layers.length + source.model.packages.length + source.model.files.length,
+        edges: source.model.relations.length,
+    }, CARDS_PERFORMANCE_BUDGETS.search)
+}
+
 function searchDomainGraph(
     source: CardsDomainSearchSource,
     query: string,
@@ -86,6 +105,7 @@ function searchDomainGraph(
 ): Array<{ candidate: DomainSearchCandidate; score: DomainSearchScore }> {
     const normalizedQuery = normalizeSearchText(query)
     if (!normalizedQuery) return []
+    if (!getCardsDomainSearchBudgetState(source).allowed) return []
 
     const candidates = buildDomainSearchCandidates(source)
     const results = mode === 'fuzzy'
