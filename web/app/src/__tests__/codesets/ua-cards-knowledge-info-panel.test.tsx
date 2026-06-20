@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+const CONTENT_PREVIEW_LIMIT = 1500
+
 import { CardsKnowledgeInfoPanel } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsKnowledgeInfoPanel'
 import {
     cardsKnowledgeEdgeVisual,
@@ -45,6 +47,64 @@ describe('CardsKnowledgeInfoPanel', () => {
         expect(screen.getByTestId('ua-cards-knowledge-relations-empty').textContent).toContain(
             'No relationships are available for this knowledge node.',
         )
+    })
+
+    it('does not render content preview block when content is absent', () => {
+        render(<CardsKnowledgeInfoPanel node={knowledgeNode({ meta: {} })} locale={getCardsLocale('en')} />)
+
+        expect(screen.queryByTestId('ua-cards-knowledge-content-preview')).toBeNull()
+    })
+
+    it('renders content preview when meta.content is present and short (<= 1500 chars)', () => {
+        const shortContent = 'Short content that fits within the limit.'
+        render(
+            <CardsKnowledgeInfoPanel
+                node={knowledgeNode({ meta: { content: shortContent } })}
+                locale={getCardsLocale('en')}
+            />,
+        )
+
+        expect(screen.getByTestId('ua-cards-knowledge-content-preview')).toBeTruthy()
+        expect(screen.getByTestId('ua-cards-knowledge-content-preview').textContent).toContain(shortContent)
+        expect(screen.queryByTestId('ua-cards-knowledge-content-toggle')).toBeNull()
+    })
+
+    it('truncates content to 1500 chars and shows Show More button when content is long', () => {
+        const longContent = 'x'.repeat(CONTENT_PREVIEW_LIMIT + 100)
+        render(
+            <CardsKnowledgeInfoPanel
+                node={knowledgeNode({ meta: { content: longContent } })}
+                locale={getCardsLocale('en')}
+            />,
+        )
+
+        const preview = screen.getByTestId('ua-cards-knowledge-content-preview')
+        const toggle = screen.getByTestId('ua-cards-knowledge-content-toggle')
+
+        expect(preview.textContent).toContain('x'.repeat(CONTENT_PREVIEW_LIMIT))
+        expect(preview.textContent).not.toContain('x'.repeat(CONTENT_PREVIEW_LIMIT + 1))
+        expect(toggle.textContent).toBe('Show More')
+    })
+
+    it('expands full content after clicking Show More, and collapses on Show Less', () => {
+        const longContent = 'A'.repeat(CONTENT_PREVIEW_LIMIT) + 'TAIL'
+        render(
+            <CardsKnowledgeInfoPanel
+                node={knowledgeNode({ meta: { content: longContent } })}
+                locale={getCardsLocale('en')}
+            />,
+        )
+
+        const toggle = screen.getByTestId('ua-cards-knowledge-content-toggle')
+        expect(toggle.textContent).toBe('Show More')
+
+        fireEvent.click(toggle)
+        expect(screen.getByTestId('ua-cards-knowledge-content-preview').textContent).toContain('TAIL')
+        expect(toggle.textContent).toBe('Show Less')
+
+        fireEvent.click(toggle)
+        expect(screen.getByTestId('ua-cards-knowledge-content-preview').textContent).not.toContain('TAIL')
+        expect(toggle.textContent).toBe('Show More')
     })
 
     it('reveals the target knowledge node when a resolved relation is clicked', () => {

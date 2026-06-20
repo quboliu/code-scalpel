@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import styles from '../../cards.module.css'
 import { cleanCardsKnowledgeDisplayPath, cleanCardsKnowledgeDisplayText } from '../../lib/cardsKnowledgeDisplay'
 import type { CardsKnowledgeGraph, CardsKnowledgeNode } from '../../lib/cardsKnowledgeGraph'
@@ -8,15 +10,20 @@ import {
 import type { CardsLocale } from '../../lib/locales'
 import { MetricGrid, PanelTitle, SectionTitle } from './CardsPanelPrimitives'
 
+const CONTENT_PREVIEW_LIMIT = 1500
+
 export function CardsKnowledgeInfoPanel({ node, graph, locale, onReveal }: {
     node: CardsKnowledgeNode
     graph?: CardsKnowledgeGraph | null
     locale: CardsLocale
     onReveal?: (nodeId: string) => void
 }) {
+    const [showFullContent, setShowFullContent] = useState(false)
+
     const metaRows = knowledgeMetaRows(node, locale)
     const detail = cleanCardsKnowledgeDisplayText(node.detail || node.subtitle)
     const excerpt = cleanCardsKnowledgeDisplayText(stringMeta(node, 'excerpt'))
+    const content = stringMeta(node, 'content')
     const relations = buildCardsKnowledgePanelRelations(node, graph)
     const hasRelations = relations.outgoing.length > 0 || relations.incoming.length > 0
 
@@ -57,6 +64,27 @@ export function CardsKnowledgeInfoPanel({ node, graph, locale, onReveal }: {
                     <SectionTitle>{locale.knowledgePanel.excerpt}</SectionTitle>
                     <p className={styles.knowledgeExcerpt}>{excerpt}</p>
                 </>
+            )}
+            {content && (
+                <div className={styles.knowledgeContentPreview} data-testid="ua-cards-knowledge-content-preview">
+                    <SectionTitle>{locale.knowledgePanel.contentPreview}</SectionTitle>
+                    <div className={styles.knowledgeContentPreviewText}>
+                        {showFullContent ? content : content.slice(0, CONTENT_PREVIEW_LIMIT)}
+                        {!showFullContent && content.length > CONTENT_PREVIEW_LIMIT && (
+                            <span className={styles.knowledgeContentEllipsis}>...</span>
+                        )}
+                    </div>
+                    {content.length > CONTENT_PREVIEW_LIMIT && (
+                        <button
+                            type="button"
+                            className={styles.knowledgeContentToggle}
+                            onClick={() => setShowFullContent((prev) => !prev)}
+                            data-testid="ua-cards-knowledge-content-toggle"
+                        >
+                            {showFullContent ? locale.knowledgePanel.showLess : locale.knowledgePanel.showMore}
+                        </button>
+                    )}
+                </div>
             )}
             <SectionTitle>{locale.knowledgePanel.relationships}</SectionTitle>
             {hasRelations ? (
