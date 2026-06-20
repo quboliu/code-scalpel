@@ -129,3 +129,11 @@
 | 125 | `frontend-verify`（withPage，zod + dogfood） | live payoff 验收 | 成功；zod 经 native 渲染完整结构图（此前"尚未准备好"），SIDEBAR_READY=true、console 0；dogfood native-first 无回归 |
 | 126 | `Agent`（Explore, sonnet, 后台） | UA 桌面功能面 vs Cards delta 盘点 | 成功；产出剩余 backlog（P1-P4），无大件结构缺口 |
 | 127 | `apply_patch` | 更新 rounds / 05-delivery / commands 记录 R3 收口与剩余 backlog | 成功 |
+| 128 | `git worktree add ×3` | 为第四轮 P1+P3 建 3 个 worktree（structural-node-meta / knowledge-content-legend / fn-subtoggle）基于 main 6a3e74d5 | 成功 |
+| 129 | `Agent ×3`（general-purpose, sonnet, 后台并行） | 派 α(L2+L3)/β(M2+X2)/γ(G2) 三切片，文件不重叠切分 | 成功；worker 8fc54201/97fff66e/1ddbcac9 |
+| 130 | `git merge --no-ff` ×3（β→α→γ） | 三切片按序合并 main | 成功；合并 138a4335/2f7d07ef/f77ec664，**全部零冲突**（locales/css 不同区段 git 自动合并） |
+| 131 | `npm test -- ua-cards` + `npm run build`（main） | 合并后全量回归 | 成功；58 文件 259 用例全绿，build 通过 |
+| 132 | `docker compose -p deployments up -d --build frontend` | 部署本轮（纯前端）到 :3000 | 成功 |
+| 133 | `frontend-verify`（withPage，dogfood） | live 验收 | G2 Fn toggle 切 symbol 级正确出现；console 0 无回归；X2 legend count=1 触发排查 |
+| 134 | `frontend-verify` legend 探针 + `curl /graph/code` | 排查 X2 legend 只 1 项 | 查实：legend 头部 "1 层"=X2 正确；**native 后端返 193 层+communityId 但 adapter 丢弃→结构图塌 1 层**（R3 高优 follow-up）；全节点带 tags/languageNotes |
+| 135 | `apply_patch` | 更新 rounds/commands 记录第四轮收口与 native 层级发现 | 成功 |

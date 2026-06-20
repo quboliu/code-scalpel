@@ -190,3 +190,26 @@ J 切片合并后在 main 验证：
   - L2 结构节点 `languageNotes` 可折叠块（UI ~30 行）/ L3 结构节点 `tags` chips（UI ~15 行）。原卡在 map GeoJSON 不输出这两字段；**R3 的 native CodeGraph node 合同已带 `tags`+`languageNotes`**，扩展 `cardsUaCodeAdapter` 透传进 properties 即可在 native 路径解锁。
 - **P4 大件但纯翻译·低风险·可延后**：
   - W2 i18n 补 `ja/ko/ru/zh-TW` 四 locale —— `locales.ts` 基础设施就绪，4 locale × 150+ key，纯翻译工时；zh+en 已覆盖主受众，优先级最低。
+
+## 第四轮收口（P1+P3 细粒度尾巴，3 切片并行）
+
+3 个 sonnet subagent 在独立 worktree 并行实施，文件不重叠切分，**合并零冲突**：
+
+- 切片 β（task `202606200414-ua-cards-knowledge-content-legend`）：M2 知识节点 content 原始预览（截断 1500 + Show More）+ X2 LayerLegend 全层滚动（去 `slice(0,3)`）。worker `97fff66e` → 合并 `138a4335`。
+- 切片 α（task `202606200414-ua-cards-structural-node-meta`）：L2 结构节点 languageNotes 可折叠 + L3 tags chips，借 R3 native CodeGraph node 合同字段透传（adapter→`CardsSymbol`→`CardsSelectionInfoPanel`）。worker `8fc54201` → 合并 `2f7d07ef`。
+- 切片 γ（task `202606200414-ua-cards-fn-subtoggle`）：G2 Fn 子开关（symbol 视图隐藏 function 节点，过滤放 `CardsGraphView` baseNodes useMemo，不碰 `buildUaCardsModel`）。worker `1ddbcac9` → 合并 `f77ec664`。
+
+并行无冲突的关键：file ownership 切分（α 独占 cardsModel.ts/adapter/SelectionInfoPanel；β 独占 KnowledgeInfoPanel/LayerLegend；γ 独占 cardsDetailLevel/DetailLevelToggle/CardsHeader/CardsGraphView），共享文件 `locales.ts`（α=panel/β=knowledgePanel/γ=detailLevel 三不同段）与 `cards.module.css`（不同区段）git 全自动合并。
+
+验证（合并后 main）：`npm test -- ua-cards` 58 文件 259 用例全绿；`npm run build` 通过。
+live 验收（部署 frontend 到 :3000 真实 Chromium）：G2 Fn 子开关切到 symbol 级正确出现（text="Fn"，title="已显示 Function / Method 符号节点，点击隐藏"）；X2 legend 如实渲染全部层（dogfood/zod 当前 native 模型只有 1 层，legend 头部即 "1 层"，渲染正确）；console error 全程 0，无回归。
+
+**本轮后剩余 backlog**：仅 N2（领域节点分项列表 + flow 可点击，中件）+ W2（i18n 四 locale，纯翻译，最低优）。规划内桌面功能对标已基本完成。
+
+## R3 native 结构图新发现（高优 follow-up，本轮 live 验收照出）
+
+native `/graph/code` 后端**已返回 193 个 per-package 层 + 节点 `codeMeta.communityId`（224 社区）+ 全部节点带 tags/languageNotes**，数据完整。但前端 `cardsUaCodeAdapter.projectCodeGraphToGeoJSON` 投射 synthetic GeoJSON 时**丢掉了 layer/community 信息**（districtFeature 只带 packageId/name/fileCount，无 communityId），导致 `buildUaCardsModel` 无社区分组、结构图**塌成 1 个 "Project Support" 单层**（dogfood/zod 实测）。
+
+影响：对有 map 布局的项目（如 dogfood，原 GeoJSON 多层），native-first 后层级导航**变扁平 = 功能退化**，踩"对等才 cutover/不丢功能"铁律。修复方向（focused，数据已具备）：adapter 把 `codeMeta.communityId`（或后端 `layers[]`）透传进 synthetic feature properties，让 `buildUaCardsModel` 形成 per-package/per-community 层。**优先级高于 N2/W2**。
+
+附：α 的 L2/L3（languageNotes/tags）数据已确认在 native 全部节点上存在，plumbing 活跃可见（非休眠）。
