@@ -114,9 +114,25 @@ J 切片合并后在 main 验证：
 
 待接管/待合并：
 
-- G Tour / Learn source-aware：worktree 有未合并改动。
-- I Desktop layout parity：worktree 有未合并改动。
-- Native CodeGraph source：P0 后续切片，worktree 尚未创建成功。
+- G Tour / Learn source-aware：✅ 已合并（见下「第二轮收口」）。
+- I Desktop layout parity：✅ 已合并（见下「第二轮收口」）。
+- Native CodeGraph source：P0 后续切片，worktree `feat/ua-cards-native-codegraph-source` 已建（task `202606200026`，5 文档齐套），代码待实装。
+
+## 第二轮收口（G + I 落地）
+
+第二轮剩余两切片由人工接管原中断 worker（usage limit）的 worktree 改动，核验完整性后落地：
+
+- G Tour / Learn source-aware：worker 提交 `2acd4f34`，合并提交 `26af1d2c`。Tour/Learn step 聚焦当前 active source，highlight 与 reference reveal 按 source 走（`revealFromTour` 优先 `onTourReveal`，无则降级 `onReveal(nodeId)`）。
+- I Desktop layout parity：worker 提交 `ec9b056e`，合并提交 `b49f4b9e`。桌面 shell/header toolbar/sidebar 两层 wrapper（`ua-cards-sidebar-header` + `ua-cards-sidebar-body`）/warning/loading/empty 状态对齐 UA 桌面。
+
+合并冲突处理：G 与 I 唯一重叠文件 `CardsSidebar.tsx`。G 是 5 处局部接线（import `CardsTourReference`、`onTourReveal` prop、`revealFromTour` callback、4 个 CardsLearnPanel 的 `onReveal` 改 `revealFromTour`），I 是加两层 wrapper + 整体重缩进。以 I 干净版为基底精确施加 G 的 8 处编辑求并集，diff 核验「解法 vs I 版」恰等于 G 的改动集，不多不少。
+
+第二轮收口验证（合并后 main）：
+
+- `npm test -- ua-cards`：54 个测试文件、222 个用例全部通过。
+- `npm run build`：通过，仅既有 ESLint warning。
+- 部署 :3000 后真实 Chromium 症状级冒烟（dogfood 项目 `971fb8c1`，19MB 真实 map 布局）：完整 Cards dashboard 渲染，`ua-cards-sidebar-header`(h48,y146) 与 `ua-cards-sidebar-body`(h726,y194) 垂直堆叠不重叠，header toolbar / persona / 三类 source 模式 / detail-level / command·filter·export·path·theme / search 全在，graph 画布出 layer cards，onboarding tour 弹窗正常，console error 0。
+- 数据依赖发现：Cards structural 视图依赖预生成 map 布局；无布局的样例（zod/fastapi/redis-empty）渲染 slice I 的「Cards Graph 尚未准备好」empty 态（含一次缺失资源 404，属数据缺布局而非代码回归）。此依赖正是第三轮 Native CodeGraph source 的根因动因。
 
 ## Explorer 第二轮结论
 

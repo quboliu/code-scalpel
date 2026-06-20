@@ -102,3 +102,18 @@
 | 98 | `npm test -- ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx` | 在 main 验证 command/navigation/panel 兼容 suite | 成功；5 个测试文件、25 个用例通过 |
 | 99 | `npm run build` | 在 main 验证 J 合并后生产构建 | 成功；Next.js build 通过，仅既有 ESLint warning |
 | 100 | `apply_patch` | 更新总控任务文档、验证记录和命令记录 | 成功 |
+| 101 | `Agent`（general-purpose, sonnet, 后台×2） | 派人工接管 G Tour / I Layout 两个中断 worker 的 worktree，补全+测试+commit | 成功；G `a675…`、I `a3f6…` 均完成 |
+| 102 | `git -C ...tour... show --stat 2acd4f34` / `status` | 核验 G 切片 commit 与 worktree 干净度 | 成功；13 文件在边界内，worktree 干净 |
+| 103 | `git merge --no-ff feat/ua-cards-tour-source-aware-desktop` | 合并 G Tour/Learn source-aware 到 main | 成功；合并提交 `26af1d2c`（main==base，无冲突） |
+| 104 | `npm test -- ua-cards-tour-highlight ua-cards-learn-panel-parity` | 在 main 验证 G focused suite | 成功；2 文件 7 用例通过 |
+| 105 | `git -C ...layout... show --stat ec9b056e` / `status` | 核验 I 切片 commit 与 worktree 干净度 | 成功；15 文件在边界内，worktree 干净 |
+| 106 | `git merge --no-ff feat/ua-cards-desktop-layout-parity` | 合并 I Desktop layout 到 main | `CardsSidebar.tsx` 冲突（G/I 唯一重叠文件） |
+| 107 | `git diff :1:CardsSidebar :2:` / `:3:` | 提取 base/G/I 三方版本，分析 G 真实改动（8 处）与 I 重缩进规模 | 成功 |
+| 108 | `git checkout --theirs -- CardsSidebar.tsx` + `Write` | 以 I 干净版为基底精确施加 G 的 8 处编辑求并集 | 成功；无残留冲突标记 |
+| 109 | `diff <(git show :3:CardsSidebar) CardsSidebar` | 核验解法 vs I 版恰等于 G 的改动集 | 成功；diff 恰为 G 的 8 处，不多不少 |
+| 110 | `git add` + `git commit --no-edit` | 完成 I 的 merge commit | 成功；合并提交 `b49f4b9e` |
+| 111 | `npm test -- ua-cards` | 在合并后 main 跑全量 ua-cards 回归 | 成功；54 文件 222 用例全过 |
+| 112 | `npm run build` | 在合并后 main 验证生产构建 | 成功；仅既有 ESLint warning |
+| 113 | `docker compose -p deployments up -d --build frontend` | 重建 frontend 到 :3000 拉取 G+I | 成功；frontend 重建重启，HTTP 200 |
+| 114 | `frontend-verify`（withPage 临时脚本） | Cards 路由真实 Chromium 冒烟：截图+量 sidebar header/body 几何+console 门禁 | 成功；dogfood 完整 dashboard 渲染，header/body 垂直堆叠不重叠，console error 0；无 map 布局的样例进 empty 态 |
+| 115 | `apply_patch` | 更新 rounds / 05-delivery / commands 记录第二轮收口 | 成功 |

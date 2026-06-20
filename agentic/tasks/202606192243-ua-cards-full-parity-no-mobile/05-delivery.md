@@ -43,3 +43,21 @@ Search / Command 合并后已通过扩展 Cards focused suite：12 个测试文�
 - Performance / Path / Search / Export / Knowledge layout suite：7 个测试文件、40 个用例。
 - Command / Navigation / Panel 兼容 suite：5 个测试文件、25 个用例。
 - `npm run build`：通过，仅既有 ESLint warning。
+
+## 第二轮收口（G + I）
+
+第二轮剩余两切片已人工接管中断 worker（usage limit）的 worktree 改动并落地：
+
+- G Tour / Learn source-aware：worker `2acd4f34` → 合并 `26af1d2c`。Tour/Learn 聚焦当前 source，reveal 走 `revealFromTour`（优先 `onTourReveal`，降级 `onReveal`）。
+- I Desktop layout parity：worker `ec9b056e` → 合并 `b49f4b9e`。桌面 shell/header toolbar/sidebar 两层 wrapper/warning/loading/empty 对齐 UA 桌面。
+- 唯一冲突文件 `CardsSidebar.tsx`：以 I 干净版为基底精确施加 G 的 8 处编辑，diff 核验解法恰为 G 的改动并集。
+
+第二轮收口验证（合并后 main）：
+
+- `npm test -- ua-cards`：54 个测试文件、222 个用例全部通过。
+- `npm run build`：通过，仅既有 ESLint warning。
+- 部署 :3000 真实 Chromium 冒烟（dogfood 19MB 真实布局）：完整 Cards dashboard 渲染，sidebar header/body 两层 wrapper 垂直堆叠不重叠，header toolbar/三类 source/persona/detail-level/各功能按钮/search 全在，onboarding tour 弹窗正常，console error 0。
+
+## 第三轮入口（待推进）
+
+- Native CodeGraph source（task `202606200026`，worktree `feat/ua-cards-native-codegraph-source`）：让 Cards structural 优先消费 Neo4j 派生的 UA CodeGraph，Map GeoJSON 降为 fallback。live 冒烟已确认 structural 依赖预生成 map 布局是当前最大数据缺口，佐证此切片 P0 定位。
