@@ -1,13 +1,17 @@
 'use client'
 
+import type { CSSProperties } from 'react'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from '../map/_map/lib/geojsonApi'
+import styles from './cards.module.css'
 import CardsGraphView from './components/CardsGraphView'
+import { getCardsAccent, getCardsThemePreset } from './components/hooks/useCardsTheme'
 import type { CardsGraphIssue } from './lib/cardsModel'
 import { buildUaCardsModel } from './lib/cardsModel'
 import type { CardsKnowledgeGraph } from './lib/cardsKnowledgeGraph'
 import type { CardsDomainGraph } from './lib/cardsDomainGraph'
+import { buildCardsThemeVariables } from './lib/cardsThemeEngine'
 import {
     cardsUaDomainSourceDiagnosticsToIssues,
     fetchOptionalCardsUaDomainGraph,
@@ -22,6 +26,7 @@ import {
     getCardsLocale,
     persistCardsLocaleCode,
     resolveCardsLocaleCode,
+    type CardsLocale,
     type CardsLocaleCode,
 } from './lib/locales'
 
@@ -100,13 +105,13 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     }, [projectId])
 
     if (status === 'loading') {
-        return <CardsShellMessage title={locale.common.loading} viewSwitch={viewSwitch} />
+        return <CardsShellMessage locale={locale} title={locale.common.loading} viewSwitch={viewSwitch} />
     }
     if (status === 'empty') {
-        return <CardsShellMessage title={locale.common.emptyTitle} body={locale.common.emptyBody} viewSwitch={viewSwitch} />
+        return <CardsShellMessage locale={locale} title={locale.common.emptyTitle} body={locale.common.emptyBody} viewSwitch={viewSwitch} />
     }
     if (status === 'error') {
-        return <CardsShellMessage title={locale.common.errorTitle} body={errMsg} danger viewSwitch={viewSwitch} />
+        return <CardsShellMessage locale={locale} title={locale.common.errorTitle} body={errMsg} danger viewSwitch={viewSwitch} />
     }
     if (!data || !model) return null
 
@@ -128,14 +133,59 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     )
 }
 
-function CardsShellMessage({ title, body, danger, viewSwitch }: { title: string; body?: string; danger?: boolean; viewSwitch?: ReactNode }) {
+export function CardsShellMessage({
+    locale,
+    title,
+    body,
+    danger,
+    viewSwitch,
+}: {
+    locale: CardsLocale
+    title: string
+    body?: string
+    danger?: boolean
+    viewSwitch?: ReactNode
+}) {
+    const preset = getCardsThemePreset('dark-gold')
+    const accent = getCardsAccent(preset, preset.defaultAccentId)
+    const themeStyle = buildCardsThemeVariables(preset, accent, 'serif') as CSSProperties
+    const state = danger ? 'error' : body ? 'empty' : 'loading'
+
     return (
-        <div className="relative flex h-full min-h-0 flex-1 items-center justify-center bg-[#0a0a0a] text-[#f5f0eb]">
-            {viewSwitch && <div className="absolute left-4 top-4 z-20">{viewSwitch}</div>}
-            <div className="max-w-md rounded-lg border border-[rgba(212,165,116,0.14)] bg-[#111111] px-5 py-4 text-center shadow-2xl">
-                <div className={danger ? 'text-sm font-semibold text-red-300' : 'text-sm font-semibold text-[#d4a574]'}>{title}</div>
-                {body && <div className="mt-2 text-xs leading-5 text-[#a39787]">{body}</div>}
-            </div>
+        <div
+            className={`${styles.uaRoot} ${styles.noiseOverlay}`}
+            data-theme={preset.mode}
+            data-theme-preset={preset.id}
+            data-heading-font="serif"
+            data-testid="ua-cards-status-shell"
+            style={themeStyle}
+        >
+            <header className={styles.statusHeader}>
+                <div className={styles.statusBrandBlock}>
+                    <span>{state === 'error' ? locale.common.statusUnavailable : locale.common.statusGraph}</span>
+                    <strong>{locale.common.appName}</strong>
+                </div>
+                {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
+            </header>
+            <main className={styles.statusMain} data-state={state} data-testid="ua-cards-status-main">
+                <div className={danger ? styles.statusPanelDanger : styles.statusPanel} data-testid="ua-cards-status-panel">
+                    <span className={styles.statusEyebrow}>
+                        {state === 'loading'
+                            ? locale.common.statusGraph
+                            : state === 'empty'
+                                ? locale.common.statusWaiting
+                                : locale.common.statusUnavailable}
+                    </span>
+                    <h1>{title}</h1>
+                    {body && <p>{body}</p>}
+                </div>
+                <aside className={styles.statusAside} aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                </aside>
+            </main>
+            <footer className={styles.statusFooter}>{body ?? title}</footer>
         </div>
     )
 }

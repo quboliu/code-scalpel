@@ -106,8 +106,12 @@ export function CardsDashboardShell({
             {search}
             {warning}
             <main className={styles.main} data-testid="ua-cards-dashboard-main">
-                {canvas}
-                {sidebar}
+                <section className={styles.graphStage} data-testid="ua-cards-dashboard-graph-stage">
+                    {canvas}
+                </section>
+                <section className={styles.sidebarStage} data-testid="ua-cards-dashboard-sidebar-stage">
+                    {sidebar}
+                </section>
             </main>
             {dock}
             {modal}

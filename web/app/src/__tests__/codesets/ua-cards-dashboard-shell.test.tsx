@@ -37,6 +37,8 @@ describe('CardsDashboardShell', () => {
         expect(screen.getByTestId('ua-cards-dashboard-shell').style.getPropertyValue('--glass-bg')).toBe('rgba(20, 20, 20, 0.8)')
         expect(screen.getByTestId('ua-cards-dashboard-shell').style.getPropertyValue('--ua-root')).toBe('#040806')
         expect(screen.getByTestId('ua-cards-dashboard-main').textContent).toBe('canvassidebar')
+        expect(screen.getByTestId('ua-cards-dashboard-graph-stage').textContent).toBe('canvas')
+        expect(screen.getByTestId('ua-cards-dashboard-sidebar-stage').textContent).toBe('sidebar')
         expect(screen.getByTestId('slot-header')).toBeTruthy()
         expect(screen.getByTestId('slot-search')).toBeTruthy()
         expect(screen.getByTestId('slot-warning')).toBeTruthy()

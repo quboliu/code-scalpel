@@ -134,113 +134,128 @@ export function CardsHeader({
     onOpenCommandPalette: () => void
     onOpenHelp: () => void
 }) {
+    const sourceTitle = activePackage?.title ?? activeLayer?.title ?? model.project?.name ?? locale.common.appName
+    const sourceLabel = activePackage
+        ? locale.common.packageDetail
+        : activeLayer
+            ? locale.common.layerPackages
+            : locale.common.projectOverviewView
+    const sourceMeta = activePackage
+        ? `${activePackage.files.length} ${locale.common.files} · ${activePackage.files.reduce((sum, file) => sum + file.symbolCount, 0)} ${locale.common.symbols}`
+        : activeLayer
+            ? `${activeLayer.packageCount} ${locale.common.packages} · ${activeLayer.fileCount} ${locale.common.files} · ${activeLayer.symbolCount} ${locale.common.symbols}`
+            : `${model.stats.packages} ${locale.common.packages} · ${model.stats.files} ${locale.common.files} · ${model.stats.renderedSymbols}/${model.stats.symbols} ${locale.common.symbols}`
+
     return (
         <header className={styles.header}>
-            <div className={styles.brandBlock}>
-                <div className={styles.brandTitle}>{activePackage?.title ?? activeLayer?.title ?? locale.common.appName}</div>
-                <div className={styles.brandSubtitle}>
-                    {activePackage
-                        ? `${activePackage.files.length} ${locale.common.files} · ${activePackage.files.reduce((sum, file) => sum + file.symbolCount, 0)} ${locale.common.symbols}`
-                        : activeLayer
-                            ? `${activeLayer.packageCount} ${locale.common.packages} · ${activeLayer.fileCount} ${locale.common.files} · ${activeLayer.symbolCount} ${locale.common.symbols}`
-                            : `${model.stats.packages} ${locale.common.packages} · ${model.stats.files} ${locale.common.files} · ${model.stats.renderedSymbols}/${model.stats.symbols} ${locale.common.symbols}`}
+            <div className={styles.headerSourceGroup}>
+                <div className={styles.brandBlock} data-testid="ua-cards-current-source" title={`${sourceLabel}: ${sourceTitle} · ${sourceMeta}`}>
+                    <span className={styles.brandEyebrow}>{sourceLabel}</span>
+                    <div className={styles.brandTitle}>{sourceTitle}</div>
+                    <div className={styles.brandSubtitle}>{sourceMeta}</div>
+                </div>
+                {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
+            </div>
+
+            <div className={styles.headerNavigationGroup}>
+                <nav className={styles.primaryTabs}>
+                    <button
+                        type="button"
+                        className={personaMode === 'overview' ? styles.primaryTabActive : styles.primaryTab}
+                        onClick={onOverview}
+                        data-testid="ua-cards-persona-overview"
+                    >
+                        {locale.common.overview}
+                    </button>
+                    <button
+                        type="button"
+                        className={personaMode === 'learn' || tourActive ? styles.primaryTabActive : styles.primaryTab}
+                        onClick={onLearn}
+                        data-testid="ua-cards-persona-learn"
+                    >
+                        {locale.common.learn}
+                    </button>
+                    <button
+                        type="button"
+                        className={personaMode === 'deepDive' ? styles.primaryTabActive : styles.primaryTab}
+                        onClick={onDeepDive}
+                        data-testid="ua-cards-persona-deep"
+                    >
+                        {locale.common.deepDive}
+                    </button>
+                </nav>
+                {(activeLayer || activePackage) && (
+                    <button type="button" className={styles.headerButton} onClick={onBack}>
+                        <ArrowLeft />
+                        {activePackage ? locale.common.backToPackages : locale.common.backToOverview}
+                    </button>
+                )}
+                {canGoHistoryBack && (
+                    <button type="button" className={styles.headerButton} onClick={onHistoryBack} data-testid="ua-cards-history-back">
+                        <History />
+                        {locale.common.historyBack}
+                    </button>
+                )}
+            </div>
+
+            <div className={styles.headerToolbarScroller} data-testid="ua-cards-header-toolbar">
+                <div className={styles.modeToggle}>
+                    <button
+                        type="button"
+                        className={graphViewMode === 'structural' ? styles.modeToggleActive : undefined}
+                        onClick={() => onGraphViewModeChange('structural')}
+                        data-testid="ua-cards-mode-structural"
+                    >
+                        {locale.common.structural}
+                    </button>
+                    <button
+                        type="button"
+                        className={graphViewMode === 'domain' ? styles.modeToggleActive : undefined}
+                        onClick={() => onGraphViewModeChange('domain')}
+                        data-testid="ua-cards-mode-domain"
+                    >
+                        {locale.common.domain}
+                    </button>
+                    <button
+                        type="button"
+                        className={graphViewMode === 'knowledge' ? styles.modeToggleActive : undefined}
+                        onClick={() => onGraphViewModeChange('knowledge')}
+                        data-testid="ua-cards-mode-knowledge"
+                    >
+                        {locale.common.knowledge}
+                    </button>
+                </div>
+                <CardsDetailLevelToggle locale={locale} detailLevel={detailLevel} onChange={onDetailLevelChange} />
+                <CardsDiffToggle
+                    locale={locale}
+                    diffMode={diffMode}
+                    changedCount={changedCount}
+                    affectedCount={affectedCount}
+                    changedFiles={changedFiles}
+                    onToggle={onToggleDiffMode}
+                    onApplyChangedFiles={onApplyChangedFiles}
+                    onClearChangedFiles={onClearChangedFiles}
+                />
+                <button type="button" className={styles.headerButton} onClick={onFitView}>
+                    <Maximize2 />
+                    {locale.common.fitView}
+                </button>
+                <div className={styles.filterGroup}>
+                    {(Object.keys(filters.nodeKinds) as CardsNodeKind[]).map((kind) => (
+                        <button
+                            key={kind}
+                            type="button"
+                            onClick={() => onToggleNodeKind(kind)}
+                            className={filters.nodeKinds[kind] ? styles.filterActive : styles.filterInactive}
+                        >
+                            <span className={styles.filterDot} data-kind={kind} />
+                            {locale.filters[kind]}
+                        </button>
+                    ))}
                 </div>
             </div>
-            {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
-            <nav className={styles.primaryTabs}>
-                <button
-                    type="button"
-                    className={personaMode === 'overview' ? styles.primaryTabActive : styles.primaryTab}
-                    onClick={onOverview}
-                    data-testid="ua-cards-persona-overview"
-                >
-                    {locale.common.overview}
-                </button>
-                <button
-                    type="button"
-                    className={personaMode === 'learn' || tourActive ? styles.primaryTabActive : styles.primaryTab}
-                    onClick={onLearn}
-                    data-testid="ua-cards-persona-learn"
-                >
-                    {locale.common.learn}
-                </button>
-                <button
-                    type="button"
-                    className={personaMode === 'deepDive' ? styles.primaryTabActive : styles.primaryTab}
-                    onClick={onDeepDive}
-                    data-testid="ua-cards-persona-deep"
-                >
-                    {locale.common.deepDive}
-                </button>
-            </nav>
-            {(activeLayer || activePackage) && (
-                <button type="button" className={styles.headerButton} onClick={onBack}>
-                    <ArrowLeft />
-                    {activePackage ? locale.common.backToPackages : locale.common.backToOverview}
-                </button>
-            )}
-            {canGoHistoryBack && (
-                <button type="button" className={styles.headerButton} onClick={onHistoryBack} data-testid="ua-cards-history-back">
-                    <History />
-                    {locale.common.historyBack}
-                </button>
-            )}
-            <div className={styles.headerSpacer} />
-            <div className={styles.modeToggle}>
-                <button
-                    type="button"
-                    className={graphViewMode === 'structural' ? styles.modeToggleActive : undefined}
-                    onClick={() => onGraphViewModeChange('structural')}
-                    data-testid="ua-cards-mode-structural"
-                >
-                    {locale.common.structural}
-                </button>
-                <button
-                    type="button"
-                    className={graphViewMode === 'domain' ? styles.modeToggleActive : undefined}
-                    onClick={() => onGraphViewModeChange('domain')}
-                    data-testid="ua-cards-mode-domain"
-                >
-                    {locale.common.domain}
-                </button>
-                <button
-                    type="button"
-                    className={graphViewMode === 'knowledge' ? styles.modeToggleActive : undefined}
-                    onClick={() => onGraphViewModeChange('knowledge')}
-                    data-testid="ua-cards-mode-knowledge"
-                >
-                    {locale.common.knowledge}
-                </button>
-            </div>
-            <CardsDetailLevelToggle locale={locale} detailLevel={detailLevel} onChange={onDetailLevelChange} />
-            <CardsDiffToggle
-                locale={locale}
-                diffMode={diffMode}
-                changedCount={changedCount}
-                affectedCount={affectedCount}
-                changedFiles={changedFiles}
-                onToggle={onToggleDiffMode}
-                onApplyChangedFiles={onApplyChangedFiles}
-                onClearChangedFiles={onClearChangedFiles}
-            />
-            <button type="button" className={styles.headerButton} onClick={onFitView}>
-                <Maximize2 />
-                {locale.common.fitView}
-            </button>
-            <div className={styles.filterGroup}>
-                {(Object.keys(filters.nodeKinds) as CardsNodeKind[]).map((kind) => (
-                    <button
-                        key={kind}
-                        type="button"
-                        onClick={() => onToggleNodeKind(kind)}
-                        className={filters.nodeKinds[kind] ? styles.filterActive : styles.filterInactive}
-                    >
-                        <span className={styles.filterDot} data-kind={kind} />
-                        {locale.filters[kind]}
-                    </button>
-                ))}
-            </div>
-            <div className={styles.actionGroup}>
+
+            <div className={`${styles.actionGroup} ${styles.headerActionsGroup}`}>
                 <button
                     type="button"
                     className={styles.headerButton}
