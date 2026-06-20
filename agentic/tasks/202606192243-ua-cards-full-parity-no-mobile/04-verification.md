@@ -105,3 +105,51 @@ npm run build
 ```
 
 结果：通过。Next.js build 完成，仍只有既有 ESLint warning。
+
+## 第二轮 J：Performance budget 合并验证
+
+合并内容：
+
+| 切片 | 分支/提交 | 合并结果 |
+| --- | --- | --- |
+| Performance budget | `feat/ua-cards-performance-budget` / `6095bb66` | 已合入 `main`，合并提交 `9db8432d` |
+
+Performance worktree rebase 后验证：
+
+```bash
+npm test -- ua-cards-performance-budget.test.ts ua-cards-pathfinder-feature.test.ts ua-cards-knowledge-search.test.ts ua-cards-domain-search.test.ts ua-cards-export-menu.test.ts ua-cards-knowledge-graph-prototype.test.tsx
+```
+
+结果：通过。6 个测试文件、37 个测试用例全部通过。
+
+```bash
+npm test -- ua-cards-pathfinder-source-aware.test.tsx
+```
+
+结果：通过。1 个测试文件、3 个测试用例全部通过。
+
+```bash
+npm run build
+```
+
+结果：通过。Next.js build 完成，仍只有既有 ESLint warning。
+
+合并到 main 后验证：
+
+```bash
+npm test -- ua-cards-performance-budget.test.ts ua-cards-pathfinder-feature.test.ts ua-cards-pathfinder-source-aware.test.tsx ua-cards-knowledge-search.test.ts ua-cards-domain-search.test.ts ua-cards-export-menu.test.ts ua-cards-knowledge-graph-prototype.test.tsx
+```
+
+结果：通过。7 个测试文件、40 个测试用例全部通过。
+
+```bash
+npm test -- ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx
+```
+
+结果：通过。5 个测试文件、25 个测试用例全部通过。
+
+```bash
+npm run build
+```
+
+结果：通过。Next.js build 完成，仍只有既有 ESLint warning。

@@ -89,3 +89,16 @@
 | 85 | `npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts` | 验证 H 合并后与 search/command/navigation 合同兼容 | 成功；5 个测试文件、23 个用例通过 |
 | 86 | `npm run build` | 验证 H 合并后前端生产构建 | 成功；Next.js build 通过，仅既有 ESLint warning |
 | 87 | `apply_patch` | 更新总控任务文档和验证记录 | 成功 |
+| 88 | `git -C ../code-scalpel-feat-ua-cards-performance-budget status/diff` 与读取任务文档 | 审查 J Performance budget worktree 改动和验证记录 | 成功；确认改动集中在预算 helper、Path/Search/Export/Layout 接线和测试 |
+| 89 | `git -C ../code-scalpel-feat-ua-cards-performance-budget commit` | 提交 J worktree 已完成改动 | 成功；原始提交 `cdc0e303` |
+| 90 | `git -C ../code-scalpel-feat-ua-cards-performance-budget rebase main` | 将 J 分支 rebase 到当前 main | 初次在 `cardsPathFinder.ts` 冲突；原因是 H 切片已把 `findShortestVisiblePath` 第 4 参数改为 source，J 切片把第 4 参数改为 options |
+| 91 | `apply_patch` | 解决 J rebase 冲突 | 成功；保留 `source` 为第 4 参数，`options` 为第 5 个可选参数，并更新 Performance 测试 |
+| 92 | `git rebase --continue` | 完成 J 分支 rebase | 成功；rebase 后提交 `6095bb66` |
+| 93 | `npm test -- ua-cards-performance-budget.test.ts ua-cards-pathfinder-feature.test.ts ua-cards-knowledge-search.test.ts ua-cards-domain-search.test.ts ua-cards-export-menu.test.ts ua-cards-knowledge-graph-prototype.test.tsx` | 在 J worktree 验证 performance focused suite | 成功；6 个测试文件、37 个用例通过 |
+| 94 | `npm test -- ua-cards-pathfinder-source-aware.test.tsx` | 在 J worktree 验证与 H PathFinder source-aware 合同兼容 | 成功；1 个测试文件、3 个用例通过 |
+| 95 | `npm run build` | 在 J worktree 验证生产构建 | 成功；Next.js build 通过，仅既有 ESLint warning |
+| 96 | `git merge --no-ff feat/ua-cards-performance-budget` | 合并 J Performance budget 到 main | 成功；合并提交 `9db8432d` |
+| 97 | `npm test -- ua-cards-performance-budget.test.ts ua-cards-pathfinder-feature.test.ts ua-cards-pathfinder-source-aware.test.tsx ua-cards-knowledge-search.test.ts ua-cards-domain-search.test.ts ua-cards-export-menu.test.ts ua-cards-knowledge-graph-prototype.test.tsx` | 在 main 验证 performance/path/search/export/layout 组合 suite | 成功；7 个测试文件、40 个用例通过 |
+| 98 | `npm test -- ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx` | 在 main 验证 command/navigation/panel 兼容 suite | 成功；5 个测试文件、25 个用例通过 |
+| 99 | `npm run build` | 在 main 验证 J 合并后生产构建 | 成功；Next.js build 通过，仅既有 ESLint warning |
+| 100 | `apply_patch` | 更新总控任务文档、验证记录和命令记录 | 成功 |

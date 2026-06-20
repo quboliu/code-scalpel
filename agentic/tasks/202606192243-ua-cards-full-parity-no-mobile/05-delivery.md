@@ -34,8 +34,12 @@ Search / Command 合并后已通过扩展 Cards focused suite：12 个测试文�
 
 已合入 H Path / Focus source-aware：PathFinder 结果现在绑定当前 `structural | domain | knowledge` source，source mismatch 会清理旧结果，路径步骤 reveal 会切换到对应 source 后再聚焦节点。
 
+已合入 J Performance budget：Cards 路径、搜索、SVG/PNG 导出与 Knowledge layout 现在共享集中性能预算；大图超预算时 fail-closed，Knowledge layout 增加 deterministic memo 和 fallback。
+
 验证已通过：
 
 - PathFinder focused suite：2 个测试文件、13 个用例。
 - Search / Command / Navigation 兼容 suite：5 个测试文件、23 个用例。
+- Performance / Path / Search / Export / Knowledge layout suite：7 个测试文件、40 个用例。
+- Command / Navigation / Panel 兼容 suite：5 个测试文件、25 个用例。
 - `npm run build`：通过，仅既有 ESLint warning。

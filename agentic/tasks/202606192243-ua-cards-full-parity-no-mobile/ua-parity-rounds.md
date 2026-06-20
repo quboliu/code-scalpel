@@ -92,6 +92,7 @@
 已合入 `main`：
 
 - H Path / Focus source-aware：worker 提交 `4839cd1d`，合并提交 `af8f42a9`。
+- J Performance budget：worker 提交 `6095bb66`，合并提交 `9db8432d`。
 
 H 切片合并后验证：
 
@@ -99,11 +100,22 @@ H 切片合并后验证：
 - `npm test -- ua-cards-domain-search.test.ts ua-cards-knowledge-search.test.ts ua-cards-search-mode.test.ts ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts`：通过，5 个测试文件、23 个用例。
 - `npm run build`：通过，仅既有 ESLint warning。
 
+J 切片合并前在 performance worktree 验证：
+
+- `npm test -- ua-cards-performance-budget.test.ts ua-cards-pathfinder-feature.test.ts ua-cards-knowledge-search.test.ts ua-cards-domain-search.test.ts ua-cards-export-menu.test.ts ua-cards-knowledge-graph-prototype.test.tsx`：通过，6 个测试文件、37 个用例。
+- `npm test -- ua-cards-pathfinder-source-aware.test.tsx`：通过，1 个测试文件、3 个用例。
+- `npm run build`：通过，仅既有 ESLint warning。
+
+J 切片合并后在 main 验证：
+
+- `npm test -- ua-cards-performance-budget.test.ts ua-cards-pathfinder-feature.test.ts ua-cards-pathfinder-source-aware.test.tsx ua-cards-knowledge-search.test.ts ua-cards-domain-search.test.ts ua-cards-export-menu.test.ts ua-cards-knowledge-graph-prototype.test.tsx`：通过，7 个测试文件、40 个用例。
+- `npm test -- ua-cards-command-registry.test.tsx ua-cards-navigation-history.test.ts ua-cards-domain-info-panel.test.tsx ua-cards-knowledge-info-panel.test.tsx ua-cards-selection-info-panel.test.tsx`：通过，5 个测试文件、25 个用例。
+- `npm run build`：通过，仅既有 ESLint warning。
+
 待接管/待合并：
 
 - G Tour / Learn source-aware：worktree 有未合并改动。
 - I Desktop layout parity：worktree 有未合并改动。
-- J Performance budget：worktree 有未合并改动，优先接管。
 - Native CodeGraph source：P0 后续切片，worktree 尚未创建成功。
 
 ## Explorer 第二轮结论
