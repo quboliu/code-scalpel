@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+    buildCardsActiveGraphExport,
+    buildCardsActiveGraphSvg,
     buildCardsCleanSvg,
     buildCardsCurrentGraphExport,
     buildCardsDomainGraphExport,
@@ -52,6 +54,7 @@ describe('cardsExportPayloads', () => {
         expect(guide).toContain('Analyze')
         expect(guide).toContain('## 关系摘要')
         expect(guide).toContain('--[calls]-->')
+        expect(guide).toContain('| Active source | structural |')
     })
 
     it('builds a sanitized current graph JSON export', () => {
@@ -63,6 +66,8 @@ describe('cardsExportPayloads', () => {
             '2026-06-18T00:00:00.000Z',
         )
 
+        expect(graph.exportSource).toBe('structural')
+        expect(graph.exportScope).toBe('current-visible-graph')
         expect(graph.viewport).toEqual({ x: 10, y: 20, zoom: 0.75 })
         expect(graph.nodes.map((node) => node.id)).toEqual(['pkg-node', 'file-node'])
         expect(graph.edges.map((edge) => edge.id)).toEqual(['edge-1'])
@@ -151,6 +156,8 @@ describe('cardsExportPayloads', () => {
 
         expect(exported).toMatchObject({
             exportedAt: '2026-06-18T00:00:00.000Z',
+            exportSource: 'knowledge',
+            exportScope: 'full-graph',
             kind: 'knowledge',
             stats: { nodes: 2, edges: 1, communities: 1 },
             communityIds: ['runtime'],
@@ -223,6 +230,8 @@ describe('cardsExportPayloads', () => {
 
         expect(exported).toMatchObject({
             exportedAt: '2026-06-18T00:00:00.000Z',
+            exportSource: 'domain',
+            exportScope: 'full-graph',
             kind: 'domain',
             stats: { nodes: 2, edges: 1, domains: 1, flows: 1, steps: 0 },
             layers: [{ id: 'domain:runtime', nodeIds: ['domain:runtime', 'flow:runtime'] }],
@@ -236,6 +245,128 @@ describe('cardsExportPayloads', () => {
         expect(Object.keys(exported)).not.toContain('nodeById')
         expect(Object.keys(exported)).not.toContain('edgeIdsByNode')
         expect(JSON.stringify(exported)).not.toContain('[object Map]')
+    })
+
+    it('selects source-aware JSON payloads and fails closed for missing active graph data', () => {
+        const model = fixtureModel()
+        const knowledgeGraph = fixtureKnowledgeGraph()
+        const domainGraph = fixtureDomainGraph()
+
+        const structural = buildCardsActiveGraphExport({
+            source: 'structural',
+            model,
+            structuralNodes: fixtureNodesWithHidden(),
+            structuralEdges: fixtureEdgesWithHidden(),
+            viewport: { x: 4, y: 5, zoom: 0.5 },
+            knowledgeGraph,
+            domainGraph,
+            exportedAt: '2026-06-18T00:00:00.000Z',
+        })
+        expect(structural).toMatchObject({
+            source: 'structural',
+            scope: 'current-visible-graph',
+            filename: 'code-scalpel-cards-graph.json',
+            payload: {
+                exportSource: 'structural',
+                exportScope: 'current-visible-graph',
+                viewport: { x: 4, y: 5, zoom: 0.5 },
+            },
+        })
+        expect(structural?.payload.nodes.map((node) => node.id)).toEqual(['pkg-node', 'file-node'])
+
+        const knowledge = buildCardsActiveGraphExport({
+            source: 'knowledge',
+            model,
+            structuralNodes: [],
+            structuralEdges: [],
+            viewport: { x: 0, y: 0, zoom: 1 },
+            knowledgeGraph,
+            domainGraph,
+            exportedAt: '2026-06-18T00:00:00.000Z',
+        })
+        expect(knowledge).toMatchObject({
+            source: 'knowledge',
+            scope: 'full-graph',
+            filename: 'code-scalpel-cards-knowledge-graph.json',
+            payload: {
+                exportSource: 'knowledge',
+                exportScope: 'full-graph',
+                kind: 'knowledge',
+                stats: { nodes: 2, edges: 1, communities: 1 },
+            },
+        })
+
+        const domain = buildCardsActiveGraphExport({
+            source: 'domain',
+            model,
+            structuralNodes: fixtureNodes(),
+            structuralEdges: fixtureEdges(),
+            viewport: { x: 0, y: 0, zoom: 1 },
+            knowledgeGraph,
+            domainGraph,
+            exportedAt: '2026-06-18T00:00:00.000Z',
+        })
+        expect(domain).toMatchObject({
+            source: 'domain',
+            scope: 'full-graph',
+            filename: 'code-scalpel-cards-domain-graph.json',
+            payload: {
+                exportSource: 'domain',
+                exportScope: 'full-graph',
+                kind: 'domain',
+                stats: { nodes: 2, edges: 1, domains: 1, flows: 1, steps: 0 },
+            },
+        })
+
+        expect(buildCardsActiveGraphExport({
+            source: 'domain',
+            model,
+            structuralNodes: fixtureNodes(),
+            structuralEdges: fixtureEdges(),
+            viewport: { x: 0, y: 0, zoom: 1 },
+            knowledgeGraph,
+            domainGraph: null,
+            exportedAt: '2026-06-18T00:00:00.000Z',
+        })).toBeNull()
+    })
+
+    it('builds source-aware SVG exports without falling back to structural graph data', () => {
+        const knowledge = buildCardsActiveGraphSvg({
+            source: 'knowledge',
+            structuralNodes: [],
+            structuralEdges: [],
+            knowledgeGraph: fixtureKnowledgeGraph(),
+            domainGraph: null,
+        })
+        expect(knowledge).toMatchObject({
+            source: 'knowledge',
+            scope: 'full-graph',
+            filename: 'code-scalpel-cards-knowledge-graph.svg',
+        })
+        expect(knowledge?.svgContent).toContain('analyzer.ts')
+        expect(knowledge?.svgContent).not.toContain('Runtime &lt;core&gt;')
+
+        const domain = buildCardsActiveGraphSvg({
+            source: 'domain',
+            structuralNodes: [],
+            structuralEdges: [],
+            knowledgeGraph: null,
+            domainGraph: fixtureDomainGraph(),
+        })
+        expect(domain).toMatchObject({
+            source: 'domain',
+            scope: 'full-graph',
+            filename: 'code-scalpel-cards-domain-graph.svg',
+        })
+        expect(domain?.svgContent).toContain('Runtime flow')
+
+        expect(buildCardsActiveGraphSvg({
+            source: 'domain',
+            structuralNodes: fixtureNodes(),
+            structuralEdges: fixtureEdges(),
+            knowledgeGraph: null,
+            domainGraph: null,
+        })).toBeNull()
     })
 
     it('normalizes current graph exports to visible nodes and valid visible edges', () => {
@@ -261,6 +392,116 @@ describe('cardsExportPayloads', () => {
         expect(buildCardsCleanSvg(fixtureNodes().map((node) => ({ ...node, hidden: true })), fixtureEdges())).toBeNull()
     })
 })
+
+function fixtureKnowledgeGraph() {
+    return createCardsKnowledgeGraph([
+        {
+            id: 'knowledge:file',
+            sourceNodeId: 'file-node',
+            kind: 'article',
+            label: 'analyzer.ts',
+            subtitle: 'Runtime',
+            detail: 'File summary',
+            communityId: 'runtime',
+            layerId: 'Runtime',
+            color: '#7ba4c9',
+            degree: 1,
+            inDegree: 0,
+            outDegree: 1,
+            radius: 24,
+            meta: { path: 'pkg/analyzer.ts' },
+            tags: ['go'],
+        },
+        {
+            id: 'knowledge:symbol',
+            sourceNodeId: 'symbol-node',
+            kind: 'entity',
+            label: 'Analyze',
+            subtitle: 'method',
+            detail: 'Symbol summary',
+            communityId: 'runtime',
+            fileId: 'file-analyzer',
+            symbolId: 'symbol-analyze',
+            color: '#d4a574',
+            degree: 1,
+            inDegree: 1,
+            outDegree: 0,
+            radius: 22,
+        },
+    ], [
+        {
+            id: 'knowledge:mentions',
+            source: 'knowledge:file',
+            target: 'knowledge:symbol',
+            type: 'mentions',
+            relType: 'CALLS',
+            label: 'mentions',
+            weight: 1,
+            directed: true,
+            visual: { stroke: '#d4a574', strokeWidth: 1, opacity: 0.5 },
+        },
+    ], [{
+        order: 1,
+        title: 'Runtime tour',
+        description: 'Read the runtime path.',
+        nodeIds: ['knowledge:file', 'knowledge:symbol'],
+        languageLesson: 'Follow the call chain.',
+    }])
+}
+
+function fixtureDomainGraph() {
+    return createCardsDomainGraph([
+        {
+            id: 'domain:runtime',
+            type: 'domain-cluster-card',
+            position: { x: 0, y: 0 },
+            style: { width: 320, height: 180 },
+            data: {
+                kind: 'domain',
+                label: 'Runtime',
+                summary: 'Runtime domain',
+                metric: '1 flow',
+                accent: '#d4a574',
+                sourceNodeId: 'domain:runtime',
+                domainId: 'domain:runtime',
+            },
+        },
+        {
+            id: 'flow:runtime',
+            type: 'domain-flow-card',
+            position: { x: 360, y: 0 },
+            style: { width: 260, height: 126 },
+            data: {
+                kind: 'flow',
+                label: 'Runtime flow',
+                summary: 'Runtime package flow',
+                metric: '1 file',
+                accent: '#7ba4c9',
+                sourceNodeId: 'pkg-runtime',
+                packageId: 'pkg-runtime',
+                flowId: 'flow:runtime',
+                entryPoint: 'runtime',
+            },
+        },
+    ], [{
+        id: 'domain:contains_flow',
+        source: 'domain:runtime',
+        target: 'flow:runtime',
+        type: 'smoothstep',
+        data: { label: 'contains flow', relType: 'contains_flow' },
+    }], [{
+        id: 'domain:runtime',
+        name: 'Runtime',
+        description: 'Runtime domain',
+        nodeIds: ['domain:runtime', 'flow:runtime'],
+    }], [{
+        order: 0,
+        title: 'Runtime tour',
+        description: 'Read runtime.',
+        nodeIds: ['domain:runtime', 'flow:runtime'],
+        languageLesson: 'Follow the domain flow.',
+    }])
+}
 
 function fixtureModel(): CardsGraphModel {
     const relation = {
