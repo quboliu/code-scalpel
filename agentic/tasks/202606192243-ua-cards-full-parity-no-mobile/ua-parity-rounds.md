@@ -257,3 +257,20 @@ task `202606201057-ua-cards-i18n-locales`。补 ja/ko/ru/zh-TW 四个完整 loca
 - 验证：`tsc --noEmit` 完整性门禁零错误（4 语言 key 全齐）；`npm run build` + `npm test -- ua-cards` 268 全绿；真翻译抽查 4 语言均真译；live 部署 :3000 语言下拉 6 选项、切日語 UI 真变、console 0。
 
 **至此规划内 UA 桌面功能面对标全部清零。** 仅余主动延后项（zod/TS 包归属上游任务）+ native 质量持续对账。
+
+## native 质量对账（第二阶段：函数饿死根因 + TS 包归属）
+
+task `202606201505-native-codegraph-projection` + `202606201505-ts-package-ownership`。只读审计照出 native 结构图**几乎无函数/零方法/零调用**（dogfood 实测 36 函数/0 方法/0 CALLS），是"空心类型骨架"。
+
+**根因（钉死）**：`/graph/code` 复用了 KnowledgeGraph 的取数（type-biased `ORDER BY typeOrder ASC LIMIT 2000`，三视图共用），类型定义在函数前填满 2000 上限。这是 R3 native"靠拼装现成零件"的第三个继承错误假设（前两个：硬编码分层、GeoJSON 形状耦合）。
+
+**方案评审**：先做方案 → 发 Codex 评审 → 两轮 rebuttal 收敛。Codex 戳破"fetch 完整+render budget"是规模炸弹（前端建全量模型）、GeoJSON 是投影非 dump、IMPORTS 不会自然出现、degree 兜底naive；我 push 的"先地基后 lazy-load"被采纳。收敛定案 = **Code Display Projection 读模型**（详见 task 03-design）。
+
+**实施（AFK 7-goal，opus 纵切 + 主持编排验收）**：
+- **Track 1 TS 包归属**（`5c23ef30`）：根因在 Node worker `worker-ts/index.ts`（单一扁平 package + 编译器 lib 泄漏），按目录归包 + 排除 node_modules，红绿真 worker 测证明。已合并。
+- **G3 后端**（`aaa8b2ed`）：新 `CodeDisplayProjectionReader`（6 并行 Cypher，去 typeOrder 偏置、anchored 平权、bounded 采样 by displayDegree、IMPORTS 聚合 package→package、totals/truncated/selectionReason 诊断）+ builder 增强（pkgColors 色 + 真实耦合度量）+ response cache/singleflight/ETag/gzip + 三视图基建分层（不动 Knowledge/Domain）。
+- **G4 前端**（`4523533b`）：中性合同新增 `kind:'dependencyEdge'` + adapter 消费色/度量/依赖/诊断 + buildUaCardsModel 画蓝色虚线依赖箭头 + WarningBanner 呈现采样诊断。
+
+**live 验收（精确对等 ground truth）**：dogfood `/graph/code` Function 36→**1629**、Method 0→**2283**、CALLS 0→**1597**、颜色 1→**93**（全部与 GeoJSON 精确相等）、dependencyEdges **325**、symbol 6284 全返 truncated=false；前端渲染 console 0、多色。**函数饿死根因根本解决，"空心骨架"成完整代码结构图。**
+
+**Track 1 live 限制**：zod 经 seed（固定老 worker facts）、analyze API language enum 不含 typescript，无法 live 重分析 zod 体现 Track1（工具链限制，非缺陷）；fix 由红绿真 worker 测证明。独立 follow-up：analyze API 补 typescript。

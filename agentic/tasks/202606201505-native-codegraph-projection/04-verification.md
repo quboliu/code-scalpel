@@ -121,3 +121,31 @@ KnowledgeGraph / DomainGraph 取数文件（`knowledge_facts.go` / `knowledge_gr
 - **live 对账（S-3 主持）**：重部署后打真实 `/graph/code`，核对 native 是否对齐 GeoJSON 的 Function/Method/CALLS 量级、dependencyEdges 非空、color 多样、truncated 与诊断正确。本切片只到 build/test/lint。
 - **前端（S-2）**：`cardsUaCodeAdapter` 透传 `color/spread/cohesion`、消费 `dependencyEdges`（`kind:'dependencyEdge'`）、`buildUaCardsModel` 处理依赖与诊断、WarningBanner 呈现 truncated。本切片严格不碰 `web/`。
 - **lazy-load scope 扩展**：协议已为 `scope` 预留（cache key 含 scope），v1 固定 project。
+
+## 6. live 验收结果（S-3，主持执行）
+
+合并 G3+G4 入 main、部署 server+frontend 到 :3000、真实 curl + Chromium：
+
+### native CodeGraph 与 GeoJSON ground truth 精确对等（dogfood `/graph/code`）
+
+| 指标 | 重设计前 | **重设计后** | GeoJSON | |
+|---|---|---|---|---|
+| 节点 | 2000(截断) | **6860** | — | |
+| Function | 36 | **1629** | 1629 | 精确对等 |
+| Method | 0 | **2283** | 2283 | 精确对等 |
+| CALLS | 0 | **1597** | 1597 | 精确对等 |
+| package 颜色 | 1 | **93** | 93 | 精确对等 |
+| symbol returned | 1324 | **6284/6284** | 6284 | 全量不截断 |
+| dependencyEdges | 0 | **325** | — | 新增 |
+| diagnostics.truncated | 无 | **false**（policyVersion=code-projection-v1） | — | 正确 |
+
+zod `/graph/code`（旁证 reader 通用）：Function 0→**821**、Method 0→**392**，truncated=false（symbol 2675 全返）。
+
+前端：dogfood Cards 页 `SIDEBAR_READY=true`、`statusPanelText=null`、**console error 0**，layer 卡片多色边框（93 色生效）。
+
+**结论**：函数饿死根因**已根本解决并 live 精确对等 ground truth** —— "空心类型骨架"成为完整代码结构图（函数/方法/调用/包依赖/多色/采样诊断齐全）。
+
+### Track 1（TS 包归属）live 状态
+- fix 已由**红绿真 worker 测**证明（旧 worker 单包+typescript/lib 泄漏 FAIL；新 worker 3 包零泄漏 PASS）。
+- **live zod 未体现**：zod 经 seed 进库（固定 facts=老 worker 输出），server 重启不重跑 worker；`POST /projects/:id/analyze` 的 language oneof=`go java python c cpp rust` **不含 typescript**，无法走标准 API 重分析 zod。要 live 体现需用新 worker-ts 重生成 zod facts（re-seed）。**seed/analyze-API 工具链限制，非 Track1 缺陷。**
+- 独立 follow-up：analyze API language enum 补 typescript（TS 分析经 worker-ts 存在但未在 analyze API 暴露）。
