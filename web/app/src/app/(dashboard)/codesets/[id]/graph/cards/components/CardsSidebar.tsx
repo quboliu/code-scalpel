@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import styles from '../cards.module.css'
 import type { CardsGraphModel, CardsSelection } from '../lib/cardsModel'
 import type { CardsKnowledgeGraph, CardsKnowledgeNode } from '../lib/cardsKnowledgeGraph'
+import type { CardsDomainFlowNode, CardsDomainGraph } from '../lib/cardsDomainGraph'
 import type { CardsDiffOverlay } from '../lib/cardsDiffOverlay'
 import type { CardsNavigationContext } from '../lib/cardsNavigationHistory'
 import type { CardsTourStep } from '../lib/cardsTour'
@@ -11,6 +12,7 @@ import type { CardsTrailItem } from './hooks/useCardsReadingTrail'
 import type { CardsPersonaMode } from './hooks/useCardsPersonaMode'
 import { CardsNavigationHistoryStrip } from './CardsNavigationHistoryStrip'
 import { CardsDeepDivePanel } from './panels/CardsDeepDivePanel'
+import { CardsDomainInfoPanel } from './panels/CardsDomainInfoPanel'
 import { FilesPanel } from './panels/CardsFilesPanel'
 import { InfoPanel } from './panels/CardsSelectionInfoPanel'
 import { CardsKnowledgeInfoPanel } from './panels/CardsKnowledgeInfoPanel'
@@ -26,6 +28,8 @@ export function CardsSidebar({
     selection,
     knowledgeSelection,
     knowledgeGraph,
+    domainSelection,
+    domainGraph,
     tourSteps,
     activeLayerId,
     navigationContext,
@@ -43,6 +47,8 @@ export function CardsSidebar({
     onHistoryBack,
     onHistoryPick,
     onReveal,
+    onKnowledgeReveal,
+    onDomainReveal,
     onOpenCode,
     onOpenPathFinder,
     onOpenFilters,
@@ -58,6 +64,8 @@ export function CardsSidebar({
     selection: CardsSelection | null
     knowledgeSelection?: CardsKnowledgeNode | null
     knowledgeGraph?: CardsKnowledgeGraph | null
+    domainSelection?: CardsDomainFlowNode | null
+    domainGraph?: CardsDomainGraph | null
     tourSteps: CardsTourStep[]
     activeLayerId: string | null
     navigationContext: CardsNavigationContext
@@ -75,6 +83,8 @@ export function CardsSidebar({
     onHistoryBack: () => void
     onHistoryPick: (index: number) => void
     onReveal: (nodeId: string) => void
+    onKnowledgeReveal?: (nodeId: string) => void
+    onDomainReveal?: (nodeId: string) => void
     onOpenCode: (selection: CardsSelection) => void
     onOpenPathFinder: () => void
     onOpenFilters: () => void
@@ -154,6 +164,23 @@ export function CardsSidebar({
                 <FilesPanel model={model} locale={locale} activeSelection={selection} onReveal={revealFromFiles} onOpenCode={openCodeFromFiles} />
             ) : currentTab === 'trail' ? (
                 <CardsReadingTrailPanel items={trailItems} locale={locale} onPick={revealFromTrail} onClear={onClearTrail} />
+            ) : domainSelection && domainGraph && personaMode === 'learn' ? (
+                <div className={styles.infoLearnStack}>
+                    <CardsDomainInfoPanel node={domainSelection} graph={domainGraph} locale={locale} onReveal={onDomainReveal ?? onReveal} />
+                    <CardsLearnPanel
+                        model={model}
+                        locale={locale}
+                        tourSteps={tourSteps}
+                        tourActive={tourActive}
+                        tourIndex={tourIndex}
+                        onStartTour={onStartTour}
+                        onTourStep={onTourStep}
+                        onTourPrevious={onTourPrevious}
+                        onTourNext={onTourNext}
+                        onTourEnd={onTourEnd}
+                        onReveal={onReveal}
+                    />
+                </div>
             ) : selection && personaMode === 'learn' ? (
                 <div className={styles.infoLearnStack}>
                     <InfoPanel
@@ -181,7 +208,7 @@ export function CardsSidebar({
                 </div>
             ) : knowledgeSelection && personaMode === 'learn' ? (
                 <div className={styles.infoLearnStack}>
-                    <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onReveal} />
+                    <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onKnowledgeReveal ?? onReveal} />
                     <CardsLearnPanel
                         model={model}
                         locale={locale}
@@ -196,6 +223,8 @@ export function CardsSidebar({
                         onReveal={onReveal}
                     />
                 </div>
+            ) : domainSelection && domainGraph ? (
+                <CardsDomainInfoPanel node={domainSelection} graph={domainGraph} locale={locale} onReveal={onDomainReveal ?? onReveal} />
             ) : selection ? (
                 <InfoPanel
                     selection={selection}
@@ -207,7 +236,7 @@ export function CardsSidebar({
                     onToggleFocus={onToggleFocus}
                 />
             ) : knowledgeSelection ? (
-                <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onReveal} />
+                <CardsKnowledgeInfoPanel node={knowledgeSelection} graph={knowledgeGraph} locale={locale} onReveal={onKnowledgeReveal ?? onReveal} />
             ) : personaMode === 'learn' ? (
                 <CardsLearnPanel
                     model={model}
