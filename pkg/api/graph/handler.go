@@ -717,6 +717,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/insights", h.GetProjectInsights)
 		projects.POST("/:id/graph/layout/rebuild", h.RebuildProjectLayout)
 		projects.GET("/:id/graph/layout/communities", h.GetLayoutCommunities)
+		projects.GET("/:id/graph/code", h.GetCardsUaCodeGraph)
 		projects.GET("/:id/graph/domain", h.GetCardsUaDomainGraph)
 		projects.GET("/:id/graph/knowledge", h.GetCardsUaKnowledgeGraph)
 		projects.POST("/:id/graph/map/insight", h.GetMapEntityInsight)
