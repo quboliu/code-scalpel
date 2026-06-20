@@ -61,7 +61,9 @@ export function buildCardsKnowledgeSearchResults(
             type: knowledgeResultType(candidate.node, locale),
             detail: [candidate.detail, candidate.summary].map(cleanCardsKnowledgeDisplayText).filter(Boolean).join(listSeparator),
             relevance: score.relevance,
+            revealNodeId: candidate.nodeId,
             scope: 'knowledge' as const,
+            source: 'knowledge' as const,
         }))
 }
 

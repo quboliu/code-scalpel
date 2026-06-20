@@ -2,6 +2,7 @@ import type { CardsNodeKind, CardsSelection } from './cardsModel'
 
 export type SearchMode = 'fuzzy' | 'semantic'
 export type CardsGraphViewMode = 'structural' | 'domain' | 'knowledge'
+export type CardsSearchResultScope = 'structure' | 'knowledge' | 'domain'
 export type CardsComplexity = 'simple' | 'moderate' | 'complex'
 export type CardsEdgeCategory =
     | 'structural'
@@ -15,11 +16,13 @@ export type CardsEdgeCategory =
 
 export type CardsSearchResult = {
     nodeId: string
+    revealNodeId?: string
     label: string
     type: string
     detail: string
     relevance: number
-    scope?: 'structure' | 'knowledge'
+    scope?: CardsSearchResultScope
+    source?: CardsGraphViewMode
     selection?: CardsSelection
 }
 

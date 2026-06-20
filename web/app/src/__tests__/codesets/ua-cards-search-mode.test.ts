@@ -23,7 +23,10 @@ describe('ua cards search modes', () => {
 
         expect(results[0]).toMatchObject({
             nodeId: 'sym:sym:NewContextAssembler',
+            revealNodeId: 'sym:sym:NewContextAssembler',
             label: 'NewContextAssembler',
+            scope: 'structure',
+            source: 'structural',
         })
     })
 
