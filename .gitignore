@@ -71,3 +71,6 @@ deployments/.data-doctmpl/
 .codex-*.md
 .codex-*.log
 .rebuild-*.log
+
+# HF 化重构参考源码（本地持续参考，不入版本库）
+_reference/

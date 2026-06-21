@@ -54,3 +54,26 @@
 ## 9. 编排
 - 基础（规范 + 金标准 codesets 页 + 共享组件）由 Claude 做；其余页按 Phase 分批派 Codex（worktree、`codex exec < /dev/null`、prompt 内附本规范 + 金标准页路径 + 目标页 + 不丢功能硬约束）。
 - Claude 逐个 review → 集成 → build 部署 → puppeteer 截图（中/英、登录态、console 0）→ 勾掉路线图。
+
+## 10. 参考源码（本地，已 gitignore；所有实施者必读）
+
+参考项目源码已 clone 到本地 `_reference/`（gitignored，绝对路径可读，worktree 内也用绝对路径）：
+根：`/home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/_reference/`
+
+| 仓库 | 栈 | 用途 |
+| --- | --- | --- |
+| `hugging-face-clone/` | **Next.js + TS + Tailwind（我们的栈，首选直接抄）** | DOM/Tailwind 类直接移植 |
+| `csghub/` | Vue | 最完整的 HF 化色板/设计 token |
+| `chat-ui/` | SvelteKit（HF 官方） | HF 真实设计语言/灰阶/utilities |
+| `KohakuHub/` | Vue + UnoCSS | repo 详情/文件页布局 |
+
+**逐模式 → 参考文件（首选 hugging-face-clone）**：
+- 顶栏：`hugging-face-clone/ui/blocks/NavHeader/index.client.tsx`（+ `SearchBar.client.tsx`）
+- 布局壳/页头：`hugging-face-clone/app/layout.tsx`、`app/datasets/ContentLayout/`、`.../DatasetsHeader.tsx`
+- 卡片：`hugging-face-clone/app/datasets/ContentLayout/DatasetCard.tsx`（icon+title+元数据·分隔点·下载/收藏/日期）
+- 列表+faceted 侧栏：`hugging-face-clone/app/datasets/TabsLayout/index.client.tsx` + `ContentLayout/DatasetsList.tsx`；Vue 版 `csghub/frontend/src/components/shared/RepoCards.vue` + `TagSidebar.vue`
+- 详情+tab：`csghub/frontend/src/components/shared/RepoTabs.vue`、`KohakuHub/.../repo/RepoViewer.vue`；tab 样式参考 `hugging-face-clone/app/datasets/TabsLayout/index.client.tsx`（active=bg-black text-white）
+- 设计 token/色板：`hugging-face-clone/tailwind.config.js`（Inter + IBM Plex Mono + blue primary）；**完整 HF 灰阶/brand/语义色板看 `csghub/frontend/tailwind.config.js`**；HF 官方灰阶 `chat-ui/src/styles/main.css`
+- UI 原语（CVA Button 等）：`hugging-face-clone/ui/components/Button/Button.tsx`
+
+> 派 Codex/subagent 时，prompt 内必须写明：先读上面对应参考文件 + 本规范，再动手；借皮不借骨、不丢功能。
