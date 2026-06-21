@@ -286,6 +286,13 @@ func firstStringProperty(properties map[string]any, keys ...string) string {
 func firstAnyProperty(properties map[string]any, keys ...string) any {
 	for _, key := range keys {
 		if value, ok := properties[key]; ok {
+			// Skip present-but-empty string values so the lookup falls through to the
+			// next key. joern File nodes carry file="" (present, empty) with the real
+			// path in name; without this, "first present key" stops at file="" and the
+			// directory grouping collapses every joern file into the "(root)" layer.
+			if s, isStr := value.(string); isStr && strings.TrimSpace(s) == "" {
+				continue
+			}
 			return value
 		}
 	}

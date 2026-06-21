@@ -364,9 +364,11 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIdsAndDependencies(t *testing.T) 
 func TestBuildCardsUaCodeGraphAnchorsJoernShapeByDirectory(t *testing.T) {
 	projection := &neo4j.CodeDisplayProjection{
 		Nodes: []neo4j.Node{
-			// joern File nodes: repo-relative path lives in name; file/file_path/path empty.
-			{ID: "file:a", Type: "File", Name: "tokio/benches/copy.rs", Properties: map[string]any{"name": "tokio/benches/copy.rs"}},
-			{ID: "file:b", Type: "File", Name: "tokio/net/tcp.rs", Properties: map[string]any{"name": "tokio/net/tcp.rs"}},
+			// joern File nodes: repo-relative path lives in name; file is PRESENT-but-empty
+			// (file="" with file_path/path absent) — this exact shape collapsed every joern
+			// file into "(root)" until firstAnyProperty learned to skip empty strings.
+			{ID: "file:a", Type: "File", Name: "tokio/benches/copy.rs", Properties: map[string]any{"file": "", "name": "tokio/benches/copy.rs"}},
+			{ID: "file:b", Type: "File", Name: "tokio/net/tcp.rs", Properties: map[string]any{"file": "", "name": "tokio/net/tcp.rs"}},
 			// joern symbols: file property holds the path.
 			{ID: "sym:a1", Type: "Method", Name: "copy_mem", Properties: map[string]any{"file": "tokio/benches/copy.rs", "start_line": 10}},
 			{ID: "sym:b1", Type: "Struct", Name: "TcpStream", Properties: map[string]any{"file": "tokio/net/tcp.rs", "start_line": 20}},
