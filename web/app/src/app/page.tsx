@@ -1,18 +1,16 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
     AlertTriangle,
     ArrowRight,
+    BookOpen,
     Bot,
-    Braces,
-    CheckCircle2,
-    Database,
     FileCode2,
     GitBranch,
+    Layers,
     Network,
-    Search,
     Sparkles,
     Workflow,
 } from 'lucide-react'
@@ -23,14 +21,109 @@ import { CodeTickerBackground } from '@/components/decor/code-ticker-background'
 import { AnatomyDiagram } from '@/components/home/anatomy/AnatomyDiagram'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { api, type MarketAsset } from '@/lib/api'
+import { langColor } from '@/lib/lang-color'
+
+// ───── 首页真实内容 feed（对标 HF：一上来就是真实内容，借皮不借骨）─────
+type FeedKind = 'codeset' | 'diagram' | 'doc' | 'skill' | 'diagram_paradigm'
+type FeedItem = {
+    kind: FeedKind
+    id: string
+    title: string
+    desc?: string
+    language?: string
+    engine?: string
+    tags?: string[]
+    updated_at: string
+    href: string
+}
+
+const KIND_HREF: Record<string, string> = {
+    codeset: '/codesets',
+    diagram: '/diagram-sets',
+    doc: '/doc-collections',
+    skill: '/skills',
+    diagram_paradigm: '/diagram-sets',
+}
+
+function marketToFeed(a: MarketAsset): FeedItem {
+    return {
+        kind: (a.kind as FeedKind) ?? 'doc',
+        id: a.id,
+        title: a.title,
+        desc: a.description || a.summary,
+        language: a.language,
+        engine: a.engine,
+        tags: a.tags,
+        updated_at: a.updated_at,
+        href: KIND_HREF[a.kind] || '/market',
+    }
+}
+
+function docToFeed(d: { id: string; title: string; tags?: string[]; updated_at: string }): FeedItem {
+    return { kind: 'doc', id: d.id, title: d.title, tags: d.tags, updated_at: d.updated_at, href: '/doc-collections' }
+}
+
+function kindMeta(kind: string, zh: boolean): { label: string; Icon: typeof FileCode2; bg: string; text: string } {
+    switch (kind) {
+        case 'codeset':
+            return { label: zh ? '代码集' : 'Codeset', Icon: FileCode2, bg: 'bg-sky-50', text: 'text-sky-600' }
+        case 'diagram':
+            return { label: zh ? '图表' : 'Diagram', Icon: Network, bg: 'bg-teal-50', text: 'text-teal-600' }
+        case 'doc':
+            return { label: zh ? '文档' : 'Doc', Icon: BookOpen, bg: 'bg-amber-50', text: 'text-amber-600' }
+        case 'skill':
+            return { label: zh ? '技能' : 'Skill', Icon: Sparkles, bg: 'bg-violet-50', text: 'text-violet-600' }
+        case 'diagram_paradigm':
+            return { label: zh ? '范式' : 'Paradigm', Icon: Layers, bg: 'bg-slate-100', text: 'text-slate-600' }
+        default:
+            return { label: kind, Icon: FileCode2, bg: 'bg-neutral-100', text: 'text-neutral-600' }
+    }
+}
+
+function timeAgo(iso: string, zh: boolean): string {
+    const s = (Date.now() - new Date(iso).getTime()) / 1000
+    if (!isFinite(s) || s < 0) return ''
+    if (s < 60) return zh ? '刚刚' : 'just now'
+    if (s < 3600) return `${Math.floor(s / 60)}${zh ? ' 分钟前' : 'm ago'}`
+    if (s < 86400) return `${Math.floor(s / 3600)}${zh ? ' 小时前' : 'h ago'}`
+    if (s < 2592000) return `${Math.floor(s / 86400)}${zh ? ' 天前' : 'd ago'}`
+    return new Date(iso).toLocaleDateString(zh ? 'zh-CN' : 'en-US')
+}
 
 export default function HomePage() {
     const { t, locale } = useI18n()
+    const zh = locale === 'zh'
     const { isAuthenticated, checkAuth } = useAuthStore()
 
     useEffect(() => {
         void checkAuth()
     }, [checkAuth])
+
+    const [feed, setFeed] = useState<FeedItem[]>([])
+    const [feedLoading, setFeedLoading] = useState(true)
+
+    useEffect(() => {
+        let alive = true
+        void (async () => {
+            try {
+                if (isAuthenticated) {
+                    const r = await api.market.listAssets({ sort: 'updated_at', page_size: 12 })
+                    if (alive) setFeed((r.items || []).map(marketToFeed))
+                } else {
+                    const r = await api.documents.listPublic({ page_size: 12 })
+                    if (alive) setFeed((r.documents || []).map(docToFeed))
+                }
+            } catch {
+                if (alive) setFeed([])
+            } finally {
+                if (alive) setFeedLoading(false)
+            }
+        })()
+        return () => {
+            alive = false
+        }
+    }, [isAuthenticated])
 
     const primaryHref = isAuthenticated ? '/codesets' : '/login'
 
@@ -61,20 +154,20 @@ export default function HomePage() {
                 {/* 装饰背景：滚动代码符号 + 中心渐隐遮罩（z 默认，被下方 z-10 内容压住） */}
                 <CodeTickerBackground />
                 <div className="code-ticker-fade pointer-events-none absolute inset-0" aria-hidden="true" />
-                <div className="relative z-10 mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.78fr_1.22fr] lg:px-8 lg:py-12">
+                <div className="relative z-10 mx-auto grid min-h-[460px] max-w-7xl content-center gap-8 px-4 py-8 sm:px-6 lg:min-h-[500px] lg:grid-cols-[1fr_0.88fr] lg:px-8 lg:py-10">
                     <div className="relative z-10 max-w-2xl">
-                        {/* 品牌锁定：大金标 + 同行描述语 */}
+                        {/* 品牌锁定：大字标 + 同行描述语 */}
                         <div className="flex items-center gap-4">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                                 src="/brand-wordmark.png"
                                 alt="Code Scalpel"
-                                className="h-14 w-auto shrink-0 sm:h-16"
+                                className="h-12 w-auto shrink-0 sm:h-14"
                                 draggable={false}
                             />
-                            <span className="h-10 w-px shrink-0 bg-gradient-to-b from-neutral-300/0 via-neutral-400/60 to-neutral-300/0" />
+                            <span className="h-9 w-px shrink-0 bg-gradient-to-b from-neutral-300/0 via-neutral-400/60 to-neutral-300/0" />
                             <span
-                                className="text-xl font-semibold leading-snug sm:text-2xl"
+                                className="text-lg font-semibold leading-snug sm:text-xl"
                                 style={{
                                     background: 'linear-gradient(135deg, #08112a 0%, #2855f5 120%)',
                                     WebkitBackgroundClip: 'text',
@@ -88,19 +181,19 @@ export default function HomePage() {
                         <h1
                             className={
                                 locale === 'zh'
-                                    ? 'mt-7 text-[clamp(32px,4vw,52px)] font-bold leading-[1.28] tracking-[0.04em] text-[#0a0a0a]'
-                                    : 'mt-7 text-[clamp(38px,4.6vw,64px)] font-extrabold uppercase leading-[0.95] tracking-[-0.02em] text-[#0a0a0a]'
+                                    ? 'mt-6 text-[clamp(30px,3.6vw,46px)] font-bold leading-[1.28] tracking-[0.04em] text-[#0a0a0a]'
+                                    : 'mt-6 text-[clamp(34px,4.2vw,56px)] font-extrabold uppercase leading-[0.98] tracking-[-0.02em] text-[#0a0a0a]'
                             }
                         >
                             {t('home.anatomy.line1')}
                             <br />
                             {t('home.anatomy.line2')}
                         </h1>
-                        <p className="mt-7 max-w-xl text-lg font-medium leading-8 text-neutral-700">
+                        <p className="mt-5 max-w-xl text-base font-medium leading-7 text-neutral-700">
                             {t('home.description')}
                         </p>
                         {/* 能力胶囊：承接核心产出，统一蓝色品牌色 */}
-                        <div className="mt-7 flex flex-wrap gap-2.5">
+                        <div className="mt-6 flex flex-wrap gap-2.5">
                             {[
                                 { icon: Network, label: t('home.feature.graph') },
                                 { icon: Workflow, label: t('home.feature.impact') },
@@ -115,7 +208,7 @@ export default function HomePage() {
                                 </span>
                             ))}
                         </div>
-                        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                        <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                             <Button size="lg" asChild>
                                 <Link href={primaryHref}>
                                     {isAuthenticated ? t('home.openWorkspace') : t('home.primaryCta')}
@@ -126,7 +219,7 @@ export default function HomePage() {
                                 <Link href="/codesets">{t('home.secondaryCta')}</Link>
                             </Button>
                         </div>
-                        <div className="mt-10 grid max-w-xl grid-cols-3 gap-3">
+                        <div className="mt-8 grid max-w-xl grid-cols-3 gap-3">
                             {stats.map((item) => (
                                 <div key={item.label} className="border-l border-black/10 pl-3">
                                     <div className="text-xs uppercase text-neutral-500">{item.label}</div>
@@ -136,13 +229,96 @@ export default function HomePage() {
                         </div>
                     </div>
 
-                    <div className="lg:mt-16 lg:origin-top lg:scale-[1.1] xl:mt-20 xl:scale-[1.14]">
+                    {/* 解剖图：收小、让位给下方真实内容（借皮不借骨：装饰退居，内容上位） */}
+                    <div className="hidden lg:block lg:mt-2 lg:origin-top lg:scale-[0.78] xl:mt-4 xl:scale-[0.82]">
                         <AnatomyDiagram />
                     </div>
                 </div>
             </section>
 
-            {/* 设计宣言：The Problem → The Fix（Agent 加速软件熵增，解法是认真对待代码设计） */}
+            {/* 真实内容 feed —— 对标 HF：一上来就是真实内容（HF 的密度，我们的内容）*/}
+            <section className="border-b border-black/[0.06] bg-white">
+                <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-14">
+                    <div className="mb-6 flex items-end justify-between gap-4">
+                        <div>
+                            <h2 className="text-xl font-bold tracking-tight text-neutral-950">
+                                {zh ? '最近更新' : 'Recently updated'}
+                            </h2>
+                            <p className="mt-1 text-sm text-neutral-500">
+                                {zh ? '平台上的代码集、图谱、文档与技能' : 'Codesets, diagrams, docs and skills on the platform'}
+                            </p>
+                        </div>
+                        <Link
+                            href={isAuthenticated ? '/market' : '/login'}
+                            className="shrink-0 text-sm font-medium text-neutral-600 transition-colors hover:text-neutral-950"
+                        >
+                            {zh ? '浏览全部 →' : 'Browse all →'}
+                        </Link>
+                    </div>
+
+                    {feedLoading ? (
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                            {Array.from({ length: 8 }).map((_, i) => (
+                                <div key={i} className="h-[116px] animate-pulse rounded-xl border border-black/[0.06] bg-neutral-50" />
+                            ))}
+                        </div>
+                    ) : feed.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-black/10 bg-neutral-50/60 py-14 text-center text-sm text-neutral-500">
+                            {isAuthenticated
+                                ? zh
+                                    ? '还没有内容 —— 上传一个代码仓库开始'
+                                    : 'Nothing yet — upload a repository to begin'
+                                : zh
+                                    ? '登录后查看平台内容'
+                                    : 'Sign in to see platform content'}
+                        </div>
+                    ) : (
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                            {feed.map((it) => {
+                                const m = kindMeta(it.kind, zh)
+                                const Icon = m.Icon
+                                return (
+                                    <Link
+                                        key={`${it.kind}-${it.id}`}
+                                        href={it.href}
+                                        className="group flex min-h-[116px] flex-col rounded-xl border border-black/[0.07] bg-white p-4 transition hover:border-black/15 hover:shadow-sm"
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <span className={`flex h-6 w-6 items-center justify-center rounded-md ${m.bg}`}>
+                                                <Icon className={`h-3.5 w-3.5 ${m.text}`} />
+                                            </span>
+                                            <span className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{m.label}</span>
+                                            <span className="ml-auto text-[11px] text-neutral-400">{timeAgo(it.updated_at, zh)}</span>
+                                        </div>
+                                        <h3 className="mt-2.5 truncate text-sm font-semibold text-neutral-900 group-hover:text-black">
+                                            {it.title || (zh ? '未命名' : 'Untitled')}
+                                        </h3>
+                                        {it.desc && (
+                                            <p className="mt-1 line-clamp-2 text-xs leading-5 text-neutral-500">{it.desc}</p>
+                                        )}
+                                        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
+                                            {it.language && (
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+                                                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: langColor(it.language) }} />
+                                                    {it.language}
+                                                </span>
+                                            )}
+                                            {it.engine && (
+                                                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">{it.engine}</span>
+                                            )}
+                                            {it.tags?.slice(0, 2).map((tg) => (
+                                                <span key={tg} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] text-neutral-500">{tg}</span>
+                                            ))}
+                                        </div>
+                                    </Link>
+                                )
+                            })}
+                        </div>
+                    )}
+                </div>
+            </section>
+
+            {/* 设计宣言：The Problem → The Fix（机器写得快、人要读得懂；解法=把代码解剖成可读地图）*/}
             <section className="border-b border-black/[0.06] bg-gradient-to-b from-white to-neutral-50/70">
                 <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
                     <div className="mb-12 flex items-center justify-center gap-3">
