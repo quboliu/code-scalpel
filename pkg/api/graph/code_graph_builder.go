@@ -146,6 +146,19 @@ func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisp
 			externalEdges[gt]++
 		}
 	}
+	// 审计 #7：package->package IMPORTS 是真实架构耦合，但此前 spread/cohesion 只数
+	// symbol CALLS/RETURNS/IMPLEMENTS/EMBEDS，把 import 耦合排除在外，导致一个 import 很多
+	// 别的包的包被误报为"100% 内聚"。把每条 import 折进两端 group 的 external 计数（端点
+	// 映射与 buildCardsUaCodeDependencyEdges 一致，跳过空/自环）。
+	for _, imp := range projection.PackageImports {
+		src := packageGroups[imp.SourceID]
+		dst := packageGroups[imp.TargetID]
+		if src == "" || dst == "" || src == dst {
+			continue
+		}
+		externalEdges[src] += imp.Count
+		externalEdges[dst] += imp.Count
+	}
 	symbolCountByGroup := map[string]int{}
 	fileCountByGroup := map[string]int{}
 	fileSymbolCount := map[string]int{}
