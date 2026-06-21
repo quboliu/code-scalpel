@@ -8,7 +8,6 @@ import {
     BookOpen,
     Bot,
     ChevronDown,
-    ChevronRight,
     ChevronUp,
     Code2,
     Database,
@@ -31,6 +30,9 @@ import type { QAResponse, QASource, PipelineMetadata, TokenUsage } from '@/lib/a
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { Tag } from '@/components/hf/Tag'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { useI18n } from '@/lib/i18n'
 import { toast } from 'sonner'
@@ -102,17 +104,17 @@ function CollapsibleSection({ title, icon, children, defaultOpen = false }: {
 }) {
     const [open, setOpen] = useState(defaultOpen)
     return (
-        <div className="rounded-md border">
+        <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
             <button
                 type="button"
                 onClick={() => setOpen(!open)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/50 transition-colors"
+                className="flex w-full items-center gap-2 bg-neutral-50/70 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-500 transition-colors hover:bg-neutral-100"
             >
                 {icon}
                 {title}
                 {open ? <ChevronUp className="ml-auto h-3 w-3" /> : <ChevronDown className="ml-auto h-3 w-3" />}
             </button>
-            {open && <div className="border-t px-3 py-2">{children}</div>}
+            {open && <div className="border-t border-black/[0.06] px-3 py-2">{children}</div>}
         </div>
     )
 }
@@ -121,24 +123,24 @@ function SourceCard({ source, projectId }: { source: QASource; projectId: string
     return (
         <Link
             href={`/codesets/${projectId}/files?path=${encodeURIComponent(source.file)}&line=${source.start_line}`}
-            className="block rounded-md border p-2.5 hover:bg-muted/50 transition-colors"
+            className="block rounded-lg border border-black/[0.07] bg-white p-3 transition-colors hover:border-black/15 hover:bg-neutral-50"
         >
             <div className="flex items-center gap-2">
-                <FileCode className="h-3.5 w-3.5 text-primary shrink-0" />
-                <span className="text-xs font-medium text-foreground truncate">{source.name}</span>
-                <Badge variant="outline" className="text-[10px] shrink-0">{source.entity_type}</Badge>
-                <span className="ml-auto text-[10px] text-muted-foreground">
+                <FileCode className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                <span className="truncate text-xs font-medium text-neutral-950">{source.name}</span>
+                <Tag label={source.entity_type} variant="neutral" className="shrink-0" />
+                <span className="ml-auto text-[10px] tabular-nums text-neutral-500">
                     {(source.score * 100).toFixed(0)}%
                 </span>
             </div>
             {source.file && (
-                <div className="mt-1 text-[11px] text-muted-foreground truncate">
+                <div className="mt-1 truncate text-[11px] text-neutral-500">
                     {source.file}
                     {source.start_line > 0 && `:${source.start_line}-${source.end_line}`}
                 </div>
             )}
             {source.qualified_name && (
-                <div className="mt-0.5 text-[10px] text-muted-foreground/70 truncate font-mono">
+                <div className="mt-0.5 truncate font-mono text-[10px] text-neutral-400">
                     {source.qualified_name}
                 </div>
             )}
@@ -149,9 +151,9 @@ function SourceCard({ source, projectId }: { source: QASource; projectId: string
 const CHANNEL_CONFIG: Record<string, { icon: typeof Search; color: string; bg: string }> = {
     vector: { icon: Database, color: 'text-green-600', bg: 'bg-green-500/10' },
     keyword: { icon: Search, color: 'text-blue-600', bg: 'bg-blue-500/10' },
-    graph: { icon: GitBranch, color: 'text-purple-600', bg: 'bg-purple-500/10' },
-    cypher: { icon: Code2, color: 'text-orange-600', bg: 'bg-orange-500/10' },
-    llm: { icon: Bot, color: 'text-amber-600', bg: 'bg-amber-500/10' },
+    graph: { icon: GitBranch, color: 'text-violet-600', bg: 'bg-violet-500/10' },
+    cypher: { icon: Code2, color: 'text-neutral-700', bg: 'bg-neutral-100' },
+    llm: { icon: Bot, color: 'text-slate-700', bg: 'bg-slate-100' },
     rerank: { icon: BookOpen, color: 'text-cyan-600', bg: 'bg-cyan-500/10' },
     context: { icon: FileCode, color: 'text-teal-600', bg: 'bg-teal-500/10' },
     tool: { icon: Wrench, color: 'text-rose-600', bg: 'bg-rose-500/10' },
@@ -170,41 +172,41 @@ function ExecutionChain({ chain, locale }: { chain: { steps: ChainStep[]; durati
                     const cfg = CHANNEL_CONFIG[step.channel] || CHANNEL_CONFIG.llm
                     const Icon = cfg.icon
                     return (
-                        <div key={i} className="rounded-md border bg-background/50 px-2.5 py-1.5">
+                        <div key={i} className="rounded-lg border border-black/[0.07] bg-white px-2.5 py-1.5">
                             <div className="flex items-center gap-2 text-xs">
                                 <span className={`flex h-5 w-5 items-center justify-center rounded-full ${cfg.bg} shrink-0`}>
                                     <Icon className={`h-3 w-3 ${cfg.color}`} />
                                 </span>
-                                <span className="font-medium text-foreground">{step.name}</span>
+                                <span className="font-medium text-neutral-950">{step.name}</span>
                                 {step.hitCount !== undefined && step.hitCount > 0 && (
                                     <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
                                         {step.hitCount} {zh ? '命中' : 'hits'}
                                     </Badge>
                                 )}
                                 {step.confidence !== undefined && (
-                                    <span className="ml-auto text-[10px] text-muted-foreground">
+                                    <span className="ml-auto text-[10px] text-neutral-500">
                                         {(step.confidence * 100).toFixed(0)}%
                                     </span>
                                 )}
                                 {step.durationMs !== undefined && (
-                                    <span className="text-[10px] text-muted-foreground">
+                                    <span className="text-[10px] text-neutral-500">
                                         {step.durationMs}ms
                                     </span>
                                 )}
                             </div>
                             {step.detail && (
-                                <p className="mt-1 pl-7 text-[11px] text-muted-foreground">{step.detail}</p>
+                                <p className="mt-1 pl-7 text-[11px] text-neutral-500">{step.detail}</p>
                             )}
                         </div>
                     )
                 })}
                 {/* Connection lines between steps */}
                 {chain.duration !== undefined && (
-                    <div className="flex items-center justify-between border-t pt-1.5 mt-1.5">
-                        <span className="text-[10px] font-medium text-muted-foreground">
+                    <div className="mt-1.5 flex items-center justify-between border-t border-black/[0.06] pt-1.5">
+                        <span className="text-[10px] font-medium text-neutral-500">
                             {zh ? '总耗时' : 'Total'}
                         </span>
-                        <span className="text-[10px] font-medium text-foreground">
+                        <span className="text-[10px] font-medium text-neutral-950">
                             {chain.duration}ms
                         </span>
                     </div>
@@ -225,28 +227,28 @@ function AgentToolSteps({ steps, locale }: { steps: ToolStep[]; locale: string }
         >
             <div className="space-y-1.5">
                 {steps.map((step, i) => (
-                    <div key={i} className="rounded-md border bg-background/50 px-2.5 py-1.5">
+                    <div key={i} className="rounded-lg border border-black/[0.07] bg-white px-2.5 py-1.5">
                         <div className="flex items-center gap-2 text-xs">
                             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-500/10 shrink-0">
                                 <Wrench className="h-3 w-3 text-rose-600" />
                             </span>
-                            <span className="font-medium font-mono text-foreground">{step.toolName}</span>
+                            <span className="font-mono font-medium text-neutral-950">{step.toolName}</span>
                             <Badge variant={step.status === 'success' ? 'secondary' : step.status === 'running' ? 'default' : 'destructive'} className="text-[9px] px-1.5 py-0">
                                 {step.status === 'running' ? (zh ? '执行中' : 'Running') : step.status === 'success' ? (zh ? '成功' : 'OK') : (zh ? '失败' : 'Failed')}
                             </Badge>
                             {step.durationMs !== undefined && step.durationMs > 0 && (
-                                <span className="text-[10px] text-muted-foreground ml-auto">{step.durationMs}ms</span>
+                                <span className="ml-auto text-[10px] text-neutral-500">{step.durationMs}ms</span>
                             )}
                         </div>
                         {step.reasoning && (
-                            <p className="mt-1 pl-7 text-[11px] text-muted-foreground italic">{step.reasoning}</p>
+                            <p className="mt-1 pl-7 text-[11px] italic text-neutral-500">{step.reasoning}</p>
                         )}
                         {step.output && (
                             <details className="mt-1 pl-7">
-                                <summary className="text-[10px] text-muted-foreground cursor-pointer hover:text-foreground">
+                                <summary className="cursor-pointer text-[10px] text-neutral-500 hover:text-neutral-950">
                                     {zh ? '查看输出' : 'View output'}
                                 </summary>
-                                <pre className="mt-1 max-h-[150px] overflow-auto rounded bg-muted p-2 text-[10px] text-foreground whitespace-pre-wrap break-all">
+                                <pre className="mt-1 max-h-[150px] overflow-auto rounded-md bg-neutral-50 p-2 text-[10px] whitespace-pre-wrap break-all text-neutral-950">
                                     {step.output}
                                 </pre>
                             </details>
@@ -287,10 +289,10 @@ function QAGraphPanel({ graph, locale }: {
             icon={<GitBranch className="h-3 w-3" />}
             defaultOpen={true}
         >
-            <div className="rounded-md border bg-background" style={{ height: 300 }}>
+            <div className="rounded-lg border border-black/[0.07] bg-white" style={{ height: 300 }}>
                 <QAGraphRendererLazy nodes={kgNodes} edges={kgEdges} />
             </div>
-            <p className="mt-1 text-[10px] text-muted-foreground">
+            <p className="mt-1 text-[10px] text-neutral-500">
                 {zh ? '可拖拽、缩放查看图谱' : 'Drag and zoom to explore'}
             </p>
         </CollapsibleSection>
@@ -307,7 +309,7 @@ function QAGraphRendererLazy({ nodes, edges }: { nodes: any[]; edges: any[] }) {
             setGraphComponent(() => mod.KGGraphRenderer)
         })
         return (
-            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+            <div className="flex h-full items-center justify-center text-xs text-neutral-500">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Loading graph...
             </div>
@@ -330,24 +332,24 @@ function QueryResultsTable({ columns, rows, totalRows, locale }: {
             icon={<Database className="h-3 w-3" />}
             defaultOpen
         >
-            <div className="overflow-auto max-h-[300px]">
-                <table className="w-full text-xs border-collapse">
-                    <thead>
+            <div className="max-h-[300px] overflow-auto rounded-lg border border-black/[0.07]">
+                <table className="w-full border-collapse text-xs">
+                    <thead className="bg-neutral-50">
                         <tr>
                             {columns.map((col, i) => (
-                                <th key={i} className="border-b bg-muted/50 px-2 py-1.5 text-left font-medium text-muted-foreground whitespace-nowrap">
+                                <th key={i} className="whitespace-nowrap border-b border-black/[0.06] px-2 py-1.5 text-left font-medium text-neutral-500">
                                     {col}
                                 </th>
                             ))}
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-black/[0.06]">
                         {rows.map((row, i) => (
-                            <tr key={i} className="hover:bg-muted/30 transition-colors">
+                            <tr key={i} className="transition-colors hover:bg-neutral-50/70">
                                 {row.map((cell, j) => (
-                                    <td key={j} className="border-b px-2 py-1.5 text-foreground whitespace-nowrap max-w-[300px] truncate">
+                                    <td key={j} className="max-w-[300px] truncate whitespace-nowrap px-2 py-1.5 text-neutral-950">
                                         {cell === null || cell === undefined ? (
-                                            <span className="text-muted-foreground italic">null</span>
+                                            <span className="italic text-neutral-400">null</span>
                                         ) : typeof cell === 'object' ? (
                                             JSON.stringify(cell)
                                         ) : (
@@ -361,7 +363,7 @@ function QueryResultsTable({ columns, rows, totalRows, locale }: {
                 </table>
             </div>
             {totalRows > rows.length && (
-                <p className="mt-1.5 text-[10px] text-muted-foreground">
+                <p className="mt-1.5 text-[10px] text-neutral-500">
                     {zh ? `显示前 ${rows.length} 行，共 ${totalRows} 行` : `Showing ${rows.length} of ${totalRows} rows`}
                 </p>
             )}
@@ -405,7 +407,7 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
     if (msg.role === 'user') {
         return (
             <div className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground">
+                <div className="max-w-[80%] rounded-2xl rounded-br-md bg-black px-4 py-2.5 text-sm text-white shadow-sm">
                     {msg.content}
                 </div>
             </div>
@@ -416,7 +418,7 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
         <div className="flex justify-start">
             <div className="max-w-[85%] space-y-2">
                 {msg.loading && (
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-black/[0.07] bg-white px-3 py-1.5 text-sm text-neutral-500 shadow-sm">
                         <Loader2 className="h-4 w-4 animate-spin" />
                         {msg.thinking || (zh ? '智能分析中...' : 'Analyzing with tools...')}
                     </div>
@@ -427,7 +429,7 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
                 )}
 
                 {msg.content && (
-                    <div className="rounded-2xl rounded-bl-md border bg-muted/30 px-4 py-2.5">
+                    <div className="rounded-2xl rounded-bl-md border border-black/[0.07] bg-white px-4 py-3 shadow-sm">
                         <MarkdownView markdown={msg.content} compact />
                     </div>
                 )}
@@ -464,17 +466,17 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
                     const errInfo = classifyError(msg.error, zh)
                     const ErrIcon = errInfo.icon
                     return (
-                        <div className="rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2.5">
-                            <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400">
+                        <div className="rounded-xl border border-red-100 bg-white px-3 py-2.5 shadow-sm">
+                            <div className="flex items-center gap-2 text-sm font-medium text-red-700">
                                 <ErrIcon className="h-4 w-4 shrink-0" />
                                 {errInfo.label}
                             </div>
-                            <p className="mt-1 text-xs text-amber-600 dark:text-amber-500">{errInfo.suggestion}</p>
+                            <p className="mt-1 text-xs text-red-600">{errInfo.suggestion}</p>
                             {onRetry && msg.question && (
                                 <button
                                     type="button"
                                     onClick={() => onRetry(msg.question!)}
-                                    className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-amber-950/50 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/50 transition-colors"
+                                    className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-red-100 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-50"
                                 >
                                     <RefreshCw className="h-3 w-3" />
                                     {zh ? '重试' : 'Retry'}
@@ -485,9 +487,9 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
                 })()}
 
                 {msg.usage && (
-                    <div className="flex items-center gap-3 text-[10px] text-muted-foreground px-1">
+                    <div className="flex items-center gap-3 px-1 text-[10px] text-neutral-500">
                         <span>Tokens: {msg.usage.total_tokens.toLocaleString()}</span>
-                        <span className="text-muted-foreground/50">
+                        <span className="text-neutral-400">
                             (prompt {msg.usage.prompt_tokens.toLocaleString()} + completion {msg.usage.completion_tokens.toLocaleString()})
                         </span>
                     </div>
@@ -499,7 +501,7 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
                         <button
                             type="button"
                             onClick={() => onSaveAsDeck(msg)}
-                            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                            className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-950"
                             title={zh ? '保存为 Agent 卡组' : 'Save as Agent Deck'}
                         >
                             <Wrench className="h-3 w-3" />
@@ -508,7 +510,7 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
                         <button
                             type="button"
                             onClick={() => onPinToAgent(msg)}
-                            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                            className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-950"
                             title={zh ? '固定为 Agent 卡组' : 'Pin as Agent Card'}
                         >
                             <Pin className="h-3 w-3" />
@@ -719,64 +721,53 @@ export default function QAPage() {
     const exampleQuestions = zh ? EXAMPLE_QUESTIONS_ZH : EXAMPLE_QUESTIONS_EN
 
     return (
-        <div className="flex h-full min-h-0 flex-1 flex-col overflow-auto">
-            <div className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-3 px-1">
-                <div>
-                    <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <Link href={`/codesets/${projectId}`} className="hover:text-foreground transition-colors">
-                            {project?.name || projectId}
-                        </Link>
-                        <ChevronRight className="h-3.5 w-3.5" />
-                        <span className="text-foreground font-medium">
-                            {zh ? '智能问答' : 'Q&A'}
-                        </span>
-                    </nav>
-                    <h1 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-                        {zh ? '综合智能问答' : 'Comprehensive Q&A'}
-                    </h1>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                        {zh
-                            ? '集成文档检索、向量语义检索、知识图谱查询、LLM 推理的综合问答入口，显示完整执行链路'
-                            : 'Integrated Q&A combining document retrieval, vector search, knowledge graph queries, and LLM reasoning with full execution chain visibility'}
-                    </p>
-                </div>
-            </div>
+        <div className="space-y-4 pb-8">
+            <PageHeader
+                title={zh ? '综合智能问答' : 'Comprehensive Q&A'}
+                count={project?.name || projectId.slice(0, 12)}
+                description={
+                    zh
+                        ? '集成文档检索、向量语义检索、知识图谱查询、LLM 推理的综合问答入口，显示完整执行链路。'
+                        : 'Integrated Q&A combining document retrieval, vector search, knowledge graph queries, and LLM reasoning with full execution chain visibility.'
+                }
+                action={<Tag label={isLoading ? (zh ? '运行中' : 'Running') : (zh ? '可提问' : 'Ready')} variant="neutral" />}
+            />
 
             {/* Capability indicators */}
-            <div className="mb-4 flex flex-wrap gap-2 px-1">
+            <div className="flex flex-wrap gap-2">
                 {[
-                    { icon: Bot, label: zh ? 'ReAct 智能体' : 'ReAct Agent', color: 'text-amber-600' },
+                    { icon: Bot, label: zh ? 'ReAct 智能体' : 'ReAct Agent', color: 'text-slate-700' },
                     { icon: Wrench, label: zh ? '19+ 分析工具' : '19+ Analysis Tools', color: 'text-rose-600' },
                     { icon: Database, label: zh ? '向量检索' : 'Vector Search', color: 'text-green-600' },
-                    { icon: GitBranch, label: zh ? '图谱查询' : 'Graph Query', color: 'text-purple-600' },
+                    { icon: GitBranch, label: zh ? '图谱查询' : 'Graph Query', color: 'text-violet-600' },
                     { icon: MessageSquare, label: zh ? '多轮对话' : 'Multi-turn Chat', color: 'text-blue-600' },
                 ].map((cap) => {
                     const Icon = cap.icon
                     return (
-                        <div key={cap.label} className="flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1">
+                        <div key={cap.label} className="flex h-6 items-center gap-1.5 rounded-full border border-black/[0.06] bg-neutral-50 px-2.5 text-[11px] font-medium text-neutral-600">
                             <Icon className={`h-3 w-3 ${cap.color}`} />
-                            <span className="text-[11px] text-muted-foreground">{cap.label}</span>
+                            <span>{cap.label}</span>
                         </div>
                     )
                 })}
             </div>
 
             <div className="space-y-4">
-                <Card className="flex flex-col">
-                    <CardHeader className="pb-3">
-                        <CardTitle className="flex items-center gap-2 text-sm">
-                            <Sparkles className="h-4 w-4 text-primary" />
+                <Card className="flex flex-col border-black/[0.07] bg-white shadow-sm">
+                    <CardHeader className="p-4 pb-3">
+                        <CardTitle className="flex items-center gap-2 text-sm text-neutral-950">
+                            <Sparkles className="h-4 w-4 text-neutral-500" />
                             {zh ? '智能代码问答' : 'Intelligent Code Q&A'}
                         </CardTitle>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs leading-5 text-neutral-500">
                             {zh
                                 ? 'ReAct 智能体自主调用 19+ 分析工具，深度理解代码结构后给出专业回答，支持多轮对话'
                                 : 'ReAct agent autonomously uses 19+ analysis tools, deeply understands code structure, and provides expert answers with multi-turn chat'}
                         </p>
                     </CardHeader>
-                    <CardContent className="space-y-3">
+                    <CardContent className="space-y-3 p-4 pt-0">
                         {messages.length > 0 ? (
-                            <div className="max-h-[500px] overflow-auto space-y-3 rounded-md border bg-background/50 p-3">
+                            <div className="max-h-[500px] space-y-3 overflow-auto rounded-xl border border-black/[0.07] bg-neutral-50/60 p-3">
                                 {messages.map((msg) => (
                                     <ChatMessageBubble
                                         key={msg.id}
@@ -791,29 +782,32 @@ export default function QAPage() {
                                 <div ref={messagesEndRef} />
                             </div>
                         ) : (
-                            <div className="rounded-md border bg-muted/20 p-4">
-                                <p className="mb-3 text-xs font-medium text-muted-foreground">
-                                    {zh ? '试试这些问题：' : 'Try these questions:'}
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                    {exampleQuestions.map((q, i) => (
-                                        <button
-                                            key={i}
-                                            type="button"
-                                            onClick={() => handleAsk(q)}
-                                            className="rounded-full border bg-background px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
-                                        >
-                                            {q}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
+                            <EmptyState
+                                icon={<MessageSquare className="h-10 w-10" />}
+                                title={zh ? '开始一次代码问答' : 'Start a code Q&A'}
+                                description={zh ? '选择一个示例问题，或直接输入你的问题。' : 'Pick an example or type your own question.'}
+                                className="px-4 py-8"
+                                action={
+                                    <div className="flex max-w-3xl flex-wrap justify-center gap-2">
+                                        {exampleQuestions.map((q, i) => (
+                                            <button
+                                                key={i}
+                                                type="button"
+                                                onClick={() => handleAsk(q)}
+                                                className="rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50 hover:text-neutral-950"
+                                            >
+                                                {q}
+                                            </button>
+                                        ))}
+                                    </div>
+                                }
+                            />
                         )}
 
                         <div className="flex gap-2">
                             <input
                                 type="text"
-                                className="flex-1 rounded-md border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                                className="h-9 flex-1 rounded-full border border-black/[0.08] bg-white px-3 text-sm outline-none transition-shadow placeholder:text-neutral-400 focus:border-black/20 focus:ring-2 focus:ring-black/5"
                                 placeholder={zh ? '输入你的问题...' : 'Type your question...'}
                                 value={question}
                                 onChange={(e) => setQuestion(e.target.value)}
@@ -821,12 +815,12 @@ export default function QAPage() {
                                 disabled={isLoading}
                             />
                             {isLoading ? (
-                                <Button onClick={handleCancel} variant="outline" size="sm" className="gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30">
+                                <Button onClick={handleCancel} variant="outline" size="sm" className="gap-1.5 rounded-full border-red-100 bg-white text-red-600 hover:bg-red-50 hover:text-red-700">
                                     <Square className="h-3.5 w-3.5" />
                                     {zh ? '停止' : 'Stop'}
                                 </Button>
                             ) : (
-                                <Button onClick={() => handleAsk()} disabled={!question.trim()} size="sm">
+                                <Button onClick={() => handleAsk()} disabled={!question.trim()} size="sm" className="rounded-full px-3.5">
                                     <Send className="mr-1.5 h-3.5 w-3.5" />
                                     {zh ? '提问' : 'Ask'}
                                 </Button>

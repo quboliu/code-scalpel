@@ -17,17 +17,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, FolderPlus, Lock, RotateCcw, Save } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, FileCode2, FolderPlus, History, Lock, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type Project } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
 import { ParamPanel, serializeParams } from '@/components/graph-renderer/param-panel'
 import { ParadigmBindingStatus } from '@/components/diagram-paradigm/ParadigmBindingStatus'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { Tag } from '@/components/hf/Tag'
 
 export default function DiagramSetDetailPage() {
     const { locale } = useI18n()
@@ -86,6 +88,7 @@ export default function DiagramSetDetailPage() {
     const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
     const paramPreamble = useMemo(() => serializeParams(engineKey, paramValues), [engineKey, paramValues])
     const renderedSource = paramPreamble + userSource
+    const readOnlyLabel = locale === 'zh' ? '只读' : 'Read-only'
 
     const handleParamChange = useCallback((groupId: string, key: string, value: any) => {
         setParamValues((prev) => ({
@@ -125,12 +128,18 @@ export default function DiagramSetDetailPage() {
 
     if (diagramQuery.isLoading || versionsQuery.isLoading) {
         return (
-            <div className="space-y-4 p-6">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-8 w-64" />
-                <div className="grid gap-4 lg:grid-cols-2">
-                    <Skeleton className="h-[400px]" />
-                    <Skeleton className="h-[400px]" />
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                <div className="space-y-5">
+                    <div className="space-y-3 border-b border-black/[0.06] pb-4">
+                        <div className="h-4 w-28 animate-pulse rounded bg-neutral-100" />
+                        <div className="h-8 w-72 max-w-full animate-pulse rounded bg-neutral-100" />
+                        <div className="h-4 w-96 max-w-full animate-pulse rounded bg-neutral-100" />
+                    </div>
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        <CardSkeleton className="h-[420px]" />
+                        <CardSkeleton className="h-[420px]" />
+                    </div>
+                    <CardSkeleton className="h-[132px]" />
                 </div>
             </div>
         )
@@ -138,8 +147,21 @@ export default function DiagramSetDetailPage() {
 
     if (!diagram) {
         return (
-            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm font-medium text-destructive">
-                {locale === 'zh' ? '未找到该图集' : 'Diagram set not found'}
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                <EmptyState
+                    icon={<FileCode2 className="h-10 w-10" />}
+                    title={locale === 'zh' ? '未找到该图集' : 'Diagram set not found'}
+                    description={locale === 'zh' ? '该图可能已被删除，或你没有访问权限。' : 'The diagram may have been deleted, or you may not have access.'}
+                    action={
+                        <Link
+                            href="/diagram-sets"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-700 hover:text-neutral-950"
+                        >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            {locale === 'zh' ? '返回图列表' : 'Back to diagrams'}
+                        </Link>
+                    }
+                />
             </div>
         )
     }
@@ -147,175 +169,198 @@ export default function DiagramSetDetailPage() {
     const versions = versionsQuery.data?.versions || []
 
     return (
-        <div className="space-y-5 p-6">
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <Link
-                        href="/diagram-sets"
-                        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                        <ArrowLeft className="h-3.5 w-3.5" />
-                    </Link>
-                    <h1 className="text-xl font-bold tracking-tight text-foreground">{diagram.name}</h1>
-                    <Badge className={`text-white ${meta.color}`}>{meta.icon} {meta.label}</Badge>
-                    {isBuiltin && (
-                        <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                            <Lock className="mr-1 h-3 w-3" /> {locale === 'zh' ? '内置' : 'Builtin'}
-                        </Badge>
-                    )}
-                </div>
+        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <div className="space-y-5">
+                <PageHeader
+                    title={diagram.name}
+                    count={
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <Tag label={`${meta.icon} ${meta.label}`} variant="engine" />
+                            {isBuiltin && <Tag label={locale === 'zh' ? '内置' : 'Builtin'} variant="neutral" />}
+                            {!canEdit && <Tag label={readOnlyLabel} variant="neutral" />}
+                        </span>
+                    }
+                    description={
+                        diagram.description ||
+                        `${locale === 'zh' ? '更新于' : 'Updated'} ${formatDate(diagram.updated_at, locale)}${
+                            diagram.latest_version_no ? ` · v${diagram.latest_version_no}` : ''
+                        }`
+                    }
+                    action={
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            <Link
+                                href="/diagram-sets"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-950"
+                            >
+                                <ArrowLeft className="h-3.5 w-3.5" />
+                                {locale === 'zh' ? '图列表' : 'Diagrams'}
+                            </Link>
+                            <div className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-2.5 text-xs text-neutral-600">
+                                <FolderPlus className="h-3.5 w-3.5 text-neutral-500" />
+                                <select
+                                    className="h-7 max-w-[180px] rounded-full border-0 bg-transparent px-1 text-[12px] font-medium text-neutral-800 outline-none"
+                                    value={targetCodeset}
+                                    onChange={(e) => {
+                                        const pid = e.target.value
+                                        setTargetCodeset(pid)
+                                        if (pid) bindMutation.mutate(pid)
+                                    }}
+                                >
+                                    <option value="">{locale === 'zh' ? '添加到 Codeset...' : 'Add to Codeset...'}</option>
+                                    {projects.map((p: Project) => (
+                                        <option key={p.id} value={p.id}>{p.name}</option>
+                                    ))}
+                                </select>
+                            </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                    <div className="flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1">
-                        <FolderPlus className="h-3.5 w-3.5 text-primary" />
-                        <select
-                            className="h-7 rounded border border-primary/20 bg-background px-2 text-[12px] font-medium text-foreground outline-none focus:ring-1 focus:ring-primary/40"
-                            value={targetCodeset}
-                            onChange={(e) => {
-                                const pid = e.target.value
-                                setTargetCodeset(pid)
-                                if (pid) bindMutation.mutate(pid)
-                            }}
-                        >
-                            <option value="">{locale === 'zh' ? '添加到 Codeset…' : 'Add to Codeset…'}</option>
-                            {projects.map((p: Project) => (
-                                <option key={p.id} value={p.id}>{p.name}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {showSaveDialog ? (
-                        <div className="flex items-center gap-2">
-                            <input
-                                type="text"
-                                className="h-8 w-48 rounded-md border border-input bg-background px-2.5 text-[13px] outline-none focus:ring-1 focus:ring-ring/40"
-                                placeholder={locale === 'zh' ? '存档名称（可选）' : 'Checkpoint name (optional)'}
-                                value={saveName}
-                                onChange={(e) => setSaveName(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && saveMutation.mutate()}
-                                autoFocus
-                            />
-                            <Button size="sm" onClick={() => saveMutation.mutate()} isLoading={saveMutation.isPending}>
-                                <Save className="mr-1 h-3.5 w-3.5" />
-                                {locale === 'zh' ? '确认' : 'Save'}
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => setShowSaveDialog(false)}>
-                                {locale === 'zh' ? '取消' : 'Cancel'}
-                            </Button>
+                            {showSaveDialog ? (
+                                <div className="flex flex-wrap items-center justify-end gap-2">
+                                    <input
+                                        type="text"
+                                        className="h-8 w-48 rounded-full border border-black/[0.08] bg-white px-3 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
+                                        placeholder={locale === 'zh' ? '存档名称（可选）' : 'Checkpoint name (optional)'}
+                                        value={saveName}
+                                        onChange={(e) => setSaveName(e.target.value)}
+                                        onKeyDown={(e) => e.key === 'Enter' && saveMutation.mutate()}
+                                        autoFocus
+                                    />
+                                    <Button size="sm" className="gap-1.5 rounded-full px-3.5" onClick={() => saveMutation.mutate()} isLoading={saveMutation.isPending}>
+                                        <Save className="h-3.5 w-3.5" />
+                                        {locale === 'zh' ? '确认' : 'Save'}
+                                    </Button>
+                                    <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setShowSaveDialog(false)}>
+                                        {locale === 'zh' ? '取消' : 'Cancel'}
+                                    </Button>
+                                </div>
+                            ) : (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="gap-1.5 rounded-full px-3.5"
+                                    onClick={() => setShowSaveDialog(true)}
+                                    disabled={!canEdit}
+                                    title={!canEdit ? (locale === 'zh' ? '只读：内置或非本人图集；在 Studio 创作并发布你自己的图' : 'Read-only: builtin or not yours. Create and publish your own in Studio') : ''}
+                                >
+                                    <Save className="h-3.5 w-3.5" />
+                                    {locale === 'zh' ? '保存存档' : 'Save checkpoint'}
+                                </Button>
+                            )}
                         </div>
-                    ) : (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setShowSaveDialog(true)}
-                            disabled={!canEdit}
-                            title={!canEdit ? (locale === 'zh' ? '只读：内置或非本人图集；在 Studio 创作并发布你自己的图' : 'Read-only: builtin or not yours. Create and publish your own in Studio') : ''}
-                        >
-                            <Save className="mr-1.5 h-3.5 w-3.5" />
-                            {locale === 'zh' ? '保存存档' : 'Save checkpoint'}
-                        </Button>
-                    )}
-                </div>
-            </div>
-            {saveError && <p className="text-sm text-destructive">{saveError}</p>}
-
-            <div className="grid gap-4 lg:grid-cols-2" style={{ minHeight: 420 }}>
-                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
-                    <div className="flex items-center justify-between border-b border-border/40 bg-muted/30 px-4 py-2">
-                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Source</span>
-                        <span className="text-[11px] text-muted-foreground">{meta.label}{!canEdit && ' · readonly'}</span>
+                    }
+                />
+                {isBuiltin && (
+                    <div className="flex items-center gap-2 rounded-xl border border-black/[0.07] bg-neutral-50/80 px-4 py-2 text-xs text-neutral-600">
+                        <Lock className="h-3.5 w-3.5 text-neutral-500" />
+                        {locale === 'zh' ? '这是内置图集，当前以只读方式浏览。' : 'This is a built-in diagram set and is shown read-only.'}
                     </div>
-                    <textarea
-                        className="flex-1 resize-none bg-[#1e1e2e] p-4 font-mono text-[13px] leading-6 text-[#cdd6f4] outline-none placeholder:text-[#6c7086]"
-                        value={userSource}
-                        onChange={(e) => setUserSource(e.target.value)}
-                        placeholder={`Enter ${meta.label} source code...`}
-                        spellCheck={false}
-                        readOnly={!canEdit}
-                    />
-                </div>
-
-                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
-                    <div className="flex items-center border-b border-border/40 bg-muted/30 px-4 py-2">
-                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Preview</span>
+                )}
+                {saveError && (
+                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
+                        {saveError}
                     </div>
-                    <GraphRenderer
-                        engine={engineKey}
-                        source={renderedSource}
-                        className="flex-1 border-0 rounded-none min-h-[380px]"
-                    />
+                )}
+
+                <div className="grid gap-4 lg:grid-cols-2" style={{ minHeight: 420 }}>
+                    <div className="flex flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
+                        <div className="flex items-center justify-between border-b border-black/[0.06] bg-neutral-50/80 px-4 py-2">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Source</span>
+                            <span className="text-[11px] text-neutral-500">
+                                {meta.label}{!canEdit && ` · ${readOnlyLabel}`}
+                            </span>
+                        </div>
+                        <textarea
+                            className="flex-1 resize-none bg-[#1e1e2e] p-4 font-mono text-[13px] leading-6 text-[#cdd6f4] outline-none placeholder:text-[#6c7086]"
+                            value={userSource}
+                            onChange={(e) => setUserSource(e.target.value)}
+                            placeholder={locale === 'zh' ? `输入 ${meta.label} 源码...` : `Enter ${meta.label} source code...`}
+                            spellCheck={false}
+                            readOnly={!canEdit}
+                        />
+                    </div>
+
+                    <div className="flex flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
+                        <div className="flex items-center border-b border-black/[0.06] bg-neutral-50/80 px-4 py-2">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Preview</span>
+                        </div>
+                        <GraphRenderer
+                            engine={engineKey}
+                            source={renderedSource}
+                            className="min-h-[380px] flex-1 rounded-none border-0"
+                        />
+                    </div>
                 </div>
-            </div>
 
-            <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
-                <div className="border-b border-border/40 bg-muted/30 px-4 py-2.5">
-                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                        {meta.icon} {meta.label} {locale === 'zh' ? '属性参数' : 'Parameters'}
-                    </span>
+                <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
+                    <div className="border-b border-black/[0.06] bg-neutral-50/80 px-4 py-2.5">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">
+                            {meta.icon} {meta.label} {locale === 'zh' ? '属性参数' : 'Parameters'}
+                        </span>
+                    </div>
+                    <div className="p-3">
+                        <ParamPanel engine={engineKey} values={paramValues} onChange={handleParamChange} />
+                    </div>
                 </div>
-                <div className="p-3">
-                    <ParamPanel engine={engineKey} values={paramValues} onChange={handleParamChange} />
-                </div>
-            </div>
 
-            {canEdit && <ParadigmBindingStatus diagramSetId={diagram.id} />}
+                {canEdit && <ParadigmBindingStatus diagramSetId={diagram.id} />}
 
-            <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
-                <div className="border-b border-border/40 bg-muted/30 px-4 py-2.5">
-                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                        {locale === 'zh' ? '存档点' : 'Checkpoints'}
-                    </span>
-                </div>
-                <div className="p-4">
-                    {versions.length === 0 ? (
-                        <p className="text-sm text-muted-foreground/60 text-center py-4">
-                            {locale === 'zh' ? '暂无存档' : 'No checkpoints'}
-                        </p>
-                    ) : (
-                        <div className="relative space-y-0">
-                            <div className="absolute left-[11px] top-3 bottom-3 w-px bg-border/50" />
+                <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
+                    <div className="border-b border-black/[0.06] bg-neutral-50/80 px-4 py-2.5">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">
+                            {locale === 'zh' ? '存档点' : 'Checkpoints'}
+                        </span>
+                    </div>
+                    <div className="p-4">
+                        {versions.length === 0 ? (
+                            <EmptyState
+                                icon={<History className="h-8 w-8" />}
+                                title={locale === 'zh' ? '暂无存档' : 'No checkpoints'}
+                                description={locale === 'zh' ? '保存后会在这里显示可恢复的存档点。' : 'Saved checkpoints will appear here for restore.'}
+                                className="border-0 bg-neutral-50/70 py-10"
+                            />
+                        ) : (
+                            <div className="relative space-y-0">
+                                <div className="absolute bottom-3 left-[11px] top-3 w-px bg-black/[0.08]" />
 
-                            {versions.map((version, idx) => (
-                                <div key={version.id} className="relative flex items-start gap-3 py-2.5">
-                                    <div className={`relative z-10 mt-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 ${
-                                        idx === 0
-                                            ? 'border-primary bg-primary'
-                                            : 'border-border bg-background'
-                                    }`}>
-                                        {idx === 0 && <CheckCircle2 className="h-3 w-3 text-white" />}
-                                    </div>
-
-                                    <div className="flex flex-1 items-center justify-between gap-3 min-w-0">
-                                        <div className="min-w-0">
-                                            <p className={`text-[13px] font-medium truncate ${idx === 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
-                                                {version.title || `${locale === 'zh' ? '存档' : 'Checkpoint'} v${version.version_no}`}
-                                            </p>
-                                            <p className="text-[11px] text-muted-foreground/60">
-                                                v{version.version_no} · {formatDate(version.created_at, locale)}
-                                            </p>
+                                {versions.map((version, idx) => (
+                                    <div key={version.id} className="relative flex items-start gap-3 py-2.5">
+                                        <div className={`relative z-10 mt-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 ${
+                                            idx === 0
+                                                ? 'border-primary bg-primary'
+                                                : 'border-black/[0.08] bg-white'
+                                        }`}>
+                                            {idx === 0 && <CheckCircle2 className="h-3 w-3 text-white" />}
                                         </div>
 
-                                        {idx !== 0 && (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className="shrink-0 text-xs gap-1 text-muted-foreground hover:text-foreground"
-                                                onClick={() => handleRestore(version.template_body)}
-                                            >
-                                                <RotateCcw className="h-3 w-3" />
-                                                {locale === 'zh' ? '恢复' : 'Restore'}
-                                            </Button>
-                                        )}
-                                        {idx === 0 && (
-                                            <Badge variant="success" className="shrink-0 text-[10px]">
-                                                {locale === 'zh' ? '当前' : 'Current'}
-                                            </Badge>
-                                        )}
+                                        <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className={`truncate text-[13px] font-medium ${idx === 0 ? 'text-neutral-950' : 'text-neutral-600'}`}>
+                                                    {version.title || `${locale === 'zh' ? '存档' : 'Checkpoint'} v${version.version_no}`}
+                                                </p>
+                                                <p className="text-[11px] text-neutral-400">
+                                                    v{version.version_no} · {formatDate(version.created_at, locale)}
+                                                </p>
+                                            </div>
+
+                                            {idx !== 0 && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="shrink-0 gap-1 rounded-full text-xs text-neutral-500 hover:text-neutral-950"
+                                                    onClick={() => handleRestore(version.template_body)}
+                                                >
+                                                    <RotateCcw className="h-3 w-3" />
+                                                    {locale === 'zh' ? '恢复' : 'Restore'}
+                                                </Button>
+                                            )}
+                                            {idx === 0 && (
+                                                <Tag label={locale === 'zh' ? '当前' : 'Current'} variant="neutral" className="shrink-0" />
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

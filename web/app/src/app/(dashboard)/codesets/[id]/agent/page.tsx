@@ -39,6 +39,8 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { Tag } from '@/components/hf/Tag'
 import { toast } from 'sonner'
 import { ExecutionTimeline, MemoryPanel } from '@/components/agent'
 import { Composer, type ComposerCommand, type ComposerReference } from '@/components/composer'
@@ -78,7 +80,6 @@ const STRATEGIES = [
         icon: Search,
         titleKey: 'agent.architectureReview' as const,
         descKey: 'agent.architectureReviewDesc' as const,
-        gradient: 'from-blue-500/10 to-cyan-500/10',
         iconColor: 'text-blue-600',
     },
     {
@@ -86,15 +87,13 @@ const STRATEGIES = [
         icon: Shield,
         titleKey: 'agent.changeImpact' as const,
         descKey: 'agent.changeImpactDesc' as const,
-        gradient: 'from-amber-500/10 to-orange-500/10',
-        iconColor: 'text-amber-600',
+        iconColor: 'text-neutral-700',
     },
     {
         id: 'onboarding',
         icon: Users,
         titleKey: 'agent.onboarding' as const,
         descKey: 'agent.onboardingDesc' as const,
-        gradient: 'from-green-500/10 to-emerald-500/10',
         iconColor: 'text-green-600',
     },
     {
@@ -102,7 +101,6 @@ const STRATEGIES = [
         icon: Lock,
         titleKey: 'agent.securityScan' as const,
         descKey: 'agent.securityScanDesc' as const,
-        gradient: 'from-red-500/10 to-pink-500/10',
         iconColor: 'text-red-600',
     },
     {
@@ -110,8 +108,7 @@ const STRATEGIES = [
         icon: Activity,
         titleKey: 'agent.performanceAudit' as const,
         descKey: 'agent.performanceAuditDesc' as const,
-        gradient: 'from-purple-500/10 to-violet-500/10',
-        iconColor: 'text-purple-600',
+        iconColor: 'text-violet-600',
     },
 ]
 
@@ -121,7 +118,6 @@ const CODE_ANALYSIS_CARDS = [
         icon: Layers,
         titleKey: 'agent.card.overview' as const,
         descKey: 'agent.card.overviewDesc' as const,
-        gradient: 'from-slate-500/10 to-gray-500/10',
         iconColor: 'text-slate-600',
         panel: 'overview' as const,
     },
@@ -130,7 +126,6 @@ const CODE_ANALYSIS_CARDS = [
         icon: GitBranch,
         titleKey: 'agent.card.deps' as const,
         descKey: 'agent.card.depsDesc' as const,
-        gradient: 'from-teal-500/10 to-emerald-500/10',
         iconColor: 'text-teal-600',
         panel: 'deps' as const,
     },
@@ -139,7 +134,6 @@ const CODE_ANALYSIS_CARDS = [
         icon: GitPullRequest,
         titleKey: 'agent.card.callers' as const,
         descKey: 'agent.card.callersDesc' as const,
-        gradient: 'from-indigo-500/10 to-blue-500/10',
         iconColor: 'text-indigo-600',
         panel: 'callers' as const,
     },
@@ -148,8 +142,7 @@ const CODE_ANALYSIS_CARDS = [
         icon: Shield,
         titleKey: 'agent.card.quality' as const,
         descKey: 'agent.card.qualityDesc' as const,
-        gradient: 'from-yellow-500/10 to-amber-500/10',
-        iconColor: 'text-yellow-600',
+        iconColor: 'text-neutral-700',
         panel: 'quality' as const,
     },
     {
@@ -157,7 +150,6 @@ const CODE_ANALYSIS_CARDS = [
         icon: Activity,
         titleKey: 'agent.card.concurrency' as const,
         descKey: 'agent.card.concurrencyDesc' as const,
-        gradient: 'from-cyan-500/10 to-sky-500/10',
         iconColor: 'text-cyan-600',
         panel: 'concurrency' as const,
     },
@@ -166,7 +158,6 @@ const CODE_ANALYSIS_CARDS = [
         icon: BarChart3,
         titleKey: 'agent.card.snapshots' as const,
         descKey: 'agent.card.snapshotsDesc' as const,
-        gradient: 'from-rose-500/10 to-pink-500/10',
         iconColor: 'text-rose-600',
         panel: 'snapshots' as const,
     },
@@ -570,18 +561,22 @@ export default function AgentPage() {
     }
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-5 pb-8">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-                        <Bot className="h-5 w-5" />
+            <div className="flex flex-col gap-3 border-b border-black/[0.06] pb-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                    <h2 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-neutral-950">
+                        <Bot className="h-5 w-5 text-neutral-500" />
                         {t('agent.title')}
                     </h2>
-                    <p className="mt-1 text-sm text-muted-foreground">{t('agent.subtitle')}</p>
+                    <p className="mt-1 max-w-2xl text-sm leading-6 text-neutral-500">{t('agent.subtitle')}</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                        <Tag label={`${sessions.length} ${locale === 'zh' ? '历史会话' : 'sessions'}`} variant="neutral" />
+                        {activeSessions.length > 0 ? <Tag label={`${activeSessions.length} ${locale === 'zh' ? '活跃' : 'active'}`} variant="neutral" /> : null}
+                    </div>
                 </div>
                 <Link href={`/codesets/${projectId}/agent/decks`}>
-                    <Button variant="outline" size="sm" className="gap-2">
+                    <Button variant="outline" size="sm" className="gap-2 rounded-full border-black/[0.08] bg-white px-3.5 hover:bg-neutral-50">
                         <Layers className="h-4 w-4" />
                         {t('agent.manageDecks')}
                     </Button>
@@ -589,8 +584,14 @@ export default function AgentPage() {
             </div>
 
             {/* Strategy cards */}
-            <div>
-                <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.skills')}</h3>
+            <section className="space-y-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h3 className="text-sm font-semibold text-neutral-950">{t('agent.skills')}</h3>
+                        <p className="mt-1 text-xs leading-5 text-neutral-500">{locale === 'zh' ? '选择一个内置策略立即运行，或进入配置页调整参数。' : 'Run a built-in strategy immediately, or open the config route for custom inputs.'}</p>
+                    </div>
+                    <Tag label={`${STRATEGIES.length} ${locale === 'zh' ? '策略' : 'strategies'}`} variant="neutral" />
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {STRATEGIES.map((s) => {
                         const Icon = s.icon
@@ -600,21 +601,20 @@ export default function AgentPage() {
                                     onClick={() => analyzeMutation.mutate(s.id)}
                                     disabled={false}
                                     className={cn(
-                                        'group relative w-full rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
+                                        'group relative w-full rounded-xl border border-black/[0.07] bg-white p-4 text-left shadow-sm transition-colors hover:border-black/15 hover:bg-neutral-50',
                                         'disabled:opacity-50 disabled:cursor-not-allowed',
-                                        s.gradient
                                     )}
                                 >
-                                    <div className={cn('mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm', s.iconColor)}>
+                                    <div className={cn('mb-2 flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.06] bg-neutral-50', s.iconColor)}>
                                         <Icon className="h-4 w-4" />
                                     </div>
-                                    <p className="text-sm font-medium text-foreground">{t(s.titleKey)}</p>
-                                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{t(s.descKey)}</p>
+                                    <p className="text-sm font-medium text-neutral-950">{t(s.titleKey)}</p>
+                                    <p className="mt-1 text-xs leading-relaxed text-neutral-500">{t(s.descKey)}</p>
                                 </button>
                                 {/* Config shortcut */}
                                 <button
                                     onClick={(e) => { e.stopPropagation(); router.push(`/codesets/${projectId}/agent/run/${s.id}`) }}
-                                    className="absolute top-2 right-2 p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-white/80 transition-all text-muted-foreground hover:text-foreground"
+                                    className="absolute right-2 top-2 rounded-md p-1.5 text-neutral-400 opacity-0 transition-all hover:bg-white hover:text-neutral-950 group-hover:opacity-100"
                                     title={locale === 'zh' ? '自定义运行' : 'Customize & Run'}
                                 >
                                     <Wrench className="h-3.5 w-3.5" />
@@ -623,12 +623,17 @@ export default function AgentPage() {
                         )
                     })}
                 </div>
-            </div>
+            </section>
 
             {/* Code Analysis cards */}
-            <div>
-                <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.codeAnalysis')}</h3>
-                <p className="mb-3 text-xs text-muted-foreground">{t('agent.codeAnalysisDesc')}</p>
+            <section className="space-y-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h3 className="text-sm font-semibold text-neutral-950">{t('agent.codeAnalysis')}</h3>
+                        <p className="mt-1 text-xs leading-5 text-neutral-500">{t('agent.codeAnalysisDesc')}</p>
+                    </div>
+                    <Tag label={`${CODE_ANALYSIS_CARDS.length} ${locale === 'zh' ? '视图' : 'views'}`} variant="neutral" />
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {CODE_ANALYSIS_CARDS.map((card) => {
                         const Icon = card.icon
@@ -637,61 +642,65 @@ export default function AgentPage() {
                                 key={card.id}
                                 onClick={() => handleCodeAnalysisCard(card.panel)}
                                 className={cn(
-                                    'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
-                                    card.gradient
+                                    'group relative rounded-xl border border-black/[0.07] bg-white p-4 text-left shadow-sm transition-colors hover:border-black/15 hover:bg-neutral-50',
                                 )}
                             >
-                                <div className={cn('mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm', card.iconColor)}>
+                                <div className={cn('mb-2 flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.06] bg-neutral-50', card.iconColor)}>
                                     <Icon className="h-4 w-4" />
                                 </div>
-                                <p className="text-sm font-medium text-foreground">{t(card.titleKey)}</p>
-                                <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{t(card.descKey)}</p>
+                                <p className="text-sm font-medium text-neutral-950">{t(card.titleKey)}</p>
+                                <p className="mt-1 text-xs leading-relaxed text-neutral-500">{t(card.descKey)}</p>
                             </button>
                         )
                     })}
                 </div>
-            </div>
+            </section>
 
             {/* Pinned chains from Q&A */}
             {pinnedCards.length > 0 && (
-                <div>
-                    <h3 className="mb-3 text-sm font-medium text-foreground flex items-center gap-2">
-                        <Pin className="h-4 w-4" />
-                        {t('agent.pinnedChains')}
-                    </h3>
-                    <p className="mb-3 text-xs text-muted-foreground">{t('agent.pinnedChainsDesc')}</p>
+                <section className="space-y-3">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <h3 className="flex items-center gap-2 text-sm font-semibold text-neutral-950">
+                                <Pin className="h-4 w-4 text-neutral-500" />
+                                {t('agent.pinnedChains')}
+                            </h3>
+                            <p className="mt-1 text-xs leading-5 text-neutral-500">{t('agent.pinnedChainsDesc')}</p>
+                        </div>
+                        <Tag label={String(pinnedCards.length)} variant="neutral" />
+                    </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {pinnedCards.map((card) => (
                             <div
                                 key={card.id}
-                                className="group relative rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 to-purple-500/5 p-4 text-left transition-all hover:shadow-hf hover:border-border"
+                                className="group relative rounded-xl border border-black/[0.07] bg-white p-4 text-left shadow-sm transition-colors hover:border-black/15 hover:bg-neutral-50"
                             >
                                 <div className="mb-2 flex items-start justify-between gap-2">
-                                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm text-blue-600">
+                                    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.06] bg-neutral-50 text-blue-600">
                                         <MessageSquare className="h-4 w-4" />
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => removePinnedCard(card.id)}
-                                        className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-muted"
+                                        className="rounded p-1 text-neutral-400 opacity-0 transition-opacity hover:bg-white hover:text-neutral-950 group-hover:opacity-100"
                                         title={locale === 'zh' ? '移除' : 'Remove'}
                                     >
-                                        <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                        <Trash2 className="h-3.5 w-3.5" />
                                     </button>
                                 </div>
-                                <p className="text-sm font-medium text-foreground line-clamp-2">{card.question || (locale === 'zh' ? '未记录问题' : 'No question recorded')}</p>
-                                <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{card.answerPreview}</p>
+                                <p className="line-clamp-2 text-sm font-medium text-neutral-950">{card.question || (locale === 'zh' ? '未记录问题' : 'No question recorded')}</p>
+                                <p className="mt-1 line-clamp-2 text-xs text-neutral-500">{card.answerPreview}</p>
                                 {card.chain && (
                                     <div className="mt-2 flex flex-wrap gap-1">
                                         {card.chain.steps.map((step, i) => (
-                                            <Badge key={i} variant="outline" className="text-[9px] px-1.5 py-0">
+                                            <Badge key={i} variant="outline" className="border-black/[0.08] bg-white px-1.5 py-0 text-[9px]">
                                                 {step.name}
                                                 {step.hitCount ? ` (${step.hitCount})` : ''}
                                             </Badge>
                                         ))}
                                     </div>
                                 )}
-                                <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+                                <div className="mt-2 flex items-center justify-between text-[10px] text-neutral-500">
                                     <span>{new Date(card.timestamp).toLocaleDateString()}</span>
                                     {card.sourcesCount > 0 && (
                                         <span>{card.sourcesCount} {locale === 'zh' ? '个来源' : 'sources'}</span>
@@ -700,25 +709,28 @@ export default function AgentPage() {
                                 <button
                                     type="button"
                                     onClick={() => reaskPinned(card)}
-                                    className="mt-2 w-full rounded-md border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                                    className="mt-2 w-full rounded-full border border-black/[0.08] bg-white px-2 py-1 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-950"
                                 >
                                     {locale === 'zh' ? '在问答中重新提问' : 'Re-ask in Q&A'}
                                 </button>
                             </div>
                         ))}
                     </div>
-                </div>
+                </section>
             )}
 
             {/* Free question —— ADR 0015 共享 Composer（@ 引用 / 命令）+ ADR 0016 跨轮记忆 */}
-            <div>
-                <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-sm font-medium text-foreground">{t('agent.freeQuestion')}</h3>
+            <section className="rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                    <div>
+                        <h3 className="text-sm font-semibold text-neutral-950">{t('agent.freeQuestion')}</h3>
+                        <p className="mt-1 text-xs leading-5 text-neutral-500">{locale === 'zh' ? '使用共享 Composer 提问，可附带 @ 引用和 / 命令。' : 'Ask with the shared Composer, including @ references and / commands.'}</p>
+                    </div>
                     {askConversationId && (
                         <button
                             type="button"
                             onClick={startNewAskConversation}
-                            className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                            className="shrink-0 rounded-full border border-black/[0.08] bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-950"
                             title={locale === 'zh' ? '开启全新会话（清空跨轮记忆上下文）' : 'Start a fresh conversation (clears cross-turn memory)'}
                         >
                             {locale === 'zh' ? '＋ 新会话' : '＋ New conversation'}
@@ -743,39 +755,43 @@ export default function AgentPage() {
                         onClick={handleAsk}
                         disabled={!query.trim()}
                         size="icon"
-                        className="h-[44px] w-[44px] shrink-0"
+                        className="h-[44px] w-[44px] shrink-0 rounded-full"
                     >
                         {askMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                     </Button>
                 </div>
-            </div>
+            </section>
 
             {/* Active sessions (parallel, independent) */}
             {activeSessions.length > 0 && (
-                <div className="space-y-3">
+                <section className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="text-sm font-semibold text-neutral-950">{locale === 'zh' ? '运行中的会话' : 'Active sessions'}</h3>
+                        <Tag label={String(activeSessions.length)} variant="neutral" />
+                    </div>
                     {activeSessions.map((as) => {
                         const isRunning = as.status === 'pending' || as.status === 'running'
                         return (
                             <Card key={as.id} className={cn(
-                                'transition-all',
-                                isRunning && 'border-blue-300/50 shadow-sm',
+                                'border-black/[0.07] bg-white shadow-sm transition-all',
+                                isRunning && 'border-blue-200',
                             )}>
                                 {/* Session header — always visible */}
-                                <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border/30">
+                                <div className="flex items-center gap-2 border-b border-black/[0.06] bg-neutral-50/70 px-4 py-2.5">
                                     {isRunning && <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 shrink-0" />}
                                     <StatusBadge status={as.status} t={t} />
-                                    <span className="text-xs font-medium text-foreground truncate">{as.label}</span>
-                                    <span className="text-[10px] text-muted-foreground ml-auto mr-2">{as.steps.length} steps</span>
-                                    <button onClick={() => toggleCollapse(as.id)} className="p-1 hover:bg-muted rounded">
+                                    <span className="truncate text-xs font-medium text-neutral-950">{as.label}</span>
+                                    <span className="ml-auto mr-2 text-[10px] text-neutral-500">{as.steps.length} steps</span>
+                                    <button onClick={() => toggleCollapse(as.id)} className="rounded p-1 text-neutral-500 hover:bg-white hover:text-neutral-950">
                                         {as.collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                                     </button>
                                     {isRunning && (
-                                        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => cancelSession(as.id)}>
+                                        <Button variant="ghost" size="sm" className="h-6 rounded-full px-2 text-xs" onClick={() => cancelSession(as.id)}>
                                             {t('agent.cancel')}
                                         </Button>
                                     )}
                                     {!isRunning && (
-                                        <button onClick={() => dismissSession(as.id)} className="p-1 hover:bg-muted rounded text-muted-foreground">
+                                        <button onClick={() => dismissSession(as.id)} className="rounded p-1 text-neutral-400 hover:bg-white hover:text-neutral-950">
                                             <X className="h-3.5 w-3.5" />
                                         </button>
                                     )}
@@ -786,17 +802,17 @@ export default function AgentPage() {
                                     <CardContent className="p-4 space-y-3">
                                         {/* Memory recall panel */}
                                         {as.memoryRecalls.length > 0 && (
-                                            <div className="rounded-lg border border-purple-200 bg-purple-50/50 p-3">
-                                                <div className="flex items-center gap-2 text-sm font-medium text-purple-700 mb-2">
+                                            <div className="rounded-xl border border-black/[0.07] bg-neutral-50/70 p-3">
+                                                <div className="mb-2 flex items-center gap-2 text-sm font-medium text-neutral-950">
                                                     <Sparkles className="h-4 w-4" />
                                                     <span>记忆回忆: {as.memoryRecalls.reduce((sum, r) => sum + r.count, 0)} 条相关记忆</span>
                                                 </div>
                                                 <div className="space-y-1">
                                                     {as.memoryRecalls.flatMap(r => r.memories).map(m => (
-                                                        <div key={m.id} className="text-xs text-purple-600">
-                                                            <Badge variant="outline" className="mr-1 text-[10px] px-1 py-0">{m.type}</Badge>
+                                                        <div key={m.id} className="text-xs text-neutral-600">
+                                                            <Badge variant="outline" className="mr-1 border-black/[0.08] bg-white px-1 py-0 text-[10px]">{m.type}</Badge>
                                                             <span className="font-medium">{m.title}</span>
-                                                            <span className="text-muted-foreground ml-1">— {m.content.slice(0, 100)}{m.content.length > 100 ? '...' : ''}</span>
+                                                            <span className="ml-1 text-neutral-500">— {m.content.slice(0, 100)}{m.content.length > 100 ? '...' : ''}</span>
                                                         </div>
                                                     ))}
                                                 </div>
@@ -829,7 +845,7 @@ export default function AgentPage() {
                                             <MarkdownView
                                                 markdown={as.result}
                                                 compact
-                                                className="rounded-lg border bg-white p-4"
+                                                className="rounded-xl border border-black/[0.07] bg-white p-4"
                                             />
                                         )}
 
@@ -848,7 +864,7 @@ export default function AgentPage() {
 
                                         {/* Error */}
                                         {as.status === 'failed' && as.error && (
-                                            <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs text-destructive">
+                                            <div className="rounded-xl border border-red-100 bg-red-50/70 px-4 py-3 text-xs text-red-700">
                                                 {as.error}
                                             </div>
                                         )}
@@ -857,15 +873,17 @@ export default function AgentPage() {
                             </Card>
                         )
                     })}
-                </div>
+                </section>
             )}
 
             {/* Empty state */}
             {activeSessions.length === 0 && sessions.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground">
-                    <Bot className="mb-3 h-10 w-10 opacity-30" />
-                    <p className="text-sm">{t('agent.noResult')}</p>
-                </div>
+                <EmptyState
+                    icon={<Bot className="h-10 w-10" />}
+                    title={t('agent.noResult')}
+                    description={locale === 'zh' ? '选择一个策略、分析视图，或直接在 Composer 中提问。' : 'Choose a strategy, open an analysis view, or ask directly in the Composer.'}
+                    className="py-10"
+                />
             )}
 
             {/* Memory management */}
@@ -873,38 +891,41 @@ export default function AgentPage() {
 
             {/* Session history */}
             {sessions.length > 0 && (
-                <div>
-                    <h3 className="mb-3 text-sm font-medium text-foreground flex items-center gap-2">
-                        <History className="h-4 w-4" />
-                        {t('agent.history')}
-                    </h3>
-                    <div className="space-y-1.5">
+                <section className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="flex items-center gap-2 text-sm font-semibold text-neutral-950">
+                            <History className="h-4 w-4 text-neutral-500" />
+                            {t('agent.history')}
+                        </h3>
+                        <Tag label={String(Math.min(sessions.length, 10))} variant="neutral" />
+                    </div>
+                    <div className="space-y-1.5 rounded-xl border border-black/[0.07] bg-white p-2 shadow-sm">
                         {sessions.slice(0, 10).map((s) => (
                             <button
                                 key={s.id}
                                 onClick={() => loadSession(s.id)}
                                 className={cn(
-                                    'flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-muted/30',
-                                    activeSessions.some(as => as.id === s.id) ? 'border-foreground/20 bg-muted/20' : 'border-border/50',
+                                    'flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-neutral-50',
+                                    activeSessions.some(as => as.id === s.id) ? 'border-black/20 bg-neutral-50' : 'border-transparent',
                                 )}
                             >
                                 <StatusDot status={s.status} />
                                 <div className="min-w-0 flex-1">
-                                    <p className="truncate text-xs font-medium text-foreground">
+                                    <p className="truncate text-xs font-medium text-neutral-950">
                                         {s.strategy && s.strategy !== 'free'
                                             ? s.strategy.replace(/_/g, ' ')
                                             : s.task_type === 'ask' ? 'Free question' : s.task_type}
                                     </p>
-                                    <p className="text-xs text-muted-foreground flex items-center gap-1">
+                                    <p className="flex items-center gap-1 text-xs text-neutral-500">
                                         <Clock className="h-3 w-3" />
                                         {new Date(s.created_at).toLocaleString()}
                                     </p>
                                 </div>
-                                <span className="text-xs text-muted-foreground">{s.step_count} steps</span>
+                                <span className="text-xs text-neutral-500">{s.step_count} steps</span>
                             </button>
                         ))}
                     </div>
-                </div>
+                </section>
             )}
         </div>
     )
@@ -921,7 +942,7 @@ function SaveAsDeckButton({ sessionId, t, queryClient }: { sessionId: string; t:
 
     if (!show) {
         return (
-            <Button variant="outline" size="sm" className="gap-2" onClick={() => setShow(true)}>
+            <Button variant="outline" size="sm" className="gap-2 rounded-full border-black/[0.08] bg-white hover:bg-neutral-50" onClick={() => setShow(true)}>
                 <Layers className="h-4 w-4" /> {t('agent.saveAsDeck')}
             </Button>
         )
@@ -929,10 +950,10 @@ function SaveAsDeckButton({ sessionId, t, queryClient }: { sessionId: string; t:
     return (
         <div className="flex items-center gap-2">
             <input value={name} onChange={e => setName(e.target.value)} placeholder={t('agent.deckName')}
-                className="rounded-md border border-input bg-background px-2 py-1 text-xs w-40" />
-            <Button size="sm" className="h-7 text-xs" disabled={!name.trim()} isLoading={mutation.isPending}
+                className="h-7 w-40 rounded-full border border-black/[0.08] bg-white px-2.5 text-xs outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5" />
+            <Button size="sm" className="h-7 rounded-full text-xs" disabled={!name.trim()} isLoading={mutation.isPending}
                 onClick={() => mutation.mutate({ name: name.trim() })}>{t('common.save')}</Button>
-            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setShow(false); setName('') }}>{t('common.cancel')}</Button>
+            <Button variant="ghost" size="sm" className="h-7 rounded-full text-xs" onClick={() => { setShow(false); setName('') }}>{t('common.cancel')}</Button>
         </div>
     )
 }
@@ -995,47 +1016,47 @@ function StepsList({ steps, t }: { steps: (AgentStep | LiveStep)[]; t: (key: str
                     const fullStep = step as AgentStep
 
                     return (
-                        <div key={step.step_number} className="rounded-lg border border-border/50 bg-white">
+                        <div key={step.step_number} className="rounded-lg border border-black/[0.07] bg-white">
                             <button
                                 onClick={() => toggleStep(step.step_number)}
-                                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/30 transition-colors rounded-lg"
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-neutral-50"
                             >
                                 <StepIcon className={cn(
                                     'h-3.5 w-3.5 shrink-0',
                                     step.status === 'success' && 'text-green-600',
                                     step.status === 'failed' && 'text-destructive',
                                     step.status === 'running' && 'text-blue-600 animate-spin',
-                                    step.status === 'pending' && 'text-muted-foreground',
+                                    step.status === 'pending' && 'text-neutral-400',
                                 )} />
-                                <span className="font-mono text-xs text-muted-foreground w-5">#{step.step_number}</span>
-                                <span className="text-xs font-medium text-foreground">
+                                <span className="w-5 font-mono text-xs text-neutral-400">#{step.step_number}</span>
+                                <span className="text-xs font-medium text-neutral-950">
                                     {isReason ? t('agent.stepReason') : step.tool_name || t('agent.stepAct')}
                                 </span>
                                 {(step.duration_ms ?? 0) > 0 && (
-                                    <span className="text-xs text-muted-foreground ml-auto mr-1">
+                                    <span className="ml-auto mr-1 text-xs text-neutral-500">
                                         {step.duration_ms}ms
                                     </span>
                                 )}
-                                {expanded ? <ChevronDown className="h-3 w-3 text-muted-foreground" /> : <ChevronRight className="h-3 w-3 text-muted-foreground" />}
+                                {expanded ? <ChevronDown className="h-3 w-3 text-neutral-400" /> : <ChevronRight className="h-3 w-3 text-neutral-400" />}
                             </button>
                             {expanded && (
-                                <div className="border-t border-border/30 px-3 py-2 text-xs space-y-2">
+                                <div className="space-y-2 border-t border-black/[0.06] px-3 py-2 text-xs">
                                     {(step.reasoning || fullStep.reasoning) && (
                                         <div>
-                                            <span className="font-medium text-muted-foreground">{t('agent.stepReason')}:</span>
-                                            <p className="mt-0.5 text-foreground whitespace-pre-wrap">{step.reasoning || fullStep.reasoning}</p>
+                                            <span className="font-medium text-neutral-500">{t('agent.stepReason')}:</span>
+                                            <p className="mt-0.5 whitespace-pre-wrap text-neutral-950">{step.reasoning || fullStep.reasoning}</p>
                                         </div>
                                     )}
                                     {fullStep.tool_input && (
                                         <div>
-                                            <span className="font-medium text-muted-foreground">Input:</span>
-                                            <pre className="mt-0.5 overflow-x-auto rounded bg-muted/50 p-2 text-foreground">{formatJSON(fullStep.tool_input)}</pre>
+                                            <span className="font-medium text-neutral-500">Input:</span>
+                                            <pre className="mt-0.5 overflow-x-auto rounded bg-neutral-50 p-2 text-neutral-950">{formatJSON(fullStep.tool_input)}</pre>
                                         </div>
                                     )}
                                     {fullStep.tool_output && (
                                         <div>
-                                            <span className="font-medium text-muted-foreground">Output:</span>
-                                            <pre className="mt-0.5 max-h-[200px] overflow-auto rounded bg-muted/50 p-2 text-foreground">{truncateOutput(fullStep.tool_output, 2000)}</pre>
+                                            <span className="font-medium text-neutral-500">Output:</span>
+                                            <pre className="mt-0.5 max-h-[200px] overflow-auto rounded bg-neutral-50 p-2 text-neutral-950">{truncateOutput(fullStep.tool_output, 2000)}</pre>
                                         </div>
                                     )}
                                 </div>

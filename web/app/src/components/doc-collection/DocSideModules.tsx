@@ -107,7 +107,7 @@ export function DocSideModules({ framework, attachments, locale = 'zh', onUpdate
 
     return (
         <aside className="space-y-3">
-            <div className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">
                 <Layers className="h-3.5 w-3.5" />
                 {locale === 'zh' ? '功能模块' : 'Modules'}
             </div>
@@ -202,27 +202,27 @@ function ModuleCard({
     }
 
     return (
-        <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-            {/* Header */}
+        <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
             <button
                 onClick={onToggle}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-muted/40"
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-neutral-50"
             >
-                <span className="text-foreground">{meta.icon}</span>
-                <span className="text-sm font-medium text-foreground">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-black/[0.06] bg-neutral-50 text-neutral-600">
+                    {meta.icon}
+                </span>
+                <span className="text-sm font-medium text-neutral-950">
                     {locale === 'zh' ? meta.labelZh : meta.labelEn}
                 </span>
                 {hasContent && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />}
                 <ChevronDown
-                    className={`ml-auto h-4 w-4 text-muted-foreground transition-transform ${expanded ? '' : '-rotate-90'}`}
+                    className={`ml-auto h-4 w-4 text-neutral-400 transition-transform ${expanded ? '' : '-rotate-90'}`}
                 />
             </button>
 
             {expanded && (
-                <div className="border-t border-border/40">
-                    {/* Toolbar */}
-                    <div className="flex items-center justify-between gap-2 border-b border-border/30 bg-muted/20 px-3 py-1.5">
-                        <p className="line-clamp-1 flex-1 text-[10px] leading-4 text-muted-foreground">
+                <div className="border-t border-black/[0.06]">
+                    <div className="flex items-center justify-between gap-2 border-b border-black/[0.06] bg-neutral-50/80 px-3 py-1.5">
+                        <p className="line-clamp-1 flex-1 text-[10px] leading-4 text-neutral-500">
                             {locale === 'zh' ? meta.descZh : meta.descEn}
                         </p>
                         <div className="flex shrink-0 items-center gap-1">
@@ -231,7 +231,7 @@ function ModuleCard({
                                     <button
                                         onClick={handleRun}
                                         disabled={running}
-                                        className="flex items-center gap-1 rounded border border-border bg-foreground px-1.5 py-0.5 text-[10px] font-medium text-background hover:opacity-90 disabled:opacity-50"
+                                        className="flex items-center gap-1 rounded-full border border-primary bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground hover:brightness-95 disabled:opacity-50"
                                         title={locale === 'zh' ? '运行 agent 抽取' : 'Run agent extraction'}
                                     >
                                         {running ? (
@@ -248,7 +248,7 @@ function ModuleCard({
                                     {hasContent && (
                                         <button
                                             onClick={handleClear}
-                                            className="rounded p-0.5 text-muted-foreground hover:text-destructive"
+                                            className="rounded-full p-0.5 text-neutral-400 hover:bg-red-50 hover:text-destructive"
                                             title={locale === 'zh' ? '清空' : 'Clear'}
                                         >
                                             <Trash2 className="h-3 w-3" />
@@ -256,17 +256,17 @@ function ModuleCard({
                                     )}
                                 </>
                             )}
-                            <div className="flex overflow-hidden rounded border border-border">
+                            <div className="flex overflow-hidden rounded-full border border-black/[0.08] bg-white p-0.5">
                                 <button
                                     onClick={() => setMode('preview')}
-                                    className={`flex items-center px-1.5 py-0.5 text-[10px] ${mode === 'preview' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                                    className={`flex items-center rounded-full px-1.5 py-0.5 text-[10px] transition-colors ${mode === 'preview' ? 'bg-primary text-primary-foreground' : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950'}`}
                                     title={locale === 'zh' ? '预览' : 'Preview'}
                                 >
                                     <Eye className="h-3 w-3" />
                                 </button>
                                 <button
                                     onClick={() => setMode('edit')}
-                                    className={`flex items-center px-1.5 py-0.5 text-[10px] ${mode === 'edit' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                                    className={`flex items-center rounded-full px-1.5 py-0.5 text-[10px] transition-colors ${mode === 'edit' ? 'bg-primary text-primary-foreground' : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950'}`}
                                     title={locale === 'zh' ? '编辑' : 'Edit'}
                                 >
                                     <Pencil className="h-3 w-3" />
@@ -282,7 +282,7 @@ function ModuleCard({
                                 <MarkdownView markdown={value} compact />
                             ) : (
                                 <div className="flex flex-col items-center gap-2 py-6 text-center">
-                                    <p className="text-[11px] text-muted-foreground/70">
+                                    <p className="text-[11px] text-neutral-500">
                                         {isAgent
                                             ? locale === 'zh' ? '尚未运行该 agent 抽取' : 'Agent extraction not run yet'
                                             : locale === 'zh' ? '该文档暂无框架' : 'No framework yet'}
@@ -291,7 +291,7 @@ function ModuleCard({
                                         <button
                                             onClick={handleRun}
                                             disabled={running}
-                                            className="flex items-center gap-1.5 rounded-md border border-border bg-foreground px-2.5 py-1 text-[11px] font-medium text-background hover:opacity-90 disabled:opacity-50"
+                                            className="flex items-center gap-1.5 rounded-full border border-primary bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:brightness-95 disabled:opacity-50"
                                         >
                                             {running ? (
                                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -303,7 +303,7 @@ function ModuleCard({
                                     ) : (
                                         <button
                                             onClick={() => setMode('edit')}
-                                            className="rounded border border-border px-2 py-0.5 text-[11px] text-foreground hover:bg-muted"
+                                            className="rounded-full border border-black/[0.08] bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:text-neutral-950"
                                         >
                                             {locale === 'zh' ? '开始编辑' : 'Start editing'}
                                         </button>
@@ -319,7 +319,7 @@ function ModuleCard({
                                 placeholder={locale === 'zh'
                                     ? '输入 markdown…（失焦或 ⌘/Ctrl+Enter 保存）'
                                     : 'Markdown…(save on blur or ⌘/Ctrl+Enter)'}
-                                className="h-[300px] w-full resize-none rounded-md border border-input bg-background p-2 font-mono text-[11px] leading-5 outline-none focus:ring-1 focus:ring-ring/40"
+                                className="h-[300px] w-full resize-none rounded-lg border border-black/[0.08] bg-white p-2 font-mono text-[11px] leading-5 text-neutral-800 outline-none placeholder:text-neutral-400 focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
                                 spellCheck={false}
                             />
                         )}
