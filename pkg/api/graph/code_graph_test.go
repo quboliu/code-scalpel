@@ -352,3 +352,78 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIdsAndDependencies(t *testing.T) 
 		t.Fatalf("dependency totals = %#v, want {3,1}", c)
 	}
 }
+
+// TestBuildCardsUaCodeGraphAnchorsJoernShapeByDirectory locks the language-agnostic
+// builder fix (root cause #2): for joern sources (rust/cpp/c/python) the File path is
+// carried in name (file/file_path/path empty) and there are NO Package nodes / no
+// Package-CONTAINS-File membership. The structural view must still (a) stamp each
+// symbol's fileId so the frontend keeps it (cardsUaCodeAdapter drops fileId-less
+// symbols), and (b) group every node into a layer by the directory of its own file,
+// mirroring the Map GeoJSON ground truth (path.Dir(FileID)). Before the fix non-Go
+// sources returned fileId-less symbols and zero layers.
+func TestBuildCardsUaCodeGraphAnchorsJoernShapeByDirectory(t *testing.T) {
+	projection := &neo4j.CodeDisplayProjection{
+		Nodes: []neo4j.Node{
+			// joern File nodes: repo-relative path lives in name; file/file_path/path empty.
+			{ID: "file:a", Type: "File", Name: "tokio/benches/copy.rs", Properties: map[string]any{"name": "tokio/benches/copy.rs"}},
+			{ID: "file:b", Type: "File", Name: "tokio/net/tcp.rs", Properties: map[string]any{"name": "tokio/net/tcp.rs"}},
+			// joern symbols: file property holds the path.
+			{ID: "sym:a1", Type: "Method", Name: "copy_mem", Properties: map[string]any{"file": "tokio/benches/copy.rs", "start_line": 10}},
+			{ID: "sym:b1", Type: "Struct", Name: "TcpStream", Properties: map[string]any{"file": "tokio/net/tcp.rs", "start_line": 20}},
+		},
+		// As the projection's name-fallback anchoring resolves them (fix #1):
+		SymbolFile: map[string]string{"sym:a1": "file:a", "sym:b1": "file:b"},
+		// joern has no Package nodes and no Package-CONTAINS-File membership.
+		SymbolPackage:   map[string]string{},
+		FilePackage:     map[string]string{},
+		SelectionReason: map[string]string{"sym:a1": "all", "sym:b1": "all"},
+		Budget:          neo4j.DefaultCodeDisplayBudget(),
+	}
+
+	out := BuildCardsUaCodeGraph(&models.Project{Name: "tokio", Language: "Rust"}, projection, "graph-v1")
+
+	nodesByID := map[string]CardsUaCodeNode{}
+	for _, n := range out.Nodes {
+		nodesByID[n.ID] = n
+	}
+
+	// (a) symbols anchor: fileId stamped so the frontend keeps them.
+	if got := nodesByID["sym:a1"].CodeMeta["fileId"]; got != "file:a" {
+		t.Fatalf("sym:a1 fileId = %v, want file:a", got)
+	}
+	if got := nodesByID["sym:b1"].CodeMeta["fileId"]; got != "file:b" {
+		t.Fatalf("sym:b1 fileId = %v, want file:b", got)
+	}
+
+	// (b) directory grouping: every node grouped by path.Dir of its file (no Package node).
+	wantGroup := map[string]string{
+		"file:a": "tokio/benches",
+		"sym:a1": "tokio/benches",
+		"file:b": "tokio/net",
+		"sym:b1": "tokio/net",
+	}
+	for id, want := range wantGroup {
+		if got := nodesByID[id].CodeMeta["packageId"]; got != want {
+			t.Fatalf("node %q packageId = %v, want %q", id, got, want)
+		}
+	}
+
+	// joern file nodes display their name-carried path.
+	if got := nodesByID["file:a"].FilePath; got != "tokio/benches/copy.rs" {
+		t.Fatalf("file:a filePath = %q, want tokio/benches/copy.rs", got)
+	}
+
+	// layers form by directory (this was 0 before the fix).
+	layerNames := map[string]bool{}
+	for _, l := range out.Layers {
+		layerNames[l.Name] = true
+	}
+	for _, want := range []string{"tokio/benches", "tokio/net"} {
+		if !layerNames[want] {
+			t.Fatalf("missing %q layer; layers = %#v", want, out.Layers)
+		}
+	}
+	if got := len(out.Layers); got != 2 {
+		t.Fatalf("layers = %d, want 2: %#v", got, out.Layers)
+	}
+}

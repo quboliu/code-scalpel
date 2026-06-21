@@ -3,6 +3,7 @@ package neo4j
 import (
 	"context"
 	"fmt"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -356,16 +357,21 @@ func (c *Client) readNodeList(ctx context.Context, query string, params map[stri
 	return out.([]Node), nil
 }
 
+// fileByPathIndex 把 File 节点按其"路径属性"建索引（路径 -> fileID），供 symbol.file 精确等值
+// anchoring。键表 first-non-empty 语义做到语言无关：Go/TS worker 把全路径写在 `file`（File.name
+// 只是 basename，永不被取到 → 零回归、无 basename 污染）；joern 系（rust/cpp/c/python）把 `file`/
+// `file_path`/`path` 留空、全路径写在 `name`，故回退到 `name`。两类 worker 的 symbol.file 与对应
+// File 路径属性载体一致（同一 worker 产出），精确等值即可匹配（已 cypher 实测各语言 100% 覆盖）。
 func fileByPathIndex(files []Node) map[string]string {
 	idx := make(map[string]string, len(files))
 	for _, f := range files {
-		path := codeStringProp(f.Properties, "file", "file_path", "path")
-		if path == "" {
+		fpath := codeStringProp(f.Properties, "file", "file_path", "path", "name")
+		if fpath == "" {
 			continue
 		}
 		// 同路径多文件节点（异常）取字典序最小 id，保持确定性。
-		if existing, ok := idx[path]; !ok || f.ID < existing {
-			idx[path] = f.ID
+		if existing, ok := idx[fpath]; !ok || f.ID < existing {
+			idx[fpath] = f.ID
 		}
 	}
 	return idx
@@ -456,11 +462,14 @@ func assembleCodeDisplayProjection(raw rawCodeProjection, budget CodeDisplayBudg
 		groups := map[string][]projectedSymbol{}
 		groupOrder := make([]string, 0)
 		for i := range raw.symbols {
-			pkg := symbolPackage[raw.symbols[i].id] // 孤儿符号归 "" 组，仍参与采样
-			if _, ok := groups[pkg]; !ok {
-				groupOrder = append(groupOrder, pkg)
+			// 分桶键语言无关：有真实包用包；无真实包但已 anchor 到 file 的（rust/cpp/c/python：
+			// 无 Package-CONTAINS-File）按文件目录分桶，避免整门语言塌进单一 "" 桶被 128 截断；
+			// 仍未 anchor 的（java：无 File 节点）留 "" 桶，被 128 截断（诚实、无膨胀）。
+			key := codeSamplingGroupKey(symbolPackage, symbolFile, raw.symbols[i])
+			if _, ok := groups[key]; !ok {
+				groupOrder = append(groupOrder, key)
 			}
-			groups[pkg] = append(groups[pkg], raw.symbols[i])
+			groups[key] = append(groups[key], raw.symbols[i])
 		}
 		sort.Strings(groupOrder)
 		for _, pkg := range groupOrder {
@@ -566,6 +575,27 @@ func assembleCodeDisplayProjection(raw rawCodeProjection, budget CodeDisplayBudg
 		EdgeTotals:      edgeTotals,
 		ImportAvailable: len(raw.imports),
 	}
+}
+
+// codeSamplingGroupKey 给截断采样选分桶键，语言无关、对标地图 ground-truth（map_geojson.go:255
+// `pkg := PackageID; if pkg==""{ pkg = path.Dir(FileID) }`）：
+//  1. 有真实包归属（Go/TS：file->CONTAINS->package）→ 用 raw packageID，与现状一致；
+//  2. 无真实包但已 anchor 到 file（rust/cpp/c/python：无 Package-CONTAINS-File）→ 按符号文件的目录
+//     分桶，使每包预算（MaxSymbolsPerPackage）按目录铺开，而非整门语言塌进一个 "" 桶被截断成 128；
+//  3. 仍未 anchor（java：无 File 节点，symbolFile 为空）→ 留 "" 桶（被 128 截断，诚实、不膨胀）。
+//
+// 此键仅用于采样分桶（确定性即可），无需等于 builder 的展示组；joern 路径无 /source/ 前缀，
+// path.Dir 的目录划分与 builder 的归一化目录划分一致。
+func codeSamplingGroupKey(symbolPackage, symbolFile map[string]string, sym projectedSymbol) string {
+	if pkg := symbolPackage[sym.id]; pkg != "" {
+		return pkg
+	}
+	if symbolFile[sym.id] != "" {
+		if dir := path.Dir(sym.file); dir != "" && dir != "." {
+			return dir
+		}
+	}
+	return ""
 }
 
 // sortProjectedSymbols 按 03-design 排序：exported boost 在前（可靠字段才生效，非 Go 恒 false），

@@ -81,13 +81,38 @@ func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisp
 	}
 
 	// Normalize every raw package node id to a clean, GeoJSON-aligned grouping id
-	// (repo-relative path) so the structural view groups by the same top-level
-	// segment as the Map; this clean id is also the dependency-edge endpoint key.
+	// (repo-relative path). Kept ONLY for re-keying package->package dependency edges
+	// (their endpoints are raw package ids); node grouping uses groupForNode below.
 	packageGroups := buildCardsUaPackageGroups(packages, files, packageForNode)
 
-	// Family colors by clean package group, reusing the Map pkgColors palette so
-	// districts share a hue family with the Map (one color per top-level dir).
-	colors := pkgColors(distinctPackageGroups(packageGroups))
+	// groupForNode resolves every node's clean grouping id (layer / codeMeta.packageId),
+	// language-agnostically, mirroring the Map GeoJSON ground truth (map_geojson.go:
+	// `pkg := PackageID; if pkg=="" { pkg = path.Dir(FileID) }`). Real package membership
+	// wins, keeping Go/TS grouping identical; rust/cpp/c/python have no
+	// Package-CONTAINS-File edges, so each node falls back to the directory of its own
+	// source file (joern stores that path in File.name). This is what makes the
+	// structural view group into layers for the native non-Go sources.
+	groupForNode := make(map[string]string, len(nodesByID))
+	for id, node := range nodesByID {
+		if g := packageGroups[packageForNode[id]]; g != "" {
+			groupForNode[id] = g
+			continue
+		}
+		switch cardsUaCodeRole(node) {
+		case "package":
+			groupForNode[id] = cardsUaExternalPackageLayer
+		case "file":
+			groupForNode[id] = cardsUaGroupFromFileNode(node)
+		case "symbol":
+			if fileNode, ok := files[fileForNode[id]]; ok {
+				groupForNode[id] = cardsUaGroupFromFileNode(fileNode)
+			}
+		}
+	}
+
+	// Family colors by clean group, reusing the Map pkgColors palette so districts
+	// share a hue family with the Map (one color per top-level dir).
+	colors := pkgColors(distinctPackageGroups(groupForNode))
 
 	// Relation-edge degree (returned graph) + coupling metrics per clean group +
 	// per-file symbol counts (real structural metrics, replacing the constant-0
@@ -98,8 +123,8 @@ func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisp
 	for _, e := range projection.RelationEdges {
 		relDegree[e.SrcID]++
 		relDegree[e.DstID]++
-		gs := packageGroups[packageForNode[e.SrcID]]
-		gt := packageGroups[packageForNode[e.DstID]]
+		gs := groupForNode[e.SrcID]
+		gt := groupForNode[e.DstID]
 		if gs == "" || gt == "" {
 			continue
 		}
@@ -114,7 +139,7 @@ func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisp
 	fileCountByGroup := map[string]int{}
 	fileSymbolCount := map[string]int{}
 	for id, node := range nodesByID {
-		group := packageGroups[packageForNode[id]]
+		group := groupForNode[id]
 		switch cardsUaCodeRole(node) {
 		case "symbol":
 			if group != "" {
@@ -133,7 +158,7 @@ func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisp
 	outNodes := make([]CardsUaCodeNode, 0, len(nodesByID))
 	for _, node := range sortedGraphNodesByID(nodesByID) {
 		role := cardsUaCodeRole(node)
-		group := packageGroups[packageForNode[node.ID]]
+		group := groupForNode[node.ID]
 		metric := codeNodeMetrics{
 			color:           colors[group],
 			displayDegree:   projection.DisplayDegree[node.ID],
@@ -322,10 +347,7 @@ func buildCardsUaPackageGroups(packages, files map[string]GraphNode, packageForN
 		if packageID == "" {
 			continue
 		}
-		rel := cardsUaPackagePathFromFile(firstStringProperty(fileNode.Properties, "file_path", "file", "path"))
-		if rel == "" {
-			rel = cardsUaRootPackageLayer
-		}
+		rel := cardsUaGroupFromFileNode(fileNode)
 		// Every file of a package shares a directory; on the rare disagreement keep
 		// the lexicographically-smallest path so the grouping stays deterministic.
 		if existing, ok := relByPackage[packageID]; !ok || rel < existing {
@@ -341,6 +363,18 @@ func buildCardsUaPackageGroups(packages, files map[string]GraphNode, packageForN
 		}
 	}
 	return groups
+}
+
+// cardsUaGroupFromFileNode derives a file node's clean directory grouping id. It reads
+// the path joern stores in File.name as a fallback (joern File nodes leave
+// file/file_path/path empty), so the same helper works for Go/TS (path in file) and
+// rust/cpp/c/python (path in name). Module-root files map to the shared "(root)" layer.
+func cardsUaGroupFromFileNode(fileNode GraphNode) string {
+	rel := cardsUaPackagePathFromFile(firstStringProperty(fileNode.Properties, "file_path", "file", "path", "name"))
+	if rel == "" {
+		return cardsUaRootPackageLayer
+	}
+	return rel
 }
 
 // cardsUaPackagePathFromFile derives a package's repo-relative directory from one of
@@ -391,6 +425,11 @@ func cardsUaCodeNodeType(node GraphNode, role string) string {
 
 func cardsUaCodeNodeFromGraphNode(node GraphNode, role, packageID, fileID string, metric codeNodeMetrics, project *models.Project) CardsUaCodeNode {
 	filePath := firstStringProperty(node.Properties, "file_path", "file", "path")
+	if filePath == "" && role == "file" {
+		// joern File nodes carry their repo-relative path in name (file/file_path/path
+		// empty); show it so the structural view labels non-Go file buildings correctly.
+		filePath = firstStringProperty(node.Properties, "name")
+	}
 	lineRange := lineRangeFromProperties(node.Properties)
 	name := strings.TrimSpace(node.Name)
 	if name == "" {

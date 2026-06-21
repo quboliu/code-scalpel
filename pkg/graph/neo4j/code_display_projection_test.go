@@ -131,6 +131,108 @@ func TestAssembleCodeProjectionSamplesWhenOverBudget(t *testing.T) {
 	}
 }
 
+// TestFileByPathIndexFallsBackToNameForJoern locks the language-agnostic File path
+// resolution (root cause #1). Go/TS File nodes carry the full path in `file`, so the
+// basename in `name` is never indexed (no pollution); joern File nodes (rust/cpp/c/
+// python) leave file/file_path/path empty and carry the full path in `name`, which must
+// still resolve so symbol.file can anchor.
+func TestFileByPathIndexFallsBackToNameForJoern(t *testing.T) {
+	files := []Node{
+		// Go shape: full path in file, basename in name.
+		{ID: "file:go", Properties: map[string]any{"file": "/tmp/job/source/pkg/agent/agent.go", "name": "agent.go"}},
+		// joern shape: file empty, full path in name.
+		{ID: "file:rust", Properties: map[string]any{"file": "", "name": "tokio/benches/copy.rs"}},
+	}
+	idx := fileByPathIndex(files)
+	if idx["/tmp/job/source/pkg/agent/agent.go"] != "file:go" {
+		t.Fatalf("go file not indexed by full path: %#v", idx)
+	}
+	if idx["tokio/benches/copy.rs"] != "file:rust" {
+		t.Fatalf("joern file not indexed by name-carried path: %#v", idx)
+	}
+	// Go basename must NOT become a key (file is non-empty, so name is never reached) —
+	// otherwise distinct Go files sharing a basename would collide.
+	if _, ok := idx["agent.go"]; ok {
+		t.Fatalf("go basename leaked into path index: %#v", idx)
+	}
+}
+
+// TestCodeSamplingGroupKey locks the language-agnostic sampling bucket key (root cause
+// #2a): real package wins; package-less-but-anchored symbols bucket by their file's
+// directory; still-unanchored symbols (java: no File node) stay in the "" bucket.
+func TestCodeSamplingGroupKey(t *testing.T) {
+	symbolPackage := map[string]string{"withpkg": "pkg:x"}
+	symbolFile := map[string]string{"withpkg": "file:1", "anchored": "file:2"}
+
+	if got := codeSamplingGroupKey(symbolPackage, symbolFile, projectionSym("withpkg", "proj/d/x.rs", 1, 1, false)); got != "pkg:x" {
+		t.Fatalf("withpkg key = %q, want pkg:x", got)
+	}
+	if got := codeSamplingGroupKey(symbolPackage, symbolFile, projectionSym("anchored", "proj/dir/y.rs", 1, 1, false)); got != "proj/dir" {
+		t.Fatalf("anchored key = %q, want proj/dir (path.Dir of file)", got)
+	}
+	if got := codeSamplingGroupKey(symbolPackage, symbolFile, projectionSym("orphan", "<includes>", 1, 1, false)); got != "" {
+		t.Fatalf("unanchored key = %q, want empty", got)
+	}
+}
+
+// TestAssembleCodeProjectionAnchorsJoernShapeByDirectory locks both fixes end-to-end on
+// a joern shape: File nodes carry the path in name (not file), there are NO Package
+// nodes (no Package-CONTAINS-File), yet every symbol still anchors to its file, and
+// over-budget sampling buckets symbols by directory instead of collapsing the whole
+// language into one "" bucket truncated to MaxSymbolsPerPackage.
+func TestAssembleCodeProjectionAnchorsJoernShapeByDirectory(t *testing.T) {
+	files := []Node{
+		{ID: "file:a", Type: "File", Properties: map[string]any{"name": "proj/dirA/a.rs"}},
+		{ID: "file:b", Type: "File", Properties: map[string]any{"name": "proj/dirB/b.rs"}},
+	}
+	raw := rawCodeProjection{
+		files:          files,
+		fileByPath:     fileByPathIndex(files), // exercises the name fallback
+		filePackage:    map[string]string{},    // joern: no Package-CONTAINS-File
+		internalPkgIDs: map[string]bool{},
+		symbols: []projectedSymbol{
+			projectionSym("a1", "proj/dirA/a.rs", 10, 1, false),
+			projectionSym("a2", "proj/dirA/a.rs", 10, 2, false),
+			projectionSym("b1", "proj/dirB/b.rs", 10, 1, false),
+			projectionSym("b2", "proj/dirB/b.rs", 10, 2, false),
+		},
+	}
+
+	// Anchoring works with zero Package nodes.
+	full := assembleCodeDisplayProjection(raw, DefaultCodeDisplayBudget())
+	for _, id := range []string{"a1", "a2", "b1", "b2"} {
+		if full.SymbolFile[id] == "" {
+			t.Fatalf("symbol %s did not anchor to a file (name-carried path): %#v", id, full.SymbolFile)
+		}
+	}
+	if full.SymbolFile["a1"] != "file:a" || full.SymbolFile["b1"] != "file:b" {
+		t.Fatalf("wrong anchoring: %#v", full.SymbolFile)
+	}
+
+	// Over budget: directory bucketing keeps a representative from BOTH directories.
+	// Without the fix all four collapse into one "" bucket and only one survives.
+	budget := CodeDisplayBudget{MaxSymbolsTotal: 3, MaxSymbolsPerPackage: 1, MinSymbolsPerPackage: 0, PolicyVersion: "test"}
+	sampled := assembleCodeDisplayProjection(raw, budget)
+	if !sampled.Truncated {
+		t.Fatalf("expected truncated")
+	}
+	dirs := map[string]bool{}
+	for id := range sampled.SelectionReason {
+		switch id {
+		case "a1", "a2":
+			dirs["dirA"] = true
+		case "b1", "b2":
+			dirs["dirB"] = true
+		}
+	}
+	if !dirs["dirA"] || !dirs["dirB"] {
+		t.Fatalf("directory bucketing failed: selected symbols span %#v, want both dirA and dirB", dirs)
+	}
+	if got := sampled.RoleTotals["symbol"].Returned; got != 2 {
+		t.Fatalf("returned symbols = %d, want 2 (one per directory bucket)", got)
+	}
+}
+
 // TestAssembleCodeProjectionAggregatesInternalImports locks the IMPORTS aggregation:
 // only internal->internal package imports become PackageImports (counted, deduped);
 // internal->external are dropped from edges but still counted in ImportAvailable.
