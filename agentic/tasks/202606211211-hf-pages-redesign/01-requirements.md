@@ -52,4 +52,10 @@
 - 每页或每 Phase 一个独立 commit，footer `task: 202606211211-hf-pages-redesign`。
 
 ## 进度
-逐页完成后回此勾选 + 在 05-delivery 记录。当前：首页（page 0）已 land（commit e90188ce）。
+- ✅ **Phase 0 首页** —— 真实 feed + hero 收紧（e90188ce）
+- ✅ **HF 设计系统基础** —— components/hf/ 7 组件（5f499028）
+- ✅ **Phase 1 列表页（6 页）** —— /codesets 金标准 + diagram-sets/market/skills/doc-collections/studio
+  全部收敛到统一 PageHeader+FilterRail+AssetCard，live 验证 console 0、功能零丢、卡数对真实数据
+- ⏳ **Phase 2 认证** + **Phase 4 配置/工作台**（进行中：派 Codex）
+- ⬜ Phase 3 codeset 详情+tab（model-detail 模式，最复杂）
+- ⬜ Phase 5 模板 + graph-db legacy 清理
