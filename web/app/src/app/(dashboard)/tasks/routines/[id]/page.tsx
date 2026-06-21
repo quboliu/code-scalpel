@@ -5,27 +5,34 @@
 import { use } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft } from 'lucide-react'
-import { api, type RoutineRun } from '@/lib/api'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { AlertTriangle, ArrowLeft, Bot, Clock3, History, Repeat } from 'lucide-react'
+import { api, type RoutineKind, type RoutineOrigin, type RoutineRun, type RoutineState } from '@/lib/api'
+import { AssetCard } from '@/components/hf/AssetCard'
+import { AssetGrid } from '@/components/hf/AssetGrid'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { cn, formatDate } from '@/lib/utils'
+import { useI18n, type Locale } from '@/lib/i18n'
 import { statusTone, normalizeStatus } from '@/lib/tasks/types'
 
-function fmt(s?: string): string {
+function fmt(s: string | undefined, locale: Locale): string {
     if (!s) return '—'
     const d = new Date(s)
-    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
+    return Number.isNaN(d.getTime()) ? '—' : formatDate(s, locale)
 }
 
 export default function RoutineDetailPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params)
+    const { t, locale } = useI18n()
+    const zh = locale === 'zh'
 
-    const { data: routine } = useQuery({
+    const { data: routine, isLoading: routineLoading, error: routineError } = useQuery({
         queryKey: ['routine', id],
         queryFn: () => api.routines.get(id),
         refetchInterval: 15000,
     })
-    const { data: runsData } = useQuery({
+    const { data: runsData, isLoading: runsLoading, error: runsError } = useQuery({
         queryKey: ['routine-runs', id],
         queryFn: () => api.routines.runs(id, 50),
         refetchInterval: 10000,
@@ -34,77 +41,171 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
 
     return (
         <div className="space-y-5">
-            <Link href="/tasks/routines" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-                <ArrowLeft className="h-4 w-4" /> 返回例程列表
+            <Link href="/tasks/routines" className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-950">
+                <ArrowLeft className="h-4 w-4" />
+                {t('tasks.routines.detail.back')}
             </Link>
 
-            {routine && (
-                <div>
-                    <h1 className="text-xl font-semibold tracking-tight text-foreground">{routine.name}</h1>
-                    {routine.description && <p className="mt-1 text-sm text-muted-foreground">{routine.description}</p>}
-                    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        <Info label="状态" value={routine.state} />
-                        <Info label="内核" value={routine.kind === 'agentic' ? 'AI' : `规则 (${routine.handler_key})`} />
-                        <Info label="调度" value={`${routine.schedule_kind}:${routine.schedule_expr}`} />
-                        <Info label="时区" value={routine.timezone} />
-                        <Info label="下次触发" value={fmt(routine.next_run_at)} />
-                        <Info label="上次运行" value={fmt(routine.last_run_at)} />
-                        <Info label="连续失败" value={String(routine.consecutive_failures)} />
-                        <Info label="来源" value={routine.origin} />
-                    </div>
-                    {routine.kind === 'agentic' && routine.prompt && (
-                        <Card className="mt-3">
-                            <CardContent className="py-3">
-                                <div className="text-xs font-medium text-muted-foreground">指令</div>
-                                <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{routine.prompt}</p>
-                            </CardContent>
-                        </Card>
-                    )}
-                </div>
-            )}
+            <PageHeader
+                title={routine?.name ?? t('tasks.routines.detail.title')}
+                count={`${runs.length} ${zh ? '次运行' : runs.length === 1 ? 'run' : 'runs'}`}
+                description={routine?.description || t('tasks.routines.detail.subtitle')}
+            />
 
-            <div>
-                <h2 className="mb-2 text-sm font-semibold text-foreground">运行历史</h2>
-                {runs.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">还没有运行记录。</p>
+            {routineLoading ? (
+                <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
+                    {Array.from({ length: 8 }).map((_, index) => (
+                        <CardSkeleton key={index} />
+                    ))}
+                </AssetGrid>
+            ) : routineError ? (
+                <EmptyState
+                    icon={<AlertTriangle className="h-10 w-10" />}
+                    title={t('tasks.routines.detail.loadError')}
+                    description={routineError instanceof Error ? routineError.message : undefined}
+                />
+            ) : routine ? (
+                <>
+                    <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
+                        <InfoCard label={t('tasks.routines.detail.state')} value={routineStateLabel(routine.state, t)} tone={stateTone(routine.state)} zh={zh} />
+                        <InfoCard label={t('tasks.routines.detail.kind')} value={routineKindDetail(routine.kind, routine.handler_key, t)} zh={zh} />
+                        <InfoCard label={t('tasks.routines.detail.schedule')} value={`${routine.schedule_kind}:${routine.schedule_expr}`} zh={zh} />
+                        <InfoCard label={t('tasks.routines.detail.timezone')} value={routine.timezone} zh={zh} />
+                        <InfoCard label={t('tasks.routines.detail.nextRun')} value={fmt(routine.next_run_at, locale)} zh={zh} />
+                        <InfoCard label={t('tasks.routines.detail.lastRun')} value={fmt(routine.last_run_at, locale)} zh={zh} />
+                        <InfoCard label={t('tasks.routines.detail.failures')} value={String(routine.consecutive_failures)} tone={routine.consecutive_failures > 0 ? 'text-rose-700' : undefined} zh={zh} />
+                        <InfoCard label={t('tasks.routines.detail.origin')} value={routineOriginLabel(routine.origin, t)} zh={zh} />
+                    </AssetGrid>
+
+                    {routine.kind === 'agentic' && routine.prompt && (
+                        <section className="space-y-2 rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
+                            <div className="flex items-center gap-2">
+                                <span className="flex h-6 w-6 items-center justify-center rounded-md border border-cyan-100 bg-cyan-50 text-cyan-700">
+                                    <Bot className="h-3.5 w-3.5" />
+                                </span>
+                                <h2 className="text-sm font-semibold text-neutral-900">{t('tasks.routines.detail.prompt')}</h2>
+                            </div>
+                            <p className="whitespace-pre-wrap text-sm leading-6 text-neutral-700">{routine.prompt}</p>
+                        </section>
+                    )}
+                </>
+            ) : null}
+
+            <section className="space-y-3 rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
+                <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md border border-black/[0.06] bg-neutral-50 text-neutral-600">
+                        <History className="h-3.5 w-3.5" />
+                    </span>
+                    <h2 className="text-sm font-semibold text-neutral-900">{t('tasks.routines.detail.history')}</h2>
+                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] text-neutral-500">{runs.length}</span>
+                </div>
+
+                {runsLoading ? (
+                    <div className="space-y-3">
+                        {Array.from({ length: 3 }).map((_, index) => (
+                            <CardSkeleton key={index} className="h-20" />
+                        ))}
+                    </div>
+                ) : runsError ? (
+                    <EmptyState
+                        icon={<AlertTriangle className="h-10 w-10" />}
+                        title={t('tasks.routines.detail.runsLoadError')}
+                        description={runsError instanceof Error ? runsError.message : undefined}
+                        className="py-10"
+                    />
+                ) : runs.length === 0 ? (
+                    <EmptyState
+                        icon={<Clock3 className="h-10 w-10" />}
+                        title={t('tasks.routines.detail.noRuns')}
+                        description={t('tasks.routines.detail.noRunsDesc')}
+                        className="py-10"
+                    />
                 ) : (
-                    <div className="space-y-2">
-                        {runs.map((run) => {
-                            const ns = normalizeStatus(run.status)
-                            return (
-                                <Card key={run.id}>
-                                    <CardContent className="py-3">
-                                        <div className="flex items-center gap-2">
-                                            <Badge className={statusTone(ns)}>{run.status}</Badge>
-                                            <span className="text-xs text-muted-foreground">{run.trigger === 'manual' ? '手动' : '定时'}</span>
-                                            <span className="text-xs text-muted-foreground">{fmt(run.created_at)}</span>
-                                            {run.duration_ms > 0 && (
-                                                <span className="text-xs text-muted-foreground">{(run.duration_ms / 1000).toFixed(1)}s</span>
-                                            )}
-                                            {run.session_id && (
-                                                <Link href={`/tasks/agent`} className="text-xs text-primary hover:underline">查看轨迹</Link>
-                                            )}
-                                        </div>
-                                        {run.error_message && <p className="mt-1 text-xs text-red-600">{run.error_message}</p>}
-                                        {run.output_summary && (
-                                            <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">{run.output_summary}</p>
-                                        )}
-                                    </CardContent>
-                                </Card>
-                            )
-                        })}
+                    <div className="flex flex-col divide-y divide-black/[0.06] overflow-hidden rounded-xl border border-black/[0.08]">
+                        {runs.map((run) => (
+                            <RunRow key={run.id} run={run} locale={locale} />
+                        ))}
                     </div>
                 )}
-            </div>
+            </section>
         </div>
     )
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function InfoCard({
+    label,
+    value,
+    tone,
+    zh,
+}: {
+    label: string
+    value: string
+    tone?: string
+    zh: boolean
+}) {
     return (
-        <div className="rounded-md border bg-card px-3 py-2">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className="mt-0.5 truncate text-sm font-medium text-foreground" title={value}>{value}</div>
-        </div>
+        <AssetCard
+            title={<span className={cn('truncate text-[15px] font-semibold text-neutral-950', tone)}>{value}</span>}
+            titleText={value}
+            description={label}
+            typeLabel={zh ? '详情' : 'Detail'}
+            typeIcon={<Repeat className="h-3.5 w-3.5" />}
+            typeIconClassName="border-emerald-100 bg-emerald-50 text-emerald-700"
+            tags={[{ key: 'label', label, variant: 'neutral' }]}
+        />
     )
+}
+
+function RunRow({ run, locale }: { run: RoutineRun; locale: Locale }) {
+    const { t } = useI18n()
+    const ns = normalizeStatus(run.status)
+    return (
+        <article className="px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+                <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold', statusTone(ns))}>
+                    {run.status}
+                </span>
+                <span className="text-xs text-neutral-500">
+                    {run.trigger === 'manual' ? t('tasks.routines.detail.triggerManual') : t('tasks.routines.detail.triggerScheduled')}
+                </span>
+                <span className="text-xs text-neutral-500">{fmt(run.created_at, locale)}</span>
+                {run.duration_ms > 0 && (
+                    <span className="text-xs text-neutral-500">{(run.duration_ms / 1000).toFixed(1)}s</span>
+                )}
+                {run.session_id && (
+                    <Link href="/tasks/agent" className="text-xs font-medium text-neutral-700 hover:text-neutral-950 hover:underline">
+                        {t('tasks.routines.detail.viewTrace')}
+                    </Link>
+                )}
+            </div>
+            {run.error_message && <p className="mt-1 text-xs text-red-600">{run.error_message}</p>}
+            {run.output_summary && (
+                <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-neutral-500">{run.output_summary}</p>
+            )}
+        </article>
+    )
+}
+
+function routineKindDetail(
+    kind: RoutineKind,
+    handlerKey: string | undefined,
+    t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+    return kind === 'agentic'
+        ? t('tasks.routines.kind.agenticShort')
+        : t('tasks.routines.kind.handlerWithKey', { key: handlerKey || '—' })
+}
+
+function routineOriginLabel(origin: RoutineOrigin, t: (key: string, vars?: Record<string, string | number>) => string): string {
+    return t(`tasks.routines.origin.${origin}`)
+}
+
+function routineStateLabel(state: RoutineState, t: (key: string, vars?: Record<string, string | number>) => string): string {
+    return t(`tasks.routines.state.${state}`)
+}
+
+function stateTone(state: RoutineState): string {
+    if (state === 'enabled') return 'text-emerald-700'
+    if (state === 'paused') return 'text-neutral-600'
+    return 'text-slate-500'
 }

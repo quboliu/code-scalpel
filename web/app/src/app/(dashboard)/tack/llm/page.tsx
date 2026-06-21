@@ -1,13 +1,16 @@
 'use client'
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Settings, Cpu, ToggleLeft, Loader2, Info, Layers, Link2, Route } from 'lucide-react'
-import { api } from '@/lib/api'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Cpu, Info, Layers, Link2, Route, Settings, ToggleLeft } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
+import { api } from '@/lib/api'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { Tag } from '@/components/hf/Tag'
 import { useI18n } from '@/lib/i18n'
-import { useState } from 'react'
+import { cn } from '@/lib/utils'
 
 const COMPONENT_LABELS: Record<string, string> = {
     loop: 'Agent Loop',
@@ -18,7 +21,8 @@ const COMPONENT_LABELS: Record<string, string> = {
 }
 
 export default function LLMConfigPage() {
-    const { t } = useI18n()
+    const { t, locale } = useI18n()
+    const zh = locale === 'zh'
     const queryClient = useQueryClient()
 
     const { data, isLoading } = useQuery({
@@ -31,9 +35,9 @@ export default function LLMConfigPage() {
             api.agent.updateFlag(key, value),
         onSuccess: (_, { key }) => {
             queryClient.invalidateQueries({ queryKey: ['tack-config'] })
-            toast.success(`Flag ${key} updated`)
+            toast.success(zh ? `Flag ${key} 已更新` : `Flag ${key} updated`)
         },
-        onError: () => toast.error('Update failed'),
+        onError: () => toast.error(zh ? '更新失败' : 'Update failed'),
     })
 
     const bindingMutation = useMutation({
@@ -41,9 +45,9 @@ export default function LLMConfigPage() {
             api.agent.updateProviderBindings(bindings),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['tack-config'] })
-            toast.success('Provider bindings updated')
+            toast.success(zh ? 'Provider 绑定已更新' : 'Provider bindings updated')
         },
-        onError: () => toast.error('Binding update failed'),
+        onError: () => toast.error(zh ? '绑定更新失败' : 'Binding update failed'),
     })
 
     const { data: toolRoutesData } = useQuery({
@@ -56,9 +60,9 @@ export default function LLMConfigPage() {
             api.agent.updateToolRoutes(routes),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['tool-routes'] })
-            toast.success('Tool route updated')
+            toast.success(zh ? 'Tool route 已更新' : 'Tool route updated')
         },
-        onError: () => toast.error('Tool route update failed'),
+        onError: () => toast.error(zh ? 'Tool route 更新失败' : 'Tool route update failed'),
     })
 
     const toggleFlag = (key: string, current: unknown) => {
@@ -69,8 +73,13 @@ export default function LLMConfigPage() {
 
     if (isLoading) {
         return (
-            <div className="flex items-center justify-center py-16 text-muted-foreground">
-                <Loader2 className="h-5 w-5 mr-2 animate-spin" /> Loading configuration...
+            <div className="space-y-5">
+                <PageHeader title={t('tack.llm.title')} description={zh ? '正在读取 provider、路由和执行配置。' : 'Loading provider, routing, and execution configuration.'} />
+                <div className="grid gap-3 lg:grid-cols-2">
+                    {Array.from({ length: 4 }).map((_, index) => (
+                        <CardSkeleton key={index} className="h-[220px]" />
+                    ))}
+                </div>
             </div>
         )
     }
@@ -86,124 +95,102 @@ export default function LLMConfigPage() {
     const tokenStats = data.token_stats
 
     return (
-        <div className="space-y-4">
-            {/* Registered Providers */}
+        <div className="space-y-5">
+            <PageHeader
+                title={t('tack.llm.title')}
+                count={providers.length > 0 ? `${providers.length} ${zh ? '个提供商' : providers.length === 1 ? 'provider' : 'providers'}` : undefined}
+                description={zh ? '检查 provider、模型、组件绑定、工具路由和执行开关。' : 'Inspect providers, models, component bindings, tool routes, and execution flags.'}
+            />
+
             {providers.length > 0 && (
-                <Card>
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-base flex items-center gap-2">
-                            <Layers className="h-4 w-4 text-violet-500" />
-                            LLM Providers
-                            <Badge variant="secondary" className="text-xs ml-auto">{providers.length} registered</Badge>
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="space-y-2">
-                            {providers.map((p) => (
-                                <div key={p.name} className="flex items-center justify-between rounded-lg border px-3 py-2">
-                                    <div className="flex items-center gap-2">
-                                        <span className={`h-2 w-2 rounded-full ${p.available ? 'bg-green-500' : 'bg-red-400'}`} />
-                                        <span className="text-sm font-medium">{p.name}</span>
-                                        <span className="text-xs text-muted-foreground font-mono">{p.model}</span>
-                                        {p.name === defaultProvider && (
-                                            <Badge variant="outline" className="text-[10px] px-1.5">default</Badge>
-                                        )}
+                <ConfigSection
+                    icon={<Layers className="h-4 w-4" />}
+                    title={zh ? 'LLM 提供商' : 'LLM Providers'}
+                    count={`${providers.length} ${zh ? '已注册' : 'registered'}`}
+                >
+                    <div className="divide-y divide-black/[0.06]">
+                        {providers.map((provider) => {
+                            const stat = tokenStats?.by_provider?.[provider.name]
+                            const totalTokens = stat ? stat.total_input + stat.total_output : null
+                            return (
+                                <div key={provider.name} className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
+                                    <div className="min-w-0">
+                                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                            <span className={cn('h-2 w-2 rounded-full', provider.available ? 'bg-emerald-500' : 'bg-rose-400')} />
+                                            <span className="truncate text-sm font-semibold text-neutral-950">{provider.name}</span>
+                                            <span className="truncate font-mono text-[12px] text-neutral-500">{provider.model}</span>
+                                            {provider.name === defaultProvider && <Tag label="default" variant="neutral" />}
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-1.5">
-                                        {p.context_window_size ? (
-                                            <Badge variant="outline" className="text-[10px]">{(p.context_window_size / 1000).toFixed(0)}K ctx</Badge>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        {provider.context_window_size ? (
+                                            <Tag label={`${(provider.context_window_size / 1000).toFixed(0)}K ctx`} variant="neutral" />
                                         ) : null}
-                                        {tokenStats?.by_provider?.[p.name] && (
-                                            <Badge variant="outline" className="text-[10px] text-muted-foreground">
-                                                {((tokenStats.by_provider[p.name].total_input + tokenStats.by_provider[p.name].total_output) / 1000).toFixed(1)}K tok
-                                            </Badge>
+                                        {totalTokens !== null && (
+                                            <Tag label={`${(totalTokens / 1000).toFixed(1)}K tok`} variant="neutral" />
                                         )}
-                                        {p.supports_tool_use && <Badge variant="secondary" className="text-[10px]">tool_use</Badge>}
-                                        {p.supports_streaming && <Badge variant="secondary" className="text-[10px]">streaming</Badge>}
+                                        {provider.supports_tool_use && <Tag label="tool_use" variant="engine" />}
+                                        {provider.supports_streaming && <Tag label="streaming" variant="engine" />}
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
+                            )
+                        })}
+                    </div>
+                </ConfigSection>
             )}
 
-            {/* Component Bindings */}
             {providers.length > 0 && Object.keys(bindings).length > 0 && (
-                <Card>
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-base flex items-center gap-2">
-                            <Link2 className="h-4 w-4 text-cyan-500" />
-                            Component Bindings
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="space-y-2">
-                            {Object.entries(bindings).map(([comp, detail]) => (
+                <ConfigSection icon={<Link2 className="h-4 w-4" />} title={zh ? '组件绑定' : 'Component Bindings'}>
+                    <div className="divide-y divide-black/[0.06]">
+                        {Object.entries(bindings).map(([component, detail]) => (
+                            <ComponentBindingRow
+                                key={component}
+                                component={component}
+                                label={COMPONENT_LABELS[component] ?? component}
+                                currentProvider={detail.provider}
+                                currentModel={detail.model}
+                                providers={providers}
+                                onUpdate={(providerName) => {
+                                    bindingMutation.mutate({ [component]: providerName })
+                                }}
+                                isPending={bindingMutation.isPending}
+                            />
+                        ))}
+                    </div>
+                </ConfigSection>
+            )}
+
+            {providers.length > 0 && toolRoutesData && toolRoutesData.routable_tools.length > 0 && (
+                <ConfigSection
+                    icon={<Route className="h-4 w-4" />}
+                    title={zh ? '工具路由' : 'Tool Routes'}
+                    count={`${toolRoutesData.routable_tools.length} ${zh ? '可路由' : 'routable'}`}
+                >
+                    <div className="divide-y divide-black/[0.06]">
+                        {toolRoutesData.routable_tools.map((toolName) => {
+                            const route = toolRoutesData.routes[toolName]
+                            return (
                                 <ComponentBindingRow
-                                    key={comp}
-                                    component={comp}
-                                    label={COMPONENT_LABELS[comp] ?? comp}
-                                    currentProvider={detail.provider}
-                                    currentModel={detail.model}
+                                    key={toolName}
+                                    component={toolName}
+                                    label={toolName}
+                                    currentProvider={route?.provider ?? defaultProvider}
+                                    currentModel={route?.model ?? providers[0]?.model ?? ''}
                                     providers={providers}
                                     onUpdate={(providerName) => {
-                                        bindingMutation.mutate({ [comp]: providerName })
+                                        toolRouteMutation.mutate({ [toolName]: providerName })
                                     }}
-                                    isPending={bindingMutation.isPending}
+                                    isPending={toolRouteMutation.isPending}
                                 />
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
+                            )
+                        })}
+                    </div>
+                </ConfigSection>
             )}
 
-            {/* Per-Tool LLM Routes */}
-            {providers.length > 0 && toolRoutesData && toolRoutesData.routable_tools.length > 0 && (
-                <Card>
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-base flex items-center gap-2">
-                            <Route className="h-4 w-4 text-orange-500" />
-                            Tool Routes
-                            <Badge variant="secondary" className="text-xs ml-auto">
-                                {toolRoutesData.routable_tools.length} routable
-                            </Badge>
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="space-y-2">
-                            {toolRoutesData.routable_tools.map((toolName) => {
-                                const route = toolRoutesData.routes[toolName]
-                                return (
-                                    <ComponentBindingRow
-                                        key={toolName}
-                                        component={toolName}
-                                        label={toolName}
-                                        currentProvider={route?.provider ?? defaultProvider}
-                                        currentModel={route?.model ?? providers[0]?.model ?? ''}
-                                        providers={providers}
-                                        onUpdate={(providerName) => {
-                                            toolRouteMutation.mutate({ [toolName]: providerName })
-                                        }}
-                                        isPending={toolRouteMutation.isPending}
-                                    />
-                                )
-                            })}
-                        </div>
-                    </CardContent>
-                </Card>
-            )}
-
-            {/* LLM Provider (legacy single-provider view) */}
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle className="text-base flex items-center gap-2">
-                        <Settings className="h-4 w-4 text-emerald-500" />
-                        {t('tack.llm.provider')}
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-2">
+                <ConfigSection icon={<Settings className="h-4 w-4" />} title={t('tack.llm.provider')}>
+                    <div className="grid gap-2 sm:grid-cols-2">
                         <ConfigRow label="Provider" value={gen.provider} />
                         <ConfigRow label="Model" value={gen.model} />
                         <ConfigRow label="Base URL" value={gen.base_url} mono />
@@ -212,71 +199,87 @@ export default function LLMConfigPage() {
                         <ConfigRow label="Temperature" value={String(gen.temperature)} />
                         <ConfigRow label="Timeout" value={gen.timeout} />
                     </div>
-                </CardContent>
-            </Card>
+                </ConfigSection>
 
-            {/* Agent Execution */}
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle className="text-base flex items-center gap-2">
-                        <Cpu className="h-4 w-4 text-blue-500" />
-                        {t('tack.llm.agentConfig')}
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                <ConfigSection icon={<Cpu className="h-4 w-4" />} title={t('tack.llm.agentConfig')}>
+                    <div className="grid gap-2 sm:grid-cols-2">
                         <ConfigRow label="Max Steps" value={String(agent.max_steps)} />
                         <ConfigRow label="Step Timeout" value={agent.step_timeout} />
                         <ConfigRow label="Max Timeout" value={agent.max_timeout} />
-                        <ConfigRow label="Token Budget" value={agent.token_budget === 0 ? 'Unlimited' : String(agent.token_budget)} />
+                        <ConfigRow label="Token Budget" value={agent.token_budget === 0 ? (zh ? '无限制' : 'Unlimited') : String(agent.token_budget)} />
                         <ConfigRow label="Max Parallel" value={String(agent.max_parallel)} />
                         <ConfigRow label="Context Window" value={`${(agent.context_window_size / 1000).toFixed(0)}K tokens`} />
                         <ConfigRow label="Reserved Output" value={`${(agent.reserved_output_tokens / 1000).toFixed(0)}K tokens`} />
-                        <ConfigRow label="Memory" value={agent.memory_enabled ? 'Enabled' : 'Disabled'} badge={agent.memory_enabled} />
-                        <ConfigRow label="Evaluation" value={agent.enable_evaluation ? 'Enabled' : 'Disabled'} badge={agent.enable_evaluation} />
+                        <ConfigRow label="Memory" value={agent.memory_enabled ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} badge={agent.memory_enabled} />
+                        <ConfigRow label="Evaluation" value={agent.enable_evaluation ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} badge={agent.enable_evaluation} />
                     </div>
-                </CardContent>
-            </Card>
+                </ConfigSection>
+            </div>
 
-            {/* Feature Flags */}
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle className="text-base flex items-center gap-2">
-                        <ToggleLeft className="h-4 w-4 text-amber-500" />
-                        {t('tack.llm.flags')}
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
+            <ConfigSection icon={<ToggleLeft className="h-4 w-4" />} title={t('tack.llm.flags')}>
+                {Object.keys(flags).length === 0 ? (
+                    <EmptyState
+                        icon={<ToggleLeft className="h-10 w-10" />}
+                        title={zh ? '暂无功能开关' : 'No feature flags'}
+                        className="border-0 bg-neutral-50"
+                    />
+                ) : (
                     <div className="grid gap-2 sm:grid-cols-2">
                         {Object.entries(flags).map(([key, value]) => (
-                            <div key={key} className="flex items-center justify-between rounded-lg border px-3 py-2">
-                                <span className="text-sm font-mono text-muted-foreground">{key}</span>
+                            <div key={key} className="flex items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-white px-3 py-2">
+                                <span className="min-w-0 truncate font-mono text-[12px] text-neutral-600">{key}</span>
                                 {typeof value === 'boolean' ? (
                                     <button
+                                        type="button"
                                         onClick={() => toggleFlag(key, value)}
                                         disabled={flagMutation.isPending}
-                                        className={`flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${value ? 'text-green-600 hover:text-green-700' : 'text-red-500 hover:text-red-600'}`}
+                                        className={cn(
+                                            'inline-flex shrink-0 items-center gap-1.5 text-[12px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                            value ? 'text-neutral-950' : 'text-neutral-500 hover:text-neutral-950',
+                                        )}
                                     >
-                                        <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${value ? 'bg-green-500' : 'bg-gray-300'}`}>
-                                            <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${value ? 'translate-x-4' : 'translate-x-1'}`} />
+                                        <span className={cn('relative inline-flex h-5 w-9 items-center rounded-full transition-colors', value ? 'bg-primary' : 'bg-neutral-200')}>
+                                            <span className={cn('inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform', value ? 'translate-x-4' : 'translate-x-1')} />
                                         </span>
                                         {value ? 'ON' : 'OFF'}
                                     </button>
                                 ) : (
-                                    <Badge variant="secondary" className="text-xs">{String(value)}</Badge>
+                                    <Tag label={String(value)} variant="neutral" />
                                 )}
                             </div>
                         ))}
                     </div>
-                </CardContent>
-            </Card>
+                )}
+            </ConfigSection>
 
-            {/* Info note */}
-            <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                <Info className="h-4 w-4 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-xl border border-black/[0.06] bg-neutral-50 px-3 py-3 text-[12px] leading-5 text-neutral-500">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" />
                 <span>{t('tack.llm.envNote')}</span>
             </div>
         </div>
+    )
+}
+
+function ConfigSection({
+    icon,
+    title,
+    count,
+    children,
+}: {
+    icon: ReactNode
+    title: ReactNode
+    count?: ReactNode
+    children: ReactNode
+}) {
+    return (
+        <section className="overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
+            <header className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
+                <span className="text-neutral-500">{icon}</span>
+                <h2 className="text-sm font-semibold text-neutral-950">{title}</h2>
+                {count && <span className="ml-auto text-[12px] text-neutral-500">{count}</span>}
+            </header>
+            <div className="p-4">{children}</div>
+        </section>
     )
 }
 
@@ -300,34 +303,38 @@ function ComponentBindingRow({
     const [editing, setEditing] = useState(false)
 
     return (
-        <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-            <div className="flex items-center gap-2">
-                <span className="text-sm font-medium w-28">{label}</span>
+        <div className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+                <span className="block truncate text-sm font-medium text-neutral-950">{label}</span>
+                <span className="block truncate font-mono text-[11px] text-neutral-400">{component}</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
                 {editing ? (
                     <select
-                        className="text-xs border rounded px-2 py-1 bg-background"
+                        className="h-8 rounded-full border border-black/[0.08] bg-white px-3 text-[12px] text-neutral-700 outline-none focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
                         defaultValue={currentProvider}
-                        onChange={(e) => {
-                            onUpdate(e.target.value)
+                        onChange={(event) => {
+                            onUpdate(event.target.value)
                             setEditing(false)
                         }}
                         onBlur={() => setEditing(false)}
                         disabled={isPending}
                         autoFocus
                     >
-                        {providers.filter(p => p.available).map(p => (
-                            <option key={p.name} value={p.name}>{p.name} ({p.model})</option>
+                        {providers.filter((provider) => provider.available).map((provider) => (
+                            <option key={provider.name} value={provider.name}>
+                                {provider.name} ({provider.model})
+                            </option>
                         ))}
                     </select>
                 ) : (
                     <button
+                        type="button"
                         onClick={() => setEditing(true)}
-                        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-black/[0.06] bg-neutral-50 px-3 py-1.5 text-[12px] text-neutral-600 transition-colors hover:border-black/15 hover:bg-white hover:text-neutral-950"
                     >
-                        <span className="font-mono">{currentProvider}</span>
-                        <span className="text-muted-foreground/50">({currentModel})</span>
+                        <span className="truncate font-mono">{currentProvider}</span>
+                        <span className="hidden truncate text-neutral-400 sm:inline">({currentModel})</span>
                     </button>
                 )}
             </div>
@@ -337,15 +344,15 @@ function ComponentBindingRow({
 
 function ConfigRow({ label, value, mono, badge }: { label: string; value: string; mono?: boolean; badge?: boolean }) {
     return (
-        <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-            <span className="text-sm text-muted-foreground">{label}</span>
+        <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-white px-3 py-2">
+            <span className="text-[12px] text-neutral-500">{label}</span>
             {badge !== undefined ? (
-                <span className={`flex items-center gap-1 text-xs font-medium ${badge ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className={`h-2 w-2 rounded-full ${badge ? 'bg-green-500' : 'bg-red-400'}`} />
+                <span className={cn('inline-flex items-center gap-1 text-[12px] font-semibold', badge ? 'text-emerald-700' : 'text-rose-600')}>
+                    <span className={cn('h-2 w-2 rounded-full', badge ? 'bg-emerald-500' : 'bg-rose-400')} />
                     {value}
                 </span>
             ) : (
-                <span className={`text-sm text-foreground ${mono ? 'font-mono text-xs' : ''}`}>{value}</span>
+                <span className={cn('min-w-0 truncate text-right text-[12px] text-neutral-950', mono && 'font-mono')}>{value}</span>
             )}
         </div>
     )

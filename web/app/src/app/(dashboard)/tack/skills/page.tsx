@@ -1,57 +1,76 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Zap, Wrench } from 'lucide-react'
+import { ChevronDown, ChevronRight, SlidersHorizontal, Sparkles, Wrench, Zap } from 'lucide-react'
 import { api, type Skill } from '@/lib/api'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-
-const CATEGORY_COLORS: Record<string, string> = {
-    analysis: 'bg-blue-100 text-blue-700',
-    exploration: 'bg-emerald-100 text-emerald-700',
-    generation: 'bg-purple-100 text-purple-700',
-}
+import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
+import { AssetGrid } from '@/components/hf/AssetGrid'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { Tag } from '@/components/hf/Tag'
+import { useI18n } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
 const NAMESPACE_OPTIONS = ['doc', 'common', 'code', 'draw', 'system'] as const
 
 type SkillNamespace = (typeof NAMESPACE_OPTIONS)[number]
 type NamespaceFilter = 'all' | SkillNamespace
 
-const NAMESPACE_BADGE_COLORS: Record<SkillNamespace, string> = {
-    doc: 'bg-sky-100 text-sky-700',
-    common: 'bg-slate-100 text-slate-700',
-    code: 'bg-emerald-100 text-emerald-700',
-    draw: 'bg-fuchsia-100 text-fuchsia-700',
-    system: 'bg-amber-100 text-amber-700',
-}
-
 function getSkillNamespace(skill: Skill): SkillNamespace {
     if (skill.namespace) return skill.namespace
     return !skill.owner_id ? 'system' : 'common'
 }
 
-function filterButtonClass(active: boolean): string {
-    return [
-        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-medium transition-colors',
-        active
-            ? 'bg-foreground text-background shadow-sm'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-    ].join(' ')
+function namespaceLabel(namespace: NamespaceFilter, zh: boolean) {
+    const labels: Record<NamespaceFilter, { zh: string; en: string }> = {
+        all: { zh: '全部', en: 'All' },
+        doc: { zh: '文档', en: 'Docs' },
+        common: { zh: '通用', en: 'Common' },
+        code: { zh: '代码', en: 'Code' },
+        draw: { zh: '绘图', en: 'Draw' },
+        system: { zh: '系统', en: 'System' },
+    }
+    return zh ? labels[namespace].zh : labels[namespace].en
+}
+
+function categoryLabel(category: string, zh: boolean) {
+    const labels: Record<string, { zh: string; en: string }> = {
+        analysis: { zh: '分析', en: 'Analysis' },
+        generation: { zh: '生成', en: 'Generation' },
+        exploration: { zh: '探索', en: 'Exploration' },
+        custom: { zh: '自定义', en: 'Custom' },
+    }
+    const item = labels[category]
+    if (!item) return category
+    return zh ? item.zh : item.en
+}
+
+function namespaceIconClass(namespace: SkillNamespace) {
+    if (namespace === 'doc') return 'border-sky-100 bg-sky-50 text-sky-700'
+    if (namespace === 'code') return 'border-emerald-100 bg-emerald-50 text-emerald-700'
+    if (namespace === 'draw') return 'border-fuchsia-100 bg-fuchsia-50 text-fuchsia-700'
+    if (namespace === 'system') return 'border-neutral-200 bg-neutral-50 text-neutral-700'
+    return 'border-slate-200 bg-slate-50 text-slate-700'
 }
 
 function parseList(json: string): string[] {
     try {
-        const v = JSON.parse(json || '[]')
-        return Array.isArray(v) ? v : []
+        const value = JSON.parse(json || '[]')
+        return Array.isArray(value) ? value : []
     } catch {
         return []
     }
 }
 
 export default function TackSkillsPage() {
+    const { t, locale } = useI18n()
+    const zh = locale === 'zh'
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [namespaceFilter, setNamespaceFilter] = useState<NamespaceFilter>('all')
+    const [filtersOpen, setFiltersOpen] = useState(false)
 
     const { data, isLoading } = useQuery({
         queryKey: ['tack-skills'],
@@ -59,15 +78,27 @@ export default function TackSkillsPage() {
     })
 
     // Freeform skills carry a role prompt and decide their own tool calls.
-    const freeformSkills = (data?.skills ?? []).filter((s) => s.execution_mode === 'freeform')
-    const namespaceCounts = NAMESPACE_OPTIONS.reduce<Record<SkillNamespace, number>>((acc, namespace) => {
-        acc[namespace] = 0
-        return acc
-    }, {} as Record<SkillNamespace, number>)
-    for (const skill of freeformSkills) namespaceCounts[getSkillNamespace(skill)] += 1
-    const skills = namespaceFilter === 'all'
-        ? freeformSkills
-        : freeformSkills.filter((s) => getSkillNamespace(s) === namespaceFilter)
+    const freeformSkills = useMemo(
+        () => (data?.skills ?? []).filter((skill) => skill.execution_mode === 'freeform'),
+        [data?.skills],
+    )
+
+    const namespaceCounts = useMemo(() => {
+        const counts = NAMESPACE_OPTIONS.reduce<Record<SkillNamespace, number>>((acc, namespace) => {
+            acc[namespace] = 0
+            return acc
+        }, {} as Record<SkillNamespace, number>)
+        for (const skill of freeformSkills) counts[getSkillNamespace(skill)] += 1
+        return counts
+    }, [freeformSkills])
+
+    const skills = useMemo(
+        () =>
+            namespaceFilter === 'all'
+                ? freeformSkills
+                : freeformSkills.filter((skill) => getSkillNamespace(skill) === namespaceFilter),
+        [freeformSkills, namespaceFilter],
+    )
 
     const toggle = (slug: string) => {
         setExpanded((prev) => {
@@ -78,154 +109,217 @@ export default function TackSkillsPage() {
         })
     }
 
-    return (
-        <div className="space-y-6">
-            <p className="text-xs text-muted-foreground">
-                技能是 Agent 的原子能力单元。自主式技能拥有专属角色定义、限定工具集和自主决策能力——给它一个目标，它自己决定怎么做。
-            </p>
+    const filterSections: FilterRailSection[] = [
+        {
+            id: 'namespace',
+            title: 'Namespace',
+            items: [
+                {
+                    id: 'all',
+                    label: namespaceLabel('all', zh),
+                    selected: namespaceFilter === 'all',
+                    onToggle: () => setNamespaceFilter('all'),
+                    count: freeformSkills.length,
+                    icon: <Sparkles className="h-3.5 w-3.5" />,
+                },
+                ...NAMESPACE_OPTIONS.map((namespace) => ({
+                    id: namespace,
+                    label: namespaceLabel(namespace, zh),
+                    selected: namespaceFilter === namespace,
+                    onToggle: () => setNamespaceFilter(namespaceFilter === namespace ? 'all' : namespace),
+                    count: namespaceCounts[namespace],
+                    disabled: namespaceCounts[namespace] === 0 && namespaceFilter !== namespace,
+                    icon: <Zap className="h-3.5 w-3.5" />,
+                })),
+            ],
+        },
+    ]
 
-            <NamespaceFilterBar
-                value={namespaceFilter}
-                onChange={setNamespaceFilter}
-                counts={namespaceCounts}
-                total={freeformSkills.length}
+    const countLabel = `${skills.length}${skills.length !== freeformSkills.length ? ` / ${freeformSkills.length}` : ''} ${
+        zh ? '个自主式技能' : skills.length === 1 ? 'freeform skill' : 'freeform skills'
+    }`
+
+    return (
+        <div className="space-y-5">
+            <PageHeader
+                title={t('tack.skills.title')}
+                count={countLabel}
+                description={
+                    zh
+                        ? '自主式技能拥有专属角色定义、限定工具集和自主决策能力。'
+                        : 'Freeform skills carry a role prompt, allowed tools, and autonomous decision-making behavior.'
+                }
             />
 
-            {isLoading ? (
-                <div className="space-y-2">
-                    {Array.from({ length: 3 }).map((_, i) => (
-                        <div key={i} className="h-16 rounded-xl bg-muted/50 animate-pulse" />
-                    ))}
-                </div>
-            ) : freeformSkills.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
-                        <Zap className="h-7 w-7" />
-                    </div>
-                    <h2 className="text-lg font-semibold text-foreground">尚无自主式技能</h2>
-                    <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                        自主式技能即「执行模式 = 自主式」的技能，统一收录在「SKILL集」中——既包含内置技能，也包含用户自建技能。
-                    </p>
-                </div>
-            ) : (
-                <div>
-                    <h2 className="mb-3 flex items-center gap-2 text-sm font-medium text-foreground">
-                        <Zap className="h-4 w-4 text-amber-500" />
-                        自主式技能 ({skills.length})
-                    </h2>
-                    {skills.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-border bg-card py-10 text-center text-sm text-muted-foreground">
-                            当前 namespace 下暂无自主式技能
+            <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
+                <FilterRail
+                    title={zh ? '筛选' : 'Filters'}
+                    activeCount={namespaceFilter === 'all' ? 0 : 1}
+                    sections={filterSections}
+                    clearLabel={zh ? '清除' : 'Clear'}
+                    onClear={() => setNamespaceFilter('all')}
+                    className="sticky top-4 hidden self-start lg:block"
+                />
+
+                <main className="min-w-0 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="text-[12px] leading-5 text-neutral-500">
+                            {zh
+                                ? '给技能一个目标，它会根据角色定义决定下一步动作。'
+                                : 'Give a skill a goal; it decides the next action from its role definition.'}
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((value) => !value)}
+                            className={cn(
+                                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
+                                filtersOpen || namespaceFilter !== 'all'
+                                    ? 'border-neutral-900 text-neutral-950'
+                                    : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950',
+                            )}
+                        >
+                            <SlidersHorizontal className="h-3.5 w-3.5" />
+                            {zh ? '筛选' : 'Filters'}
+                            {namespaceFilter !== 'all' && (
+                                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                                    1
+                                </span>
+                            )}
+                        </button>
+                    </div>
+
+                    {filtersOpen && (
+                        <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
+                            <FilterRail
+                                title={zh ? '筛选' : 'Filters'}
+                                activeCount={namespaceFilter === 'all' ? 0 : 1}
+                                sections={filterSections}
+                                clearLabel={zh ? '清除' : 'Clear'}
+                                onClear={() => setNamespaceFilter('all')}
+                            />
+                        </div>
+                    )}
+
+                    {isLoading ? (
+                        <AssetGrid>
+                            {Array.from({ length: 6 }).map((_, index) => (
+                                <CardSkeleton key={index} />
+                            ))}
+                        </AssetGrid>
+                    ) : freeformSkills.length === 0 ? (
+                        <EmptyState
+                            icon={<Zap className="h-10 w-10" />}
+                            title={zh ? '尚无自主式技能' : 'No freeform skills yet'}
+                            description={
+                                zh
+                                    ? '自主式技能即「执行模式 = 自主式」的技能，包含内置技能和用户自建技能。'
+                                    : 'Freeform skills are skills whose execution mode is freeform, including built-in and user-created skills.'
+                            }
+                        />
+                    ) : skills.length === 0 ? (
+                        <EmptyState
+                            icon={<Zap className="h-10 w-10" />}
+                            title={zh ? '当前 namespace 下暂无自主式技能' : 'No freeform skills in this namespace'}
+                            description={zh ? '切换 namespace 或清除筛选。' : 'Switch namespace or clear filters.'}
+                        />
                     ) : (
-                        <div className="space-y-2">
+                        <AssetGrid>
                             {skills.map((skill) => (
                                 <SkillCard
                                     key={skill.slug}
                                     skill={skill}
                                     expanded={expanded.has(skill.slug)}
                                     onToggle={() => toggle(skill.slug)}
+                                    zh={zh}
                                 />
                             ))}
-                        </div>
+                        </AssetGrid>
+                    )}
+                </main>
+            </div>
+        </div>
+    )
+}
+
+function SkillCard({
+    skill,
+    expanded,
+    onToggle,
+    zh,
+}: {
+    skill: Skill
+    expanded: boolean
+    onToggle: () => void
+    zh: boolean
+}) {
+    const namespace = getSkillNamespace(skill)
+    const tools = parseList(skill.allowed_tools)
+    const isSystem = !skill.owner_id
+    const tags: AssetCardTag[] = [
+        { key: 'category', label: categoryLabel(skill.category, zh), variant: 'category', value: skill.category },
+        { key: 'namespace', label: namespaceLabel(namespace, zh), variant: 'neutral' },
+    ]
+    if (isSystem) tags.push({ key: 'system', label: zh ? '内置' : 'System', variant: 'neutral' })
+
+    return (
+        <div className="min-w-0 space-y-2">
+            <AssetCard
+                title={skill.name}
+                titleText={skill.name}
+                description={skill.description || skill.slug}
+                typeLabel={zh ? '自主式技能' : 'Freeform skill'}
+                typeIcon={<Zap className="h-3.5 w-3.5" />}
+                typeIconClassName={namespaceIconClass(namespace)}
+                updatedLabel={skill.slug}
+                updatedTitle={skill.slug}
+                tags={tags}
+                footer={
+                    <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>
+                            {zh ? '限定工具' : 'Allowed tools'}: <strong className="font-semibold text-neutral-700">{tools.length || (zh ? '全部' : 'all')}</strong>
+                        </span>
+                        <span className="text-neutral-300">•</span>
+                        <span>{skill.status}</span>
+                        <button
+                            type="button"
+                            onClick={onToggle}
+                            className="ml-auto inline-flex items-center gap-1 rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-600 transition-colors hover:border-black/15 hover:text-neutral-950"
+                        >
+                            {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                            {zh ? '详情' : 'Details'}
+                        </button>
+                    </div>
+                }
+            />
+
+            {expanded && (
+                <div className="space-y-3 rounded-xl border border-black/[0.07] bg-white p-3 shadow-sm">
+                    <section>
+                        <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-neutral-900">
+                            <Wrench className="h-3.5 w-3.5 text-neutral-500" />
+                            {zh ? '限定工具集' : 'Allowed tools'} ({tools.length})
+                        </h4>
+                        {tools.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                                {tools.map((tool) => (
+                                    <Tag key={tool} label={tool} variant="neutral" className="font-mono" />
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="text-[12px] text-neutral-500">{zh ? '未限定工具，可调用全部工具。' : 'No allow-list is set; all tools are available.'}</p>
+                        )}
+                    </section>
+
+                    {skill.prompt && (
+                        <section>
+                            <h4 className="mb-2 text-[12px] font-semibold text-neutral-900">{zh ? '角色定义' : 'Role prompt'}</h4>
+                            <pre className="max-h-[300px] overflow-auto whitespace-pre-wrap rounded-lg border border-black/[0.06] bg-neutral-50 p-3 text-[11px] leading-5 text-neutral-600">
+                                {skill.prompt}
+                            </pre>
+                        </section>
                     )}
                 </div>
             )}
         </div>
-    )
-}
-
-function NamespaceFilterBar({
-    value,
-    onChange,
-    counts,
-    total,
-}: {
-    value: NamespaceFilter
-    onChange: (value: NamespaceFilter) => void
-    counts: Record<SkillNamespace, number>
-    total: number
-}) {
-    return (
-        <div className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-border/60 bg-card/60 p-1">
-            <button type="button" onClick={() => onChange('all')} className={filterButtonClass(value === 'all')}>
-                全部
-                <span className={value === 'all' ? 'rounded-full bg-white/20 px-1.5 text-[10px]' : 'rounded-full bg-muted px-1.5 text-[10px]'}>
-                    {total}
-                </span>
-            </button>
-            {NAMESPACE_OPTIONS.map((namespace) => {
-                const active = value === namespace
-                return (
-                    <button
-                        key={namespace}
-                        type="button"
-                        onClick={() => onChange(active ? 'all' : namespace)}
-                        className={filterButtonClass(active)}
-                    >
-                        {namespace}
-                        <span className={active ? 'rounded-full bg-white/20 px-1.5 text-[10px]' : 'rounded-full bg-muted px-1.5 text-[10px]'}>
-                            {counts[namespace]}
-                        </span>
-                    </button>
-                )
-            })}
-        </div>
-    )
-}
-
-function SkillCard({ skill, expanded, onToggle }: { skill: Skill; expanded: boolean; onToggle: () => void }) {
-    const catColor = CATEGORY_COLORS[skill.category] || 'bg-gray-100 text-gray-700'
-    const namespace = getSkillNamespace(skill)
-    const tools = parseList(skill.allowed_tools)
-
-    return (
-        <Card>
-            <div
-                className="flex cursor-pointer items-center gap-3 p-4 transition-colors hover:bg-muted/30"
-                onClick={onToggle}
-            >
-                {expanded ? (
-                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                )}
-                <span className="text-sm font-medium text-foreground">{skill.name}</span>
-                <Badge className={`text-[10px] ${catColor}`}>{skill.category}</Badge>
-                <Badge className={`text-[10px] ${NAMESPACE_BADGE_COLORS[namespace]}`}>{namespace}</Badge>
-                <span className="text-xs text-muted-foreground">— {skill.description}</span>
-            </div>
-            {expanded && (
-                <CardContent className="space-y-4 px-4 pb-4 pt-0">
-                    {tools.length > 0 && (
-                        <div>
-                            <h4 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
-                                <Wrench className="h-3 w-3" />
-                                限定工具集 ({tools.length})
-                            </h4>
-                            <div className="flex flex-wrap gap-1.5">
-                                {tools.map((tool) => (
-                                    <span
-                                        key={tool}
-                                        className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground"
-                                    >
-                                        {tool}
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {skill.prompt && (
-                        <div>
-                            <h4 className="mb-2 text-xs font-medium text-foreground">角色定义</h4>
-                            <pre className="max-h-[300px] overflow-x-auto overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-[11px] text-muted-foreground">
-                                {skill.prompt}
-                            </pre>
-                        </div>
-                    )}
-                </CardContent>
-            )}
-        </Card>
     )
 }

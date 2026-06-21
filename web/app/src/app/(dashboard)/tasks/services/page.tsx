@@ -1,13 +1,16 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, Cpu } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowUpRight, Cpu, Gauge, RefreshCw, Server, type LucideIcon } from 'lucide-react'
 import { api } from '@/lib/api'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
-import { formatDate } from '@/lib/utils'
+import { AssetCard } from '@/components/hf/AssetCard'
+import { AssetGrid } from '@/components/hf/AssetGrid'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import type { ObservabilityLink, ObservabilityMetric, ObservabilityServiceStatus } from '@/lib/api'
 
@@ -87,11 +90,11 @@ function serviceTone(status: string): string {
         case 'up':
             return 'bg-emerald-100 text-emerald-700'
         case 'degraded':
-            return 'bg-amber-100 text-amber-700'
+            return 'bg-rose-100 text-rose-700'
         case 'down':
             return 'bg-red-100 text-red-700'
         default:
-            return 'bg-muted text-muted-foreground'
+            return 'bg-neutral-100 text-neutral-600'
     }
 }
 
@@ -100,11 +103,11 @@ function languageTone(language: string): string {
         case 'go':
             return 'bg-cyan-100 text-cyan-800'
         case 'java':
-            return 'bg-orange-100 text-orange-800'
+            return 'bg-rose-100 text-rose-800'
         case 'rust':
             return 'bg-stone-200 text-stone-800'
         default:
-            return 'bg-muted text-muted-foreground'
+            return 'bg-neutral-100 text-neutral-600'
     }
 }
 
@@ -116,6 +119,7 @@ function buildServiceUrl(port: number, path?: string): string {
 
 export default function TasksServicesPage() {
     const { t, locale } = useI18n()
+    const zh = locale === 'zh'
 
     const { data, isLoading, error, refetch, isFetching } = useQuery({
         queryKey: ['observability-overview'],
@@ -123,11 +127,33 @@ export default function TasksServicesPage() {
         refetchInterval: 5000,
     })
 
+    const pageHeader = (
+        <PageHeader
+            title={t('layout.tasksServices')}
+            count={data ? `${data.services.length} ${zh ? '个服务' : data.services.length === 1 ? 'service' : 'services'}` : undefined}
+            description={t('tasks.servicesDesc')}
+            action={
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                    {data?.generated_at && (
+                        <span className="text-xs text-neutral-500">
+                            {t('observability.lastUpdated', { date: formatDate(data.generated_at, locale) })}
+                        </span>
+                    )}
+                    <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching} className="gap-1.5 rounded-full px-3.5">
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        {t('observability.refresh')}
+                    </Button>
+                </div>
+            }
+        />
+    )
+
     if (isLoading) {
         return (
-            <div className="space-y-4">
+            <div className="space-y-5">
+                {pageHeader}
                 {Array.from({ length: 3 }).map((_, i) => (
-                    <Skeleton key={i} className="h-40" />
+                    <CardSkeleton key={i} className="h-40" />
                 ))}
             </div>
         )
@@ -135,147 +161,178 @@ export default function TasksServicesPage() {
 
     if (error || !data) {
         return (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-6 text-sm font-medium text-destructive">
-                {t('observability.loadError')}
+            <div className="space-y-5">
+                {pageHeader}
+                <EmptyState
+                    icon={<AlertTriangle className="h-10 w-10" />}
+                    title={t('observability.loadError')}
+                    description={error instanceof Error ? error.message : undefined}
+                    action={
+                        <Button size="sm" onClick={() => refetch()} isLoading={isFetching} className="gap-1.5 rounded-full px-3.5">
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            {t('observability.refresh')}
+                        </Button>
+                    }
+                />
             </div>
         )
     }
 
     return (
-        <div className="space-y-6">
-            <div className="flex items-center justify-end gap-3 text-sm text-muted-foreground">
-                <span>{t('observability.lastUpdated', { date: formatDate(data.generated_at, locale) })}</span>
-                <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching}>
-                    {t('observability.refresh')}
-                </Button>
-            </div>
+        <div className="space-y-5">
+            {pageHeader}
 
-            <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-                <Card>
-                    <CardHeader className="pb-3">
-                        <CardTitle>{t('observability.serviceHealth')}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+                <Panel title={t('observability.serviceHealth')} icon={Server}>
+                    <AssetGrid className="sm:grid-cols-2 lg:grid-cols-2">
                         {data.services.map((service) => (
-                            <div key={service.key} className="rounded-lg border border-border bg-card p-4">
-                                <div className="flex items-center justify-between gap-2">
-                                    <p className="text-sm font-semibold text-foreground">{serviceName(service, t)}</p>
-                                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${serviceTone(service.status)}`}>
-                                        {serviceStatus(service.status, t)}
-                                    </span>
-                                </div>
-                                <p className="mt-2 text-sm text-muted-foreground">{serviceDetail(service, t)}</p>
-                                {!!service.port && (
-                                    <a
-                                        className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                                        href={buildServiceUrl(service.port)}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        {t('observability.openService')}
-                                        <ArrowUpRight className="h-3.5 w-3.5" />
-                                    </a>
-                                )}
-                            </div>
+                            <AssetCard
+                                key={service.key}
+                                title={serviceName(service, t)}
+                                titleText={serviceName(service, t)}
+                                description={serviceDetail(service, t)}
+                                typeLabel={t('observability.serviceHealth')}
+                                typeIcon={<Server className="h-3.5 w-3.5" />}
+                                typeIconClassName={service.status === 'up' ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : service.status === 'down' ? 'border-red-100 bg-red-50 text-red-700' : 'border-rose-100 bg-rose-50 text-rose-700'}
+                                updatedLabel={serviceStatus(service.status, t)}
+                                tags={[{ key: 'status', label: serviceStatus(service.status, t), variant: 'neutral', className: serviceTone(service.status) }]}
+                                footer={
+                                    service.port ? (
+                                        <a
+                                            className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-700 hover:text-neutral-950 hover:underline"
+                                            href={buildServiceUrl(service.port)}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            {t('observability.openService')}
+                                            <ArrowUpRight className="h-3.5 w-3.5" />
+                                        </a>
+                                    ) : (
+                                        <span>{t('common.notAvailable')}</span>
+                                    )
+                                }
+                            />
                         ))}
-                    </CardContent>
-                </Card>
+                    </AssetGrid>
+                </Panel>
 
-                <Card>
-                    <CardHeader className="pb-3">
-                        <CardTitle>{t('observability.quickLinks')}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="grid gap-3">
+                <Panel title={t('observability.quickLinks')} icon={ArrowUpRight}>
+                    <div className="grid gap-3">
                         {data.links.map((link) => (
                             <a
                                 key={link.label}
                                 href={buildServiceUrl(link.port, link.path)}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="rounded-lg border border-border bg-muted/30 p-4 transition hover:border-primary/30 hover:bg-accent"
+                                className="block rounded-xl outline-none transition focus-visible:ring-2 focus-visible:ring-black/[0.12]"
                             >
-                                <div className="flex items-start justify-between gap-3">
-                                    <div>
-                                        <p className="text-sm font-semibold text-foreground">{quickLinkLabel(link, t)}</p>
-                                        <p className="mt-1 text-sm text-muted-foreground">{quickLinkDescription(link, t)}</p>
-                                    </div>
-                                    <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                </div>
+                                <AssetCard
+                                    title={quickLinkLabel(link, t)}
+                                    titleText={quickLinkLabel(link, t)}
+                                    description={quickLinkDescription(link, t)}
+                                    typeLabel={t('observability.quickLinks')}
+                                    typeIcon={<ArrowUpRight className="h-3.5 w-3.5" />}
+                                    typeIconClassName="border-violet-100 bg-violet-50 text-violet-700"
+                                    updatedLabel={`:${link.port}`}
+                                    footerItems={[
+                                        {
+                                            key: 'open',
+                                            icon: <ArrowUpRight className="h-3 w-3" />,
+                                            label: t('observability.openService'),
+                                        },
+                                    ]}
+                                />
                             </a>
                         ))}
-                    </CardContent>
-                </Card>
+                    </div>
+                </Panel>
             </div>
 
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle className="flex items-center gap-2">
-                        <Cpu className="h-4 w-4 text-primary" />
-                        {t('observability.workerPools')}
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-3 lg:grid-cols-3">
+            <Panel title={t('observability.workerPools')} icon={Cpu}>
+                <AssetGrid className="lg:grid-cols-3">
                     {data.worker_pools.map((pool) => (
-                        <div key={pool.language} className="rounded-lg border border-border bg-card p-4">
+                        <article key={pool.language} className="rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
                             <div className="flex items-center justify-between gap-3">
                                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold uppercase ${languageTone(pool.language)}`}>
                                     {pool.language}
                                 </span>
-                                <Badge variant={pool.available ? 'success' : 'secondary'}>
-                                    {pool.available ? t('observability.available') : t('observability.unavailable')}
-                                </Badge>
+                                <Availability available={pool.available} t={t} />
                             </div>
-                            <div className="mt-4 grid grid-cols-2 gap-3">
-                                <div className="rounded-md bg-muted/50 p-3">
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('observability.workerPool.size')}</p>
-                                    <p className="mt-1 text-xl font-bold text-foreground">{pool.available ? pool.pool_size.toFixed(0) : '--'}</p>
-                                </div>
-                                <div className="rounded-md bg-muted/50 p-3">
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('observability.workerPool.busy')}</p>
-                                    <p className="mt-1 text-xl font-bold text-foreground">{pool.available ? pool.busy.toFixed(0) : '--'}</p>
-                                </div>
-                                <div className="rounded-md bg-muted/50 p-3">
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('observability.workerPool.target')}</p>
-                                    <p className="mt-1 text-xl font-bold text-foreground">{pool.available ? pool.target.toFixed(0) : '--'}</p>
-                                </div>
-                                <div className="rounded-md bg-muted/50 p-3">
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('observability.workerPool.queueDepth')}</p>
-                                    <p className="mt-1 text-xl font-bold text-foreground">{pool.available ? pool.queue_depth.toFixed(0) : '--'}</p>
-                                </div>
+                            <div className="mt-4 grid grid-cols-2 gap-2">
+                                <PoolMetric label={t('observability.workerPool.size')} value={pool.available ? pool.pool_size.toFixed(0) : '--'} />
+                                <PoolMetric label={t('observability.workerPool.busy')} value={pool.available ? pool.busy.toFixed(0) : '--'} />
+                                <PoolMetric label={t('observability.workerPool.target')} value={pool.available ? pool.target.toFixed(0) : '--'} />
+                                <PoolMetric label={t('observability.workerPool.queueDepth')} value={pool.available ? pool.queue_depth.toFixed(0) : '--'} />
                             </div>
-                        </div>
+                        </article>
                     ))}
-                </CardContent>
-            </Card>
+                </AssetGrid>
+            </Panel>
 
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle>{t('observability.metrics')}</CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-3 sm:grid-cols-2">
+            <Panel title={t('observability.metrics')} icon={Gauge}>
+                <AssetGrid className="sm:grid-cols-2 xl:grid-cols-3">
                     {data.metrics.map((metric) => (
-                        <div key={metric.key} className="rounded-lg border border-border bg-card p-4">
-                            <div className="flex items-start justify-between gap-2">
-                                <div>
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{metricLabel(metric, t)}</p>
-                                    <p className="mt-2 text-2xl font-bold text-foreground">
-                                        {metric.available ? metric.value.toFixed(metric.unit === 's' || metric.unit === 'req/s' ? 2 : 0) : '--'}
-                                    </p>
-                                    <p className="mt-1 text-xs text-muted-foreground">{metricUnit(metric.unit, t)}</p>
-                                </div>
-                                <Badge variant={metric.available ? 'success' : 'secondary'}>
-                                    {metric.available ? t('observability.available') : t('observability.unavailable')}
-                                </Badge>
-                            </div>
-                            {metric.query && (
-                                <p className="mt-3 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[11px] text-muted-foreground">
-                                    {metric.query}
-                                </p>
-                            )}
-                        </div>
+                        <AssetCard
+                            key={metric.key}
+                            title={
+                                <span className="text-2xl font-bold tabular-nums text-neutral-950">
+                                    {metric.available ? metric.value.toFixed(metric.unit === 's' || metric.unit === 'req/s' ? 2 : 0) : '--'}
+                                </span>
+                            }
+                            titleText={metric.available ? String(metric.value) : '--'}
+                            description={metricUnit(metric.unit, t)}
+                            typeLabel={metricLabel(metric, t)}
+                            typeIcon={<Activity className="h-3.5 w-3.5" />}
+                            typeIconClassName={metric.available ? 'border-cyan-100 bg-cyan-50 text-cyan-700' : 'border-black/[0.06] bg-neutral-50 text-neutral-500'}
+                            updatedLabel={metric.available ? t('observability.available') : t('observability.unavailable')}
+                            tags={[{ key: 'availability', label: metric.available ? t('observability.available') : t('observability.unavailable'), variant: 'neutral' }]}
+                            footer={
+                                metric.query ? (
+                                    <code className="block min-w-0 truncate font-mono text-[11px] text-neutral-500" title={metric.query}>
+                                        {metric.query}
+                                    </code>
+                                ) : undefined
+                            }
+                        />
                     ))}
-                </CardContent>
-            </Card>
+                </AssetGrid>
+            </Panel>
+        </div>
+    )
+}
+
+function Panel({ title, icon: Icon, children }: { title: ReactNode; icon: LucideIcon; children: ReactNode }) {
+    return (
+        <section className="space-y-3 rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
+            <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-md border border-black/[0.06] bg-neutral-50 text-neutral-600">
+                    <Icon className="h-3.5 w-3.5" />
+                </span>
+                <h2 className="text-sm font-semibold text-neutral-900">{title}</h2>
+            </div>
+            {children}
+        </section>
+    )
+}
+
+function Availability({ available, t }: { available: boolean; t: Translate }) {
+    return (
+        <span
+            className={cn(
+                'inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold',
+                available ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-100 text-neutral-600',
+            )}
+        >
+            {available ? t('observability.available') : t('observability.unavailable')}
+        </span>
+    )
+}
+
+function PoolMetric({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="rounded-lg border border-black/[0.06] bg-neutral-50/70 p-3">
+            <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-neutral-500" title={label}>{label}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-neutral-950">{value}</p>
         </div>
     )
 }
