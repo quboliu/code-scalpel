@@ -443,7 +443,7 @@ func runProjectsCommand(args []string) error {
 		visibility := fs.String("visibility", "private", "Visibility: public or private")
 		sourceType := fs.String("source-type", "zip_upload", "Source type: zip_upload or git_url")
 		sourceURL := fs.String("source-url", "", "Git source URL when source-type=git_url")
-		language := fs.String("language", "", "Primary language: go, java, python, c, cpp, rust")
+		language := fs.String("language", "", "Primary language: go, java, python, c, cpp, rust, typescript")
 		jsonOut := fs.Bool("json", false, "Print JSON response")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err

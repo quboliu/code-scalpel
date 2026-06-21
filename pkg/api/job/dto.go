@@ -11,7 +11,7 @@ type AnalysisOptions struct {
 
 // CreateJobRequest represents a request to create an analysis job.
 type CreateJobRequest struct {
-	Language string           `json:"language" binding:"required,oneof=go java python c cpp rust"`
+	Language string           `json:"language" binding:"required,oneof=go java python c cpp rust typescript"`
 	Force    bool             `json:"force"`
 	Options  *AnalysisOptions `json:"options,omitempty"`
 }
