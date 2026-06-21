@@ -219,7 +219,7 @@ const FILE_W = 220
 const FILE_H = 112
 const SYMBOL_W = 220
 const SYMBOL_H = 104
-const SYMBOL_RENDER_LIMIT = 1400
+const SYMBOLS_PER_PACKAGE_RENDER_LIMIT = 128
 const DEFAULT_COLOR = '#d4a574'
 const elk = new ELK()
 
@@ -265,7 +265,7 @@ export async function buildUaCardsModel(data: CardsStructuralInput): Promise<Car
     // structure — surface that to the user via the WarningBanner (model.issues path).
     const diagnostics = parseGraphDiagnostics(data.properties?.diagnostics)
     if (diagnostics?.truncated) issues.add(sampledViewIssue(diagnostics))
-    const renderedSymbolIds = chooseRenderedSymbols(parsed.symbols)
+    const renderedSymbolIds = chooseRenderedSymbols(parsed.packages)
     const nodeToSelection = new Map<string, CardsSelection>()
     const relations: CardsRelation[] = []
     const relationDedupe = new Set<string>()
@@ -671,9 +671,15 @@ function buildPackageItems(pkg: CardsPackage, renderedSymbolIds: Set<string>): P
     return items.length > 0 ? items : pkg.files.map((file) => ({ type: 'file', file }))
 }
 
-function chooseRenderedSymbols(symbols: CardsSymbol[]): Set<string> {
-    const sorted = [...symbols].sort(compareSymbols)
-    return new Set(sorted.slice(0, SYMBOL_RENDER_LIMIT).map((s) => s.id))
+function chooseRenderedSymbols(packages: CardsPackage[]): Set<string> {
+    const result = new Set<string>()
+    for (const pkg of packages) {
+        const symbols = pkg.files.flatMap((f) => f.symbols)
+        const sorted = [...symbols].sort(compareSymbols)
+        const limit = Math.min(sorted.length, SYMBOLS_PER_PACKAGE_RENDER_LIMIT)
+        for (let i = 0; i < limit; i++) result.add(sorted[i].id)
+    }
+    return result
 }
 
 function compareSymbols(a: CardsSymbol, b: CardsSymbol): number {

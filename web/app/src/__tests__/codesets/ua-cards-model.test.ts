@@ -238,6 +238,128 @@ describe('buildUaCardsModel', () => {
             }),
         ]))
     })
+
+    it('renders all symbols in a low-degree package when per-package budget is applied', async () => {
+        // pkg/high has 3 high-degree symbols; pkg/low has 3 low-degree symbols.
+        // With the old global top-N approach, low-degree symbols could be squeezed out.
+        // With per-package budget, each package independently gets up to 128 symbols rendered.
+        const data: MapGeoJSON = {
+            type: 'FeatureCollection',
+            features: [
+                feature('district:pkg/high', 'Polygon', [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], {
+                    kind: 'district', packageId: 'pkg/high', islandCount: 1, fileCount: 1, spread: 0.1, color: '#d4a574',
+                }),
+                feature('district:pkg/low', 'Polygon', [[[20, 0], [30, 0], [30, 10], [20, 10], [20, 0]]], {
+                    kind: 'district', packageId: 'pkg/low', islandCount: 1, fileCount: 1, spread: 0.1, color: '#4a7c9b',
+                }),
+                feature('building:high', 'Polygon', [[[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]]], {
+                    kind: 'building', fileId: 'pkg/high/high.go', packageId: 'pkg/high', name: 'high.go', color: '#d4a574',
+                }),
+                feature('building:low', 'Polygon', [[[21, 1], [22, 1], [22, 2], [21, 2], [21, 1]]], {
+                    kind: 'building', fileId: 'pkg/low/low.go', packageId: 'pkg/low', name: 'low.go', color: '#4a7c9b',
+                }),
+                // High-degree symbols in pkg/high
+                feature('symbol:h1', 'Point', [1.5, 1.5], { kind: 'symbol', symbolId: 'sym:H1', fileId: 'pkg/high/high.go', name: 'H1', symbolKind: 'Function', loc: 10, degree: 100 }),
+                feature('symbol:h2', 'Point', [1.5, 1.5], { kind: 'symbol', symbolId: 'sym:H2', fileId: 'pkg/high/high.go', name: 'H2', symbolKind: 'Function', loc: 8, degree: 90 }),
+                feature('symbol:h3', 'Point', [1.5, 1.5], { kind: 'symbol', symbolId: 'sym:H3', fileId: 'pkg/high/high.go', name: 'H3', symbolKind: 'Function', loc: 6, degree: 80 }),
+                // Low-degree symbols in pkg/low
+                feature('symbol:l1', 'Point', [21.5, 1.5], { kind: 'symbol', symbolId: 'sym:L1', fileId: 'pkg/low/low.go', name: 'L1', symbolKind: 'Function', loc: 5, degree: 1 }),
+                feature('symbol:l2', 'Point', [21.5, 1.5], { kind: 'symbol', symbolId: 'sym:L2', fileId: 'pkg/low/low.go', name: 'L2', symbolKind: 'Function', loc: 3, degree: 0 }),
+                feature('symbol:l3', 'Point', [21.5, 1.5], { kind: 'symbol', symbolId: 'sym:L3', fileId: 'pkg/low/low.go', name: 'L3', symbolKind: 'Function', loc: 2, degree: 0 }),
+            ],
+        }
+
+        const model = await buildUaCardsModel(data)
+
+        // All 3 low-degree symbols must be rendered in the pkg/low detail slice
+        const lowDetail = model.detailByPackage.get('pkg/low')
+        expect(lowDetail?.nodes.some((n) => n.id === 'sym:sym:L1')).toBe(true)
+        expect(lowDetail?.nodes.some((n) => n.id === 'sym:sym:L2')).toBe(true)
+        expect(lowDetail?.nodes.some((n) => n.id === 'sym:sym:L3')).toBe(true)
+
+        // High-degree symbols must also be rendered in pkg/high detail slice
+        const highDetail = model.detailByPackage.get('pkg/high')
+        expect(highDetail?.nodes.some((n) => n.id === 'sym:sym:H1')).toBe(true)
+        expect(highDetail?.nodes.some((n) => n.id === 'sym:sym:H2')).toBe(true)
+        expect(highDetail?.nodes.some((n) => n.id === 'sym:sym:H3')).toBe(true)
+    })
+
+    it('caps rendered symbols to SYMBOLS_PER_PACKAGE_RENDER_LIMIT=128 when a package has more than 128 symbols', async () => {
+        // Build a package with 130 symbols. Per-package budget must cap at 128.
+        const symbolFeatures = Array.from({ length: 130 }, (_, i) =>
+            feature(`symbol:s${i}`, 'Point', [1.5, 1.5], {
+                kind: 'symbol',
+                symbolId: `sym:Big${i}`,
+                fileId: 'pkg/big/big.go',
+                packageId: 'pkg/big',
+                name: `BigSym${i}`,
+                symbolKind: 'Function',
+                loc: 10,
+                degree: 200 - i, // descending degree so top-128 are symbols 0..127
+            }),
+        )
+
+        const data: MapGeoJSON = {
+            type: 'FeatureCollection',
+            features: [
+                feature('district:pkg/big', 'Polygon', [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], {
+                    kind: 'district', packageId: 'pkg/big', islandCount: 1, fileCount: 1, spread: 0.2, color: '#d4a574',
+                }),
+                feature('building:big', 'Polygon', [[[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]]], {
+                    kind: 'building', fileId: 'pkg/big/big.go', packageId: 'pkg/big', name: 'big.go', color: '#d4a574',
+                }),
+                ...symbolFeatures,
+            ],
+        }
+
+        const model = await buildUaCardsModel(data)
+
+        expect(model.stats.symbols).toBe(130)
+        // Per-package cap: at most 128 are rendered
+        expect(model.stats.renderedSymbols).toBe(128)
+
+        // The top-128 by degree (sym:Big0 through sym:Big127) must appear in the detail slice
+        const bigDetail = model.detailByPackage.get('pkg/big')
+        const renderedSymbolNodeIds = new Set(bigDetail?.nodes.filter((n) => n.data.kind === 'symbol').map((n) => n.id))
+        expect(renderedSymbolNodeIds.size).toBe(128)
+        // The lowest-degree symbol (sym:Big129, degree=71) must NOT be rendered
+        expect(renderedSymbolNodeIds.has('sym:sym:Big129')).toBe(false)
+    })
+
+    it('total renderedSymbols equals the sum of per-package rendered counts', async () => {
+        // pkgA: 3 symbols, pkgB: 4 symbols — both well under the 128 cap.
+        const data: MapGeoJSON = {
+            type: 'FeatureCollection',
+            features: [
+                feature('district:pkg/a', 'Polygon', [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], {
+                    kind: 'district', packageId: 'pkg/a', islandCount: 1, fileCount: 1, spread: 0.1, color: '#d4a574',
+                }),
+                feature('district:pkg/b', 'Polygon', [[[20, 0], [30, 0], [30, 10], [20, 10], [20, 0]]], {
+                    kind: 'district', packageId: 'pkg/b', islandCount: 1, fileCount: 1, spread: 0.1, color: '#4a7c9b',
+                }),
+                feature('building:fa', 'Polygon', [[[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]]], {
+                    kind: 'building', fileId: 'pkg/a/a.go', packageId: 'pkg/a', name: 'a.go', color: '#d4a574',
+                }),
+                feature('building:fb', 'Polygon', [[[21, 1], [22, 1], [22, 2], [21, 2], [21, 1]]], {
+                    kind: 'building', fileId: 'pkg/b/b.go', packageId: 'pkg/b', name: 'b.go', color: '#4a7c9b',
+                }),
+                feature('symbol:a1', 'Point', [1.5, 1.5], { kind: 'symbol', symbolId: 'sym:A1', fileId: 'pkg/a/a.go', name: 'A1', symbolKind: 'Function', loc: 5, degree: 3 }),
+                feature('symbol:a2', 'Point', [1.5, 1.5], { kind: 'symbol', symbolId: 'sym:A2', fileId: 'pkg/a/a.go', name: 'A2', symbolKind: 'Function', loc: 4, degree: 2 }),
+                feature('symbol:a3', 'Point', [1.5, 1.5], { kind: 'symbol', symbolId: 'sym:A3', fileId: 'pkg/a/a.go', name: 'A3', symbolKind: 'Function', loc: 3, degree: 1 }),
+                feature('symbol:b1', 'Point', [21.5, 1.5], { kind: 'symbol', symbolId: 'sym:B1', fileId: 'pkg/b/b.go', name: 'B1', symbolKind: 'Method', loc: 8, degree: 5 }),
+                feature('symbol:b2', 'Point', [21.5, 1.5], { kind: 'symbol', symbolId: 'sym:B2', fileId: 'pkg/b/b.go', name: 'B2', symbolKind: 'Method', loc: 6, degree: 4 }),
+                feature('symbol:b3', 'Point', [21.5, 1.5], { kind: 'symbol', symbolId: 'sym:B3', fileId: 'pkg/b/b.go', name: 'B3', symbolKind: 'Method', loc: 4, degree: 2 }),
+                feature('symbol:b4', 'Point', [21.5, 1.5], { kind: 'symbol', symbolId: 'sym:B4', fileId: 'pkg/b/b.go', name: 'B4', symbolKind: 'Method', loc: 2, degree: 1 }),
+            ],
+        }
+
+        const model = await buildUaCardsModel(data)
+
+        expect(model.stats.symbols).toBe(7)
+        // Total rendered = pkgA (3) + pkgB (4) = 7
+        expect(model.stats.renderedSymbols).toBe(7)
+        expect(model.stats.hiddenSymbols).toBe(0)
+    })
 })
 
 function feature(id: string, type: string, coordinates: unknown, properties: Record<string, unknown>) {
