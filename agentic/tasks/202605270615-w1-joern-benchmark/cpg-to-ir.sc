@@ -335,16 +335,12 @@ object Mapping {
   private val sourceRefs = Set(Function, Method, File, Field, Parameter, Result, Variable, Constant)
   private val targetRefs = Set(Class, Struct, Interface, Enum, Function, Method, Variable, Constant, Field, NamedType, TypeAlias)
 
-  def nodeType(label: String, code: String, kind: String): Option[Int] = {
+  def nodeType(label: String, code: String, kind: String, language: String): Option[Int] = {
     val raw = (code + " " + kind).toLowerCase
     label match {
       case "NAMESPACE" | "NAMESPACE_BLOCK" => Some(Package)
       case "FILE" => Some(File)
-      case "TYPE_DECL" if raw.contains("interface") || raw.contains("trait") => Some(Interface)
-      case "TYPE_DECL" if raw.contains("struct") => Some(Struct)
-      case "TYPE_DECL" if raw.contains("enum") => Some(Enum)
-      case "TYPE_DECL" if raw.contains("alias") => Some(TypeAlias)
-      case "TYPE_DECL" => Some(Class)
+      case "TYPE_DECL" => typeDeclKind(code, raw, language)
       case "METHOD" => Some(Method)
       case "MEMBER" => Some(Field)
       case "METHOD_PARAMETER_IN" => Some(Parameter)
@@ -355,6 +351,128 @@ object Mapping {
       case "BLOCK" | "CALL" | "RETURN" | "CONTROL_STRUCTURE" => Some(BasicBlock)
       case "LITERAL" => Some(Constant)
       case _ => None
+    }
+  }
+
+  // Language-aware TYPE_DECL classification (audit A1; runtime-坐实 in task
+  // 202606202200-joern-crosslang-facts/02-current-state.md). The old code did
+  // substring matching on `code`, which (a) labelled c2cpg's per-function
+  // method-type TYPE_DECLs (C: code = bare function name; C++: code = a method
+  // signature) plus the `<global>` namespace TYPE_DECL as Class, and (b) for
+  // Rust let a `trait@...` doc-comment link out-prioritise the real `struct`
+  // keyword. Only c/cpp/rust are specialised here; python and any other
+  // language keep the original generic behaviour byte-for-byte.
+  private def typeDeclKind(code: String, raw: String, language: String): Option[Int] =
+    language match {
+      case "rust" => Some(rustTypeKind(code).getOrElse(Struct)) // Rust has no class; default Struct
+      case "c"    => cTypeKind(code.toLowerCase, isCpp = false) // None drops function / <global> phantoms
+      case "cpp"  => cTypeKind(code.toLowerCase, isCpp = true)
+      case _      => genericTypeDecl(raw)                       // python & others: unchanged
+    }
+
+  // Original generic TYPE_DECL logic, preserved verbatim for python/other.
+  private def genericTypeDecl(raw: String): Option[Int] =
+    if (raw.contains("interface") || raw.contains("trait")) Some(Interface)
+    else if (raw.contains("struct")) Some(Struct)
+    else if (raw.contains("enum")) Some(Enum)
+    else if (raw.contains("alias")) Some(TypeAlias)
+    else Some(Class)
+
+  private def isWordChar(c: Char): Boolean =
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+
+  // Whole-word keyword test so e.g. "reconstruct" does not match "struct".
+  private def containsWord(haystack: String, word: String): Boolean = {
+    var from = haystack.indexOf(word)
+    var found = false
+    while (!found && from >= 0) {
+      val before = if (from == 0) ' ' else haystack.charAt(from - 1)
+      val afterIdx = from + word.length
+      val after = if (afterIdx >= haystack.length) ' ' else haystack.charAt(afterIdx)
+      if (!isWordChar(before) && !isWordChar(after)) found = true
+      else from = haystack.indexOf(word, from + 1)
+    }
+    found
+  }
+
+  // C / C++ real types always carry a type keyword in `code`. Anything without
+  // one is a c2cpg method-type / `<global>` phantom -> None (dropped); the real
+  // Method node already exists. struct/union/enum/class are checked before the
+  // `typedef` fallback so "typedef struct {...} X" stays Struct; only keyword-
+  // less typedef aliases (e.g. "typedef CRITICAL_SECTION sslLockType;") become
+  // TypeAlias. C has no class, so it can only yield Struct/Enum/TypeAlias.
+  private def cTypeKind(raw: String, isCpp: Boolean): Option[Int] =
+    if (containsWord(raw, "enum")) Some(Enum)
+    else if (containsWord(raw, "union") || containsWord(raw, "struct")) Some(Struct)
+    else if (isCpp && containsWord(raw, "class")) Some(Class)
+    else if (containsWord(raw, "typedef")) Some(TypeAlias)
+    else None
+
+  // Rust item kind from the declaration line. Doc-comment ('/'-prefixed),
+  // block-comment ('*'-prefixed) and attribute ('#'-prefixed) lines are skipped
+  // so a struct's `trait@...` doc link no longer wins. Visibility / unsafe /
+  // default / auto modifiers are stripped before reading the keyword. None means
+  // no nominal type keyword found (e.g. StreamMap, whose code is doc-only); the
+  // caller then defaults to Struct.
+  private def rustTypeKind(code: String): Option[Int] = {
+    val lines = code.split("\n")
+    var i = 0
+    var done = false
+    var result: Option[Int] = None
+    while (!done && i < lines.length) {
+      val line = lines(i).trim
+      if (line.nonEmpty && !line.startsWith("/") && !line.startsWith("*") && !line.startsWith("#")) {
+        var decl = line
+        if (decl.startsWith("pub")) {
+          decl = decl.substring(3).trim
+          if (decl.startsWith("(")) {
+            val close = decl.indexOf(')')
+            decl = if (close >= 0) decl.substring(close + 1).trim else decl
+          }
+        }
+        decl = decl.stripPrefix("unsafe ").stripPrefix("default ").stripPrefix("auto ").trim
+        val token = decl.split("[\\s<({:;]").headOption.getOrElse("")
+        result = token match {
+          case "struct" | "union" => Some(Struct)
+          case "enum"             => Some(Enum)
+          case "trait"            => Some(Interface)
+          case "type"             => Some(TypeAlias)
+          case _                  => None
+        }
+        done = true
+      }
+      i += 1
+    }
+    result
+  }
+
+  private def cleanName(s: String): String =
+    Option(s).getOrElse("").trim.stripPrefix("Option(").stripSuffix(")")
+
+  // audit A2: returns (name, qualifiedName) for a namespace/package node. When
+  // Joern emits a placeholder namespace name (empty or `<...>` such as
+  // `<global>` / `<unknown>` / `<unresolvedNamespace>` / `<anonymous>`), derive
+  // the package from the file directory; a real namespace name is preserved.
+  def packageIdentity(rawName: String, fileName: String, baseName: String, baseQn: String): (String, String) = {
+    val nm = cleanName(rawName)
+    if (nm.nonEmpty && !nm.startsWith("<")) (baseName, baseQn) // real namespace, keep it
+    else dirPackage(fileName).getOrElse((baseName, baseQn))
+  }
+
+  // path.Dir of the file -> (lastSegment, fullDirPath); matches map_geojson.go's
+  // path.Dir(FileID). None when there is no usable directory (top-level file,
+  // `<unknown>`, empty).
+  def dirPackage(fileName: String): Option[(String, String)] = {
+    val f = cleanName(fileName).replace('\\', '/')
+    if (f.isEmpty || f.startsWith("<") || f == "N/A") None
+    else {
+      val slash = f.lastIndexOf('/')
+      if (slash <= 0) None
+      else {
+        val dir = f.substring(0, slash)
+        val seg = dir.substring(dir.lastIndexOf('/') + 1)
+        if (seg.isEmpty) None else Some((seg, dir))
+      }
     }
   }
 
@@ -474,7 +592,7 @@ object Mapping {
     val cpgLabel = label(n)
     val code = Reflect.str(n, "code")
     val kind = Reflect.str(n, "kind")
-    Mapping.nodeType(cpgLabel, code, kind).map { nt =>
+    Mapping.nodeType(cpgLabel, code, kind, language).map { nt =>
       val declaredFullName = Reflect.str(n, "fullName", "fullNameOption", "methodFullName")
       val typeFullName = Reflect.str(n, "typeFullName")
       val fullName =
@@ -482,9 +600,17 @@ object Mapping {
         else if (Set("TYPE_DECL", "TYPE_REF").contains(cpgLabel)) typeFullName
         else ""
       val fileName = Reflect.str(n, "filename", "fileName")
-      val name = Seq(Reflect.str(n, "name"), fullName.split("[.$:/#]").lastOption.getOrElse(""), code.take(80), cpgLabel + ":" + cpgId(n).toString)
+      val baseName = Seq(Reflect.str(n, "name"), fullName.split("[.$:/#]").lastOption.getOrElse(""), code.take(80), cpgLabel + ":" + cpgId(n).toString)
         .find(_.nonEmpty).get
-      val qn = Seq(fullName, fileName, name).find(_.nonEmpty).getOrElse(name)
+      val baseQn = Seq(fullName, fileName, baseName).find(_.nonEmpty).getOrElse(baseName)
+      // audit A2: derive package name/qualifiedName from the file directory
+      // (path.Dir, matching map_geojson.go's path.Dir(FileID)) when Joern emits
+      // a placeholder namespace (<global> / <unknown> / <unresolvedNamespace> /
+      // <anonymous>). Real namespaces (e.g. C++ leveldb) are preserved.
+      val (name, qn) =
+        if (Set("NAMESPACE", "NAMESPACE_BLOCK").contains(cpgLabel))
+          Mapping.packageIdentity(Reflect.str(n, "name"), fileName, baseName, baseQn)
+        else (baseName, baseQn)
       val props = Map(
         "cpg_id" -> cpgId(n).toString,
         "cpg_label" -> cpgLabel,

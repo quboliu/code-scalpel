@@ -27,6 +27,26 @@ const (
 	KeyPython = "joern-python"
 )
 
+// DefaultExcludeRegex is the source-scoping pattern passed to every Joern
+// frontend via --exclude-regex (rust2cpg / c2cpg.sh / pysrc2cpg all support it;
+// probed read-only against the worker-joern image). Without it the frontend
+// analyses the whole uploaded archive, so vendored deps / docs / tests drown
+// the library graph (audit A3: fastapi 44/1129 lib files, redis 421/608 vendored).
+//
+// The regex is matched against the path relative to the input dir using Java
+// String.matches (full match), so it is written as a full-match pattern. The
+// trailing (/.*)? anchors directory-segment boundaries so "depsolver.c" does
+// NOT match the "deps" segment.
+//
+// Two tiers (both excluded by default; the second tier is the adjustable one):
+//   - hard: dependency / build-output directories;
+//   - soft (documentation / examples / tests — not library source): set a
+//     narrower ExcludeRegex to keep them if a project needs them analysed.
+//
+// To disable source-scoping entirely, set ExcludeRegex to a never-matching
+// pattern such as "$^" (an empty value is treated as "use this default").
+const DefaultExcludeRegex = `(.*/)?(\.git|node_modules|vendor|deps|third_party|third-party|dist|build|target|out|bin|obj|__pycache__|\.venv|venv|site-packages|docs|docs_src|doc|examples|example|samples|sample|benchmarks|benchmark|benches|bench|tests|test|testdata|fuzz)(/.*)?`
+
 // JoernConfig configures the Joern CLI subprocesses.
 type JoernConfig struct {
 	JoernBin    string
@@ -34,16 +54,21 @@ type JoernConfig struct {
 	FrontendDir string
 	HeapMax     string
 	Timeout     time.Duration
+	// ExcludeRegex is forwarded to the frontend as --exclude-regex for
+	// source-scoping (audit A3). Empty means "use DefaultExcludeRegex"; set a
+	// never-matching pattern (e.g. "$^") to disable exclusion entirely.
+	ExcludeRegex string
 }
 
 // DefaultConfig returns production defaults for the worker-joern image.
 func DefaultConfig() JoernConfig {
 	return JoernConfig{
-		JoernBin:    "/opt/joern/joern-cli/joern",
-		ScriptPath:  "/opt/cpg-to-ir.sc",
-		FrontendDir: "/opt/joern/joern-cli",
-		HeapMax:     "4G",
-		Timeout:     60 * time.Minute,
+		JoernBin:     "/opt/joern/joern-cli/joern",
+		ScriptPath:   "/opt/cpg-to-ir.sc",
+		FrontendDir:  "/opt/joern/joern-cli",
+		HeapMax:      "4G",
+		Timeout:      60 * time.Minute,
+		ExcludeRegex: DefaultExcludeRegex,
 	}
 }
 
@@ -225,7 +250,13 @@ func (a *JoernAnalyzer) frontendCommand(sourcePath, cpgPath string) (string, []s
 	default:
 		return "", nil, fmt.Errorf("unsupported joern language: %s", a.language)
 	}
-	return a.frontendPath(name), []string{sourcePath, "--output", cpgPath}, nil
+	args := []string{sourcePath, "--output", cpgPath}
+	if regex := strings.TrimSpace(a.cfg.ExcludeRegex); regex != "" {
+		// Source-scoping (audit A3): keep the input dir positional first, then
+		// append the exclude flag. All three frontends accept --exclude-regex.
+		args = append(args, "--exclude-regex", regex)
+	}
+	return a.frontendPath(name), args, nil
 }
 
 func (a *JoernAnalyzer) frontendPath(name string) string {
@@ -251,6 +282,9 @@ func withDefaults(cfg JoernConfig) JoernConfig {
 	}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = defaults.Timeout
+	}
+	if cfg.ExcludeRegex == "" {
+		cfg.ExcludeRegex = defaults.ExcludeRegex
 	}
 	return cfg
 }

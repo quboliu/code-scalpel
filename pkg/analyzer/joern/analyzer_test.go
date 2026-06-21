@@ -3,6 +3,7 @@ package joern
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -131,4 +132,88 @@ func TestAnalyzeRejectsNonProtoOutput(t *testing.T) {
 	if !strings.Contains(err.Error(), "unmarshal joern IR proto") {
 		t.Fatalf("Analyze() error = %q", err)
 	}
+}
+
+// TestFrontendCommandSourceScoping verifies the audit-A3 --exclude-regex wiring:
+// the input dir stays positional-first, the default config forwards the exclude
+// flag, and an explicitly empty ExcludeRegex omits the flag entirely.
+func TestFrontendCommandSourceScoping(t *testing.T) {
+	// MustNew runs withDefaults, so an unset ExcludeRegex becomes the default.
+	a := MustNew("rust", JoernConfig{FrontendDir: "/fe"})
+	bin, args, err := a.frontendCommand("/src/proj", "/tmp/cpg.bin")
+	if err != nil {
+		t.Fatalf("frontendCommand() error = %v", err)
+	}
+	if !strings.HasSuffix(bin, "/fe/rust2cpg") {
+		t.Fatalf("frontend bin = %q, want .../fe/rust2cpg", bin)
+	}
+	if len(args) == 0 || args[0] != "/src/proj" {
+		t.Fatalf("input dir must be the first positional arg, got %v", args)
+	}
+	idx := indexOf(args, "--exclude-regex")
+	if idx < 0 {
+		t.Fatalf("default config must forward --exclude-regex, got %v", args)
+	}
+	if idx+1 >= len(args) || args[idx+1] != DefaultExcludeRegex {
+		t.Fatalf("--exclude-regex value = %v, want DefaultExcludeRegex", args)
+	}
+
+	// Construct the analyzer directly to bypass withDefaults and assert that an
+	// explicitly empty ExcludeRegex disables the flag.
+	bare := &JoernAnalyzer{language: "c", key: KeyC, cfg: JoernConfig{FrontendDir: "/fe"}}
+	_, bareArgs, err := bare.frontendCommand("/src/proj", "/tmp/cpg.bin")
+	if err != nil {
+		t.Fatalf("frontendCommand() (empty exclude) error = %v", err)
+	}
+	if indexOf(bareArgs, "--exclude-regex") >= 0 {
+		t.Fatalf("empty ExcludeRegex must omit the flag, got %v", bareArgs)
+	}
+}
+
+// TestDefaultExcludeRegexSemantics validates the source-scoping pattern against
+// real Joern-style relative paths. Joern matches via Java String.matches (full
+// match), emulated here with ^...$ in Go's RE2. Dependency / docs / tests dirs
+// are excluded; real library source is kept, including the "depsolver.c" /
+// "leveldb/db" cases that must not partial-match the "deps"/"db" segments.
+func TestDefaultExcludeRegexSemantics(t *testing.T) {
+	re := regexp.MustCompile("^(?:" + DefaultExcludeRegex + ")$")
+
+	excluded := []string{
+		"redis-7.4.9/deps/fpconv/fpconv_dtoa.c",
+		"fastapi-0.115.14/docs_src/additional/tutorial001.py",
+		"fastapi-0.115.14/tests/test_routing.py",
+		"node_modules/foo/index.js",
+		"target/debug/build/gen.rs",
+		"a/b/vendor/lib.c",
+		"proj/third_party/zlib/zlib.c",
+		".git/config",
+		"benches/throughput.rs",
+	}
+	kept := []string{
+		"redis-7.4.9/src/server.c",
+		"fastapi/routing.py",
+		"mysrc/depsolver.c", // must NOT match the "deps" segment
+		"leveldb/db/version_set.cc",
+		"src/main.rs",
+		"tokio/src/runtime/mod.rs",
+	}
+	for _, p := range excluded {
+		if !re.MatchString(p) {
+			t.Errorf("expected EXCLUDE %q, but it was kept", p)
+		}
+	}
+	for _, p := range kept {
+		if re.MatchString(p) {
+			t.Errorf("expected KEEP %q, but it was excluded", p)
+		}
+	}
+}
+
+func indexOf(xs []string, target string) int {
+	for i, x := range xs {
+		if x == target {
+			return i
+		}
+	}
+	return -1
 }
