@@ -110,6 +110,17 @@ func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisp
 		}
 	}
 
+	// Archive-extracted sources (zip uploads: tokio-tokio-1.41.0/, zod-3.25.76/,
+	// fastapi-0.115.14/ ...) carry the archive's top directory as a leading segment on
+	// EVERY group. The frontend derives layers from parts[0], so that shared root would
+	// collapse the whole project into one layer. Strip that archive-root segment from node
+	// grouping AND dependency endpoints (kept consistent). Only a version-looking root is
+	// stripped, so a Go repo's meaningful sole top dir (pkg/, internal/) is kept.
+	if root := cardsUaArchiveRootSegment(groupForNode); root != "" {
+		cardsUaStripLayerPrefix(groupForNode, root)
+		cardsUaStripLayerPrefix(packageGroups, root)
+	}
+
 	// Family colors by clean group, reusing the Map pkgColors palette so districts
 	// share a hue family with the Map (one color per top-level dir).
 	colors := pkgColors(distinctPackageGroups(groupForNode))
@@ -391,6 +402,74 @@ func cardsUaPackagePathFromFile(filePath string) string {
 		return ""
 	}
 	return strings.Trim(dir, "/")
+}
+
+// cardsUaArchiveRootSegment returns the single leading path segment shared by EVERY distinct
+// non-special grouping id WHEN that segment looks like an extracted zip's top directory
+// (tokio-tokio-1.41.0/, zod-3.25.76/). Returns "" when there is no shared root, fewer than
+// two distinct groups, or the shared root is a meaningful dir without a version token (pkg/,
+// internal/) — so only archive noise is stripped, never real Go/TS structure.
+func cardsUaArchiveRootSegment(groupForNode map[string]string) string {
+	var common []string
+	distinct := make(map[string]bool)
+	for _, g := range groupForNode {
+		if g == "" || g == cardsUaRootPackageLayer || g == cardsUaExternalPackageLayer || distinct[g] {
+			continue
+		}
+		distinct[g] = true
+		segs := strings.Split(g, "/")
+		if common == nil {
+			common = append([]string(nil), segs...)
+			continue
+		}
+		n := 0
+		for n < len(common) && n < len(segs) && common[n] == segs[n] {
+			n++
+		}
+		common = common[:n]
+		if len(common) == 0 {
+			return ""
+		}
+	}
+	if len(distinct) < 2 || len(common) == 0 {
+		return ""
+	}
+	if root := common[0]; cardsUaLooksLikeArchiveRoot(root) {
+		return root
+	}
+	return ""
+}
+
+// cardsUaLooksLikeArchiveRoot reports whether a path segment looks like an extracted zip's
+// top directory — a name-version string carrying both a digit and a '-'/'.' separator
+// (tokio-tokio-1.41.0, zod-3.25.76, fastapi-0.115.14). Plain source dirs (pkg, internal,
+// tokio, src) have no version token and are kept.
+func cardsUaLooksLikeArchiveRoot(seg string) bool {
+	hasDigit, hasSep := false, false
+	for _, r := range seg {
+		switch {
+		case r >= '0' && r <= '9':
+			hasDigit = true
+		case r == '-' || r == '.':
+			hasSep = true
+		}
+	}
+	return hasDigit && hasSep
+}
+
+// cardsUaStripLayerPrefix removes prefix (a "/"-joined segment sequence) from every
+// non-special value; a value equal to the prefix collapses to the shared root layer.
+func cardsUaStripLayerPrefix(groups map[string]string, prefix string) {
+	for id, g := range groups {
+		if g == "" || g == cardsUaRootPackageLayer || g == cardsUaExternalPackageLayer {
+			continue
+		}
+		if g == prefix {
+			groups[id] = cardsUaRootPackageLayer
+			continue
+		}
+		groups[id] = strings.TrimPrefix(g, prefix+"/")
+	}
 }
 
 func cardsUaCodeRole(node GraphNode) string {

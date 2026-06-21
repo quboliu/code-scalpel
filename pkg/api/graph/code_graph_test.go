@@ -515,3 +515,37 @@ func TestBuildCardsUaCodeGraphMapsInheritanceAndOverrideEdges(t *testing.T) {
 		t.Fatalf("marshal UA code graph: %v", err)
 	}
 }
+
+// TestCardsUaCommonRootPrefixStripsArchiveRoot locks the archive-root fix: zip-extracted
+// sources (tokio-1.41.0/, zod-3.25.76/ ...) share the archive top dir on every group, which
+// collapsed the whole project into one frontend layer (layerIdForPackage uses parts[0]).
+// The shared segment is stripped from node groups and dependency endpoints; Go repos, which
+// share no common root, are left untouched.
+func TestCardsUaCommonRootPrefixStripsArchiveRoot(t *testing.T) {
+	g := map[string]string{
+		"a": "tokio-1.41.0/tokio/net",
+		"b": "tokio-1.41.0/tokio/io",
+		"c": "tokio-1.41.0/benches",
+		"d": "tokio-1.41.0", // archive-root-level file -> collapses to the shared root layer
+		"e": cardsUaExternalPackageLayer,
+	}
+	if got := cardsUaArchiveRootSegment(g); got != "tokio-1.41.0" {
+		t.Fatalf("common prefix = %q, want tokio-1.41.0", got)
+	}
+	cardsUaStripLayerPrefix(g, "tokio-1.41.0")
+	want := map[string]string{
+		"a": "tokio/net", "b": "tokio/io", "c": "benches",
+		"d": cardsUaRootPackageLayer, "e": cardsUaExternalPackageLayer,
+	}
+	for k, v := range want {
+		if g[k] != v {
+			t.Fatalf("group[%s] = %q, want %q", k, g[k], v)
+		}
+	}
+
+	// Go repo: pkg/ vs cmd/ vs internal/ share no leading segment -> no strip.
+	goGroups := map[string]string{"x": "pkg/agent", "y": "cmd/cli", "z": "internal/models"}
+	if got := cardsUaArchiveRootSegment(goGroups); got != "" {
+		t.Fatalf("go common prefix = %q, want empty (no shared root)", got)
+	}
+}
