@@ -1,29 +1,64 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
+import { AlertTriangle, BookOpenText, Search, X } from 'lucide-react'
 import { api, type CatalogEntity, type EntityRelation } from '@/lib/api'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { Tag } from '@/components/hf/Tag'
 import { useI18n } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { GraphModuleNav } from '@/components/graph-module-nav'
 
 const TYPE_COLORS: Record<string, string> = {
-    Function: '#22c55e', Method: '#16a34a', Package: '#7c3aed',
-    Struct: '#0891b2', Interface: '#8b5cf6', Variable: '#d97706',
-    Constant: '#ea580c', TypeAlias: '#6366f1', Field: '#f59e0b', File: '#64748b',
+    Function: '#22c55e',
+    Method: '#14b8a6',
+    Package: '#7c3aed',
+    Struct: '#0891b2',
+    Interface: '#6366f1',
+    Variable: '#e11d48',
+    Constant: '#dc2626',
+    TypeAlias: '#2563eb',
+    Field: '#64748b',
+    File: '#64748b',
 }
 
 const PAGE_SIZE = 20
 
 export default function GraphDbCatalogPage() {
-    const { t } = useI18n()
+    const { t, locale } = useI18n()
     const params = useParams()
     const codesetId = params.id as string
+    const zh = locale === 'zh'
+
+    const labels = {
+        summaryError: zh ? '加载实体目录失败' : 'Failed to load catalog summary',
+        summaryErrorDesc: zh ? '请稍后重试，或确认图数据库分析已经完成。' : 'Try again later or confirm graph analysis has completed.',
+        emptySummary: zh ? '该代码库暂无实体。' : 'No entities found in this codebase.',
+        total: zh ? '总计' : 'Total',
+        search: zh ? '搜索' : 'Search',
+        clear: zh ? '清除' : 'Clear',
+        entitiesError: zh ? '加载实体失败，请重试。' : 'Failed to load entities. Please try again.',
+        name: zh ? '名称' : 'Name',
+        qualifiedName: zh ? '限定名' : 'Qualified Name',
+        file: zh ? '文件' : 'File',
+        lines: zh ? '行号' : 'Lines',
+        page: zh ? '页' : 'Page',
+        of: zh ? '共' : 'of',
+        results: zh ? '条结果' : 'results',
+        prev: zh ? '上一页' : 'Prev',
+        next: zh ? '下一页' : 'Next',
+        relations: zh ? '实体关系' : 'Entity Relations',
+        noRelationData: zh ? '暂无关系数据。' : 'No relation data available.',
+        noRelations: zh ? '未发现关系。' : 'No relations found.',
+        relationCount: zh ? '关系' : 'Relations',
+    }
 
     const [selectedType, setSelectedType] = useState<string>('')
     const [page, setPage] = useState(1)
@@ -31,7 +66,6 @@ export default function GraphDbCatalogPage() {
     const [searchInput, setSearchInput] = useState('')
     const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null)
 
-    // Fetch catalog summary (type counts)
     const {
         data: summary,
         isLoading: summaryLoading,
@@ -41,10 +75,8 @@ export default function GraphDbCatalogPage() {
         queryFn: () => api.graph.catalogSummary(codesetId),
     })
 
-    // Auto-select first type when summary loads
     const activeType = selectedType || summary?.counts?.[0]?.type || ''
 
-    // Fetch entities for the active type
     const {
         data: entities,
         isLoading: entitiesLoading,
@@ -61,7 +93,6 @@ export default function GraphDbCatalogPage() {
         enabled: !!activeType,
     })
 
-    // Fetch relations for selected entity
     const {
         data: relations,
         isLoading: relationsLoading,
@@ -85,7 +116,7 @@ export default function GraphDbCatalogPage() {
     }, [searchInput])
 
     const handleSearchKeyDown = useCallback(
-        (e: React.KeyboardEvent) => {
+        (e: KeyboardEvent<HTMLInputElement>) => {
             if (e.key === 'Enter') handleSearch()
         },
         [handleSearch]
@@ -93,33 +124,33 @@ export default function GraphDbCatalogPage() {
 
     const totalPages = entities ? Math.ceil(entities.total / PAGE_SIZE) : 0
 
-    // --- Error state ---
     if (summaryError) {
         return (
-            <div>
+            <div className="space-y-4">
                 <GraphModuleNav codesetId={codesetId} />
-                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm font-medium text-destructive">
-                    Failed to load catalog summary. Please try again later.
-                </div>
+                <EmptyState
+                    icon={<AlertTriangle className="h-10 w-10" />}
+                    title={labels.summaryError}
+                    description={labels.summaryErrorDesc}
+                />
             </div>
         )
     }
 
-    // --- Loading state ---
     if (summaryLoading) {
         return (
-            <div>
+            <div className="space-y-4">
                 <GraphModuleNav codesetId={codesetId} />
-                <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-4 h-[calc(100vh-12rem)]">
-                    <div className="space-y-2">
-                        {Array.from({ length: 6 }).map((_, i) => (
-                            <Skeleton key={i} className="h-9 w-full" />
+                <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+                    <div className="hidden space-y-2 lg:block">
+                        {Array.from({ length: 8 }).map((_, i) => (
+                            <div key={i} className="h-8 animate-pulse rounded-md bg-neutral-100" />
                         ))}
                     </div>
                     <div className="space-y-3">
-                        <Skeleton className="h-10 w-full" />
-                        {Array.from({ length: 8 }).map((_, i) => (
-                            <Skeleton key={i} className="h-8 w-full" />
+                        <div className="h-9 animate-pulse rounded-full bg-neutral-100" />
+                        {Array.from({ length: 6 }).map((_, i) => (
+                            <CardSkeleton key={i} className="h-14" />
                         ))}
                     </div>
                 </div>
@@ -129,145 +160,155 @@ export default function GraphDbCatalogPage() {
 
     if (!summary || summary.counts.length === 0) {
         return (
-            <div>
+            <div className="space-y-4">
                 <GraphModuleNav codesetId={codesetId} />
-                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                    No entities found in this codebase.
-                </div>
+                <EmptyState
+                    icon={<BookOpenText className="h-10 w-10" />}
+                    title={labels.emptySummary}
+                    description={zh ? '上传或重新分析代码后，目录实体会显示在这里。' : 'After upload or re-analysis, catalog entities will appear here.'}
+                />
             </div>
         )
     }
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
             <GraphModuleNav codesetId={codesetId} />
-            <p className="text-sm text-muted-foreground">{t('graphDb.catalogDesc')}</p>
-            <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-4 h-[calc(100vh-14rem)]">
-                {/* --- Left sidebar: type filter --- */}
-                <ScrollArea className="rounded-lg border bg-card">
-                    <div className="p-2 space-y-0.5">
-                        {summary.counts.map(({ type, count }) => {
-                            const isActive = type === activeType
-                            const color = TYPE_COLORS[type] || '#94a3b8'
-                            return (
-                                <button
-                                    key={type}
-                                    onClick={() => handleTypeSelect(type)}
-                                    className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-sm transition-colors ${
-                                        isActive
-                                            ? 'bg-primary/10 text-primary font-medium'
-                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                                    }`}
-                                >
-                                    <span className="flex items-center gap-2 truncate">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-black/[0.06] pb-3">
+                <p className="max-w-3xl text-sm leading-6 text-neutral-500">{t('graphDb.catalogDesc')}</p>
+                <Tag label={`${summary.total.toLocaleString()} ${labels.results}`} variant="neutral" />
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:h-[calc(100vh-15rem)] lg:min-h-[520px]">
+                <aside className="min-h-0 rounded-xl border border-black/[0.07] bg-white shadow-sm">
+                    <ScrollArea className="h-full">
+                        <div className="space-y-1 p-2">
+                            {summary.counts.map(({ type, count }) => {
+                                const isActive = type === activeType
+                                const color = TYPE_COLORS[type] || '#94a3b8'
+                                return (
+                                    <button
+                                        key={type}
+                                        type="button"
+                                        onClick={() => handleTypeSelect(type)}
+                                        className={cn(
+                                            'flex h-8 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-[13px] transition-colors',
+                                            isActive
+                                                ? 'bg-black text-white shadow-sm'
+                                                : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-950'
+                                        )}
+                                    >
+                                        <span className="flex min-w-0 items-center gap-2 truncate">
+                                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                                            <span className="truncate">{type}</span>
+                                        </span>
                                         <span
-                                            className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                                            style={{ backgroundColor: color }}
-                                        />
-                                        <span className="truncate">{type}</span>
-                                    </span>
-                                    <span className="ml-2 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-mono tabular-nums">
-                                        {count}
-                                    </span>
-                                </button>
-                            )
-                        })}
-                        {/* total */}
-                        <div className="flex items-center justify-between px-3 py-2 text-xs text-muted-foreground border-t mt-1 pt-2">
-                            <span>Total</span>
-                            <span className="font-mono tabular-nums">{summary.total}</span>
+                                            className={cn(
+                                                'shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums',
+                                                isActive ? 'bg-white/10 text-white' : 'bg-neutral-50 text-neutral-400'
+                                            )}
+                                        >
+                                            {count}
+                                        </span>
+                                    </button>
+                                )
+                            })}
+                            <div className="mt-2 flex items-center justify-between border-t border-black/[0.06] px-2 pt-3 text-xs text-neutral-500">
+                                <span>{labels.total}</span>
+                                <span className="font-mono tabular-nums">{summary.total.toLocaleString()}</span>
+                            </div>
+                        </div>
+                    </ScrollArea>
+                </aside>
+
+                <main className="flex min-h-0 flex-col">
+                    <div className="mb-3 flex flex-col gap-2 md:flex-row">
+                        <div className="relative min-w-0 flex-1">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                            <Input
+                                placeholder={zh ? `搜索 ${activeType}...` : `Search ${activeType}...`}
+                                value={searchInput}
+                                onChange={(e) => setSearchInput(e.target.value)}
+                                onKeyDown={handleSearchKeyDown}
+                                className="h-9 rounded-full border-black/[0.08] bg-neutral-50/70 pl-9 text-[13px] focus-visible:ring-black/[0.08]"
+                            />
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                            <Button className="rounded-full px-3.5" size="sm" onClick={handleSearch}>
+                                {labels.search}
+                            </Button>
+                            {search && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="rounded-full border-black/[0.08] bg-white px-3.5"
+                                    onClick={() => {
+                                        setSearch('')
+                                        setSearchInput('')
+                                        setPage(1)
+                                    }}
+                                >
+                                    {labels.clear}
+                                </Button>
+                            )}
                         </div>
                     </div>
-                </ScrollArea>
 
-                {/* --- Main content area --- */}
-                <div className="flex flex-col min-h-0">
-                    {/* Search bar */}
-                    <div className="flex gap-2 mb-3">
-                        <Input
-                            placeholder={`Search ${activeType}...`}
-                            value={searchInput}
-                            onChange={(e) => setSearchInput(e.target.value)}
-                            onKeyDown={handleSearchKeyDown}
-                            className="flex-1"
-                        />
-                        <Button variant="outline" size="sm" onClick={handleSearch}>
-                            Search
-                        </Button>
-                        {search && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                    setSearch('')
-                                    setSearchInput('')
-                                    setPage(1)
-                                }}
-                            >
-                                Clear
-                            </Button>
-                        )}
-                    </div>
-
-                    {/* Content area with optional detail panel */}
-                    <div className={`flex gap-4 flex-1 min-h-0 ${selectedEntityId ? '' : ''}`}>
-                        {/* Entity table */}
-                        <div className={`flex flex-col min-h-0 ${selectedEntityId ? 'flex-1' : 'w-full'}`}>
+                    <div className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row">
+                        <section className={cn('flex min-h-[360px] flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm', selectedEntityId ? 'xl:flex-1' : 'w-full')}>
                             {entitiesError ? (
-                                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
-                                    Failed to load entities. Please try again.
+                                <div className="m-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                                    {labels.entitiesError}
                                 </div>
                             ) : entitiesLoading ? (
-                                <div className="space-y-2">
+                                <div className="space-y-2 p-4">
                                     {Array.from({ length: 10 }).map((_, i) => (
                                         <Skeleton key={i} className="h-8 w-full" />
                                     ))}
                                 </div>
                             ) : !entities || entities.items.length === 0 ? (
-                                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                                    {search
-                                        ? `No ${activeType} entities matching "${search}".`
-                                        : `No ${activeType} entities found.`}
-                                </div>
+                                <EmptyState
+                                    className="m-4 flex-1"
+                                    icon={<Search className="h-9 w-9" />}
+                                    title={search ? (zh ? `没有匹配 "${search}" 的 ${activeType} 实体。` : `No ${activeType} entities matching "${search}".`) : (zh ? `没有 ${activeType} 实体。` : `No ${activeType} entities found.`)}
+                                />
                             ) : (
                                 <>
-                                    {/* Table header */}
-                                    <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,2fr)_80px] gap-2 px-3 py-2 text-xs font-medium text-muted-foreground border-b bg-muted/30 rounded-t-md">
-                                        <span>Name</span>
-                                        <span>Qualified Name</span>
-                                        <span>File</span>
-                                        <span className="text-right">Lines</span>
+                                    <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_minmax(0,2fr)_80px] gap-2 border-b border-black/[0.06] bg-neutral-50/80 px-3 py-2 text-xs font-medium text-neutral-500">
+                                        <span>{labels.name}</span>
+                                        <span>{labels.qualifiedName}</span>
+                                        <span>{labels.file}</span>
+                                        <span className="text-right">{labels.lines}</span>
                                     </div>
 
-                                    {/* Table body */}
-                                    <ScrollArea className="flex-1 min-h-0">
-                                        <div className="divide-y">
+                                    <ScrollArea className="min-h-0 flex-1">
+                                        <div className="divide-y divide-black/[0.06]">
                                             {entities.items.map((entity: CatalogEntity) => {
                                                 const isSelected = entity.element_id === selectedEntityId
                                                 return (
                                                     <button
                                                         key={entity.element_id}
+                                                        type="button"
                                                         onClick={() =>
                                                             setSelectedEntityId(
                                                                 isSelected ? null : entity.element_id
                                                             )
                                                         }
-                                                        className={`grid grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,2fr)_80px] gap-2 w-full px-3 py-2 text-sm text-left transition-colors ${
-                                                            isSelected
-                                                                ? 'bg-primary/10'
-                                                                : 'hover:bg-muted/50'
-                                                        }`}
+                                                        className={cn(
+                                                            'grid w-full grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_minmax(0,2fr)_80px] gap-2 px-3 py-2 text-left text-sm transition-colors',
+                                                            isSelected ? 'bg-neutral-100 text-neutral-950' : 'hover:bg-neutral-50/70'
+                                                        )}
                                                     >
-                                                        <span className="truncate font-medium text-foreground">
+                                                        <span className="truncate font-medium text-neutral-950">
                                                             {entity.name}
                                                         </span>
-                                                        <span className="truncate text-muted-foreground font-mono text-xs">
+                                                        <span className="truncate font-mono text-xs text-neutral-500">
                                                             {entity.qualified_name}
                                                         </span>
-                                                        <span className="truncate text-muted-foreground text-xs">
+                                                        <span className="truncate text-xs text-neutral-500">
                                                             {entity.file}
                                                         </span>
-                                                        <span className="text-right font-mono text-xs text-muted-foreground tabular-nums">
+                                                        <span className="text-right font-mono text-xs tabular-nums text-neutral-500">
                                                             {entity.start_line}-{entity.end_line}
                                                         </span>
                                                     </button>
@@ -276,26 +317,26 @@ export default function GraphDbCatalogPage() {
                                         </div>
                                     </ScrollArea>
 
-                                    {/* Pagination */}
                                     {totalPages > 1 && (
-                                        <div className="flex items-center justify-between border-t px-3 py-2 mt-auto">
-                                            <span className="text-xs text-muted-foreground">
-                                                Page {page} of {totalPages} ({entities.total} results)
+                                        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] px-3 py-2">
+                                            <span className="text-xs text-neutral-500">
+                                                {labels.page} {page} {labels.of} {totalPages} ({entities.total.toLocaleString()} {labels.results})
                                             </span>
-                                            <div className="flex gap-1">
+                                            <div className="flex items-center gap-1">
                                                 <Button
                                                     variant="outline"
                                                     size="sm"
+                                                    className="h-7 rounded-full border-black/[0.08] px-2.5"
                                                     disabled={page <= 1}
                                                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                                                 >
-                                                    Prev
+                                                    {labels.prev}
                                                 </Button>
                                                 {generatePageNumbers(page, totalPages).map((p, idx) =>
                                                     p === null ? (
                                                         <span
                                                             key={`ellipsis-${idx}`}
-                                                            className="px-1 text-xs text-muted-foreground self-end"
+                                                            className="self-end px-1 text-xs text-neutral-400"
                                                         >
                                                             ...
                                                         </span>
@@ -304,7 +345,7 @@ export default function GraphDbCatalogPage() {
                                                             key={p}
                                                             variant={p === page ? 'primary' : 'outline'}
                                                             size="sm"
-                                                            className="min-w-[32px]"
+                                                            className="h-7 min-w-7 rounded-full px-2.5"
                                                             onClick={() => setPage(p)}
                                                         >
                                                             {p}
@@ -314,35 +355,36 @@ export default function GraphDbCatalogPage() {
                                                 <Button
                                                     variant="outline"
                                                     size="sm"
+                                                    className="h-7 rounded-full border-black/[0.08] px-2.5"
                                                     disabled={page >= totalPages}
                                                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                                                 >
-                                                    Next
+                                                    {labels.next}
                                                 </Button>
                                             </div>
                                         </div>
                                     )}
                                 </>
                             )}
-                        </div>
+                        </section>
 
-                        {/* --- Right detail panel (entity relations) --- */}
                         {selectedEntityId && (
-                            <div className="w-[360px] shrink-0 rounded-lg border bg-card flex flex-col min-h-0">
-                                <div className="flex items-center justify-between border-b px-4 py-3">
-                                    <h3 className="text-sm font-semibold truncate">Entity Relations</h3>
+                            <aside className="flex min-h-[360px] shrink-0 flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm xl:w-[360px]">
+                                <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] px-4 py-3">
+                                    <h3 className="truncate text-sm font-semibold text-neutral-950">{labels.relations}</h3>
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-6 w-6 p-0 text-muted-foreground"
+                                        className="h-7 w-7 rounded-full p-0 text-neutral-500"
+                                        aria-label={zh ? '关闭关系详情' : 'Close relations panel'}
                                         onClick={() => setSelectedEntityId(null)}
                                     >
-                                        x
+                                        <X className="h-3.5 w-3.5" />
                                     </Button>
                                 </div>
 
-                                <ScrollArea className="flex-1 min-h-0">
-                                    <div className="p-4 space-y-4">
+                                <ScrollArea className="min-h-0 flex-1">
+                                    <div className="space-y-4 p-4">
                                         {relationsLoading ? (
                                             <div className="space-y-3">
                                                 {Array.from({ length: 4 }).map((_, i) => (
@@ -350,47 +392,41 @@ export default function GraphDbCatalogPage() {
                                                 ))}
                                             </div>
                                         ) : !relations ? (
-                                            <p className="text-sm text-muted-foreground">
-                                                No relation data available.
+                                            <p className="text-sm text-neutral-500">
+                                                {labels.noRelationData}
                                             </p>
                                         ) : (
                                             <>
-                                                {/* Entity info */}
-                                                <div className="space-y-1.5">
-                                                    <p className="text-sm font-medium text-foreground">
+                                                <div className="space-y-2 rounded-lg border border-black/[0.07] bg-neutral-50/70 p-3">
+                                                    <p className="text-sm font-semibold text-neutral-950">
                                                         {relations.entity.name}
                                                     </p>
-                                                    <p className="font-mono text-xs text-muted-foreground break-all">
+                                                    <p className="break-all font-mono text-xs text-neutral-500">
                                                         {relations.entity.qualified_name}
                                                     </p>
-                                                    <div className="flex items-center gap-2">
-                                                        <Badge
-                                                            variant="outline"
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Tag
+                                                            label={relations.entity.type}
+                                                            variant="neutral"
                                                             style={{
-                                                                borderColor:
-                                                                    TYPE_COLORS[relations.entity.type] || '#94a3b8',
-                                                                color:
-                                                                    TYPE_COLORS[relations.entity.type] || '#94a3b8',
+                                                                borderColor: TYPE_COLORS[relations.entity.type] || '#94a3b8',
+                                                                color: TYPE_COLORS[relations.entity.type] || '#94a3b8',
                                                             }}
-                                                        >
-                                                            {relations.entity.type}
-                                                        </Badge>
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {relations.entity.file}:{relations.entity.start_line}-
-                                                            {relations.entity.end_line}
+                                                        />
+                                                        <span className="text-xs text-neutral-500">
+                                                            {relations.entity.file}:{relations.entity.start_line}-{relations.entity.end_line}
                                                         </span>
                                                     </div>
                                                 </div>
 
-                                                {/* Relations */}
                                                 {relations.relations.length === 0 ? (
-                                                    <p className="text-sm text-muted-foreground">
-                                                        No relations found.
+                                                    <p className="text-sm text-neutral-500">
+                                                        {labels.noRelations}
                                                     </p>
                                                 ) : (
                                                     <div className="space-y-2">
-                                                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                                                            Relations ({relations.relations.length})
+                                                        <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                                                            {labels.relationCount} ({relations.relations.length})
                                                         </p>
                                                         {relations.relations.map(
                                                             (rel: EntityRelation, idx: number) => {
@@ -398,46 +434,41 @@ export default function GraphDbCatalogPage() {
                                                                     TYPE_COLORS[rel.target_type] || '#94a3b8'
                                                                 return (
                                                                     <div
-                                                                        key={idx}
-                                                                        className="rounded-md border p-2.5 space-y-1 text-xs"
+                                                                        key={`${rel.target_qualified_name}-${idx}`}
+                                                                        className="space-y-1 rounded-lg border border-black/[0.07] bg-white p-2.5 text-xs"
                                                                     >
-                                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                                        <div className="flex flex-wrap items-center gap-1.5">
                                                                             <span
-                                                                                className={`font-medium ${
+                                                                                className={cn(
+                                                                                    'font-mono font-semibold',
                                                                                     rel.direction === 'outgoing'
-                                                                                        ? 'text-blue-500'
-                                                                                        : 'text-amber-500'
-                                                                                }`}
+                                                                                        ? 'text-sky-600'
+                                                                                        : 'text-violet-600'
+                                                                                )}
                                                                             >
                                                                                 {rel.direction === 'outgoing'
                                                                                     ? '->'
                                                                                     : '<-'}
                                                                             </span>
-                                                                            <Badge
-                                                                                variant="secondary"
-                                                                                className="text-[10px] px-1.5 py-0"
-                                                                            >
-                                                                                {rel.relation_type}
-                                                                            </Badge>
-                                                                            <Badge
-                                                                                variant="outline"
-                                                                                className="text-[10px] px-1.5 py-0"
+                                                                            <Tag label={rel.relation_type} variant="neutral" className="h-4 px-1.5 text-[10px]" />
+                                                                            <Tag
+                                                                                label={rel.target_type}
+                                                                                variant="neutral"
+                                                                                className="h-4 px-1.5 text-[10px]"
                                                                                 style={{
                                                                                     borderColor: targetColor,
                                                                                     color: targetColor,
                                                                                 }}
-                                                                            >
-                                                                                {rel.target_type}
-                                                                            </Badge>
+                                                                            />
                                                                         </div>
-                                                                        <p className="font-medium text-foreground truncate">
+                                                                        <p className="truncate font-medium text-neutral-950">
                                                                             {rel.target_name}
                                                                         </p>
-                                                                        <p className="text-muted-foreground truncate font-mono text-[10px]">
+                                                                        <p className="truncate font-mono text-[10px] text-neutral-500">
                                                                             {rel.target_qualified_name}
                                                                         </p>
                                                                         {rel.target_file && (
-                                                                            <p className="text-muted-foreground truncate text-[10px]">
+                                                                            <p className="truncate text-[10px] text-neutral-500">
                                                                                 {rel.target_file}
                                                                             </p>
                                                                         )}
@@ -451,19 +482,15 @@ export default function GraphDbCatalogPage() {
                                         )}
                                     </div>
                                 </ScrollArea>
-                            </div>
+                            </aside>
                         )}
                     </div>
-                </div>
+                </main>
             </div>
         </div>
     )
 }
 
-/**
- * Generate a compact set of page numbers with ellipsis for large page counts.
- * Returns an array of page numbers and nulls (representing ellipsis).
- */
 function generatePageNumbers(current: number, total: number): (number | null)[] {
     if (total <= 7) {
         return Array.from({ length: total }, (_, i) => i + 1)
