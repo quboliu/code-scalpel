@@ -1,36 +1,56 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import * as Icons from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import {
     AlertCircle,
+    BookOpen,
+    Check,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
+    ClipboardList,
+    Clock3,
+    FolderGit2,
+    Globe,
+    History,
     LayoutGrid,
+    Lock,
+    Network,
+    Palette,
+    Plus,
     Search,
+    SlidersHorizontal,
+    Tag as TagIcon,
+    X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
     api,
     type MarketAsset,
+    type MarketAssetKind,
     type MarketAssetSort,
     type MarketAssetTypeFilter,
 } from '@/lib/api'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type Locale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
-import { Select } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
-import { BorrowParadigmDialog } from '@/components/diagram-paradigm/BorrowParadigmDialog'
-import { DiagramCard } from '@/app/(dashboard)/workbench/draw/components/library/DiagramCard'
 import {
-    MarketCodesetCard,
-    MarketDocCard,
-    MarketParadigmCard,
-    MarketSkillCard,
-    toDiagramSetRow,
-} from '@/components/market/MarketTypeCards'
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { BorrowParadigmDialog } from '@/components/diagram-paradigm/BorrowParadigmDialog'
 import { MarketQuickLook } from '@/components/market/MarketQuickLook'
+import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
+import { AssetGrid } from '@/components/hf/AssetGrid'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { formatDate, cn } from '@/lib/utils'
 
 const PAGE_SIZE = 24
 
@@ -52,25 +72,26 @@ const VALID_TYPE_FILTERS: MarketAssetTypeFilter[] = [
     'diagram_paradigm',
 ]
 
-// engine 下拉复用 /diagram-sets 的引擎集合（diagram / diagram_paradigm 适用）。
 const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'markmap', 'excalidraw', 'drawio']
 
-const SORT_OPTIONS: Array<{ value: MarketAssetSort; labelKey: string }> = [
-    { value: 'updated_at', labelKey: 'market.assets.sort.updated' },
-    { value: 'created_at', labelKey: 'market.assets.sort.created' },
-    { value: 'name', labelKey: 'market.assets.sort.name' },
+const SORT_OPTIONS: Array<{ value: MarketAssetSort; labelKey: string; icon: ReactNode }> = [
+    { value: 'updated_at', labelKey: 'market.assets.sort.updated', icon: <History className="h-3.5 w-3.5" /> },
+    { value: 'created_at', labelKey: 'market.assets.sort.created', icon: <Clock3 className="h-3.5 w-3.5" /> },
+    { value: 'name', labelKey: 'market.assets.sort.name', icon: <TagIcon className="h-3.5 w-3.5" /> },
 ]
 
 export default function MarketPage() {
     const searchParams = useSearchParams()
-    const { t } = useI18n()
-    // 支持从 /diagram-sets 等页面带 ?type=diagram 深链直达对应分类。
+    const { t, locale } = useI18n()
+    const zh = locale === 'zh'
+
     const initialType = ((): MarketAssetTypeFilter => {
         const raw = searchParams.get('type')
         return raw && (VALID_TYPE_FILTERS as string[]).includes(raw)
             ? (raw as MarketAssetTypeFilter)
             : 'all'
     })()
+
     const [typeFilter, setTypeFilter] = useState<MarketAssetTypeFilter>(initialType)
     const [engineFilter, setEngineFilter] = useState('')
     const [tagFilter, setTagFilter] = useState('')
@@ -86,12 +107,11 @@ export default function MarketPage() {
     const [forkingId, setForkingId] = useState<string | null>(null)
     const [borrowTarget, setBorrowTarget] = useState<MarketAsset | null>(null)
     const [quickLook, setQuickLook] = useState<MarketAsset | null>(null)
+    const [filtersOpen, setFiltersOpen] = useState(false)
 
-    // engine 下拉仅对 diagram / diagram_paradigm（或全部）有意义。
     const showEngineFilter =
         typeFilter === 'all' || typeFilter === 'diagram' || typeFilter === 'diagram_paradigm'
 
-    // tag/category 输入的语义标签随类型变化（diagram/doc=tag、skill=category、codeset=语言）。
     const tagLabelKey = useMemo(() => {
         switch (typeFilter) {
             case 'skill':
@@ -103,18 +123,15 @@ export default function MarketPage() {
         }
     }, [typeFilter])
 
-    // Debounce search input
     useEffect(() => {
         const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300)
         return () => window.clearTimeout(timer)
     }, [search])
 
-    // 切换类型时清掉不再适用的 engine 过滤，避免「doc + engine=mermaid」空结果误导。
     useEffect(() => {
         if (!showEngineFilter && engineFilter) setEngineFilter('')
     }, [showEngineFilter, engineFilter])
 
-    // Fetch whenever filters / page change.
     useEffect(() => {
         let cancelled = false
         setLoading(true)
@@ -150,7 +167,6 @@ export default function MarketPage() {
         }
     }, [typeFilter, debouncedSearch, engineFilter, tagFilter, sort, page, revision])
 
-    // 任一筛选条件变化都回到第 1 页（避免停留在越界页码空结果）。
     useEffect(() => {
         setPage(1)
     }, [typeFilter, debouncedSearch, engineFilter, tagFilter, sort])
@@ -161,9 +177,10 @@ export default function MarketPage() {
         search.trim().length > 0 ||
         engineFilter.length > 0 ||
         tagFilter.trim().length > 0
+    const activeFilterCount = (typeFilter !== 'all' ? 1 : 0) + (engineFilter ? 1 : 0) + (tagFilter.trim() ? 1 : 0)
 
     const openAsset = useCallback((asset: MarketAsset) => setQuickLook(asset), [])
-    const retry = useCallback(() => setRevision((v) => v + 1), [])
+    const retry = useCallback(() => setRevision((value) => value + 1), [])
 
     const handleFork = useCallback(
         async (asset: MarketAsset) => {
@@ -195,123 +212,221 @@ export default function MarketPage() {
         setBorrowTarget(asset)
     }, [])
 
+    const clearFacetFilters = () => {
+        setTypeFilter('all')
+        setEngineFilter('')
+        setTagFilter('')
+    }
+
+    const currentSort = SORT_OPTIONS.find((option) => option.value === sort) || SORT_OPTIONS[0]
+    const filterSections = buildFilterSections({
+        t,
+        typeFilter,
+        setTypeFilter,
+        showEngineFilter,
+        engineFilter,
+        setEngineFilter,
+    })
+
+    const headerAction = (
+        <Link href="/studio">
+            <Button size="sm" className="gap-1.5 rounded-full px-3.5">
+                <Plus className="h-3.5 w-3.5" />
+                {zh ? '去 Studio 创作' : 'Create in Studio'}
+            </Button>
+        </Link>
+    )
+
     return (
-        <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-background text-foreground">
-            <header className="border-b border-border bg-background px-4 py-4 sm:px-6 lg:px-8">
-                <div className="min-w-0">
-                    <h1 className="text-xl font-semibold tracking-normal text-foreground">
-                        {t('market.assets.title')}
-                    </h1>
-                    <p className="mt-1 text-sm text-muted-foreground">{t('market.assets.subtitle')}</p>
-                </div>
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="space-y-5">
+                <PageHeader
+                    title={t('market.assets.title')}
+                    count={`${total} ${zh ? '个资产' : total === 1 ? 'asset' : 'assets'}`}
+                    description={t('market.assets.subtitle')}
+                    action={headerAction}
+                />
 
-                <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:flex-wrap">
-                    <SegmentedFilter
-                        label={t('market.assets.typeFilterLabel')}
-                        options={TYPE_OPTIONS}
-                        value={typeFilter}
-                        onChange={setTypeFilter}
-                        t={t}
-                    />
-
-                    <div className="relative min-w-[200px] flex-1 xl:max-w-xs">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            aria-label={t('market.assets.searchLabel')}
-                            placeholder={t('market.assets.searchPlaceholder')}
-                            className="h-10 w-full rounded-full border border-input bg-muted/35 pl-9 pr-4 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:bg-background focus:ring-2 focus:ring-ring/30"
+                <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
+                    <aside className="sticky top-4 hidden self-start lg:block">
+                        <FilterRail
+                            title={zh ? '筛选' : 'Filters'}
+                            activeCount={activeFilterCount}
+                            sections={filterSections}
+                            clearLabel={zh ? '清除' : 'Clear'}
+                            onClear={clearFacetFilters}
                         />
-                    </div>
+                        <TagFilterBox
+                            label={t(tagLabelKey)}
+                            value={tagFilter}
+                            onChange={setTagFilter}
+                            placeholder={t(tagLabelKey)}
+                        />
+                    </aside>
 
-                    {showEngineFilter ? (
-                        <Select
-                            aria-label={t('market.assets.engineFilterLabel')}
-                            value={engineFilter}
-                            onChange={(e) => setEngineFilter(e.target.value)}
-                            className="h-10 w-auto min-w-[140px]"
-                        >
-                            <option value="">{t('market.assets.engineAll')}</option>
-                            {ENGINE_OPTIONS.map((e) => (
-                                <option key={e} value={e}>
-                                    {e}
-                                </option>
-                            ))}
-                        </Select>
-                    ) : null}
+                    <main className="min-w-0 space-y-4">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <div className="relative min-w-[180px] flex-1">
+                                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                                <input
+                                    type="search"
+                                    value={search}
+                                    onChange={(event) => setSearch(event.target.value)}
+                                    aria-label={t('market.assets.searchLabel')}
+                                    placeholder={t('market.assets.searchPlaceholder')}
+                                    className="h-9 w-full rounded-full border border-black/[0.08] bg-neutral-50/70 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:bg-white focus:ring-2 focus:ring-black/[0.05]"
+                                />
+                            </div>
 
-                    <input
-                        type="text"
-                        value={tagFilter}
-                        onChange={(e) => setTagFilter(e.target.value)}
-                        aria-label={t(tagLabelKey)}
-                        placeholder={t(tagLabelKey)}
-                        className="h-10 min-w-[140px] rounded-md border border-input bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-ring/30"
-                    />
+                            <button
+                                type="button"
+                                onClick={() => setFiltersOpen((value) => !value)}
+                                className={cn(
+                                    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
+                                    filtersOpen || activeFilterCount > 0
+                                        ? 'border-neutral-900 text-neutral-950'
+                                        : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950',
+                                )}
+                            >
+                                <SlidersHorizontal className="h-3.5 w-3.5" />
+                                {zh ? '筛选' : 'Filters'}
+                                {activeFilterCount > 0 && (
+                                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                                        {activeFilterCount}
+                                    </span>
+                                )}
+                            </button>
 
-                    <Select
-                        aria-label={t('market.assets.sortLabel')}
-                        value={sort}
-                        onChange={(e) => setSort(e.target.value as MarketAssetSort)}
-                        className="h-10 w-auto min-w-[120px]"
-                    >
-                        {SORT_OPTIONS.map((o) => (
-                            <option key={o.value} value={o.value}>
-                                {t(o.labelKey)}
-                            </option>
-                        ))}
-                    </Select>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <button
+                                        type="button"
+                                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-black/[0.08] px-3 text-[13px] text-neutral-500 transition-colors hover:text-neutral-950"
+                                        aria-label={t('market.assets.sortLabel')}
+                                    >
+                                        {currentSort.icon}
+                                        <span className="hidden sm:inline">{t(currentSort.labelKey)}</span>
+                                        <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                                    </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-44">
+                                    {SORT_OPTIONS.map((option) => (
+                                        <DropdownMenuItem
+                                            key={option.value}
+                                            onClick={() => setSort(option.value)}
+                                            className="gap-2"
+                                        >
+                                            {option.icon}
+                                            {t(option.labelKey)}
+                                            {sort === option.value && <Check className="ml-auto h-3.5 w-3.5" />}
+                                        </DropdownMenuItem>
+                                    ))}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+
+                        {filtersOpen && (
+                            <div className="space-y-4 rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
+                                <FilterRail
+                                    title={zh ? '筛选' : 'Filters'}
+                                    activeCount={activeFilterCount}
+                                    sections={filterSections}
+                                    clearLabel={zh ? '清除' : 'Clear'}
+                                    onClear={clearFacetFilters}
+                                />
+                                <TagFilterBox
+                                    label={t(tagLabelKey)}
+                                    value={tagFilter}
+                                    onChange={setTagFilter}
+                                    placeholder={t(tagLabelKey)}
+                                />
+                            </div>
+                        )}
+
+                        {activeFilterCount > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {typeFilter !== 'all' && (
+                                    <FilterChip onRemove={() => setTypeFilter('all')} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
+                                        {t(`market.assets.type.${typeFilter}`)}
+                                    </FilterChip>
+                                )}
+                                {engineFilter && (
+                                    <FilterChip onRemove={() => setEngineFilter('')} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
+                                        {engineFilter}
+                                    </FilterChip>
+                                )}
+                                {tagFilter.trim() && (
+                                    <FilterChip onRemove={() => setTagFilter('')} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
+                                        {tagFilter.trim()}
+                                    </FilterChip>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={clearFacetFilters}
+                                    className="ml-1 text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-950 hover:underline"
+                                >
+                                    {zh ? '清除全部' : 'Clear all'}
+                                </button>
+                            </div>
+                        )}
+
+                        {loading ? (
+                            <AssetGrid className="2xl:grid-cols-4">
+                                {Array.from({ length: 8 }).map((_, index) => (
+                                    <CardSkeleton key={index} />
+                                ))}
+                            </AssetGrid>
+                        ) : error && items.length === 0 ? (
+                            <EmptyState
+                                icon={<AlertCircle className="h-10 w-10" />}
+                                title={t('market.assets.errorTitle')}
+                                description={t('market.assets.errorDescription', { message: error })}
+                                action={<Button size="sm" onClick={retry}>{t('market.assets.retry')}</Button>}
+                            />
+                        ) : items.length === 0 ? (
+                            <EmptyState
+                                icon={<LayoutGrid className="h-10 w-10" />}
+                                title={t(hasFilters ? 'market.assets.emptyFilteredTitle' : 'market.assets.emptyTitle')}
+                                description={t(hasFilters ? 'market.assets.emptyFilteredDescription' : 'market.assets.emptyDescription')}
+                            />
+                        ) : (
+                            <div className="space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-neutral-500">
+                                    <span>{t('market.assets.showing', { count: String(items.length), total: String(total) })}</span>
+                                    {error ? (
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-destructive/20 bg-destructive/5 px-2.5 py-1 text-xs text-destructive">
+                                            <AlertCircle className="h-3.5 w-3.5" />
+                                            {error}
+                                        </span>
+                                    ) : null}
+                                </div>
+
+                                <AssetGrid className="2xl:grid-cols-4">
+                                    {items.map((asset) => (
+                                        <MarketAssetCard
+                                            key={`${asset.kind}-${asset.id}`}
+                                            asset={asset}
+                                            locale={locale}
+                                            onOpen={() => openAsset(asset)}
+                                            t={t}
+                                        />
+                                    ))}
+                                </AssetGrid>
+
+                                {totalPages > 1 ? (
+                                    <Pagination page={page} totalPages={totalPages} onChange={setPage} t={t} />
+                                ) : null}
+                            </div>
+                        )}
+                    </main>
                 </div>
-            </header>
-
-            <main className="min-h-0 flex-1 px-4 py-5 sm:px-6 lg:px-8">
-                {loading ? (
-                    <LoadingGrid />
-                ) : error && items.length === 0 ? (
-                    <StateBlock
-                        icon={<AlertCircle className="h-6 w-6" />}
-                        title={t('market.assets.errorTitle')}
-                        description={t('market.assets.errorDescription', { message: error })}
-                        action={<Button onClick={retry}>{t('market.assets.retry')}</Button>}
-                    />
-                ) : items.length === 0 ? (
-                    <StateBlock
-                        icon={<LayoutGrid className="h-6 w-6" />}
-                        title={t(hasFilters ? 'market.assets.emptyFilteredTitle' : 'market.assets.emptyTitle')}
-                        description={t(hasFilters ? 'market.assets.emptyFilteredDescription' : 'market.assets.emptyDescription')}
-                    />
-                ) : (
-                    <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-                            <span>{t('market.assets.showing', { count: String(items.length), total: String(total) })}</span>
-                            {error ? (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-destructive/20 bg-destructive/5 px-2.5 py-1 text-xs text-destructive">
-                                    <AlertCircle className="h-3.5 w-3.5" />
-                                    {error}
-                                </span>
-                            ) : null}
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                            {items.map((asset) => (
-                                <AssetCard key={`${asset.kind}-${asset.id}`} asset={asset} onOpen={() => openAsset(asset)} t={t} />
-                            ))}
-                        </div>
-
-                        {totalPages > 1 ? (
-                            <Pagination page={page} totalPages={totalPages} onChange={setPage} t={t} />
-                        ) : null}
-                    </div>
-                )}
-            </main>
+            </div>
 
             <MarketQuickLook
                 asset={quickLook}
                 open={quickLook !== null}
-                onOpenChange={(v) => {
-                    if (!v) setQuickLook(null)
+                onOpenChange={(value) => {
+                    if (!value) setQuickLook(null)
                 }}
                 onFork={handleFork}
                 onBorrow={handleBorrow}
@@ -321,8 +436,8 @@ export default function MarketPage() {
 
             <BorrowParadigmDialog
                 open={borrowTarget !== null}
-                onOpenChange={(v) => {
-                    if (!v) setBorrowTarget(null)
+                onOpenChange={(value) => {
+                    if (!value) setBorrowTarget(null)
                 }}
                 paradigm={
                     borrowTarget
@@ -338,36 +453,190 @@ export default function MarketPage() {
     )
 }
 
-// ─── Sub-components ──────────────────────────────────────────────────────────
+function buildFilterSections({
+    t,
+    typeFilter,
+    setTypeFilter,
+    showEngineFilter,
+    engineFilter,
+    setEngineFilter,
+}: {
+    t: (key: string, vars?: Record<string, string>) => string
+    typeFilter: MarketAssetTypeFilter
+    setTypeFilter: (value: MarketAssetTypeFilter) => void
+    showEngineFilter: boolean
+    engineFilter: string
+    setEngineFilter: (value: string) => void
+}): FilterRailSection[] {
+    return [
+        {
+            id: 'type',
+            title: t('market.assets.typeFilterLabel'),
+            items: TYPE_OPTIONS.map((option) => ({
+                id: option.value,
+                label: t(option.labelKey),
+                selected: typeFilter === option.value,
+                onToggle: () => setTypeFilter(option.value),
+            })),
+        },
+        ...(showEngineFilter
+            ? [
+                  {
+                      id: 'engine',
+                      title: t('market.assets.engineFilterLabel'),
+                      items: [
+                          {
+                              id: 'all',
+                              label: t('market.assets.engineAll'),
+                              selected: engineFilter === '',
+                              onToggle: () => setEngineFilter(''),
+                          },
+                          ...ENGINE_OPTIONS.map((engine) => ({
+                              id: engine,
+                              label: engine,
+                              selected: engineFilter === engine,
+                              onToggle: () => setEngineFilter(engineFilter === engine ? '' : engine),
+                          })),
+                      ],
+                  },
+              ]
+            : []),
+    ]
+}
 
-/** 按 kind 分发到对应类型卡。diagram 复用 DiagramCard（缩略图三级降级）。 */
-function AssetCard({
+function TagFilterBox({
+    label,
+    value,
+    onChange,
+    placeholder,
+}: {
+    label: string
+    value: string
+    onChange: (value: string) => void
+    placeholder: string
+}) {
+    return (
+        <div className="mt-4 border-t border-black/[0.06] pt-4">
+            <label className="mb-1.5 block px-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                {label}
+            </label>
+            <input
+                type="text"
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                aria-label={label}
+                placeholder={placeholder}
+                className="h-9 w-full rounded-full border border-black/[0.08] bg-neutral-50/70 px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:bg-white focus:ring-2 focus:ring-black/[0.05]"
+            />
+        </div>
+    )
+}
+
+function marketKindIcon(kind: MarketAssetKind, iconName?: string) {
+    if (kind === 'codeset') return <FolderGit2 className="h-3.5 w-3.5" />
+    if (kind === 'diagram') return <Network className="h-3.5 w-3.5" />
+    if (kind === 'doc') return <BookOpen className="h-3.5 w-3.5" />
+    if (kind === 'diagram_paradigm') return <Palette className="h-3.5 w-3.5" />
+    const Icon = lucideIcon(iconName)
+    return <Icon className="h-3.5 w-3.5" />
+}
+
+function marketKindIconClass(kind: MarketAssetKind) {
+    if (kind === 'codeset') return 'border-emerald-100 bg-emerald-50 text-emerald-700'
+    if (kind === 'diagram') return 'border-sky-100 bg-sky-50 text-sky-700'
+    if (kind === 'doc') return 'border-violet-100 bg-violet-50 text-violet-700'
+    if (kind === 'diagram_paradigm') return 'border-indigo-100 bg-indigo-50 text-indigo-700'
+    return 'border-fuchsia-100 bg-fuchsia-50 text-fuchsia-700'
+}
+
+function lucideIcon(name?: string) {
+    if (!name) return ClipboardList
+    const pascal = name
+        .split(/[-_ ]/)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join('')
+    const Component = (Icons as Record<string, unknown>)[pascal] as
+        | React.ComponentType<{ className?: string }>
+        | undefined
+    return Component ?? ClipboardList
+}
+
+function assetTags(asset: MarketAsset): AssetCardTag[] {
+    const tags: AssetCardTag[] = []
+    if (asset.engine) tags.push({ key: 'engine', label: asset.engine, variant: 'engine', value: asset.engine })
+    if (asset.language) tags.push({ key: 'language', label: asset.language, variant: 'language', value: asset.language })
+    if (asset.category) tags.push({ key: 'category', label: asset.category, variant: 'category', value: asset.category })
+    if (asset.namespace) tags.push({ key: 'namespace', label: asset.namespace, variant: 'neutral' })
+    for (const tag of (asset.tags ?? []).slice(0, 3)) {
+        tags.push({ key: `tag:${tag}`, label: tag, variant: 'category', value: tag })
+    }
+    return tags
+}
+
+function MarketAssetCard({
     asset,
+    locale,
     onOpen,
     t,
 }: {
     asset: MarketAsset
+    locale: Locale
     onOpen: () => void
     t: (key: string, vars?: Record<string, string>) => string
 }) {
-    switch (asset.kind) {
-        case 'diagram':
-            return (
-                <div className="cursor-pointer" onClick={onOpen}>
-                    <DiagramCard diagram={toDiagramSetRow(asset)} onEdit={onOpen} />
-                </div>
-            )
-        case 'doc':
-            return <MarketDocCard asset={asset} onOpen={onOpen} t={t} />
-        case 'skill':
-            return <MarketSkillCard asset={asset} onOpen={onOpen} t={t} />
-        case 'codeset':
-            return <MarketCodesetCard asset={asset} onOpen={onOpen} t={t} />
-        case 'diagram_paradigm':
-            return <MarketParadigmCard asset={asset} onOpen={onOpen} t={t} />
-        default:
-            return null
+    const title = asset.title.trim() || t('market.assets.untitled')
+    const description = asset.description || asset.summary
+    const isPrivate = asset.visibility === 'private'
+    const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            onOpen()
+        }
     }
+
+    return (
+        <div
+            role="button"
+            tabIndex={0}
+            onClick={onOpen}
+            onKeyDown={handleKeyDown}
+            className="h-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-black/[0.12]"
+            aria-label={t('market.assets.openAsset', { title })}
+        >
+            <AssetCard
+                title={title}
+                titleText={title}
+                description={description}
+                emptyDescription={locale === 'zh' ? '暂无描述' : 'No description'}
+                typeLabel={t(`market.assets.kind.${asset.kind}`)}
+                typeIcon={marketKindIcon(asset.kind, asset.icon)}
+                typeIconClassName={marketKindIconClass(asset.kind)}
+                updatedLabel={formatDate(asset.updated_at, locale)}
+                updatedTitle={formatDate(asset.updated_at, locale)}
+                tags={assetTags(asset)}
+                footerItems={[
+                    ...(asset.visibility
+                        ? [
+                              {
+                                  key: 'visibility',
+                                  icon: isPrivate ? <Lock className="h-3 w-3" /> : <Globe className="h-3 w-3" />,
+                                  label: isPrivate ? t('newProject.private') : t('newProject.public'),
+                              },
+                          ]
+                        : []),
+                    ...(asset.source_kind
+                        ? [
+                              {
+                                  key: 'source',
+                                  label: asset.source_kind,
+                                  title: asset.source_kind,
+                              },
+                          ]
+                        : []),
+                ]}
+            />
+        </div>
+    )
 }
 
 function Pagination({
@@ -392,7 +661,7 @@ function Pagination({
             >
                 <ChevronLeft className="h-4 w-4" />
             </Button>
-            <span className="px-2 text-sm text-muted-foreground">
+            <span className="px-2 text-sm text-neutral-500">
                 {t('market.assets.pageOf', { page: String(page), total: String(totalPages) })}
             </span>
             <Button
@@ -408,72 +677,26 @@ function Pagination({
     )
 }
 
-function SegmentedFilter<T extends string>({
-    label,
-    options,
-    value,
-    onChange,
-    t,
+function FilterChip({
+    children,
+    onRemove,
+    removeLabel,
 }: {
-    label: string
-    options: Array<{ value: T; labelKey: string }>
-    value: T
-    onChange: (value: T) => void
-    t: (key: string) => string
+    children: ReactNode
+    onRemove: () => void
+    removeLabel: string
 }) {
     return (
-        <div aria-label={label} role="group" className="inline-flex flex-wrap rounded-lg border border-border/70 bg-card p-1">
-            {options.map((option) => {
-                const active = option.value === value
-                return (
-                    <button
-                        key={option.value}
-                        type="button"
-                        onClick={() => onChange(option.value)}
-                        className={cn(
-                            'h-8 rounded-md px-3 text-sm font-medium transition-colors',
-                            active
-                                ? 'bg-foreground text-background shadow-sm'
-                                : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-                        )}
-                    >
-                        {t(option.labelKey)}
-                    </button>
-                )
-            })}
-        </div>
-    )
-}
-
-function StateBlock({
-    icon,
-    title,
-    description,
-    action,
-}: {
-    icon: React.ReactNode
-    title: string
-    description: string
-    action?: React.ReactNode
-}) {
-    return (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                {icon}
-            </div>
-            <h2 className="mb-1 text-base font-semibold text-foreground">{title}</h2>
-            <p className="mb-5 max-w-xs text-sm text-muted-foreground">{description}</p>
-            {action}
-        </div>
-    )
-}
-
-function LoadingGrid() {
-    return (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-                <Skeleton key={i} className="h-[148px] rounded-xl" />
-            ))}
-        </div>
+        <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-black/[0.08] bg-neutral-50 py-0.5 pl-2.5 pr-1 text-[12px] text-neutral-800">
+            <span className="inline-flex min-w-0 items-center gap-1.5">{children}</span>
+            <button
+                type="button"
+                onClick={onRemove}
+                aria-label={removeLabel}
+                className="rounded-full p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-950"
+            >
+                <X className="h-3 w-3" />
+            </button>
+        </span>
     )
 }

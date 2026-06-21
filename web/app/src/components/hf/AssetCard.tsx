@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent, MouseEventHandler, ReactNode } from 'react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { Tag, type TagVariant } from './Tag'
@@ -8,6 +8,11 @@ export interface AssetCardTag {
     label: string
     variant?: TagVariant
     value?: string
+    dotColor?: string
+    title?: string
+    className?: string
+    style?: CSSProperties
+    onClick?: MouseEventHandler<HTMLSpanElement>
 }
 
 export interface AssetCardFooterItem {
@@ -101,6 +106,23 @@ export function AssetCard({
                             label={tag.label}
                             variant={tag.variant}
                             value={tag.value}
+                            dotColor={tag.dotColor}
+                            title={tag.title}
+                            role={tag.onClick ? 'button' : undefined}
+                            tabIndex={tag.onClick ? 0 : undefined}
+                            onClick={tag.onClick}
+                            onKeyDown={
+                                tag.onClick
+                                    ? (event: KeyboardEvent<HTMLSpanElement>) => {
+                                          if (event.key === 'Enter' || event.key === ' ') {
+                                              event.preventDefault()
+                                              tag.onClick?.(event as unknown as Parameters<NonNullable<typeof tag.onClick>>[0])
+                                          }
+                                      }
+                                    : undefined
+                            }
+                            className={cn(tag.onClick && 'cursor-pointer transition hover:brightness-95', tag.className)}
+                            style={tag.style}
                         />
                     ))}
                 </div>
