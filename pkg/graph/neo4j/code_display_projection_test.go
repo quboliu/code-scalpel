@@ -262,3 +262,58 @@ func TestAssembleCodeProjectionAggregatesInternalImports(t *testing.T) {
 		t.Fatalf("ImportAvailable = %d, want 3 (incl external)", p.ImportAvailable)
 	}
 }
+
+// TestAssembleCodeProjectionKeepsInheritanceAndOverrideEdges locks task 202606202145:
+// EXTENDS (class/trait inheritance) and OVERRIDES (method override) flow through the
+// projection alongside CALLS — both into RelationEdges and into the EdgeTotals diagnostics
+// — so native CodeGraph no longer silently drops inheritance/override. The dangling EXTENDS
+// to a non-anchored target is excluded from both (parity with the CALLS path), and the
+// pre-existing CALLS counting must not regress.
+func TestAssembleCodeProjectionKeepsInheritanceAndOverrideEdges(t *testing.T) {
+	raw := rawCodeProjection{
+		packages:       []Node{{ID: "pkg:a", Type: "Package"}},
+		files:          []Node{{ID: "file:a", Type: "File", Properties: map[string]any{"file": "a/x.go"}}},
+		fileByPath:     map[string]string{"a/x.go": "file:a"},
+		filePackage:    map[string]string{"file:a": "pkg:a"},
+		internalPkgIDs: map[string]bool{"pkg:a": true},
+		symbols: []projectedSymbol{
+			projectionSym("Base", "a/x.go", 10, 1, false),
+			projectionSym("Derived", "a/x.go", 10, 2, false),
+			projectionSym("Base.run", "a/x.go", 5, 3, false),
+			projectionSym("Derived.run", "a/x.go", 5, 4, false),
+		},
+		relations: []RelEdge{
+			{SrcID: "Derived", DstID: "Base", RelType: "EXTENDS"},
+			{SrcID: "Derived.run", DstID: "Base.run", RelType: "OVERRIDES"},
+			{SrcID: "Derived.run", DstID: "Base.run", RelType: "CALLS"}, // pre-existing path: no regression
+			{SrcID: "Derived", DstID: "external", RelType: "EXTENDS"},   // dst not anchored -> dropped
+		},
+	}
+
+	p := assembleCodeDisplayProjection(raw, DefaultCodeDisplayBudget())
+
+	byType := map[string]int{}
+	for _, e := range p.RelationEdges {
+		byType[e.RelType]++
+	}
+	if byType["EXTENDS"] != 1 || byType["OVERRIDES"] != 1 || byType["CALLS"] != 1 {
+		t.Fatalf("RelationEdges by type = %#v, want EXTENDS=1 OVERRIDES=1 CALLS=1 (dangling EXTENDS dropped)", byType)
+	}
+
+	// EdgeTotals must honestly report the new types (target-anchored edges only).
+	if c := p.EdgeTotals["EXTENDS"]; c.Available != 1 || c.Returned != 1 {
+		t.Fatalf("EXTENDS totals = %#v, want {1,1} (dangling external edge not counted)", c)
+	}
+	if c := p.EdgeTotals["OVERRIDES"]; c.Available != 1 || c.Returned != 1 {
+		t.Fatalf("OVERRIDES totals = %#v, want {1,1}", c)
+	}
+	// Existing 4-type path is unchanged.
+	if c := p.EdgeTotals["CALLS"]; c.Available != 1 || c.Returned != 1 {
+		t.Fatalf("CALLS totals = %#v, want {1,1}", c)
+	}
+	for _, relType := range []string{"RETURNS", "IMPLEMENTS", "EMBEDS"} {
+		if c := p.EdgeTotals[relType]; c.Available != 0 || c.Returned != 0 {
+			t.Fatalf("%s totals = %#v, want {0,0}", relType, c)
+		}
+	}
+}

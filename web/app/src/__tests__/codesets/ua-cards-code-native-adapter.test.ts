@@ -149,6 +149,45 @@ describe('UA cards code native adapter', () => {
         // one package — the single External layer the design calls for.
         expect(result.model!.packages.map((pkg) => pkg.id)).toEqual(['External'])
     })
+
+    it('accepts inheritance + override edges and passes their relType through (task 202606202145)', async () => {
+        // The backend maps EXTENDS -> "inherits" and OVERRIDES -> "overrides". Both must be
+        // in the CARDS_UA_CODE_EDGE_TYPES contract, otherwise the whole native graph is
+        // rejected (one out-of-contract edge type nulls parseCardsUaCodeGraph -> GeoJSON
+        // fallback). This locks the contract acceptance + relType passthrough.
+        const graph: CardsUaCodeGraph = {
+            version: '1.0.0',
+            kind: 'code',
+            project: projectFixture(),
+            nodes: [
+                codeNode('pkg:app', 'module', 'app', { role: 'package', packageId: 'pkg:app' }),
+                codeNode('file:app/x.java', 'file', 'x.java', { role: 'file', packageId: 'pkg:app' }, 'app/x.java'),
+                codeNode('sym:Base', 'class', 'Base', { role: 'symbol', packageId: 'pkg:app', fileId: 'file:app/x.java', originalType: 'Class' }, 'app/x.java'),
+                codeNode('sym:Derived', 'class', 'Derived', { role: 'symbol', packageId: 'pkg:app', fileId: 'file:app/x.java', originalType: 'Class' }, 'app/x.java'),
+                codeNode('sym:Base.run', 'function', 'run', { role: 'symbol', packageId: 'pkg:app', fileId: 'file:app/x.java', originalType: 'Method' }, 'app/x.java'),
+                codeNode('sym:Derived.run', 'function', 'run', { role: 'symbol', packageId: 'pkg:app', fileId: 'file:app/x.java', originalType: 'Method' }, 'app/x.java'),
+            ],
+            edges: [
+                edge('sym:Derived', 'sym:Base', 'inherits', 0.85),
+                edge('sym:Derived.run', 'sym:Base.run', 'overrides', 0.75),
+            ],
+            layers: [],
+            tour: [],
+        }
+
+        const result = await adaptCardsUaCodeGraph(graph)
+
+        // Contract accepted: graph is not nulled and produces no diagnostics.
+        expect(result.diagnostics).toEqual([])
+        expect(result.model).not.toBeNull()
+        const relations = result.model!.relations
+            .map((relation) => [relation.source, relation.target, relation.relType])
+            .sort((a, b) => a[2].localeCompare(b[2]))
+        expect(relations).toEqual([
+            ['sym:Derived', 'sym:Base', 'inherits'],
+            ['sym:Derived.run', 'sym:Base.run', 'overrides'],
+        ])
+    })
 })
 
 function codeGraphFixture(): CardsUaCodeGraph {

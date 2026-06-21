@@ -427,3 +427,89 @@ func TestBuildCardsUaCodeGraphAnchorsJoernShapeByDirectory(t *testing.T) {
 		t.Fatalf("layers = %d, want 2: %#v", got, out.Layers)
 	}
 }
+
+// TestBuildCardsUaCodeGraphMapsInheritanceAndOverrideEdges locks task 202606202145 at the
+// builder seam: EXTENDS (class inheritance) maps to the existing "inherits" display edge and
+// OVERRIDES (method override) maps to the new "overrides" display edge, both carry sane
+// in-range weights, and the diagnostics totals honestly count "extends"/"overrides" (keyed by
+// the raw IR type, lower-cased) so the graph never shows edges the totals omit.
+func TestBuildCardsUaCodeGraphMapsInheritanceAndOverrideEdges(t *testing.T) {
+	projection := &neo4j.CodeDisplayProjection{
+		Nodes: []neo4j.Node{
+			{ID: "pkg:app", Type: "Package", Name: "app", Properties: map[string]any{"package": "app"}},
+			{ID: "file:app/x.java", Type: "File", Name: "x.java", Properties: map[string]any{"file": "app/x.java"}},
+			{ID: "class:Base", Type: "Class", Name: "Base", Properties: map[string]any{"file": "app/x.java"}},
+			{ID: "class:Derived", Type: "Class", Name: "Derived", Properties: map[string]any{"file": "app/x.java"}},
+			{ID: "method:Base.run", Type: "Method", Name: "run", Properties: map[string]any{"file": "app/x.java"}},
+			{ID: "method:Derived.run", Type: "Method", Name: "run", Properties: map[string]any{"file": "app/x.java"}},
+		},
+		RelationEdges: []neo4j.RelEdge{
+			{SrcID: "class:Derived", DstID: "class:Base", RelType: "EXTENDS"},
+			{SrcID: "method:Derived.run", DstID: "method:Base.run", RelType: "OVERRIDES"},
+		},
+		FilePackage: map[string]string{"file:app/x.java": "pkg:app"},
+		SymbolPackage: map[string]string{
+			"class:Base": "pkg:app", "class:Derived": "pkg:app",
+			"method:Base.run": "pkg:app", "method:Derived.run": "pkg:app",
+		},
+		SymbolFile: map[string]string{
+			"class:Base": "file:app/x.java", "class:Derived": "file:app/x.java",
+			"method:Base.run": "file:app/x.java", "method:Derived.run": "file:app/x.java",
+		},
+		DisplayDegree: map[string]int{
+			"class:Base": 1, "class:Derived": 1, "method:Base.run": 1, "method:Derived.run": 1,
+		},
+		SelectionReason: map[string]string{
+			"class:Base": "all", "class:Derived": "all", "method:Base.run": "all", "method:Derived.run": "all",
+		},
+		Budget: neo4j.DefaultCodeDisplayBudget(),
+		EdgeTotals: map[string]neo4j.CodeProjectionCount{
+			"EXTENDS":   {Available: 1, Returned: 1},
+			"OVERRIDES": {Available: 1, Returned: 1},
+		},
+	}
+
+	out := BuildCardsUaCodeGraph(&models.Project{Name: "Java App", Language: "Java"}, projection, "graph-v1")
+
+	edgesByType := map[string]CardsUaCodeEdge{}
+	for _, e := range out.Edges {
+		edgesByType[e.Type] = e
+		if e.Weight < 0 || e.Weight > 1 {
+			t.Fatalf("edge %s weight = %v, want [0,1]", e.Type, e.Weight)
+		}
+		if e.Direction != "forward" {
+			t.Fatalf("edge %s direction = %q, want forward", e.Type, e.Direction)
+		}
+	}
+	if got := len(out.Edges); got != 2 {
+		t.Fatalf("edges len = %d, want 2 (inherits + overrides): %#v", got, out.Edges)
+	}
+
+	inherits, ok := edgesByType["inherits"]
+	if !ok {
+		t.Fatalf("missing inherits edge; edges = %#v", out.Edges)
+	}
+	if inherits.Source != "class:Derived" || inherits.Target != "class:Base" {
+		t.Fatalf("inherits edge = %#v, want class:Derived -> class:Base", inherits)
+	}
+	overrides, ok := edgesByType["overrides"]
+	if !ok {
+		t.Fatalf("missing overrides edge; edges = %#v", out.Edges)
+	}
+	if overrides.Source != "method:Derived.run" || overrides.Target != "method:Base.run" {
+		t.Fatalf("overrides edge = %#v, want method:Derived.run -> method:Base.run", overrides)
+	}
+
+	// Diagnostics totals are keyed by the raw IR type (lower-cased), so the graph never shows
+	// inheritance/override edges the totals omit.
+	if c := out.Diagnostics.Totals.Edges["extends"]; c.Available != 1 || c.Returned != 1 {
+		t.Fatalf("extends totals = %#v, want {1,1}", c)
+	}
+	if c := out.Diagnostics.Totals.Edges["overrides"]; c.Available != 1 || c.Returned != 1 {
+		t.Fatalf("overrides totals = %#v, want {1,1}", c)
+	}
+
+	if _, err := json.Marshal(out); err != nil {
+		t.Fatalf("marshal UA code graph: %v", err)
+	}
+}

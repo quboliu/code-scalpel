@@ -30,6 +30,7 @@ export const CARDS_UA_CODE_EDGE_TYPES = [
     'exports',
     'contains',
     'inherits',
+    'overrides',
     'implements',
     'calls',
     'subscribes',

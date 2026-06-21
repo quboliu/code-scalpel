@@ -526,9 +526,9 @@ func cardsUaCodeSummary(node GraphNode, role, filePath string) string {
 }
 
 // buildCardsUaCodeEdges turns the projection's symbol↔symbol relation edges
-// (CALLS/RETURNS/IMPLEMENTS/EMBEDS) into UA code edges. Containment is NOT an edge
-// (hierarchy lives on CodeMeta) and IMPORTS is NOT a symbol relation (it becomes a
-// package dependency edge), so the projection already excludes both from RelationEdges.
+// (CALLS/RETURNS/IMPLEMENTS/EMBEDS/EXTENDS/OVERRIDES) into UA code edges. Containment is
+// NOT an edge (hierarchy lives on CodeMeta) and IMPORTS is NOT a symbol relation (it becomes
+// a package dependency edge), so the projection already excludes both from RelationEdges.
 func buildCardsUaCodeEdges(relations []csneo4j.RelEdge, nodesByID map[string]GraphNode) []CardsUaCodeEdge {
 	edges := make([]CardsUaCodeEdge, 0, len(relations))
 	seen := make(map[string]struct{}, len(relations))
@@ -575,8 +575,12 @@ func weightForCodeRelType(relType string) float64 {
 	switch strings.ToUpper(strings.TrimSpace(relType)) {
 	case "CALLS":
 		return 0.9
+	case "EXTENDS":
+		return 0.85
 	case "IMPLEMENTS":
 		return 0.8
+	case "OVERRIDES":
+		return 0.75
 	case "EMBEDS":
 		return 0.7
 	case "RETURNS":
@@ -602,6 +606,8 @@ func cardsUaCodeEdgeType(relType string) string {
 		return "implements"
 	case "extends", "inherits", "inherit":
 		return "inherits"
+	case "overrides", "override":
+		return "overrides"
 	case "references", "uses", "reads", "depends_on", "depends":
 		return "depends_on"
 	case "writes", "writes_to":

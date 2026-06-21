@@ -19,7 +19,7 @@ import (
 // 投影语义（03-design 定案）：
 //   - 节点：全部内部 Package（含 File 子节点者）+ 全部 File + anchored 内部符号
 //     （有 file/start_line、属于 codeSymbolLabels 白名单、非 Deleted）。去掉 typeOrder 偏置。
-//   - 符号↔符号边：CALLS / RETURNS / IMPLEMENTS / EMBEDS（复用 ReadProjectRelEdges 的房间级语义）。
+//   - 符号↔符号边：CALLS / RETURNS / IMPLEMENTS / EMBEDS / EXTENDS / OVERRIDES（复用 ReadProjectRelEdges 的房间级语义）。
 //   - IMPORTS **不当 symbol relation**：聚合成 package→package 依赖（internal→internal）。
 //   - 分层采样：anchored 符号总数 ≤ MaxSymbolsTotal 返全量；超限则保全 package/file，
 //     按包 top-K（MaxSymbolsPerPackage）采样，displayDegree 用本次读出的边**在内存算**。
@@ -115,7 +115,7 @@ type CodeProjectionCount struct {
 type CodeDisplayProjection struct {
 	// Nodes = 全部内部 Package + 全部 File + 采样后保留的 anchored 符号节点。
 	Nodes []Node
-	// RelationEdges = symbol↔symbol（CALLS/RETURNS/IMPLEMENTS/EMBEDS），已按 selected 符号集做诱导。
+	// RelationEdges = symbol↔symbol（CALLS/RETURNS/IMPLEMENTS/EMBEDS/EXTENDS/OVERRIDES），已按 selected 符号集做诱导。
 	RelationEdges []RelEdge
 	// PackageImports = internal→internal package 依赖（原始 package id），供 builder 归一。
 	PackageImports []PackageDependency
@@ -132,7 +132,7 @@ type CodeDisplayProjection struct {
 	Budget          CodeDisplayBudget
 	Truncated       bool
 	RoleTotals      map[string]CodeProjectionCount // package/file/symbol
-	EdgeTotals      map[string]CodeProjectionCount // calls/returns/implements/embeds
+	EdgeTotals      map[string]CodeProjectionCount // calls/returns/implements/embeds/extends/overrides
 	ImportAvailable int                            // 全部 internal-source IMPORTS（含外部目标），供 builder 算 dependency.available
 }
 
@@ -551,8 +551,10 @@ func assembleCodeDisplayProjection(raw rawCodeProjection, budget CodeDisplayBudg
 		}
 	}
 
+	// 诊断 totals 必须枚举所有 reader 放行的边类型，否则"图里有边但 totals 不计" = 诊断不诚实。
+	// 与 ReadProjectRelEdges 白名单保持一致（task 202606202145 补回 EXTENDS/OVERRIDES）。
 	edgeTotals := map[string]CodeProjectionCount{}
-	for _, relType := range []string{"CALLS", "RETURNS", "IMPLEMENTS", "EMBEDS"} {
+	for _, relType := range []string{"CALLS", "RETURNS", "IMPLEMENTS", "EMBEDS", "EXTENDS", "OVERRIDES"} {
 		edgeTotals[relType] = CodeProjectionCount{Available: edgeAvailable[relType], Returned: edgeReturned[relType]}
 	}
 

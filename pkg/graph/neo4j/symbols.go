@@ -23,13 +23,14 @@ type CallEdge struct {
 	DstID string
 }
 
-// RelEdge 是符号间关系边（CALLS/RETURNS/IMPLEMENTS/EMBEDS），端点为 ProjectSymbol.ID。
+// RelEdge 是符号间关系边（CALLS/RETURNS/IMPLEMENTS/EMBEDS/EXTENDS/OVERRIDES），端点为 ProjectSymbol.ID。
 // 比 CallEdge 多一个 RelType——让"点击任一节点都有邻域可看"：叶子函数没有内部调用，
-// 但仍可能 RETURNS 内部类型、IMPLEMENTS 接口、EMBEDS 类型。前端按 RelType 分色（对标设计图带标签连线）。
+// 但仍可能 RETURNS 内部类型、IMPLEMENTS 接口、EMBEDS 类型；类型节点还可能 EXTENDS 父类/trait、
+// 方法节点 OVERRIDES 父类方法。前端按 RelType 分色（对标设计图带标签连线）。
 type RelEdge struct {
 	SrcID   string
 	DstID   string
-	RelType string // CALLS / RETURNS / IMPLEMENTS / EMBEDS
+	RelType string // CALLS / RETURNS / IMPLEMENTS / EMBEDS / EXTENDS / OVERRIDES
 }
 
 // ReadProjectSymbols 取项目所有"房间级"符号：有 file + start_line 的顶层声明，排除
@@ -108,14 +109,18 @@ func (c *Client) ReadProjectCallEdges(ctx context.Context, projectID string) ([]
 }
 
 // ReadProjectRelEdges 取项目内部"房间级"关系边：CALLS（调用）+ RETURNS（返回内部类型）+
-// IMPLEMENTS（实现接口）+ EMBEDS（内嵌类型）。两端都是有 file 的房间级符号（排除 stdlib/外部无 file
-// 目标、排除 Field/Parameter/Result 等非房间节点）。端点 = 符号 id，与 ReadProjectSymbols 对齐。
+// IMPLEMENTS（实现接口）+ EMBEDS（内嵌类型）+ EXTENDS（类/接口/trait 继承）+ OVERRIDES（方法重写）。
+// 两端都是有 file 的房间级符号（排除 stdlib/外部无 file 目标、排除 Field/Parameter/Result 等非房间节点）。
+// 端点 = 符号 id，与 ReadProjectSymbols 对齐。
 // 这是地图"多类关系邻域"的数据源（ADR 0023 关系层增强）：让点任何节点都有邻域，不止调用。
+// EXTENDS/OVERRIDES 是 task 202606202145 补回的继承/重写类边（此前被白名单丢弃，导致 Java/Rust/C++
+// 的类继承、方法重写在 native CodeGraph 完全不可见）；信噪比高的 REFERENCES/READS/WRITES/INSTANTIATES
+// 暂不收（量大噪音高，详见该任务 03-design）。
 func (c *Client) ReadProjectRelEdges(ctx context.Context, projectID string) ([]RelEdge, error) {
 	out, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
 			MATCH (a:Entity {project_id: $projectId})-[r]->(b:Entity {project_id: $projectId})
-			WHERE type(r) IN ['CALLS', 'RETURNS', 'IMPLEMENTS', 'EMBEDS']
+			WHERE type(r) IN ['CALLS', 'RETURNS', 'IMPLEMENTS', 'EMBEDS', 'EXTENDS', 'OVERRIDES']
 			  AND a.file IS NOT NULL AND a.file <> '' AND b.file IS NOT NULL AND b.file <> ''
 			  AND NOT a:File AND NOT b:File AND NOT a:Field AND NOT b:Field
 			  AND NOT a:Parameter AND NOT b:Parameter AND NOT a:Result AND NOT b:Result
