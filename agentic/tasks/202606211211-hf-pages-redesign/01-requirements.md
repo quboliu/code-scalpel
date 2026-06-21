@@ -56,6 +56,10 @@
 - ✅ **HF 设计系统基础** —— components/hf/ 7 组件（5f499028）
 - ✅ **Phase 1 列表页（6 页）** —— /codesets 金标准 + diagram-sets/market/skills/doc-collections/studio
   全部收敛到统一 PageHeader+FilterRail+AssetCard，live 验证 console 0、功能零丢、卡数对真实数据
-- ⏳ **Phase 2 认证** + **Phase 4 配置/工作台**（进行中：派 Codex）
-- ⬜ Phase 3 codeset 详情+tab（model-detail 模式，最复杂）
-- ⬜ Phase 5 模板 + graph-db legacy 清理
+- ✅ **Phase 2 认证**（login/register 去金 HF auth card）
+- ✅ **Phase 4 配置/工作台**：tack/tasks/assistant hub + tack/*（6）+ tasks/*（5）子页
+- ✅ **Phase 3 codeset 详情**：SHELL（HF model-detail 框架，框住 ~15 tab）+ info tabs（catalog/lexicon/insights/profile/analysis）+ 交互 tab chrome（qa/agent/space）
+- ✅ **独立详情编辑器**：diagram-sets/[id]、doc-collections/[documentId]（HF chrome + 编辑核保留）
+- ✅ **Phase 5 legacy 已查实为 redirect**（graph-templates / graph-db/* / analysis-templates → 保留重定向，非真页，免重设计）
+- ⏳ **workbench**（code/doc/draw 多窗编辑器）—— 全局 navbar/Inter/去金已使其 HF 一致；再做一遍 chrome 收口
+- ⬜ 长尾小路由（runs/[runId]、artifacts/[artifactId]、agent 子路由）+ login 金色手写 logo PNG（换图素材）
