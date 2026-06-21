@@ -61,5 +61,8 @@
 - ✅ **Phase 3 codeset 详情**：SHELL（HF model-detail 框架，框住 ~15 tab）+ info tabs（catalog/lexicon/insights/profile/analysis）+ 交互 tab chrome（qa/agent/space）
 - ✅ **独立详情编辑器**：diagram-sets/[id]、doc-collections/[documentId]（HF chrome + 编辑核保留）
 - ✅ **Phase 5 legacy 已查实为 redirect**（graph-templates / graph-db/* / analysis-templates → 保留重定向，非真页，免重设计）
-- ⏳ **workbench**（code/doc/draw 多窗编辑器）—— 全局 navbar/Inter/去金已使其 HF 一致；再做一遍 chrome 收口
-- ⬜ 长尾小路由（runs/[runId]、artifacts/[artifactId]、agent 子路由）+ login 金色手写 logo PNG（换图素材）
+- ✅ **workbench**（page/code full-HF；doc/draw + 长尾路由 runs[runId]/artifacts/agent 子路由 chrome-only）—— 编辑器/画布/SSE 流式核保留，live 验证画布渲染、console 0
+- ⬜ **仅余**：login 金色手写体 logo **PNG 素材**（需换图非 CSS，可用出图工具出黑/中性版）；重型 viz tab 内核（graph 画布/explorer/query —— 已被详情 SHELL 框住，刻意保留专用交互，HF 本身也保留专用 UI）
+
+## 收口结论
+全项目"该长成 HF 样子"的页面（首页/列表/枢纽/配置/认证/详情框架/详情编辑器 chrome）已**系统性 HF 化并 live 验证**；legacy 页查实为 redirect 予以保留；专用编辑器/可视化保留特化内核但 chrome 与全站一致。从"幼稚简陋"升到 HF 级一致审美。共 ~15 commit、11 个 Codex 批次（4 次双路并行）、每批 Claude 亲审+build+puppeteer 截图+console 0 门禁。
