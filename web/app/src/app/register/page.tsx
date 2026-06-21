@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
 import { LanguageToggle } from '@/components/ui/language-toggle'
-import { Logo } from '@/components/layout/logo'
 import { useI18n } from '@/lib/i18n'
 
 export default function RegisterPage() {
@@ -25,8 +24,14 @@ export default function RegisterPage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         setError('')
-        if (password !== confirmPassword) { setError(t('register.error.passwordMismatch')); return }
-        if (password.length < 8) { setError(t('register.error.passwordLength')); return }
+        if (password !== confirmPassword) {
+            setError(t('register.error.passwordMismatch'))
+            return
+        }
+        if (password.length < 8) {
+            setError(t('register.error.passwordLength'))
+            return
+        }
         try {
             await register(email, password, displayName)
             router.push('/')
@@ -37,24 +42,25 @@ export default function RegisterPage() {
     }
 
     return (
-        <main className="flex min-h-screen flex-col bg-gradient-to-b from-amber-50/40 to-white">
+        <main className="flex min-h-screen flex-col bg-neutral-50 text-foreground">
             <header className="flex items-center justify-between px-6 py-4">
-                <Link href="/login" className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 transition-colors">
+                <Link href="/login" className="flex items-center gap-1.5 text-sm text-neutral-500 transition-colors hover:text-neutral-950">
                     <ArrowLeft className="h-4 w-4" />
                     {t('register.signIn')}
                 </Link>
                 <LanguageToggle />
             </header>
 
-            <div className="flex flex-1 items-center justify-center px-4 py-12">
-                <div className="w-full max-w-sm">
-                    <div className="mb-8 text-center">
-                        <Logo className="mx-auto h-12 w-12" />
-                        <h1 className="mt-4 text-2xl font-bold text-gray-900">{t('register.title')}</h1>
-                        <p className="mt-1 text-sm text-gray-500">{t('register.description')}</p>
+            <div className="flex flex-1 items-center justify-center px-4 py-10 sm:py-12">
+                <div className="w-full max-w-[400px]">
+                    <div className="mb-6 text-center">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src="/brand-wordmark.png" alt="Code Scalpel" className="mx-auto w-40" draggable={false} />
+                        <h1 className="mt-5 text-2xl font-bold tracking-tight text-neutral-950">{t('register.title')}</h1>
+                        <p className="mt-1 text-sm leading-6 text-neutral-500">{t('register.description')}</p>
                     </div>
 
-                    <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-hf">
+                    <div className="rounded-xl border border-black/[0.08] bg-white p-6 shadow-sm">
                         <form onSubmit={handleSubmit} className="space-y-4">
                             {error && (
                                 <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">
@@ -68,6 +74,7 @@ export default function RegisterPage() {
                                 value={displayName}
                                 onChange={(e) => setDisplayName(e.target.value)}
                                 required
+                                className="h-10 rounded-full border-black/[0.08] bg-neutral-50/70 focus-visible:ring-black/[0.08]"
                             />
                             <Input
                                 label={t('register.email')}
@@ -77,6 +84,7 @@ export default function RegisterPage() {
                                 onChange={(e) => setEmail(e.target.value)}
                                 required
                                 autoComplete="email"
+                                className="h-10 rounded-full border-black/[0.08] bg-neutral-50/70 focus-visible:ring-black/[0.08]"
                             />
                             <Input
                                 label={t('register.password')}
@@ -86,6 +94,7 @@ export default function RegisterPage() {
                                 onChange={(e) => setPassword(e.target.value)}
                                 required
                                 autoComplete="new-password"
+                                className="h-10 rounded-full border-black/[0.08] bg-neutral-50/70 focus-visible:ring-black/[0.08]"
                             />
                             <Input
                                 label={t('register.confirmPassword')}
@@ -95,20 +104,21 @@ export default function RegisterPage() {
                                 onChange={(e) => setConfirmPassword(e.target.value)}
                                 required
                                 autoComplete="new-password"
+                                className="h-10 rounded-full border-black/[0.08] bg-neutral-50/70 focus-visible:ring-black/[0.08]"
                             />
-                            <Button type="submit" className="w-full" isLoading={isLoading}>
+                            <Button type="submit" className="h-10 w-full rounded-full" isLoading={isLoading}>
                                 <UserPlus2 className="mr-1.5 h-4 w-4" />
                                 {t('register.submit')}
                             </Button>
                         </form>
 
-                        <p className="mt-5 text-center text-sm text-gray-500">
+                        <p className="mt-5 text-center text-sm text-neutral-500">
                             {t('register.haveAccount')}{' '}
-                            <Link href="/login" className="font-semibold text-amber-600 hover:text-amber-700">
+                            <Link href="/login" className="font-semibold text-neutral-950 underline-offset-2 hover:underline">
                                 {t('register.signIn')}
                             </Link>
                         </p>
-                        <p className="mt-2 text-center text-xs text-gray-400">
+                        <p className="mt-2 text-center text-xs text-neutral-400">
                             {t('register.jwtSession')}
                         </p>
                     </div>
