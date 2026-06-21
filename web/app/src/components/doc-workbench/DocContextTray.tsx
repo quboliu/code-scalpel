@@ -115,7 +115,7 @@ export function DocContextTray({ value, onChange }: DocContextTrayProps) {
                         <Chip key={p.id} icon={FolderGit2} label={p.name} onRemove={() => toggleProject(p)} tone="sky" />
                     ))}
                     {value.diagramSets.map((d) => (
-                        <Chip key={d.id} icon={Workflow} label={d.name} onRemove={() => toggleDiagramSet(d)} tone="amber" />
+                        <Chip key={d.id} icon={Workflow} label={d.name} onRemove={() => toggleDiagramSet(d)} tone="neutral" />
                     ))}
                     {value.template && (
                         <Chip
@@ -208,13 +208,13 @@ function Chip({
     icon: LucideIcon
     label: string
     onRemove: () => void
-    tone: 'sky' | 'violet' | 'amber'
+    tone: 'sky' | 'violet' | 'neutral'
 }) {
     const cls =
         tone === 'sky'
             ? 'border-sky-200 bg-sky-50 text-sky-700'
-            : tone === 'amber'
-              ? 'border-amber-200 bg-amber-50 text-amber-700'
+            : tone === 'neutral'
+              ? 'border-black/[0.08] bg-neutral-50 text-neutral-700'
               : 'border-violet-200 bg-violet-50 text-violet-700'
     return (
         <span className={`inline-flex max-w-[160px] items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${cls}`}>

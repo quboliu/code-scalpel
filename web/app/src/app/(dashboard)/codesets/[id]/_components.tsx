@@ -415,7 +415,7 @@ export function ArtifactListCard({
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant={artifact.status === 'published' ? 'success' : 'warning'}>
+                    <Badge variant={artifact.status === 'published' ? 'success' : 'secondary'}>
                         {artifact.status}
                     </Badge>
                     <Badge variant="outline">v{artifact.version_no}</Badge>

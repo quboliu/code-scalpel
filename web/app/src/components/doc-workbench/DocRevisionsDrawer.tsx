@@ -22,7 +22,7 @@ const CHANGE_KIND_CLASSES: Record<string, string> = {
     initial: 'border-blue-100 bg-blue-50 text-blue-700',
     manual: 'border-neutral-200 bg-neutral-50 text-neutral-700',
     agent_suggestion: 'border-violet-100 bg-violet-50 text-violet-700',
-    agent_auto_apply: 'border-amber-100 bg-amber-50 text-amber-700',
+    agent_auto_apply: 'border-black/[0.08] bg-neutral-50 text-neutral-700',
     restore: 'border-emerald-100 bg-emerald-50 text-emerald-700',
 }
 

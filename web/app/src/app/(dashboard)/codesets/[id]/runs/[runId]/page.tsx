@@ -7,7 +7,8 @@ import { FileText, PlayCircle } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
 import { useI18n } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
 import {
@@ -58,18 +59,37 @@ export default function StudioRunDetailPage() {
 
     if (runQuery.isLoading || artifactsQuery.isLoading) {
         return (
-            <div className="space-y-4 p-6">
-                <Skeleton className="h-8 w-48" />
-                <Skeleton className="h-4 w-96" />
-                <Skeleton className="h-64" />
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                <div className="space-y-5">
+                    <div className="space-y-3 border-b border-black/[0.06] pb-4">
+                        <div className="h-4 w-28 animate-pulse rounded bg-neutral-100" />
+                        <div className="h-8 w-64 max-w-full animate-pulse rounded bg-neutral-100" />
+                        <div className="h-4 w-96 max-w-full animate-pulse rounded bg-neutral-100" />
+                    </div>
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_380px]">
+                        <CardSkeleton className="h-[360px]" />
+                        <CardSkeleton className="h-[360px]" />
+                    </div>
+                </div>
             </div>
         )
     }
 
     if (!runQuery.data) {
         return (
-            <div className="rounded-lg border border-destructive bg-destructive/10 p-6 text-sm font-medium text-destructive">
-                {t('studio.runMissing')}
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                <EmptyState
+                    icon={<PlayCircle className="h-10 w-10" />}
+                    title={t('studio.runMissing')}
+                    action={
+                        <Link
+                            href={`/codesets/${projectId}/agent`}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-700 hover:text-neutral-950"
+                        >
+                            {t('studio.backToAgent')}
+                        </Link>
+                    }
+                />
             </div>
         )
     }
@@ -79,20 +99,22 @@ export default function StudioRunDetailPage() {
     const relatedArtifacts = (artifactsQuery.data?.artifacts || []).filter((artifact) => artifact.generation_run_id === run.id)
 
     return (
-        <div className="space-y-6">
-            <StudioTopNav
-                backHref={`/codesets/${projectId}/agent`}
-                backLabel={t('studio.backToAgent')}
-                title={t('studio.runDetailTitle')}
-                subtitle={t('studio.runDetailSubtitle')}
-                badges={[run.mode, run.status, run.diagram_set?.name || run.target_kind]}
-            />
+        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <div className="space-y-6">
+                <StudioTopNav
+                    backHref={`/codesets/${projectId}/agent`}
+                    backLabel={t('studio.backToAgent')}
+                    title={t('studio.runDetailTitle')}
+                    subtitle={t('studio.runDetailSubtitle')}
+                    badges={[run.mode, run.status, run.diagram_set?.name || run.target_kind]}
+                />
 
             <RunSummaryBanner t={t} locale={locale} run={run} />
 
             <div className="flex flex-wrap gap-3">
                 <Button
                     variant="outline"
+                    className="rounded-full"
                     disabled={!canRetryRun(run.status)}
                     isLoading={retryRunMutation.isPending}
                     onClick={() => retryRunMutation.mutate(run.id)}
@@ -101,6 +123,7 @@ export default function StudioRunDetailPage() {
                 </Button>
                 <Button
                     variant="destructive"
+                    className="rounded-full"
                     disabled={!canCancelRun(run.status)}
                     isLoading={cancelRunMutation.isPending}
                     onClick={() => cancelRunMutation.mutate(run.id)}
@@ -119,13 +142,13 @@ export default function StudioRunDetailPage() {
                         summary={workflow}
                     />
 
-                    <Card>
-                        <CardHeader>
+                    <Card className="border-black/[0.07] bg-white shadow-sm">
+                        <CardHeader className="p-4">
                             <CardTitle>{t('studio.runRequestTitle')}</CardTitle>
                             <CardDescription>{t('studio.runRequestDescription')}</CardDescription>
                         </CardHeader>
-                        <CardContent>
-                            <pre className="overflow-auto rounded-md border bg-slate-950 p-4 text-sm leading-relaxed text-slate-100">
+                        <CardContent className="p-4 pt-0">
+                            <pre className="overflow-auto rounded-xl border border-black/[0.08] bg-slate-950 p-4 text-sm leading-relaxed text-slate-100">
                                 {JSON.stringify(run.request_config, null, 2)}
                             </pre>
                         </CardContent>
@@ -133,14 +156,14 @@ export default function StudioRunDetailPage() {
                 </div>
 
                 <div className="space-y-4">
-                    <Card>
-                        <CardHeader>
+                    <Card className="border-black/[0.07] bg-white shadow-sm">
+                        <CardHeader className="p-4">
                             <CardTitle>{t('studio.runArtifactsTitle')}</CardTitle>
                             <CardDescription>{t('studio.runArtifactsDescription')}</CardDescription>
                         </CardHeader>
-                        <CardContent className="space-y-3">
+                        <CardContent className="space-y-3 p-4 pt-0">
                             {relatedArtifacts.length === 0 ? (
-                                <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
+                                <div className="rounded-xl border border-dashed border-black/[0.08] bg-neutral-50/70 p-4 text-center text-sm text-neutral-500">
                                     {t('studio.runArtifactsEmpty')}
                                 </div>
                             ) : (
@@ -151,42 +174,43 @@ export default function StudioRunDetailPage() {
                         </CardContent>
                     </Card>
 
-                    <Card>
-                        <CardHeader>
+                    <Card className="border-black/[0.07] bg-white shadow-sm">
+                        <CardHeader className="p-4">
                             <CardTitle>{t('studio.runMetaTitle')}</CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-3">
-                            <div className="rounded-md border bg-muted/50 p-3">
-                                <p className="text-xs font-medium text-muted-foreground">{t('studio.runSourceJob')}</p>
-                                <p className="mt-1 break-all text-sm font-medium text-foreground">{run.source_job_id || t('common.notAvailable')}</p>
+                        <CardContent className="space-y-3 p-4 pt-0">
+                            <div className="rounded-xl border border-black/[0.07] bg-neutral-50/70 p-3">
+                                <p className="text-xs font-medium text-neutral-500">{t('studio.runSourceJob')}</p>
+                                <p className="mt-1 break-all text-sm font-medium text-neutral-950">{run.source_job_id || t('common.notAvailable')}</p>
                             </div>
-                            <div className="rounded-md border bg-muted/50 p-3">
-                                <p className="text-xs font-medium text-muted-foreground">{t('studio.runSourceFingerprint')}</p>
-                                <p className="mt-1 break-all text-sm font-medium text-foreground">{run.source_fingerprint}</p>
+                            <div className="rounded-xl border border-black/[0.07] bg-neutral-50/70 p-3">
+                                <p className="text-xs font-medium text-neutral-500">{t('studio.runSourceFingerprint')}</p>
+                                <p className="mt-1 break-all text-sm font-medium text-neutral-950">{run.source_fingerprint}</p>
                             </div>
-                            <div className="rounded-md border bg-muted/50 p-3">
-                                <p className="text-xs font-medium text-muted-foreground">{t('studio.runUpdatedAt')}</p>
-                                <p className="mt-1 break-all text-sm font-medium text-foreground">{formatDate(run.updated_at, locale)}</p>
+                            <div className="rounded-xl border border-black/[0.07] bg-neutral-50/70 p-3">
+                                <p className="text-xs font-medium text-neutral-500">{t('studio.runUpdatedAt')}</p>
+                                <p className="mt-1 break-all text-sm font-medium text-neutral-950">{formatDate(run.updated_at, locale)}</p>
                             </div>
                         </CardContent>
                     </Card>
 
                     {relatedArtifacts[0] ? (
                         <Link href={`/codesets/${projectId}/artifacts/${relatedArtifacts[0].id}`}>
-                            <Button className="w-full">
+                            <Button className="w-full rounded-full">
                                 <FileText className="mr-1.5 h-4 w-4" />
                                 {t('studio.openLatestArtifact')}
                             </Button>
                         </Link>
                     ) : (
                         <Link href={`/codesets/${projectId}/agent`}>
-                            <Button variant="outline" className="w-full">
+                            <Button variant="outline" className="w-full rounded-full">
                                 <PlayCircle className="mr-1.5 h-4 w-4" />
                                 {t('studio.backToAgent')}
                             </Button>
                         </Link>
                     )}
                 </div>
+            </div>
             </div>
         </div>
     )

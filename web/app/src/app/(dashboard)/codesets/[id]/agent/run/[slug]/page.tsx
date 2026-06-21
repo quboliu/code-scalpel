@@ -27,8 +27,10 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { Separator } from '@/components/ui/separator'
-import { Skeleton } from '@/components/ui/skeleton'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { Tag } from '@/components/hf/Tag'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
@@ -253,43 +255,77 @@ export default function RunCardPage() {
 
     if (deckLoading) {
         return (
-            <div className="space-y-4">
-                <Skeleton className="h-8 w-48" />
-                <div className="grid gap-6 xl:grid-cols-2">
-                    <Skeleton className="h-[400px]" />
-                    <Skeleton className="h-[400px]" />
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                <div className="space-y-5">
+                    <div className="space-y-3 border-b border-black/[0.06] pb-4">
+                        <div className="h-4 w-28 animate-pulse rounded bg-neutral-100" />
+                        <div className="h-8 w-72 max-w-full animate-pulse rounded bg-neutral-100" />
+                        <div className="h-4 w-96 max-w-full animate-pulse rounded bg-neutral-100" />
+                    </div>
+                    <div className="grid gap-4 xl:grid-cols-2">
+                        <CardSkeleton className="h-[400px]" />
+                        <CardSkeleton className="h-[400px]" />
+                    </div>
                 </div>
             </div>
         )
     }
 
     if (!deck) {
-        return <div className="py-12 text-center text-muted-foreground">Card deck not found: {deckSlug}</div>
+        return (
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                <EmptyState
+                    icon={<Layers className="h-10 w-10" />}
+                    title={`Card deck not found: ${deckSlug}`}
+                    action={
+                        <button
+                            type="button"
+                            onClick={() => router.push(`/codesets/${projectId}/agent`)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-700 hover:text-neutral-950"
+                        >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            {t('studio.backToAgent')}
+                        </button>
+                    }
+                />
+            </div>
+        )
     }
 
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div>
-                <div className="flex items-center gap-2">
-                    <button onClick={() => router.push(`/codesets/${projectId}/agent`)} className="text-muted-foreground hover:text-foreground">
-                        <ArrowLeft className="h-5 w-5" />
-                    </button>
-                    <Sparkles className="h-5 w-5 text-primary" />
-                    <h1 className="text-xl font-semibold tracking-tight text-foreground">{deck.name}</h1>
-                    <Badge variant="outline">{deck.category}</Badge>
-                    <Badge variant="secondary">{deck.execution_mode}</Badge>
-                </div>
-                <p className="mt-1 ml-12 text-sm text-muted-foreground">{deck.description}</p>
-            </div>
-
-            <Separator />
+        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <div className="space-y-6">
+                <PageHeader
+                    title={
+                        <span className="inline-flex items-center gap-2">
+                            <Sparkles className="h-6 w-6" />
+                            {deck.name}
+                        </span>
+                    }
+                    count={
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <Tag label={deck.category} variant="category" value={deck.category} />
+                            <Tag label={deck.execution_mode} variant="neutral" />
+                        </span>
+                    }
+                    description={deck.description}
+                    action={
+                        <button
+                            type="button"
+                            onClick={() => router.push(`/codesets/${projectId}/agent`)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-700 hover:text-neutral-950"
+                        >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            {t('studio.backToAgent')}
+                        </button>
+                    }
+                />
 
             {/* Main: Config Form + Preview */}
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
                 {/* Left: Configuration */}
-                <Card>
-                    <CardHeader>
+                <Card className="border-black/[0.07] bg-white shadow-sm">
+                    <CardHeader className="p-4">
                         <CardTitle className="flex items-center gap-2">
                             <Zap className="h-4 w-4" />
                             {locale === 'zh' ? '运行配置' : 'Run Configuration'}
@@ -298,7 +334,7 @@ export default function RunCardPage() {
                             {locale === 'zh' ? '配置参数后点击运行' : 'Configure parameters and run'}
                         </CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-5">
+                    <CardContent className="space-y-5 p-4 pt-0">
                         {/* DiagramSet selection (for generation cards) */}
                         {needsDiagramSet && (
                             <>
@@ -408,7 +444,7 @@ export default function RunCardPage() {
 
                         {/* Submit */}
                         <Button
-                            className="w-full gap-2"
+                            className="w-full gap-2 rounded-full"
                             disabled={!canSubmit || isActive}
                             isLoading={runMutation.isPending}
                             onClick={() => runMutation.mutate()}
@@ -418,7 +454,7 @@ export default function RunCardPage() {
                         </Button>
 
                         {isGeneration && !latestSuccessJob && (
-                            <p className="text-center text-xs text-muted-foreground">
+                            <p className="rounded-full border border-black/[0.08] bg-neutral-50 px-3 py-1.5 text-center text-xs text-neutral-500">
                                 {locale === 'zh' ? '需要先完成至少一次代码分析' : 'A completed analysis job is required'}
                             </p>
                         )}
@@ -426,8 +462,8 @@ export default function RunCardPage() {
                 </Card>
 
                 {/* Right: Preview / Steps info */}
-                <Card>
-                    <CardHeader>
+                <Card className="border-black/[0.07] bg-white shadow-sm">
+                    <CardHeader className="p-4">
                         <CardTitle className="flex items-center gap-2">
                             <Eye className="h-4 w-4" />
                             {needsDiagramSet
@@ -435,14 +471,14 @@ export default function RunCardPage() {
                                 : (locale === 'zh' ? '执行步骤预览' : 'Steps Preview')}
                         </CardTitle>
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="p-4 pt-0">
                         {needsDiagramSet ? (
                             /* Diagram-set preview */
                             !selectedDiagramSetId ? (
-                                <div className="flex h-[300px] items-center justify-center rounded-lg border border-dashed border-border/60 bg-muted/10">
+                                <div className="flex h-[300px] items-center justify-center rounded-xl border border-dashed border-black/[0.08] bg-neutral-50/70">
                                     <div className="text-center">
-                                        <FileText className="mx-auto h-8 w-8 text-muted-foreground/30" />
-                                        <p className="mt-2 text-sm text-muted-foreground/60">
+                                        <FileText className="mx-auto h-8 w-8 text-neutral-300" />
+                                        <p className="mt-2 text-sm text-neutral-500">
                                             {t('studio.previewSelectDiagramSet')}
                                         </p>
                                     </div>
@@ -457,23 +493,23 @@ export default function RunCardPage() {
                                         ))}
                                     </div>
                                     <div>
-                                        <p className="text-sm font-semibold text-foreground">{selectedDiagramSet?.name}</p>
+                                        <p className="text-sm font-semibold text-neutral-950">{selectedDiagramSet?.name}</p>
                                         {selectedDiagramSet?.summary && (
-                                            <p className="mt-0.5 text-xs text-muted-foreground">{selectedDiagramSet.summary}</p>
+                                            <p className="mt-0.5 text-xs text-neutral-500">{selectedDiagramSet.summary}</p>
                                         )}
                                     </div>
                                     {previewBody ? (
                                         isGraphEngine ? (
-                                            <div className="rounded-lg border border-border/50 overflow-hidden">
+                                            <div className="overflow-hidden rounded-xl border border-black/[0.08]">
                                                 <GraphRenderer engine={engineKey} source={previewBody} className="min-h-[260px]" />
                                             </div>
                                         ) : (
-                                            <div className="max-h-[340px] overflow-auto rounded-lg border bg-slate-950 p-4">
+                                            <div className="max-h-[340px] overflow-auto rounded-xl border border-black/[0.08] bg-slate-950 p-4">
                                                 <pre className="whitespace-pre-wrap text-xs leading-relaxed text-slate-200 font-mono">{previewBody}</pre>
                                             </div>
                                         )
                                     ) : (
-                                        <p className="text-xs text-muted-foreground">{locale === 'zh' ? '无预览' : 'No preview available'}</p>
+                                        <p className="text-xs text-neutral-500">{locale === 'zh' ? '无预览' : 'No preview available'}</p>
                                     )}
                                 </div>
                             )
@@ -481,10 +517,10 @@ export default function RunCardPage() {
                             /* Steps preview for analysis cards */
                             <div className="space-y-2">
                                 {steps.length === 0 ? (
-                                    <div className="flex h-[300px] items-center justify-center rounded-lg border border-dashed border-border/60 bg-muted/10">
+                                    <div className="flex h-[300px] items-center justify-center rounded-xl border border-dashed border-black/[0.08] bg-neutral-50/70">
                                         <div className="text-center">
-                                            <Layers className="mx-auto h-8 w-8 text-muted-foreground/30" />
-                                            <p className="mt-2 text-sm text-muted-foreground/60">
+                                            <Layers className="mx-auto h-8 w-8 text-neutral-300" />
+                                            <p className="mt-2 text-sm text-neutral-500">
                                                 {deck.execution_mode === 'freeform'
                                                     ? (locale === 'zh' ? '自由模式：LLM 将自主决策执行步骤' : 'Freeform: LLM decides execution steps')
                                                     : (locale === 'zh' ? '无预定义步骤' : 'No predefined steps')}
@@ -493,12 +529,12 @@ export default function RunCardPage() {
                                     </div>
                                 ) : (
                                     steps.map((step, i) => (
-                                        <div key={i} className="rounded-lg border border-border/50 p-3">
+                                        <div key={i} className="rounded-xl border border-black/[0.07] bg-white p-3">
                                             <div className="flex items-center gap-2 mb-1">
-                                                <span className="text-xs text-muted-foreground font-mono">#{i + 1}</span>
+                                                <span className="font-mono text-xs text-neutral-500">#{i + 1}</span>
                                                 <Badge variant="outline" className="text-[10px]">{step.tool_name}</Badge>
                                             </div>
-                                            <p className="text-xs text-muted-foreground">{step.description}</p>
+                                            <p className="text-xs text-neutral-500">{step.description}</p>
                                         </div>
                                     ))
                                 )}
@@ -513,30 +549,30 @@ export default function RunCardPage() {
                 <div className="space-y-4">
                     {/* Live steps */}
                     {liveSteps.length > 0 && (
-                        <Card>
-                            <CardHeader>
+                        <Card className="border-black/[0.07] bg-white shadow-sm">
+                            <CardHeader className="p-4">
                                 <CardTitle className="flex items-center gap-2 text-base">
                                     <Wrench className="h-4 w-4" />
                                     {locale === 'zh' ? '执行步骤' : 'Execution Steps'}
                                 </CardTitle>
                             </CardHeader>
-                            <CardContent className="space-y-1">
+                            <CardContent className="space-y-1 p-4 pt-0">
                                 {liveSteps.map((step) => {
                                     const StepIcon = step.status === 'success' ? CircleCheck
                                         : step.status === 'failed' ? CircleX
                                         : step.status === 'running' ? Loader2
                                         : CircleDot
                                     return (
-                                        <div key={step.step_number} className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2">
+                                        <div key={step.step_number} className="flex items-center gap-2 rounded-xl border border-black/[0.07] bg-white px-3 py-2">
                                             <StepIcon className={cn('h-3.5 w-3.5 shrink-0',
                                                 step.status === 'success' && 'text-green-600',
                                                 step.status === 'failed' && 'text-destructive',
                                                 step.status === 'running' && 'text-blue-600 animate-spin',
                                             )} />
-                                            <span className="font-mono text-xs text-muted-foreground">#{step.step_number}</span>
-                                            <span className="text-xs font-medium text-foreground">{step.tool_name || 'reasoning'}</span>
+                                            <span className="font-mono text-xs text-neutral-500">#{step.step_number}</span>
+                                            <span className="text-xs font-medium text-neutral-950">{step.tool_name || 'reasoning'}</span>
                                             {(step.duration_ms ?? 0) > 0 && (
-                                                <span className="ml-auto text-xs text-muted-foreground">{step.duration_ms}ms</span>
+                                                <span className="ml-auto text-xs text-neutral-500">{step.duration_ms}ms</span>
                                             )}
                                         </div>
                                     )
@@ -547,7 +583,7 @@ export default function RunCardPage() {
 
                     {/* Running indicator */}
                     {isActive && (
-                        <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+                        <div className="flex items-center gap-2 rounded-xl border border-black/[0.08] bg-neutral-50 px-4 py-3 text-sm text-neutral-500">
                             <Loader2 className="h-4 w-4 animate-spin" />
                             {locale === 'zh' ? '执行中...' : 'Running...'}
                         </div>
@@ -557,21 +593,21 @@ export default function RunCardPage() {
                     {displayStatus === 'success' && (
                         <div className="space-y-3">
                             {artifactId && (
-                                <Button variant="outline" className="gap-2"
+                                <Button variant="outline" className="gap-2 rounded-full"
                                     onClick={() => router.push(`/codesets/${projectId}/artifacts/${artifactId}`)}>
                                     <FileText className="h-4 w-4" />
                                     {locale === 'zh' ? '查看产物' : 'View Artifact'}
                                 </Button>
                             )}
                             {displayResult && (
-                                <Card>
+                                <Card className="border-black/[0.07] bg-white shadow-sm">
                                     <CardContent className="p-5">
                                         <MarkdownView markdown={displayResult} compact />
                                     </CardContent>
                                 </Card>
                             )}
                             {!displayResult && !artifactId && (
-                                <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+                                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
                                     {locale === 'zh' ? '执行成功' : 'Completed successfully'}
                                 </div>
                             )}
@@ -580,12 +616,13 @@ export default function RunCardPage() {
 
                     {/* Error */}
                     {displayStatus === 'failed' && displayError && (
-                        <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                        <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
                             {displayError}
                         </div>
                     )}
                 </div>
             )}
+            </div>
         </div>
     )
 }

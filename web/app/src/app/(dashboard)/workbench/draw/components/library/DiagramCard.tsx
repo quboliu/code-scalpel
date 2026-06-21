@@ -59,7 +59,7 @@ const ENGINE_TINT: Record<string, string> = {
     graphviz: 'from-violet-100 to-violet-50',
     d2: 'from-emerald-100 to-emerald-50',
     markmap: 'from-fuchsia-100 to-fuchsia-50',
-    excalidraw: 'from-amber-100 to-amber-50',
+    excalidraw: 'from-neutral-100 to-neutral-50',
     drawio: 'from-slate-200 to-slate-50',
 }
 
@@ -151,7 +151,7 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     if (compact) {
         // 紧凑行模式（用于左栏 panel） —— 不带 thumbnail，单行更密集
         return (
-            <div className="group rounded-md border border-border/70 bg-background p-2.5 transition hover:border-foreground/30 hover:shadow-soft">
+            <div className="group rounded-xl border border-black/[0.07] bg-white p-2.5 transition-colors hover:border-black/15 hover:bg-neutral-50">
                 <div className="flex items-start gap-2">
                     <button
                         type="button"
@@ -161,11 +161,11 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                     >
                         <div className="flex items-center gap-1.5">
                             <span className="truncate text-sm font-medium">{diagram.name}</span>
-                            <span className="flex-shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                            <span className="flex-shrink-0 rounded-full border border-black/[0.06] bg-neutral-50 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-neutral-500">
                                 {diagram.engine}
                             </span>
                             {diagram.source_kind === 'builtin' ? (
-                                <span className="flex-shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                                <span className="flex-shrink-0 rounded-full border border-black/[0.06] bg-neutral-50 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-neutral-600">
                                     builtin
                                 </span>
                             ) : null}
@@ -232,7 +232,7 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     )
 
     return (
-        <div className="group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background transition-all hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-soft">
+        <div className="group flex flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-white transition-colors hover:border-black/15 hover:bg-neutral-50">
             <button
                 ref={buttonRef}
                 type="button"
@@ -280,7 +280,7 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                     <span className="min-w-0 flex-1 truncate text-sm font-medium" title={diagram.name}>
                         {diagram.name}
                     </span>
-                    <span className="flex-shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    <span className="flex-shrink-0 rounded-full border border-black/[0.06] bg-neutral-50 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-neutral-500">
                         {diagram.engine}
                     </span>
                 </div>
@@ -313,7 +313,7 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                     </div>
                 ) : null}
                 {diagram.source_kind === 'builtin' ? (
-                    <span className="mt-1 inline-flex w-fit items-center rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                    <span className="mt-1 inline-flex w-fit items-center rounded-full border border-black/[0.06] bg-neutral-50 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600">
                         builtin
                     </span>
                 ) : null}

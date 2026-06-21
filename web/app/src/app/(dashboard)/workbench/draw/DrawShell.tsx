@@ -268,7 +268,7 @@ export default function DrawShell() {
     }, [])
 
     return (
-        <div className="flex flex-1 min-h-0 flex-col bg-background text-foreground">
+        <div className="flex min-h-0 flex-1 flex-col bg-white text-foreground">
             <TopToolbar
                 state={state}
                 onSetTheme={setTheme}
@@ -389,8 +389,8 @@ function DrawPublishControl({
             title={state.hasUnpublishedChanges ? t('workbench.publish.unpublishedChanges') : label}
             className={
                 isPublished
-                    ? 'relative inline-flex h-[34px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                    : 'relative inline-flex h-[34px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300'
+                    ? 'relative inline-flex h-[34px] items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50'
+                    : 'relative inline-flex h-[34px] items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50'
             }
         >
             {state.loading || state.busy ? (
@@ -400,7 +400,7 @@ function DrawPublishControl({
             )}
             <span>{label}</span>
             {state.hasUnpublishedChanges ? (
-                <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-background bg-amber-500" />
+                <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-white bg-destructive" />
             ) : null}
         </button>
     )
@@ -409,21 +409,21 @@ function DrawPublishControl({
 function DrawSaveBadge({ status, errorMessage }: { status: DrawSaveStatus; errorMessage?: string | null }) {
     if (status === 'saving') {
         return (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-neutral-50 px-2 py-0.5 text-xs text-neutral-500">
                 <Loader2 className="h-3 w-3 animate-spin" /> 保存中
             </span>
         )
     }
     if (status === 'error') {
         return (
-            <span className="inline-flex items-center gap-1 text-xs text-rose-500" title={errorMessage ?? undefined}>
+            <span className="inline-flex items-center gap-1 rounded-full border border-destructive/20 bg-destructive/5 px-2 py-0.5 text-xs text-destructive" title={errorMessage ?? undefined}>
                 <CloudOff className="h-3 w-3" /> 失败
             </span>
         )
     }
     if (status === 'saved') {
         return (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                 <Check className="h-3 w-3" /> 已保存
             </span>
         )

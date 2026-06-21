@@ -30,19 +30,19 @@ const DEFAULT_LAYOUT = {
 export function ResizableShell({ main, chat, chatCollapsed = false, onChatExpand }: Props) {
     if (chatCollapsed) {
         return (
-            <div className="flex min-h-0 flex-1 bg-background text-foreground">
+            <div className="flex min-h-0 flex-1 bg-white text-foreground">
                 <div className="min-w-0 flex-1 overflow-hidden">{main}</div>
-                <div className="flex w-12 shrink-0 flex-col items-center border-l border-border/60 bg-background py-3">
+                <div className="flex w-12 shrink-0 flex-col items-center border-l border-black/[0.08] bg-white py-3">
                     <button
                         type="button"
                         aria-label="展开 AI 助手"
                         title="展开 AI 助手"
                         onClick={onChatExpand}
-                        className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
                     >
                         <ChevronsLeft size={16} />
                     </button>
-                    <span className="mt-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground [writing-mode:vertical-rl]">
+                    <span className="mt-3 text-[11px] font-medium uppercase tracking-wider text-neutral-500 [writing-mode:vertical-rl]">
                         AI Assistant
                     </span>
                 </div>
@@ -51,7 +51,7 @@ export function ResizableShell({ main, chat, chatCollapsed = false, onChatExpand
     }
 
     return (
-        <div className="min-h-0 flex-1 bg-background text-foreground">
+        <div className="min-h-0 flex-1 bg-white text-foreground">
             <Group
                 orientation="horizontal"
                 defaultLayout={DEFAULT_LAYOUT}
@@ -60,7 +60,7 @@ export function ResizableShell({ main, chat, chatCollapsed = false, onChatExpand
                 <Panel id={ID_MAIN} className="min-w-0 overflow-hidden">
                     {main}
                 </Panel>
-                <Separator className="w-px bg-border/60 data-[separator-active]:bg-primary" />
+                <Separator className="w-px bg-black/[0.08] data-[separator-active]:bg-primary" />
                 <Panel id={ID_CHAT} className="min-w-0 overflow-hidden">
                     {chat}
                 </Panel>

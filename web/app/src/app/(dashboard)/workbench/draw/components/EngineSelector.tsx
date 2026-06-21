@@ -8,13 +8,13 @@ import { ENGINE_REGISTRY, REGISTERED_ENGINE_IDS, type RegisteredEngineId } from 
 
 // 当前引擎色彩（沿用 TopToolbar 的 ENGINE_CHIP 配色，让下拉触发器一眼认出当前引擎）。
 const ENGINE_ICON_COLOR: Record<RegisteredEngineId, string> = {
-    mermaid: 'text-orange-600',
-    plantuml: 'text-purple-600',
-    graphviz: 'text-blue-600',
-    d2: 'text-cyan-600',
-    markmap: 'text-fuchsia-600',
-    excalidraw: 'text-yellow-600',
-    drawio: 'text-green-600',
+    mermaid: 'text-neutral-600',
+    plantuml: 'text-neutral-600',
+    graphviz: 'text-neutral-600',
+    d2: 'text-neutral-600',
+    markmap: 'text-neutral-600',
+    excalidraw: 'text-neutral-600',
+    drawio: 'text-neutral-600',
 }
 
 /**
@@ -59,7 +59,7 @@ export function EngineSelector({
                         }}
                         className={cn(
                             'flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs transition-colors',
-                            active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted',
+                            active ? 'bg-neutral-100 text-neutral-950' : 'hover:bg-neutral-50',
                         )}
                     >
                         <Icon className={cn('h-3.5 w-3.5 shrink-0', ENGINE_ICON_COLOR[id])} />
@@ -77,7 +77,7 @@ export function EngineSelector({
                 type="button"
                 aria-label={t('workbench.draw.engine.label')}
                 onClick={() => setOpen((v) => !v)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-2.5 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-50"
             >
                 <CurrentIcon className={cn('h-3.5 w-3.5', ENGINE_ICON_COLOR[value])} />
                 <span>{current.name}</span>
@@ -87,9 +87,9 @@ export function EngineSelector({
             {open ? (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-                    <div className="absolute left-0 top-full z-50 mt-1 w-48 rounded-md border border-border bg-popover shadow-md">
+                    <div className="absolute left-0 top-full z-50 mt-1 w-48 rounded-xl border border-black/[0.08] bg-white shadow-md">
                         {renderGroup(t('workbench.draw.engine.codeGroup'), codeIds)}
-                        <div className="h-px bg-border/60" />
+                        <div className="h-px bg-black/[0.06]" />
                         {renderGroup(t('workbench.draw.engine.canvasGroup'), canvasIds)}
                     </div>
                 </>

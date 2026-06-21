@@ -19,7 +19,7 @@ const ENGINE_TINT: Record<RegisteredEngineId, string> = {
     graphviz: 'from-violet-100 to-violet-50',
     d2: 'from-emerald-100 to-emerald-50',
     markmap: 'from-fuchsia-100 to-fuchsia-50',
-    excalidraw: 'from-amber-100 to-amber-50',
+    excalidraw: 'from-neutral-100 to-neutral-50',
     drawio: 'from-slate-200 to-slate-50',
 }
 
@@ -42,7 +42,7 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
             <Button
                 size="sm"
                 variant="outline"
-                className="h-8 gap-1.5 text-xs"
+                className="h-8 gap-1.5 rounded-full border-black/[0.08] bg-white text-xs hover:bg-neutral-50"
                 onClick={() => setOpen(true)}
             >
                 <LibraryBig className="h-3.5 w-3.5" />
@@ -55,17 +55,17 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
                     onClick={() => setOpen(false)}
                 >
                     <div
-                        className="flex h-[80vh] w-[min(1040px,92vw)] flex-col overflow-hidden rounded-2xl border border-border/60 bg-background shadow-float"
+                        className="flex h-[80vh] w-[min(1040px,92vw)] flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-float"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="flex items-start justify-between border-b border-border/60 px-6 py-4">
+                        <div className="flex items-start justify-between border-b border-black/[0.08] px-6 py-4">
                             <div className="flex items-start gap-3">
-                                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-black/[0.08] bg-neutral-50 text-neutral-700">
                                     <Sparkles className="h-4 w-4" />
                                 </div>
                                 <div>
                                     <h2 className="text-base font-semibold leading-tight">模板库</h2>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                    <p className="mt-0.5 text-xs text-neutral-500">
                                         点击任意模板，起始代码即注入当前项目
                                     </p>
                                 </div>
@@ -74,13 +74,13 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
                                 type="button"
                                 onClick={() => setOpen(false)}
                                 aria-label="关闭"
-                                className="rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                                className="rounded-full p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950"
                             >
                                 <X className="h-4 w-4" />
                             </button>
                         </div>
 
-                        <div className="flex gap-1 overflow-x-auto border-b border-border/60 px-5 py-2">
+                        <div className="flex gap-1 overflow-x-auto border-b border-black/[0.08] px-5 py-2">
                             {TEMPLATE_CATEGORIES.map((c) => {
                                 const count = TEMPLATES.filter((t) => t.category === c).length
                                 const active = c === cat
@@ -92,8 +92,8 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
                                         className={cn(
                                             'whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition',
                                             active
-                                                ? 'bg-foreground text-background'
-                                                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950',
                                         )}
                                     >
                                         {c}
@@ -105,7 +105,7 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
                             })}
                         </div>
 
-                        <div className="flex-1 overflow-auto bg-surface-lowest/40 px-5 py-5">
+                        <div className="flex-1 overflow-auto bg-neutral-50/70 px-5 py-5">
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                                 {TEMPLATES.filter((t) => t.category === cat).map((t) => {
                                     const adapter = ENGINE_REGISTRY[t.engine]
@@ -116,7 +116,7 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
                                             key={t.id}
                                             type="button"
                                             onClick={() => pick(t)}
-                                            className="group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background text-left transition-all hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-soft"
+                                            className="group flex flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-white text-left transition-colors hover:border-black/15 hover:bg-neutral-50"
                                         >
                                             <div
                                                 className={cn(
@@ -135,15 +135,15 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
                                             <div className="flex flex-1 flex-col gap-1 px-3 py-2.5">
                                                 <div className="flex items-center justify-between gap-2">
                                                     <span className="truncate text-sm font-medium">{t.name}</span>
-                                                    <span className="flex-shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                                    <span className="flex-shrink-0 rounded-full border border-black/[0.06] bg-neutral-50 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-neutral-500">
                                                         {t.engine}
                                                     </span>
                                                 </div>
-                                                <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                                                <p className="line-clamp-2 text-[11px] text-neutral-500">
                                                     {t.description}
                                                 </p>
                                                 {wouldSwitch ? (
-                                                    <span className="mt-1 inline-flex w-fit items-center rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">
+                                                    <span className="mt-1 inline-flex w-fit items-center rounded-full border border-black/[0.06] bg-neutral-50 px-1.5 py-0.5 text-[10px] text-neutral-600">
                                                         将切换到 {adapter?.name}
                                                     </span>
                                                 ) : null}

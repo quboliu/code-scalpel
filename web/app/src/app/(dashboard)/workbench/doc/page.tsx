@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Check, CloudOff, Loader2 } from 'lucide-react'
+import { Check, CloudOff, FileText, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError, type DocumentPublishState } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { DocWorkbenchShell } from '@/components/doc-workbench/DocWorkbenchShell'
 import { DocPublishDialog } from '@/components/doc-workbench/DocPublishDialog'
+import { EmptyState } from '@/components/hf/EmptyState'
 
 /**
  * /workbench/doc —— Obsidian × Cursor 文档创作台（S-7 真集成）。
@@ -253,25 +254,41 @@ export default function WorkbenchDocPage() {
 
     if (booting) {
         return (
-            <div className="flex h-full min-h-0 flex-1 items-center justify-center text-sm text-neutral-400">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('workbench.doc.save.loadingDoc')}
+            <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-white p-6">
+                <div className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-neutral-50 px-4 py-2 text-sm text-neutral-500">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {t('workbench.doc.save.loadingDoc')}
+                </div>
             </div>
         )
     }
     if (err && !docId) {
-        return <div className="p-8 text-sm text-rose-600">{t('workbench.doc.save.loadFailed')}{err}</div>
+        return (
+            <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-white p-6">
+                <div className="w-full max-w-xl rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
+                    {t('workbench.doc.save.loadFailed')}{err}
+                </div>
+            </div>
+        )
     }
     if (!docId) {
         return (
-            <div className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-3 text-neutral-400">
-                <p className="text-sm">{t('workbench.doc.save.noDocs')}</p>
-                <button
-                    type="button"
-                    onClick={onNewDocument}
-                    className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
-                >
-                    {t('workbench.doc.save.newDoc')}
-                </button>
+            <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-white p-6">
+                <EmptyState
+                    icon={<FileText className="h-10 w-10" />}
+                    title={t('workbench.doc.save.noDocs')}
+                    action={
+                        <button
+                            type="button"
+                            onClick={onNewDocument}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:brightness-95"
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            {t('workbench.doc.save.newDoc')}
+                        </button>
+                    }
+                    className="w-full max-w-xl"
+                />
             </div>
         )
     }
@@ -313,21 +330,21 @@ function SaveBadge({ status }: { status: SaveStatus }) {
     const { t } = useI18n()
     if (status === 'saving') {
         return (
-            <span className="inline-flex items-center gap-1 text-xs text-neutral-400">
+            <span className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-neutral-50 px-2 py-0.5 text-xs text-neutral-500">
                 <Loader2 className="h-3 w-3 animate-spin" /> {t('workbench.doc.save.saving')}
             </span>
         )
     }
     if (status === 'error') {
         return (
-            <span className="inline-flex items-center gap-1 text-xs text-rose-500">
+            <span className="inline-flex items-center gap-1 rounded-full border border-destructive/20 bg-destructive/5 px-2 py-0.5 text-xs text-destructive">
                 <CloudOff className="h-3 w-3" /> {t('workbench.doc.save.saveFailed')}
             </span>
         )
     }
     if (status === 'saved') {
         return (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-600">
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                 <Check className="h-3 w-3" /> {t('workbench.doc.save.saved')}
             </span>
         )

@@ -14,8 +14,9 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Separator } from '@/components/ui/separator'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { EmptyState } from '@/components/hf/EmptyState'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
@@ -151,38 +152,59 @@ export default function StudioArtifactDetailPage() {
 
     if (artifactQuery.isLoading || contentQuery.isLoading || reportQuery.isLoading || feedbackQuery.isLoading || lineageQuery.isLoading) {
         return (
-            <div className="space-y-4 p-6">
-                <Skeleton className="h-8 w-48" />
-                <Skeleton className="h-4 w-96" />
-                <Skeleton className="h-64" />
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                <div className="space-y-5">
+                    <div className="space-y-3 border-b border-black/[0.06] pb-4">
+                        <div className="h-4 w-28 animate-pulse rounded bg-neutral-100" />
+                        <div className="h-8 w-72 max-w-full animate-pulse rounded bg-neutral-100" />
+                        <div className="h-4 w-96 max-w-full animate-pulse rounded bg-neutral-100" />
+                    </div>
+                    <CardSkeleton className="h-[168px]" />
+                    <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
+                        <CardSkeleton className="h-[360px]" />
+                        <CardSkeleton className="h-[360px]" />
+                    </div>
+                </div>
             </div>
         )
     }
 
     if (!artifact) {
         return (
-            <div className="rounded-lg border border-destructive bg-destructive/10 p-6 text-sm font-medium text-destructive">
-                {t('studio.artifactMissing')}
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                <EmptyState
+                    icon={<FileText className="h-10 w-10" />}
+                    title={t('studio.artifactMissing')}
+                    action={
+                        <Link
+                            href={`/codesets/${projectId}/agent`}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-700 hover:text-neutral-950"
+                        >
+                            {t('studio.backToAgent')}
+                        </Link>
+                    }
+                />
             </div>
         )
     }
 
     return (
-        <div className="space-y-6">
-            <StudioTopNav
-                backHref={`/codesets/${projectId}/agent`}
-                backLabel={t('studio.backToAgent')}
-                title={t('studio.artifactDetailTitle')}
-                subtitle={t('studio.artifactDetailSubtitle')}
-                badges={[artifact.engine, artifact.artifact_type, `v${artifact.version_no}`]}
-            />
+        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <div className="space-y-6">
+                <StudioTopNav
+                    backHref={`/codesets/${projectId}/agent`}
+                    backLabel={t('studio.backToAgent')}
+                    title={t('studio.artifactDetailTitle')}
+                    subtitle={t('studio.artifactDetailSubtitle')}
+                    badges={[artifact.engine, artifact.artifact_type, `v${artifact.version_no}`]}
+                />
 
-            <Card>
+            <Card className="border-black/[0.07] bg-white shadow-sm">
                 <CardContent className="p-5">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                         <div>
-                            <p className="text-lg font-semibold text-foreground">{artifact.title}</p>
-                            <p className="mt-1 text-sm text-muted-foreground">{artifact.summary || artifact.preview_text || artifact.id}</p>
+                            <p className="text-lg font-semibold text-neutral-950">{artifact.title}</p>
+                            <p className="mt-1 text-sm text-neutral-500">{artifact.summary || artifact.preview_text || artifact.id}</p>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                             {artifact.run ? <Badge variant="outline">{getTranslatedRunStatus(t, artifact.run.status)}</Badge> : null}
@@ -200,25 +222,25 @@ export default function StudioArtifactDetailPage() {
                             { label: t('studio.artifactParent'), value: artifact.parent_artifact_id || t('studio.lineageRootValue') },
                             { label: t('studio.lineagePath'), value: artifactLineagePosition },
                         ].map((item) => (
-                            <div key={item.label} className="rounded-md border bg-muted/50 p-3">
-                                <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                                <p className="mt-1 break-all text-sm font-medium text-foreground">{item.value}</p>
+                            <div key={item.label} className="rounded-xl border border-black/[0.07] bg-neutral-50/70 p-3">
+                                <p className="text-xs font-medium text-neutral-500">{item.label}</p>
+                                <p className="mt-1 break-all text-sm font-medium text-neutral-950">{item.value}</p>
                             </div>
                         ))}
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-3">
-                        <Button size="sm" variant="secondary" onClick={handleDownloadArtifact}>
+                        <Button size="sm" variant="outline" className="rounded-full" onClick={handleDownloadArtifact}>
                             <Download className="mr-1.5 h-4 w-4" />
                             {t('studio.downloadArtifactAction')}
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={handleDownloadReport}>
+                        <Button size="sm" variant="outline" className="rounded-full" onClick={handleDownloadReport}>
                             <FileText className="mr-1.5 h-4 w-4" />
                             {t('studio.downloadReportAction')}
                         </Button>
                         {artifact.run ? (
                             <Link href={`/codesets/${projectId}/runs/${artifact.run.id}`}>
-                                <Button size="sm" variant="outline">{t('studio.openRun')}</Button>
+                                <Button size="sm" variant="outline" className="rounded-full">{t('studio.openRun')}</Button>
                             </Link>
                         ) : null}
                     </div>
@@ -227,12 +249,12 @@ export default function StudioArtifactDetailPage() {
 
             <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
                 <div className="space-y-4">
-                    <Card>
-                        <CardHeader>
+                    <Card className="border-black/[0.07] bg-white shadow-sm">
+                        <CardHeader className="p-4">
                             <CardTitle>{t('studio.lineageTitle')}</CardTitle>
-                            <p className="text-sm text-muted-foreground">{t('studio.lineageDescription')}</p>
+                            <p className="text-sm text-neutral-500">{t('studio.lineageDescription')}</p>
                         </CardHeader>
-                        <CardContent className="space-y-2">
+                        <CardContent className="space-y-2 p-4 pt-0">
                             {lineage.map((item, index) => {
                                 const isCurrent = currentLineageCard?.id === item.id
                                 const isRoot = index === 0
@@ -242,10 +264,10 @@ export default function StudioArtifactDetailPage() {
                                         key={item.id}
                                         href={`/codesets/${projectId}/artifacts/${item.id}`}
                                         className={cn(
-                                            'block rounded-md border p-3 transition-colors',
+                                            'block rounded-xl border p-3 transition-colors',
                                             isCurrent
-                                                ? 'border-primary bg-primary/5 shadow-sm'
-                                                : 'hover:bg-accent'
+                                                ? 'border-black bg-neutral-50 shadow-sm'
+                                                : 'border-black/[0.07] bg-white hover:border-black/15 hover:bg-neutral-50'
                                         )}
                                     >
                                         <div className="flex flex-wrap gap-1.5">
@@ -254,7 +276,7 @@ export default function StudioArtifactDetailPage() {
                                             {isLatest ? <Badge variant="secondary">{t('studio.lineageLatestBadge')}</Badge> : null}
                                             {isCurrent ? <Badge variant="default">{t('studio.lineageCurrentBadge')}</Badge> : null}
                                         </div>
-                                        <p className="mt-2 text-sm font-medium text-foreground">{item.title}</p>
+                                        <p className="mt-2 text-sm font-medium text-neutral-950">{item.title}</p>
                                     </Link>
                                 )
                             })}
@@ -271,7 +293,7 @@ export default function StudioArtifactDetailPage() {
                 </div>
 
                 <Tabs defaultValue="content">
-                    <TabsList>
+                    <TabsList className="rounded-full border border-black/[0.08] bg-white p-0.5">
                         <TabsTrigger value="content" className="gap-1.5">
                             <FileText className="h-4 w-4" />
                             {t('studio.tabContent')}
@@ -287,9 +309,9 @@ export default function StudioArtifactDetailPage() {
                     </TabsList>
 
                     <TabsContent value="content">
-                        <Card>
+                        <Card className="border-black/[0.07] bg-white shadow-sm">
                             <CardContent className="p-0">
-                                <div className="rounded-md bg-slate-950 p-5 text-slate-100">
+                                <div className="rounded-xl bg-slate-950 p-5 text-slate-100">
                                     <p className="text-xs font-medium text-slate-400">{t('studio.artifactContentTitle')}</p>
                                     <pre className="mt-2 max-h-[780px] overflow-auto whitespace-pre-wrap text-sm leading-relaxed">
                                         {contentQuery.data?.inline_content || t('studio.artifactContentUnavailable')}
@@ -301,12 +323,12 @@ export default function StudioArtifactDetailPage() {
 
                     <TabsContent value="report" className="space-y-4">
                         <EvidenceCoveragePanel t={t} evidence={reportQuery.data?.evidence_coverage} />
-                        <Card>
-                            <CardHeader>
+                        <Card className="border-black/[0.07] bg-white shadow-sm">
+                            <CardHeader className="p-4">
                                 <CardTitle>{t('studio.reportBodyTitle')}</CardTitle>
                             </CardHeader>
-                            <CardContent>
-                                <pre className="max-h-[780px] overflow-auto whitespace-pre-wrap rounded-md border bg-slate-950 p-4 text-sm leading-relaxed text-slate-100">
+                            <CardContent className="p-4 pt-0">
+                                <pre className="max-h-[780px] overflow-auto whitespace-pre-wrap rounded-xl border border-black/[0.08] bg-slate-950 p-4 text-sm leading-relaxed text-slate-100">
                                     {reportQuery.data?.markdown || t('studio.reportUnavailable')}
                                 </pre>
                             </CardContent>
@@ -315,13 +337,13 @@ export default function StudioArtifactDetailPage() {
 
                     <TabsContent value="activity">
                         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-                            <Card>
-                                <CardHeader>
+                            <Card className="border-black/[0.07] bg-white shadow-sm">
+                                <CardHeader className="p-4">
                                     <CardTitle>{t('studio.recentFeedbackTitle')}</CardTitle>
                                 </CardHeader>
-                                <CardContent>
+                                <CardContent className="p-4 pt-0">
                                     {feedback.length === 0 ? (
-                                        <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
+                                        <div className="rounded-xl border border-dashed border-black/[0.08] bg-neutral-50/70 p-4 text-center text-sm text-neutral-500">
                                             {t('studio.noFeedback')}
                                         </div>
                                     ) : (
@@ -331,11 +353,11 @@ export default function StudioArtifactDetailPage() {
                             </Card>
 
                             <div className="space-y-4">
-                                <Card>
-                                    <CardHeader>
+                                <Card className="border-black/[0.07] bg-white shadow-sm">
+                                    <CardHeader className="p-4">
                                         <CardTitle>{t('studio.feedbackTitle')}</CardTitle>
                                     </CardHeader>
-                                    <CardContent className="space-y-4">
+                                    <CardContent className="space-y-4 p-4 pt-0">
                                         <Select
                                             label={t('studio.feedbackType')}
                                             value={feedbackType}
@@ -368,24 +390,24 @@ export default function StudioArtifactDetailPage() {
                                             placeholder={t('studio.feedbackCommentPlaceholder')}
                                         />
 
-                                        <Button className="w-full" isLoading={feedbackMutation.isPending} onClick={() => feedbackMutation.mutate()}>
+                                        <Button className="w-full rounded-full" isLoading={feedbackMutation.isPending} onClick={() => feedbackMutation.mutate()}>
                                             {t('studio.feedbackSubmit')}
                                         </Button>
                                     </CardContent>
                                 </Card>
 
-                                <Card>
-                                    <CardHeader>
+                                <Card className="border-black/[0.07] bg-white shadow-sm">
+                                    <CardHeader className="p-4">
                                         <CardTitle>{t('studio.revisionCreateTitle')}</CardTitle>
                                     </CardHeader>
-                                    <CardContent className="space-y-4">
+                                    <CardContent className="space-y-4 p-4 pt-0">
                                         <Input
                                             label={t('studio.feedbackComment')}
                                             value={revisionComment}
                                             onChange={(event) => setRevisionComment(event.target.value)}
                                             placeholder={t('studio.revisionPlaceholder')}
                                         />
-                                        <Button className="w-full" isLoading={revisionMutation.isPending} onClick={() => revisionMutation.mutate()}>
+                                        <Button className="w-full rounded-full" isLoading={revisionMutation.isPending} onClick={() => revisionMutation.mutate()}>
                                             {t('studio.revisionAction')}
                                         </Button>
                                     </CardContent>
@@ -394,6 +416,7 @@ export default function StudioArtifactDetailPage() {
                         </div>
                     </TabsContent>
                 </Tabs>
+            </div>
             </div>
         </div>
     )

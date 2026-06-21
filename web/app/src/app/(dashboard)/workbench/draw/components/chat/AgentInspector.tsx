@@ -85,7 +85,7 @@ function EventIcon({ type }: { type: AgentEvent['type'] }) {
         case 'tool_result':
             return <FileText className={`${cls} text-emerald-500`} />
         case 'source_delta':
-            return <Sparkles className={`${cls} text-amber-500`} />
+            return <Sparkles className={`${cls} text-neutral-500`} />
         case 'error':
             return <AlertCircle className={`${cls} text-red-500`} />
     }
@@ -113,7 +113,7 @@ function EventBody({ event }: { event: AgentEvent }) {
             )
         case 'source_delta':
             return (
-                <div className="font-mono text-amber-500/80 truncate">
+                <div className="truncate font-mono text-neutral-500">
                     {event.chunk.slice(0, 80)}
                     {event.chunk.length > 80 ? '…' : ''}
                 </div>

@@ -73,12 +73,12 @@ export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChang
             {/* 视图模式切换条（评审中替换为 Diff 指示）*/}
             <div className="flex items-center justify-end gap-1 border-b border-black/[0.06] px-3 py-2">
                 {reviewing ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-700">
                         <GitCompare className="h-3.5 w-3.5" />
                         {t('workbench.doc.canvas.reviewing')}
                     </span>
                 ) : (
-                    <div className="inline-flex overflow-hidden rounded-lg border border-black/10 text-xs">
+                    <div className="inline-flex overflow-hidden rounded-full border border-black/[0.08] bg-white p-0.5 text-xs">
                         {VIEW_TABS.map(({ key, label, icon: Icon }) => (
                             <button
                                 key={key}
@@ -86,8 +86,8 @@ export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChang
                                 onClick={() => setMode(key)}
                                 className={
                                     key === activeMode
-                                        ? 'inline-flex items-center gap-1.5 bg-neutral-900 px-3 py-1.5 font-medium text-white'
-                                        : 'inline-flex items-center gap-1.5 bg-white px-3 py-1.5 text-neutral-500 hover:bg-neutral-50'
+                                        ? 'inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 font-medium text-primary-foreground'
+                                        : 'inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-neutral-500 hover:bg-neutral-50'
                                 }
                             >
                                 <Icon className="h-3.5 w-3.5" />

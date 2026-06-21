@@ -136,8 +136,8 @@ export function DocAiRail({
 
     return (
         <div className="flex h-full flex-col">
-            <div className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
-                <Sparkles className="h-4 w-4 text-blue-600" />
+            <div className="flex items-center gap-2 border-b border-black/[0.06] bg-white px-4 py-3">
+                <Sparkles className="h-4 w-4 text-neutral-700" />
                 <span className="text-sm font-semibold text-neutral-800">{t('workbench.doc.rail.title')}</span>
             </div>
 
@@ -155,16 +155,16 @@ export function DocAiRail({
                 )}
             </div>
 
-            <div className="border-t border-black/[0.06] p-3">
+            <div className="border-t border-black/[0.06] bg-white p-3">
                 {!documentId && (
-                    <p className="mb-2 text-center text-xs text-amber-600">{t('workbench.doc.rail.noDocSelected')}</p>
+                    <p className="mb-2 rounded-full border border-black/[0.08] bg-neutral-50 px-3 py-1.5 text-center text-xs text-neutral-500">{t('workbench.doc.rail.noDocSelected')}</p>
                 )}
                 {documentId && hasPendingReview && (
-                    <p className="mb-2 text-center text-xs text-amber-600">{pendingReviewHint}</p>
+                    <p className="mb-2 rounded-full border border-black/[0.08] bg-neutral-50 px-3 py-1.5 text-center text-xs text-neutral-500">{pendingReviewHint}</p>
                 )}
                 {quotedContext && (
-                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/60 px-2.5 py-1.5">
-                        <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
+                    <div className="mt-2 flex items-start gap-2 rounded-xl border border-black/[0.08] bg-neutral-50 px-2.5 py-1.5">
+                        <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-500" />
                         <span className="line-clamp-2 flex-1 text-xs leading-5 text-neutral-600">{quotedContext.text}</span>
                         <button
                             type="button"
@@ -177,7 +177,7 @@ export function DocAiRail({
                     </div>
                 )}
                 {/* ADR 0015 切片 2：共享 Composer（@ 引用 / 命令）取代旧 textarea + DocContextTray */}
-                <div className="mt-2 flex items-end gap-2 rounded-xl border border-black/10 bg-white p-2 focus-within:border-blue-300">
+                <div className="mt-2 flex items-end gap-2 rounded-xl border border-black/[0.08] bg-white p-2 focus-within:border-black/20 focus-within:ring-2 focus-within:ring-black/[0.04]">
                     <div className="min-w-0 flex-1">
                         <Composer
                             registry={docRegistry}
@@ -196,7 +196,7 @@ export function DocAiRail({
                         type="button"
                         onClick={submit}
                         disabled={!draft.trim() || composerDisabled}
-                        className="mb-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white transition hover:bg-neutral-800 disabled:bg-neutral-200 disabled:text-neutral-400"
+                        className="mb-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:brightness-95 disabled:bg-neutral-200 disabled:text-neutral-400"
                     >
                         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                     </button>
@@ -280,7 +280,7 @@ function MessageRow({
                         <button
                             type="button"
                             onClick={() => onAccept(message.id, message.proposal!)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:brightness-95"
                         >
                             <Check className="h-3.5 w-3.5" />
                             {t('workbench.doc.rail.accept')}
@@ -288,7 +288,7 @@ function MessageRow({
                         <button
                             type="button"
                             onClick={() => onReject(message.id, message.proposal!)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
                         >
                             <X className="h-3.5 w-3.5" />
                             {t('workbench.doc.rail.reject')}
@@ -306,7 +306,7 @@ function MessageRow({
             )}
             {message.status === 'rejected' && <p className="text-sm text-neutral-400">{t('workbench.doc.rail.rejected')}</p>}
             {message.status === 'conflicted' && (
-                <p className="inline-flex items-center gap-1.5 text-sm text-amber-600">
+                <p className="inline-flex items-center gap-1.5 text-sm text-destructive">
                     <AlertTriangle className="h-4 w-4" />
                     {message.content || t('workbench.doc.rail.conflictedFallback')}
                 </p>

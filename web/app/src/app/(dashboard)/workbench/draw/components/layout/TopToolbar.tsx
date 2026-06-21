@@ -34,13 +34,13 @@ type Props = {
 
 // 引擎 chip 配色：照对方淡彩 small badge 风
 const ENGINE_CHIP: Record<RegisteredEngineId, string> = {
-    mermaid: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
-    plantuml: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
-    graphviz: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-    d2: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300',
-    markmap: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/30 dark:text-fuchsia-300',
-    excalidraw: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
-    drawio: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+    mermaid: 'border border-black/[0.06] bg-neutral-50 text-neutral-700',
+    plantuml: 'border border-black/[0.06] bg-neutral-50 text-neutral-700',
+    graphviz: 'border border-black/[0.06] bg-neutral-50 text-neutral-700',
+    d2: 'border border-black/[0.06] bg-neutral-50 text-neutral-700',
+    markmap: 'border border-black/[0.06] bg-neutral-50 text-neutral-700',
+    excalidraw: 'border border-black/[0.06] bg-neutral-50 text-neutral-700',
+    drawio: 'border border-black/[0.06] bg-neutral-50 text-neutral-700',
 }
 
 /**
@@ -74,13 +74,13 @@ export function TopToolbar({
             window.matchMedia?.('(prefers-color-scheme: dark)').matches)
 
     return (
-        <div className="flex h-14 items-center gap-3 border-b border-border/60 bg-background px-4">
+        <div className="flex h-14 items-center gap-3 border-b border-black/[0.08] bg-white px-4">
             {onMenuClick ? (
                 <button
                     type="button"
                     aria-label="菜单"
                     onClick={onMenuClick}
-                    className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
                 >
                     <Menu size={18} />
                 </button>
@@ -89,29 +89,29 @@ export function TopToolbar({
             <Link
                 href="/diagram-sets"
                 aria-label="我的图集"
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-sm font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-950"
             >
                 <FolderOpen size={15} />
                 <span>我的图集</span>
             </Link>
 
-            <div className="mx-1 h-5 w-px bg-border/60" />
+            <div className="mx-1 h-5 w-px bg-black/[0.08]" />
 
             <div className="flex flex-col gap-0.5 leading-none">
                 {onTitleClick ? (
                     <button
                         type="button"
                         onClick={onTitleClick}
-                        className="text-left text-base font-semibold tracking-tight hover:underline"
+                        className="text-left text-base font-semibold tracking-tight text-neutral-950 hover:underline"
                     >
                         {title}
                     </button>
                 ) : (
-                    <span className="text-left text-base font-semibold tracking-tight">{title}</span>
+                    <span className="text-left text-base font-semibold tracking-tight text-neutral-950">{title}</span>
                 )}
                 {engineId ? (
                     <span
-                        className={`mt-0.5 inline-flex w-fit items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${ENGINE_CHIP[engineId]}`}
+                        className={`mt-0.5 inline-flex w-fit items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${ENGINE_CHIP[engineId]}`}
                     >
                         {engineId}
                     </span>
@@ -123,7 +123,7 @@ export function TopToolbar({
                     type="button"
                     aria-label="编辑标题"
                     onClick={onTitleClick}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="rounded-full p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
                 >
                     <Pencil size={14} />
                 </button>
@@ -151,7 +151,7 @@ export function TopToolbar({
                         onClick={onVersionHistoryClick}
                     />
                 ) : null}
-                <div className="mx-1 h-5 w-px bg-border/60" />
+                <div className="mx-1 h-5 w-px bg-black/[0.08]" />
                 <button
                     type="button"
                     aria-label="切换主题"
@@ -165,7 +165,7 @@ export function TopToolbar({
                                   : 'light'
                         onSetTheme(next)
                     }}
-                    className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
                 >
                     {isDark ? <Sun size={16} /> : <Moon size={16} />}
                 </button>
@@ -190,7 +190,7 @@ function ToolbarButton({
             type="button"
             onClick={onClick}
             disabled={disabled}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
         >
             {icon}
             <span>{label}</span>

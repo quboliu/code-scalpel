@@ -125,14 +125,14 @@ export function DocWorkbenchShell({
     return (
         <div className="flex h-full min-h-0 flex-1 flex-col bg-white">
             {/* 顶栏 */}
-            <header className="flex h-12 shrink-0 items-center justify-between border-b border-black/[0.08] px-4">
+            <header className="flex h-12 shrink-0 items-center justify-between border-b border-black/[0.08] bg-white px-4">
                 <div className="flex items-center gap-2">
                     <div className="relative">
                         <button
                             type="button"
                             onClick={() => setSwitcherOpen((v) => !v)}
                             onBlur={() => setTimeout(() => setSwitcherOpen(false), 150)}
-                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
                         >
                             {title || t('workbench.doc.shell.untitled')}
                             <ChevronDown className="h-4 w-4 text-neutral-400" />
@@ -146,7 +146,7 @@ export function DocWorkbenchShell({
                                         onNewDocument?.()
                                         setSwitcherOpen(false)
                                     }}
-                                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-blue-700 hover:bg-blue-50"
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-neutral-900 hover:bg-neutral-50"
                                 >
                                     <Plus className="h-4 w-4" />
                                     {t('workbench.doc.shell.newDoc')}
@@ -162,11 +162,11 @@ export function DocWorkbenchShell({
                                                 onSelectDocument?.(d.id)
                                                 setSwitcherOpen(false)
                                             }}
-                                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-neutral-50 ${d.id === documentId ? 'text-blue-700' : 'text-neutral-700'}`}
+                                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-neutral-50 ${d.id === documentId ? 'bg-neutral-50 text-neutral-950' : 'text-neutral-700'}`}
                                         >
                                             <FileText className="h-3.5 w-3.5 shrink-0" />
                                             <span className="flex-1 truncate" title={d.title}>{d.title || t('workbench.doc.shell.untitled')}</span>
-                                            {d.id === documentId && <Check className="h-3.5 w-3.5 text-blue-600" />}
+                                            {d.id === documentId && <Check className="h-3.5 w-3.5 text-neutral-900" />}
                                         </button>
                                     ))}
                                     {(documents ?? []).length === 0 && (
@@ -184,7 +184,7 @@ export function DocWorkbenchShell({
                         title={t('workbench.doc.shell.versionHistory')}
                         onClick={() => documentId && setRevisionsOpen(true)}
                         disabled={!documentId}
-                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-sm text-neutral-600 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                         <Clock className="h-4 w-4" />
                     </button>
@@ -197,8 +197,8 @@ export function DocWorkbenchShell({
                                 title={publicPublishState.hasUnpublishedChanges ? t('workbench.publish.unpublishedChanges') : undefined}
                                 className={
                                     publicPublishState.isPublished
-                                        ? 'relative inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50'
-                                        : 'relative inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50'
+                                        ? 'relative inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50'
+                                        : 'relative inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50'
                                 }
                             >
                                 {publicPublishState.busy || publicPublishState.loading ? (
@@ -210,11 +210,11 @@ export function DocWorkbenchShell({
                                     ? t('workbench.publish.publishedAction')
                                     : t('workbench.publish.publish')}
                                 {publicPublishState.hasUnpublishedChanges ? (
-                                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-white bg-amber-500" />
+                                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-white bg-destructive" />
                                 ) : null}
                             </button>
                             {publicPublishState.hasUnpublishedChanges ? (
-                                <span className="hidden text-xs font-medium text-amber-600 xl:inline">
+                                <span className="hidden text-xs font-medium text-neutral-500 xl:inline">
                                     {t('workbench.publish.unpublishedChanges')}
                                 </span>
                             ) : null}
@@ -224,7 +224,7 @@ export function DocWorkbenchShell({
                         <button
                             type="button"
                             onClick={onExportToSpace}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground hover:brightness-95"
                         >
                             <UploadCloud className="h-4 w-4" />
                             {t('workbench.doc.shell.exportToSpace')}
@@ -236,8 +236,8 @@ export function DocWorkbenchShell({
                         title={t('workbench.doc.shell.aiAssistant')}
                         className={
                             railOpen
-                                ? 'inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-sm text-blue-700'
-                                : 'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100'
+                                ? 'inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-2.5 text-sm text-primary-foreground'
+                                : 'inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-sm text-neutral-600 hover:bg-neutral-100'
                         }
                     >
                         <Sparkles className="h-4 w-4" />
@@ -259,7 +259,7 @@ export function DocWorkbenchShell({
                 </main>
 
                 {railOpen && (
-                    <aside className="flex w-[360px] shrink-0 flex-col border-l border-black/[0.08] bg-[#fcfcfb]">
+                    <aside className="flex w-[360px] shrink-0 flex-col border-l border-black/[0.08] bg-neutral-50/70">
                         <DocAiRail
                             documentId={documentId}
                             messages={chat.messages}

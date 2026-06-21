@@ -46,7 +46,7 @@ export function ExportMenu({ adapter, source, triggerLabel = '导出', buttonCla
             <Button
                 size="sm"
                 variant="outline"
-                className={cn('h-8 gap-1.5 text-xs', buttonClassName)}
+                className={cn('h-8 gap-1.5 rounded-full border-black/[0.08] bg-white text-xs hover:bg-neutral-50', buttonClassName)}
                 onClick={() => setOpen((v) => !v)}
             >
                 <Download className="h-3.5 w-3.5" />
@@ -56,14 +56,14 @@ export function ExportMenu({ adapter, source, triggerLabel = '导出', buttonCla
             {open && (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-                    <div className="absolute right-0 top-full z-50 mt-1 w-44 rounded-md border border-border bg-popover shadow-md">
+                    <div className="absolute right-0 top-full z-50 mt-1 w-44 rounded-xl border border-black/[0.08] bg-white shadow-md">
                         <div className="p-1">
                             {FORMATS.map(({ fmt, label, icon: Icon }) => (
                                 <button
                                     key={fmt}
                                     onClick={() => go(fmt)}
                                     disabled={!!busy}
-                                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-neutral-50 disabled:opacity-50"
                                 >
                                     <Icon className="h-3.5 w-3.5 text-muted-foreground" />
                                     <span>{label}</span>
@@ -72,21 +72,21 @@ export function ExportMenu({ adapter, source, triggerLabel = '导出', buttonCla
                                     )}
                                 </button>
                             ))}
-                            <div className="my-1 h-px bg-border/60" />
+                            <div className="my-1 h-px bg-black/[0.06]" />
                             <button
                                 onClick={() => {
                                     setOpen(false)
                                     setSaveAsOpen(true)
                                 }}
                                 disabled={!!busy}
-                                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-neutral-50 disabled:opacity-50"
                             >
                                 <Save className="h-3.5 w-3.5 text-muted-foreground" />
                                 <span>另存为图集…</span>
                             </button>
                         </div>
                         {error && (
-                            <div className="border-t border-border p-2">
+                            <div className="border-t border-black/[0.06] p-2">
                                 <pre className="whitespace-pre-wrap text-[10px] text-destructive">{error}</pre>
                             </div>
                         )}

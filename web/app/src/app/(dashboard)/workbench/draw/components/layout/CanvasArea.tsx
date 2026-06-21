@@ -114,8 +114,8 @@ export function CanvasArea(props: Props) {
     )
 
     return (
-        <div className="flex h-full min-w-0 flex-col bg-background">
-            <div className="flex h-14 items-center gap-3 border-b border-border/60 bg-background px-4">
+        <div className="flex h-full min-w-0 flex-col bg-white">
+            <div className="flex h-14 items-center gap-3 border-b border-black/[0.08] bg-white px-4">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                     <EngineSelector value={engineId} onChange={onEngineChange} />
                     <DiagramLibrary onInsert={onInsertTemplate} currentEngine={engineId} />
@@ -125,7 +125,7 @@ export function CanvasArea(props: Props) {
                         <div
                             role="tablist"
                             aria-label={t('workbench.draw.view.label')}
-                            className="inline-flex overflow-hidden rounded-lg border border-border/70 text-xs"
+                            className="inline-flex overflow-hidden rounded-full border border-black/[0.08] bg-white p-0.5 text-xs"
                         >
                             {VIEW_TABS.map(({ key, labelKey, icon: Icon }) => (
                                 <button
@@ -135,10 +135,10 @@ export function CanvasArea(props: Props) {
                                     aria-selected={key === viewMode}
                                     onClick={() => onViewModeChange(key)}
                                     className={cn(
-                                        'inline-flex items-center gap-1.5 px-3 py-1.5 font-medium transition-colors',
+                                        'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-colors',
                                         key === viewMode
-                                            ? 'bg-foreground text-background'
-                                            : 'bg-background text-muted-foreground hover:bg-muted',
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'bg-white text-neutral-500 hover:bg-neutral-50 hover:text-neutral-950',
                                     )}
                                 >
                                     <Icon className="h-3.5 w-3.5" />
@@ -149,7 +149,7 @@ export function CanvasArea(props: Props) {
                     ) : null}
                     {isCanvasEngine ? (
                         <span
-                            className="text-[11px] text-muted-foreground/70"
+                            className="text-[11px] text-neutral-500"
                             title="Canvas 类引擎使用画布内自带缩放（拖动 / 滚轮）"
                         >
                             画布内缩放
@@ -161,18 +161,18 @@ export function CanvasArea(props: Props) {
                                 type="button"
                                 aria-label="缩小"
                                 onClick={() => setScale(viewport.scale / 1.2)}
-                                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
                             >
                                 <Minus size={15} />
                             </button>
-                            <span className="min-w-[3.25rem] text-center text-sm tabular-nums text-muted-foreground">
+                            <span className="min-w-[3.25rem] text-center text-sm tabular-nums text-neutral-500">
                                 {zoom}%
                             </span>
                             <button
                                 type="button"
                                 aria-label="放大"
                                 onClick={() => setScale(viewport.scale * 1.2)}
-                                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
                             >
                                 <Plus size={15} />
                             </button>
@@ -180,7 +180,7 @@ export function CanvasArea(props: Props) {
                                 type="button"
                                 aria-label="适应画布"
                                 onClick={() => setFitRequest((n) => n + 1)}
-                                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
                             >
                                 <Maximize size={14} />
                             </button>
@@ -191,7 +191,7 @@ export function CanvasArea(props: Props) {
                                     setViewport({ scale: 1, x: 0, y: 0 })
                                     setResetRequest((n) => n + 1)
                                 }}
-                                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
                             >
                                 <RotateCcw size={14} />
                             </button>
@@ -200,7 +200,7 @@ export function CanvasArea(props: Props) {
                 </div>
             </div>
 
-            <div className="min-h-0 flex-1 bg-muted/20">
+            <div className="min-h-0 flex-1 bg-neutral-50/60">
                 {isCanvasEngine && Canvas ? (
                     <Canvas
                         key={engineId}
@@ -209,13 +209,13 @@ export function CanvasArea(props: Props) {
                         apiRef={canvasApiRef}
                     />
                 ) : viewMode === 'source' ? (
-                    <div className="h-full bg-background">{editor}</div>
+                    <div className="h-full bg-white">{editor}</div>
                 ) : viewMode === 'split' ? (
                     <Group orientation="horizontal" defaultLayout={{ 'draw-split-source': 50, 'draw-split-preview': 50 }} className="h-full w-full">
                         <Panel id="draw-split-source" className="min-w-0 overflow-hidden bg-background">
                             {editor}
                         </Panel>
-                        <Separator className="w-px bg-border/60 data-[separator-active]:bg-primary" />
+                        <Separator className="w-px bg-black/[0.08] data-[separator-active]:bg-primary" />
                         <Panel id="draw-split-preview" className="min-w-0 overflow-hidden">
                             {preview}
                         </Panel>
@@ -225,7 +225,7 @@ export function CanvasArea(props: Props) {
                 )}
             </div>
 
-            <div className="flex h-7 items-center gap-3 border-t border-border/60 bg-background px-4 text-[11px] text-muted-foreground">
+            <div className="flex h-7 items-center gap-3 border-t border-black/[0.08] bg-white px-4 text-[11px] text-neutral-500">
                 <span>{isCanvasEngine ? 'Engine canvas controls' : 'Wheel pan'}</span>
                 <span className="opacity-40">|</span>
                 <span>Ctrl + Wheel zoom</span>

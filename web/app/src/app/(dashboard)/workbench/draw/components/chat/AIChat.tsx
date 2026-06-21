@@ -150,12 +150,12 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
     const hasMessages = messages.length > 0
 
     return (
-        <div className="flex h-full flex-col bg-background text-foreground">
+        <div className="flex h-full flex-col bg-white text-foreground">
             {/* Header */}
-            <div className="flex h-14 items-center gap-2 border-b border-border/60 px-4">
+            <div className="flex h-14 items-center gap-2 border-b border-black/[0.08] bg-white px-4">
                 <div className="flex flex-col leading-tight">
-                    <span className="text-sm font-semibold">AI Assistant</span>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-sm font-semibold text-neutral-950">AI Assistant</span>
+                    <span className="text-[11px] text-neutral-500">
                         {hasMessages ? 'Modify current diagram' : 'New diagram'}
                     </span>
                 </div>
@@ -164,7 +164,7 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                         type="button"
                         aria-label="折叠"
                         onClick={onCollapse}
-                        className="rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="rounded-full border border-black/[0.08] p-1.5 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-950"
                     >
                         <ChevronsRight size={14} />
                     </button>
@@ -172,7 +172,7 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                         type="button"
                         aria-label="历史对话"
                         onClick={() => setHistoryOpen((v) => !v)}
-                        className="rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="rounded-full border border-black/[0.08] p-1.5 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-950"
                     >
                         <History size={14} />
                     </button>
@@ -183,7 +183,7 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                             startNewConversation()
                             setHistoryOpen(false)
                         }}
-                        className="rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="rounded-full border border-black/[0.08] p-1.5 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-950"
                     >
                         <MessageSquarePlus size={14} />
                     </button>
@@ -191,13 +191,13 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
             </div>
 
             {historyOpen ? (
-                <div className="border-b border-border/60 bg-muted/10 px-3 py-2">
+                <div className="border-b border-black/[0.06] bg-neutral-50/70 px-3 py-2">
                     <div className="mb-2 flex items-center justify-between">
-                        <span className="text-xs font-medium text-muted-foreground">历史对话</span>
-                        <span className="text-[10px] text-muted-foreground/70">最近 {conversations.length}</span>
+                        <span className="text-xs font-medium text-neutral-500">历史对话</span>
+                        <span className="text-[10px] text-neutral-400">最近 {conversations.length}</span>
                     </div>
                     {conversations.length === 0 ? (
-                        <p className="rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
+                        <p className="rounded-xl border border-dashed border-black/[0.08] bg-white px-3 py-2 text-xs text-neutral-500">
                             暂无历史对话
                         </p>
                     ) : (
@@ -210,14 +210,14 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                                             loadConversation(c.id)
                                             setHistoryOpen(false)
                                         }}
-                                        className={`w-full rounded-lg px-2.5 py-2 text-left hover:bg-muted ${
-                                            c.id === activeConversationId ? 'bg-muted' : ''
+                                        className={`w-full rounded-lg px-2.5 py-2 text-left hover:bg-white ${
+                                            c.id === activeConversationId ? 'bg-white' : ''
                                         }`}
                                     >
-                                        <span className="block truncate text-xs font-medium text-foreground">
+                                        <span className="block truncate text-xs font-medium text-neutral-950">
                                             {c.title}
                                         </span>
-                                        <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                                        <span className="mt-0.5 block text-[10px] text-neutral-500">
                                             {new Date(c.updatedAt).toLocaleString()} · {c.messages.length} 条
                                         </span>
                                     </button>
@@ -252,8 +252,8 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
             </div>
 
             {/* Composer —— ADR 0015 共享 Composer（@ 引用 / 命令） */}
-            <div className="border-t border-border/60 bg-background p-3">
-                <div className="rounded-2xl border border-border/60 bg-muted/20 px-3 pb-2 pt-3 transition-colors focus-within:border-foreground/30">
+            <div className="border-t border-black/[0.08] bg-white p-3">
+                <div className="rounded-2xl border border-black/[0.08] bg-white px-3 pb-2 pt-3 transition-colors focus-within:border-black/20 focus-within:ring-2 focus-within:ring-black/[0.04]">
                     <Composer
                         registry={drawRegistry}
                         value={text}
@@ -276,7 +276,7 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                             onClick={doSubmit}
                             disabled={sending || !text.trim()}
                             aria-label="发送"
-                            className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-white shadow-soft transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-30 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+                            className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-colors hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-30"
                         >
                             <SendHorizontal size={15} />
                         </button>
@@ -296,10 +296,10 @@ function sourceForAgent(engineId: RegisteredEngineId, source: string) {
 function EmptyState() {
     return (
         <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-            <div className="grid h-14 w-14 place-items-center rounded-2xl bg-muted text-muted-foreground shadow-soft">
+            <div className="grid h-14 w-14 place-items-center rounded-2xl border border-black/[0.08] bg-neutral-50 text-neutral-400 shadow-sm">
                 <Bot size={26} />
             </div>
-            <p className="text-sm text-muted-foreground">Describe your requirements</p>
+            <p className="text-sm text-neutral-500">Describe your requirements</p>
         </div>
     )
 }
@@ -316,11 +316,11 @@ function UserBubble({ content }: { content: string }) {
                 >
                     <Copy size={12} />
                 </button>
-                <div className="max-w-[260px] rounded-2xl bg-slate-900 px-4 py-2 text-[13px] leading-relaxed text-white dark:bg-slate-100 dark:text-slate-900">
+                <div className="max-w-[260px] rounded-2xl bg-primary px-4 py-2 text-[13px] leading-relaxed text-primary-foreground">
                     {content}
                 </div>
             </div>
-            <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
+            <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
                 <User2 size={13} />
             </div>
         </div>
@@ -348,12 +348,12 @@ function AssistantStepCard({
 
     return (
         <div className="flex items-start gap-2">
-            <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border border-border/60 bg-background text-muted-foreground">
+            <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border border-black/[0.08] bg-white text-neutral-500">
                 <Bot size={13} />
             </div>
             <div className="flex-1 space-y-2">
                 {message.content ? (
-                    <div className="rounded-2xl border border-border/60 bg-muted/30 px-3 py-2 text-[13px] leading-relaxed">
+                    <div className="rounded-2xl border border-black/[0.08] bg-neutral-50 px-3 py-2 text-[13px] leading-relaxed">
                         {message.content}
                     </div>
                 ) : null}
@@ -362,12 +362,12 @@ function AssistantStepCard({
                     type="button"
                     onClick={() => events.length && setOpen((v) => !v)}
                     disabled={!events.length}
-                    className="flex w-full items-center gap-2 rounded-full border border-border/60 bg-background px-3 py-1.5 text-[12px] disabled:opacity-60"
+                    className="flex w-full items-center gap-2 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-[12px] disabled:opacity-60"
                 >
                     {inProgress ? (
                         <>
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
-                            <span className="text-muted-foreground">Generating...</span>
+                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+                            <span className="text-neutral-500">Generating...</span>
                         </>
                     ) : isError ? (
                         <>
@@ -414,7 +414,7 @@ function AssistantStepCard({
                 aria-label="重新生成"
                 onClick={onRegenerate}
                 disabled={!onRegenerate || sending}
-                className="mt-0.5 rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                className="mt-0.5 rounded-full border border-black/[0.08] p-1.5 text-neutral-500 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
                 <RotateCcw size={13} />
             </button>
@@ -437,7 +437,7 @@ function EventTimeline({ events }: { events: AgentEvent[] }) {
         return <p className="text-[11px] text-muted-foreground">（无事件）</p>
     }
     return (
-        <ul className="space-y-1.5 rounded-lg border border-border/60 bg-muted/10 p-2 text-[11px]">
+        <ul className="space-y-1.5 rounded-xl border border-black/[0.08] bg-neutral-50 p-2 text-[11px]">
             {events.map((e, i) => (
                 <li key={i} className="flex gap-2">
                     <span className="text-muted-foreground">{labelOf(e.type)}</span>
