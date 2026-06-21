@@ -99,7 +99,8 @@ module.exports = {
       },
       fontFamily: {
         sans: [
-          '"Source Sans Pro"',
+          '"Inter Variable"',
+          '"Inter"',
           'ui-sans-serif',
           'system-ui',
           '-apple-system',

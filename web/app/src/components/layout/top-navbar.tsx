@@ -72,7 +72,7 @@ export function TopNavbar() {
             <header className="sticky top-0 z-50 border-b border-black/[0.06] bg-white/90 backdrop-blur-md">
                 <div className="flex h-16 w-full items-center px-4 sm:px-6 lg:px-8 2xl:px-16">
                     {/* Left: Logo */}
-                    <div className="flex items-center gap-2.5 pr-3 lg:pr-4">
+                    <div className="flex items-center gap-2.5 pr-3 lg:pr-1">
                         <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
                             <Logo className="h-10 w-10 shrink-0" />
                             <span className="hidden text-lg font-bold leading-7 text-black sm:inline">Code Scalpel</span>
@@ -114,7 +114,7 @@ export function TopNavbar() {
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <button className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base leading-6 transition-colors hover:bg-muted">
-                                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
+                                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-900 text-white">
                                             <span className="text-[10px] font-bold">
                                                 {(user.display_name || user.email || 'U')[0].toUpperCase()}
                                             </span>
@@ -184,7 +184,7 @@ export function TopNavbar() {
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-base leading-6 hover:bg-muted">
-                                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
+                                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-900 text-white">
                                                 <span className="text-[10px] font-bold">
                                                     {(user.display_name || user.email || 'U')[0].toUpperCase()}
                                                 </span>

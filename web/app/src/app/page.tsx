@@ -25,7 +25,7 @@ import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
 
 export default function HomePage() {
-    const { t } = useI18n()
+    const { t, locale } = useI18n()
     const { isAuthenticated, checkAuth } = useAuthStore()
 
     useEffect(() => {
@@ -48,7 +48,7 @@ export default function HomePage() {
     ]
 
     const stats = [
-        { label: t('home.stat.languages'), value: 'Go / Java / Rust' },
+        { label: t('home.stat.languages'), value: t('home.stat.languagesValue') },
         { label: t('home.stat.graph'), value: 'Neo4j' },
         { label: t('home.stat.storage'), value: 'PostgreSQL + S3' },
     ]
@@ -72,7 +72,7 @@ export default function HomePage() {
                                 className="h-14 w-auto shrink-0 sm:h-16"
                                 draggable={false}
                             />
-                            <span className="h-10 w-px shrink-0 bg-gradient-to-b from-amber-300/0 via-amber-400/60 to-amber-300/0" />
+                            <span className="h-10 w-px shrink-0 bg-gradient-to-b from-neutral-300/0 via-neutral-400/60 to-neutral-300/0" />
                             <span
                                 className="text-xl font-semibold leading-snug sm:text-2xl"
                                 style={{
@@ -85,7 +85,13 @@ export default function HomePage() {
                                 {t('home.brandDescriptor')}
                             </span>
                         </div>
-                        <h1 className="mt-7 text-[clamp(38px,4.6vw,64px)] font-extrabold uppercase leading-[0.95] tracking-[-0.02em] text-[#0a0a0a]">
+                        <h1
+                            className={
+                                locale === 'zh'
+                                    ? 'mt-7 text-[clamp(32px,4vw,52px)] font-bold leading-[1.28] tracking-[0.04em] text-[#0a0a0a]'
+                                    : 'mt-7 text-[clamp(38px,4.6vw,64px)] font-extrabold uppercase leading-[0.95] tracking-[-0.02em] text-[#0a0a0a]'
+                            }
+                        >
                             {t('home.anatomy.line1')}
                             <br />
                             {t('home.anatomy.line2')}
@@ -137,39 +143,41 @@ export default function HomePage() {
             </section>
 
             {/* 设计宣言：The Problem → The Fix（Agent 加速软件熵增，解法是认真对待代码设计） */}
-            <section className="border-b border-black/[0.06] bg-gradient-to-b from-white to-[#f7faf9]">
-                <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-                    <div className="mb-10 text-center">
-                        <div className="text-xs font-semibold uppercase tracking-[0.22em] text-neutral-400">
+            <section className="border-b border-black/[0.06] bg-gradient-to-b from-white to-neutral-50/70">
+                <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+                    <div className="mb-12 flex items-center justify-center gap-3">
+                        <span className="h-px w-8 bg-neutral-300" />
+                        <span className="text-xs font-semibold uppercase tracking-[0.28em] text-neutral-400">
                             {t('home.manifesto.eyebrow')}
-                        </div>
+                        </span>
+                        <span className="h-px w-8 bg-neutral-300" />
                     </div>
-                    <div className="grid items-stretch gap-5 lg:grid-cols-[1fr_auto_1fr] lg:gap-4">
-                        {/* The Problem */}
-                        <div className="relative overflow-hidden rounded-3xl border border-rose-100 bg-rose-50/40 p-7 sm:p-8">
-                            <div className="inline-flex items-center gap-2 rounded-full bg-rose-100/70 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-rose-700">
+                    <div className="grid items-stretch gap-6 lg:grid-cols-[1fr_auto_1fr] lg:gap-5">
+                        {/* The Problem —— 临床诊断：白底 + 玫红左切边，克制收敛 */}
+                        <div className="relative overflow-hidden rounded-2xl border border-neutral-200/80 border-l-[3px] border-l-rose-400 bg-white p-8 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:p-9">
+                            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-rose-600">
                                 <AlertTriangle className="h-3.5 w-3.5" />
                                 {t('home.manifesto.problemLabel')}
                             </div>
-                            <p className="mt-5 text-base leading-7 text-neutral-700 sm:text-[17px] sm:leading-8">
+                            <p className="mt-5 text-base leading-7 text-neutral-600 sm:text-[17px] sm:leading-8">
                                 {t('home.manifesto.problemBody')}
                             </p>
                         </div>
 
-                        {/* 连接箭头 */}
+                        {/* 连接箭头 —— 黑圆，呼应解法黑卡 */}
                         <div className="flex items-center justify-center">
-                            <span className="flex h-10 w-10 rotate-90 items-center justify-center rounded-full border border-black/[0.08] bg-white text-neutral-400 shadow-sm lg:rotate-0">
+                            <span className="flex h-10 w-10 rotate-90 items-center justify-center rounded-full bg-neutral-950 text-white shadow-md lg:rotate-0">
                                 <ArrowRight className="h-4 w-4" />
                             </span>
                         </div>
 
-                        {/* The Fix */}
-                        <div className="relative overflow-hidden rounded-3xl border border-teal-100 bg-teal-50/50 p-7 sm:p-8">
-                            <div className="inline-flex items-center gap-2 rounded-full bg-teal-100/70 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-teal-700">
+                        {/* The Fix —— 答案：高对比黑卡 + 翠绿 accent，抬起强调 */}
+                        <div className="relative overflow-hidden rounded-2xl bg-neutral-950 p-8 shadow-xl ring-1 ring-black/5 sm:p-9">
+                            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-300">
                                 <Sparkles className="h-3.5 w-3.5" />
                                 {t('home.manifesto.fixLabel')}
                             </div>
-                            <p className="mt-5 text-base font-medium leading-7 text-neutral-800 sm:text-[17px] sm:leading-8">
+                            <p className="mt-5 text-base font-medium leading-7 text-neutral-100 sm:text-[17px] sm:leading-8">
                                 {t('home.manifesto.fixBody')}
                             </p>
                         </div>
