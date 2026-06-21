@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
@@ -30,11 +30,13 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn, formatDate, getStatusColor } from '@/lib/utils'
+import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { UploadDialog } from './upload/upload-dialog'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
+import { EmptyState } from '@/components/hf/EmptyState'
+import { Tag } from '@/components/hf/Tag'
 import {
     useStoredEditorPaddingX,
     SPACE_EDITOR_PADDING_X_DEFAULT,
@@ -97,7 +99,7 @@ function getStatusIcon(status: string) {
         case 'processing':
             return <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
         default:
-            return <Clock3 className="h-4 w-4 text-amber-500" />
+            return <Clock3 className="h-4 w-4 text-neutral-500" />
     }
 }
 
@@ -108,14 +110,34 @@ function StatCard({ icon, label, value, color }: {
     color: string
 }) {
     return (
-        <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3.5">
-            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${color}`}>
+        <div className="flex items-center gap-3 rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
+            <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-black/[0.06]', color)}>
                 {icon}
             </div>
             <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
-                <p className="text-xl font-bold text-foreground tabular-nums">{value}</p>
+                <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">{label}</p>
+                <p className="text-xl font-bold tabular-nums text-neutral-950">{value}</p>
             </div>
+        </div>
+    )
+}
+
+function SectionHeader({
+    icon,
+    title,
+    action,
+}: {
+    icon: ReactNode
+    title: ReactNode
+    action?: ReactNode
+}) {
+    return (
+        <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+                <span className="text-neutral-400">{icon}</span>
+                <h2 className="truncate text-sm font-semibold text-neutral-950">{title}</h2>
+            </div>
+            {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
         </div>
     )
 }
@@ -133,6 +155,20 @@ function productStatusClass(status: string) {
     }
 }
 
+function jobStatusClass(status: string) {
+    switch (status) {
+        case 'success':
+            return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+        case 'failed':
+        case 'timeout':
+            return 'border-red-200 bg-red-50 text-red-700'
+        case 'processing':
+            return 'border-sky-200 bg-sky-50 text-sky-700'
+        default:
+            return 'border-neutral-200 bg-neutral-50 text-neutral-700'
+    }
+}
+
 function ProductStatusIcon({ status }: { status: string }) {
     if (status === 'success') return <CheckCircle2 className="h-4 w-4" />
     if (status === 'failed') return <XCircle className="h-4 w-4" />
@@ -144,23 +180,28 @@ function ArtifactProductStatusGrid({
     projectId,
     items,
     loading,
+    locale,
     onProfileRerun,
 }: {
     projectId: string
     items: ArtifactProductStatusItem[]
     loading: boolean
+    locale: string
     onProfileRerun?: () => void
 }) {
     const queryClient = useQueryClient()
+    const zh = locale === 'zh'
 
     const layoutMutation = useMutation({
         mutationFn: () => api.graph.rebuildLayout(projectId),
         onSuccess: (resp) => {
             queryClient.invalidateQueries({ queryKey: ['artifact-product-status', projectId] })
-            toast.success(resp.status === 'already_running' ? '知识图谱布局已在生成中' : '知识图谱布局重建已触发')
+            toast.success(resp.status === 'already_running'
+                ? (zh ? '知识图谱布局已在生成中' : 'Knowledge graph layout is already generating')
+                : (zh ? '知识图谱布局重建已触发' : 'Knowledge graph layout rebuild started'))
         },
         onError: (err) => {
-            toast.error(err instanceof Error ? err.message : '知识图谱重跑失败')
+            toast.error(err instanceof Error ? err.message : (zh ? '知识图谱重跑失败' : 'Failed to rerun knowledge graph'))
         },
     })
 
@@ -171,13 +212,13 @@ function ArtifactProductStatusGrid({
             if (track === 'profile') {
                 onProfileRerun?.()
             }
-            toast.success(`${trackProductLabel(track)} 重跑已触发`)
+            toast.success(zh ? `${trackProductLabel(track, locale)} 重跑已触发` : `${trackProductLabel(track, locale)} rerun started`)
         },
         onError: (err, track) => {
             if (err instanceof ApiError && err.status === 409) {
-                toast.info(`${trackProductLabel(track)} 已在生成中`)
+                toast.info(zh ? `${trackProductLabel(track, locale)} 已在生成中` : `${trackProductLabel(track, locale)} is already generating`)
             } else {
-                toast.error(err instanceof Error ? err.message : '重跑触发失败')
+                toast.error(err instanceof Error ? err.message : (zh ? '重跑触发失败' : 'Failed to start rerun'))
             }
         },
     })
@@ -186,18 +227,15 @@ function ArtifactProductStatusGrid({
         return (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {Array.from({ length: 4 }).map((_, index) => (
-                    <Skeleton key={index} className="h-[132px] rounded-lg" />
+                    <Skeleton key={index} className="h-[132px] rounded-xl" />
                 ))}
             </div>
         )
     }
 
     return (
-        <section className="space-y-3">
-            <div className="flex items-center gap-2">
-                <ListTree className="h-4 w-4 text-muted-foreground" />
-                <h2 className="text-sm font-semibold text-foreground">产物状态</h2>
-            </div>
+        <section>
+            <SectionHeader icon={<ListTree className="h-4 w-4" />} title={zh ? '产物状态' : 'Artifact status'} />
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {items.map((item) => {
                     const isGraph = item.key === 'knowledge_graph'
@@ -206,14 +244,14 @@ function ArtifactProductStatusGrid({
                         : trackMutation.isPending && trackMutation.variables === item.track
                     const disabled = isPending || !item.can_rerun
                     return (
-                        <div key={item.key} className={cn('flex min-h-[132px] flex-col justify-between rounded-lg border p-3.5', productStatusClass(item.status))}>
+                        <div key={item.key} className={cn('flex min-h-[132px] flex-col justify-between rounded-xl border p-3.5 shadow-sm', productStatusClass(item.status))}>
                             <div className="min-w-0 space-y-2">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="flex min-w-0 items-center gap-2">
                                         <ProductStatusIcon status={item.status} />
                                         <span className="truncate text-sm font-semibold">{item.label}</span>
                                     </div>
-                                    <Badge variant="outline" className="shrink-0 border-current bg-background/60 text-[11px]">
+                                    <Badge variant="outline" className="shrink-0 border-current bg-white/75 text-[11px]">
                                         {item.status_label}
                                     </Badge>
                                 </div>
@@ -244,10 +282,10 @@ function ArtifactProductStatusGrid({
                                         trackMutation.mutate(item.track)
                                     }
                                 }}
-                                className="mt-3 h-8 justify-center gap-1.5 bg-background/70"
+                                className="mt-3 h-8 justify-center gap-1.5 rounded-full border-black/[0.08] bg-white/75 hover:bg-white"
                             >
                                 {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                                重跑
+                                {zh ? '重跑' : 'Rerun'}
                             </Button>
                         </div>
                     )
@@ -257,14 +295,15 @@ function ArtifactProductStatusGrid({
     )
 }
 
-function trackProductLabel(track: string) {
+function trackProductLabel(track: string, locale: string) {
+    const zh = locale === 'zh'
     switch (track) {
         case 'profile':
             return 'Profile Card'
         case 'lexicon':
-            return '术语册'
+            return zh ? '术语册' : 'Lexicon'
         case 'diagram':
-            return '架构图'
+            return zh ? '架构图' : 'Diagram'
         default:
             return track
     }
@@ -626,100 +665,108 @@ export default function ProjectDetailPage() {
 
     if (!project) {
         return (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm font-medium text-destructive">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
                 {t('projectOverview.notFound')}
             </div>
         )
     }
 
     const hasAnalysis = stats.success > 0
+    const visibilityLabel = project.visibility === 'private'
+        ? (locale === 'zh' ? '私有' : 'Private')
+        : (locale === 'zh' ? '公开' : 'Public')
+    const sourceLabel = project.source_type === 'git_url'
+        ? (locale === 'zh' ? 'Git 仓库' : 'Git repository')
+        : (locale === 'zh' ? 'ZIP 上传' : 'ZIP upload')
 
     return (
-        <div className="space-y-6">
-            {/* ── Page Header ── */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-xl font-bold tracking-tight text-foreground">{project.name}</h1>
-                        <Badge variant="secondary" className="text-[10px] uppercase tracking-wide">
-                            {project.language || t('common.notAvailable')}
-                        </Badge>
-                        <Badge variant="outline" className="text-[10px]">
-                            {project.visibility === 'private' ? '🔒' : '🌐'} {project.visibility}
-                        </Badge>
+        <div className="space-y-5 pb-8">
+            <section className="rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
+                                {t('projectOverview.kicker')}
+                            </span>
+                            <Tag label={project.language || t('common.notAvailable')} variant="language" value={project.language || undefined} />
+                            <Tag label={visibilityLabel} variant="neutral" />
+                            <Tag label={sourceLabel} variant="neutral" />
+                        </div>
+                        <p className="max-w-3xl text-sm leading-6 text-neutral-500">
+                            {project.description || t('projectOverview.noDescription')}
+                        </p>
+                        <p className="text-xs text-neutral-400">
+                            {t('projectOverview.runAnalysisDesc', { language: project.language || t('common.notAvailable') })}
+                        </p>
                     </div>
-                    <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-                        {project.description || t('projectOverview.noDescription')}
-                    </p>
-                </div>
 
-                {/* Primary CTA: Run Analysis */}
-                <div className="flex shrink-0 items-center gap-2">
-                    <div className="relative">
-                        <div className="flex">
-                            <Button
-                                size="sm"
-                                onClick={handleAnalyze}
-                                isLoading={analyzeMutation.isPending}
-                                className="rounded-r-none"
-                            >
-                                <Play className="mr-1.5 h-3.5 w-3.5" />
-                                {t('projectOverview.triggerJob')}
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="rounded-l-none border-l-0 px-2"
-                                onClick={() => setShowAnalysisOptions(!showAnalysisOptions)}
-                            >
-                                <ChevronDown className="h-3.5 w-3.5" />
-                            </Button>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <div className="relative">
+                            <div className="flex">
+                                <Button
+                                    size="sm"
+                                    onClick={handleAnalyze}
+                                    isLoading={analyzeMutation.isPending}
+                                    className="rounded-l-full rounded-r-none px-3.5"
+                                >
+                                    <Play className="mr-1.5 h-3.5 w-3.5" />
+                                    {t('projectOverview.triggerJob')}
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="rounded-l-none rounded-r-full border-l-0 border-black/[0.08] bg-white px-2.5 hover:bg-neutral-50"
+                                    onClick={() => setShowAnalysisOptions(!showAnalysisOptions)}
+                                >
+                                    <ChevronDown className="h-3.5 w-3.5" />
+                                </Button>
+                            </div>
+
+                            {/* Analysis options dropdown */}
+                            {showAnalysisOptions && (
+                                <div className="absolute right-0 top-full z-10 mt-2 w-64 rounded-xl border border-black/[0.08] bg-white p-3 shadow-lg">
+                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                                        {locale === 'zh' ? '分析选项' : 'Analysis Options'}
+                                    </p>
+                                    {project.language === 'go' && (
+                                        <div className="space-y-2.5">
+                                            <div>
+                                                <label className="mb-1 block text-xs text-neutral-500">
+                                                    {locale === 'zh' ? '算法' : 'Algorithm'}
+                                                </label>
+                                                <select
+                                                    value={algorithm}
+                                                    onChange={(e) => setAlgorithm(e.target.value)}
+                                                    className="h-8 w-full rounded-md border border-black/[0.08] bg-white px-2.5 text-xs text-neutral-950"
+                                                >
+                                                    <option value="cha">CHA</option>
+                                                    <option value="rta">RTA</option>
+                                                    <option value="static">Static</option>
+                                                    <option value="vta">VTA (highest precision)</option>
+                                                </select>
+                                            </div>
+                                            <label className="flex cursor-pointer items-center gap-2 text-xs text-neutral-950">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={filterStdlib}
+                                                    onChange={(e) => setFilterStdlib(e.target.checked)}
+                                                    className="h-3.5 w-3.5 rounded border-black/[0.16]"
+                                                />
+                                                {locale === 'zh' ? '过滤标准库' : 'Filter stdlib'}
+                                            </label>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
-                        {/* Analysis options dropdown */}
-                        {showAnalysisOptions && (
-                            <div className="absolute right-0 top-full z-10 mt-1 w-64 rounded-lg border border-border bg-card p-3 shadow-lg">
-                                <p className="mb-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                                    {locale === 'zh' ? '分析选项' : 'Analysis Options'}
-                                </p>
-                                {project.language === 'go' && (
-                                    <div className="space-y-2.5">
-                                        <div>
-                                            <label className="mb-1 block text-xs text-muted-foreground">
-                                                {locale === 'zh' ? '算法' : 'Algorithm'}
-                                            </label>
-                                            <select
-                                                value={algorithm}
-                                                onChange={(e) => setAlgorithm(e.target.value)}
-                                                className="h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
-                                            >
-                                                <option value="cha">CHA</option>
-                                                <option value="rta">RTA</option>
-                                                <option value="static">Static</option>
-                                                <option value="vta">VTA (highest precision)</option>
-                                            </select>
-                                        </div>
-                                        <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
-                                            <input
-                                                type="checkbox"
-                                                checked={filterStdlib}
-                                                onChange={(e) => setFilterStdlib(e.target.checked)}
-                                                className="h-3.5 w-3.5 rounded border-border"
-                                            />
-                                            {locale === 'zh' ? '过滤标准库' : 'Filter stdlib'}
-                                        </label>
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                        <Button size="sm" variant="outline" onClick={() => setUploadDialogOpen(true)} className="gap-1.5 rounded-full border-black/[0.08] bg-white px-3.5 hover:bg-neutral-50">
+                            <UploadCloud className="h-3.5 w-3.5" />
+                            {t('projectOverview.uploadSource')}
+                        </Button>
                     </div>
-
-                    <Button size="sm" variant="outline" onClick={() => setUploadDialogOpen(true)}>
-                        <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
-                        {t('projectOverview.uploadSource')}
-                    </Button>
                 </div>
-            </div>
+            </section>
 
             {/* ── Stats Grid ── */}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -753,48 +800,49 @@ export default function ProjectDetailPage() {
                 projectId={projectId}
                 items={artifactStatus?.items || []}
                 loading={artifactStatusLoading}
+                locale={locale}
                 onProfileRerun={() => queryClient.invalidateQueries({ queryKey: ['space-profile-card', projectId, locale] })}
             />
 
             {hasAnalysis && (
                 <div>
-                    <div className="mb-3 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <Library className="h-4 w-4 text-muted-foreground" />
-                            <h2 className="text-sm font-semibold text-foreground">{locale === 'zh' ? '项目画像' : 'Profile'}</h2>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => profileCardMutation.mutate()}
-                                disabled={profileCardMutation.isPending || profileCard?.status?.status === 'generating'}
-                                className="h-8 gap-1.5"
-                            >
-                                {profileCardMutation.isPending ? (
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                    <WandSparkles className="h-3.5 w-3.5" />
-                                )}
-                                {profileCard?.found ? (locale === 'zh' ? '重新生成' : 'Regenerate') : (locale === 'zh' ? '生成' : 'Generate')}
-                            </Button>
-                            <Link
-                                href={profileCard?.item?.path ? `/codesets/${projectId}/space?path=${encodeURIComponent(profileCard.item.path)}` : `/codesets/${projectId}/space`}
-                                className="text-xs font-medium text-muted-foreground hover:text-foreground"
-                            >
-                                Space
-                            </Link>
-                        </div>
-                    </div>
-                    <Card>
+                    <SectionHeader
+                        icon={<Library className="h-4 w-4" />}
+                        title={locale === 'zh' ? '项目画像' : 'Profile'}
+                        action={
+                            <>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => profileCardMutation.mutate()}
+                                    disabled={profileCardMutation.isPending || profileCard?.status?.status === 'generating'}
+                                    className="h-8 gap-1.5 rounded-full border-black/[0.08] bg-white px-3.5 hover:bg-neutral-50"
+                                >
+                                    {profileCardMutation.isPending ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <WandSparkles className="h-3.5 w-3.5" />
+                                    )}
+                                    {profileCard?.found ? (locale === 'zh' ? '重新生成' : 'Regenerate') : (locale === 'zh' ? '生成' : 'Generate')}
+                                </Button>
+                                <Link
+                                    href={profileCard?.item?.path ? `/codesets/${projectId}/space?path=${encodeURIComponent(profileCard.item.path)}` : `/codesets/${projectId}/space`}
+                                    className="inline-flex h-8 items-center rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-950"
+                                >
+                                    Space
+                                </Link>
+                            </>
+                        }
+                    />
+                    <Card className="overflow-hidden border-black/[0.07] bg-white shadow-sm">
                         <CardContent className={profileCard?.found && profileCard.content?.content ? 'p-0' : 'p-5'}>
                             {profileCard?.found && profileCard.content?.content ? (
                                 <ProfileCardReader markdown={profileCard.content.content} locale={locale} />
                             ) : (
-                                <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+                                <div className="flex flex-col gap-2 text-sm text-neutral-500">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <Badge variant="secondary">{profileCard?.status?.status || 'missing'}</Badge>
-                                        {profileCard?.status?.last_phase && <Badge variant="outline">{profileCard.status.last_phase}</Badge>}
+                                        <Tag label={profileCard?.status?.status || 'missing'} variant="neutral" />
+                                        {profileCard?.status?.last_phase && <Tag label={profileCard.status.last_phase} variant="neutral" />}
                                     </div>
                                     <p>
                                         {profileCard?.status?.status === 'generating'
@@ -813,22 +861,20 @@ export default function ProjectDetailPage() {
 
             {/* ── Activity Timeline ── */}
             <div>
-                <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <Activity className="h-4 w-4 text-muted-foreground" />
-                        <h2 className="text-sm font-semibold text-foreground">{t('projectOverview.timeline')}</h2>
-                    </div>
-                    {stats.latest && (
-                        <Badge variant={stats.latest.status === 'success' ? 'success' : stats.latest.status === 'failed' || stats.latest.status === 'timeout' ? 'destructive' : 'warning'}>
+                <SectionHeader
+                    icon={<Activity className="h-4 w-4" />}
+                    title={t('projectOverview.timeline')}
+                    action={stats.latest ? (
+                        <span className={cn('inline-flex h-6 items-center rounded-full border px-2.5 text-xs font-medium', jobStatusClass(stats.latest.status))}>
                             {locale === 'zh' ? '最新' : 'Latest'}: {stats.latest.status}
-                        </Badge>
-                    )}
-                </div>
+                        </span>
+                    ) : null}
+                />
 
-                <Card>
+                <Card className="overflow-hidden border-black/[0.07] bg-white shadow-sm">
                     <CardContent className="p-0">
                         {jobsLoading ? (
-                            <div className="space-y-0 divide-y divide-border">
+                            <div className="divide-y divide-black/[0.06]">
                                 {Array.from({ length: 3 }).map((_, i) => (
                                     <div key={i} className="flex items-center gap-3 p-3.5">
                                         <Skeleton className="h-8 w-8 rounded-full" />
@@ -841,39 +887,40 @@ export default function ProjectDetailPage() {
                                 ))}
                             </div>
                         ) : jobs.length === 0 ? (
-                            <div className="flex flex-col items-center gap-2 p-8 text-center">
-                                <CircleDot className="h-8 w-8 text-muted-foreground/40" />
-                                <p className="text-sm text-muted-foreground">{t('projectOverview.noJobs')}</p>
-                                <Button size="sm" variant="outline" className="mt-1" onClick={() => setUploadDialogOpen(true)}>
-                                    <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
-                                    {t('projectOverview.uploadSource')}
-                                </Button>
-                            </div>
+                            <EmptyState
+                                icon={<CircleDot className="h-8 w-8" />}
+                                title={t('projectOverview.noJobs')}
+                                action={
+                                    <Button size="sm" variant="outline" className="rounded-full border-black/[0.08] bg-white px-3.5 hover:bg-neutral-50" onClick={() => setUploadDialogOpen(true)}>
+                                        <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
+                                        {t('projectOverview.uploadSource')}
+                                    </Button>
+                                }
+                                className="rounded-none border-0 bg-neutral-50/60 py-10"
+                            />
                         ) : (
-                            <div className="divide-y divide-border">
+                            <div className="divide-y divide-black/[0.06]">
                                 {jobs.map((job: Job) => (
-                                    <div key={job.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
+                                    <div key={job.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-neutral-50/70">
                                         {/* Timeline node */}
-                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-card">
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/[0.08] bg-white">
                                             {getStatusIcon(job.status)}
                                         </div>
 
                                         {/* Job info */}
                                         <div className="min-w-0 flex-1">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${getStatusColor(job.status)}`}>
+                                                <span className={cn('inline-flex h-5 items-center rounded-full border px-2 text-[11px] font-semibold', jobStatusClass(job.status))}>
                                                     {job.status}
                                                 </span>
-                                                <Badge variant="secondary" className="text-[10px] uppercase">
-                                                    {job.language}
-                                                </Badge>
-                                                <span className="font-mono text-[11px] text-muted-foreground">
+                                                <Tag label={job.language} variant="language" value={job.language} className="h-5 uppercase" />
+                                                <span className="font-mono text-[11px] text-neutral-400">
                                                     {job.id.slice(0, 8)}
                                                 </span>
                                             </div>
                                             {job.status === 'processing' && (
                                                 <div className="mt-1.5 flex items-center gap-2">
-                                                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                                                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-100">
                                                         <div
                                                             className="h-full rounded-full bg-blue-500 transition-all duration-500"
                                                             style={{ width: `${job.progress || 0}%` }}
@@ -885,12 +932,12 @@ export default function ProjectDetailPage() {
                                                 </div>
                                             )}
                                             {job.error_message && (
-                                                <p className="mt-1 text-xs text-destructive truncate max-w-md">{job.error_message}</p>
+                                                <p className="mt-1 max-w-md truncate text-xs text-destructive">{job.error_message}</p>
                                             )}
                                         </div>
 
                                         {/* Timestamp */}
-                                        <span className="shrink-0 text-[11px] text-muted-foreground whitespace-nowrap">
+                                        <span className="shrink-0 whitespace-nowrap text-[11px] text-neutral-400">
                                             {formatDate(job.created_at, locale)}
                                         </span>
                                     </div>

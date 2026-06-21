@@ -4,20 +4,28 @@ import Link from 'next/link'
 import { useParams, usePathname } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
+    ArrowLeft,
     Bot,
     BookOpenText,
+    CalendarClock,
     ChevronRight,
+    Code2,
     LayoutDashboard,
     GitBranch,
     FolderOpen,
+    Globe,
+    Lock,
     MessageSquare,
     Flame,
     Library,
+    UploadCloud,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
+import { cn, formatDate } from '@/lib/utils'
 import { useImmersive } from '@/components/layout/immersive-mode'
+import { Button } from '@/components/ui/button'
+import { Tag } from '@/components/hf/Tag'
 
 export default function CodesetDetailLayout({
     children,
@@ -33,6 +41,21 @@ export default function CodesetDetailLayout({
         queryKey: ['project', codesetId],
         queryFn: () => api.projects.get(codesetId),
     })
+
+    const zh = locale === 'zh'
+    const projectName = project?.name || codesetId.slice(0, 8)
+    const languageLabel = project?.language || (zh ? '未知语言' : 'Unknown language')
+    const visibilityLabel = project?.visibility === 'private'
+        ? (zh ? '私有' : 'Private')
+        : (zh ? '公开' : 'Public')
+    const sourceLabel = project?.source_type === 'git_url'
+        ? (zh ? 'Git 仓库' : 'Git repository')
+        : project?.source_type === 'zip_upload'
+            ? (zh ? 'ZIP 上传' : 'ZIP upload')
+            : (zh ? '来源未知' : 'Unknown source')
+    const updatedLabel = project?.updated_at
+        ? formatDate(project.updated_at, locale)
+        : (zh ? '暂无更新时间' : 'No update time')
 
     // task 202605201047: 「上传」不再作为独立标签页，上传能力收进概览页弹窗。
     const tabs = [
@@ -77,48 +100,96 @@ export default function CodesetDetailLayout({
     const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph') || pathname.includes('/space')
 
     return (
-        <div className={cn('flex flex-col', isFullContentPage ? 'flex-1 overflow-hidden' : 'space-y-0')}>
-            {/* Compact header: breadcrumb */}
-            <nav className="flex shrink-0 items-center gap-1.5 px-1 pb-2 text-sm text-muted-foreground">
-                <Link href="/codesets" className="hover:text-foreground transition-colors">
-                    {t('layout.codesets')}
-                </Link>
-                <ChevronRight className="h-3 w-3" />
-                <span className="text-foreground font-medium truncate max-w-[240px]">
-                    {project?.name || codesetId.slice(0, 8)}
-                </span>
-            </nav>
+        <div className={cn('flex min-h-0 flex-col bg-white', isFullContentPage ? 'flex-1 overflow-hidden' : 'space-y-0')}>
+            <div className="shrink-0 border-b border-black/[0.06] bg-white">
+                <div className="mx-auto w-full max-w-7xl px-4 pt-3 sm:px-6 lg:px-8">
+                    <nav className="flex items-center gap-1.5 text-sm text-neutral-500" aria-label={zh ? '面包屑' : 'Breadcrumb'}>
+                        <Link href="/codesets" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors hover:bg-neutral-100 hover:text-neutral-950">
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            {t('layout.codesets')}
+                        </Link>
+                        <ChevronRight className="h-3.5 w-3.5 text-neutral-300" />
+                        <span className="max-w-[260px] truncate font-medium text-neutral-900">
+                            {projectName}
+                        </span>
+                    </nav>
 
-            {/* Tab navigation with icons and bottom border active indicator */}
-            <div className="shrink-0 border-b border-border">
-                <div className="-mb-px flex gap-0 overflow-x-auto">
-                    {tabs.map((tab) => {
-                        const Icon = tab.icon
-                        const active = isTabActive(tab)
-                        return (
-                            <Link
-                                key={tab.href}
-                                href={tab.href}
-                                className={cn(
-                                    'group flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2 text-sm transition-colors duration-150',
-                                    active
-                                        ? 'border-foreground font-medium text-foreground'
-                                        : 'border-transparent text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground'
-                                )}
-                            >
-                                <Icon className={cn(
-                                    'h-3.5 w-3.5 shrink-0',
-                                    active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'
-                                )} />
-                                {tab.label}
-                            </Link>
-                        )
-                    })}
+                    <header className="flex flex-col gap-4 py-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="min-w-0 space-y-3">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                <h1 className="truncate text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
+                                    {projectName}
+                                </h1>
+                                <Tag label={languageLabel} variant="language" value={project?.language || languageLabel} />
+                                <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-black/[0.06] bg-neutral-50 px-2 text-[11px] font-medium leading-none text-neutral-600">
+                                    {project?.visibility === 'private' ? <Lock className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
+                                    {visibilityLabel}
+                                </span>
+                            </div>
+                            <p className="max-w-3xl text-sm leading-6 text-neutral-500">
+                                {project?.description || (zh ? '暂无描述。' : 'No description provided.')}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-500">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <UploadCloud className="h-3.5 w-3.5 text-neutral-400" />
+                                    {sourceLabel}
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <CalendarClock className="h-3.5 w-3.5 text-neutral-400" />
+                                    {updatedLabel}
+                                </span>
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                    <Code2 className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                                    <span className="truncate font-mono">{codesetId.slice(0, 12)}</span>
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            <Button asChild size="sm" className="gap-1.5 rounded-full px-3.5">
+                                <Link href={`/codesets/${codesetId}/graph`}>
+                                    <GitBranch className="h-3.5 w-3.5" />
+                                    {t('layout.graph')}
+                                </Link>
+                            </Button>
+                            <Button asChild size="sm" variant="outline" className="gap-1.5 rounded-full border-black/[0.08] bg-white px-3.5 hover:bg-neutral-50">
+                                <Link href={`/codesets/${codesetId}/files`}>
+                                    <FolderOpen className="h-3.5 w-3.5" />
+                                    {t('layout.files')}
+                                </Link>
+                            </Button>
+                        </div>
+                    </header>
                 </div>
+
+                <nav className="mx-auto w-full max-w-7xl overflow-x-auto px-4 pb-3 sm:px-6 lg:px-8" aria-label={zh ? '代码集标签页' : 'Codeset tabs'}>
+                    <div className="flex min-w-max items-center gap-1 text-sm">
+                        {tabs.map((tab) => {
+                            const Icon = tab.icon
+                            const active = isTabActive(tab)
+                            return (
+                                <Link
+                                    key={tab.href}
+                                    href={tab.href}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={cn(
+                                        'group inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors',
+                                        active
+                                            ? 'bg-black text-white shadow-sm'
+                                            : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900'
+                                    )}
+                                >
+                                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                                    {tab.label}
+                                </Link>
+                            )
+                        })}
+                    </div>
+                </nav>
             </div>
 
             {/* Page content */}
-            <div className={isFullContentPage ? 'flex flex-1 flex-col overflow-hidden pt-2' : 'pt-4'}>
+            <div className={isFullContentPage ? 'flex flex-1 flex-col overflow-hidden px-2 pt-3 sm:px-4' : 'mx-auto w-full max-w-7xl px-4 pt-5 sm:px-6 lg:px-8'}>
                 {children}
             </div>
         </div>
