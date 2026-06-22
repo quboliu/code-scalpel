@@ -372,6 +372,19 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if !strings.HasPrefix(content, "#") {
 		content = "# 项目画像\n\n" + content
 	}
+	// 切片1（task 202606220244）：图谱确定性转 Mermaid 架构图，注入 profile，绕过 LLM。
+	// fail-open——无依赖边的退化项目跳过，不画误导性空图、不影响生成。
+	archDiagramMeta := map[string]any{"injected": false}
+	if diagram, ok := buildPackageGraphMermaid(evidence, defaultMermaidOptions()); ok {
+		content = injectArchitectureDiagram(content, diagram.Block)
+		archDiagramMeta = map[string]any{
+			"injected":   true,
+			"node_count": diagram.NodeCount,
+			"edge_count": diagram.EdgeCount,
+			"truncated":  diagram.Truncated,
+			"source":     "knowledge_graph_deterministic",
+		}
+	}
 	file, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join("artifacts", run.AnalysisVersion, "profile", "project-profile.md"), content, map[string]any{
 		"artifact_run_id":  run.ID.String(),
 		"analysis_version": run.AnalysisVersion,
@@ -391,9 +404,10 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"title":     "项目画像",
 			"provider":  h.provider.Name(),
 			"model":     h.model,
-			"word_hint": len([]rune(content)),
-			"evidence":  evidenceMeta(evidence),
-			"paradigm":  paradigmMeta(paradigm),
+			"word_hint":            len([]rune(content)),
+			"evidence":             evidenceMeta(evidence),
+			"paradigm":             paradigmMeta(paradigm),
+			"architecture_diagram": archDiagramMeta,
 			"harness": map[string]any{
 				"mode":   "direct_completion",
 				"reason": "artifact profile is a single-shot background generation fed by deterministic evidence",
