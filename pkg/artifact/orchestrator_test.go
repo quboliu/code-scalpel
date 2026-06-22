@@ -143,7 +143,7 @@ func TestProcessorIsolatesTrackFailure(t *testing.T) {
 		models.ArtifactTrackLexicon: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
 			return HandlerResult{}, errors.New("lexicon provider down")
 		}),
-		models.ArtifactTrackProfile:  StubHandler(models.ArtifactTrackProfile),
+		models.ArtifactTrackProfile: StubHandler(models.ArtifactTrackProfile),
 		models.ArtifactTrackDiagram: StubHandler(models.ArtifactTrackDiagram),
 	})
 	processor.processAvailable(ctx)

@@ -99,8 +99,22 @@ type ProjectEvidence struct {
 	// 让画像能写「模块耦合」与「复杂度 / 维护风险」两节而不丢功能。
 	Coupling   []CouplingEvidence
 	Complexity []ComplexityEvidence
-	Summary    GraphEvidenceSummary
-	Truncated  bool
+	// KeyFlows：高扇出入口函数的调用链（task 202606220547 切片4），供确定性渲染关键流程图。
+	KeyFlows  []FlowEvidence
+	Summary   GraphEvidenceSummary
+	Truncated bool
+}
+
+// FlowEdgeEvidence 是关键流程调用链的一条边（caller -> callee，函数短名）。
+type FlowEdgeEvidence struct {
+	Caller string
+	Callee string
+}
+
+// FlowEvidence 是一条关键流程：以高扇出函数为入口的调用链边集。
+type FlowEvidence struct {
+	Root  string
+	Edges []FlowEdgeEvidence
 }
 
 // CouplingEvidence 是单个包的耦合度量（afferent/efferent/instability）。

@@ -157,6 +157,83 @@ func buildPackageGraphMermaid(e ProjectEvidence, opts mermaidOptions) (mermaidRe
 	}, true
 }
 
+// buildCallChainMermaid 把一条关键流程的调用链边确定性渲染成 ```mermaid flowchart TD。
+// 不依赖 LLM——基于真实 CALLS 边。去重 / 自环过滤 / 节点边上界 / 无边 fail-open，
+// 与 buildPackageGraphMermaid 同模式（task 202606220547 切片4）。
+func buildCallChainMermaid(flow FlowEvidence, opts mermaidOptions) (mermaidResult, bool) {
+	if opts.MaxNodes <= 0 {
+		opts.MaxNodes = defaultMermaidOptions().MaxNodes
+	}
+	if opts.MaxEdges <= 0 {
+		opts.MaxEdges = defaultMermaidOptions().MaxEdges
+	}
+	type edgeKey struct{ src, dst string }
+	seen := map[edgeKey]bool{}
+	type edge struct{ src, dst string }
+	edges := make([]edge, 0, len(flow.Edges))
+	for _, e := range flow.Edges {
+		src := strings.TrimSpace(e.Caller)
+		dst := strings.TrimSpace(e.Callee)
+		if src == "" || dst == "" || src == dst {
+			continue
+		}
+		k := edgeKey{src, dst}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		edges = append(edges, edge{src, dst})
+	}
+	if len(edges) == 0 {
+		return mermaidResult{}, false
+	}
+	truncated := false
+	if len(edges) > opts.MaxEdges {
+		edges = edges[:opts.MaxEdges]
+		truncated = true
+	}
+
+	id := map[string]string{}
+	order := []string{}
+	ensure := func(name string) (string, bool) {
+		if v, ok := id[name]; ok {
+			return v, true
+		}
+		if len(order) >= opts.MaxNodes {
+			return "", false
+		}
+		v := fmt.Sprintf("f%d", len(order))
+		id[name] = v
+		order = append(order, name)
+		return v, true
+	}
+	kept := make([]edge, 0, len(edges))
+	for _, e := range edges {
+		sid, ok1 := ensure(e.src)
+		did, ok2 := ensure(e.dst)
+		if !ok1 || !ok2 {
+			truncated = true
+			continue
+		}
+		kept = append(kept, edge{sid, did})
+	}
+	if len(kept) == 0 {
+		return mermaidResult{}, false
+	}
+
+	var b strings.Builder
+	b.WriteString("```mermaid\n")
+	b.WriteString("flowchart TD\n")
+	for _, name := range order {
+		fmt.Fprintf(&b, "    %s[%s]\n", id[name], mermaidQuote(name))
+	}
+	for _, e := range kept {
+		fmt.Fprintf(&b, "    %s --> %s\n", e.src, e.dst)
+	}
+	b.WriteString("```")
+	return mermaidResult{Block: b.String(), NodeCount: len(order), EdgeCount: len(kept), Truncated: truncated}, true
+}
+
 func nodeLabel(path string, meta PackageEvidence) string {
 	label := strings.TrimSpace(meta.Name)
 	if label == "" {

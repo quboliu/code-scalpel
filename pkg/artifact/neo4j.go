@@ -223,10 +223,45 @@ func (l *Neo4jProjectStructureLoader) LoadProjectEvidence(ctx context.Context, p
 		})
 	}
 
+	// 关键流程调用链（task 202606220547 切片4）：top-2 高扇出入口，depth 2，每流 ≤30 边。
+	// fail-open：查询出错不阻断证据加载。
+	if flows, err := l.client.GetKeyFlows(ctx, projectIDString, 2, 2, 30); err == nil {
+		for _, f := range flows {
+			fe := FlowEvidence{Root: readableCallName(f.RootQN, f.RootName)}
+			for _, e := range f.Edges {
+				caller := readableCallName(e.CallerQN, e.CallerName)
+				callee := readableCallName(e.CalleeQN, e.CalleeName)
+				if caller == "" || callee == "" {
+					continue
+				}
+				fe.Edges = append(fe.Edges, FlowEdgeEvidence{Caller: caller, Callee: callee})
+			}
+			if len(fe.Edges) > 0 {
+				evidence.KeyFlows = append(evidence.KeyFlows, fe)
+			}
+		}
+	}
+
 	if evidence.Summary.Packages == 0 {
 		evidence.Summary.Packages = len(evidence.Packages)
 	}
 	return evidence, nil
+}
+
+// readableCallName 把实体 qualified_name 化为可读且足以消歧的流程图节点名：
+// 方法 `pkg.(Recv).Method` → `(Recv).Method`；函数 `.../pkg.Func` → `pkg.Func`；空则退回 name。
+func readableCallName(qn, name string) string {
+	qn = strings.TrimSpace(qn)
+	if qn == "" {
+		return strings.TrimSpace(name)
+	}
+	if i := strings.Index(qn, ".("); i >= 0 {
+		return qn[i+1:]
+	}
+	if i := strings.LastIndex(qn, "/"); i >= 0 && i < len(qn)-1 {
+		return qn[i+1:]
+	}
+	return qn
 }
 
 func normalizeGraphPackagePath(pkgPath string) string {

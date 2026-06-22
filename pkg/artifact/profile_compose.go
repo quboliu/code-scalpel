@@ -17,17 +17,19 @@ type profileInput struct {
 	evidence        ProjectEvidence
 	paradigm        ArtifactParadigm
 	sourceContext   string // 切片2 检索的真实源码（含 file:line）
-	archDiagram     string // 切片1 确定性 mermaid block（"" 表示无）
+	archDiagram     string // 切片1 确定性架构 mermaid block（"" 表示无）
+	flowDiagram     string // 切片4 确定性关键流程调用链 mermaid block（"" 表示无）
 }
 
 // sectionSpec 声明式描述一节：写什么、喂哪部分证据、是否要源码/架构图。
 type sectionSpec struct {
-	key          string
-	title        string
-	instruction  string
-	evidenceOf   func(ProjectEvidence) string
-	needsSource  bool
-	needsDiagram bool
+	key              string
+	title            string
+	instruction      string
+	evidenceOf       func(ProjectEvidence) string
+	needsSource      bool
+	needsDiagram     bool
+	needsFlowDiagram bool
 }
 
 // profileSectionSpecs 定义画像章节（映射既有 7 节契约，按节路由证据/源码/图）。
@@ -52,9 +54,10 @@ func profileSectionSpecs() []sectionSpec {
 		},
 		{
 			key: "flows", title: "核心运行链路与关键入口",
-			instruction: "梳理 2-4 条核心运行链路与关键入口（如 main / 高扇出函数）；对关键步骤**嵌入上方真实源码的关键片段（```代码块）**并标注 file:line 佐证；入口未在证据中确认则写明。",
-			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceFlows(e) },
-			needsSource: true,
+			instruction:      "梳理 2-4 条核心运行链路与关键入口（如 main / 高扇出函数）；对关键步骤**嵌入上方真实源码的关键片段（```代码块）**并标注 file:line 佐证；结合本节后自动附的调用链图说明执行路径；入口未在证据中确认则写明。",
+			evidenceOf:       func(e ProjectEvidence) string { return sectionEvidenceFlows(e) },
+			needsSource:      true,
+			needsFlowDiagram: true,
 		},
 		{
 			key: "deepdive", title: "重要包、函数与调用热点",
@@ -120,9 +123,12 @@ func (c *profileComposer) Compose(ctx context.Context, in profileInput) (string,
 				return
 			}
 			section := ensureSectionHeading(md, specs[i].title)
-			// 确定性附图：保切片1 的「图谱即真相、不靠 LLM 画」保证。
+			// 确定性附图：保切片1/4 的「图谱即真相、不靠 LLM 画」保证。
 			if specs[i].needsDiagram && strings.TrimSpace(in.archDiagram) != "" {
 				section = section + "\n\n> 下图由 Code Scalpel 知识图谱确定性生成（包依赖 / 跨包调用），非模型绘制。\n\n" + strings.TrimSpace(in.archDiagram)
+			}
+			if specs[i].needsFlowDiagram && strings.TrimSpace(in.flowDiagram) != "" {
+				section = section + "\n\n> 下图由 Code Scalpel 知识图谱调用链确定性生成（函数级 CALLS 链路），非模型绘制。\n\n" + strings.TrimSpace(in.flowDiagram)
 			}
 			results[i] = section
 		}(i)
@@ -181,6 +187,9 @@ func (c *profileComposer) generateSection(ctx context.Context, in profileInput, 
 	if spec.needsDiagram && strings.TrimSpace(in.archDiagram) != "" {
 		// 不把 mermaid 源交给 LLM 复制（会破坏切片1 的确定性保证）；正文后由程序确定性附图。
 		p.WriteString("\n说明：本节正文后会**自动附上一张由知识图谱确定性生成的架构图**（包依赖/跨包调用）。请在文字中引导读者结合该图理解架构，**不要自己绘制 mermaid 或代码块图**。\n")
+	}
+	if spec.needsFlowDiagram && strings.TrimSpace(in.flowDiagram) != "" {
+		p.WriteString("\n说明：本节正文后会**自动附上由知识图谱调用链确定性生成的关键流程图**（函数级 CALLS 链路）。请在文字中引导读者结合该图理解执行路径，**不要自己绘制 mermaid**。\n")
 	}
 	if spec.needsSource && strings.TrimSpace(in.sourceContext) != "" {
 		fmt.Fprintf(&p, "\n代表性真实源码（引用具体实现处标注 file:line）：\n%s\n", in.sourceContext)

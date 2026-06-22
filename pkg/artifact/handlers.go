@@ -379,6 +379,23 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"source":     "knowledge_graph_deterministic",
 		}
 	}
+	// 切片4（task 202606220547）：关键流程调用链图（取首个非空 KeyFlow，确定性渲染）。
+	flowDiagram := ""
+	flowDiagramMeta := map[string]any{"injected": false}
+	for _, kf := range evidence.KeyFlows {
+		if d, ok := buildCallChainMermaid(kf, defaultMermaidOptions()); ok {
+			flowDiagram = d.Block
+			flowDiagramMeta = map[string]any{
+				"injected":   true,
+				"root":       kf.Root,
+				"node_count": d.NodeCount,
+				"edge_count": d.EdgeCount,
+				"truncated":  d.Truncated,
+				"source":     "knowledge_graph_deterministic",
+			}
+			break
+		}
+	}
 	// 切片3（task 202606220519）：分章节聚焦生成 + 确定性装配（替代单轮大 prompt）。
 	content, genMeta, err := newProfileComposer(h.provider, h.model).Compose(ctx, profileInput{
 		project:         project,
@@ -387,6 +404,7 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 		paradigm:        paradigm,
 		sourceContext:   sourceContext,
 		archDiagram:     archDiagram,
+		flowDiagram:     flowDiagram,
 	})
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("compose profile: %w", err)
@@ -414,6 +432,7 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"evidence":             evidenceMeta(evidence),
 			"paradigm":             paradigmMeta(paradigm),
 			"architecture_diagram": archDiagramMeta,
+			"flow_diagram":         flowDiagramMeta,
 			"code_context":         srcMeta,
 			"generation":           genMeta,
 			"files": map[string]any{

@@ -487,6 +487,96 @@ func (c *Client) GetCallees(ctx context.Context, projectID, functionID string, m
 	})
 }
 
+// FlowEdgeData 是关键流程调用链中的一条相邻调用边（caller -> callee）。
+type FlowEdgeData struct {
+	CallerName, CallerQN, CalleeName, CalleeQN string
+}
+
+// KeyFlowData 是一条关键流程：以高扇出函数为 root 的调用链边集。
+type KeyFlowData struct {
+	RootName, RootQN string
+	Edges            []FlowEdgeData
+}
+
+// GetKeyFlows 选出度（fan-out）最高的 top-numFlows 函数作为入口，返回各自的调用链**边**
+// （unwind 路径取相邻边、去重、有界）。供 profile 确定性渲染关键流程图（task 202606220547，
+// 切片4）。只读、有界（depth/edges 上限防爆）。
+func (c *Client) GetKeyFlows(ctx context.Context, projectID string, numFlows, maxDepth, maxEdges int) ([]KeyFlowData, error) {
+	if numFlows <= 0 {
+		numFlows = 2
+	}
+	if maxDepth <= 0 {
+		maxDepth = 2
+	}
+	if maxEdges <= 0 {
+		maxEdges = 30
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		rootCursor, err := tx.Run(ctx, `
+			MATCH (r:Entity {project_id: $projectId})
+			WHERE (r:Function OR r:Method) AND NOT r:Deleted AND coalesce(r.name, '') <> ''
+			WITH r, COUNT { (r)-[:CALLS]->() } AS fanout
+			WHERE fanout >= 3
+			RETURN r.id AS id, r.name AS name, coalesce(r.qualified_name, r.name) AS qn
+			ORDER BY fanout DESC, name ASC
+			LIMIT $numFlows
+		`, map[string]any{"projectId": projectID, "numFlows": numFlows})
+		if err != nil {
+			return nil, err
+		}
+		type rootRec struct{ id, name, qn string }
+		var roots []rootRec
+		for rootCursor.Next(ctx) {
+			rec := rootCursor.Record()
+			roots = append(roots, rootRec{id: asString(rec, "id"), name: asString(rec, "name"), qn: asString(rec, "qn")})
+		}
+		if err := rootCursor.Err(); err != nil {
+			return nil, err
+		}
+
+		// 按调用深度（root 近端优先）+ 名称确定性排序后再 LIMIT，保证产物可复现。
+		edgesQuery := fmt.Sprintf(`
+			MATCH p = (root:Entity {project_id: $projectId, id: $rootId})-[:CALLS*1..%d]->(c)
+			WHERE NOT root:Deleted AND NOT c:Deleted
+			UNWIND range(0, length(p)-1) AS i
+			WITH i, nodes(p)[i] AS s, nodes(p)[i+1] AS d
+			WHERE NOT s:Deleted AND NOT d:Deleted
+			  AND coalesce(s.name, '') <> '' AND coalesce(d.name, '') <> ''
+			  AND coalesce(s.file, '') <> '' AND coalesce(d.file, '') <> ''
+			WITH s.name AS cn, coalesce(s.qualified_name, s.name) AS cqn, d.name AS dn, coalesce(d.qualified_name, d.name) AS dqn, min(i) AS depth
+			RETURN cn, cqn, dn, dqn
+			ORDER BY depth ASC, cn ASC, dn ASC
+			LIMIT $maxEdges
+		`, maxDepth)
+		flows := make([]KeyFlowData, 0, len(roots))
+		for _, rt := range roots {
+			ec, err := tx.Run(ctx, edgesQuery, map[string]any{"projectId": projectID, "rootId": rt.id, "maxEdges": maxEdges})
+			if err != nil {
+				return nil, err
+			}
+			flow := KeyFlowData{RootName: rt.name, RootQN: rt.qn}
+			for ec.Next(ctx) {
+				r := ec.Record()
+				flow.Edges = append(flow.Edges, FlowEdgeData{
+					CallerName: asString(r, "cn"), CallerQN: asString(r, "cqn"),
+					CalleeName: asString(r, "dn"), CalleeQN: asString(r, "dqn"),
+				})
+			}
+			if err := ec.Err(); err != nil {
+				return nil, err
+			}
+			if len(flow.Edges) > 0 {
+				flows = append(flows, flow)
+			}
+		}
+		return flows, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.([]KeyFlowData), nil
+}
+
 // GetCallPath finds the shortest call path between two functions.
 func (c *Client) GetCallPath(ctx context.Context, projectID, fromID, toID string, maxDepth int) (*CallPath, error) {
 	if maxDepth <= 0 {
