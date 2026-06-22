@@ -6,7 +6,10 @@
 1. **A7 文件路径相对化（根治）**：`pkg/analyzer/golang` 出 IR 后 `relativizeNodeFilePaths` 把绝对沙箱路径相对化到源根。所有消费者受益（files.Service、profile file:line 深链）。删除切片2 profile 层绕过。reseed dogfood 后 0 泄漏。
 2. **架构图 main 标签消歧**：对标评测 gap#2 之一。渲染层 nodeLabel 用目录短名，无需 reseed。
 
-## 待办（剩余 Go 图谱质量，建议作为下一步）
+## 已完成（续）—— source-scoping
+跨包调用 file 过滤一处净化 profile 架构图 + insights UI 外部伪包（共享查询），reseed-free，不动 library 分析。live 坐实架构图外部噪音=0。
+
+## 原待办（现已完成）
 **source-scoping / 外部依赖 de-noise**（同时解 insights UI 外部伪包）：
 - 现象：架构图含 runtime/golang.org dep 噪音边（评测 gap#2）；insights 跨包面板 + profile CrossPackageCalls 仍有 ~6.7% 外部 `(Receiver)` 伪包。
 - 根因：dep 包/外部 callee 以 shell 节点入图（IMPORTS / callgraph callee）。
