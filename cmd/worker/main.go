@@ -815,6 +815,7 @@ func (p ragCodeContextProvider) RetrieveSourceContext(ctx context.Context, proje
 				continue
 			}
 			seen[r.EntityID] = true
+			r.File = normalizeSandboxSourcePath(r.File)
 			merged = append(merged, r)
 			if len(merged) >= maxTotal {
 				break
@@ -825,6 +826,21 @@ func (p ragCodeContextProvider) RetrieveSourceContext(ctx context.Context, proje
 		return "", nil
 	}
 	return p.assembler.Assemble(ctx, projectID, merged, "")
+}
+
+// normalizeSandboxSourcePath 把 Go analyzer 泄漏的沙箱绝对路径
+// （`/tmp/job-<uuid>/source/<repo-relative>`，审计 A7）还原成归档相对路径，
+// 否则 files.Service 按归档相对 key 查不到源码、且 file:line 链接是丑陋的 /tmp 绝对路径。
+// 非沙箱路径原样返回。（A7 根治在 Go analyzer 相对化 + reseed，另立项；此处保证切片2 取源码可用。）
+func normalizeSandboxSourcePath(file string) string {
+	const marker = "/source/"
+	if !strings.HasPrefix(file, "/tmp/job-") {
+		return file
+	}
+	if idx := strings.Index(file, marker); idx >= 0 {
+		return file[idx+len(marker):]
+	}
+	return file
 }
 
 type lexiconSourceFileProvider struct {
