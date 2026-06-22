@@ -236,8 +236,12 @@ func buildCallChainMermaid(flow FlowEvidence, opts mermaidOptions) (mermaidResul
 
 func nodeLabel(path string, meta PackageEvidence) string {
 	label := strings.TrimSpace(meta.Name)
-	if label == "" {
-		label = shortPackageName(path)
+	// "main" 包名不可区分（多个 cmd/* 都叫 main → 架构图重复标签，见对标评测 gap）。
+	// 用目录短名消歧：github.com/.../cmd/bench-neo4j → bench-neo4j。
+	if label == "" || label == "main" {
+		if short := shortPackageName(path); short != "" {
+			return short
+		}
 	}
 	return label
 }
