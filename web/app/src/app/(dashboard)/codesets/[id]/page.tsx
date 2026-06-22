@@ -314,7 +314,7 @@ function shortVersion(value?: string) {
     return value.length > 12 ? value.slice(0, 12) : value
 }
 
-function ProfileCardReader({ markdown, locale }: { markdown: string; locale: string }) {
+function ProfileCardReader({ markdown, locale, fileLinkBase }: { markdown: string; locale: string; fileLinkBase?: string }) {
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
     const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
     const [collapsedHeadingIds, setCollapsedHeadingIds] = useState<Set<string>>(() => new Set())
@@ -416,7 +416,7 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
     if (headings.length === 0) {
         return (
             <div ref={scrollContainerRef} className="max-h-[620px] overflow-auto py-5">
-                <MarkdownView markdown={markdown} className={PROFILE_PROSE_CLASS} bodyStyle={profileBodyStyle} />
+                <MarkdownView markdown={markdown} className={PROFILE_PROSE_CLASS} bodyStyle={profileBodyStyle} fileLinkBase={fileLinkBase} />
             </div>
         )
     }
@@ -837,7 +837,7 @@ export default function ProjectDetailPage() {
                     <Card className="overflow-hidden border-black/[0.07] bg-white shadow-sm">
                         <CardContent className={profileCard?.found && profileCard.content?.content ? 'p-0' : 'p-5'}>
                             {profileCard?.found && profileCard.content?.content ? (
-                                <ProfileCardReader markdown={profileCard.content.content} locale={locale} />
+                                <ProfileCardReader markdown={profileCard.content.content} locale={locale} fileLinkBase={`/codesets/${projectId}/files`} />
                             ) : (
                                 <div className="flex flex-col gap-2 text-sm text-neutral-500">
                                     <div className="flex flex-wrap items-center gap-2">

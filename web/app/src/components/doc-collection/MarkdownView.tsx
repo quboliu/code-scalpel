@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { isValidElement, useMemo, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react'
+import type { PluggableList } from 'unified'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
@@ -194,6 +196,58 @@ function remarkObsidianThings() {
         transformInlineSyntax(tree)
     }
 }
+
+// 把 profile 等正文里的 `path/to/file.ext:line`（含 `:start-end`）确定性 linkify 成
+// 跳转文件查看器（?path=&line=）的内链，供切片5 深链导航（task 202606220616）。
+// 要求路径含至少一个 `/`（避开 domain:port 之类误匹配），跳过 code/link 节点。
+const FILE_REF_TOKEN = /(?:[\w.\-]+\/)+[\w.\-]+\.\w{1,6}:\d+(?:-\d+)?/g
+
+function fileRefNode(matched: string, base: string): MdastNode {
+    const colon = matched.lastIndexOf(':')
+    const path = matched.slice(0, colon)
+    const line = matched.slice(colon + 1).split('-')[0]
+    return {
+        type: 'link',
+        url: `${base}?path=${encodeURIComponent(path)}&line=${encodeURIComponent(line)}`,
+        title: null,
+        data: { hProperties: { className: ['code-ref'], 'data-file-ref': path } },
+        children: [textNode(matched)],
+    }
+}
+
+function splitFileRefs(value: string, base: string): MdastNode[] {
+    const nodes: MdastNode[] = []
+    let lastIndex = 0
+    FILE_REF_TOKEN.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = FILE_REF_TOKEN.exec(value)) !== null) {
+        const token = match[0]
+        const start = match.index ?? 0
+        if (start > lastIndex) nodes.push(textNode(value.slice(lastIndex, start)))
+        nodes.push(fileRefNode(token, base))
+        lastIndex = start + token.length
+    }
+    if (lastIndex === 0) return [textNode(value)]
+    if (lastIndex < value.length) nodes.push(textNode(value.slice(lastIndex)))
+    return nodes
+}
+
+function transformFileRefs(node: MdastNode, base: string): void {
+    if (!node.children || SKIP_INLINE_TRANSFORM.has(node.type)) return
+    const next: MdastNode[] = []
+    let changed = false
+    for (const child of node.children) {
+        if (child.type === 'text' && child.value) {
+            const repl = splitFileRefs(child.value, base)
+            next.push(...repl)
+            changed ||= repl.length !== 1
+        } else {
+            transformFileRefs(child, base)
+            next.push(child)
+        }
+    }
+    if (changed) node.children = next
+}
 /** 从 code 元素的 className 解析出 fenced block 语言（小写）。 */
 function getLanguage(className: unknown): string | null {
     if (typeof className !== 'string') return null
@@ -270,6 +324,8 @@ export interface MarkdownViewProps {
     preview?: boolean
     /** 外层容器 inline style；用于注入 CSS variables 如 padding。 */
     bodyStyle?: CSSProperties
+    /** 设置后，正文中的 `path/file.ext:line` 会 linkify 成 `${fileLinkBase}?path=&line=` 内链（切片5 深链）。 */
+    fileLinkBase?: string
 }
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
@@ -288,15 +344,26 @@ function renderHeading(
     )
 }
 
-export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle }: MarkdownViewProps) {
+export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle, fileLinkBase }: MarkdownViewProps) {
     const headingCounts: Record<string, number> = {}
 
     const remarkPlugins = useMemo(
-        () => (theme === 'things' ? [remarkGfm, remarkObsidianThings] : [remarkGfm]),
-        [theme]
+        () => {
+            const plugins: PluggableList = theme === 'things' ? [remarkGfm, remarkObsidianThings] : [remarkGfm]
+            if (fileLinkBase) {
+                plugins.push(() => (tree: MdastNode) => transformFileRefs(tree, fileLinkBase))
+            }
+            return plugins
+        },
+        [theme, fileLinkBase]
     )
     const components = {
         pre: (props: ComponentPropsWithoutRef<'pre'>) => <Pre {...props} renderDiagrams={!preview} />,
+        // 内链（/ 开头，如切片5 的 file:line 深链）走 next/link 做 SPA 导航；其余（# 锚点 / 外链）原样。
+        a: ({ href, children, node: _node, ...rest }: ComponentPropsWithoutRef<'a'> & { node?: unknown }) =>
+            href && href.startsWith('/')
+                ? <Link href={href} {...rest}>{children}</Link>
+                : <a href={href} {...rest}>{children}</a>,
         ...(headingAnchors ? {
             h1: (props: ComponentPropsWithoutRef<'h1'>) => renderHeading('h1', props, headingCounts, headingIdPrefix),
             h2: (props: ComponentPropsWithoutRef<'h2'>) => renderHeading('h2', props, headingCounts, headingIdPrefix),
