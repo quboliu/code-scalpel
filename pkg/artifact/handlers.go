@@ -304,13 +304,14 @@ func StubHandler(track models.ArtifactTrack) Handler {
 // 与 Profile Card 合一：两段式（确定性图谱证据 → 范式注入 → LLM 生成），零证据
 // fail-closed；产物即概览页 Profile 视图的内容本体。
 type ProfileHandler struct {
-	projects  ProjectInfoLoader
-	structure ProjectStructureLoader
-	evidence  ProjectEvidenceLoader
-	paradigms ParadigmLoader
-	provider  TextGenerationProvider
-	model     string
-	publisher SpacePublisher
+	projects    ProjectInfoLoader
+	structure   ProjectStructureLoader
+	evidence    ProjectEvidenceLoader
+	paradigms   ParadigmLoader
+	provider    TextGenerationProvider
+	model       string
+	publisher   SpacePublisher
+	codeContext CodeContextProvider
 }
 
 func NewProfileHandler(projects ProjectInfoLoader, provider TextGenerationProvider, model string, publisher SpacePublisher) *ProfileHandler {
@@ -329,6 +330,12 @@ func (h *ProfileHandler) WithProjectEvidence(loader ProjectEvidenceLoader) *Prof
 
 func (h *ProfileHandler) WithParadigmLoader(loader ParadigmLoader) *ProfileHandler {
 	h.paradigms = loader
+	return h
+}
+
+// WithCodeContext 接入代码检索（切片2）：写作前据图谱证据派生 seed 查询拉真实源码进 prompt。
+func (h *ProfileHandler) WithCodeContext(provider CodeContextProvider) *ProfileHandler {
+	h.codeContext = provider
 	return h
 }
 
@@ -357,10 +364,13 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if err != nil {
 		return HandlerResult{}, err
 	}
+	// 切片2（task 202606220439）：写作前据图谱证据派生 seed 查询，检索代表性真实源码进 prompt。
+	// fail-open——检索失败/为空只是不注入源码节，不阻断生成。
+	sourceContext, srcMeta := h.retrieveSourceContext(ctx, run.ProjectID, evidence)
 	result, err := h.provider.Complete(ctx, TextGenerationRequest{
 		Model:        h.model,
-		SystemPrompt: "你是 Code Scalpel 的项目画像写作代理。项目画像是基于源码事实的解剖报告（体检报告），区别于作者自带的 README 自述。输出新加坡中文 Markdown，克制、准确、面向工程读者；只依据给定图谱证据，不要编造代码事实。",
-		UserPrompt:   buildProfilePrompt(project, run.AnalysisVersion, evidence, paradigm),
+		SystemPrompt: "你是 Code Scalpel 的项目画像写作代理。项目画像是基于源码事实的解剖报告（体检报告），区别于作者自带的 README 自述。输出新加坡中文 Markdown，克制、准确、面向工程读者；依据给定图谱证据与真实源码片段，不要编造代码事实；引用具体实现时标注 file:line。",
+		UserPrompt:   buildProfilePrompt(project, run.AnalysisVersion, evidence, paradigm, sourceContext),
 	})
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("generate profile artifact: %w", err)
@@ -408,6 +418,7 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"evidence":             evidenceMeta(evidence),
 			"paradigm":             paradigmMeta(paradigm),
 			"architecture_diagram": archDiagramMeta,
+			"code_context":         srcMeta,
 			"harness": map[string]any{
 				"mode":   "direct_completion",
 				"reason": "artifact profile is a single-shot background generation fed by deterministic evidence",
@@ -446,7 +457,15 @@ func (h *ProfileHandler) loadEvidence(ctx context.Context, projectID uuid.UUID) 
 	return ProjectEvidence{}, fmt.Errorf("profile project evidence loader is not configured")
 }
 
-func buildProfilePrompt(project ProjectInfo, analysisVersion string, evidence ProjectEvidence, paradigm ArtifactParadigm) string {
+func buildProfilePrompt(project ProjectInfo, analysisVersion string, evidence ProjectEvidence, paradigm ArtifactParadigm, sourceContext string) string {
+	sourceSection := ""
+	sourceConstraint := ""
+	evidenceScope := "图谱证据"
+	if strings.TrimSpace(sourceContext) != "" {
+		sourceSection = fmt.Sprintf("\n代表性源码（来自代码检索，含 file:line 与真实片段）：\n%s\n", strings.TrimSpace(sourceContext))
+		sourceConstraint = "\n- 「核心运行链路与关键入口」「重要包/函数」「可继续深挖」等节须**引用上方真实源码片段**佐证，引用具体实现处标注 `file:line`；不得编造未出现在源码或图谱证据中的实现细节。"
+		evidenceScope = "图谱证据或代表性源码"
+	}
 	return fmt.Sprintf(`请为代码项目生成一篇「项目画像」。
 
 项目画像是基于源码事实的解剖报告（体检报告），区别于作者自带的 README 自述：
@@ -460,17 +479,78 @@ func buildProfilePrompt(project ProjectInfo, analysisVersion string, evidence Pr
 
 确定性图谱证据：
 %s
-
+%s
 写作范式：
 %s
 
 约束：
-- 只允许引用上方图谱证据中存在的路径、包、函数、调用、耦合或复杂度统计；不要编造 cmd、pkg、配置文件或脚本路径。
+- 只允许引用上方%s中存在的路径、包、函数、调用、耦合或复杂度统计；不要编造 cmd、pkg、配置文件或脚本路径。
 - 如果入口、配置、运行方式或模块职责未在当前证据中确认，请写“未在当前证据中确认”。
 - 范式只决定写法，不得覆盖事实证据。
 - 结构必须包含：项目定位与适用场景、主要模块与结构地图、核心运行链路与关键入口、重要包/函数与调用热点、模块耦合与复杂度及维护风险、新人阅读路线、可继续深挖的问题清单。
-- 「模块耦合、复杂度与维护风险」一节须基于上方耦合（afferent/efferent/instability）与高复杂度函数证据给出判断；证据为空时写“未在当前证据中确认”。`,
-		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectEvidence(evidence), strings.TrimSpace(paradigm.Body))
+- 「模块耦合、复杂度与维护风险」一节须基于上方耦合（afferent/efferent/instability）与高复杂度函数证据给出判断；证据为空时写“未在当前证据中确认”。%s`,
+		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectEvidence(evidence), sourceSection, strings.TrimSpace(paradigm.Body), evidenceScope, sourceConstraint)
+}
+
+// retrieveSourceContext 据图谱证据派生 seed 查询，经 CodeContextProvider 拉真实源码上下文。
+// fail-open：未配置/无查询/出错均返回空串（不阻断生成），meta 记录命中情况。
+func (h *ProfileHandler) retrieveSourceContext(ctx context.Context, projectID uuid.UUID, evidence ProjectEvidence) (string, map[string]any) {
+	meta := map[string]any{"enabled": h.codeContext != nil}
+	if h.codeContext == nil {
+		return "", meta
+	}
+	queries := buildSeedQueries(evidence)
+	meta["seed_query_count"] = len(queries)
+	if len(queries) == 0 {
+		return "", meta
+	}
+	sourceContext, err := h.codeContext.RetrieveSourceContext(ctx, projectID.String(), queries)
+	if err != nil {
+		meta["error"] = truncateError(err)
+		return "", meta
+	}
+	sourceContext = strings.TrimSpace(sourceContext)
+	meta["retrieved"] = sourceContext != ""
+	meta["chars"] = len([]rune(sourceContext))
+	return sourceContext, meta
+}
+
+// buildSeedQueries 从图谱证据取项目最中心的符号名作为检索 seed：
+// top 热点函数 + top 热点包 + top 高复杂度函数，去重。这些是最该被真实源码佐证的部位。
+func buildSeedQueries(e ProjectEvidence) []string {
+	seen := map[string]bool{}
+	var qs []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" || seen[s] {
+			return
+		}
+		seen[s] = true
+		qs = append(qs, s)
+	}
+	for i, f := range e.HotFunctions {
+		if i >= 4 {
+			break
+		}
+		if name := strings.TrimSpace(f.Name); name != "" {
+			add(name)
+		} else {
+			add(f.QualifiedName)
+		}
+	}
+	for i, p := range e.HotPackages {
+		if i >= 3 {
+			break
+		}
+		add(p.Name)
+	}
+	for i, c := range e.Complexity {
+		if i >= 2 {
+			break
+		}
+		add(c.Name)
+	}
+	return qs
 }
 
 func formatProjectStructure(structure ProjectStructure) string {

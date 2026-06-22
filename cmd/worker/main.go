@@ -37,11 +37,13 @@ import (
 	forcemaplayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout/forcemap"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	"github.com/quboliu/code-scalpel/backend/pkg/lexicon"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
+	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/scripts"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 	"github.com/quboliu/code-scalpel/backend/pkg/worker"
@@ -749,16 +751,80 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 	diagramPublisher := artifactDiagramPublisher{db: db, svc: diagramsetapi.NewService(db)}
 	paradigmLoader := artifactParadigmLoader{db: db}
 
+	// 切片2（task 202606220439）：profile 写作前检索代表性真实源码进上下文。
+	// 复用 RAG 既有能力：HybridRetriever（向量+全文+图邻居，embedding 不可用时降级）+
+	// ContextAssembler（经 files.Service 取真实源码片段、产 file:line）。neo4j+s3 齐备才接。
+	var codeContext artifact.CodeContextProvider
+	if neo4jClient != nil && s3 != nil {
+		codeContext = ragCodeContextProvider{
+			retriever: rag.NewHybridRetriever(neo4jstore.NewSearchAdapter(neo4jClient), embeddingProvider),
+			assembler: rag.NewContextAssembler(filesapi.NewService(db, s3), neo4jClient, 6000),
+			topK:      4,
+			maxTotal:  10,
+		}
+	}
+
 	return map[models.ArtifactTrack]artifact.Handler{
 		models.ArtifactTrackEnrich:  artifact.NewEnrichmentHandler(embeddingGraph, artifact.AdaptGenerationEmbeddingProvider(embeddingProvider), 2),
 		models.ArtifactTrackLexicon: artifact.NewLexiconHandler(lexiconEngineAdapter{engine: lexiconEngine}).WithExports(lexiconStore, spacePublisher),
 		models.ArtifactTrackProfile: artifact.NewProfileHandler(projectLoader, textProvider, lexiconModel, spacePublisher).
 			WithProjectEvidence(projectEvidence).
-			WithParadigmLoader(paradigmLoader),
+			WithParadigmLoader(paradigmLoader).
+			WithCodeContext(codeContext),
 		models.ArtifactTrackDiagram: artifact.NewDiagramHandler(projectLoader, textProvider, lexiconModel, spacePublisher, diagramPublisher).
 			WithProjectEvidence(projectEvidence).
 			WithParadigmLoader(paradigmLoader),
 	}
+}
+
+// ragCodeContextProvider 把 RAG 检索 + 源码装配适配成 artifact.CodeContextProvider：
+// 多 seed 查询各跑 HybridRetriever，跨查询按 EntityID 去重、总量截断，再由 ContextAssembler
+// 取真实源码片段装配成可注入 prompt 的上下文串（含 file:line）。fail-open：单查询出错跳过、
+// 全空返回空串（不阻断 profile 生成）。task 202606220439（profile 切片2）。
+type ragCodeContextProvider struct {
+	retriever *rag.HybridRetriever
+	assembler *rag.ContextAssembler
+	topK      int
+	maxTotal  int
+}
+
+func (p ragCodeContextProvider) RetrieveSourceContext(ctx context.Context, projectID string, queries []string) (string, error) {
+	if p.retriever == nil || p.assembler == nil || len(queries) == 0 {
+		return "", nil
+	}
+	topK := p.topK
+	if topK <= 0 {
+		topK = 4
+	}
+	maxTotal := p.maxTotal
+	if maxTotal <= 0 {
+		maxTotal = 10
+	}
+	seen := make(map[string]bool)
+	merged := make([]rag.RetrievalResult, 0, maxTotal)
+	for _, q := range queries {
+		if len(merged) >= maxTotal {
+			break
+		}
+		results, _, err := p.retriever.Retrieve(ctx, projectID, q, topK)
+		if err != nil {
+			continue // fail-open per query
+		}
+		for _, r := range results {
+			if r.EntityID == "" || seen[r.EntityID] {
+				continue
+			}
+			seen[r.EntityID] = true
+			merged = append(merged, r)
+			if len(merged) >= maxTotal {
+				break
+			}
+		}
+	}
+	if len(merged) == 0 {
+		return "", nil
+	}
+	return p.assembler.Assemble(ctx, projectID, merged, "")
 }
 
 type lexiconSourceFileProvider struct {

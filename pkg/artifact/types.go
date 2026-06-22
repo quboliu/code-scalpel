@@ -156,6 +156,14 @@ type ProjectEvidenceLoader interface {
 	LoadProjectEvidence(ctx context.Context, projectID uuid.UUID) (ProjectEvidence, error)
 }
 
+// CodeContextProvider 按一组 seed 查询检索代表性源码并装配成可注入 prompt 的上下文串
+// （含 file:line + 代码片段）。由 rag.HybridRetriever + rag.ContextAssembler 在 worker
+// 接线实现（task 202606220439 profile 切片2：写作前读真实源码）。可选——nil 时 profile
+// 退回纯图谱证据行为；检索为空或失败返回空串（fail-open，不阻断生成）。
+type CodeContextProvider interface {
+	RetrieveSourceContext(ctx context.Context, projectID string, queries []string) (string, error)
+}
+
 type ArtifactParadigm struct {
 	ID      string
 	Title   string
