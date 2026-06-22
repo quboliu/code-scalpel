@@ -2,9 +2,11 @@
 
 task: 202606052249-skills-card-size-popover
 
-| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+本文件按 AGENTS.md 要求记录本任务执行过程中的命令与工具调用，便于审计与复现。下表按时间顺序列出 14 步操作，覆盖四段流程：**需求定位**（序号 1–2）→ **依赖与组件调研**（3–5）→ **代码改动与静态检查**（6–8）→ **症状级前端验证**（9–13，含本地 dev、登录态注入、Puppeteer 截图与交互）→ **环境收尾**（14）。详细设计与验收结论见同目录 `03-design.md`、`04-verification.md`、`05-delivery.md`。
+
+| 序号 | **命令/工具** | 用途说明 | 执行结果 |
 | --- | --- | --- | --- |
-| 1 | Read PixPin 截图 | 看懂用户圈出的「4列」下拉 | 定位为工具栏密度数字下拉 |
+| **1** | Read PixPin 截图 | 看懂用户圈出的「4列」下拉 | 定位为工具栏密度数字下拉 |
 | 2 | Explore subagent | 定位 Skills 工具栏代码 | 命中 skills/page.tsx |
 | 3 | grep popover/tooltip ui | 查是否有 Popover 组件 | 仅 tooltip，无 popover |
 | 4 | grep package.json radix | 查 radix 依赖 | dropdown + popover 均已装 |
