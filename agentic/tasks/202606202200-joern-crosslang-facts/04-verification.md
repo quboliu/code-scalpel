@@ -51,3 +51,41 @@ worktree 无 scala 工具链、不能 rebuild 镜像。采用「把 Scala helper
 ## 待 host 验证（worktree 不能 rebuild/deploy/reseed）
 
 A1/A2 仅算法级对账，**最终须 host rebuild worker-joern + re-seed rust/cpp/c/py + live cypher 核对**（清单见 05-delivery）。极端注意：脚本驱动 4 语言，host rebuild 后须确认 4 语言 frontend 均不报错、节点数非清零。
+
+## host live 验证（已闭环，2026-06-22）
+
+> host 侧 rebuild + reseed 实际已于 **2026-06-21** 由前序流水线完成（worker-joern 镜像 06-21 02:45 重建含修复脚本 → 4 个 joern worker 容器 02:49-02:50 recreate → rust/cpp/py/c 四语言 reseed job 于 06-21 06:52-06:58 success，created_at=NULL 即直插触发签名），但 live 验证一直未做、任务挂"待 host"。
+> 2026-06-22 由 3 个只读 subagent + 主控独立 cypher 复核完成验证闭环（全程只读，未冗余重灌）。active=非 :Deleted、before=:Deleted 旧 facts，构成天然对照。
+
+### A1 类型映射（active Class 应≈0，主控独立 cypher 坐实）
+
+| 语言(项目) | active Class | 主体类型 active | 关键符号抽查 |
+|---|---|---|---|
+| rust(tokio) | **0** | Struct 510（Interface/Enum/TypeAlias 全 0）| BroadcastStream/StreamMap → Struct（旧 Interface/Class）|
+| cpp(leveldb) | **211**（旧~1668，真类）| Struct 140/Enum 28/TypeAlias 8（Interface 0）| DBTest/ModelDB 等真类保留；AppendWithSpace 方法签名幻影入 :Deleted |
+| py(fastapi) | 1338（类型映射本就未改）| — | 包派生为重点（见 A2）|
+| c(redis) | **0**（旧 13096 函数幻影全删）| Struct 661/Enum 64/TypeAlias 25 | redisObject/client/dict → active Struct；get_dbits/build_fp 幻影入 :Deleted |
+
+### A2 包目录派生（active `<global>` 占位残留，主控独立坐实）
+
+| 语言 | active Package | `<global>` 占位残留 | 旧 |
+|---|---|---|---|
+| rust | 530 | **1** | `<unresolvedNamespace>` 等 |
+| cpp | 294 | **2**（`<unknown>`/`<includes>`）| 混合；leveldb/log/crc32c 真命名空间保留 |
+| py | 67 | **1** | 旧 1130 全 `<global>` → 塌到 1，**未放大** |
+| c | 188 | **2**（`<global>`/`<includes>`）| 旧 421 全 `<global>` |
+
+残留均为 Joern 合成根（无 file），个位数良性，py 重灾区从 1130 → 1。
+
+### A3 source-scoping（active File 中 deps/tests/benches 泄漏应=0，主控独立坐实）
+
+| 语言 | active File | deps/vendor/tests/benches 泄漏 | 被排除 |
+|---|---|---|---|
+| rust | 434 | **0** | target/deps 等 |
+| cpp | 132 | **0** | benchmarks 等（保留内联 *_test.cc）|
+| py | 66 | **0** | docs_src/tests（旧 1129 → 66 库本体）|
+| c | 187 | **0** | jemalloc 219/lua 29/hiredis 27… 共 282 个 deps 全排除 |
+
+### 结论
+
+A1/A2/A3 三处根因在 rust/cpp/py/c 四语言 live 图谱**全部坐实生效**，与本文算法级预测逐条吻合。本任务 host 验证闭环完成。

@@ -1,10 +1,11 @@
 # 05 交付总结与闭环
 
 > task：202606202200-joern-crosslang-facts（P 级）。Joern 上游 facts 根因修复 Wave B（A1/A2/A3）。
+> **状态：已闭环（2026-06-22）** —— host reseed（06-21 前序流水线）+ live cypher 核验（06-22，3 只读 subagent + 主控独立复核）全部完成，rust/cpp/py/c 四语言 A1/A2/A3 live 坐实。详见 04「host live 验证」节。
 
 ## 一句话结论
 
-`cpg-to-ir.sc` 的 OOP 偏置（A1）+ `<global>` 包（A2）与 `analyzer.go` 无 source-scoping（A3）三处根因已修。A3 worktree 内 `go build/vet/test` 全绿；A1/A2 因 worktree 跑不了 Joern，已用「Scala 逐字 port→Python，喂 neo4j 真实数据」做算法级 before→after 对账（rust 672 / c 14958 / cpp 1896 个 TYPE_DECL、c 609 / py 1130 / cpp 303 个 Package 全量实跑），**待 host rebuild + re-seed + live 核对**收口。
+`cpg-to-ir.sc` 的 OOP 偏置（A1）+ `<global>` 包（A2）与 `analyzer.go` 无 source-scoping（A3）三处根因已修，**并已 live 落地坐实**：rust/c active Class=0、cpp 真类 211、py `<global>` 1130→1、四语言 deps/tests 泄漏全 0。A3 worktree 内 `go build/vet/test` 全绿；A1/A2 算法级对账（rust 672 / c 14958 / cpp 1896 个 TYPE_DECL、c 609 / py 1130 / cpp 303 个 Package）经 host re-seed + live cypher 逐条印证。
 
 ## 改了什么 + 理由
 
