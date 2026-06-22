@@ -132,9 +132,15 @@ func (l *Neo4jProjectStructureLoader) LoadProjectEvidence(ctx context.Context, p
 			})
 		}
 		for _, item := range insights.CrossPackageCalls {
+			source := normalizeGraphPackagePath(item.Source)
+			target := normalizeGraphPackagePath(item.Target)
+			if source == "" || target == "" {
+				// 端点是不可解析的受体片段伪包（已被 normalizeGraphPackagePath 剔为空）→ 跳过。
+				continue
+			}
 			evidence.CrossPackageCalls = append(evidence.CrossPackageCalls, PackageRelationEvidence{
-				Source: normalizeGraphPackagePath(item.Source),
-				Target: normalizeGraphPackagePath(item.Target),
+				Source: source,
+				Target: target,
 				Count:  item.Calls,
 				Kind:   "calls",
 			})
@@ -226,6 +232,13 @@ func (l *Neo4jProjectStructureLoader) LoadProjectEvidence(ctx context.Context, p
 func normalizeGraphPackagePath(pkgPath string) string {
 	value := strings.Trim(strings.TrimSpace(pkgPath), "`\"'")
 	if value == "" {
+		return ""
+	}
+	// 丢弃受体片段伪包（如 "(AnalysisMetrics)"）：Go 无包限定方法的 qualified_name
+	// 形如 "(Receiver).Method"，经上游 entityPackageExpr 字符串解析回退成 "(Receiver)"。
+	// 真实包路径永不含括号——在 profile 证据层剔除，避免架构图/画像正文出现类型名伪包
+	// （task 202606220308-profile-go-pkg-paren-labels；根因在 Go analyzer 方法未带包限定，另立项）。
+	if strings.ContainsAny(value, "()") {
 		return ""
 	}
 	value = strings.ReplaceAll(value, `\`, "/")
