@@ -52,13 +52,13 @@ func profileSectionSpecs() []sectionSpec {
 		},
 		{
 			key: "flows", title: "核心运行链路与关键入口",
-			instruction: "梳理 2-4 条核心运行链路与关键入口（如 main / 高扇出函数），用真实源码佐证并标注 file:line；入口未在证据中确认则写明。",
+			instruction: "梳理 2-4 条核心运行链路与关键入口（如 main / 高扇出函数）；对关键步骤**嵌入上方真实源码的关键片段（```代码块）**并标注 file:line 佐证；入口未在证据中确认则写明。",
 			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceFlows(e) },
 			needsSource: true,
 		},
 		{
 			key: "deepdive", title: "重要包、函数与调用热点",
-			instruction: "深入剖析最重要的包与函数（按调用热点），结合真实源码说明其设计意图与实现要点，引用标注 file:line。",
+			instruction: "深入剖析最重要的包与函数（按调用热点）：每个重点至少**嵌入一段上方真实源码的关键片段（```代码块）**，结合该片段说明设计意图与实现要点，并标注 file:line。",
 			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceHotspots(e) },
 			needsSource: true,
 		},
