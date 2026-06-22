@@ -537,6 +537,7 @@ function ProfileCardReader({ markdown, locale, fileLinkBase }: { markdown: strin
                     headingAnchors
                     headingIdPrefix={PROFILE_HEADING_PREFIX}
                     bodyStyle={profileBodyStyle}
+                    fileLinkBase={fileLinkBase}
                 />
             </div>
         </div>
