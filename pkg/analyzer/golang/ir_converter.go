@@ -478,6 +478,32 @@ func funcKey(pkgPath, receiver, name string) string {
 	return fmt.Sprintf("%s|%s|%s", pkgPath, receiver, name)
 }
 
+// relativizeNodeFilePaths 把所有节点的 Location.FilePath 相对化到源根（A7，task 202606220657）：
+// Go analyzer 经 go/packages 拿到的是绝对路径（沙箱 `/tmp/job-<uuid>/source/<rel>`），泄漏进
+// `file` 属性后下游（files.Service 归档相对 key、profile file:line 深链）都对不上。相对化到
+// 源根 → `<rel>`（归档相对）。源根外的文件（dep module cache，rel 以 .. 开头）保持原样。
+func relativizeNodeFilePaths(ir *irv1.AnalysisResult, root string) {
+	if ir == nil || strings.TrimSpace(root) == "" {
+		return
+	}
+	root = filepath.Clean(root)
+	for _, n := range ir.GetNodes() {
+		loc := n.GetLocation()
+		if loc == nil || loc.GetFilePath() == "" {
+			continue
+		}
+		fp := loc.GetFilePath()
+		if !filepath.IsAbs(fp) {
+			continue // 已是相对路径，不动
+		}
+		rel, err := filepath.Rel(root, fp)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			continue // 源根之外（依赖 module cache 等）保持原样
+		}
+		loc.FilePath = filepath.ToSlash(rel)
+	}
+}
+
 // methodQualifiedName 构造方法的 qualified_name，**带包限定**：`pkg/path.(Receiver).Method`。
 // 与函数（pkg/path.Func）、结构体（pkg/path.Struct）的 qn 一致，让下游按包归并的查询
 // （pkg/graph/neo4j entityPackageExpr 的 `.(` 分支）能正确切出包，而非把受体名当成包

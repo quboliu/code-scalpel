@@ -182,6 +182,9 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	appendSSAEdgesToIR(irResult, ssaEdges)
 	metrics.AnalysisStageDuration.WithLabelValues("enrichment").Observe(time.Since(stageStart).Seconds())
 
+	// A7（task 202606220657）：把节点 file 路径相对化到源根，消除沙箱绝对路径泄漏。
+	relativizeNodeFilePaths(irResult, rootDir)
+
 	metrics.AnalysisResultSize.WithLabelValues("nodes").Observe(float64(len(irResult.GetNodes())))
 	metrics.AnalysisResultSize.WithLabelValues("edges").Observe(float64(len(irResult.GetEdges())))
 
