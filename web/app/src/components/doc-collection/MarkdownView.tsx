@@ -201,18 +201,27 @@ function remarkObsidianThings() {
 // 跳转文件查看器（?path=&line=）的内链，供切片5 深链导航（task 202606220616）。
 // 要求路径含至少一个 `/`（避开 domain:port 之类误匹配），跳过 code/link 节点。
 const FILE_REF_TOKEN = /(?:[\w.\-]+\/)+[\w.\-]+\.\w{1,6}:\d+(?:-\d+)?/g
+const FILE_REF_FULL = /^(?:[\w.\-]+\/)+[\w.\-]+\.\w{1,6}:\d+(?:-\d+)?$/
 
-function fileRefNode(matched: string, base: string): MdastNode {
+function refUrl(matched: string, base: string): string {
     const colon = matched.lastIndexOf(':')
     const path = matched.slice(0, colon)
     const line = matched.slice(colon + 1).split('-')[0]
+    return `${base}?path=${encodeURIComponent(path)}&line=${encodeURIComponent(line)}`
+}
+
+function refLink(matched: string, base: string, child: MdastNode): MdastNode {
     return {
         type: 'link',
-        url: `${base}?path=${encodeURIComponent(path)}&line=${encodeURIComponent(line)}`,
+        url: refUrl(matched, base),
         title: null,
-        data: { hProperties: { className: ['code-ref'], 'data-file-ref': path } },
-        children: [textNode(matched)],
+        data: { hProperties: { className: ['code-ref'], 'data-file-ref': matched.slice(0, matched.lastIndexOf(':')) } },
+        children: [child],
     }
+}
+
+function fileRefNode(matched: string, base: string): MdastNode {
+    return refLink(matched, base, textNode(matched))
 }
 
 function splitFileRefs(value: string, base: string): MdastNode[] {
@@ -241,6 +250,11 @@ function transformFileRefs(node: MdastNode, base: string): void {
             const repl = splitFileRefs(child.value, base)
             next.push(...repl)
             changed ||= repl.length !== 1
+        } else if (child.type === 'inlineCode' && child.value && FILE_REF_FULL.test(child.value)) {
+            // 内联代码 `pkg/x.go:NN` 整段是 file:line → 包成链接（保留 code 样式）。
+            // fenced code block（type 'code'）走下面 else → 被 SKIP 跳过，不动块内代码。
+            next.push(refLink(child.value, base, child))
+            changed = true
         } else {
             transformFileRefs(child, base)
             next.push(child)
