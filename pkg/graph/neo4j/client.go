@@ -1022,6 +1022,8 @@ var crossPackageCallsQuery = fmt.Sprintf(`
 	MATCH (src:Entity)-[r:CALLS]->(dst:Entity)
 	WHERE src.project_id = $projectId
 		AND dst.project_id = $projectId
+		AND NOT src:Deleted AND NOT dst:Deleted
+		AND coalesce(src.file, '') <> '' AND coalesce(dst.file, '') <> ''
 	WITH %s AS source,
 	     %s AS target,
 	     count(r) AS calls
