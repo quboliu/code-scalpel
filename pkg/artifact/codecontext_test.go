@@ -35,33 +35,6 @@ func TestBuildSeedQueries_QualifiedFallback(t *testing.T) {
 	}
 }
 
-func TestBuildProfilePrompt_WithSource(t *testing.T) {
-	p := ProjectInfo{Name: "demo", Language: "go"}
-	e := ProjectEvidence{Packages: []PackageEvidence{{Path: "demo/api", Name: "api"}}}
-	src := "## 相关代码实体\n\n### 1. Method: Analyze\n文件: a.go:10-20\n```go\nfunc x(){}\n```"
-	out := buildProfilePrompt(p, "v1", e, ArtifactParadigm{Body: "范式"}, src)
-
-	if !strings.Contains(out, "代表性源码") {
-		t.Fatalf("source section missing:\n%s", out)
-	}
-	if !strings.Contains(out, "a.go:10-20") || !strings.Contains(out, "func x(){}") {
-		t.Fatalf("source content not injected:\n%s", out)
-	}
-	if !strings.Contains(out, "file:line") {
-		t.Fatalf("file:line constraint missing")
-	}
-}
-
-func TestBuildProfilePrompt_NoSource(t *testing.T) {
-	p := ProjectInfo{Name: "demo"}
-	e := ProjectEvidence{Packages: []PackageEvidence{{Path: "demo/api", Name: "api"}}}
-	out := buildProfilePrompt(p, "v1", e, ArtifactParadigm{Body: "范式"}, "")
-	if strings.Contains(out, "代表性源码") {
-		t.Fatalf("should not add source section when empty:\n%s", out)
-	}
-}
-
-// nilCodeContext 确认 retrieveSourceContext 在未配置时 fail-open。
 func TestRetrieveSourceContext_NilProvider(t *testing.T) {
 	h := &ProfileHandler{}
 	got, meta := h.retrieveSourceContext(context.Background(), uuid.Nil, ProjectEvidence{HotFunctions: []HotspotEvidence{{Name: "X"}}})

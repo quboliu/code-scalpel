@@ -364,29 +364,13 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if err != nil {
 		return HandlerResult{}, err
 	}
-	// 切片2（task 202606220439）：写作前据图谱证据派生 seed 查询，检索代表性真实源码进 prompt。
-	// fail-open——检索失败/为空只是不注入源码节，不阻断生成。
+	// 切片2（task 202606220439）：检索代表性真实源码（fail-open）。切片1（task 202606220244）：
+	// 图谱确定性架构图。二者作为分章节 composer 的一等输入（架构图按节确定性附图、源码路由到深入节）。
 	sourceContext, srcMeta := h.retrieveSourceContext(ctx, run.ProjectID, evidence)
-	result, err := h.provider.Complete(ctx, TextGenerationRequest{
-		Model:        h.model,
-		SystemPrompt: "你是 Code Scalpel 的项目画像写作代理。项目画像是基于源码事实的解剖报告（体检报告），区别于作者自带的 README 自述。输出新加坡中文 Markdown，克制、准确、面向工程读者；依据给定图谱证据与真实源码片段，不要编造代码事实；引用具体实现时标注 file:line。",
-		UserPrompt:   buildProfilePrompt(project, run.AnalysisVersion, evidence, paradigm, sourceContext),
-	})
-	if err != nil {
-		return HandlerResult{}, fmt.Errorf("generate profile artifact: %w", err)
-	}
-	content := strings.TrimSpace(result.Content)
-	if content == "" {
-		return HandlerResult{}, fmt.Errorf("profile generation returned empty content")
-	}
-	if !strings.HasPrefix(content, "#") {
-		content = "# 项目画像\n\n" + content
-	}
-	// 切片1（task 202606220244）：图谱确定性转 Mermaid 架构图，注入 profile，绕过 LLM。
-	// fail-open——无依赖边的退化项目跳过，不画误导性空图、不影响生成。
+	archDiagram := ""
 	archDiagramMeta := map[string]any{"injected": false}
 	if diagram, ok := buildPackageGraphMermaid(evidence, defaultMermaidOptions()); ok {
-		content = injectArchitectureDiagram(content, diagram.Block)
+		archDiagram = diagram.Block
 		archDiagramMeta = map[string]any{
 			"injected":   true,
 			"node_count": diagram.NodeCount,
@@ -394,6 +378,18 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"truncated":  diagram.Truncated,
 			"source":     "knowledge_graph_deterministic",
 		}
+	}
+	// 切片3（task 202606220519）：分章节聚焦生成 + 确定性装配（替代单轮大 prompt）。
+	content, genMeta, err := newProfileComposer(h.provider, h.model).Compose(ctx, profileInput{
+		project:         project,
+		analysisVersion: run.AnalysisVersion,
+		evidence:        evidence,
+		paradigm:        paradigm,
+		sourceContext:   sourceContext,
+		archDiagram:     archDiagram,
+	})
+	if err != nil {
+		return HandlerResult{}, fmt.Errorf("compose profile: %w", err)
 	}
 	file, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join("artifacts", run.AnalysisVersion, "profile", "project-profile.md"), content, map[string]any{
 		"artifact_run_id":  run.ID.String(),
@@ -411,18 +407,15 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 		Status:      models.ArtifactRunStatusSucceeded,
 		SpaceItemID: &file.ID,
 		Meta: map[string]any{
-			"title":     "项目画像",
-			"provider":  h.provider.Name(),
-			"model":     h.model,
+			"title":                "项目画像",
+			"provider":             h.provider.Name(),
+			"model":                h.model,
 			"word_hint":            len([]rune(content)),
 			"evidence":             evidenceMeta(evidence),
 			"paradigm":             paradigmMeta(paradigm),
 			"architecture_diagram": archDiagramMeta,
 			"code_context":         srcMeta,
-			"harness": map[string]any{
-				"mode":   "direct_completion",
-				"reason": "artifact profile is a single-shot background generation fed by deterministic evidence",
-			},
+			"generation":           genMeta,
 			"files": map[string]any{
 				"markdown": map[string]any{
 					"space_item_id": file.ID.String(),
@@ -455,41 +448,6 @@ func (h *ProfileHandler) loadEvidence(ctx context.Context, projectID uuid.UUID) 
 		return evidenceFromStructure(structure), nil
 	}
 	return ProjectEvidence{}, fmt.Errorf("profile project evidence loader is not configured")
-}
-
-func buildProfilePrompt(project ProjectInfo, analysisVersion string, evidence ProjectEvidence, paradigm ArtifactParadigm, sourceContext string) string {
-	sourceSection := ""
-	sourceConstraint := ""
-	evidenceScope := "图谱证据"
-	if strings.TrimSpace(sourceContext) != "" {
-		sourceSection = fmt.Sprintf("\n代表性源码（来自代码检索，含 file:line 与真实片段）：\n%s\n", strings.TrimSpace(sourceContext))
-		sourceConstraint = "\n- 「核心运行链路与关键入口」「重要包/函数」「可继续深挖」等节须**引用上方真实源码片段**佐证，引用具体实现处标注 `file:line`；不得编造未出现在源码或图谱证据中的实现细节。"
-		evidenceScope = "图谱证据或代表性源码"
-	}
-	return fmt.Sprintf(`请为代码项目生成一篇「项目画像」。
-
-项目画像是基于源码事实的解剖报告（体检报告），区别于作者自带的 README 自述：
-它从图谱证据出发，客观刻画结构、热点、耦合、复杂度与维护风险，供工程读者快速进入代码。
-
-项目名称：%s
-项目描述：%s
-主要语言：%s
-来源：%s
-分析版本：%s
-
-确定性图谱证据：
-%s
-%s
-写作范式：
-%s
-
-约束：
-- 只允许引用上方%s中存在的路径、包、函数、调用、耦合或复杂度统计；不要编造 cmd、pkg、配置文件或脚本路径。
-- 如果入口、配置、运行方式或模块职责未在当前证据中确认，请写“未在当前证据中确认”。
-- 范式只决定写法，不得覆盖事实证据。
-- 结构必须包含：项目定位与适用场景、主要模块与结构地图、核心运行链路与关键入口、重要包/函数与调用热点、模块耦合与复杂度及维护风险、新人阅读路线、可继续深挖的问题清单。
-- 「模块耦合、复杂度与维护风险」一节须基于上方耦合（afferent/efferent/instability）与高复杂度函数证据给出判断；证据为空时写“未在当前证据中确认”。%s`,
-		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectEvidence(evidence), sourceSection, strings.TrimSpace(paradigm.Body), evidenceScope, sourceConstraint)
 }
 
 // retrieveSourceContext 据图谱证据派生 seed 查询，经 CodeContextProvider 拉真实源码上下文。

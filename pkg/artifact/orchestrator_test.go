@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -385,17 +386,34 @@ func TestProfileHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testin
 	})
 	require.NoError(t, err)
 	require.Equal(t, models.ArtifactRunStatusSucceeded, result.Status)
-	if len(provider.requests) != 1 {
-		t.Fatalf("expected one generation request, got %d", len(provider.requests))
+
+	// 切片3：分章节生成——每节一次 LLM 调用，调用数 = 章节数。
+	require.Equal(t, len(profileSectionSpecs()), len(provider.requests))
+
+	// 各节 prompt 合并后应覆盖图谱证据 + 默认范式 + 分章节约束（按节路由，分散在各请求里）。
+	var allPrompts strings.Builder
+	for _, r := range provider.requests {
+		allPrompts.WriteString(r.UserPrompt)
+		allPrompts.WriteString("\n")
 	}
-	prompt := provider.requests[0].UserPrompt
-	for _, want := range []string{"确定性图谱证据", "包拓扑（来自 ListPackages）", "cmd/worker", "pkg/artifact", "cmd/worker -> pkg/artifact", "默认项目画像范式", "只允许引用上方图谱证据中存在的路径"} {
-		if !strings.Contains(prompt, want) {
-			t.Fatalf("profile prompt missing %q:\n%s", want, prompt)
+	combined := allPrompts.String()
+	for _, want := range []string{"cmd/worker", "pkg/artifact", "cmd/worker -> pkg/artifact", "默认项目画像范式", "只负责其中一节", "全文章节大纲"} {
+		if !strings.Contains(combined, want) {
+			t.Fatalf("combined section prompts missing %q", want)
 		}
 	}
+
+	// 产物按 canonical 章节标题装配（前端大纲树契约）。
+	for _, want := range []string{"# Code Scalpel — 项目深度画像", "## 架构总览", "## 模块耦合、复杂度与维护风险"} {
+		if !strings.Contains(publisher.lastMarkdown, want) {
+			t.Fatalf("assembled profile missing %q:\n%s", want, publisher.lastMarkdown)
+		}
+	}
+
 	meta := result.Meta["evidence"].(map[string]any)
 	require.Equal(t, 3, meta["package_count"])
+	gen := result.Meta["generation"].(map[string]any)
+	require.Equal(t, "sectioned", gen["mode"])
 }
 
 func TestProfileHandlerFailsClosedOnZeroEvidence(t *testing.T) {
@@ -600,13 +618,17 @@ func (l fakeParadigmLoader) LoadDiagramParadigm(ctx context.Context, projectID u
 
 type fakeTextGenerationProvider struct {
 	content  string
+	mu       sync.Mutex
 	requests []TextGenerationRequest
 }
 
 func (p *fakeTextGenerationProvider) Name() string    { return "fake-text" }
 func (p *fakeTextGenerationProvider) Available() bool { return true }
 func (p *fakeTextGenerationProvider) Complete(ctx context.Context, req TextGenerationRequest) (TextGenerationResult, error) {
+	// 线程安全：分章节 composer 会并发调用 Complete。
+	p.mu.Lock()
 	p.requests = append(p.requests, req)
+	p.mu.Unlock()
 	return TextGenerationResult{Content: p.content}, nil
 }
 
@@ -627,11 +649,13 @@ func (s *fakeLexiconTermStore) ListAllTermsByKind(ctx context.Context, projectID
 }
 
 type fakeSpacePublisher struct {
-	paths []string
+	paths        []string
+	lastMarkdown string
 }
 
 func (p *fakeSpacePublisher) PublishMarkdown(ctx context.Context, projectID uuid.UUID, filePath string, content string, metadata map[string]any) (PublishedFile, error) {
 	p.paths = append(p.paths, filePath)
+	p.lastMarkdown = content
 	return PublishedFile{ID: uuid.New(), Path: filePath, MimeType: "text/markdown", Size: int64(len(content))}, nil
 }
 

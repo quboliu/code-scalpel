@@ -157,35 +157,6 @@ func buildPackageGraphMermaid(e ProjectEvidence, opts mermaidOptions) (mermaidRe
 	}, true
 }
 
-// architectureDiagramSection 是注入 profile 的章节标题（也用于幂等去重判断）。
-const architectureDiagramSection = "## 架构总览（基于知识图谱）"
-
-// injectArchitectureDiagram 在首个 H1 标题后插入确定性架构图章节；
-// 已存在该章节则不重复注入（幂等）。
-func injectArchitectureDiagram(content, mermaidBlock string) string {
-	content = strings.TrimRight(content, "\n")
-	if strings.Contains(content, architectureDiagramSection) {
-		return content
-	}
-	section := architectureDiagramSection + "\n\n" +
-		"> 下图由 Code Scalpel 知识图谱确定性生成（包依赖 / 跨包调用），非模型绘制。\n\n" +
-		mermaidBlock
-
-	lines := strings.SplitN(content, "\n", 2)
-	if len(lines) >= 1 && strings.HasPrefix(strings.TrimSpace(lines[0]), "# ") {
-		rest := ""
-		if len(lines) == 2 {
-			rest = strings.TrimLeft(lines[1], "\n")
-		}
-		out := lines[0] + "\n\n" + section
-		if rest != "" {
-			out += "\n\n" + rest
-		}
-		return out
-	}
-	return section + "\n\n" + content
-}
-
 func nodeLabel(path string, meta PackageEvidence) string {
 	label := strings.TrimSpace(meta.Name)
 	if label == "" {
