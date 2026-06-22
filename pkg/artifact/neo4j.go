@@ -223,9 +223,10 @@ func (l *Neo4jProjectStructureLoader) LoadProjectEvidence(ctx context.Context, p
 		})
 	}
 
-	// 关键流程调用链（task 202606220547 切片4）：top-2 高扇出入口，depth 2，每流 ≤30 边。
+	// 关键流程调用链（task 202606220547 切片4；202606221050 增强）：top-3 关键入口（去星形：
+	// in-repo fanout 过选 + 真多层链路优先），depth 2，每流 ≤30 边，边带调用点 position。
 	// fail-open：查询出错不阻断证据加载。
-	if flows, err := l.client.GetKeyFlows(ctx, projectIDString, 2, 2, 30); err == nil {
+	if flows, err := l.client.GetKeyFlows(ctx, projectIDString, 3, 2, 30); err == nil {
 		for _, f := range flows {
 			fe := FlowEvidence{Root: readableCallName(f.RootQN, f.RootName)}
 			for _, e := range f.Edges {
@@ -234,12 +235,70 @@ func (l *Neo4jProjectStructureLoader) LoadProjectEvidence(ctx context.Context, p
 				if caller == "" || callee == "" {
 					continue
 				}
-				fe.Edges = append(fe.Edges, FlowEdgeEvidence{Caller: caller, Callee: callee})
+				fe.Edges = append(fe.Edges, FlowEdgeEvidence{Caller: caller, Callee: callee, Position: flowEdgeDisplayPosition(e.Position)})
 			}
 			if len(fe.Edges) > 0 {
 				evidence.KeyFlows = append(evidence.KeyFlows, fe)
 			}
 		}
+	}
+
+	// 类型关系（task 202606221050 BE1）：参与 IMPLEMENTS/EMBEDS 的 in-repo 类型 + 关系边，
+	// 供确定性 UML 类图。top-14 类型、每型 ≤6 方法。fail-open：出错不阻断证据加载。
+	if tr, err := l.client.GetTypeRelations(ctx, projectIDString, 14, 6); err == nil {
+		tre := TypeRelationsEvidence{}
+		for _, n := range tr.Nodes {
+			qn := strings.TrimSpace(n.QN)
+			name := strings.TrimSpace(n.Name)
+			if qn == "" {
+				qn = name
+			}
+			if qn == "" {
+				continue
+			}
+			if name == "" {
+				name = readableCallName(qn, "")
+			}
+			tre.Types = append(tre.Types, TypeMemberEvidence{QN: qn, Name: name, Kind: n.Kind, Methods: n.Methods})
+		}
+		for _, e := range tr.Edges {
+			// 用 QN 身份连边（消歧同名异包类型）。
+			from, to := strings.TrimSpace(e.FromQN), strings.TrimSpace(e.ToQN)
+			if from == "" || to == "" {
+				continue
+			}
+			tre.Relations = append(tre.Relations, TypeRelationEdgeEvidence{From: from, To: to, Kind: e.Kind})
+		}
+		evidence.TypeRelations = tre
+	}
+
+	// 对外接口面（task 202606221050 BE4）：导出接口契约 + 导出入口函数（图谱真相）。
+	// fail-open：出错不阻断证据加载。
+	if surf, err := l.client.GetInterfaceSurface(ctx, projectIDString, 16, 16); err == nil {
+		ib := InterfaceBoundaryEvidence{}
+		for _, it := range surf.Interfaces {
+			name := readableCallName(it.QN, it.Name)
+			if name == "" {
+				continue
+			}
+			detail := "导出接口"
+			if it.Implementers > 0 {
+				detail = fmt.Sprintf("%d 个实现", it.Implementers)
+			}
+			ib.Interfaces = append(ib.Interfaces, InterfaceSurfaceEvidence{
+				Name: name, Detail: detail, File: it.File,
+			})
+		}
+		for _, it := range surf.EntryFunctions {
+			name := readableCallName(it.QN, it.Name)
+			if name == "" {
+				continue
+			}
+			ib.EntryFuncs = append(ib.EntryFuncs, InterfaceSurfaceEvidence{
+				Name: name, Detail: fmt.Sprintf("扇出 %d", it.Fanout), File: it.File,
+			})
+		}
+		evidence.InterfaceBoundary = ib
 	}
 
 	if evidence.Summary.Packages == 0 {
@@ -262,6 +321,32 @@ func readableCallName(qn, name string) string {
 		return qn[i+1:]
 	}
 	return qn
+}
+
+// flowEdgeDisplayPosition 把图谱里的调用点 position（file:line:col / file:line / 空）规整为
+// file:line 展示形态（丢列号），供流程图做简洁可点击的 file:line 调用点注解。空安全。
+func flowEdgeDisplayPosition(pos string) string {
+	pos = strings.TrimSpace(pos)
+	if pos == "" {
+		return ""
+	}
+	parts := strings.Split(pos, ":")
+	if len(parts) >= 3 && allDigits(parts[len(parts)-1]) && allDigits(parts[len(parts)-2]) {
+		return strings.Join(parts[:len(parts)-1], ":") // file:line:col → file:line
+	}
+	return pos
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeGraphPackagePath(pkgPath string) string {

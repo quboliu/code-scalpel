@@ -308,8 +308,10 @@ function Pre(props: ComponentPropsWithoutRef<'pre'> & { renderDiagrams?: boolean
             }
             const engine = GRAPH_ENGINES[lang]
             if (engine) {
+                // markdown-diagram-block：稳定锚点类名，供 profile 右栏「图索引」按 DOM 顺序
+                // querySelectorAll 定位并滚动跳转（task 202606220232 FE2）。纯附加，不影响渲染。
                 return (
-                    <div className="my-4">
+                    <div className="my-4 markdown-diagram-block" data-diagram-engine={engine}>
                         <GraphRenderer engine={engine} source={source} errorMode="summary" />
                     </div>
                 )

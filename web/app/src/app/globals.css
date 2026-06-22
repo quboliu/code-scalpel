@@ -607,3 +607,21 @@
     @apply bg-yellow-200 dark:bg-yellow-800/50 rounded-sm px-0.5;
   }
 }
+
+/* task 202606220232 FE4：文件查看器 scroll-to-line 的目标行高亮。
+   Monaco whole-line decoration（className: 'highlighted-line'）应用到行视图，
+   此前仓库里没有对应样式 → 高亮不可见（只滚动不高亮）。这里补一条非 @layer 的
+   全局规则（非 @layer 优先级高于 @layer，能盖过 Tailwind 与 renderLineHighlight）。
+   glyphMarginClassName 在未开 glyph margin 时为 no-op，不影响布局。 */
+.monaco-editor .highlighted-line {
+  background: rgba(250, 204, 21, 0.20);
+}
+.monaco-editor .highlighted-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(234, 179, 8, 0.9);
+}

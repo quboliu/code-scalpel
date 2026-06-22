@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import type { CodeTheme } from './types'
 import type { AnalysisEntity, CatalogEntitiesResponse } from '@/lib/api'
@@ -77,6 +77,9 @@ export const MonacoViewer = React.memo(function MonacoViewer({
     onFindReferences,
 }: MonacoViewerProps) {
     const editorRef = useRef<any>(null)
+    // editorReady：editor 异步 mount 完成后翻转，驱动 scroll-to-line 的 effect 重跑。
+    // 区分「内容/行号已就绪但 editor 还没 mount」与「editor 已 ready」两种时序（task FE4）。
+    const [editorReady, setEditorReady] = useState(false)
     const declarationsRef = useRef<AnalysisEntity[] | undefined>(declarations)
     declarationsRef.current = declarations
     const projectIdRef = useRef(projectId)
@@ -91,24 +94,9 @@ export const MonacoViewer = React.memo(function MonacoViewer({
 
     const handleMount = useCallback((editor: any, monaco: any) => {
         editorRef.current = editor
-
-        // Scroll to target line (and column) if specified
-        if (targetLine && targetLine > 0) {
-            if (targetColumn && targetColumn > 0) {
-                editor.revealPositionInCenter({ lineNumber: targetLine, column: targetColumn })
-                editor.setPosition({ lineNumber: targetLine, column: targetColumn })
-            } else {
-                editor.revealLineInCenter(targetLine)
-            }
-            editor.deltaDecorations([], [{
-                range: { startLineNumber: targetLine, startColumn: 1, endLineNumber: targetLine, endColumn: 1 },
-                options: {
-                    isWholeLine: true,
-                    className: 'highlighted-line',
-                    glyphMarginClassName: 'highlighted-glyph',
-                },
-            }])
-        }
+        // editor mount 完成 → 触发 scroll-to-line effect（实际滚动/高亮统一收敛到下方 effect，
+        // 不在 mount 里直接滚，避免与后续 targetLine/content 变化时的滚动逻辑重复触发，task FE4）。
+        setEditorReady(true)
 
         // Listen for cursor position changes
         editor.onDidChangeCursorPosition((e: any) => {
@@ -201,24 +189,38 @@ export const MonacoViewer = React.memo(function MonacoViewer({
                 }
             },
         })
-    }, [targetLine, onCursorChange, locale])
+    }, [onCursorChange, locale])
 
-    // Update decorations when targetLine changes
+    // Scroll-to-line（task FE4）：唯一的滚动 + 高亮入口。
+    // 依赖 [targetLine, targetColumn, content, editorReady]：
+    //  - editorReady：editor 异步 mount 完成后才滚（避免 mount 前空滚）；
+    //  - content：切到「同一行号但不同文件」时，content 变更触发重滚（Monaco 复用同一
+    //    实例只换 model，不会重跑 onMount，靠 content 依赖补这一时序）；
+    //  - cleanup 清掉上一次 decoration，杜绝重复高亮残留。
+    // 每次 (line / column / content / ready) 变化各只触发一次滚动。
     useEffect(() => {
         const editor = editorRef.current
-        if (!editor || !targetLine || targetLine < 1) return
-        editor.revealLineInCenter(targetLine)
+        if (!editorReady || !editor || !targetLine || targetLine < 1) return
+
+        if (targetColumn && targetColumn > 0) {
+            editor.revealPositionInCenter({ lineNumber: targetLine, column: targetColumn })
+            editor.setPosition({ lineNumber: targetLine, column: targetColumn })
+        } else {
+            editor.revealLineInCenter(targetLine)
+        }
+
         const decorations = editor.deltaDecorations([], [{
             range: { startLineNumber: targetLine, startColumn: 1, endLineNumber: targetLine, endColumn: 1 },
             options: {
                 isWholeLine: true,
                 className: 'highlighted-line',
+                glyphMarginClassName: 'highlighted-glyph',
             },
         }])
         return () => {
             try { editor.deltaDecorations(decorations, []) } catch (_) {}
         }
-    }, [targetLine])
+    }, [targetLine, targetColumn, content, editorReady])
 
     return (
         <div className="flex h-full flex-col">

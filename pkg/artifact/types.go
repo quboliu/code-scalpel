@@ -100,15 +100,60 @@ type ProjectEvidence struct {
 	Coupling   []CouplingEvidence
 	Complexity []ComplexityEvidence
 	// KeyFlows：高扇出入口函数的调用链（task 202606220547 切片4），供确定性渲染关键流程图。
-	KeyFlows  []FlowEvidence
-	Summary   GraphEvidenceSummary
-	Truncated bool
+	KeyFlows []FlowEvidence
+	// TypeRelations：参与 IMPLEMENTS/EMBEDS 结构关系的类型及其关系边（task 202606221050 BE1），
+	// 供确定性渲染 UML 类图。无结构关系则为空（条件出节，不渲染类图节）。
+	TypeRelations TypeRelationsEvidence
+	// InterfaceBoundary：对外接口面（导出接口契约 + 导出入口函数，task 202606221050 BE4）。
+	// 无导出符号则为空（条件出节）。
+	InterfaceBoundary InterfaceBoundaryEvidence
+	Summary           GraphEvidenceSummary
+	Truncated         bool
+}
+
+// InterfaceSurfaceEvidence 是对外接口面里的一个符号（导出接口 / 导出入口函数）。
+type InterfaceSurfaceEvidence struct {
+	Name   string // 可读名（含包限定）
+	Detail string // "N 方法"（接口）/ "扇出 N"（函数）
+	File   string // file:line 起点（供 linkify）
+}
+
+// InterfaceBoundaryEvidence 是项目对外接口与边界的证据包（图谱真相：导出符号面）。
+type InterfaceBoundaryEvidence struct {
+	Interfaces []InterfaceSurfaceEvidence
+	EntryFuncs []InterfaceSurfaceEvidence
+}
+
+// TypeMemberEvidence 是类图里的一个类型（struct/interface）及其受限方法清单。
+// QN 是稳定身份（含包限定，消歧同名异包类型——codex review P2）；Name 仅作展示短名。
+type TypeMemberEvidence struct {
+	QN      string // 稳定身份（qualified_name，类图节点去重键）
+	Name    string // 展示短名
+	Kind    string // "struct" | "interface"
+	Methods []string
+}
+
+// TypeRelationEdgeEvidence 是两个类型间的结构关系边（implements / embeds）。
+// From/To 用 QN 身份（与 TypeMemberEvidence.QN 对齐），避免短名冲突导致连错类。
+type TypeRelationEdgeEvidence struct {
+	From string // 源类型 QN
+	To   string // 目标类型 QN
+	Kind string // "implements" | "embeds"
+}
+
+// TypeRelationsEvidence 是 UML 类图的证据包（确定性，来自图谱结构关系）。
+type TypeRelationsEvidence struct {
+	Types     []TypeMemberEvidence
+	Relations []TypeRelationEdgeEvidence
 }
 
 // FlowEdgeEvidence 是关键流程调用链的一条边（caller -> callee，函数短名）。
 type FlowEdgeEvidence struct {
 	Caller string
 	Callee string
+	// Position 是该调用边的代表调用点 file:line（A7 后相对路径，可能为空），供流程图
+	// 做可点击的 file:line 调用点注解（task 202606221050）。
+	Position string
 }
 
 // FlowEvidence 是一条关键流程：以高扇出函数为入口的调用链边集。

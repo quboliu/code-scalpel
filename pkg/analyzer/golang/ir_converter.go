@@ -504,6 +504,72 @@ func relativizeNodeFilePaths(ir *irv1.AnalysisResult, root string) {
 	}
 }
 
+// relativizeEdgePositions 把所有边 Properties["position"] 里的沙箱绝对路径相对化到源根
+// （A7 扩展，task 202606221050）：Go CALLS 边的 position 来自 token.Position
+// （`/tmp/job-<uuid>/source/<rel>:line:col`），与节点 file 同源泄漏。节点 file 已由
+// relativizeNodeFilePaths 根治，但 edge position 此前漏网；下游（profile 关键流程图的
+// file:line 调用点注解）会暴露沙箱路径，故同样相对化。规则与节点一致：仅相对化源根内的
+// 绝对路径，源根外（dep cache）与已相对的不动；行列后缀原样保留。
+func relativizeEdgePositions(ir *irv1.AnalysisResult, root string) {
+	if ir == nil || strings.TrimSpace(root) == "" {
+		return
+	}
+	root = filepath.Clean(root)
+	for _, e := range ir.GetEdges() {
+		props := e.GetProperties()
+		if props == nil {
+			continue
+		}
+		if pos, ok := props["position"]; ok && pos != "" {
+			props["position"] = relativizePosition(pos, root)
+		}
+	}
+}
+
+// relativizePosition 相对化 token.Position.String() 形态的 position 串
+// （`file:line:col` / `file:line` / `file`）里的文件路径，行列后缀原样保留。
+// 从右侧剥离至多两段纯数字后缀作为 col/line（Linux 文件路径不含 `:`），其余为 file 段，
+// 按 relativizeNodeFilePaths 同规则相对化后回拼。无法判别（已相对/源根外/拆不出）时原样返回。
+func relativizePosition(pos, root string) string {
+	if pos == "" {
+		return pos
+	}
+	file := pos
+	suffix := ""
+	for i := 0; i < 2; i++ {
+		idx := strings.LastIndexByte(file, ':')
+		if idx < 0 {
+			break
+		}
+		seg := file[idx+1:]
+		if !isAllDigits(seg) {
+			break
+		}
+		suffix = file[idx:] + suffix
+		file = file[:idx]
+	}
+	if file == "" || !filepath.IsAbs(file) {
+		return pos // 已相对或拆不出绝对 file，原样
+	}
+	rel, err := filepath.Rel(root, file)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return pos // 源根之外保持原样
+	}
+	return filepath.ToSlash(rel) + suffix
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // methodQualifiedName 构造方法的 qualified_name，**带包限定**：`pkg/path.(Receiver).Method`。
 // 与函数（pkg/path.Func）、结构体（pkg/path.Struct）的 qn 一致，让下游按包归并的查询
 // （pkg/graph/neo4j entityPackageExpr 的 `.(` 分支）能正确切出包，而非把受体名当成包

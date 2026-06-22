@@ -23,9 +23,15 @@ import {
     RefreshCw,
     ChevronsLeft,
     ChevronsRight,
+    Network,
+    ExternalLink,
+    MessageSquare,
+    Send,
+    Square,
+    FileCode,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError, api, type ArtifactProductStatusItem, type Job, type SourceUnchangedConflict } from '@/lib/api'
+import { ApiError, api, type ArtifactProductStatusItem, type Job, type SourceUnchangedConflict, type QASource } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -35,6 +41,8 @@ import { useI18n } from '@/lib/i18n'
 import { UploadDialog } from './upload/upload-dialog'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
+import { extractDiagramBlocks } from '@/components/doc-collection/markdown-diagrams'
+import { useTaskStore, type QAMessage } from '@/stores/useTaskStore'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { Tag } from '@/components/hf/Tag'
 import {
@@ -314,11 +322,166 @@ function shortVersion(value?: string) {
     return value.length > 12 ? value.slice(0, 12) : value
 }
 
-function ProfileCardReader({ markdown, locale, fileLinkBase }: { markdown: string; locale: string; fileLinkBase?: string }) {
+// 页内问答面板（task 202606220232 FE1）。
+// 直接复用全局 unified QA runner（useTaskStore.startQATask → /graph/qa SSE），
+// 不新建 QA 后端：store 是全局单例、按 projectId 取最近一条 qa 任务，与
+// /codesets/[id]/qa 页共享同一会话流（在画像页提问后切到 QA 页也能看到）。
+// 答案里的 `file:line` 经 MarkdownView 的 fileLinkBase linkify 成跳转文件查看器的内链。
+function ProfileQaPanel({
+    projectId,
+    locale,
+    fileLinkBase,
+    className,
+}: {
+    projectId: string
+    locale: string
+    fileLinkBase?: string
+    className?: string
+}) {
+    const zh = locale === 'zh'
+    const [question, setQuestion] = useState('')
+    const listRef = useRef<HTMLDivElement | null>(null)
+
+    const tasks = useTaskStore((s) => s.tasks)
+    const startQATask = useTaskStore((s) => s.startQATask)
+    const cancelTask = useTaskStore((s) => s.cancelTask)
+
+    const activeTask = useMemo(() => {
+        return Object.values(tasks)
+            .filter((t) => t.type === 'qa' && t.projectId === projectId)
+            .sort((a, b) => b.createdAt - a.createdAt)[0] || null
+    }, [tasks, projectId])
+
+    const messages: QAMessage[] = activeTask?.messages || []
+    const isLoading = activeTask?.status === 'running'
+
+    // 新消息进来时把内部滚动容器拉到底，绝不用 scrollIntoView（会牵动外层页面滚动）。
+    useEffect(() => {
+        const el = listRef.current
+        if (el) el.scrollTop = el.scrollHeight
+    }, [messages])
+
+    const handleAsk = (q?: string) => {
+        const text = (q ?? question).trim()
+        if (!text || isLoading) return
+        const history = messages
+            .filter((m) => m.content && !m.loading && !m.error)
+            .map((m) => ({ role: m.role, content: m.content }))
+        const existing = messages.filter((m) => !m.loading)
+        startQATask(projectId, text, history, existing)
+        setQuestion('')
+    }
+
+    const handleCancel = () => {
+        if (activeTask) cancelTask(activeTask.id)
+    }
+
+    return (
+        <div className={cn('flex min-h-0 flex-col', className)}>
+            <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-auto px-2 py-2">
+                {messages.length === 0 ? (
+                    <div className="space-y-2 px-1 py-2 text-xs text-muted-foreground">
+                        <p>{zh ? '就这个项目提问，答案会基于代码图谱检索，引用可点跳到源码。' : 'Ask about this project. Answers retrieve from the code graph; citations link to source.'}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {(zh
+                                ? ['这个项目的入口在哪里？', '核心模块有哪些？']
+                                : ['Where is the entry point?', 'What are the core modules?']
+                            ).map((q) => (
+                                <button
+                                    key={q}
+                                    type="button"
+                                    onClick={() => handleAsk(q)}
+                                    className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    {q}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                ) : (
+                    messages.map((m) =>
+                        m.role === 'user' ? (
+                            <div key={m.id} className="flex justify-end">
+                                <div className="max-w-[88%] rounded-2xl rounded-br-md bg-foreground px-3 py-1.5 text-xs text-background">
+                                    {m.content}
+                                </div>
+                            </div>
+                        ) : (
+                            <div key={m.id} className="flex flex-col gap-1.5">
+                                {m.loading && !m.content && (
+                                    <div className="inline-flex items-center gap-2 self-start rounded-full border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground">
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        {m.thinking || (zh ? '分析中...' : 'Analyzing...')}
+                                    </div>
+                                )}
+                                {m.content && (
+                                    <div className="rounded-2xl rounded-bl-md border border-border bg-background px-3 py-2">
+                                        <MarkdownView markdown={m.content} compact fileLinkBase={fileLinkBase} />
+                                    </div>
+                                )}
+                                {Array.isArray(m.sources) && m.sources.length > 0 && fileLinkBase && (
+                                    <div className="space-y-1">
+                                        {(m.sources as QASource[]).slice(0, 6).map((s, i) => (
+                                            <Link
+                                                key={i}
+                                                href={`${fileLinkBase}?path=${encodeURIComponent(s.file)}&line=${s.start_line || 1}`}
+                                                className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                            >
+                                                <FileCode className="h-3 w-3 shrink-0" />
+                                                <span className="truncate font-medium">{s.name}</span>
+                                                {s.file && (
+                                                    <span className="ml-auto shrink-0 truncate font-mono text-[10px] opacity-70">
+                                                        {s.file.split('/').pop()}
+                                                        {s.start_line ? `:${s.start_line}` : ''}
+                                                    </span>
+                                                )}
+                                            </Link>
+                                        ))}
+                                    </div>
+                                )}
+                                {m.error && (
+                                    <p className="self-start rounded-md border border-destructive/30 bg-destructive/5 px-2 py-1 text-[11px] text-destructive">
+                                        {m.error}
+                                    </p>
+                                )}
+                            </div>
+                        ),
+                    )
+                )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5 border-t border-border px-2 py-2">
+                <input
+                    type="text"
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAsk() } }}
+                    placeholder={zh ? '就本项目提问...' : 'Ask about this project...'}
+                    disabled={isLoading}
+                    className="h-8 min-w-0 flex-1 rounded-full border border-border bg-background px-3 text-xs outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring/20 disabled:opacity-60"
+                />
+                {isLoading ? (
+                    <Button type="button" onClick={handleCancel} variant="outline" size="icon" className="h-8 w-8 shrink-0 rounded-full border-destructive/30 text-destructive hover:bg-destructive/5">
+                        <Square className="h-3.5 w-3.5" />
+                    </Button>
+                ) : (
+                    <Button type="button" onClick={() => handleAsk()} disabled={!question.trim()} size="icon" className="h-8 w-8 shrink-0 rounded-full">
+                        <Send className="h-3.5 w-3.5" />
+                    </Button>
+                )}
+            </div>
+        </div>
+    )
+}
+
+function ProfileCardReader({ markdown, locale, projectId, fileLinkBase }: { markdown: string; locale: string; projectId: string; fileLinkBase?: string }) {
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
     const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
+    // 图索引（task FE2）：扫描渲染成图形的 fenced 块，按 DOM 顺序对齐做跳转。
+    const diagrams = useMemo(() => extractDiagramBlocks(markdown), [markdown])
     const [collapsedHeadingIds, setCollapsedHeadingIds] = useState<Set<string>>(() => new Set())
     const [outlineCollapsed, setOutlineCollapsed] = useState(false)
+    const [auxCollapsed, setAuxCollapsed] = useState(false)
     const [activeId, setActiveId] = useState('')
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
     // task 202605242355-profile-card-share-padding: 读 SpaceShell 写的同一
@@ -331,8 +494,26 @@ function ProfileCardReader({ markdown, locale, fileLinkBase }: { markdown: strin
     )
 
     useEffect(() => {
-        setActiveId(headings[0]?.id || '')
         setCollapsedHeadingIds(new Set())
+        // 章节深链（task FE2）：URL hash 命中某个 heading id 时刷新/分享后定位到该章节，
+        // 否则默认高亮首节。等一帧让内容布局完成再滚到目标。
+        const hashId = typeof window !== 'undefined'
+            ? decodeURIComponent(window.location.hash.replace(/^#/, ''))
+            : ''
+        const target = hashId ? headings.find((h) => h.id === hashId) : undefined
+        if (target) {
+            setActiveId(target.id)
+            requestAnimationFrame(() => {
+                const container = scrollContainerRef.current
+                const element = document.getElementById(target.id)
+                if (!container || !element) return
+                const containerTop = container.getBoundingClientRect().top
+                const targetTop = element.getBoundingClientRect().top
+                container.scrollTo({ top: targetTop - containerTop + container.scrollTop - 16 })
+            })
+        } else {
+            setActiveId(headings[0]?.id || '')
+        }
     }, [headings])
 
     useEffect(() => {
@@ -395,6 +576,14 @@ function ProfileCardReader({ markdown, locale, fileLinkBase }: { markdown: strin
         }
     }, [headings])
 
+    // 窄屏降级（task FE2）：mount 时若视口 < lg 默认收起右辅助面板，保留阅读区，
+    // 用户可手动展开。桌面端保持展开。只在 mount 跑一次，避免与用户后续切换打架。
+    useEffect(() => {
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+            setAuxCollapsed(true)
+        }
+    }, [])
+
     const scrollToHeading = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
         event.preventDefault()
         const container = scrollContainerRef.current
@@ -408,8 +597,31 @@ function ProfileCardReader({ markdown, locale, fileLinkBase }: { markdown: strin
             behavior: 'smooth',
         })
         setActiveId(id)
+        // 写回 URL hash 让该章节可分享/可刷新定位（task FE2），用 replaceState 不污染历史；
+        // 不走原生 hash 跳转，避免与自定义滚动容器抢滚动。
+        if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', `#${id}`)
+        }
         if (window.innerWidth < 1024) {
             setOutlineCollapsed(true)
+        }
+    }
+
+    // 图索引点击 → 按 DOM 顺序定位第 index 个 `.markdown-diagram-block` 并滚动到它（task FE2）。
+    const scrollToDiagram = (index: number) => {
+        const container = scrollContainerRef.current
+        if (!container) return
+        const nodes = container.querySelectorAll<HTMLElement>('.markdown-diagram-block')
+        const target = nodes[index]
+        if (!target) return
+        const containerTop = container.getBoundingClientRect().top
+        const targetTop = target.getBoundingClientRect().top
+        container.scrollTo({
+            top: targetTop - containerTop + container.scrollTop - 16,
+            behavior: 'smooth',
+        })
+        if (window.innerWidth < 1024) {
+            setAuxCollapsed(true)
         }
     }
 
@@ -540,6 +752,88 @@ function ProfileCardReader({ markdown, locale, fileLinkBase }: { markdown: strin
                     fileLinkBase={fileLinkBase}
                 />
             </div>
+
+            {/* 右辅助面板（task FE2）：图索引 + 页内问答。窄屏堆叠在下方、可折叠、内部独立滚动。 */}
+            <aside
+                className={cn(
+                    'flex shrink-0 flex-col border-t border-border bg-muted/10 lg:max-h-none lg:border-t-0 lg:border-l',
+                    auxCollapsed ? 'lg:w-12' : 'max-h-[45vh] lg:w-80'
+                )}
+            >
+                <div
+                    className={cn(
+                        'flex h-11 shrink-0 items-center border-b border-border px-3',
+                        auxCollapsed ? 'justify-center lg:px-0' : 'justify-between'
+                    )}
+                >
+                    {!auxCollapsed && (
+                        <div className="flex min-w-0 items-center gap-2">
+                            <MessageSquare className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <span className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                {locale === 'zh' ? '问答 / 图索引' : 'Q&A / Diagrams'}
+                            </span>
+                        </div>
+                    )}
+                    <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        title={auxCollapsed
+                            ? (locale === 'zh' ? '展开辅助面板' : 'Expand panel')
+                            : (locale === 'zh' ? '收起辅助面板' : 'Collapse panel')}
+                        className="h-8 w-8 shrink-0"
+                        onClick={() => setAuxCollapsed((prev) => !prev)}
+                    >
+                        {auxCollapsed ? <ChevronsLeft className="h-4 w-4" /> : <ChevronsRight className="h-4 w-4" />}
+                    </Button>
+                </div>
+
+                {!auxCollapsed && (
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                        {diagrams.length > 0 && (
+                            <div className="shrink-0 border-b border-border">
+                                <div className="flex items-center justify-between gap-2 px-3 py-2">
+                                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                        <Network className="h-3.5 w-3.5" />
+                                        {locale === 'zh' ? '图索引' : 'Diagrams'} ({diagrams.length})
+                                    </span>
+                                    <Link
+                                        href={`/codesets/${projectId}/graph`}
+                                        title={locale === 'zh' ? '在知识图谱中打开' : 'Open in knowledge graph'}
+                                        className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        <ExternalLink className="h-3 w-3" />
+                                        {locale === 'zh' ? '在图谱中打开' : 'Open in graph'}
+                                    </Link>
+                                </div>
+                                <div className="max-h-40 overflow-auto px-2 pb-2">
+                                    {diagrams.map((d) => (
+                                        <button
+                                            key={d.index}
+                                            type="button"
+                                            onClick={() => scrollToDiagram(d.index)}
+                                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            <span className="min-w-0 flex-1 truncate">
+                                                {d.title || `${locale === 'zh' ? '图' : 'Figure'} ${d.index + 1}`}
+                                            </span>
+                                            <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground/80">
+                                                {d.engine}
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        <ProfileQaPanel
+                            projectId={projectId}
+                            locale={locale}
+                            fileLinkBase={fileLinkBase}
+                            className="min-h-[200px] flex-1"
+                        />
+                    </div>
+                )}
+            </aside>
         </div>
     )
 }
@@ -838,7 +1132,7 @@ export default function ProjectDetailPage() {
                     <Card className="overflow-hidden border-black/[0.07] bg-white shadow-sm">
                         <CardContent className={profileCard?.found && profileCard.content?.content ? 'p-0' : 'p-5'}>
                             {profileCard?.found && profileCard.content?.content ? (
-                                <ProfileCardReader markdown={profileCard.content.content} locale={locale} fileLinkBase={`/codesets/${projectId}/files`} />
+                                <ProfileCardReader markdown={profileCard.content.content} locale={locale} projectId={projectId} fileLinkBase={`/codesets/${projectId}/files`} />
                             ) : (
                                 <div className="flex flex-col gap-2 text-sm text-neutral-500">
                                     <div className="flex flex-wrap items-center gap-2">

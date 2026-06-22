@@ -234,6 +234,211 @@ func buildCallChainMermaid(flow FlowEvidence, opts mermaidOptions) (mermaidResul
 	return mermaidResult{Block: b.String(), NodeCount: len(order), EdgeCount: len(kept), Truncated: truncated}, true
 }
 
+// buildClassDiagramMermaid 把类型关系证据（IMPLEMENTS 接口实现 / EMBEDS 内嵌 + 受限方法）
+// 确定性渲染成一个 ```mermaid classDiagram block —— Go 多态/组合的结构真相，非 LLM 绘制。
+// 与 buildPackageGraphMermaid/buildCallChainMermaid 同模式：去重 / 节点·边上界 / 别名 ID 消毒 /
+// 无类型关系则 fail-open（返回 false，不画误导性空图）。task 202606221050 BE1。
+//
+// 用别名 ID（c0/c1…）+ 方括号展示标签 + `<<interface>>` 注解 + `id : +method()` 成员行，
+// 全是 mermaid 稳健语法，规避类型名含特殊字符/重名导致的解析问题。
+func buildClassDiagramMermaid(tr TypeRelationsEvidence, opts mermaidOptions) (mermaidResult, bool) {
+	if opts.MaxNodes <= 0 {
+		opts.MaxNodes = defaultMermaidOptions().MaxNodes
+	}
+	if opts.MaxEdges <= 0 {
+		opts.MaxEdges = defaultMermaidOptions().MaxEdges
+	}
+	if len(tr.Types) == 0 {
+		return mermaidResult{}, false
+	}
+
+	// 以 QN 为稳定身份（消歧同名异包类型，codex review P2）；别名 ID + 短名展示。
+	id := map[string]string{}
+	order := []string{}
+	type classInfo struct {
+		label   string
+		kind    string
+		methods []string
+	}
+	info := map[string]classInfo{}
+	for _, t := range tr.Types {
+		qn := strings.TrimSpace(t.QN)
+		if qn == "" {
+			qn = strings.TrimSpace(t.Name)
+		}
+		if qn == "" {
+			continue
+		}
+		if _, ok := id[qn]; ok {
+			continue
+		}
+		if len(order) >= opts.MaxNodes {
+			break
+		}
+		id[qn] = fmt.Sprintf("c%d", len(order))
+		order = append(order, qn)
+		label := strings.TrimSpace(t.Name)
+		if label == "" {
+			label = qn
+		}
+		info[qn] = classInfo{label: label, kind: strings.ToLower(strings.TrimSpace(t.Kind)), methods: t.Methods}
+	}
+	if len(order) == 0 {
+		return mermaidResult{}, false
+	}
+
+	type cedge struct{ from, to, rel string }
+	seen := map[string]bool{}
+	edges := make([]cedge, 0, len(tr.Relations))
+	truncated := false
+	for _, e := range tr.Relations {
+		from := strings.TrimSpace(e.From)
+		to := strings.TrimSpace(e.To)
+		if from == "" || to == "" || from == to {
+			continue
+		}
+		// 仅连两端都在节点集中的边（按 QN 身份），孤儿边丢弃，杜绝悬空引用。
+		fid, ok1 := id[from]
+		tid, ok2 := id[to]
+		if !ok1 || !ok2 {
+			truncated = true
+			continue
+		}
+		k := fid + "|" + tid + "|" + e.Kind
+		if seen[k] {
+			continue
+		}
+		if len(edges) >= opts.MaxEdges {
+			truncated = true
+			break
+		}
+		seen[k] = true
+		edges = append(edges, cedge{from: fid, to: tid, rel: strings.ToLower(strings.TrimSpace(e.Kind))})
+	}
+
+	var b strings.Builder
+	b.WriteString("```mermaid\n")
+	b.WriteString("classDiagram\n")
+	for _, qn := range order {
+		cid := id[qn]
+		ci := info[qn]
+		fmt.Fprintf(&b, "    class %s[%s]\n", cid, mermaidQuote(classLabel(ci.label)))
+		if ci.kind == "interface" {
+			fmt.Fprintf(&b, "    <<interface>> %s\n", cid)
+		}
+		for _, m := range ci.methods {
+			if mm := sanitizeMember(m); mm != "" {
+				fmt.Fprintf(&b, "    %s : +%s()\n", cid, mm)
+			}
+		}
+	}
+	for _, e := range edges {
+		switch e.rel {
+		case "implements":
+			fmt.Fprintf(&b, "    %s ..|> %s : implements\n", e.from, e.to)
+		case "embeds":
+			fmt.Fprintf(&b, "    %s --|> %s : embeds\n", e.from, e.to)
+		default:
+			fmt.Fprintf(&b, "    %s --> %s\n", e.from, e.to)
+		}
+	}
+	b.WriteString("```")
+	return mermaidResult{Block: b.String(), NodeCount: len(order), EdgeCount: len(edges), Truncated: truncated}, true
+}
+
+// classLabel 清洗类型名作类图展示标签：去泛型实参后缀（Foo[T] → Foo）、去首尾空白。
+func classLabel(name string) string {
+	name = strings.TrimSpace(name)
+	if i := strings.IndexByte(name, '['); i > 0 {
+		name = name[:i]
+	}
+	return name
+}
+
+// sanitizeMember 清洗方法名为 mermaid 类图安全的成员标识（仅保留字母数字下划线，去泛型）。
+func sanitizeMember(m string) string {
+	m = strings.TrimSpace(m)
+	if i := strings.IndexByte(m, '['); i > 0 {
+		m = m[:i]
+	}
+	var b strings.Builder
+	for _, r := range m {
+		if r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// renderKeyFlowDiagrams 把多条关键流程确定性渲染成「多流程图」块（BE3，对标评测 gap：单源星形 →
+// 多条真链路）：每条 = 标题 + flowchart 调用链图 + 关键调用点 file:line 清单（前端 linkify 成可点击）。
+// 去星形已在 GetKeyFlows/rankKeyFlows 完成（in-repo fanout + 真多层优先）；此处只负责装配 + 上界。
+// task 202606221050 BE3。
+func renderKeyFlowDiagrams(flows []FlowEvidence, maxFlows int) (string, []map[string]any) {
+	if maxFlows <= 0 {
+		maxFlows = 3
+	}
+	var b strings.Builder
+	metas := make([]map[string]any, 0, maxFlows)
+	n := 0
+	for _, kf := range flows {
+		if n >= maxFlows {
+			break
+		}
+		d, ok := buildCallChainMermaid(kf, defaultMermaidOptions())
+		if !ok {
+			continue
+		}
+		n++
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		fmt.Fprintf(&b, "**流程 %d · `%s`**\n\n", n, kf.Root)
+		b.WriteString(d.Block)
+		if cs := flowCallSites(kf, 6); cs != "" {
+			b.WriteString("\n\n关键调用点（可点击跳转源码）：\n")
+			b.WriteString(cs)
+		}
+		metas = append(metas, map[string]any{
+			"root": kf.Root, "node_count": d.NodeCount, "edge_count": d.EdgeCount, "truncated": d.Truncated,
+		})
+	}
+	return strings.TrimSpace(b.String()), metas
+}
+
+// flowCallSites 列出一条流程里带 file:line 的代表调用点（按 caller→callee 去重、有界）。
+// position 以纯文本输出，供前端 remarkFileLinks 自动 linkify 成可点击的文件深链。
+func flowCallSites(kf FlowEvidence, max int) string {
+	if max <= 0 {
+		max = 6
+	}
+	var b strings.Builder
+	seen := map[string]bool{}
+	n := 0
+	for _, e := range kf.Edges {
+		pos := strings.TrimSpace(e.Position)
+		if pos == "" {
+			continue
+		}
+		caller := strings.TrimSpace(e.Caller)
+		callee := strings.TrimSpace(e.Callee)
+		if caller == "" || callee == "" {
+			continue
+		}
+		key := caller + "\x00" + callee
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		fmt.Fprintf(&b, "- `%s` → `%s` %s\n", caller, callee, pos)
+		n++
+		if n >= max {
+			break
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
 func nodeLabel(path string, meta PackageEvidence) string {
 	label := strings.TrimSpace(meta.Name)
 	// "main" 包名不可区分（多个 cmd/* 都叫 main → 架构图重复标签，见对标评测 gap）。

@@ -379,21 +379,30 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"source":     "knowledge_graph_deterministic",
 		}
 	}
-	// 切片4（task 202606220547）：关键流程调用链图（取首个非空 KeyFlow，确定性渲染）。
+	// 切片4（task 202606220547）→ BE3（task 202606221050）：多条关键流程调用链图（去星形 + 多流程 +
+	// 调用点 file:line 注解，确定性渲染）。最多 3 条真多层链路。
 	flowDiagram := ""
 	flowDiagramMeta := map[string]any{"injected": false}
-	for _, kf := range evidence.KeyFlows {
-		if d, ok := buildCallChainMermaid(kf, defaultMermaidOptions()); ok {
-			flowDiagram = d.Block
-			flowDiagramMeta = map[string]any{
-				"injected":   true,
-				"root":       kf.Root,
-				"node_count": d.NodeCount,
-				"edge_count": d.EdgeCount,
-				"truncated":  d.Truncated,
-				"source":     "knowledge_graph_deterministic",
-			}
-			break
+	if block, metas := renderKeyFlowDiagrams(evidence.KeyFlows, 3); block != "" {
+		flowDiagram = block
+		flowDiagramMeta = map[string]any{
+			"injected": true,
+			"count":    len(metas),
+			"flows":    metas,
+			"source":   "knowledge_graph_deterministic",
+		}
+	}
+	// BE1（task 202606221050）：UML 类图（类型 IMPLEMENTS/EMBEDS 关系与方法契约，确定性渲染）。
+	classDiagram := ""
+	classDiagramMeta := map[string]any{"injected": false}
+	if d, ok := buildClassDiagramMermaid(evidence.TypeRelations, defaultMermaidOptions()); ok {
+		classDiagram = d.Block
+		classDiagramMeta = map[string]any{
+			"injected":   true,
+			"node_count": d.NodeCount,
+			"edge_count": d.EdgeCount,
+			"truncated":  d.Truncated,
+			"source":     "knowledge_graph_deterministic",
 		}
 	}
 	// 切片3（task 202606220519）：分章节聚焦生成 + 确定性装配（替代单轮大 prompt）。
@@ -405,6 +414,7 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 		sourceContext:   sourceContext,
 		archDiagram:     archDiagram,
 		flowDiagram:     flowDiagram,
+		classDiagram:    classDiagram,
 	})
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("compose profile: %w", err)
@@ -433,6 +443,7 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"paradigm":             paradigmMeta(paradigm),
 			"architecture_diagram": archDiagramMeta,
 			"flow_diagram":         flowDiagramMeta,
+			"class_diagram":        classDiagramMeta,
 			"code_context":         srcMeta,
 			"generation":           genMeta,
 			"files": map[string]any{

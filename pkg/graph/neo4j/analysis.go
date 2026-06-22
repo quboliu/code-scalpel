@@ -3,6 +3,8 @@ package neo4j
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -490,6 +492,12 @@ func (c *Client) GetCallees(ctx context.Context, projectID, functionID string, m
 // FlowEdgeData 是关键流程调用链中的一条相邻调用边（caller -> callee）。
 type FlowEdgeData struct {
 	CallerName, CallerQN, CalleeName, CalleeQN string
+	// Position 是该 (caller,callee) 的代表调用点 file:line:col（A7 后相对路径，可能为空），
+	// 供 profile 流程图做 file:line 调用点注解（task 202606221050）。
+	Position string
+	// Depth 是该边在调用链中的最浅 hop 索引（0=root 直接调用，>=1=多层链路）。
+	// 供去星形：单源星形的边全为 depth 0，rankKeyFlows 据此优先真多层流程。
+	Depth int
 }
 
 // KeyFlowData 是一条关键流程：以高扇出函数为 root 的调用链边集。
@@ -498,9 +506,13 @@ type KeyFlowData struct {
 	Edges            []FlowEdgeData
 }
 
-// GetKeyFlows 选出度（fan-out）最高的 top-numFlows 函数作为入口，返回各自的调用链**边**
-// （unwind 路径取相邻边、去重、有界）。供 profile 确定性渲染关键流程图（task 202606220547，
-// 切片4）。只读、有界（depth/edges 上限防爆）。
+// GetKeyFlows 选取关键流程入口并返回各自调用链**边**（unwind 路径取相邻边、去重、有界），
+// 供 profile 确定性渲染关键流程图（task 202606220547 切片4 起；202606221050 增强）。
+//
+// 去星形（对标评测 gap#4 单源星形）：① root 的 fanout 只数 **in-repo callee**（排除 Go SSA
+// 对 runtime 函数的幽灵过度解析——这些 callee file 为空、是星形噪音根源）；② 过选 candidateLimit
+// 条候选 root，由 rankKeyFlows 在 Go 侧按"真多层链路"质量挑 numFlows 条，避免纯广度星形。
+// 同时拉每条边的调用点 position（A7 后相对路径）+ 最浅 depth。只读、有界（depth/edges 上限防爆）。
 func (c *Client) GetKeyFlows(ctx context.Context, projectID string, numFlows, maxDepth, maxEdges int) ([]KeyFlowData, error) {
 	if numFlows <= 0 {
 		numFlows = 2
@@ -511,16 +523,21 @@ func (c *Client) GetKeyFlows(ctx context.Context, projectID string, numFlows, ma
 	if maxEdges <= 0 {
 		maxEdges = 30
 	}
+	candidateLimit := numFlows * 3
+	if candidateLimit > 18 {
+		candidateLimit = 18
+	}
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		rootCursor, err := tx.Run(ctx, `
 			MATCH (r:Entity {project_id: $projectId})
-			WHERE (r:Function OR r:Method) AND NOT r:Deleted AND coalesce(r.name, '') <> ''
-			WITH r, COUNT { (r)-[:CALLS]->() } AS fanout
+			WHERE (r:Function OR r:Method) AND NOT r:Deleted
+			  AND coalesce(r.name, '') <> '' AND coalesce(r.file, '') <> ''
+			WITH r, COUNT { (r)-[:CALLS]->(t) WHERE coalesce(t.file, '') <> '' AND NOT t:Deleted } AS fanout
 			WHERE fanout >= 3
 			RETURN r.id AS id, r.name AS name, coalesce(r.qualified_name, r.name) AS qn
 			ORDER BY fanout DESC, name ASC
-			LIMIT $numFlows
-		`, map[string]any{"projectId": projectID, "numFlows": numFlows})
+			LIMIT $candidateLimit
+		`, map[string]any{"projectId": projectID, "candidateLimit": candidateLimit})
 		if err != nil {
 			return nil, err
 		}
@@ -534,17 +551,19 @@ func (c *Client) GetKeyFlows(ctx context.Context, projectID string, numFlows, ma
 			return nil, err
 		}
 
-		// 按调用深度（root 近端优先）+ 名称确定性排序后再 LIMIT，保证产物可复现。
+		// 边查询：相邻边 + 代表调用点 position（min 确定性）+ 该 (caller,callee) 最浅 depth，
+		// in-repo 过滤（s/d 均有 file），按 depth/名称确定性排序后再 LIMIT，保证产物可复现。
 		edgesQuery := fmt.Sprintf(`
 			MATCH p = (root:Entity {project_id: $projectId, id: $rootId})-[:CALLS*1..%d]->(c)
 			WHERE NOT root:Deleted AND NOT c:Deleted
 			UNWIND range(0, length(p)-1) AS i
-			WITH i, nodes(p)[i] AS s, nodes(p)[i+1] AS d
+			WITH i, nodes(p)[i] AS s, nodes(p)[i+1] AS d, relationships(p)[i] AS rel
 			WHERE NOT s:Deleted AND NOT d:Deleted
 			  AND coalesce(s.name, '') <> '' AND coalesce(d.name, '') <> ''
 			  AND coalesce(s.file, '') <> '' AND coalesce(d.file, '') <> ''
-			WITH s.name AS cn, coalesce(s.qualified_name, s.name) AS cqn, d.name AS dn, coalesce(d.qualified_name, d.name) AS dqn, min(i) AS depth
-			RETURN cn, cqn, dn, dqn
+			WITH s.name AS cn, coalesce(s.qualified_name, s.name) AS cqn, d.name AS dn, coalesce(d.qualified_name, d.name) AS dqn,
+			     min(i) AS depth, min(rel.position) AS pos
+			RETURN cn, cqn, dn, dqn, depth, pos
 			ORDER BY depth ASC, cn ASC, dn ASC
 			LIMIT $maxEdges
 		`, maxDepth)
@@ -560,6 +579,7 @@ func (c *Client) GetKeyFlows(ctx context.Context, projectID string, numFlows, ma
 				flow.Edges = append(flow.Edges, FlowEdgeData{
 					CallerName: asString(r, "cn"), CallerQN: asString(r, "cqn"),
 					CalleeName: asString(r, "dn"), CalleeQN: asString(r, "dqn"),
+					Position: asString(r, "pos"), Depth: asInt(r, "depth"),
 				})
 			}
 			if err := ec.Err(); err != nil {
@@ -574,7 +594,289 @@ func (c *Client) GetKeyFlows(ctx context.Context, projectID string, numFlows, ma
 	if err != nil {
 		return nil, err
 	}
-	return result.([]KeyFlowData), nil
+	return rankKeyFlows(result.([]KeyFlowData), numFlows), nil
+}
+
+// rankKeyFlows 从过选候选里挑 top-numFlows 条"真多层链路"流程（去星形）：优先含 depth≥1 的边
+// （即至少 2 hop 的真层级链路）而非单源星形（边全为 depth 0），再按最大深度、边数、root 名
+// 确定性排序。纯函数、可测，与 GetKeyFlows 的过选配套（task 202606221050）。
+func rankKeyFlows(flows []KeyFlowData, numFlows int) []KeyFlowData {
+	if numFlows <= 0 {
+		numFlows = 2
+	}
+	type scored struct {
+		flow     KeyFlowData
+		maxDepth int
+		edges    int
+	}
+	scoredFlows := make([]scored, 0, len(flows))
+	for _, f := range flows {
+		maxD := 0
+		for _, e := range f.Edges {
+			if e.Depth > maxD {
+				maxD = e.Depth
+			}
+		}
+		scoredFlows = append(scoredFlows, scored{flow: f, maxDepth: maxD, edges: len(f.Edges)})
+	}
+	sort.SliceStable(scoredFlows, func(i, j int) bool {
+		a, b := scoredFlows[i], scoredFlows[j]
+		// 真多层（maxDepth>=1）优先于单源星形（maxDepth==0）
+		if am, bm := a.maxDepth >= 1, b.maxDepth >= 1; am != bm {
+			return am
+		}
+		if a.maxDepth != b.maxDepth {
+			return a.maxDepth > b.maxDepth
+		}
+		if a.edges != b.edges {
+			return a.edges > b.edges
+		}
+		return a.flow.RootName < b.flow.RootName
+	})
+	if numFlows > len(scoredFlows) {
+		numFlows = len(scoredFlows)
+	}
+	out := make([]KeyFlowData, 0, numFlows)
+	for i := 0; i < numFlows; i++ {
+		out = append(out, scoredFlows[i].flow)
+	}
+	return out
+}
+
+// TypeRelNode 是类型关系图里的一个类型节点（struct / interface），带受限的方法清单。
+type TypeRelNode struct {
+	ID, Name, QN, Kind, File string
+	Methods                  []string
+}
+
+// TypeRelEdge 是两个类型间的一条结构关系边（implements / embeds）。
+type TypeRelEdge struct {
+	FromQN, FromName, ToQN, ToName, Kind string
+}
+
+// TypeRelations 是确定性 UML 类图的证据：参与 IMPLEMENTS/EMBEDS 关系的类型 + 其关系边。
+type TypeRelations struct {
+	Nodes []TypeRelNode
+	Edges []TypeRelEdge
+}
+
+// GetTypeRelations 取参与结构关系（IMPLEMENTS 接口实现 / EMBEDS 内嵌）的 in-repo 类型及其关系边，
+// 供 profile 确定性渲染 UML 类图（task 202606221050 BE1）。聚焦"相互关联"的类型（Go 多态/组合的
+// 真相），避免全量类型噪音；节点按关系度数 top-maxTypes 有界，方法名 top-maxMethods 有界，
+// 全程 in-repo（有 file）过滤 + 确定性排序。只读、有界、fail-open（无关系返回空）。
+func (c *Client) GetTypeRelations(ctx context.Context, projectID string, maxTypes, maxMethods int) (TypeRelations, error) {
+	if maxTypes <= 0 {
+		maxTypes = 14
+	}
+	if maxMethods <= 0 {
+		maxMethods = 6
+	}
+	maxEdges := maxTypes * 3
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		// 1) 结构关系边（in-repo），确定性排序后有界。
+		ec, err := tx.Run(ctx, `
+			MATCH (a:Entity {project_id: $projectId})-[r:IMPLEMENTS|EMBEDS]->(b:Entity {project_id: $projectId})
+			WHERE NOT a:Deleted AND NOT b:Deleted
+			  AND coalesce(a.name, '') <> '' AND coalesce(b.name, '') <> ''
+			  AND coalesce(a.file, '') <> '' AND coalesce(b.file, '') <> ''
+			RETURN a.id AS aid, a.name AS an, coalesce(a.qualified_name, a.name) AS aqn,
+			       CASE WHEN a:Interface THEN 'interface' ELSE 'struct' END AS akind,
+			       b.id AS bid, b.name AS bn, coalesce(b.qualified_name, b.name) AS bqn,
+			       CASE WHEN b:Interface THEN 'interface' ELSE 'struct' END AS bkind,
+			       type(r) AS rel
+			ORDER BY rel ASC, an ASC, bn ASC
+			LIMIT $maxEdges
+		`, map[string]any{"projectId": projectID, "maxEdges": maxEdges})
+		if err != nil {
+			return nil, err
+		}
+		type rawNode struct {
+			id, name, qn, kind, file string
+			degree                   int
+		}
+		nodes := map[string]*rawNode{}
+		type rawEdge struct{ fromID, fromName, fromQN, toID, toName, toQN, kind string }
+		var edges []rawEdge
+		ensure := func(id, name, qn, kind string) {
+			if _, ok := nodes[id]; !ok {
+				nodes[id] = &rawNode{id: id, name: name, qn: qn, kind: kind}
+			}
+			nodes[id].degree++
+		}
+		for ec.Next(ctx) {
+			r := ec.Record()
+			aid, bid := asString(r, "aid"), asString(r, "bid")
+			if aid == "" || bid == "" || aid == bid {
+				continue
+			}
+			ensure(aid, asString(r, "an"), asString(r, "aqn"), asString(r, "akind"))
+			ensure(bid, asString(r, "bn"), asString(r, "bqn"), asString(r, "bkind"))
+			edges = append(edges, rawEdge{
+				fromID: aid, fromName: asString(r, "an"), fromQN: asString(r, "aqn"),
+				toID: bid, toName: asString(r, "bn"), toQN: asString(r, "bqn"),
+				kind: strings.ToLower(asString(r, "rel")),
+			})
+		}
+		if err := ec.Err(); err != nil {
+			return nil, err
+		}
+		if len(nodes) == 0 {
+			return TypeRelations{}, nil
+		}
+
+		// 2) 节点按度数 top-maxTypes 有界（确定性：度数 desc，名称 asc）。
+		ordered := make([]*rawNode, 0, len(nodes))
+		for _, n := range nodes {
+			ordered = append(ordered, n)
+		}
+		sort.SliceStable(ordered, func(i, j int) bool {
+			if ordered[i].degree != ordered[j].degree {
+				return ordered[i].degree > ordered[j].degree
+			}
+			return ordered[i].name < ordered[j].name
+		})
+		if len(ordered) > maxTypes {
+			ordered = ordered[:maxTypes]
+		}
+		kept := map[string]bool{}
+		ids := make([]string, 0, len(ordered))
+		for _, n := range ordered {
+			kept[n.id] = true
+			ids = append(ids, n.id)
+		}
+
+		// 3) 取保留节点的方法名（DEFINES→Method），确定性排序，Go 侧按 maxMethods 截断。
+		mc, err := tx.Run(ctx, `
+			MATCH (t:Entity {project_id: $projectId})-[:DEFINES]->(m:Method)
+			WHERE t.id IN $ids AND NOT m:Deleted AND coalesce(m.name, '') <> ''
+			WITH t.id AS tid, m.name AS mn
+			ORDER BY tid ASC, mn ASC
+			WITH tid, collect(DISTINCT mn) AS methods
+			RETURN tid, methods
+		`, map[string]any{"projectId": projectID, "ids": ids})
+		if err != nil {
+			return nil, err
+		}
+		methodsByID := map[string][]string{}
+		for mc.Next(ctx) {
+			r := mc.Record()
+			tid := asString(r, "tid")
+			raw, _ := r.Get("methods")
+			if arr, ok := raw.([]any); ok {
+				ms := make([]string, 0, len(arr))
+				for _, v := range arr {
+					if s, ok := v.(string); ok && s != "" {
+						ms = append(ms, s)
+					}
+				}
+				if len(ms) > maxMethods {
+					ms = ms[:maxMethods]
+				}
+				methodsByID[tid] = ms
+			}
+		}
+		if err := mc.Err(); err != nil {
+			return nil, err
+		}
+
+		out := TypeRelations{}
+		for _, n := range ordered {
+			out.Nodes = append(out.Nodes, TypeRelNode{
+				ID: n.id, Name: n.name, QN: n.qn, Kind: n.kind, File: n.file,
+				Methods: methodsByID[n.id],
+			})
+		}
+		for _, e := range edges {
+			if !kept[e.fromID] || !kept[e.toID] {
+				continue // 端点被裁剪则丢边，避免悬空引用
+			}
+			out.Edges = append(out.Edges, TypeRelEdge{
+				FromQN: e.fromQN, FromName: e.fromName,
+				ToQN: e.toQN, ToName: e.toName, Kind: e.kind,
+			})
+		}
+		return out, nil
+	})
+	if err != nil {
+		return TypeRelations{}, err
+	}
+	return result.(TypeRelations), nil
+}
+
+// InterfaceSurfaceItem 是对外接口面里的一个符号（导出接口或导出入口函数）。
+type InterfaceSurfaceItem struct {
+	Name, QN, File string
+	Implementers   int // 接口：in-repo 实现者数（关键抽象度；Go 接口方法不以边建模，故用实现者数刻画）
+	Fanout         int // 函数：in-repo 扇出（入口重要度）
+}
+
+// InterfaceSurface 是项目对外接口与边界的图谱真相：导出接口（契约）+ 导出入口函数（公开面）。
+type InterfaceSurface struct {
+	Interfaces     []InterfaceSurfaceItem
+	EntryFunctions []InterfaceSurfaceItem
+}
+
+// GetInterfaceSurface 取项目对外接口面的图谱真相（task 202606221050 BE4）：导出接口（首字母大写、
+// in-repo）按方法数排序的契约清单 + 导出入口函数按 in-repo 扇出排序的公开面清单。只读、有界、
+// 确定性。IR 无 HTTP Route/Endpoint 节点（codex 设计门已核），故对外 API 以"导出符号面"为图谱真相，
+// HTTP 路由细节交由检索源码 + LLM 引用（带 file:line）补，不在此处臆造路由事实。
+func (c *Client) GetInterfaceSurface(ctx context.Context, projectID string, maxIfaces, maxFuncs int) (InterfaceSurface, error) {
+	if maxIfaces <= 0 {
+		maxIfaces = 16
+	}
+	if maxFuncs <= 0 {
+		maxFuncs = 16
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		out := InterfaceSurface{}
+		ic, err := tx.Run(ctx, `
+			MATCH (i:Interface {project_id: $projectId})
+			WHERE coalesce(i.file, '') <> '' AND NOT i:Deleted AND i.name =~ '^[A-Z].*'
+			WITH i, COUNT { (x:Entity {project_id: $projectId})-[:IMPLEMENTS]->(i) WHERE NOT x:Deleted AND coalesce(x.file, '') <> '' } AS impls
+			RETURN i.name AS name, coalesce(i.qualified_name, i.name) AS qn, i.file AS file, impls
+			ORDER BY impls DESC, name ASC
+			LIMIT $maxIfaces
+		`, map[string]any{"projectId": projectID, "maxIfaces": maxIfaces})
+		if err != nil {
+			return nil, err
+		}
+		for ic.Next(ctx) {
+			r := ic.Record()
+			out.Interfaces = append(out.Interfaces, InterfaceSurfaceItem{
+				Name: asString(r, "name"), QN: asString(r, "qn"), File: asString(r, "file"), Implementers: asInt(r, "impls"),
+			})
+		}
+		if err := ic.Err(); err != nil {
+			return nil, err
+		}
+
+		fc, err := tx.Run(ctx, `
+			MATCH (f:Function {project_id: $projectId})
+			WHERE coalesce(f.file, '') <> '' AND NOT f:Deleted AND f.name =~ '^[A-Z].*'
+			WITH f, COUNT { (f)-[:CALLS]->(t) WHERE coalesce(t.file, '') <> '' AND NOT t:Deleted } AS fanout
+			WHERE fanout >= 1
+			RETURN f.name AS name, coalesce(f.qualified_name, f.name) AS qn, f.file AS file, fanout
+			ORDER BY fanout DESC, name ASC
+			LIMIT $maxFuncs
+		`, map[string]any{"projectId": projectID, "maxFuncs": maxFuncs})
+		if err != nil {
+			return nil, err
+		}
+		for fc.Next(ctx) {
+			r := fc.Record()
+			out.EntryFunctions = append(out.EntryFunctions, InterfaceSurfaceItem{
+				Name: asString(r, "name"), QN: asString(r, "qn"), File: asString(r, "file"), Fanout: asInt(r, "fanout"),
+			})
+		}
+		if err := fc.Err(); err != nil {
+			return nil, err
+		}
+		return out, nil
+	})
+	if err != nil {
+		return InterfaceSurface{}, err
+	}
+	return result.(InterfaceSurface), nil
 }
 
 // GetCallPath finds the shortest call path between two functions.

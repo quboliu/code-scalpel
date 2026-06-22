@@ -19,17 +19,22 @@ type profileInput struct {
 	sourceContext   string // 切片2 检索的真实源码（含 file:line）
 	archDiagram     string // 切片1 确定性架构 mermaid block（"" 表示无）
 	flowDiagram     string // 切片4 确定性关键流程调用链 mermaid block（"" 表示无）
+	classDiagram    string // BE1 确定性 UML 类图 mermaid block（"" 表示无）
 }
 
-// sectionSpec 声明式描述一节：写什么、喂哪部分证据、是否要源码/架构图。
+// sectionSpec 声明式描述一节：写什么、喂哪部分证据、是否要源码/架构图/类图。
 type sectionSpec struct {
-	key              string
-	title            string
-	instruction      string
-	evidenceOf       func(ProjectEvidence) string
-	needsSource      bool
-	needsDiagram     bool
-	needsFlowDiagram bool
+	key               string
+	title             string
+	instruction       string
+	evidenceOf        func(ProjectEvidence) string
+	needsSource       bool
+	needsDiagram      bool
+	needsFlowDiagram  bool
+	needsClassDiagram bool
+	// condition 为 nil 表示恒出该节；非 nil 且返回 false 则确定性跳过该节（如类图/接口证据为空时
+	// 不生成对应节，避免空壳）。这是 codex 设计门认可的「静态条件出节」而非 LLM planner（task 202606221050）。
+	condition func(profileInput) bool
 }
 
 // profileSectionSpecs 定义画像章节（映射既有 7 节契约，按节路由证据/源码/图）。
@@ -51,6 +56,25 @@ func profileSectionSpecs() []sectionSpec {
 			key: "modules", title: "主要模块与结构地图",
 			instruction: "按包拓扑解释主要模块各自的职责与边界；用列表或小标题组织。",
 			evidenceOf:  func(e ProjectEvidence) string { return formatPackages(e.Packages, 40) },
+		},
+		{
+			key: "types", title: "类型关系与数据模型",
+			instruction:       "解读下方 UML 类图所示的核心类型关系（接口实现 implements / 内嵌 embeds / 组合）：说明关键类型的职责、接口契约与多态/复用结构。类图必须原样嵌入本节；只解读图中确有的类型与关系，不臆造字段。",
+			evidenceOf:        func(e ProjectEvidence) string { return sectionEvidenceTypeRelations(e) },
+			needsClassDiagram: true,
+			// 仅当存在类型关系（类图非空）时出节，避免无 OO 结构的项目产出空壳。
+			condition: func(in profileInput) bool { return strings.TrimSpace(in.classDiagram) != "" },
+		},
+		{
+			key: "interfaces", title: "对外接口与边界",
+			instruction: "基于下方图谱确认的导出接口（契约）与导出入口函数，说明项目对外暴露的能力边界、关键接口契约与公开入口；若检索源码中出现 HTTP 路由 / CLI 命令等对外端点，可引用并标注 file:line，但**不得臆造证据未含的端点**。",
+			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceInterfaceBoundary(e) },
+			needsSource: true,
+			// 仅当存在导出接口或入口函数时出节（条件出节，非 planner）。
+			condition: func(in profileInput) bool {
+				ib := in.evidence.InterfaceBoundary
+				return len(ib.Interfaces) > 0 || len(ib.EntryFuncs) > 0
+			},
 		},
 		{
 			key: "flows", title: "核心运行链路与关键入口",
@@ -97,6 +121,15 @@ func newProfileComposer(provider TextGenerationProvider, model string) *profileC
 // Compose 分章节聚焦生成 + 确定性装配。单节失败 fail-open（跳过并记录），全失败才报错。
 func (c *profileComposer) Compose(ctx context.Context, in profileInput) (string, map[string]any, error) {
 	specs := profileSectionSpecs()
+	// 确定性条件出节（task 202606221050）：跳过 condition 返回 false 的节（如类图/接口证据为空时
+	// 不生成对应节）。固定 sectionSpec 上的静态条件，非 LLM planner —— 保前端 `## 标题` 契约。
+	active := make([]sectionSpec, 0, len(specs))
+	for _, s := range specs {
+		if s.condition == nil || s.condition(in) {
+			active = append(active, s)
+		}
+	}
+	specs = active
 	outline := sectionOutline(specs)
 
 	results := make([]string, len(specs))
@@ -128,7 +161,10 @@ func (c *profileComposer) Compose(ctx context.Context, in profileInput) (string,
 				section = section + "\n\n> 下图由 Code Scalpel 知识图谱确定性生成（包依赖 / 跨包调用），非模型绘制。\n\n" + strings.TrimSpace(in.archDiagram)
 			}
 			if specs[i].needsFlowDiagram && strings.TrimSpace(in.flowDiagram) != "" {
-				section = section + "\n\n> 下图由 Code Scalpel 知识图谱调用链确定性生成（函数级 CALLS 链路），非模型绘制。\n\n" + strings.TrimSpace(in.flowDiagram)
+				section = section + "\n\n> 以下流程图由 Code Scalpel 知识图谱调用链确定性生成（函数级 CALLS 链路 + 调用点 file:line），非模型绘制。\n\n" + strings.TrimSpace(in.flowDiagram)
+			}
+			if specs[i].needsClassDiagram && strings.TrimSpace(in.classDiagram) != "" {
+				section = section + "\n\n> 下图由 Code Scalpel 知识图谱确定性生成（类型 IMPLEMENTS/EMBEDS 关系与方法契约），非模型绘制。\n\n" + strings.TrimSpace(in.classDiagram)
 			}
 			results[i] = section
 		}(i)
@@ -190,6 +226,9 @@ func (c *profileComposer) generateSection(ctx context.Context, in profileInput, 
 	}
 	if spec.needsFlowDiagram && strings.TrimSpace(in.flowDiagram) != "" {
 		p.WriteString("\n说明：本节正文后会**自动附上由知识图谱调用链确定性生成的关键流程图**（函数级 CALLS 链路）。请在文字中引导读者结合该图理解执行路径，**不要自己绘制 mermaid**。\n")
+	}
+	if spec.needsClassDiagram && strings.TrimSpace(in.classDiagram) != "" {
+		p.WriteString("\n说明：本节正文后会**自动附上一张由知识图谱确定性生成的 UML 类图**（类型 IMPLEMENTS/EMBEDS 关系与方法契约）。请在文字中引导读者结合该图理解类型关系，**不要自己绘制 mermaid 或代码块图**。\n")
 	}
 	if spec.needsSource && strings.TrimSpace(in.sourceContext) != "" {
 		fmt.Fprintf(&p, "\n代表性真实源码（引用具体实现处标注 file:line）：\n%s\n", in.sourceContext)
@@ -312,4 +351,73 @@ func sectionEvidenceQuality(e ProjectEvidence) string {
 		return "未在当前证据中确认"
 	}
 	return out
+}
+
+func sectionEvidenceTypeRelations(e ProjectEvidence) string {
+	tr := e.TypeRelations
+	if len(tr.Types) == 0 {
+		return "未在当前证据中确认"
+	}
+	// QN→展示短名映射（关系端点以 QN 身份存储，渲染时还原为可读短名）。
+	displayOf := make(map[string]string, len(tr.Types))
+	for _, t := range tr.Types {
+		if t.QN != "" {
+			displayOf[t.QN] = t.Name
+		}
+	}
+	resolve := func(qn string) string {
+		if d, ok := displayOf[qn]; ok && d != "" {
+			return d
+		}
+		return qn
+	}
+	var b strings.Builder
+	b.WriteString("核心类型（kind / 方法契约）：\n")
+	for i, t := range tr.Types {
+		if i >= 20 {
+			break
+		}
+		methods := strings.Join(t.Methods, ", ")
+		if methods == "" {
+			methods = "（无方法证据）"
+		}
+		fmt.Fprintf(&b, "- %s（%s）：%s\n", t.Name, t.Kind, methods)
+	}
+	if len(tr.Relations) > 0 {
+		b.WriteString("\n类型关系（from kind to）：\n")
+		for i, r := range tr.Relations {
+			if i >= 30 {
+				break
+			}
+			fmt.Fprintf(&b, "- %s %s %s\n", resolve(r.From), r.Kind, resolve(r.To))
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func sectionEvidenceInterfaceBoundary(e ProjectEvidence) string {
+	ib := e.InterfaceBoundary
+	if len(ib.Interfaces) == 0 && len(ib.EntryFuncs) == 0 {
+		return "未在当前证据中确认"
+	}
+	var b strings.Builder
+	if len(ib.Interfaces) > 0 {
+		b.WriteString("导出接口（契约 / 方法数 / 定义文件）：\n")
+		for i, it := range ib.Interfaces {
+			if i >= 16 {
+				break
+			}
+			fmt.Fprintf(&b, "- %s（%s）%s\n", it.Name, it.Detail, it.File)
+		}
+	}
+	if len(ib.EntryFuncs) > 0 {
+		b.WriteString("\n导出入口函数（公开面 / 扇出 / 定义文件）：\n")
+		for i, it := range ib.EntryFuncs {
+			if i >= 16 {
+				break
+			}
+			fmt.Fprintf(&b, "- %s（%s）%s\n", it.Name, it.Detail, it.File)
+		}
+	}
+	return strings.TrimSpace(b.String())
 }

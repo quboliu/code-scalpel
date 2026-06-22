@@ -25,3 +25,18 @@ func TestNormalizeGraphPackagePath_RejectsReceiverFragments(t *testing.T) {
 		}
 	}
 }
+
+func TestFlowEdgeDisplayPosition(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"pkg/queue/listener.go:175:13", "pkg/queue/listener.go:175"}, // file:line:col → file:line
+		{"cmd/worker/main.go:42", "cmd/worker/main.go:42"},            // file:line 原样
+		{"cmd/worker/main.go", "cmd/worker/main.go"},                  // 仅 file 原样
+		{"", ""},                                                      // 空安全
+		{"  pkg/x.go:9:1  ", "pkg/x.go:9"},                            // trim + 丢列号
+	}
+	for _, c := range cases {
+		if got := flowEdgeDisplayPosition(c.in); got != c.want {
+			t.Errorf("flowEdgeDisplayPosition(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

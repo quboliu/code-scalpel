@@ -374,6 +374,21 @@ func TestProfileHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testin
 		PackageRelations: []PackageRelationEvidence{
 			{Source: "cmd/worker", Target: "pkg/artifact", Count: 2, Kind: "calls"},
 		},
+		// 类型关系 + 对外接口面：触发 BE1「类型关系与数据模型」与 BE4「对外接口与边界」两条件节
+		// （task 202606221050），使条件出节全部命中，调用数 = len(profileSectionSpecs())。
+		TypeRelations: TypeRelationsEvidence{
+			Types: []TypeMemberEvidence{
+				{QN: "pkg/x.Loader", Name: "Loader", Kind: "interface", Methods: []string{"Load"}},
+				{QN: "pkg/x.FileLoader", Name: "FileLoader", Kind: "struct", Methods: []string{"Load"}},
+			},
+			Relations: []TypeRelationEdgeEvidence{
+				{From: "pkg/x.FileLoader", To: "pkg/x.Loader", Kind: "implements"},
+			},
+		},
+		InterfaceBoundary: InterfaceBoundaryEvidence{
+			Interfaces: []InterfaceSurfaceEvidence{{Name: "Loader", Detail: "1 方法", File: "pkg/x/loader.go"}},
+			EntryFuncs: []InterfaceSurfaceEvidence{{Name: "Run", Detail: "扇出 3", File: "cmd/worker/main.go"}},
+		},
 		Summary: GraphEvidenceSummary{Packages: 3, Functions: 14, Calls: 2},
 	}})
 
