@@ -101,7 +101,7 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 					Id:            methodNodeID,
 					Type:          irv1.NodeType_NODE_TYPE_METHOD,
 					Name:          m.Name,
-					QualifiedName: fmt.Sprintf("(%s).%s", s.Name, m.Name),
+					QualifiedName: methodQualifiedName(pkg.PkgPath, s.Name, m.Name),
 					Location:      parseLocation(m.Position),
 					Properties:    map[string]string{"signature": m.Signature},
 				}, "METHOD")
@@ -280,7 +280,7 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 					Id:            methodNodeID,
 					Type:          irv1.NodeType_NODE_TYPE_METHOD,
 					Name:          m.Name,
-					QualifiedName: fmt.Sprintf("(%s).%s", nt.Name, m.Name),
+					QualifiedName: methodQualifiedName(pkg.PkgPath, nt.Name, m.Name),
 					Location:      parseLocation(m.Position),
 					Properties:    map[string]string{"signature": m.Signature},
 				}, "METHOD")
@@ -381,7 +381,7 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 						Id:            targetID,
 						Type:          irv1.NodeType_NODE_TYPE_METHOD,
 						Name:          node.Name,
-						QualifiedName: fmt.Sprintf("(%s).%s", recv, node.Name),
+						QualifiedName: methodQualifiedName(pkgPath, recv, node.Name),
 						Properties:    map[string]string{"receiver": recv},
 					}, "METHOD")
 				} else {
@@ -476,6 +476,18 @@ func parseLocation(pos string) *irv1.Location {
 
 func funcKey(pkgPath, receiver, name string) string {
 	return fmt.Sprintf("%s|%s|%s", pkgPath, receiver, name)
+}
+
+// methodQualifiedName 构造方法的 qualified_name，**带包限定**：`pkg/path.(Receiver).Method`。
+// 与函数（pkg/path.Func）、结构体（pkg/path.Struct）的 qn 一致，让下游按包归并的查询
+// （pkg/graph/neo4j entityPackageExpr 的 `.(` 分支）能正确切出包，而非把受体名当成包
+// （task 202606220410：根治 Go 方法 qn 缺包导致的 (Receiver) 伪包）。pkgPath 为空时退回
+// 旧形态 (Receiver).Method（包不可解析，下游自然归为 unknown/剔除）。
+func methodQualifiedName(pkgPath, receiver, name string) string {
+	if strings.TrimSpace(pkgPath) == "" {
+		return fmt.Sprintf("(%s).%s", receiver, name)
+	}
+	return fmt.Sprintf("%s.(%s).%s", pkgPath, receiver, name)
 }
 
 func baseTypeName(typeStr string) string {
