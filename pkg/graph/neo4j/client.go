@@ -11,6 +11,7 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/vocabulary"
 )
 
 // Client wraps the Neo4j driver with application-specific methods.
@@ -1651,19 +1652,6 @@ type EntityRelation struct {
 	TargetFile          string
 }
 
-// validEntityTypes is the allow-list of entity labels accepted by catalog queries.
-var validEntityTypes = map[string]bool{
-	"Package": true, "File": true, "Class": true, "Struct": true,
-	"Interface": true, "Function": true, "Method": true, "Variable": true,
-	"Constant": true, "Enum": true, "TypeAlias": true, "Field": true,
-	"Parameter": true,
-}
-
-// IsValidEntityType checks whether a type string is a known entity label.
-func IsValidEntityType(t string) bool {
-	return validEntityTypes[t]
-}
-
 // GetCatalogSummary returns per-type entity counts for a project.
 func (c *Client) GetCatalogSummary(ctx context.Context, projectID string) ([]CatalogTypeCount, error) {
 	query := `
@@ -1700,7 +1688,7 @@ func (c *Client) GetCatalogSummary(ctx context.Context, projectID string) ([]Cat
 
 // GetCatalogEntities returns a paginated list of entities of a given type.
 func (c *Client) GetCatalogEntities(ctx context.Context, projectID, entityType string, page, pageSize int, search string) ([]CatalogEntity, int, error) {
-	if !IsValidEntityType(entityType) {
+	if !vocabulary.IsCatalogEntityLabel(entityType) {
 		return nil, 0, fmt.Errorf("unsupported entity type: %s", entityType)
 	}
 

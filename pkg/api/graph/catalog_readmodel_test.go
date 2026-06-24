@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -99,5 +100,22 @@ func TestCatalogMethodsUseInjectedCatalogReader(t *testing.T) {
 	}
 	if reader.Limits[relationsKey] != 100 {
 		t.Fatalf("relation limit = %d, want 100", reader.Limits[relationsKey])
+	}
+}
+
+func TestCatalogEntitiesRejectsUnsupportedEntityType(t *testing.T) {
+	db := newLayoutRebuildTestDB(t)
+	projectID := uuid.New()
+	ownerID := uuid.New()
+	insertLayoutRebuildProject(t, db, projectID, ownerID)
+
+	svc := NewService(db, config.GraphConfig{})
+
+	_, err := svc.GetCatalogEntities(context.Background(), projectID, ownerID, "Entity", 1, 20, "")
+	if err == nil {
+		t.Fatal("GetCatalogEntities returned nil error, want unsupported entity type")
+	}
+	if !strings.Contains(err.Error(), "unsupported entity type: Entity") {
+		t.Fatalf("GetCatalogEntities error = %v, want unsupported entity type", err)
 	}
 }

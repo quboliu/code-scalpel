@@ -23,8 +23,8 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/vocabulary"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
@@ -1147,7 +1147,7 @@ func (s *Service) GetCatalogEntities(ctx context.Context, projectID, userID uuid
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
-	if !neo4j.IsValidEntityType(entityType) {
+	if !vocabulary.IsCatalogEntityLabel(entityType) {
 		return nil, fmt.Errorf("unsupported entity type: %s", entityType)
 	}
 	if page < 1 {
