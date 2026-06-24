@@ -5,18 +5,18 @@ import (
 	"errors"
 	"testing"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 func TestFileGraphFakeReturnsProjectFileScopedResult(t *testing.T) {
 	key := FileGraphKey("p1", "pkg/run.go")
-	result := &neo4jclient.FileGraphResult{
+	result := &query.FileGraphResult{
 		FilePath:      "pkg/run.go",
 		InternalCount: 1,
-		Nodes:         []neo4jclient.FileGraphNode{{ID: "n1", Name: "Run", Internal: true}},
+		Nodes:         []query.FileGraphNode{{ID: "n1", Name: "Run", Internal: true}},
 	}
 	fake := &FileGraphFake{
-		Results:      map[string]*neo4jclient.FileGraphResult{key: result},
+		Results:      map[string]*query.FileGraphResult{key: result},
 		MaxExternals: map[string]int{},
 	}
 

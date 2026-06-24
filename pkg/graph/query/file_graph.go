@@ -1,14 +1,37 @@
 package query
 
-import (
-	"context"
+import "context"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-)
+// FileGraphNode represents a node in a file-scoped graph.
+type FileGraphNode struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	QualifiedName string `json:"qualified_name"`
+	Type          string `json:"type"`
+	File          string `json:"file"`
+	StartLine     int    `json:"start_line"`
+	EndLine       int    `json:"end_line"`
+	Internal      bool   `json:"internal"`
+}
 
-// FileGraphReader is the file-scoped graph seam. The DTO still lives in
-// pkg/graph/neo4j while this slice removes direct *neo4j.Client knowledge from
-// Graph HTTP service.
+// FileGraphEdge represents an edge in a file-scoped graph.
+type FileGraphEdge struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+	Type   string `json:"type"`
+}
+
+// FileGraphResult holds the complete file-scoped graph.
+type FileGraphResult struct {
+	Nodes         []FileGraphNode `json:"nodes"`
+	Edges         []FileGraphEdge `json:"edges"`
+	FilePath      string          `json:"file_path"`
+	InternalCount int             `json:"internal_count"`
+	ExternalCount int             `json:"external_count"`
+	Truncated     bool            `json:"truncated"`
+}
+
+// FileGraphReader is the file-scoped graph seam.
 type FileGraphReader interface {
-	FileGraph(ctx context.Context, projectID, filePath string, maxExternal int) (*neo4jclient.FileGraphResult, error)
+	FileGraph(ctx context.Context, projectID, filePath string, maxExternal int) (*FileGraphResult, error)
 }

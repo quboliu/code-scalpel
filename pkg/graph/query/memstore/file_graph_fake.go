@@ -4,20 +4,19 @@ import (
 	"context"
 	"fmt"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // FileGraphFake is an in-memory query.FileGraphReader for Graph service tests.
 type FileGraphFake struct {
-	Results      map[string]*neo4jclient.FileGraphResult
+	Results      map[string]*query.FileGraphResult
 	Errors       map[string]error
 	MaxExternals map[string]int
 }
 
 var _ query.FileGraphReader = (*FileGraphFake)(nil)
 
-func (f *FileGraphFake) FileGraph(_ context.Context, projectID, filePath string, maxExternal int) (*neo4jclient.FileGraphResult, error) {
+func (f *FileGraphFake) FileGraph(_ context.Context, projectID, filePath string, maxExternal int) (*query.FileGraphResult, error) {
 	if f == nil {
 		return nil, nil
 	}

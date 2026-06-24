@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
@@ -20,17 +20,17 @@ func TestGetFileGraphUsesInjectedFileGraphReader(t *testing.T) {
 	filePath := "pkg/run.go"
 	key := memstore.FileGraphKey(projectID.String(), filePath)
 	reader := &memstore.FileGraphFake{
-		Results: map[string]*neo4jclient.FileGraphResult{
+		Results: map[string]*query.FileGraphResult{
 			key: {
 				FilePath:      filePath,
 				InternalCount: 1,
 				ExternalCount: 1,
 				Truncated:     false,
-				Nodes: []neo4jclient.FileGraphNode{
+				Nodes: []query.FileGraphNode{
 					{ID: "n1", Name: "Run", Type: "Function", File: filePath, Internal: true},
 					{ID: "n2", Name: "Next", Type: "Function", File: "pkg/next.go", Internal: false},
 				},
-				Edges: []neo4jclient.FileGraphEdge{{Source: "n1", Target: "n2", Type: "CALLS"}},
+				Edges: []query.FileGraphEdge{{Source: "n1", Target: "n2", Type: "CALLS"}},
 			},
 		},
 		MaxExternals: map[string]int{},
