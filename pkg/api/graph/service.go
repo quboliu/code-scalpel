@@ -52,6 +52,7 @@ type Service struct {
 	catalogReader   query.CatalogReader
 	fileGraphReader query.FileGraphReader
 	browseReader    query.GraphBrowseReader
+	schemaReader    query.GraphSchemaReader
 	llmProvider     generation.CompletionProvider
 	llmModel        string
 	ragPipeline     *rag.Pipeline
@@ -98,6 +99,7 @@ type ReadModel interface {
 	CatalogReader() query.CatalogReader
 	FileGraphReader() query.FileGraphReader
 	GraphBrowseReader() query.GraphBrowseReader
+	GraphSchemaReader() query.GraphSchemaReader
 }
 
 type mapGeoEntry struct {
@@ -176,6 +178,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.catalogReader = readModel.CatalogReader()
 	s.fileGraphReader = readModel.FileGraphReader()
 	s.browseReader = readModel.GraphBrowseReader()
+	s.schemaReader = readModel.GraphSchemaReader()
 	return s
 }
 
@@ -1797,11 +1800,7 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 		return nil, fmt.Errorf("LLM provider is not configured")
 	}
 
-	schema, err := s.neo4jClient.GetGraphSchema(ctx, projectID.String())
-	if err != nil {
-		slog.Warn("failed to get graph schema for QA", "error", err)
-		schema = "Schema unavailable"
-	}
+	schema := s.graphSchemaForQA(ctx, projectID.String())
 
 	systemPrompt := buildQASystemPrompt(schema)
 
@@ -1836,6 +1835,22 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 	}
 
 	return resp, nil
+}
+
+func (s *Service) graphSchemaForQA(ctx context.Context, projectID string) string {
+	if s.schemaReader == nil {
+		slog.Warn("graph schema reader is not configured; using fallback QA schema")
+		return "Schema unavailable"
+	}
+	schema, err := s.schemaReader.GraphSchema(ctx, projectID)
+	if err != nil {
+		slog.Warn("failed to get graph schema for QA", "error", err)
+		return "Schema unavailable"
+	}
+	if strings.TrimSpace(schema) == "" {
+		return "Schema unavailable"
+	}
+	return schema
 }
 
 // askQuestionCypherOnlyStream is the streaming envelope around askQuestionCypherOnly. It

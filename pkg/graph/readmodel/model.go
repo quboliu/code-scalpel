@@ -33,6 +33,7 @@ type Readers struct {
 	Catalog   query.CatalogReader
 	FileGraph query.FileGraphReader
 	Browse    query.GraphBrowseReader
+	Schema    query.GraphSchemaReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -65,6 +66,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Catalog:   neo4jstore.NewCatalogAdapter(client),
 		FileGraph: neo4jstore.NewFileGraphAdapter(client),
 		Browse:    neo4jstore.NewGraphBrowseAdapter(client),
+		Schema:    neo4jstore.NewGraphSchemaAdapter(client),
 	})
 }
 
@@ -154,4 +156,12 @@ func (m *Model) GraphBrowseReader() query.GraphBrowseReader {
 		return nil
 	}
 	return m.readers.Browse
+}
+
+// GraphSchemaReader returns the text-to-Cypher graph schema Interface.
+func (m *Model) GraphSchemaReader() query.GraphSchemaReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Schema
 }

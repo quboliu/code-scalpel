@@ -20,6 +20,7 @@ type serviceTestReadModel struct {
 	catalog   query.CatalogReader
 	fileGraph query.FileGraphReader
 	browse    query.GraphBrowseReader
+	schema    query.GraphSchemaReader
 }
 
 func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
@@ -31,6 +32,7 @@ func (m serviceTestReadModel) KnowledgeReader() query.KnowledgeReader     { retu
 func (m serviceTestReadModel) CatalogReader() query.CatalogReader         { return m.catalog }
 func (m serviceTestReadModel) FileGraphReader() query.FileGraphReader     { return m.fileGraph }
 func (m serviceTestReadModel) GraphBrowseReader() query.GraphBrowseReader { return m.browse }
+func (m serviceTestReadModel) GraphSchemaReader() query.GraphSchemaReader { return m.schema }
 
 func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{
