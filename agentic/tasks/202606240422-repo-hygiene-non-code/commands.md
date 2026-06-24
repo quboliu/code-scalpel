@@ -29,3 +29,10 @@
 | 25 | `cutoff=202606010000 ... git mv ...` | 将无外部引用旧任务归档到 `_archive/YYYY-MM/` | 成功，移动 388 个目录，跳过 59 个外部引用目录和 1 个非 dated 目录 |
 | 26 | `find agentic/tasks ... | wc -l` | 统计归档后目录数量 | 成功，顶层 426 个，归档月份 3 个，归档任务 388 个 |
 | 27 | `git grep` 校验归档目录 task-id | 确认已归档 task-id 未在任务目录外被引用 | 成功，`external_reference_hits=0` |
+| 28 | `git add ... && git commit ...` | 提交第三批任务归档 | 成功，提交 `d0e52c53` |
+| 29 | `git status --short --branch` | 最终工作区状态验证 | 成功，`main` ahead `origin/main` 11 个提交，无未提交文件 |
+| 30 | `git ls-files .env/.env.example` 与 `git check-ignore` | 最终验证 env 跟踪和 ignore 状态 | 成功，`.env` 未跟踪、本地保留且被 ignore，`.env.example` 被跟踪且不被 ignore |
+| 31 | `find agentic/tasks ... | wc -l` | 最终验证任务归档数量 | 成功，顶层 426 个，归档任务 388 个，归档月份 3 个 |
+| 32 | `git grep` 校验归档目录 task-id | 最终验证归档目录没有外部引用 | 成功，`external_reference_hits=0` |
+| 33 | `git log --oneline -5` | 确认分批提交历史 | 成功，看到 `b78025a7`、`c8118f52`、`d0e52c53` |
+| 34 | `apply_patch` | 新增 04 验证记录、05 交付总结并补 commands | 成功 |
