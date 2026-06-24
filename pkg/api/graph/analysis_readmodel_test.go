@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
+	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
@@ -236,6 +238,99 @@ func TestAnalysisComplexityUsesInjectedQualityReader(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].ID != "fn:complex" || got[0].Count != 18 {
 		t.Fatalf("complexity response = %#v, want injected complexity entry", got)
+	}
+}
+
+func TestAnalysisListSnapshotsUsesInjectedSnapshotReader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	projectID := uuid.New()
+	userID := uuid.New()
+	createdAt := time.Unix(123, 0).UTC()
+	reader := &memstore.SnapshotFake{
+		ListSnapshotsFunc: func(_ context.Context, projectID string) ([]neo4jclient.Snapshot, error) {
+			return []neo4jclient.Snapshot{{
+				ID:        "snap-1",
+				ProjectID: projectID,
+				Version:   7,
+				CreatedAt: createdAt,
+				Status:    "active",
+			}}, nil
+		},
+	}
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{snapshot: reader})
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/analysis/snapshots", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if len(reader.ListSnapshotsCalls) != 1 || reader.ListSnapshotsCalls[0].ProjectID != projectID.String() {
+		t.Fatalf("ListSnapshotsCalls = %#v, want project=%q", reader.ListSnapshotsCalls, projectID.String())
+	}
+	var got []neo4jclient.Snapshot
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != "snap-1" || got[0].Version != 7 {
+		t.Fatalf("snapshots response = %#v, want injected snapshot", got)
+	}
+}
+
+func TestAnalysisSnapshotDiffUsesInjectedSnapshotReader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	projectID := uuid.New()
+	userID := uuid.New()
+	wantProjectID := projectID.String()
+	older := time.Unix(100, 0).UTC()
+	newer := time.Unix(200, 0).UTC()
+	reader := &memstore.SnapshotFake{
+		ListSnapshotsFunc: func(_ context.Context, projectID string) ([]neo4jclient.Snapshot, error) {
+			return []neo4jclient.Snapshot{
+				{ID: "new", ProjectID: projectID, Version: 2, CreatedAt: newer, Status: "active"},
+				{ID: "old", ProjectID: projectID, Version: 1, CreatedAt: older, Status: "active"},
+			}, nil
+		},
+		SnapshotDiffFunc: func(_ context.Context, projectID string, oldTime, newTime time.Time) (*neo4jclient.SnapshotDiff, error) {
+			if projectID != wantProjectID {
+				t.Fatalf("project=%q, want %q", projectID, wantProjectID)
+			}
+			if !oldTime.Equal(older) || !newTime.Equal(newer) {
+				t.Fatalf("diff times old=%s new=%s, want old=%s new=%s", oldTime, newTime, older, newer)
+			}
+			return &neo4jclient.SnapshotDiff{
+				Added: []neo4jclient.SnapshotDiffEntry{{EntityID: "fn:new", Name: "NewFunc"}},
+			}, nil
+		},
+	}
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{snapshot: reader})
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/analysis/snapshots/diff?from=new&to=old", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if len(reader.SnapshotDiffCalls) != 1 || reader.SnapshotDiffCalls[0].ProjectID != projectID.String() ||
+		!reader.SnapshotDiffCalls[0].OldTime.Equal(older) || !reader.SnapshotDiffCalls[0].NewTime.Equal(newer) {
+		t.Fatalf("SnapshotDiffCalls = %#v, want ordered diff call", reader.SnapshotDiffCalls)
+	}
+	var got neo4jclient.SnapshotDiff
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if got.OldSnapshotID != "new" || got.NewSnapshotID != "old" || len(got.Added) != 1 || got.Added[0].EntityID != "fn:new" {
+		t.Fatalf("snapshot diff response = %#v, want injected diff with request ids", got)
 	}
 }
 

@@ -52,7 +52,7 @@ type Service struct {
 	fileGraphReader      query.FileGraphReader
 	browseReader         query.GraphBrowseReader
 	schemaReader         query.GraphSchemaReader
-	analysisReader       query.AnalysisReader
+	snapshotReader       query.SnapshotReader
 	navigationReader     query.NavigationReader
 	dependencyReader     query.DependencyReader
 	callGraphReader      query.CallGraphReader
@@ -105,7 +105,7 @@ type ReadModel interface {
 	FileGraphReader() query.FileGraphReader
 	GraphBrowseReader() query.GraphBrowseReader
 	GraphSchemaReader() query.GraphSchemaReader
-	AnalysisReader() query.AnalysisReader
+	SnapshotReader() query.SnapshotReader
 	NavigationReader() query.NavigationReader
 	DependencyReader() query.DependencyReader
 	CallGraphReader() query.CallGraphReader
@@ -189,7 +189,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.fileGraphReader = readModel.FileGraphReader()
 	s.browseReader = readModel.GraphBrowseReader()
 	s.schemaReader = readModel.GraphSchemaReader()
-	s.analysisReader = readModel.AnalysisReader()
+	s.snapshotReader = readModel.SnapshotReader()
 	s.navigationReader = readModel.NavigationReader()
 	s.dependencyReader = readModel.DependencyReader()
 	s.callGraphReader = readModel.CallGraphReader()

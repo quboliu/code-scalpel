@@ -34,7 +34,7 @@ type Readers struct {
 	FileGraph    query.FileGraphReader
 	Browse       query.GraphBrowseReader
 	Schema       query.GraphSchemaReader
-	Analysis     query.AnalysisReader
+	Snapshot     query.SnapshotReader
 	Parent       query.ParentEntityReader
 	Navigation   query.NavigationReader
 	Dependency   query.DependencyReader
@@ -75,7 +75,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		FileGraph:    neo4jstore.NewFileGraphAdapter(client),
 		Browse:       neo4jstore.NewGraphBrowseAdapter(client),
 		Schema:       neo4jstore.NewGraphSchemaAdapter(client),
-		Analysis:     neo4jstore.NewAnalysisAdapter(client),
+		Snapshot:     neo4jstore.NewSnapshotAdapter(client),
 		Parent:       neo4jstore.NewParentEntityAdapter(client),
 		Navigation:   neo4jstore.NewNavigationAdapter(client),
 		Dependency:   neo4jstore.NewDependencyAdapter(client),
@@ -182,12 +182,12 @@ func (m *Model) GraphSchemaReader() query.GraphSchemaReader {
 	return m.readers.Schema
 }
 
-// AnalysisReader returns the legacy graph-analysis Interface.
-func (m *Model) AnalysisReader() query.AnalysisReader {
+// SnapshotReader returns the analysis snapshot-history Interface.
+func (m *Model) SnapshotReader() query.SnapshotReader {
 	if m == nil {
 		return nil
 	}
-	return m.readers.Analysis
+	return m.readers.Snapshot
 }
 
 // ParentEntityReader returns the parent-entity Interface used by RAG context assembly.

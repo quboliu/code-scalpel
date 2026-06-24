@@ -21,7 +21,7 @@ type serviceTestReadModel struct {
 	fileGraph  query.FileGraphReader
 	browse     query.GraphBrowseReader
 	schema     query.GraphSchemaReader
-	analysis   query.AnalysisReader
+	snapshot   query.SnapshotReader
 	navigation query.NavigationReader
 	dependency query.DependencyReader
 	callGraph  query.CallGraphReader
@@ -39,7 +39,7 @@ func (m serviceTestReadModel) CatalogReader() query.CatalogReader         { retu
 func (m serviceTestReadModel) FileGraphReader() query.FileGraphReader     { return m.fileGraph }
 func (m serviceTestReadModel) GraphBrowseReader() query.GraphBrowseReader { return m.browse }
 func (m serviceTestReadModel) GraphSchemaReader() query.GraphSchemaReader { return m.schema }
-func (m serviceTestReadModel) AnalysisReader() query.AnalysisReader       { return m.analysis }
+func (m serviceTestReadModel) SnapshotReader() query.SnapshotReader       { return m.snapshot }
 func (m serviceTestReadModel) NavigationReader() query.NavigationReader   { return m.navigation }
 func (m serviceTestReadModel) DependencyReader() query.DependencyReader   { return m.dependency }
 func (m serviceTestReadModel) CallGraphReader() query.CallGraphReader     { return m.callGraph }
@@ -61,9 +61,11 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	callGraph := &memstore.CallGraphFake{}
 	relations := &memstore.EntityRelationFake{}
 	quality := &memstore.QualityFake{}
+	snapshot := &memstore.SnapshotFake{}
 	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		raw:        memstore.RawFake{},
 		cfg:        cfg,
+		snapshot:   snapshot,
 		navigation: navigation,
 		dependency: dependency,
 		callGraph:  callGraph,
@@ -85,6 +87,9 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	}
 	if svc.qualityReader != quality {
 		t.Fatalf("qualityReader = %T, want injected reader", svc.qualityReader)
+	}
+	if svc.snapshotReader != snapshot {
+		t.Fatalf("snapshotReader = %T, want injected reader", svc.snapshotReader)
 	}
 
 	if _, err := svc.rawCypher(context.Background(), "p1", "MATCH (n) RETURN n", 10); !errors.Is(err, query.ErrRawUnsupported) {

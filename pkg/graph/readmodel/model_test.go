@@ -28,7 +28,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	fileGraph := &memstore.FileGraphFake{}
 	browse := &memstore.GraphBrowseFake{}
 	schema := &memstore.GraphSchemaFake{}
-	analysis := &memstore.AnalysisFake{}
+	snapshot := &memstore.SnapshotFake{}
 	parent := &memstore.ParentEntityFake{}
 	navigation := &memstore.NavigationFake{}
 	dependency := &memstore.DependencyFake{}
@@ -49,7 +49,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 		FileGraph:    fileGraph,
 		Browse:       browse,
 		Schema:       schema,
-		Analysis:     analysis,
+		Snapshot:     snapshot,
 		Parent:       parent,
 		Navigation:   navigation,
 		Dependency:   dependency,
@@ -95,8 +95,8 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	if got := model.GraphSchemaReader(); got != schema {
 		t.Fatalf("GraphSchemaReader() returned %T, want configured reader", got)
 	}
-	if got := model.AnalysisReader(); got != analysis {
-		t.Fatalf("AnalysisReader() returned %T, want configured reader", got)
+	if got := model.SnapshotReader(); got != snapshot {
+		t.Fatalf("SnapshotReader() returned %T, want configured reader", got)
 	}
 	if got := model.ParentEntityReader(); got != parent {
 		t.Fatalf("ParentEntityReader() returned %T, want configured reader", got)
@@ -160,8 +160,8 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	if got := model.GraphSchemaReader(); got != nil {
 		t.Fatalf("GraphSchemaReader() = %T, want nil", got)
 	}
-	if got := model.AnalysisReader(); got != nil {
-		t.Fatalf("AnalysisReader() = %T, want nil", got)
+	if got := model.SnapshotReader(); got != nil {
+		t.Fatalf("SnapshotReader() = %T, want nil", got)
 	}
 	if got := model.ParentEntityReader(); got != nil {
 		t.Fatalf("ParentEntityReader() = %T, want nil", got)

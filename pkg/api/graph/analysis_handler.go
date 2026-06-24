@@ -375,11 +375,11 @@ func (h *Handler) GetGoroutineLaunches(c *gin.Context) {
 
 // ListSnapshots returns all analysis snapshots for a project.
 func (h *Handler) ListSnapshots(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveSnapshotProject(c)
 	if !ok {
 		return
 	}
-	result, err := client.ListSnapshots(c.Request.Context(), projectID.String())
+	result, err := reader.ListSnapshots(c.Request.Context(), projectID.String())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -397,7 +397,7 @@ func (h *Handler) ListSnapshots(c *gin.Context) {
 // 既存 neo4j.GetSnapshotDiff 接受 oldTime / newTime；这里用 ListSnapshots 把
 // snapshot id 解析成对应的 created_at，再委派给已有 diff 实现，避免重复 Cypher。
 func (h *Handler) GetSnapshotDiff(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveSnapshotProject(c)
 	if !ok {
 		return
 	}
@@ -411,7 +411,7 @@ func (h *Handler) GetSnapshotDiff(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"old_snapshot_id": fromID, "new_snapshot_id": toID, "added": []any{}, "removed": []any{}, "modified": []any{}})
 		return
 	}
-	snaps, err := client.ListSnapshots(c.Request.Context(), projectID.String())
+	snaps, err := reader.ListSnapshots(c.Request.Context(), projectID.String())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -436,7 +436,7 @@ func (h *Handler) GetSnapshotDiff(c *gin.Context) {
 	if fromTime.After(*toTime) {
 		fromTime, toTime = toTime, fromTime
 	}
-	diff, err := client.GetSnapshotDiff(c.Request.Context(), projectID.String(), *fromTime, *toTime)
+	diff, err := reader.SnapshotDiff(c.Request.Context(), projectID.String(), *fromTime, *toTime)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -447,16 +447,16 @@ func (h *Handler) GetSnapshotDiff(c *gin.Context) {
 }
 
 // ──────────────────────────────────────────────
-// Helper: resolve project and get graph analysis readers
+// Helper: resolve project and get graph snapshot reader
 // ──────────────────────────────────────────────
 
-func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, query.AnalysisReader, bool) {
+func (h *Handler) resolveSnapshotProject(c *gin.Context) (uuid.UUID, query.SnapshotReader, bool) {
 	projectID, ok := h.resolveProjectID(c)
 	if !ok {
 		return uuid.Nil, nil, false
 	}
 
-	reader := h.service.analysisReader
+	reader := h.service.snapshotReader
 	if reader == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
 		return uuid.Nil, nil, false
