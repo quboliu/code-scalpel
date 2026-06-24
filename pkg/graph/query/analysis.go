@@ -9,10 +9,6 @@ import (
 
 // AnalysisReader provides the legacy /graph/analysis/* read queries.
 type AnalysisReader interface {
-	DetectWriteConflicts(ctx context.Context, projectID string) ([]neo4jclient.WriteConflict, error)
-	GetComplexityReport(ctx context.Context, projectID string, minComplexity, limit int) ([]neo4jclient.HotspotEntry, error)
-	DetectDeadCode(ctx context.Context, projectID string, excludePatterns []string) ([]neo4jclient.EntitySummary, error)
-	GetGoroutineLaunches(ctx context.Context, projectID string) ([]neo4jclient.GoroutineLaunch, error)
 	ListSnapshots(ctx context.Context, projectID string) ([]neo4jclient.Snapshot, error)
 	GetSnapshotDiff(ctx context.Context, projectID string, oldTime, newTime time.Time) (*neo4jclient.SnapshotDiff, error)
 }

@@ -19,22 +19,6 @@ func NewAnalysisAdapter(client *neo4jclient.Client) *AnalysisAdapter {
 
 var _ query.AnalysisReader = (*AnalysisAdapter)(nil)
 
-func (a *AnalysisAdapter) DetectWriteConflicts(ctx context.Context, projectID string) ([]neo4jclient.WriteConflict, error) {
-	return a.client.DetectWriteConflicts(ctx, projectID)
-}
-
-func (a *AnalysisAdapter) GetComplexityReport(ctx context.Context, projectID string, minComplexity, limit int) ([]neo4jclient.HotspotEntry, error) {
-	return a.client.GetComplexityReport(ctx, projectID, minComplexity, limit)
-}
-
-func (a *AnalysisAdapter) DetectDeadCode(ctx context.Context, projectID string, excludePatterns []string) ([]neo4jclient.EntitySummary, error) {
-	return a.client.DetectDeadCode(ctx, projectID, excludePatterns)
-}
-
-func (a *AnalysisAdapter) GetGoroutineLaunches(ctx context.Context, projectID string) ([]neo4jclient.GoroutineLaunch, error) {
-	return a.client.GetGoroutineLaunches(ctx, projectID)
-}
-
 func (a *AnalysisAdapter) ListSnapshots(ctx context.Context, projectID string) ([]neo4jclient.Snapshot, error) {
 	return a.client.ListSnapshots(ctx, projectID)
 }

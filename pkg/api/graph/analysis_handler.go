@@ -299,11 +299,11 @@ func (h *Handler) GetFieldAccess(c *gin.Context) {
 
 // DetectWriteConflicts finds fields written by multiple functions.
 func (h *Handler) DetectWriteConflicts(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveQualityProject(c)
 	if !ok {
 		return
 	}
-	result, err := client.DetectWriteConflicts(c.Request.Context(), projectID.String())
+	result, err := reader.WriteConflicts(c.Request.Context(), projectID.String())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -313,13 +313,13 @@ func (h *Handler) DetectWriteConflicts(c *gin.Context) {
 
 // GetComplexityReport returns functions ranked by cyclomatic complexity.
 func (h *Handler) GetComplexityReport(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveQualityProject(c)
 	if !ok {
 		return
 	}
 	minCx, _ := strconv.Atoi(c.DefaultQuery("min_complexity", "5"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	result, err := client.GetComplexityReport(c.Request.Context(), projectID.String(), minCx, limit)
+	result, err := reader.ComplexityReport(c.Request.Context(), projectID.String(), minCx, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -329,7 +329,7 @@ func (h *Handler) GetComplexityReport(c *gin.Context) {
 
 // DetectDeadCode finds exported functions with no callers.
 func (h *Handler) DetectDeadCode(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveQualityProject(c)
 	if !ok {
 		return
 	}
@@ -337,7 +337,7 @@ func (h *Handler) DetectDeadCode(c *gin.Context) {
 	if ep := c.Query("exclude"); ep != "" {
 		excludePatterns = strings.Split(ep, ",")
 	}
-	result, err := client.DetectDeadCode(c.Request.Context(), projectID.String(), excludePatterns)
+	result, err := reader.DeadCode(c.Request.Context(), projectID.String(), excludePatterns)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -361,11 +361,11 @@ func (h *Handler) GetCouplingReport(c *gin.Context) {
 
 // GetGoroutineLaunches returns goroutine launch points.
 func (h *Handler) GetGoroutineLaunches(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveQualityProject(c)
 	if !ok {
 		return
 	}
-	result, err := client.GetGoroutineLaunches(c.Request.Context(), projectID.String())
+	result, err := reader.GoroutineLaunches(c.Request.Context(), projectID.String())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -457,6 +457,21 @@ func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, query.AnalysisReade
 	}
 
 	reader := h.service.analysisReader
+	if reader == nil {
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
+		return uuid.Nil, nil, false
+	}
+
+	return projectID, reader, true
+}
+
+func (h *Handler) resolveQualityProject(c *gin.Context) (uuid.UUID, query.QualityReader, bool) {
+	projectID, ok := h.resolveProjectID(c)
+	if !ok {
+		return uuid.Nil, nil, false
+	}
+
+	reader := h.service.qualityReader
 	if reader == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
 		return uuid.Nil, nil, false

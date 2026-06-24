@@ -57,6 +57,7 @@ type Service struct {
 	dependencyReader     query.DependencyReader
 	callGraphReader      query.CallGraphReader
 	entityRelationReader query.EntityRelationReader
+	qualityReader        query.QualityReader
 	llmProvider          generation.CompletionProvider
 	llmModel             string
 	ragPipeline          *rag.Pipeline
@@ -109,6 +110,7 @@ type ReadModel interface {
 	DependencyReader() query.DependencyReader
 	CallGraphReader() query.CallGraphReader
 	EntityRelationReader() query.EntityRelationReader
+	QualityReader() query.QualityReader
 }
 
 type mapGeoEntry struct {
@@ -192,6 +194,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.dependencyReader = readModel.DependencyReader()
 	s.callGraphReader = readModel.CallGraphReader()
 	s.entityRelationReader = readModel.EntityRelationReader()
+	s.qualityReader = readModel.QualityReader()
 	return s
 }
 

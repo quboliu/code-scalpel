@@ -26,6 +26,7 @@ type serviceTestReadModel struct {
 	dependency query.DependencyReader
 	callGraph  query.CallGraphReader
 	relations  query.EntityRelationReader
+	quality    query.QualityReader
 }
 
 func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
@@ -45,6 +46,7 @@ func (m serviceTestReadModel) CallGraphReader() query.CallGraphReader     { retu
 func (m serviceTestReadModel) EntityRelationReader() query.EntityRelationReader {
 	return m.relations
 }
+func (m serviceTestReadModel) QualityReader() query.QualityReader { return m.quality }
 
 func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{
@@ -58,6 +60,7 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	dependency := &memstore.DependencyFake{}
 	callGraph := &memstore.CallGraphFake{}
 	relations := &memstore.EntityRelationFake{}
+	quality := &memstore.QualityFake{}
 	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		raw:        memstore.RawFake{},
 		cfg:        cfg,
@@ -65,6 +68,7 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 		dependency: dependency,
 		callGraph:  callGraph,
 		relations:  relations,
+		quality:    quality,
 	})
 
 	if svc.navigationReader != navigation {
@@ -78,6 +82,9 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	}
 	if svc.entityRelationReader != relations {
 		t.Fatalf("entityRelationReader = %T, want injected reader", svc.entityRelationReader)
+	}
+	if svc.qualityReader != quality {
+		t.Fatalf("qualityReader = %T, want injected reader", svc.qualityReader)
 	}
 
 	if _, err := svc.rawCypher(context.Background(), "p1", "MATCH (n) RETURN n", 10); !errors.Is(err, query.ErrRawUnsupported) {

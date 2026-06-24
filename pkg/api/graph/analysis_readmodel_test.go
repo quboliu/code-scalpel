@@ -193,6 +193,52 @@ func TestAnalysisImpactUsesInjectedEntityRelationReader(t *testing.T) {
 	}
 }
 
+func TestAnalysisComplexityUsesInjectedQualityReader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	projectID := uuid.New()
+	userID := uuid.New()
+	var gotProjectID string
+	var gotMinComplexity int
+	var gotLimit int
+	reader := &memstore.QualityFake{
+		ComplexityReportFunc: func(_ context.Context, projectID string, minComplexity, limit int) ([]query.HotspotEntry, error) {
+			gotProjectID = projectID
+			gotMinComplexity = minComplexity
+			gotLimit = limit
+			return []query.HotspotEntry{{
+				ID:        "fn:complex",
+				Name:      "Serve",
+				File:      "pkg/api/handler.go",
+				StartLine: 42,
+				Count:     minComplexity + limit,
+			}}, nil
+		},
+	}
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{quality: reader})
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/analysis/complexity?min_complexity=7&limit=11", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if gotProjectID != projectID.String() || gotMinComplexity != 7 || gotLimit != 11 {
+		t.Fatalf("reader args project=%q min=%d limit=%d, want project=%q min=7 limit=11", gotProjectID, gotMinComplexity, gotLimit, projectID.String())
+	}
+	var got []query.HotspotEntry
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != "fn:complex" || got[0].Count != 18 {
+		t.Fatalf("complexity response = %#v, want injected complexity entry", got)
+	}
+}
+
 func TestAnalysisRouteReturnsUnavailableWhenReaderMissing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
