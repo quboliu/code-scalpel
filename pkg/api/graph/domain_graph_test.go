@@ -11,7 +11,6 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
 func TestGetCardsUaDomainGraphReturnsNoContentWhenProducerIsNotReady(t *testing.T) {
@@ -121,7 +120,7 @@ func TestBuildCardsUaDomainGraphDerivesDomainFlowSteps(t *testing.T) {
 				},
 			},
 		},
-		Edges: []neo4j.Edge{
+		Edges: []GraphEdge{
 			{Source: "pkg:internal/rag", Target: "file:internal/rag/context.go", Type: "CONTAINS"},
 			{Source: "file:internal/rag/context.go", Target: "method:internal/rag.ContextAssembler.Analyze", Type: "DECLARES"},
 			{Source: "pkg:pkg/graph", Target: "file:pkg/graph/query.go", Type: "CONTAINS"},

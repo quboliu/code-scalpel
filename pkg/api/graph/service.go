@@ -750,41 +750,6 @@ func (s *Service) setCachedCardsUaCode(pid string, entry codeGraphEntry) {
 	s.codeGraphCache[pid] = entry
 }
 
-func graphNodesFromNeo4j(nodes []neo4j.Node) []GraphNode {
-	out := make([]GraphNode, 0, len(nodes))
-	for _, n := range nodes {
-		out = append(out, graphNodeFromNeo4j(n))
-	}
-	return out
-}
-
-func graphNodeFromNeo4j(n neo4j.Node) GraphNode {
-	props := n.Properties
-	x := floatPointerFromAny(props["layout_x"])
-	y := floatPointerFromAny(props["layout_y"])
-	return GraphNode{
-		ID:            n.ID,
-		Type:          n.Type,
-		Name:          n.Name,
-		Properties:    props,
-		LayoutX:       x,
-		LayoutY:       y,
-		CommunityID:   stringFromAny(props["community_id"]),
-		LayoutVersion: stringFromAny(props["layout_version"]),
-	}
-}
-
-func layoutVersionFromNodes(nodes []neo4j.Node) string {
-	version := ""
-	for _, n := range nodes {
-		v := stringFromAny(n.Properties["layout_version"])
-		if v > version {
-			version = v
-		}
-	}
-	return version
-}
-
 func floatPointerFromAny(v any) *float64 {
 	switch n := v.(type) {
 	case float64:
@@ -1956,8 +1921,8 @@ func (s *Service) enrichResponseWithGraph(ctx context.Context, projectID string,
 	}
 	if graphData != nil && len(graphData.Nodes) > 0 {
 		resp.Graph = &QAGraphData{
-			Nodes: graphNodesAsNeo4j(graphData.Nodes),
-			Edges: graphEdgesFromQuery(graphData.Edges),
+			Nodes: graphData.Nodes,
+			Edges: graphData.Edges,
 		}
 	}
 }

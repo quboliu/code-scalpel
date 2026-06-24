@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 func TestGraphResponsePromotesLayoutFields(t *testing.T) {
@@ -21,7 +21,7 @@ func TestGraphResponsePromotesLayoutFields(t *testing.T) {
 			CommunityID:   "c0001",
 			LayoutVersion: "v1",
 		}},
-		Edges:         []neo4jclient.Edge{{Source: "n1", Target: "n2", Type: "CALLS"}},
+		Edges:         []GraphEdge{{Source: "n1", Target: "n2", Type: "CALLS"}},
 		TotalNodes:    1,
 		TotalEdges:    1,
 		GraphVersion:  "v1",
@@ -42,6 +42,40 @@ func TestGraphResponsePromotesLayoutFields(t *testing.T) {
 	node := nodes[0].(map[string]any)
 	if node["layout_x"] != x || node["layout_y"] != y || node["community_id"] != "c0001" || node["layout_version"] != "v1" {
 		t.Fatalf("layout fields not promoted: %#v", node)
+	}
+}
+
+func TestQAGraphDataKeepsStableGraphJSONShape(t *testing.T) {
+	resp := QAGraphData{
+		Nodes: []query.GraphNode{{
+			ID:         "n1",
+			Type:       "Function",
+			Name:       "Run",
+			Properties: map[string]any{"file": "main.go"},
+		}},
+		Edges: []query.GraphEdge{{
+			Source:     "n1",
+			Target:     "n2",
+			Type:       "CALLS",
+			Properties: map[string]any{"count": 2},
+		}},
+	}
+
+	data, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatalf("marshal QAGraphData: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("unmarshal QAGraphData: %v", err)
+	}
+	node := got["nodes"].([]any)[0].(map[string]any)
+	if node["id"] != "n1" || node["type"] != "Function" || node["name"] != "Run" {
+		t.Fatalf("node shape = %#v, want id/type/name", node)
+	}
+	edge := got["edges"].([]any)[0].(map[string]any)
+	if edge["source"] != "n1" || edge["target"] != "n2" || edge["type"] != "CALLS" {
+		t.Fatalf("edge shape = %#v, want source/target/type", edge)
 	}
 }
 

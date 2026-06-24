@@ -4,19 +4,18 @@ package graph
 import (
 	"encoding/json"
 
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
 // GraphResponse represents graph data in API responses.
 type GraphResponse struct {
-	Nodes         []GraphNode  `json:"nodes"`
-	Edges         []neo4j.Edge `json:"edges"`
-	TotalNodes    int          `json:"total_nodes"`
-	TotalEdges    int          `json:"total_edges"`
-	GraphVersion  string       `json:"graph_version"`
-	LayoutVersion string       `json:"layout_version"`
+	Nodes         []GraphNode `json:"nodes"`
+	Edges         []GraphEdge `json:"edges"`
+	TotalNodes    int         `json:"total_nodes"`
+	TotalEdges    int         `json:"total_edges"`
+	GraphVersion  string      `json:"graph_version"`
+	LayoutVersion string      `json:"layout_version"`
 }
 
 // GraphNode is the public graph node DTO. Layout fields are promoted from
@@ -30,6 +29,14 @@ type GraphNode struct {
 	LayoutY       *float64       `json:"layout_y"`
 	CommunityID   string         `json:"community_id"`
 	LayoutVersion string         `json:"layout_version"`
+}
+
+// GraphEdge is the public graph edge DTO.
+type GraphEdge struct {
+	Source     string         `json:"source"`
+	Target     string         `json:"target"`
+	Type       string         `json:"type"`
+	Properties map[string]any `json:"properties,omitempty"`
 }
 
 // LayoutCommunitiesResponse is the L1 deterministic-map response derived from
@@ -253,8 +260,8 @@ type QAResponse struct {
 // QAGraphData contains graph nodes and edges extracted from QA query results,
 // enabling the frontend to render an interactive subgraph alongside the text answer.
 type QAGraphData struct {
-	Nodes []neo4j.Node `json:"nodes"`
-	Edges []neo4j.Edge `json:"edges"`
+	Nodes []query.GraphNode `json:"nodes"`
+	Edges []query.GraphEdge `json:"edges"`
 }
 
 // QASource represents a retrieved code entity used as context for the QA answer.

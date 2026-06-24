@@ -1,9 +1,6 @@
 package graph
 
-import (
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
-)
+import "github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 
 func graphNodesFromQuery(nodes []query.GraphNode) []GraphNode {
 	out := make([]GraphNode, 0, len(nodes))
@@ -27,27 +24,14 @@ func graphNodeFromQuery(n query.GraphNode) GraphNode {
 	}
 }
 
-func graphEdgesFromQuery(edges []query.GraphEdge) []neo4j.Edge {
-	out := make([]neo4j.Edge, 0, len(edges))
+func graphEdgesFromQuery(edges []query.GraphEdge) []GraphEdge {
+	out := make([]GraphEdge, 0, len(edges))
 	for _, edge := range edges {
-		out = append(out, neo4j.Edge{
+		out = append(out, GraphEdge{
 			Source:     edge.Source,
 			Target:     edge.Target,
 			Type:       edge.Type,
 			Properties: edge.Properties,
-		})
-	}
-	return out
-}
-
-func graphNodesAsNeo4j(nodes []query.GraphNode) []neo4j.Node {
-	out := make([]neo4j.Node, 0, len(nodes))
-	for _, node := range nodes {
-		out = append(out, neo4j.Node{
-			ID:         node.ID,
-			Type:       node.Type,
-			Name:       node.Name,
-			Properties: node.Properties,
 		})
 	}
 	return out

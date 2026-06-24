@@ -14,7 +14,6 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
@@ -264,7 +263,7 @@ func TestBuildCardsUaKnowledgeGraphDerivesUaShapeFromGraphResponse(t *testing.T)
 				},
 			},
 		},
-		Edges: []neo4j.Edge{
+		Edges: []GraphEdge{
 			{
 				Source:     "file:rag/context.go",
 				Target:     "pkg:rag",

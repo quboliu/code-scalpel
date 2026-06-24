@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
 func BuildCardsUaKnowledgeGraph(project *models.Project, graph *GraphResponse) *CardsUaKnowledgeGraphResponse {
@@ -157,7 +156,7 @@ func cardsUaKnowledgeNodeFromGraphNode(node GraphNode, project *models.Project) 
 	return out
 }
 
-func cardsUaKnowledgeEdgeFromGraphEdge(edge neo4j.Edge) CardsUaKnowledgeEdge {
+func cardsUaKnowledgeEdgeFromGraphEdge(edge GraphEdge) CardsUaKnowledgeEdge {
 	edgeType := knowledgeEdgeTypeForGraphEdge(edge)
 	description := firstStringProperty(edge.Properties, "description", "summary")
 	if description == "" {
@@ -184,7 +183,7 @@ func knowledgeNodeTypeForGraphNode(node GraphNode) string {
 	}
 }
 
-func knowledgeEdgeTypeForGraphEdge(edge neo4j.Edge) string {
+func knowledgeEdgeTypeForGraphEdge(edge GraphEdge) string {
 	switch normalizeRelType(edge.Type) {
 	case "contains", "defines", "has", "member_of", "belongs_to":
 		return "categorized_under"
@@ -245,7 +244,7 @@ func complexityForGraphNode(node GraphNode) string {
 	}
 }
 
-func weightForGraphEdge(edge neo4j.Edge) float64 {
+func weightForGraphEdge(edge GraphEdge) float64 {
 	weight := knowledgeFloatFromAny(firstAnyProperty(edge.Properties, "weight", "confidence", "count", "calls"))
 	if weight <= 0 {
 		switch knowledgeEdgeTypeForGraphEdge(edge) {
