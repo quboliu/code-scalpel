@@ -61,14 +61,12 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		return New(nil)
 	}
 	return NewWithReaders(Readers{
-		Search:    neo4jstore.NewSearchAdapter(client),
-		Insights:  neo4jstore.NewInsightAdapter(client),
-		Traversal: neo4jstore.NewTraversalAdapter(client),
-		Raw:       neo4jstore.NewRawAdapter(client),
-		CFG:       neo4jstore.NewCFGAdapter(client),
-		// *neo4j.Client itself satisfies query.CodeDisplayReader. The projection
-		// DTOs still live in pkg/graph/neo4j until a later DTO ownership slice.
-		Code:         client,
+		Search:       neo4jstore.NewSearchAdapter(client),
+		Insights:     neo4jstore.NewInsightAdapter(client),
+		Traversal:    neo4jstore.NewTraversalAdapter(client),
+		Raw:          neo4jstore.NewRawAdapter(client),
+		CFG:          neo4jstore.NewCFGAdapter(client),
+		Code:         neo4jstore.NewCodeDisplayAdapter(client),
 		MapGeo:       neo4jstore.NewMapGeoAdapter(client),
 		Knowledge:    neo4jstore.NewKnowledgeAdapter(client),
 		Catalog:      neo4jstore.NewCatalogAdapter(client),
