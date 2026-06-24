@@ -33,3 +33,11 @@ func (a *GraphBrowseAdapter) PackageGraph(ctx context.Context, projectID string)
 func (a *GraphBrowseAdapter) PackageStructure(ctx context.Context, projectID, packageName string) (*neo4jclient.PackageStructureData, error) {
 	return a.client.GetPackageStructure(ctx, projectID, packageName)
 }
+
+func (a *GraphBrowseAdapter) SubgraphByEntityIDs(ctx context.Context, projectID string, entityIDs []string) (*neo4jclient.GraphData, error) {
+	return a.client.GetSubgraphByEntityIDs(ctx, projectID, entityIDs)
+}
+
+func (a *GraphBrowseAdapter) SubgraphByNames(ctx context.Context, projectID string, names []string) (*neo4jclient.GraphData, error) {
+	return a.client.GetSubgraphByNames(ctx, projectID, names)
+}

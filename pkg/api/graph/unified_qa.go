@@ -154,10 +154,10 @@ func (s *Service) relayUnifiedQAEvents(
 	panels := newQAPanels()
 	// Edge enrichment: parity with the legacy graph path which took a subgraph to obtain
 	// edges. We use the real entity element ids harvested from the typed results.
-	if s.neo4jClient != nil {
+	if s.browseReader != nil {
 		pid := projectID.String()
 		panels.subgraph = func(ids []string) (*neo4j.GraphData, error) {
-			return s.neo4jClient.GetSubgraphByEntityIDs(ctx, pid, ids)
+			return s.browseReader.SubgraphByEntityIDs(ctx, pid, ids)
 		}
 	}
 

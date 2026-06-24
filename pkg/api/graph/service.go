@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -1904,20 +1905,25 @@ func (s *Service) enrichResponseWithGraph(ctx context.Context, projectID string,
 	if len(idSet) < 2 {
 		return // Need at least 2 entities to form a meaningful graph
 	}
+	if s.browseReader == nil {
+		slog.Warn("graph browse reader is not configured; skipping QA graph enrichment")
+		return
+	}
 
 	// Try to find entities by their names and get their element IDs
 	entityIDs = make([]string, 0, len(idSet))
 	for name := range idSet {
 		entityIDs = append(entityIDs, name)
 	}
+	sort.Strings(entityIDs)
 
 	// Use a name-based subgraph query instead of element ID
-	graphData, err := s.neo4jClient.GetSubgraphByNames(ctx, projectID, entityIDs)
+	graphData, err := s.browseReader.SubgraphByNames(ctx, projectID, entityIDs)
 	if err != nil {
 		slog.Warn("failed to enrich QA response with graph", "error", err)
 		return
 	}
-	if len(graphData.Nodes) > 0 {
+	if graphData != nil && len(graphData.Nodes) > 0 {
 		resp.Graph = &QAGraphData{
 			Nodes: graphData.Nodes,
 			Edges: graphData.Edges,

@@ -15,4 +15,6 @@ type GraphBrowseReader interface {
 	LayoutCommunities(ctx context.Context, projectID string) (*neo4jclient.LayoutCommunitiesData, error)
 	PackageGraph(ctx context.Context, projectID string) (*neo4jclient.PackageGraphData, error)
 	PackageStructure(ctx context.Context, projectID, packageName string) (*neo4jclient.PackageStructureData, error)
+	SubgraphByEntityIDs(ctx context.Context, projectID string, entityIDs []string) (*neo4jclient.GraphData, error)
+	SubgraphByNames(ctx context.Context, projectID string, names []string) (*neo4jclient.GraphData, error)
 }

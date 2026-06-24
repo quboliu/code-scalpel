@@ -66,12 +66,12 @@ type qaPanels struct {
 	retrievalSteps []map[string]any
 
 	// subgraph fetches edges/nodes for a set of entity element ids. Injected by the
-	// service (closing over neo4jClient + projectID + ctx). nil disables edge enrichment.
+	// service (closing over the read-model reader + projectID + ctx). nil disables edge enrichment.
 	subgraph subgraphFetcher
 }
 
 // subgraphFetcher resolves a set of entity element ids into a graph subgraph (nodes +
-// edges). Backed by neo4jClient.GetSubgraphByEntityIDs; kept as a func so the panel
+// edges). Kept as a func so the panel
 // builder is unit-testable without a live neo4j client.
 type subgraphFetcher func(entityIDs []string) (*neo4jclient.GraphData, error)
 

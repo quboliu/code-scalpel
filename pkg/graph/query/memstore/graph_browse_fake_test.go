@@ -60,3 +60,43 @@ func TestGraphBrowseFakeReturnsPackageStructure(t *testing.T) {
 		t.Fatalf("PackageStructure returned %#v, want seeded package structure", got)
 	}
 }
+
+func TestGraphBrowseFakeReturnsSubgraphByEntityIDsAndRecordsCall(t *testing.T) {
+	key := SubgraphByEntityIDsKey("p1", []string{"b", "a"})
+	graph := &neo4jclient.GraphData{Edges: []neo4jclient.Edge{{Source: "a", Target: "b", Type: "CALLS"}}}
+	fake := &GraphBrowseFake{SubgraphsByEntityIDs: map[string]*neo4jclient.GraphData{key: graph}}
+
+	got, err := fake.SubgraphByEntityIDs(context.Background(), "p1", []string{"a", "b"})
+	if err != nil {
+		t.Fatalf("SubgraphByEntityIDs returned error: %v", err)
+	}
+	if got != graph {
+		t.Fatalf("SubgraphByEntityIDs returned %#v, want seeded graph", got)
+	}
+	if len(fake.SubgraphEntityIDCalls) != 1 || fake.SubgraphEntityIDCalls[0].ProjectID != "p1" {
+		t.Fatalf("calls = %#v, want one project-scoped call", fake.SubgraphEntityIDCalls)
+	}
+	if ids := fake.SubgraphEntityIDCalls[0].EntityIDs; len(ids) != 2 || ids[0] != "a" || ids[1] != "b" {
+		t.Fatalf("entity ids = %#v, want original call order", ids)
+	}
+}
+
+func TestGraphBrowseFakeReturnsSubgraphByNamesAndRecordsCall(t *testing.T) {
+	key := SubgraphByNamesKey("p1", []string{"Beta", "Alpha"})
+	graph := &neo4jclient.GraphData{Nodes: []neo4jclient.Node{{ID: "n1", Type: "Function", Name: "Alpha"}}}
+	fake := &GraphBrowseFake{SubgraphsByNames: map[string]*neo4jclient.GraphData{key: graph}}
+
+	got, err := fake.SubgraphByNames(context.Background(), "p1", []string{"Alpha", "Beta"})
+	if err != nil {
+		t.Fatalf("SubgraphByNames returned error: %v", err)
+	}
+	if got != graph {
+		t.Fatalf("SubgraphByNames returned %#v, want seeded graph", got)
+	}
+	if len(fake.SubgraphByNameCalls) != 1 || fake.SubgraphByNameCalls[0].ProjectID != "p1" {
+		t.Fatalf("calls = %#v, want one project-scoped call", fake.SubgraphByNameCalls)
+	}
+	if names := fake.SubgraphByNameCalls[0].Names; len(names) != 2 || names[0] != "Alpha" || names[1] != "Beta" {
+		t.Fatalf("names = %#v, want original call order", names)
+	}
+}
