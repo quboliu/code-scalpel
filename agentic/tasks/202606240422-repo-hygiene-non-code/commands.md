@@ -19,3 +19,8 @@
 | 15 | `git status --short --branch` | 复核第一批改动范围 | 成功，显示 `.env` 删除、`.gitignore` 修改、`.env.example` 和任务文档新增 |
 | 16 | `git ls-files .env .env.example` | 验证 `.env` 已不再作为跟踪文件 | 成功，无输出 |
 | 17 | `test -f .env ... && git check-ignore ...` | 验证本地 `.env` 保留且被 ignore，`.env.example` 可提交 | 成功，`.env local exists`、`.env ignored`、`.env.example not ignored` |
+| 18 | `git add ... && git commit ...` | 提交第一批本地配置治理 | 成功，提交 `b78025a7` |
+| 19 | `find docs -maxdepth 2 -type f ...` | 盘点现有文档入口 | 成功，确认 onboarding 只有前端/后端导读 |
+| 20 | `sed -n '1,220p' docs/onboarding/README.md` | 阅读 onboarding 入口文档 | 成功 |
+| 21 | `find . -maxdepth 2 -type d ...` | 盘点顶层和二级目录 | 成功，识别产品代码、运行资产、dev-time agent、本地参考和生成物目录 |
+| 22 | `apply_patch` | 新增 `docs/onboarding/repo-map.md` 并更新 onboarding README 入口 | 成功 |

@@ -11,6 +11,8 @@ Code Scalpel 是一个**面向工程师的多模块工作台**：以「代码语
 
 ## 导读分两篇
 
+先读 [repo-map.md](repo-map.md) 判断仓库顶层目录语义，再按前端/后端方向进入代码导读。
+
 | 篇 | 文件 | 覆盖 |
 | --- | --- | --- |
 | **前端篇** | [前端篇.md](前端篇.md) | Next.js 14 单 SPA：工程底座、路由/页面全图、状态管理、API 客户端、共享组件（Composer / Cody / 图渲染 / 文档编辑）、设计系统、数据流模式 |
@@ -21,6 +23,7 @@ Code Scalpel 是一个**面向工程师的多模块工作台**：以「代码语
 - [../../README.md](../../README.md)：模块速览 + Quickstart + 部署
 - [../../CONTEXT.md](../../CONTEXT.md)：**领域词表**（canonical 术语，写代码/文案前必须对齐）
 - [../../CLAUDE.md](../../CLAUDE.md)：工程纪律主索引（工作流、Git、调试规矩）
+- [repo-map.md](repo-map.md)：顶层目录职责、产品 skill 与 dev-time agent 资产边界、本地生成物边界
 - [../access-pages.md](../access-pages.md)：完整页面/控制台/端口清单
 - [../adr/](../adr/)：架构决策记录（ADR 0008~0016 解释了 doc/draw/agent/composer 的演进）
 
