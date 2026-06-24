@@ -7,32 +7,27 @@ import (
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
-func TestAnalysisFakeAnalyzeImpactUsesScriptedFunction(t *testing.T) {
+func TestAnalysisFakeGetComplexityReportUsesScriptedFunction(t *testing.T) {
 	var gotProjectID string
-	var gotEntityID string
-	var gotMaxDepth int
+	var gotMinComplexity int
+	var gotLimit int
 	fake := &AnalysisFake{
-		AnalyzeImpactFunc: func(_ context.Context, projectID, entityID string, maxDepth int) (*neo4jclient.ImpactReport, error) {
+		GetComplexityReportFunc: func(_ context.Context, projectID string, minComplexity, limit int) ([]neo4jclient.HotspotEntry, error) {
 			gotProjectID = projectID
-			gotEntityID = entityID
-			gotMaxDepth = maxDepth
-			return &neo4jclient.ImpactReport{
-				DirectCallers:     []neo4jclient.EntitySummary{{ID: entityID, Name: "target"}},
-				TransitiveCallers: []neo4jclient.CallerInfo{{ID: entityID, Depth: maxDepth}},
-				AffectedPackages:  []string{projectID},
-			}, nil
+			gotMinComplexity = minComplexity
+			gotLimit = limit
+			return []neo4jclient.HotspotEntry{{ID: projectID, Name: "target", Count: minComplexity + limit}}, nil
 		},
 	}
 
-	got, err := fake.AnalyzeImpact(context.Background(), "p1", "entity:target", 3)
+	got, err := fake.GetComplexityReport(context.Background(), "p1", 5, 10)
 	if err != nil {
-		t.Fatalf("AnalyzeImpact returned error: %v", err)
+		t.Fatalf("GetComplexityReport returned error: %v", err)
 	}
-	if gotProjectID != "p1" || gotEntityID != "entity:target" || gotMaxDepth != 3 {
-		t.Fatalf("args project=%q entity=%q depth=%d, want p1/entity:target/3", gotProjectID, gotEntityID, gotMaxDepth)
+	if gotProjectID != "p1" || gotMinComplexity != 5 || gotLimit != 10 {
+		t.Fatalf("args project=%q min=%d limit=%d, want p1/5/10", gotProjectID, gotMinComplexity, gotLimit)
 	}
-	if got == nil || len(got.DirectCallers) != 1 || got.DirectCallers[0].ID != "entity:target" ||
-		len(got.TransitiveCallers) != 1 || got.TransitiveCallers[0].Depth != 3 {
-		t.Fatalf("impact = %#v, want scripted impact", got)
+	if len(got) != 1 || got[0].ID != "p1" || got[0].Count != 15 {
+		t.Fatalf("complexity report = %#v, want scripted hotspot", got)
 	}
 }

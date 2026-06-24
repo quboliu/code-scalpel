@@ -10,10 +10,6 @@ import (
 
 // AnalysisFake is a scriptable in-memory query.AnalysisReader for route tests.
 type AnalysisFake struct {
-	AnalyzeImpactFunc        func(context.Context, string, string, int) (*neo4jclient.ImpactReport, error)
-	GetImplementationsFunc   func(context.Context, string, string) ([]neo4jclient.ImplementorInfo, error)
-	GetInterfacesOfFunc      func(context.Context, string, string) ([]neo4jclient.InterfaceInfo, error)
-	GetFieldAccessFunc       func(context.Context, string, string) (*neo4jclient.FieldAccessInfo, error)
 	DetectWriteConflictsFunc func(context.Context, string) ([]neo4jclient.WriteConflict, error)
 	GetComplexityReportFunc  func(context.Context, string, int, int) ([]neo4jclient.HotspotEntry, error)
 	DetectDeadCodeFunc       func(context.Context, string, []string) ([]neo4jclient.EntitySummary, error)
@@ -23,34 +19,6 @@ type AnalysisFake struct {
 }
 
 var _ query.AnalysisReader = (*AnalysisFake)(nil)
-
-func (f *AnalysisFake) AnalyzeImpact(ctx context.Context, projectID, entityID string, maxDepth int) (*neo4jclient.ImpactReport, error) {
-	if f != nil && f.AnalyzeImpactFunc != nil {
-		return f.AnalyzeImpactFunc(ctx, projectID, entityID, maxDepth)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetImplementations(ctx context.Context, projectID, interfaceID string) ([]neo4jclient.ImplementorInfo, error) {
-	if f != nil && f.GetImplementationsFunc != nil {
-		return f.GetImplementationsFunc(ctx, projectID, interfaceID)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetInterfacesOf(ctx context.Context, projectID, typeID string) ([]neo4jclient.InterfaceInfo, error) {
-	if f != nil && f.GetInterfacesOfFunc != nil {
-		return f.GetInterfacesOfFunc(ctx, projectID, typeID)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetFieldAccess(ctx context.Context, projectID, fieldID string) (*neo4jclient.FieldAccessInfo, error) {
-	if f != nil && f.GetFieldAccessFunc != nil {
-		return f.GetFieldAccessFunc(ctx, projectID, fieldID)
-	}
-	return nil, nil
-}
 
 func (f *AnalysisFake) DetectWriteConflicts(ctx context.Context, projectID string) ([]neo4jclient.WriteConflict, error) {
 	if f != nil && f.DetectWriteConflictsFunc != nil {

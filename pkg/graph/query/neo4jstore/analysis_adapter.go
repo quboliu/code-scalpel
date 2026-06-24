@@ -19,22 +19,6 @@ func NewAnalysisAdapter(client *neo4jclient.Client) *AnalysisAdapter {
 
 var _ query.AnalysisReader = (*AnalysisAdapter)(nil)
 
-func (a *AnalysisAdapter) AnalyzeImpact(ctx context.Context, projectID, entityID string, maxDepth int) (*neo4jclient.ImpactReport, error) {
-	return a.client.AnalyzeImpact(ctx, projectID, entityID, maxDepth)
-}
-
-func (a *AnalysisAdapter) GetImplementations(ctx context.Context, projectID, interfaceID string) ([]neo4jclient.ImplementorInfo, error) {
-	return a.client.GetImplementations(ctx, projectID, interfaceID)
-}
-
-func (a *AnalysisAdapter) GetInterfacesOf(ctx context.Context, projectID, typeID string) ([]neo4jclient.InterfaceInfo, error) {
-	return a.client.GetInterfacesOf(ctx, projectID, typeID)
-}
-
-func (a *AnalysisAdapter) GetFieldAccess(ctx context.Context, projectID, fieldID string) (*neo4jclient.FieldAccessInfo, error) {
-	return a.client.GetFieldAccess(ctx, projectID, fieldID)
-}
-
 func (a *AnalysisAdapter) DetectWriteConflicts(ctx context.Context, projectID string) ([]neo4jclient.WriteConflict, error) {
 	return a.client.DetectWriteConflicts(ctx, projectID)
 }

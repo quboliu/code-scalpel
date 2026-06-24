@@ -41,24 +41,25 @@ var (
 
 // Service handles graph query business logic.
 type Service struct {
-	db               *gorm.DB
-	rawReader        query.RawReader
-	insightReader    query.InsightReader
-	cfgReader        query.CFGReader
-	codeReader       query.CodeDisplayReader
-	mapGeoReader     query.MapGeoReader
-	knowledgeReader  query.KnowledgeReader
-	catalogReader    query.CatalogReader
-	fileGraphReader  query.FileGraphReader
-	browseReader     query.GraphBrowseReader
-	schemaReader     query.GraphSchemaReader
-	analysisReader   query.AnalysisReader
-	navigationReader query.NavigationReader
-	dependencyReader query.DependencyReader
-	callGraphReader  query.CallGraphReader
-	llmProvider      generation.CompletionProvider
-	llmModel         string
-	ragPipeline      *rag.Pipeline
+	db                   *gorm.DB
+	rawReader            query.RawReader
+	insightReader        query.InsightReader
+	cfgReader            query.CFGReader
+	codeReader           query.CodeDisplayReader
+	mapGeoReader         query.MapGeoReader
+	knowledgeReader      query.KnowledgeReader
+	catalogReader        query.CatalogReader
+	fileGraphReader      query.FileGraphReader
+	browseReader         query.GraphBrowseReader
+	schemaReader         query.GraphSchemaReader
+	analysisReader       query.AnalysisReader
+	navigationReader     query.NavigationReader
+	dependencyReader     query.DependencyReader
+	callGraphReader      query.CallGraphReader
+	entityRelationReader query.EntityRelationReader
+	llmProvider          generation.CompletionProvider
+	llmModel             string
+	ragPipeline          *rag.Pipeline
 	// Unified-loop QA path (ADR 0016 §三/§七). QA 已常开（S3 cutover）；
 	// 旧 unifiedQAEnabled 开关已删除。Runner 注入即生效。
 	unifiedQARunner       UnifiedQARunner
@@ -107,6 +108,7 @@ type ReadModel interface {
 	NavigationReader() query.NavigationReader
 	DependencyReader() query.DependencyReader
 	CallGraphReader() query.CallGraphReader
+	EntityRelationReader() query.EntityRelationReader
 }
 
 type mapGeoEntry struct {
@@ -189,6 +191,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.navigationReader = readModel.NavigationReader()
 	s.dependencyReader = readModel.DependencyReader()
 	s.callGraphReader = readModel.CallGraphReader()
+	s.entityRelationReader = readModel.EntityRelationReader()
 	return s
 }
 

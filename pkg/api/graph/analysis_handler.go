@@ -222,7 +222,7 @@ func (h *Handler) GetCallHotspots(c *gin.Context) {
 
 // AnalyzeImpact evaluates the impact of modifying an entity.
 func (h *Handler) AnalyzeImpact(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveEntityRelationProject(c)
 	if !ok {
 		return
 	}
@@ -232,7 +232,7 @@ func (h *Handler) AnalyzeImpact(c *gin.Context) {
 		return
 	}
 	maxDepth, _ := strconv.Atoi(c.DefaultQuery("max_depth", "3"))
-	result, err := client.AnalyzeImpact(c.Request.Context(), projectID.String(), entityID, maxDepth)
+	result, err := reader.Impact(c.Request.Context(), projectID.String(), entityID, maxDepth)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -242,7 +242,7 @@ func (h *Handler) AnalyzeImpact(c *gin.Context) {
 
 // GetImplementations returns all types implementing an interface.
 func (h *Handler) GetImplementations(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveEntityRelationProject(c)
 	if !ok {
 		return
 	}
@@ -251,7 +251,7 @@ func (h *Handler) GetImplementations(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "interface_id query parameter required"})
 		return
 	}
-	result, err := client.GetImplementations(c.Request.Context(), projectID.String(), ifaceID)
+	result, err := reader.Implementations(c.Request.Context(), projectID.String(), ifaceID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -261,7 +261,7 @@ func (h *Handler) GetImplementations(c *gin.Context) {
 
 // GetInterfacesOf returns all interfaces implemented by a type.
 func (h *Handler) GetInterfacesOf(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveEntityRelationProject(c)
 	if !ok {
 		return
 	}
@@ -270,7 +270,7 @@ func (h *Handler) GetInterfacesOf(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "type_id query parameter required"})
 		return
 	}
-	result, err := client.GetInterfacesOf(c.Request.Context(), projectID.String(), typeID)
+	result, err := reader.InterfacesOf(c.Request.Context(), projectID.String(), typeID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -280,7 +280,7 @@ func (h *Handler) GetInterfacesOf(c *gin.Context) {
 
 // GetFieldAccess returns read/write access for a field or variable.
 func (h *Handler) GetFieldAccess(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveEntityRelationProject(c)
 	if !ok {
 		return
 	}
@@ -289,7 +289,7 @@ func (h *Handler) GetFieldAccess(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "field_id query parameter required"})
 		return
 	}
-	result, err := client.GetFieldAccess(c.Request.Context(), projectID.String(), fieldID)
+	result, err := reader.FieldAccess(c.Request.Context(), projectID.String(), fieldID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -457,6 +457,21 @@ func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, query.AnalysisReade
 	}
 
 	reader := h.service.analysisReader
+	if reader == nil {
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
+		return uuid.Nil, nil, false
+	}
+
+	return projectID, reader, true
+}
+
+func (h *Handler) resolveEntityRelationProject(c *gin.Context) (uuid.UUID, query.EntityRelationReader, bool) {
+	projectID, ok := h.resolveProjectID(c)
+	if !ok {
+		return uuid.Nil, nil, false
+	}
+
+	reader := h.service.entityRelationReader
 	if reader == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
 		return uuid.Nil, nil, false

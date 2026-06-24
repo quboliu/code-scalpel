@@ -148,6 +148,51 @@ func TestAnalysisCallersUsesInjectedCallGraphReader(t *testing.T) {
 	}
 }
 
+func TestAnalysisImpactUsesInjectedEntityRelationReader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	projectID := uuid.New()
+	userID := uuid.New()
+	var gotProjectID string
+	var gotEntityID string
+	var gotMaxDepth int
+	reader := &memstore.EntityRelationFake{
+		ImpactFunc: func(_ context.Context, projectID, entityID string, maxDepth int) (*query.ImpactReport, error) {
+			gotProjectID = projectID
+			gotEntityID = entityID
+			gotMaxDepth = maxDepth
+			return &query.ImpactReport{
+				DirectCallers:     []query.EntitySummary{{ID: "fn:caller", Name: entityID}},
+				TransitiveCallers: []query.CallerInfo{{ID: "fn:root", Depth: maxDepth}},
+				AffectedPackages:  []string{"pkg/api"},
+			}, nil
+		},
+	}
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{relations: reader})
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/analysis/impact?entity_id=svc.Handler&max_depth=4", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if gotProjectID != projectID.String() || gotEntityID != "svc.Handler" || gotMaxDepth != 4 {
+		t.Fatalf("reader args project=%q entity=%q depth=%d, want project=%q entity=svc.Handler depth=4", gotProjectID, gotEntityID, gotMaxDepth, projectID.String())
+	}
+	var got query.ImpactReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(got.DirectCallers) != 1 || got.DirectCallers[0].Name != "svc.Handler" ||
+		len(got.TransitiveCallers) != 1 || got.TransitiveCallers[0].Depth != 4 {
+		t.Fatalf("impact response = %#v, want injected impact", got)
+	}
+}
+
 func TestAnalysisRouteReturnsUnavailableWhenReaderMissing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
