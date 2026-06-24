@@ -10,6 +10,90 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
+func TestToDocumentItemResponsePreservesDocumentFields(t *testing.T) {
+	docID := uuid.New()
+	collectionID := uuid.New()
+	ownerID := uuid.New()
+	parentID := uuid.New()
+	publishedRevisionID := uuid.New()
+	sourceSpaceItemID := uuid.New()
+	createdBy := uuid.New()
+	createdAt := time.Date(2026, 6, 24, 13, 0, 0, 0, time.UTC)
+	updatedAt := time.Date(2026, 6, 24, 13, 1, 0, 0, time.UTC)
+
+	resp := toDocumentItemResponse(&models.Document{
+		ID:                    docID,
+		CollectionID:          collectionID,
+		OwnerID:               ownerID,
+		Visibility:            models.DocumentVisibilityPublic,
+		ParentID:              &parentID,
+		Title:                 "架构说明",
+		Icon:                  "📄",
+		Tags:                  `["architecture","workbench"]`,
+		Content:               `{"type":"doc"}`,
+		Markdown:              "# 架构说明",
+		Framework:             "背景-方案-结论",
+		Attachments:           `{"summary":"摘要"}`,
+		SortOrder:             12,
+		WordCount:             345,
+		IsArchived:            true,
+		IsPinned:              true,
+		PublishedRevisionID:   &publishedRevisionID,
+		HasUnpublishedChanges: true,
+		CreatedBy:             createdBy,
+		CreatedAt:             createdAt,
+		UpdatedAt:             updatedAt,
+		SourceSpaceItemID:     &sourceSpaceItemID,
+	})
+
+	if resp.ID != docID.String() || resp.CollectionID != collectionID.String() || resp.OwnerID != ownerID.String() {
+		t.Fatalf("identity fields not preserved: %+v", resp)
+	}
+	if resp.Visibility != models.DocumentVisibilityPublic || resp.Title != "架构说明" || resp.Icon != "📄" {
+		t.Fatalf("basic fields not preserved: %+v", resp)
+	}
+	if resp.ParentID == nil || *resp.ParentID != parentID.String() {
+		t.Fatalf("parent id = %v, want %s", resp.ParentID, parentID)
+	}
+	if string(resp.Tags) != `["architecture","workbench"]` || string(resp.Content) != `{"type":"doc"}` || string(resp.Attachments) != `{"summary":"摘要"}` {
+		t.Fatalf("JSON fields not preserved: tags=%s content=%s attachments=%s", resp.Tags, resp.Content, resp.Attachments)
+	}
+	if resp.Markdown != "# 架构说明" || resp.Framework != "背景-方案-结论" {
+		t.Fatalf("body fields not preserved: %+v", resp)
+	}
+	if resp.SortOrder != 12 || resp.WordCount != 345 || !resp.IsArchived || !resp.IsPinned {
+		t.Fatalf("list fields not preserved: %+v", resp)
+	}
+	if resp.PublishedRevisionID == nil || *resp.PublishedRevisionID != publishedRevisionID.String() || !resp.HasUnpublishedChanges {
+		t.Fatalf("publish fields not preserved: %+v", resp)
+	}
+	if resp.SourceSpaceItemID == nil || *resp.SourceSpaceItemID != sourceSpaceItemID.String() {
+		t.Fatalf("source space item id = %v, want %s", resp.SourceSpaceItemID, sourceSpaceItemID)
+	}
+	if resp.CreatedBy != createdBy.String() || resp.CreatedAt != "2026-06-24T13:00:00Z" || resp.UpdatedAt != "2026-06-24T13:01:00Z" {
+		t.Fatalf("audit fields not preserved: %+v", resp)
+	}
+}
+
+func TestToDocumentItemResponseDefaultsJSONAndUnpublishedState(t *testing.T) {
+	resp := toDocumentItemResponse(&models.Document{
+		ID:           uuid.New(),
+		CollectionID: uuid.New(),
+		OwnerID:      uuid.New(),
+		Tags:         "",
+		Content:      "",
+		Attachments:  "",
+		CreatedBy:    uuid.New(),
+	})
+
+	if string(resp.Tags) != "[]" || string(resp.Content) != "{}" || string(resp.Attachments) != "{}" {
+		t.Fatalf("JSON fallbacks not preserved: tags=%s content=%s attachments=%s", resp.Tags, resp.Content, resp.Attachments)
+	}
+	if !resp.HasUnpublishedChanges {
+		t.Fatalf("new unpublished document should report has_unpublished_changes")
+	}
+}
+
 func TestToDiagramAssetResponsePreservesDiagramFields(t *testing.T) {
 	id := uuid.New()
 	publishedVersionID := uuid.New()

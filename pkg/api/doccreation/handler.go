@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
 
@@ -110,9 +109,9 @@ func (h *Handler) listDocuments(c *gin.Context, responseKey string) {
 		writeServiceError(c, err, "Failed to list doc creation documents")
 		return
 	}
-	responses := make([]doccollectionapi.DocumentResponse, len(docs))
+	responses := make([]DocumentItemResponse, len(docs))
 	for i := range docs {
-		responses[i] = doccollectionapi.ToDocumentResponse(&docs[i])
+		responses[i] = toDocumentItemResponse(&docs[i])
 	}
 	c.JSON(http.StatusOK, gin.H{responseKey: responses, "total": total})
 }
