@@ -15,16 +15,16 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	generationapi "github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 var (
-	ErrArtifactNotFound        = errors.New("artifact not found")
-	ErrArtifactProjectNotFound = errors.New("project not found")
-	ErrArtifactNotAuthorized   = errors.New("not authorized to access this artifact")
-	ErrArtifactInvalidFeedback = errors.New("invalid artifact feedback")
-	ErrArtifactContentMissing  = errors.New("artifact content unavailable")
+	ErrArtifactNotFound            = errors.New("artifact not found")
+	ErrArtifactProjectNotFound     = errors.New("project not found")
+	ErrArtifactNotAuthorized       = errors.New("not authorized to access this artifact")
+	ErrArtifactInvalidFeedback     = errors.New("invalid artifact feedback")
+	ErrArtifactContentMissing      = errors.New("artifact content unavailable")
+	ErrArtifactRevisionUnavailable = errors.New("artifact revision creator unavailable")
 )
 
 // ListArtifactsFilter contains supported list filters.
@@ -44,18 +44,23 @@ type ListLexiconFilter struct {
 	PageSize        int
 }
 
+// RevisionRunCreator creates pending generation revision runs for artifacts.
+type RevisionRunCreator interface {
+	CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, comment string) (*models.GenerationRun, error)
+}
+
 // Service handles artifact read assets.
 type Service struct {
 	db                   *gorm.DB
-	generationService    *generationapi.Service
+	revisionCreator      RevisionRunCreator
 	artifactObjects      ArtifactObjectReader
 	orchestrator         TrackRerunner
 	layoutStatusProvider GraphLayoutStatusProvider
 }
 
 // NewService creates a new artifact service.
-func NewService(db *gorm.DB, generationService *generationapi.Service, artifactObjects ArtifactObjectReader) *Service {
-	return &Service{db: db, generationService: generationService, artifactObjects: artifactObjects}
+func NewService(db *gorm.DB, revisionCreator RevisionRunCreator, artifactObjects ArtifactObjectReader) *Service {
+	return &Service{db: db, revisionCreator: revisionCreator, artifactObjects: artifactObjects}
 }
 
 func (s *Service) ListLexicon(projectID, userID uuid.UUID, filter ListLexiconFilter) (*LexiconListResponse, error) {
@@ -363,10 +368,10 @@ func (s *Service) CreateFeedback(artifactID, userID uuid.UUID, req CreateArtifac
 
 // CreateRevisionRun clones an artifact's source run into a new pending revision run.
 func (s *Service) CreateRevisionRun(artifactID, userID uuid.UUID, comment string) (*models.GenerationRun, error) {
-	if s.generationService == nil {
-		return nil, errors.New("generation service unavailable")
+	if s.revisionCreator == nil {
+		return nil, ErrArtifactRevisionUnavailable
 	}
-	return s.generationService.CreateRevisionRunFromArtifact(artifactID, userID, comment)
+	return s.revisionCreator.CreateRevisionRunFromArtifact(artifactID, userID, comment)
 }
 
 // DownloadArtifact returns artifact content as a downloadable attachment payload.

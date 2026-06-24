@@ -324,6 +324,67 @@ func TestGetArtifactRunsReturnsPartial(t *testing.T) {
 	}
 }
 
+type revisionRunCreatorCall struct {
+	artifactID uuid.UUID
+	userID     uuid.UUID
+	comment    string
+}
+
+type fakeRevisionRunCreator struct {
+	run   *models.GenerationRun
+	calls []revisionRunCreatorCall
+	err   error
+}
+
+func (f *fakeRevisionRunCreator) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, comment string) (*models.GenerationRun, error) {
+	f.calls = append(f.calls, revisionRunCreatorCall{artifactID: artifactID, userID: userID, comment: comment})
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.run, nil
+}
+
+func TestCreateRevisionRunDelegatesToRevisionCreator(t *testing.T) {
+	artifactID := uuid.New()
+	userID := uuid.New()
+	runID := uuid.New()
+	creator := &fakeRevisionRunCreator{
+		run: &models.GenerationRun{ID: runID},
+	}
+
+	got, err := NewService(nil, creator, nil).CreateRevisionRun(artifactID, userID, "make it clearer")
+	if err != nil {
+		t.Fatalf("CreateRevisionRun: %v", err)
+	}
+	if got.ID != runID {
+		t.Fatalf("run id = %s, want %s", got.ID, runID)
+	}
+	if len(creator.calls) != 1 {
+		t.Fatalf("calls len = %d, want 1", len(creator.calls))
+	}
+	call := creator.calls[0]
+	if call.artifactID != artifactID || call.userID != userID || call.comment != "make it clearer" {
+		t.Fatalf("call = %#v, want artifact/user/comment forwarded", call)
+	}
+}
+
+func TestCreateRevisionRunRequiresRevisionCreator(t *testing.T) {
+	_, err := NewService(nil, nil, nil).CreateRevisionRun(uuid.New(), uuid.New(), "")
+	if !errors.Is(err, ErrArtifactRevisionUnavailable) {
+		t.Fatalf("err = %v, want ErrArtifactRevisionUnavailable", err)
+	}
+}
+
+func TestCreateRevisionRunPropagatesRevisionCreatorError(t *testing.T) {
+	wantErr := errors.New("revision rejected")
+	creator := &fakeRevisionRunCreator{err: wantErr}
+
+	_, err := NewService(nil, creator, nil).CreateRevisionRun(uuid.New(), uuid.New(), "")
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("err = %v, want %v", err, wantErr)
+	}
+}
+
 type fakeArtifactObjectReader struct {
 	contentByKey map[string][]byte
 	calls        []string
