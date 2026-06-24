@@ -14,7 +14,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
-	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 // Sentinel errors returned by the service layer.
@@ -69,7 +68,7 @@ type Service struct {
 	queue      *diagramsets.Queue
 	embedder   diagramsets.EmbedProvider
 	embModel   string
-	thumbStore *s3client.Client
+	thumbStore ThumbnailObjectStore
 	logger     *slog.Logger
 }
 
@@ -98,7 +97,7 @@ func (s *Service) WithEmbedder(p diagramsets.EmbedProvider, model string) *Servi
 // WithThumbnailStore attaches the object store so Delete can cascade-remove a
 // diagram's pre-rendered thumbnail object (task 202605210841). Optional: when
 // unset, Delete simply leaves the thumbnail object as a harmless orphan.
-func (s *Service) WithThumbnailStore(store *s3client.Client) *Service {
+func (s *Service) WithThumbnailStore(store ThumbnailObjectStore) *Service {
 	s.thumbStore = store
 	return s
 }

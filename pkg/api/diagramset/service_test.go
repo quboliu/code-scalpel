@@ -1,7 +1,9 @@
 package diagramset
 
 import (
+	"context"
 	"errors"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +15,24 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
+
+type fakeThumbnailStore struct {
+	deleteErr   error
+	deletedKeys []string
+}
+
+func (f *fakeThumbnailStore) Stat(context.Context, string) (ThumbnailObjectInfo, error) {
+	return ThumbnailObjectInfo{}, errors.New("not implemented")
+}
+
+func (f *fakeThumbnailStore) Download(context.Context, string) (io.ReadCloser, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (f *fakeThumbnailStore) Delete(_ context.Context, key string) error {
+	f.deletedKeys = append(f.deletedKeys, key)
+	return f.deleteErr
+}
 
 func TestCreateSetsOwnerID(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
@@ -252,6 +272,60 @@ func TestAccessPolicyAllowsOwnerReadUpdateDelete(t *testing.T) {
 
 	if err := svc.Delete(ownerID, diagram.ID); err != nil {
 		t.Fatalf("owner Delete: %v", err)
+	}
+	if _, err := svc.Get(ownerID, diagram.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("owner Get after Delete err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDeleteCascadesThumbnailObjectBestEffort(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	store := &fakeThumbnailStore{}
+	svc := NewService(db).WithThumbnailStore(store)
+	diagram := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Owner thumbnail delete",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		Thumbnail:       "diagram-thumbnails/delete-me.svg",
+		ThumbnailStatus: models.ThumbnailReady,
+		SourceKind:      models.DiagramSourceUser,
+		OwnerID:         ownerID,
+		Status:          "draft",
+	})
+
+	if err := svc.Delete(ownerID, diagram.ID); err != nil {
+		t.Fatalf("Delete returned error: %v", err)
+	}
+	if len(store.deletedKeys) != 1 || store.deletedKeys[0] != "diagram-thumbnails/delete-me.svg" {
+		t.Fatalf("deleted keys = %#v, want thumbnail key", store.deletedKeys)
+	}
+	if _, err := svc.Get(ownerID, diagram.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("owner Get after Delete err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDeleteIgnoresThumbnailObjectDeleteError(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	store := &fakeThumbnailStore{deleteErr: errors.New("object store unavailable")}
+	svc := NewService(db).WithThumbnailStore(store)
+	diagram := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Owner thumbnail delete failure",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		Thumbnail:       "diagram-thumbnails/delete-fails.svg",
+		ThumbnailStatus: models.ThumbnailReady,
+		SourceKind:      models.DiagramSourceUser,
+		OwnerID:         ownerID,
+		Status:          "draft",
+	})
+
+	if err := svc.Delete(ownerID, diagram.ID); err != nil {
+		t.Fatalf("Delete returned error: %v", err)
+	}
+	if len(store.deletedKeys) != 1 || store.deletedKeys[0] != "diagram-thumbnails/delete-fails.svg" {
+		t.Fatalf("deleted keys = %#v, want thumbnail key despite store error", store.deletedKeys)
 	}
 	if _, err := svc.Get(ownerID, diagram.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("owner Get after Delete err = %v, want ErrNotFound", err)

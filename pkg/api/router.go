@@ -194,7 +194,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// Requires object storage; without it the feature stays dormant and
 	// cards keep client-side rendering.
 	if r.s3Client != nil {
-		diagramSetService = diagramSetService.WithThumbnailStore(r.s3Client)
+		diagramSetService = diagramSetService.WithThumbnailStore(diagramset.NewS3ThumbnailObjectStore(r.s3Client))
 		thumbnailRenderer := diagramsets.NewThumbnailRenderer(diagramsets.ThumbnailRendererConfig{})
 		r.thumbnailRunner = diagramsets.NewThumbnailRunner(diagramsets.ThumbnailRunnerConfig{
 			DB:       r.db,

@@ -94,7 +94,7 @@ func (h *Handler) Thumbnail(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	// Conditional request: serve 304 when the client's cached copy matches.
-	if info, statErr := store.StatObject(ctx, key); statErr == nil && info.ETag != "" {
+	if info, statErr := store.Stat(ctx, key); statErr == nil && info.ETag != "" {
 		etag := `"` + info.ETag + `"`
 		c.Header("ETag", etag)
 		if c.GetHeader("If-None-Match") == etag {
