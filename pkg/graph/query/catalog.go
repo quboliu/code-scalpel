@@ -1,15 +1,50 @@
 package query
 
-import (
-	"context"
+import "context"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-)
+// CatalogTypeCount stores a label and its entity count.
+type CatalogTypeCount struct {
+	Type  string
+	Count int
+}
 
-// CatalogReader is the graph entity catalog seam. It keeps Graph HTTP service
-// off *neo4j.Client while preserving the existing catalog DTOs for this slice.
+// CatalogEntity stores a single entity row for the catalog table.
+type CatalogEntity struct {
+	ElementID     string
+	Name          string
+	QualifiedName string
+	File          string
+	StartLine     int
+	EndLine       int
+	Properties    map[string]any
+}
+
+// CatalogEntityDetail includes the entity type.
+type CatalogEntityDetail struct {
+	ElementID     string
+	Name          string
+	QualifiedName string
+	Type          string
+	File          string
+	StartLine     int
+	EndLine       int
+	Properties    map[string]any
+}
+
+// EntityRelation stores a single relationship row.
+type EntityRelation struct {
+	Direction           string
+	RelationType        string
+	TargetElementID     string
+	TargetName          string
+	TargetQualifiedName string
+	TargetType          string
+	TargetFile          string
+}
+
+// CatalogReader is the graph entity catalog seam.
 type CatalogReader interface {
-	CatalogSummary(ctx context.Context, projectID string) ([]neo4jclient.CatalogTypeCount, error)
-	CatalogEntities(ctx context.Context, projectID, entityType string, page, pageSize int, search string) ([]neo4jclient.CatalogEntity, int, error)
-	EntityRelations(ctx context.Context, projectID, elementID string, limit int) (*neo4jclient.CatalogEntityDetail, []neo4jclient.EntityRelation, error)
+	CatalogSummary(ctx context.Context, projectID string) ([]CatalogTypeCount, error)
+	CatalogEntities(ctx context.Context, projectID, entityType string, page, pageSize int, search string) ([]CatalogEntity, int, error)
+	EntityRelations(ctx context.Context, projectID, elementID string, limit int) (*CatalogEntityDetail, []EntityRelation, error)
 }

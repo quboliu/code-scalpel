@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 func TestCatalogFakeReturnsProjectScopedSummary(t *testing.T) {
 	fake := &CatalogFake{
-		Summaries: map[string][]neo4jclient.CatalogTypeCount{
+		Summaries: map[string][]query.CatalogTypeCount{
 			"p1": {{Type: "File", Count: 2}},
 		},
 	}
@@ -26,7 +26,7 @@ func TestCatalogFakeReturnsProjectScopedSummary(t *testing.T) {
 func TestCatalogFakeReturnsPageScopedEntities(t *testing.T) {
 	key := CatalogEntitiesKey{ProjectID: "p1", EntityType: "Function", Page: 2, PageSize: 10, Search: "run"}
 	fake := &CatalogFake{
-		Entities: map[CatalogEntitiesKey][]neo4jclient.CatalogEntity{
+		Entities: map[CatalogEntitiesKey][]query.CatalogEntity{
 			key: {{ElementID: "e1", Name: "Run"}},
 		},
 		EntityTotals: map[CatalogEntitiesKey]int{key: 11},
@@ -43,12 +43,12 @@ func TestCatalogFakeReturnsPageScopedEntities(t *testing.T) {
 
 func TestCatalogFakeReturnsEntityRelationsAndRecordsLimit(t *testing.T) {
 	key := CatalogRelationKey("p1", "e1")
-	entity := &neo4jclient.CatalogEntityDetail{ElementID: "e1", Name: "Run", Type: "Function"}
+	entity := &query.CatalogEntityDetail{ElementID: "e1", Name: "Run", Type: "Function"}
 	fake := &CatalogFake{
 		Relations: map[string]EntityRelationsValue{
 			key: {
 				Entity:    entity,
-				Relations: []neo4jclient.EntityRelation{{Direction: "outgoing", RelationType: "CALLS"}},
+				Relations: []query.EntityRelation{{Direction: "outgoing", RelationType: "CALLS"}},
 			},
 		},
 		Limits: map[string]int{},

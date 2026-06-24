@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -20,15 +19,15 @@ type CatalogEntitiesKey struct {
 // EntityRelationsValue stores the entity header and relationship rows for one
 // entity detail request.
 type EntityRelationsValue struct {
-	Entity    *neo4jclient.CatalogEntityDetail
-	Relations []neo4jclient.EntityRelation
+	Entity    *query.CatalogEntityDetail
+	Relations []query.EntityRelation
 }
 
 // CatalogFake is an in-memory query.CatalogReader for Graph service tests.
 type CatalogFake struct {
-	Summaries       map[string][]neo4jclient.CatalogTypeCount
+	Summaries       map[string][]query.CatalogTypeCount
 	SummaryErrors   map[string]error
-	Entities        map[CatalogEntitiesKey][]neo4jclient.CatalogEntity
+	Entities        map[CatalogEntitiesKey][]query.CatalogEntity
 	EntityTotals    map[CatalogEntitiesKey]int
 	EntitiesErrors  map[CatalogEntitiesKey]error
 	Relations       map[string]EntityRelationsValue
@@ -38,7 +37,7 @@ type CatalogFake struct {
 
 var _ query.CatalogReader = (*CatalogFake)(nil)
 
-func (f *CatalogFake) CatalogSummary(_ context.Context, projectID string) ([]neo4jclient.CatalogTypeCount, error) {
+func (f *CatalogFake) CatalogSummary(_ context.Context, projectID string) ([]query.CatalogTypeCount, error) {
 	if f == nil {
 		return nil, nil
 	}
@@ -48,7 +47,7 @@ func (f *CatalogFake) CatalogSummary(_ context.Context, projectID string) ([]neo
 	return f.Summaries[projectID], nil
 }
 
-func (f *CatalogFake) CatalogEntities(_ context.Context, projectID, entityType string, page, pageSize int, search string) ([]neo4jclient.CatalogEntity, int, error) {
+func (f *CatalogFake) CatalogEntities(_ context.Context, projectID, entityType string, page, pageSize int, search string) ([]query.CatalogEntity, int, error) {
 	if f == nil {
 		return nil, 0, nil
 	}
@@ -59,7 +58,7 @@ func (f *CatalogFake) CatalogEntities(_ context.Context, projectID, entityType s
 	return f.Entities[key], f.EntityTotals[key], nil
 }
 
-func (f *CatalogFake) EntityRelations(_ context.Context, projectID, elementID string, limit int) (*neo4jclient.CatalogEntityDetail, []neo4jclient.EntityRelation, error) {
+func (f *CatalogFake) EntityRelations(_ context.Context, projectID, elementID string, limit int) (*query.CatalogEntityDetail, []query.EntityRelation, error) {
 	if f == nil {
 		return nil, nil, nil
 	}

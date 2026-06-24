@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
@@ -26,13 +26,13 @@ func TestCatalogMethodsUseInjectedCatalogReader(t *testing.T) {
 	}
 	relationsKey := memstore.CatalogRelationKey(projectID.String(), "element-1")
 	reader := &memstore.CatalogFake{
-		Summaries: map[string][]neo4jclient.CatalogTypeCount{
+		Summaries: map[string][]query.CatalogTypeCount{
 			projectID.String(): {
 				{Type: "Function", Count: 2},
 				{Type: "File", Count: 1},
 			},
 		},
-		Entities: map[memstore.CatalogEntitiesKey][]neo4jclient.CatalogEntity{
+		Entities: map[memstore.CatalogEntitiesKey][]query.CatalogEntity{
 			entitiesKey: {
 				{
 					ElementID:     "element-1",
@@ -48,7 +48,7 @@ func TestCatalogMethodsUseInjectedCatalogReader(t *testing.T) {
 		EntityTotals: map[memstore.CatalogEntitiesKey]int{entitiesKey: 1},
 		Relations: map[string]memstore.EntityRelationsValue{
 			relationsKey: {
-				Entity: &neo4jclient.CatalogEntityDetail{
+				Entity: &query.CatalogEntityDetail{
 					ElementID:     "element-1",
 					Name:          "Run",
 					QualifiedName: "pkg.Run",
@@ -57,7 +57,7 @@ func TestCatalogMethodsUseInjectedCatalogReader(t *testing.T) {
 					StartLine:     10,
 					EndLine:       20,
 				},
-				Relations: []neo4jclient.EntityRelation{{
+				Relations: []query.EntityRelation{{
 					Direction:       "outgoing",
 					RelationType:    "CALLS",
 					TargetElementID: "element-2",
