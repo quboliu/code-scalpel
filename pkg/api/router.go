@@ -40,6 +40,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/readmodel"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
@@ -130,6 +131,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// API server 跑 distroless 镜像、起不了 ELK 的 node 子进程，故此处不再注入
 	// 进程内 precomputer；布局计算统一由持有 layoutPrecomputer 的 worker 完成。
 	graphService := graph.NewService(r.db, r.neo4jClient, r.cfg.Graph, r.cfg.Generation)
+	graphReadModel := readmodel.NewNeo4j(r.neo4jClient)
 	r.graphSvc = graphService
 	filesService := files.NewService(r.db, r.s3Client)
 
@@ -146,7 +148,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if llmModel == "" {
 					llmModel = "deepseek-chat"
 				}
-				ragPipeline := rag.NewPipeline(r.neo4jClient, embProvider, llmProvider, llmModel, filesService)
+				ragPipeline := rag.NewPipeline(graphReadModel.SearchReader(), r.neo4jClient, embProvider, llmProvider, llmModel, filesService)
 				graphService.SetRAGPipeline(ragPipeline)
 			}
 		}
@@ -310,6 +312,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		drawChatService:     drawChatService,
 		docCreationService:  docCreationService,
 		graphService:        graphService,
+		graphSearch:         graphReadModel.SearchReader(),
 		memoryStore:         memoryStore,
 	})
 

@@ -10,7 +10,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // Pipeline orchestrates the full RAG flow: retrieve → assemble → generate.
@@ -24,6 +24,7 @@ type Pipeline struct {
 
 // NewPipeline creates a RAG pipeline with all components.
 func NewPipeline(
+	search query.SearchReader,
 	neo4jClient *neo4j.Client,
 	embeddingProvider generation.EmbeddingProvider,
 	llmProvider generation.CompletionProvider,
@@ -31,7 +32,7 @@ func NewPipeline(
 	filesService *files.Service,
 ) *Pipeline {
 	return &Pipeline{
-		retriever:   NewHybridRetriever(neo4jstore.NewSearchAdapter(neo4jClient), embeddingProvider),
+		retriever:   NewHybridRetriever(search, embeddingProvider),
 		assembler:   NewContextAssembler(filesService, neo4jClient, 12000),
 		neo4jClient: neo4jClient,
 		llmProvider: llmProvider,

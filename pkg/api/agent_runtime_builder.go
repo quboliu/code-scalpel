@@ -20,7 +20,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	routineapi "github.com/quboliu/code-scalpel/backend/pkg/api/routine"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/routine"
@@ -35,6 +35,7 @@ type agentRuntimeDeps struct {
 	drawChatService     *drawchat.Service
 	docCreationService  *doccreationapi.Service
 	graphService        *graph.Service
+	graphSearch         query.SearchReader
 	memoryStore         *memorycore.Store
 }
 
@@ -158,7 +159,7 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 	codyHandler.RegisterPublicRoutes(rg, deps.publicCodyRateLimit)
 
 	r.registerRoutineRuntime(rg, deps.authMiddleware, registry, agentEngine)
-	r.registerUnifiedQARuntime(registry, agentEngine, convStore, deps.graphService)
+	r.registerUnifiedQARuntime(registry, agentEngine, convStore, deps.graphService, deps.graphSearch)
 }
 
 func (r *Router) registerRoutineRuntime(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc, registry *agent.ToolRegistry, agentEngine *agent.Engine) {
@@ -190,20 +191,19 @@ func (r *Router) registerRoutineRuntime(rg *gin.RouterGroup, authMiddleware gin.
 	agenttools.RegisterRoutineTools(registry, r.routineService)
 }
 
-func (r *Router) registerUnifiedQARuntime(registry *agent.ToolRegistry, agentEngine *agent.Engine, convStore *agent.ConversationStore, graphService *graph.Service) {
+func (r *Router) registerUnifiedQARuntime(registry *agent.ToolRegistry, agentEngine *agent.Engine, convStore *agent.ConversationStore, graphService *graph.Service, graphSearch query.SearchReader) {
 	embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
-	qaSearch := neo4jstore.NewSearchAdapter(r.neo4jClient)
 	var qaRetriever *rag.HybridRetriever
 	if embProvider != nil && embProvider.Available() {
-		qaRetriever = rag.NewHybridRetriever(qaSearch, embProvider)
+		qaRetriever = rag.NewHybridRetriever(graphSearch, embProvider)
 	}
 
 	hybridRetriever := qaRetriever
 	if hybridRetriever == nil {
 		if embProvider != nil {
-			hybridRetriever = rag.NewHybridRetriever(qaSearch, embProvider)
+			hybridRetriever = rag.NewHybridRetriever(graphSearch, embProvider)
 		} else {
-			hybridRetriever = rag.NewHybridRetriever(qaSearch, nil)
+			hybridRetriever = rag.NewHybridRetriever(graphSearch, nil)
 		}
 	}
 	agenttools.RegisterHybridRetrieveTool(registry, hybridRetriever)

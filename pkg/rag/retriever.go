@@ -107,8 +107,8 @@ type HybridRetriever struct {
 }
 
 // NewHybridRetriever creates a retriever that combines graph, vector, and keyword
-// search over the given SearchReader seam. Production passes a Neo4j-backed adapter
-// (neo4jstore.NewSearchAdapter); tests pass an in-memory fake (memstore.SearchFake).
+// search over the given SearchReader seam. Production gets this reader from the
+// graph readmodel facade; tests pass an in-memory fake (memstore.SearchFake).
 func NewHybridRetriever(graph query.SearchReader, embeddingProvider generation.EmbeddingProvider) *HybridRetriever {
 	return &HybridRetriever{
 		graph:             graph,
