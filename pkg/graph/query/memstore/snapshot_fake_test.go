@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 func TestSnapshotFakeListSnapshotsUsesScriptedFunction(t *testing.T) {
 	var gotProjectID string
 	createdAt := time.Unix(123, 0)
 	fake := &SnapshotFake{
-		ListSnapshotsFunc: func(_ context.Context, projectID string) ([]neo4jclient.Snapshot, error) {
+		ListSnapshotsFunc: func(_ context.Context, projectID string) ([]query.Snapshot, error) {
 			gotProjectID = projectID
-			return []neo4jclient.Snapshot{{ID: projectID, CreatedAt: createdAt}}, nil
+			return []query.Snapshot{{ID: projectID, CreatedAt: createdAt}}, nil
 		},
 	}
 
@@ -37,15 +37,15 @@ func TestSnapshotFakeSnapshotDiffUsesScriptedFunction(t *testing.T) {
 	oldTime := time.Unix(100, 0)
 	newTime := time.Unix(200, 0)
 	fake := &SnapshotFake{
-		SnapshotDiffFunc: func(_ context.Context, projectID string, oldTime, newTime time.Time) (*neo4jclient.SnapshotDiff, error) {
+		SnapshotDiffFunc: func(_ context.Context, projectID string, oldTime, newTime time.Time) (*query.SnapshotDiff, error) {
 			if projectID != "p1" {
 				t.Fatalf("project=%q, want p1", projectID)
 			}
 			if !oldTime.Equal(time.Unix(100, 0)) || !newTime.Equal(time.Unix(200, 0)) {
 				t.Fatalf("times old=%s new=%s, want scripted times", oldTime, newTime)
 			}
-			return &neo4jclient.SnapshotDiff{
-				Added: []neo4jclient.SnapshotDiffEntry{{EntityID: "fn:new", Name: "NewFunc"}},
+			return &query.SnapshotDiff{
+				Added: []query.SnapshotDiffEntry{{EntityID: "fn:new", Name: "NewFunc"}},
 			}, nil
 		},
 	}

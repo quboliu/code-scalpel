@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -20,15 +19,15 @@ type SnapshotDiffCall struct {
 
 // SnapshotFake is a scriptable in-memory query.SnapshotReader for route tests.
 type SnapshotFake struct {
-	ListSnapshotsFunc  func(context.Context, string) ([]neo4jclient.Snapshot, error)
-	SnapshotDiffFunc   func(context.Context, string, time.Time, time.Time) (*neo4jclient.SnapshotDiff, error)
+	ListSnapshotsFunc  func(context.Context, string) ([]query.Snapshot, error)
+	SnapshotDiffFunc   func(context.Context, string, time.Time, time.Time) (*query.SnapshotDiff, error)
 	ListSnapshotsCalls []ListSnapshotsCall
 	SnapshotDiffCalls  []SnapshotDiffCall
 }
 
 var _ query.SnapshotReader = (*SnapshotFake)(nil)
 
-func (f *SnapshotFake) ListSnapshots(ctx context.Context, projectID string) ([]neo4jclient.Snapshot, error) {
+func (f *SnapshotFake) ListSnapshots(ctx context.Context, projectID string) ([]query.Snapshot, error) {
 	if f != nil {
 		f.ListSnapshotsCalls = append(f.ListSnapshotsCalls, ListSnapshotsCall{ProjectID: projectID})
 		if f.ListSnapshotsFunc != nil {
@@ -38,7 +37,7 @@ func (f *SnapshotFake) ListSnapshots(ctx context.Context, projectID string) ([]n
 	return nil, nil
 }
 
-func (f *SnapshotFake) SnapshotDiff(ctx context.Context, projectID string, oldTime, newTime time.Time) (*neo4jclient.SnapshotDiff, error) {
+func (f *SnapshotFake) SnapshotDiff(ctx context.Context, projectID string, oldTime, newTime time.Time) (*query.SnapshotDiff, error) {
 	if f != nil {
 		f.SnapshotDiffCalls = append(f.SnapshotDiffCalls, SnapshotDiffCall{
 			ProjectID: projectID,

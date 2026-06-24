@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
@@ -248,8 +247,8 @@ func TestAnalysisListSnapshotsUsesInjectedSnapshotReader(t *testing.T) {
 	userID := uuid.New()
 	createdAt := time.Unix(123, 0).UTC()
 	reader := &memstore.SnapshotFake{
-		ListSnapshotsFunc: func(_ context.Context, projectID string) ([]neo4jclient.Snapshot, error) {
-			return []neo4jclient.Snapshot{{
+		ListSnapshotsFunc: func(_ context.Context, projectID string) ([]query.Snapshot, error) {
+			return []query.Snapshot{{
 				ID:        "snap-1",
 				ProjectID: projectID,
 				Version:   7,
@@ -273,7 +272,7 @@ func TestAnalysisListSnapshotsUsesInjectedSnapshotReader(t *testing.T) {
 	if len(reader.ListSnapshotsCalls) != 1 || reader.ListSnapshotsCalls[0].ProjectID != projectID.String() {
 		t.Fatalf("ListSnapshotsCalls = %#v, want project=%q", reader.ListSnapshotsCalls, projectID.String())
 	}
-	var got []neo4jclient.Snapshot
+	var got []query.Snapshot
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
@@ -291,21 +290,21 @@ func TestAnalysisSnapshotDiffUsesInjectedSnapshotReader(t *testing.T) {
 	older := time.Unix(100, 0).UTC()
 	newer := time.Unix(200, 0).UTC()
 	reader := &memstore.SnapshotFake{
-		ListSnapshotsFunc: func(_ context.Context, projectID string) ([]neo4jclient.Snapshot, error) {
-			return []neo4jclient.Snapshot{
+		ListSnapshotsFunc: func(_ context.Context, projectID string) ([]query.Snapshot, error) {
+			return []query.Snapshot{
 				{ID: "new", ProjectID: projectID, Version: 2, CreatedAt: newer, Status: "active"},
 				{ID: "old", ProjectID: projectID, Version: 1, CreatedAt: older, Status: "active"},
 			}, nil
 		},
-		SnapshotDiffFunc: func(_ context.Context, projectID string, oldTime, newTime time.Time) (*neo4jclient.SnapshotDiff, error) {
+		SnapshotDiffFunc: func(_ context.Context, projectID string, oldTime, newTime time.Time) (*query.SnapshotDiff, error) {
 			if projectID != wantProjectID {
 				t.Fatalf("project=%q, want %q", projectID, wantProjectID)
 			}
 			if !oldTime.Equal(older) || !newTime.Equal(newer) {
 				t.Fatalf("diff times old=%s new=%s, want old=%s new=%s", oldTime, newTime, older, newer)
 			}
-			return &neo4jclient.SnapshotDiff{
-				Added: []neo4jclient.SnapshotDiffEntry{{EntityID: "fn:new", Name: "NewFunc"}},
+			return &query.SnapshotDiff{
+				Added: []query.SnapshotDiffEntry{{EntityID: "fn:new", Name: "NewFunc"}},
 			}, nil
 		},
 	}
@@ -325,7 +324,7 @@ func TestAnalysisSnapshotDiffUsesInjectedSnapshotReader(t *testing.T) {
 		!reader.SnapshotDiffCalls[0].OldTime.Equal(older) || !reader.SnapshotDiffCalls[0].NewTime.Equal(newer) {
 		t.Fatalf("SnapshotDiffCalls = %#v, want ordered diff call", reader.SnapshotDiffCalls)
 	}
-	var got neo4jclient.SnapshotDiff
+	var got query.SnapshotDiff
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
