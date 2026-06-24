@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	generationapi "github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
 
@@ -464,30 +463,35 @@ func (h *Handler) CreateRevision(c *gin.Context) {
 
 	run, err := h.service.CreateRevisionRun(artifactID, userID, req.Comment)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrArtifactNotAuthorized), errors.Is(err, generationapi.ErrGenerationNotAuthorized):
-			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
-		case errors.Is(err, ErrArtifactNotFound), errors.Is(err, generationapi.ErrGenerationArtifactNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
-		case errors.Is(err, generationapi.ErrGenerationDiagramSetNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
-		case errors.Is(err, generationapi.ErrGenerationDiagramSetVersionNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set version not found"})
-		case errors.Is(err, generationapi.ErrGenerationSourceJobNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source analysis job not found"})
-		case errors.Is(err, generationapi.ErrGenerationSourceJobNotSuccessful):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "Source analysis job must still be successful before creating a revision"})
-		case errors.Is(err, generationapi.ErrGenerationSourceJobRequired):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "A successful source analysis job is required before creating a revision"})
-		case errors.Is(err, generationapi.ErrGenerationSourceFingerprintMissing):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "Selected source analysis job does not contain a source fingerprint"})
-		default:
-			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to create artifact revision"})
-		}
+		status, response := artifactRevisionErrorResponse(err)
+		c.JSON(status, response)
 		return
 	}
 
-	c.JSON(http.StatusCreated, generationapi.ToGenerationRunResponse(run))
+	c.JSON(http.StatusCreated, ToArtifactRevisionRunResponse(run))
+}
+
+func artifactRevisionErrorResponse(err error) (int, ErrorResponse) {
+	switch {
+	case errors.Is(err, ErrArtifactNotAuthorized):
+		return http.StatusForbidden, ErrorResponse{Error: "Access denied"}
+	case errors.Is(err, ErrArtifactNotFound):
+		return http.StatusNotFound, ErrorResponse{Error: "Artifact not found"}
+	case errors.Is(err, ErrArtifactRevisionDiagramSetNotFound):
+		return http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"}
+	case errors.Is(err, ErrArtifactRevisionDiagramSetVersionNotFound):
+		return http.StatusNotFound, ErrorResponse{Error: "Diagram set version not found"}
+	case errors.Is(err, ErrArtifactRevisionSourceJobNotFound):
+		return http.StatusNotFound, ErrorResponse{Error: "Source analysis job not found"}
+	case errors.Is(err, ErrArtifactRevisionSourceJobNotSuccessful):
+		return http.StatusConflict, ErrorResponse{Error: "Source analysis job must still be successful before creating a revision"}
+	case errors.Is(err, ErrArtifactRevisionSourceJobRequired):
+		return http.StatusConflict, ErrorResponse{Error: "A successful source analysis job is required before creating a revision"}
+	case errors.Is(err, ErrArtifactRevisionSourceFingerprintMissing):
+		return http.StatusConflict, ErrorResponse{Error: "Selected source analysis job does not contain a source fingerprint"}
+	default:
+		return http.StatusInternalServerError, ErrorResponse{Error: "Failed to create artifact revision"}
+	}
 }
 
 // RegisterRoutes registers artifact routes.

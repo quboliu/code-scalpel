@@ -2,7 +2,10 @@ package artifact
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	generationapi "github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 )
 
@@ -383,6 +387,133 @@ func TestCreateRevisionRunPropagatesRevisionCreatorError(t *testing.T) {
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("err = %v, want %v", err, wantErr)
 	}
+}
+
+func TestGenerationRevisionRunCreatorTranslatesGenerationErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		in   error
+		want error
+	}{
+		{name: "not authorized", in: generationapi.ErrGenerationNotAuthorized, want: ErrArtifactNotAuthorized},
+		{name: "artifact not found", in: generationapi.ErrGenerationArtifactNotFound, want: ErrArtifactNotFound},
+		{name: "diagram set not found", in: generationapi.ErrGenerationDiagramSetNotFound, want: ErrArtifactRevisionDiagramSetNotFound},
+		{name: "diagram set version not found", in: generationapi.ErrGenerationDiagramSetVersionNotFound, want: ErrArtifactRevisionDiagramSetVersionNotFound},
+		{name: "source job not found", in: generationapi.ErrGenerationSourceJobNotFound, want: ErrArtifactRevisionSourceJobNotFound},
+		{name: "source job not successful", in: generationapi.ErrGenerationSourceJobNotSuccessful, want: ErrArtifactRevisionSourceJobNotSuccessful},
+		{name: "source job required", in: generationapi.ErrGenerationSourceJobRequired, want: ErrArtifactRevisionSourceJobRequired},
+		{name: "source fingerprint missing", in: generationapi.ErrGenerationSourceFingerprintMissing, want: ErrArtifactRevisionSourceFingerprintMissing},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			creator := NewGenerationRevisionRunCreator(&fakeRevisionRunCreator{err: tt.in})
+
+			_, err := creator.CreateRevisionRunFromArtifact(uuid.New(), uuid.New(), "")
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestArtifactRevisionErrorResponseMapsArtifactErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantError  string
+	}{
+		{name: "not authorized", err: ErrArtifactNotAuthorized, wantStatus: http.StatusForbidden, wantError: "Access denied"},
+		{name: "artifact not found", err: ErrArtifactNotFound, wantStatus: http.StatusNotFound, wantError: "Artifact not found"},
+		{name: "diagram set not found", err: ErrArtifactRevisionDiagramSetNotFound, wantStatus: http.StatusNotFound, wantError: "Diagram set not found"},
+		{name: "diagram set version not found", err: ErrArtifactRevisionDiagramSetVersionNotFound, wantStatus: http.StatusNotFound, wantError: "Diagram set version not found"},
+		{name: "source job not found", err: ErrArtifactRevisionSourceJobNotFound, wantStatus: http.StatusNotFound, wantError: "Source analysis job not found"},
+		{name: "source job not successful", err: ErrArtifactRevisionSourceJobNotSuccessful, wantStatus: http.StatusConflict, wantError: "Source analysis job must still be successful before creating a revision"},
+		{name: "source job required", err: ErrArtifactRevisionSourceJobRequired, wantStatus: http.StatusConflict, wantError: "A successful source analysis job is required before creating a revision"},
+		{name: "source fingerprint missing", err: ErrArtifactRevisionSourceFingerprintMissing, wantStatus: http.StatusConflict, wantError: "Selected source analysis job does not contain a source fingerprint"},
+		{name: "unknown", err: errors.New("boom"), wantStatus: http.StatusInternalServerError, wantError: "Failed to create artifact revision"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status, response := artifactRevisionErrorResponse(tt.err)
+			if status != tt.wantStatus || response.Error != tt.wantError {
+				t.Fatalf("status/response = %d/%q, want %d/%q", status, response.Error, tt.wantStatus, tt.wantError)
+			}
+		})
+	}
+}
+
+func TestArtifactRevisionRunResponseMatchesGenerationJSON(t *testing.T) {
+	now := time.Date(2026, 6, 24, 16, 49, 0, 0, time.UTC)
+	startedAt := now.Add(-2 * time.Minute)
+	completedAt := now.Add(-time.Minute)
+	updatedAt := now.Add(time.Minute)
+	sourceJobID := uuid.New()
+	diagramSetID := uuid.New()
+	diagramSetVersionID := uuid.New()
+	slug := "architecture-overview"
+	run := models.GenerationRun{
+		ID:                   uuid.New(),
+		ProjectID:            uuid.New(),
+		RequestedBy:          uuid.New(),
+		Mode:                 "revise",
+		TargetKind:           "diagram",
+		Status:               "pending",
+		DiagramSetID:         diagramSetID,
+		DiagramSetVersionID:  diagramSetVersionID,
+		ReferenceDocumentIDs: `["doc-a","doc-b"]`,
+		SourceJobID:          &sourceJobID,
+		SourceFingerprint:    "abc123",
+		ModelProvider:        "deepseek",
+		ModelName:            "deepseek-chat",
+		OutputLanguage:       "zh",
+		RequestConfig:        `{"revision":true}`,
+		ContextPlan:          `{"steps":["read","revise"]}`,
+		ErrorMessage:         "queued",
+		StartedAt:            &startedAt,
+		CompletedAt:          &completedAt,
+		CreatedAt:            now,
+		UpdatedAt:            updatedAt,
+		DiagramSet: models.DiagramSet{
+			ID:     diagramSetID,
+			Name:   "Architecture Overview",
+			Slug:   &slug,
+			Engine: "mermaid",
+		},
+		DiagramSetVersion: models.DiagramSetVersion{
+			ID:        diagramSetVersionID,
+			VersionNo: 3,
+			Title:     "Current system map",
+		},
+		SourceJob: &models.Job{
+			ID:          sourceJobID,
+			Status:      models.JobStatusSuccess,
+			Language:    "go",
+			CommitHash:  "abc123",
+			CompletedAt: &completedAt,
+		},
+	}
+
+	got := mustJSONMap(t, ToArtifactRevisionRunResponse(&run))
+	want := mustJSONMap(t, generationapi.ToGenerationRunResponse(&run))
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("artifact revision response JSON = %#v, want %#v", got, want)
+	}
+}
+
+func mustJSONMap(t *testing.T, value any) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal json: %v", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("unmarshal json: %v", err)
+	}
+	return out
 }
 
 type fakeArtifactObjectReader struct {

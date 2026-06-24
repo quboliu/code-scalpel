@@ -19,12 +19,18 @@ import (
 )
 
 var (
-	ErrArtifactNotFound            = errors.New("artifact not found")
-	ErrArtifactProjectNotFound     = errors.New("project not found")
-	ErrArtifactNotAuthorized       = errors.New("not authorized to access this artifact")
-	ErrArtifactInvalidFeedback     = errors.New("invalid artifact feedback")
-	ErrArtifactContentMissing      = errors.New("artifact content unavailable")
-	ErrArtifactRevisionUnavailable = errors.New("artifact revision creator unavailable")
+	ErrArtifactNotFound                          = errors.New("artifact not found")
+	ErrArtifactProjectNotFound                   = errors.New("project not found")
+	ErrArtifactNotAuthorized                     = errors.New("not authorized to access this artifact")
+	ErrArtifactInvalidFeedback                   = errors.New("invalid artifact feedback")
+	ErrArtifactContentMissing                    = errors.New("artifact content unavailable")
+	ErrArtifactRevisionUnavailable               = errors.New("artifact revision creator unavailable")
+	ErrArtifactRevisionDiagramSetNotFound        = errors.New("artifact revision diagram set not found")
+	ErrArtifactRevisionDiagramSetVersionNotFound = errors.New("artifact revision diagram set version not found")
+	ErrArtifactRevisionSourceJobNotFound         = errors.New("artifact revision source job not found")
+	ErrArtifactRevisionSourceJobNotSuccessful    = errors.New("artifact revision source job not successful")
+	ErrArtifactRevisionSourceJobRequired         = errors.New("artifact revision source job required")
+	ErrArtifactRevisionSourceFingerprintMissing  = errors.New("artifact revision source fingerprint missing")
 )
 
 // ListArtifactsFilter contains supported list filters.
