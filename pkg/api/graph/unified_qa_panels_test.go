@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
@@ -32,15 +31,15 @@ func driveWithPanels(t *testing.T, evs []agent.Event, opts ...func(*qaPanels)) [
 	return out
 }
 
-// TestPanelSearchEntitiesBackfillsSources asserts that []neo4jclient.EntitySummary tool
+// TestPanelSearchEntitiesBackfillsSources asserts that []query.EntitySummary tool
 // results surface as a `retrieval` sources panel, de-duplicated across steps.
 func TestPanelSearchEntitiesBackfillsSources(t *testing.T) {
-	step1 := []neo4jclient.EntitySummary{
+	step1 := []query.EntitySummary{
 		{ID: "e1", Name: "Foo", Kind: "Function", QualifiedName: "pkg.Foo", File: "a.go", StartLine: 10, EndLine: 20},
 		{ID: "e2", Name: "Bar", Kind: "Struct", QualifiedName: "pkg.Bar", File: "b.go"},
 	}
 	// Second step repeats Foo (same id/qualified_name) — must not duplicate.
-	step2 := []neo4jclient.EntitySummary{
+	step2 := []query.EntitySummary{
 		{ID: "e1", Name: "Foo", Kind: "Function", QualifiedName: "pkg.Foo", File: "a.go"},
 		{ID: "e3", Name: "Baz", Kind: "Interface", QualifiedName: "pkg.Baz", File: "c.go"},
 	}
@@ -67,7 +66,7 @@ func TestPanelSearchEntitiesBackfillsSources(t *testing.T) {
 	}
 }
 
-func TestPanelSearchEntitiesBackfillsSourcesFromQueryDTO(t *testing.T) {
+func TestPanelSearchEntitiesBackfillsGraphNodes(t *testing.T) {
 	out := driveWithPanels(t, []agent.Event{
 		{Type: "step_complete", Data: agent.StepCompleteData{
 			StepType: "act", ToolName: "search_entities", Status: "success",
@@ -99,13 +98,13 @@ func TestPanelSearchEntitiesBackfillsSourcesFromQueryDTO(t *testing.T) {
 	}
 }
 
-// TestPanelListPackagesBackfillsSources asserts []neo4jclient.PackageSummary surfaces
+// TestPanelListPackagesBackfillsSources asserts []query.PackageSummary surfaces
 // as Package sources keyed by path.
 func TestPanelListPackagesBackfillsSources(t *testing.T) {
 	out := driveWithPanels(t, []agent.Event{
 		{Type: "step_complete", Data: agent.StepCompleteData{
 			StepType: "act", ToolName: "list_packages", Status: "success",
-			Result: []neo4jclient.PackageSummary{
+			Result: []query.PackageSummary{
 				{Path: "pkg/foo", Name: "foo", FileCount: 3},
 				{Path: "pkg/bar", Name: "bar"},
 			},
@@ -121,13 +120,13 @@ func TestPanelListPackagesBackfillsSources(t *testing.T) {
 	}
 }
 
-// TestPanelGetCallersBackfillsSourcesAndNodes asserts []neo4jclient.CallerInfo produces
+// TestPanelGetCallersBackfillsSourcesAndNodes asserts []query.CallerInfo produces
 // both sources and graph nodes (with the caller element ids collected for edges).
 func TestPanelGetCallersBackfillsSourcesAndNodes(t *testing.T) {
 	out := driveWithPanels(t, []agent.Event{
 		{Type: "step_complete", Data: agent.StepCompleteData{
 			StepType: "act", ToolName: "get_callers", Status: "success",
-			Result: []neo4jclient.CallerInfo{
+			Result: []query.CallerInfo{
 				{ID: "c1", Name: "Caller1", Kind: "Function", File: "x.go", Depth: 1},
 				{ID: "c2", Name: "Caller2", Kind: "Method", File: "y.go", Depth: 2},
 			},
@@ -152,6 +151,62 @@ func TestPanelGetCallersBackfillsSourcesAndNodes(t *testing.T) {
 	}
 }
 
+func TestPanelImplementationsBackfillsSourcesAndNodes(t *testing.T) {
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "get_implementations", Status: "success",
+			Result: []query.ImplementorInfo{
+				{TypeID: "t1", TypeName: "Store", Kind: "Struct", File: "store.go", StartLine: 7},
+			},
+		}},
+	})
+
+	r := findType(out, "retrieval")
+	if r == nil {
+		t.Fatalf("expected retrieval from get_implementations, got %+v", out)
+	}
+	sources := r.Data.(map[string]any)["sources"].([]QASource)
+	if len(sources) != 1 || sources[0].Name != "Store" || sources[0].EntityType != "Struct" || sources[0].File != "store.go" {
+		t.Fatalf("implementor sources wrong: %+v", sources)
+	}
+	g := findType(out, "graph")
+	if g == nil {
+		t.Fatalf("expected graph panel from implementor nodes, got %+v", out)
+	}
+	nodes := g.Data.(map[string]any)["nodes"].([]map[string]any)
+	if len(nodes) != 1 || nodes[0]["id"] != "t1" || nodes[0]["type"] != "Struct" {
+		t.Fatalf("implementor graph nodes wrong: %+v", nodes)
+	}
+}
+
+func TestPanelInterfacesOfBackfillsSourcesAndNodes(t *testing.T) {
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "get_interfaces_of", Status: "success",
+			Result: []query.InterfaceInfo{
+				{InterfaceID: "i1", InterfaceName: "Reader", File: "reader.go", MethodCount: 2},
+			},
+		}},
+	})
+
+	r := findType(out, "retrieval")
+	if r == nil {
+		t.Fatalf("expected retrieval from get_interfaces_of, got %+v", out)
+	}
+	sources := r.Data.(map[string]any)["sources"].([]QASource)
+	if len(sources) != 1 || sources[0].Name != "Reader" || sources[0].EntityType != "Interface" || sources[0].File != "reader.go" {
+		t.Fatalf("interface sources wrong: %+v", sources)
+	}
+	g := findType(out, "graph")
+	if g == nil {
+		t.Fatalf("expected graph panel from interface nodes, got %+v", out)
+	}
+	nodes := g.Data.(map[string]any)["nodes"].([]map[string]any)
+	if len(nodes) != 1 || nodes[0]["id"] != "i1" || nodes[0]["type"] != "Interface" {
+		t.Fatalf("interface graph nodes wrong: %+v", nodes)
+	}
+}
+
 // TestPanelEdgesViaSubgraphFetcher asserts edges are equivalently migrated: with ≥2
 // collected entity ids the panel calls the injected subgraph fetcher (parity with the
 // legacy GetSubgraphByEntityIDs path) and folds the returned edges into the graph panel.
@@ -168,7 +223,7 @@ func TestPanelEdgesViaSubgraphFetcher(t *testing.T) {
 	out := driveWithPanels(t, []agent.Event{
 		{Type: "step_complete", Data: agent.StepCompleteData{
 			StepType: "act", ToolName: "search_entities", Status: "success",
-			Result: []neo4jclient.EntitySummary{
+			Result: []query.EntitySummary{
 				{ID: "c1", Name: "Caller1", Kind: "Function"},
 				{ID: "c2", Name: "Caller2", Kind: "Function"},
 			},
@@ -242,12 +297,12 @@ func TestPanelExecuteCypherBackfillsCypherAndGraph(t *testing.T) {
 
 // TestPanelExecuteCypherRelationshipRowFillsEdges asserts the zero-degradation fix: when a
 // cypher query returns relationship objects (MATCH (a)-[r:CALLS]->(b) RETURN a,r,b), the
-// serialized relationship cell (tagged _type / _startElementId / _endElementId, the real
-// neo4jclient.serializeCypherValue shape) is parsed into a graph edge with source/target/type
+// serialized relationship cell (tagged _type / _startElementId / _endElementId, the storage
+// serializer shape) is parsed into a graph edge with source/target/type
 // matching the frontend graph.edges contract. Nodes come from the a/b cells (tagged
 // _elementId), so node ids and edge source/target share the elementId space and connect.
 func TestPanelExecuteCypherRelationshipRowFillsEdges(t *testing.T) {
-	// Real serialized shapes from pkg/graph/neo4j/client.go:serializeCypherValue:
+	// Real serialized shapes from the raw Cypher storage serializer:
 	//   node:         {_labels, _elementId, ...domain props (incl. id)}
 	//   relationship: {_type, _elementId, _startElementId, _endElementId, _props}
 	nodeA := map[string]any{"_labels": []any{"Entity", "Function"}, "_elementId": "4:proj:1", "id": "fn-a", "name": "DoWork", "qualified_name": "pkg.DoWork"}
@@ -353,8 +408,8 @@ func TestPanelExecuteCypherNodesOnlyTriggersSubgraphEdges(t *testing.T) {
 // in (parity with the legacy execution-chain panel).
 func TestPanelPipelineSynthesizedFromSteps(t *testing.T) {
 	out := driveWithPanels(t, []agent.Event{
-		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "search_entities", Status: "success", DurationMs: 30, Result: []neo4jclient.EntitySummary{{ID: "e1", Name: "Foo"}}}},
-		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "get_callers", Status: "success", DurationMs: 40, Result: []neo4jclient.CallerInfo{{ID: "c1", Name: "C"}}}},
+		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "search_entities", Status: "success", DurationMs: 30, Result: []query.EntitySummary{{ID: "e1", Name: "Foo"}}}},
+		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "get_callers", Status: "success", DurationMs: 40, Result: []query.CallerInfo{{ID: "c1", Name: "C"}}}},
 		{Type: "session_done", Data: agent.SessionDoneData{Status: "success"}},
 	})
 

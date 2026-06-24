@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
@@ -118,21 +117,18 @@ func (p *qaPanels) observeStepComplete(d agent.StepCompleteData, eventCb rag.QAE
 
 	switch r := d.Result.(type) {
 	case []query.EntitySummary:
-		// search_entities / list_package_contents after query DTO migration
-		p.addQueryEntitySummaries(r, eventCb)
-	case []neo4jclient.EntitySummary:
-		// legacy analysis reader results
+		// search_entities / list_package_contents
 		p.addEntitySummaries(r, eventCb)
-	case []neo4jclient.PackageSummary:
+	case []query.PackageSummary:
 		// list_packages
 		p.addPackageSummaries(r, eventCb)
-	case []neo4jclient.CallerInfo:
+	case []query.CallerInfo:
 		// get_callers / get_callees
 		p.addCallerInfos(r, eventCb)
-	case []neo4jclient.ImplementorInfo:
+	case []query.ImplementorInfo:
 		// get_implementations
 		p.addImplementorInfos(r, eventCb)
-	case []neo4jclient.InterfaceInfo:
+	case []query.InterfaceInfo:
 		// get_interfaces_of
 		p.addInterfaceInfos(r, eventCb)
 	case *query.CypherQueryResult:
@@ -218,7 +214,7 @@ func (p *qaPanels) recordRetrievalMetrics(meta *rag.RetrievalMetadata) {
 
 // --- sources / nodes / entity-id collection per concrete type ---
 
-func (p *qaPanels) addEntitySummaries(items []neo4jclient.EntitySummary, eventCb rag.QAEventCallback) {
+func (p *qaPanels) addEntitySummaries(items []query.EntitySummary, eventCb rag.QAEventCallback) {
 	changed := false
 	for i := range items {
 		e := items[i]
@@ -246,35 +242,7 @@ func (p *qaPanels) addEntitySummaries(items []neo4jclient.EntitySummary, eventCb
 	p.enrichEdgesAndEmitGraph(eventCb)
 }
 
-func (p *qaPanels) addQueryEntitySummaries(items []query.EntitySummary, eventCb rag.QAEventCallback) {
-	changed := false
-	for i := range items {
-		e := items[i]
-		key := firstNonEmpty(e.ID, e.QualifiedName, e.Name+"|"+e.File)
-		if p.addSourceRow(key, QASource{
-			Name:          e.Name,
-			QualifiedName: e.QualifiedName,
-			EntityType:    e.Kind,
-			File:          e.File,
-			StartLine:     e.StartLine,
-			EndLine:       e.EndLine,
-			Source:        "graph",
-		}) {
-			changed = true
-		}
-		p.collectEntityID(e.ID)
-		p.addGraphNode(e.ID, e.Kind, e.Name, map[string]any{
-			"qualified_name": e.QualifiedName,
-			"file":           e.File,
-		})
-	}
-	if changed {
-		p.emitRetrieval(eventCb)
-	}
-	p.enrichEdgesAndEmitGraph(eventCb)
-}
-
-func (p *qaPanels) addPackageSummaries(items []neo4jclient.PackageSummary, eventCb rag.QAEventCallback) {
+func (p *qaPanels) addPackageSummaries(items []query.PackageSummary, eventCb rag.QAEventCallback) {
 	changed := false
 	for _, pkg := range items {
 		key := firstNonEmpty(pkg.Path, pkg.Name)
@@ -292,7 +260,7 @@ func (p *qaPanels) addPackageSummaries(items []neo4jclient.PackageSummary, event
 	}
 }
 
-func (p *qaPanels) addCallerInfos(items []neo4jclient.CallerInfo, eventCb rag.QAEventCallback) {
+func (p *qaPanels) addCallerInfos(items []query.CallerInfo, eventCb rag.QAEventCallback) {
 	changed := false
 	for _, c := range items {
 		key := firstNonEmpty(c.ID, c.Name+"|"+c.File)
@@ -314,7 +282,7 @@ func (p *qaPanels) addCallerInfos(items []neo4jclient.CallerInfo, eventCb rag.QA
 	p.enrichEdgesAndEmitGraph(eventCb)
 }
 
-func (p *qaPanels) addImplementorInfos(items []neo4jclient.ImplementorInfo, eventCb rag.QAEventCallback) {
+func (p *qaPanels) addImplementorInfos(items []query.ImplementorInfo, eventCb rag.QAEventCallback) {
 	changed := false
 	for _, im := range items {
 		key := firstNonEmpty(im.TypeID, im.TypeName+"|"+im.File)
@@ -336,7 +304,7 @@ func (p *qaPanels) addImplementorInfos(items []neo4jclient.ImplementorInfo, even
 	p.enrichEdgesAndEmitGraph(eventCb)
 }
 
-func (p *qaPanels) addInterfaceInfos(items []neo4jclient.InterfaceInfo, eventCb rag.QAEventCallback) {
+func (p *qaPanels) addInterfaceInfos(items []query.InterfaceInfo, eventCb rag.QAEventCallback) {
 	changed := false
 	for _, in := range items {
 		key := firstNonEmpty(in.InterfaceID, in.InterfaceName+"|"+in.File)
