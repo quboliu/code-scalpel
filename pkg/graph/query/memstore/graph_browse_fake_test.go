@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -50,8 +49,8 @@ func TestGraphBrowseFakeReturnsPackageGraph(t *testing.T) {
 
 func TestGraphBrowseFakeReturnsPackageStructure(t *testing.T) {
 	key := PackageStructureKey("p1", "pkg")
-	structure := &neo4jclient.PackageStructureData{PackageName: "pkg"}
-	fake := &GraphBrowseFake{PackageStructures: map[string]*neo4jclient.PackageStructureData{key: structure}}
+	structure := &query.PackageStructureData{PackageName: "pkg"}
+	fake := &GraphBrowseFake{PackageStructures: map[string]*query.PackageStructureData{key: structure}}
 
 	got, err := fake.PackageStructure(context.Background(), "p1", "pkg")
 	if err != nil {

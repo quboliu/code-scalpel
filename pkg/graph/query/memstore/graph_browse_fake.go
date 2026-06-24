@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -23,7 +22,7 @@ type GraphBrowseFake struct {
 	LayoutErrors          map[string]error
 	PackageGraphs         map[string]*query.PackageGraphData
 	PackageGraphErrs      map[string]error
-	PackageStructures     map[string]*neo4jclient.PackageStructureData
+	PackageStructures     map[string]*query.PackageStructureData
 	PackageStructErrs     map[string]error
 	SubgraphsByEntityIDs  map[string]*query.GraphData
 	SubgraphEntityIDErrs  map[string]error
@@ -76,7 +75,7 @@ func (f *GraphBrowseFake) PackageGraph(_ context.Context, projectID string) (*qu
 	return f.PackageGraphs[projectID], nil
 }
 
-func (f *GraphBrowseFake) PackageStructure(_ context.Context, projectID, packageName string) (*neo4jclient.PackageStructureData, error) {
+func (f *GraphBrowseFake) PackageStructure(_ context.Context, projectID, packageName string) (*query.PackageStructureData, error) {
 	if f == nil {
 		return nil, nil
 	}

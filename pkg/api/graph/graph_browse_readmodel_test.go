@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
@@ -64,10 +63,10 @@ func TestGraphBrowseMethodsUseInjectedReader(t *testing.T) {
 				Edges: []query.PackageEdgeData{{Source: "pkg1", Target: "pkg2", CallCount: 9}},
 			},
 		},
-		PackageStructures: map[string]*neo4jclient.PackageStructureData{
+		PackageStructures: map[string]*query.PackageStructureData{
 			structureKey: {
 				PackageName: "pkg/graph",
-				Entities: []neo4jclient.PackageEntityNodeData{{
+				Entities: []query.PackageEntityNodeData{{
 					ID:          "e1",
 					Name:        "Service",
 					Type:        "Struct",
@@ -75,7 +74,7 @@ func TestGraphBrowseMethodsUseInjectedReader(t *testing.T) {
 					InCalls:     2,
 					OutCalls:    3,
 				}},
-				Edges: []neo4jclient.PackageInternalEdgeData{{Source: "e1", Target: "e2", Type: "CALLS", Count: 5}},
+				Edges: []query.PackageInternalEdgeData{{Source: "e1", Target: "e2", Type: "CALLS", Count: 5}},
 			},
 		},
 	}

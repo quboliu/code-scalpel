@@ -42,8 +42,12 @@ func (a *GraphBrowseAdapter) PackageGraph(ctx context.Context, projectID string)
 	return mapPackageGraphData(result), nil
 }
 
-func (a *GraphBrowseAdapter) PackageStructure(ctx context.Context, projectID, packageName string) (*neo4jclient.PackageStructureData, error) {
-	return a.client.GetPackageStructure(ctx, projectID, packageName)
+func (a *GraphBrowseAdapter) PackageStructure(ctx context.Context, projectID, packageName string) (*query.PackageStructureData, error) {
+	result, err := a.client.GetPackageStructure(ctx, projectID, packageName)
+	if err != nil {
+		return nil, err
+	}
+	return mapPackageStructureData(result), nil
 }
 
 func (a *GraphBrowseAdapter) SubgraphByEntityIDs(ctx context.Context, projectID string, entityIDs []string) (*query.GraphData, error) {
