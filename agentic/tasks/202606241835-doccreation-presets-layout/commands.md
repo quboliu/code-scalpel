@@ -32,3 +32,10 @@
 | 28 | `git diff -- pkg/api/doccreation/service.go pkg/api/doccreation/presets.go \| sed -n '1,260p'` | 抽查代码搬迁 diff | 成功 |
 | 29 | `git diff --check` | 提交前再次检查包含文档在内的 diff 空白错误 | 成功 |
 | 30 | `git status --short` | 提交前确认待提交范围 | 成功，仅本任务文档与 `pkg/api/doccreation` 文件 |
+| 31 | `git add agentic/tasks/202606241835-doccreation-presets-layout pkg/api/doccreation/service.go pkg/api/doccreation/presets.go` | 暂存本任务改动 | 成功 |
+| 32 | `git diff --cached --stat` | 查看 staged 摘要 | 成功，8 个文件 |
+| 33 | `git diff --cached --check` | 检查 staged diff 空白错误 | 成功 |
+| 34 | `git status --short` | 确认 staged 范围 | 成功，仅本任务文件 |
+| 35 | `git commit -m "refactor(doccreation): 拆出 preset 文件" -m "task: 202606241835-doccreation-presets-layout"` | 创建本任务主提交 | 成功，提交 `5fbda41a` |
+| 36 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送主提交到远端 | 成功，`main -> main`；GitHub 返回 104 个 Dependabot 漏洞告警，按用户决定本轮不处理 |
+| 37 | `git status --short --branch` | 主提交推送后确认工作区状态 | 成功，`main...origin/main` 干净 |
