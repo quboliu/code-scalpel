@@ -7,23 +7,16 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
 
-	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	"github.com/quboliu/code-scalpel/backend/pkg/agent/contextmanager"
-	agenttools "github.com/quboliu/code-scalpel/backend/pkg/agent/tools"
-	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
-	agentapi "github.com/quboliu/code-scalpel/backend/pkg/api/agent"
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
-	codyapi "github.com/quboliu/code-scalpel/backend/pkg/api/cody"
 	diagramparadigmapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
@@ -40,7 +33,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
-	routineapi "github.com/quboliu/code-scalpel/backend/pkg/api/routine"
 	scriptassetapi "github.com/quboliu/code-scalpel/backend/pkg/api/scriptasset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	studioapi "github.com/quboliu/code-scalpel/backend/pkg/api/studio"
@@ -52,40 +44,15 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/routine"
-	routinehandlers "github.com/quboliu/code-scalpel/backend/pkg/routine/handlers"
 	"github.com/quboliu/code-scalpel/backend/pkg/scripts"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
-
-// fileTreeAdapter wraps files.Service to satisfy agenttools.FileTreeProvider.
-type fileTreeAdapter struct {
-	svc *files.Service
-}
-
-func (a *fileTreeAdapter) GetContentByProjectID(ctx context.Context, projectID, filePath string) (string, error) {
-	return a.svc.GetContentByProjectID(ctx, projectID, filePath)
-}
-
-func (a *fileTreeAdapter) ListProjectFiles(ctx context.Context, projectID string) ([]agenttools.FileEntry, int, int, error) {
-	flatFiles, totalFiles, totalDirs, err := a.svc.GetTreeFlat(ctx, projectID)
-	if err != nil {
-		return nil, 0, 0, err
-	}
-	entries := make([]agenttools.FileEntry, len(flatFiles))
-	for i, f := range flatFiles {
-		entries[i] = agenttools.FileEntry{
-			Path: f.Path, Name: f.Name, IsDir: f.IsDir, Size: f.Size,
-		}
-	}
-	return entries, totalFiles, totalDirs, nil
-}
 
 // Router holds all the dependencies for the API router.
 type Router struct {
@@ -339,181 +306,16 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	workspaceHandler := workspace.NewHandler(workspaceService)
 	workspaceHandler.RegisterRoutes(rg, authMiddleware)
 
-	// Unified agent engine with composite tool executor (Neo4j + Generation tools)
-	if r.neo4jClient != nil {
-		providers := buildProviderRegistry(r.cfg.Generation)
-		providerRegistry := providers.registry
-		llmProvider := providers.firstLLMProvider // for generation tools backward compat
-
-		if providerRegistry.Len() > 0 {
-			sessionStore := agent.NewSessionStore(r.db)
-
-			// Build unified ToolRegistry with all tools (graph + generation)
-			registry := agent.NewToolRegistry()
-			agenttools.RegisterGraphTools(registry, r.neo4jClient, &fileTreeAdapter{svc: filesService})
-			agenttools.RegisterGenerationTools(registry, &agenttools.GenerationDeps{
-				DB:    r.db,
-				S3:    r.s3Client,
-				LLM:   llmProvider,
-				Cfg:   r.cfg.Generation,
-				Store: sessionStore,
-			})
-
-			// Draw V3 DrawAgent — register diagram-specific tools onto the
-			// same registry; the SKILL.md whitelist filters what the agent
-			// can actually call. LLM tools receive their provider per-call.
-			drawtools.RegisterDrawTools(registry, drawtools.Deps{
-				DiagramService: diagramSetService,
-			})
-
-			// Create executor backed by registry
-			neo4jExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, filesService)
-			neo4jExecutor.SetRegistry(registry)
-
-			agentEngine := agent.NewEngineWithRegistry(
-				providerRegistry,
-				neo4jExecutor,
-				sessionStore,
-				r.cfg.Agent,
-			)
-			agentEngine.SetMemoryStore(agent.NewPGMemoryStore(memoryStore))
-			r.agentEngine = agentEngine
-
-			// Unified conversation memory (ADR 0016 §六, task step 0c). Inject the
-			// store + windowing/conversion closures over the contextmanager
-			// subpackage; the loop stays free of that import (avoids a cycle). The
-			// budget mirrors the agent context-window config with a compact buffer
-			// of headroom so we window before hitting the wall.
-			convStore := agent.NewConversationStore(r.db)
-			convBudget := contextmanager.Budget{
-				ContextLimit:  r.cfg.Agent.ContextWindowSize,
-				OutputReserve: r.cfg.Agent.ReservedOutputTokens,
-				CompactBuffer: 25_000,
-			}
-			agentEngine.SetConversationMemory(
-				convStore,
-				func(history []agent.Message) []agent.Message {
-					return contextmanager.WindowToBudget(history, convBudget)
-				},
-				contextmanager.ToLLMMessages,
-			)
-
-			// Phase 2 compaction (ADR 0016 §六). When the loaded history (after the
-			// last compact boundary) is still over budget, summarize the older turn
-			// groups via the cheap model and record a new boundary, keeping the most
-			// recent groups verbatim — superseding Phase 1's "drop oldest" so long
-			// sessions keep their gist. The Compactor shares convBudget so its trigger
-			// threshold matches windowing. Summarizer runs on the engine's own LLM
-			// with the 9-section CC template; failures fall back to windowing and trip
-			// a 3-strike circuit breaker inside the loop.
-			compactor := &contextmanager.Compactor{
-				Budget:           convBudget,
-				KeepRecentGroups: 4,
-				Summarize: func(ctx context.Context, older []agent.Message) (string, error) {
-					return agentEngine.SummarizeHistory(ctx, older, contextmanager.CompactSummaryInstructions)
-				},
-			}
-			agentEngine.SetCompactor(
-				contextmanager.MessagesAfterCompactBoundary,
-				func(ctx context.Context, history []agent.Message) (agent.Message, []agent.Message, bool, error) {
-					if !compactor.ShouldCompact(history) {
-						return agent.Message{}, nil, false, nil
-					}
-					res, err := compactor.Compact(ctx, history)
-					if err != nil {
-						return agent.Message{}, nil, false, err
-					}
-					return res.Boundary, res.Recent, res.Compacted, nil
-				},
-				contextmanager.BoundaryToReplayMessages,
-				3,
-			)
-			// ADR 0016 Step 1：把统一引擎注入 drawchat，使其 AI 对话路由进 store-backed
-			// 循环（drawtools 工具化 ReAct + 跨轮记忆）。仅当本轮带真 UUID conversation_id
-			// 才启用；否则 drawChatService 回落旧单发路径（strangler，不破坏现役 Draw）。
-			drawChatService.WithAgentEngine(agentEngine)
-			docCreationService.WithDocAgentRunner(doccreationapi.NewEngineDocAgentRunner(agentEngine, r.cfg.Agent.MaxTimeout))
-			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation).WithMemoryStore(memoryStore)
-			agentHandler.RegisterRoutes(rg, authMiddleware)
-
-			// Cody (top-level global agent)
-			agenttools.RegisterPlatformTools(registry, &agenttools.PlatformDeps{
-				DB:     r.db,
-				Memory: memoryStore,
-				// Progressive-disclosure skill tools (ADR 0016 §九 Q7): same
-				// store-backed skills table the `/` command surface reads.
-				Skills: sessionStore,
-			})
-			codyEngine := agent.NewCodyEngine(agentEngine, r.db)
-			codyHandler := codyapi.NewHandler(codyEngine)
-			codyHandler.RegisterRoutes(rg, authMiddleware)
-			codyHandler.RegisterPublicRoutes(rg, publicCodyRateLimit)
-
-			// 定时例程（Routine）体系（task 202606100327, ADR 0017）。
-			// 调度器作为 server 后台 goroutine 运行（engine/launcher 在此进程内）。
-			routineHandlers := routine.NewHandlerRegistry()
-			routineHandlers.MustRegister(&routinehandlers.AutomationDigest{})
-			routineHandlers.MustRegister(&routinehandlers.LexiconRefresh{})
-			routineHandlers.MustRegister(&routinehandlers.HealthDigest{})
-			if platformID, err := assetcore.PlatformOwnerID(r.db); err != nil {
-				slog.Error("failed to resolve platform owner for routine seeds", "error", err)
-			} else if err := routinehandlers.EnsureSystemSeeds(context.Background(), r.db, platformID); err != nil {
-				slog.Error("failed to seed system routines", "error", err)
-			}
-			// agentic 例程未声明 toolset 时的 A 档安全默认 = 注册表里全部只读工具
-			// （写自己地盘类工具后续显式放开；例程管理工具永不在其中——防自我复制）。
-			toolReg := registry
-			readOnlyDefault := func() []string {
-				m := map[string]bool{}
-				for _, t := range toolReg.List() {
-					m[t.Name()] = t.IsReadOnly()
-				}
-				return routine.ReadOnlyNames(m)
-			}
-			routineDispatch := routine.NewRunDispatcher(r.db, routineHandlers, agentEngine, routine.HandlerDeps{DB: r.db}, readOnlyDefault)
-			r.routineService = routine.NewService(r.db, routineHandlers, routineDispatch)
-			r.routineScheduler = routine.NewScheduler(r.db, routineDispatch, slog.Default())
-			routineapi.NewHandler(r.routineService).RegisterRoutes(rg, authMiddleware)
-			// 例程管理工具只挂交互 Cody（registry 由 loop 按引用共享，引擎构造后再注册即生效）。
-			// Run 面用只读 allowlist，这些写工具非只读自动被排除——防自我复制（ADR 0017 决策五/六）。
-			agenttools.RegisterRoutineTools(registry, r.routineService)
-
-			// Wire agentic QA pipeline into graph service
-			// Reuses the same Neo4j tool executor for QA tool-use loop
-			embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
-			// SearchReader seam (task 202606081408 S-1): RAG depends on the query
-			// seam, not the concrete Neo4j client; one prod adapter reused below.
-			qaSearch := neo4jstore.NewSearchAdapter(r.neo4jClient)
-			var qaRetriever *rag.HybridRetriever
-			if embProvider != nil && embProvider.Available() {
-				qaRetriever = rag.NewHybridRetriever(qaSearch, embProvider)
-			}
-
-			// hybrid_retrieve tool (ADR 0016 §十 零功能损失; 降级审查 #1+#2): expose the
-			// legacy rag path's three-way hybrid retrieval (vector + keyword + graph, RRF-
-			// fused) to the unified QA loop. Built ALWAYS — even with no embedding creds —
-			// so the QA loop always has the capability; HybridRetriever.Retrieve gracefully
-			// skips the vector leg when the provider is unavailable (keyword + graph only),
-			// matching the legacy retriever's behavior. Same neo4jClient + embProvider as
-			// the rag pipeline above: one retrieval implementation, reused, never rewritten.
-			hybridRetriever := qaRetriever
-			if hybridRetriever == nil {
-				if embProvider != nil {
-					hybridRetriever = rag.NewHybridRetriever(qaSearch, embProvider)
-				} else {
-					hybridRetriever = rag.NewHybridRetriever(qaSearch, nil)
-				}
-			}
-			agenttools.RegisterHybridRetrieveTool(registry, hybridRetriever)
-
-			// Unified-loop QA path (ADR 0016 §三/§七). The bespoke rag.AgentQAPipeline
-			// was retired (Step 5); the unified store-backed loop owns streaming QA
-			// (graph-query tool set, surface='qa', per-thread memory), with a
-			// text-to-Cypher stream as the no-runner fallback. qaRetriever above still
-			// backs the hybrid_retrieve tool the unified loop uses.
-			graphService.SetUnifiedQARunner(agentEngine, convStore)
-		}
-	}
+	r.registerAgentRuntime(rg, agentRuntimeDeps{
+		authMiddleware:      authMiddleware,
+		publicCodyRateLimit: publicCodyRateLimit,
+		filesService:        filesService,
+		diagramSetService:   diagramSetService,
+		drawChatService:     drawChatService,
+		docCreationService:  docCreationService,
+		graphService:        graphService,
+		memoryStore:         memoryStore,
+	})
 
 	// Diagram renderer proxies
 	rg.POST("/render/plantuml", authMiddleware, r.proxyPlantUML)
