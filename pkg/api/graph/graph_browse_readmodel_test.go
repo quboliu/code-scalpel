@@ -34,10 +34,10 @@ func TestGraphBrowseMethodsUseInjectedReader(t *testing.T) {
 				Edges: []query.GraphEdge{{Source: "a", Target: "b", Type: "CALLS"}},
 			},
 		},
-		LayoutData: map[string]*neo4jclient.LayoutCommunitiesData{
+		LayoutData: map[string]*query.LayoutCommunitiesData{
 			projectID.String(): {
 				LayoutVersion: "layout-v1",
-				Communities: []neo4jclient.LayoutCommunityData{{
+				Communities: []query.LayoutCommunityData{{
 					ID:             "c1",
 					X:              1.5,
 					Y:              2.5,
@@ -45,7 +45,7 @@ func TestGraphBrowseMethodsUseInjectedReader(t *testing.T) {
 					InternalWeight: 4.5,
 					ExternalWeight: 5.5,
 				}},
-				Edges: []neo4jclient.LayoutCommunityEdgeData{{
+				Edges: []query.LayoutCommunityEdgeData{{
 					CommunityA:    "c1",
 					CommunityB:    "c2",
 					SemanticClass: "CALLS",

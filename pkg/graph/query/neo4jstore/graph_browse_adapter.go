@@ -26,8 +26,12 @@ func (a *GraphBrowseAdapter) ProjectGraph(ctx context.Context, projectID string,
 	return mapGraphData(result), nil
 }
 
-func (a *GraphBrowseAdapter) LayoutCommunities(ctx context.Context, projectID string) (*neo4jclient.LayoutCommunitiesData, error) {
-	return a.client.GetLayoutCommunities(ctx, projectID)
+func (a *GraphBrowseAdapter) LayoutCommunities(ctx context.Context, projectID string) (*query.LayoutCommunitiesData, error) {
+	result, err := a.client.GetLayoutCommunities(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return mapLayoutCommunitiesData(result), nil
 }
 
 func (a *GraphBrowseAdapter) PackageGraph(ctx context.Context, projectID string) (*neo4jclient.PackageGraphData, error) {

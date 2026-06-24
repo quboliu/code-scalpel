@@ -23,8 +23,8 @@ func TestGraphBrowseFakeReturnsProjectScopedGraph(t *testing.T) {
 }
 
 func TestGraphBrowseFakeReturnsLayoutCommunities(t *testing.T) {
-	layout := &neo4jclient.LayoutCommunitiesData{LayoutVersion: "layout-v1"}
-	fake := &GraphBrowseFake{LayoutData: map[string]*neo4jclient.LayoutCommunitiesData{"p1": layout}}
+	layout := &query.LayoutCommunitiesData{LayoutVersion: "layout-v1"}
+	fake := &GraphBrowseFake{LayoutData: map[string]*query.LayoutCommunitiesData{"p1": layout}}
 
 	got, err := fake.LayoutCommunities(context.Background(), "p1")
 	if err != nil {

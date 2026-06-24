@@ -19,7 +19,7 @@ type ProjectGraphKey struct {
 type GraphBrowseFake struct {
 	ProjectGraphs         map[ProjectGraphKey]*query.GraphData
 	ProjectGraphError     map[ProjectGraphKey]error
-	LayoutData            map[string]*neo4jclient.LayoutCommunitiesData
+	LayoutData            map[string]*query.LayoutCommunitiesData
 	LayoutErrors          map[string]error
 	PackageGraphs         map[string]*neo4jclient.PackageGraphData
 	PackageGraphErrs      map[string]error
@@ -56,7 +56,7 @@ func (f *GraphBrowseFake) ProjectGraph(_ context.Context, projectID string, maxN
 	return f.ProjectGraphs[key], nil
 }
 
-func (f *GraphBrowseFake) LayoutCommunities(_ context.Context, projectID string) (*neo4jclient.LayoutCommunitiesData, error) {
+func (f *GraphBrowseFake) LayoutCommunities(_ context.Context, projectID string) (*query.LayoutCommunitiesData, error) {
 	if f == nil {
 		return nil, nil
 	}
