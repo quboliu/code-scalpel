@@ -11,8 +11,8 @@
 
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { GitFork, Layers, Pencil, Plus, RefreshCcw, Search, SlidersHorizontal, X } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { GitFork, Layers, Pencil, Plus, RefreshCcw, Search, SlidersHorizontal } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import {
     useDiagramSets,
@@ -38,10 +38,6 @@ const SOURCE_KIND_OPTIONS = ['builtin', 'user', 'ai_generated'] as const
 export default function DiagramSetsPage() {
     const { locale } = useI18n()
     const zh = locale === 'zh'
-
-    const searchParams = useSearchParams()
-    const legacyId = searchParams.get('from') === 'legacy' ? searchParams.get('legacy_id') : null
-    const [legacyDismissed, setLegacyDismissed] = useState(false)
 
     const [activeView, setActiveView] = useState<'diagrams' | 'paradigms'>('diagrams')
     const [paradigmWorkbenchActive, setParadigmWorkbenchActive] = useState(false)
@@ -221,25 +217,6 @@ export default function DiagramSetsPage() {
                             </TabsList>
                         </div>
 
-                        {legacyId && !legacyDismissed && activeView === 'diagrams' && (
-                            <div className="flex items-center gap-2 rounded-xl border border-black/[0.07] bg-neutral-50 px-4 py-2 text-xs text-neutral-600">
-                                <span>
-                                    {zh ? '你从旧地址' : 'You arrived from the legacy URL'}{' '}
-                                    <code className="rounded bg-white px-1 text-neutral-800">/graph-templates/{legacyId.slice(0, 8)}...</code>
-                                    {zh
-                                        ? ' 跳转过来。该 ID 属于旧 templates 体系，请在下方列表重新挑选。'
-                                        : ' . That ID belongs to the legacy templates system. Pick a diagram from the list below.'}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => setLegacyDismissed(true)}
-                                    className="ml-auto rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900"
-                                    aria-label={zh ? '关闭提示' : 'Dismiss notice'}
-                                >
-                                    <X size={12} />
-                                </button>
-                            </div>
-                        )}
                     </div>
                 </div>
             )}

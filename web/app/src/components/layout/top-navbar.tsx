@@ -42,8 +42,7 @@ export function TopNavbar() {
         { href: '/codesets', label: t('layout.codesets'), icon: FolderGit2 },
         { href: '/doc-collections', label: t('layout.docCollections'), icon: BookOpen },
         // templates → diagram-sets 融合 M5（task 202605182307）：
-        // 移除旧 /graph-templates 入口，统一指向 /diagram-sets。
-        // /graph-templates 路由仍保留并 server-side redirect，保留旧书签可用。
+        // 旧图模板兼容路由已删除，统一指向 /diagram-sets。
         { href: '/diagram-sets', label: t('layout.graphTemplates'), icon: Network },
         { href: '/skills', label: t('layout.skills'), icon: ClipboardList },
         { href: '/tack', label: t('layout.tack'), icon: Bot },

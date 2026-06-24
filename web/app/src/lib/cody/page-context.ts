@@ -191,20 +191,6 @@ const ROUTE_TABLE: RouteEntry[] = [
         actions: () => [],
     },
     {
-        test: /^\/graph-templates(?:\/.*)?$/,
-        module: 'graph-templates',
-        title: '图模板',
-        description: '图模板页：管理图谱生成模板。',
-        actions: () => [],
-    },
-    {
-        test: /^\/graph-db(?:\/.*)?$/,
-        module: 'graph-db',
-        title: '图数据库',
-        description: '图数据库页：直接查询/浏览底层知识图谱。',
-        actions: () => [],
-    },
-    {
         test: /^\/skills(?:\/.*)?$/,
         module: 'skills',
         title: '技能',

@@ -209,7 +209,7 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     // Thumbnail 优先级（task 202605190252 B）：
     //   1. diagram.thumbnail (URL) — seed/上传时显式产出，最快
     //   2. 客户端按需渲染：engine ∈ {mermaid,graphviz,d2,plantuml} → GraphRenderer
-    //      static 模式 + scale-0.55，照搬 graph-templates TemplateList 的方案
+    //      static 模式 + scale-0.55，照搬旧 TemplateList 的方案
     //   3. 引擎彩色 tint + icon 占位（excalidraw/drawio 或空 source）
     // builtin 继续用普通 <img> 走 public proxy；owner/ai_generated 图用 authed fetch
     // 取 blob objectURL，再交给 <img>，失败时回到 GraphRenderer fit 兜底。

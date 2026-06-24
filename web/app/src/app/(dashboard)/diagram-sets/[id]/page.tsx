@@ -4,7 +4,7 @@
  * /diagram-sets/[id] —— DiagramSet 全屏详情页。
  *
  * templates → diagram-sets 融合 M4（task 202605182307）：
- * 取代旧 /graph-templates/[templateId] 的全部能力（参数化预览 + 版本时间线 + 添加到
+ * 取代旧图模板详情页的全部能力（参数化预览 + 版本时间线 + 添加到
  * Codeset + 保存存档），但承载在 diagram_sets 体系上。/diagram-sets 列表卡片点
  * "打开完整编辑器"或 navbar 旧 URL 重定向都会落到这里。
  *

@@ -265,8 +265,7 @@ web/app/src/
 │   │   ├── assistant/          # 全屏 AI 助手
 │   │   ├── draw/               # 绘图助手
 │   │   ├── doc-templates/      # 文档模板
-│   │   ├── graph-templates/    # 图表模板
-│   │   └── analysis-templates/ # 分析模板
+│   │   └── workbench/          # 创作工作台
 │   ├── login/                  # 登录页
 │   └── register/               # 注册页
 │
