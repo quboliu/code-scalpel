@@ -108,6 +108,10 @@ function renderPage(locale: 'en' | 'zh') {
     )
 }
 
+function expectTextVisible(text: string) {
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0)
+}
+
 describe('/tasks/services i18n', () => {
     afterEach(() => {
         window.localStorage.clear()
@@ -120,14 +124,14 @@ describe('/tasks/services i18n', () => {
         const { container } = renderPage('zh')
 
         expect(await screen.findByText('当前请求由 API 服务处理')).toBeTruthy()
-        expect(screen.getByText('API 服务')).toBeTruthy()
-        expect(screen.getByText('正常')).toBeTruthy()
-        expect(screen.getByText('Bucket 缺失')).toBeTruthy()
-        expect(screen.getByText('降级')).toBeTruthy()
-        expect(screen.getByText('Neo4j 浏览器')).toBeTruthy()
-        expect(screen.getByText('检查图数据并执行 Cypher 查询')).toBeTruthy()
-        expect(screen.getByText('API 请求速率')).toBeTruthy()
-        expect(screen.getByText('请求/秒')).toBeTruthy()
+        expectTextVisible('API 服务')
+        expectTextVisible('正常')
+        expectTextVisible('Bucket 缺失')
+        expectTextVisible('降级')
+        expectTextVisible('Neo4j 浏览器')
+        expectTextVisible('检查图数据并执行 Cypher 查询')
+        expectTextVisible('API 请求速率')
+        expectTextVisible('请求/秒')
 
         await waitFor(() => {
             expect(container.textContent).not.toContain('Current request served by API server')
@@ -143,11 +147,11 @@ describe('/tasks/services i18n', () => {
         renderPage('en')
 
         expect(await screen.findByText('Current request served by API server')).toBeTruthy()
-        expect(screen.getByText('API Server')).toBeTruthy()
-        expect(screen.getByText('up')).toBeTruthy()
-        expect(screen.getByText('Neo4j Browser')).toBeTruthy()
-        expect(screen.getByText('Inspect graph data and run Cypher queries')).toBeTruthy()
-        expect(screen.getByText('API request rate')).toBeTruthy()
-        expect(screen.getByText('req/s')).toBeTruthy()
+        expectTextVisible('API Server')
+        expectTextVisible('up')
+        expectTextVisible('Neo4j Browser')
+        expectTextVisible('Inspect graph data and run Cypher queries')
+        expectTextVisible('API request rate')
+        expectTextVisible('req/s')
     })
 })

@@ -49,8 +49,8 @@ Code Scalpel 当前不是“需要推倒重来”的状态，而是多轮大 arc
 | `web/app/src/app/(dashboard)/analysis-templates` | 注释说明已并入 `/skills` | 搜索引用为 0 后删除 |
 | `web/app/src/app/(dashboard)/graph-db` | 多数页面 redirect 到 `/codesets/[id]/*` | 确认 docs/nav 不再承诺后删除 |
 | `cmd/cli` 隐式 legacy flags | `main.go` 对未知或 `-flag` 自动走 `runLegacyAnalysisCLI` | 改显式命令后删除隐式 fallback |
-| `scripts/draw-v2-*` | Draw 页面已硬切单引擎，脚本仍为 v2 阶段 | 引用为 0 后归档或删除 |
-| `scripts/studio-browser-smoke.mjs` | Studio 概念已迁移为 Bucket | 改名 Bucket smoke 或删除 |
+| `scripts/draw-v2-*` | Draw 页面已硬切现役 Workbench Draw，脚本仍为 v2 阶段 | 已在 `202606240626-clean-old-draw-studio-smokes` 删除；历史记录保留在任务/访谈文档 |
+| `scripts/studio-browser-smoke.mjs` | Studio 概念已迁移为 Bucket，且脚本仍打旧 `/projects/:id/studio` | 已在 `202606240626-clean-old-draw-studio-smokes` 删除；真正 Bucket smoke 留给 R7 命名迁移 |
 
 ## 4. 搬迁 / 改名候选
 
@@ -117,7 +117,7 @@ Code Scalpel 当前不是“需要推倒重来”的状态，而是多轮大 arc
 | --- | --- | --- |
 | R1 | 删除前端 redirect 兼容壳 | 风险低，能快速减少入口噪声 |
 | R2 | 删除 graph `_legacy` / `_v2` 逃生口 | 收敛图谱主 surface，减少测试与 bundle 负担 |
-| R3 | 清理 draw-v2 / studio 旧脚本 | 不影响产品运行，减少维护误导 |
+| R3 | 清理 draw-v2 / studio 旧脚本 | 已完成；删除旧可执行 smoke 入口，减少维护误导 |
 | R4 | 拆 `pkg/api/router.go` composition root | 提升后续后端重构 Locality |
 | R5 | Agent contextmanager 收口 | 统一 Harness 主干变深 |
 | R6 | Graph read-model seam | 收敛 Neo4j 泄露，支撑 Map/Cards/QA/artifact |

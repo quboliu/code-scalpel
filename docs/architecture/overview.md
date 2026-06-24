@@ -251,20 +251,23 @@ web/app/src/
 │   │   ├── codesets/           # 代码集管理（核心功能区）
 │   │   │   ├── page.tsx        # 项目列表
 │   │   │   ├── new/            # 新建项目
-│   │   │   └── [id]/           # 项目详情（9 个子路由）
-│   │   │       ├── overview/   # 概览仪表板
+│   │   │   └── [id]/           # 项目详情（多子路由）
+│   │   │       ├── page.tsx    # 概览仪表板
 │   │   │       ├── upload/     # 源码上传
-│   │   │       ├── graph/      # 知识图谱（4 个子页面）
+│   │   │       ├── graph/      # 知识图谱（MapLibre 默认 + UA Cards）
 │   │   │       ├── files/      # 文件浏览器
+│   │   │       ├── space/      # Codeset Space 文档与协同
 │   │   │       ├── qa/         # 智能问答 ★
 │   │   │       ├── agent/      # Agent 分析 ★
 │   │   │       ├── profile/    # 性能分析
-│   │   │       └── studio/     # 生成工作室
-│   │   ├── agent-workbench/    # Agent 工作台（5 个 Tab）
+│   │   │       └── artifacts/  # 生成产物详情
 │   │   ├── tasks/              # 任务中心（5 个 Tab）
 │   │   ├── assistant/          # 全屏 AI 助手
-│   │   ├── draw/               # 绘图助手
-│   │   ├── doc-templates/      # 文档模板
+│   │   ├── diagram-sets/       # 我的图集与图范式资产
+│   │   ├── doc-collections/    # 文档与写作范式资产
+│   │   ├── studio/             # Bucket 草稿盘（旧路由名，语义为 Bucket）
+│   │   ├── market/             # 社区公开资产
+│   │   ├── tack/               # Agent 工坊
 │   │   └── workbench/          # 创作工作台
 │   ├── login/                  # 登录页
 │   └── register/               # 注册页

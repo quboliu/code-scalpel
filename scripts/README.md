@@ -1,5 +1,11 @@
 # Scripts
 
+本目录只保留当前仍有维护价值的执行脚本。历史阶段 smoke 不放在可执行入口里继续混用：
+
+- `scripts/draw-v2-*` 已在 `202606240626-clean-old-draw-studio-smokes` 删除；Draw V2 的过程记录保留在历史任务与访谈文档中。
+- `scripts/studio-browser-smoke.mjs` 已删除；它验证的是旧 `/projects/:id/studio` 页面，不是当前 Bucket 草稿盘。
+- 当前 Draw / Workbench 回归优先使用 `draw-v3-*` 与 `workbench-doc-*.mjs` 系列脚本。
+
 ## Cards UA live smoke
 
 `verify-ua-cards-parity.cjs` 用真实 Chromium 和真实 endpoint 验证 Cards 视图关键 UA 交互。凭证只走环境变量，不写死、不落盘、不打印。
