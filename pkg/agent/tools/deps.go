@@ -2,14 +2,15 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // --- GetTransitiveDepsTool ---
 
-type GetTransitiveDepsTool struct{ Client *neo4jclient.Client }
+type GetTransitiveDepsTool struct{ Dependency query.DependencyReader }
 
 func (t *GetTransitiveDepsTool) Name() string { return "get_transitive_deps" }
 func (t *GetTransitiveDepsTool) Description() string {
@@ -35,12 +36,15 @@ func (t *GetTransitiveDepsTool) Validate(args map[string]any) error {
 }
 
 func (t *GetTransitiveDepsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetTransitiveDeps(ctx, getString(args, "project_id"), getString(args, "package"), getInt(args, "max_depth", 5))
+	if t.Dependency == nil {
+		return nil, fmt.Errorf("graph dependency reader not configured")
+	}
+	return t.Dependency.TransitiveDeps(ctx, getString(args, "project_id"), getString(args, "package"), getInt(args, "max_depth", 5))
 }
 
 // --- DetectCircularDepsTool ---
 
-type DetectCircularDepsTool struct{ Client *neo4jclient.Client }
+type DetectCircularDepsTool struct{ Dependency query.DependencyReader }
 
 func (t *DetectCircularDepsTool) Name() string { return "detect_circular_deps" }
 func (t *DetectCircularDepsTool) Description() string {
@@ -59,12 +63,15 @@ func (t *DetectCircularDepsTool) Parameters() []agent.ToolParam {
 func (t *DetectCircularDepsTool) Validate(args map[string]any) error { return requireProjectID(args) }
 
 func (t *DetectCircularDepsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.DetectCircularDeps(ctx, getString(args, "project_id"))
+	if t.Dependency == nil {
+		return nil, fmt.Errorf("graph dependency reader not configured")
+	}
+	return t.Dependency.CircularDeps(ctx, getString(args, "project_id"))
 }
 
 // --- GetCouplingReportTool ---
 
-type GetCouplingReportTool struct{ Client *neo4jclient.Client }
+type GetCouplingReportTool struct{ Dependency query.DependencyReader }
 
 func (t *GetCouplingReportTool) Name() string { return "get_coupling_report" }
 func (t *GetCouplingReportTool) Description() string {
@@ -83,5 +90,8 @@ func (t *GetCouplingReportTool) Parameters() []agent.ToolParam {
 func (t *GetCouplingReportTool) Validate(args map[string]any) error { return requireProjectID(args) }
 
 func (t *GetCouplingReportTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetCouplingReport(ctx, getString(args, "project_id"))
+	if t.Dependency == nil {
+		return nil, fmt.Errorf("graph dependency reader not configured")
+	}
+	return t.Dependency.CouplingReport(ctx, getString(args, "project_id"))
 }

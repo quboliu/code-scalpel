@@ -31,6 +31,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	analysis := &memstore.AnalysisFake{}
 	parent := &memstore.ParentEntityFake{}
 	navigation := &memstore.NavigationFake{}
+	dependency := &memstore.DependencyFake{}
 	model := NewWithReaders(Readers{
 		Search:     search,
 		Insights:   insights,
@@ -47,6 +48,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 		Analysis:   analysis,
 		Parent:     parent,
 		Navigation: navigation,
+		Dependency: dependency,
 	})
 
 	if got := model.SearchReader(); got != search {
@@ -93,6 +95,9 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	}
 	if got := model.NavigationReader(); got != navigation {
 		t.Fatalf("NavigationReader() returned %T, want configured reader", got)
+	}
+	if got := model.DependencyReader(); got != dependency {
+		t.Fatalf("DependencyReader() returned %T, want configured reader", got)
 	}
 }
 
@@ -143,5 +148,8 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	}
 	if got := model.NavigationReader(); got != nil {
 		t.Fatalf("NavigationReader() = %T, want nil", got)
+	}
+	if got := model.DependencyReader(); got != nil {
+		t.Fatalf("DependencyReader() = %T, want nil", got)
 	}
 }

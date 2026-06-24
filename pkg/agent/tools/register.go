@@ -14,6 +14,7 @@ type GraphReadModel interface {
 	TraversalReader() query.TraversalReader
 	RawReader() query.RawReader
 	NavigationReader() query.NavigationReader
+	DependencyReader() query.DependencyReader
 }
 
 // RegisterGraphTools registers all Neo4j-backed graph analysis tools.
@@ -30,11 +31,13 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	var traversal query.TraversalReader
 	var raw query.RawReader
 	var navigation query.NavigationReader
+	var dependency query.DependencyReader
 	if readModel != nil {
 		insights = readModel.InsightReader()
 		traversal = readModel.TraversalReader()
 		raw = readModel.RawReader()
 		navigation = readModel.NavigationReader()
+		dependency = readModel.DependencyReader()
 	}
 
 	// Advanced graph tools — routed through the pkg/graph/query seams, with
@@ -46,8 +49,8 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	r.MustRegister(&ListPackageContentsTool{Navigation: navigation})
 	r.MustRegister(&GetEntityDetailTool{Navigation: navigation})
 	r.MustRegister(&GetFileDeclarationsTool{Navigation: navigation})
-	r.MustRegister(&GetTransitiveDepsTool{Client: client})
-	r.MustRegister(&DetectCircularDepsTool{Client: client})
+	r.MustRegister(&GetTransitiveDepsTool{Dependency: dependency})
+	r.MustRegister(&DetectCircularDepsTool{Dependency: dependency})
 	r.MustRegister(&GetCallersTool{Client: client})
 	r.MustRegister(&GetCalleesTool{Client: client})
 	r.MustRegister(&GetCallPathTool{Client: client})
@@ -59,7 +62,7 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	r.MustRegister(&DetectWriteConflictsTool{Client: client})
 	r.MustRegister(&GetComplexityReportTool{Client: client})
 	r.MustRegister(&DetectDeadCodeTool{Client: client})
-	r.MustRegister(&GetCouplingReportTool{Client: client})
+	r.MustRegister(&GetCouplingReportTool{Dependency: dependency})
 	r.MustRegister(&GetGoroutineLaunchesTool{Client: client})
 	r.MustRegister(&SearchEntitiesTool{Client: client})
 	r.MustRegister(&GetSourceCodeTool{FileProvider: fileProvider})

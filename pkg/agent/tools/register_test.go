@@ -13,6 +13,7 @@ type registerTestReadModel struct {
 	traversal  query.TraversalReader
 	raw        query.RawReader
 	navigation query.NavigationReader
+	dependency query.DependencyReader
 }
 
 func newRegisterTestReadModel() registerTestReadModel {
@@ -21,6 +22,7 @@ func newRegisterTestReadModel() registerTestReadModel {
 		traversal:  &memstore.TraversalFake{},
 		raw:        memstore.RawFake{},
 		navigation: &memstore.NavigationFake{},
+		dependency: &memstore.DependencyFake{},
 	}
 }
 
@@ -31,6 +33,9 @@ func (m registerTestReadModel) TraversalReader() query.TraversalReader {
 func (m registerTestReadModel) RawReader() query.RawReader { return m.raw }
 func (m registerTestReadModel) NavigationReader() query.NavigationReader {
 	return m.navigation
+}
+func (m registerTestReadModel) DependencyReader() query.DependencyReader {
+	return m.dependency
 }
 
 func TestRegisterGraphToolsCount(t *testing.T) {

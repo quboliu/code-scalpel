@@ -37,6 +37,7 @@ type Readers struct {
 	Analysis   query.AnalysisReader
 	Parent     query.ParentEntityReader
 	Navigation query.NavigationReader
+	Dependency query.DependencyReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -73,6 +74,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Analysis:   neo4jstore.NewAnalysisAdapter(client),
 		Parent:     neo4jstore.NewParentEntityAdapter(client),
 		Navigation: neo4jstore.NewNavigationAdapter(client),
+		Dependency: neo4jstore.NewDependencyAdapter(client),
 	})
 }
 
@@ -194,4 +196,12 @@ func (m *Model) NavigationReader() query.NavigationReader {
 		return nil
 	}
 	return m.readers.Navigation
+}
+
+// DependencyReader returns the package-dependency graph Interface used by Agent tools.
+func (m *Model) DependencyReader() query.DependencyReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Dependency
 }
