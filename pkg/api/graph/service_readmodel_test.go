@@ -17,6 +17,7 @@ type serviceTestReadModel struct {
 	mapGeo    query.MapGeoReader
 	knowledge query.KnowledgeReader
 	catalog   query.CatalogReader
+	fileGraph query.FileGraphReader
 }
 
 func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
@@ -25,6 +26,7 @@ func (m serviceTestReadModel) CodeDisplayReader() query.CodeDisplayReader { retu
 func (m serviceTestReadModel) MapGeoReader() query.MapGeoReader           { return m.mapGeo }
 func (m serviceTestReadModel) KnowledgeReader() query.KnowledgeReader     { return m.knowledge }
 func (m serviceTestReadModel) CatalogReader() query.CatalogReader         { return m.catalog }
+func (m serviceTestReadModel) FileGraphReader() query.FileGraphReader     { return m.fileGraph }
 
 func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{

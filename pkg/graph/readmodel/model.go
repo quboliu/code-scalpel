@@ -31,6 +31,7 @@ type Readers struct {
 	MapGeo    query.MapGeoReader
 	Knowledge query.KnowledgeReader
 	Catalog   query.CatalogReader
+	FileGraph query.FileGraphReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -61,6 +62,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		MapGeo:    neo4jstore.NewMapGeoAdapter(client),
 		Knowledge: neo4jstore.NewKnowledgeAdapter(client),
 		Catalog:   neo4jstore.NewCatalogAdapter(client),
+		FileGraph: neo4jstore.NewFileGraphAdapter(client),
 	})
 }
 
@@ -134,4 +136,12 @@ func (m *Model) CatalogReader() query.CatalogReader {
 		return nil
 	}
 	return m.readers.Catalog
+}
+
+// FileGraphReader returns the file-scoped graph Interface.
+func (m *Model) FileGraphReader() query.FileGraphReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.FileGraph
 }

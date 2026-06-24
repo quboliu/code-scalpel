@@ -25,6 +25,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	mapGeo := &memstore.MapGeoFake{}
 	knowledge := &memstore.KnowledgeFake{}
 	catalog := &memstore.CatalogFake{}
+	fileGraph := &memstore.FileGraphFake{}
 	model := NewWithReaders(Readers{
 		Search:    search,
 		Insights:  insights,
@@ -35,6 +36,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 		MapGeo:    mapGeo,
 		Knowledge: knowledge,
 		Catalog:   catalog,
+		FileGraph: fileGraph,
 	})
 
 	if got := model.SearchReader(); got != search {
@@ -63,6 +65,9 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	}
 	if got := model.CatalogReader(); got != catalog {
 		t.Fatalf("CatalogReader() returned %T, want configured reader", got)
+	}
+	if got := model.FileGraphReader(); got != fileGraph {
+		t.Fatalf("FileGraphReader() returned %T, want configured reader", got)
 	}
 }
 
@@ -95,5 +100,8 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	}
 	if got := model.CatalogReader(); got != nil {
 		t.Fatalf("CatalogReader() = %T, want nil", got)
+	}
+	if got := model.FileGraphReader(); got != nil {
+		t.Fatalf("FileGraphReader() = %T, want nil", got)
 	}
 }

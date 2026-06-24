@@ -48,6 +48,7 @@ type Service struct {
 	mapGeoReader    query.MapGeoReader
 	knowledgeReader query.KnowledgeReader
 	catalogReader   query.CatalogReader
+	fileGraphReader query.FileGraphReader
 	llmProvider     generation.CompletionProvider
 	llmModel        string
 	ragPipeline     *rag.Pipeline
@@ -91,6 +92,7 @@ type ReadModel interface {
 	MapGeoReader() query.MapGeoReader
 	KnowledgeReader() query.KnowledgeReader
 	CatalogReader() query.CatalogReader
+	FileGraphReader() query.FileGraphReader
 }
 
 type mapGeoEntry struct {
@@ -166,6 +168,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.mapGeoReader = readModel.MapGeoReader()
 	s.knowledgeReader = readModel.KnowledgeReader()
 	s.catalogReader = readModel.CatalogReader()
+	s.fileGraphReader = readModel.FileGraphReader()
 	return s
 }
 
@@ -1306,7 +1309,10 @@ func (s *Service) GetFileGraph(ctx context.Context, projectID, userID uuid.UUID,
 		return nil, err
 	}
 
-	result, err := s.neo4jClient.GetFileGraph(ctx, projectID.String(), filePath, 50)
+	if s.fileGraphReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	result, err := s.fileGraphReader.FileGraph(ctx, projectID.String(), filePath, 50)
 	if err != nil {
 		return nil, err
 	}
