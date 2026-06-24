@@ -35,6 +35,7 @@ type Readers struct {
 	Browse    query.GraphBrowseReader
 	Schema    query.GraphSchemaReader
 	Analysis  query.AnalysisReader
+	Parent    query.ParentEntityReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -69,6 +70,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Browse:    neo4jstore.NewGraphBrowseAdapter(client),
 		Schema:    neo4jstore.NewGraphSchemaAdapter(client),
 		Analysis:  neo4jstore.NewAnalysisAdapter(client),
+		Parent:    neo4jstore.NewParentEntityAdapter(client),
 	})
 }
 
@@ -174,4 +176,12 @@ func (m *Model) AnalysisReader() query.AnalysisReader {
 		return nil
 	}
 	return m.readers.Analysis
+}
+
+// ParentEntityReader returns the parent-entity Interface used by RAG context assembly.
+func (m *Model) ParentEntityReader() query.ParentEntityReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Parent
 }

@@ -37,7 +37,6 @@ import (
 	forcemaplayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout/forcemap"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/readmodel"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	"github.com/quboliu/code-scalpel/backend/pkg/lexicon"
@@ -758,9 +757,10 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 	// ContextAssembler（经 files.Service 取真实源码片段、产 file:line）。neo4j+s3 齐备才接。
 	var codeContext artifact.CodeContextProvider
 	if neo4jClient != nil && s3 != nil {
+		graphReadModel := readmodel.NewNeo4j(neo4jClient)
 		codeContext = ragCodeContextProvider{
-			retriever: rag.NewHybridRetriever(neo4jstore.NewSearchAdapter(neo4jClient), embeddingProvider),
-			assembler: rag.NewContextAssembler(filesapi.NewService(db, s3), neo4jClient, 6000),
+			retriever: rag.NewHybridRetriever(graphReadModel.SearchReader(), embeddingProvider),
+			assembler: rag.NewContextAssembler(filesapi.NewService(db, s3), graphReadModel.ParentEntityReader(), 6000),
 			topK:      4,
 			maxTotal:  10,
 		}

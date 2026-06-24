@@ -7,9 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -17,7 +15,7 @@ import (
 type Pipeline struct {
 	retriever   *HybridRetriever
 	assembler   *ContextAssembler
-	neo4jClient *neo4j.Client
+	schema      query.GraphSchemaReader
 	llmProvider generation.CompletionProvider
 	llmModel    string
 }
@@ -25,16 +23,17 @@ type Pipeline struct {
 // NewPipeline creates a RAG pipeline with all components.
 func NewPipeline(
 	search query.SearchReader,
-	neo4jClient *neo4j.Client,
+	schema query.GraphSchemaReader,
+	parent query.ParentEntityReader,
 	embeddingProvider generation.EmbeddingProvider,
 	llmProvider generation.CompletionProvider,
 	llmModel string,
-	filesService *files.Service,
+	filesService SourceFileReader,
 ) *Pipeline {
 	return &Pipeline{
 		retriever:   NewHybridRetriever(search, embeddingProvider),
-		assembler:   NewContextAssembler(filesService, neo4jClient, 12000),
-		neo4jClient: neo4jClient,
+		assembler:   NewContextAssembler(filesService, parent, 12000),
+		schema:      schema,
 		llmProvider: llmProvider,
 		llmModel:    llmModel,
 	}
@@ -100,10 +99,14 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 	}
 
 	// Step 2: Get graph schema for context
-	schema, err := p.neo4jClient.GetGraphSchema(ctx, projectID)
-	if err != nil {
-		slog.Warn("failed to get graph schema", "error", err)
-		schema = ""
+	schema := ""
+	if p.schema != nil {
+		var err error
+		schema, err = p.schema.GraphSchema(ctx, projectID)
+		if err != nil {
+			slog.Warn("failed to get graph schema", "error", err)
+			schema = ""
+		}
 	}
 
 	// Step 3: Assemble context

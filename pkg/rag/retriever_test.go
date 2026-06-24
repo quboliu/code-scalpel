@@ -26,7 +26,7 @@ func (fakeEmbedder) Embed(_ context.Context, texts []string) ([][]float32, error
 // TestHybridRetriever_ThreeWayFusion_NoNeo4j is the headline of slice S-1: the RAG
 // retriever's three-way (vector + keyword + graph) RRF fusion is exercised end to
 // end with NO live Neo4j — the SearchReader seam is satisfied by an in-memory fake.
-// This was impossible before the seam (retriever held a concrete *neo4j.Client).
+// This was impossible before the seam because retrieval held a concrete graph client.
 func TestHybridRetriever_ThreeWayFusion_NoNeo4j(t *testing.T) {
 	const pid = "proj-1"
 	fake := &memstore.SearchFake{

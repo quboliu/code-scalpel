@@ -148,7 +148,15 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if llmModel == "" {
 					llmModel = "deepseek-chat"
 				}
-				ragPipeline := rag.NewPipeline(graphReadModel.SearchReader(), r.neo4jClient, embProvider, llmProvider, llmModel, filesService)
+				ragPipeline := rag.NewPipeline(
+					graphReadModel.SearchReader(),
+					graphReadModel.GraphSchemaReader(),
+					graphReadModel.ParentEntityReader(),
+					embProvider,
+					llmProvider,
+					llmModel,
+					filesService,
+				)
 				graphService.SetRAGPipeline(ragPipeline)
 			}
 		}

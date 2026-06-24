@@ -6,25 +6,30 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
+
+// SourceFileReader is the minimal source-code read Interface RAG needs for
+// context assembly.
+type SourceFileReader interface {
+	GetContentByProjectID(ctx context.Context, projectIDStr, filePath string) (string, error)
+}
 
 // ContextAssembler builds structured LLM context from retrieval results.
 type ContextAssembler struct {
-	filesService *files.Service
-	neo4jClient  *neo4j.Client
+	filesService SourceFileReader
+	parentReader query.ParentEntityReader
 	maxTokens    int // approximate token budget for context
 }
 
 // NewContextAssembler creates a context assembler that can extract source code.
-func NewContextAssembler(filesService *files.Service, neo4jClient *neo4j.Client, maxTokens int) *ContextAssembler {
+func NewContextAssembler(filesService SourceFileReader, parentReader query.ParentEntityReader, maxTokens int) *ContextAssembler {
 	if maxTokens <= 0 {
 		maxTokens = 12000
 	}
 	return &ContextAssembler{
 		filesService: filesService,
-		neo4jClient:  neo4jClient,
+		parentReader: parentReader,
 		maxTokens:    maxTokens,
 	}
 }
@@ -100,7 +105,7 @@ func (a *ContextAssembler) enrichWithSourceCode(ctx context.Context, projectID s
 		snippet := strings.Join(lines[start:end], "\n")
 
 		// 父上下文注入：Method 类型自动包含所属结构体定义
-		if r.EntityType == "Method" && a.neo4jClient != nil {
+		if r.EntityType == "Method" && a.parentReader != nil {
 			parentSnippet := a.getParentSnippet(ctx, projectID, r.EntityID)
 			if parentSnippet != "" {
 				snippet = parentSnippet + "\n\n// --- method implementation ---\n\n" + snippet
@@ -113,7 +118,7 @@ func (a *ContextAssembler) enrichWithSourceCode(ctx context.Context, projectID s
 
 // getParentSnippet retrieves the parent struct's source code snippet for a method.
 func (a *ContextAssembler) getParentSnippet(ctx context.Context, projectID, entityID string) string {
-	parent, err := a.neo4jClient.GetParentEntity(ctx, projectID, entityID)
+	parent, err := a.parentReader.ParentEntity(ctx, projectID, entityID)
 	if err != nil || parent == nil {
 		return ""
 	}
