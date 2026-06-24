@@ -22,25 +22,26 @@ type Model struct {
 // Callers should usually ask the Model for the reader they need instead of
 // depending on this struct directly.
 type Readers struct {
-	Search     query.SearchReader
-	Insights   query.InsightReader
-	Traversal  query.TraversalReader
-	Raw        query.RawReader
-	CFG        query.CFGReader
-	Code       query.CodeDisplayReader
-	MapGeo     query.MapGeoReader
-	Knowledge  query.KnowledgeReader
-	Catalog    query.CatalogReader
-	FileGraph  query.FileGraphReader
-	Browse     query.GraphBrowseReader
-	Schema     query.GraphSchemaReader
-	Analysis   query.AnalysisReader
-	Parent     query.ParentEntityReader
-	Navigation query.NavigationReader
-	Dependency query.DependencyReader
-	CallGraph  query.CallGraphReader
-	Relations  query.EntityRelationReader
-	Quality    query.QualityReader
+	Search       query.SearchReader
+	Insights     query.InsightReader
+	Traversal    query.TraversalReader
+	Raw          query.RawReader
+	CFG          query.CFGReader
+	Code         query.CodeDisplayReader
+	MapGeo       query.MapGeoReader
+	Knowledge    query.KnowledgeReader
+	Catalog      query.CatalogReader
+	FileGraph    query.FileGraphReader
+	Browse       query.GraphBrowseReader
+	Schema       query.GraphSchemaReader
+	Analysis     query.AnalysisReader
+	Parent       query.ParentEntityReader
+	Navigation   query.NavigationReader
+	Dependency   query.DependencyReader
+	CallGraph    query.CallGraphReader
+	Relations    query.EntityRelationReader
+	Quality      query.QualityReader
+	EntitySearch query.EntitySearchReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -67,20 +68,21 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		CFG:       neo4jstore.NewCFGAdapter(client),
 		// *neo4j.Client itself satisfies query.CodeDisplayReader. The projection
 		// DTOs still live in pkg/graph/neo4j until a later DTO ownership slice.
-		Code:       client,
-		MapGeo:     neo4jstore.NewMapGeoAdapter(client),
-		Knowledge:  neo4jstore.NewKnowledgeAdapter(client),
-		Catalog:    neo4jstore.NewCatalogAdapter(client),
-		FileGraph:  neo4jstore.NewFileGraphAdapter(client),
-		Browse:     neo4jstore.NewGraphBrowseAdapter(client),
-		Schema:     neo4jstore.NewGraphSchemaAdapter(client),
-		Analysis:   neo4jstore.NewAnalysisAdapter(client),
-		Parent:     neo4jstore.NewParentEntityAdapter(client),
-		Navigation: neo4jstore.NewNavigationAdapter(client),
-		Dependency: neo4jstore.NewDependencyAdapter(client),
-		CallGraph:  neo4jstore.NewCallGraphAdapter(client),
-		Relations:  neo4jstore.NewEntityRelationAdapter(client),
-		Quality:    neo4jstore.NewQualityAdapter(client),
+		Code:         client,
+		MapGeo:       neo4jstore.NewMapGeoAdapter(client),
+		Knowledge:    neo4jstore.NewKnowledgeAdapter(client),
+		Catalog:      neo4jstore.NewCatalogAdapter(client),
+		FileGraph:    neo4jstore.NewFileGraphAdapter(client),
+		Browse:       neo4jstore.NewGraphBrowseAdapter(client),
+		Schema:       neo4jstore.NewGraphSchemaAdapter(client),
+		Analysis:     neo4jstore.NewAnalysisAdapter(client),
+		Parent:       neo4jstore.NewParentEntityAdapter(client),
+		Navigation:   neo4jstore.NewNavigationAdapter(client),
+		Dependency:   neo4jstore.NewDependencyAdapter(client),
+		CallGraph:    neo4jstore.NewCallGraphAdapter(client),
+		Relations:    neo4jstore.NewEntityRelationAdapter(client),
+		Quality:      neo4jstore.NewQualityAdapter(client),
+		EntitySearch: neo4jstore.NewEntitySearchAdapter(client),
 	})
 }
 
@@ -234,4 +236,12 @@ func (m *Model) QualityReader() query.QualityReader {
 		return nil
 	}
 	return m.readers.Quality
+}
+
+// EntitySearchReader returns the exact entity lookup Interface used by Agent tools.
+func (m *Model) EntitySearchReader() query.EntitySearchReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.EntitySearch
 }

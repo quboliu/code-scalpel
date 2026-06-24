@@ -2,15 +2,15 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // --- SearchEntitiesTool ---
 
-type SearchEntitiesTool struct{ Client *neo4jclient.Client }
+type SearchEntitiesTool struct{ Search query.EntitySearchReader }
 
 func (t *SearchEntitiesTool) Name() string { return "search_entities" }
 func (t *SearchEntitiesTool) Description() string {
@@ -37,7 +37,10 @@ func (t *SearchEntitiesTool) Validate(args map[string]any) error {
 }
 
 func (t *SearchEntitiesTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.SearchEntities(ctx, getString(args, "project_id"), getString(args, "keyword"), getString(args, "kind"), getInt(args, "limit", 20))
+	if t.Search == nil {
+		return nil, fmt.Errorf("graph entity search reader not configured")
+	}
+	return t.Search.SearchEntities(ctx, getString(args, "project_id"), getString(args, "keyword"), getString(args, "kind"), getInt(args, "limit", 20))
 }
 
 // --- ExecuteCypherTool ---

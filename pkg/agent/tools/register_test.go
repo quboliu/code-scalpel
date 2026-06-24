@@ -9,26 +9,28 @@ import (
 )
 
 type registerTestReadModel struct {
-	insights   query.InsightReader
-	traversal  query.TraversalReader
-	raw        query.RawReader
-	navigation query.NavigationReader
-	dependency query.DependencyReader
-	callGraph  query.CallGraphReader
-	relations  query.EntityRelationReader
-	quality    query.QualityReader
+	insights     query.InsightReader
+	traversal    query.TraversalReader
+	raw          query.RawReader
+	navigation   query.NavigationReader
+	dependency   query.DependencyReader
+	callGraph    query.CallGraphReader
+	relations    query.EntityRelationReader
+	quality      query.QualityReader
+	entitySearch query.EntitySearchReader
 }
 
 func newRegisterTestReadModel() registerTestReadModel {
 	return registerTestReadModel{
-		insights:   &memstore.InsightFake{},
-		traversal:  &memstore.TraversalFake{},
-		raw:        memstore.RawFake{},
-		navigation: &memstore.NavigationFake{},
-		dependency: &memstore.DependencyFake{},
-		callGraph:  &memstore.CallGraphFake{},
-		relations:  &memstore.EntityRelationFake{},
-		quality:    &memstore.QualityFake{},
+		insights:     &memstore.InsightFake{},
+		traversal:    &memstore.TraversalFake{},
+		raw:          memstore.RawFake{},
+		navigation:   &memstore.NavigationFake{},
+		dependency:   &memstore.DependencyFake{},
+		callGraph:    &memstore.CallGraphFake{},
+		relations:    &memstore.EntityRelationFake{},
+		quality:      &memstore.QualityFake{},
+		entitySearch: &memstore.EntitySearchFake{},
 	}
 }
 
@@ -52,13 +54,15 @@ func (m registerTestReadModel) EntityRelationReader() query.EntityRelationReader
 func (m registerTestReadModel) QualityReader() query.QualityReader {
 	return m.quality
 }
+func (m registerTestReadModel) EntitySearchReader() query.EntitySearchReader {
+	return m.entitySearch
+}
 
 func TestRegisterGraphToolsCount(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	// Pass nil client — we only test registration, not execution.
-	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
+	RegisterGraphTools(registry, newRegisterTestReadModel(), nil)
 
-	// We expect exactly 22 graph tools.
+	// We expect exactly 24 registered graph/file tools.
 	if got := registry.Len(); got != 24 {
 		t.Errorf("expected 24 graph tools, got %d", got)
 		for _, name := range registry.Names() {
@@ -69,7 +73,7 @@ func TestRegisterGraphToolsCount(t *testing.T) {
 
 func TestToolInterfaceCompliance(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
+	RegisterGraphTools(registry, newRegisterTestReadModel(), nil)
 
 	for _, tool := range registry.List() {
 		// Every tool must have a non-empty name and description.
@@ -104,7 +108,7 @@ func TestToolInterfaceCompliance(t *testing.T) {
 
 func TestRegistryFilter(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
+	RegisterGraphTools(registry, newRegisterTestReadModel(), nil)
 
 	filtered := registry.Filter([]string{"list_packages", "get_callers", "nonexistent"})
 	if got := filtered.Len(); got != 2 {
@@ -120,7 +124,7 @@ func TestRegistryFilter(t *testing.T) {
 
 func TestRegistryWildcardFilter(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
+	RegisterGraphTools(registry, newRegisterTestReadModel(), nil)
 
 	filtered := registry.Filter([]string{"*"})
 	if filtered.Len() != registry.Len() {
@@ -130,7 +134,7 @@ func TestRegistryWildcardFilter(t *testing.T) {
 
 func TestToToolInfosBackwardCompatibility(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
+	RegisterGraphTools(registry, newRegisterTestReadModel(), nil)
 
 	infos := registry.ToToolInfos()
 	if len(infos) != 24 {
@@ -148,7 +152,7 @@ func TestToToolInfosBackwardCompatibility(t *testing.T) {
 
 func TestToToolDefinitions(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
+	RegisterGraphTools(registry, newRegisterTestReadModel(), nil)
 
 	defs := registry.ToToolDefinitions()
 	if len(defs) != 24 {
@@ -170,7 +174,7 @@ func TestToToolDefinitions(t *testing.T) {
 
 func TestListByCategory(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
+	RegisterGraphTools(registry, newRegisterTestReadModel(), nil)
 
 	graphTools := registry.ListByCategory(agent.ToolCategoryGraph)
 	fileTools := registry.ListByCategory(agent.ToolCategoryFile)

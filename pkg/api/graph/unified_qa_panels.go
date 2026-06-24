@@ -7,6 +7,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
@@ -15,7 +16,7 @@ import (
 //
 // Design (ADR 0016 §十, zero functional loss vs the legacy rag path): the loop carries
 // each tool's *concrete typed result* on StepCompleteData.Result (e.g.
-// []neo4jclient.EntitySummary, *neo4jclient.CypherQueryResult). This accumulator
+// []query.EntitySummary, *neo4jclient.CypherQueryResult). This accumulator
 // type-switches on those concrete types — it never re-parses the (truncated) Output
 // string. That eliminates the old "guess the JSON shape per tool" fragility and makes
 // the panels exact rather than best-effort.
@@ -116,8 +117,11 @@ func (p *qaPanels) observeStepComplete(d agent.StepCompleteData, eventCb rag.QAE
 	}
 
 	switch r := d.Result.(type) {
+	case []query.EntitySummary:
+		// search_entities / list_package_contents after query DTO migration
+		p.addQueryEntitySummaries(r, eventCb)
 	case []neo4jclient.EntitySummary:
-		// search_entities / list_package_contents
+		// legacy analysis reader results
 		p.addEntitySummaries(r, eventCb)
 	case []neo4jclient.PackageSummary:
 		// list_packages
@@ -215,6 +219,34 @@ func (p *qaPanels) recordRetrievalMetrics(meta *rag.RetrievalMetadata) {
 // --- sources / nodes / entity-id collection per concrete type ---
 
 func (p *qaPanels) addEntitySummaries(items []neo4jclient.EntitySummary, eventCb rag.QAEventCallback) {
+	changed := false
+	for i := range items {
+		e := items[i]
+		key := firstNonEmpty(e.ID, e.QualifiedName, e.Name+"|"+e.File)
+		if p.addSourceRow(key, QASource{
+			Name:          e.Name,
+			QualifiedName: e.QualifiedName,
+			EntityType:    e.Kind,
+			File:          e.File,
+			StartLine:     e.StartLine,
+			EndLine:       e.EndLine,
+			Source:        "graph",
+		}) {
+			changed = true
+		}
+		p.collectEntityID(e.ID)
+		p.addGraphNode(e.ID, e.Kind, e.Name, map[string]any{
+			"qualified_name": e.QualifiedName,
+			"file":           e.File,
+		})
+	}
+	if changed {
+		p.emitRetrieval(eventCb)
+	}
+	p.enrichEdgesAndEmitGraph(eventCb)
+}
+
+func (p *qaPanels) addQueryEntitySummaries(items []query.EntitySummary, eventCb rag.QAEventCallback) {
 	changed := false
 	for i := range items {
 		e := items[i]

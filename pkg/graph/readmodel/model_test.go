@@ -35,26 +35,28 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	callGraph := &memstore.CallGraphFake{}
 	relations := &memstore.EntityRelationFake{}
 	quality := &memstore.QualityFake{}
+	entitySearch := &memstore.EntitySearchFake{}
 	model := NewWithReaders(Readers{
-		Search:     search,
-		Insights:   insights,
-		Traversal:  traversal,
-		Raw:        raw,
-		CFG:        cfg,
-		Code:       code,
-		MapGeo:     mapGeo,
-		Knowledge:  knowledge,
-		Catalog:    catalog,
-		FileGraph:  fileGraph,
-		Browse:     browse,
-		Schema:     schema,
-		Analysis:   analysis,
-		Parent:     parent,
-		Navigation: navigation,
-		Dependency: dependency,
-		CallGraph:  callGraph,
-		Relations:  relations,
-		Quality:    quality,
+		Search:       search,
+		Insights:     insights,
+		Traversal:    traversal,
+		Raw:          raw,
+		CFG:          cfg,
+		Code:         code,
+		MapGeo:       mapGeo,
+		Knowledge:    knowledge,
+		Catalog:      catalog,
+		FileGraph:    fileGraph,
+		Browse:       browse,
+		Schema:       schema,
+		Analysis:     analysis,
+		Parent:       parent,
+		Navigation:   navigation,
+		Dependency:   dependency,
+		CallGraph:    callGraph,
+		Relations:    relations,
+		Quality:      quality,
+		EntitySearch: entitySearch,
 	})
 
 	if got := model.SearchReader(); got != search {
@@ -113,6 +115,9 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	}
 	if got := model.QualityReader(); got != quality {
 		t.Fatalf("QualityReader() returned %T, want configured reader", got)
+	}
+	if got := model.EntitySearchReader(); got != entitySearch {
+		t.Fatalf("EntitySearchReader() returned %T, want configured reader", got)
 	}
 }
 
@@ -175,5 +180,8 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	}
 	if got := model.QualityReader(); got != nil {
 		t.Fatalf("QualityReader() = %T, want nil", got)
+	}
+	if got := model.EntitySearchReader(); got != nil {
+		t.Fatalf("EntitySearchReader() = %T, want nil", got)
 	}
 }

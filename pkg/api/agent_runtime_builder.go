@@ -80,7 +80,7 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 
 	// Build unified ToolRegistry with all tools (graph + generation).
 	registry := agent.NewToolRegistry()
-	agenttools.RegisterGraphTools(registry, r.neo4jClient, deps.graphReadModel, &fileTreeAdapter{svc: deps.filesService})
+	agenttools.RegisterGraphTools(registry, deps.graphReadModel, &fileTreeAdapter{svc: deps.filesService})
 	agenttools.RegisterGenerationTools(registry, &agenttools.GenerationDeps{
 		DB:    r.db,
 		S3:    r.s3Client,

@@ -8,6 +8,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
@@ -50,7 +51,7 @@ func TestUnifiedQARelayUsesInjectedBrowseReaderForSubgraphEdges(t *testing.T) {
 			StepType: "act",
 			ToolName: "search_entities",
 			Status:   "success",
-			Result: []neo4jclient.EntitySummary{
+			Result: []query.EntitySummary{
 				{ID: "e1", Name: "Caller", Kind: "Function"},
 				{ID: "e2", Name: "Callee", Kind: "Function"},
 			},

@@ -2,7 +2,6 @@ package tools
 
 import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -18,10 +17,11 @@ type GraphReadModel interface {
 	CallGraphReader() query.CallGraphReader
 	EntityRelationReader() query.EntityRelationReader
 	QualityReader() query.QualityReader
+	EntitySearchReader() query.EntitySearchReader
 }
 
-// RegisterGraphTools registers all Neo4j-backed graph analysis tools.
-func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readModel GraphReadModel, fileProvider FileContentProvider) {
+// RegisterGraphTools registers all graph analysis tools.
+func RegisterGraphTools(r *agent.ToolRegistry, readModel GraphReadModel, fileProvider FileContentProvider) {
 	// File tools (requires FileTreeProvider for list/search capabilities)
 	if treeProvider, ok := fileProvider.(FileTreeProvider); ok {
 		r.MustRegister(&ListFilesTool{Provider: treeProvider})
@@ -38,6 +38,7 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	var callGraph query.CallGraphReader
 	var relations query.EntityRelationReader
 	var quality query.QualityReader
+	var entitySearch query.EntitySearchReader
 	if readModel != nil {
 		insights = readModel.InsightReader()
 		traversal = readModel.TraversalReader()
@@ -47,6 +48,7 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 		callGraph = readModel.CallGraphReader()
 		relations = readModel.EntityRelationReader()
 		quality = readModel.QualityReader()
+		entitySearch = readModel.EntitySearchReader()
 	}
 
 	// Advanced graph tools — routed through the pkg/graph/query seams, with
@@ -73,7 +75,7 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	r.MustRegister(&DetectDeadCodeTool{Quality: quality})
 	r.MustRegister(&GetCouplingReportTool{Dependency: dependency})
 	r.MustRegister(&GetGoroutineLaunchesTool{Quality: quality})
-	r.MustRegister(&SearchEntitiesTool{Client: client})
+	r.MustRegister(&SearchEntitiesTool{Search: entitySearch})
 	r.MustRegister(&GetSourceCodeTool{FileProvider: fileProvider})
 	r.MustRegister(&ExecuteCypherTool{Raw: raw})
 }
@@ -88,8 +90,8 @@ func RegisterGenerationTools(r *agent.ToolRegistry, deps *GenerationDeps) {
 
 // RegisterAll registers all available tools (graph + generation).
 // If generationDeps is nil, only graph tools are registered.
-func RegisterAll(r *agent.ToolRegistry, client *neo4jclient.Client, readModel GraphReadModel, fileProvider FileContentProvider, generationDeps *GenerationDeps) {
-	RegisterGraphTools(r, client, readModel, fileProvider)
+func RegisterAll(r *agent.ToolRegistry, readModel GraphReadModel, fileProvider FileContentProvider, generationDeps *GenerationDeps) {
+	RegisterGraphTools(r, readModel, fileProvider)
 	if generationDeps != nil {
 		RegisterGenerationTools(r, generationDeps)
 	}

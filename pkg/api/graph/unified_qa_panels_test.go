@@ -7,6 +7,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
@@ -63,6 +64,38 @@ func TestPanelSearchEntitiesBackfillsSources(t *testing.T) {
 	}
 	if sources[0].Source != "graph" {
 		t.Fatalf("expected source tagged graph, got %q", sources[0].Source)
+	}
+}
+
+func TestPanelSearchEntitiesBackfillsSourcesFromQueryDTO(t *testing.T) {
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "search_entities", Status: "success",
+			Result: []query.EntitySummary{
+				{ID: "e1", Name: "Foo", Kind: "Function", QualifiedName: "pkg.Foo", File: "a.go", StartLine: 10},
+				{ID: "e2", Name: "Bar", Kind: "Struct", QualifiedName: "pkg.Bar", File: "b.go"},
+			},
+		}},
+	})
+
+	last := lastOfType(out, "retrieval")
+	if last == nil {
+		t.Fatalf("expected retrieval panel event, got %+v", out)
+	}
+	sources := last.Data.(map[string]any)["sources"].([]QASource)
+	if len(sources) != 2 {
+		t.Fatalf("expected 2 sources, got %d: %+v", len(sources), sources)
+	}
+	if sources[0].QualifiedName != "pkg.Foo" || sources[0].EntityType != "Function" || sources[0].StartLine != 10 {
+		t.Fatalf("first source mapping wrong: %+v", sources[0])
+	}
+	g := findType(out, "graph")
+	if g == nil {
+		t.Fatalf("expected graph panel from query entity summaries, got %+v", out)
+	}
+	nodes := g.Data.(map[string]any)["nodes"].([]map[string]any)
+	if len(nodes) != 2 || nodes[0]["id"] != "e1" || nodes[0]["type"] != "Function" {
+		t.Fatalf("graph nodes wrong: %+v", nodes)
 	}
 }
 
