@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 const (
@@ -31,15 +31,15 @@ const (
 // explicit maps (not edge-recovery guessing); IMPORTS are aggregated into
 // package→package dependency edges (not symbol relations); family colors, real
 // structural metrics and per-node sampling diagnostics are surfaced on CodeMeta.
-func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisplayProjection, version string) *CardsUaCodeGraphResponse {
+func BuildCardsUaCodeGraph(project *models.Project, projection *query.CodeDisplayProjection, version string) *CardsUaCodeGraphResponse {
 	if projection == nil {
-		projection = &csneo4j.CodeDisplayProjection{}
+		projection = &query.CodeDisplayProjection{}
 	}
 	if strings.TrimSpace(version) == "" {
 		version = "unknown"
 	}
 
-	nodes := graphNodesFromNeo4j(projection.Nodes)
+	nodes := graphNodesFromQuery(projection.Nodes)
 	nodesByID := make(map[string]GraphNode, len(nodes))
 	packages := make(map[string]GraphNode)
 	files := make(map[string]GraphNode)
@@ -132,10 +132,10 @@ func BuildCardsUaCodeGraph(project *models.Project, projection *csneo4j.CodeDisp
 	internalEdges := map[string]int{}
 	externalEdges := map[string]int{}
 	for _, e := range projection.RelationEdges {
-		relDegree[e.SrcID]++
-		relDegree[e.DstID]++
-		gs := groupForNode[e.SrcID]
-		gt := groupForNode[e.DstID]
+		relDegree[e.Source]++
+		relDegree[e.Target]++
+		gs := groupForNode[e.Source]
+		gt := groupForNode[e.Target]
 		if gs == "" || gt == "" {
 			continue
 		}
@@ -275,7 +275,7 @@ func roundCodeMetric(v float64) float64 { return math.Round(v*10000) / 10000 }
 // codeSelectionReasonForNode returns the node-level sampling reason. Packages and
 // files are always fully kept, so they report "all"; symbols carry the projection's
 // per-symbol reason (all/top_degree/entrypoint/package_min).
-func codeSelectionReasonForNode(projection *csneo4j.CodeDisplayProjection, id, role string) string {
+func codeSelectionReasonForNode(projection *query.CodeDisplayProjection, id, role string) string {
 	if role == "symbol" {
 		if reason, ok := projection.SelectionReason[id]; ok && reason != "" {
 			return reason
@@ -287,7 +287,7 @@ func codeSelectionReasonForNode(projection *csneo4j.CodeDisplayProjection, id, r
 // buildCardsUaCodeDependencyEdges re-keys raw package→package IMPORTS onto the clean
 // grouping ids (= layer name / codeMeta.packageId) and merges counts. Endpoints that
 // do not normalize to a clean internal group, or self-loops, are dropped.
-func buildCardsUaCodeDependencyEdges(imports []csneo4j.PackageDependency, packageGroups map[string]string) []CardsUaCodeDependencyEdge {
+func buildCardsUaCodeDependencyEdges(imports []query.CodePackageDependency, packageGroups map[string]string) []CardsUaCodeDependencyEdge {
 	counts := map[string]int{}
 	keys := make([]string, 0, len(imports))
 	for _, imp := range imports {
@@ -319,7 +319,7 @@ func buildCardsUaCodeDependencyEdges(imports []csneo4j.PackageDependency, packag
 }
 
 // buildCardsUaCodeDiagnostics assembles the budget/sampling honesty envelope.
-func buildCardsUaCodeDiagnostics(projection *csneo4j.CodeDisplayProjection, deps []CardsUaCodeDependencyEdge) CardsUaCodeDiagnostics {
+func buildCardsUaCodeDiagnostics(projection *query.CodeDisplayProjection, deps []CardsUaCodeDependencyEdge) CardsUaCodeDiagnostics {
 	roles := make(map[string]CardsUaCodeCount, len(projection.RoleTotals))
 	for role, c := range projection.RoleTotals {
 		roles[role] = CardsUaCodeCount{Available: c.Available, Returned: c.Returned}
@@ -336,7 +336,7 @@ func buildCardsUaCodeDiagnostics(projection *csneo4j.CodeDisplayProjection, deps
 
 	budget := projection.Budget
 	if strings.TrimSpace(budget.PolicyVersion) == "" {
-		budget = csneo4j.DefaultCodeDisplayBudget()
+		budget = query.DefaultCodeDisplayBudget()
 	}
 	return CardsUaCodeDiagnostics{
 		Budget: CardsUaCodeBudget{
@@ -621,32 +621,32 @@ func cardsUaCodeSummary(node GraphNode, role, filePath string) string {
 // (CALLS/RETURNS/IMPLEMENTS/EMBEDS/EXTENDS/OVERRIDES) into UA code edges. Containment is
 // NOT an edge (hierarchy lives on CodeMeta) and IMPORTS is NOT a symbol relation (it becomes
 // a package dependency edge), so the projection already excludes both from RelationEdges.
-func buildCardsUaCodeEdges(relations []csneo4j.RelEdge, nodesByID map[string]GraphNode) []CardsUaCodeEdge {
+func buildCardsUaCodeEdges(relations []query.GraphEdge, nodesByID map[string]GraphNode) []CardsUaCodeEdge {
 	edges := make([]CardsUaCodeEdge, 0, len(relations))
 	seen := make(map[string]struct{}, len(relations))
 	for _, rel := range relations {
-		if _, ok := nodesByID[rel.SrcID]; !ok {
+		if _, ok := nodesByID[rel.Source]; !ok {
 			continue
 		}
-		if _, ok := nodesByID[rel.DstID]; !ok {
+		if _, ok := nodesByID[rel.Target]; !ok {
 			continue
 		}
-		if rel.SrcID == rel.DstID {
+		if rel.Source == rel.Target {
 			continue
 		}
-		edgeType := cardsUaCodeEdgeType(rel.RelType)
-		key := edgeType + "\x00" + rel.SrcID + "\x00" + rel.DstID
+		edgeType := cardsUaCodeEdgeType(rel.Type)
+		key := edgeType + "\x00" + rel.Source + "\x00" + rel.Target
 		if _, ok := seen[key]; ok {
 			continue
 		}
 		seen[key] = struct{}{}
 		edges = append(edges, CardsUaCodeEdge{
-			Source:      rel.SrcID,
-			Target:      rel.DstID,
+			Source:      rel.Source,
+			Target:      rel.Target,
 			Type:        edgeType,
 			Direction:   "forward",
-			Description: strings.TrimSpace(rel.RelType),
-			Weight:      weightForCodeRelType(rel.RelType),
+			Description: strings.TrimSpace(rel.Type),
+			Weight:      weightForCodeRelType(rel.Type),
 		})
 	}
 	sort.SliceStable(edges, func(i, j int) bool {

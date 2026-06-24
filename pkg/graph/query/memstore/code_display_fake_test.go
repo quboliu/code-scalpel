@@ -4,17 +4,17 @@ import (
 	"context"
 	"testing"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 func TestCodeDisplayFakeReturnsProjectScopedProjection(t *testing.T) {
 	fake := &CodeDisplayFake{
-		Projections: map[string]*neo4jclient.CodeDisplayProjection{
-			"p1": {Nodes: []neo4jclient.Node{{ID: "file:a.go", Type: "File"}}},
+		Projections: map[string]*query.CodeDisplayProjection{
+			"p1": {Nodes: []query.GraphNode{{ID: "file:a.go", Type: "File"}}},
 		},
 	}
 
-	got, err := fake.ReadCodeDisplayProjection(context.Background(), "p1", neo4jclient.DefaultCodeDisplayBudget())
+	got, err := fake.ReadCodeDisplayProjection(context.Background(), "p1", query.DefaultCodeDisplayBudget())
 	if err != nil {
 		t.Fatalf("ReadCodeDisplayProjection returned error: %v", err)
 	}
@@ -22,7 +22,7 @@ func TestCodeDisplayFakeReturnsProjectScopedProjection(t *testing.T) {
 		t.Fatalf("ReadCodeDisplayProjection returned %+v, want seeded projection", got)
 	}
 
-	missing, err := fake.ReadCodeDisplayProjection(context.Background(), "p2", neo4jclient.DefaultCodeDisplayBudget())
+	missing, err := fake.ReadCodeDisplayProjection(context.Background(), "p2", query.DefaultCodeDisplayBudget())
 	if err != nil {
 		t.Fatalf("missing ReadCodeDisplayProjection returned error: %v", err)
 	}

@@ -14,7 +14,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
@@ -71,17 +71,17 @@ func TestGetCardsUaCodeGraphUsesInjectedCodeDisplayReader(t *testing.T) {
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, time.Date(2026, 6, 24, 10, 48, 0, 0, time.UTC))
 
-	projection := &neo4j.CodeDisplayProjection{
-		Nodes: []neo4j.Node{
+	projection := &query.CodeDisplayProjection{
+		Nodes: []query.GraphNode{
 			{ID: "file:a.go", Type: "File", Name: "a.go", Properties: map[string]any{"file": "a.go"}},
 		},
-		Budget:     neo4j.DefaultCodeDisplayBudget(),
-		RoleTotals: map[string]neo4j.CodeProjectionCount{"file": {Available: 1, Returned: 1}},
-		EdgeTotals: map[string]neo4j.CodeProjectionCount{},
+		Budget:     query.DefaultCodeDisplayBudget(),
+		RoleTotals: map[string]query.CodeProjectionCount{"file": {Available: 1, Returned: 1}},
+		EdgeTotals: map[string]query.CodeProjectionCount{},
 	}
 	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		code: &memstore.CodeDisplayFake{
-			Projections: map[string]*neo4j.CodeDisplayProjection{projectID.String(): projection},
+			Projections: map[string]*query.CodeDisplayProjection{projectID.String(): projection},
 		},
 	})
 
@@ -110,8 +110,8 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 		Description: "Semantic code graph",
 		Language:    "Go",
 	}
-	projection := &neo4j.CodeDisplayProjection{
-		Nodes: []neo4j.Node{
+	projection := &query.CodeDisplayProjection{
+		Nodes: []query.GraphNode{
 			{ID: "pkg:internal/rag", Type: "Package", Name: "internal/rag", Properties: map[string]any{"package": "internal/rag"}},
 			{ID: "file:internal/rag/context.go", Type: "File", Name: "context.go", Properties: map[string]any{"file": "internal/rag/context.go", "loc": 120}},
 			{ID: "method:internal/rag.Analyze", Type: "Method", Name: "Analyze", Properties: map[string]any{"file": "internal/rag/context.go", "loc": "58"}},
@@ -120,9 +120,9 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 			{ID: "func:pkg/graph.Query", Type: "Function", Name: "Query", Properties: map[string]any{"file": "pkg/graph/query.go"}},
 		},
 		// symbol->symbol CALLS; the dangling CALLS to "missing" must be dropped by the builder.
-		RelationEdges: []neo4j.RelEdge{
-			{SrcID: "method:internal/rag.Analyze", DstID: "func:pkg/graph.Query", RelType: "CALLS"},
-			{SrcID: "method:internal/rag.Analyze", DstID: "missing", RelType: "CALLS"},
+		RelationEdges: []query.GraphEdge{
+			{Source: "method:internal/rag.Analyze", Target: "func:pkg/graph.Query", Type: "CALLS"},
+			{Source: "method:internal/rag.Analyze", Target: "missing", Type: "CALLS"},
 		},
 		FilePackage: map[string]string{
 			"file:internal/rag/context.go": "pkg:internal/rag",
@@ -138,13 +138,13 @@ func TestBuildCardsUaCodeGraphDerivesPackageFileSymbolRoles(t *testing.T) {
 		},
 		DisplayDegree:   map[string]int{"method:internal/rag.Analyze": 1, "func:pkg/graph.Query": 1},
 		SelectionReason: map[string]string{"method:internal/rag.Analyze": "all", "func:pkg/graph.Query": "all"},
-		Budget:          neo4j.DefaultCodeDisplayBudget(),
-		RoleTotals: map[string]neo4j.CodeProjectionCount{
+		Budget:          query.DefaultCodeDisplayBudget(),
+		RoleTotals: map[string]query.CodeProjectionCount{
 			"package": {Available: 2, Returned: 2},
 			"file":    {Available: 2, Returned: 2},
 			"symbol":  {Available: 2, Returned: 2},
 		},
-		EdgeTotals: map[string]neo4j.CodeProjectionCount{"CALLS": {Available: 1, Returned: 1}},
+		EdgeTotals: map[string]query.CodeProjectionCount{"CALLS": {Available: 1, Returned: 1}},
 	}
 
 	out := BuildCardsUaCodeGraph(project, projection, "graph-v1")
@@ -279,8 +279,8 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIdsAndDependencies(t *testing.T) 
 		rootPkg  = "pkg:github.com/quboliu/code-scalpel/backend"
 		rootSrc  = "/tmp/job-7/source/main.go"
 	)
-	projection := &neo4j.CodeDisplayProjection{
-		Nodes: []neo4j.Node{
+	projection := &query.CodeDisplayProjection{
+		Nodes: []query.GraphNode{
 			{ID: agentPkg, Type: "Package", Name: "agent", Properties: map[string]any{"qualified_name": "github.com/quboliu/code-scalpel/backend/pkg/agent"}},
 			{ID: "file:agent/agent.go", Type: "File", Name: "agent.go", Properties: map[string]any{"file": agentSrc}},
 			{ID: "func:agent.Run", Type: "Function", Name: "Run", Properties: map[string]any{"file": agentSrc}},
@@ -291,7 +291,7 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIdsAndDependencies(t *testing.T) 
 			{ID: "file:root/main.go", Type: "File", Name: "main.go", Properties: map[string]any{"file": rootSrc}},
 		},
 		// IMPORTS aggregated as internal->internal package dependency (raw package ids).
-		PackageImports: []neo4j.PackageDependency{
+		PackageImports: []query.CodePackageDependency{
 			{SourceID: agentPkg, TargetID: toolPkg, Count: 1},
 		},
 		FilePackage: map[string]string{
@@ -308,10 +308,10 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIdsAndDependencies(t *testing.T) 
 			"func:tool.Help": "file:tool/tool.go",
 		},
 		SelectionReason: map[string]string{"func:agent.Run": "all", "func:tool.Help": "all"},
-		Budget:          neo4j.DefaultCodeDisplayBudget(),
+		Budget:          query.DefaultCodeDisplayBudget(),
 		// 3 internal-source imports total (e.g. agent->tool + agent->2 stdlib), 1 internal->internal returned.
 		ImportAvailable: 3,
-		RoleTotals: map[string]neo4j.CodeProjectionCount{
+		RoleTotals: map[string]query.CodeProjectionCount{
 			"package": {Available: 3, Returned: 3},
 			"file":    {Available: 3, Returned: 3},
 			"symbol":  {Available: 2, Returned: 2},
@@ -405,8 +405,8 @@ func TestBuildCardsUaCodeGraphNormalizesPackageIdsAndDependencies(t *testing.T) 
 // mirroring the Map GeoJSON ground truth (path.Dir(FileID)). Before the fix non-Go
 // sources returned fileId-less symbols and zero layers.
 func TestBuildCardsUaCodeGraphAnchorsJoernShapeByDirectory(t *testing.T) {
-	projection := &neo4j.CodeDisplayProjection{
-		Nodes: []neo4j.Node{
+	projection := &query.CodeDisplayProjection{
+		Nodes: []query.GraphNode{
 			// joern File nodes: repo-relative path lives in name; file is PRESENT-but-empty
 			// (file="" with file_path/path absent) — this exact shape collapsed every joern
 			// file into "(root)" until firstAnyProperty learned to skip empty strings.
@@ -422,7 +422,7 @@ func TestBuildCardsUaCodeGraphAnchorsJoernShapeByDirectory(t *testing.T) {
 		SymbolPackage:   map[string]string{},
 		FilePackage:     map[string]string{},
 		SelectionReason: map[string]string{"sym:a1": "all", "sym:b1": "all"},
-		Budget:          neo4j.DefaultCodeDisplayBudget(),
+		Budget:          query.DefaultCodeDisplayBudget(),
 	}
 
 	out := BuildCardsUaCodeGraph(&models.Project{Name: "tokio", Language: "Rust"}, projection, "graph-v1")
@@ -479,8 +479,8 @@ func TestBuildCardsUaCodeGraphAnchorsJoernShapeByDirectory(t *testing.T) {
 // in-range weights, and the diagnostics totals honestly count "extends"/"overrides" (keyed by
 // the raw IR type, lower-cased) so the graph never shows edges the totals omit.
 func TestBuildCardsUaCodeGraphMapsInheritanceAndOverrideEdges(t *testing.T) {
-	projection := &neo4j.CodeDisplayProjection{
-		Nodes: []neo4j.Node{
+	projection := &query.CodeDisplayProjection{
+		Nodes: []query.GraphNode{
 			{ID: "pkg:app", Type: "Package", Name: "app", Properties: map[string]any{"package": "app"}},
 			{ID: "file:app/x.java", Type: "File", Name: "x.java", Properties: map[string]any{"file": "app/x.java"}},
 			{ID: "class:Base", Type: "Class", Name: "Base", Properties: map[string]any{"file": "app/x.java"}},
@@ -488,9 +488,9 @@ func TestBuildCardsUaCodeGraphMapsInheritanceAndOverrideEdges(t *testing.T) {
 			{ID: "method:Base.run", Type: "Method", Name: "run", Properties: map[string]any{"file": "app/x.java"}},
 			{ID: "method:Derived.run", Type: "Method", Name: "run", Properties: map[string]any{"file": "app/x.java"}},
 		},
-		RelationEdges: []neo4j.RelEdge{
-			{SrcID: "class:Derived", DstID: "class:Base", RelType: "EXTENDS"},
-			{SrcID: "method:Derived.run", DstID: "method:Base.run", RelType: "OVERRIDES"},
+		RelationEdges: []query.GraphEdge{
+			{Source: "class:Derived", Target: "class:Base", Type: "EXTENDS"},
+			{Source: "method:Derived.run", Target: "method:Base.run", Type: "OVERRIDES"},
 		},
 		FilePackage: map[string]string{"file:app/x.java": "pkg:app"},
 		SymbolPackage: map[string]string{
@@ -507,8 +507,8 @@ func TestBuildCardsUaCodeGraphMapsInheritanceAndOverrideEdges(t *testing.T) {
 		SelectionReason: map[string]string{
 			"class:Base": "all", "class:Derived": "all", "method:Base.run": "all", "method:Derived.run": "all",
 		},
-		Budget: neo4j.DefaultCodeDisplayBudget(),
-		EdgeTotals: map[string]neo4j.CodeProjectionCount{
+		Budget: query.DefaultCodeDisplayBudget(),
+		EdgeTotals: map[string]query.CodeProjectionCount{
 			"EXTENDS":   {Available: 1, Returned: 1},
 			"OVERRIDES": {Available: 1, Returned: 1},
 		},

@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
-	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 var ErrCardsUaCodeGraphNotAvailable = errors.New("cards ua code graph is not available")
@@ -98,7 +98,7 @@ func (s *Service) GetCardsUaCodeGraph(ctx context.Context, projectID, userID uui
 	}
 
 	pid := projectID.String()
-	budget := csneo4j.DefaultCodeDisplayBudget()
+	budget := query.DefaultCodeDisplayBudget()
 	signature := cardsUaCodeCacheSignature(version, cardsUaCodeScope, budget)
 	if entry, ok := s.getCachedCardsUaCode(pid, signature); ok {
 		return entry.body, entry.etag, nil
@@ -133,6 +133,6 @@ func (s *Service) GetCardsUaCodeGraph(ctx context.Context, projectID, userID uui
 
 // cardsUaCodeCacheSignature 是缓存命中签名：version + scope + budget（含 policyVersion）。
 // 任一变化即视为不同投影，自动失效旧缓存。
-func cardsUaCodeCacheSignature(version, scope string, budget csneo4j.CodeDisplayBudget) string {
+func cardsUaCodeCacheSignature(version, scope string, budget query.CodeDisplayBudget) string {
 	return "code:" + version + ":" + scope + ":" + budget.Signature()
 }
