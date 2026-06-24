@@ -92,7 +92,7 @@ func (h *Handler) GetFileDeclarations(c *gin.Context) {
 
 // GetPackageImports returns import relationships for a package.
 func (h *Handler) GetPackageImports(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveDependencyProject(c)
 	if !ok {
 		return
 	}
@@ -102,7 +102,7 @@ func (h *Handler) GetPackageImports(c *gin.Context) {
 		return
 	}
 	direction := c.DefaultQuery("direction", "both")
-	result, err := client.GetPackageImports(c.Request.Context(), projectID.String(), pkgPath, direction)
+	result, err := reader.PackageImports(c.Request.Context(), projectID.String(), pkgPath, direction)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -112,7 +112,7 @@ func (h *Handler) GetPackageImports(c *gin.Context) {
 
 // GetTransitiveDeps returns transitive dependencies of a package.
 func (h *Handler) GetTransitiveDeps(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveDependencyProject(c)
 	if !ok {
 		return
 	}
@@ -122,7 +122,7 @@ func (h *Handler) GetTransitiveDeps(c *gin.Context) {
 		return
 	}
 	maxDepth, _ := strconv.Atoi(c.DefaultQuery("max_depth", "10"))
-	result, err := client.GetTransitiveDeps(c.Request.Context(), projectID.String(), pkgPath, maxDepth)
+	result, err := reader.TransitiveDeps(c.Request.Context(), projectID.String(), pkgPath, maxDepth)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -132,11 +132,11 @@ func (h *Handler) GetTransitiveDeps(c *gin.Context) {
 
 // DetectCircularDeps detects circular package dependencies.
 func (h *Handler) DetectCircularDeps(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveDependencyProject(c)
 	if !ok {
 		return
 	}
-	result, err := client.DetectCircularDeps(c.Request.Context(), projectID.String())
+	result, err := reader.CircularDeps(c.Request.Context(), projectID.String())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -347,11 +347,11 @@ func (h *Handler) DetectDeadCode(c *gin.Context) {
 
 // GetCouplingReport returns package coupling metrics.
 func (h *Handler) GetCouplingReport(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveDependencyProject(c)
 	if !ok {
 		return
 	}
-	result, err := client.GetCouplingReport(c.Request.Context(), projectID.String())
+	result, err := reader.CouplingReport(c.Request.Context(), projectID.String())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -457,6 +457,21 @@ func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, query.AnalysisReade
 	}
 
 	reader := h.service.analysisReader
+	if reader == nil {
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
+		return uuid.Nil, nil, false
+	}
+
+	return projectID, reader, true
+}
+
+func (h *Handler) resolveDependencyProject(c *gin.Context) (uuid.UUID, query.DependencyReader, bool) {
+	projectID, ok := h.resolveProjectID(c)
+	if !ok {
+		return uuid.Nil, nil, false
+	}
+
+	reader := h.service.dependencyReader
 	if reader == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
 		return uuid.Nil, nil, false

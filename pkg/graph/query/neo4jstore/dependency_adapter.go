@@ -18,6 +18,14 @@ func NewDependencyAdapter(client *neo4jclient.Client) *DependencyAdapter {
 
 var _ query.DependencyReader = (*DependencyAdapter)(nil)
 
+func (a *DependencyAdapter) PackageImports(ctx context.Context, projectID, packagePath, direction string) (*query.ImportRelations, error) {
+	relations, err := a.client.GetPackageImports(ctx, projectID, packagePath, direction)
+	if err != nil {
+		return nil, err
+	}
+	return mapImportRelations(relations), nil
+}
+
 func (a *DependencyAdapter) TransitiveDeps(ctx context.Context, projectID, packagePath string, maxDepth int) ([]query.DependencyInfo, error) {
 	deps, err := a.client.GetTransitiveDeps(ctx, projectID, packagePath, maxDepth)
 	if err != nil {
@@ -36,6 +44,30 @@ func (a *DependencyAdapter) CouplingReport(ctx context.Context, projectID string
 		return nil, err
 	}
 	return mapCouplingInfos(report), nil
+}
+
+func mapImportRelations(in *neo4jclient.ImportRelations) *query.ImportRelations {
+	if in == nil {
+		return nil
+	}
+	return &query.ImportRelations{
+		Imports:    mapImportEntries(in.Imports),
+		ImportedBy: mapImportEntries(in.ImportedBy),
+	}
+}
+
+func mapImportEntries(in []neo4jclient.ImportEntry) []query.ImportEntry {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]query.ImportEntry, 0, len(in))
+	for _, item := range in {
+		out = append(out, query.ImportEntry{
+			Path:  item.Path,
+			Alias: item.Alias,
+		})
+	}
+	return out
 }
 
 func mapDependencyInfos(in []neo4jclient.CallerInfo) []query.DependencyInfo {

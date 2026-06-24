@@ -9,9 +9,6 @@ import (
 
 // AnalysisReader provides the legacy /graph/analysis/* read queries.
 type AnalysisReader interface {
-	GetPackageImports(ctx context.Context, projectID, pkgPath, direction string) (*neo4jclient.ImportRelations, error)
-	GetTransitiveDeps(ctx context.Context, projectID, pkgPath string, maxDepth int) ([]neo4jclient.CallerInfo, error)
-	DetectCircularDeps(ctx context.Context, projectID string) ([][]string, error)
 	GetCallers(ctx context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error)
 	GetCallees(ctx context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error)
 	GetCallPath(ctx context.Context, projectID, fromID, toID string, maxDepth int) (*neo4jclient.CallPath, error)
@@ -23,7 +20,6 @@ type AnalysisReader interface {
 	DetectWriteConflicts(ctx context.Context, projectID string) ([]neo4jclient.WriteConflict, error)
 	GetComplexityReport(ctx context.Context, projectID string, minComplexity, limit int) ([]neo4jclient.HotspotEntry, error)
 	DetectDeadCode(ctx context.Context, projectID string, excludePatterns []string) ([]neo4jclient.EntitySummary, error)
-	GetCouplingReport(ctx context.Context, projectID string) ([]neo4jclient.CouplingInfo, error)
 	GetGoroutineLaunches(ctx context.Context, projectID string) ([]neo4jclient.GoroutineLaunch, error)
 	ListSnapshots(ctx context.Context, projectID string) ([]neo4jclient.Snapshot, error)
 	GetSnapshotDiff(ctx context.Context, projectID string, oldTime, newTime time.Time) (*neo4jclient.SnapshotDiff, error)

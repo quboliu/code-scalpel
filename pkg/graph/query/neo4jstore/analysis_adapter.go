@@ -19,18 +19,6 @@ func NewAnalysisAdapter(client *neo4jclient.Client) *AnalysisAdapter {
 
 var _ query.AnalysisReader = (*AnalysisAdapter)(nil)
 
-func (a *AnalysisAdapter) GetPackageImports(ctx context.Context, projectID, pkgPath, direction string) (*neo4jclient.ImportRelations, error) {
-	return a.client.GetPackageImports(ctx, projectID, pkgPath, direction)
-}
-
-func (a *AnalysisAdapter) GetTransitiveDeps(ctx context.Context, projectID, pkgPath string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
-	return a.client.GetTransitiveDeps(ctx, projectID, pkgPath, maxDepth)
-}
-
-func (a *AnalysisAdapter) DetectCircularDeps(ctx context.Context, projectID string) ([][]string, error) {
-	return a.client.DetectCircularDeps(ctx, projectID)
-}
-
 func (a *AnalysisAdapter) GetCallers(ctx context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
 	return a.client.GetCallers(ctx, projectID, functionID, maxDepth)
 }
@@ -73,10 +61,6 @@ func (a *AnalysisAdapter) GetComplexityReport(ctx context.Context, projectID str
 
 func (a *AnalysisAdapter) DetectDeadCode(ctx context.Context, projectID string, excludePatterns []string) ([]neo4jclient.EntitySummary, error) {
 	return a.client.DetectDeadCode(ctx, projectID, excludePatterns)
-}
-
-func (a *AnalysisAdapter) GetCouplingReport(ctx context.Context, projectID string) ([]neo4jclient.CouplingInfo, error) {
-	return a.client.GetCouplingReport(ctx, projectID)
 }
 
 func (a *AnalysisAdapter) GetGoroutineLaunches(ctx context.Context, projectID string) ([]neo4jclient.GoroutineLaunch, error) {

@@ -59,6 +59,48 @@ func TestAnalysisListPackagesUsesInjectedReader(t *testing.T) {
 	}
 }
 
+func TestAnalysisPackageImportsUsesInjectedDependencyReader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	projectID := uuid.New()
+	userID := uuid.New()
+	var gotProjectID string
+	var gotPackage string
+	var gotDirection string
+	reader := &memstore.DependencyFake{
+		PackageImportsFunc: func(_ context.Context, projectID, packagePath, direction string) (*query.ImportRelations, error) {
+			gotProjectID = projectID
+			gotPackage = packagePath
+			gotDirection = direction
+			return &query.ImportRelations{
+				Imports: []query.ImportEntry{{Path: "pkg/db", Alias: "db"}},
+			}, nil
+		},
+	}
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{dependency: reader})
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/analysis/imports?package=pkg/api&direction=outgoing", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if gotProjectID != projectID.String() || gotPackage != "pkg/api" || gotDirection != "outgoing" {
+		t.Fatalf("reader args project=%q package=%q direction=%q, want project=%q package=pkg/api direction=outgoing", gotProjectID, gotPackage, gotDirection, projectID.String())
+	}
+	var got query.ImportRelations
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(got.Imports) != 1 || got.Imports[0].Path != "pkg/db" || got.Imports[0].Alias != "db" {
+		t.Fatalf("imports response = %#v, want injected imports", got)
+	}
+}
+
 func TestAnalysisRouteReturnsUnavailableWhenReaderMissing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

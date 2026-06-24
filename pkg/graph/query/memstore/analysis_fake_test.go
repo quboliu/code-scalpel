@@ -7,29 +7,27 @@ import (
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
-func TestAnalysisFakeGetPackageImportsUsesScriptedFunction(t *testing.T) {
+func TestAnalysisFakeGetCallersUsesScriptedFunction(t *testing.T) {
 	var gotProjectID string
-	var gotPkgPath string
-	var gotDirection string
+	var gotFunctionID string
+	var gotMaxDepth int
 	fake := &AnalysisFake{
-		GetPackageImportsFunc: func(_ context.Context, projectID, pkgPath, direction string) (*neo4jclient.ImportRelations, error) {
+		GetCallersFunc: func(_ context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
 			gotProjectID = projectID
-			gotPkgPath = pkgPath
-			gotDirection = direction
-			return &neo4jclient.ImportRelations{
-				Imports: []neo4jclient.ImportEntry{{Path: "pkg/db"}},
-			}, nil
+			gotFunctionID = functionID
+			gotMaxDepth = maxDepth
+			return []neo4jclient.CallerInfo{{ID: "fn:caller", Name: functionID, Depth: maxDepth}}, nil
 		},
 	}
 
-	got, err := fake.GetPackageImports(context.Background(), "p1", "pkg/api", "imports")
+	got, err := fake.GetCallers(context.Background(), "p1", "fn:target", 3)
 	if err != nil {
-		t.Fatalf("GetPackageImports returned error: %v", err)
+		t.Fatalf("GetCallers returned error: %v", err)
 	}
-	if gotProjectID != "p1" || gotPkgPath != "pkg/api" || gotDirection != "imports" {
-		t.Fatalf("args project=%q package=%q direction=%q, want p1/pkg/api/imports", gotProjectID, gotPkgPath, gotDirection)
+	if gotProjectID != "p1" || gotFunctionID != "fn:target" || gotMaxDepth != 3 {
+		t.Fatalf("args project=%q function=%q depth=%d, want p1/fn:target/3", gotProjectID, gotFunctionID, gotMaxDepth)
 	}
-	if got == nil || len(got.Imports) != 1 || got.Imports[0].Path != "pkg/db" {
-		t.Fatalf("imports = %#v, want scripted imports", got)
+	if len(got) != 1 || got[0].ID != "fn:caller" || got[0].Name != "fn:target" || got[0].Depth != 3 {
+		t.Fatalf("callers = %#v, want scripted caller", got)
 	}
 }

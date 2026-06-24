@@ -10,9 +10,6 @@ import (
 
 // AnalysisFake is a scriptable in-memory query.AnalysisReader for route tests.
 type AnalysisFake struct {
-	GetPackageImportsFunc    func(context.Context, string, string, string) (*neo4jclient.ImportRelations, error)
-	GetTransitiveDepsFunc    func(context.Context, string, string, int) ([]neo4jclient.CallerInfo, error)
-	DetectCircularDepsFunc   func(context.Context, string) ([][]string, error)
 	GetCallersFunc           func(context.Context, string, string, int) ([]neo4jclient.CallerInfo, error)
 	GetCalleesFunc           func(context.Context, string, string, int) ([]neo4jclient.CallerInfo, error)
 	GetCallPathFunc          func(context.Context, string, string, string, int) (*neo4jclient.CallPath, error)
@@ -24,34 +21,12 @@ type AnalysisFake struct {
 	DetectWriteConflictsFunc func(context.Context, string) ([]neo4jclient.WriteConflict, error)
 	GetComplexityReportFunc  func(context.Context, string, int, int) ([]neo4jclient.HotspotEntry, error)
 	DetectDeadCodeFunc       func(context.Context, string, []string) ([]neo4jclient.EntitySummary, error)
-	GetCouplingReportFunc    func(context.Context, string) ([]neo4jclient.CouplingInfo, error)
 	GetGoroutineLaunchesFunc func(context.Context, string) ([]neo4jclient.GoroutineLaunch, error)
 	ListSnapshotsFunc        func(context.Context, string) ([]neo4jclient.Snapshot, error)
 	GetSnapshotDiffFunc      func(context.Context, string, time.Time, time.Time) (*neo4jclient.SnapshotDiff, error)
 }
 
 var _ query.AnalysisReader = (*AnalysisFake)(nil)
-
-func (f *AnalysisFake) GetPackageImports(ctx context.Context, projectID, pkgPath, direction string) (*neo4jclient.ImportRelations, error) {
-	if f != nil && f.GetPackageImportsFunc != nil {
-		return f.GetPackageImportsFunc(ctx, projectID, pkgPath, direction)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetTransitiveDeps(ctx context.Context, projectID, pkgPath string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
-	if f != nil && f.GetTransitiveDepsFunc != nil {
-		return f.GetTransitiveDepsFunc(ctx, projectID, pkgPath, maxDepth)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) DetectCircularDeps(ctx context.Context, projectID string) ([][]string, error) {
-	if f != nil && f.DetectCircularDepsFunc != nil {
-		return f.DetectCircularDepsFunc(ctx, projectID)
-	}
-	return nil, nil
-}
 
 func (f *AnalysisFake) GetCallers(ctx context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
 	if f != nil && f.GetCallersFunc != nil {
@@ -126,13 +101,6 @@ func (f *AnalysisFake) GetComplexityReport(ctx context.Context, projectID string
 func (f *AnalysisFake) DetectDeadCode(ctx context.Context, projectID string, excludePatterns []string) ([]neo4jclient.EntitySummary, error) {
 	if f != nil && f.DetectDeadCodeFunc != nil {
 		return f.DetectDeadCodeFunc(ctx, projectID, excludePatterns)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetCouplingReport(ctx context.Context, projectID string) ([]neo4jclient.CouplingInfo, error) {
-	if f != nil && f.GetCouplingReportFunc != nil {
-		return f.GetCouplingReportFunc(ctx, projectID)
 	}
 	return nil, nil
 }

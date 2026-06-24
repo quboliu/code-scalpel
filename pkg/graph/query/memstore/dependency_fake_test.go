@@ -28,6 +28,29 @@ func TestDependencyFakeTransitiveDepsUsesScriptedFunctionAndRecordsCall(t *testi
 	}
 }
 
+func TestDependencyFakePackageImportsUsesScriptedFunctionAndRecordsCall(t *testing.T) {
+	fake := &DependencyFake{
+		PackageImportsFunc: func(_ context.Context, projectID, packagePath, direction string) (*query.ImportRelations, error) {
+			return &query.ImportRelations{
+				Imports: []query.ImportEntry{{Path: projectID + "/" + packagePath, Alias: direction}},
+			}, nil
+		},
+	}
+
+	got, err := fake.PackageImports(context.Background(), "p1", "pkg/api", "imports")
+	if err != nil {
+		t.Fatalf("PackageImports returned error: %v", err)
+	}
+	if len(fake.PackageImportsCalls) != 1 || fake.PackageImportsCalls[0] != (PackageImportsCall{
+		ProjectID: "p1", PackagePath: "pkg/api", Direction: "imports",
+	}) {
+		t.Fatalf("calls = %#v, want p1/pkg/api/imports", fake.PackageImportsCalls)
+	}
+	if got == nil || len(got.Imports) != 1 || got.Imports[0].Path != "p1/pkg/api" || got.Imports[0].Alias != "imports" {
+		t.Fatalf("imports = %#v, want scripted imports", got)
+	}
+}
+
 func TestDependencyFakeRecordsCircularAndCouplingCalls(t *testing.T) {
 	fake := &DependencyFake{}
 

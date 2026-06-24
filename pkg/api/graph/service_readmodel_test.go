@@ -23,6 +23,7 @@ type serviceTestReadModel struct {
 	schema     query.GraphSchemaReader
 	analysis   query.AnalysisReader
 	navigation query.NavigationReader
+	dependency query.DependencyReader
 }
 
 func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
@@ -37,6 +38,7 @@ func (m serviceTestReadModel) GraphBrowseReader() query.GraphBrowseReader { retu
 func (m serviceTestReadModel) GraphSchemaReader() query.GraphSchemaReader { return m.schema }
 func (m serviceTestReadModel) AnalysisReader() query.AnalysisReader       { return m.analysis }
 func (m serviceTestReadModel) NavigationReader() query.NavigationReader   { return m.navigation }
+func (m serviceTestReadModel) DependencyReader() query.DependencyReader   { return m.dependency }
 
 func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{
@@ -47,14 +49,19 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 		},
 	}
 	navigation := &memstore.NavigationFake{}
+	dependency := &memstore.DependencyFake{}
 	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		raw:        memstore.RawFake{},
 		cfg:        cfg,
 		navigation: navigation,
+		dependency: dependency,
 	})
 
 	if svc.navigationReader != navigation {
 		t.Fatalf("navigationReader = %T, want injected reader", svc.navigationReader)
+	}
+	if svc.dependencyReader != dependency {
+		t.Fatalf("dependencyReader = %T, want injected reader", svc.dependencyReader)
 	}
 
 	if _, err := svc.rawCypher(context.Background(), "p1", "MATCH (n) RETURN n", 10); !errors.Is(err, query.ErrRawUnsupported) {
