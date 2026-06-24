@@ -9,7 +9,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
@@ -31,19 +31,19 @@ func TestGetProjectInsightsBuildsSnapshotWithInjectedInsightReader(t *testing.T)
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, codeAnalysisAt)
 
 	reader := &memstore.InsightFake{
-		ProjectInsightSnapshots: map[string]*neo4jclient.GraphInsights{
+		ProjectInsightSnapshots: map[string]*query.GraphInsights{
 			projectID.String(): {
-				Summary: neo4jclient.GraphInsightsSummary{
+				Summary: query.GraphInsightsSummary{
 					Packages: 3,
 					Calls:    7,
 				},
-				HotFiles: []neo4jclient.HotspotItem{{
+				HotFiles: []query.HotspotItem{{
 					ID:    "file:pkg/graph/service.go",
 					Name:  "service.go",
 					File:  "pkg/graph/service.go",
 					Score: 91,
 				}},
-				CrossPackageCalls: []neo4jclient.CallPairItem{{Source: "pkg/api", Target: "pkg/graph", Calls: 5, Score: 5}},
+				CrossPackageCalls: []query.CallPairItem{{Source: "pkg/api", Target: "pkg/graph", Calls: 5, Score: 5}},
 			},
 		},
 		ProjectLimits: map[string]int{},
@@ -76,16 +76,16 @@ func TestGetInsightDrilldownUsesInjectedInsightReader(t *testing.T) {
 	codeAnalysisAt := time.Date(2026, 6, 24, 11, 33, 0, 0, time.UTC)
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, codeAnalysisAt)
 
-	selector := neo4jclient.InsightSelector{Kind: "function", ID: "fn1"}
+	selector := query.InsightSelector{Kind: "function", ID: "fn1"}
 	key := memstore.InsightDrilldownKey(projectID.String(), selector)
 	reader := &memstore.InsightFake{
-		Drilldowns: map[string]*neo4jclient.InsightDrilldown{
+		Drilldowns: map[string]*query.InsightDrilldown{
 			key: {
 				Kind:     "function",
 				Title:    "Run",
 				Subtitle: "Function call view",
-				Outgoing: []neo4jclient.DrilldownLink{{ID: "next", Name: "Next", Calls: 2}},
-				Incoming: []neo4jclient.DrilldownLink{{ID: "prev", Name: "Prev", Calls: 1}},
+				Outgoing: []query.DrilldownLink{{ID: "next", Name: "Next", Calls: 2}},
+				Incoming: []query.DrilldownLink{{ID: "prev", Name: "Prev", Calls: 1}},
 			},
 		},
 		DrilldownLimits: map[string]int{},

@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -21,9 +20,9 @@ func TestInsightFakeReturnsSeededStats(t *testing.T) {
 }
 
 func TestInsightFakeReturnsProjectInsightsAndRecordsLimit(t *testing.T) {
-	insights := &neo4jclient.GraphInsights{Summary: neo4jclient.GraphInsightsSummary{Packages: 3}}
+	insights := &query.GraphInsights{Summary: query.GraphInsightsSummary{Packages: 3}}
 	fake := &InsightFake{
-		ProjectInsightSnapshots: map[string]*neo4jclient.GraphInsights{"p1": insights},
+		ProjectInsightSnapshots: map[string]*query.GraphInsights{"p1": insights},
 		ProjectLimits:           map[string]int{},
 	}
 
@@ -40,11 +39,11 @@ func TestInsightFakeReturnsProjectInsightsAndRecordsLimit(t *testing.T) {
 }
 
 func TestInsightFakeReturnsDrilldownAndRecordsLimit(t *testing.T) {
-	selector := neo4jclient.InsightSelector{Kind: "function", ID: "fn1"}
+	selector := query.InsightSelector{Kind: "function", ID: "fn1"}
 	key := InsightDrilldownKey("p1", selector)
-	drilldown := &neo4jclient.InsightDrilldown{Kind: "function", Title: "Run"}
+	drilldown := &query.InsightDrilldown{Kind: "function", Title: "Run"}
 	fake := &InsightFake{
-		Drilldowns:      map[string]*neo4jclient.InsightDrilldown{key: drilldown},
+		Drilldowns:      map[string]*query.InsightDrilldown{key: drilldown},
 		DrilldownLimits: map[string]int{},
 	}
 

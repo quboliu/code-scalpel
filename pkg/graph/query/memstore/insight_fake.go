@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -13,10 +12,10 @@ import (
 type InsightFake struct {
 	Stats                   map[string]query.GraphStats
 	StatsErrors             map[string]error
-	ProjectInsightSnapshots map[string]*neo4jclient.GraphInsights
+	ProjectInsightSnapshots map[string]*query.GraphInsights
 	ProjectErrors           map[string]error
 	ProjectLimits           map[string]int
-	Drilldowns              map[string]*neo4jclient.InsightDrilldown
+	Drilldowns              map[string]*query.InsightDrilldown
 	DrilldownErrors         map[string]error
 	DrilldownLimits         map[string]int
 }
@@ -33,7 +32,7 @@ func (f *InsightFake) GraphStatistics(_ context.Context, projectID string) (quer
 	return f.Stats[projectID], nil
 }
 
-func (f *InsightFake) ProjectInsights(_ context.Context, projectID string, limit int) (*neo4jclient.GraphInsights, error) {
+func (f *InsightFake) ProjectInsights(_ context.Context, projectID string, limit int) (*query.GraphInsights, error) {
 	if f == nil {
 		return nil, nil
 	}
@@ -46,7 +45,7 @@ func (f *InsightFake) ProjectInsights(_ context.Context, projectID string, limit
 	return f.ProjectInsightSnapshots[projectID], nil
 }
 
-func (f *InsightFake) InsightDrilldown(_ context.Context, projectID string, selector neo4jclient.InsightSelector, limit int) (*neo4jclient.InsightDrilldown, error) {
+func (f *InsightFake) InsightDrilldown(_ context.Context, projectID string, selector query.InsightSelector, limit int) (*query.InsightDrilldown, error) {
 	if f == nil {
 		return nil, nil
 	}
@@ -60,6 +59,6 @@ func (f *InsightFake) InsightDrilldown(_ context.Context, projectID string, sele
 	return f.Drilldowns[key], nil
 }
 
-func InsightDrilldownKey(projectID string, selector neo4jclient.InsightSelector) string {
+func InsightDrilldownKey(projectID string, selector query.InsightSelector) string {
 	return fmt.Sprintf("%s:%s:%s:%s:%s", projectID, selector.Kind, selector.ID, selector.Key, selector.Target)
 }

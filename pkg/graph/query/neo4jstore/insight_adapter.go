@@ -70,12 +70,143 @@ func (a *InsightAdapter) GraphStatistics(ctx context.Context, projectID string) 
 	return stats, nil
 }
 
-func (a *InsightAdapter) ProjectInsights(ctx context.Context, projectID string, limit int) (*neo4jclient.GraphInsights, error) {
-	return a.client.GetProjectInsights(ctx, projectID, limit)
+func (a *InsightAdapter) ProjectInsights(ctx context.Context, projectID string, limit int) (*query.GraphInsights, error) {
+	result, err := a.client.GetProjectInsights(ctx, projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return mapGraphInsights(result), nil
 }
 
-func (a *InsightAdapter) InsightDrilldown(ctx context.Context, projectID string, selector neo4jclient.InsightSelector, limit int) (*neo4jclient.InsightDrilldown, error) {
-	return a.client.GetInsightDrilldown(ctx, projectID, selector, limit)
+func (a *InsightAdapter) InsightDrilldown(ctx context.Context, projectID string, selector query.InsightSelector, limit int) (*query.InsightDrilldown, error) {
+	result, err := a.client.GetInsightDrilldown(ctx, projectID, mapInsightSelector(selector), limit)
+	if err != nil {
+		return nil, err
+	}
+	return mapInsightDrilldown(result), nil
+}
+
+func mapGraphInsights(in *neo4jclient.GraphInsights) *query.GraphInsights {
+	if in == nil {
+		return nil
+	}
+	return &query.GraphInsights{
+		Summary:           mapGraphInsightsSummary(in.Summary),
+		HotLibraries:      mapHotspotItems(in.HotLibraries),
+		HotPackages:       mapHotspotItems(in.HotPackages),
+		HotFiles:          mapHotspotItems(in.HotFiles),
+		HotFunctions:      mapHotspotItems(in.HotFunctions),
+		CrossPackageCalls: mapCallPairItems(in.CrossPackageCalls),
+		EntryFunctions:    mapHotspotItems(in.EntryFunctions),
+		CyclicPackages:    mapCycleItems(in.CyclicPackages),
+	}
+}
+
+func mapGraphInsightsSummary(in neo4jclient.GraphInsightsSummary) query.GraphInsightsSummary {
+	return query.GraphInsightsSummary{
+		Packages:   in.Packages,
+		Functions:  in.Functions,
+		Methods:    in.Methods,
+		Calls:      in.Calls,
+		References: in.References,
+		Reads:      in.Reads,
+		Writes:     in.Writes,
+	}
+}
+
+func mapHotspotItems(in []neo4jclient.HotspotItem) []query.HotspotItem {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]query.HotspotItem, 0, len(in))
+	for _, item := range in {
+		out = append(out, query.HotspotItem{
+			ID:            item.ID,
+			Name:          item.Name,
+			QualifiedName: item.QualifiedName,
+			File:          item.File,
+			NodeType:      item.NodeType,
+			EntityCount:   item.EntityCount,
+			IncomingCalls: item.IncomingCalls,
+			OutgoingCalls: item.OutgoingCalls,
+			References:    item.References,
+			Score:         item.Score,
+		})
+	}
+	return out
+}
+
+func mapCallPairItems(in []neo4jclient.CallPairItem) []query.CallPairItem {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]query.CallPairItem, 0, len(in))
+	for _, item := range in {
+		out = append(out, query.CallPairItem{
+			Source: item.Source,
+			Target: item.Target,
+			Calls:  item.Calls,
+			Score:  item.Score,
+		})
+	}
+	return out
+}
+
+func mapCycleItems(in []neo4jclient.CycleItem) []query.CycleItem {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]query.CycleItem, 0, len(in))
+	for _, item := range in {
+		out = append(out, query.CycleItem{
+			Left:       item.Left,
+			Right:      item.Right,
+			CallsLeft:  item.CallsLeft,
+			CallsRight: item.CallsRight,
+			Score:      item.Score,
+		})
+	}
+	return out
+}
+
+func mapInsightSelector(in query.InsightSelector) neo4jclient.InsightSelector {
+	return neo4jclient.InsightSelector{
+		Kind:   in.Kind,
+		ID:     in.ID,
+		Key:    in.Key,
+		Target: in.Target,
+	}
+}
+
+func mapInsightDrilldown(in *neo4jclient.InsightDrilldown) *query.InsightDrilldown {
+	if in == nil {
+		return nil
+	}
+	return &query.InsightDrilldown{
+		Kind:     in.Kind,
+		Title:    in.Title,
+		Subtitle: in.Subtitle,
+		Outgoing: mapDrilldownLinks(in.Outgoing),
+		Incoming: mapDrilldownLinks(in.Incoming),
+	}
+}
+
+func mapDrilldownLinks(in []neo4jclient.DrilldownLink) []query.DrilldownLink {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]query.DrilldownLink, 0, len(in))
+	for _, item := range in {
+		out = append(out, query.DrilldownLink{
+			ID:            item.ID,
+			Name:          item.Name,
+			QualifiedName: item.QualifiedName,
+			File:          item.File,
+			NodeType:      item.NodeType,
+			Calls:         item.Calls,
+		})
+	}
+	return out
 }
 
 func (a *InsightAdapter) countByKey(ctx context.Context, projectID, cypher string) ([]query.TypeCount, error) {

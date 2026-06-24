@@ -567,7 +567,7 @@ func (s *Service) getProjectInsightsSnapshot(ctx context.Context, projectID uuid
 }
 
 // GetInsightDrilldown retrieves incoming/outgoing detail for a clicked insight item.
-func (s *Service) GetInsightDrilldown(ctx context.Context, projectID, userID uuid.UUID, selector neo4j.InsightSelector) (*GraphInsightDrilldownResponse, error) {
+func (s *Service) GetInsightDrilldown(ctx context.Context, projectID, userID uuid.UUID, selector query.InsightSelector) (*GraphInsightDrilldownResponse, error) {
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
@@ -1094,7 +1094,7 @@ func (s *Service) buildInsightsSnapshot(ctx context.Context, projectID uuid.UUID
 	return built.(GraphInsightsResponse), nil
 }
 
-func mapHotspotItems(items []neo4j.HotspotItem) []GraphHotspotItem {
+func mapHotspotItems(items []query.HotspotItem) []GraphHotspotItem {
 	result := make([]GraphHotspotItem, 0, len(items))
 	for _, item := range items {
 		result = append(result, GraphHotspotItem{
@@ -1113,7 +1113,7 @@ func mapHotspotItems(items []neo4j.HotspotItem) []GraphHotspotItem {
 	return result
 }
 
-func mapCallPairs(items []neo4j.CallPairItem) []GraphCallPairItem {
+func mapCallPairs(items []query.CallPairItem) []GraphCallPairItem {
 	result := make([]GraphCallPairItem, 0, len(items))
 	for _, item := range items {
 		result = append(result, GraphCallPairItem{
@@ -1126,7 +1126,7 @@ func mapCallPairs(items []neo4j.CallPairItem) []GraphCallPairItem {
 	return result
 }
 
-func mapCycles(items []neo4j.CycleItem) []GraphCycleItem {
+func mapCycles(items []query.CycleItem) []GraphCycleItem {
 	result := make([]GraphCycleItem, 0, len(items))
 	for _, item := range items {
 		result = append(result, GraphCycleItem{
@@ -1330,7 +1330,7 @@ func (s *Service) setCachedEntityRelations(key string, response EntityRelationsR
 	}
 }
 
-func mapDrilldownLinks(items []neo4j.DrilldownLink) []GraphDrilldownLink {
+func mapDrilldownLinks(items []query.DrilldownLink) []GraphDrilldownLink {
 	result := make([]GraphDrilldownLink, 0, len(items))
 	for _, item := range items {
 		result = append(result, GraphDrilldownLink{

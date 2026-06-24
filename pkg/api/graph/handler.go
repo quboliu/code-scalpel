@@ -15,7 +15,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
@@ -187,7 +187,7 @@ func (h *Handler) GetInsightDrilldown(c *gin.Context) {
 		return
 	}
 
-	selector := neo4j.InsightSelector{
+	selector := query.InsightSelector{
 		Kind:   strings.TrimSpace(c.Query("kind")),
 		ID:     strings.TrimSpace(c.Query("id")),
 		Key:    strings.TrimSpace(c.Query("key")),
