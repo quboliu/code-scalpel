@@ -7,7 +7,11 @@ callgraph_by_package/
 callgraph_split/
 .tmp/
 .api_key
+.api_key.*
 .env
+.env.*
+!.env.example
+!*.env.example
 设计参照/
 
 # Build artifacts
@@ -24,7 +28,7 @@ cmd/bench-neo4j/bench-neo4j
 # Perf baseline 跑出的 JSON 数据（每次跑值不同，不进版本）
 runs/
 .next/
-deployments/.next/
+**/.next/
 deployments/d2-renderer
 web/app/tsconfig.tsbuildinfo
 **/.DS_Store
@@ -35,6 +39,8 @@ web/app/tsconfig.tsbuildinfo
 # Local runtime data and backups
 deployments/.data/
 deployments/.data-drawv3/
+deployments/.data-*/
+*.local
 *.bak
 
 # Python bytecode (e.g. layer4_capacity detect-knee.py)
@@ -50,6 +56,10 @@ __pycache__/
 
 # Local debugging artifacts (browser console dumps, error stacks, screenshots)
 errors/
+*.tmp
+*.log.tmp
+playwright-report/
+test-results/
 
 
 # 一些参考资料，不仓库不负责对参考资料进行管理
