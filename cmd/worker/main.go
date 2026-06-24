@@ -38,6 +38,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/readmodel"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	"github.com/quboliu/code-scalpel/backend/pkg/lexicon"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
@@ -176,7 +177,8 @@ func run() int {
 		cfg.Worker.GraphWriteMaxConcurrency,
 		cfg.Worker.GraphWriteLockPollInterval,
 	)
-	insightsPrebuilder := graphapi.NewService(db, neo4j, cfg.Graph)
+	graphReadModel := readmodel.NewNeo4j(neo4j)
+	insightsPrebuilder := graphapi.NewService(db, neo4j, cfg.Graph).WithReadModel(graphReadModel)
 	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB,
 		neo4jclient.WithLayoutOptions(graphlayout.Options{
 			StructuralPackageThreshold: cfg.Graph.LayoutStructuralPackageThreshold,
