@@ -1,9 +1,9 @@
 'use client'
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useCallback } from 'react'
-import type { KGNode, KGEdge, NodeColorMode } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/types'
-import { getNodeTypeStyle, getEdgeTypeStyle, shortenLabel } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/types'
-import type { WorldRect } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/worldLayout'
+import type { KGNode, KGEdge, NodeColorMode } from '@/lib/kg-graph/types'
+import { getNodeTypeStyle, getEdgeTypeStyle, shortenLabel } from '@/lib/kg-graph/types'
+import type { WorldRect } from '@/lib/kg-graph/worldLayout'
 
 /** 视口变化回调载荷：当前 zoom + 视口对应的世界矩形 */
 export type ViewportInfo = { zoom: number; viewport: WorldRect }

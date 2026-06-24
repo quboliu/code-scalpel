@@ -68,8 +68,8 @@
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 11%;
 
-    /* ── 图谱模块 V2 共享 token (light 主题) ──
-       V2 React Flow 渲染层用这些 CSS var 决定节点 / 边 / 容器的色值。
+    /* ── 图谱渲染共享 token (light 主题) ──
+       KGGraphRenderer / Cards 等图谱渲染层用这些 CSS var 决定节点 / 边 / 容器的色值。
        dark-luxury 子树下会被同名变量覆盖。两套主题各自有适合该背景的可见度。*/
 
     /* 节点 13 + 5 种语义色：light 下用饱和度稍高 / 对比更强的版本 */

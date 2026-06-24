@@ -11,7 +11,7 @@ import {
     DEFAULT_NODE_STYLE,
     EDGE_TYPE_STYLES,
     DEFAULT_EDGE_STYLE,
-} from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/types'
+} from '@/lib/kg-graph/types'
 
 describe('extractPackage', () => {
     it('returns unknown for empty string', () => {

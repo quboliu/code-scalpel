@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
     lodLevelForZoom, zoomForLodLevel, cullToViewport, LOD_ZOOM_THRESHOLDS,
-} from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/lodPolicy'
-import type { KGNode } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/types'
+} from '@/lib/kg-graph/lodPolicy'
+import type { KGNode } from '@/lib/kg-graph/types'
 
 describe('lodLevelForZoom', () => {
     it('maps very small zoom to city', () => {

@@ -1,10 +1,10 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
-import type { KGNode, KGEdge, GraphState, GraphStats, OverflowNode } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/types'
-import { createGraphState, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS, MAX_HORIZONTAL } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/types'
-import { type ZoomLevel, DEFAULT_ZOOM_LEVEL, ZOOM_LEVEL_TYPES, ZOOM_LEVEL_LIMITS, isTypeVisibleAt } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/zoomLevels'
-import { computeWorldLayout, type WorldLayout } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/worldLayout'
+import type { KGNode, KGEdge, GraphState, GraphStats, OverflowNode } from '@/lib/kg-graph/types'
+import { createGraphState, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS, MAX_HORIZONTAL } from '@/lib/kg-graph/types'
+import { type ZoomLevel, DEFAULT_ZOOM_LEVEL, ZOOM_LEVEL_TYPES, ZOOM_LEVEL_LIMITS, isTypeVisibleAt } from '@/lib/kg-graph/zoomLevels'
+import { computeWorldLayout, type WorldLayout } from '@/lib/kg-graph/worldLayout'
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
