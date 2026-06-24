@@ -39,3 +39,9 @@
 | 35 | `git commit -m "refactor(doccreation): 拆出 document 文件" -m "task: 202606241855-doccreation-documents-layout"` | 创建本任务主提交 | 成功，提交 `2a107a3d` |
 | 36 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送主提交到远端 | 成功，`main -> main`；GitHub 返回 104 个 Dependabot 漏洞告警，按用户决定本轮不处理 |
 | 37 | `git status --short --branch` | 主提交推送后确认工作区状态 | 成功，`main...origin/main` 干净 |
+| 38 | `git diff --check` | 检查推送记录补记 diff 空白错误 | 成功 |
+| 39 | `git diff -- agentic/tasks/202606241855-doccreation-documents-layout/commands.md \| sed -n '1,180p'` | 查看推送记录补记 diff | 成功 |
+| 40 | `git add agentic/tasks/202606241855-doccreation-documents-layout/commands.md && git commit -m "docs(agentic): 补记 document 推送记录" -m "task: 202606241855-doccreation-documents-layout"` | 创建推送记录补记提交 | 成功，提交 `37c07c37` |
+| 41 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送补记提交到远端 | 失败，SSH 连接 `ssh.github.com:443` 超时 |
+| 42 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 重试推送补记提交到远端 | 成功，`main -> main`；GitHub 返回 104 个 Dependabot 漏洞告警，按用户决定本轮不处理 |
+| 43 | `git status --short --branch` | 补记提交推送后确认工作区状态 | 成功，`main...origin/main` 干净 |
