@@ -2,12 +2,13 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
-type GetFileDeclarationsTool struct{ Client *neo4jclient.Client }
+type GetFileDeclarationsTool struct{ Navigation query.NavigationReader }
 
 func (t *GetFileDeclarationsTool) Name() string { return "get_file_declarations" }
 func (t *GetFileDeclarationsTool) Description() string {
@@ -32,5 +33,8 @@ func (t *GetFileDeclarationsTool) Validate(args map[string]any) error {
 }
 
 func (t *GetFileDeclarationsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetFileDeclarations(ctx, getString(args, "project_id"), getString(args, "file"))
+	if t.Navigation == nil {
+		return nil, fmt.Errorf("graph navigation reader not configured")
+	}
+	return t.Navigation.FileDeclarations(ctx, getString(args, "project_id"), getString(args, "file"))
 }

@@ -2,12 +2,13 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
-type GetEntityDetailTool struct{ Client *neo4jclient.Client }
+type GetEntityDetailTool struct{ Navigation query.NavigationReader }
 
 func (t *GetEntityDetailTool) Name() string { return "get_entity_detail" }
 func (t *GetEntityDetailTool) Description() string {
@@ -32,5 +33,8 @@ func (t *GetEntityDetailTool) Validate(args map[string]any) error {
 }
 
 func (t *GetEntityDetailTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetEntityDetail(ctx, getString(args, "project_id"), getString(args, "entity_id"))
+	if t.Navigation == nil {
+		return nil, fmt.Errorf("graph navigation reader not configured")
+	}
+	return t.Navigation.EntityDetail(ctx, getString(args, "project_id"), getString(args, "entity_id"))
 }

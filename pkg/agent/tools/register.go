@@ -13,6 +13,7 @@ type GraphReadModel interface {
 	InsightReader() query.InsightReader
 	TraversalReader() query.TraversalReader
 	RawReader() query.RawReader
+	NavigationReader() query.NavigationReader
 }
 
 // RegisterGraphTools registers all Neo4j-backed graph analysis tools.
@@ -28,10 +29,12 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	var insights query.InsightReader
 	var traversal query.TraversalReader
 	var raw query.RawReader
+	var navigation query.NavigationReader
 	if readModel != nil {
 		insights = readModel.InsightReader()
 		traversal = readModel.TraversalReader()
 		raw = readModel.RawReader()
+		navigation = readModel.NavigationReader()
 	}
 
 	// Advanced graph tools — routed through the pkg/graph/query seams, with
@@ -39,10 +42,10 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	r.MustRegister(&GraphStatisticsTool{Insights: insights})
 	r.MustRegister(&FindAllPathsTool{Traversal: traversal})
 
-	r.MustRegister(&ListPackagesTool{Client: client})
-	r.MustRegister(&ListPackageContentsTool{Client: client})
-	r.MustRegister(&GetEntityDetailTool{Client: client})
-	r.MustRegister(&GetFileDeclarationsTool{Client: client})
+	r.MustRegister(&ListPackagesTool{Navigation: navigation})
+	r.MustRegister(&ListPackageContentsTool{Navigation: navigation})
+	r.MustRegister(&GetEntityDetailTool{Navigation: navigation})
+	r.MustRegister(&GetFileDeclarationsTool{Navigation: navigation})
 	r.MustRegister(&GetTransitiveDepsTool{Client: client})
 	r.MustRegister(&DetectCircularDepsTool{Client: client})
 	r.MustRegister(&GetCallersTool{Client: client})

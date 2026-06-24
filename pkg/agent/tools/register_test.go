@@ -9,16 +9,18 @@ import (
 )
 
 type registerTestReadModel struct {
-	insights  query.InsightReader
-	traversal query.TraversalReader
-	raw       query.RawReader
+	insights   query.InsightReader
+	traversal  query.TraversalReader
+	raw        query.RawReader
+	navigation query.NavigationReader
 }
 
 func newRegisterTestReadModel() registerTestReadModel {
 	return registerTestReadModel{
-		insights:  &memstore.InsightFake{},
-		traversal: &memstore.TraversalFake{},
-		raw:       memstore.RawFake{},
+		insights:   &memstore.InsightFake{},
+		traversal:  &memstore.TraversalFake{},
+		raw:        memstore.RawFake{},
+		navigation: &memstore.NavigationFake{},
 	}
 }
 
@@ -27,6 +29,9 @@ func (m registerTestReadModel) TraversalReader() query.TraversalReader {
 	return m.traversal
 }
 func (m registerTestReadModel) RawReader() query.RawReader { return m.raw }
+func (m registerTestReadModel) NavigationReader() query.NavigationReader {
+	return m.navigation
+}
 
 func TestRegisterGraphToolsCount(t *testing.T) {
 	registry := agent.NewToolRegistry()

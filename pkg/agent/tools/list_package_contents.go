@@ -2,12 +2,13 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
-type ListPackageContentsTool struct{ Client *neo4jclient.Client }
+type ListPackageContentsTool struct{ Navigation query.NavigationReader }
 
 func (t *ListPackageContentsTool) Name() string { return "list_package_contents" }
 func (t *ListPackageContentsTool) Description() string {
@@ -33,5 +34,8 @@ func (t *ListPackageContentsTool) Validate(args map[string]any) error {
 }
 
 func (t *ListPackageContentsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.ListPackageContents(ctx, getString(args, "project_id"), getString(args, "package"), getString(args, "kind"))
+	if t.Navigation == nil {
+		return nil, fmt.Errorf("graph navigation reader not configured")
+	}
+	return t.Navigation.ListPackageContents(ctx, getString(args, "project_id"), getString(args, "package"), getString(args, "kind"))
 }
