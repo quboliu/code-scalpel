@@ -43,6 +43,7 @@ type Service struct {
 	db              *gorm.DB
 	neo4jClient     *neo4j.Client
 	rawReader       query.RawReader
+	insightReader   query.InsightReader
 	cfgReader       query.CFGReader
 	codeReader      query.CodeDisplayReader
 	mapGeoReader    query.MapGeoReader
@@ -88,6 +89,7 @@ type Service struct {
 // production Module lives in pkg/graph/readmodel; tests can pass fakes.
 type ReadModel interface {
 	RawReader() query.RawReader
+	InsightReader() query.InsightReader
 	CFGReader() query.CFGReader
 	CodeDisplayReader() query.CodeDisplayReader
 	MapGeoReader() query.MapGeoReader
@@ -165,6 +167,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 		return s
 	}
 	s.rawReader = readModel.RawReader()
+	s.insightReader = readModel.InsightReader()
 	s.cfgReader = readModel.CFGReader()
 	s.codeReader = readModel.CodeDisplayReader()
 	s.mapGeoReader = readModel.MapGeoReader()
@@ -458,7 +461,7 @@ func (s *Service) PrebuildProjectInsights(ctx context.Context, projectID uuid.UU
 
 // StartBackgroundTasks launches graph insights prewarm tasks.
 func (s *Service) StartBackgroundTasks(ctx context.Context) {
-	if !s.prewarmEnabled || s.neo4jClient == nil {
+	if !s.prewarmEnabled || s.insightReader == nil {
 		return
 	}
 	go s.runInsightsPrewarmLoop(ctx)
@@ -559,7 +562,10 @@ func (s *Service) GetInsightDrilldown(ctx context.Context, projectID, userID uui
 		return &response, nil
 	}
 
-	drilldown, err := s.neo4jClient.GetInsightDrilldown(ctx, projectID.String(), selector, 12)
+	if s.insightReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	drilldown, err := s.insightReader.InsightDrilldown(ctx, projectID.String(), selector, 12)
 	if err != nil {
 		return nil, err
 	}
@@ -1027,7 +1033,11 @@ func (s *Service) buildInsightsSnapshot(ctx context.Context, projectID uuid.UUID
 		}
 
 		start := time.Now()
-		insights, err := s.neo4jClient.GetProjectInsights(ctx, projectID.String(), 5)
+		if s.insightReader == nil {
+			metrics.GraphInsightsBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
+			return GraphInsightsResponse{}, ErrGraphReadModelNotConfigured
+		}
+		insights, err := s.insightReader.ProjectInsights(ctx, projectID.String(), 5)
 		if err != nil {
 			metrics.GraphInsightsBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 			return GraphInsightsResponse{}, err

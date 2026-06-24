@@ -70,6 +70,14 @@ func (a *InsightAdapter) GraphStatistics(ctx context.Context, projectID string) 
 	return stats, nil
 }
 
+func (a *InsightAdapter) ProjectInsights(ctx context.Context, projectID string, limit int) (*neo4jclient.GraphInsights, error) {
+	return a.client.GetProjectInsights(ctx, projectID, limit)
+}
+
+func (a *InsightAdapter) InsightDrilldown(ctx context.Context, projectID string, selector neo4jclient.InsightSelector, limit int) (*neo4jclient.InsightDrilldown, error) {
+	return a.client.GetInsightDrilldown(ctx, projectID, selector, limit)
+}
+
 func (a *InsightAdapter) countByKey(ctx context.Context, projectID, cypher string) ([]query.TypeCount, error) {
 	result, err := a.client.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		res, err := tx.Run(ctx, cypher, map[string]any{"pid": projectID})

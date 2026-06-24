@@ -12,6 +12,7 @@ import (
 
 type serviceTestReadModel struct {
 	raw       query.RawReader
+	insights  query.InsightReader
 	cfg       query.CFGReader
 	code      query.CodeDisplayReader
 	mapGeo    query.MapGeoReader
@@ -22,6 +23,7 @@ type serviceTestReadModel struct {
 }
 
 func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
+func (m serviceTestReadModel) InsightReader() query.InsightReader         { return m.insights }
 func (m serviceTestReadModel) CFGReader() query.CFGReader                 { return m.cfg }
 func (m serviceTestReadModel) CodeDisplayReader() query.CodeDisplayReader { return m.code }
 func (m serviceTestReadModel) MapGeoReader() query.MapGeoReader           { return m.mapGeo }
