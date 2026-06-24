@@ -228,7 +228,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	generationService := generation.NewService(r.db, r.cfg.Generation)
 	profileService := profile.NewService(r.db)
 	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
-	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client).
+	artifactService := artifactapi.NewService(r.db, generationService, artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
 		WithOrchestrator(artifactOrchestrator).
 		WithGraphLayoutStatusProvider(graphService)
 	scriptService := scripts.NewService(r.db)

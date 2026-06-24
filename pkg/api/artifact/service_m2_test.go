@@ -2,6 +2,7 @@ package artifact
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,53 @@ func newArtifactAPITestDB(t *testing.T) *gorm.DB {
 			locked_at datetime,
 			started_at datetime,
 			completed_at datetime,
+			created_at datetime,
+			updated_at datetime
+		)
+	`)
+	mustExecArtifactTest(t, db, `
+		CREATE TABLE generation_runs (
+			id text PRIMARY KEY,
+			project_id text NOT NULL,
+			requested_by text NOT NULL,
+			mode text NOT NULL,
+			target_kind text NOT NULL,
+			status text NOT NULL DEFAULT 'pending',
+			diagram_set_id text NOT NULL,
+			diagram_set_version_id text NOT NULL,
+			reference_document_ids text NOT NULL DEFAULT '[]',
+			source_job_id text,
+			source_fingerprint text NOT NULL,
+			model_provider text,
+			model_name text,
+			output_language text NOT NULL DEFAULT 'zh',
+			request_config text NOT NULL DEFAULT '{}',
+			context_plan text NOT NULL DEFAULT '{}',
+			error_message text,
+			started_at datetime,
+			completed_at datetime,
+			created_at datetime,
+			updated_at datetime
+		)
+	`)
+	mustExecArtifactTest(t, db, `
+		CREATE TABLE generation_artifacts (
+			id text PRIMARY KEY,
+			generation_run_id text NOT NULL,
+			session_id text,
+			project_id text NOT NULL,
+			artifact_type text NOT NULL,
+			engine text NOT NULL,
+			title text NOT NULL,
+			summary text,
+			status text NOT NULL DEFAULT 'draft',
+			object_key text,
+			inline_content text,
+			rendered_meta text NOT NULL DEFAULT '{}',
+			preview_text text,
+			version_no integer NOT NULL DEFAULT 1,
+			parent_artifact_id text,
+			created_by text NOT NULL,
 			created_at datetime,
 			updated_at datetime
 		)
@@ -273,6 +321,129 @@ func TestGetArtifactRunsReturnsPartial(t *testing.T) {
 	}
 	if len(got.Tracks) != 2 {
 		t.Fatalf("tracks = %d, want 2", len(got.Tracks))
+	}
+}
+
+type fakeArtifactObjectReader struct {
+	contentByKey map[string][]byte
+	calls        []string
+	err          error
+}
+
+func (f *fakeArtifactObjectReader) ReadArtifactObject(ctx context.Context, objectKey string) ([]byte, error) {
+	f.calls = append(f.calls, objectKey)
+	if f.err != nil {
+		return nil, f.err
+	}
+	body := f.contentByKey[objectKey]
+	return append([]byte(nil), body...), nil
+}
+
+func insertDownloadArtifactFixture(t *testing.T, db *gorm.DB, userID uuid.UUID, configure func(*models.GenerationArtifact)) uuid.UUID {
+	t.Helper()
+	projectID := uuid.New()
+	artifactID := uuid.New()
+	now := time.Now().UTC()
+
+	if err := db.Create(&models.Project{
+		ID:         projectID,
+		OwnerID:    userID,
+		Name:       "Code Scalpel",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeGitURL,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+
+	artifact := models.GenerationArtifact{
+		ID:              artifactID,
+		GenerationRunID: uuid.New(),
+		ProjectID:       projectID,
+		ArtifactType:    "markdown",
+		Engine:          "markdown",
+		Title:           "Design Notes",
+		Status:          "draft",
+		RenderedMeta:    `{}`,
+		VersionNo:       2,
+		CreatedBy:       userID,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	configure(&artifact)
+	if err := db.Create(&artifact).Error; err != nil {
+		t.Fatalf("insert artifact: %v", err)
+	}
+
+	return artifactID
+}
+
+func TestDownloadArtifactReadsObjectKeyThroughReader(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	artifactID := insertDownloadArtifactFixture(t, db, userID, func(artifact *models.GenerationArtifact) {
+		artifact.ObjectKey = "artifacts/design.md"
+	})
+	reader := &fakeArtifactObjectReader{
+		contentByKey: map[string][]byte{
+			"artifacts/design.md": []byte("object body"),
+		},
+	}
+
+	filename, contentType, body, err := NewService(db, nil, reader).DownloadArtifact(context.Background(), artifactID, userID)
+	if err != nil {
+		t.Fatalf("DownloadArtifact: %v", err)
+	}
+	if filename != "design-notes-v2.md" {
+		t.Fatalf("filename = %q, want design-notes-v2.md", filename)
+	}
+	if contentType != "text/markdown; charset=utf-8" {
+		t.Fatalf("content type = %q, want text/markdown", contentType)
+	}
+	if string(body) != "object body" {
+		t.Fatalf("body = %q, want object body", string(body))
+	}
+	if len(reader.calls) != 1 || reader.calls[0] != "artifacts/design.md" {
+		t.Fatalf("reader calls = %#v, want artifacts/design.md", reader.calls)
+	}
+}
+
+func TestDownloadArtifactRequiresReaderForObjectKey(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	artifactID := insertDownloadArtifactFixture(t, db, userID, func(artifact *models.GenerationArtifact) {
+		artifact.ObjectKey = "artifacts/design.md"
+	})
+
+	_, _, _, err := NewService(db, nil, nil).DownloadArtifact(context.Background(), artifactID, userID)
+	if !errors.Is(err, ErrArtifactContentMissing) {
+		t.Fatalf("DownloadArtifact err = %v, want ErrArtifactContentMissing", err)
+	}
+}
+
+func TestDownloadArtifactPrefersInlineContent(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	artifactID := insertDownloadArtifactFixture(t, db, userID, func(artifact *models.GenerationArtifact) {
+		artifact.InlineContent = "inline body"
+		artifact.ObjectKey = "artifacts/design.md"
+	})
+	reader := &fakeArtifactObjectReader{
+		contentByKey: map[string][]byte{
+			"artifacts/design.md": []byte("object body"),
+		},
+	}
+
+	_, _, body, err := NewService(db, nil, reader).DownloadArtifact(context.Background(), artifactID, userID)
+	if err != nil {
+		t.Fatalf("DownloadArtifact: %v", err)
+	}
+	if string(body) != "inline body" {
+		t.Fatalf("body = %q, want inline body", string(body))
+	}
+	if len(reader.calls) != 0 {
+		t.Fatalf("reader calls = %#v, want none", reader.calls)
 	}
 }
 

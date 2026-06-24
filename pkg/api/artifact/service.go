@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"regexp"
 	"sort"
 	"strings"
@@ -18,7 +17,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	generationapi "github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
-	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 var (
@@ -50,14 +48,14 @@ type ListLexiconFilter struct {
 type Service struct {
 	db                   *gorm.DB
 	generationService    *generationapi.Service
-	s3                   *s3client.Client
+	artifactObjects      ArtifactObjectReader
 	orchestrator         TrackRerunner
 	layoutStatusProvider GraphLayoutStatusProvider
 }
 
 // NewService creates a new artifact service.
-func NewService(db *gorm.DB, generationService *generationapi.Service, s3 *s3client.Client) *Service {
-	return &Service{db: db, generationService: generationService, s3: s3}
+func NewService(db *gorm.DB, generationService *generationapi.Service, artifactObjects ArtifactObjectReader) *Service {
+	return &Service{db: db, generationService: generationService, artifactObjects: artifactObjects}
 }
 
 func (s *Service) ListLexicon(projectID, userID uuid.UUID, filter ListLexiconFilter) (*LexiconListResponse, error) {
@@ -385,15 +383,10 @@ func (s *Service) DownloadArtifact(ctx context.Context, artifactID, userID uuid.
 	case strings.TrimSpace(artifact.InlineContent) != "":
 		return filename, contentType, []byte(artifact.InlineContent), nil
 	case strings.TrimSpace(artifact.ObjectKey) != "":
-		if s.s3 == nil {
+		if s.artifactObjects == nil {
 			return "", "", nil, ErrArtifactContentMissing
 		}
-		reader, err := s.s3.Download(ctx, artifact.ObjectKey)
-		if err != nil {
-			return "", "", nil, err
-		}
-		defer reader.Close()
-		body, err := io.ReadAll(reader)
+		body, err := s.artifactObjects.ReadArtifactObject(ctx, artifact.ObjectKey)
 		if err != nil {
 			return "", "", nil, err
 		}
