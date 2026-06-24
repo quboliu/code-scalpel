@@ -11,7 +11,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 var (
@@ -67,15 +66,6 @@ type DocumentCompletionRequest struct {
 type DocumentCompletionResult struct {
 	Model   string
 	Content string
-}
-
-type diagramReference struct {
-	ID              string
-	Name            string
-	Engine          string
-	Source          string
-	SourceKind      string
-	LatestVersionNo int
 }
 
 // Service implements the Workbench Doc creation aggregate API.
@@ -144,134 +134,6 @@ func (s *Service) WithWebSnapshotFetcher(fetcher WebSnapshotFetcher) *Service {
 		s.webSnapshotFetcher = fetcher
 	}
 	return s
-}
-
-func (s *Service) validateSourceProjectIDs(userID uuid.UUID, raw []string) ([]string, error) {
-	return s.validateSourceProjectIDsWithDB(s.db, userID, raw)
-}
-
-func (s *Service) validateSourceProjectIDsWithDB(db *gorm.DB, userID uuid.UUID, raw []string) ([]string, error) {
-	if len(raw) == 0 {
-		return []string{}, nil
-	}
-	out := make([]string, 0, len(raw))
-	seen := make(map[string]struct{}, len(raw))
-	for _, value := range raw {
-		projectID, err := uuid.Parse(strings.TrimSpace(value))
-		if err != nil {
-			return nil, ErrInvalidRequest
-		}
-		key := projectID.String()
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-
-		var count int64
-		if err := db.Model(&models.Project{}).
-			Where("id = ?", projectID).
-			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-			Count(&count).Error; err != nil {
-			return nil, err
-		}
-		if count == 0 {
-			return nil, ErrProjectNotFound
-		}
-		out = append(out, key)
-	}
-	return out, nil
-}
-
-func (s *Service) validateTemplateVersion(userID, templateVersionID uuid.UUID) error {
-	_, err := s.findTemplateVersionWithDB(s.db, userID, templateVersionID)
-	return err
-}
-
-func (s *Service) findTemplateVersionWithDB(db *gorm.DB, userID, templateVersionID uuid.UUID) (*templateVersionRecord, error) {
-	var record templateVersionRecord
-	err := db.Table("document_template_versions v").
-		Select(`v.id, v.template_id, t.slug AS template_slug, t.name AS template_name,
-			v.version_no, v.body_markdown, v.schema_version, v.paradigm_json,
-			v.variables_schema, v.diagram_slots,
-			v.sample_context, v.status, v.created_at, v.updated_at`).
-		Joins("JOIN document_templates t ON t.id = v.template_id").
-		Where("v.id = ? AND v.status = ? AND t.status = ?", templateVersionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "t", PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedPointerEquals("v.id").Gorm()).
-		Scan(&record).Error
-	if err != nil {
-		return nil, err
-	}
-	if record.ID == uuid.Nil {
-		return nil, ErrTemplateNotFound
-	}
-	return &record, nil
-}
-
-func (s *Service) validateDiagramSetIDsWithDB(db *gorm.DB, userID uuid.UUID, raw []string) ([]string, error) {
-	if len(raw) == 0 {
-		return []string{}, nil
-	}
-	out := make([]string, 0, len(raw))
-	seen := make(map[string]struct{}, len(raw))
-	for _, value := range raw {
-		diagramSetID, err := uuid.Parse(strings.TrimSpace(value))
-		if err != nil {
-			return nil, ErrInvalidRequest
-		}
-		key := diagramSetID.String()
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-
-		var count int64
-		err = db.Model(&models.DiagramSet{}).
-			Where("id = ?", diagramSetID).
-			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-			Count(&count).Error
-		if err != nil {
-			return nil, err
-		}
-		if count == 0 {
-			return nil, ErrDiagramSetNotFound
-		}
-		out = append(out, key)
-	}
-	return out, nil
-}
-
-func (s *Service) findDiagramReferencesWithDB(db *gorm.DB, userID uuid.UUID, raw []string) ([]diagramReference, error) {
-	ids, err := s.validateDiagramSetIDsWithDB(db, userID, raw)
-	if err != nil {
-		return nil, err
-	}
-	refs := make([]diagramReference, 0, len(ids))
-	for _, id := range ids {
-		diagramSetID, err := uuid.Parse(id)
-		if err != nil {
-			return nil, ErrInvalidRequest
-		}
-		var row models.DiagramSet
-		err = db.Select("id", "name", "engine", "source", "source_kind", "latest_version_no").
-			Where("id = ?", diagramSetID).
-			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-			First(&row).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, ErrDiagramSetNotFound
-			}
-			return nil, err
-		}
-		refs = append(refs, diagramReference{
-			ID:              row.ID.String(),
-			Name:            row.Name,
-			Engine:          row.Engine,
-			Source:          row.Source,
-			SourceKind:      string(row.SourceKind),
-			LatestVersionNo: row.LatestVersionNo,
-		})
-	}
-	return refs, nil
 }
 
 func parseOptionalUUID(value *string) (*uuid.UUID, error) {
