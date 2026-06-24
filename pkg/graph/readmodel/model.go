@@ -39,6 +39,7 @@ type Readers struct {
 	Navigation query.NavigationReader
 	Dependency query.DependencyReader
 	CallGraph  query.CallGraphReader
+	Relations  query.EntityRelationReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -77,6 +78,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Navigation: neo4jstore.NewNavigationAdapter(client),
 		Dependency: neo4jstore.NewDependencyAdapter(client),
 		CallGraph:  neo4jstore.NewCallGraphAdapter(client),
+		Relations:  neo4jstore.NewEntityRelationAdapter(client),
 	})
 }
 
@@ -214,4 +216,12 @@ func (m *Model) CallGraphReader() query.CallGraphReader {
 		return nil
 	}
 	return m.readers.CallGraph
+}
+
+// EntityRelationReader returns the entity relationship graph Interface used by Agent tools.
+func (m *Model) EntityRelationReader() query.EntityRelationReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Relations
 }

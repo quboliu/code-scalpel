@@ -2,14 +2,15 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // --- AnalyzeImpactTool ---
 
-type AnalyzeImpactTool struct{ Client *neo4jclient.Client }
+type AnalyzeImpactTool struct{ Relations query.EntityRelationReader }
 
 func (t *AnalyzeImpactTool) Name() string { return "analyze_impact" }
 func (t *AnalyzeImpactTool) Description() string {
@@ -35,12 +36,15 @@ func (t *AnalyzeImpactTool) Validate(args map[string]any) error {
 }
 
 func (t *AnalyzeImpactTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.AnalyzeImpact(ctx, getString(args, "project_id"), getString(args, "entity_id"), getInt(args, "max_depth", 3))
+	if t.Relations == nil {
+		return nil, fmt.Errorf("graph entity relation reader not configured")
+	}
+	return t.Relations.Impact(ctx, getString(args, "project_id"), getString(args, "entity_id"), getInt(args, "max_depth", 3))
 }
 
 // --- GetImplementationsTool ---
 
-type GetImplementationsTool struct{ Client *neo4jclient.Client }
+type GetImplementationsTool struct{ Relations query.EntityRelationReader }
 
 func (t *GetImplementationsTool) Name() string { return "get_implementations" }
 func (t *GetImplementationsTool) Description() string {
@@ -65,12 +69,15 @@ func (t *GetImplementationsTool) Validate(args map[string]any) error {
 }
 
 func (t *GetImplementationsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetImplementations(ctx, getString(args, "project_id"), getString(args, "interface_id"))
+	if t.Relations == nil {
+		return nil, fmt.Errorf("graph entity relation reader not configured")
+	}
+	return t.Relations.Implementations(ctx, getString(args, "project_id"), getString(args, "interface_id"))
 }
 
 // --- GetInterfacesOfTool ---
 
-type GetInterfacesOfTool struct{ Client *neo4jclient.Client }
+type GetInterfacesOfTool struct{ Relations query.EntityRelationReader }
 
 func (t *GetInterfacesOfTool) Name() string                 { return "get_interfaces_of" }
 func (t *GetInterfacesOfTool) Description() string          { return "查找指定类型实现的所有接口" }
@@ -93,12 +100,15 @@ func (t *GetInterfacesOfTool) Validate(args map[string]any) error {
 }
 
 func (t *GetInterfacesOfTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetInterfacesOf(ctx, getString(args, "project_id"), getString(args, "type_id"))
+	if t.Relations == nil {
+		return nil, fmt.Errorf("graph entity relation reader not configured")
+	}
+	return t.Relations.InterfacesOf(ctx, getString(args, "project_id"), getString(args, "type_id"))
 }
 
 // --- GetFieldAccessTool ---
 
-type GetFieldAccessTool struct{ Client *neo4jclient.Client }
+type GetFieldAccessTool struct{ Relations query.EntityRelationReader }
 
 func (t *GetFieldAccessTool) Name() string { return "get_field_access" }
 func (t *GetFieldAccessTool) Description() string {
@@ -123,5 +133,8 @@ func (t *GetFieldAccessTool) Validate(args map[string]any) error {
 }
 
 func (t *GetFieldAccessTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetFieldAccess(ctx, getString(args, "project_id"), getString(args, "field_id"))
+	if t.Relations == nil {
+		return nil, fmt.Errorf("graph entity relation reader not configured")
+	}
+	return t.Relations.FieldAccess(ctx, getString(args, "project_id"), getString(args, "field_id"))
 }

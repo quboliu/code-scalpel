@@ -15,6 +15,7 @@ type registerTestReadModel struct {
 	navigation query.NavigationReader
 	dependency query.DependencyReader
 	callGraph  query.CallGraphReader
+	relations  query.EntityRelationReader
 }
 
 func newRegisterTestReadModel() registerTestReadModel {
@@ -25,6 +26,7 @@ func newRegisterTestReadModel() registerTestReadModel {
 		navigation: &memstore.NavigationFake{},
 		dependency: &memstore.DependencyFake{},
 		callGraph:  &memstore.CallGraphFake{},
+		relations:  &memstore.EntityRelationFake{},
 	}
 }
 
@@ -41,6 +43,9 @@ func (m registerTestReadModel) DependencyReader() query.DependencyReader {
 }
 func (m registerTestReadModel) CallGraphReader() query.CallGraphReader {
 	return m.callGraph
+}
+func (m registerTestReadModel) EntityRelationReader() query.EntityRelationReader {
+	return m.relations
 }
 
 func TestRegisterGraphToolsCount(t *testing.T) {
