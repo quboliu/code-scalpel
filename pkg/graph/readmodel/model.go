@@ -32,6 +32,7 @@ type Readers struct {
 	Knowledge query.KnowledgeReader
 	Catalog   query.CatalogReader
 	FileGraph query.FileGraphReader
+	Browse    query.GraphBrowseReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -63,6 +64,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Knowledge: neo4jstore.NewKnowledgeAdapter(client),
 		Catalog:   neo4jstore.NewCatalogAdapter(client),
 		FileGraph: neo4jstore.NewFileGraphAdapter(client),
+		Browse:    neo4jstore.NewGraphBrowseAdapter(client),
 	})
 }
 
@@ -144,4 +146,12 @@ func (m *Model) FileGraphReader() query.FileGraphReader {
 		return nil
 	}
 	return m.readers.FileGraph
+}
+
+// GraphBrowseReader returns the legacy graph-browse Interface.
+func (m *Model) GraphBrowseReader() query.GraphBrowseReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Browse
 }

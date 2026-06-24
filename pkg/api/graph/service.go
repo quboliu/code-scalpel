@@ -49,6 +49,7 @@ type Service struct {
 	knowledgeReader query.KnowledgeReader
 	catalogReader   query.CatalogReader
 	fileGraphReader query.FileGraphReader
+	browseReader    query.GraphBrowseReader
 	llmProvider     generation.CompletionProvider
 	llmModel        string
 	ragPipeline     *rag.Pipeline
@@ -93,6 +94,7 @@ type ReadModel interface {
 	KnowledgeReader() query.KnowledgeReader
 	CatalogReader() query.CatalogReader
 	FileGraphReader() query.FileGraphReader
+	GraphBrowseReader() query.GraphBrowseReader
 }
 
 type mapGeoEntry struct {
@@ -169,6 +171,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.knowledgeReader = readModel.KnowledgeReader()
 	s.catalogReader = readModel.CatalogReader()
 	s.fileGraphReader = readModel.FileGraphReader()
+	s.browseReader = readModel.GraphBrowseReader()
 	return s
 }
 
@@ -205,8 +208,10 @@ func (s *Service) GetProjectGraph(ctx context.Context, projectID, userID uuid.UU
 	}
 	metrics.GraphCacheRequestsTotal.WithLabelValues("miss").Inc()
 
-	// Query Neo4j for graph data
-	graphData, err := s.neo4jClient.GetProjectGraph(ctx, projectID.String(), maxNodes)
+	if s.browseReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	graphData, err := s.browseReader.ProjectGraph(ctx, projectID.String(), maxNodes)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +236,10 @@ func (s *Service) GetLayoutCommunities(ctx context.Context, projectID, userID uu
 	if err != nil {
 		return nil, err
 	}
-	data, err := s.neo4jClient.GetLayoutCommunities(ctx, projectID.String())
+	if s.browseReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	data, err := s.browseReader.LayoutCommunities(ctx, projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +340,10 @@ func (s *Service) GetPackageGraph(ctx context.Context, projectID, userID uuid.UU
 		return nil, err
 	}
 
-	data, err := s.neo4jClient.GetPackageGraph(ctx, projectID.String())
+	if s.browseReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	data, err := s.browseReader.PackageGraph(ctx, projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +383,10 @@ func (s *Service) GetPackageStructure(ctx context.Context, projectID, userID uui
 		return nil, err
 	}
 
-	data, err := s.neo4jClient.GetPackageStructure(ctx, projectID.String(), packageName)
+	if s.browseReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	data, err := s.browseReader.PackageStructure(ctx, projectID.String(), packageName)
 	if err != nil {
 		return nil, err
 	}
