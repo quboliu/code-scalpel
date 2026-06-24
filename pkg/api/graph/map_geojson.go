@@ -22,7 +22,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
-	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -209,7 +208,7 @@ func roundCoord(v float64) float64 { return math.Round(v*coordPrecision) / coord
 // buildMapGeoJSON 把固化布局 Result 组装成 GeoJSON FeatureCollection（纯函数，可测）。
 // 区 = Polygon（社区 bounds）+ 区标签 Point（左上角 tab 锚点）；楼 = Polygon（文件街区，
 // 只取 level2）；边 = LineString（M1 直线）。世界坐标线性投影到经纬度小窗口。
-func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, projectMeta *CardsUaProjectMeta) ([]byte, error) {
+func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[string][]query.ProjectSymbol, relEdges []query.SymbolRelationEdge, membership map[string]string, projectMeta *CardsUaProjectMeta) ([]byte, error) {
 	// 空间组织 = Louvain 社区（worker 力导向地基），不重排。territory 按包/文件画平滑色块（map_territory.go）。
 	blockByFile := make(map[string]layout.FileBlock, len(result.Blocks))
 	for _, b := range result.Blocks {
@@ -1276,7 +1275,7 @@ type relE struct {
 	src, dst, rel string
 }
 
-func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]csneo4j.ProjectSymbol, relEdges []csneo4j.RelEdge, membership map[string]string, proj projection, rc *routeCtx) ([]geoFeature, int) {
+func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]query.ProjectSymbol, relEdges []query.SymbolRelationEdge, membership map[string]string, proj projection, rc *routeCtx) ([]geoFeature, int) {
 	if len(symbolsByFile) == 0 {
 		return nil, 0
 	}
@@ -1294,20 +1293,20 @@ func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]cs
 	degreeBySymbol := map[string]int{}
 	seenRelForDegree := map[string]bool{}
 	for _, e := range relEdges {
-		sf, df := fileOfSym[e.SrcID], fileOfSym[e.DstID]
+		sf, df := fileOfSym[e.Source], fileOfSym[e.Target]
 		if sf == "" || df == "" {
 			continue
 		}
-		degreeKey := e.SrcID + "\x00" + e.DstID + "\x00" + e.RelType
+		degreeKey := e.Source + "\x00" + e.Target + "\x00" + e.Type
 		if !seenRelForDegree[degreeKey] {
 			seenRelForDegree[degreeKey] = true
-			degreeBySymbol[e.SrcID]++
-			degreeBySymbol[e.DstID]++
+			degreeBySymbol[e.Source]++
+			degreeBySymbol[e.Target]++
 		}
 		if sf == df {
-			intraEdges[sf] = append(intraEdges[sf], relE{e.SrcID, e.DstID, e.RelType})
+			intraEdges[sf] = append(intraEdges[sf], relE{e.Source, e.Target, e.Type})
 		} else {
-			crossEdges = append(crossEdges, relE{e.SrcID, e.DstID, e.RelType})
+			crossEdges = append(crossEdges, relE{e.Source, e.Target, e.Type})
 		}
 	}
 
@@ -1333,7 +1332,7 @@ func buildRooms(fileRegions map[string]FileRegion, symbolsByFile map[string][]cs
 		if region.Area <= 0 {
 			continue
 		}
-		sorted := append([]csneo4j.ProjectSymbol(nil), syms...)
+		sorted := append([]query.ProjectSymbol(nil), syms...)
 		sort.Slice(sorted, func(i, j int) bool {
 			if sorted[i].StartLine != sorted[j].StartLine {
 				return sorted[i].StartLine < sorted[j].StartLine

@@ -54,23 +54,56 @@ func (a *MapGeoAdapter) ReadMapGeoFacts(ctx context.Context, projectID string) (
 	}
 	facts := query.MapGeoFacts{Layout: result}
 	if symsErr == nil {
-		facts.SymbolsByFile = symbolsByFile(syms)
+		facts.SymbolsByFile = symbolsByFile(mapProjectSymbols(syms))
 	}
 	if relErr != nil {
 		relEdges = nil
 	}
-	facts.RelEdges = relEdges
+	facts.RelEdges = mapSymbolRelationEdges(relEdges)
 	if memErr == nil {
 		facts.Membership = membership
 	}
 	return facts, nil
 }
 
-func symbolsByFile(syms []neo4jclient.ProjectSymbol) map[string][]neo4jclient.ProjectSymbol {
+func mapProjectSymbols(in []neo4jclient.ProjectSymbol) []query.ProjectSymbol {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]query.ProjectSymbol, 0, len(in))
+	for _, sym := range in {
+		out = append(out, query.ProjectSymbol{
+			ID:        sym.ID,
+			File:      sym.File,
+			Kind:      sym.Kind,
+			Name:      sym.Name,
+			StartLine: sym.StartLine,
+			EndLine:   sym.EndLine,
+		})
+	}
+	return out
+}
+
+func mapSymbolRelationEdges(in []neo4jclient.RelEdge) []query.SymbolRelationEdge {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]query.SymbolRelationEdge, 0, len(in))
+	for _, edge := range in {
+		out = append(out, query.SymbolRelationEdge{
+			Source: edge.SrcID,
+			Target: edge.DstID,
+			Type:   edge.RelType,
+		})
+	}
+	return out
+}
+
+func symbolsByFile(syms []query.ProjectSymbol) map[string][]query.ProjectSymbol {
 	if len(syms) == 0 {
 		return nil
 	}
-	out := make(map[string][]neo4jclient.ProjectSymbol, len(syms))
+	out := make(map[string][]query.ProjectSymbol, len(syms))
 	for i := range syms {
 		out[syms[i].File] = append(out[syms[i].File], syms[i])
 	}

@@ -17,9 +17,8 @@ import (
 	"math"
 	"sort"
 
-	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 const (
@@ -44,15 +43,15 @@ type symbolLayoutOptions struct {
 }
 
 // arrangeSymbols 文件内符号布局。container = member_id→container_id（语言无关，来自 DEFINES/CONTAINS）。
-func arrangeSymbols(syms []csneo4j.ProjectSymbol, container map[string]string, box layout.Rect) symbolLayout {
+func arrangeSymbols(syms []query.ProjectSymbol, container map[string]string, box layout.Rect) symbolLayout {
 	return arrangeSymbolsInRegion(syms, container, nil, newFileRegion("", box, nil))
 }
 
-func arrangeSymbolsInRegion(syms []csneo4j.ProjectSymbol, container map[string]string, degree map[string]int, region FileRegion) symbolLayout {
+func arrangeSymbolsInRegion(syms []query.ProjectSymbol, container map[string]string, degree map[string]int, region FileRegion) symbolLayout {
 	return arrangeSymbolsInRegionWithOptions(syms, container, degree, region, symbolLayoutOptions{})
 }
 
-func arrangeSymbolsInRegionWithOptions(syms []csneo4j.ProjectSymbol, container map[string]string, degree map[string]int, region FileRegion, opts symbolLayoutOptions) symbolLayout {
+func arrangeSymbolsInRegionWithOptions(syms []query.ProjectSymbol, container map[string]string, degree map[string]int, region FileRegion, opts symbolLayoutOptions) symbolLayout {
 	out := symbolLayout{
 		seed:           map[string]layout.Rect{},
 		anchor:         map[string]point2{},
@@ -66,7 +65,7 @@ func arrangeSymbolsInRegionWithOptions(syms []csneo4j.ProjectSymbol, container m
 	if len(syms) == 0 || region.Area <= 0 {
 		return out
 	}
-	byID := make(map[string]csneo4j.ProjectSymbol, len(syms))
+	byID := make(map[string]query.ProjectSymbol, len(syms))
 	idset := make(map[string]bool, len(syms))
 	for _, s := range syms {
 		byID[s.ID] = s

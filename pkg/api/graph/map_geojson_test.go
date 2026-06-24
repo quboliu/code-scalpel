@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
-	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // fixtureLayoutResult 构造一份最小固化布局：2 个社区、4 个 level2 文件（c0 三文件、
@@ -498,7 +498,7 @@ func TestSquarifyTreemap(t *testing.T) {
 // （A→B→C 自上而下）、楼内调用边画出。
 func TestBuildRooms(t *testing.T) {
 	buildingRects := map[string]layout.Rect{"f.go": {X: 1000, Y: 2000, W: 400, H: 300}}
-	syms := map[string][]csneo4j.ProjectSymbol{
+	syms := map[string][]query.ProjectSymbol{
 		"f.go": {
 			{ID: "fn:A", File: "f.go", Kind: "Function", Name: "A", StartLine: 1, EndLine: 30},
 			{ID: "fn:B", File: "f.go", Kind: "Method", Name: "B", StartLine: 31, EndLine: 50},
@@ -506,9 +506,9 @@ func TestBuildRooms(t *testing.T) {
 		},
 	}
 	// A→B→C 三层调用链（CALLS），外加 C IMPLEMENTS 一个同文件接口的关系边（多类关系邻域）。
-	relEdges := []csneo4j.RelEdge{
-		{SrcID: "fn:A", DstID: "fn:B", RelType: "CALLS"},
-		{SrcID: "fn:B", DstID: "fn:C", RelType: "CALLS"},
+	relEdges := []query.SymbolRelationEdge{
+		{Source: "fn:A", Target: "fn:B", Type: "CALLS"},
+		{Source: "fn:B", Target: "fn:C", Type: "CALLS"},
 	}
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
 	regions := buildFileRegions(buildingRects, nil)
@@ -610,7 +610,7 @@ func TestBuildRooms_RelEdgeEndsAtContainerSymbolAnchor(t *testing.T) {
 		"analyzer.go": {X: 1000, Y: 2000, W: 260, H: 220},
 		"result.go":   {X: 1400, Y: 2000, W: 260, H: 220},
 	}
-	syms := map[string][]csneo4j.ProjectSymbol{
+	syms := map[string][]query.ProjectSymbol{
 		"analyzer.go": {
 			{ID: "method:Analyze", File: "analyzer.go", Kind: "Method", Name: "Analyze", StartLine: 1, EndLine: 80},
 		},
@@ -624,8 +624,8 @@ func TestBuildRooms_RelEdgeEndsAtContainerSymbolAnchor(t *testing.T) {
 		"field:AnalysisResult.Value": "struct:AnalysisResult",
 		"field:AnalysisResult.Error": "struct:AnalysisResult",
 	}
-	relEdges := []csneo4j.RelEdge{
-		{SrcID: "method:Analyze", DstID: "struct:AnalysisResult", RelType: "RETURNS"},
+	relEdges := []query.SymbolRelationEdge{
+		{Source: "method:Analyze", Target: "struct:AnalysisResult", Type: "RETURNS"},
 	}
 	rc := &routeCtx{commBB: newBackbone(nil, nil, nil), fileBB: map[string]*backbone{}, commByFile: map[string]string{}}
 	regions := buildFileRegions(buildingRects, nil)
@@ -794,7 +794,7 @@ func hueSpread(hues []float64) float64 {
 // TestArrangeSymbols 验证文件内符号布局：容器聚合（方法落所属类内）、容器作为可见 seed、
 // 按 Kind 分组、面积轻量随 LOC、确定性。
 func TestArrangeSymbols(t *testing.T) {
-	syms := []csneo4j.ProjectSymbol{
+	syms := []query.ProjectSymbol{
 		{ID: "Svc", Kind: "Struct", Name: "Svc", StartLine: 1, EndLine: 4},
 		{ID: "m1", Kind: "Method", Name: "Build", StartLine: 10, EndLine: 40}, // loc 31
 		{ID: "m2", Kind: "Method", Name: "Run", StartLine: 41, EndLine: 46},   // loc 6
@@ -869,7 +869,7 @@ func TestArrangeSymbolsInProvinceRadial(t *testing.T) {
 		{0, 0}, {420, 0}, {420, 140}, {140, 140}, {140, 420}, {0, 420},
 	}}
 	box := layout.Rect{X: 0, Y: 0, W: 420, H: 420}
-	syms := []csneo4j.ProjectSymbol{
+	syms := []query.ProjectSymbol{
 		{ID: "fn:main", Kind: "Function", Name: "Main", StartLine: 1, EndLine: 80},
 		{ID: "fn:helper", Kind: "Function", Name: "Helper", StartLine: 81, EndLine: 105},
 		{ID: "type:svc", Kind: "Struct", Name: "Service", StartLine: 106, EndLine: 118},
@@ -907,7 +907,7 @@ func TestArrangeSymbolsInProvinceRadial(t *testing.T) {
 func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *testing.T) {
 	province := [][][2]float64{{{0, 0}, {600, 0}, {600, 420}, {0, 420}}}
 	box := layout.Rect{X: 0, Y: 0, W: 600, H: 420}
-	syms := []csneo4j.ProjectSymbol{
+	syms := []query.ProjectSymbol{
 		{ID: "hub", Kind: "Variable", Name: "Hub", StartLine: 50, EndLine: 50},
 		{ID: "mid", Kind: "Function", Name: "Mid", StartLine: 1, EndLine: 80},
 		{ID: "low", Kind: "Method", Name: "Low", StartLine: 90, EndLine: 110},
@@ -951,7 +951,7 @@ func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *test
 func TestArrangeSymbolsInRegionHonorsBoundaryClearance(t *testing.T) {
 	province := [][][2]float64{{{0, 0}, {800, 0}, {800, 520}, {0, 520}}}
 	box := layout.Rect{X: 0, Y: 0, W: 800, H: 520}
-	syms := []csneo4j.ProjectSymbol{
+	syms := []query.ProjectSymbol{
 		{ID: "hub", Kind: "Function", Name: "Hub", StartLine: 1, EndLine: 80},
 		{ID: "a", Kind: "Method", Name: "A", StartLine: 81, EndLine: 100},
 		{ID: "b", Kind: "Method", Name: "B", StartLine: 101, EndLine: 120},
@@ -1021,7 +1021,7 @@ func TestArrangeSymbolsInRegionUsesFileProvinceCenter(t *testing.T) {
 	oldRect := layout.Rect{X: 20, Y: 260, W: 140, H: 100}
 	province := [][][2]float64{{{0, 0}, {600, 0}, {600, 400}, {0, 400}}}
 	region := buildFileRegions(map[string]layout.Rect{"f.go": oldRect}, map[string][][][2]float64{"f.go": province})["f.go"]
-	syms := []csneo4j.ProjectSymbol{
+	syms := []query.ProjectSymbol{
 		{ID: "hub", Kind: "Function", Name: "Hub", StartLine: 1, EndLine: 80},
 		{ID: "s1", Kind: "Function", Name: "S1", StartLine: 81, EndLine: 100},
 		{ID: "s2", Kind: "Method", Name: "S2", StartLine: 101, EndLine: 120},
