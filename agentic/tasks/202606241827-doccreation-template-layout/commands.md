@@ -44,3 +44,7 @@
 | 40 | `git diff --cached --name-status` | 查看暂存文件清单 | 成功 |
 | 41 | `git diff --cached --check` | 检查暂存内容 whitespace 错误 | 成功 |
 | 42 | `git status --short` | 检查暂存后工作区状态 | 成功 |
+| 43 | `git add agentic/tasks/202606241827-doccreation-template-layout/commands.md && git status --short && git diff --cached --stat && git diff --cached --check` | 重新暂存命令记录并做提交前检查 | 成功 |
+| 44 | `git commit -m "refactor(doccreation): 拆出 template 文件" -m "task: 202606241827-doccreation-template-layout"` | 提交本任务代码和文档 | 成功，提交 `7a73cb5d` |
+| 45 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送到远端 `main` | 成功；GitHub 仍提示 104 个 Dependabot 安全告警 |
+| 46 | `apply_patch` | 补记提交和推送命令记录 | 成功 |
