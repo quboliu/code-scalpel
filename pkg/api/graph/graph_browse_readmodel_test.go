@@ -53,15 +53,15 @@ func TestGraphBrowseMethodsUseInjectedReader(t *testing.T) {
 				}},
 			},
 		},
-		PackageGraphs: map[string]*neo4jclient.PackageGraphData{
+		PackageGraphs: map[string]*query.PackageGraphData{
 			projectID.String(): {
-				Packages: []neo4jclient.PackageNodeData{{
+				Packages: []query.PackageNodeData{{
 					ID:            "pkg1",
 					Name:          "graph",
 					QualifiedName: "pkg/graph",
 					EntityCount:   10,
 				}},
-				Edges: []neo4jclient.PackageEdgeData{{Source: "pkg1", Target: "pkg2", CallCount: 9}},
+				Edges: []query.PackageEdgeData{{Source: "pkg1", Target: "pkg2", CallCount: 9}},
 			},
 		},
 		PackageStructures: map[string]*neo4jclient.PackageStructureData{

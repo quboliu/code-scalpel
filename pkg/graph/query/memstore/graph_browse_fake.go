@@ -21,7 +21,7 @@ type GraphBrowseFake struct {
 	ProjectGraphError     map[ProjectGraphKey]error
 	LayoutData            map[string]*query.LayoutCommunitiesData
 	LayoutErrors          map[string]error
-	PackageGraphs         map[string]*neo4jclient.PackageGraphData
+	PackageGraphs         map[string]*query.PackageGraphData
 	PackageGraphErrs      map[string]error
 	PackageStructures     map[string]*neo4jclient.PackageStructureData
 	PackageStructErrs     map[string]error
@@ -66,7 +66,7 @@ func (f *GraphBrowseFake) LayoutCommunities(_ context.Context, projectID string)
 	return f.LayoutData[projectID], nil
 }
 
-func (f *GraphBrowseFake) PackageGraph(_ context.Context, projectID string) (*neo4jclient.PackageGraphData, error) {
+func (f *GraphBrowseFake) PackageGraph(_ context.Context, projectID string) (*query.PackageGraphData, error) {
 	if f == nil {
 		return nil, nil
 	}

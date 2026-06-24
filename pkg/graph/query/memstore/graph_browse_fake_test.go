@@ -36,8 +36,8 @@ func TestGraphBrowseFakeReturnsLayoutCommunities(t *testing.T) {
 }
 
 func TestGraphBrowseFakeReturnsPackageGraph(t *testing.T) {
-	graph := &neo4jclient.PackageGraphData{Packages: []neo4jclient.PackageNodeData{{ID: "pkg1", Name: "pkg"}}}
-	fake := &GraphBrowseFake{PackageGraphs: map[string]*neo4jclient.PackageGraphData{"p1": graph}}
+	graph := &query.PackageGraphData{Packages: []query.PackageNodeData{{ID: "pkg1", Name: "pkg"}}}
+	fake := &GraphBrowseFake{PackageGraphs: map[string]*query.PackageGraphData{"p1": graph}}
 
 	got, err := fake.PackageGraph(context.Background(), "p1")
 	if err != nil {
