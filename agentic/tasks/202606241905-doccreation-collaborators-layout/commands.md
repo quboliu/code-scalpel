@@ -34,3 +34,17 @@
 | 30 | `git status --short` | 提交前确认待提交范围 | 成功，仅本任务文档与 `pkg/api/doccreation` 文件 |
 | 31 | `git diff -- pkg/api/doccreation/service.go pkg/api/doccreation/collaborators.go \| sed -n '1,220p'` | 抽查代码搬迁 diff | 成功 |
 | 32 | `git diff --stat` | 查看整体 diff 摘要 | 成功 |
+| 33 | `git add agentic/tasks/202606241905-doccreation-collaborators-layout pkg/api/doccreation/service.go pkg/api/doccreation/collaborators.go` | 暂存本任务改动 | 成功 |
+| 34 | `git diff --cached --stat` | 查看 staged 摘要 | 成功，8 个文件 |
+| 35 | `git diff --cached --check` | 检查 staged diff 空白错误 | 成功 |
+| 36 | `git status --short` | 确认 staged 范围 | 成功，仅本任务文件 |
+| 37 | `git commit -m "refactor(doccreation): 拆出 collaborator 文件" -m "task: 202606241905-doccreation-collaborators-layout"` | 创建本任务主提交 | 成功，提交 `38c07972` |
+| 38 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送主提交到远端 | 成功，`main -> main`；GitHub 返回 104 个 Dependabot 漏洞告警，按用户决定本轮不处理 |
+| 39 | `git status --short --branch` | 主提交推送后确认工作区状态 | 成功，`main...origin/main` 干净 |
+| 40 | `git status --short --branch && tail -n 20 agentic/tasks/202606241905-doccreation-collaborators-layout/commands.md && git log -4 --oneline --decorate` | 压缩恢复后核对主提交、推送状态与命令记录 | 成功，发现仅 `commands.md` 补记未提交 |
+| 41 | `git diff --check` | 检查补记 diff 空白错误 | 成功 |
+| 42 | `git add agentic/tasks/202606241905-doccreation-collaborators-layout/commands.md` | 暂存推送补记 | 成功 |
+| 43 | `git diff --cached --check` | 检查 staged 补记空白错误 | 成功 |
+| 44 | `git commit -m "docs(agentic): 补记 collaborator 推送记录" -m "task: 202606241905-doccreation-collaborators-layout"` | 创建推送记录补记提交 | 成功 |
+| 45 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送补记提交到远端 | 成功 |
+| 46 | `git status --short --branch && git log -4 --oneline --decorate && wc -l pkg/api/doccreation/service.go pkg/api/doccreation/collaborators.go` | 最终确认远端同步、提交历史和切分后体量 | 成功，`main...origin/main` 干净，`service.go` 1295 行，`collaborators.go` 72 行 |
