@@ -28,7 +28,11 @@ func TestListAssetsHandlerOwnerScopeFiltersSearchAndPagination(t *testing.T) {
 	userB := uuid.New()
 	fixtures := seedStudioAssets(t, db, userA, userB)
 
-	handler := NewHandler(NewService(diagramset.NewService(db), doccollection.NewService(db), label.NewService(db)))
+	handler := NewHandler(NewService(
+		NewDiagramSetAssetLister(diagramset.NewService(db)),
+		NewDocumentAssetLister(doccollection.NewService(db)),
+		NewLabelAssetIndex(label.NewService(db)),
+	))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), studioTestAuth(userA))
 

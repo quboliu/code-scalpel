@@ -1,26 +1,50 @@
 package studio
 
 import (
+	"errors"
 	"sort"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/label"
 )
+
+var ErrStudioLabelNotFound = errors.New("studio label not found")
+
+// AssetProviderFilter holds the provider filters needed by Studio aggregation.
+type AssetProviderFilter struct {
+	Query  string
+	Status string
+	IDs    []uuid.UUID
+}
+
+// DiagramAssetLister lists owner-scoped diagram assets for Studio aggregation.
+type DiagramAssetLister interface {
+	ListStudioDiagramAssets(userID uuid.UUID, filter AssetProviderFilter) ([]models.DiagramSet, error)
+}
+
+// DocumentAssetLister lists owner-scoped document assets for Studio aggregation.
+type DocumentAssetLister interface {
+	ListStudioDocumentAssets(userID uuid.UUID, filter AssetProviderFilter) ([]models.Document, error)
+}
+
+// AssetLabelIndex resolves owner-scoped Studio label membership.
+type AssetLabelIndex interface {
+	AssetIDsForLabel(ownerID, labelID uuid.UUID) (diagramIDs, docIDs []uuid.UUID, err error)
+	LabelsForDiagramAssets(ownerID uuid.UUID, assetIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
+	LabelsForDocumentAssets(ownerID uuid.UUID, assetIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
+}
 
 // Service aggregates type-specific creative assets into Studio's owner view.
 type Service struct {
-	diagrams  *diagramset.Service
-	documents *doccollection.Service
-	labels    *label.Service
+	diagrams  DiagramAssetLister
+	documents DocumentAssetLister
+	labels    AssetLabelIndex
 }
 
 // NewService creates a Studio aggregation service.
-func NewService(diagrams *diagramset.Service, documents *doccollection.Service, labels *label.Service) *Service {
+func NewService(diagrams DiagramAssetLister, documents DocumentAssetLister, labels AssetLabelIndex) *Service {
 	return &Service{diagrams: diagrams, documents: documents, labels: labels}
 }
 
@@ -42,7 +66,7 @@ func (s *Service) ListAssets(userID uuid.UUID, filter ListAssetsFilter) (ListAss
 		dIDs, docIDsResolved, err := s.labels.AssetIDsForLabel(userID, filter.LabelID)
 		if err != nil {
 			// Unknown / non-owned label → empty result, no leak.
-			if err == label.ErrLabelNotFound {
+			if errors.Is(err, ErrStudioLabelNotFound) {
 				return ListAssetsResult{Items: []Asset{}, Total: 0, Page: filter.Page, PageSize: filter.PageSize}, nil
 			}
 			return ListAssetsResult{}, err
@@ -56,7 +80,7 @@ func (s *Service) ListAssets(userID uuid.UUID, filter ListAssetsFilter) (ListAss
 	// 在内存中跨类型合并、按 updated_at 统一排序并分页。大数据量下可后续
 	// 升级为 Studio catalog 读模型，避免每次扫描两侧 owner 全量资产。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagram {
-		rows, err := s.diagrams.ListOwnedForStudio(userID, diagramset.StudioListFilter{
+		rows, err := s.diagrams.ListStudioDiagramAssets(userID, AssetProviderFilter{
 			Query:  filter.Query,
 			Status: status,
 			IDs:    diagramIDs,
@@ -70,7 +94,7 @@ func (s *Service) ListAssets(userID uuid.UUID, filter ListAssetsFilter) (ListAss
 	}
 
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDoc {
-		rows, err := s.documents.ListOwnedDocumentsForStudio(userID, doccollection.StudioDocumentListFilter{
+		rows, err := s.documents.ListStudioDocumentAssets(userID, AssetProviderFilter{
 			Query:  filter.Query,
 			Status: status,
 			IDs:    docIDs,
@@ -137,11 +161,11 @@ func (s *Service) decorateLabels(userID uuid.UUID, assets []Asset) error {
 			docIDs = append(docIDs, id)
 		}
 	}
-	diagMap, err := s.labels.LabelsForAssets(userID, label.AssetTypeDiagram, diagramIDs)
+	diagMap, err := s.labels.LabelsForDiagramAssets(userID, diagramIDs)
 	if err != nil {
 		return err
 	}
-	docMap, err := s.labels.LabelsForAssets(userID, label.AssetTypeDoc, docIDs)
+	docMap, err := s.labels.LabelsForDocumentAssets(userID, docIDs)
 	if err != nil {
 		return err
 	}

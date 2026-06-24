@@ -208,7 +208,11 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
 	diagramParadigmService := diagramparadigmapi.NewService(r.db)
 	labelService := labelapi.NewService(r.db)
-	studioService := studioapi.NewService(diagramSetService, docCollectionService, labelService)
+	studioService := studioapi.NewService(
+		studioapi.NewDiagramSetAssetLister(diagramSetService),
+		studioapi.NewDocumentAssetLister(docCollectionService),
+		studioapi.NewLabelAssetIndex(labelService),
+	)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
 	// produce real LLM output instead of placeholder stubs.
