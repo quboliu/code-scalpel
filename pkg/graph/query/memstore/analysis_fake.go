@@ -10,10 +10,6 @@ import (
 
 // AnalysisFake is a scriptable in-memory query.AnalysisReader for route tests.
 type AnalysisFake struct {
-	ListPackagesFunc         func(context.Context, string, string) ([]neo4jclient.PackageSummary, error)
-	ListPackageContentsFunc  func(context.Context, string, string, string) ([]neo4jclient.EntitySummary, error)
-	GetEntityDetailFunc      func(context.Context, string, string) (*neo4jclient.EntityDetail, error)
-	GetFileDeclarationsFunc  func(context.Context, string, string) ([]neo4jclient.EntitySummary, error)
 	GetPackageImportsFunc    func(context.Context, string, string, string) (*neo4jclient.ImportRelations, error)
 	GetTransitiveDepsFunc    func(context.Context, string, string, int) ([]neo4jclient.CallerInfo, error)
 	DetectCircularDepsFunc   func(context.Context, string) ([][]string, error)
@@ -35,34 +31,6 @@ type AnalysisFake struct {
 }
 
 var _ query.AnalysisReader = (*AnalysisFake)(nil)
-
-func (f *AnalysisFake) ListPackages(ctx context.Context, projectID, filter string) ([]neo4jclient.PackageSummary, error) {
-	if f != nil && f.ListPackagesFunc != nil {
-		return f.ListPackagesFunc(ctx, projectID, filter)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) ListPackageContents(ctx context.Context, projectID, packagePath, kind string) ([]neo4jclient.EntitySummary, error) {
-	if f != nil && f.ListPackageContentsFunc != nil {
-		return f.ListPackageContentsFunc(ctx, projectID, packagePath, kind)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetEntityDetail(ctx context.Context, projectID, entityID string) (*neo4jclient.EntityDetail, error) {
-	if f != nil && f.GetEntityDetailFunc != nil {
-		return f.GetEntityDetailFunc(ctx, projectID, entityID)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetFileDeclarations(ctx context.Context, projectID, filePath string) ([]neo4jclient.EntitySummary, error) {
-	if f != nil && f.GetFileDeclarationsFunc != nil {
-		return f.GetFileDeclarationsFunc(ctx, projectID, filePath)
-	}
-	return nil, nil
-}
 
 func (f *AnalysisFake) GetPackageImports(ctx context.Context, projectID, pkgPath, direction string) (*neo4jclient.ImportRelations, error) {
 	if f != nil && f.GetPackageImportsFunc != nil {

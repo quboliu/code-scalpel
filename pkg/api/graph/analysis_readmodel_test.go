@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
@@ -22,11 +22,11 @@ func TestAnalysisListPackagesUsesInjectedReader(t *testing.T) {
 	userID := uuid.New()
 	var gotProjectID string
 	var gotFilter string
-	reader := &memstore.AnalysisFake{
-		ListPackagesFunc: func(_ context.Context, projectID, filter string) ([]neo4jclient.PackageSummary, error) {
+	reader := &memstore.NavigationFake{
+		ListPackagesFunc: func(_ context.Context, projectID, filter string) ([]query.PackageSummary, error) {
 			gotProjectID = projectID
 			gotFilter = filter
-			return []neo4jclient.PackageSummary{{
+			return []query.PackageSummary{{
 				Path:          "pkg/api",
 				Name:          "api",
 				FileCount:     2,
@@ -35,7 +35,7 @@ func TestAnalysisListPackagesUsesInjectedReader(t *testing.T) {
 			}}, nil
 		},
 	}
-	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{analysis: reader})
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{navigation: reader})
 	handler := NewHandler(svc)
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
@@ -50,7 +50,7 @@ func TestAnalysisListPackagesUsesInjectedReader(t *testing.T) {
 	if gotProjectID != projectID.String() || gotFilter != "api" {
 		t.Fatalf("reader args project=%q filter=%q, want project=%q filter=api", gotProjectID, gotFilter, projectID.String())
 	}
-	var got []neo4jclient.PackageSummary
+	var got []query.PackageSummary
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}

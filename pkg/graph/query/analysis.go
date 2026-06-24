@@ -9,10 +9,6 @@ import (
 
 // AnalysisReader provides the legacy /graph/analysis/* read queries.
 type AnalysisReader interface {
-	ListPackages(ctx context.Context, projectID, filter string) ([]neo4jclient.PackageSummary, error)
-	ListPackageContents(ctx context.Context, projectID, packagePath, kind string) ([]neo4jclient.EntitySummary, error)
-	GetEntityDetail(ctx context.Context, projectID, entityID string) (*neo4jclient.EntityDetail, error)
-	GetFileDeclarations(ctx context.Context, projectID, filePath string) ([]neo4jclient.EntitySummary, error)
 	GetPackageImports(ctx context.Context, projectID, pkgPath, direction string) (*neo4jclient.ImportRelations, error)
 	GetTransitiveDeps(ctx context.Context, projectID, pkgPath string, maxDepth int) ([]neo4jclient.CallerInfo, error)
 	DetectCircularDeps(ctx context.Context, projectID string) ([][]string, error)

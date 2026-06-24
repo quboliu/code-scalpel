@@ -7,25 +7,29 @@ import (
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
-func TestAnalysisFakeListPackagesUsesScriptedFunction(t *testing.T) {
+func TestAnalysisFakeGetPackageImportsUsesScriptedFunction(t *testing.T) {
 	var gotProjectID string
-	var gotFilter string
+	var gotPkgPath string
+	var gotDirection string
 	fake := &AnalysisFake{
-		ListPackagesFunc: func(_ context.Context, projectID, filter string) ([]neo4jclient.PackageSummary, error) {
+		GetPackageImportsFunc: func(_ context.Context, projectID, pkgPath, direction string) (*neo4jclient.ImportRelations, error) {
 			gotProjectID = projectID
-			gotFilter = filter
-			return []neo4jclient.PackageSummary{{Path: "pkg/api"}}, nil
+			gotPkgPath = pkgPath
+			gotDirection = direction
+			return &neo4jclient.ImportRelations{
+				Imports: []neo4jclient.ImportEntry{{Path: "pkg/db"}},
+			}, nil
 		},
 	}
 
-	got, err := fake.ListPackages(context.Background(), "p1", "api")
+	got, err := fake.GetPackageImports(context.Background(), "p1", "pkg/api", "imports")
 	if err != nil {
-		t.Fatalf("ListPackages returned error: %v", err)
+		t.Fatalf("GetPackageImports returned error: %v", err)
 	}
-	if gotProjectID != "p1" || gotFilter != "api" {
-		t.Fatalf("args project=%q filter=%q, want p1/api", gotProjectID, gotFilter)
+	if gotProjectID != "p1" || gotPkgPath != "pkg/api" || gotDirection != "imports" {
+		t.Fatalf("args project=%q package=%q direction=%q, want p1/pkg/api/imports", gotProjectID, gotPkgPath, gotDirection)
 	}
-	if len(got) != 1 || got[0].Path != "pkg/api" {
-		t.Fatalf("packages = %#v, want scripted package", got)
+	if got == nil || len(got.Imports) != 1 || got.Imports[0].Path != "pkg/db" {
+		t.Fatalf("imports = %#v, want scripted imports", got)
 	}
 }

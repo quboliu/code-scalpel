@@ -19,22 +19,6 @@ func NewAnalysisAdapter(client *neo4jclient.Client) *AnalysisAdapter {
 
 var _ query.AnalysisReader = (*AnalysisAdapter)(nil)
 
-func (a *AnalysisAdapter) ListPackages(ctx context.Context, projectID, filter string) ([]neo4jclient.PackageSummary, error) {
-	return a.client.ListPackages(ctx, projectID, filter)
-}
-
-func (a *AnalysisAdapter) ListPackageContents(ctx context.Context, projectID, packagePath, kind string) ([]neo4jclient.EntitySummary, error) {
-	return a.client.ListPackageContents(ctx, projectID, packagePath, kind)
-}
-
-func (a *AnalysisAdapter) GetEntityDetail(ctx context.Context, projectID, entityID string) (*neo4jclient.EntityDetail, error) {
-	return a.client.GetEntityDetail(ctx, projectID, entityID)
-}
-
-func (a *AnalysisAdapter) GetFileDeclarations(ctx context.Context, projectID, filePath string) ([]neo4jclient.EntitySummary, error) {
-	return a.client.GetFileDeclarations(ctx, projectID, filePath)
-}
-
 func (a *AnalysisAdapter) GetPackageImports(ctx context.Context, projectID, pkgPath, direction string) (*neo4jclient.ImportRelations, error) {
 	return a.client.GetPackageImports(ctx, projectID, pkgPath, direction)
 }

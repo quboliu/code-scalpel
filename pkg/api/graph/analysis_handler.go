@@ -19,12 +19,12 @@ import (
 
 // ListPackages returns all packages in a project.
 func (h *Handler) ListPackages(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveNavigationProject(c)
 	if !ok {
 		return
 	}
 	filter := c.Query("filter")
-	result, err := client.ListPackages(c.Request.Context(), projectID.String(), filter)
+	result, err := reader.ListPackages(c.Request.Context(), projectID.String(), filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -34,7 +34,7 @@ func (h *Handler) ListPackages(c *gin.Context) {
 
 // ListPackageContents returns declarations in a package.
 func (h *Handler) ListPackageContents(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveNavigationProject(c)
 	if !ok {
 		return
 	}
@@ -44,7 +44,7 @@ func (h *Handler) ListPackageContents(c *gin.Context) {
 		return
 	}
 	kind := c.Query("kind")
-	result, err := client.ListPackageContents(c.Request.Context(), projectID.String(), pkgPath, kind)
+	result, err := reader.ListPackageContents(c.Request.Context(), projectID.String(), pkgPath, kind)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -54,7 +54,7 @@ func (h *Handler) ListPackageContents(c *gin.Context) {
 
 // GetEntityDetail returns comprehensive detail for a single entity.
 func (h *Handler) GetEntityDetail(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveNavigationProject(c)
 	if !ok {
 		return
 	}
@@ -63,7 +63,7 @@ func (h *Handler) GetEntityDetail(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "entity_id query parameter required"})
 		return
 	}
-	result, err := client.GetEntityDetail(c.Request.Context(), projectID.String(), entityID)
+	result, err := reader.EntityDetail(c.Request.Context(), projectID.String(), entityID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -73,7 +73,7 @@ func (h *Handler) GetEntityDetail(c *gin.Context) {
 
 // GetFileDeclarations returns all declarations in a file.
 func (h *Handler) GetFileDeclarations(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveNavigationProject(c)
 	if !ok {
 		return
 	}
@@ -82,7 +82,7 @@ func (h *Handler) GetFileDeclarations(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "file query parameter required"})
 		return
 	}
-	result, err := client.GetFileDeclarations(c.Request.Context(), projectID.String(), filePath)
+	result, err := reader.FileDeclarations(c.Request.Context(), projectID.String(), filePath)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -447,19 +447,12 @@ func (h *Handler) GetSnapshotDiff(c *gin.Context) {
 }
 
 // ──────────────────────────────────────────────
-// Helper: resolve project and get neo4j client
+// Helper: resolve project and get graph analysis readers
 // ──────────────────────────────────────────────
 
 func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, query.AnalysisReader, bool) {
-	_, ok := middleware.GetUserID(c)
+	projectID, ok := h.resolveProjectID(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
-		return uuid.Nil, nil, false
-	}
-
-	projectID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
 		return uuid.Nil, nil, false
 	}
 
@@ -470,4 +463,35 @@ func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, query.AnalysisReade
 	}
 
 	return projectID, reader, true
+}
+
+func (h *Handler) resolveNavigationProject(c *gin.Context) (uuid.UUID, query.NavigationReader, bool) {
+	projectID, ok := h.resolveProjectID(c)
+	if !ok {
+		return uuid.Nil, nil, false
+	}
+
+	reader := h.service.navigationReader
+	if reader == nil {
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
+		return uuid.Nil, nil, false
+	}
+
+	return projectID, reader, true
+}
+
+func (h *Handler) resolveProjectID(c *gin.Context) (uuid.UUID, bool) {
+	_, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return uuid.Nil, false
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return uuid.Nil, false
+	}
+
+	return projectID, true
 }

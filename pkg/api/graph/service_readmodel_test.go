@@ -11,17 +11,18 @@ import (
 )
 
 type serviceTestReadModel struct {
-	raw       query.RawReader
-	insights  query.InsightReader
-	cfg       query.CFGReader
-	code      query.CodeDisplayReader
-	mapGeo    query.MapGeoReader
-	knowledge query.KnowledgeReader
-	catalog   query.CatalogReader
-	fileGraph query.FileGraphReader
-	browse    query.GraphBrowseReader
-	schema    query.GraphSchemaReader
-	analysis  query.AnalysisReader
+	raw        query.RawReader
+	insights   query.InsightReader
+	cfg        query.CFGReader
+	code       query.CodeDisplayReader
+	mapGeo     query.MapGeoReader
+	knowledge  query.KnowledgeReader
+	catalog    query.CatalogReader
+	fileGraph  query.FileGraphReader
+	browse     query.GraphBrowseReader
+	schema     query.GraphSchemaReader
+	analysis   query.AnalysisReader
+	navigation query.NavigationReader
 }
 
 func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
@@ -35,6 +36,7 @@ func (m serviceTestReadModel) FileGraphReader() query.FileGraphReader     { retu
 func (m serviceTestReadModel) GraphBrowseReader() query.GraphBrowseReader { return m.browse }
 func (m serviceTestReadModel) GraphSchemaReader() query.GraphSchemaReader { return m.schema }
 func (m serviceTestReadModel) AnalysisReader() query.AnalysisReader       { return m.analysis }
+func (m serviceTestReadModel) NavigationReader() query.NavigationReader   { return m.navigation }
 
 func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{
@@ -44,10 +46,16 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 			},
 		},
 	}
+	navigation := &memstore.NavigationFake{}
 	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
-		raw: memstore.RawFake{},
-		cfg: cfg,
+		raw:        memstore.RawFake{},
+		cfg:        cfg,
+		navigation: navigation,
 	})
+
+	if svc.navigationReader != navigation {
+		t.Fatalf("navigationReader = %T, want injected reader", svc.navigationReader)
+	}
 
 	if _, err := svc.rawCypher(context.Background(), "p1", "MATCH (n) RETURN n", 10); !errors.Is(err, query.ErrRawUnsupported) {
 		t.Fatalf("rawCypher err = %v, want ErrRawUnsupported from injected raw reader", err)
