@@ -28,6 +28,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	fileGraph := &memstore.FileGraphFake{}
 	browse := &memstore.GraphBrowseFake{}
 	schema := &memstore.GraphSchemaFake{}
+	analysis := &memstore.AnalysisFake{}
 	model := NewWithReaders(Readers{
 		Search:    search,
 		Insights:  insights,
@@ -41,6 +42,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 		FileGraph: fileGraph,
 		Browse:    browse,
 		Schema:    schema,
+		Analysis:  analysis,
 	})
 
 	if got := model.SearchReader(); got != search {
@@ -78,6 +80,9 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	}
 	if got := model.GraphSchemaReader(); got != schema {
 		t.Fatalf("GraphSchemaReader() returned %T, want configured reader", got)
+	}
+	if got := model.AnalysisReader(); got != analysis {
+		t.Fatalf("AnalysisReader() returned %T, want configured reader", got)
 	}
 }
 
@@ -119,5 +124,8 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	}
 	if got := model.GraphSchemaReader(); got != nil {
 		t.Fatalf("GraphSchemaReader() = %T, want nil", got)
+	}
+	if got := model.AnalysisReader(); got != nil {
+		t.Fatalf("AnalysisReader() = %T, want nil", got)
 	}
 }

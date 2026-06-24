@@ -34,6 +34,7 @@ type Readers struct {
 	FileGraph query.FileGraphReader
 	Browse    query.GraphBrowseReader
 	Schema    query.GraphSchemaReader
+	Analysis  query.AnalysisReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -67,6 +68,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		FileGraph: neo4jstore.NewFileGraphAdapter(client),
 		Browse:    neo4jstore.NewGraphBrowseAdapter(client),
 		Schema:    neo4jstore.NewGraphSchemaAdapter(client),
+		Analysis:  neo4jstore.NewAnalysisAdapter(client),
 	})
 }
 
@@ -164,4 +166,12 @@ func (m *Model) GraphSchemaReader() query.GraphSchemaReader {
 		return nil
 	}
 	return m.readers.Schema
+}
+
+// AnalysisReader returns the legacy graph-analysis Interface.
+func (m *Model) AnalysisReader() query.AnalysisReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Analysis
 }

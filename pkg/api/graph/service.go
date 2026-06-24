@@ -53,6 +53,7 @@ type Service struct {
 	fileGraphReader query.FileGraphReader
 	browseReader    query.GraphBrowseReader
 	schemaReader    query.GraphSchemaReader
+	analysisReader  query.AnalysisReader
 	llmProvider     generation.CompletionProvider
 	llmModel        string
 	ragPipeline     *rag.Pipeline
@@ -100,6 +101,7 @@ type ReadModel interface {
 	FileGraphReader() query.FileGraphReader
 	GraphBrowseReader() query.GraphBrowseReader
 	GraphSchemaReader() query.GraphSchemaReader
+	AnalysisReader() query.AnalysisReader
 }
 
 type mapGeoEntry struct {
@@ -179,6 +181,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.fileGraphReader = readModel.FileGraphReader()
 	s.browseReader = readModel.GraphBrowseReader()
 	s.schemaReader = readModel.GraphSchemaReader()
+	s.analysisReader = readModel.AnalysisReader()
 	return s
 }
 

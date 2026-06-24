@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // ──────────────────────────────────────────────
@@ -450,7 +450,7 @@ func (h *Handler) GetSnapshotDiff(c *gin.Context) {
 // Helper: resolve project and get neo4j client
 // ──────────────────────────────────────────────
 
-func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, *neo4jclient.Client, bool) {
+func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, query.AnalysisReader, bool) {
 	_, ok := middleware.GetUserID(c)
 	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
@@ -463,11 +463,11 @@ func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, *neo4jclient.Client
 		return uuid.Nil, nil, false
 	}
 
-	client := h.service.neo4jClient
-	if client == nil {
+	reader := h.service.analysisReader
+	if reader == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
 		return uuid.Nil, nil, false
 	}
 
-	return projectID, client, true
+	return projectID, reader, true
 }
