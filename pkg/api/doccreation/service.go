@@ -14,7 +14,6 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
-	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
@@ -93,6 +92,45 @@ type DiagramAssetPublisher interface {
 	CreateDiagramVersion(userID, diagramSetID uuid.UUID, req CreateDiagramAssetVersionRequest) (*models.DiagramSetVersion, error)
 }
 
+type DocumentDLPScanner interface {
+	Redact(ctx context.Context, req DocumentDLPScanRequest) (*DocumentDLPRedactionResult, error)
+	ReviewerStatus() string
+}
+
+type DocumentDLPScanRequest struct {
+	Text  string
+	Scope string
+	Mode  string
+}
+
+type DocumentDLPRedactionResult struct {
+	InputHash    string
+	RedactedHash string
+	RedactedText string
+	PolicyJSON   string
+	Findings     []DocumentDLPFinding
+}
+
+type DocumentDLPFinding struct {
+	Type            string
+	Detector        string
+	Severity        string
+	Label           string
+	StartOffset     int
+	EndOffset       int
+	LineNumber      int
+	Replacement     string
+	RedactedPreview string
+	EvidenceHash    string
+	Metadata        map[string]any
+}
+
+const (
+	DocumentDLPSeverityHigh   = "high"
+	DocumentDLPSeverityMedium = "medium"
+	DocumentDLPSeverityLow    = "low"
+)
+
 type diagramReference struct {
 	ID              string
 	Name            string
@@ -116,7 +154,7 @@ type Service struct {
 	docAgentRunner        DocAgentRunner
 	spacePublisher        SpacePublisher
 	diagramAssetPublisher DiagramAssetPublisher
-	dlpService            *dlp.Service
+	dlpScanner            DocumentDLPScanner
 	webSearchAdapter      WebSearchAdapter
 	webSnapshotFetcher    WebSnapshotFetcher
 	llm                   generationruntime.CompletionProvider
@@ -127,7 +165,7 @@ type Service struct {
 func NewService(db *gorm.DB) *Service {
 	return &Service{
 		db:                 db,
-		dlpService:         dlp.NewService(),
+		dlpScanner:         newDefaultDocumentDLPScanner(),
 		webSearchAdapter:   NewDuckDuckGoWebSearchAdapter(nil),
 		webSnapshotFetcher: NewGuardedWebSnapshotFetcher(nil),
 	}
@@ -151,9 +189,9 @@ func (s *Service) WithDiagramAssetPublisher(publisher DiagramAssetPublisher) *Se
 	return s
 }
 
-func (s *Service) WithDLPService(service *dlp.Service) *Service {
-	if service != nil {
-		s.dlpService = service
+func (s *Service) WithDLPScanner(scanner DocumentDLPScanner) *Service {
+	if scanner != nil {
+		s.dlpScanner = scanner
 	}
 	return s
 }
@@ -2089,14 +2127,14 @@ func (s *Service) runAndPersistDLP(
 	scope, mode, markdown string,
 	metadata map[string]any,
 ) (*models.DLPScanRun, []models.DLPFinding, string, error) {
-	if s.dlpService == nil {
-		s.dlpService = dlp.NewService()
+	if s.dlpScanner == nil {
+		s.dlpScanner = newDefaultDocumentDLPScanner()
 	}
 	if metadata == nil {
 		metadata = map[string]any{}
 	}
-	metadata["semantic_reviewer_status"] = s.dlpService.ReviewerStatus()
-	result, err := s.dlpService.Redact(ctx, dlp.ScanRequest{
+	metadata["semantic_reviewer_status"] = s.dlpScanner.ReviewerStatus()
+	result, err := s.dlpScanner.Redact(ctx, DocumentDLPScanRequest{
 		Text:  markdown,
 		Scope: scope,
 		Mode:  mode,
@@ -2104,7 +2142,7 @@ func (s *Service) runAndPersistDLP(
 	if err != nil {
 		return nil, nil, "", err
 	}
-	high, medium, low := dlpSeverityCounts(result.Scan.Findings)
+	high, medium, low := dlpSeverityCounts(result.Findings)
 	run := models.DLPScanRun{
 		ID:            uuid.New(),
 		UserID:        userID,
@@ -2115,21 +2153,21 @@ func (s *Service) runAndPersistDLP(
 		Scope:         scope,
 		Mode:          mode,
 		Status:        models.DLPScanStatusCompleted,
-		InputHash:     result.Scan.InputHash,
+		InputHash:     result.InputHash,
 		RedactedHash:  result.RedactedHash,
-		FindingsCount: len(result.Scan.Findings),
+		FindingsCount: len(result.Findings),
 		HighCount:     high,
 		MediumCount:   medium,
 		LowCount:      low,
-		PolicyJSON:    marshalTraceJSON(result.Scan.Policy),
+		PolicyJSON:    result.PolicyJSON,
 		MetadataJSON:  marshalTraceJSON(metadata),
 	}
 	if err := tx.Create(&run).Error; err != nil {
 		return nil, nil, "", err
 	}
-	findings := make([]models.DLPFinding, 0, len(result.Scan.Findings))
-	for i := range result.Scan.Findings {
-		finding := result.Scan.Findings[i]
+	findings := make([]models.DLPFinding, 0, len(result.Findings))
+	for i := range result.Findings {
+		finding := result.Findings[i]
 		record := models.DLPFinding{
 			ID:              uuid.New(),
 			ScanRunID:       run.ID,
@@ -2154,16 +2192,16 @@ func (s *Service) runAndPersistDLP(
 	return &run, findings, result.RedactedText, nil
 }
 
-func dlpSeverityCounts(findings []dlp.Finding) (int, int, int) {
+func dlpSeverityCounts(findings []DocumentDLPFinding) (int, int, int) {
 	high, medium, low := 0, 0, 0
 	for i := range findings {
 		finding := findings[i]
 		switch finding.Severity {
-		case dlp.SeverityHigh:
+		case DocumentDLPSeverityHigh:
 			high++
-		case dlp.SeverityMedium:
+		case DocumentDLPSeverityMedium:
 			medium++
-		case dlp.SeverityLow:
+		case DocumentDLPSeverityLow:
 			low++
 		}
 	}

@@ -225,7 +225,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			}
 			docCollectionService.WithLLM(dsClient, docExtractionModel)
 			docCreationService.WithLLM(dsClient, docExtractionModel)
-			docCreationService.WithDLPService(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: dsClient}, docExtractionModel))))
+			docCreationService.WithDLPScanner(doccreationapi.NewDocumentDLPScanner(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: dsClient}, docExtractionModel)))))
 			diagramParadigmService.WithLLM(dsClient, docExtractionModel)
 		}
 	}
