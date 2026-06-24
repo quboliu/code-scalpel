@@ -312,6 +312,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		drawChatService:     drawChatService,
 		docCreationService:  docCreationService,
 		graphService:        graphService,
+		graphReadModel:      graphReadModel,
 		graphSearch:         graphReadModel.SearchReader(),
 		memoryStore:         memoryStore,
 	})

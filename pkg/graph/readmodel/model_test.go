@@ -15,10 +15,45 @@ func TestModelReturnsConfiguredSearchReader(t *testing.T) {
 	}
 }
 
+func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
+	search := &memstore.SearchFake{}
+	insights := &memstore.InsightFake{}
+	traversal := &memstore.TraversalFake{}
+	raw := memstore.RawFake{}
+	model := NewWithReaders(Readers{
+		Search:    search,
+		Insights:  insights,
+		Traversal: traversal,
+		Raw:       raw,
+	})
+
+	if got := model.SearchReader(); got != search {
+		t.Fatalf("SearchReader() returned %T, want configured reader", got)
+	}
+	if got := model.InsightReader(); got != insights {
+		t.Fatalf("InsightReader() returned %T, want configured reader", got)
+	}
+	if got := model.TraversalReader(); got != traversal {
+		t.Fatalf("TraversalReader() returned %T, want configured reader", got)
+	}
+	if got := model.RawReader(); got != raw {
+		t.Fatalf("RawReader() returned %T, want configured reader", got)
+	}
+}
+
 func TestNilModelHasNoSearchReader(t *testing.T) {
 	var model *Model
 
 	if got := model.SearchReader(); got != nil {
 		t.Fatalf("SearchReader() = %T, want nil", got)
+	}
+	if got := model.InsightReader(); got != nil {
+		t.Fatalf("InsightReader() = %T, want nil", got)
+	}
+	if got := model.TraversalReader(); got != nil {
+		t.Fatalf("TraversalReader() = %T, want nil", got)
+	}
+	if got := model.RawReader(); got != nil {
+		t.Fatalf("RawReader() = %T, want nil", got)
 	}
 }

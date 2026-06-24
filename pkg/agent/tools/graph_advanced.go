@@ -9,8 +9,8 @@ import (
 )
 
 // graph_advanced tools depend on the pkg/graph/query seams (not a raw Neo4j client),
-// so their Cypher lives in the single neo4jstore author and they are unit-testable
-// with in-memory fakes — task 202606081408-graph-query-snapshot-module slice S-2.
+// so their Cypher lives behind query adapters and they are unit-testable with
+// in-memory fakes — task 202606081408-graph-query-snapshot-module slice S-2.
 // (Previously these did raw ExecuteRead + hand-written / interpolated MATCH.)
 
 // ============================================================

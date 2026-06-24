@@ -15,13 +15,28 @@ import (
 // Model is the graph read-model facade. Its Interface intentionally exposes
 // role-shaped query seams, not Neo4j client methods.
 type Model struct {
-	search query.SearchReader
+	readers Readers
+}
+
+// Readers groups the role-shaped query Interfaces behind the read-model facade.
+// Callers should usually ask the Model for the reader they need instead of
+// depending on this struct directly.
+type Readers struct {
+	Search    query.SearchReader
+	Insights  query.InsightReader
+	Traversal query.TraversalReader
+	Raw       query.RawReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
 // alternate composition roots can pass fakes here without importing neo4jstore.
 func New(search query.SearchReader) *Model {
-	return &Model{search: search}
+	return NewWithReaders(Readers{Search: search})
+}
+
+// NewWithReaders creates a read-model facade from already-built query Interfaces.
+func NewWithReaders(readers Readers) *Model {
+	return &Model{readers: readers}
 }
 
 // NewNeo4j creates the production read model backed by Neo4j adapters.
@@ -29,7 +44,12 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 	if client == nil {
 		return New(nil)
 	}
-	return New(neo4jstore.NewSearchAdapter(client))
+	return NewWithReaders(Readers{
+		Search:    neo4jstore.NewSearchAdapter(client),
+		Insights:  neo4jstore.NewInsightAdapter(client),
+		Traversal: neo4jstore.NewTraversalAdapter(client),
+		Raw:       neo4jstore.NewRawAdapter(client),
+	})
 }
 
 // SearchReader returns the retrieval read-model Interface used by QA/RAG.
@@ -37,5 +57,29 @@ func (m *Model) SearchReader() query.SearchReader {
 	if m == nil {
 		return nil
 	}
-	return m.search
+	return m.readers.Search
+}
+
+// InsightReader returns the aggregate graph-insight Interface used by graph tools.
+func (m *Model) InsightReader() query.InsightReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Insights
+}
+
+// TraversalReader returns the subgraph traversal Interface used by graph tools.
+func (m *Model) TraversalReader() query.TraversalReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Traversal
+}
+
+// RawReader returns the contained raw-Cypher escape-hatch Interface.
+func (m *Model) RawReader() query.RawReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Raw
 }

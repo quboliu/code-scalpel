@@ -3,11 +3,20 @@ package tools
 import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
+// GraphReadModel is the graph read-model Interface required by agent graph tools.
+// The concrete production adapter lives in pkg/graph/readmodel; tests can pass
+// fake readers without importing Neo4j.
+type GraphReadModel interface {
+	InsightReader() query.InsightReader
+	TraversalReader() query.TraversalReader
+	RawReader() query.RawReader
+}
+
 // RegisterGraphTools registers all Neo4j-backed graph analysis tools.
-func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, fileProvider FileContentProvider) {
+func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readModel GraphReadModel, fileProvider FileContentProvider) {
 	// File tools (requires FileTreeProvider for list/search capabilities)
 	if treeProvider, ok := fileProvider.(FileTreeProvider); ok {
 		r.MustRegister(&ListFilesTool{Provider: treeProvider})
@@ -16,10 +25,19 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, fileP
 		r.MustRegister(&DiffFilesTool{Provider: fileProvider})
 	}
 
-	// Advanced graph tools — routed through the pkg/graph/query seams (S-2),
-	// so their Cypher lives in neo4jstore and they are fake-testable.
-	r.MustRegister(&GraphStatisticsTool{Insights: neo4jstore.NewInsightAdapter(client)})
-	r.MustRegister(&FindAllPathsTool{Traversal: neo4jstore.NewTraversalAdapter(client)})
+	var insights query.InsightReader
+	var traversal query.TraversalReader
+	var raw query.RawReader
+	if readModel != nil {
+		insights = readModel.InsightReader()
+		traversal = readModel.TraversalReader()
+		raw = readModel.RawReader()
+	}
+
+	// Advanced graph tools — routed through the pkg/graph/query seams, with
+	// production Adapter wiring owned by pkg/graph/readmodel.
+	r.MustRegister(&GraphStatisticsTool{Insights: insights})
+	r.MustRegister(&FindAllPathsTool{Traversal: traversal})
 
 	r.MustRegister(&ListPackagesTool{Client: client})
 	r.MustRegister(&ListPackageContentsTool{Client: client})
@@ -42,7 +60,7 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, fileP
 	r.MustRegister(&GetGoroutineLaunchesTool{Client: client})
 	r.MustRegister(&SearchEntitiesTool{Client: client})
 	r.MustRegister(&GetSourceCodeTool{FileProvider: fileProvider})
-	r.MustRegister(&ExecuteCypherTool{Raw: neo4jstore.NewRawAdapter(client)})
+	r.MustRegister(&ExecuteCypherTool{Raw: raw})
 }
 
 // RegisterGenerationTools registers all generation pipeline tools.
@@ -55,8 +73,8 @@ func RegisterGenerationTools(r *agent.ToolRegistry, deps *GenerationDeps) {
 
 // RegisterAll registers all available tools (graph + generation).
 // If generationDeps is nil, only graph tools are registered.
-func RegisterAll(r *agent.ToolRegistry, client *neo4jclient.Client, fileProvider FileContentProvider, generationDeps *GenerationDeps) {
-	RegisterGraphTools(r, client, fileProvider)
+func RegisterAll(r *agent.ToolRegistry, client *neo4jclient.Client, readModel GraphReadModel, fileProvider FileContentProvider, generationDeps *GenerationDeps) {
+	RegisterGraphTools(r, client, readModel, fileProvider)
 	if generationDeps != nil {
 		RegisterGenerationTools(r, generationDeps)
 	}

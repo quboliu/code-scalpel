@@ -35,6 +35,7 @@ type agentRuntimeDeps struct {
 	drawChatService     *drawchat.Service
 	docCreationService  *doccreationapi.Service
 	graphService        *graph.Service
+	graphReadModel      agenttools.GraphReadModel
 	graphSearch         query.SearchReader
 	memoryStore         *memorycore.Store
 }
@@ -79,7 +80,7 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 
 	// Build unified ToolRegistry with all tools (graph + generation).
 	registry := agent.NewToolRegistry()
-	agenttools.RegisterGraphTools(registry, r.neo4jClient, &fileTreeAdapter{svc: deps.filesService})
+	agenttools.RegisterGraphTools(registry, r.neo4jClient, deps.graphReadModel, &fileTreeAdapter{svc: deps.filesService})
 	agenttools.RegisterGenerationTools(registry, &agenttools.GenerationDeps{
 		DB:    r.db,
 		S3:    r.s3Client,

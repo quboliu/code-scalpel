@@ -4,12 +4,34 @@ import (
 	"testing"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
+
+type registerTestReadModel struct {
+	insights  query.InsightReader
+	traversal query.TraversalReader
+	raw       query.RawReader
+}
+
+func newRegisterTestReadModel() registerTestReadModel {
+	return registerTestReadModel{
+		insights:  &memstore.InsightFake{},
+		traversal: &memstore.TraversalFake{},
+		raw:       memstore.RawFake{},
+	}
+}
+
+func (m registerTestReadModel) InsightReader() query.InsightReader { return m.insights }
+func (m registerTestReadModel) TraversalReader() query.TraversalReader {
+	return m.traversal
+}
+func (m registerTestReadModel) RawReader() query.RawReader { return m.raw }
 
 func TestRegisterGraphToolsCount(t *testing.T) {
 	registry := agent.NewToolRegistry()
 	// Pass nil client — we only test registration, not execution.
-	RegisterGraphTools(registry, nil, nil)
+	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
 
 	// We expect exactly 22 graph tools.
 	if got := registry.Len(); got != 24 {
@@ -22,7 +44,7 @@ func TestRegisterGraphToolsCount(t *testing.T) {
 
 func TestToolInterfaceCompliance(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, nil)
+	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
 
 	for _, tool := range registry.List() {
 		// Every tool must have a non-empty name and description.
@@ -57,7 +79,7 @@ func TestToolInterfaceCompliance(t *testing.T) {
 
 func TestRegistryFilter(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, nil)
+	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
 
 	filtered := registry.Filter([]string{"list_packages", "get_callers", "nonexistent"})
 	if got := filtered.Len(); got != 2 {
@@ -73,7 +95,7 @@ func TestRegistryFilter(t *testing.T) {
 
 func TestRegistryWildcardFilter(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, nil)
+	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
 
 	filtered := registry.Filter([]string{"*"})
 	if filtered.Len() != registry.Len() {
@@ -83,7 +105,7 @@ func TestRegistryWildcardFilter(t *testing.T) {
 
 func TestToToolInfosBackwardCompatibility(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, nil)
+	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
 
 	infos := registry.ToToolInfos()
 	if len(infos) != 24 {
@@ -101,7 +123,7 @@ func TestToToolInfosBackwardCompatibility(t *testing.T) {
 
 func TestToToolDefinitions(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, nil)
+	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
 
 	defs := registry.ToToolDefinitions()
 	if len(defs) != 24 {
@@ -123,7 +145,7 @@ func TestToToolDefinitions(t *testing.T) {
 
 func TestListByCategory(t *testing.T) {
 	registry := agent.NewToolRegistry()
-	RegisterGraphTools(registry, nil, nil)
+	RegisterGraphTools(registry, nil, newRegisterTestReadModel(), nil)
 
 	graphTools := registry.ListByCategory(agent.ToolCategoryGraph)
 	fileTools := registry.ListByCategory(agent.ToolCategoryFile)
