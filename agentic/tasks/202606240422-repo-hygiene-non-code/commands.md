@@ -24,3 +24,8 @@
 | 20 | `sed -n '1,220p' docs/onboarding/README.md` | 阅读 onboarding 入口文档 | 成功 |
 | 21 | `find . -maxdepth 2 -type d ...` | 盘点顶层和二级目录 | 成功，识别产品代码、运行资产、dev-time agent、本地参考和生成物目录 |
 | 22 | `apply_patch` | 新增 `docs/onboarding/repo-map.md` 并更新 onboarding README 入口 | 成功 |
+| 23 | `git add ... && git commit ...` | 提交第二批目录地图文档 | 成功，提交 `c8118f52` |
+| 24 | `cutoff=202606010000 ... git grep ...` | 干跑统计可归档旧任务 | 成功，447 个候选，59 个外部引用，388 个可归档 |
+| 25 | `cutoff=202606010000 ... git mv ...` | 将无外部引用旧任务归档到 `_archive/YYYY-MM/` | 成功，移动 388 个目录，跳过 59 个外部引用目录和 1 个非 dated 目录 |
+| 26 | `find agentic/tasks ... | wc -l` | 统计归档后目录数量 | 成功，顶层 426 个，归档月份 3 个，归档任务 388 个 |
+| 27 | `git grep` 校验归档目录 task-id | 确认已归档 task-id 未在任务目录外被引用 | 成功，`external_reference_hits=0` |
