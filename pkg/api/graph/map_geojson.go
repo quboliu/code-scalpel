@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -24,6 +23,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
 	csneo4j "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // geojsonContentType 是 GeoJSON 的标准 MIME。
@@ -47,12 +47,12 @@ func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID
 	if err != nil {
 		return nil, "", err
 	}
-	if s.neo4jClient == nil {
+	if s.mapGeoReader == nil {
 		return nil, "", nil
 	}
 	pid := projectID.String()
 	// 廉价取版本判缓存：派生确定性，版本不变即复用缓存 body（免每次重跑 3 个 Neo4j 读 + 派生）。
-	version, err := s.neo4jClient.LatestLayoutVersion(ctx, pid)
+	version, err := s.mapGeoReader.LatestMapGeoVersion(ctx, pid)
 	if err != nil {
 		return nil, "", err
 	}
@@ -85,48 +85,24 @@ func (s *Service) GetMapGeoJSON(ctx context.Context, projectID, userID uuid.UUID
 	return body, version, nil
 }
 
-// computeMapGeoJSON 缓存未命中时重算：3 个 Neo4j 读（几何 / 符号 / 调用边）并行（互不依赖），
-// 再读时派生组装。并行把首开耗时从"三读之和"降到"最慢一读"。
+// computeMapGeoJSON 缓存未命中时重算：读取 Map Geo facts 后做读时派生组装。
+// 生产 Adapter 内部保留并行读取和非关键 facts 降级策略。
 func (s *Service) computeMapGeoJSON(ctx context.Context, pid, version string, projectMeta *CardsUaProjectMeta) ([]byte, error) {
-	var (
-		result     *layout.Result
-		geomErr    error
-		syms       []csneo4j.ProjectSymbol
-		symsErr    error
-		relEdges   []csneo4j.RelEdge
-		reErr      error
-		membership map[string]string
-		memErr     error
-		wg         sync.WaitGroup
-	)
-	wg.Add(4)
-	go func() { defer wg.Done(); result, _, geomErr = s.neo4jClient.ReadLayoutGeometry(ctx, pid) }()
-	go func() { defer wg.Done(); syms, symsErr = s.neo4jClient.ReadProjectSymbols(ctx, pid) }()
-	go func() { defer wg.Done(); relEdges, reErr = s.neo4jClient.ReadProjectRelEdges(ctx, pid) }()
-	go func() { defer wg.Done(); membership, memErr = s.neo4jClient.ReadProjectMembership(ctx, pid) }()
-	wg.Wait()
-
-	if geomErr != nil {
-		return nil, geomErr
+	facts, err := s.mapGeoFacts(ctx, pid)
+	if err != nil {
+		return nil, err
 	}
-	if result == nil {
+	if facts.Layout == nil {
 		return nil, nil
 	}
-	// 符号/调用边读失败不致命（仅无房间/无楼内调用边）。
-	var symbolsByFile map[string][]csneo4j.ProjectSymbol
-	if symsErr == nil {
-		symbolsByFile = make(map[string][]csneo4j.ProjectSymbol, len(syms))
-		for i := range syms {
-			symbolsByFile[syms[i].File] = append(symbolsByFile[syms[i].File], syms[i])
-		}
+	return buildMapGeoJSON(facts.Layout, version, facts.SymbolsByFile, facts.RelEdges, facts.Membership, projectMeta)
+}
+
+func (s *Service) mapGeoFacts(ctx context.Context, pid string) (query.MapGeoFacts, error) {
+	if s.mapGeoReader == nil {
+		return query.MapGeoFacts{}, nil
 	}
-	if reErr != nil {
-		relEdges = nil
-	}
-	if memErr != nil {
-		membership = nil // 容器聚合读失败不致命：arrangeSymbols 自动全按 Kind 分组降级
-	}
-	return buildMapGeoJSON(result, version, symbolsByFile, relEdges, membership, projectMeta)
+	return s.mapGeoReader.ReadMapGeoFacts(ctx, pid)
 }
 
 // GetMapGeoJSONHandler GET /:id/graph/map/geojson

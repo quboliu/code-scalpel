@@ -28,6 +28,7 @@ type Readers struct {
 	Raw       query.RawReader
 	CFG       query.CFGReader
 	Code      query.CodeDisplayReader
+	MapGeo    query.MapGeoReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -54,7 +55,8 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		CFG:       neo4jstore.NewCFGAdapter(client),
 		// *neo4j.Client itself satisfies query.CodeDisplayReader. The projection
 		// DTOs still live in pkg/graph/neo4j until a later DTO ownership slice.
-		Code: client,
+		Code:   client,
+		MapGeo: neo4jstore.NewMapGeoAdapter(client),
 	})
 }
 
@@ -104,4 +106,12 @@ func (m *Model) CodeDisplayReader() query.CodeDisplayReader {
 		return nil
 	}
 	return m.readers.Code
+}
+
+// MapGeoReader returns the MapLibre GeoJSON facts Interface.
+func (m *Model) MapGeoReader() query.MapGeoReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.MapGeo
 }

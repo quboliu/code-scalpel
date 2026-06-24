@@ -40,14 +40,15 @@ var (
 
 // Service handles graph query business logic.
 type Service struct {
-	db          *gorm.DB
-	neo4jClient *neo4j.Client
-	rawReader   query.RawReader
-	cfgReader   query.CFGReader
-	codeReader  query.CodeDisplayReader
-	llmProvider generation.CompletionProvider
-	llmModel    string
-	ragPipeline *rag.Pipeline
+	db           *gorm.DB
+	neo4jClient  *neo4j.Client
+	rawReader    query.RawReader
+	cfgReader    query.CFGReader
+	codeReader   query.CodeDisplayReader
+	mapGeoReader query.MapGeoReader
+	llmProvider  generation.CompletionProvider
+	llmModel     string
+	ragPipeline  *rag.Pipeline
 	// Unified-loop QA path (ADR 0016 §三/§七). QA 已常开（S3 cutover）；
 	// 旧 unifiedQAEnabled 开关已删除。Runner 注入即生效。
 	unifiedQARunner       UnifiedQARunner
@@ -85,6 +86,7 @@ type ReadModel interface {
 	RawReader() query.RawReader
 	CFGReader() query.CFGReader
 	CodeDisplayReader() query.CodeDisplayReader
+	MapGeoReader() query.MapGeoReader
 }
 
 type mapGeoEntry struct {
@@ -157,6 +159,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.rawReader = readModel.RawReader()
 	s.cfgReader = readModel.CFGReader()
 	s.codeReader = readModel.CodeDisplayReader()
+	s.mapGeoReader = readModel.MapGeoReader()
 	return s
 }
 
