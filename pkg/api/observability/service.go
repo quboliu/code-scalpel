@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -17,31 +18,58 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
-	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 const stalledThreshold = 15 * time.Minute
 
+// GraphHealthProbe is the graph database health Interface used by observability.
+type GraphHealthProbe interface {
+	Ping(ctx context.Context) error
+}
+
+// ObjectStorageHealthProbe is the object storage health Interface used by observability.
+type ObjectStorageHealthProbe interface {
+	BucketExists(ctx context.Context) (bool, error)
+}
+
 // Service aggregates observability data for the dashboard.
 type Service struct {
-	db          *gorm.DB
-	cfg         config.ObservabilityConfig
-	neo4jClient *neo4jClient.Client
-	s3Client    *s3Client.Client
-	httpClient  *http.Client
+	db               *gorm.DB
+	cfg              config.ObservabilityConfig
+	graphProbe       GraphHealthProbe
+	objectStoreProbe ObjectStorageHealthProbe
+	httpClient       *http.Client
 }
 
 // NewService creates a new observability service.
-func NewService(db *gorm.DB, cfg config.ObservabilityConfig, neo4j *neo4jClient.Client, s3 *s3Client.Client) *Service {
+func NewService(db *gorm.DB, cfg config.ObservabilityConfig, graphProbe GraphHealthProbe, objectStoreProbe ObjectStorageHealthProbe) *Service {
+	if isNilProbe(graphProbe) {
+		graphProbe = nil
+	}
+	if isNilProbe(objectStoreProbe) {
+		objectStoreProbe = nil
+	}
 	return &Service{
-		db:          db,
-		cfg:         cfg,
-		neo4jClient: neo4j,
-		s3Client:    s3,
+		db:               db,
+		cfg:              cfg,
+		graphProbe:       graphProbe,
+		objectStoreProbe: objectStoreProbe,
 		httpClient: &http.Client{
 			Timeout: 5 * time.Second,
 		},
+	}
+}
+
+func isNilProbe(probe any) bool {
+	if probe == nil {
+		return true
+	}
+	value := reflect.ValueOf(probe)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
 	}
 }
 
@@ -871,20 +899,20 @@ func (s *Service) checkPostgres(ctx context.Context) ServiceStatus {
 }
 
 func (s *Service) checkNeo4j(ctx context.Context) ServiceStatus {
-	if s.neo4jClient == nil {
+	if s.graphProbe == nil {
 		return ServiceStatus{Key: "neo4j", Name: "Neo4j", Status: "unknown", Detail: "Client disabled"}
 	}
-	if err := s.neo4jClient.Ping(ctx); err != nil {
+	if err := s.graphProbe.Ping(ctx); err != nil {
 		return ServiceStatus{Key: "neo4j", Name: "Neo4j", Status: "down", Detail: err.Error(), Port: s.cfg.Neo4jBrowserPort}
 	}
 	return ServiceStatus{Key: "neo4j", Name: "Neo4j", Status: "up", Detail: "Graph database reachable", Port: s.cfg.Neo4jBrowserPort}
 }
 
 func (s *Service) checkMinIO(ctx context.Context) ServiceStatus {
-	if s.s3Client == nil {
+	if s.objectStoreProbe == nil {
 		return ServiceStatus{Key: "minio", Name: "MinIO/S3", Status: "unknown", Detail: "Client disabled"}
 	}
-	exists, err := s.s3Client.BucketExists(ctx)
+	exists, err := s.objectStoreProbe.BucketExists(ctx)
 	if err != nil {
 		return ServiceStatus{Key: "minio", Name: "MinIO/S3", Status: "down", Detail: err.Error(), Port: s.cfg.MinIOConsolePort}
 	}
