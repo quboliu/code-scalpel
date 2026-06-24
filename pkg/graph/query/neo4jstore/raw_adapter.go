@@ -21,6 +21,21 @@ func NewRawAdapter(client *neo4jclient.Client) *RawAdapter {
 
 var _ query.RawReader = (*RawAdapter)(nil)
 
-func (a *RawAdapter) RawCypher(ctx context.Context, projectID, cypher string, maxRows int) (*neo4jclient.CypherQueryResult, error) {
-	return a.client.ExecuteCypherQuery(ctx, projectID, cypher, maxRows)
+func (a *RawAdapter) RawCypher(ctx context.Context, projectID, cypher string, maxRows int) (*query.CypherQueryResult, error) {
+	result, err := a.client.ExecuteCypherQuery(ctx, projectID, cypher, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	return mapCypherQueryResult(result), nil
+}
+
+func mapCypherQueryResult(in *neo4jclient.CypherQueryResult) *query.CypherQueryResult {
+	if in == nil {
+		return nil
+	}
+	return &query.CypherQueryResult{
+		Columns:   in.Columns,
+		Rows:      in.Rows,
+		TotalRows: in.TotalRows,
+	}
 }

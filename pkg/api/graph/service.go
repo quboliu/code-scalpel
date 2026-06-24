@@ -198,7 +198,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	return s
 }
 
-func (s *Service) rawCypher(ctx context.Context, projectID, cypher string, maxRows int) (*neo4j.CypherQueryResult, error) {
+func (s *Service) rawCypher(ctx context.Context, projectID, cypher string, maxRows int) (*query.CypherQueryResult, error) {
 	if s.rawReader == nil {
 		return nil, ErrGraphReadModelNotConfigured
 	}

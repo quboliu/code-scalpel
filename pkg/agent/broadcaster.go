@@ -31,7 +31,7 @@ type StepCompleteData struct {
 	DurationMs int    `json:"duration_ms"`
 	Output     string `json:"output,omitempty"`
 	// Result carries the concrete typed tool result (for example graph entity rows
-	// or *neo4jclient.CypherQueryResult) for in-process consumers such as the QA
+	// or *query.CypherQueryResult) for in-process consumers such as the QA
 	// side-panel builder, which type-switch on it instead of re-parsing Output.
 	//
 	// It is `json:"-"` on purpose: the SSE wire contract is unchanged (the string

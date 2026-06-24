@@ -16,7 +16,7 @@ import (
 //
 // Design (ADR 0016 §十, zero functional loss vs the legacy rag path): the loop carries
 // each tool's *concrete typed result* on StepCompleteData.Result (e.g.
-// []query.EntitySummary, *neo4jclient.CypherQueryResult). This accumulator
+// []query.EntitySummary, *query.CypherQueryResult). This accumulator
 // type-switches on those concrete types — it never re-parses the (truncated) Output
 // string. That eliminates the old "guess the JSON shape per tool" fragility and makes
 // the panels exact rather than best-effort.
@@ -135,7 +135,7 @@ func (p *qaPanels) observeStepComplete(d agent.StepCompleteData, eventCb rag.QAE
 	case []neo4jclient.InterfaceInfo:
 		// get_interfaces_of
 		p.addInterfaceInfos(r, eventCb)
-	case *neo4jclient.CypherQueryResult:
+	case *query.CypherQueryResult:
 		// execute_cypher
 		p.addCypherResult(r, eventCb)
 	case *rag.HybridRetrieveResult:
@@ -360,7 +360,7 @@ func (p *qaPanels) addInterfaceInfos(items []neo4jclient.InterfaceInfo, eventCb 
 
 // addCypherResult stores the cypher table for the terminal `done` and mines node shapes
 // out of the rows for the graph panel.
-func (p *qaPanels) addCypherResult(res *neo4jclient.CypherQueryResult, eventCb rag.QAEventCallback) {
+func (p *qaPanels) addCypherResult(res *query.CypherQueryResult, eventCb rag.QAEventCallback) {
 	if res == nil {
 		return
 	}

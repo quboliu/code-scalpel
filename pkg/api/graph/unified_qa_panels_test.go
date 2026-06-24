@@ -13,8 +13,8 @@ import (
 
 // driveWithPanels runs a sequence of loop events through translateUnifiedEvent with a
 // fresh panel accumulator, returning every emitted QA event in order. The panel inputs
-// are the *concrete typed* tool results (neo4jclient.*), exactly as the loop now carries
-// them on StepCompleteData.Result — never re-serialized JSON.
+// are the *concrete typed* tool results, exactly as the loop now carries them on
+// StepCompleteData.Result — never re-serialized JSON.
 func driveWithPanels(t *testing.T, evs []agent.Event, opts ...func(*qaPanels)) []rag.QAEvent {
 	t.Helper()
 	svc := &Service{}
@@ -188,11 +188,11 @@ func TestPanelEdgesViaSubgraphFetcher(t *testing.T) {
 	}
 }
 
-// TestPanelExecuteCypherBackfillsCypherAndGraph asserts a *neo4jclient.CypherQueryResult
+// TestPanelExecuteCypherBackfillsCypherAndGraph asserts a *query.CypherQueryResult
 // yields a `graph` panel (from node rows) and folds the table into the terminal `done`,
 // and that the cypher query string from tool_use args rides the done event.
 func TestPanelExecuteCypherBackfillsCypherAndGraph(t *testing.T) {
-	cypherRes := &neo4jclient.CypherQueryResult{
+	cypherRes := &query.CypherQueryResult{
 		Columns: []string{"n"},
 		Rows: [][]any{
 			{map[string]any{"_labels": []any{"Function"}, "id": "fn-1", "name": "DoWork", "qualified_name": "pkg.DoWork"}},
@@ -254,7 +254,7 @@ func TestPanelExecuteCypherRelationshipRowFillsEdges(t *testing.T) {
 	nodeB := map[string]any{"_labels": []any{"Entity", "Function"}, "_elementId": "4:proj:2", "id": "fn-b", "name": "Helper", "qualified_name": "pkg.Helper"}
 	rel := map[string]any{"_type": "CALLS", "_elementId": "5:proj:9", "_startElementId": "4:proj:1", "_endElementId": "4:proj:2", "_props": map[string]any{}}
 
-	cypherRes := &neo4jclient.CypherQueryResult{
+	cypherRes := &query.CypherQueryResult{
 		Columns:   []string{"a", "r", "b"},
 		Rows:      [][]any{{nodeA, rel, nodeB}},
 		TotalRows: 1,
@@ -319,7 +319,7 @@ func TestPanelExecuteCypherNodesOnlyTriggersSubgraphEdges(t *testing.T) {
 		}, nil
 	}
 
-	cypherRes := &neo4jclient.CypherQueryResult{
+	cypherRes := &query.CypherQueryResult{
 		Columns: []string{"n"},
 		Rows: [][]any{
 			{map[string]any{"_labels": []any{"Function"}, "_elementId": "4:proj:1", "id": "fn-a", "name": "DoWork"}},

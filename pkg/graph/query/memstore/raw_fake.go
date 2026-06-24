@@ -3,7 +3,6 @@ package memstore
 import (
 	"context"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -14,6 +13,6 @@ type RawFake struct{}
 
 var _ query.RawReader = RawFake{}
 
-func (RawFake) RawCypher(_ context.Context, _ string, _ string, _ int) (*neo4jclient.CypherQueryResult, error) {
+func (RawFake) RawCypher(_ context.Context, _ string, _ string, _ int) (*query.CypherQueryResult, error) {
 	return nil, query.ErrRawUnsupported
 }
