@@ -127,6 +127,112 @@ func TestToDiagramAssetVersionResponsePreservesJSONFallbacks(t *testing.T) {
 	}
 }
 
+func TestToPublishedSpaceItemResponsePreservesSpaceFields(t *testing.T) {
+	itemID := uuid.New()
+	projectID := uuid.New()
+	parentID := uuid.New()
+	revisionID := uuid.New()
+	sessionID := uuid.New()
+	jobID := uuid.New()
+	groupID := uuid.New()
+	createdAt := time.Date(2026, 6, 24, 11, 0, 0, 0, time.UTC)
+	updatedAt := time.Date(2026, 6, 24, 11, 1, 0, 0, time.UTC)
+
+	resp := toPublishedSpaceItemResponse(&models.ProjectSpaceItem{
+		ID:                itemID,
+		ProjectID:         projectID,
+		ParentID:          &parentID,
+		Path:              "/docs/report.md",
+		Name:              "report.md",
+		ItemType:          models.SpaceItemTypeFile,
+		FileKind:          models.SpaceFileKindMarkdown,
+		MimeType:          "text/markdown",
+		Extension:         ".md",
+		StorageBackend:    models.SpaceStorageInline,
+		CurrentRevisionID: &revisionID,
+		SourceKind:        models.SpaceSourceGenerated,
+		SourceSessionID:   &sessionID,
+		SourceJobID:       &jobID,
+		SourceCommitHash:  "abc123",
+		ProfileRole:       models.SpaceProfileRoleProject,
+		ProfileGroupID:    &groupID,
+		Locale:            "zh",
+		Visibility:        models.SpaceVisibilityPrivate,
+		Metadata:          `{"source":"workbench_doc"}`,
+		CreatedAt:         createdAt,
+		UpdatedAt:         updatedAt,
+	})
+
+	if resp.ID != itemID.String() || resp.ProjectID != projectID.String() || resp.Path != "/docs/report.md" {
+		t.Fatalf("basic space item fields not preserved: %+v", resp)
+	}
+	if resp.ParentID == nil || *resp.ParentID != parentID.String() {
+		t.Fatalf("parent id = %v, want %s", resp.ParentID, parentID)
+	}
+	if resp.CurrentRevisionID == nil || *resp.CurrentRevisionID != revisionID.String() {
+		t.Fatalf("current revision id = %v, want %s", resp.CurrentRevisionID, revisionID)
+	}
+	if resp.SourceSessionID == nil || *resp.SourceSessionID != sessionID.String() || resp.SourceJobID == nil || *resp.SourceJobID != jobID.String() {
+		t.Fatalf("source ids not preserved: session=%v job=%v", resp.SourceSessionID, resp.SourceJobID)
+	}
+	if resp.ProfileGroupID == nil || *resp.ProfileGroupID != groupID.String() {
+		t.Fatalf("profile group id = %v, want %s", resp.ProfileGroupID, groupID)
+	}
+	if string(resp.Metadata) != `{"source":"workbench_doc"}` {
+		t.Fatalf("metadata = %s", resp.Metadata)
+	}
+	if resp.CreatedAt != "2026-06-24T11:00:00Z" || resp.UpdatedAt != "2026-06-24T11:01:00Z" {
+		t.Fatalf("timestamps = %s / %s", resp.CreatedAt, resp.UpdatedAt)
+	}
+}
+
+func TestToPublishedSpaceItemResponseDefaultsEmptyMetadata(t *testing.T) {
+	resp := toPublishedSpaceItemResponse(&models.ProjectSpaceItem{
+		ID:        uuid.New(),
+		ProjectID: uuid.New(),
+		Metadata:  "",
+	})
+
+	if string(resp.Metadata) != "{}" {
+		t.Fatalf("metadata = %s, want {}", resp.Metadata)
+	}
+}
+
+func TestToPublishedSpaceRevisionResponsePreservesRevisionFields(t *testing.T) {
+	revisionID := uuid.New()
+	itemID := uuid.New()
+	projectID := uuid.New()
+	createdBy := uuid.New()
+	createdAt := time.Date(2026, 6, 24, 12, 0, 0, 0, time.UTC)
+
+	resp := toPublishedSpaceRevisionResponse(&models.ProjectSpaceRevision{
+		ID:             revisionID,
+		ItemID:         itemID,
+		ProjectID:      projectID,
+		VersionNo:      7,
+		ContentMeta:    "",
+		SizeBytes:      1234,
+		ChecksumSHA256: "checksum",
+		Encoding:       "utf-8",
+		ChangeSummary:  "从 Workbench Doc 发布",
+		CreatedBy:      createdBy,
+		CreatedAt:      createdAt,
+	})
+
+	if resp.ID != revisionID.String() || resp.ItemID != itemID.String() || resp.ProjectID != projectID.String() || resp.VersionNo != 7 {
+		t.Fatalf("identity fields not preserved: %+v", resp)
+	}
+	if string(resp.ContentMeta) != "{}" {
+		t.Fatalf("content_meta = %s, want {}", resp.ContentMeta)
+	}
+	if resp.SizeBytes != 1234 || resp.ChecksumSHA256 != "checksum" || resp.Encoding != "utf-8" {
+		t.Fatalf("content fields not preserved: %+v", resp)
+	}
+	if resp.ChangeSummary != "从 Workbench Doc 发布" || resp.CreatedBy != createdBy.String() || resp.CreatedAt != "2026-06-24T12:00:00Z" {
+		t.Fatalf("audit fields not preserved: %+v", resp)
+	}
+}
+
 func jsonContainsKey(body []byte, key string) bool {
 	var decoded map[string]any
 	if err := json.Unmarshal(body, &decoded); err != nil {

@@ -9,7 +9,6 @@ import (
 
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
-	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 )
 
 // Handler handles Workbench Doc creation HTTP requests.
@@ -299,8 +298,8 @@ func (h *Handler) PublishDraft(c *gin.Context) {
 	c.JSON(http.StatusCreated, PublishDraftResponse{
 		Document:      toDocumentResponse(doc, revision),
 		Revision:      toRevisionResponse(revision),
-		SpaceItem:     spaceapi.ToItemResponse(item),
-		SpaceRevision: spaceapi.ToRevisionResponse(spaceRevision),
+		SpaceItem:     toPublishedSpaceItemResponse(item),
+		SpaceRevision: toPublishedSpaceRevisionResponse(spaceRevision),
 	})
 }
 
