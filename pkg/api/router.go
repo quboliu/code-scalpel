@@ -244,7 +244,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// task 202606051346: 反向注入，启用「Document 保存 → 回写 codeset 原文件」双向绑定。
 	docCollectionService.WithSpaceWriteBacker(spaceService)
 	docCreationService.WithSpacePublisher(spaceService)
-	docCreationService.WithDiagramAssetPublisher(diagramSetService)
+	docCreationService.WithDiagramAssetPublisher(doccreationapi.NewDiagramSetAssetPublisher(diagramSetService))
 	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
 	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —
 	// endpoints respond 503 in that case so dev environments without the

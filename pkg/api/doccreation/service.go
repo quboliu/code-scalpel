@@ -13,7 +13,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
@@ -60,9 +59,29 @@ type SpacePublisher interface {
 	PublishGeneratedMarkdown(ctx context.Context, projectID, userID uuid.UUID, req spaceapi.PublishGeneratedMarkdownRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error)
 }
 
+type DiagramAssetTagInput struct {
+	Tag    string
+	Weight float32
+}
+
+type CreateDiagramAssetRequest struct {
+	Name        string
+	Engine      string
+	Source      string
+	Description string
+	Tags        []DiagramAssetTagInput
+}
+
+type CreateDiagramAssetVersionRequest struct {
+	Title        string
+	TemplateBody string
+	ContentJSON  json.RawMessage
+	IsDefault    bool
+}
+
 type DiagramAssetPublisher interface {
-	CreateAIGenerated(req diagramsetapi.CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error)
-	CreateVersion(userID, diagramSetID uuid.UUID, req diagramsetapi.CreateDiagramSetVersionRequest) (*models.DiagramSetVersion, error)
+	CreateAIGeneratedDiagram(req CreateDiagramAssetRequest, userID uuid.UUID) (*models.DiagramSet, error)
+	CreateDiagramVersion(userID, diagramSetID uuid.UUID, req CreateDiagramAssetVersionRequest) (*models.DiagramSetVersion, error)
 }
 
 type diagramReference struct {
@@ -632,7 +651,7 @@ func (s *Service) SaveProposalDiagramAsset(userID, proposalID uuid.UUID, req Sav
 	}
 	tags := diagramAssetTags(req.Tags)
 
-	diagram, err := s.diagramAssetPublisher.CreateAIGenerated(diagramsetapi.CreateDiagramSetRequest{
+	diagram, err := s.diagramAssetPublisher.CreateAIGeneratedDiagram(CreateDiagramAssetRequest{
 		Name:        truncateString(name, 255),
 		Engine:      block.Engine,
 		Source:      block.Source,
@@ -650,7 +669,7 @@ func (s *Service) SaveProposalDiagramAsset(userID, proposalID uuid.UUID, req Sav
 		"source_diagram_set":  block.DiagramSetID,
 		"proposal_created_at": proposal.CreatedAt.UTC().Format(time.RFC3339),
 	})
-	version, err := s.diagramAssetPublisher.CreateVersion(userID, diagram.ID, diagramsetapi.CreateDiagramSetVersionRequest{
+	version, err := s.diagramAssetPublisher.CreateDiagramVersion(userID, diagram.ID, CreateDiagramAssetVersionRequest{
 		Title:        truncateString(name, 255),
 		TemplateBody: block.Source,
 		ContentJSON:  json.RawMessage(contentJSON),
@@ -3607,10 +3626,10 @@ func diagramUsagesForDiagramReferences(diagramRefs []diagramReference) []map[str
 	return usages
 }
 
-func diagramAssetTags(raw []string) []diagramsetapi.DiagramTagInput {
+func diagramAssetTags(raw []string) []DiagramAssetTagInput {
 	values := append([]string{"workbench-doc", "ai-generated"}, raw...)
 	seen := make(map[string]struct{}, len(values))
-	tags := make([]diagramsetapi.DiagramTagInput, 0, len(values))
+	tags := make([]DiagramAssetTagInput, 0, len(values))
 	for _, value := range values {
 		tag := strings.TrimSpace(value)
 		if tag == "" {
@@ -3620,7 +3639,7 @@ func diagramAssetTags(raw []string) []diagramsetapi.DiagramTagInput {
 			continue
 		}
 		seen[tag] = struct{}{}
-		tags = append(tags, diagramsetapi.DiagramTagInput{Tag: tag, Weight: 1})
+		tags = append(tags, DiagramAssetTagInput{Tag: tag, Weight: 1})
 	}
 	return tags
 }

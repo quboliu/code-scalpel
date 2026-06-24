@@ -15,7 +15,6 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 )
 
@@ -50,8 +49,8 @@ func (f *fakeSpacePublisher) PublishGeneratedMarkdown(_ context.Context, project
 }
 
 type fakeDiagramAssetPublisher struct {
-	createReq  diagramsetapi.CreateDiagramSetRequest
-	versionReq diagramsetapi.CreateDiagramSetVersionRequest
+	createReq  CreateDiagramAssetRequest
+	versionReq CreateDiagramAssetVersionRequest
 	userID     uuid.UUID
 	diagram    *models.DiagramSet
 	version    *models.DiagramSetVersion
@@ -93,7 +92,7 @@ func (f *fakeWebSnapshotFetcher) Fetch(_ context.Context, rawURL string) (Fetche
 	}, nil
 }
 
-func (f *fakeDiagramAssetPublisher) CreateAIGenerated(req diagramsetapi.CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error) {
+func (f *fakeDiagramAssetPublisher) CreateAIGeneratedDiagram(req CreateDiagramAssetRequest, userID uuid.UUID) (*models.DiagramSet, error) {
 	f.createReq = req
 	f.userID = userID
 	if f.err != nil {
@@ -113,7 +112,7 @@ func (f *fakeDiagramAssetPublisher) CreateAIGenerated(req diagramsetapi.CreateDi
 	}, nil
 }
 
-func (f *fakeDiagramAssetPublisher) CreateVersion(userID, diagramSetID uuid.UUID, req diagramsetapi.CreateDiagramSetVersionRequest) (*models.DiagramSetVersion, error) {
+func (f *fakeDiagramAssetPublisher) CreateDiagramVersion(userID, diagramSetID uuid.UUID, req CreateDiagramAssetVersionRequest) (*models.DiagramSetVersion, error) {
 	f.versionReq = req
 	if f.err != nil {
 		return nil, f.err
@@ -1552,6 +1551,23 @@ func TestSaveProposalDiagramAssetUsesProposalDiagramBlock(t *testing.T) {
 	}
 	if version.TemplateBody != publisher.createReq.Source || publisher.versionReq.TemplateBody != publisher.createReq.Source {
 		t.Fatalf("version body not sourced from proposal block")
+	}
+}
+
+func TestToDiagramSetTagsPreservesDocCreationTags(t *testing.T) {
+	tags := toDiagramSetTags([]DiagramAssetTagInput{
+		{Tag: "workbench-doc", Weight: 1},
+		{Tag: "architecture", Weight: 0.5},
+	})
+
+	if len(tags) != 2 {
+		t.Fatalf("tags len = %d, want 2", len(tags))
+	}
+	if tags[0].Tag != "workbench-doc" || tags[0].Weight != 1 {
+		t.Fatalf("first tag = %+v", tags[0])
+	}
+	if tags[1].Tag != "architecture" || tags[1].Weight != 0.5 {
+		t.Fatalf("second tag = %+v", tags[1])
 	}
 }
 
