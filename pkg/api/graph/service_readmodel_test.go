@@ -11,16 +11,18 @@ import (
 )
 
 type serviceTestReadModel struct {
-	raw    query.RawReader
-	cfg    query.CFGReader
-	code   query.CodeDisplayReader
-	mapGeo query.MapGeoReader
+	raw       query.RawReader
+	cfg       query.CFGReader
+	code      query.CodeDisplayReader
+	mapGeo    query.MapGeoReader
+	knowledge query.KnowledgeReader
 }
 
 func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
 func (m serviceTestReadModel) CFGReader() query.CFGReader                 { return m.cfg }
 func (m serviceTestReadModel) CodeDisplayReader() query.CodeDisplayReader { return m.code }
 func (m serviceTestReadModel) MapGeoReader() query.MapGeoReader           { return m.mapGeo }
+func (m serviceTestReadModel) KnowledgeReader() query.KnowledgeReader     { return m.knowledge }
 
 func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{

@@ -56,7 +56,7 @@ func (s *Service) GetCardsUaDomainGraph(ctx context.Context, projectID, userID u
 	if err != nil {
 		return nil, err
 	}
-	if s.neo4jClient == nil {
+	if s.knowledgeReader == nil {
 		return nil, ErrCardsUaDomainGraphNotAvailable
 	}
 

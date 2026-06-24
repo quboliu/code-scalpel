@@ -15,6 +15,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
 func TestGetCardsUaKnowledgeGraphReturnsNoContentWhenProducerIsNotReady(t *testing.T) {
@@ -60,6 +61,51 @@ func TestGetCardsUaKnowledgeGraphKeepsProjectAuthorization(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusForbidden, rec.Body.String())
+	}
+}
+
+func TestGetCardsUaKnowledgeGraphUsesInjectedKnowledgeReader(t *testing.T) {
+	db := newLayoutRebuildTestDB(t)
+	projectID := uuid.New()
+	ownerID := uuid.New()
+	insertLayoutRebuildProject(t, db, projectID, ownerID)
+	codeAnalysisAt := time.Date(2026, 6, 24, 11, 7, 0, 0, time.UTC)
+	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, codeAnalysisAt)
+
+	reader := &memstore.KnowledgeFake{
+		Facts: map[string]*neo4j.GraphData{
+			projectID.String(): {
+				Nodes: []neo4j.Node{{
+					ID:   "file:pkg/graph/knowledge.go",
+					Type: "File",
+					Name: "knowledge.go",
+					Properties: map[string]any{
+						"id":             "file:pkg/graph/knowledge.go",
+						"file":           "pkg/graph/knowledge.go",
+						"layout_version": "layout-v1",
+					},
+				}},
+			},
+		},
+		MaxNodes: map[string]int{},
+	}
+	svc := NewService(db, nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{knowledge: reader})
+
+	got, err := svc.GetCardsUaKnowledgeGraph(context.Background(), projectID, ownerID)
+	if err != nil {
+		t.Fatalf("GetCardsUaKnowledgeGraph returned error: %v", err)
+	}
+	if got.Kind != "knowledge" {
+		t.Fatalf("kind = %q, want knowledge", got.Kind)
+	}
+	if got.Project.AnalyzedAt != codeAnalysisAt.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("project analyzed_at = %q, want code analysis version", got.Project.AnalyzedAt)
+	}
+	if len(got.Nodes) != 1 || got.Nodes[0].ID != "file:pkg/graph/knowledge.go" {
+		t.Fatalf("nodes = %#v, want injected knowledge facts node", got.Nodes)
+	}
+	if reader.MaxNodes[projectID.String()] != cardsUaKnowledgeMaxNodes {
+		t.Fatalf("maxNodes = %d, want %d", reader.MaxNodes[projectID.String()], cardsUaKnowledgeMaxNodes)
 	}
 }
 

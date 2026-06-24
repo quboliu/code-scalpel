@@ -29,6 +29,7 @@ type Readers struct {
 	CFG       query.CFGReader
 	Code      query.CodeDisplayReader
 	MapGeo    query.MapGeoReader
+	Knowledge query.KnowledgeReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -55,8 +56,9 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		CFG:       neo4jstore.NewCFGAdapter(client),
 		// *neo4j.Client itself satisfies query.CodeDisplayReader. The projection
 		// DTOs still live in pkg/graph/neo4j until a later DTO ownership slice.
-		Code:   client,
-		MapGeo: neo4jstore.NewMapGeoAdapter(client),
+		Code:      client,
+		MapGeo:    neo4jstore.NewMapGeoAdapter(client),
+		Knowledge: neo4jstore.NewKnowledgeAdapter(client),
 	})
 }
 
@@ -114,4 +116,12 @@ func (m *Model) MapGeoReader() query.MapGeoReader {
 		return nil
 	}
 	return m.readers.MapGeo
+}
+
+// KnowledgeReader returns the Cards UA KnowledgeGraph facts Interface.
+func (m *Model) KnowledgeReader() query.KnowledgeReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Knowledge
 }

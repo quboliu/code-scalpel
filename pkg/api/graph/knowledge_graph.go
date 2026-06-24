@@ -61,7 +61,7 @@ func (s *Service) GetCardsUaKnowledgeGraph(ctx context.Context, projectID, userI
 	if err != nil {
 		return nil, err
 	}
-	if s.neo4jClient == nil {
+	if s.knowledgeReader == nil {
 		return nil, ErrCardsUaKnowledgeGraphNotAvailable
 	}
 
@@ -105,7 +105,10 @@ func (s *Service) getCardsUaKnowledgeBaseGraph(ctx context.Context, projectID uu
 		graph := cached
 		return &graph, nil
 	}
-	facts, err := s.neo4jClient.GetProjectKnowledgeFacts(ctx, projectID.String(), cardsUaKnowledgeMaxNodes)
+	if s.knowledgeReader == nil {
+		return nil, ErrCardsUaKnowledgeGraphNotAvailable
+	}
+	facts, err := s.knowledgeReader.ReadKnowledgeFacts(ctx, projectID.String(), cardsUaKnowledgeMaxNodes)
 	if err != nil {
 		return nil, err
 	}

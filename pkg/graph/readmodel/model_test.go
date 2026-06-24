@@ -23,6 +23,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{}
 	code := &memstore.CodeDisplayFake{}
 	mapGeo := &memstore.MapGeoFake{}
+	knowledge := &memstore.KnowledgeFake{}
 	model := NewWithReaders(Readers{
 		Search:    search,
 		Insights:  insights,
@@ -31,6 +32,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 		CFG:       cfg,
 		Code:      code,
 		MapGeo:    mapGeo,
+		Knowledge: knowledge,
 	})
 
 	if got := model.SearchReader(); got != search {
@@ -53,6 +55,9 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	}
 	if got := model.MapGeoReader(); got != mapGeo {
 		t.Fatalf("MapGeoReader() returned %T, want configured reader", got)
+	}
+	if got := model.KnowledgeReader(); got != knowledge {
+		t.Fatalf("KnowledgeReader() returned %T, want configured reader", got)
 	}
 }
 
@@ -79,5 +84,8 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	}
 	if got := model.MapGeoReader(); got != nil {
 		t.Fatalf("MapGeoReader() = %T, want nil", got)
+	}
+	if got := model.KnowledgeReader(); got != nil {
+		t.Fatalf("KnowledgeReader() = %T, want nil", got)
 	}
 }
