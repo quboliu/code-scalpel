@@ -38,6 +38,7 @@ type Readers struct {
 	Parent     query.ParentEntityReader
 	Navigation query.NavigationReader
 	Dependency query.DependencyReader
+	CallGraph  query.CallGraphReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -75,6 +76,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Parent:     neo4jstore.NewParentEntityAdapter(client),
 		Navigation: neo4jstore.NewNavigationAdapter(client),
 		Dependency: neo4jstore.NewDependencyAdapter(client),
+		CallGraph:  neo4jstore.NewCallGraphAdapter(client),
 	})
 }
 
@@ -204,4 +206,12 @@ func (m *Model) DependencyReader() query.DependencyReader {
 		return nil
 	}
 	return m.readers.Dependency
+}
+
+// CallGraphReader returns the CALLS graph Interface used by Agent tools.
+func (m *Model) CallGraphReader() query.CallGraphReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.CallGraph
 }

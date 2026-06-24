@@ -32,6 +32,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	parent := &memstore.ParentEntityFake{}
 	navigation := &memstore.NavigationFake{}
 	dependency := &memstore.DependencyFake{}
+	callGraph := &memstore.CallGraphFake{}
 	model := NewWithReaders(Readers{
 		Search:     search,
 		Insights:   insights,
@@ -49,6 +50,7 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 		Parent:     parent,
 		Navigation: navigation,
 		Dependency: dependency,
+		CallGraph:  callGraph,
 	})
 
 	if got := model.SearchReader(); got != search {
@@ -98,6 +100,9 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	}
 	if got := model.DependencyReader(); got != dependency {
 		t.Fatalf("DependencyReader() returned %T, want configured reader", got)
+	}
+	if got := model.CallGraphReader(); got != callGraph {
+		t.Fatalf("CallGraphReader() returned %T, want configured reader", got)
 	}
 }
 
@@ -151,5 +156,8 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	}
 	if got := model.DependencyReader(); got != nil {
 		t.Fatalf("DependencyReader() = %T, want nil", got)
+	}
+	if got := model.CallGraphReader(); got != nil {
+		t.Fatalf("CallGraphReader() = %T, want nil", got)
 	}
 }

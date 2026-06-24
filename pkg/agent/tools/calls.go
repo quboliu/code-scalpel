@@ -2,14 +2,15 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // --- GetCallersTool ---
 
-type GetCallersTool struct{ Client *neo4jclient.Client }
+type GetCallersTool struct{ CallGraph query.CallGraphReader }
 
 func (t *GetCallersTool) Name() string { return "get_callers" }
 func (t *GetCallersTool) Description() string {
@@ -35,12 +36,15 @@ func (t *GetCallersTool) Validate(args map[string]any) error {
 }
 
 func (t *GetCallersTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetCallers(ctx, getString(args, "project_id"), getString(args, "function_id"), getInt(args, "max_depth", 3))
+	if t.CallGraph == nil {
+		return nil, fmt.Errorf("graph call graph reader not configured")
+	}
+	return t.CallGraph.Callers(ctx, getString(args, "project_id"), getString(args, "function_id"), getInt(args, "max_depth", 3))
 }
 
 // --- GetCalleesTool ---
 
-type GetCalleesTool struct{ Client *neo4jclient.Client }
+type GetCalleesTool struct{ CallGraph query.CallGraphReader }
 
 func (t *GetCalleesTool) Name() string { return "get_callees" }
 func (t *GetCalleesTool) Description() string {
@@ -66,12 +70,15 @@ func (t *GetCalleesTool) Validate(args map[string]any) error {
 }
 
 func (t *GetCalleesTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetCallees(ctx, getString(args, "project_id"), getString(args, "function_id"), getInt(args, "max_depth", 3))
+	if t.CallGraph == nil {
+		return nil, fmt.Errorf("graph call graph reader not configured")
+	}
+	return t.CallGraph.Callees(ctx, getString(args, "project_id"), getString(args, "function_id"), getInt(args, "max_depth", 3))
 }
 
 // --- GetCallPathTool ---
 
-type GetCallPathTool struct{ Client *neo4jclient.Client }
+type GetCallPathTool struct{ CallGraph query.CallGraphReader }
 
 func (t *GetCallPathTool) Name() string { return "get_call_path" }
 func (t *GetCallPathTool) Description() string {
@@ -101,12 +108,15 @@ func (t *GetCallPathTool) Validate(args map[string]any) error {
 }
 
 func (t *GetCallPathTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetCallPath(ctx, getString(args, "project_id"), getString(args, "from_id"), getString(args, "to_id"), getInt(args, "max_depth", 10))
+	if t.CallGraph == nil {
+		return nil, fmt.Errorf("graph call graph reader not configured")
+	}
+	return t.CallGraph.CallPath(ctx, getString(args, "project_id"), getString(args, "from_id"), getString(args, "to_id"), getInt(args, "max_depth", 10))
 }
 
 // --- GetCallHotspotsTool ---
 
-type GetCallHotspotsTool struct{ Client *neo4jclient.Client }
+type GetCallHotspotsTool struct{ CallGraph query.CallGraphReader }
 
 func (t *GetCallHotspotsTool) Name() string { return "get_call_hotspots" }
 func (t *GetCallHotspotsTool) Description() string {
@@ -126,5 +136,8 @@ func (t *GetCallHotspotsTool) Parameters() []agent.ToolParam {
 func (t *GetCallHotspotsTool) Validate(args map[string]any) error { return requireProjectID(args) }
 
 func (t *GetCallHotspotsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetCallHotspots(ctx, getString(args, "project_id"), getInt(args, "limit", 20))
+	if t.CallGraph == nil {
+		return nil, fmt.Errorf("graph call graph reader not configured")
+	}
+	return t.CallGraph.CallHotspots(ctx, getString(args, "project_id"), getInt(args, "limit", 20))
 }
