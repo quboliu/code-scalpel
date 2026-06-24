@@ -44,3 +44,11 @@
 | 40 | `git diff --cached --name-status` | 查看暂存文件清单 | 成功 |
 | 41 | `git status --short` | 检查暂存后工作区状态 | 成功 |
 | 42 | `git diff --cached --check` | 检查暂存内容 whitespace 错误 | 成功 |
+| 43 | `git add agentic/tasks/202606241812-doccreation-markdown-patch-layout/commands.md && git status --short && git diff --cached --stat && git diff --cached --check` | 重新暂存命令记录并做提交前检查 | 成功 |
+| 44 | `git commit -m "refactor(doccreation): 拆出 markdown patch 文件" -m "task: 202606241812-doccreation-markdown-patch-layout"` | 提交本任务代码和文档 | 成功，提交 `c2d0d7cb` |
+| 45 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送到远端 `main` | 成功；GitHub 仍提示 104 个 Dependabot 安全告警 |
+| 46 | `git status --short --branch` | 推送后确认本地与远端状态 | 成功，`main...origin/main` |
+| 47 | `git log -1 --oneline --decorate` | 确认最新提交 | 成功，`c2d0d7cb` |
+| 48 | `wc -l pkg/api/doccreation/service.go pkg/api/doccreation/markdown_patch.go pkg/api/doccreation/trace.go` | 查看本轮后文件行数 | 成功，`service.go` 降至 3333 行 |
+| 49 | `rg -n "^(type|const|var|func) " pkg/api/doccreation/service.go \| sed -n '1,220p'` | 查看 `service.go` 剩余顶层职责 | 成功 |
+| 50 | `apply_patch` | 补记提交、推送和收尾检查命令记录 | 成功 |
