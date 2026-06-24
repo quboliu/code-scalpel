@@ -47,6 +47,7 @@ type Service struct {
 	codeReader      query.CodeDisplayReader
 	mapGeoReader    query.MapGeoReader
 	knowledgeReader query.KnowledgeReader
+	catalogReader   query.CatalogReader
 	llmProvider     generation.CompletionProvider
 	llmModel        string
 	ragPipeline     *rag.Pipeline
@@ -89,6 +90,7 @@ type ReadModel interface {
 	CodeDisplayReader() query.CodeDisplayReader
 	MapGeoReader() query.MapGeoReader
 	KnowledgeReader() query.KnowledgeReader
+	CatalogReader() query.CatalogReader
 }
 
 type mapGeoEntry struct {
@@ -163,6 +165,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.codeReader = readModel.CodeDisplayReader()
 	s.mapGeoReader = readModel.MapGeoReader()
 	s.knowledgeReader = readModel.KnowledgeReader()
+	s.catalogReader = readModel.CatalogReader()
 	return s
 }
 
@@ -1108,7 +1111,10 @@ func (s *Service) GetCatalogSummary(ctx context.Context, projectID, userID uuid.
 		return &cached, nil
 	}
 
-	counts, err := s.neo4jClient.GetCatalogSummary(ctx, projectID.String())
+	if s.catalogReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	counts, err := s.catalogReader.CatalogSummary(ctx, projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -1139,7 +1145,10 @@ func (s *Service) GetCatalogEntities(ctx context.Context, projectID, userID uuid
 		pageSize = 20
 	}
 
-	items, total, err := s.neo4jClient.GetCatalogEntities(ctx, projectID.String(), entityType, page, pageSize, search)
+	if s.catalogReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	items, total, err := s.catalogReader.CatalogEntities(ctx, projectID.String(), entityType, page, pageSize, search)
 	if err != nil {
 		return nil, err
 	}
@@ -1182,7 +1191,10 @@ func (s *Service) GetEntityRelations(ctx context.Context, projectID, userID uuid
 		return &cached, nil
 	}
 
-	entity, relations, err := s.neo4jClient.GetEntityRelations(ctx, projectID.String(), elementID, 100)
+	if s.catalogReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	entity, relations, err := s.catalogReader.EntityRelations(ctx, projectID.String(), elementID, 100)
 	if err != nil {
 		return nil, err
 	}

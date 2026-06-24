@@ -30,6 +30,7 @@ type Readers struct {
 	Code      query.CodeDisplayReader
 	MapGeo    query.MapGeoReader
 	Knowledge query.KnowledgeReader
+	Catalog   query.CatalogReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -59,6 +60,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Code:      client,
 		MapGeo:    neo4jstore.NewMapGeoAdapter(client),
 		Knowledge: neo4jstore.NewKnowledgeAdapter(client),
+		Catalog:   neo4jstore.NewCatalogAdapter(client),
 	})
 }
 
@@ -124,4 +126,12 @@ func (m *Model) KnowledgeReader() query.KnowledgeReader {
 		return nil
 	}
 	return m.readers.Knowledge
+}
+
+// CatalogReader returns the graph entity catalog Interface.
+func (m *Model) CatalogReader() query.CatalogReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Catalog
 }
