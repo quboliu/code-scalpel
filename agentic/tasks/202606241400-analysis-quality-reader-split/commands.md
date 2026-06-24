@@ -36,3 +36,9 @@
 | 32 | `git diff --cached --stat` | 查看 staged 改动规模 | 成功 |
 | 33 | `git diff --cached -- pkg/api/graph/analysis_handler.go pkg/api/graph/service.go pkg/graph/query/analysis.go` | 抽查关键 staged diff | 成功 |
 | 34 | `git status --short --branch` | 查看 staged 状态 | 成功 |
+| 35 | `git add agentic/tasks/202606241400-analysis-quality-reader-split/commands.md && git status --short --branch` | 重新 stage 命令记录并确认状态 | 成功 |
+| 36 | `git commit -m "refactor(graph): 拆出 analysis 质量 readmodel seam" -m "task: 202606241400-analysis-quality-reader-split"` | 提交本切片 | 成功，commit `02b161a7` |
+| 37 | `git status --short --branch && git log -1 --oneline --decorate` | 确认提交后本地领先状态 | 成功，ahead 1 |
+| 38 | `git push` | 推送本切片 | 失败，SSH 到 `ssh.github.com:443` 超时 |
+| 39 | `git push` | 重试推送本切片 | 成功，远端提示 104 个 Dependabot 漏洞 |
+| 40 | `git status --short --branch && git log -5 --oneline --decorate` | 确认推送后本地与远端同步 | 成功，`main` 与 `origin/main` 对齐 |
