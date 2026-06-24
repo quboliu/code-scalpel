@@ -16,7 +16,7 @@ import "github.com/quboliu/code-scalpel/backend/pkg/agent"
 //     caching is AUTOMATIC, server-side prefix caching ("Context Caching on Disk").
 //     There is NO cache_control / ephemeral request field — the API matches the
 //     longest common prefix of consecutive requests on its own and reports it via
-//     usage.prompt_cache_hit_tokens. Our agentLLMAdapter (pkg/api/router.go) joins
+//     usage.prompt_cache_hit_tokens. Our agentLLMAdapter (pkg/api/agent_llm_adapter.go) joins
 //     SystemPromptBlocks into a single system string and sends OpenAI-shaped
 //     requests, so any ContentBlock-level cache_control would be dropped at that
 //     boundary anyway. For DeepSeek, Phase 3 therefore reduces to ONE rule:
