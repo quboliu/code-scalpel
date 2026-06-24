@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 func TestGraphBrowseFakeReturnsProjectScopedGraph(t *testing.T) {
 	key := ProjectGraphKey{ProjectID: "p1", MaxNodes: 10}
-	graph := &neo4jclient.GraphData{Nodes: []neo4jclient.Node{{ID: "n1", Type: "File"}}}
-	fake := &GraphBrowseFake{ProjectGraphs: map[ProjectGraphKey]*neo4jclient.GraphData{key: graph}}
+	graph := &query.GraphData{Nodes: []query.GraphNode{{ID: "n1", Type: "File"}}}
+	fake := &GraphBrowseFake{ProjectGraphs: map[ProjectGraphKey]*query.GraphData{key: graph}}
 
 	got, err := fake.ProjectGraph(context.Background(), "p1", 10)
 	if err != nil {
@@ -63,8 +64,8 @@ func TestGraphBrowseFakeReturnsPackageStructure(t *testing.T) {
 
 func TestGraphBrowseFakeReturnsSubgraphByEntityIDsAndRecordsCall(t *testing.T) {
 	key := SubgraphByEntityIDsKey("p1", []string{"b", "a"})
-	graph := &neo4jclient.GraphData{Edges: []neo4jclient.Edge{{Source: "a", Target: "b", Type: "CALLS"}}}
-	fake := &GraphBrowseFake{SubgraphsByEntityIDs: map[string]*neo4jclient.GraphData{key: graph}}
+	graph := &query.GraphData{Edges: []query.GraphEdge{{Source: "a", Target: "b", Type: "CALLS"}}}
+	fake := &GraphBrowseFake{SubgraphsByEntityIDs: map[string]*query.GraphData{key: graph}}
 
 	got, err := fake.SubgraphByEntityIDs(context.Background(), "p1", []string{"a", "b"})
 	if err != nil {
@@ -83,8 +84,8 @@ func TestGraphBrowseFakeReturnsSubgraphByEntityIDsAndRecordsCall(t *testing.T) {
 
 func TestGraphBrowseFakeReturnsSubgraphByNamesAndRecordsCall(t *testing.T) {
 	key := SubgraphByNamesKey("p1", []string{"Beta", "Alpha"})
-	graph := &neo4jclient.GraphData{Nodes: []neo4jclient.Node{{ID: "n1", Type: "Function", Name: "Alpha"}}}
-	fake := &GraphBrowseFake{SubgraphsByNames: map[string]*neo4jclient.GraphData{key: graph}}
+	graph := &query.GraphData{Nodes: []query.GraphNode{{ID: "n1", Type: "Function", Name: "Alpha"}}}
+	fake := &GraphBrowseFake{SubgraphsByNames: map[string]*query.GraphData{key: graph}}
 
 	got, err := fake.SubgraphByNames(context.Background(), "p1", []string{"Alpha", "Beta"})
 	if err != nil {

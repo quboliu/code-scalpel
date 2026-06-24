@@ -8,6 +8,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
@@ -20,9 +21,9 @@ func TestGraphBrowseMethodsUseInjectedReader(t *testing.T) {
 	projectKey := memstore.ProjectGraphKey{ProjectID: projectID.String(), MaxNodes: 42}
 	structureKey := memstore.PackageStructureKey(projectID.String(), "pkg/graph")
 	reader := &memstore.GraphBrowseFake{
-		ProjectGraphs: map[memstore.ProjectGraphKey]*neo4jclient.GraphData{
+		ProjectGraphs: map[memstore.ProjectGraphKey]*query.GraphData{
 			projectKey: {
-				Nodes: []neo4jclient.Node{{
+				Nodes: []query.GraphNode{{
 					ID:   "file:pkg/graph/service.go",
 					Type: "File",
 					Name: "service.go",
@@ -30,7 +31,7 @@ func TestGraphBrowseMethodsUseInjectedReader(t *testing.T) {
 						"layout_version": "layout-v1",
 					},
 				}},
-				Edges: []neo4jclient.Edge{{Source: "a", Target: "b", Type: "CALLS"}},
+				Edges: []query.GraphEdge{{Source: "a", Target: "b", Type: "CALLS"}},
 			},
 		},
 		LayoutData: map[string]*neo4jclient.LayoutCommunitiesData{

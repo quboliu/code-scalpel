@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
@@ -40,9 +39,9 @@ func TestUnifiedQARelayUsesInjectedBrowseReaderForSubgraphEdges(t *testing.T) {
 	sessionID := uuid.New()
 	key := memstore.SubgraphByEntityIDsKey(projectID.String(), []string{"e1", "e2"})
 	reader := &memstore.GraphBrowseFake{
-		SubgraphsByEntityIDs: map[string]*neo4jclient.GraphData{
+		SubgraphsByEntityIDs: map[string]*query.GraphData{
 			key: {
-				Edges: []neo4jclient.Edge{{Source: "e1", Target: "e2", Type: "CALLS"}},
+				Edges: []query.GraphEdge{{Source: "e1", Target: "e2", Type: "CALLS"}},
 			},
 		},
 	}
@@ -86,10 +85,10 @@ func TestEnrichResponseWithGraphUsesInjectedBrowseReaderByName(t *testing.T) {
 	projectID := uuid.New().String()
 	key := memstore.SubgraphByNamesKey(projectID, []string{"Alpha", "Beta"})
 	reader := &memstore.GraphBrowseFake{
-		SubgraphsByNames: map[string]*neo4jclient.GraphData{
+		SubgraphsByNames: map[string]*query.GraphData{
 			key: {
-				Nodes: []neo4jclient.Node{{ID: "n1", Type: "Function", Name: "Alpha"}, {ID: "n2", Type: "Function", Name: "Beta"}},
-				Edges: []neo4jclient.Edge{{Source: "n1", Target: "n2", Type: "REFERENCES"}},
+				Nodes: []query.GraphNode{{ID: "n1", Type: "Function", Name: "Alpha"}, {ID: "n2", Type: "Function", Name: "Beta"}},
+				Edges: []query.GraphEdge{{Source: "n1", Target: "n2", Type: "REFERENCES"}},
 			},
 		},
 	}

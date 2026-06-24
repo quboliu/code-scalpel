@@ -71,10 +71,10 @@ type qaPanels struct {
 	subgraph subgraphFetcher
 }
 
-// subgraphFetcher resolves a set of entity element ids into a graph subgraph (nodes +
-// edges). Kept as a func so the panel
-// builder is unit-testable without a live neo4j client.
-type subgraphFetcher func(entityIDs []string) (*neo4jclient.GraphData, error)
+// subgraphFetcher resolves a set of entity element ids into a graph subgraph
+// (nodes + edges). Kept as a func so the panel builder is unit-testable without
+// a live graph store.
+type subgraphFetcher func(entityIDs []string) (*query.GraphData, error)
 
 func newQAPanels() *qaPanels {
 	return &qaPanels{

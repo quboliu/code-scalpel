@@ -18,8 +18,12 @@ func NewGraphBrowseAdapter(client *neo4jclient.Client) *GraphBrowseAdapter {
 
 var _ query.GraphBrowseReader = (*GraphBrowseAdapter)(nil)
 
-func (a *GraphBrowseAdapter) ProjectGraph(ctx context.Context, projectID string, maxNodes int) (*neo4jclient.GraphData, error) {
-	return a.client.GetProjectGraph(ctx, projectID, maxNodes)
+func (a *GraphBrowseAdapter) ProjectGraph(ctx context.Context, projectID string, maxNodes int) (*query.GraphData, error) {
+	result, err := a.client.GetProjectGraph(ctx, projectID, maxNodes)
+	if err != nil {
+		return nil, err
+	}
+	return mapGraphData(result), nil
 }
 
 func (a *GraphBrowseAdapter) LayoutCommunities(ctx context.Context, projectID string) (*neo4jclient.LayoutCommunitiesData, error) {
@@ -34,10 +38,18 @@ func (a *GraphBrowseAdapter) PackageStructure(ctx context.Context, projectID, pa
 	return a.client.GetPackageStructure(ctx, projectID, packageName)
 }
 
-func (a *GraphBrowseAdapter) SubgraphByEntityIDs(ctx context.Context, projectID string, entityIDs []string) (*neo4jclient.GraphData, error) {
-	return a.client.GetSubgraphByEntityIDs(ctx, projectID, entityIDs)
+func (a *GraphBrowseAdapter) SubgraphByEntityIDs(ctx context.Context, projectID string, entityIDs []string) (*query.GraphData, error) {
+	result, err := a.client.GetSubgraphByEntityIDs(ctx, projectID, entityIDs)
+	if err != nil {
+		return nil, err
+	}
+	return mapGraphData(result), nil
 }
 
-func (a *GraphBrowseAdapter) SubgraphByNames(ctx context.Context, projectID string, names []string) (*neo4jclient.GraphData, error) {
-	return a.client.GetSubgraphByNames(ctx, projectID, names)
+func (a *GraphBrowseAdapter) SubgraphByNames(ctx context.Context, projectID string, names []string) (*query.GraphData, error) {
+	result, err := a.client.GetSubgraphByNames(ctx, projectID, names)
+	if err != nil {
+		return nil, err
+	}
+	return mapGraphData(result), nil
 }

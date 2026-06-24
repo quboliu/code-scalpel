@@ -157,11 +157,11 @@ func TestPanelGetCallersBackfillsSourcesAndNodes(t *testing.T) {
 // legacy GetSubgraphByEntityIDs path) and folds the returned edges into the graph panel.
 func TestPanelEdgesViaSubgraphFetcher(t *testing.T) {
 	var gotIDs []string
-	fetcher := func(ids []string) (*neo4jclient.GraphData, error) {
+	fetcher := func(ids []string) (*query.GraphData, error) {
 		gotIDs = ids
-		return &neo4jclient.GraphData{
-			Nodes: []neo4jclient.Node{{ID: "c1", Type: "Function", Name: "Caller1"}, {ID: "c2", Type: "Function", Name: "Caller2"}},
-			Edges: []neo4jclient.Edge{{Source: "c1", Target: "c2", Type: "CALLS"}},
+		return &query.GraphData{
+			Nodes: []query.GraphNode{{ID: "c1", Type: "Function", Name: "Caller1"}, {ID: "c2", Type: "Function", Name: "Caller2"}},
+			Edges: []query.GraphEdge{{Source: "c1", Target: "c2", Type: "CALLS"}},
 		}, nil
 	}
 
@@ -312,10 +312,10 @@ func TestPanelExecuteCypherRelationshipRowFillsEdges(t *testing.T) {
 // parity with the legacy graph-enrichment path for pure node-returning queries.
 func TestPanelExecuteCypherNodesOnlyTriggersSubgraphEdges(t *testing.T) {
 	var gotIDs []string
-	fetcher := func(ids []string) (*neo4jclient.GraphData, error) {
+	fetcher := func(ids []string) (*query.GraphData, error) {
 		gotIDs = ids
-		return &neo4jclient.GraphData{
-			Edges: []neo4jclient.Edge{{Source: "4:proj:1", Target: "4:proj:2", Type: "REFERENCES"}},
+		return &query.GraphData{
+			Edges: []query.GraphEdge{{Source: "4:proj:1", Target: "4:proj:2", Type: "REFERENCES"}},
 		}, nil
 	}
 

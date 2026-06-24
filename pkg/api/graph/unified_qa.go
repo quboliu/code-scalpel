@@ -11,7 +11,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
@@ -156,7 +156,7 @@ func (s *Service) relayUnifiedQAEvents(
 	// edges. We use the real entity element ids harvested from the typed results.
 	if s.browseReader != nil {
 		pid := projectID.String()
-		panels.subgraph = func(ids []string) (*neo4j.GraphData, error) {
+		panels.subgraph = func(ids []string) (*query.GraphData, error) {
 			return s.browseReader.SubgraphByEntityIDs(ctx, pid, ids)
 		}
 	}

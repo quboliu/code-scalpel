@@ -240,12 +240,12 @@ func (s *Service) GetProjectGraph(ctx context.Context, projectID, userID uuid.UU
 	}
 
 	response := GraphResponse{
-		Nodes:         graphNodesFromNeo4j(graphData.Nodes),
-		Edges:         graphData.Edges,
+		Nodes:         graphNodesFromQuery(graphData.Nodes),
+		Edges:         graphEdgesFromQuery(graphData.Edges),
 		TotalNodes:    len(graphData.Nodes),
 		TotalEdges:    len(graphData.Edges),
 		GraphVersion:  version,
-		LayoutVersion: layoutVersionFromNodes(graphData.Nodes),
+		LayoutVersion: layoutVersionFromQueryNodes(graphData.Nodes),
 	}
 	s.setCachedGraph(cacheKey, response)
 	return &response, nil
@@ -1956,8 +1956,8 @@ func (s *Service) enrichResponseWithGraph(ctx context.Context, projectID string,
 	}
 	if graphData != nil && len(graphData.Nodes) > 0 {
 		resp.Graph = &QAGraphData{
-			Nodes: graphData.Nodes,
-			Edges: graphData.Edges,
+			Nodes: graphNodesAsNeo4j(graphData.Nodes),
+			Edges: graphEdgesFromQuery(graphData.Edges),
 		}
 	}
 }
