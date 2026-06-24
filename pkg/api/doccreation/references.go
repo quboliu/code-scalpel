@@ -10,13 +10,25 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/composerctx"
 )
 
-// Reference 是结构化 @ 引用负载；JSON 键与 drawchat / agent 保持一致。
-type Reference = composerctx.Reference
+// Reference 是 Doc Workbench 接收的结构化 @ 引用负载；JSON 键与 drawchat / agent 保持一致。
+type Reference struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
+}
 
 // CommandInvocation 是 / 命令的结构化负载（arm-the-turn）。SkillSlug 指向 skills
 // 表中的领域命令，后端把其 prompt 拌进本轮 goal（freeform 引擎只认 goal）。
 // Builtin 一般前端自处理（/clear 等），后端留扩展。
-type CommandInvocation = composerctx.CommandInvocation
+type CommandInvocation struct {
+	SkillSlug string `json:"skill_slug,omitempty"`
+	Builtin   string `json:"builtin,omitempty"`
+}
+
+type resolvedDocCommand struct {
+	SkillSlug string
+	Prompt    string
+}
 
 // Reference kind 枚举（03 §A.1，与 drawchat 同字符串）。doc 表面只用前三种
 // （codeset / diagram_set / writing_paradigm），不含 diagram_paradigm / document。
@@ -31,7 +43,7 @@ const (
 
 // applyComposerContextToPlanReq 是 Doc Workbench 的 Adapter：共享 Module 负责解析
 // @ / command，Doc 只把 PlanEffects 接回既有 CreatePlanRequest 字段。
-func (s *Service) applyComposerContextToPlanReq(userID uuid.UUID, req *CreatePlanRequest) (*composerctx.CommandResult, error) {
+func (s *Service) applyComposerContextToPlanReq(userID uuid.UUID, req *CreatePlanRequest) (*resolvedDocCommand, error) {
 	if req == nil {
 		return nil, nil
 	}
@@ -41,12 +53,12 @@ func (s *Service) applyComposerContextToPlanReq(userID uuid.UUID, req *CreatePla
 		return nil, nil
 	}
 
-	result := composerctx.NewResolver(s.db).Resolve(userID, refs, req.Command)
+	result := composerctx.NewResolver(s.db).Resolve(userID, refs, toComposerCommandInvocation(req.Command))
 	if err := docComposerDroppedError(result.DroppedReferences); err != nil {
 		return nil, err
 	}
 	mergePlanEffectsIntoPlanReq(req, result.PlanEffects)
-	return result.Command, nil
+	return toResolvedDocCommand(result.Command), nil
 }
 
 func supportedDocComposerReferences(refs []Reference) []composerctx.Reference {
@@ -59,7 +71,7 @@ func supportedDocComposerReferences(refs []Reference) []composerctx.Reference {
 		}
 		switch kind {
 		case RefKindCodeset, RefKindDiagramSet, RefKindWritingParadigm:
-			out = append(out, composerctx.Reference{Kind: kind, ID: id, Label: ref.Label})
+			out = append(out, toComposerReference(Reference{Kind: kind, ID: id, Label: ref.Label}))
 		default:
 			slog.Warn("doccreation: drop unsupported reference kind",
 				"kind", kind, "id", id)
@@ -70,6 +82,34 @@ func supportedDocComposerReferences(refs []Reference) []composerctx.Reference {
 
 func hasDocSkillCommand(command *CommandInvocation) bool {
 	return command != nil && strings.TrimSpace(command.SkillSlug) != ""
+}
+
+func toComposerReference(ref Reference) composerctx.Reference {
+	return composerctx.Reference{
+		Kind:  ref.Kind,
+		ID:    ref.ID,
+		Label: ref.Label,
+	}
+}
+
+func toComposerCommandInvocation(command *CommandInvocation) *composerctx.CommandInvocation {
+	if command == nil {
+		return nil
+	}
+	return &composerctx.CommandInvocation{
+		SkillSlug: command.SkillSlug,
+		Builtin:   command.Builtin,
+	}
+}
+
+func toResolvedDocCommand(command *composerctx.CommandResult) *resolvedDocCommand {
+	if command == nil {
+		return nil
+	}
+	return &resolvedDocCommand{
+		SkillSlug: command.SkillSlug,
+		Prompt:    command.Prompt,
+	}
 }
 
 func docComposerDroppedError(drops []composerctx.DroppedReference) error {

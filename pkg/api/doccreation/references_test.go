@@ -89,6 +89,28 @@ func TestApplyComposerContextToPlanReq_CommandPrompt(t *testing.T) {
 	}
 }
 
+func TestDocComposerContextAdaptersPreservePayload(t *testing.T) {
+	ref := toComposerReference(Reference{
+		Kind:  RefKindCodeset,
+		ID:    "project-id",
+		Label: "核心项目",
+	})
+	if ref.Kind != RefKindCodeset || ref.ID != "project-id" || ref.Label != "核心项目" {
+		t.Fatalf("reference adapter = %+v", ref)
+	}
+
+	command := toComposerCommandInvocation(&CommandInvocation{
+		SkillSlug: "distill",
+		Builtin:   "clear",
+	})
+	if command == nil || command.SkillSlug != "distill" || command.Builtin != "clear" {
+		t.Fatalf("command adapter = %+v", command)
+	}
+	if got := toComposerCommandInvocation(nil); got != nil {
+		t.Fatalf("nil command adapter = %+v, want nil", got)
+	}
+}
+
 func TestApplyComposerContextToPlanReq_DroppedSupportedReferenceErrors(t *testing.T) {
 	db := setupDocComposerDB(t)
 	svc := &Service{db: db}
