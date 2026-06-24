@@ -30,7 +30,7 @@ type StepCompleteData struct {
 	Status     string `json:"status"`
 	DurationMs int    `json:"duration_ms"`
 	Output     string `json:"output,omitempty"`
-	// Result carries the concrete typed tool result (e.g. []neo4jclient.EntitySummary
+	// Result carries the concrete typed tool result (for example graph entity rows
 	// or *neo4jclient.CypherQueryResult) for in-process consumers such as the QA
 	// side-panel builder, which type-switch on it instead of re-parsing Output.
 	//

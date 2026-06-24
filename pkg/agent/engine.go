@@ -85,10 +85,10 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 	events := newBroadcaster()
 	contextMgr := NewContextManager(cfg.TokenBudget)
 
-	// Build tool registry from executor if it has one
+	// Build tool registry from executor if it has one.
 	var toolRegistry *ToolRegistry
-	if neo4jExec, ok := executor.(*Neo4jToolExecutor); ok {
-		toolRegistry = neo4jExec.Registry()
+	if registryProvider, ok := executor.(interface{ Registry() *ToolRegistry }); ok {
+		toolRegistry = registryProvider.Registry()
 	}
 	if toolRegistry == nil {
 		toolRegistry = NewToolRegistry()
@@ -1115,7 +1115,7 @@ func (e *Engine) doExecuteToolStep(ctx context.Context, sessionID uuid.UUID, ste
 
 	start := time.Now()
 	// Prefer the typed path so the QA side-panel builder receives the concrete tool
-	// result (e.g. []neo4jclient.EntitySummary) rather than re-parsing the string.
+	// result (for example graph entity rows) rather than re-parsing the string.
 	// typedResult stays nil for executors / tools without a typed consumer.
 	typed, typedOK := executor.(TypedToolExecutor)
 	var output string

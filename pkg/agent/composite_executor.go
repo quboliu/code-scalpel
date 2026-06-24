@@ -4,24 +4,24 @@ import (
 	"context"
 )
 
-// CompositeToolExecutor combines Neo4j graph tools with generation pipeline tools
+// CompositeToolExecutor combines graph tools with generation pipeline tools
 // into a single ToolExecutor interface for the unified agent engine.
 type CompositeToolExecutor struct {
-	neo4j      *Neo4jToolExecutor
+	graph      *RegistryToolExecutor
 	generation *GenerationToolExecutor
 }
 
 // NewCompositeToolExecutor creates a composite executor with both tool sets.
-func NewCompositeToolExecutor(neo4j *Neo4jToolExecutor, generation *GenerationToolExecutor) *CompositeToolExecutor {
+func NewCompositeToolExecutor(graph *RegistryToolExecutor, generation *GenerationToolExecutor) *CompositeToolExecutor {
 	return &CompositeToolExecutor{
-		neo4j:      neo4j,
+		graph:      graph,
 		generation: generation,
 	}
 }
 
 // ListTools returns all tool names from both executors.
 func (c *CompositeToolExecutor) ListTools() []string {
-	tools := c.neo4j.ListTools()
+	tools := c.graph.ListTools()
 	if c.generation != nil {
 		for _, info := range c.generation.ListToolInfos() {
 			tools = append(tools, info.Name)
@@ -32,7 +32,7 @@ func (c *CompositeToolExecutor) ListTools() []string {
 
 // ListToolInfos returns tool descriptions from both executors.
 func (c *CompositeToolExecutor) ListToolInfos() []ToolInfo {
-	infos := c.neo4j.ListToolInfos()
+	infos := c.graph.ListToolInfos()
 	if c.generation != nil {
 		infos = append(infos, c.generation.ListToolInfos()...)
 	}
@@ -44,7 +44,7 @@ func (c *CompositeToolExecutor) Execute(ctx context.Context, toolName string, ar
 	if c.generation != nil && c.generation.HasTool(toolName) {
 		return c.generation.Execute(ctx, toolName, argsJSON)
 	}
-	return c.neo4j.Execute(ctx, toolName, argsJSON)
+	return c.graph.Execute(ctx, toolName, argsJSON)
 }
 
 // ExecuteTyped delegates to the appropriate executor, surfacing the typed result when
@@ -56,5 +56,5 @@ func (c *CompositeToolExecutor) ExecuteTyped(ctx context.Context, toolName strin
 		out, err := c.generation.Execute(ctx, toolName, argsJSON)
 		return nil, out, err
 	}
-	return c.neo4j.ExecuteTyped(ctx, toolName, argsJSON)
+	return c.graph.ExecuteTyped(ctx, toolName, argsJSON)
 }

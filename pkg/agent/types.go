@@ -53,8 +53,8 @@ type CompletionResult struct {
 	TotalTokens      int // total token count from LLM usage
 }
 
-// ToolExecutor abstracts the execution of analysis tools against the
-// knowledge graph.  The real implementation delegates to neo4jclient.Client.
+// ToolExecutor abstracts execution of registered tools. Concrete tools own their
+// storage adapters; the executor only dispatches by tool name.
 type ToolExecutor interface {
 	// ListTools returns the names of all available tools.
 	ListTools() []string
@@ -66,8 +66,8 @@ type ToolExecutor interface {
 }
 
 // TypedToolExecutor is an optional capability on a ToolExecutor: ExecuteTyped runs
-// a tool and returns both the concrete typed result (the tool's native return value,
-// e.g. []neo4jclient.EntitySummary) and its JSON-encoded string form. In-process
+// a tool and returns both the concrete typed result (the tool's native return value)
+// and its JSON-encoded string form. In-process
 // consumers (the QA side-panel builder) type-switch on the typed result instead of
 // re-parsing the string; the string is identical to what Execute returns, so the
 // wire contract and every existing string consumer are unaffected.

@@ -95,12 +95,11 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 		DiagramService: deps.diagramSetService,
 	})
 
-	neo4jExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, deps.filesService)
-	neo4jExecutor.SetRegistry(registry)
+	toolExecutor := agent.NewRegistryToolExecutor(registry)
 
 	agentEngine := agent.NewEngineWithRegistry(
 		providerRegistry,
-		neo4jExecutor,
+		toolExecutor,
 		sessionStore,
 		r.cfg.Agent,
 	)
