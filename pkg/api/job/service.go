@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -12,7 +11,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
-	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 var (
@@ -58,13 +56,13 @@ func (e *SourceUnchangedError) Unwrap() error {
 
 // Service handles job business logic.
 type Service struct {
-	db *gorm.DB
-	s3 *s3.Client
+	db            *gorm.DB
+	sourceArchive SourceArchiveFingerprinter
 }
 
 // NewService creates a new job service.
-func NewService(db *gorm.DB, s3Client *s3.Client) *Service {
-	return &Service{db: db, s3: s3Client}
+func NewService(db *gorm.DB, sourceArchive SourceArchiveFingerprinter) *Service {
+	return &Service{db: db, sourceArchive: sourceArchive}
 }
 
 // Create creates a new analysis job for a project.
@@ -100,8 +98,8 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 	}
 
 	sourceFingerprint := ""
-	if project.SourceType == models.SourceTypeZipUpload && s.s3 != nil {
-		fingerprint, err := s.currentSourceFingerprint(projectID)
+	if project.SourceType == models.SourceTypeZipUpload && s.sourceArchive != nil {
+		fingerprint, err := s.sourceArchive.CurrentFingerprint(context.Background(), projectID)
 		if err != nil {
 			return nil, err
 		}
@@ -160,21 +158,6 @@ func (s *Service) latestSuccessfulJob(projectID uuid.UUID, language string) (*mo
 		return nil, err
 	}
 	return &job, nil
-}
-
-func (s *Service) currentSourceFingerprint(projectID uuid.UUID) (string, error) {
-	objectKey := s3.GenerateProjectSourcePath(projectID.String())
-	info, err := s.s3.StatObject(context.Background(), objectKey)
-	if err != nil {
-		return "", fmt.Errorf("failed to inspect current source archive: %w", err)
-	}
-
-	etag := info.ETag
-	if etag == "" {
-		etag = "no-etag"
-	}
-
-	return fmt.Sprintf("%s:%d", etag, info.Size), nil
 }
 
 // GetByID retrieves a job by ID.
