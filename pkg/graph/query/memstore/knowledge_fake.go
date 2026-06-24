@@ -3,7 +3,6 @@ package memstore
 import (
 	"context"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
@@ -11,14 +10,14 @@ import (
 // project so Cards UA KnowledgeGraph/DomainGraph service behavior is testable
 // without Neo4j.
 type KnowledgeFake struct {
-	Facts    map[string]*neo4jclient.GraphData
+	Facts    map[string]*query.GraphData
 	Errors   map[string]error
 	MaxNodes map[string]int
 }
 
 var _ query.KnowledgeReader = (*KnowledgeFake)(nil)
 
-func (f *KnowledgeFake) ReadKnowledgeFacts(_ context.Context, projectID string, maxNodes int) (*neo4jclient.GraphData, error) {
+func (f *KnowledgeFake) ReadKnowledgeFacts(_ context.Context, projectID string, maxNodes int) (*query.GraphData, error) {
 	if f == nil {
 		return nil, nil
 	}

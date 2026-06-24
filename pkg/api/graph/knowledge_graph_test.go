@@ -15,6 +15,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
@@ -73,9 +74,9 @@ func TestGetCardsUaKnowledgeGraphUsesInjectedKnowledgeReader(t *testing.T) {
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, codeAnalysisAt)
 
 	reader := &memstore.KnowledgeFake{
-		Facts: map[string]*neo4j.GraphData{
+		Facts: map[string]*query.GraphData{
 			projectID.String(): {
-				Nodes: []neo4j.Node{{
+				Nodes: []query.GraphNode{{
 					ID:   "file:pkg/graph/knowledge.go",
 					Type: "File",
 					Name: "knowledge.go",
@@ -361,8 +362,8 @@ func TestBuildCardsUaKnowledgeGraphDerivesUaShapeFromGraphResponse(t *testing.T)
 }
 
 func TestGraphResponseFromKnowledgeFactsPreservesStableIDs(t *testing.T) {
-	facts := &neo4j.GraphData{
-		Nodes: []neo4j.Node{
+	facts := &query.GraphData{
+		Nodes: []query.GraphNode{
 			{
 				ID:   "file:pkg/rag/context.go",
 				Type: "File",
@@ -382,7 +383,7 @@ func TestGraphResponseFromKnowledgeFactsPreservesStableIDs(t *testing.T) {
 				},
 			},
 		},
-		Edges: []neo4j.Edge{
+		Edges: []query.GraphEdge{
 			{
 				Source:     "method:pkg/rag.ContextAssembler.Analyze",
 				Target:     "file:pkg/rag/context.go",

@@ -5,13 +5,13 @@ import (
 	"errors"
 	"testing"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 func TestKnowledgeFakeReturnsProjectScopedFacts(t *testing.T) {
-	facts := &neo4jclient.GraphData{Nodes: []neo4jclient.Node{{ID: "file:one", Type: "File"}}}
+	facts := &query.GraphData{Nodes: []query.GraphNode{{ID: "file:one", Type: "File"}}}
 	fake := &KnowledgeFake{
-		Facts:    map[string]*neo4jclient.GraphData{"p1": facts},
+		Facts:    map[string]*query.GraphData{"p1": facts},
 		MaxNodes: map[string]int{},
 	}
 
