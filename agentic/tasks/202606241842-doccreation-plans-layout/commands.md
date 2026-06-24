@@ -32,3 +32,10 @@
 | 28 | `git status --short` | 提交前确认待提交范围 | 成功，仅本任务文档与 `pkg/api/doccreation` 文件 |
 | 29 | `git diff --stat -- pkg/api/doccreation/service.go pkg/api/doccreation/plans.go agentic/tasks/202606241842-doccreation-plans-layout` | 查看本任务代码与文档 diff 摘要 | 成功 |
 | 30 | `git diff -- pkg/api/doccreation/service.go pkg/api/doccreation/plans.go \| sed -n '1,260p'` | 抽查代码搬迁 diff | 成功 |
+| 31 | `git add agentic/tasks/202606241842-doccreation-plans-layout pkg/api/doccreation/service.go pkg/api/doccreation/plans.go` | 暂存本任务改动 | 成功 |
+| 32 | `git diff --cached --stat` | 查看 staged 摘要 | 成功，8 个文件 |
+| 33 | `git diff --cached --check` | 检查 staged diff 空白错误 | 成功 |
+| 34 | `git status --short` | 确认 staged 范围 | 成功，仅本任务文件 |
+| 35 | `git commit -m "refactor(doccreation): 拆出 plan 文件" -m "task: 202606241842-doccreation-plans-layout"` | 创建本任务主提交 | 成功，提交 `dd3e1a42` |
+| 36 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送主提交到远端 | 成功，`main -> main`；GitHub 返回 104 个 Dependabot 漏洞告警，按用户决定本轮不处理 |
+| 37 | `git status --short --branch` | 主提交推送后确认工作区状态 | 成功，`main...origin/main` 干净 |
