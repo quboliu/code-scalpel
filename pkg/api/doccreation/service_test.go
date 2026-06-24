@@ -15,7 +15,6 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 )
 
 type fakeDocAgentRunner struct {
@@ -32,13 +31,13 @@ func (f *fakeDocAgentRunner) RunDocCreation(_ context.Context, req DocAgentReque
 type fakeSpacePublisher struct {
 	projectID uuid.UUID
 	userID    uuid.UUID
-	req       spaceapi.PublishGeneratedMarkdownRequest
+	req       PublishGeneratedMarkdownRequest
 	item      *models.ProjectSpaceItem
 	revision  *models.ProjectSpaceRevision
 	err       error
 }
 
-func (f *fakeSpacePublisher) PublishGeneratedMarkdown(_ context.Context, projectID, userID uuid.UUID, req spaceapi.PublishGeneratedMarkdownRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+func (f *fakeSpacePublisher) PublishGeneratedMarkdown(_ context.Context, projectID, userID uuid.UUID, req PublishGeneratedMarkdownRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
 	f.projectID = projectID
 	f.userID = userID
 	f.req = req

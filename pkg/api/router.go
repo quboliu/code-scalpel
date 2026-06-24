@@ -243,7 +243,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	spaceService := spaceapi.NewService(r.db, r.s3Client, r.cacheClient).WithDocPromoter(docCollectionService)
 	// task 202606051346: 反向注入，启用「Document 保存 → 回写 codeset 原文件」双向绑定。
 	docCollectionService.WithSpaceWriteBacker(spaceService)
-	docCreationService.WithSpacePublisher(spaceService)
+	docCreationService.WithSpacePublisher(doccreationapi.NewSpaceGeneratedMarkdownPublisher(spaceService))
 	docCreationService.WithDiagramAssetPublisher(doccreationapi.NewDiagramSetAssetPublisher(diagramSetService))
 	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
 	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —

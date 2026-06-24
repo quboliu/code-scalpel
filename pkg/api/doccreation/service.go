@@ -13,7 +13,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
@@ -56,7 +55,17 @@ var (
 )
 
 type SpacePublisher interface {
-	PublishGeneratedMarkdown(ctx context.Context, projectID, userID uuid.UUID, req spaceapi.PublishGeneratedMarkdownRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error)
+	PublishGeneratedMarkdown(ctx context.Context, projectID, userID uuid.UUID, req PublishGeneratedMarkdownRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error)
+}
+
+type PublishGeneratedMarkdownRequest struct {
+	Path            string
+	Content         string
+	Visibility      string
+	ChangeSummary   string
+	Overwrite       bool
+	SourceSessionID *uuid.UUID
+	Metadata        map[string]any
 }
 
 type DiagramAssetTagInput struct {
@@ -604,7 +613,7 @@ func (s *Service) PublishDraftToSpace(ctx context.Context, userID, documentID uu
 		metadata["agent_session_id"] = sourceSessionID.String()
 	}
 
-	item, spaceRevision, err := s.spacePublisher.PublishGeneratedMarkdown(ctx, projectID, userID, spaceapi.PublishGeneratedMarkdownRequest{
+	item, spaceRevision, err := s.spacePublisher.PublishGeneratedMarkdown(ctx, projectID, userID, PublishGeneratedMarkdownRequest{
 		Path:            targetPath,
 		Content:         revision.MarkdownSnapshot,
 		Visibility:      visibility,
@@ -614,7 +623,7 @@ func (s *Service) PublishDraftToSpace(ctx context.Context, userID, documentID uu
 		Metadata:        metadata,
 	})
 	if err != nil {
-		return nil, nil, nil, nil, mapSpacePublishError(err)
+		return nil, nil, nil, nil, err
 	}
 	return doc, revision, item, spaceRevision, nil
 }
@@ -3290,19 +3299,6 @@ func defaultSpacePathForDocument(title string) string {
 		slug = "workbench-doc"
 	}
 	return "docs/" + slug + ".md"
-}
-
-func mapSpacePublishError(err error) error {
-	switch {
-	case errors.Is(err, spaceapi.ErrItemAlreadyExists), errors.Is(err, spaceapi.ErrSpaceTargetExists), errors.Is(err, spaceapi.ErrRevisionConflict):
-		return ErrSpacePublishConflict
-	case errors.Is(err, spaceapi.ErrProjectNotFound), errors.Is(err, spaceapi.ErrNotAuthorized):
-		return ErrProjectNotFound
-	case errors.Is(err, spaceapi.ErrInvalidPath), errors.Is(err, spaceapi.ErrUnsupportedContent), errors.Is(err, spaceapi.ErrUploadTooLarge):
-		return ErrInvalidRequest
-	default:
-		return err
-	}
 }
 
 func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, operation string, template *templateVersionRecord, diagramRefs []diagramReference) string {
