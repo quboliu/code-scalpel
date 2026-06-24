@@ -178,7 +178,7 @@ func run() int {
 		cfg.Worker.GraphWriteLockPollInterval,
 	)
 	graphReadModel := readmodel.NewNeo4j(neo4j)
-	insightsPrebuilder := graphapi.NewService(db, neo4j, cfg.Graph).WithReadModel(graphReadModel)
+	insightsPrebuilder := graphapi.NewService(db, cfg.Graph).WithReadModel(graphReadModel)
 	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB,
 		neo4jclient.WithLayoutOptions(graphlayout.Options{
 			StructuralPackageThreshold: cfg.Graph.LayoutStructuralPackageThreshold,

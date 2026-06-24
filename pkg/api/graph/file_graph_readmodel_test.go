@@ -35,7 +35,7 @@ func TestGetFileGraphUsesInjectedFileGraphReader(t *testing.T) {
 		},
 		MaxExternals: map[string]int{},
 	}
-	svc := NewService(db, nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{fileGraph: reader})
+	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{fileGraph: reader})
 
 	got, err := svc.GetFileGraph(context.Background(), projectID, ownerID, filePath)
 	if err != nil {

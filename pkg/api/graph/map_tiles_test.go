@@ -27,7 +27,7 @@ func setupMapAPI(t *testing.T) (*gin.Engine, uuid.UUID, uuid.UUID, *maptile.Stor
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	svc := NewService(db, nil, config.GraphConfig{})
+	svc := NewService(db, config.GraphConfig{})
 	handler := NewHandler(svc)
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))
@@ -142,7 +142,7 @@ func TestMapManifestForbiddenForNonOwner(t *testing.T) {
 	otherID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	svc := NewService(db, nil, config.GraphConfig{})
+	svc := NewService(db, config.GraphConfig{})
 	seedMap(t, svc.mapTileStore, projectID)
 	handler := NewHandler(svc)
 	router := gin.New()

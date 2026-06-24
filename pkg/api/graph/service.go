@@ -42,7 +42,6 @@ var (
 // Service handles graph query business logic.
 type Service struct {
 	db              *gorm.DB
-	neo4jClient     *neo4j.Client
 	rawReader       query.RawReader
 	insightReader   query.InsightReader
 	cfgReader       query.CFGReader
@@ -116,7 +115,7 @@ type codeGraphEntry struct {
 }
 
 // NewService creates a new graph service.
-func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, genCfg ...config.GenerationConfig) *Service {
+func NewService(db *gorm.DB, cfg config.GraphConfig, genCfg ...config.GenerationConfig) *Service {
 	ttl := cfg.InsightsCacheTTL
 	if ttl <= 0 {
 		ttl = 10 * time.Minute
@@ -131,7 +130,6 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 	}
 	svc := &Service{
 		db:                    db,
-		neo4jClient:           neo4jClient,
 		graphCache:            make(map[string]graphCacheEntry),
 		cardsUaKnowledgeCache: make(map[string]cardsUaKnowledgeCacheEntry),
 		insightsCache:         make(map[string]insightsCacheEntry),

@@ -26,7 +26,7 @@ func TestGetCardsUaKnowledgeGraphReturnsNoContentWhenProducerIsNotReady(t *testi
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	handler := NewHandler(NewService(db, nil, config.GraphConfig{}))
+	handler := NewHandler(NewService(db, config.GraphConfig{}))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))
 
@@ -51,7 +51,7 @@ func TestGetCardsUaKnowledgeGraphKeepsProjectAuthorization(t *testing.T) {
 	otherID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	handler := NewHandler(NewService(db, nil, config.GraphConfig{}))
+	handler := NewHandler(NewService(db, config.GraphConfig{}))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(otherID))
 
@@ -89,7 +89,7 @@ func TestGetCardsUaKnowledgeGraphUsesInjectedKnowledgeReader(t *testing.T) {
 		},
 		MaxNodes: map[string]int{},
 	}
-	svc := NewService(db, nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{knowledge: reader})
+	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{knowledge: reader})
 
 	got, err := svc.GetCardsUaKnowledgeGraph(context.Background(), projectID, ownerID)
 	if err != nil {
@@ -124,7 +124,7 @@ func TestLatestGraphAnalysisVersionIgnoresLaterNonAnalysisJobs(t *testing.T) {
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeLayoutRebuild, models.JobStatusSuccess, layoutAt)
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeHookExecute, models.JobStatusSuccess, hookAt)
 
-	got, err := NewService(db, nil, config.GraphConfig{}).latestGraphAnalysisVersion(context.Background(), projectID)
+	got, err := NewService(db, config.GraphConfig{}).latestGraphAnalysisVersion(context.Background(), projectID)
 	if err != nil {
 		t.Fatalf("latestGraphAnalysisVersion: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestGetProjectInsightsUsesLatestCodeAnalysisVersion(t *testing.T) {
 		Summary: GraphInsightsSummary{Packages: 99},
 	})
 
-	got, err := NewService(db, nil, config.GraphConfig{}).GetProjectInsights(context.Background(), projectID, ownerID)
+	got, err := NewService(db, config.GraphConfig{}).GetProjectInsights(context.Background(), projectID, ownerID)
 	if err != nil {
 		t.Fatalf("GetProjectInsights: %v", err)
 	}

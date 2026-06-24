@@ -35,7 +35,7 @@ func TestAnalysisListPackagesUsesInjectedReader(t *testing.T) {
 			}}, nil
 		},
 	}
-	svc := NewService(nil, nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{analysis: reader})
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{analysis: reader})
 	handler := NewHandler(svc)
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
@@ -64,7 +64,7 @@ func TestAnalysisRouteReturnsUnavailableWhenReaderMissing(t *testing.T) {
 
 	projectID := uuid.New()
 	userID := uuid.New()
-	handler := NewHandler(NewService(nil, nil, config.GraphConfig{}))
+	handler := NewHandler(NewService(nil, config.GraphConfig{}))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
 

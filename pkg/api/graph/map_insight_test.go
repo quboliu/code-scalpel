@@ -25,7 +25,7 @@ func TestGetMapEntityInsightCreatesFallbackAndCaches(t *testing.T) {
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	svc := NewService(db, nil, config.GraphConfig{})
+	svc := NewService(db, config.GraphConfig{})
 	req := GraphMapInsightRequest{
 		Kind:  "symbol",
 		Key:   "sym-1",
@@ -80,7 +80,7 @@ func TestGetMapEntityInsightRejectsLargeContext(t *testing.T) {
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	svc := NewService(db, nil, config.GraphConfig{})
+	svc := NewService(db, config.GraphConfig{})
 	_, err := svc.GetMapEntityInsight(context.Background(), projectID, ownerID, GraphMapInsightRequest{
 		Kind:    "file",
 		Key:     "main.go",
@@ -101,7 +101,7 @@ func TestMapEntityInsightHandler(t *testing.T) {
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	handler := NewHandler(NewService(db, nil, config.GraphConfig{}))
+	handler := NewHandler(NewService(db, config.GraphConfig{}))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))
 

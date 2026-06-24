@@ -44,7 +44,7 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 			},
 		},
 	}
-	svc := NewService(nil, nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		raw: memstore.RawFake{},
 		cfg: cfg,
 	})
@@ -63,7 +63,7 @@ func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 }
 
 func TestServiceReadModelMissingReturnsConfiguredError(t *testing.T) {
-	svc := NewService(nil, nil, config.GraphConfig{})
+	svc := NewService(nil, config.GraphConfig{})
 
 	if _, err := svc.rawCypher(context.Background(), "p1", "MATCH (n) RETURN n", 10); !errors.Is(err, ErrGraphReadModelNotConfigured) {
 		t.Fatalf("rawCypher err = %v, want ErrGraphReadModelNotConfigured", err)

@@ -69,7 +69,7 @@ func TestCatalogMethodsUseInjectedCatalogReader(t *testing.T) {
 		},
 		Limits: map[string]int{},
 	}
-	svc := NewService(db, nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{catalog: reader})
+	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{catalog: reader})
 
 	summary, err := svc.GetCatalogSummary(context.Background(), projectID, ownerID)
 	if err != nil {
