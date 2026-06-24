@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
@@ -1185,8 +1184,8 @@ func (h *Handler) SaveProposalDiagramAsset(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, SaveProposalDiagramAssetResponse{
 		Proposal:          toProposalResponse(proposal),
-		DiagramSet:        diagramsetapi.ToDiagramResponse(diagram),
-		DiagramSetVersion: diagramsetapi.ToVersionResponse(*version),
+		DiagramSet:        toDiagramAssetResponse(diagram),
+		DiagramSetVersion: toDiagramAssetVersionResponse(*version),
 		DiagramBlock:      ProposalDiagramBlockResponse(block),
 	})
 }
