@@ -23,7 +23,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
@@ -35,12 +35,15 @@ var (
 	ErrNoSuccessfulAnalysisForLayout  = errors.New("successful analysis required for layout rebuild")
 	ErrGraphMapInsightInvalidRequest  = errors.New("invalid map insight request")
 	ErrGraphMapInsightContextTooLarge = errors.New("map insight context is too large")
+	ErrGraphReadModelNotConfigured    = errors.New("graph read model not configured")
 )
 
 // Service handles graph query business logic.
 type Service struct {
 	db          *gorm.DB
 	neo4jClient *neo4j.Client
+	rawReader   query.RawReader
+	cfgReader   query.CFGReader
 	llmProvider generation.CompletionProvider
 	llmModel    string
 	ragPipeline *rag.Pipeline
@@ -73,6 +76,13 @@ type Service struct {
 	codeGraphMu      sync.RWMutex
 	codeGraphCache   map[string]codeGraphEntry
 	cardsUaCodeGroup singleflight.Group
+}
+
+// ReadModel is the Graph HTTP service's read-model Interface. The concrete
+// production Module lives in pkg/graph/readmodel; tests can pass fakes.
+type ReadModel interface {
+	RawReader() query.RawReader
+	CFGReader() query.CFGReader
 }
 
 type mapGeoEntry struct {
@@ -135,6 +145,30 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 // SetRAGPipeline injects the RAG pipeline after construction (avoids circular dependencies).
 func (s *Service) SetRAGPipeline(pipeline *rag.Pipeline) {
 	s.ragPipeline = pipeline
+}
+
+// WithReadModel injects typed graph readers after construction.
+func (s *Service) WithReadModel(readModel ReadModel) *Service {
+	if readModel == nil {
+		return s
+	}
+	s.rawReader = readModel.RawReader()
+	s.cfgReader = readModel.CFGReader()
+	return s
+}
+
+func (s *Service) rawCypher(ctx context.Context, projectID, cypher string, maxRows int) (*neo4j.CypherQueryResult, error) {
+	if s.rawReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	return s.rawReader.RawCypher(ctx, projectID, cypher, maxRows)
+}
+
+func (s *Service) functionCFG(ctx context.Context, projectID, functionID string) (query.CFGData, error) {
+	if s.cfgReader == nil {
+		return query.CFGData{}, ErrGraphReadModelNotConfigured
+	}
+	return s.cfgReader.FunctionCFG(ctx, projectID, functionID)
 }
 
 // GetProjectGraph retrieves graph data for a project.
@@ -1502,7 +1536,7 @@ func (s *Service) ExecuteQuery(ctx context.Context, projectID, userID uuid.UUID,
 		return nil, err
 	}
 
-	result, err := neo4jstore.NewRawAdapter(s.neo4jClient).RawCypher(ctx, projectID.String(), cypher, 200)
+	result, err := s.rawCypher(ctx, projectID.String(), cypher, 200)
 	if err != nil {
 		return nil, err
 	}
@@ -1688,7 +1722,7 @@ func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, quest
 	if result.Cypher != "" {
 		cypher := sanitizeGeneratedCypher(result.Cypher)
 		resp.Cypher = cypher
-		queryResult, err := neo4jstore.NewRawAdapter(s.neo4jClient).RawCypher(ctx, projectID.String(), cypher, 200)
+		queryResult, err := s.rawCypher(ctx, projectID.String(), cypher, 200)
 		if err != nil {
 			slog.Warn("RAG Cypher execution failed", "cypher", cypher, "error", err)
 			resp.Error = formatCypherError(err)
@@ -1738,7 +1772,7 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 	}
 
 	if cypher != "" {
-		queryResult, err := neo4jstore.NewRawAdapter(s.neo4jClient).RawCypher(ctx, projectID.String(), cypher, 200)
+		queryResult, err := s.rawCypher(ctx, projectID.String(), cypher, 200)
 		if err != nil {
 			slog.Warn("QA Cypher execution failed", "cypher", cypher, "error", err)
 			resp.Error = formatCypherError(err)
@@ -2043,11 +2077,10 @@ func (s *Service) GetFunctionCFG(ctx context.Context, projectID, userID uuid.UUI
 		return nil, err
 	}
 
-	// CFG query routed through the parameterized CFGReader seam (S-3): function_id
-	// is a BOUND parameter, not interpolated into Cypher (kills the former
-	// fmt.Sprintf-into-Cypher + hand-rolled quote escaping). Cypher now lives in
-	// neo4jstore, the single author.
-	data, err := neo4jstore.NewCFGAdapter(s.neo4jClient).FunctionCFG(ctx, projectID.String(), functionID)
+	// CFG query routed through the parameterized CFGReader seam: function_id is a
+	// BOUND parameter, not interpolated into Cypher. Production Adapter wiring
+	// lives in pkg/graph/readmodel.
+	data, err := s.functionCFG(ctx, projectID.String(), functionID)
 	if err != nil {
 		return nil, err
 	}

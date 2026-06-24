@@ -130,8 +130,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// 布局重建已改为「server 入队 layout_rebuild job → worker 执行」（方案二）。
 	// API server 跑 distroless 镜像、起不了 ELK 的 node 子进程，故此处不再注入
 	// 进程内 precomputer；布局计算统一由持有 layoutPrecomputer 的 worker 完成。
-	graphService := graph.NewService(r.db, r.neo4jClient, r.cfg.Graph, r.cfg.Generation)
 	graphReadModel := readmodel.NewNeo4j(r.neo4jClient)
+	graphService := graph.NewService(r.db, r.neo4jClient, r.cfg.Graph, r.cfg.Generation).WithReadModel(graphReadModel)
 	r.graphSvc = graphService
 	filesService := files.NewService(r.db, r.s3Client)
 

@@ -1,0 +1,56 @@
+package graph
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
+)
+
+type serviceTestReadModel struct {
+	raw query.RawReader
+	cfg query.CFGReader
+}
+
+func (m serviceTestReadModel) RawReader() query.RawReader { return m.raw }
+func (m serviceTestReadModel) CFGReader() query.CFGReader { return m.cfg }
+
+func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
+	cfg := &memstore.CFGFake{
+		Data: map[string]map[string]query.CFGData{
+			"p1": {
+				"fn1": {Blocks: []query.CFGBlockRow{{ID: "bb1", Name: "BB1"}}},
+			},
+		},
+	}
+	svc := NewService(nil, nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
+		raw: memstore.RawFake{},
+		cfg: cfg,
+	})
+
+	if _, err := svc.rawCypher(context.Background(), "p1", "MATCH (n) RETURN n", 10); !errors.Is(err, query.ErrRawUnsupported) {
+		t.Fatalf("rawCypher err = %v, want ErrRawUnsupported from injected raw reader", err)
+	}
+
+	got, err := svc.functionCFG(context.Background(), "p1", "fn1")
+	if err != nil {
+		t.Fatalf("functionCFG returned error: %v", err)
+	}
+	if len(got.Blocks) != 1 || got.Blocks[0].ID != "bb1" {
+		t.Fatalf("functionCFG returned %+v, want injected CFG data", got)
+	}
+}
+
+func TestServiceReadModelMissingReturnsConfiguredError(t *testing.T) {
+	svc := NewService(nil, nil, config.GraphConfig{})
+
+	if _, err := svc.rawCypher(context.Background(), "p1", "MATCH (n) RETURN n", 10); !errors.Is(err, ErrGraphReadModelNotConfigured) {
+		t.Fatalf("rawCypher err = %v, want ErrGraphReadModelNotConfigured", err)
+	}
+	if _, err := svc.functionCFG(context.Background(), "p1", "fn1"); !errors.Is(err, ErrGraphReadModelNotConfigured) {
+		t.Fatalf("functionCFG err = %v, want ErrGraphReadModelNotConfigured", err)
+	}
+}

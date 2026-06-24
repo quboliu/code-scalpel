@@ -26,6 +26,7 @@ type Readers struct {
 	Insights  query.InsightReader
 	Traversal query.TraversalReader
 	Raw       query.RawReader
+	CFG       query.CFGReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -49,6 +50,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Insights:  neo4jstore.NewInsightAdapter(client),
 		Traversal: neo4jstore.NewTraversalAdapter(client),
 		Raw:       neo4jstore.NewRawAdapter(client),
+		CFG:       neo4jstore.NewCFGAdapter(client),
 	})
 }
 
@@ -82,4 +84,12 @@ func (m *Model) RawReader() query.RawReader {
 		return nil
 	}
 	return m.readers.Raw
+}
+
+// CFGReader returns the control-flow graph Interface used by Graph HTTP views.
+func (m *Model) CFGReader() query.CFGReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.CFG
 }
