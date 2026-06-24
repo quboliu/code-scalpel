@@ -44,6 +44,7 @@ type Service struct {
 	neo4jClient *neo4j.Client
 	rawReader   query.RawReader
 	cfgReader   query.CFGReader
+	codeReader  query.CodeDisplayReader
 	llmProvider generation.CompletionProvider
 	llmModel    string
 	ragPipeline *rag.Pipeline
@@ -83,6 +84,7 @@ type Service struct {
 type ReadModel interface {
 	RawReader() query.RawReader
 	CFGReader() query.CFGReader
+	CodeDisplayReader() query.CodeDisplayReader
 }
 
 type mapGeoEntry struct {
@@ -154,6 +156,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	}
 	s.rawReader = readModel.RawReader()
 	s.cfgReader = readModel.CFGReader()
+	s.codeReader = readModel.CodeDisplayReader()
 	return s
 }
 

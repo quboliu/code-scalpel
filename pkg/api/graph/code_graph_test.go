@@ -1,11 +1,13 @@
 package graph
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -13,6 +15,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
 func TestGetCardsUaCodeGraphReturnsNoContentWhenProducerIsNotReady(t *testing.T) {
@@ -58,6 +61,46 @@ func TestGetCardsUaCodeGraphKeepsProjectAuthorization(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusForbidden, rec.Body.String())
+	}
+}
+
+func TestGetCardsUaCodeGraphUsesInjectedCodeDisplayReader(t *testing.T) {
+	db := newLayoutRebuildTestDB(t)
+	projectID := uuid.New()
+	ownerID := uuid.New()
+	insertLayoutRebuildProject(t, db, projectID, ownerID)
+	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, time.Date(2026, 6, 24, 10, 48, 0, 0, time.UTC))
+
+	projection := &neo4j.CodeDisplayProjection{
+		Nodes: []neo4j.Node{
+			{ID: "file:a.go", Type: "File", Name: "a.go", Properties: map[string]any{"file": "a.go"}},
+		},
+		Budget:     neo4j.DefaultCodeDisplayBudget(),
+		RoleTotals: map[string]neo4j.CodeProjectionCount{"file": {Available: 1, Returned: 1}},
+		EdgeTotals: map[string]neo4j.CodeProjectionCount{},
+	}
+	svc := NewService(db, nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
+		code: &memstore.CodeDisplayFake{
+			Projections: map[string]*neo4j.CodeDisplayProjection{projectID.String(): projection},
+		},
+	})
+
+	body, etag, err := svc.GetCardsUaCodeGraph(context.Background(), projectID, ownerID)
+	if err != nil {
+		t.Fatalf("GetCardsUaCodeGraph: %v", err)
+	}
+	if len(body) == 0 || etag == "" {
+		t.Fatalf("body len=%d etag=%q, want non-empty body and etag", len(body), etag)
+	}
+	var got CardsUaCodeGraphResponse
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if got.Kind != "code" {
+		t.Fatalf("kind = %q, want code", got.Kind)
+	}
+	if len(got.Nodes) != 1 || got.Nodes[0].ID != "file:a.go" {
+		t.Fatalf("nodes = %+v, want injected projection node", got.Nodes)
 	}
 }
 

@@ -11,12 +11,14 @@ import (
 )
 
 type serviceTestReadModel struct {
-	raw query.RawReader
-	cfg query.CFGReader
+	raw  query.RawReader
+	cfg  query.CFGReader
+	code query.CodeDisplayReader
 }
 
-func (m serviceTestReadModel) RawReader() query.RawReader { return m.raw }
-func (m serviceTestReadModel) CFGReader() query.CFGReader { return m.cfg }
+func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
+func (m serviceTestReadModel) CFGReader() query.CFGReader                 { return m.cfg }
+func (m serviceTestReadModel) CodeDisplayReader() query.CodeDisplayReader { return m.code }
 
 func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{

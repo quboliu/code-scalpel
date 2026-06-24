@@ -88,7 +88,7 @@ func (s *Service) GetCardsUaCodeGraph(ctx context.Context, projectID, userID uui
 	if err != nil {
 		return nil, "", err
 	}
-	if s.neo4jClient == nil {
+	if s.codeReader == nil {
 		return nil, "", ErrCardsUaCodeGraphNotAvailable
 	}
 
@@ -108,7 +108,7 @@ func (s *Service) GetCardsUaCodeGraph(ctx context.Context, projectID, userID uui
 		if entry, ok := s.getCachedCardsUaCode(pid, signature); ok {
 			return entry, nil
 		}
-		projection, perr := s.neo4jClient.ReadCodeDisplayProjection(ctx, pid, budget)
+		projection, perr := s.codeReader.ReadCodeDisplayProjection(ctx, pid, budget)
 		if perr != nil {
 			return nil, perr
 		}

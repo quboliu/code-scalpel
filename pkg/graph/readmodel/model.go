@@ -27,6 +27,7 @@ type Readers struct {
 	Traversal query.TraversalReader
 	Raw       query.RawReader
 	CFG       query.CFGReader
+	Code      query.CodeDisplayReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -51,6 +52,9 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Traversal: neo4jstore.NewTraversalAdapter(client),
 		Raw:       neo4jstore.NewRawAdapter(client),
 		CFG:       neo4jstore.NewCFGAdapter(client),
+		// *neo4j.Client itself satisfies query.CodeDisplayReader. The projection
+		// DTOs still live in pkg/graph/neo4j until a later DTO ownership slice.
+		Code: client,
 	})
 }
 
@@ -92,4 +96,12 @@ func (m *Model) CFGReader() query.CFGReader {
 		return nil
 	}
 	return m.readers.CFG
+}
+
+// CodeDisplayReader returns the Cards native CodeGraph projection Interface.
+func (m *Model) CodeDisplayReader() query.CodeDisplayReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Code
 }

@@ -21,12 +21,14 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	traversal := &memstore.TraversalFake{}
 	raw := memstore.RawFake{}
 	cfg := &memstore.CFGFake{}
+	code := &memstore.CodeDisplayFake{}
 	model := NewWithReaders(Readers{
 		Search:    search,
 		Insights:  insights,
 		Traversal: traversal,
 		Raw:       raw,
 		CFG:       cfg,
+		Code:      code,
 	})
 
 	if got := model.SearchReader(); got != search {
@@ -43,6 +45,9 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	}
 	if got := model.CFGReader(); got != cfg {
 		t.Fatalf("CFGReader() returned %T, want configured reader", got)
+	}
+	if got := model.CodeDisplayReader(); got != code {
+		t.Fatalf("CodeDisplayReader() returned %T, want configured reader", got)
 	}
 }
 
@@ -63,5 +68,8 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	}
 	if got := model.CFGReader(); got != nil {
 		t.Fatalf("CFGReader() = %T, want nil", got)
+	}
+	if got := model.CodeDisplayReader(); got != nil {
+		t.Fatalf("CodeDisplayReader() = %T, want nil", got)
 	}
 }
