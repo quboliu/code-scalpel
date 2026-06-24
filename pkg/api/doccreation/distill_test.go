@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
@@ -41,16 +40,14 @@ type fakeDistillCompletionProvider struct {
 	contents  []string
 	err       error
 	available bool
-	requests  []generationruntime.CompletionRequest
+	requests  []DocumentCompletionRequest
 }
-
-func (f *fakeDistillCompletionProvider) Name() string { return "fake-distiller" }
 
 func (f *fakeDistillCompletionProvider) Available() bool {
 	return f.available
 }
 
-func (f *fakeDistillCompletionProvider) Complete(_ context.Context, req generationruntime.CompletionRequest) (*generationruntime.CompletionResult, error) {
+func (f *fakeDistillCompletionProvider) Complete(_ context.Context, req DocumentCompletionRequest) (*DocumentCompletionResult, error) {
 	f.requests = append(f.requests, req)
 	if f.err != nil {
 		return nil, f.err
@@ -63,10 +60,9 @@ func (f *fakeDistillCompletionProvider) Complete(_ context.Context, req generati
 		}
 		content = f.contents[index]
 	}
-	return &generationruntime.CompletionResult{
-		Provider: f.Name(),
-		Model:    req.Model,
-		Content:  content,
+	return &DocumentCompletionResult{
+		Model:   req.Model,
+		Content: content,
 	}, nil
 }
 

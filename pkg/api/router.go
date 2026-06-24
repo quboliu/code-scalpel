@@ -224,7 +224,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				docExtractionModel = "deepseek-chat"
 			}
 			docCollectionService.WithLLM(dsClient, docExtractionModel)
-			docCreationService.WithLLM(dsClient, docExtractionModel)
+			docCreationService.WithLLM(doccreationapi.NewDocumentCompletionProvider(dsClient), docExtractionModel)
 			docCreationService.WithDLPScanner(doccreationapi.NewDocumentDLPScanner(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: dsClient}, docExtractionModel)))))
 			diagramParadigmService.WithLLM(dsClient, docExtractionModel)
 		}

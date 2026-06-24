@@ -14,7 +14,6 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
-	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
 const (
@@ -97,6 +96,22 @@ type DocumentDLPScanner interface {
 	ReviewerStatus() string
 }
 
+type DocumentCompletionProvider interface {
+	Available() bool
+	Complete(ctx context.Context, req DocumentCompletionRequest) (*DocumentCompletionResult, error)
+}
+
+type DocumentCompletionRequest struct {
+	Model        string
+	SystemPrompt string
+	UserPrompt   string
+}
+
+type DocumentCompletionResult struct {
+	Model   string
+	Content string
+}
+
 type DocumentDLPScanRequest struct {
 	Text  string
 	Scope string
@@ -157,7 +172,7 @@ type Service struct {
 	dlpScanner            DocumentDLPScanner
 	webSearchAdapter      WebSearchAdapter
 	webSnapshotFetcher    WebSnapshotFetcher
-	llm                   generationruntime.CompletionProvider
+	llm                   DocumentCompletionProvider
 	llmModel              string
 }
 
@@ -196,7 +211,7 @@ func (s *Service) WithDLPScanner(scanner DocumentDLPScanner) *Service {
 	return s
 }
 
-func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model string) *Service {
+func (s *Service) WithLLM(provider DocumentCompletionProvider, model string) *Service {
 	s.llm = provider
 	s.llmModel = model
 	return s

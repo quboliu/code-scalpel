@@ -14,7 +14,6 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
-	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
@@ -359,7 +358,7 @@ func (s *Service) completeRawLLMWithModel(ctx context.Context, systemPrompt, use
 	if model == "" {
 		model = "deepseek-chat"
 	}
-	result, err := s.llm.Complete(ctx, generationruntime.CompletionRequest{
+	result, err := s.llm.Complete(ctx, DocumentCompletionRequest{
 		Model:        model,
 		SystemPrompt: systemPrompt,
 		UserPrompt:   userPrompt,
