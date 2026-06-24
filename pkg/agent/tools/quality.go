@@ -2,14 +2,15 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // --- DetectWriteConflictsTool ---
 
-type DetectWriteConflictsTool struct{ Client *neo4jclient.Client }
+type DetectWriteConflictsTool struct{ Quality query.QualityReader }
 
 func (t *DetectWriteConflictsTool) Name() string { return "detect_write_conflicts" }
 func (t *DetectWriteConflictsTool) Description() string {
@@ -28,12 +29,15 @@ func (t *DetectWriteConflictsTool) Parameters() []agent.ToolParam {
 func (t *DetectWriteConflictsTool) Validate(args map[string]any) error { return requireProjectID(args) }
 
 func (t *DetectWriteConflictsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.DetectWriteConflicts(ctx, getString(args, "project_id"))
+	if t.Quality == nil {
+		return nil, fmt.Errorf("graph quality reader not configured")
+	}
+	return t.Quality.WriteConflicts(ctx, getString(args, "project_id"))
 }
 
 // --- GetComplexityReportTool ---
 
-type GetComplexityReportTool struct{ Client *neo4jclient.Client }
+type GetComplexityReportTool struct{ Quality query.QualityReader }
 
 func (t *GetComplexityReportTool) Name() string { return "get_complexity_report" }
 func (t *GetComplexityReportTool) Description() string {
@@ -54,12 +58,15 @@ func (t *GetComplexityReportTool) Parameters() []agent.ToolParam {
 func (t *GetComplexityReportTool) Validate(args map[string]any) error { return requireProjectID(args) }
 
 func (t *GetComplexityReportTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetComplexityReport(ctx, getString(args, "project_id"), getInt(args, "min_complexity", 5), getInt(args, "limit", 50))
+	if t.Quality == nil {
+		return nil, fmt.Errorf("graph quality reader not configured")
+	}
+	return t.Quality.ComplexityReport(ctx, getString(args, "project_id"), getInt(args, "min_complexity", 5), getInt(args, "limit", 50))
 }
 
 // --- DetectDeadCodeTool ---
 
-type DetectDeadCodeTool struct{ Client *neo4jclient.Client }
+type DetectDeadCodeTool struct{ Quality query.QualityReader }
 
 func (t *DetectDeadCodeTool) Name() string { return "detect_dead_code" }
 func (t *DetectDeadCodeTool) Description() string {
@@ -79,12 +86,15 @@ func (t *DetectDeadCodeTool) Parameters() []agent.ToolParam {
 func (t *DetectDeadCodeTool) Validate(args map[string]any) error { return requireProjectID(args) }
 
 func (t *DetectDeadCodeTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.DetectDeadCode(ctx, getString(args, "project_id"), getStringSlice(args, "exclude_patterns"))
+	if t.Quality == nil {
+		return nil, fmt.Errorf("graph quality reader not configured")
+	}
+	return t.Quality.DeadCode(ctx, getString(args, "project_id"), getStringSlice(args, "exclude_patterns"))
 }
 
 // --- GetGoroutineLaunchesTool ---
 
-type GetGoroutineLaunchesTool struct{ Client *neo4jclient.Client }
+type GetGoroutineLaunchesTool struct{ Quality query.QualityReader }
 
 func (t *GetGoroutineLaunchesTool) Name() string { return "get_goroutine_launches" }
 func (t *GetGoroutineLaunchesTool) Description() string {
@@ -103,5 +113,8 @@ func (t *GetGoroutineLaunchesTool) Parameters() []agent.ToolParam {
 func (t *GetGoroutineLaunchesTool) Validate(args map[string]any) error { return requireProjectID(args) }
 
 func (t *GetGoroutineLaunchesTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	return t.Client.GetGoroutineLaunches(ctx, getString(args, "project_id"))
+	if t.Quality == nil {
+		return nil, fmt.Errorf("graph quality reader not configured")
+	}
+	return t.Quality.GoroutineLaunches(ctx, getString(args, "project_id"))
 }

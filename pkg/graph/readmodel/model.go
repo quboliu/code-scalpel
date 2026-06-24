@@ -40,6 +40,7 @@ type Readers struct {
 	Dependency query.DependencyReader
 	CallGraph  query.CallGraphReader
 	Relations  query.EntityRelationReader
+	Quality    query.QualityReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -79,6 +80,7 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Dependency: neo4jstore.NewDependencyAdapter(client),
 		CallGraph:  neo4jstore.NewCallGraphAdapter(client),
 		Relations:  neo4jstore.NewEntityRelationAdapter(client),
+		Quality:    neo4jstore.NewQualityAdapter(client),
 	})
 }
 
@@ -224,4 +226,12 @@ func (m *Model) EntityRelationReader() query.EntityRelationReader {
 		return nil
 	}
 	return m.readers.Relations
+}
+
+// QualityReader returns the code-quality graph Interface used by Agent tools.
+func (m *Model) QualityReader() query.QualityReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Quality
 }

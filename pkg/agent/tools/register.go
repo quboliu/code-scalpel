@@ -17,6 +17,7 @@ type GraphReadModel interface {
 	DependencyReader() query.DependencyReader
 	CallGraphReader() query.CallGraphReader
 	EntityRelationReader() query.EntityRelationReader
+	QualityReader() query.QualityReader
 }
 
 // RegisterGraphTools registers all Neo4j-backed graph analysis tools.
@@ -36,6 +37,7 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	var dependency query.DependencyReader
 	var callGraph query.CallGraphReader
 	var relations query.EntityRelationReader
+	var quality query.QualityReader
 	if readModel != nil {
 		insights = readModel.InsightReader()
 		traversal = readModel.TraversalReader()
@@ -44,6 +46,7 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 		dependency = readModel.DependencyReader()
 		callGraph = readModel.CallGraphReader()
 		relations = readModel.EntityRelationReader()
+		quality = readModel.QualityReader()
 	}
 
 	// Advanced graph tools — routed through the pkg/graph/query seams, with
@@ -65,11 +68,11 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, readM
 	r.MustRegister(&GetImplementationsTool{Relations: relations})
 	r.MustRegister(&GetInterfacesOfTool{Relations: relations})
 	r.MustRegister(&GetFieldAccessTool{Relations: relations})
-	r.MustRegister(&DetectWriteConflictsTool{Client: client})
-	r.MustRegister(&GetComplexityReportTool{Client: client})
-	r.MustRegister(&DetectDeadCodeTool{Client: client})
+	r.MustRegister(&DetectWriteConflictsTool{Quality: quality})
+	r.MustRegister(&GetComplexityReportTool{Quality: quality})
+	r.MustRegister(&DetectDeadCodeTool{Quality: quality})
 	r.MustRegister(&GetCouplingReportTool{Dependency: dependency})
-	r.MustRegister(&GetGoroutineLaunchesTool{Client: client})
+	r.MustRegister(&GetGoroutineLaunchesTool{Quality: quality})
 	r.MustRegister(&SearchEntitiesTool{Client: client})
 	r.MustRegister(&GetSourceCodeTool{FileProvider: fileProvider})
 	r.MustRegister(&ExecuteCypherTool{Raw: raw})

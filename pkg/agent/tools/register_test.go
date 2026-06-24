@@ -16,6 +16,7 @@ type registerTestReadModel struct {
 	dependency query.DependencyReader
 	callGraph  query.CallGraphReader
 	relations  query.EntityRelationReader
+	quality    query.QualityReader
 }
 
 func newRegisterTestReadModel() registerTestReadModel {
@@ -27,6 +28,7 @@ func newRegisterTestReadModel() registerTestReadModel {
 		dependency: &memstore.DependencyFake{},
 		callGraph:  &memstore.CallGraphFake{},
 		relations:  &memstore.EntityRelationFake{},
+		quality:    &memstore.QualityFake{},
 	}
 }
 
@@ -46,6 +48,9 @@ func (m registerTestReadModel) CallGraphReader() query.CallGraphReader {
 }
 func (m registerTestReadModel) EntityRelationReader() query.EntityRelationReader {
 	return m.relations
+}
+func (m registerTestReadModel) QualityReader() query.QualityReader {
+	return m.quality
 }
 
 func TestRegisterGraphToolsCount(t *testing.T) {
