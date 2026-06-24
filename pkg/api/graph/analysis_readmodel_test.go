@@ -101,6 +101,53 @@ func TestAnalysisPackageImportsUsesInjectedDependencyReader(t *testing.T) {
 	}
 }
 
+func TestAnalysisCallersUsesInjectedCallGraphReader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	projectID := uuid.New()
+	userID := uuid.New()
+	var gotProjectID string
+	var gotFunctionID string
+	var gotMaxDepth int
+	reader := &memstore.CallGraphFake{
+		CallersFunc: func(_ context.Context, projectID, functionID string, maxDepth int) ([]query.CallerInfo, error) {
+			gotProjectID = projectID
+			gotFunctionID = functionID
+			gotMaxDepth = maxDepth
+			return []query.CallerInfo{{
+				ID:        "fn:caller",
+				Name:      "caller",
+				Kind:      "function",
+				File:      "pkg/api/handler.go",
+				StartLine: 12,
+				Depth:     maxDepth,
+			}}, nil
+		},
+	}
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{callGraph: reader})
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/analysis/callers?function_id=fn-target&max_depth=4", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if gotProjectID != projectID.String() || gotFunctionID != "fn-target" || gotMaxDepth != 4 {
+		t.Fatalf("reader args project=%q function=%q depth=%d, want project=%q function=fn-target depth=4", gotProjectID, gotFunctionID, gotMaxDepth, projectID.String())
+	}
+	var got []query.CallerInfo
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != "fn:caller" || got[0].Depth != 4 {
+		t.Fatalf("callers response = %#v, want injected caller", got)
+	}
+}
+
 func TestAnalysisRouteReturnsUnavailableWhenReaderMissing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

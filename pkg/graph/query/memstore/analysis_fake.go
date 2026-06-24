@@ -10,10 +10,6 @@ import (
 
 // AnalysisFake is a scriptable in-memory query.AnalysisReader for route tests.
 type AnalysisFake struct {
-	GetCallersFunc           func(context.Context, string, string, int) ([]neo4jclient.CallerInfo, error)
-	GetCalleesFunc           func(context.Context, string, string, int) ([]neo4jclient.CallerInfo, error)
-	GetCallPathFunc          func(context.Context, string, string, string, int) (*neo4jclient.CallPath, error)
-	GetCallHotspotsFunc      func(context.Context, string, int) ([]neo4jclient.HotspotEntry, error)
 	AnalyzeImpactFunc        func(context.Context, string, string, int) (*neo4jclient.ImpactReport, error)
 	GetImplementationsFunc   func(context.Context, string, string) ([]neo4jclient.ImplementorInfo, error)
 	GetInterfacesOfFunc      func(context.Context, string, string) ([]neo4jclient.InterfaceInfo, error)
@@ -27,34 +23,6 @@ type AnalysisFake struct {
 }
 
 var _ query.AnalysisReader = (*AnalysisFake)(nil)
-
-func (f *AnalysisFake) GetCallers(ctx context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
-	if f != nil && f.GetCallersFunc != nil {
-		return f.GetCallersFunc(ctx, projectID, functionID, maxDepth)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetCallees(ctx context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
-	if f != nil && f.GetCalleesFunc != nil {
-		return f.GetCalleesFunc(ctx, projectID, functionID, maxDepth)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetCallPath(ctx context.Context, projectID, fromID, toID string, maxDepth int) (*neo4jclient.CallPath, error) {
-	if f != nil && f.GetCallPathFunc != nil {
-		return f.GetCallPathFunc(ctx, projectID, fromID, toID, maxDepth)
-	}
-	return nil, nil
-}
-
-func (f *AnalysisFake) GetCallHotspots(ctx context.Context, projectID string, limit int) ([]neo4jclient.HotspotEntry, error) {
-	if f != nil && f.GetCallHotspotsFunc != nil {
-		return f.GetCallHotspotsFunc(ctx, projectID, limit)
-	}
-	return nil, nil
-}
 
 func (f *AnalysisFake) AnalyzeImpact(ctx context.Context, projectID, entityID string, maxDepth int) (*neo4jclient.ImpactReport, error) {
 	if f != nil && f.AnalyzeImpactFunc != nil {

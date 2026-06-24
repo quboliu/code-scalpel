@@ -146,7 +146,7 @@ func (h *Handler) DetectCircularDeps(c *gin.Context) {
 
 // GetCallers returns upstream callers of a function.
 func (h *Handler) GetCallers(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveCallGraphProject(c)
 	if !ok {
 		return
 	}
@@ -156,7 +156,7 @@ func (h *Handler) GetCallers(c *gin.Context) {
 		return
 	}
 	maxDepth, _ := strconv.Atoi(c.DefaultQuery("max_depth", "3"))
-	result, err := client.GetCallers(c.Request.Context(), projectID.String(), funcID, maxDepth)
+	result, err := reader.Callers(c.Request.Context(), projectID.String(), funcID, maxDepth)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -166,7 +166,7 @@ func (h *Handler) GetCallers(c *gin.Context) {
 
 // GetCallees returns downstream callees of a function.
 func (h *Handler) GetCallees(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveCallGraphProject(c)
 	if !ok {
 		return
 	}
@@ -176,7 +176,7 @@ func (h *Handler) GetCallees(c *gin.Context) {
 		return
 	}
 	maxDepth, _ := strconv.Atoi(c.DefaultQuery("max_depth", "3"))
-	result, err := client.GetCallees(c.Request.Context(), projectID.String(), funcID, maxDepth)
+	result, err := reader.Callees(c.Request.Context(), projectID.String(), funcID, maxDepth)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -186,7 +186,7 @@ func (h *Handler) GetCallees(c *gin.Context) {
 
 // GetCallPath finds the shortest call path between two functions.
 func (h *Handler) GetCallPath(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveCallGraphProject(c)
 	if !ok {
 		return
 	}
@@ -197,7 +197,7 @@ func (h *Handler) GetCallPath(c *gin.Context) {
 		return
 	}
 	maxDepth, _ := strconv.Atoi(c.DefaultQuery("max_depth", "15"))
-	result, err := client.GetCallPath(c.Request.Context(), projectID.String(), fromID, toID, maxDepth)
+	result, err := reader.CallPath(c.Request.Context(), projectID.String(), fromID, toID, maxDepth)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -207,12 +207,12 @@ func (h *Handler) GetCallPath(c *gin.Context) {
 
 // GetCallHotspots returns the most-called functions.
 func (h *Handler) GetCallHotspots(c *gin.Context) {
-	projectID, client, ok := h.resolveProject(c)
+	projectID, reader, ok := h.resolveCallGraphProject(c)
 	if !ok {
 		return
 	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	result, err := client.GetCallHotspots(c.Request.Context(), projectID.String(), limit)
+	result, err := reader.CallHotspots(c.Request.Context(), projectID.String(), limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		return
@@ -457,6 +457,21 @@ func (h *Handler) resolveProject(c *gin.Context) (uuid.UUID, query.AnalysisReade
 	}
 
 	reader := h.service.analysisReader
+	if reader == nil {
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
+		return uuid.Nil, nil, false
+	}
+
+	return projectID, reader, true
+}
+
+func (h *Handler) resolveCallGraphProject(c *gin.Context) (uuid.UUID, query.CallGraphReader, bool) {
+	projectID, ok := h.resolveProjectID(c)
+	if !ok {
+		return uuid.Nil, nil, false
+	}
+
+	reader := h.service.callGraphReader
 	if reader == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Graph database unavailable"})
 		return uuid.Nil, nil, false

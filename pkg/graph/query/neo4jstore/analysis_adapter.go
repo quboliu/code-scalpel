@@ -19,22 +19,6 @@ func NewAnalysisAdapter(client *neo4jclient.Client) *AnalysisAdapter {
 
 var _ query.AnalysisReader = (*AnalysisAdapter)(nil)
 
-func (a *AnalysisAdapter) GetCallers(ctx context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
-	return a.client.GetCallers(ctx, projectID, functionID, maxDepth)
-}
-
-func (a *AnalysisAdapter) GetCallees(ctx context.Context, projectID, functionID string, maxDepth int) ([]neo4jclient.CallerInfo, error) {
-	return a.client.GetCallees(ctx, projectID, functionID, maxDepth)
-}
-
-func (a *AnalysisAdapter) GetCallPath(ctx context.Context, projectID, fromID, toID string, maxDepth int) (*neo4jclient.CallPath, error) {
-	return a.client.GetCallPath(ctx, projectID, fromID, toID, maxDepth)
-}
-
-func (a *AnalysisAdapter) GetCallHotspots(ctx context.Context, projectID string, limit int) ([]neo4jclient.HotspotEntry, error) {
-	return a.client.GetCallHotspots(ctx, projectID, limit)
-}
-
 func (a *AnalysisAdapter) AnalyzeImpact(ctx context.Context, projectID, entityID string, maxDepth int) (*neo4jclient.ImpactReport, error) {
 	return a.client.AnalyzeImpact(ctx, projectID, entityID, maxDepth)
 }
