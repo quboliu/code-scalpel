@@ -33,3 +33,8 @@
 | 29 | `apply_patch` | 更新验证记录、交付总结和命令记录 | 成功 |
 | 30 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251257-doccreation-agent-request-context/*.md && git diff --check && git status --short --branch && git diff --stat` | 归一化任务文档尾行并审查提交前状态 | 成功 |
 | 31 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251257-doccreation-agent-request-context/*.md && git diff --check && git add pkg/api/doccreation/agent_request.go pkg/api/doccreation/agent_request_test.go agentic/tasks/202606251257-doccreation-agent-request-context && git diff --cached --name-status && git diff --cached --stat` | 暂存并审查本轮重构提交范围 | 成功 |
+| 32 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251257-doccreation-agent-request-context/*.md && git diff --check && git add agentic/tasks/202606251257-doccreation-agent-request-context/commands.md && git commit -m "refactor(doccreation): 收拢 doc agent request context" -m "task: 202606251257-doccreation-agent-request-context"` | 提交本轮 Doc Agent request context 重构和任务文档 | 成功，提交 `cfbf3b1e` |
+| 33 | `apply_patch` | 补齐重构提交、命令记录提交和推送命令记录 | 成功 |
+| 34 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251257-doccreation-agent-request-context/*.md && git diff --check` | 提交命令记录前的尾行归一化和空白检查 | 成功 |
+| 35 | `git add agentic/tasks/202606251257-doccreation-agent-request-context/commands.md && git commit -m "docs(agentic): 补齐 doc agent request context 命令记录" -m "task: 202606251257-doccreation-agent-request-context"` | 提交命令记录补丁 | 成功 |
+| 36 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮重构与命令记录提交 | 成功 |
