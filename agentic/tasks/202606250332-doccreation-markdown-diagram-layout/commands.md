@@ -30,3 +30,9 @@
 | 26 | `git diff --stat` | 查看未暂存 diff 规模 | 成功；未计入 untracked 新文件 |
 | 27 | `git status --short --branch` | 验证后查看工作区 | 成功 |
 | 28 | `apply_patch` | 更新验证记录、交付总结和命令记录 | 成功 |
+| 29 | `git diff --check` | 提交前检查 whitespace | 成功 |
+| 30 | `git status --short --branch` | 提交前查看工作区 | 成功；仅本任务改动 |
+| 31 | `git diff -- pkg/api/doccreation/proposal_render.go pkg/api/doccreation/markdown_diagrams.go` | 复查代码 diff | 成功 |
+| 32 | `git add ... && git diff --cached --check && git diff --cached --name-status` | 暂存代码和任务文档并检查提交范围 | 成功；包含 6 个任务文档、`markdown_diagrams.go`、`proposal_render.go` |
+| 33 | `git commit -m "refactor(doccreation): 拆出 markdown diagram 工具文件" -m "task: 202606250332-doccreation-markdown-diagram-layout"` | 提交本轮重构切片 | 成功；`a86e3f9b` |
+| 34 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮重构切片 | 成功；远端更新到 `a86e3f9b`，GitHub 返回既有 Dependabot 漏洞告警 |
