@@ -2,9 +2,6 @@ package doccreation
 
 import (
 	"context"
-	"errors"
-	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -60,8 +57,6 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 		if err != nil {
 			return err
 		}
-		diagramSetIDs := diagramReferenceIDs(diagramRefs)
-		diagramUsages := diagramUsagesForDiagramReferences(diagramRefs)
 
 		if plan.TargetDocumentID == nil {
 			created, initialRevision, err := s.createDocumentInTx(tx, userID, CreateDocumentRequest{
@@ -95,82 +90,18 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 			plan.Status = models.DocCreationPlanStatusExecuted
 		}
 
-		operation := operationTypeForIntent(plan.OperationIntent)
-		preview := renderProposalPreview(plan, doc, operation, template, diagramRefs)
-		var sessionID *uuid.UUID
-		generatedBy := "doc_creation_rule_based"
-		if agentResult != nil && agentResult.SessionID != uuid.Nil {
-			sid := agentResult.SessionID
-			sessionID = &sid
-			generatedBy = "doc_creation_agent"
-			if agentPreview := strings.TrimSpace(agentResult.PreviewMarkdown); agentPreview != "" {
-				if operation != models.DocumentProposalOpReplaceRange {
-					agentPreview = stripDocAgentConversationalPreamble(agentPreview)
-				}
-				preview = agentPreview
-			}
-		}
-		evidenceRefs := generationEvidenceRefs(sourceProjectIDs, template, diagramSetIDs)
-		// replace_range：preview 是"选区替换片段"，跳过整文后处理（否则会把图表块/
-		// 引用脚注塞进一句话的替换里，splice 后污染选区）（codex 复审 P1）。
-		if operation != models.DocumentProposalOpReplaceRange {
-			preview = ensureDiagramBlocksInMarkdown(preview, diagramRefs)
-			preview = ensureCitationFootnotesInMarkdown(preview, evidenceRefs)
-		}
-		patch := map[string]any{
-			"operation_type":     operation,
-			"goal":               plan.Goal,
-			"plan_id":            plan.ID.String(),
-			"source_project_ids": sourceProjectIDs,
-			"diagram_set_ids":    diagramSetIDs,
-			"diagram_usages":     diagramUsages,
-			"namespace_chain":    proposalNamespaceChain(diagramSetIDs),
-			"generated_by":       generatedBy,
-			"generated_at":       time.Now().UTC().Format(time.RFC3339),
-		}
-		if sessionID != nil {
-			patch["agent_session_id"] = sessionID.String()
-			patch["agent_skill_slug"] = docCreationAgentSkillSlug
-		}
-		if template != nil {
-			patch["document_template_version_id"] = template.ID.String()
-			patch["document_template_id"] = template.TemplateID.String()
-			patch["document_template_slug"] = template.TemplateSlug
-			patch["document_template_name"] = template.TemplateName
-			patch["document_template_version_no"] = template.VersionNo
-		}
-		proposalStatus := models.DocumentProposalStatusPending
-		markdownPatch, patchedPreview, patchErr := buildMarkdownPatchForProposal(plan, doc, operation, preview, template, diagramRefs)
-		patch["markdown_patch"] = markdownPatch
-		if patchErr != nil {
-			if !errors.Is(patchErr, ErrProposalConflict) {
-				return patchErr
-			}
-			proposalStatus = models.DocumentProposalStatusConflicted
-			patch["patch_status"] = models.DocumentProposalStatusConflicted
-			patch["conflict_reason"] = "target section not found"
-		} else {
-			preview = patchedPreview
-			patch["patch_status"] = "ready"
-		}
-		patchJSON := mustMarshalMap(patch)
-
-		var baseRevisionID *uuid.UUID
-		if currentRevision != nil {
-			baseRevisionID = &currentRevision.ID
-		}
-		proposal = models.DocumentChangeProposal{
-			DocumentID:      doc.ID,
-			BaseRevisionID:  baseRevisionID,
-			SessionID:       sessionID,
-			PlanID:          &plan.ID,
-			Status:          proposalStatus,
-			OperationType:   operation,
-			PatchJSON:       patchJSON,
-			PreviewMarkdown: preview,
-			Summary:         proposalSummary(plan, operation),
-			EvidenceRefs:    evidenceRefs,
-			CreatedBy:       userID,
+		proposal, err = buildDocumentChangeProposal(proposalBuildInput{
+			userID:           userID,
+			plan:             plan,
+			doc:              doc,
+			currentRevision:  currentRevision,
+			template:         template,
+			sourceProjectIDs: sourceProjectIDs,
+			diagramRefs:      diagramRefs,
+			agentResult:      agentResult,
+		})
+		if err != nil {
+			return err
 		}
 		if err := tx.Create(&proposal).Error; err != nil {
 			return err
