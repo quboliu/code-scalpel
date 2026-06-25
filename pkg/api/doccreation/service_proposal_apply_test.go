@@ -53,6 +53,46 @@ func TestAppliedProposalRevisionModeSetsRevisionFields(t *testing.T) {
 	}
 }
 
+func TestProposalFinalizationPersistsAppliedRevisionState(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	revisionID := uuid.New()
+	userID := uuid.New()
+	proposal := models.DocumentChangeProposal{
+		ID:              uuid.New(),
+		DocumentID:      uuid.New(),
+		Status:          models.DocumentProposalStatusPending,
+		OperationType:   models.DocumentProposalOpReplaceDocument,
+		PatchJSON:       "{}",
+		PreviewMarkdown: "# 新版本",
+		EvidenceRefs:    "[]",
+		CreatedBy:       userID,
+	}
+	if err := db.Create(&proposal).Error; err != nil {
+		t.Fatalf("create proposal: %v", err)
+	}
+
+	if err := appliedProposalFinalization(revisionID).applyWithDB(db, &proposal); err != nil {
+		t.Fatalf("apply finalization: %v", err)
+	}
+	if proposal.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("proposal status = %s, want applied", proposal.Status)
+	}
+	if proposal.AppliedRevisionID == nil || *proposal.AppliedRevisionID != revisionID {
+		t.Fatalf("proposal applied revision = %v, want %s", proposal.AppliedRevisionID, revisionID)
+	}
+
+	var stored models.DocumentChangeProposal
+	if err := db.First(&stored, "id = ?", proposal.ID).Error; err != nil {
+		t.Fatalf("load stored proposal: %v", err)
+	}
+	if stored.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("stored proposal status = %s, want applied", stored.Status)
+	}
+	if stored.AppliedRevisionID == nil || *stored.AppliedRevisionID != revisionID {
+		t.Fatalf("stored proposal applied revision = %v, want %s", stored.AppliedRevisionID, revisionID)
+	}
+}
+
 func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)

@@ -23,6 +23,10 @@ _Avoid_: 任务、配置、prompt
 AI 针对某个 Document 生成的一次编辑建议，以 markdown patch 表达；在主栏以行内 diff 逐块评审，接受后产生新 Revision。
 _Avoid_: 建议、补丁、patch（单指 patch_json 字段时除外）
 
+**Proposal finalization（Proposal 终态化）**：
+Proposal 离开 `pending` 后进入 `applied` / `rejected` / `conflicted` 的 lifecycle 结果。`applied` 必须同时记录它产生的 `applied_revision_id`，因为这是 Proposal 与新 Revision 的溯源连接；`rejected` / `conflicted` 只表达 Proposal 不再可应用，不产生 Revision。
+_Avoid_: 把 Proposal finalization 当 Revision 创建本身、只写 status 而丢掉 applied revision 溯源
+
 **Revision**：
 Document 的 markdown 内容在某时刻的不可变快照；Proposal 应用后产生新 Revision，可从中 recover（恢复）或 fork（分叉）。
 _Avoid_: 版本历史、commit、快照（口语可，落文档用 Revision）

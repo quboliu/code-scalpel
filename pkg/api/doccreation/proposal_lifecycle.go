@@ -25,43 +25,69 @@ func (s *Service) markOwnedProposalConflicted(userID, proposalID uuid.UUID) erro
 	return markProposalConflictedWithDB(s.db, proposal)
 }
 
-func markProposalConflictedWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal) error {
+type proposalFinalization struct {
+	status            string
+	appliedRevisionID *uuid.UUID
+	noopWhenCurrent   bool
+}
+
+func conflictedProposalFinalization() proposalFinalization {
+	return proposalFinalization{
+		status:          models.DocumentProposalStatusConflicted,
+		noopWhenCurrent: true,
+	}
+}
+
+func rejectedProposalFinalization() proposalFinalization {
+	return proposalFinalization{status: models.DocumentProposalStatusRejected}
+}
+
+func appliedProposalFinalization(revisionID uuid.UUID) proposalFinalization {
+	appliedRevisionID := revisionID
+	return proposalFinalization{
+		status:            models.DocumentProposalStatusApplied,
+		appliedRevisionID: &appliedRevisionID,
+	}
+}
+
+func (f proposalFinalization) applyWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal) error {
 	if proposal == nil {
 		return ErrProposalNotFound
 	}
-	if proposal.Status == models.DocumentProposalStatusConflicted {
+	if f.noopWhenCurrent && proposal.Status == f.status {
 		return nil
 	}
-	if err := db.Model(proposal).Update("status", models.DocumentProposalStatusConflicted).Error; err != nil {
+	if err := db.Model(proposal).Updates(f.updates()).Error; err != nil {
 		return err
 	}
-	proposal.Status = models.DocumentProposalStatusConflicted
+	f.applyInMemory(proposal)
 	return nil
+}
+
+func (f proposalFinalization) updates() map[string]any {
+	updates := map[string]any{"status": f.status}
+	if f.appliedRevisionID != nil {
+		updates["applied_revision_id"] = *f.appliedRevisionID
+	}
+	return updates
+}
+
+func (f proposalFinalization) applyInMemory(proposal *models.DocumentChangeProposal) {
+	proposal.Status = f.status
+	if f.appliedRevisionID != nil {
+		appliedRevisionID := *f.appliedRevisionID
+		proposal.AppliedRevisionID = &appliedRevisionID
+	}
+}
+
+func markProposalConflictedWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal) error {
+	return conflictedProposalFinalization().applyWithDB(db, proposal)
 }
 
 func markProposalRejectedWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal) error {
-	if proposal == nil {
-		return ErrProposalNotFound
-	}
-	if err := db.Model(proposal).Update("status", models.DocumentProposalStatusRejected).Error; err != nil {
-		return err
-	}
-	proposal.Status = models.DocumentProposalStatusRejected
-	return nil
+	return rejectedProposalFinalization().applyWithDB(db, proposal)
 }
 
 func markProposalAppliedWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal, revisionID uuid.UUID) error {
-	if proposal == nil {
-		return ErrProposalNotFound
-	}
-	if err := db.Model(proposal).Updates(map[string]any{
-		"status":              models.DocumentProposalStatusApplied,
-		"applied_revision_id": revisionID,
-	}).Error; err != nil {
-		return err
-	}
-	proposal.Status = models.DocumentProposalStatusApplied
-	appliedRevisionID := revisionID
-	proposal.AppliedRevisionID = &appliedRevisionID
-	return nil
+	return appliedProposalFinalization(revisionID).applyWithDB(db, proposal)
 }
