@@ -28,3 +28,6 @@
 | 24 | `apply_patch` | 补充命令记录 | 成功 |
 | 25 | `git add ... && git diff --cached --check && git diff --cached --name-status && git commit ... && GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 提交并推送本切片 | 成功，提交 `cca81aa0`；远端仍提示既有 Dependabot 漏洞告警 |
 | 26 | `apply_patch` | 补充提交推送命令记录 | 成功 |
+| 27 | `git add commands.md && git diff --cached --check && git diff --cached --name-status && git commit ... && GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 提交并推送命令记录 | 提交成功 `6d958b73`，首次 push 因 `ssh.github.com:443` 超时失败 |
+| 28 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 重试推送命令记录提交 | 成功，远端仍提示既有 Dependabot 漏洞告警 |
+| 29 | `apply_patch` | 补充 push 失败与重试记录 | 成功 |
