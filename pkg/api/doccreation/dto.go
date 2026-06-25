@@ -26,59 +26,6 @@ type templateVersionRecord struct {
 	UpdatedAt       time.Time
 }
 
-func toPublishedSpaceItemResponse(item *models.ProjectSpaceItem) PublishedSpaceItemResponse {
-	metadata := json.RawMessage(item.Metadata)
-	if len(metadata) == 0 {
-		metadata = json.RawMessage("{}")
-	}
-
-	return PublishedSpaceItemResponse{
-		ID:                item.ID.String(),
-		ProjectID:         item.ProjectID.String(),
-		ParentID:          uuidString(item.ParentID),
-		Path:              item.Path,
-		Name:              item.Name,
-		ItemType:          item.ItemType,
-		FileKind:          item.FileKind,
-		MimeType:          item.MimeType,
-		Extension:         item.Extension,
-		StorageBackend:    item.StorageBackend,
-		CurrentRevisionID: uuidString(item.CurrentRevisionID),
-		SourceKind:        item.SourceKind,
-		SourceSessionID:   uuidString(item.SourceSessionID),
-		SourceJobID:       uuidString(item.SourceJobID),
-		SourceCommitHash:  item.SourceCommitHash,
-		ProfileRole:       item.ProfileRole,
-		ProfileGroupID:    uuidString(item.ProfileGroupID),
-		Locale:            item.Locale,
-		Visibility:        item.Visibility,
-		Metadata:          metadata,
-		CreatedAt:         formatTime(item.CreatedAt),
-		UpdatedAt:         formatTime(item.UpdatedAt),
-	}
-}
-
-func toPublishedSpaceRevisionResponse(rev *models.ProjectSpaceRevision) PublishedSpaceRevisionResponse {
-	contentMeta := json.RawMessage(rev.ContentMeta)
-	if len(contentMeta) == 0 {
-		contentMeta = json.RawMessage("{}")
-	}
-
-	return PublishedSpaceRevisionResponse{
-		ID:             rev.ID.String(),
-		ItemID:         rev.ItemID.String(),
-		ProjectID:      rev.ProjectID.String(),
-		VersionNo:      rev.VersionNo,
-		ContentMeta:    contentMeta,
-		SizeBytes:      rev.SizeBytes,
-		ChecksumSHA256: rev.ChecksumSHA256,
-		Encoding:       rev.Encoding,
-		ChangeSummary:  rev.ChangeSummary,
-		CreatedBy:      rev.CreatedBy.String(),
-		CreatedAt:      formatTime(rev.CreatedAt),
-	}
-}
-
 func toProposalResponse(p *models.DocumentChangeProposal) DocumentChangeProposalResponse {
 	if p == nil {
 		return DocumentChangeProposalResponse{}

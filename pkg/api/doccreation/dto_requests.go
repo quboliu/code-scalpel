@@ -2,15 +2,6 @@ package doccreation
 
 import "encoding/json"
 
-type PublishDraftRequest struct {
-	ProjectID  string  `json:"project_id" binding:"required,uuid"`
-	Path       string  `json:"path"`
-	RevisionID *string `json:"revision_id" binding:"omitempty,uuid"`
-	ProposalID *string `json:"proposal_id" binding:"omitempty,uuid"`
-	Visibility string  `json:"visibility"`
-	Overwrite  bool    `json:"overwrite"`
-}
-
 type CreatePlanRequest struct {
 	Goal                      string          `json:"goal" binding:"required"`
 	TargetDocumentID          *string         `json:"target_document_id" binding:"omitempty,uuid"`
