@@ -25,12 +25,12 @@ func buildDocumentChangeProposal(input proposalBuildInput) (models.DocumentChang
 	preview := previewSource.markdown
 
 	evidenceRefs := generationEvidenceRefs(input.sourceProjectIDs, input.template, diagramSetIDs)
-	// replace_range：preview 是"选区替换片段"，跳过整文后处理（否则会把图表块/
-	// 引用脚注塞进一句话的替换里，splice 后污染选区）（codex 复审 P1）。
-	if operation != models.DocumentProposalOpReplaceRange {
-		preview = ensureDiagramBlocksInMarkdown(preview, input.diagramRefs)
-		preview = ensureCitationFootnotesInMarkdown(preview, evidenceRefs)
-	}
+	preview = enrichProposalPreview(proposalPreviewEnrichmentInput{
+		operation:    operation,
+		preview:      preview,
+		diagramRefs:  input.diagramRefs,
+		evidenceRefs: evidenceRefs,
+	})
 
 	markdownPatch, patchedPreview, patchErr := buildMarkdownPatchForProposal(input.plan, input.doc, operation, preview, input.template, input.diagramRefs)
 	patchEnvelope, err := buildProposalPatchEnvelope(proposalPatchEnvelopeInput{
