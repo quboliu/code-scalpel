@@ -11,66 +11,25 @@ import (
 
 // CreateDocument creates a new draft document and its initial revision.
 func (s *Service) CreateDocument(userID uuid.UUID, req CreateDocumentRequest) (*models.Document, *models.DocumentRevision, error) {
-	var doc models.Document
-	var revision models.DocumentRevision
+	var doc *models.Document
+	var revision *models.DocumentRevision
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		collection, err := s.ensureCreationDraftsCollection(tx, userID)
+		created, initialRevision, err := s.createDocumentInTx(tx, userID, req)
 		if err != nil {
 			return err
 		}
-
-		title := strings.TrimSpace(req.Title)
-		if title == "" {
-			title = "无标题文档"
-		}
-		markdown := req.Markdown
-		content, err := normalizeJSON(req.Content, "{}")
-		if err != nil {
-			return ErrInvalidRequest
-		}
-
-		doc = models.Document{
-			CollectionID: collection.ID,
-			OwnerID:      userID,
-			Visibility:   models.DocumentVisibilityPrivate,
-			Title:        truncateString(title, 512),
-			Tags:         normalizeTags(req.Tags),
-			Content:      content,
-			Markdown:     markdown,
-			Attachments:  "{}",
-			WordCount:    computeWordCount(markdown),
-			CreatedBy:    userID,
-		}
-		if err := tx.Create(&doc).Error; err != nil {
-			return err
-		}
-
-		revision = models.DocumentRevision{
-			DocumentID:       doc.ID,
-			MarkdownSnapshot: markdown,
-			ContentSnapshot:  content,
-			PatchJSON:        "{}",
-			SourceProjectIDs: "[]",
-			DiagramUsages:    "[]",
-			ChangeKind:       models.DocumentRevisionChangeInitial,
-			ApplyMode:        models.DocumentApplyModeConfirm,
-			Summary:          "创建文档",
-			CreatedBy:        userID,
-		}
-		if err := tx.Create(&revision).Error; err != nil {
-			return err
-		}
-		return tx.Model(&doc).Update("current_revision_id", revision.ID).Error
+		doc = created
+		revision = initialRevision
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	doc.CurrentRevisionID = &revision.ID
 	// 后台异步生成 AI 摘要（保存不被阻塞，见 ADR 0010）。
-	s.maybeRefreshDocumentSummary(&doc)
-	return &doc, &revision, nil
+	s.maybeRefreshDocumentSummary(doc)
+	return doc, revision, nil
 }
 
 // ListDocuments lists owned creation drafts plus drafts shared through
