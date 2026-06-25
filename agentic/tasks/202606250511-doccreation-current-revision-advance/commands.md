@@ -51,3 +51,9 @@
 | 47 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250511-doccreation-current-revision-advance/*.md && git diff --check` | 规范化任务文档末尾空行并检查 diff 空白问题 | 成功 |
 | 48 | `git diff --stat` | 查看提交前 tracked 代码 diff 规模 | 成功 |
 | 49 | `git status --short --branch` | 查看提交前工作树状态 | 成功 |
+| 50 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250511-doccreation-current-revision-advance/*.md && git diff --check` | 提交前再次规范化文档并检查空白问题 | 成功 |
+| 51 | `git add ... && git diff --cached --name-status && git diff --cached --stat && git commit -m "refactor(doccreation): 收拢 current revision 推进" -m "task: 202606250511-doccreation-current-revision-advance"` | 提交本轮重构和任务文档 | 成功，提交 `8fbddd04` |
+| 52 | `apply_patch` | 补齐重构提交、命令记录提交和推送命令记录 | 成功 |
+| 53 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 54 | `git add agentic/tasks/202606250511-doccreation-current-revision-advance/commands.md && git commit -m "docs(agentic): 补齐 current revision 推进命令记录" -m "task: 202606250511-doccreation-current-revision-advance"` | 提交命令记录补丁 | 成功 |
+| 55 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
