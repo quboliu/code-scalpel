@@ -102,7 +102,7 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 		if summary == "" {
 			summary = "DLP 脱敏"
 		}
-		nextRevision := models.DocumentRevision{
+		nextRevision := documentRevisionWithDefaults(models.DocumentRevision{
 			DocumentID:       doc.ID,
 			ParentRevisionID: currentRevisionIDSnapshot(doc),
 			MarkdownSnapshot: redactedMarkdown,
@@ -111,13 +111,10 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 				"source":      "dlp_redaction",
 				"scan_run_id": run.ID.String(),
 			}),
-			SourceProjectIDs: "[]",
-			DiagramUsages:    "[]",
-			ChangeKind:       models.DocumentRevisionChangeManual,
-			ApplyMode:        models.DocumentApplyModeConfirm,
-			Summary:          summary,
-			CreatedBy:        userID,
-		}
+			ChangeKind: models.DocumentRevisionChangeManual,
+			Summary:    summary,
+			CreatedBy:  userID,
+		})
 		if err := tx.Create(&nextRevision).Error; err != nil {
 			return err
 		}

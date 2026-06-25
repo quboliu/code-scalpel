@@ -24,21 +24,20 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 		}
 
 		doc = targetDoc
-		restoredRevision = &models.DocumentRevision{
+		restored := documentRevisionWithDefaults(models.DocumentRevision{
 			DocumentID:                doc.ID,
 			ParentRevisionID:          currentRevisionIDSnapshot(doc),
 			MarkdownSnapshot:          revision.MarkdownSnapshot,
 			ContentSnapshot:           revision.ContentSnapshot,
-			PatchJSON:                 "{}",
 			ProposalID:                nil,
 			DocumentTemplateVersionID: revision.DocumentTemplateVersionID,
 			SourceProjectIDs:          revision.SourceProjectIDs,
 			DiagramUsages:             revision.DiagramUsages,
 			ChangeKind:                models.DocumentRevisionChangeRestore,
-			ApplyMode:                 models.DocumentApplyModeConfirm,
 			Summary:                   "恢复到历史版本",
 			CreatedBy:                 userID,
-		}
+		})
+		restoredRevision = &restored
 
 		if err := tx.Model(doc).Updates(map[string]any{
 			"markdown":   revision.MarkdownSnapshot,
@@ -108,20 +107,19 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 			return err
 		}
 
-		revision = &models.DocumentRevision{
+		initialRevision := documentRevisionWithDefaults(models.DocumentRevision{
 			DocumentID:                doc.ID,
 			MarkdownSnapshot:          sourceRevision.MarkdownSnapshot,
 			ContentSnapshot:           sourceRevision.ContentSnapshot,
-			PatchJSON:                 "{}",
 			ProposalID:                nil,
 			DocumentTemplateVersionID: sourceRevision.DocumentTemplateVersionID,
 			SourceProjectIDs:          sourceRevision.SourceProjectIDs,
 			DiagramUsages:             sourceRevision.DiagramUsages,
 			ChangeKind:                models.DocumentRevisionChangeInitial,
-			ApplyMode:                 models.DocumentApplyModeConfirm,
 			Summary:                   "从历史版本创建草稿",
 			CreatedBy:                 userID,
-		}
+		})
+		revision = &initialRevision
 		if err := tx.Create(revision).Error; err != nil {
 			return err
 		}

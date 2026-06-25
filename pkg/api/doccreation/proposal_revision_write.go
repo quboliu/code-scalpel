@@ -34,7 +34,7 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	}
 
 	nextContent := input.doc.Content
-	revision := models.DocumentRevision{
+	revision := documentRevisionWithDefaults(models.DocumentRevision{
 		DocumentID:                input.doc.ID,
 		ParentRevisionID:          currentRevisionIDSnapshot(input.doc),
 		MarkdownSnapshot:          input.nextMarkdown,
@@ -49,7 +49,7 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 		ApplyMode:                 input.applyMode,
 		Summary:                   input.proposal.Summary,
 		CreatedBy:                 input.userID,
-	}
+	})
 	if err := tx.Create(&revision).Error; err != nil {
 		return nil, nil, nil, err
 	}

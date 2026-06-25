@@ -50,6 +50,22 @@ func currentRevisionIDSnapshot(doc *models.Document) *uuid.UUID {
 	return &revisionID
 }
 
+func documentRevisionWithDefaults(revision models.DocumentRevision) models.DocumentRevision {
+	if revision.PatchJSON == "" {
+		revision.PatchJSON = "{}"
+	}
+	if revision.SourceProjectIDs == "" {
+		revision.SourceProjectIDs = "[]"
+	}
+	if revision.DiagramUsages == "" {
+		revision.DiagramUsages = "[]"
+	}
+	if revision.ApplyMode == "" {
+		revision.ApplyMode = models.DocumentApplyModeConfirm
+	}
+	return revision
+}
+
 func (s *Service) findOwnedRevisionWithDB(db *gorm.DB, userID, revisionID uuid.UUID) (*models.DocumentRevision, *models.Document, error) {
 	var revision models.DocumentRevision
 	err := db.First(&revision, "id = ?", revisionID).Error

@@ -117,19 +117,15 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 			if req.Summary != nil && strings.TrimSpace(*req.Summary) != "" {
 				summary = strings.TrimSpace(*req.Summary)
 			}
-			rev := models.DocumentRevision{
+			rev := documentRevisionWithDefaults(models.DocumentRevision{
 				DocumentID:       doc.ID,
 				ParentRevisionID: currentRevisionIDSnapshot(doc),
 				MarkdownSnapshot: nextMarkdown,
 				ContentSnapshot:  nextContent,
-				PatchJSON:        "{}",
-				SourceProjectIDs: "[]",
-				DiagramUsages:    "[]",
 				ChangeKind:       models.DocumentRevisionChangeManual,
-				ApplyMode:        models.DocumentApplyModeConfirm,
 				Summary:          summary,
 				CreatedBy:        userID,
-			}
+			})
 			if err := tx.Create(&rev).Error; err != nil {
 				return err
 			}
@@ -184,18 +180,14 @@ func (s *Service) createDocumentInTx(tx *gorm.DB, userID uuid.UUID, req CreateDo
 	if err := tx.Create(&doc).Error; err != nil {
 		return nil, nil, err
 	}
-	revision := models.DocumentRevision{
+	revision := documentRevisionWithDefaults(models.DocumentRevision{
 		DocumentID:       doc.ID,
 		MarkdownSnapshot: doc.Markdown,
 		ContentSnapshot:  doc.Content,
-		PatchJSON:        "{}",
-		SourceProjectIDs: "[]",
-		DiagramUsages:    "[]",
 		ChangeKind:       models.DocumentRevisionChangeInitial,
-		ApplyMode:        models.DocumentApplyModeConfirm,
 		Summary:          "创建文档",
 		CreatedBy:        userID,
-	}
+	})
 	if err := tx.Create(&revision).Error; err != nil {
 		return nil, nil, err
 	}
