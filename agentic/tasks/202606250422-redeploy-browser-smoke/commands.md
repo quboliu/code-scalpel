@@ -27,3 +27,12 @@
 | 23 | `git diff --check` | 检查 diff 空白问题 | 成功 |
 | 24 | `git diff --stat` | 查看 tracked diff 规模 | 成功；仅有未跟踪新目录，因此无 tracked diff 输出 |
 | 25 | `apply_patch` | 补充文档收尾命令记录 | 成功 |
+| 26 | `git status --short` | 提交前确认工作树范围 | 成功，仅本任务目录未跟踪 |
+| 27 | `git add agentic/tasks/202606250422-redeploy-browser-smoke` | 暂存本轮验证任务文档 | 成功 |
+| 28 | `git diff --cached --stat` / `git diff --cached --name-status` | 复核 staged 范围 | 成功，仅 6 份任务文档 |
+| 29 | `git commit -m "docs(agentic): 记录重部署浏览器冒烟验证" -m "task: 202606250422-redeploy-browser-smoke"` | 提交重部署验证记录 | 成功，提交 `1232e2a6` |
+| 30 | `apply_patch` | 补充提交与推送命令记录 | 成功 |
+| 31 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 32 | `git add agentic/tasks/202606250422-redeploy-browser-smoke/commands.md` | 暂存命令记录补丁 | 成功 |
+| 33 | `git commit -m "docs(agentic): 补齐重部署冒烟命令记录" -m "task: 202606250422-redeploy-browser-smoke"` | 提交命令记录补丁 | 成功 |
+| 34 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮验证记录 | 成功 |
