@@ -24,3 +24,8 @@
 | 20 | `apply_patch` | 更新验证、交付和命令记录文档 | 成功 |
 | 21 | `git diff --check` / `git status --short --branch` / `git diff --stat` / `sed -n '1,220p' .../04-verification.md` / `sed -n '1,180p' .../05-delivery.md` | 提交前检查 whitespace、工作区范围、统计和交付文档 | 成功，无 whitespace 问题；范围符合本切片 |
 | 22 | `git add ...` / `git diff --cached --name-status` / `git diff --cached --stat` / `git diff --cached --check` / `git status --short --branch` | 暂存本轮代码和任务文档并检查 staged 范围 | 成功，范围只包含本轮 Proposal Revision seed 代码、词表和任务目录，且无 whitespace 问题 |
+| 23 | `git commit -m "refactor(doccreation): 收拢 proposal revision seed" -m "task: 202606251442-doccreation-proposal-revision-seed"` | 提交第一批重构代码、测试、词表和任务文档 | 成功，提交 `e1c61e04` |
+| 24 | `git status --short --branch` / `sed -n '1,280p' .../commands.md` | 检查第一批提交后的工作区状态和命令记录 | 成功，`main` 领先远端 1 个提交 |
+| 25 | `apply_patch` | 追加第一批提交后的命令记录 | 成功 |
+| 26 | `git add agentic/tasks/202606251442-doccreation-proposal-revision-seed/commands.md` / `git diff --cached --name-status` / `git commit -m "docs(agentic): 补齐 proposal revision seed 命令记录" -m "task: 202606251442-doccreation-proposal-revision-seed"` | 提交第二批命令记录 | 成功 |
+| 27 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交到远端 | 成功；远端漏洞告警按既定决策暂不处理 |
