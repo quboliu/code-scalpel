@@ -29,3 +29,11 @@
 | 25 | `git diff --check` | 最终空白检查 | 成功 |
 | 26 | `git diff -- pkg/api/doccreation/documents_revisions.go pkg/api/doccreation/documents.go pkg/api/doccreation/documents_revision_actions.go pkg/api/doccreation/dlp.go pkg/api/doccreation/proposal_revision_write.go pkg/api/doccreation/documents_revisions_test.go` | 审查代码 diff | 成功 |
 | 27 | `apply_patch` | 补充最终检查命令记录 | 成功 |
+| 28 | `git diff --check` | 提交前空白检查 | 成功 |
+| 29 | `git add pkg/api/doccreation/dlp.go pkg/api/doccreation/documents.go pkg/api/doccreation/documents_revision_actions.go pkg/api/doccreation/documents_revisions.go pkg/api/doccreation/proposal_revision_write.go pkg/api/doccreation/documents_revisions_test.go agentic/tasks/202606250455-doccreation-revision-defaults` | 暂存本轮代码和任务文档 | 成功 |
+| 30 | `git diff --cached --name-status` / `git diff --cached --stat` | 复核 staged 范围 | 成功 |
+| 31 | `git commit -m "refactor(doccreation): 收拢 revision 默认字段" -m "task: 202606250455-doccreation-revision-defaults"` | 提交重构切片 | 成功，提交 `652d5e05` |
+| 32 | `apply_patch` | 补充 commit / push 命令记录 | 成功 |
+| 33 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 34 | `git add agentic/tasks/202606250455-doccreation-revision-defaults/commands.md && git commit -m "docs(agentic): 补齐 revision 默认字段命令记录" -m "task: 202606250455-doccreation-revision-defaults"` | 提交命令记录补丁 | 成功 |
+| 35 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
