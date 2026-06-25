@@ -50,3 +50,10 @@
 | 46 | `CS_BASE_URL=... CS_API_URL=... CS_EMAIL=... CS_PASSWORD="$(awk ...)" node - <<'NODE' ...` | 对最新 server 做轻量 Puppeteer 浏览器复验 | 成功，`CONSOLE_ERRORS: 0` |
 | 47 | `view_image` | 抽查轻量复验截图 | 成功，页面非空且布局正常 |
 | 48 | `apply_patch` | 补充 post-push 重部署和浏览器复验记录 | 成功 |
+| 49 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250445-doccreation-revision-parent-snapshot/*.md` | 规范化复验记录文档末尾空行 | 成功 |
+| 50 | `git diff --check` | 复验记录补丁空白检查 | 成功 |
+| 51 | `git add agentic/tasks/202606250445-doccreation-revision-parent-snapshot/04-verification.md agentic/tasks/202606250445-doccreation-revision-parent-snapshot/05-delivery.md agentic/tasks/202606250445-doccreation-revision-parent-snapshot/commands.md && git commit -m "docs(agentic): 记录 revision parent 重部署复验" -m "task: 202606250445-doccreation-revision-parent-snapshot"` | 提交重部署复验记录 | 成功，提交 `54f48ba9` |
+| 52 | `apply_patch` | 补充最终提交和推送命令记录 | 成功 |
+| 53 | `git diff --check` | 最终命令记录空白检查 | 成功 |
+| 54 | `git add agentic/tasks/202606250445-doccreation-revision-parent-snapshot/commands.md && git commit -m "docs(agentic): 补齐 revision parent 复验命令记录" -m "task: 202606250445-doccreation-revision-parent-snapshot"` | 提交最终命令记录 | 成功 |
+| 55 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送 post-push 复验记录 | 成功 |
