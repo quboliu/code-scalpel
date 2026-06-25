@@ -1,0 +1,245 @@
+package doccreation
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+func TestApplyProposalUsesStructuredAppendSectionPatch(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	patchJSON := mustMarshalMap(map[string]any{
+		"markdown_patch": markdownPatchDocument{
+			Format: markdownPatchFormatV1,
+			Operations: []markdownPatchOperation{{
+				Op:       models.DocumentProposalOpAppendSection,
+				Heading:  "新增章节",
+				Markdown: "## 新增章节\n\n这是结构化追加内容。",
+			}},
+		},
+	})
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档\n\n已有内容", patchJSON, "# 错误预览不应被使用")
+
+	_, revision, doc, err := svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+
+	want := "# 原文档\n\n已有内容\n\n## 新增章节\n\n这是结构化追加内容。"
+	if revision.MarkdownSnapshot != want {
+		t.Fatalf("revision markdown = %q, want %q", revision.MarkdownSnapshot, want)
+	}
+	if doc.Markdown != want {
+		t.Fatalf("document markdown = %q, want %q", doc.Markdown, want)
+	}
+}
+
+func TestApplyProposalMarksStructuredReplaceSectionConflict(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	patchJSON := mustMarshalMap(map[string]any{
+		"markdown_patch": markdownPatchDocument{
+			Format: markdownPatchFormatV1,
+			Operations: []markdownPatchOperation{{
+				Op:       models.DocumentProposalOpReplaceSection,
+				Heading:  "不存在的章节",
+				Markdown: "## 不存在的章节\n\n替换内容。",
+			}},
+		},
+	})
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档\n\n## 已有章节\n\n内容", patchJSON, "# 错误预览不应被使用")
+
+	_, _, _, err := svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
+	if !errors.Is(err, ErrProposalConflict) {
+		t.Fatalf("ApplyProposal error = %v, want ErrProposalConflict", err)
+	}
+
+	var stored models.DocumentChangeProposal
+	if err := db.First(&stored, "id = ?", fixture.ProposalID).Error; err != nil {
+		t.Fatalf("load proposal: %v", err)
+	}
+	if stored.Status != models.DocumentProposalStatusConflicted {
+		t.Fatalf("proposal status = %s, want conflicted", stored.Status)
+	}
+	var revisionCount int64
+	if err := db.Model(&models.DocumentRevision{}).Where("proposal_id = ?", fixture.ProposalID).Count(&revisionCount).Error; err != nil {
+		t.Fatalf("count revisions: %v", err)
+	}
+	if revisionCount != 0 {
+		t.Fatalf("revision count = %d, want 0", revisionCount)
+	}
+}
+
+func TestApplyProposalFallsBackToLegacyPreviewWithoutMarkdownPatch(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Legacy Preview\n\n旧 proposal 仍按 preview 应用。")
+
+	_, revision, doc, err := svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+
+	want := "# Legacy Preview\n\n旧 proposal 仍按 preview 应用。"
+	if revision.MarkdownSnapshot != want {
+		t.Fatalf("revision markdown = %q, want %q", revision.MarkdownSnapshot, want)
+	}
+	if doc.Markdown != want {
+		t.Fatalf("document markdown = %q, want %q", doc.Markdown, want)
+	}
+}
+
+func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	projectID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	planID := uuid.New()
+	proposalID := uuid.New()
+	sessionID := uuid.New()
+	templateID := uuid.New()
+	templateVersionID := uuid.New()
+	diagramSetID := uuid.New()
+
+	project := models.Project{
+		ID:         projectID,
+		OwnerID:    userID,
+		Name:       "source-project",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeZipUpload,
+	}
+	collection := models.DocumentCollection{
+		ID:      uuid.New(),
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
+	}
+	template := models.DocumentTemplate{
+		ID:                 templateID,
+		Slug:               "tech-design",
+		Name:               "技术设计",
+		Tags:               "[]",
+		Visibility:         models.DocumentTemplateVisibilityPublic,
+		PublishedVersionID: &templateVersionID,
+		Status:             models.DocumentTemplateStatusActive,
+	}
+	templateVersion := models.DocumentTemplateVersion{
+		ID:              templateVersionID,
+		TemplateID:      templateID,
+		VersionNo:       1,
+		BodyMarkdown:    "# {{ title }}",
+		VariablesSchema: "{}",
+		DiagramSlots:    "[]",
+		SampleContext:   "{}",
+		Status:          models.DocumentTemplateStatusActive,
+	}
+	diagramSet := models.DiagramSet{
+		ID:              diagramSetID,
+		Name:            "流程图模板",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		OwnerID:         userID,
+		Visibility:      models.VisibilityPublic,
+		Status:          "active",
+		LatestVersionNo: 1,
+	}
+	doc := models.Document{
+		ID:                docID,
+		CollectionID:      collection.ID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
+		Title:             "设计文档",
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          "# 旧版本",
+		Attachments:       "{}",
+		CurrentRevisionID: &baseRevisionID,
+		CreatedBy:         userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: doc.Markdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	plan := models.DocCreationPlan{
+		ID:                        planID,
+		UserID:                    userID,
+		TargetDocumentID:          &docID,
+		Status:                    models.DocCreationPlanStatusConfirmed,
+		Goal:                      "生成设计",
+		OutputLanguage:            "zh",
+		SourceProjectIDs:          mustMarshalStrings([]string{projectID.String()}),
+		DocumentTemplateVersionID: &templateVersionID,
+		ApplyMode:                 models.DocumentApplyModeConfirm,
+		WebPolicy:                 models.DocCreationWebPolicyOff,
+		OperationIntent:           "create",
+		PlanJSON: mustMarshalMap(map[string]any{
+			"diagram_set_ids": []string{diagramSetID.String()},
+		}),
+	}
+	proposal := models.DocumentChangeProposal{
+		ID:              proposalID,
+		DocumentID:      docID,
+		BaseRevisionID:  &baseRevisionID,
+		SessionID:       &sessionID,
+		PlanID:          &planID,
+		Status:          models.DocumentProposalStatusPending,
+		OperationType:   models.DocumentProposalOpReplaceDocument,
+		PatchJSON:       "{}",
+		PreviewMarkdown: "# 新版本",
+		Summary:         "生成设计",
+		EvidenceRefs:    "[]",
+		CreatedBy:       userID,
+	}
+
+	for _, record := range []any{&project, &collection, &template, &templateVersion, &diagramSet, &doc, &baseRevision, &plan, &proposal} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	appliedProposal, revision, _, err := svc.ApplyProposal(userID, proposalID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+	if appliedProposal.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("proposal status = %s, want applied", appliedProposal.Status)
+	}
+
+	got := storedStringArray(revision.SourceProjectIDs)
+	if len(got) != 1 || got[0] != projectID.String() {
+		t.Fatalf("revision source_project_ids = %v, want [%s]", got, projectID)
+	}
+	if revision.DocumentTemplateVersionID == nil || *revision.DocumentTemplateVersionID != templateVersionID {
+		t.Fatalf("revision document_template_version_id = %v, want %s", revision.DocumentTemplateVersionID, templateVersionID)
+	}
+	if revision.SessionID == nil || *revision.SessionID != sessionID {
+		t.Fatalf("revision session_id = %v, want %s", revision.SessionID, sessionID)
+	}
+	var diagramUsages []map[string]any
+	if err := json.Unmarshal([]byte(revision.DiagramUsages), &diagramUsages); err != nil {
+		t.Fatalf("revision diagram_usages invalid JSON: %v", err)
+	}
+	if len(diagramUsages) != 1 || diagramUsages[0]["diagram_set_id"] != diagramSetID.String() {
+		t.Fatalf("revision diagram_usages = %v, want diagram_set_id %s", diagramUsages, diagramSetID)
+	}
+	if diagramUsages[0]["engine"] != "mermaid" || diagramUsages[0]["name"] != "流程图模板" {
+		t.Fatalf("revision diagram_usages missing diagram metadata: %v", diagramUsages)
+	}
+}
