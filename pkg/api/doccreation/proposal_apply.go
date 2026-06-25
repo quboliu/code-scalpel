@@ -79,19 +79,6 @@ func (s *Service) applyPendingProposalWithTx(
 		return nil, nil, nil, ErrProposalConflict
 	}
 
-	sourceProjectIDs, err := s.sourceProjectIDsForProposalWithDB(tx, userID, foundProposal)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	templateVersionID, err := s.templateVersionIDForProposalWithDB(tx, userID, foundProposal)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	diagramUsages, err := s.diagramUsagesForProposalWithDB(tx, userID, foundProposal)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
 	nextMarkdown, err := applyProposalMarkdownPatch(doc.Markdown, foundProposal.PatchJSON, foundProposal.PreviewMarkdown)
 	if err != nil {
 		if errors.Is(err, ErrProposalConflict) {
@@ -105,46 +92,14 @@ func (s *Service) applyPendingProposalWithTx(
 	if strings.TrimSpace(nextMarkdown) == "" {
 		return nil, nil, nil, ErrInvalidRequest
 	}
-	nextContent := doc.Content
-	revision := models.DocumentRevision{
-		DocumentID:                doc.ID,
-		ParentRevisionID:          doc.CurrentRevisionID,
-		MarkdownSnapshot:          nextMarkdown,
-		ContentSnapshot:           nextContent,
-		PatchJSON:                 foundProposal.PatchJSON,
-		SessionID:                 foundProposal.SessionID,
-		ProposalID:                &foundProposal.ID,
-		DocumentTemplateVersionID: templateVersionID,
-		SourceProjectIDs:          mustMarshalStrings(sourceProjectIDs),
-		DiagramUsages:             diagramUsages,
-		ChangeKind:                changeKind,
-		ApplyMode:                 applyMode,
-		Summary:                   foundProposal.Summary,
-		CreatedBy:                 userID,
-	}
-	if err := tx.Create(&revision).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	if err := tx.Model(doc).Updates(map[string]any{
-		"markdown":            nextMarkdown,
-		"content":             nextContent,
-		"word_count":          computeWordCount(nextMarkdown),
-		"current_revision_id": revision.ID,
-	}).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	if err := tx.Model(foundProposal).Updates(map[string]any{
-		"status":              models.DocumentProposalStatusApplied,
-		"applied_revision_id": revision.ID,
-	}).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	foundProposal.Status = models.DocumentProposalStatusApplied
-	foundProposal.AppliedRevisionID = &revision.ID
-	if err := tx.First(doc, "id = ?", doc.ID).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	return foundProposal, &revision, doc, nil
+	return s.writeAppliedProposalRevisionWithDB(tx, appliedProposalRevisionWriteInput{
+		userID:       userID,
+		proposal:     foundProposal,
+		doc:          doc,
+		nextMarkdown: nextMarkdown,
+		applyMode:    applyMode,
+		changeKind:   changeKind,
+	})
 }
 
 // RejectProposal marks a pending proposal as rejected.

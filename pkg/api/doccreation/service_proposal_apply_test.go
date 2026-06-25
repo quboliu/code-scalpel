@@ -39,6 +39,77 @@ func TestApplyProposalUsesStructuredAppendSectionPatch(t *testing.T) {
 	}
 }
 
+func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	patchJSON := mustMarshalMap(map[string]any{
+		"markdown_patch": markdownPatchDocument{
+			Format: markdownPatchFormatV1,
+			Operations: []markdownPatchOperation{{
+				Op:       models.DocumentProposalOpAppendSection,
+				Heading:  "新增章节",
+				Markdown: "## 新增章节\n\n这是结构化追加内容。",
+			}},
+		},
+	})
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档\n\n已有内容", patchJSON, "# 错误预览不应被使用")
+
+	appliedProposal, revision, doc, err := svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+
+	if revision.ParentRevisionID == nil || *revision.ParentRevisionID != fixture.BaseRevisionID {
+		t.Fatalf("revision parent = %v, want %s", revision.ParentRevisionID, fixture.BaseRevisionID)
+	}
+	if revision.ProposalID == nil || *revision.ProposalID != fixture.ProposalID {
+		t.Fatalf("revision proposal id = %v, want %s", revision.ProposalID, fixture.ProposalID)
+	}
+	if revision.ChangeKind != models.DocumentRevisionChangeAgentSuggestion {
+		t.Fatalf("revision change kind = %s, want agent_suggestion", revision.ChangeKind)
+	}
+	if revision.ApplyMode != models.DocumentApplyModeConfirm {
+		t.Fatalf("revision apply mode = %s, want confirm", revision.ApplyMode)
+	}
+	if doc.CurrentRevisionID == nil || *doc.CurrentRevisionID != revision.ID {
+		t.Fatalf("doc current revision = %v, want %s", doc.CurrentRevisionID, revision.ID)
+	}
+	if doc.WordCount != computeWordCount(revision.MarkdownSnapshot) {
+		t.Fatalf("doc word count = %d, want %d", doc.WordCount, computeWordCount(revision.MarkdownSnapshot))
+	}
+	if appliedProposal.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("proposal status = %s, want applied", appliedProposal.Status)
+	}
+	if appliedProposal.AppliedRevisionID == nil || *appliedProposal.AppliedRevisionID != revision.ID {
+		t.Fatalf("proposal applied revision = %v, want %s", appliedProposal.AppliedRevisionID, revision.ID)
+	}
+
+	var storedDoc models.Document
+	if err := db.First(&storedDoc, "id = ?", fixture.DocumentID).Error; err != nil {
+		t.Fatalf("load stored document: %v", err)
+	}
+	if storedDoc.CurrentRevisionID == nil || *storedDoc.CurrentRevisionID != revision.ID {
+		t.Fatalf("stored doc current revision = %v, want %s", storedDoc.CurrentRevisionID, revision.ID)
+	}
+	if storedDoc.Markdown != revision.MarkdownSnapshot {
+		t.Fatalf("stored doc markdown = %q, want revision markdown %q", storedDoc.Markdown, revision.MarkdownSnapshot)
+	}
+	if storedDoc.WordCount != computeWordCount(revision.MarkdownSnapshot) {
+		t.Fatalf("stored doc word count = %d, want %d", storedDoc.WordCount, computeWordCount(revision.MarkdownSnapshot))
+	}
+
+	var storedProposal models.DocumentChangeProposal
+	if err := db.First(&storedProposal, "id = ?", fixture.ProposalID).Error; err != nil {
+		t.Fatalf("load stored proposal: %v", err)
+	}
+	if storedProposal.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("stored proposal status = %s, want applied", storedProposal.Status)
+	}
+	if storedProposal.AppliedRevisionID == nil || *storedProposal.AppliedRevisionID != revision.ID {
+		t.Fatalf("stored proposal applied revision = %v, want %s", storedProposal.AppliedRevisionID, revision.ID)
+	}
+}
+
 func TestApplyProposalMarksStructuredReplaceSectionConflict(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
