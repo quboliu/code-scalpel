@@ -89,6 +89,29 @@ func (a pendingProposalApplication) revisionSeed(createdBy uuid.UUID) models.Doc
 	}
 }
 
+func (a pendingProposalApplication) revisionDraft(createdBy uuid.UUID) appliedProposalRevisionDraft {
+	return appliedProposalRevisionDraft{
+		body: a.revisionBody(),
+		seed: a.revisionSeed(createdBy),
+	}
+}
+
+type appliedProposalRevisionDraft struct {
+	body documentRevisionBody
+	seed models.DocumentRevision
+}
+
+func (d appliedProposalRevisionDraft) revisionInput(
+	context proposalRevisionContext,
+	mode appliedProposalRevisionMode,
+) models.DocumentRevision {
+	return context.withRevisionMetadata(mode.withRevisionMode(d.body.withSnapshots(d.seed)))
+}
+
+func (d appliedProposalRevisionDraft) documentUpdates() map[string]any {
+	return d.body.documentUpdates(nil)
+}
+
 type appliedProposalResult struct {
 	proposal *models.DocumentChangeProposal
 	revision *models.DocumentRevision

@@ -39,6 +39,10 @@ _Avoid_: 把待应用结果当裸 `nextMarkdown` 字符串、绕过 base revisio
 从 Pending Proposal application 派生出的 Revision 基础字段集合，负责把 Proposal 溯源信息写进新 Revision：DocumentID、PatchJSON、SessionID、ProposalID、Summary、CreatedBy。它还不是完整 Revision，必须继续叠加 Revision body、Revision context 与 Revision mode。
 _Avoid_: 在 writer 里手动散拼 ProposalID / PatchJSON / SessionID 等溯源字段
 
+**Applied Proposal revision draft（已应用 Proposal Revision 草稿）**：
+写入 Revision 前的完整构造草稿，组合 Proposal Revision seed、Revision body、Revision mode 与 Revision context，并产出同源的 document updates。它仍未持久化，真正落库发生在 `createCurrentRevisionWithDB`。
+_Avoid_: 在 writer 里手动嵌套 seed/body/mode/context、让 revision input 与 document updates 来自不同 body
+
 **Revision**：
 Document 的 markdown 内容在某时刻的不可变快照；Proposal 应用后产生新 Revision，可从中 recover（恢复）或 fork（分叉）。
 _Avoid_: 版本历史、commit、快照（口语可，落文档用 Revision）

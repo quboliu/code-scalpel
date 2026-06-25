@@ -218,6 +218,73 @@ func TestPendingProposalApplicationBuildsRevisionSeed(t *testing.T) {
 	}
 }
 
+func TestAppliedProposalRevisionDraftBuildsRevisionInputAndDocumentUpdates(t *testing.T) {
+	revisionID := uuid.New()
+	templateVersionID := uuid.New()
+	createdBy := uuid.New()
+	proposal := models.DocumentChangeProposal{
+		ID:              uuid.New(),
+		BaseRevisionID:  &revisionID,
+		Status:          models.DocumentProposalStatusPending,
+		PatchJSON:       "{}",
+		PreviewMarkdown: "# 新版本",
+		Summary:         "生成设计",
+	}
+	doc := models.Document{
+		ID:                uuid.New(),
+		CurrentRevisionID: &revisionID,
+		Markdown:          "# 旧版本",
+		Content:           `{"blocks":[]}`,
+	}
+	application, err := newPendingProposalApplication(&proposal, &doc)
+	if err != nil {
+		t.Fatalf("newPendingProposalApplication: %v", err)
+	}
+
+	revisionInput := application.revisionDraft(createdBy).revisionInput(
+		proposalRevisionContext{
+			sourceProjectIDs:          []string{"project-a"},
+			documentTemplateVersionID: &templateVersionID,
+			diagramUsages:             `[{"diagram_set_id":"diagram-a"}]`,
+		},
+		confirmedProposalRevisionMode(),
+	)
+
+	if revisionInput.DocumentID != doc.ID {
+		t.Fatalf("revision document id = %s, want %s", revisionInput.DocumentID, doc.ID)
+	}
+	if revisionInput.MarkdownSnapshot != proposal.PreviewMarkdown {
+		t.Fatalf("revision markdown = %q, want %q", revisionInput.MarkdownSnapshot, proposal.PreviewMarkdown)
+	}
+	if revisionInput.ContentSnapshot != doc.Content {
+		t.Fatalf("revision content = %q, want %q", revisionInput.ContentSnapshot, doc.Content)
+	}
+	if revisionInput.ApplyMode != models.DocumentApplyModeConfirm ||
+		revisionInput.ChangeKind != models.DocumentRevisionChangeAgentSuggestion {
+		t.Fatalf("revision mode = %s/%s, want confirm/agent_suggestion", revisionInput.ApplyMode, revisionInput.ChangeKind)
+	}
+	if revisionInput.SourceProjectIDs != `["project-a"]` {
+		t.Fatalf("revision source project ids = %q, want project context", revisionInput.SourceProjectIDs)
+	}
+	if revisionInput.DocumentTemplateVersionID == nil || *revisionInput.DocumentTemplateVersionID != templateVersionID {
+		t.Fatalf("revision template version = %v, want %s", revisionInput.DocumentTemplateVersionID, templateVersionID)
+	}
+	if revisionInput.DiagramUsages != `[{"diagram_set_id":"diagram-a"}]` {
+		t.Fatalf("revision diagram usages = %q, want diagram context", revisionInput.DiagramUsages)
+	}
+
+	updates := application.revisionDraft(createdBy).documentUpdates()
+	if updates["markdown"] != proposal.PreviewMarkdown {
+		t.Fatalf("document markdown update = %v, want %q", updates["markdown"], proposal.PreviewMarkdown)
+	}
+	if updates["content"] != doc.Content {
+		t.Fatalf("document content update = %v, want %q", updates["content"], doc.Content)
+	}
+	if updates["word_count"] != computeWordCount(proposal.PreviewMarkdown) {
+		t.Fatalf("document word count update = %v, want %d", updates["word_count"], computeWordCount(proposal.PreviewMarkdown))
+	}
+}
+
 func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
