@@ -42,6 +42,14 @@ func (s *Service) findCurrentRevisionWithDB(db *gorm.DB, doc *models.Document) (
 	return &revision, nil
 }
 
+func currentRevisionIDSnapshot(doc *models.Document) *uuid.UUID {
+	if doc == nil || doc.CurrentRevisionID == nil {
+		return nil
+	}
+	revisionID := *doc.CurrentRevisionID
+	return &revisionID
+}
+
 func (s *Service) findOwnedRevisionWithDB(db *gorm.DB, userID, revisionID uuid.UUID) (*models.DocumentRevision, *models.Document, error) {
 	var revision models.DocumentRevision
 	err := db.First(&revision, "id = ?", revisionID).Error

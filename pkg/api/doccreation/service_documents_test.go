@@ -47,3 +47,29 @@ func TestCreateDocumentCreatesInitialRevision(t *testing.T) {
 		t.Fatalf("collection owner=%s slug=%q", collection.OwnerID, collection.Slug)
 	}
 }
+
+func TestUpdateDocumentKeepsParentRevisionSnapshot(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
+
+	doc, revision, err := svc.UpdateDocument(fixture.UserID, fixture.DocumentID, UpdateDocumentRequest{Markdown: stringPtr("# 新文档")})
+	if err != nil {
+		t.Fatalf("UpdateDocument: %v", err)
+	}
+
+	if revision.ParentRevisionID == nil || *revision.ParentRevisionID != fixture.BaseRevisionID {
+		t.Fatalf("revision parent = %v, want %s", revision.ParentRevisionID, fixture.BaseRevisionID)
+	}
+	if doc.CurrentRevisionID == nil || *doc.CurrentRevisionID != revision.ID {
+		t.Fatalf("doc current revision = %v, want %s", doc.CurrentRevisionID, revision.ID)
+	}
+
+	var storedRevision models.DocumentRevision
+	if err := db.First(&storedRevision, "id = ?", revision.ID).Error; err != nil {
+		t.Fatalf("load stored revision: %v", err)
+	}
+	if storedRevision.ParentRevisionID == nil || *storedRevision.ParentRevisionID != fixture.BaseRevisionID {
+		t.Fatalf("stored revision parent = %v, want %s", storedRevision.ParentRevisionID, fixture.BaseRevisionID)
+	}
+}

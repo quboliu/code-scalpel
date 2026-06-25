@@ -1,0 +1,39 @@
+# 命令记录
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 1 | `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md` | 读取架构重构 skill 指令 | 成功 |
+| 2 | `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md` | 读取 Module / Interface / Implementation / Locality 等术语 | 成功 |
+| 3 | `git status --short --branch` | 确认起始工作树状态 | 成功，`main...origin/main` |
+| 4 | `rg -n "ParentRevisionID:\\s*doc\\.CurrentRevisionID\|ParentRevisionID" pkg/api/doccreation internal/models` | 搜索 Revision parent 写入点 | 成功 |
+| 5 | `sed -n '1,180p' CONTEXT.md` | 读取 Document / Revision 领域词表 | 成功 |
+| 6 | `sed -n '1,220p' docs/adr/0008-doc-workbench-obsidian-cursor.md` | 读取 Doc Workbench / Proposal / Revision 契约 | 成功 |
+| 7 | `sed -n '1,220p' pkg/api/doccreation/documents.go` | 读取手动编辑 Revision 写入路径 | 成功 |
+| 8 | `sed -n '1,180p' pkg/api/doccreation/documents_revision_actions.go` | 读取 Restore / Fork Revision action | 成功 |
+| 9 | `sed -n '1,170p' pkg/api/doccreation/dlp.go` | 读取 DLP apply Revision 写入路径 | 成功 |
+| 10 | `rg -n "UpdateDocument\|RestoreDraftToRevision\|RedactDraftDLP\|ParentRevisionID\|current_revision" pkg/api/doccreation/*test.go` | 搜索现有测试覆盖 | 成功 |
+| 11 | `sed -n '1,240p' pkg/api/doccreation/service_documents_test.go` | 读取 Document 测试 | 成功 |
+| 12 | `sed -n '1,260p' pkg/api/doccreation/service_dlp_test.go` | 读取 DLP 测试 | 成功 |
+| 13 | `sed -n '1,120p' pkg/api/doccreation/shared_helpers.go` | 查看现有 helper 风格 | 成功 |
+| 14 | `date +%Y%m%d%H%M` | 生成任务时间前缀 | 成功，`202606250445` |
+| 15 | `sed -n '1,240p' pkg/api/doccreation/documents_revisions.go` | 查看 Revision helper 文件 | 成功 |
+| 16 | `sed -n '1,220p' pkg/api/doccreation/documents_finders.go` | 查看 Document finder 和权限路径 | 成功 |
+| 17 | `sed -n '1,120p' internal/models/document.go` | 查看 Document current revision 字段语义 | 成功 |
+| 18 | `mkdir -p agentic/tasks/202606250445-doccreation-revision-parent-snapshot` | 创建任务目录 | 成功 |
+| 19 | `apply_patch` | 创建任务需求、现状、设计、验证、交付和命令记录 | 成功 |
+| 20 | `apply_patch` | 新增 `currentRevisionIDSnapshot` 并替换 Revision parent 写入点 | 成功 |
+| 21 | `apply_patch` | 新增手动编辑、DLP apply、Restore parent 快照测试 | 成功 |
+| 22 | `gofmt -w pkg/api/doccreation/documents_revisions.go pkg/api/doccreation/documents.go pkg/api/doccreation/documents_revision_actions.go pkg/api/doccreation/dlp.go pkg/api/doccreation/proposal_revision_write.go pkg/api/doccreation/service_documents_test.go pkg/api/doccreation/service_dlp_test.go pkg/api/doccreation/service_revision_actions_test.go` | 格式化 Go 文件 | 成功 |
+| 23 | `rg -n "ParentRevisionID:\\s*doc\\.CurrentRevisionID\|currentRevisionIDSnapshot\|TestUpdateDocumentKeepsParentRevisionSnapshot\|TestRedactDraftDLPApplyCreatesRevision\|TestRestoreDraftToRevisionKeepsParentRevisionSnapshot" pkg/api/doccreation` | 确认直接赋值已清除并定位新 helper / 测试 | 成功 |
+| 24 | `go test -count=1 ./pkg/api/doccreation` | 运行目标包测试 | 成功 |
+| 25 | `go test -count=1 ./pkg/api/... ./pkg/agent/...` | 运行相关 API 与 agent 测试 | 成功 |
+| 26 | `go build ./cmd/server && rm -f server` | 验证 server 编译 | 成功 |
+| 27 | `git diff --check` | 检查 diff 空白问题 | 成功 |
+| 28 | `git diff --stat` | 查看 tracked diff 规模 | 成功；未包含 untracked 任务目录和新测试文件 |
+| 29 | `git status --short` | 查看工作树改动范围 | 成功 |
+| 30 | `apply_patch` | 补齐验证记录、交付总结和命令记录 | 成功 |
+| 31 | `rg -n "ParentRevisionID:\\s*doc\\.CurrentRevisionID" pkg/api/doccreation \|\| true` | 精确确认不再存在直接赋值 | 成功，无输出 |
+| 32 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250445-doccreation-revision-parent-snapshot/*.md` | 规范化任务文档末尾空行 | 成功 |
+| 33 | `git diff --check` | 最终空白检查 | 成功 |
+| 34 | `git diff -- pkg/api/doccreation/documents_revisions.go pkg/api/doccreation/documents.go pkg/api/doccreation/documents_revision_actions.go pkg/api/doccreation/dlp.go pkg/api/doccreation/proposal_revision_write.go pkg/api/doccreation/service_documents_test.go pkg/api/doccreation/service_dlp_test.go pkg/api/doccreation/service_revision_actions_test.go` | 审查代码 diff | 成功 |
+| 35 | `apply_patch` | 补充最终检查命令记录 | 成功 |

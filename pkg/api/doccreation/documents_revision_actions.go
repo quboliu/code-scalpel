@@ -26,7 +26,7 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 		doc = targetDoc
 		restoredRevision = &models.DocumentRevision{
 			DocumentID:                doc.ID,
-			ParentRevisionID:          doc.CurrentRevisionID,
+			ParentRevisionID:          currentRevisionIDSnapshot(doc),
 			MarkdownSnapshot:          revision.MarkdownSnapshot,
 			ContentSnapshot:           revision.ContentSnapshot,
 			PatchJSON:                 "{}",

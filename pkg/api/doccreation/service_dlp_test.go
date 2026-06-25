@@ -62,6 +62,9 @@ func TestRedactDraftDLPApplyCreatesRevision(t *testing.T) {
 	if revision == nil {
 		t.Fatalf("expected applied revision")
 	}
+	if revision.ParentRevisionID == nil || *revision.ParentRevisionID != fixture.BaseRevisionID {
+		t.Fatalf("revision parent = %v, want %s", revision.ParentRevisionID, fixture.BaseRevisionID)
+	}
 	if strings.Contains(redacted, "topsecret123") || strings.Contains(revision.MarkdownSnapshot, "topsecret123") {
 		t.Fatalf("redaction did not remove secret: %q", revision.MarkdownSnapshot)
 	}

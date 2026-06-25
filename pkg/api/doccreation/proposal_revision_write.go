@@ -34,14 +34,9 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	}
 
 	nextContent := input.doc.Content
-	var parentRevisionID *uuid.UUID
-	if input.doc.CurrentRevisionID != nil {
-		parent := *input.doc.CurrentRevisionID
-		parentRevisionID = &parent
-	}
 	revision := models.DocumentRevision{
 		DocumentID:                input.doc.ID,
-		ParentRevisionID:          parentRevisionID,
+		ParentRevisionID:          currentRevisionIDSnapshot(input.doc),
 		MarkdownSnapshot:          input.nextMarkdown,
 		ContentSnapshot:           nextContent,
 		PatchJSON:                 input.proposal.PatchJSON,

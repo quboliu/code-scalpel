@@ -104,7 +104,7 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 		}
 		nextRevision := models.DocumentRevision{
 			DocumentID:       doc.ID,
-			ParentRevisionID: doc.CurrentRevisionID,
+			ParentRevisionID: currentRevisionIDSnapshot(doc),
 			MarkdownSnapshot: redactedMarkdown,
 			ContentSnapshot:  doc.Content,
 			PatchJSON: marshalTraceJSON(map[string]any{

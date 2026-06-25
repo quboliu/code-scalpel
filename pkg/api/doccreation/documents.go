@@ -119,7 +119,7 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 			}
 			rev := models.DocumentRevision{
 				DocumentID:       doc.ID,
-				ParentRevisionID: doc.CurrentRevisionID,
+				ParentRevisionID: currentRevisionIDSnapshot(doc),
 				MarkdownSnapshot: nextMarkdown,
 				ContentSnapshot:  nextContent,
 				PatchJSON:        "{}",
