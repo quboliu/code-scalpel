@@ -24,12 +24,8 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	}
 
 	revisionDraft := input.application.revisionDraft(input.userID)
-	revision, err := s.createCurrentRevisionWithDB(
-		tx,
-		doc,
-		revisionDraft.revisionInput(revisionContext, input.revisionMode),
-		revisionDraft.documentUpdates(),
-	)
+	currentDraft := revisionDraft.currentRevisionDraft(revisionContext, input.revisionMode)
+	revision, err := s.createCurrentRevisionWithDB(tx, doc, currentDraft)
 	if err != nil {
 		return appliedProposalResult{}, err
 	}

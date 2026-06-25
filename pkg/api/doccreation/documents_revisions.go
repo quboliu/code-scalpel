@@ -106,15 +106,39 @@ func (b documentRevisionBody) documentUpdates(extra map[string]any) map[string]a
 	return updates
 }
 
+type currentRevisionDraft struct {
+	revision        models.DocumentRevision
+	documentUpdates map[string]any
+}
+
+func currentRevisionDraftFromBody(
+	body documentRevisionBody,
+	revision models.DocumentRevision,
+	extraDocumentUpdates map[string]any,
+) currentRevisionDraft {
+	return currentRevisionDraft{
+		revision:        body.withSnapshots(revision),
+		documentUpdates: body.documentUpdates(extraDocumentUpdates),
+	}
+}
+
+func (d currentRevisionDraft) revisionInput() models.DocumentRevision {
+	return d.revision
+}
+
+func (d currentRevisionDraft) updates() map[string]any {
+	return d.documentUpdates
+}
+
 func (s *Service) createCurrentRevisionWithDB(
 	db *gorm.DB,
 	doc *models.Document,
-	revision models.DocumentRevision,
-	documentUpdates map[string]any,
+	draft currentRevisionDraft,
 ) (*models.DocumentRevision, error) {
 	if db == nil || doc == nil {
 		return nil, ErrInvalidRequest
 	}
+	revision := draft.revisionInput()
 	if revision.DocumentID == uuid.Nil {
 		revision.DocumentID = doc.ID
 	} else if revision.DocumentID != doc.ID {
@@ -127,7 +151,7 @@ func (s *Service) createCurrentRevisionWithDB(
 	if err := db.Create(&revision).Error; err != nil {
 		return nil, err
 	}
-	updates := documentUpdatesWithCurrentRevision(documentUpdates, revision.ID)
+	updates := documentUpdatesWithCurrentRevision(draft.updates(), revision.ID)
 	if err := db.Model(doc).Updates(updates).Error; err != nil {
 		return nil, err
 	}

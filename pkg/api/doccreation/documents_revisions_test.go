@@ -94,6 +94,33 @@ func TestDocumentRevisionBodyMarkdownOnlyUpdatesDoNotWriteContent(t *testing.T) 
 	}
 }
 
+func TestCurrentRevisionDraftFromBodyBuildsRevisionAndDocumentUpdates(t *testing.T) {
+	body := documentRevisionBodyWithContent("# 草稿", `{"blocks":[]}`)
+	extra := map[string]any{"title": "标题"}
+
+	draft := currentRevisionDraftFromBody(body, models.DocumentRevision{
+		Summary: "draft test",
+	}, extra)
+	revision := draft.revisionInput()
+	updates := draft.updates()
+
+	if revision.MarkdownSnapshot != "# 草稿" || revision.ContentSnapshot != `{"blocks":[]}` {
+		t.Fatalf("revision snapshots = %q/%q", revision.MarkdownSnapshot, revision.ContentSnapshot)
+	}
+	if revision.Summary != "draft test" {
+		t.Fatalf("revision summary = %q, want seed field preserved", revision.Summary)
+	}
+	if updates["title"] != "标题" || updates["markdown"] != "# 草稿" || updates["content"] != `{"blocks":[]}` {
+		t.Fatalf("document updates = %+v", updates)
+	}
+	if updates["word_count"] != computeWordCount("# 草稿") {
+		t.Fatalf("word_count = %v, want computed word count", updates["word_count"])
+	}
+	if _, mutated := extra["markdown"]; mutated {
+		t.Fatalf("extra update map was mutated")
+	}
+}
+
 func TestCreateCurrentRevisionWithDBAdvancesCurrentRevision(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
@@ -104,18 +131,14 @@ func TestCreateCurrentRevisionWithDBAdvancesCurrentRevision(t *testing.T) {
 		t.Fatalf("load document: %v", err)
 	}
 	nextMarkdown := "# 新文档"
-	updates := map[string]any{
-		"markdown":   nextMarkdown,
-		"content":    doc.Content,
-		"word_count": computeWordCount(nextMarkdown),
-	}
-	revision, err := svc.createCurrentRevisionWithDB(db, &doc, models.DocumentRevision{
-		MarkdownSnapshot: nextMarkdown,
-		ContentSnapshot:  doc.Content,
-		ChangeKind:       models.DocumentRevisionChangeManual,
-		Summary:          "helper test",
-		CreatedBy:        fixture.UserID,
-	}, updates)
+	revisionBody := documentRevisionBodyWithContent(nextMarkdown, doc.Content)
+	draft := currentRevisionDraftFromBody(revisionBody, models.DocumentRevision{
+		ChangeKind: models.DocumentRevisionChangeManual,
+		Summary:    "helper test",
+		CreatedBy:  fixture.UserID,
+	}, nil)
+	updates := draft.updates()
+	revision, err := svc.createCurrentRevisionWithDB(db, &doc, draft)
 	if err != nil {
 		t.Fatalf("createCurrentRevisionWithDB: %v", err)
 	}
@@ -155,14 +178,14 @@ func TestCreateCurrentRevisionWithDBKeepsExplicitParent(t *testing.T) {
 		t.Fatalf("load document: %v", err)
 	}
 	explicitParentID := uuid.New()
-	revision, err := svc.createCurrentRevisionWithDB(db, &doc, models.DocumentRevision{
+	revisionBody := documentRevisionBodyWithContent("# 显式 parent", doc.Content)
+	draft := currentRevisionDraftFromBody(revisionBody, models.DocumentRevision{
 		ParentRevisionID: &explicitParentID,
-		MarkdownSnapshot: "# 显式 parent",
-		ContentSnapshot:  doc.Content,
 		ChangeKind:       models.DocumentRevisionChangeManual,
 		Summary:          "helper test",
 		CreatedBy:        fixture.UserID,
 	}, nil)
+	revision, err := svc.createCurrentRevisionWithDB(db, &doc, draft)
 	if err != nil {
 		t.Fatalf("createCurrentRevisionWithDB: %v", err)
 	}

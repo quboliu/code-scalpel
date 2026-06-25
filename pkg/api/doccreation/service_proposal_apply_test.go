@@ -241,7 +241,7 @@ func TestAppliedProposalRevisionDraftBuildsRevisionInputAndDocumentUpdates(t *te
 		t.Fatalf("newPendingProposalApplication: %v", err)
 	}
 
-	revisionInput := application.revisionDraft(createdBy).revisionInput(
+	currentDraft := application.revisionDraft(createdBy).currentRevisionDraft(
 		proposalRevisionContext{
 			sourceProjectIDs:          []string{"project-a"},
 			documentTemplateVersionID: &templateVersionID,
@@ -249,6 +249,7 @@ func TestAppliedProposalRevisionDraftBuildsRevisionInputAndDocumentUpdates(t *te
 		},
 		confirmedProposalRevisionMode(),
 	)
+	revisionInput := currentDraft.revisionInput()
 
 	if revisionInput.DocumentID != doc.ID {
 		t.Fatalf("revision document id = %s, want %s", revisionInput.DocumentID, doc.ID)
@@ -273,7 +274,7 @@ func TestAppliedProposalRevisionDraftBuildsRevisionInputAndDocumentUpdates(t *te
 		t.Fatalf("revision diagram usages = %q, want diagram context", revisionInput.DiagramUsages)
 	}
 
-	updates := application.revisionDraft(createdBy).documentUpdates()
+	updates := currentDraft.updates()
 	if updates["markdown"] != proposal.PreviewMarkdown {
 		t.Fatalf("document markdown update = %v, want %q", updates["markdown"], proposal.PreviewMarkdown)
 	}

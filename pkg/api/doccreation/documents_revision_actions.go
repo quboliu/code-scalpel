@@ -25,7 +25,7 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 
 		doc = targetDoc
 		revisionBody := documentRevisionBodyWithContent(revision.MarkdownSnapshot, revision.ContentSnapshot)
-		restoredRevision, err = s.createCurrentRevisionWithDB(tx, doc, revisionBody.withSnapshots(models.DocumentRevision{
+		revisionDraft := currentRevisionDraftFromBody(revisionBody, models.DocumentRevision{
 			DocumentID:                doc.ID,
 			ProposalID:                nil,
 			DocumentTemplateVersionID: revision.DocumentTemplateVersionID,
@@ -34,7 +34,8 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 			ChangeKind:                models.DocumentRevisionChangeRestore,
 			Summary:                   "恢复到历史版本",
 			CreatedBy:                 userID,
-		}), revisionBody.documentUpdates(nil))
+		}, nil)
+		restoredRevision, err = s.createCurrentRevisionWithDB(tx, doc, revisionDraft)
 		if err != nil {
 			return err
 		}
@@ -92,7 +93,7 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 		}
 
 		revisionBody := documentRevisionBodyWithContent(sourceRevision.MarkdownSnapshot, sourceRevision.ContentSnapshot)
-		initialRevision, err := s.createCurrentRevisionWithDB(tx, &doc, revisionBody.withSnapshots(models.DocumentRevision{
+		revisionDraft := currentRevisionDraftFromBody(revisionBody, models.DocumentRevision{
 			DocumentID:                doc.ID,
 			ProposalID:                nil,
 			DocumentTemplateVersionID: sourceRevision.DocumentTemplateVersionID,
@@ -101,7 +102,8 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 			ChangeKind:                models.DocumentRevisionChangeInitial,
 			Summary:                   "从历史版本创建草稿",
 			CreatedBy:                 userID,
-		}), nil)
+		}, nil)
+		initialRevision, err := s.createCurrentRevisionWithDB(tx, &doc, revisionDraft)
 		if err != nil {
 			return err
 		}

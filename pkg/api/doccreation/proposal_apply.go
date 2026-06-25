@@ -101,15 +101,15 @@ type appliedProposalRevisionDraft struct {
 	seed models.DocumentRevision
 }
 
-func (d appliedProposalRevisionDraft) revisionInput(
+func (d appliedProposalRevisionDraft) currentRevisionDraft(
 	context proposalRevisionContext,
 	mode appliedProposalRevisionMode,
-) models.DocumentRevision {
-	return context.withRevisionMetadata(mode.withRevisionMode(d.body.withSnapshots(d.seed)))
-}
-
-func (d appliedProposalRevisionDraft) documentUpdates() map[string]any {
-	return d.body.documentUpdates(nil)
+) currentRevisionDraft {
+	return currentRevisionDraftFromBody(
+		d.body,
+		context.withRevisionMetadata(mode.withRevisionMode(d.seed)),
+		nil,
+	)
 }
 
 type appliedProposalResult struct {

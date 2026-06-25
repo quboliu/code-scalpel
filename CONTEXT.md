@@ -43,6 +43,10 @@ _Avoid_: 在 writer 里手动散拼 ProposalID / PatchJSON / SessionID 等溯源
 写入 Revision 前的完整构造草稿，组合 Proposal Revision seed、Revision body、Revision mode 与 Revision context，并产出同源的 document updates。它仍未持久化，真正落库发生在 `createCurrentRevisionWithDB`。
 _Avoid_: 在 writer 里手动嵌套 seed/body/mode/context、让 revision input 与 document updates 来自不同 body
 
+**Current Revision draft（当前 Revision 草稿）**：
+推进 Document 当前 Revision 前的完整写入草稿，绑定待创建 Revision input 与 Document updates；对于从 Revision body 派生的变更，snapshots 与 markdown/content/word_count updates 必须同源。
+_Avoid_: 向 current Revision writer 分别传 revision input 和 document updates、让 caller 维护二者一致性
+
 **Revision**：
 Document 的 markdown 内容在某时刻的不可变快照；Proposal 应用后产生新 Revision，可从中 recover（恢复）或 fork（分叉）。
 _Avoid_: 版本历史、commit、快照（口语可，落文档用 Revision）
