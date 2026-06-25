@@ -26,46 +26,22 @@ func (s *Service) generatePlanWithDB(tx *gorm.DB, input generatePlanWithDBInput)
 		return generatePlanWithDBResult{}, err
 	}
 
-	generationContext, err := s.preparePlanGenerationContextWithDB(tx, input.userID, plan)
-	if err != nil {
-		return generatePlanWithDBResult{}, err
-	}
-
-	doc, currentRevision, err := s.preparePlanTargetDocumentWithDB(tx, input.userID, plan)
-	if err != nil {
-		return generatePlanWithDBResult{}, err
-	}
-
-	proposal, err := buildDocumentChangeProposal(proposalBuildInput{
-		userID:           input.userID,
-		plan:             plan,
-		doc:              doc,
-		currentRevision:  currentRevision,
-		template:         generationContext.template,
-		sourceProjectIDs: generationContext.sourceProjectIDs,
-		diagramRefs:      generationContext.diagramRefs,
-		agentResult:      input.agentResult,
-	})
+	draft, err := s.preparePlanProposalDraftWithDB(tx, input.userID, plan, input.agentResult)
 	if err != nil {
 		return generatePlanWithDBResult{}, err
 	}
 
 	execution, err := s.executeGeneratedProposalWithDB(tx, generatedProposalExecutionInput{
-		userID:   input.userID,
-		plan:     plan,
-		doc:      doc,
-		proposal: proposal,
+		userID: input.userID,
+		draft:  draft,
 	})
 	if err != nil {
 		return generatePlanWithDBResult{}, err
 	}
-	if execution.appliedRevision != nil {
-		currentRevision = execution.appliedRevision
-	}
 	return generatePlanWithDBResult{
-		plan:            plan,
+		plan:            draft.plan,
 		doc:             execution.doc,
-		currentRevision: currentRevision,
+		currentRevision: execution.currentRevision,
 		proposal:        execution.proposal,
 	}, nil
 }

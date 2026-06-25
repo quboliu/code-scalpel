@@ -8,20 +8,18 @@ import (
 )
 
 type generatedProposalExecutionInput struct {
-	userID   uuid.UUID
-	plan     *models.DocCreationPlan
-	doc      *models.Document
-	proposal models.DocumentChangeProposal
+	userID uuid.UUID
+	draft  planProposalDraft
 }
 
 type generatedProposalExecutionResult struct {
 	proposal        models.DocumentChangeProposal
 	doc             *models.Document
-	appliedRevision *models.DocumentRevision
+	currentRevision *models.DocumentRevision
 }
 
 func (s *Service) executeGeneratedProposalWithDB(tx *gorm.DB, input generatedProposalExecutionInput) (generatedProposalExecutionResult, error) {
-	proposal := input.proposal
+	proposal := input.draft.proposal
 	if err := tx.Create(&proposal).Error; err != nil {
 		return generatedProposalExecutionResult{}, err
 	}
@@ -30,10 +28,11 @@ func (s *Service) executeGeneratedProposalWithDB(tx *gorm.DB, input generatedPro
 	}
 
 	result := generatedProposalExecutionResult{
-		proposal: proposal,
-		doc:      input.doc,
+		proposal:        proposal,
+		doc:             input.draft.doc,
+		currentRevision: input.draft.currentRevision,
 	}
-	if input.plan.ApplyMode != models.DocumentApplyModeAuto {
+	if input.draft.plan.ApplyMode != models.DocumentApplyModeAuto {
 		return result, nil
 	}
 
@@ -49,6 +48,6 @@ func (s *Service) executeGeneratedProposalWithDB(tx *gorm.DB, input generatedPro
 	}
 	result.proposal = *appliedProposal
 	result.doc = appliedDoc
-	result.appliedRevision = appliedRevision
+	result.currentRevision = appliedRevision
 	return result, nil
 }
