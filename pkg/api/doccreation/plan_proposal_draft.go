@@ -20,12 +20,12 @@ func (s *Service) preparePlanProposalDraftWithDB(tx *gorm.DB, userID uuid.UUID, 
 		return planProposalDraft{}, err
 	}
 
-	doc, currentRevision, err := s.preparePlanTargetDocumentWithDB(tx, userID, plan)
+	targetDocument, err := s.materializePlanTargetDocumentWithDB(tx, userID, plan)
 	if err != nil {
 		return planProposalDraft{}, err
 	}
 
-	template, err := s.resolvePlanWritingParadigmWithDB(tx, userID, plan, doc)
+	template, err := s.resolvePlanWritingParadigmWithDB(tx, userID, plan, targetDocument.doc)
 	if err != nil {
 		return planProposalDraft{}, err
 	}
@@ -33,8 +33,8 @@ func (s *Service) preparePlanProposalDraftWithDB(tx *gorm.DB, userID uuid.UUID, 
 	proposal, err := buildDocumentChangeProposal(proposalBuildInput{
 		userID:           userID,
 		plan:             plan,
-		doc:              doc,
-		currentRevision:  currentRevision,
+		doc:              targetDocument.doc,
+		currentRevision:  targetDocument.currentRevision,
 		template:         template,
 		sourceProjectIDs: generationContext.sourceProjectIDs,
 		diagramRefs:      generationContext.diagramRefs,
@@ -46,8 +46,8 @@ func (s *Service) preparePlanProposalDraftWithDB(tx *gorm.DB, userID uuid.UUID, 
 
 	return planProposalDraft{
 		plan:            plan,
-		doc:             doc,
-		currentRevision: currentRevision,
+		doc:             targetDocument.doc,
+		currentRevision: targetDocument.currentRevision,
 		proposal:        proposal,
 	}, nil
 }

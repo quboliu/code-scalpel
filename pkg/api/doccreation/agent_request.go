@@ -35,44 +35,24 @@ func (s *Service) prepareDocAgentRequestContextWithDB(db *gorm.DB, userID, planI
 		return docAgentRequestContext{}, err
 	}
 
-	doc, currentRevision, err := s.prepareDocAgentRequestDocumentWithDB(db, userID, plan)
+	targetDocument, err := s.previewPlanTargetDocumentWithDB(db, userID, plan)
 	if err != nil {
 		return docAgentRequestContext{}, err
 	}
 
-	template, err := s.resolvePlanWritingParadigmWithDB(db, userID, plan, doc)
+	template, err := s.resolvePlanWritingParadigmWithDB(db, userID, plan, targetDocument.doc)
 	if err != nil {
 		return docAgentRequestContext{}, err
 	}
 
 	return docAgentRequestContext{
 		plan:             plan,
-		doc:              doc,
-		currentRevision:  currentRevision,
+		doc:              targetDocument.doc,
+		currentRevision:  targetDocument.currentRevision,
 		sourceProjectIDs: generationContext.sourceProjectIDs,
 		diagramSetIDs:    diagramReferenceIDs(generationContext.diagramRefs),
 		template:         template,
 	}, nil
-}
-
-func (s *Service) prepareDocAgentRequestDocumentWithDB(db *gorm.DB, userID uuid.UUID, plan *models.DocCreationPlan) (*models.Document, *models.DocumentRevision, error) {
-	if plan.TargetDocumentID == nil {
-		return &models.Document{
-			Title:    titleFromGoal(plan.Goal),
-			Markdown: "",
-			Content:  "{}",
-		}, nil, nil
-	}
-
-	doc, err := s.findOwnedDocumentWithDB(db, userID, *plan.TargetDocumentID)
-	if err != nil {
-		return nil, nil, err
-	}
-	currentRevision, err := s.findCurrentRevisionWithDB(db, doc)
-	if err != nil {
-		return nil, nil, err
-	}
-	return doc, currentRevision, nil
 }
 
 func docAgentRequestFromContext(userID uuid.UUID, requestContext docAgentRequestContext) *DocAgentRequest {

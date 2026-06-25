@@ -299,4 +299,29 @@ func TestPrepareDocAgentRequestBuildsCreateContextWithoutTarget(t *testing.T) {
 	if len(req.DiagramSetIDs) != 1 || req.DiagramSetIDs[0] != diagramSetID.String() {
 		t.Fatalf("DiagramSetIDs = %v, want [%s]", req.DiagramSetIDs, diagramSetID)
 	}
+
+	var documentCount int64
+	if err := db.Model(&models.Document{}).Count(&documentCount).Error; err != nil {
+		t.Fatalf("count documents: %v", err)
+	}
+	if documentCount != 0 {
+		t.Fatalf("documents created = %d, want 0 for read-only agent request preview", documentCount)
+	}
+	var revisionCount int64
+	if err := db.Model(&models.DocumentRevision{}).Count(&revisionCount).Error; err != nil {
+		t.Fatalf("count revisions: %v", err)
+	}
+	if revisionCount != 0 {
+		t.Fatalf("revisions created = %d, want 0 for read-only agent request preview", revisionCount)
+	}
+	var storedPlan models.DocCreationPlan
+	if err := db.First(&storedPlan, "id = ?", planID).Error; err != nil {
+		t.Fatalf("load stored plan: %v", err)
+	}
+	if storedPlan.TargetDocumentID != nil {
+		t.Fatalf("stored plan target document = %v, want nil after read-only preview", storedPlan.TargetDocumentID)
+	}
+	if storedPlan.Status != models.DocCreationPlanStatusConfirmed {
+		t.Fatalf("stored plan status = %s, want confirmed after read-only preview", storedPlan.Status)
+	}
 }

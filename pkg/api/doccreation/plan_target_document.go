@@ -7,36 +7,83 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-func (s *Service) preparePlanTargetDocumentWithDB(tx *gorm.DB, userID uuid.UUID, plan *models.DocCreationPlan) (*models.Document, *models.DocumentRevision, error) {
+type planTargetDocument struct {
+	doc             *models.Document
+	currentRevision *models.DocumentRevision
+}
+
+func (s *Service) previewPlanTargetDocumentWithDB(db *gorm.DB, userID uuid.UUID, plan *models.DocCreationPlan) (planTargetDocument, error) {
+	if plan == nil {
+		return planTargetDocument{}, ErrInvalidRequest
+	}
+	if plan.TargetDocumentID == nil {
+		return planTargetDocument{doc: transientPlanTargetDocument(plan)}, nil
+	}
+
+	return s.findPlanTargetDocumentWithDB(db, userID, *plan.TargetDocumentID)
+}
+
+func (s *Service) materializePlanTargetDocumentWithDB(tx *gorm.DB, userID uuid.UUID, plan *models.DocCreationPlan) (planTargetDocument, error) {
+	if plan == nil {
+		return planTargetDocument{}, ErrInvalidRequest
+	}
 	if plan.TargetDocumentID == nil {
 		doc, initialRevision, err := s.createDocumentInTx(tx, userID, CreateDocumentRequest{
 			Title: titleFromGoal(plan.Goal),
 		})
 		if err != nil {
-			return nil, nil, err
+			return planTargetDocument{}, err
 		}
-		if err := tx.Model(plan).Updates(map[string]any{
-			"target_document_id": doc.ID,
-			"status":             models.DocCreationPlanStatusExecuted,
-		}).Error; err != nil {
-			return nil, nil, err
+		if err := markPlanTargetDocumentMaterializedWithDB(tx, plan, doc.ID); err != nil {
+			return planTargetDocument{}, err
 		}
-		plan.TargetDocumentID = &doc.ID
-		plan.Status = models.DocCreationPlanStatusExecuted
-		return doc, initialRevision, nil
+		return planTargetDocument{
+			doc:             doc,
+			currentRevision: initialRevision,
+		}, nil
 	}
 
-	doc, err := s.findOwnedDocumentWithDB(tx, userID, *plan.TargetDocumentID)
+	targetDocument, err := s.findPlanTargetDocumentWithDB(tx, userID, *plan.TargetDocumentID)
 	if err != nil {
-		return nil, nil, err
+		return planTargetDocument{}, err
 	}
-	currentRevision, err := s.findCurrentRevisionWithDB(tx, doc)
+	if err := markPlanTargetDocumentMaterializedWithDB(tx, plan, targetDocument.doc.ID); err != nil {
+		return planTargetDocument{}, err
+	}
+	return targetDocument, nil
+}
+
+func transientPlanTargetDocument(plan *models.DocCreationPlan) *models.Document {
+	return &models.Document{
+		Title:    titleFromGoal(plan.Goal),
+		Markdown: "",
+		Content:  "{}",
+	}
+}
+
+func (s *Service) findPlanTargetDocumentWithDB(db *gorm.DB, userID, documentID uuid.UUID) (planTargetDocument, error) {
+	doc, err := s.findOwnedDocumentWithDB(db, userID, documentID)
 	if err != nil {
-		return nil, nil, err
+		return planTargetDocument{}, err
 	}
-	if err := tx.Model(plan).Update("status", models.DocCreationPlanStatusExecuted).Error; err != nil {
-		return nil, nil, err
+	currentRevision, err := s.findCurrentRevisionWithDB(db, doc)
+	if err != nil {
+		return planTargetDocument{}, err
 	}
+	return planTargetDocument{
+		doc:             doc,
+		currentRevision: currentRevision,
+	}, nil
+}
+
+func markPlanTargetDocumentMaterializedWithDB(tx *gorm.DB, plan *models.DocCreationPlan, documentID uuid.UUID) error {
+	if err := tx.Model(plan).Updates(map[string]any{
+		"target_document_id": documentID,
+		"status":             models.DocCreationPlanStatusExecuted,
+	}).Error; err != nil {
+		return err
+	}
+	plan.TargetDocumentID = &documentID
 	plan.Status = models.DocCreationPlanStatusExecuted
-	return doc, currentRevision, nil
+	return nil
 }
