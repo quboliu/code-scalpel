@@ -19,3 +19,5 @@
 | 15 | `node .agents/skills/frontend-verify/verify.cjs errors /workbench/doc` | 用真实 Chromium 对 `/workbench/doc` 执行 console error 冒烟 | 成功，`CONSOLE_ERRORS: 0` |
 | 16 | `apply_patch` | 更新验证记录、交付总结与命令记录 | 成功 |
 | 17 | `git diff --check` / `git status --short --branch` / `git diff --stat` / `sed -n '1,240p' agentic/tasks/202606251513-doccreation-doc-agent-prompt-draft/04-verification.md` / `sed -n '1,220p' agentic/tasks/202606251513-doccreation-doc-agent-prompt-draft/05-delivery.md` / `sed -n '1,320p' agentic/tasks/202606251513-doccreation-doc-agent-prompt-draft/commands.md` | 提交前检查空白、范围与交付文档 | 成功 |
+| 18 | `git add CONTEXT.md pkg/api/doccreation/agent_input.go pkg/api/doccreation/agent_request_test.go agentic/tasks/202606251513-doccreation-doc-agent-prompt-draft && git diff --cached --name-status && git diff --cached --stat && git diff --cached --check && git status --short --branch` | 暂存本任务重构和任务文档并检查暂存范围 | 成功 |
+| 19 | `git commit -m "refactor(doccreation): 收拢 doc agent prompt draft" -m "task: 202606251513-doccreation-doc-agent-prompt-draft"` | 提交 Doc Agent prompt draft 重构 | 成功，提交 `52f720a0` |
