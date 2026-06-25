@@ -8,10 +8,9 @@ import (
 )
 
 type appliedProposalRevisionWriteInput struct {
-	userID      uuid.UUID
-	application pendingProposalApplication
-	applyMode   string
-	changeKind  string
+	userID       uuid.UUID
+	application  pendingProposalApplication
+	revisionMode appliedProposalRevisionMode
 }
 
 func (s *Service) writeAppliedProposalRevisionWithDB(
@@ -28,16 +27,14 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	}
 
 	revisionBody := documentRevisionBodyWithContent(nextMarkdown, doc.Content)
-	revisionInput := revisionContext.withRevisionMetadata(revisionBody.withSnapshots(models.DocumentRevision{
+	revisionInput := revisionContext.withRevisionMetadata(input.revisionMode.withRevisionMode(revisionBody.withSnapshots(models.DocumentRevision{
 		DocumentID: doc.ID,
 		PatchJSON:  proposal.PatchJSON,
 		SessionID:  proposal.SessionID,
 		ProposalID: &proposal.ID,
-		ChangeKind: input.changeKind,
-		ApplyMode:  input.applyMode,
 		Summary:    proposal.Summary,
 		CreatedBy:  input.userID,
-	}))
+	})))
 	revision, err := s.createCurrentRevisionWithDB(tx, doc, revisionInput, revisionBody.documentUpdates(nil))
 	if err != nil {
 		return nil, nil, nil, err

@@ -21,8 +21,7 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 			tx,
 			userID,
 			proposalID,
-			models.DocumentApplyModeConfirm,
-			models.DocumentRevisionChangeAgentSuggestion,
+			confirmedProposalRevisionMode(),
 		)
 		if err != nil {
 			return err
@@ -49,20 +48,44 @@ type pendingProposalApplication struct {
 	nextMarkdown string
 }
 
+type appliedProposalRevisionMode struct {
+	applyMode  string
+	changeKind string
+}
+
+func confirmedProposalRevisionMode() appliedProposalRevisionMode {
+	return appliedProposalRevisionMode{
+		applyMode:  models.DocumentApplyModeConfirm,
+		changeKind: models.DocumentRevisionChangeAgentSuggestion,
+	}
+}
+
+func autoAppliedProposalRevisionMode() appliedProposalRevisionMode {
+	return appliedProposalRevisionMode{
+		applyMode:  models.DocumentApplyModeAuto,
+		changeKind: models.DocumentRevisionChangeAgentAutoApply,
+	}
+}
+
+func (m appliedProposalRevisionMode) withRevisionMode(revision models.DocumentRevision) models.DocumentRevision {
+	revision.ApplyMode = m.applyMode
+	revision.ChangeKind = m.changeKind
+	return revision
+}
+
 func (s *Service) applyPendingProposalWithTx(
 	tx *gorm.DB,
 	userID, proposalID uuid.UUID,
-	applyMode, changeKind string,
+	revisionMode appliedProposalRevisionMode,
 ) (*models.DocumentChangeProposal, *models.DocumentRevision, *models.Document, error) {
 	application, err := s.preparePendingProposalApplicationWithDB(tx, userID, proposalID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	return s.writeAppliedProposalRevisionWithDB(tx, appliedProposalRevisionWriteInput{
-		userID:      userID,
-		application: application,
-		applyMode:   applyMode,
-		changeKind:  changeKind,
+		userID:       userID,
+		application:  application,
+		revisionMode: revisionMode,
 	})
 }
 

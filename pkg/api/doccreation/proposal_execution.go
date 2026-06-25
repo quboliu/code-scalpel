@@ -40,8 +40,7 @@ func (s *Service) executeGeneratedProposalWithDB(tx *gorm.DB, input generatedPro
 		tx,
 		input.userID,
 		proposal.ID,
-		models.DocumentApplyModeAuto,
-		models.DocumentRevisionChangeAgentAutoApply,
+		autoAppliedProposalRevisionMode(),
 	)
 	if err != nil {
 		return generatedProposalExecutionResult{}, err

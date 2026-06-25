@@ -39,6 +39,20 @@ func TestApplyProposalUsesStructuredAppendSectionPatch(t *testing.T) {
 	}
 }
 
+func TestAppliedProposalRevisionModeSetsRevisionFields(t *testing.T) {
+	confirmed := confirmedProposalRevisionMode().withRevisionMode(models.DocumentRevision{})
+	if confirmed.ApplyMode != models.DocumentApplyModeConfirm ||
+		confirmed.ChangeKind != models.DocumentRevisionChangeAgentSuggestion {
+		t.Fatalf("confirmed revision mode = %s/%s", confirmed.ApplyMode, confirmed.ChangeKind)
+	}
+
+	autoApplied := autoAppliedProposalRevisionMode().withRevisionMode(models.DocumentRevision{})
+	if autoApplied.ApplyMode != models.DocumentApplyModeAuto ||
+		autoApplied.ChangeKind != models.DocumentRevisionChangeAgentAutoApply {
+		t.Fatalf("auto revision mode = %s/%s", autoApplied.ApplyMode, autoApplied.ChangeKind)
+	}
+}
+
 func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
