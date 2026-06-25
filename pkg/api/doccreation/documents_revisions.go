@@ -66,6 +66,44 @@ func documentRevisionWithDefaults(revision models.DocumentRevision) models.Docum
 	return revision
 }
 
+func (s *Service) createCurrentRevisionWithDB(
+	db *gorm.DB,
+	doc *models.Document,
+	revision models.DocumentRevision,
+	documentUpdates map[string]any,
+) (*models.DocumentRevision, error) {
+	if db == nil || doc == nil {
+		return nil, ErrInvalidRequest
+	}
+	if revision.DocumentID == uuid.Nil {
+		revision.DocumentID = doc.ID
+	} else if revision.DocumentID != doc.ID {
+		return nil, ErrInvalidRequest
+	}
+	if revision.ParentRevisionID == nil {
+		revision.ParentRevisionID = currentRevisionIDSnapshot(doc)
+	}
+	revision = documentRevisionWithDefaults(revision)
+	if err := db.Create(&revision).Error; err != nil {
+		return nil, err
+	}
+	updates := documentUpdatesWithCurrentRevision(documentUpdates, revision.ID)
+	if err := db.Model(doc).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+	doc.CurrentRevisionID = &revision.ID
+	return &revision, nil
+}
+
+func documentUpdatesWithCurrentRevision(updates map[string]any, revisionID uuid.UUID) map[string]any {
+	next := make(map[string]any, len(updates)+1)
+	for key, value := range updates {
+		next[key] = value
+	}
+	next["current_revision_id"] = revisionID
+	return next
+}
+
 func (s *Service) findOwnedRevisionWithDB(db *gorm.DB, userID, revisionID uuid.UUID) (*models.DocumentRevision, *models.Document, error) {
 	var revision models.DocumentRevision
 	err := db.First(&revision, "id = ?", revisionID).Error

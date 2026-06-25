@@ -108,31 +108,28 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 			updates["content"] = nextContent
 			updates["word_count"] = computeWordCount(nextMarkdown)
 		}
-		if err := tx.Model(doc).Updates(updates).Error; err != nil {
-			return err
-		}
 
-		if bodyChanged {
+		if !bodyChanged {
+			if err := tx.Model(doc).Updates(updates).Error; err != nil {
+				return err
+			}
+		} else {
 			summary := "手动编辑"
 			if req.Summary != nil && strings.TrimSpace(*req.Summary) != "" {
 				summary = strings.TrimSpace(*req.Summary)
 			}
-			rev := documentRevisionWithDefaults(models.DocumentRevision{
+			rev, err := s.createCurrentRevisionWithDB(tx, doc, models.DocumentRevision{
 				DocumentID:       doc.ID,
-				ParentRevisionID: currentRevisionIDSnapshot(doc),
 				MarkdownSnapshot: nextMarkdown,
 				ContentSnapshot:  nextContent,
 				ChangeKind:       models.DocumentRevisionChangeManual,
 				Summary:          summary,
 				CreatedBy:        userID,
-			})
-			if err := tx.Create(&rev).Error; err != nil {
+			}, updates)
+			if err != nil {
 				return err
 			}
-			if err := tx.Model(doc).Update("current_revision_id", rev.ID).Error; err != nil {
-				return err
-			}
-			revision = &rev
+			revision = rev
 		}
 
 		return tx.First(doc, "id = ?", doc.ID).Error
@@ -180,20 +177,16 @@ func (s *Service) createDocumentInTx(tx *gorm.DB, userID uuid.UUID, req CreateDo
 	if err := tx.Create(&doc).Error; err != nil {
 		return nil, nil, err
 	}
-	revision := documentRevisionWithDefaults(models.DocumentRevision{
+	revision, err := s.createCurrentRevisionWithDB(tx, &doc, models.DocumentRevision{
 		DocumentID:       doc.ID,
 		MarkdownSnapshot: doc.Markdown,
 		ContentSnapshot:  doc.Content,
 		ChangeKind:       models.DocumentRevisionChangeInitial,
 		Summary:          "创建文档",
 		CreatedBy:        userID,
-	})
-	if err := tx.Create(&revision).Error; err != nil {
+	}, nil)
+	if err != nil {
 		return nil, nil, err
 	}
-	if err := tx.Model(&doc).Update("current_revision_id", revision.ID).Error; err != nil {
-		return nil, nil, err
-	}
-	doc.CurrentRevisionID = &revision.ID
-	return &doc, &revision, nil
+	return &doc, revision, nil
 }

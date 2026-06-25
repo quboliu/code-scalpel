@@ -24,9 +24,8 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 		}
 
 		doc = targetDoc
-		restored := documentRevisionWithDefaults(models.DocumentRevision{
+		restoredRevision, err = s.createCurrentRevisionWithDB(tx, doc, models.DocumentRevision{
 			DocumentID:                doc.ID,
-			ParentRevisionID:          currentRevisionIDSnapshot(doc),
 			MarkdownSnapshot:          revision.MarkdownSnapshot,
 			ContentSnapshot:           revision.ContentSnapshot,
 			ProposalID:                nil,
@@ -36,25 +35,15 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 			ChangeKind:                models.DocumentRevisionChangeRestore,
 			Summary:                   "恢复到历史版本",
 			CreatedBy:                 userID,
-		})
-		restoredRevision = &restored
-
-		if err := tx.Model(doc).Updates(map[string]any{
+		}, map[string]any{
 			"markdown":   revision.MarkdownSnapshot,
 			"content":    revision.ContentSnapshot,
 			"word_count": computeWordCount(revision.MarkdownSnapshot),
-		}).Error; err != nil {
+		})
+		if err != nil {
 			return err
 		}
 
-		if err := tx.Create(restoredRevision).Error; err != nil {
-			return err
-		}
-		if err := tx.Model(doc).Update("current_revision_id", restoredRevision.ID).Error; err != nil {
-			return err
-		}
-
-		restoredRevision.DocumentID = doc.ID
 		return tx.First(doc, "id = ?", doc.ID).Error
 	})
 	if err != nil {
@@ -107,7 +96,7 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 			return err
 		}
 
-		initialRevision := documentRevisionWithDefaults(models.DocumentRevision{
+		initialRevision, err := s.createCurrentRevisionWithDB(tx, &doc, models.DocumentRevision{
 			DocumentID:                doc.ID,
 			MarkdownSnapshot:          sourceRevision.MarkdownSnapshot,
 			ContentSnapshot:           sourceRevision.ContentSnapshot,
@@ -118,15 +107,11 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 			ChangeKind:                models.DocumentRevisionChangeInitial,
 			Summary:                   "从历史版本创建草稿",
 			CreatedBy:                 userID,
-		})
-		revision = &initialRevision
-		if err := tx.Create(revision).Error; err != nil {
+		}, nil)
+		if err != nil {
 			return err
 		}
-		if err := tx.Model(&doc).Update("current_revision_id", revision.ID).Error; err != nil {
-			return err
-		}
-		doc.CurrentRevisionID = &revision.ID
+		revision = initialRevision
 		return nil
 	})
 	if err != nil {

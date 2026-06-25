@@ -34,9 +34,8 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	}
 
 	nextContent := input.doc.Content
-	revision := documentRevisionWithDefaults(models.DocumentRevision{
+	revision, err := s.createCurrentRevisionWithDB(tx, input.doc, models.DocumentRevision{
 		DocumentID:                input.doc.ID,
-		ParentRevisionID:          currentRevisionIDSnapshot(input.doc),
 		MarkdownSnapshot:          input.nextMarkdown,
 		ContentSnapshot:           nextContent,
 		PatchJSON:                 input.proposal.PatchJSON,
@@ -49,16 +48,12 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 		ApplyMode:                 input.applyMode,
 		Summary:                   input.proposal.Summary,
 		CreatedBy:                 input.userID,
+	}, map[string]any{
+		"markdown":   input.nextMarkdown,
+		"content":    nextContent,
+		"word_count": computeWordCount(input.nextMarkdown),
 	})
-	if err := tx.Create(&revision).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	if err := tx.Model(input.doc).Updates(map[string]any{
-		"markdown":            input.nextMarkdown,
-		"content":             nextContent,
-		"word_count":          computeWordCount(input.nextMarkdown),
-		"current_revision_id": revision.ID,
-	}).Error; err != nil {
+	if err != nil {
 		return nil, nil, nil, err
 	}
 	if err := tx.Model(input.proposal).Updates(map[string]any{
@@ -73,5 +68,5 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	if err := tx.First(input.doc, "id = ?", input.doc.ID).Error; err != nil {
 		return nil, nil, nil, err
 	}
-	return input.proposal, &revision, input.doc, nil
+	return input.proposal, revision, input.doc, nil
 }
