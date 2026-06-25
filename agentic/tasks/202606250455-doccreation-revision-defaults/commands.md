@@ -37,3 +37,19 @@
 | 33 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
 | 34 | `git add agentic/tasks/202606250455-doccreation-revision-defaults/commands.md && git commit -m "docs(agentic): 补齐 revision 默认字段命令记录" -m "task: 202606250455-doccreation-revision-defaults"` | 提交命令记录补丁 | 成功 |
 | 35 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
+| 36 | `sed -n '1,220p' .agents/skills/frontend-verify/SKILL.md` | 读取真实浏览器验证 skill 指令 | 成功 |
+| 37 | `git status --short --branch` | 确认重部署前工作树状态 | 成功，`main...origin/main` |
+| 38 | `docker compose -f deployments/docker-compose.yml ps server frontend decompiler` | 查看当前核心服务状态 | 成功，服务均在运行 |
+| 39 | `curl -fsS http://localhost:8080/health` | 重部署前后端健康检查 | 成功 |
+| 40 | `rg -n "^  [a-zA-Z0-9_-]+:" deployments/docker-compose.yml` | 查看 compose 服务清单，避免触发已知失败的全量 worker 构建 | 成功 |
+| 41 | `docker compose -f deployments/docker-compose.yml up -d --build --force-recreate server frontend hocuspocus decompiler plantuml-server d2-renderer mermaid-renderer` | 重新 build / recreate 浏览器路径依赖的核心服务 | 成功；前端 build 有既有 engine / audit / lint warning |
+| 42 | `docker compose -f deployments/docker-compose.yml ps server frontend hocuspocus decompiler plantuml-server d2-renderer mermaid-renderer` | 查看重部署后容器状态 | 成功，核心服务均已启动，`server` / `decompiler` healthy |
+| 43 | `curl -fsS http://localhost:8080/health` | 重部署后后端健康检查 | 成功，返回 healthy |
+| 44 | `curl -fsSI http://localhost:3000 \| sed -n '1,12p'` | 重部署后前端 HTTP 检查 | 成功，返回 `HTTP/1.1 200 OK` |
+| 45 | `CS_BASE_URL=http://192.168.67.3:3000 CS_API_URL=http://localhost:8080/api/v1 CS_EMAIL=admin@codescalpel.local CS_PASSWORD="$(awk -F= '/NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD/{print $2; exit}' deployments/docker-compose.yml)" node - <<'NODE' ...` | Puppeteer 真实浏览器冒烟，凭证仅走 env，不落盘 | 成功，7 个页面渲染，`CONSOLE_ERRORS: 0` |
+| 46 | `view_image` | 抽看 `/workbench/doc`、`/workbench/draw`、`/codesets/new` 截图 | 成功，页面非空且无明显布局异常 |
+| 47 | `git status --short --branch` | 确认更新验证文档前工作树状态 | 成功，`main...origin/main` |
+| 48 | `apply_patch` | 更新验证记录、交付总结和命令记录，写入重部署与浏览器冒烟结果 | 成功 |
+| 49 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250455-doccreation-revision-defaults/*.md` | 规范化任务文档末尾空行 | 成功 |
+| 50 | `git diff -- agentic/tasks/202606250455-doccreation-revision-defaults/04-verification.md agentic/tasks/202606250455-doccreation-revision-defaults/05-delivery.md agentic/tasks/202606250455-doccreation-revision-defaults/commands.md` | 审查文档 diff | 成功 |
+| 51 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250455-doccreation-revision-defaults/*.md && git diff --check` | 提交前规范化文档并检查空白问题 | 成功 |
