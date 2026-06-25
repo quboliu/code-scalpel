@@ -7,44 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// DistillParadigm handles POST /doc-creation/distill.
-func (h *Handler) DistillParadigm(c *gin.Context) {
-	userID, ok := currentUserID(c)
-	if !ok {
-		return
-	}
-	var req DistillParadigmRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
-		return
-	}
-	result, err := h.service.DistillParadigm(c.Request.Context(), userID, req)
-	if err != nil {
-		writeServiceError(c, err, "Failed to distill document template paradigm")
-		return
-	}
-	c.JSON(http.StatusCreated, toDistillParadigmResponse(result))
-}
-
-// ParadigmTurn handles POST /doc-creation/paradigm-turn.
-func (h *Handler) ParadigmTurn(c *gin.Context) {
-	userID, ok := currentUserID(c)
-	if !ok {
-		return
-	}
-	var req ParadigmTurnRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
-		return
-	}
-	result, err := h.service.ParadigmTurn(c.Request.Context(), userID, req)
-	if err != nil {
-		writeServiceError(c, err, "Failed to run paradigm turn")
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
 // ListParadigms handles GET /doc-creation/paradigms.
 func (h *Handler) ListParadigms(c *gin.Context) {
 	userID, ok := currentUserID(c)
@@ -180,40 +142,4 @@ func (h *Handler) ArchiveParadigm(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
-}
-
-// PublishParadigm handles POST /doc-creation/paradigms/:id/publish.
-func (h *Handler) PublishParadigm(c *gin.Context) {
-	userID, ok := currentUserID(c)
-	if !ok {
-		return
-	}
-	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
-	if !ok {
-		return
-	}
-	response, err := h.service.PublishParadigm(userID, templateID)
-	if err != nil {
-		writeServiceError(c, err, "Failed to publish writing paradigm")
-		return
-	}
-	c.JSON(http.StatusOK, response)
-}
-
-// UnpublishParadigm handles POST /doc-creation/paradigms/:id/unpublish.
-func (h *Handler) UnpublishParadigm(c *gin.Context) {
-	userID, ok := currentUserID(c)
-	if !ok {
-		return
-	}
-	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
-	if !ok {
-		return
-	}
-	response, err := h.service.UnpublishParadigm(userID, templateID)
-	if err != nil {
-		writeServiceError(c, err, "Failed to unpublish writing paradigm")
-		return
-	}
-	c.JSON(http.StatusOK, response)
 }
