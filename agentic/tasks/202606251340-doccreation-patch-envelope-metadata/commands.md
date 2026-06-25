@@ -33,3 +33,5 @@
 | 29 | `node .agents/skills/frontend-verify/verify.cjs errors /workbench/doc` | 真实 Chromium 加载 `/workbench/doc` 并收集 console error | 成功，`CONSOLE_ERRORS: 0` |
 | 30 | `apply_patch` | 更新验证、交付和命令记录文档 | 成功 |
 | 31 | `git diff --check` / `git status --short --branch` / `git diff --stat` / `sed -n '1,260p' ...` | 提交前检查 whitespace、工作树状态、改动统计和交付文档 | 成功，无 whitespace 问题 |
+| 32 | `git add ... && git diff --cached --name-status && git diff --cached --stat` | 暂存本轮代码和任务文档，并检查暂存区范围 | 成功，仅包含本轮 doccreation 文件和任务文档 |
+| 33 | `git commit -m "refactor(doccreation): 收拢 patch envelope metadata" -m "task: 202606251340-doccreation-patch-envelope-metadata"` | 提交第一批代码与任务文档 | 成功，提交 `d3b7b93c` |
