@@ -37,3 +37,10 @@
 | 33 | `git add agentic/tasks/202606250434-doccreation-proposal-apply-layout/commands.md` | 暂存命令记录补丁 | 成功 |
 | 34 | `git commit -m "docs(agentic): 补齐 proposal apply 重构命令记录" -m "task: 202606250434-doccreation-proposal-apply-layout"` | 提交命令记录补丁 | 成功 |
 | 35 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮重构提交 | 成功 |
+| 36 | `docker compose -f deployments/docker-compose.yml up -d --build --force-recreate server` | 推送后重建最新 server 镜像并重启 | 失败；镜像构建成功，但 compose 启动阶段出现 Docker `No such container` 竞态，server 未运行 |
+| 37 | `docker compose -f deployments/docker-compose.yml ps server frontend decompiler` / `docker ps ...` / `curl -fsS http://localhost:8080/health` | 诊断重启失败后的实际容器状态 | 成功；确认 server 未运行、8080 不通 |
+| 38 | `docker compose -f deployments/docker-compose.yml up -d server` | 用已构建镜像重新拉起 server | 成功 |
+| 39 | `docker compose -f deployments/docker-compose.yml ps server frontend decompiler` / `curl -fsS http://localhost:8080/health` / `curl -fsSI http://localhost:3000 \| sed -n '1,12p'` | 验证恢复后的容器与 HTTP 状态 | 成功，server healthy、frontend HTTP 200 |
+| 40 | `CS_BASE_URL=... CS_API_URL=... CS_EMAIL=... CS_PASSWORD="$(awk ...)" node - <<'NODE' ...` | 对最新 server 做轻量 Puppeteer 浏览器复验 | 成功，`CONSOLE_ERRORS: 0` |
+| 41 | `view_image` | 抽查轻量复验截图 | 成功，页面非空且布局正常 |
+| 42 | `apply_patch` | 补充最新 server 重部署和浏览器复验记录 | 成功 |
