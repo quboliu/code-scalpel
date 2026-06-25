@@ -14,11 +14,8 @@ import (
 // result and is linked via session_id. Without a runner, the rule-based
 // fallback remains explicit and session-less for local smoke environments.
 func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*models.DocCreationPlan, *models.Document, *models.DocumentRevision, *models.DocumentChangeProposal, error) {
-	var plan *models.DocCreationPlan
-	var doc *models.Document
-	var currentRevision *models.DocumentRevision
-	var proposal models.DocumentChangeProposal
 	var agentResult *DocAgentResult
+	var result generatePlanWithDBResult
 
 	if s.docAgentRunner != nil {
 		req, err := s.prepareDocAgentRequest(userID, planID)
@@ -32,53 +29,19 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 	}
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		foundPlan, err := s.findOwnedPlanWithDB(tx, userID, planID)
-		if err != nil {
-			return err
-		}
-		plan = foundPlan
-
-		generationContext, err := s.preparePlanGenerationContextWithDB(tx, userID, plan)
-		if err != nil {
-			return err
-		}
-
-		doc, currentRevision, err = s.preparePlanTargetDocumentWithDB(tx, userID, plan)
-		if err != nil {
-			return err
-		}
-
-		proposal, err = buildDocumentChangeProposal(proposalBuildInput{
-			userID:           userID,
-			plan:             plan,
-			doc:              doc,
-			currentRevision:  currentRevision,
-			template:         generationContext.template,
-			sourceProjectIDs: generationContext.sourceProjectIDs,
-			diagramRefs:      generationContext.diagramRefs,
-			agentResult:      agentResult,
+		generated, err := s.generatePlanWithDB(tx, generatePlanWithDBInput{
+			userID:      userID,
+			planID:      planID,
+			agentResult: agentResult,
 		})
 		if err != nil {
 			return err
 		}
-		execution, err := s.executeGeneratedProposalWithDB(tx, generatedProposalExecutionInput{
-			userID:   userID,
-			plan:     plan,
-			doc:      doc,
-			proposal: proposal,
-		})
-		if err != nil {
-			return err
-		}
-		proposal = execution.proposal
-		doc = execution.doc
-		if execution.appliedRevision != nil {
-			currentRevision = execution.appliedRevision
-		}
+		result = generated
 		return nil
 	})
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	return plan, doc, currentRevision, &proposal, nil
+	return result.plan, result.doc, result.currentRevision, &result.proposal, nil
 }
