@@ -93,6 +93,41 @@ func TestProposalFinalizationPersistsAppliedRevisionState(t *testing.T) {
 	}
 }
 
+func TestAppliedProposalResultUpdatesGeneratedExecutionResult(t *testing.T) {
+	appliedProposal := &models.DocumentChangeProposal{
+		ID:     uuid.New(),
+		Status: models.DocumentProposalStatusApplied,
+	}
+	appliedRevision := &models.DocumentRevision{ID: uuid.New()}
+	appliedDoc := &models.Document{ID: uuid.New(), CurrentRevisionID: &appliedRevision.ID}
+	previousProposal := models.DocumentChangeProposal{
+		ID:     uuid.New(),
+		Status: models.DocumentProposalStatusPending,
+	}
+	previousRevision := &models.DocumentRevision{ID: uuid.New()}
+	previousDoc := &models.Document{ID: uuid.New(), CurrentRevisionID: &previousRevision.ID}
+
+	result := appliedProposalResult{
+		proposal: appliedProposal,
+		revision: appliedRevision,
+		doc:      appliedDoc,
+	}.withGeneratedExecutionResult(generatedProposalExecutionResult{
+		proposal:        previousProposal,
+		doc:             previousDoc,
+		currentRevision: previousRevision,
+	})
+
+	if result.proposal.ID != appliedProposal.ID || result.proposal.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("result proposal = %+v, want applied proposal %s", result.proposal, appliedProposal.ID)
+	}
+	if result.doc != appliedDoc {
+		t.Fatalf("result doc = %p, want %p", result.doc, appliedDoc)
+	}
+	if result.currentRevision != appliedRevision {
+		t.Fatalf("result current revision = %p, want %p", result.currentRevision, appliedRevision)
+	}
+}
+
 func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)

@@ -17,7 +17,7 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 	var doc *models.Document
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		foundProposal, appliedRevision, appliedDoc, err := s.applyPendingProposalWithTx(
+		applied, err := s.applyPendingProposalWithTx(
 			tx,
 			userID,
 			proposalID,
@@ -26,9 +26,7 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 		if err != nil {
 			return err
 		}
-		proposal = foundProposal
-		revision = appliedRevision
-		doc = appliedDoc
+		proposal, revision, doc = applied.apiValues()
 		return nil
 	})
 	if err != nil {
@@ -46,6 +44,25 @@ type pendingProposalApplication struct {
 	proposal     *models.DocumentChangeProposal
 	doc          *models.Document
 	nextMarkdown string
+}
+
+type appliedProposalResult struct {
+	proposal *models.DocumentChangeProposal
+	revision *models.DocumentRevision
+	doc      *models.Document
+}
+
+func (r appliedProposalResult) apiValues() (*models.DocumentChangeProposal, *models.DocumentRevision, *models.Document) {
+	return r.proposal, r.revision, r.doc
+}
+
+func (r appliedProposalResult) withGeneratedExecutionResult(result generatedProposalExecutionResult) generatedProposalExecutionResult {
+	if r.proposal != nil {
+		result.proposal = *r.proposal
+	}
+	result.doc = r.doc
+	result.currentRevision = r.revision
+	return result
 }
 
 type appliedProposalRevisionMode struct {
@@ -77,10 +94,10 @@ func (s *Service) applyPendingProposalWithTx(
 	tx *gorm.DB,
 	userID, proposalID uuid.UUID,
 	revisionMode appliedProposalRevisionMode,
-) (*models.DocumentChangeProposal, *models.DocumentRevision, *models.Document, error) {
+) (appliedProposalResult, error) {
 	application, err := s.preparePendingProposalApplicationWithDB(tx, userID, proposalID)
 	if err != nil {
-		return nil, nil, nil, err
+		return appliedProposalResult{}, err
 	}
 	return s.writeAppliedProposalRevisionWithDB(tx, appliedProposalRevisionWriteInput{
 		userID:       userID,

@@ -27,6 +27,10 @@ _Avoid_: 建议、补丁、patch（单指 patch_json 字段时除外）
 Proposal 离开 `pending` 后进入 `applied` / `rejected` / `conflicted` 的 lifecycle 结果。`applied` 必须同时记录它产生的 `applied_revision_id`，因为这是 Proposal 与新 Revision 的溯源连接；`rejected` / `conflicted` 只表达 Proposal 不再可应用，不产生 Revision。
 _Avoid_: 把 Proposal finalization 当 Revision 创建本身、只写 status 而丢掉 applied revision 溯源
 
+**Applied Proposal result（已应用 Proposal 结果）**：
+Proposal 成功应用后的原子结果，包含已终态化的 Proposal、新产生的 Revision、以及已刷新 current revision / markdown / word count 的 Document。三者必须一起移动：调用方不应手动拆散搬运。
+_Avoid_: 把 proposal / revision / doc 当三个无关返回值、只更新其中一个字段
+
 **Revision**：
 Document 的 markdown 内容在某时刻的不可变快照；Proposal 应用后产生新 Revision，可从中 recover（恢复）或 fork（分叉）。
 _Avoid_: 版本历史、commit、快照（口语可，落文档用 Revision）

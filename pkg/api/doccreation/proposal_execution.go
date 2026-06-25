@@ -36,7 +36,7 @@ func (s *Service) executeGeneratedProposalWithDB(tx *gorm.DB, input generatedPro
 		return result, nil
 	}
 
-	appliedProposal, appliedRevision, appliedDoc, err := s.applyPendingProposalWithTx(
+	applied, err := s.applyPendingProposalWithTx(
 		tx,
 		input.userID,
 		proposal.ID,
@@ -45,8 +45,5 @@ func (s *Service) executeGeneratedProposalWithDB(tx *gorm.DB, input generatedPro
 	if err != nil {
 		return generatedProposalExecutionResult{}, err
 	}
-	result.proposal = *appliedProposal
-	result.doc = appliedDoc
-	result.currentRevision = appliedRevision
-	return result, nil
+	return applied.withGeneratedExecutionResult(result), nil
 }
