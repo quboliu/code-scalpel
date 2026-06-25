@@ -34,50 +34,6 @@ type PublishDraftRequest struct {
 	Overwrite  bool    `json:"overwrite"`
 }
 
-type CreateTemplateFromDraftRequest struct {
-	RevisionID  *string  `json:"revision_id" binding:"omitempty,uuid"`
-	Name        string   `json:"name" binding:"required,min=1,max=255"`
-	Slug        string   `json:"slug"`
-	Description string   `json:"description"`
-	Sanitize    bool     `json:"sanitize"`
-	Tags        []string `json:"tags"`
-}
-
-type DistillParadigmRequest struct {
-	SourceDocumentIDs []string `json:"source_document_ids"`
-	TargetTemplateID  *string  `json:"target_template_id" binding:"omitempty,uuid"`
-	Goal              string   `json:"goal"`
-	Tuning            string   `json:"tuning"`
-	Name              string   `json:"name"`
-}
-
-type ParadigmTurnRequest struct {
-	CurrentMarkdown   string   `json:"current_markdown"`
-	Message           string   `json:"message" binding:"required"`
-	SourceDocumentIDs []string `json:"source_document_ids"`
-	Mode              string   `json:"mode"`
-}
-
-type CreateParadigmRequest struct {
-	Name          string          `json:"name" binding:"required"`
-	Slug          string          `json:"slug"`
-	Description   string          `json:"description"`
-	BodyMarkdown  string          `json:"body_markdown"`
-	SchemaVersion int             `json:"schema_version"`
-	Paradigm      json.RawMessage `json:"paradigm"`
-}
-
-type CreateParadigmVersionRequest struct {
-	BodyMarkdown  string          `json:"body_markdown"`
-	SchemaVersion int             `json:"schema_version"`
-	Paradigm      json.RawMessage `json:"paradigm"`
-	SetDefault    bool            `json:"set_default"`
-}
-
-type SetParadigmDefaultVersionRequest struct {
-	VersionID string `json:"version_id" binding:"required,uuid"`
-}
-
 type CreatePlanRequest struct {
 	Goal                      string          `json:"goal" binding:"required"`
 	TargetDocumentID          *string         `json:"target_document_id" binding:"omitempty,uuid"`
