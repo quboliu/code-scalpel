@@ -2,7 +2,6 @@ package doccreation
 
 import (
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,21 +24,8 @@ func buildDocumentChangeProposal(input proposalBuildInput) (models.DocumentChang
 	operation := operationTypeForIntent(input.plan.OperationIntent)
 	diagramSetIDs := diagramReferenceIDs(input.diagramRefs)
 	diagramUsages := diagramUsagesForDiagramReferences(input.diagramRefs)
-	preview := renderProposalPreview(input.plan, input.doc, operation, input.template, input.diagramRefs)
-
-	var sessionID *uuid.UUID
-	generatedBy := "doc_creation_rule_based"
-	if input.agentResult != nil && input.agentResult.SessionID != uuid.Nil {
-		sid := input.agentResult.SessionID
-		sessionID = &sid
-		generatedBy = "doc_creation_agent"
-		if agentPreview := strings.TrimSpace(input.agentResult.PreviewMarkdown); agentPreview != "" {
-			if operation != models.DocumentProposalOpReplaceRange {
-				agentPreview = stripDocAgentConversationalPreamble(agentPreview)
-			}
-			preview = agentPreview
-		}
-	}
+	previewSource := proposalPreviewSourceForBuild(input, operation)
+	preview := previewSource.markdown
 
 	evidenceRefs := generationEvidenceRefs(input.sourceProjectIDs, input.template, diagramSetIDs)
 	// replace_range：preview 是"选区替换片段"，跳过整文后处理（否则会把图表块/
@@ -57,11 +43,11 @@ func buildDocumentChangeProposal(input proposalBuildInput) (models.DocumentChang
 		"diagram_set_ids":    diagramSetIDs,
 		"diagram_usages":     diagramUsages,
 		"namespace_chain":    proposalNamespaceChain(diagramSetIDs),
-		"generated_by":       generatedBy,
+		"generated_by":       previewSource.generatedBy,
 		"generated_at":       time.Now().UTC().Format(time.RFC3339),
 	}
-	if sessionID != nil {
-		patch["agent_session_id"] = sessionID.String()
+	if previewSource.sessionID != nil {
+		patch["agent_session_id"] = previewSource.sessionID.String()
 		patch["agent_skill_slug"] = docCreationAgentSkillSlug
 	}
 	if input.template != nil {
@@ -94,7 +80,7 @@ func buildDocumentChangeProposal(input proposalBuildInput) (models.DocumentChang
 	return models.DocumentChangeProposal{
 		DocumentID:      input.doc.ID,
 		BaseRevisionID:  baseRevisionID,
-		SessionID:       sessionID,
+		SessionID:       previewSource.sessionID,
 		PlanID:          &input.plan.ID,
 		Status:          proposalStatus,
 		OperationType:   operation,
