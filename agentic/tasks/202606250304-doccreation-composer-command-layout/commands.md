@@ -38,3 +38,14 @@
 | 34 | `git diff --cached --name-status` | 确认暂存文件列表 | 成功，仅包含本切片 |
 | 35 | `git diff --cached --stat` | 查看暂存区统计 | 成功 |
 | 36 | `git status --short --branch` | 确认工作区暂存状态 | 成功 |
+| 37 | `git add agentic/tasks/202606250304-doccreation-composer-command-layout/commands.md` | 重新暂存命令记录 | 成功 |
+| 38 | `git diff --cached --check` | 最终暂存区空白检查 | 通过 |
+| 39 | `git diff --cached --name-status` | 最终确认暂存文件列表 | 成功，仅包含本切片 |
+| 40 | `git commit -m "refactor(doccreation): 拆出 composer command 文件" -m "task: 202606250304-doccreation-composer-command-layout"` | 提交本切片代码与文档 | 成功，提交 `6eccb7e7` |
+| 41 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本切片 | 成功，远端提示既有 Dependabot 漏洞告警 |
+| 42 | `apply_patch` | 补齐 commit/push 命令记录 | 完成 |
+| 43 | `git add agentic/tasks/202606250304-doccreation-composer-command-layout/commands.md` | 暂存补充后的命令记录 | 成功 |
+| 44 | `git diff --cached --check` | 补充提交前空白检查 | 成功 |
+| 45 | `git diff --cached --name-status` | 补充提交前范围检查 | 成功，仅包含命令记录 |
+| 46 | `git commit -m "docs(agentic): 补齐 composer command 重构命令记录" -m "task: 202606250304-doccreation-composer-command-layout"` | 提交补充命令记录 | 成功 |
+| 47 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送补充命令记录 | 成功，远端提示既有 Dependabot 漏洞告警 |
