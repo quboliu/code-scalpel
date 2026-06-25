@@ -35,3 +35,8 @@
 | 31 | `git diff --check` / `git status --short --branch` / `git diff --stat` / `sed -n '1,260p' ...` | 提交前检查 whitespace、工作树状态、改动统计和交付文档 | 成功，无 whitespace 问题 |
 | 32 | `git add ... && git diff --cached --name-status && git diff --cached --stat` | 暂存本轮代码和任务文档，并检查暂存区范围 | 成功，仅包含本轮 doccreation 文件和任务文档 |
 | 33 | `git commit -m "refactor(doccreation): 收拢 patch envelope metadata" -m "task: 202606251340-doccreation-patch-envelope-metadata"` | 提交第一批代码与任务文档 | 成功，提交 `d3b7b93c` |
+| 34 | `git diff --check && git status --short --branch && git diff --stat && git add agentic/tasks/202606251340-doccreation-patch-envelope-metadata/commands.md && git diff --cached --name-status && git commit -m "docs(agentic): 补齐 patch envelope metadata 命令记录" -m "task: 202606251340-doccreation-patch-envelope-metadata"` | 提交第二批命令记录 | 成功，提交 `37b9920d` |
+| 35 | `apply_patch` | 追加最终提交、推送和推送后检查命令记录 | 成功 |
+| 36 | `git add agentic/tasks/202606251340-doccreation-patch-envelope-metadata/commands.md && git diff --cached --name-status && git commit -m "docs(agentic): 补齐 patch envelope metadata 最终命令记录" -m "task: 202606251340-doccreation-patch-envelope-metadata"` | 提交第三批最终命令记录 | 成功 |
+| 37 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功；如远端返回 vulnerability warning，按既定决策暂不处理 |
+| 38 | `git status --short --branch` / `git log -10 --oneline` / `git show --stat --oneline ...` / `docker compose -f deployments/docker-compose.yml ps server frontend decompiler` | 推送后检查分支状态、最近提交、提交内容和运行容器 | 成功 |
