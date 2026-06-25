@@ -26,3 +26,9 @@
 | 22 | `git diff --stat` / `git diff -- pkg/api/doccreation/proposal_build.go pkg/api/doccreation/proposal_patch_envelope.go pkg/api/doccreation/proposal_patch_envelope_test.go` / `git status --short --branch` | 审查提交前改动范围 | 成功 |
 | 23 | `apply_patch` | 更新验证记录、交付总结和命令记录 | 成功 |
 | 24 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250607-doccreation-proposal-patch-envelope/*.md && git diff --check` | 规范化任务文档末尾空行并检查 diff 空白问题 | 成功 |
+| 25 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250607-doccreation-proposal-patch-envelope/*.md && git diff --check && git add ... && git diff --cached --name-status && git diff --cached --stat` | 暂存并审查重构提交范围 | 成功 |
+| 26 | `git commit -m "refactor(doccreation): 收拢 proposal patch envelope" -m "task: 202606250607-doccreation-proposal-patch-envelope"` | 提交本轮重构、测试和任务文档 | 成功，提交 `7991dd82` |
+| 27 | `apply_patch` | 补齐重构提交、命令记录提交和推送命令记录 | 成功 |
+| 28 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 29 | `git add agentic/tasks/202606250607-doccreation-proposal-patch-envelope/commands.md && git commit -m "docs(agentic): 补齐 proposal patch envelope 命令记录" -m "task: 202606250607-doccreation-proposal-patch-envelope"` | 提交命令记录补丁 | 成功 |
+| 30 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
