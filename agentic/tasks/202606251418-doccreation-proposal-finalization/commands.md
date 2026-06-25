@@ -28,4 +28,6 @@
 | 24 | `git status --short --branch` / `sed -n '1,260p' .../commands.md` | 检查第一批提交后的工作区状态和命令记录 | 成功，`main` 领先远端 1 个提交 |
 | 25 | `apply_patch` | 追加第一批提交后的命令记录 | 成功 |
 | 26 | `git add agentic/tasks/202606251418-doccreation-proposal-finalization/commands.md` / `git diff --cached --name-status` / `git commit -m "docs(agentic): 补齐 proposal finalization 命令记录" -m "task: 202606251418-doccreation-proposal-finalization"` | 提交第二批命令记录 | 成功 |
-| 27 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交到远端 | 成功；远端漏洞告警按既定决策暂不处理 |
+| 27 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交到远端 | 失败，SSH 连接 `ssh.github.com:443` 超时，未改写远端 |
+| 28 | `git add agentic/tasks/202606251418-doccreation-proposal-finalization/commands.md` / `git commit -m "docs(agentic): 记录 proposal finalization 推送重试" -m "task: 202606251418-doccreation-proposal-finalization"` | 提交推送失败记录 | 成功 |
+| 29 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 重试推送本轮提交到远端 | 成功；远端漏洞告警按既定决策暂不处理 |
