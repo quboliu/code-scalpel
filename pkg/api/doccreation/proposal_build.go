@@ -18,34 +18,8 @@ type proposalBuildInput struct {
 }
 
 func buildDocumentChangeProposal(input proposalBuildInput) (models.DocumentChangeProposal, error) {
-	operation := operationTypeForIntent(input.plan.OperationIntent)
-	diagramSetIDs := diagramReferenceIDs(input.diagramRefs)
-	diagramUsages := diagramUsagesForDiagramReferences(input.diagramRefs)
-	previewSource := proposalPreviewSourceForBuild(input, operation)
-	preview := previewSource.markdown
-
-	evidenceRefs := generationEvidenceRefs(input.sourceProjectIDs, input.template, diagramSetIDs)
-	preview = enrichProposalPreview(proposalPreviewEnrichmentInput{
-		operation:    operation,
-		preview:      preview,
-		diagramRefs:  input.diagramRefs,
-		evidenceRefs: evidenceRefs,
-	})
-
-	markdownPatch, patchedPreview, patchErr := buildMarkdownPatchForProposal(input.plan, input.doc, operation, preview, input.template, input.diagramRefs)
-	patchEnvelope, err := buildProposalPatchEnvelope(proposalPatchEnvelopeInput{
-		operation:        operation,
-		plan:             input.plan,
-		sourceProjectIDs: input.sourceProjectIDs,
-		diagramSetIDs:    diagramSetIDs,
-		diagramUsages:    diagramUsages,
-		template:         input.template,
-		previewSource:    previewSource,
-		preview:          preview,
-		markdownPatch:    markdownPatch,
-		patchedPreview:   patchedPreview,
-		patchErr:         patchErr,
-	})
+	patchPreparation := prepareProposalPatch(input)
+	patchEnvelope, err := buildProposalPatchEnvelope(patchPreparation.envelopeInput(input))
 	if err != nil {
 		return models.DocumentChangeProposal{}, err
 	}
@@ -57,14 +31,14 @@ func buildDocumentChangeProposal(input proposalBuildInput) (models.DocumentChang
 	return models.DocumentChangeProposal{
 		DocumentID:      input.doc.ID,
 		BaseRevisionID:  baseRevisionID,
-		SessionID:       previewSource.sessionID,
+		SessionID:       patchPreparation.previewSource.sessionID,
 		PlanID:          &input.plan.ID,
 		Status:          patchEnvelope.proposalStatus,
-		OperationType:   operation,
+		OperationType:   patchPreparation.operation,
 		PatchJSON:       mustMarshalMap(patchEnvelope.patch),
 		PreviewMarkdown: patchEnvelope.preview,
-		Summary:         proposalSummary(input.plan, operation),
-		EvidenceRefs:    evidenceRefs,
+		Summary:         proposalSummary(input.plan, patchPreparation.operation),
+		EvidenceRefs:    patchPreparation.evidenceRefs,
 		CreatedBy:       input.userID,
 	}, nil
 }
