@@ -29,3 +29,9 @@
 | 25 | `git status --short --branch` / `sed -n '1,260p' 04-verification.md` / `sed -n '1,220p' 05-delivery.md` / `sed -n '1,260p' commands.md` | 准备更新交付文档前复核状态和文档内容 | 成功 |
 | 26 | `apply_patch` | 更新验证、交付和命令记录文档 | 成功 |
 | 27 | `git diff --check` / `git status --short --branch` / `git diff --stat` / `sed -n '1,260p' 04-verification.md && sed -n '1,220p' 05-delivery.md` | 提交前检查 whitespace、工作树状态、改动统计和交付文档 | 成功，无 whitespace 问题 |
+| 28 | `git add ... && git diff --cached --name-status && git diff --cached --stat` | 暂存本轮代码和任务文档，并检查暂存区范围 | 成功，仅包含本轮 Proposal Revision context 文件和任务文档 |
+| 29 | `git commit -m "refactor(doccreation): 收拢 proposal revision context 字段" -m "task: 202606251352-doccreation-proposal-revision-context-fields"` | 提交第一批代码与任务文档 | 成功，提交 `0ac26c33` |
+| 30 | `apply_patch` | 追加提交和推送命令记录 | 成功 |
+| 31 | `git add agentic/tasks/202606251352-doccreation-proposal-revision-context-fields/commands.md && git diff --cached --name-status && git commit -m "docs(agentic): 补齐 proposal revision context 命令记录" -m "task: 202606251352-doccreation-proposal-revision-context-fields"` | 提交第二批命令记录 | 成功 |
+| 32 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功；如远端返回 vulnerability warning，按既定决策暂不处理 |
+| 33 | `git status --short --branch` / `git log -10 --oneline` / `git show --stat --oneline ...` / `docker compose -f deployments/docker-compose.yml ps server frontend decompiler` | 推送后检查分支状态、最近提交、提交内容和运行容器 | 成功 |
