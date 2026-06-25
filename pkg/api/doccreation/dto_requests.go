@@ -2,29 +2,6 @@ package doccreation
 
 import "encoding/json"
 
-type CreateDocumentRequest struct {
-	Title    string          `json:"title"`
-	Markdown string          `json:"markdown"`
-	Content  json.RawMessage `json:"content"`
-	Tags     []string        `json:"tags"`
-}
-
-type UpdateDocumentRequest struct {
-	Title    *string          `json:"title"`
-	Markdown *string          `json:"markdown"`
-	Content  *json.RawMessage `json:"content"`
-	Summary  *string          `json:"summary"`
-}
-
-type RecoverDraftRevisionRequest struct {
-	RevisionID string `json:"revision_id" binding:"required,uuid"`
-}
-
-type ForkDraftFromRevisionRequest struct {
-	RevisionID string `json:"revision_id" binding:"required,uuid"`
-	Title      string `json:"title"`
-}
-
 type PublishDraftRequest struct {
 	ProjectID  string  `json:"project_id" binding:"required,uuid"`
 	Path       string  `json:"path"`
