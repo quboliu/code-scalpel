@@ -43,42 +43,61 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 	return proposal, revision, doc, nil
 }
 
+type pendingProposalApplication struct {
+	proposal     *models.DocumentChangeProposal
+	doc          *models.Document
+	nextMarkdown string
+}
+
 func (s *Service) applyPendingProposalWithTx(
 	tx *gorm.DB,
 	userID, proposalID uuid.UUID,
 	applyMode, changeKind string,
 ) (*models.DocumentChangeProposal, *models.DocumentRevision, *models.Document, error) {
-	foundProposal, err := s.findOwnedProposalWithDB(tx, userID, proposalID)
+	application, err := s.preparePendingProposalApplicationWithDB(tx, userID, proposalID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	return s.writeAppliedProposalRevisionWithDB(tx, appliedProposalRevisionWriteInput{
+		userID:      userID,
+		application: application,
+		applyMode:   applyMode,
+		changeKind:  changeKind,
+	})
+}
+
+func (s *Service) preparePendingProposalApplicationWithDB(
+	tx *gorm.DB,
+	userID, proposalID uuid.UUID,
+) (pendingProposalApplication, error) {
+	foundProposal, err := s.findOwnedProposalWithDB(tx, userID, proposalID)
+	if err != nil {
+		return pendingProposalApplication{}, err
+	}
 	if err := ensurePendingProposal(foundProposal); err != nil {
-		return nil, nil, nil, err
+		return pendingProposalApplication{}, err
 	}
 
 	doc, err := s.findOwnedDocumentWithDB(tx, userID, foundProposal.DocumentID)
 	if err != nil {
-		return nil, nil, nil, err
+		return pendingProposalApplication{}, err
 	}
 	if !sameUUIDPointer(foundProposal.BaseRevisionID, doc.CurrentRevisionID) {
-		return nil, nil, nil, ErrProposalConflict
+		return pendingProposalApplication{}, ErrProposalConflict
 	}
 
 	nextMarkdown, err := applyProposalMarkdownPatch(doc.Markdown, foundProposal.PatchJSON, foundProposal.PreviewMarkdown)
 	if err != nil {
-		return nil, nil, nil, err
+		return pendingProposalApplication{}, err
 	}
 	if strings.TrimSpace(nextMarkdown) == "" {
-		return nil, nil, nil, ErrInvalidRequest
+		return pendingProposalApplication{}, ErrInvalidRequest
 	}
-	return s.writeAppliedProposalRevisionWithDB(tx, appliedProposalRevisionWriteInput{
-		userID:       userID,
+	return pendingProposalApplication{
 		proposal:     foundProposal,
 		doc:          doc,
 		nextMarkdown: nextMarkdown,
-		applyMode:    applyMode,
-		changeKind:   changeKind,
-	})
+	}, nil
 }
 
 // RejectProposal marks a pending proposal as rejected.
