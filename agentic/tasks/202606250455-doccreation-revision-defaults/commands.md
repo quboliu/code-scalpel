@@ -53,3 +53,9 @@
 | 49 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250455-doccreation-revision-defaults/*.md` | 规范化任务文档末尾空行 | 成功 |
 | 50 | `git diff -- agentic/tasks/202606250455-doccreation-revision-defaults/04-verification.md agentic/tasks/202606250455-doccreation-revision-defaults/05-delivery.md agentic/tasks/202606250455-doccreation-revision-defaults/commands.md` | 审查文档 diff | 成功 |
 | 51 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250455-doccreation-revision-defaults/*.md && git diff --check` | 提交前规范化文档并检查空白问题 | 成功 |
+| 52 | `git status --short --branch` / `git diff --stat` | 查看提交前文档变更范围 | 成功，仅任务文档变更 |
+| 53 | `git add agentic/tasks/202606250455-doccreation-revision-defaults/04-verification.md agentic/tasks/202606250455-doccreation-revision-defaults/05-delivery.md agentic/tasks/202606250455-doccreation-revision-defaults/commands.md && git diff --cached --stat && git commit -m "docs(agentic): 记录 revision 默认字段重部署复验" -m "task: 202606250455-doccreation-revision-defaults"` | 提交重部署复验记录 | 成功，提交 `c4f54dd7` |
+| 54 | `apply_patch` | 补齐复验文档提交、命令记录提交和推送命令记录 | 成功 |
+| 55 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 56 | `git add agentic/tasks/202606250455-doccreation-revision-defaults/commands.md && git commit -m "docs(agentic): 补齐 revision 默认字段复验命令记录" -m "task: 202606250455-doccreation-revision-defaults"` | 提交命令记录补丁 | 成功 |
+| 57 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送重部署复验文档提交 | 成功 |
