@@ -45,3 +45,8 @@
 | 41 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
 | 42 | `git add agentic/tasks/202606250445-doccreation-revision-parent-snapshot/commands.md && git commit -m "docs(agentic): 补齐 revision parent 快照命令记录" -m "task: 202606250445-doccreation-revision-parent-snapshot"` | 提交命令记录补丁 | 成功 |
 | 43 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
+| 44 | `docker compose -f deployments/docker-compose.yml up -d --build --force-recreate server` | 推送后重建最新 server | 成功；依赖链同时重建 `decompiler` |
+| 45 | `docker compose -f deployments/docker-compose.yml ps server frontend decompiler` / `curl -fsS http://localhost:8080/health` / `curl -fsSI http://localhost:3000 \| sed -n '1,12p'` | 验证重部署后的容器和 HTTP 状态 | 成功 |
+| 46 | `CS_BASE_URL=... CS_API_URL=... CS_EMAIL=... CS_PASSWORD="$(awk ...)" node - <<'NODE' ...` | 对最新 server 做轻量 Puppeteer 浏览器复验 | 成功，`CONSOLE_ERRORS: 0` |
+| 47 | `view_image` | 抽查轻量复验截图 | 成功，页面非空且布局正常 |
+| 48 | `apply_patch` | 补充 post-push 重部署和浏览器复验记录 | 成功 |
