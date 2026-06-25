@@ -79,6 +79,169 @@ func TestGeneratePlanCreatesTargetDocumentWhenPlanHasNoTarget(t *testing.T) {
 	}
 }
 
+func TestGeneratePlanBuildsProposalWithPlanContext(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	projectID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	planID := uuid.New()
+	templateID := uuid.New()
+	templateVersionID := uuid.New()
+	diagramSetID := uuid.New()
+
+	project := models.Project{
+		ID:         projectID,
+		OwnerID:    userID,
+		Name:       "source-project",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeZipUpload,
+	}
+	collection := models.DocumentCollection{
+		ID:      uuid.New(),
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
+	}
+	template := models.DocumentTemplate{
+		ID:                 templateID,
+		Slug:               "engineering-note",
+		Name:               "工程说明",
+		Tags:               "[]",
+		Visibility:         models.DocumentTemplateVisibilityPublic,
+		PublishedVersionID: &templateVersionID,
+		Status:             models.DocumentTemplateStatusActive,
+	}
+	templateVersion := models.DocumentTemplateVersion{
+		ID:              templateVersionID,
+		TemplateID:      templateID,
+		VersionNo:       3,
+		BodyMarkdown:    "# {{ title }}\n\n目标：{{ goal }}\n\n来源数：{{ source_project_count }}\n\n图表数：{{ diagram_template_count }}",
+		VariablesSchema: "{}",
+		DiagramSlots:    "[]",
+		SampleContext:   "{}",
+		Status:          models.DocumentTemplateStatusActive,
+	}
+	diagramSet := models.DiagramSet{
+		ID:              diagramSetID,
+		Name:            "流程图模板",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		OwnerID:         userID,
+		Visibility:      models.VisibilityPublic,
+		Status:          "active",
+		LatestVersionNo: 2,
+	}
+	doc := models.Document{
+		ID:                docID,
+		CollectionID:      collection.ID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
+		Title:             "旧文档",
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          "# 旧文档\n\n旧内容",
+		Attachments:       "{}",
+		CurrentRevisionID: &baseRevisionID,
+		CreatedBy:         userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: doc.Markdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	plan := models.DocCreationPlan{
+		ID:                        planID,
+		UserID:                    userID,
+		TargetDocumentID:          &docID,
+		Status:                    models.DocCreationPlanStatusConfirmed,
+		Goal:                      "生成工程说明",
+		OutputLanguage:            "zh",
+		SourceProjectIDs:          mustMarshalStrings([]string{projectID.String()}),
+		DocumentTemplateVersionID: &templateVersionID,
+		ApplyMode:                 models.DocumentApplyModeConfirm,
+		WebPolicy:                 models.DocCreationWebPolicyOff,
+		OperationIntent:           "rewrite_document",
+		PlanJSON: mustMarshalMap(map[string]any{
+			"diagram_set_ids": []string{diagramSetID.String()},
+		}),
+	}
+	for _, record := range []any{&project, &collection, &template, &templateVersion, &diagramSet, &doc, &baseRevision, &plan} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	_, _, _, proposal, err := svc.GeneratePlan(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("GeneratePlan: %v", err)
+	}
+
+	var patch struct {
+		SourceProjectIDs          []string         `json:"source_project_ids"`
+		DiagramSetIDs             []string         `json:"diagram_set_ids"`
+		DiagramUsages             []map[string]any `json:"diagram_usages"`
+		NamespaceChain            []string         `json:"namespace_chain"`
+		DocumentTemplateVersionID string           `json:"document_template_version_id"`
+		DocumentTemplateID        string           `json:"document_template_id"`
+		DocumentTemplateSlug      string           `json:"document_template_slug"`
+		DocumentTemplateName      string           `json:"document_template_name"`
+		DocumentTemplateVersionNo float64          `json:"document_template_version_no"`
+	}
+	if err := json.Unmarshal([]byte(proposal.PatchJSON), &patch); err != nil {
+		t.Fatalf("proposal patch invalid JSON: %v", err)
+	}
+	if len(patch.SourceProjectIDs) != 1 || patch.SourceProjectIDs[0] != projectID.String() {
+		t.Fatalf("patch source_project_ids = %v, want [%s]", patch.SourceProjectIDs, projectID)
+	}
+	if len(patch.DiagramSetIDs) != 1 || patch.DiagramSetIDs[0] != diagramSetID.String() {
+		t.Fatalf("patch diagram_set_ids = %v, want [%s]", patch.DiagramSetIDs, diagramSetID)
+	}
+	if len(patch.DiagramUsages) != 1 || patch.DiagramUsages[0]["diagram_set_id"] != diagramSetID.String() {
+		t.Fatalf("patch diagram_usages = %v, want diagram_set_id %s", patch.DiagramUsages, diagramSetID)
+	}
+	if patch.DiagramUsages[0]["engine"] != "mermaid" || patch.DiagramUsages[0]["name"] != "流程图模板" {
+		t.Fatalf("patch diagram_usages missing metadata: %v", patch.DiagramUsages)
+	}
+	if len(patch.NamespaceChain) != 2 || patch.NamespaceChain[0] != "doc" || patch.NamespaceChain[1] != "draw" {
+		t.Fatalf("namespace_chain = %v, want [doc draw]", patch.NamespaceChain)
+	}
+	if patch.DocumentTemplateVersionID != templateVersionID.String() ||
+		patch.DocumentTemplateID != templateID.String() ||
+		patch.DocumentTemplateSlug != "engineering-note" ||
+		patch.DocumentTemplateName != "工程说明" ||
+		patch.DocumentTemplateVersionNo != 3 {
+		t.Fatalf("template patch fields = %+v, want template version %s", patch, templateVersionID)
+	}
+
+	var evidenceRefs []map[string]string
+	if err := json.Unmarshal([]byte(proposal.EvidenceRefs), &evidenceRefs); err != nil {
+		t.Fatalf("proposal evidence_refs invalid JSON: %v", err)
+	}
+	if len(evidenceRefs) != 3 {
+		t.Fatalf("evidence refs = %v, want project/template/diagram", evidenceRefs)
+	}
+	if evidenceRefs[0]["type"] != "project" || evidenceRefs[0]["project_id"] != projectID.String() {
+		t.Fatalf("project evidence = %v, want project %s", evidenceRefs[0], projectID)
+	}
+	if evidenceRefs[1]["type"] != "document_template" || evidenceRefs[1]["template_version_id"] != templateVersionID.String() {
+		t.Fatalf("template evidence = %v, want template version %s", evidenceRefs[1], templateVersionID)
+	}
+	if evidenceRefs[2]["type"] != "diagram_set" || evidenceRefs[2]["diagram_set_id"] != diagramSetID.String() {
+		t.Fatalf("diagram evidence = %v, want diagram set %s", evidenceRefs[2], diagramSetID)
+	}
+}
+
 func TestGeneratePlanUsesDocAgentRunnerResult(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	sessionID := uuid.New()

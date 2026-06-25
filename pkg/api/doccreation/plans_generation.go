@@ -39,21 +39,7 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 		}
 		plan = foundPlan
 
-		sourceProjectIDs, err := s.validateSourceProjectIDsWithDB(tx, userID, storedStringArray(plan.SourceProjectIDs))
-		if err != nil {
-			return err
-		}
-		plan.SourceProjectIDs = mustMarshalStrings(sourceProjectIDs)
-
-		var template *templateVersionRecord
-		if plan.DocumentTemplateVersionID != nil {
-			template, err = s.findTemplateVersionWithDB(tx, userID, *plan.DocumentTemplateVersionID)
-			if err != nil {
-				return err
-			}
-		}
-
-		diagramRefs, err := s.findDiagramReferencesWithDB(tx, userID, diagramSetIDsFromPlanJSON(plan.PlanJSON))
+		generationContext, err := s.preparePlanGenerationContextWithDB(tx, userID, plan)
 		if err != nil {
 			return err
 		}
@@ -68,9 +54,9 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 			plan:             plan,
 			doc:              doc,
 			currentRevision:  currentRevision,
-			template:         template,
-			sourceProjectIDs: sourceProjectIDs,
-			diagramRefs:      diagramRefs,
+			template:         generationContext.template,
+			sourceProjectIDs: generationContext.sourceProjectIDs,
+			diagramRefs:      generationContext.diagramRefs,
 			agentResult:      agentResult,
 		})
 		if err != nil {
