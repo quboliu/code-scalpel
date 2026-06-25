@@ -5,8 +5,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 type templateVersionRecord struct {
@@ -24,75 +22,6 @@ type templateVersionRecord struct {
 	Status          string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
-}
-
-func toProposalResponse(p *models.DocumentChangeProposal) DocumentChangeProposalResponse {
-	if p == nil {
-		return DocumentChangeProposalResponse{}
-	}
-	return DocumentChangeProposalResponse{
-		ID:                p.ID.String(),
-		DocumentID:        p.DocumentID.String(),
-		BaseRevisionID:    uuidString(p.BaseRevisionID),
-		SessionID:         uuidString(p.SessionID),
-		PlanID:            uuidString(p.PlanID),
-		Status:            p.Status,
-		OperationType:     p.OperationType,
-		PatchJSON:         rawOrDefault(p.PatchJSON, "{}"),
-		PreviewMarkdown:   p.PreviewMarkdown,
-		Summary:           p.Summary,
-		EvidenceRefs:      rawOrDefault(p.EvidenceRefs, "[]"),
-		CreatedBy:         p.CreatedBy.String(),
-		AppliedRevisionID: uuidString(p.AppliedRevisionID),
-		CreatedAt:         formatTime(p.CreatedAt),
-		UpdatedAt:         formatTime(p.UpdatedAt),
-	}
-}
-
-func toPlanResponse(p *models.DocCreationPlan) DocCreationPlanResponse {
-	if p == nil {
-		return DocCreationPlanResponse{}
-	}
-	return DocCreationPlanResponse{
-		ID:                        p.ID.String(),
-		UserID:                    p.UserID.String(),
-		TargetDocumentID:          uuidString(p.TargetDocumentID),
-		Status:                    p.Status,
-		Goal:                      p.Goal,
-		OutputLanguage:            p.OutputLanguage,
-		SourceProjectIDs:          rawOrDefault(p.SourceProjectIDs, "[]"),
-		DocumentTemplateVersionID: uuidString(p.DocumentTemplateVersionID),
-		ApplyMode:                 p.ApplyMode,
-		WebPolicy:                 p.WebPolicy,
-		OperationIntent:           p.OperationIntent,
-		PlanJSON:                  rawOrDefault(p.PlanJSON, "{}"),
-		CreatedAt:                 formatTime(p.CreatedAt),
-		UpdatedAt:                 formatTime(p.UpdatedAt),
-	}
-}
-
-func toPresetResponse(p *models.DocCreationPreset) DocCreationPresetResponse {
-	if p == nil {
-		return DocCreationPresetResponse{}
-	}
-	return DocCreationPresetResponse{
-		ID:                        p.ID.String(),
-		UserID:                    p.UserID.String(),
-		Name:                      p.Name,
-		Description:               p.Description,
-		Goal:                      p.Goal,
-		OutputLanguage:            p.OutputLanguage,
-		SourceProjectIDs:          rawOrDefault(p.SourceProjectIDs, "[]"),
-		DocumentTemplateVersionID: uuidString(p.DocumentTemplateVersionID),
-		ApplyMode:                 p.ApplyMode,
-		WebPolicy:                 p.WebPolicy,
-		OperationIntent:           p.OperationIntent,
-		PlanJSON:                  rawOrDefault(p.PlanJSON, "{}"),
-		Tags:                      rawOrDefault(p.Tags, "[]"),
-		LastUsedAt:                timeString(p.LastUsedAt),
-		CreatedAt:                 formatTime(p.CreatedAt),
-		UpdatedAt:                 formatTime(p.UpdatedAt),
-	}
 }
 
 func rawOrDefault(value, fallback string) json.RawMessage {
