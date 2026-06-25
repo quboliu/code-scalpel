@@ -38,3 +38,9 @@
 | 34 | `git diff --cached --check` | 暂存区空白检查 | 成功 |
 | 35 | `git diff --cached --name-status` | 确认本次提交范围 | 成功，仅包含本任务目录 |
 | 36 | `git status --short --branch` | 确认未暂存的其他任务目录未混入提交 | 成功 |
+| 37 | `git add agentic/tasks/202606250236-full-redeploy-browser-smoke` | 重新暂存更新后的任务文档 | 成功 |
+| 38 | `git diff --cached --check` | 重新检查暂存区空白 | 成功 |
+| 39 | `git diff --cached --name-status` | 重新确认提交范围 | 成功，仅包含本任务目录 |
+| 40 | `git commit -m "docs(agentic): 记录完整重部署浏览器验证" -m "task: 202606250236-full-redeploy-browser-smoke"` | 提交本轮验证记录 | 成功，提交 `9a5c3488` |
+| 41 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮验证记录 | 成功，远端提示既有 Dependabot 漏洞告警 |
+| 42 | `apply_patch` | 补齐 commit/push 命令记录 | 成功 |
