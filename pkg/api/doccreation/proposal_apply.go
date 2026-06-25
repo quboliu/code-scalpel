@@ -43,17 +43,6 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 	return proposal, revision, doc, nil
 }
 
-func (s *Service) markOwnedProposalConflicted(userID, proposalID uuid.UUID) error {
-	proposal, err := s.findOwnedProposal(userID, proposalID)
-	if err != nil {
-		return err
-	}
-	if proposal.Status == models.DocumentProposalStatusConflicted {
-		return nil
-	}
-	return s.db.Model(proposal).Update("status", models.DocumentProposalStatusConflicted).Error
-}
-
 func (s *Service) applyPendingProposalWithTx(
 	tx *gorm.DB,
 	userID, proposalID uuid.UUID,
@@ -63,8 +52,8 @@ func (s *Service) applyPendingProposalWithTx(
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if foundProposal.Status != models.DocumentProposalStatusPending {
-		return nil, nil, nil, ErrProposalFinalized
+	if err := ensurePendingProposal(foundProposal); err != nil {
+		return nil, nil, nil, err
 	}
 
 	doc, err := s.findOwnedDocumentWithDB(tx, userID, foundProposal.DocumentID)
@@ -72,21 +61,11 @@ func (s *Service) applyPendingProposalWithTx(
 		return nil, nil, nil, err
 	}
 	if !sameUUIDPointer(foundProposal.BaseRevisionID, doc.CurrentRevisionID) {
-		if uErr := tx.Model(foundProposal).Update("status", models.DocumentProposalStatusConflicted).Error; uErr != nil {
-			return nil, nil, nil, uErr
-		}
-		foundProposal.Status = models.DocumentProposalStatusConflicted
 		return nil, nil, nil, ErrProposalConflict
 	}
 
 	nextMarkdown, err := applyProposalMarkdownPatch(doc.Markdown, foundProposal.PatchJSON, foundProposal.PreviewMarkdown)
 	if err != nil {
-		if errors.Is(err, ErrProposalConflict) {
-			if uErr := tx.Model(foundProposal).Update("status", models.DocumentProposalStatusConflicted).Error; uErr != nil {
-				return nil, nil, nil, uErr
-			}
-			foundProposal.Status = models.DocumentProposalStatusConflicted
-		}
 		return nil, nil, nil, err
 	}
 	if strings.TrimSpace(nextMarkdown) == "" {
@@ -108,12 +87,8 @@ func (s *Service) RejectProposal(userID, proposalID uuid.UUID) (*models.Document
 	if err != nil {
 		return nil, err
 	}
-	if proposal.Status != models.DocumentProposalStatusPending {
-		return nil, ErrProposalFinalized
-	}
-	if err := s.db.Model(proposal).Update("status", models.DocumentProposalStatusRejected).Error; err != nil {
+	if err := ensurePendingProposal(proposal); err != nil {
 		return nil, err
 	}
-	proposal.Status = models.DocumentProposalStatusRejected
-	return proposal, nil
+	return proposal, markProposalRejectedWithDB(s.db, proposal)
 }

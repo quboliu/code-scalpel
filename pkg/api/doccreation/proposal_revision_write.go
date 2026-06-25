@@ -56,15 +56,10 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if err := tx.Model(input.proposal).Updates(map[string]any{
-		"status":              models.DocumentProposalStatusApplied,
-		"applied_revision_id": revision.ID,
-	}).Error; err != nil {
+	if err := markProposalAppliedWithDB(tx, input.proposal, revision.ID); err != nil {
 		return nil, nil, nil, err
 	}
 
-	input.proposal.Status = models.DocumentProposalStatusApplied
-	input.proposal.AppliedRevisionID = &revision.ID
 	if err := tx.First(input.doc, "id = ?", input.doc.ID).Error; err != nil {
 		return nil, nil, nil, err
 	}

@@ -146,6 +146,54 @@ func TestApplyProposalMarksStructuredReplaceSectionConflict(t *testing.T) {
 	}
 }
 
+func TestApplyProposalMarksBaseRevisionConflictAfterTransactionRollback(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	patchJSON := mustMarshalMap(map[string]any{
+		"markdown_patch": markdownPatchDocument{
+			Format: markdownPatchFormatV1,
+			Operations: []markdownPatchOperation{{
+				Op:       models.DocumentProposalOpAppendSection,
+				Heading:  "新增章节",
+				Markdown: "## 新增章节\n\n这是结构化追加内容。",
+			}},
+		},
+	})
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档\n\n已有内容", patchJSON, "# 错误预览不应被使用")
+
+	_, editedRevision, err := svc.UpdateDocument(fixture.UserID, fixture.DocumentID, UpdateDocumentRequest{Markdown: stringPtr("# 已被编辑")})
+	if err != nil {
+		t.Fatalf("UpdateDocument: %v", err)
+	}
+
+	_, _, _, err = svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
+	if !errors.Is(err, ErrProposalConflict) {
+		t.Fatalf("ApplyProposal error = %v, want ErrProposalConflict", err)
+	}
+
+	var storedProposal models.DocumentChangeProposal
+	if err := db.First(&storedProposal, "id = ?", fixture.ProposalID).Error; err != nil {
+		t.Fatalf("load proposal: %v", err)
+	}
+	if storedProposal.Status != models.DocumentProposalStatusConflicted {
+		t.Fatalf("proposal status = %s, want conflicted", storedProposal.Status)
+	}
+	var revisionCount int64
+	if err := db.Model(&models.DocumentRevision{}).Where("proposal_id = ?", fixture.ProposalID).Count(&revisionCount).Error; err != nil {
+		t.Fatalf("count revisions: %v", err)
+	}
+	if revisionCount != 0 {
+		t.Fatalf("revision count = %d, want 0", revisionCount)
+	}
+	var storedDoc models.Document
+	if err := db.First(&storedDoc, "id = ?", fixture.DocumentID).Error; err != nil {
+		t.Fatalf("load document: %v", err)
+	}
+	if storedDoc.CurrentRevisionID == nil || *storedDoc.CurrentRevisionID != editedRevision.ID {
+		t.Fatalf("stored doc current revision = %v, want edited revision %s", storedDoc.CurrentRevisionID, editedRevision.ID)
+	}
+}
+
 func TestApplyProposalFallsBackToLegacyPreviewWithoutMarkdownPatch(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
