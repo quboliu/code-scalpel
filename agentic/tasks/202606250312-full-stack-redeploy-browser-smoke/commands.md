@@ -42,3 +42,8 @@
 | 38 | `docker compose ... ps server frontend postgres neo4j minio redis decompiler` | 最终服务状态复查 | 成功；server healthy，frontend Up |
 | 39 | `docker logs --since=5m codescalpel-server` | 抽查后端日志 | 成功；核心请求 HTTP `200`，一条 `record not found` 对应接口最终 `200` |
 | 40 | `docker logs --since=5m codescalpel-frontend` | 抽查前端日志 | 成功；Next.js `Ready in 78ms` |
+| 41 | `git diff --check` | 检查文档 whitespace | 成功 |
+| 42 | `sed -n '1,240p' 04-verification.md` | 复核验证记录 | 成功 |
+| 43 | `git add ... && git diff --cached --check && git diff --cached --name-status` | 暂存任务文档并检查提交范围 | 成功；仅新增本任务 6 个文档 |
+| 44 | `git commit -m "docs(agentic): 记录主栈重部署浏览器验证" -m "task: 202606250312-full-stack-redeploy-browser-smoke"` | 提交重部署验证记录 | 成功；`dfc493c1` |
+| 45 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送任务记录到远端 | 成功；`main` 推到 `dfc493c1`，GitHub 返回既有 Dependabot 漏洞告警 |
