@@ -343,61 +343,6 @@ func toCommentThreadResponse(t *models.DocumentCommentThread, comments []models.
 	}
 }
 
-func toDocWebSearchRunResponse(r *models.DocWebSearchRun) DocWebSearchRunResponse {
-	if r == nil {
-		return DocWebSearchRunResponse{}
-	}
-	return DocWebSearchRunResponse{
-		ID:             r.ID.String(),
-		PlanID:         r.PlanID.String(),
-		DLPScanRunID:   uuidString(r.DLPScanRunID),
-		Provider:       r.Provider,
-		Query:          r.Query,
-		RedactedQuery:  r.RedactedQuery,
-		Status:         r.Status,
-		ResultsCount:   r.ResultsCount,
-		SnapshotsCount: r.SnapshotsCount,
-		ErrorMessage:   r.ErrorMessage,
-		MetadataJSON:   rawOrDefault(r.MetadataJSON, "{}"),
-		CreatedAt:      formatTime(r.CreatedAt),
-		UpdatedAt:      formatTime(r.UpdatedAt),
-	}
-}
-
-func toDocWebSnapshotResponse(s *models.DocWebSnapshot) DocWebSnapshotResponse {
-	if s == nil {
-		return DocWebSnapshotResponse{}
-	}
-	return DocWebSnapshotResponse{
-		ID:            s.ID.String(),
-		PlanID:        s.PlanID.String(),
-		SearchRunID:   uuidString(s.SearchRunID),
-		URL:           s.URL,
-		FinalURL:      s.FinalURL,
-		Title:         s.Title,
-		Snippet:       s.Snippet,
-		Status:        s.Status,
-		HTTPStatus:    s.HTTPStatus,
-		ContentType:   s.ContentType,
-		ContentSHA256: s.ContentSHA256,
-		Excerpt:       s.Excerpt,
-		SnapshotText:  s.SnapshotText,
-		ErrorMessage:  s.ErrorMessage,
-		FetchedAt:     timeString(s.FetchedAt),
-		MetadataJSON:  rawOrDefault(s.MetadataJSON, "{}"),
-		CreatedAt:     formatTime(s.CreatedAt),
-		UpdatedAt:     formatTime(s.UpdatedAt),
-	}
-}
-
-func toDocWebSnapshotResponses(snapshots []models.DocWebSnapshot) []DocWebSnapshotResponse {
-	responses := make([]DocWebSnapshotResponse, len(snapshots))
-	for i := range snapshots {
-		responses[i] = toDocWebSnapshotResponse(&snapshots[i])
-	}
-	return responses
-}
-
 func toDocumentTemplateResponse(t *models.DocumentTemplate) DocumentTemplateResponse {
 	if t == nil {
 		return DocumentTemplateResponse{}

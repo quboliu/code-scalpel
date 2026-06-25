@@ -85,18 +85,6 @@ type SetParadigmDefaultVersionRequest struct {
 	VersionID string `json:"version_id" binding:"required,uuid"`
 }
 
-type WebSearchPlanRequest struct {
-	Query      string   `json:"query"`
-	URLs       []string `json:"urls"`
-	MaxResults int      `json:"max_results"`
-	Snapshot   *bool    `json:"snapshot"`
-}
-
-type DiscoverProjectsRequest struct {
-	Limit         int  `json:"limit"`
-	IncludePublic bool `json:"include_public"`
-}
-
 type CreatePlanRequest struct {
 	Goal                      string          `json:"goal" binding:"required"`
 	TargetDocumentID          *string         `json:"target_document_id" binding:"omitempty,uuid"`
