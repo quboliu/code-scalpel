@@ -42,16 +42,18 @@ func prepareProposalPatch(input proposalBuildInput) proposalPatchPreparation {
 
 func (p proposalPatchPreparation) envelopeInput(input proposalBuildInput) proposalPatchEnvelopeInput {
 	return proposalPatchEnvelopeInput{
-		operation:        p.operation,
-		plan:             input.plan,
-		sourceProjectIDs: input.sourceProjectIDs,
-		diagramSetIDs:    p.diagramSetIDs,
-		diagramUsages:    p.diagramUsages,
-		template:         input.template,
-		previewSource:    p.previewSource,
-		preview:          p.preview,
-		markdownPatch:    p.markdownPatch,
-		patchedPreview:   p.patchedPreview,
-		patchErr:         p.patchErr,
+		metadata: proposalPatchMetadata{
+			operation:        p.operation,
+			plan:             input.plan,
+			sourceProjectIDs: input.sourceProjectIDs,
+			diagramSetIDs:    p.diagramSetIDs,
+			diagramUsages:    p.diagramUsages,
+			template:         input.template,
+			previewSource:    p.previewSource,
+		},
+		preview:        p.preview,
+		markdownPatch:  p.markdownPatch,
+		patchedPreview: p.patchedPreview,
+		patchErr:       p.patchErr,
 	}
 }

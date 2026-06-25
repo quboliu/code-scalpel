@@ -23,15 +23,17 @@ func TestBuildProposalPatchEnvelopeReadyIncludesMetadata(t *testing.T) {
 	}
 
 	envelope, err := buildProposalPatchEnvelope(proposalPatchEnvelopeInput{
-		operation:        models.DocumentProposalOpReplaceDocument,
-		plan:             &models.DocCreationPlan{ID: planID, Goal: "生成工程说明"},
-		sourceProjectIDs: []string{"project-1"},
-		diagramSetIDs:    []string{diagramSetID},
-		diagramUsages:    []map[string]any{{"diagram_set_id": diagramSetID}},
-		template:         template,
-		previewSource: proposalPreviewSource{
-			generatedBy: "doc_creation_agent",
-			sessionID:   &sessionID,
+		metadata: proposalPatchMetadata{
+			operation:        models.DocumentProposalOpReplaceDocument,
+			plan:             &models.DocCreationPlan{ID: planID, Goal: "生成工程说明"},
+			sourceProjectIDs: []string{"project-1"},
+			diagramSetIDs:    []string{diagramSetID},
+			diagramUsages:    []map[string]any{{"diagram_set_id": diagramSetID}},
+			template:         template,
+			previewSource: proposalPreviewSource{
+				generatedBy: "doc_creation_agent",
+				sessionID:   &sessionID,
+			},
 		},
 		preview:        "# Draft",
 		markdownPatch:  markdownPatchDocument{Format: markdownPatchFormatV1},
@@ -67,9 +69,11 @@ func TestBuildProposalPatchEnvelopeReadyIncludesMetadata(t *testing.T) {
 
 func TestBuildProposalPatchEnvelopeConflictKeepsOriginalPreview(t *testing.T) {
 	envelope, err := buildProposalPatchEnvelope(proposalPatchEnvelopeInput{
-		operation:      models.DocumentProposalOpReplaceSection,
-		plan:           &models.DocCreationPlan{ID: uuid.New(), Goal: "替换章节"},
-		previewSource:  proposalPreviewSource{generatedBy: "doc_creation_rule_based"},
+		metadata: proposalPatchMetadata{
+			operation:     models.DocumentProposalOpReplaceSection,
+			plan:          &models.DocCreationPlan{ID: uuid.New(), Goal: "替换章节"},
+			previewSource: proposalPreviewSource{generatedBy: "doc_creation_rule_based"},
+		},
 		preview:        "# Original",
 		markdownPatch:  markdownPatchDocument{Format: markdownPatchFormatV1},
 		patchedPreview: "# Patched",

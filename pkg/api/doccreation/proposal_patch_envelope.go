@@ -8,6 +8,14 @@ import (
 )
 
 type proposalPatchEnvelopeInput struct {
+	metadata       proposalPatchMetadata
+	preview        string
+	markdownPatch  markdownPatchDocument
+	patchedPreview string
+	patchErr       error
+}
+
+type proposalPatchMetadata struct {
 	operation        string
 	plan             *models.DocCreationPlan
 	sourceProjectIDs []string
@@ -15,10 +23,6 @@ type proposalPatchEnvelopeInput struct {
 	diagramUsages    []map[string]any
 	template         *templateVersionRecord
 	previewSource    proposalPreviewSource
-	preview          string
-	markdownPatch    markdownPatchDocument
-	patchedPreview   string
-	patchErr         error
 }
 
 type proposalPatchEnvelope struct {
@@ -29,26 +33,10 @@ type proposalPatchEnvelope struct {
 
 func buildProposalPatchEnvelope(input proposalPatchEnvelopeInput) (proposalPatchEnvelope, error) {
 	envelope := proposalPatchEnvelope{
-		patch: map[string]any{
-			"operation_type":     input.operation,
-			"goal":               input.plan.Goal,
-			"plan_id":            input.plan.ID.String(),
-			"source_project_ids": input.sourceProjectIDs,
-			"diagram_set_ids":    input.diagramSetIDs,
-			"diagram_usages":     input.diagramUsages,
-			"namespace_chain":    proposalNamespaceChain(input.diagramSetIDs),
-			"generated_by":       input.previewSource.generatedBy,
-			"generated_at":       time.Now().UTC().Format(time.RFC3339),
-			"markdown_patch":     input.markdownPatch,
-		},
+		patch:          input.metadata.patchFields(input.markdownPatch),
 		proposalStatus: models.DocumentProposalStatusPending,
 		preview:        input.preview,
 	}
-	if input.previewSource.sessionID != nil {
-		envelope.patch["agent_session_id"] = input.previewSource.sessionID.String()
-		envelope.patch["agent_skill_slug"] = docCreationAgentSkillSlug
-	}
-	addProposalPatchTemplateMetadata(envelope.patch, input.template)
 	if input.patchErr != nil {
 		if !errors.Is(input.patchErr, ErrProposalConflict) {
 			return proposalPatchEnvelope{}, input.patchErr
@@ -62,6 +50,27 @@ func buildProposalPatchEnvelope(input proposalPatchEnvelopeInput) (proposalPatch
 	envelope.preview = input.patchedPreview
 	envelope.patch["patch_status"] = "ready"
 	return envelope, nil
+}
+
+func (m proposalPatchMetadata) patchFields(markdownPatch markdownPatchDocument) map[string]any {
+	patch := map[string]any{
+		"operation_type":     m.operation,
+		"goal":               m.plan.Goal,
+		"plan_id":            m.plan.ID.String(),
+		"source_project_ids": m.sourceProjectIDs,
+		"diagram_set_ids":    m.diagramSetIDs,
+		"diagram_usages":     m.diagramUsages,
+		"namespace_chain":    proposalNamespaceChain(m.diagramSetIDs),
+		"generated_by":       m.previewSource.generatedBy,
+		"generated_at":       time.Now().UTC().Format(time.RFC3339),
+		"markdown_patch":     markdownPatch,
+	}
+	if m.previewSource.sessionID != nil {
+		patch["agent_session_id"] = m.previewSource.sessionID.String()
+		patch["agent_skill_slug"] = docCreationAgentSkillSlug
+	}
+	addProposalPatchTemplateMetadata(patch, m.template)
+	return patch
 }
 
 func addProposalPatchTemplateMetadata(patch map[string]any, template *templateVersionRecord) {
