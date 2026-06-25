@@ -44,3 +44,10 @@
 | 40 | `CS_BASE_URL=... CS_API_URL=... CS_EMAIL=... CS_PASSWORD="$(awk ...)" node - <<'NODE' ...` | 对最新 server 做轻量 Puppeteer 浏览器复验 | 成功，`CONSOLE_ERRORS: 0` |
 | 41 | `view_image` | 抽查轻量复验截图 | 成功，页面非空且布局正常 |
 | 42 | `apply_patch` | 补充最新 server 重部署和浏览器复验记录 | 成功 |
+| 43 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250434-doccreation-proposal-apply-layout/*.md` | 规范化复验记录文档末尾空行 | 成功 |
+| 44 | `git diff --check` | 检查复验记录补丁空白问题 | 成功 |
+| 45 | `git add agentic/tasks/202606250434-doccreation-proposal-apply-layout/04-verification.md agentic/tasks/202606250434-doccreation-proposal-apply-layout/05-delivery.md agentic/tasks/202606250434-doccreation-proposal-apply-layout/commands.md && git commit -m "docs(agentic): 记录 proposal apply 重部署复验" -m "task: 202606250434-doccreation-proposal-apply-layout"` | 提交重部署复验记录 | 成功，提交 `f8a50b8d` |
+| 46 | `apply_patch` | 补充复验记录提交与推送命令记录 | 成功 |
+| 47 | `git diff --check` | 最终命令记录空白检查 | 成功 |
+| 48 | `git add agentic/tasks/202606250434-doccreation-proposal-apply-layout/commands.md && git commit -m "docs(agentic): 补齐 proposal apply 复验命令记录" -m "task: 202606250434-doccreation-proposal-apply-layout"` | 提交最终命令记录 | 成功 |
+| 49 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送重部署复验记录 | 成功 |
