@@ -18,7 +18,6 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 	var doc *models.Document
 	var currentRevision *models.DocumentRevision
 	var proposal models.DocumentChangeProposal
-	var appliedRevision *models.DocumentRevision
 	var agentResult *DocAgentResult
 
 	if s.docAgentRunner != nil {
@@ -62,36 +61,24 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 		if err != nil {
 			return err
 		}
-		if err := tx.Create(&proposal).Error; err != nil {
+		execution, err := s.executeGeneratedProposalWithDB(tx, generatedProposalExecutionInput{
+			userID:   userID,
+			plan:     plan,
+			doc:      doc,
+			proposal: proposal,
+		})
+		if err != nil {
 			return err
 		}
-		if err := s.persistTraceGraphForProposalWithDB(tx, userID, &proposal); err != nil {
-			return err
+		proposal = execution.proposal
+		doc = execution.doc
+		if execution.appliedRevision != nil {
+			currentRevision = execution.appliedRevision
 		}
-
-		if plan.ApplyMode == models.DocumentApplyModeAuto {
-			appliedProposal, applied, appliedDoc, err := s.applyPendingProposalWithTx(
-				tx,
-				userID,
-				proposal.ID,
-				models.DocumentApplyModeAuto,
-				models.DocumentRevisionChangeAgentAutoApply,
-			)
-			if err != nil {
-				return err
-			}
-			proposal = *appliedProposal
-			doc = appliedDoc
-			appliedRevision = applied
-		}
-
 		return nil
 	})
 	if err != nil {
 		return nil, nil, nil, nil, err
-	}
-	if appliedRevision != nil {
-		currentRevision = appliedRevision
 	}
 	return plan, doc, currentRevision, &proposal, nil
 }

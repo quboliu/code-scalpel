@@ -79,6 +79,121 @@ func TestGeneratePlanCreatesTargetDocumentWhenPlanHasNoTarget(t *testing.T) {
 	}
 }
 
+func TestGeneratePlanAutoAppliesGeneratedProposal(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	collectionID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	planID := uuid.New()
+
+	collection := models.DocumentCollection{
+		ID:      collectionID,
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
+	}
+	doc := models.Document{
+		ID:                docID,
+		CollectionID:      collectionID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
+		Title:             "待自动应用文档",
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          "# 旧文档\n\n旧内容",
+		Attachments:       "{}",
+		CurrentRevisionID: &baseRevisionID,
+		CreatedBy:         userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: doc.Markdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	plan := models.DocCreationPlan{
+		ID:               planID,
+		UserID:           userID,
+		TargetDocumentID: &docID,
+		Status:           models.DocCreationPlanStatusConfirmed,
+		Goal:             "自动生成重写内容",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeAuto,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "rewrite_document",
+		PlanJSON:         "{}",
+	}
+	for _, record := range []any{&collection, &doc, &baseRevision, &plan} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	generatedPlan, generatedDoc, currentRevision, proposal, err := svc.GeneratePlan(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("GeneratePlan: %v", err)
+	}
+
+	if generatedPlan.Status != models.DocCreationPlanStatusExecuted {
+		t.Fatalf("plan status = %s, want executed", generatedPlan.Status)
+	}
+	if proposal.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("proposal status = %s, want applied", proposal.Status)
+	}
+	if proposal.AppliedRevisionID == nil {
+		t.Fatal("proposal applied revision id = nil, want generated revision")
+	}
+	if currentRevision == nil || currentRevision.ID != *proposal.AppliedRevisionID {
+		t.Fatalf("current revision = %v, want applied revision %s", currentRevision, *proposal.AppliedRevisionID)
+	}
+	if currentRevision.ChangeKind != models.DocumentRevisionChangeAgentAutoApply {
+		t.Fatalf("revision change kind = %s, want agent_auto_apply", currentRevision.ChangeKind)
+	}
+	if currentRevision.ApplyMode != models.DocumentApplyModeAuto {
+		t.Fatalf("revision apply mode = %s, want auto", currentRevision.ApplyMode)
+	}
+	if currentRevision.ProposalID == nil || *currentRevision.ProposalID != proposal.ID {
+		t.Fatalf("revision proposal id = %v, want %s", currentRevision.ProposalID, proposal.ID)
+	}
+	if generatedDoc.CurrentRevisionID == nil || *generatedDoc.CurrentRevisionID != currentRevision.ID {
+		t.Fatalf("doc current revision = %v, want %s", generatedDoc.CurrentRevisionID, currentRevision.ID)
+	}
+	if generatedDoc.Markdown != currentRevision.MarkdownSnapshot {
+		t.Fatalf("doc markdown = %q, want revision markdown %q", generatedDoc.Markdown, currentRevision.MarkdownSnapshot)
+	}
+	if generatedDoc.Markdown == doc.Markdown {
+		t.Fatalf("doc markdown was not updated: %q", generatedDoc.Markdown)
+	}
+
+	var storedProposal models.DocumentChangeProposal
+	if err := db.First(&storedProposal, "id = ?", proposal.ID).Error; err != nil {
+		t.Fatalf("load stored proposal: %v", err)
+	}
+	if storedProposal.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("stored proposal status = %s, want applied", storedProposal.Status)
+	}
+	if storedProposal.AppliedRevisionID == nil || *storedProposal.AppliedRevisionID != currentRevision.ID {
+		t.Fatalf("stored proposal applied revision = %v, want %s", storedProposal.AppliedRevisionID, currentRevision.ID)
+	}
+
+	var traceEventCount int64
+	if err := db.Model(&models.AgentTraceEvent{}).Where("proposal_id = ?", proposal.ID).Count(&traceEventCount).Error; err != nil {
+		t.Fatalf("count trace events: %v", err)
+	}
+	if traceEventCount == 0 {
+		t.Fatal("expected persisted trace events for auto-applied proposal")
+	}
+}
+
 func TestGeneratePlanBuildsProposalWithPlanContext(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
