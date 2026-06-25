@@ -20,15 +20,7 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	tx *gorm.DB,
 	input appliedProposalRevisionWriteInput,
 ) (*models.DocumentChangeProposal, *models.DocumentRevision, *models.Document, error) {
-	sourceProjectIDs, err := s.sourceProjectIDsForProposalWithDB(tx, input.userID, input.proposal)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	templateVersionID, err := s.templateVersionIDForProposalWithDB(tx, input.userID, input.proposal)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	diagramUsages, err := s.diagramUsagesForProposalWithDB(tx, input.userID, input.proposal)
+	revisionContext, err := s.proposalRevisionContextForProposalWithDB(tx, input.userID, input.proposal)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -41,9 +33,9 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 		PatchJSON:                 input.proposal.PatchJSON,
 		SessionID:                 input.proposal.SessionID,
 		ProposalID:                &input.proposal.ID,
-		DocumentTemplateVersionID: templateVersionID,
-		SourceProjectIDs:          mustMarshalStrings(sourceProjectIDs),
-		DiagramUsages:             diagramUsages,
+		DocumentTemplateVersionID: revisionContext.documentTemplateVersionID,
+		SourceProjectIDs:          mustMarshalStrings(revisionContext.sourceProjectIDs),
+		DiagramUsages:             revisionContext.diagramUsages,
 		ChangeKind:                input.changeKind,
 		ApplyMode:                 input.applyMode,
 		Summary:                   input.proposal.Summary,

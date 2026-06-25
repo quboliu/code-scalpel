@@ -9,90 +9,79 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-func (s *Service) sourceProjectIDsForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) ([]string, error) {
+type proposalRevisionContext struct {
+	sourceProjectIDs          []string
+	documentTemplateVersionID *uuid.UUID
+	diagramUsages             string
+}
+
+func (s *Service) proposalRevisionContextForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) (proposalRevisionContext, error) {
+	context := proposalRevisionContext{
+		sourceProjectIDs: []string{},
+		diagramUsages:    "[]",
+	}
 	if proposal == nil {
-		return []string{}, nil
+		return context, nil
 	}
 
 	sourceProjectIDs := sourceProjectIDsFromPatch(proposal.PatchJSON)
-	if len(sourceProjectIDs) == 0 && proposal.PlanID != nil {
-		var plan models.DocCreationPlan
-		err := db.Where("id = ? AND user_id = ?", *proposal.PlanID, userID).First(&plan).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, err
-		}
-		if err == nil {
-			sourceProjectIDs = storedStringArray(plan.SourceProjectIDs)
-		}
-	}
-	if len(sourceProjectIDs) == 0 {
-		return []string{}, nil
-	}
-	return s.validateSourceProjectIDsWithDB(db, userID, sourceProjectIDs)
-}
-
-func (s *Service) templateVersionIDForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) (*uuid.UUID, error) {
-	if proposal == nil {
-		return nil, nil
-	}
-
 	templateVersionID, err := templateVersionIDFromPatch(proposal.PatchJSON)
 	if err != nil {
-		return nil, err
+		return context, err
+	}
+	diagramSetIDs := diagramSetIDsFromPatch(proposal.PatchJSON)
+
+	var plan *models.DocCreationPlan
+	if proposal.PlanID != nil && (len(sourceProjectIDs) == 0 || templateVersionID == nil || len(diagramSetIDs) == 0) {
+		plan, err = s.proposalContextPlanWithDB(db, userID, *proposal.PlanID)
+		if err != nil {
+			return context, err
+		}
+	}
+	if plan != nil {
+		if len(sourceProjectIDs) == 0 {
+			sourceProjectIDs = storedStringArray(plan.SourceProjectIDs)
+		}
+		if templateVersionID == nil {
+			templateVersionID = plan.DocumentTemplateVersionID
+		}
+		if len(diagramSetIDs) == 0 {
+			diagramSetIDs = diagramSetIDsFromPlanJSON(plan.PlanJSON)
+		}
+	}
+
+	if len(sourceProjectIDs) > 0 {
+		context.sourceProjectIDs, err = s.validateSourceProjectIDsWithDB(db, userID, sourceProjectIDs)
+		if err != nil {
+			return context, err
+		}
 	}
 	if templateVersionID != nil {
 		found, err := s.findTemplateVersionWithDB(db, userID, *templateVersionID)
 		if err != nil {
-			return nil, err
+			return context, err
 		}
 		id := found.ID
-		return &id, nil
+		context.documentTemplateVersionID = &id
 	}
-	if proposal.PlanID == nil {
-		return nil, nil
+	if len(diagramSetIDs) > 0 {
+		diagramRefs, err := s.findDiagramReferencesWithDB(db, userID, diagramSetIDs)
+		if err != nil {
+			return context, err
+		}
+		context.diagramUsages = mustMarshalValue(diagramUsagesForDiagramReferences(diagramRefs), "[]")
 	}
+	return context, nil
+}
 
+func (s *Service) proposalContextPlanWithDB(db *gorm.DB, userID, planID uuid.UUID) (*models.DocCreationPlan, error) {
 	var plan models.DocCreationPlan
-	err = db.Where("id = ? AND user_id = ?", *proposal.PlanID, userID).First(&plan).Error
+	err := db.Where("id = ? AND user_id = ?", planID, userID).First(&plan).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	if plan.DocumentTemplateVersionID == nil {
-		return nil, nil
-	}
-	found, err := s.findTemplateVersionWithDB(db, userID, *plan.DocumentTemplateVersionID)
-	if err != nil {
-		return nil, err
-	}
-	id := found.ID
-	return &id, nil
-}
-
-func (s *Service) diagramUsagesForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) (string, error) {
-	if proposal == nil {
-		return "[]", nil
-	}
-
-	diagramSetIDs := diagramSetIDsFromPatch(proposal.PatchJSON)
-	if len(diagramSetIDs) == 0 && proposal.PlanID != nil {
-		var plan models.DocCreationPlan
-		err := db.Where("id = ? AND user_id = ?", *proposal.PlanID, userID).First(&plan).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return "", err
-		}
-		if err == nil {
-			diagramSetIDs = diagramSetIDsFromPlanJSON(plan.PlanJSON)
-		}
-	}
-	if len(diagramSetIDs) == 0 {
-		return "[]", nil
-	}
-	diagramRefs, err := s.findDiagramReferencesWithDB(db, userID, diagramSetIDs)
-	if err != nil {
-		return "", err
-	}
-	return mustMarshalValue(diagramUsagesForDiagramReferences(diagramRefs), "[]"), nil
+	return &plan, nil
 }

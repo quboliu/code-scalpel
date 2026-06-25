@@ -362,3 +362,205 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		t.Fatalf("revision diagram_usages missing diagram metadata: %v", diagramUsages)
 	}
 }
+
+func TestApplyProposalPrefersPatchContextOverPlanContext(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	planProjectID := uuid.New()
+	patchProjectID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	planID := uuid.New()
+	proposalID := uuid.New()
+	planTemplateID := uuid.New()
+	planTemplateVersionID := uuid.New()
+	patchTemplateID := uuid.New()
+	patchTemplateVersionID := uuid.New()
+	planDiagramSetID := uuid.New()
+	patchDiagramSetID := uuid.New()
+
+	planProject := models.Project{
+		ID:         planProjectID,
+		OwnerID:    userID,
+		Name:       "plan-source",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeZipUpload,
+	}
+	patchProject := models.Project{
+		ID:         patchProjectID,
+		OwnerID:    userID,
+		Name:       "patch-source",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeZipUpload,
+	}
+	collection := models.DocumentCollection{
+		ID:      uuid.New(),
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
+	}
+	planTemplate := models.DocumentTemplate{
+		ID:                 planTemplateID,
+		Slug:               "plan-template",
+		Name:               "Plan 模板",
+		Tags:               "[]",
+		Visibility:         models.DocumentTemplateVisibilityPublic,
+		PublishedVersionID: &planTemplateVersionID,
+		Status:             models.DocumentTemplateStatusActive,
+	}
+	planTemplateVersion := models.DocumentTemplateVersion{
+		ID:              planTemplateVersionID,
+		TemplateID:      planTemplateID,
+		VersionNo:       1,
+		BodyMarkdown:    "# Plan",
+		VariablesSchema: "{}",
+		DiagramSlots:    "[]",
+		SampleContext:   "{}",
+		Status:          models.DocumentTemplateStatusActive,
+	}
+	patchTemplate := models.DocumentTemplate{
+		ID:                 patchTemplateID,
+		Slug:               "patch-template",
+		Name:               "Patch 模板",
+		Tags:               "[]",
+		Visibility:         models.DocumentTemplateVisibilityPublic,
+		PublishedVersionID: &patchTemplateVersionID,
+		Status:             models.DocumentTemplateStatusActive,
+	}
+	patchTemplateVersion := models.DocumentTemplateVersion{
+		ID:              patchTemplateVersionID,
+		TemplateID:      patchTemplateID,
+		VersionNo:       2,
+		BodyMarkdown:    "# Patch",
+		VariablesSchema: "{}",
+		DiagramSlots:    "[]",
+		SampleContext:   "{}",
+		Status:          models.DocumentTemplateStatusActive,
+	}
+	planDiagramSet := models.DiagramSet{
+		ID:              planDiagramSetID,
+		Name:            "Plan 图集",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nP-->Q",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		OwnerID:         userID,
+		Visibility:      models.VisibilityPublic,
+		Status:          "active",
+		LatestVersionNo: 1,
+	}
+	patchDiagramSet := models.DiagramSet{
+		ID:              patchDiagramSetID,
+		Name:            "Patch 图集",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		OwnerID:         userID,
+		Visibility:      models.VisibilityPublic,
+		Status:          "active",
+		LatestVersionNo: 2,
+	}
+	doc := models.Document{
+		ID:                docID,
+		CollectionID:      collection.ID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
+		Title:             "设计文档",
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          "# 旧版本",
+		Attachments:       "{}",
+		CurrentRevisionID: &baseRevisionID,
+		CreatedBy:         userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: doc.Markdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	plan := models.DocCreationPlan{
+		ID:                        planID,
+		UserID:                    userID,
+		TargetDocumentID:          &docID,
+		Status:                    models.DocCreationPlanStatusConfirmed,
+		Goal:                      "生成设计",
+		OutputLanguage:            "zh",
+		SourceProjectIDs:          mustMarshalStrings([]string{planProjectID.String()}),
+		DocumentTemplateVersionID: &planTemplateVersionID,
+		ApplyMode:                 models.DocumentApplyModeConfirm,
+		WebPolicy:                 models.DocCreationWebPolicyOff,
+		OperationIntent:           "create",
+		PlanJSON: mustMarshalMap(map[string]any{
+			"diagram_set_ids": []string{planDiagramSetID.String()},
+		}),
+	}
+	patchJSON := mustMarshalMap(map[string]any{
+		"source_project_ids":           []string{patchProjectID.String()},
+		"document_template_version_id": patchTemplateVersionID.String(),
+		"diagram_set_ids":              []string{patchDiagramSetID.String()},
+		"markdown_patch": markdownPatchDocument{
+			Format: markdownPatchFormatV1,
+			Operations: []markdownPatchOperation{{
+				Op:       models.DocumentProposalOpAppendSection,
+				Heading:  "新增章节",
+				Markdown: "## 新增章节\n\n这是结构化追加内容。",
+			}},
+		},
+	})
+	proposal := models.DocumentChangeProposal{
+		ID:              proposalID,
+		DocumentID:      docID,
+		BaseRevisionID:  &baseRevisionID,
+		PlanID:          &planID,
+		Status:          models.DocumentProposalStatusPending,
+		OperationType:   models.DocumentProposalOpAppendSection,
+		PatchJSON:       patchJSON,
+		PreviewMarkdown: "# 错误预览不应被使用",
+		Summary:         "生成设计",
+		EvidenceRefs:    "[]",
+		CreatedBy:       userID,
+	}
+
+	for _, record := range []any{
+		&planProject, &patchProject, &collection,
+		&planTemplate, &planTemplateVersion, &patchTemplate, &patchTemplateVersion,
+		&planDiagramSet, &patchDiagramSet,
+		&doc, &baseRevision, &plan, &proposal,
+	} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	_, revision, _, err := svc.ApplyProposal(userID, proposalID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+
+	got := storedStringArray(revision.SourceProjectIDs)
+	if len(got) != 1 || got[0] != patchProjectID.String() {
+		t.Fatalf("revision source_project_ids = %v, want patch project %s", got, patchProjectID)
+	}
+	if revision.DocumentTemplateVersionID == nil || *revision.DocumentTemplateVersionID != patchTemplateVersionID {
+		t.Fatalf("revision document_template_version_id = %v, want patch template %s", revision.DocumentTemplateVersionID, patchTemplateVersionID)
+	}
+	var diagramUsages []map[string]any
+	if err := json.Unmarshal([]byte(revision.DiagramUsages), &diagramUsages); err != nil {
+		t.Fatalf("revision diagram_usages invalid JSON: %v", err)
+	}
+	if len(diagramUsages) != 1 || diagramUsages[0]["diagram_set_id"] != patchDiagramSetID.String() {
+		t.Fatalf("revision diagram_usages = %v, want patch diagram %s", diagramUsages, patchDiagramSetID)
+	}
+	if diagramUsages[0]["name"] != "Patch 图集" || diagramUsages[0]["latest_version_no"] != float64(2) {
+		t.Fatalf("revision diagram_usages missing patch metadata: %v", diagramUsages)
+	}
+}
