@@ -22,6 +22,63 @@ func (f *fakeDocAgentRunner) RunDocCreation(_ context.Context, req DocAgentReque
 	return f.result, f.err
 }
 
+func TestGeneratePlanCreatesTargetDocumentWhenPlanHasNoTarget(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	planID := uuid.New()
+
+	plan := models.DocCreationPlan{
+		ID:               planID,
+		UserID:           userID,
+		Status:           models.DocCreationPlanStatusConfirmed,
+		Goal:             "生成一份新文档",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "create",
+		PlanJSON:         "{}",
+	}
+	if err := db.Create(&plan).Error; err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+
+	generatedPlan, generatedDoc, currentRevision, proposal, err := svc.GeneratePlan(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("GeneratePlan: %v", err)
+	}
+	if generatedPlan.Status != models.DocCreationPlanStatusExecuted {
+		t.Fatalf("plan status = %s, want executed", generatedPlan.Status)
+	}
+	if generatedPlan.TargetDocumentID == nil || *generatedPlan.TargetDocumentID != generatedDoc.ID {
+		t.Fatalf("plan target document = %v, want generated doc %s", generatedPlan.TargetDocumentID, generatedDoc.ID)
+	}
+	if currentRevision == nil {
+		t.Fatal("current revision = nil, want initial revision")
+	}
+	if currentRevision.DocumentID != generatedDoc.ID {
+		t.Fatalf("revision document id = %s, want %s", currentRevision.DocumentID, generatedDoc.ID)
+	}
+	if generatedDoc.CurrentRevisionID == nil || *generatedDoc.CurrentRevisionID != currentRevision.ID {
+		t.Fatalf("doc current revision = %v, want %s", generatedDoc.CurrentRevisionID, currentRevision.ID)
+	}
+	if proposal.DocumentID != generatedDoc.ID {
+		t.Fatalf("proposal document id = %s, want %s", proposal.DocumentID, generatedDoc.ID)
+	}
+
+	var storedPlan models.DocCreationPlan
+	if err := db.First(&storedPlan, "id = ?", planID).Error; err != nil {
+		t.Fatalf("load stored plan: %v", err)
+	}
+	if storedPlan.TargetDocumentID == nil || *storedPlan.TargetDocumentID != generatedDoc.ID {
+		t.Fatalf("stored plan target document = %v, want %s", storedPlan.TargetDocumentID, generatedDoc.ID)
+	}
+	if storedPlan.Status != models.DocCreationPlanStatusExecuted {
+		t.Fatalf("stored plan status = %s, want executed", storedPlan.Status)
+	}
+}
+
 func TestGeneratePlanUsesDocAgentRunnerResult(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	sessionID := uuid.New()

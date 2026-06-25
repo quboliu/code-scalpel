@@ -58,36 +58,9 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 			return err
 		}
 
-		if plan.TargetDocumentID == nil {
-			created, initialRevision, err := s.createDocumentInTx(tx, userID, CreateDocumentRequest{
-				Title: titleFromGoal(plan.Goal),
-			})
-			if err != nil {
-				return err
-			}
-			doc = created
-			currentRevision = initialRevision
-			if err := tx.Model(plan).Updates(map[string]any{
-				"target_document_id": doc.ID,
-				"status":             models.DocCreationPlanStatusExecuted,
-			}).Error; err != nil {
-				return err
-			}
-			plan.TargetDocumentID = &doc.ID
-			plan.Status = models.DocCreationPlanStatusExecuted
-		} else {
-			doc, err = s.findOwnedDocumentWithDB(tx, userID, *plan.TargetDocumentID)
-			if err != nil {
-				return err
-			}
-			currentRevision, err = s.findCurrentRevisionWithDB(tx, doc)
-			if err != nil {
-				return err
-			}
-			if err := tx.Model(plan).Update("status", models.DocCreationPlanStatusExecuted).Error; err != nil {
-				return err
-			}
-			plan.Status = models.DocCreationPlanStatusExecuted
+		doc, currentRevision, err = s.preparePlanTargetDocumentWithDB(tx, userID, plan)
+		if err != nil {
+			return err
 		}
 
 		proposal, err = buildDocumentChangeProposal(proposalBuildInput{
