@@ -192,37 +192,6 @@ func templateVersionIDFromPatch(raw string) (*uuid.UUID, error) {
 	return &templateVersionID, nil
 }
 
-func diagramReferenceIDs(diagramRefs []diagramReference) []string {
-	if len(diagramRefs) == 0 {
-		return []string{}
-	}
-	out := make([]string, 0, len(diagramRefs))
-	for _, ref := range diagramRefs {
-		if strings.TrimSpace(ref.ID) != "" {
-			out = append(out, ref.ID)
-		}
-	}
-	return out
-}
-
-func diagramUsagesForDiagramReferences(diagramRefs []diagramReference) []map[string]any {
-	if len(diagramRefs) == 0 {
-		return []map[string]any{}
-	}
-	usages := make([]map[string]any, 0, len(diagramRefs))
-	for _, ref := range diagramRefs {
-		usages = append(usages, map[string]any{
-			"diagram_set_id":    ref.ID,
-			"role":              "template_reference",
-			"name":              ref.Name,
-			"engine":            ref.Engine,
-			"source_kind":       ref.SourceKind,
-			"latest_version_no": ref.LatestVersionNo,
-		})
-	}
-	return usages
-}
-
 func cleanStringArray(values []string) []string {
 	if len(values) == 0 {
 		return []string{}
