@@ -33,3 +33,5 @@
 | 29 | `tail -20 ...` | 定位末尾空行问题 | 成功 |
 | 30 | `perl -0pi -e 's/\n+\z/\n/' ...` | 机械清理 Markdown 文件末尾多余空行 | 成功 |
 | 31 | `apply_patch` | 补充命令记录 | 成功 |
+| 32 | `git add ... && git diff --cached --check && git diff --cached --name-status && git commit ... && GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 提交并推送本任务文档 | 成功，提交 `0321a0bd`；远端仍提示既有 Dependabot 漏洞告警 |
+| 33 | `apply_patch` | 补充提交推送命令记录 | 成功 |
