@@ -54,51 +54,6 @@ type UsePresetResponse struct {
 	Plan   DocCreationPlanResponse   `json:"plan"`
 }
 
-type DocumentCollaboratorResponse struct {
-	ID         string `json:"id"`
-	DocumentID string `json:"document_id"`
-	UserID     string `json:"user_id"`
-	Role       string `json:"role"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
-}
-
-type ListCollaboratorsResponse struct {
-	Collaborators []DocumentCollaboratorResponse `json:"collaborators"`
-	Total         int                            `json:"total"`
-}
-
-type DocumentCommentResponse struct {
-	ID              string  `json:"id"`
-	ThreadID        string  `json:"thread_id"`
-	DocumentID      string  `json:"document_id"`
-	ParentCommentID *string `json:"parent_comment_id,omitempty"`
-	Body            string  `json:"body"`
-	CreatedBy       string  `json:"created_by"`
-	CreatedAt       string  `json:"created_at"`
-	UpdatedAt       string  `json:"updated_at"`
-}
-
-type DocumentCommentThreadResponse struct {
-	ID         string                    `json:"id"`
-	DocumentID string                    `json:"document_id"`
-	RevisionID *string                   `json:"revision_id,omitempty"`
-	AnchorType string                    `json:"anchor_type"`
-	AnchorJSON json.RawMessage           `json:"anchor_json"`
-	Status     string                    `json:"status"`
-	CreatedBy  string                    `json:"created_by"`
-	ResolvedBy *string                   `json:"resolved_by,omitempty"`
-	ResolvedAt *string                   `json:"resolved_at,omitempty"`
-	CreatedAt  string                    `json:"created_at"`
-	UpdatedAt  string                    `json:"updated_at"`
-	Comments   []DocumentCommentResponse `json:"comments"`
-}
-
-type ListCommentThreadsResponse struct {
-	Threads []DocumentCommentThreadResponse `json:"threads"`
-	Total   int                             `json:"total"`
-}
-
 type ListProposalsResponse struct {
 	Proposals []DocumentChangeProposalResponse `json:"proposals"`
 	Total     int64                            `json:"total"`

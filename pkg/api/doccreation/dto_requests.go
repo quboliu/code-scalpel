@@ -55,19 +55,3 @@ type CreatePresetRequest struct {
 type UsePresetRequest struct {
 	TargetDocumentID *string `json:"target_document_id" binding:"omitempty,uuid"`
 }
-
-type UpsertCollaboratorRequest struct {
-	UserID string `json:"user_id" binding:"required,uuid"`
-	Role   string `json:"role" binding:"omitempty,oneof=viewer commenter editor owner"`
-}
-
-type CreateCommentThreadRequest struct {
-	RevisionID *string         `json:"revision_id" binding:"omitempty,uuid"`
-	AnchorType string          `json:"anchor_type"`
-	AnchorJSON json.RawMessage `json:"anchor_json"`
-	Body       string          `json:"body" binding:"required"`
-}
-
-type ReplyCommentRequest struct {
-	Body string `json:"body" binding:"required"`
-}

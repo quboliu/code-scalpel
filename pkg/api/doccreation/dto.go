@@ -95,60 +95,6 @@ func toPresetResponse(p *models.DocCreationPreset) DocCreationPresetResponse {
 	}
 }
 
-func toCollaboratorResponse(c *models.DocumentCollaborator) DocumentCollaboratorResponse {
-	if c == nil {
-		return DocumentCollaboratorResponse{}
-	}
-	return DocumentCollaboratorResponse{
-		ID:         c.ID.String(),
-		DocumentID: c.DocumentID.String(),
-		UserID:     c.UserID.String(),
-		Role:       c.Role,
-		CreatedAt:  formatTime(c.CreatedAt),
-		UpdatedAt:  formatTime(c.UpdatedAt),
-	}
-}
-
-func toCommentResponse(c *models.DocumentComment) DocumentCommentResponse {
-	if c == nil {
-		return DocumentCommentResponse{}
-	}
-	return DocumentCommentResponse{
-		ID:              c.ID.String(),
-		ThreadID:        c.ThreadID.String(),
-		DocumentID:      c.DocumentID.String(),
-		ParentCommentID: uuidString(c.ParentCommentID),
-		Body:            c.Body,
-		CreatedBy:       c.CreatedBy.String(),
-		CreatedAt:       formatTime(c.CreatedAt),
-		UpdatedAt:       formatTime(c.UpdatedAt),
-	}
-}
-
-func toCommentThreadResponse(t *models.DocumentCommentThread, comments []models.DocumentComment) DocumentCommentThreadResponse {
-	if t == nil {
-		return DocumentCommentThreadResponse{}
-	}
-	commentResponses := make([]DocumentCommentResponse, len(comments))
-	for i := range comments {
-		commentResponses[i] = toCommentResponse(&comments[i])
-	}
-	return DocumentCommentThreadResponse{
-		ID:         t.ID.String(),
-		DocumentID: t.DocumentID.String(),
-		RevisionID: uuidString(t.RevisionID),
-		AnchorType: t.AnchorType,
-		AnchorJSON: rawOrDefault(t.AnchorJSON, "{}"),
-		Status:     t.Status,
-		CreatedBy:  t.CreatedBy.String(),
-		ResolvedBy: uuidString(t.ResolvedBy),
-		ResolvedAt: timeString(t.ResolvedAt),
-		CreatedAt:  formatTime(t.CreatedAt),
-		UpdatedAt:  formatTime(t.UpdatedAt),
-		Comments:   commentResponses,
-	}
-}
-
 func rawOrDefault(value, fallback string) json.RawMessage {
 	if value == "" {
 		value = fallback
