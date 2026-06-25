@@ -37,3 +37,11 @@
 | 33 | `git diff --check` | 最终空白检查 | 成功 |
 | 34 | `git diff -- pkg/api/doccreation/documents_revisions.go pkg/api/doccreation/documents.go pkg/api/doccreation/documents_revision_actions.go pkg/api/doccreation/dlp.go pkg/api/doccreation/proposal_revision_write.go pkg/api/doccreation/service_documents_test.go pkg/api/doccreation/service_dlp_test.go pkg/api/doccreation/service_revision_actions_test.go` | 审查代码 diff | 成功 |
 | 35 | `apply_patch` | 补充最终检查命令记录 | 成功 |
+| 36 | `git diff --check` | 提交前空白检查 | 成功 |
+| 37 | `git add pkg/api/doccreation/dlp.go pkg/api/doccreation/documents.go pkg/api/doccreation/documents_revision_actions.go pkg/api/doccreation/documents_revisions.go pkg/api/doccreation/proposal_revision_write.go pkg/api/doccreation/service_dlp_test.go pkg/api/doccreation/service_documents_test.go pkg/api/doccreation/service_revision_actions_test.go agentic/tasks/202606250445-doccreation-revision-parent-snapshot` | 暂存本轮代码和任务文档 | 成功 |
+| 38 | `git diff --cached --name-status` / `git diff --cached --stat` | 复核 staged 范围 | 成功 |
+| 39 | `git commit -m "fix(doccreation): 固化 revision parent 快照" -m "task: 202606250445-doccreation-revision-parent-snapshot"` | 提交修复切片 | 成功，提交 `7a178cf9` |
+| 40 | `apply_patch` | 补充 commit / push 命令记录 | 成功 |
+| 41 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 42 | `git add agentic/tasks/202606250445-doccreation-revision-parent-snapshot/commands.md && git commit -m "docs(agentic): 补齐 revision parent 快照命令记录" -m "task: 202606250445-doccreation-revision-parent-snapshot"` | 提交命令记录补丁 | 成功 |
+| 43 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
