@@ -31,3 +31,9 @@
 | 27 | `git diff --stat` / `git diff -- pkg/api/doccreation/proposal_build.go pkg/api/doccreation/proposal_preview_source.go pkg/api/doccreation/proposal_preview_source_test.go` / `git status --short --branch` | 审查提交前改动范围 | 成功 |
 | 28 | `apply_patch` | 更新验证记录、交付总结和命令记录 | 成功 |
 | 29 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250558-doccreation-proposal-preview-source/*.md && git diff --check` | 规范化任务文档末尾空行并检查 diff 空白问题 | 成功 |
+| 30 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250558-doccreation-proposal-preview-source/*.md && git diff --check && git add ... && git diff --cached --name-status && git diff --cached --stat` | 暂存并审查重构提交范围 | 成功 |
+| 31 | `git commit -m "refactor(doccreation): 收拢 proposal preview source" -m "task: 202606250558-doccreation-proposal-preview-source"` | 提交本轮重构、测试和任务文档 | 成功，提交 `429e55bc` |
+| 32 | `apply_patch` | 补齐重构提交、命令记录提交和推送命令记录 | 成功 |
+| 33 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 34 | `git add agentic/tasks/202606250558-doccreation-proposal-preview-source/commands.md && git commit -m "docs(agentic): 补齐 proposal preview source 命令记录" -m "task: 202606250558-doccreation-proposal-preview-source"` | 提交命令记录补丁 | 成功 |
+| 35 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
