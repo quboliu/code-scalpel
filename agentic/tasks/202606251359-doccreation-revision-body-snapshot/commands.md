@@ -24,3 +24,9 @@
 | 20 | `node .agents/skills/frontend-verify/verify.cjs errors /workbench/doc` | 真实 Chromium 加载 `/workbench/doc` 并收集 console error | 成功，`CONSOLE_ERRORS: 0` |
 | 21 | `apply_patch` | 更新验证、交付和命令记录文档 | 成功 |
 | 22 | `git diff --check` / `git status --short --branch` / `git diff --stat` / `sed -n '1,260p' 04-verification.md && sed -n '1,220p' 05-delivery.md` | 提交前检查 whitespace、工作树状态、改动统计和交付文档 | 成功，无 whitespace 问题 |
+| 23 | `git add ... && git diff --cached --name-status && git diff --cached --stat` | 暂存本轮代码和任务文档，并检查暂存区范围 | 成功，仅包含本轮 Revision body 文件和任务文档 |
+| 24 | `git commit -m "refactor(doccreation): 收拢 revision body 快照" -m "task: 202606251359-doccreation-revision-body-snapshot"` | 提交第一批代码与任务文档 | 成功，提交 `3adbdb3d` |
+| 25 | `apply_patch` | 追加提交和推送命令记录 | 成功 |
+| 26 | `git add agentic/tasks/202606251359-doccreation-revision-body-snapshot/commands.md && git diff --cached --name-status && git commit -m "docs(agentic): 补齐 revision body 快照命令记录" -m "task: 202606251359-doccreation-revision-body-snapshot"` | 提交第二批命令记录 | 成功 |
+| 27 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功；如远端返回 vulnerability warning，按既定决策暂不处理 |
+| 28 | `git status --short --branch` / `git log -10 --oneline` / `git show --stat --oneline ...` / `docker compose -f deployments/docker-compose.yml ps server frontend decompiler` | 推送后检查分支状态、最近提交、提交内容和运行容器 | 成功 |
