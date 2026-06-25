@@ -29,3 +29,11 @@
 | 25 | `git diff --check` | 最终空白检查 | 成功 |
 | 26 | `git status --short` | 确认提交前工作树范围 | 成功，仅本轮代码和任务文档 |
 | 27 | `apply_patch` | 补充提交前命令记录 | 成功 |
+| 28 | `git add pkg/api/doccreation/proposal_apply.go pkg/api/doccreation/proposal_revision_write.go pkg/api/doccreation/service_proposal_apply_test.go agentic/tasks/202606250434-doccreation-proposal-apply-layout` | 暂存本轮代码和任务文档 | 成功 |
+| 29 | `git diff --cached --stat` / `git diff --cached --name-status` | 复核 staged 范围 | 成功 |
+| 30 | `git commit -m "refactor(doccreation): 收拢 proposal apply 写入阶段" -m "task: 202606250434-doccreation-proposal-apply-layout"` | 提交重构切片 | 成功，提交 `8ed62708` |
+| 31 | `apply_patch` | 补充 commit / push 命令记录 | 成功 |
+| 32 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 33 | `git add agentic/tasks/202606250434-doccreation-proposal-apply-layout/commands.md` | 暂存命令记录补丁 | 成功 |
+| 34 | `git commit -m "docs(agentic): 补齐 proposal apply 重构命令记录" -m "task: 202606250434-doccreation-proposal-apply-layout"` | 提交命令记录补丁 | 成功 |
+| 35 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮重构提交 | 成功 |
