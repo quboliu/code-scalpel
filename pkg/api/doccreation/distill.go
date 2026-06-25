@@ -6,13 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
@@ -65,78 +62,17 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 		resultParadigm = *candidate.Paradigm
 	}
 
-	sourceIDStrings := uuidStrings(sourceIDs)
-	sampleContext := mustMarshalMap(map[string]any{
-		"source":              "distill",
-		"source_document_ids": sourceIDStrings,
-		"goal":                strings.TrimSpace(req.Goal),
-		"model":               candidate.Model,
-		"distilled_at_marker": time.Now().UTC().Format(time.RFC3339),
-	})
-
-	var template models.DocumentTemplate
-	var version models.DocumentTemplateVersion
-	createdTemplate := targetTemplateID == nil
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		if targetTemplateID != nil {
-			found, err := s.findMutableTemplate(tx, userID, *targetTemplateID)
-			if err != nil {
-				return err
-			}
-			template = *found
-			var maxVersion int
-			if err := tx.Model(&models.DocumentTemplateVersion{}).
-				Where("template_id = ?", template.ID).
-				Select("COALESCE(MAX(version_no), 0)").
-				Scan(&maxVersion).Error; err != nil {
-				return err
-			}
-			version = distillTemplateVersion(template.ID, maxVersion+1, candidate.Markdown, paradigmJSON, paradigm.SchemaVersionParadigmDoc, sampleContext, userID)
-			return tx.Create(&version).Error
-		}
-
-		templateID := uuid.New()
-		versionID := uuid.New()
-		name := distillTemplateName(req, docs)
-		slug, err := s.uniqueTemplateSlugWithDB(tx, firstNonEmpty(name, "distilled-writing-paradigm"))
-		if err != nil {
-			return err
-		}
-		template = models.DocumentTemplate{
-			ID:          templateID,
-			Slug:        slug,
-			Name:        truncateString(name, 255),
-			Description: strings.TrimSpace(req.Goal),
-			Category:    "workbench-doc",
-			Tags:        normalizeTags([]string{"workbench-doc", "distilled-paradigm"}),
-			Visibility:  models.DocumentTemplateVisibilityPrivate,
-			OwnerID:     userID,
-			Status:      models.DocumentTemplateStatusActive,
-		}
-		if err := tx.Create(&template).Error; err != nil {
-			return err
-		}
-		version = distillTemplateVersion(templateID, 1, candidate.Markdown, paradigmJSON, paradigm.SchemaVersionParadigmDoc, sampleContext, userID)
-		version.ID = versionID
-		if err := tx.Create(&version).Error; err != nil {
-			return err
-		}
-		if err := tx.Model(&template).Update("default_version_id", version.ID).Error; err != nil {
-			return err
-		}
-		template.DefaultVersionID = &version.ID
-		return nil
-	})
+	persisted, err := s.persistDistilledParadigm(userID, req, docs, sourceIDs, targetTemplateID, candidate, paradigmJSON)
 	if err != nil {
 		return nil, err
 	}
 
 	return &DistillParadigmResult{
-		Template:          template,
-		Version:           version,
+		Template:          persisted.Template,
+		Version:           persisted.Version,
 		Paradigm:          resultParadigm,
 		CandidateMarkdown: candidate.Markdown,
-		CreatedTemplate:   createdTemplate,
+		CreatedTemplate:   persisted.CreatedTemplate,
 		Notice:            docParadigmDistillNotice,
 	}, nil
 }
@@ -264,56 +200,6 @@ func (s *Service) completeRawLLMWithModel(ctx context.Context, systemPrompt, use
 	return strings.TrimSpace(result.Content), resultModel, nil
 }
 
-func distillTemplateVersion(templateID uuid.UUID, versionNo int, bodyMarkdown, paradigmJSON string, schemaVersion int, sampleContext string, userID uuid.UUID) models.DocumentTemplateVersion {
-	return models.DocumentTemplateVersion{
-		ID:              uuid.New(),
-		TemplateID:      templateID,
-		VersionNo:       versionNo,
-		BodyMarkdown:    bodyMarkdown,
-		SchemaVersion:   schemaVersion,
-		ParadigmJSON:    paradigmJSON,
-		VariablesSchema: "{}",
-		DiagramSlots:    "[]",
-		SampleContext:   sampleContext,
-		Status:          models.DocumentTemplateStatusActive,
-		CreatedBy:       &userID,
-	}
-}
-
-func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
-	var template models.DocumentTemplate
-	err := db.Where("id = ? AND status = ?", templateID, models.DocumentTemplateStatusActive).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).Gorm()).
-		First(&template).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrDocumentTemplateNotFound
-		}
-		return nil, err
-	}
-	// owner-only mutate（system/平台资产 owner_id=NULL 恒不可改）。原先的
-	// visibility==system 检查与 owner==nil 重复，统一走 assets.CanMutate。
-	if !assets.CanMutate(userID, template.OwnerID) {
-		return nil, ErrForbidden
-	}
-	return &template, nil
-}
-
-func distillTemplateName(req DistillParadigmRequest, docs []*models.Document) string {
-	name := strings.TrimSpace(req.Name)
-	if name != "" {
-		return name
-	}
-	goal := strings.TrimSpace(req.Goal)
-	if goal != "" {
-		return "写作范式：" + truncateString(strings.ReplaceAll(goal, "\n", " "), 80)
-	}
-	if len(docs) == 1 && strings.TrimSpace(docs[0].Title) != "" {
-		return "写作范式：" + truncateString(docs[0].Title, 80)
-	}
-	return "蒸馏写作范式"
-}
-
 func parseRequiredUUIDs(raw []string) ([]uuid.UUID, error) {
 	if len(raw) == 0 {
 		return nil, ErrInvalidRequest
@@ -335,14 +221,6 @@ func parseRequiredUUIDs(raw []string) ([]uuid.UUID, error) {
 		return nil, ErrInvalidRequest
 	}
 	return out, nil
-}
-
-func uuidStrings(ids []uuid.UUID) []string {
-	out := make([]string, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, id.String())
-	}
-	return out
 }
 
 func truncateWithMarker(value string, max int) string {
