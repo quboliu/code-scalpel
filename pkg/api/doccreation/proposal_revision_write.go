@@ -28,21 +28,19 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	}
 
 	nextContent := doc.Content
-	revision, err := s.createCurrentRevisionWithDB(tx, doc, models.DocumentRevision{
-		DocumentID:                doc.ID,
-		MarkdownSnapshot:          nextMarkdown,
-		ContentSnapshot:           nextContent,
-		PatchJSON:                 proposal.PatchJSON,
-		SessionID:                 proposal.SessionID,
-		ProposalID:                &proposal.ID,
-		DocumentTemplateVersionID: revisionContext.documentTemplateVersionID,
-		SourceProjectIDs:          mustMarshalStrings(revisionContext.sourceProjectIDs),
-		DiagramUsages:             revisionContext.diagramUsages,
-		ChangeKind:                input.changeKind,
-		ApplyMode:                 input.applyMode,
-		Summary:                   proposal.Summary,
-		CreatedBy:                 input.userID,
-	}, map[string]any{
+	revisionInput := revisionContext.withRevisionMetadata(models.DocumentRevision{
+		DocumentID:       doc.ID,
+		MarkdownSnapshot: nextMarkdown,
+		ContentSnapshot:  nextContent,
+		PatchJSON:        proposal.PatchJSON,
+		SessionID:        proposal.SessionID,
+		ProposalID:       &proposal.ID,
+		ChangeKind:       input.changeKind,
+		ApplyMode:        input.applyMode,
+		Summary:          proposal.Summary,
+		CreatedBy:        input.userID,
+	})
+	revision, err := s.createCurrentRevisionWithDB(tx, doc, revisionInput, map[string]any{
 		"markdown":   nextMarkdown,
 		"content":    nextContent,
 		"word_count": computeWordCount(nextMarkdown),

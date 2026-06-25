@@ -15,6 +15,17 @@ type proposalRevisionContext struct {
 	diagramUsages             string
 }
 
+func (c proposalRevisionContext) withRevisionMetadata(revision models.DocumentRevision) models.DocumentRevision {
+	revision.SourceProjectIDs = mustMarshalStrings(c.sourceProjectIDs)
+	revision.DocumentTemplateVersionID = c.documentTemplateVersionID
+	if c.diagramUsages == "" {
+		revision.DiagramUsages = "[]"
+	} else {
+		revision.DiagramUsages = c.diagramUsages
+	}
+	return revision
+}
+
 func (s *Service) proposalRevisionContextForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) (proposalRevisionContext, error) {
 	context := proposalRevisionContext{
 		sourceProjectIDs: []string{},
