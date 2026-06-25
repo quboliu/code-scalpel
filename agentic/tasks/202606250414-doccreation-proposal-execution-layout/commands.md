@@ -33,3 +33,13 @@
 | 29 | `git status --short` | 复查工作树改动范围 | 成功 |
 | 30 | `git diff --stat` | 查看 tracked 文件 diff 规模 | 成功 |
 | 31 | `apply_patch` | 补充文档收尾与复查命令记录 | 成功 |
+| 32 | `git diff --check` | 最终提交前空白检查 | 成功 |
+| 33 | `git add pkg/api/doccreation/plans_generation.go pkg/api/doccreation/proposal_execution.go pkg/api/doccreation/service_generation_test.go agentic/tasks/202606250414-doccreation-proposal-execution-layout` | 暂存本轮代码与任务文档 | 成功 |
+| 34 | `git diff --cached --stat` / `git diff --cached --name-status` | 确认暂存范围没有混入无关文件 | 成功 |
+| 35 | `git commit -m "refactor(doccreation): 收拢 proposal 生成执行阶段" -m "task: 202606250414-doccreation-proposal-execution-layout"` | 提交重构切片 | 成功，提交 `f5a9d16c` |
+| 36 | `git status --short --branch` / `git log -1 --oneline` | 确认本地领先远端 1 个提交并记录最新提交 | 成功 |
+| 37 | `apply_patch` | 补充 commit / push 命令记录 | 成功 |
+| 38 | `git diff --check` | 命令记录提交前空白检查 | 成功 |
+| 39 | `git add agentic/tasks/202606250414-doccreation-proposal-execution-layout/commands.md` | 暂存命令记录补丁 | 成功 |
+| 40 | `git commit -m "docs(agentic): 补齐 proposal 执行重构命令记录" -m "task: 202606250414-doccreation-proposal-execution-layout"` | 提交命令记录补丁 | 成功 |
+| 41 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交到远端 | 成功 |
