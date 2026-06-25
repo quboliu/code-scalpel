@@ -19,6 +19,10 @@ _Avoid_: DocumentItem（仅前端类型名）、文章、doc
 一次创作的意图规格——目标（goal）、操作意图（operation_intent：create / rewrite_document / append_section / replace_section）、源项目、模板、输出语言、web 策略。AI 据此生成 Proposal。
 _Avoid_: 任务、配置、prompt
 
+**Doc Agent prompt draft（Doc Agent Prompt 草稿）**：
+Doc Agent input 中 `goal` 与 `instructions` 的写入前草稿，按固定顺序叠加选区精修、写作范式指导与整篇文档包装规则。它只负责 prompt 字段，不承载 source project、diagram set、document template 等结构化上下文。
+_Avoid_: 在 raw input map 的多个分支里反复改 `goal` / `instructions`、让选区和范式优先级散落
+
 **Proposal**：
 AI 针对某个 Document 生成的一次编辑建议，以 markdown patch 表达；在主栏以行内 diff 逐块评审，接受后产生新 Revision。
 _Avoid_: 建议、补丁、patch（单指 patch_json 字段时除外）

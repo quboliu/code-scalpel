@@ -140,6 +140,78 @@ func TestDocAgentInputBuildsFullDocumentGoalForRewrite(t *testing.T) {
 	}
 }
 
+func TestDocAgentInputKeepsReplaceRangePromptWhenTemplateProvided(t *testing.T) {
+	template := &templateVersionRecord{
+		ID:            uuid.New(),
+		TemplateID:    uuid.New(),
+		TemplateSlug:  "engineering-explainer",
+		TemplateName:  "工程解释范式",
+		VersionNo:     2,
+		BodyMarkdown:  "# 工程解释范式\n\n## 总纲\n用问题驱动方式拆出背景、取舍与可执行结论。",
+		SchemaVersion: paradigm.SchemaVersionParadigmDoc,
+		ParadigmJSON:  testAgentParadigmJSON,
+	}
+	req := DocAgentRequest{
+		Plan: &models.DocCreationPlan{
+			ID:              uuid.New(),
+			Goal:            "把这句话改得更具体",
+			OutputLanguage:  "zh",
+			ApplyMode:       models.DocumentApplyModeConfirm,
+			WebPolicy:       models.DocCreationWebPolicyOff,
+			OperationIntent: "replace_range",
+			PlanJSON: mustMarshalMap(map[string]any{
+				"selection_anchor": map[string]any{
+					"selected_text": "这句话太空泛。",
+					"prefix":        "前文。",
+					"suffix":        "后文。",
+				},
+			}),
+		},
+		Document: &models.Document{
+			ID:       uuid.New(),
+			Title:    "局部修改",
+			Markdown: "前文。这句话太空泛。后文。",
+		},
+		OperationType: models.DocumentProposalOpReplaceRange,
+		Template:      template,
+	}
+
+	input := docAgentInput(req)
+	goal, ok := input["goal"].(string)
+	if !ok {
+		t.Fatalf("goal type = %T, want string", input["goal"])
+	}
+	for _, fragment := range []string{
+		"【选中文本开始】",
+		"这句话太空泛。",
+		"【选中文本结束】",
+		"只输出修改后的这段文字本身",
+	} {
+		if !strings.Contains(goal, fragment) {
+			t.Fatalf("goal missing %q:\n%s", fragment, goal)
+		}
+	}
+	for _, forbidden := range []string{
+		"【当前文档开始】",
+		"只输出修改后的完整 Markdown 文档",
+		"【写作范式指导】",
+	} {
+		if strings.Contains(goal, forbidden) {
+			t.Fatalf("replace_range goal contains forbidden %q:\n%s", forbidden, goal)
+		}
+	}
+	instructions, ok := input["instructions"].([]string)
+	if !ok {
+		t.Fatalf("instructions type = %T, want []string", input["instructions"])
+	}
+	if len(instructions) == 0 || !strings.Contains(instructions[0], "只输出【选中文本】修订后的版本本身") {
+		t.Fatalf("instructions = %#v, want replace_range instructions", instructions)
+	}
+	if _, ok := input["document_template"].(map[string]any); !ok {
+		t.Fatalf("document_template type = %T, want map", input["document_template"])
+	}
+}
+
 func TestPrepareDocAgentRequestUsesBoundTemplateWhenPlanHasNoTemplate(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
