@@ -9,6 +9,7 @@
 ## 验收结论
 
 - 已闭环通过。`doccreation` 单包测试、相关 API/agent 包测试、server build、diff 检查均通过。
+- 已按当前 HEAD 重建并重启 `server`，并通过 API health、前端 200 和 Puppeteer 浏览器冒烟。
 - 本切片没有外部 HTTP Interface、数据库 schema、DTO 或运行配置变更。
 
 ## 后续建议

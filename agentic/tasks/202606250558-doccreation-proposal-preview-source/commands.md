@@ -37,3 +37,15 @@
 | 33 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
 | 34 | `git add agentic/tasks/202606250558-doccreation-proposal-preview-source/commands.md && git commit -m "docs(agentic): 补齐 proposal preview source 命令记录" -m "task: 202606250558-doccreation-proposal-preview-source"` | 提交命令记录补丁 | 成功 |
 | 35 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
+| 36 | `sed -n '1,260p' .agents/skills/frontend-verify/SKILL.md` | 读取真实浏览器验证 skill 指令 | 成功 |
+| 37 | `git status --short --branch` | 确认重部署前工作树状态 | 成功，`main...origin/main` |
+| 38 | `docker compose -f deployments/docker-compose.yml up -d --build --force-recreate server` | 按当前 HEAD 重建并重启 server 运行态 | 成功，依赖关系同步重建 `decompiler` |
+| 39 | `docker compose -f deployments/docker-compose.yml ps server frontend hocuspocus decompiler plantuml-server d2-renderer mermaid-renderer` | 检查核心服务状态 | 成功，核心服务启动，`server` / `decompiler` healthy |
+| 40 | `curl -fsS http://localhost:8080/health` | 检查 API health | 成功，返回 healthy |
+| 41 | `curl -fsSI http://localhost:3000 \| sed -n '1,12p'` | 检查前端 HTTP 响应 | 成功，返回 200 OK |
+| 42 | `CS_BASE_URL=http://192.168.67.3:3000 CS_API_URL=http://localhost:8080/api/v1 CS_EMAIL=admin@codescalpel.local CS_PASSWORD="$(awk -F= '/NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD/{print $2; exit}' deployments/docker-compose.yml)" node - <<'NODE' ...` | Puppeteer 真实浏览器冒烟，凭证仅走 env，不落盘 | 成功，5 个页面渲染，`CONSOLE_ERRORS: 0` |
+| 43 | `view_image` | 抽看 `/workbench/doc` 和 `/workbench/draw` 截图 | 成功，页面非空且无明显布局异常 |
+| 44 | `apply_patch` | 更新验证记录、交付总结和命令记录中的重部署与浏览器冒烟结果 | 成功 |
+| 45 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250558-doccreation-proposal-preview-source/*.md && git diff --check` | 规范化任务文档末尾空行并检查 diff 空白问题 | 成功 |
+| 46 | `git add agentic/tasks/202606250558-doccreation-proposal-preview-source/04-verification.md agentic/tasks/202606250558-doccreation-proposal-preview-source/05-delivery.md agentic/tasks/202606250558-doccreation-proposal-preview-source/commands.md && git commit -m "docs(agentic): 补充 proposal preview source 部署验证" -m "task: 202606250558-doccreation-proposal-preview-source"` | 提交重部署和浏览器验证记录 | 成功 |
+| 47 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送补充验证记录 | 成功 |
