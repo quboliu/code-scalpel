@@ -38,3 +38,9 @@
 | 34 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250528-doccreation-proposal-lifecycle/*.md && git diff --check` | 规范化任务文档末尾空行并检查 diff 空白问题 | 成功 |
 | 35 | `git status --short --branch` / `git diff --stat` / `git diff -- pkg/api/doccreation/...` | 审查提交前改动范围 | 成功 |
 | 36 | `sed -n '1,160p' pkg/api/doccreation/proposal_lifecycle.go` | 审查新增 lifecycle helper | 成功 |
+| 37 | `perl -0pi -e 's/\\n+\\z/\\n/' agentic/tasks/202606250528-doccreation-proposal-lifecycle/*.md && git diff --check` | 提交前再次规范化文档并检查空白问题 | 成功 |
+| 38 | `git add ... && git diff --cached --name-status && git diff --cached --stat && git commit -m "refactor(doccreation): 收拢 proposal lifecycle 状态迁移" -m "task: 202606250528-doccreation-proposal-lifecycle"` | 提交本轮重构和任务文档 | 成功，提交 `743296e3` |
+| 39 | `apply_patch` | 补齐重构提交、命令记录提交和推送命令记录 | 成功 |
+| 40 | `git diff --check` | 命令记录补丁空白检查 | 成功 |
+| 41 | `git add agentic/tasks/202606250528-doccreation-proposal-lifecycle/commands.md && git commit -m "docs(agentic): 补齐 proposal lifecycle 命令记录" -m "task: 202606250528-doccreation-proposal-lifecycle"` | 提交命令记录补丁 | 成功 |
+| 42 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮提交 | 成功 |
