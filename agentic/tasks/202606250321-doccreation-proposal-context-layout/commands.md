@@ -31,3 +31,9 @@
 | 27 | `git diff -- pkg/api/doccreation/proposals.go pkg/api/doccreation/proposal_context.go` | 复查代码 diff | 成功 |
 | 28 | `git status --short --branch` | 验证后查看工作区 | 成功 |
 | 29 | `apply_patch` | 更新验证记录、交付总结和命令记录 | 成功 |
+| 30 | `git diff --check` | 提交前检查 whitespace | 成功 |
+| 31 | `git status --short --branch` | 提交前查看工作区 | 成功；仅本任务改动 |
+| 32 | `git diff --stat` | 查看未暂存 diff 规模 | 成功；untracked 新文件未计入 stat |
+| 33 | `git add ... && git diff --cached --check && git diff --cached --name-status` | 暂存代码和任务文档并检查提交范围 | 成功；包含 6 个任务文档、`proposal_context.go`、`proposals.go` |
+| 34 | `git commit -m "refactor(doccreation): 拆出 proposal context 推导文件" -m "task: 202606250321-doccreation-proposal-context-layout"` | 提交本轮重构切片 | 成功；`b49acc03` |
+| 35 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮重构切片 | 成功；远端更新到 `b49acc03`，GitHub 返回既有 Dependabot 漏洞告警 |
