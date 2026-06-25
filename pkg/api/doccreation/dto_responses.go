@@ -449,50 +449,6 @@ type BoundParadigmDocumentsResponse struct {
 	Total     int64                           `json:"total"`
 }
 
-type DLPScanRunResponse struct {
-	ID            string          `json:"id"`
-	DocumentID    *string         `json:"document_id,omitempty"`
-	RevisionID    *string         `json:"revision_id,omitempty"`
-	ProposalID    *string         `json:"proposal_id,omitempty"`
-	PlanID        *string         `json:"plan_id,omitempty"`
-	Scope         string          `json:"scope"`
-	Mode          string          `json:"mode"`
-	Status        string          `json:"status"`
-	InputHash     string          `json:"input_hash"`
-	RedactedHash  string          `json:"redacted_hash,omitempty"`
-	FindingsCount int             `json:"findings_count"`
-	HighCount     int             `json:"high_count"`
-	MediumCount   int             `json:"medium_count"`
-	LowCount      int             `json:"low_count"`
-	PolicyJSON    json.RawMessage `json:"policy_json"`
-	MetadataJSON  json.RawMessage `json:"metadata_json"`
-	CreatedAt     string          `json:"created_at"`
-}
-
-type DLPFindingResponse struct {
-	ID              string          `json:"id"`
-	ScanRunID       string          `json:"scan_run_id"`
-	FindingType     string          `json:"finding_type"`
-	Detector        string          `json:"detector"`
-	Severity        string          `json:"severity"`
-	Label           string          `json:"label"`
-	StartOffset     int             `json:"start_offset"`
-	EndOffset       int             `json:"end_offset"`
-	LineNumber      int             `json:"line_number"`
-	Replacement     string          `json:"replacement"`
-	RedactedPreview string          `json:"redacted_preview"`
-	EvidenceHash    string          `json:"evidence_hash"`
-	MetadataJSON    json.RawMessage `json:"metadata_json"`
-	CreatedAt       string          `json:"created_at"`
-}
-
-type DLPDraftResponse struct {
-	ScanRun          DLPScanRunResponse        `json:"scan_run"`
-	Findings         []DLPFindingResponse      `json:"findings"`
-	RedactedMarkdown string                    `json:"redacted_markdown"`
-	Revision         *DocumentRevisionResponse `json:"revision,omitempty"`
-}
-
 type DocWebSearchRunResponse struct {
 	ID             string          `json:"id"`
 	PlanID         string          `json:"plan_id"`

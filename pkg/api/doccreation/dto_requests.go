@@ -85,18 +85,6 @@ type SetParadigmDefaultVersionRequest struct {
 	VersionID string `json:"version_id" binding:"required,uuid"`
 }
 
-type DLPScanDraftRequest struct {
-	RevisionID *string `json:"revision_id" binding:"omitempty,uuid"`
-	Mode       string  `json:"mode"`
-}
-
-type DLPRedactDraftRequest struct {
-	RevisionID *string `json:"revision_id" binding:"omitempty,uuid"`
-	Mode       string  `json:"mode"`
-	Apply      bool    `json:"apply"`
-	Summary    string  `json:"summary"`
-}
-
 type WebSearchPlanRequest struct {
 	Query      string   `json:"query"`
 	URLs       []string `json:"urls"`

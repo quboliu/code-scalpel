@@ -343,61 +343,6 @@ func toCommentThreadResponse(t *models.DocumentCommentThread, comments []models.
 	}
 }
 
-func toDLPScanRunResponse(r *models.DLPScanRun) *DLPScanRunResponse {
-	if r == nil {
-		return nil
-	}
-	return &DLPScanRunResponse{
-		ID:            r.ID.String(),
-		DocumentID:    uuidString(r.DocumentID),
-		RevisionID:    uuidString(r.RevisionID),
-		ProposalID:    uuidString(r.ProposalID),
-		PlanID:        uuidString(r.PlanID),
-		Scope:         r.Scope,
-		Mode:          r.Mode,
-		Status:        r.Status,
-		InputHash:     r.InputHash,
-		RedactedHash:  r.RedactedHash,
-		FindingsCount: r.FindingsCount,
-		HighCount:     r.HighCount,
-		MediumCount:   r.MediumCount,
-		LowCount:      r.LowCount,
-		PolicyJSON:    rawOrDefault(r.PolicyJSON, "{}"),
-		MetadataJSON:  rawOrDefault(r.MetadataJSON, "{}"),
-		CreatedAt:     formatTime(r.CreatedAt),
-	}
-}
-
-func toDLPFindingResponse(f *models.DLPFinding) DLPFindingResponse {
-	if f == nil {
-		return DLPFindingResponse{}
-	}
-	return DLPFindingResponse{
-		ID:              f.ID.String(),
-		ScanRunID:       f.ScanRunID.String(),
-		FindingType:     f.FindingType,
-		Detector:        f.Detector,
-		Severity:        f.Severity,
-		Label:           f.Label,
-		StartOffset:     f.StartOffset,
-		EndOffset:       f.EndOffset,
-		LineNumber:      f.LineNumber,
-		Replacement:     f.Replacement,
-		RedactedPreview: f.RedactedPreview,
-		EvidenceHash:    f.EvidenceHash,
-		MetadataJSON:    rawOrDefault(f.MetadataJSON, "{}"),
-		CreatedAt:       formatTime(f.CreatedAt),
-	}
-}
-
-func toDLPFindingResponses(findings []models.DLPFinding) []DLPFindingResponse {
-	responses := make([]DLPFindingResponse, len(findings))
-	for i := range findings {
-		responses[i] = toDLPFindingResponse(&findings[i])
-	}
-	return responses
-}
-
 func toDocWebSearchRunResponse(r *models.DocWebSearchRun) DocWebSearchRunResponse {
 	if r == nil {
 		return DocWebSearchRunResponse{}
