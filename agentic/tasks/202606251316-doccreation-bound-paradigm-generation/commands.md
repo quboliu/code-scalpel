@@ -41,3 +41,9 @@
 | 37 | `node .agents/skills/frontend-verify/verify.cjs errors /workbench/doc` | 真实 Chromium 冒烟验证 Doc Workbench 页面 | 成功，`CONSOLE_ERRORS: 0` |
 | 38 | `apply_patch` | 更新验证记录、交付总结和命令记录 | 成功 |
 | 39 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251316-doccreation-bound-paradigm-generation/*.md && git diff --check && git status --short --branch && git diff --stat` | 规范任务文档末尾换行并做提交前检查 | 成功 |
+| 40 | `git add pkg/api/doccreation/agent_request.go pkg/api/doccreation/plan_generation_context.go pkg/api/doccreation/plan_proposal_draft.go pkg/api/doccreation/plan_writing_paradigm.go pkg/api/doccreation/service_generation_test.go agentic/tasks/202606251316-doccreation-bound-paradigm-generation && git diff --cached --name-status && git diff --cached --stat` | 暂存当前切片并审查暂存范围 | 成功 |
+| 41 | `git commit -m "refactor(doccreation): 统一绑定写作范式选择" -m "task: 202606251316-doccreation-bound-paradigm-generation"` | 提交绑定写作范式选择重构切片 | 成功，`d84d6585` |
+| 42 | `apply_patch` | 补充提交相关命令记录 | 成功 |
+| 43 | `git diff --check && git status --short --branch && git diff --stat` | 文档命令记录提交前检查 | 成功，当前分支 ahead 1 |
+| 44 | `git add agentic/tasks/202606251316-doccreation-bound-paradigm-generation/commands.md && git diff --cached --name-status && git commit -m "docs(agentic): 补齐绑定写作范式命令记录" -m "task: 202606251316-doccreation-bound-paradigm-generation"` | 提交绑定写作范式命令记录补充 | 成功 |
+| 45 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送当前分支到远端 | 成功 |
