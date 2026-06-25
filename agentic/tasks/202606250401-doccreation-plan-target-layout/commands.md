@@ -26,3 +26,5 @@
 | 22 | `git diff --check` / `git status --short --branch` / `git diff --stat` | 提交前复查 | 成功 |
 | 23 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606250401-doccreation-plan-target-layout/*.md` | 机械清理 Markdown 文件末尾多余空行 | 成功 |
 | 24 | `apply_patch` | 补充命令记录 | 成功 |
+| 25 | `git add ... && git diff --cached --check && git diff --cached --name-status && git commit ... && GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 提交并推送本切片 | 成功，提交 `cca81aa0`；远端仍提示既有 Dependabot 漏洞告警 |
+| 26 | `apply_patch` | 补充提交推送命令记录 | 成功 |
