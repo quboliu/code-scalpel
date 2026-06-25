@@ -16,41 +16,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-type fakeWebSearchAdapter struct {
-	query string
-	items []WebSearchResult
-	err   error
-}
-
-func (f *fakeWebSearchAdapter) ProviderName() string { return "fake_search" }
-
-func (f *fakeWebSearchAdapter) Search(_ context.Context, req WebSearchRequest) ([]WebSearchResult, error) {
-	f.query = req.Query
-	if f.err != nil {
-		return nil, f.err
-	}
-	return f.items, nil
-}
-
-type fakeWebSnapshotFetcher struct {
-	items map[string]FetchedWebSnapshot
-}
-
-func (f *fakeWebSnapshotFetcher) Fetch(_ context.Context, rawURL string) (FetchedWebSnapshot, error) {
-	if item, ok := f.items[rawURL]; ok {
-		return item, nil
-	}
-	return FetchedWebSnapshot{
-		FinalURL:      rawURL,
-		Title:         "Fetched",
-		HTTPStatus:    200,
-		ContentType:   "text/html",
-		ContentSHA256: "hash",
-		Text:          "snapshot text",
-		Excerpt:       "snapshot text",
-	}, nil
-}
-
 type docCreationProposalFixture struct {
 	UserID         uuid.UUID
 	DocumentID     uuid.UUID
