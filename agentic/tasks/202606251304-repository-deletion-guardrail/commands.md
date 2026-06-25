@@ -12,3 +12,8 @@
 | 8 | `apply_patch` | 在 `AGENTS.md` 固化禁止删除仓库纪律 | 成功 |
 | 9 | `apply_patch` | 更新交付总结和命令记录 | 成功 |
 | 10 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251304-repository-deletion-guardrail/*.md && git diff --check && git status --short --branch && git diff --stat && git diff -- AGENTS.md agentic/tasks/202606251304-repository-deletion-guardrail/01-requirements.md agentic/tasks/202606251304-repository-deletion-guardrail/05-delivery.md agentic/tasks/202606251304-repository-deletion-guardrail/commands.md` | 归一化任务文档尾行并审查改动范围 | 成功 |
+| 11 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251304-repository-deletion-guardrail/*.md && git diff --check && git add AGENTS.md agentic/tasks/202606251304-repository-deletion-guardrail && git diff --cached --name-status && git diff --cached --stat && git commit -m "docs(agentic): 禁止拆仓删除仓库" -m "task: 202606251304-repository-deletion-guardrail"` | 提交禁止删除仓库纪律文档 | 成功，提交 `f98d557a` |
+| 12 | `apply_patch` | 补齐纪律文档提交、命令记录提交和推送命令记录 | 成功 |
+| 13 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251304-repository-deletion-guardrail/*.md && git diff --check` | 提交命令记录前的尾行归一化和空白检查 | 成功 |
+| 14 | `git add agentic/tasks/202606251304-repository-deletion-guardrail/commands.md && git commit -m "docs(agentic): 补齐仓库删除红线命令记录" -m "task: 202606251304-repository-deletion-guardrail"` | 提交命令记录补丁 | 成功 |
+| 15 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送纪律文档与命令记录提交 | 成功 |
