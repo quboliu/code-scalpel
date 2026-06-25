@@ -27,24 +27,18 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 		return nil, nil, nil, err
 	}
 
-	nextContent := doc.Content
-	revisionInput := revisionContext.withRevisionMetadata(models.DocumentRevision{
-		DocumentID:       doc.ID,
-		MarkdownSnapshot: nextMarkdown,
-		ContentSnapshot:  nextContent,
-		PatchJSON:        proposal.PatchJSON,
-		SessionID:        proposal.SessionID,
-		ProposalID:       &proposal.ID,
-		ChangeKind:       input.changeKind,
-		ApplyMode:        input.applyMode,
-		Summary:          proposal.Summary,
-		CreatedBy:        input.userID,
-	})
-	revision, err := s.createCurrentRevisionWithDB(tx, doc, revisionInput, map[string]any{
-		"markdown":   nextMarkdown,
-		"content":    nextContent,
-		"word_count": computeWordCount(nextMarkdown),
-	})
+	revisionBody := documentRevisionBodyWithContent(nextMarkdown, doc.Content)
+	revisionInput := revisionContext.withRevisionMetadata(revisionBody.withSnapshots(models.DocumentRevision{
+		DocumentID: doc.ID,
+		PatchJSON:  proposal.PatchJSON,
+		SessionID:  proposal.SessionID,
+		ProposalID: &proposal.ID,
+		ChangeKind: input.changeKind,
+		ApplyMode:  input.applyMode,
+		Summary:    proposal.Summary,
+		CreatedBy:  input.userID,
+	}))
+	revision, err := s.createCurrentRevisionWithDB(tx, doc, revisionInput, revisionBody.documentUpdates(nil))
 	if err != nil {
 		return nil, nil, nil, err
 	}

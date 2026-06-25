@@ -50,6 +50,50 @@ func TestDocumentRevisionWithDefaultsKeepsExplicitFields(t *testing.T) {
 	}
 }
 
+func TestDocumentRevisionBodyWithSnapshotsAndUpdates(t *testing.T) {
+	body := documentRevisionBodyWithContent("# 新文档", `{"blocks":[]}`)
+	revision := body.withSnapshots(models.DocumentRevision{
+		Summary: "body test",
+	})
+	if revision.MarkdownSnapshot != "# 新文档" || revision.ContentSnapshot != `{"blocks":[]}` {
+		t.Fatalf("revision snapshots = %q/%q", revision.MarkdownSnapshot, revision.ContentSnapshot)
+	}
+	if revision.Summary != "body test" {
+		t.Fatalf("summary = %q, want existing field preserved", revision.Summary)
+	}
+
+	extra := map[string]any{"title": "标题"}
+	updates := body.documentUpdates(extra)
+	if updates["title"] != "标题" || updates["markdown"] != "# 新文档" || updates["content"] != `{"blocks":[]}` {
+		t.Fatalf("document updates = %+v", updates)
+	}
+	if updates["word_count"] != computeWordCount("# 新文档") {
+		t.Fatalf("word_count = %v, want computed word count", updates["word_count"])
+	}
+	if _, mutated := extra["markdown"]; mutated {
+		t.Fatalf("extra update map was mutated")
+	}
+}
+
+func TestDocumentRevisionBodyMarkdownOnlyUpdatesDoNotWriteContent(t *testing.T) {
+	body := documentRevisionBodyMarkdownOnly("# 脱敏文档", `{"blocks":[]}`)
+	revision := body.withSnapshots(models.DocumentRevision{})
+	if revision.ContentSnapshot != `{"blocks":[]}` {
+		t.Fatalf("content snapshot = %q, want preserved content snapshot", revision.ContentSnapshot)
+	}
+
+	updates := body.documentUpdates(nil)
+	if updates["markdown"] != "# 脱敏文档" {
+		t.Fatalf("markdown update = %v, want redacted markdown", updates["markdown"])
+	}
+	if _, ok := updates["content"]; ok {
+		t.Fatalf("markdown-only updates should not include content: %+v", updates)
+	}
+	if updates["word_count"] != computeWordCount("# 脱敏文档") {
+		t.Fatalf("word_count = %v, want computed word count", updates["word_count"])
+	}
+}
+
 func TestCreateCurrentRevisionWithDBAdvancesCurrentRevision(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)

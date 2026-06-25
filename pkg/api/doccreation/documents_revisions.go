@@ -66,6 +66,46 @@ func documentRevisionWithDefaults(revision models.DocumentRevision) models.Docum
 	return revision
 }
 
+type documentRevisionBody struct {
+	markdownSnapshot     string
+	contentSnapshot      string
+	includeContentUpdate bool
+}
+
+func documentRevisionBodyWithContent(markdown, content string) documentRevisionBody {
+	return documentRevisionBody{
+		markdownSnapshot:     markdown,
+		contentSnapshot:      content,
+		includeContentUpdate: true,
+	}
+}
+
+func documentRevisionBodyMarkdownOnly(markdown, contentSnapshot string) documentRevisionBody {
+	return documentRevisionBody{
+		markdownSnapshot: markdown,
+		contentSnapshot:  contentSnapshot,
+	}
+}
+
+func (b documentRevisionBody) withSnapshots(revision models.DocumentRevision) models.DocumentRevision {
+	revision.MarkdownSnapshot = b.markdownSnapshot
+	revision.ContentSnapshot = b.contentSnapshot
+	return revision
+}
+
+func (b documentRevisionBody) documentUpdates(extra map[string]any) map[string]any {
+	updates := make(map[string]any, len(extra)+3)
+	for key, value := range extra {
+		updates[key] = value
+	}
+	updates["markdown"] = b.markdownSnapshot
+	if b.includeContentUpdate {
+		updates["content"] = b.contentSnapshot
+	}
+	updates["word_count"] = computeWordCount(b.markdownSnapshot)
+	return updates
+}
+
 func (s *Service) createCurrentRevisionWithDB(
 	db *gorm.DB,
 	doc *models.Document,

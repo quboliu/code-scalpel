@@ -103,10 +103,10 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 		}
 
 		updates := map[string]any{"title": nextTitle}
+		var revisionBody documentRevisionBody
 		if bodyChanged {
-			updates["markdown"] = nextMarkdown
-			updates["content"] = nextContent
-			updates["word_count"] = computeWordCount(nextMarkdown)
+			revisionBody = documentRevisionBodyWithContent(nextMarkdown, nextContent)
+			updates = revisionBody.documentUpdates(updates)
 		}
 
 		if !bodyChanged {
@@ -118,14 +118,12 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 			if req.Summary != nil && strings.TrimSpace(*req.Summary) != "" {
 				summary = strings.TrimSpace(*req.Summary)
 			}
-			rev, err := s.createCurrentRevisionWithDB(tx, doc, models.DocumentRevision{
-				DocumentID:       doc.ID,
-				MarkdownSnapshot: nextMarkdown,
-				ContentSnapshot:  nextContent,
-				ChangeKind:       models.DocumentRevisionChangeManual,
-				Summary:          summary,
-				CreatedBy:        userID,
-			}, updates)
+			rev, err := s.createCurrentRevisionWithDB(tx, doc, revisionBody.withSnapshots(models.DocumentRevision{
+				DocumentID: doc.ID,
+				ChangeKind: models.DocumentRevisionChangeManual,
+				Summary:    summary,
+				CreatedBy:  userID,
+			}), updates)
 			if err != nil {
 				return err
 			}
@@ -177,14 +175,13 @@ func (s *Service) createDocumentInTx(tx *gorm.DB, userID uuid.UUID, req CreateDo
 	if err := tx.Create(&doc).Error; err != nil {
 		return nil, nil, err
 	}
-	revision, err := s.createCurrentRevisionWithDB(tx, &doc, models.DocumentRevision{
-		DocumentID:       doc.ID,
-		MarkdownSnapshot: doc.Markdown,
-		ContentSnapshot:  doc.Content,
-		ChangeKind:       models.DocumentRevisionChangeInitial,
-		Summary:          "创建文档",
-		CreatedBy:        userID,
-	}, nil)
+	revisionBody := documentRevisionBodyWithContent(doc.Markdown, doc.Content)
+	revision, err := s.createCurrentRevisionWithDB(tx, &doc, revisionBody.withSnapshots(models.DocumentRevision{
+		DocumentID: doc.ID,
+		ChangeKind: models.DocumentRevisionChangeInitial,
+		Summary:    "创建文档",
+		CreatedBy:  userID,
+	}), nil)
 	if err != nil {
 		return nil, nil, err
 	}

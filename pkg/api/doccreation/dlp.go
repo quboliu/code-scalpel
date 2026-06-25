@@ -102,10 +102,9 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 		if summary == "" {
 			summary = "DLP 脱敏"
 		}
-		nextRevision, err := s.createCurrentRevisionWithDB(tx, doc, models.DocumentRevision{
-			DocumentID:       doc.ID,
-			MarkdownSnapshot: redactedMarkdown,
-			ContentSnapshot:  doc.Content,
+		revisionBody := documentRevisionBodyMarkdownOnly(redactedMarkdown, doc.Content)
+		nextRevision, err := s.createCurrentRevisionWithDB(tx, doc, revisionBody.withSnapshots(models.DocumentRevision{
+			DocumentID: doc.ID,
 			PatchJSON: marshalTraceJSON(map[string]any{
 				"source":      "dlp_redaction",
 				"scan_run_id": run.ID.String(),
@@ -113,10 +112,7 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 			ChangeKind: models.DocumentRevisionChangeManual,
 			Summary:    summary,
 			CreatedBy:  userID,
-		}, map[string]any{
-			"markdown":   redactedMarkdown,
-			"word_count": computeWordCount(redactedMarkdown),
-		})
+		}), revisionBody.documentUpdates(nil))
 		if err != nil {
 			return err
 		}
