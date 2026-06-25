@@ -19,14 +19,13 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 ) (appliedProposalResult, error) {
 	proposal := input.application.proposal
 	doc := input.application.doc
-	nextMarkdown := input.application.nextMarkdown
 
 	revisionContext, err := s.proposalRevisionContextForProposalWithDB(tx, input.userID, proposal)
 	if err != nil {
 		return appliedProposalResult{}, err
 	}
 
-	revisionBody := documentRevisionBodyWithContent(nextMarkdown, doc.Content)
+	revisionBody := input.application.revisionBody()
 	revisionInput := revisionContext.withRevisionMetadata(input.revisionMode.withRevisionMode(revisionBody.withSnapshots(models.DocumentRevision{
 		DocumentID: doc.ID,
 		PatchJSON:  proposal.PatchJSON,

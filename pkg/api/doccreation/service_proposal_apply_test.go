@@ -128,6 +128,51 @@ func TestAppliedProposalResultUpdatesGeneratedExecutionResult(t *testing.T) {
 	}
 }
 
+func TestPendingProposalApplicationRejectsStaleBaseRevision(t *testing.T) {
+	baseRevisionID := uuid.New()
+	currentRevisionID := uuid.New()
+	proposal := models.DocumentChangeProposal{
+		ID:              uuid.New(),
+		BaseRevisionID:  &baseRevisionID,
+		Status:          models.DocumentProposalStatusPending,
+		PatchJSON:       "{}",
+		PreviewMarkdown: "# 新版本",
+	}
+	doc := models.Document{
+		ID:                uuid.New(),
+		CurrentRevisionID: &currentRevisionID,
+		Markdown:          "# 旧版本",
+		Content:           "{}",
+	}
+
+	_, err := newPendingProposalApplication(&proposal, &doc)
+	if !errors.Is(err, ErrProposalConflict) {
+		t.Fatalf("newPendingProposalApplication error = %v, want ErrProposalConflict", err)
+	}
+}
+
+func TestPendingProposalApplicationRejectsEmptyMarkdown(t *testing.T) {
+	revisionID := uuid.New()
+	proposal := models.DocumentChangeProposal{
+		ID:              uuid.New(),
+		BaseRevisionID:  &revisionID,
+		Status:          models.DocumentProposalStatusPending,
+		PatchJSON:       "{}",
+		PreviewMarkdown: "   ",
+	}
+	doc := models.Document{
+		ID:                uuid.New(),
+		CurrentRevisionID: &revisionID,
+		Markdown:          "# 旧版本",
+		Content:           "{}",
+	}
+
+	_, err := newPendingProposalApplication(&proposal, &doc)
+	if !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("newPendingProposalApplication error = %v, want ErrInvalidRequest", err)
+	}
+}
+
 func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)

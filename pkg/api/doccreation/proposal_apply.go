@@ -46,6 +46,38 @@ type pendingProposalApplication struct {
 	nextMarkdown string
 }
 
+func newPendingProposalApplication(
+	proposal *models.DocumentChangeProposal,
+	doc *models.Document,
+) (pendingProposalApplication, error) {
+	if err := ensurePendingProposal(proposal); err != nil {
+		return pendingProposalApplication{}, err
+	}
+	if doc == nil {
+		return pendingProposalApplication{}, ErrDocumentNotFound
+	}
+	if !sameUUIDPointer(proposal.BaseRevisionID, doc.CurrentRevisionID) {
+		return pendingProposalApplication{}, ErrProposalConflict
+	}
+
+	nextMarkdown, err := applyProposalMarkdownPatch(doc.Markdown, proposal.PatchJSON, proposal.PreviewMarkdown)
+	if err != nil {
+		return pendingProposalApplication{}, err
+	}
+	if strings.TrimSpace(nextMarkdown) == "" {
+		return pendingProposalApplication{}, ErrInvalidRequest
+	}
+	return pendingProposalApplication{
+		proposal:     proposal,
+		doc:          doc,
+		nextMarkdown: nextMarkdown,
+	}, nil
+}
+
+func (a pendingProposalApplication) revisionBody() documentRevisionBody {
+	return documentRevisionBodyWithContent(a.nextMarkdown, a.doc.Content)
+}
+
 type appliedProposalResult struct {
 	proposal *models.DocumentChangeProposal
 	revision *models.DocumentRevision
@@ -122,22 +154,7 @@ func (s *Service) preparePendingProposalApplicationWithDB(
 	if err != nil {
 		return pendingProposalApplication{}, err
 	}
-	if !sameUUIDPointer(foundProposal.BaseRevisionID, doc.CurrentRevisionID) {
-		return pendingProposalApplication{}, ErrProposalConflict
-	}
-
-	nextMarkdown, err := applyProposalMarkdownPatch(doc.Markdown, foundProposal.PatchJSON, foundProposal.PreviewMarkdown)
-	if err != nil {
-		return pendingProposalApplication{}, err
-	}
-	if strings.TrimSpace(nextMarkdown) == "" {
-		return pendingProposalApplication{}, ErrInvalidRequest
-	}
-	return pendingProposalApplication{
-		proposal:     foundProposal,
-		doc:          doc,
-		nextMarkdown: nextMarkdown,
-	}, nil
+	return newPendingProposalApplication(foundProposal, doc)
 }
 
 // RejectProposal marks a pending proposal as rejected.

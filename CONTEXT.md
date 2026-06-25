@@ -31,6 +31,10 @@ _Avoid_: 把 Proposal finalization 当 Revision 创建本身、只写 status 而
 Proposal 成功应用后的原子结果，包含已终态化的 Proposal、新产生的 Revision、以及已刷新 current revision / markdown / word count 的 Document。三者必须一起移动：调用方不应手动拆散搬运。
 _Avoid_: 把 proposal / revision / doc 当三个无关返回值、只更新其中一个字段
 
+**Pending Proposal application（待应用 Proposal）**：
+一个已经通过 pending 校验、base revision 校验、markdown patch 应用和非空正文保护的 Proposal 应用准备结果。它不是最终 Revision；它是写入 Revision 前的可应用中间态。
+_Avoid_: 把待应用结果当裸 `nextMarkdown` 字符串、绕过 base revision 校验直接写 Revision
+
 **Revision**：
 Document 的 markdown 内容在某时刻的不可变快照；Proposal 应用后产生新 Revision，可从中 recover（恢复）或 fork（分叉）。
 _Avoid_: 版本历史、commit、快照（口语可，落文档用 Revision）
