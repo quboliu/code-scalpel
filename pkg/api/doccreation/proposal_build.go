@@ -1,9 +1,6 @@
 package doccreation
 
 import (
-	"errors"
-	"time"
-
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -35,42 +32,22 @@ func buildDocumentChangeProposal(input proposalBuildInput) (models.DocumentChang
 		preview = ensureCitationFootnotesInMarkdown(preview, evidenceRefs)
 	}
 
-	patch := map[string]any{
-		"operation_type":     operation,
-		"goal":               input.plan.Goal,
-		"plan_id":            input.plan.ID.String(),
-		"source_project_ids": input.sourceProjectIDs,
-		"diagram_set_ids":    diagramSetIDs,
-		"diagram_usages":     diagramUsages,
-		"namespace_chain":    proposalNamespaceChain(diagramSetIDs),
-		"generated_by":       previewSource.generatedBy,
-		"generated_at":       time.Now().UTC().Format(time.RFC3339),
-	}
-	if previewSource.sessionID != nil {
-		patch["agent_session_id"] = previewSource.sessionID.String()
-		patch["agent_skill_slug"] = docCreationAgentSkillSlug
-	}
-	if input.template != nil {
-		patch["document_template_version_id"] = input.template.ID.String()
-		patch["document_template_id"] = input.template.TemplateID.String()
-		patch["document_template_slug"] = input.template.TemplateSlug
-		patch["document_template_name"] = input.template.TemplateName
-		patch["document_template_version_no"] = input.template.VersionNo
-	}
-
-	proposalStatus := models.DocumentProposalStatusPending
 	markdownPatch, patchedPreview, patchErr := buildMarkdownPatchForProposal(input.plan, input.doc, operation, preview, input.template, input.diagramRefs)
-	patch["markdown_patch"] = markdownPatch
-	if patchErr != nil {
-		if !errors.Is(patchErr, ErrProposalConflict) {
-			return models.DocumentChangeProposal{}, patchErr
-		}
-		proposalStatus = models.DocumentProposalStatusConflicted
-		patch["patch_status"] = models.DocumentProposalStatusConflicted
-		patch["conflict_reason"] = "target section not found"
-	} else {
-		preview = patchedPreview
-		patch["patch_status"] = "ready"
+	patchEnvelope, err := buildProposalPatchEnvelope(proposalPatchEnvelopeInput{
+		operation:        operation,
+		plan:             input.plan,
+		sourceProjectIDs: input.sourceProjectIDs,
+		diagramSetIDs:    diagramSetIDs,
+		diagramUsages:    diagramUsages,
+		template:         input.template,
+		previewSource:    previewSource,
+		preview:          preview,
+		markdownPatch:    markdownPatch,
+		patchedPreview:   patchedPreview,
+		patchErr:         patchErr,
+	})
+	if err != nil {
+		return models.DocumentChangeProposal{}, err
 	}
 
 	var baseRevisionID *uuid.UUID
@@ -82,10 +59,10 @@ func buildDocumentChangeProposal(input proposalBuildInput) (models.DocumentChang
 		BaseRevisionID:  baseRevisionID,
 		SessionID:       previewSource.sessionID,
 		PlanID:          &input.plan.ID,
-		Status:          proposalStatus,
+		Status:          patchEnvelope.proposalStatus,
 		OperationType:   operation,
-		PatchJSON:       mustMarshalMap(patch),
-		PreviewMarkdown: preview,
+		PatchJSON:       mustMarshalMap(patchEnvelope.patch),
+		PreviewMarkdown: patchEnvelope.preview,
 		Summary:         proposalSummary(input.plan, operation),
 		EvidenceRefs:    evidenceRefs,
 		CreatedBy:       input.userID,
