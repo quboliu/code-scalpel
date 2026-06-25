@@ -1,0 +1,21 @@
+# 验证记录：拆出 diagram asset DTO 文件
+
+## 验证命令
+
+| 命令 | 结果 |
+| --- | --- |
+| `gofmt -w pkg/api/doccreation/dto.go pkg/api/doccreation/dto_responses.go pkg/api/doccreation/dto_requests.go pkg/api/doccreation/dto_diagram.go` | 通过 |
+| `rg -n "DiagramAsset|SaveProposalDiagramAsset|toDiagramAsset|ProposalDiagramBlock" pkg/api/doccreation/dto*.go pkg/api/doccreation/handler_proposals.go pkg/api/doccreation/proposal_diagrams.go pkg/api/doccreation/*diagram*test.go` | 通过，diagram asset DTO 集中到新文件，handler / service 调用点不变 |
+| `wc -l pkg/api/doccreation/dto.go pkg/api/doccreation/dto_responses.go pkg/api/doccreation/dto_requests.go pkg/api/doccreation/dto_diagram.go` | 通过 |
+| `go test -count=1 ./pkg/api/doccreation` | 通过 |
+| `go test -count=1 ./pkg/api/... ./pkg/agent/...` | 通过 |
+| `go build ./cmd/server` | 通过 |
+| `rm -f server && git diff --check` | 通过 |
+
+## 验证结论
+
+本轮为纯布局重构。`doccreation` 包测试通过，覆盖 diagram asset mapper、thumbnail readiness、JSON fallback 和保存 Proposal diagram asset 的服务路径。更宽的 API 与 agent 包测试通过，server 构建通过，说明符号迁移没有影响 handler、service 或初始化路径。
+
+## 未执行项
+
+本轮不涉及前端、数据库 schema、真实上传 / thumbnail 生成或线上部署，因此未做浏览器冒烟、数据库迁移验证和真实资产发布验证。

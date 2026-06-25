@@ -2,7 +2,6 @@ package doccreation
 
 import (
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -145,79 +144,6 @@ func toPublishedSpaceRevisionResponse(rev *models.ProjectSpaceRevision) Publishe
 		CreatedBy:      rev.CreatedBy.String(),
 		CreatedAt:      formatTime(rev.CreatedAt),
 	}
-}
-
-func toDiagramAssetResponse(d *models.DiagramSet) DiagramAssetResponse {
-	tags := make([]DiagramAssetTagResponse, 0, len(d.Tags))
-	for _, tag := range d.Tags {
-		tags = append(tags, DiagramAssetTagResponse{
-			Namespace: string(tag.Namespace),
-			Tag:       tag.Tag,
-			Weight:    tag.Weight,
-			Locked:    tag.Locked,
-		})
-	}
-
-	thumbnailURL := ""
-	if d.ThumbnailStatus == models.ThumbnailReady && d.Thumbnail != "" {
-		thumbnailURL = fmt.Sprintf("/diagrams/%s/thumbnail?v=%d", d.ID.String(), d.UpdatedAt.Unix())
-	}
-
-	var publishedVersionID *string
-	if d.PublishedVersionID != nil {
-		value := d.PublishedVersionID.String()
-		publishedVersionID = &value
-	}
-	var forkedFromID *string
-	if d.ForkedFromID != nil {
-		value := d.ForkedFromID.String()
-		forkedFromID = &value
-	}
-
-	return DiagramAssetResponse{
-		ID:                    d.ID.String(),
-		Name:                  d.Name,
-		Engine:                d.Engine,
-		Source:                d.Source,
-		Description:           d.Description,
-		Thumbnail:             thumbnailURL,
-		ThumbnailStatus:       string(d.ThumbnailStatus),
-		Author:                d.Author,
-		SourceKind:            string(d.SourceKind),
-		Visibility:            string(d.Visibility),
-		LatestVersionNo:       d.LatestVersionNo,
-		PublishedVersionID:    publishedVersionID,
-		HasUnpublishedChanges: d.HasUnpublishedChanges,
-		ForkedFromID:          forkedFromID,
-		Tags:                  tags,
-		CreatedAt:             formatTime(d.CreatedAt),
-		UpdatedAt:             formatTime(d.UpdatedAt),
-	}
-}
-
-func toDiagramAssetVersionResponse(v models.DiagramSetVersion) DiagramAssetVersionResponse {
-	resp := DiagramAssetVersionResponse{
-		ID:                v.ID.String(),
-		DiagramSetID:      v.DiagramSetID.String(),
-		VersionNo:         v.VersionNo,
-		Title:             v.Title,
-		SystemPrompt:      v.SystemPrompt,
-		InstructionPrompt: v.InstructionPrompt,
-		ContentSchema:     rawOrDefault(v.ContentSchema, "{}"),
-		TemplateBody:      v.TemplateBody,
-		ThemeConfig:       rawOrDefault(v.ThemeConfig, "{}"),
-		ValidationRules:   rawOrDefault(v.ValidationRules, "{}"),
-		IsDefault:         v.IsDefault,
-		CreatedAt:         formatTime(v.CreatedAt),
-	}
-	if v.ContentJSON != nil {
-		resp.ContentJSON = json.RawMessage(*v.ContentJSON)
-	}
-	if v.CreatedBy != nil {
-		value := v.CreatedBy.String()
-		resp.CreatedBy = &value
-	}
-	return resp
 }
 
 func toProposalResponse(p *models.DocumentChangeProposal) DocumentChangeProposalResponse {

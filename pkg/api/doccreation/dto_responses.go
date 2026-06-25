@@ -251,66 +251,6 @@ type PublishedSpaceRevisionResponse struct {
 	CreatedAt      string          `json:"created_at"`
 }
 
-type ProposalDiagramBlockResponse struct {
-	Index        int    `json:"index"`
-	Title        string `json:"title"`
-	Engine       string `json:"engine"`
-	Source       string `json:"source"`
-	DiagramSetID string `json:"diagram_set_id,omitempty"`
-}
-
-type DiagramAssetResponse struct {
-	ID                    string                    `json:"id"`
-	Name                  string                    `json:"name"`
-	Engine                string                    `json:"engine"`
-	Source                string                    `json:"source"`
-	Description           string                    `json:"description,omitempty"`
-	Thumbnail             string                    `json:"thumbnail,omitempty"`
-	ThumbnailStatus       string                    `json:"thumbnail_status,omitempty"`
-	Author                string                    `json:"author,omitempty"`
-	SourceKind            string                    `json:"source_kind"`
-	Visibility            string                    `json:"visibility"`
-	LatestVersionNo       int                       `json:"latest_version_no"`
-	PublishedVersionID    *string                   `json:"published_version_id"`
-	HasUnpublishedChanges bool                      `json:"has_unpublished_changes"`
-	CanEdit               bool                      `json:"can_edit"`
-	ForkedFromID          *string                   `json:"forked_from_id,omitempty"`
-	Tags                  []DiagramAssetTagResponse `json:"tags"`
-	CreatedAt             string                    `json:"created_at"`
-	UpdatedAt             string                    `json:"updated_at"`
-}
-
-type DiagramAssetTagResponse struct {
-	Namespace string  `json:"namespace"`
-	Tag       string  `json:"tag"`
-	Weight    float32 `json:"weight"`
-	Locked    bool    `json:"locked"`
-}
-
-type DiagramAssetVersionResponse struct {
-	ID                string          `json:"id"`
-	DiagramSetID      string          `json:"diagram_set_id"`
-	VersionNo         int             `json:"version_no"`
-	Title             string          `json:"title,omitempty"`
-	SystemPrompt      string          `json:"system_prompt"`
-	InstructionPrompt string          `json:"instruction_prompt"`
-	ContentSchema     json.RawMessage `json:"content_schema"`
-	TemplateBody      string          `json:"template_body"`
-	ContentJSON       json.RawMessage `json:"content_json,omitempty"`
-	ThemeConfig       json.RawMessage `json:"theme_config"`
-	ValidationRules   json.RawMessage `json:"validation_rules"`
-	IsDefault         bool            `json:"is_default"`
-	CreatedBy         *string         `json:"created_by,omitempty"`
-	CreatedAt         string          `json:"created_at"`
-}
-
-type SaveProposalDiagramAssetResponse struct {
-	Proposal          DocumentChangeProposalResponse `json:"proposal"`
-	DiagramSet        DiagramAssetResponse           `json:"diagram_set"`
-	DiagramSetVersion DiagramAssetVersionResponse    `json:"diagram_set_version"`
-	DiagramBlock      ProposalDiagramBlockResponse   `json:"diagram_block"`
-}
-
 type DocumentTemplateResponse struct {
 	ID                 string  `json:"id"`
 	Slug               string  `json:"slug"`

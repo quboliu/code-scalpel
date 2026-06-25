@@ -34,13 +34,6 @@ type PublishDraftRequest struct {
 	Overwrite  bool    `json:"overwrite"`
 }
 
-type SaveProposalDiagramAssetRequest struct {
-	DiagramIndex int      `json:"diagram_index"`
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	Tags         []string `json:"tags"`
-}
-
 type CreateTemplateFromDraftRequest struct {
 	RevisionID  *string  `json:"revision_id" binding:"omitempty,uuid"`
 	Name        string   `json:"name" binding:"required,min=1,max=255"`
