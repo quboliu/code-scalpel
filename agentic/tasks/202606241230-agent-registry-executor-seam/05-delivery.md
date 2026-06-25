@@ -1,3 +1,0 @@
-# 交付总结
-
-本任务已闭环。`pkg/agent.Neo4jToolExecutor` 已收口为 `RegistryToolExecutor`，constructor 改为 `NewRegistryToolExecutor(registry)`，executor 不再接收或保存 Neo4j client / file provider。`Engine` 改为通过 `Registry() *ToolRegistry` capability 获取 registry，不再 type assert 具体 executor 类型。API agent runtime 现在直接用已完成注册的 `ToolRegistry` 构造 executor。新增测试覆盖 registry executor dispatch 与 engine registry 复用。验证已执行：`go test -count=1 ./pkg/agent ./pkg/agent/tools`、`go test -count=1 ./pkg/agent/...`、`go test -count=1 ./pkg/api`、`go test -count=1 ./pkg/api/...`、`go build ./cmd/server`、`git diff --check` 均通过。本切片未迁移具体 graph tools 的 Neo4j client 依赖。

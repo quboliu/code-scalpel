@@ -1,1 +1,0 @@
-4 个编辑器已建（`MarkdownEditor`、`CsvEditor`、`DiagramEditor`、`ImageViewer`）并接入 `SpaceEditorHost` 路由，`SpaceShell` 已透传 `markdownMode/csvMode` 给 `SpaceEditorHost` 以供 markdown/csv 切换；`cd web/app && npx tsc --noEmit` 已通过；遗留：本轮只做了类型级校验（`tsc`），未再补做运行时交互回归。

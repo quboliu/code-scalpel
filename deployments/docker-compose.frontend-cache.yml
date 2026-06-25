@@ -1,6 +1,0 @@
-services:
-  frontend:
-    build:
-      dockerfile: Dockerfile.cached
-      args:
-        FRONTEND_DEPS_IMAGE: ${FRONTEND_DEPS_IMAGE:?FRONTEND_DEPS_IMAGE is required}

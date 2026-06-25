@@ -1,8 +1,0 @@
-{
-  "name": "code-scalpel-screenshots",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "puppeteer": "^23"
-  }
-}

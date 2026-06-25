@@ -1,3 +1,0 @@
-# 交付总结
-
-本任务已闭环。`pkg/rag` 删除了对 `pkg/graph/neo4j.Client` 的直接依赖，`Pipeline` 改为接收 `query.SearchReader`、`query.GraphSchemaReader`、`query.ParentEntityReader`，`ContextAssembler` 改为接收 `query.ParentEntityReader` 与 `SourceFileReader`。新增 `query.ParentEntityReader`、Neo4j production adapter 与 memstore fake，并接入 `readmodel.Model`。API router 与 worker artifact profile 的 RAG 装配已改为从 readmodel facade 获取 reader。验证已执行：`go test -count=1 ./pkg/rag ./pkg/graph/query/... ./pkg/graph/readmodel`、`go test -count=1 ./pkg/api/... ./pkg/worker`、`go build ./cmd/server ./cmd/worker`、`git diff --check` 均通过。`pkg/rag` 对 `pkg/graph/neo4j|neo4jClient|*neo4j.Client` 的搜索无匹配。

@@ -1,92 +1,35 @@
-sample_output.json
-sample_callgraph.*
-callgraph_*.dot
-test_output*
-sample_project/
-callgraph_by_package/
-callgraph_split/
-.tmp/
-.api_key
-.api_key.*
-.env
-.env.*
-!.env.example
-!*.env.example
-设计参照/
-
-# Build artifacts
-# 注意：原本写 cli/mcp/server/worker（无路径限定）会错误 ignore
-# 任何同名子目录或文件（如 pkg/worker/*.go）。改为 cmd 子目录下的同名 binary。
-bin/
-cmd/cli/cli
-cmd/mcp/mcp
-cmd/server/server
-cmd/worker/worker
-cmd/bench-worker/bench-worker
-cmd/bench-neo4j/bench-neo4j
-
-# Perf baseline 跑出的 JSON 数据（每次跑值不同，不进版本）
-runs/
+# Next.js
+node_modules/
 .next/
-**/.next/
-deployments/d2-renderer
-web/app/tsconfig.tsbuildinfo
-**/.DS_Store
+.vercel
+out/
 
-# Node dependencies
-**/node_modules/
+# Dependencies
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
 
-# Local runtime data and backups
-deployments/.data/
-deployments/.data-drawv3/
-deployments/.data-*/
-*.local
-*.bak
+# Environment
+.env
+.env.local
+.env.production
 
-# Python bytecode (e.g. layer4_capacity detect-knee.py)
-__pycache__/
-*.pyc
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
 
-# Layer 4 capacity-discovery corpus cache (multi-GB OSS repos)
-.cache/corpus/
+# OS
+.DS_Store
+Thumbs.db
 
-# Layer 4 capacity-discovery generated env file (contains AUTH_TOKEN)
-.env.capacity
-/runs/
+# Build
+dist/
+build/
 
-# Local debugging artifacts (browser console dumps, error stacks, screenshots)
-errors/
-*.tmp
-*.log.tmp
-playwright-report/
-test-results/
-
-
-# 一些参考资料，不仓库不负责对参考资料进行管理
-
-reference/
-
-# Dev-time CLI 工具的本地状态（不入仓）
-.antigravitycli/
-.claude/scheduled_tasks.lock
-# WALA 本地运行残留（SootUp JavaSourcePath 实验已排除，不应入库）
-wala.properties
-
-# 运维备份产物（pg_dump 快照）不入库
-ops/backups/
-deployments/.data-cody/
-
-# 隔离验证 stack 数据 + dev-time codex 临时文件
-deployments/.data-doctmpl/
-.codex-*.md
-.codex-*.log
-.rebuild-*.log
-
-# HF 化重构参考源码（本地持续参考，不入版本库）
-_reference/
-
-# 本地编译的 server 二进制（go build 残留，不入库）
-/server
-
-# 根目录 go build 残留二进制（非源码，勿提交，codex review P2）
-/worker
+# Debug
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*

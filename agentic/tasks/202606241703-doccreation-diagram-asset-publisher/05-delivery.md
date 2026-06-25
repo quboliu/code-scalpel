@@ -1,3 +1,0 @@
-# 交付总结
-
-本任务完成 `doccreation` 保存 Workbench Doc Proposal 图表资产路径的 service-level seam 收口：`doccreation.Service` 改为使用自有 `CreateDiagramAssetRequest`、`CreateDiagramAssetVersionRequest` 与 `DiagramAssetTagInput`，不再直接依赖 `diagramset` 的写入 DTO；新增 `NewDiagramSetAssetPublisher` adapter 负责把 doccreation 自有 interface 转接到 `diagramset.Service`；router 改为注入 adapter；测试 fake 同步到新 interface，并补充 tag 转换测试。已通过 `go test -count=1 ./pkg/api/doccreation`、`go test -count=1 ./pkg/api/... ./pkg/agent/...`、`go build ./cmd/server` 与 `git diff --check`。本切片闭环，但 `doccreation` handler / response DTO 仍保留 `diagramset` response mapper 依赖，属于下一轮更大的 HTTP 表面收口候选，不在本任务中展开。

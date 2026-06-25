@@ -1,230 +1,36 @@
-# Code Scalpel
+# Code Scalpel Frontend
 
-Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分析与图谱为底，向上扩展出文档协同、图表创作、技能与代理、任务编排等能力，提供给团队一个统一的"读代码、写文档、做图、跑流程"的平台。
+本仓库是 Code Scalpel 前端拆分仓库，来源为原单体仓库 `code-scalpel` 的 `web/app` 目录。拆分后，当前目录已经被提升为前端仓库根目录。
 
-当前版本：**v1.0**（首个正式发布）。本地默认以 `docker compose` 一键拉起全套服务。
-
----
-
-## 1) 模块速览
-
-| 模块 | Web 入口 | 一句话 |
-| --- | --- | --- |
-| **Code（Codeset）** | `/codesets` | 上传项目 ZIP → 后台多语言 Worker（Go / Java / Rust）解析 → Neo4j 图谱 → 文件浏览 / Q&A / Agent Cards / Profile 等子页面 |
-| **Space** | `/codesets/[id]/space` | Markdown 三模式编辑器（Live / Split / Read）+ Things 主题 + 跨模式大纲联动 + Hocuspocus 协同 + 自动保存 |
-| **Diagrams** | `/diagram-sets`、`/doc-collections` | 图集与文档集管理；后台支持 mermaid / d2 / graphviz / drawio / plantuml / excalidraw 六引擎统一渲染 |
-| **Workbench** | `/workbench`（`/code`、`/doc`、`/draw`） | 通用工作区，Draw V3 在 `/workbench/draw` 提供六引擎统一作图 + AI Chat |
-| **Skills & Tack** | `/skills`、`/tack`（`/tools`、`/workflows`、`/skills`、`/llm`、`/memory`） | Skill / Tool / Workflow 注册与编排 |
-| **Tasks** | `/tasks`（`/all`、`/agent`、`/services`） | 全局任务观测中心，聚合分析任务、生成任务、Agent 会话等 |
-
-完整页面、API、控制台地址清单：[docs/access-pages.md](docs/access-pages.md)。
-
----
-
-## 2) 10 分钟 Quickstart
+## 快速开始
 
 ```bash
-# 1. 克隆 + 启动栈
-git clone git@github.com:quboliu/code-scalpel.git
-cd code-scalpel
-docker compose -f deployments/docker-compose.yml up -d
-# 等待 frontend 健康（约 30 秒）
-
-# 2. 打开 Web
-open http://localhost:3000
-# 登录：admin@codescalpel.local / Admin123456!（已预填，直接点 Access Dashboard）
-
-# 3. 体验 Code 模块
-# 浏览器：/codesets/new 创建 codeset → 概览页弹出的上传弹窗里选
-# example/gin-v1.10.0.zip → 点 "Run Analysis"
-# 完成后看 /codesets/[id]/graph 出图谱
-
-# 4. 体验 Space 模块
-# 浏览器：/codesets/[id]/space
-# Live 模式编辑 markdown，右上角"大纲"按钮看跨模式联动
-
-# 5. 体验 Draw 模块
-# 浏览器：/workbench/draw 选 mermaid，描述一段流程，看渲染
+npm ci
+npm run dev
 ```
 
----
-
-## 3) 架构与依赖服务
-
-**核心组件**
-
-- **Frontend (Next.js 14)**：单 SPA 容纳全部模块
-- **API Server (Go / Gin)**：认证 / Codeset / Space / Diagram / Skills / Agent / Generation / 任务观测 等 15+ 模块
-- **Worker (Go)**：多语言代码分析执行器（`LANGUAGE=go|java|rust` 切换运行时）
-- **Generation Worker (Go)**：异步生成任务（Profile Card / 文档汇总等），独立 metrics 端口 9094
-- **Hocuspocus (Node)**：Space 模块的 Yjs 协同 WebSocket 服务
-- **图表渲染 sidecar**：PlantUML / D2 / Mermaid 三个独立渲染容器，Draw V3 统一调度
-
-**存储与基础设施**
-
-| 服务 | 用途 | 默认端口 |
-| --- | --- | --- |
-| PostgreSQL | 任务队列、业务数据、Space 持久化 | 5433（外） |
-| Neo4j | 图谱存储 | 7474（Browser）/ 7687（Bolt） |
-| Redis | 缓存与轻量队列 | 6379 |
-| MinIO | 源码 ZIP / 上传文件对象存储（可替换为云 S3） | 9000（API）/ 9001（Console） |
-| Prometheus | 指标采集 | 9090 |
-| Grafana | 监控仪表盘 | 3001 |
-
-**容器内 Go 版本**：统一 `go1.25.5`（go.mod 声明 `go 1.25.0`）。
-
-完整 compose 服务清单见 `deployments/docker-compose.yml`（当前定义 24 个 service）。
-
----
-
-## 4) 术语与命名
-
-- 用户界面统一称 **codeset**（如 `/codesets/...`）
-- 后端 API 出于历史兼容仍叫 **project**（如 `POST /api/v1/projects/:id/analyze`）
-- 两者指同一对象：codeset = project = 一个代码仓的语义分析项目
-- CLI 当前同样使用 `projects` 命令名，未来可能新增 `codesets` 别名
-- 仓库根 `skills/` 是本项目**产品内置 skill** —— 由 server 启动时 seed 到 DB，对应 `/skills` 页面给最终用户使用。**不是** Claude Code / Codex 等 dev-time agent 用的 skill（那些走各自的 `.claude/skills/` 等专用路径）。详见 [CLAUDE.md](CLAUDE.md) "关于 skills/ 目录的语义"节
-
----
-
-## 5) 页面、API 与 CLI 入口
-
-### 5.1 页面入口
-
-按模块速览（第 1 节）找入口；完整列表（含状态：`alive` / `redirect` / `deleted`）：
-
-- [docs/access-pages.md](docs/access-pages.md)
-- 路由漂移检测：`scripts/check-routes-drift.sh`
-
-### 5.2 API
-
-API Base: `http://localhost:8080/api/v1`
-
-主要模块及源码位置（每个模块下若干 endpoint）：
-
-| 模块 | URL 前缀 | 源码 |
-| --- | --- | --- |
-| 认证 | `/auth` | `pkg/api/auth/` |
-| Codeset | `/projects`（向用户呈现为 codeset） | `pkg/api/project/` |
-| 任务 / 观测 | `/projects/:id/jobs`、`/observability/*` | `pkg/api/job/`、`pkg/api/observability/` |
-| 文件 / 图谱 / 上传 | `/projects/:id/files`、`/graph`、`/upload-url` | `pkg/api/files/`、`pkg/api/graph/`、`pkg/api/upload/` |
-| Space 协同 | `/projects/:id/workspace/*`、`/projects/:id/space/*` | `pkg/api/space/`、`pkg/api/workspace/` |
-| Diagrams | `/diagrams`、`/draw-agent` | `pkg/api/diagramset/`、`pkg/api/drawchat/` |
-| Documents | `/document-collections`、`/documents` | `pkg/api/doccollection/` |
-| Generation | `/generation` | `pkg/api/generation/` |
-| Agent / Skills | `/agent/sessions`、`/agent/skills`、`/projects/:id/agent` | `pkg/api/agent/` |
-| Profile / Profile Card | `/projects/:id/profile`、`/projects/:id/space/profile-card/*` | `pkg/api/profile/`、`pkg/api/profilecard/` |
-| Artifact / Advisor | `/artifacts`、`/advisor` | `pkg/api/artifact/`、`pkg/api/advisor/` |
-
-路由总注册：`pkg/api/router.go:498` 起。
-
-健康与可观测：
-
-- `http://localhost:8080/health` / `/ready` / `/metrics`
-
-### 5.3 CLI
-
-平台 CLI（位于 `cmd/cli/`）当前**仅覆盖代码分析主链路**：
-
-- `auth`：登录 / 注册 / 当前用户 / 退出
-- `projects`：项目 CRUD / 上传 ZIP / 触发分析 / 查询图谱 / 文件树
-- `jobs`：查询分析任务
-- `config`：CLI 本地配置
-
-**未覆盖** Space / Draw / Skills / Tack / Agent / Generation / Tasks / Doc Collections —— 这些模块目前只能通过 Web 操作。
+默认开发服务使用 Next.js：
 
 ```bash
-make build-cli
-./bin/code-scalpel auth login --email admin@codescalpel.local --password Admin123456!
-./bin/code-scalpel projects list
-./bin/code-scalpel projects upload <project-id> --file ./source.zip
-./bin/code-scalpel projects analyze <project-id> --language go --wait
+npm run build
+npm run start
 ```
 
-完整 CLI 命令：[docs/cli.md](docs/cli.md)。
+## 常用命令
 
----
+| 命令 | 用途 |
+| --- | --- |
+| `npm run dev` | 启动本地开发服务 |
+| `npm run build` | 构建生产包 |
+| `npm run lint` | 运行 Next.js lint |
+| `npm run test` | 运行 Vitest |
 
-## 6) 配置（S3 / MinIO / LLM）
+## 后端连接
 
-默认配置走 MinIO，可替换为云对象存储；LLM/Embedding 默认未启用，相关 AI 能力会降级到"未配置 → 显示提示"。
-
-**对象存储**（`.env` 优先 `S3_*`）
-
-```env
-# 云对象存储
-S3_ENDPOINT=...
-S3_PUBLIC_ENDPOINT=...
-S3_REGION=...
-S3_BUCKET=...
-S3_ACCESS_KEY=...
-S3_SECRET_KEY=...
-S3_USE_SSL=true
-
-# 或本地 MinIO（compose 默认即此配置）
-MINIO_ENDPOINT=minio:9000
-MINIO_PUBLIC_ENDPOINT=http://localhost:9000
-MINIO_BUCKET=codescalpel
-MINIO_ACCESS_KEY=admin
-MINIO_SECRET_KEY=Admin123456!
-MINIO_USE_SSL=false
-```
-
-**LLM / Embedding**（不配则关闭对应功能）
-
-真源以 `internal/config/config.go` 的 env tag 为准（下列为常用项；旧文档曾写 `DRAW_AI_*`，代码中并不存在，已废弃勿用）：
-
-```env
-# 生成默认 provider / model
-GENERATION_DEFAULT_PROVIDER=auto       # 默认 auto
-GENERATION_DEFAULT_MODEL=deepseek-chat # 默认 deepseek-chat
-
-# DeepSeek（OpenAI 兼容）
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_API_KEY=...                    # 或 DEEPSEEK_API_KEY_FILE 指向密钥文件
-
-# 其它 provider（按需）：PROVIDER_OPENAI_* / PROVIDER_CLAUDE_* / PROVIDER_QWEN_*
-#   / PROVIDER_GLM_* / PROVIDER_MINIMAX_* / CUSTOM_LLM_*（自建 OpenAI 兼容端点）
-# Agent 各组件可分别绑定 provider：AGENT_LOOP_PROVIDER / AGENT_PLANNER_PROVIDER 等
-
-# Embedding（RAG 向量；不配则关检索增强）
-EMBEDDING_PROVIDER=openai
-EMBEDDING_MODEL=...
-EMBEDDING_DIMENSIONS=1536               # 代码默认 1536，范围 1..16000
-EMBEDDING_SEND_DIMENSIONS=false         # 默认不向上游发送 dimensions；仅 OpenAI text-embedding-3 降维时开启
-EMBEDDING_BASE_URL=...
-EMBEDDING_API_KEY=...
-```
-
-未配置时：AI Chat / Skills 执行 / Agent 调用会降级为"模型未配置"提示，其他模块不受影响。
-
----
-
-## 7) 本地开发与构建
+前端默认通过 API 配置连接后端服务。开发时按部署方式设置后端地址，例如：
 
 ```bash
-# 构建全部镜像
-docker compose -f deployments/docker-compose.yml build
-
-# 启动全套服务
-docker compose -f deployments/docker-compose.yml up -d
-
-# 单独重建 frontend
-docker compose -f deployments/docker-compose.yml up -d --build frontend
-
-# 仅构建 CLI 二进制
-make build-cli
-
-# 启动中间产物可视化页（独立静态站）
-make serve-visualizer    # 或 cd web/visualizer && python3 -m http.server 8000
+NEXT_PUBLIC_API_URL=http://localhost:8080
 ```
 
----
-
-## 8) 进一步阅读
-
-- 完整页面 / 控制台 / 端口清单：[docs/access-pages.md](docs/access-pages.md)
-- CLI 详细命令：[docs/cli.md](docs/cli.md)
-- 项目工作流约定（必读）：[CLAUDE.md](CLAUDE.md)
-- 任务级文档（设计 / 验证 / 闭环）：`agentic/tasks/<task-id>/`
-- 路由漂移检测脚本：`scripts/check-routes-drift.sh`
+具体环境变量以当前代码和部署配置为准。前后端完全解耦后的部署脚本、CI 与运行时变量整理会在后续任务中单独处理。

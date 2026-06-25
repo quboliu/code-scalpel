@@ -1,41 +1,4 @@
-.git
-.gitignore
-.github
-.claude
-.claude/
-.antigravitycli
-.antigravitycli/
-.tmp
-bin
-cli
-docs/change
-example
-tmp
-web
-web/app/node_modules
-web/app/.next
-**/node_modules
-**/node_modules/
-**/.next
-**/.next/
-deployments/grafana
-verification_docs
-.api_key
-*.log
-
-agentic/tasks/**/joern-install
-agentic/tasks/**/downloads
-agentic/tasks/**/fixtures
-agentic/tasks/**/work
-agentic/tasks/**/logs
-
-# perf: grafana 创建的目录 root only，本地 user 无读权，build context 扫描失败
-deployments/.data
-# Draw V3 smoke 独立数据卷（postgres 容器以 root 写入，本地 user 删不掉）
-deployments/.data-drawv3
-# Cody 验证栈独立数据卷（postgres 容器以 root 写入，本地 user 无读权）
-deployments/.data-cody
-
-# 写作范式验证独立数据卷（postgres 容器 root 写入）
-deployments/.data-doctmpl
-deployments/.data-studio
+node_modules
+.next
+npm-debug.log
+Dockerfile*

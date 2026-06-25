@@ -1,3 +1,0 @@
-# 05-delivery.md
-
-Stage 10 已完成 Workbench Doc 模板泛化与敏感内容清理闭环。后端新增 `POST /doc-creation/drafts/:id/templates`，从 owner 草稿或 revision 创建 private `DocumentTemplate` 与 v1 `DocumentTemplateVersion`，自动写入 `default_version_id` 并复用既有 `GET /doc-creation/templates` 列表。模板正文会把首个 H1 泛化为 `# {{ title }}`；开启 sanitize 时会清理 Workbench Doc citation section、footnote、inline citation marker、diagram marker，并把 UUID 替换成 `{{ project_or_asset_id }}`。前端在创作控制面板加入“保存为模板”入口，默认开启清理，成功后刷新模板列表并选中新模板版本。验证已通过 Go 单测、前端类型检查、Docker 构建健康检查、完整 Workbench Doc 回归和模板专项 smoke `pass=11 fail=0 total=11`。US-32 / US-33 可回填为已闭环；语义级 DLP 和真实 LLM 脱敏不属于本阶段。
