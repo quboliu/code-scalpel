@@ -24,3 +24,9 @@
 | 20 | `node .agents/skills/frontend-verify/verify.cjs errors /workbench/doc` | 真实 Chromium 冒烟验证 Doc Workbench 页面 | 成功，`CONSOLE_ERRORS: 0` |
 | 21 | `apply_patch` | 更新验证记录、交付总结和命令记录 | 成功 |
 | 22 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251307-doccreation-proposal-application/*.md && git diff --check && git status --short --branch && git diff --stat` | 规范任务文档末尾换行并做提交前检查 | 成功 |
+| 23 | `git add pkg/api/doccreation/proposal_apply.go pkg/api/doccreation/proposal_revision_write.go agentic/tasks/202606251307-doccreation-proposal-application && git diff --cached --name-status && git diff --cached --stat` | 暂存当前切片并审查暂存范围 | 成功 |
+| 24 | `git commit -m "refactor(doccreation): 收拢 proposal application" -m "task: 202606251307-doccreation-proposal-application"` | 提交 Proposal application 重构切片 | 成功，`095e86c6` |
+| 25 | `apply_patch` | 补充提交相关命令记录 | 成功 |
+| 26 | `git diff --check && git status --short --branch && git diff --stat` | 文档命令记录提交前检查 | 成功，当前分支 ahead 1 |
+| 27 | `git add agentic/tasks/202606251307-doccreation-proposal-application/commands.md && git diff --cached --name-status && git commit -m "docs(agentic): 补齐 proposal application 命令记录" -m "task: 202606251307-doccreation-proposal-application"` | 提交 Proposal application 命令记录补充 | 成功 |
+| 28 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送当前分支到远端 | 成功 |
