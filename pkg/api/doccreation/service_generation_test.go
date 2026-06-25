@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
 type fakeDocAgentRunner struct {
@@ -354,6 +355,198 @@ func TestGeneratePlanBuildsProposalWithPlanContext(t *testing.T) {
 	}
 	if evidenceRefs[2]["type"] != "diagram_set" || evidenceRefs[2]["diagram_set_id"] != diagramSetID.String() {
 		t.Fatalf("diagram evidence = %v, want diagram set %s", evidenceRefs[2], diagramSetID)
+	}
+}
+
+func TestGeneratePlanUsesBoundTemplateWhenPlanHasNoTemplate(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	collectionID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	planID := uuid.New()
+	templateID := uuid.New()
+	templateVersionID := uuid.New()
+
+	collection := models.DocumentCollection{
+		ID:      collectionID,
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
+	}
+	template := models.DocumentTemplate{
+		ID:         templateID,
+		Slug:       "bound-paradigm",
+		Name:       "绑定范式",
+		Tags:       "[]",
+		Visibility: models.DocumentTemplateVisibilityPrivate,
+		OwnerID:    userID,
+		Status:     models.DocumentTemplateStatusActive,
+	}
+	templateVersion := models.DocumentTemplateVersion{
+		ID:              templateVersionID,
+		TemplateID:      templateID,
+		VersionNo:       2,
+		BodyMarkdown:    "# {{ title }}\n\n## 范式正文\n\n目标：{{ goal }}",
+		SchemaVersion:   paradigm.SchemaVersionParadigmDoc,
+		ParadigmJSON:    testAgentParadigmJSON,
+		VariablesSchema: "{}",
+		DiagramSlots:    "[]",
+		SampleContext:   "{}",
+		Status:          models.DocumentTemplateStatusActive,
+		CreatedBy:       &userID,
+	}
+	doc := models.Document{
+		ID:                     docID,
+		CollectionID:           collectionID,
+		OwnerID:                userID,
+		Visibility:             models.DocumentVisibilityPrivate,
+		Title:                  "已有文档",
+		Tags:                   "[]",
+		Content:                "{}",
+		Markdown:               "# 已有文档\n\n旧内容",
+		Attachments:            "{}",
+		BoundTemplateVersionID: &templateVersionID,
+		CurrentRevisionID:      &baseRevisionID,
+		CreatedBy:              userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: doc.Markdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	plan := models.DocCreationPlan{
+		ID:               planID,
+		UserID:           userID,
+		TargetDocumentID: &docID,
+		Status:           models.DocCreationPlanStatusConfirmed,
+		Goal:             "重写已有文档",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "rewrite_document",
+		PlanJSON:         "{}",
+	}
+	for _, record := range []any{&collection, &template, &templateVersion, &doc, &baseRevision, &plan} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	_, _, _, proposal, err := svc.GeneratePlan(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("GeneratePlan: %v", err)
+	}
+
+	var patch struct {
+		DocumentTemplateVersionID string  `json:"document_template_version_id"`
+		DocumentTemplateID        string  `json:"document_template_id"`
+		DocumentTemplateSlug      string  `json:"document_template_slug"`
+		DocumentTemplateName      string  `json:"document_template_name"`
+		DocumentTemplateVersionNo float64 `json:"document_template_version_no"`
+	}
+	if err := json.Unmarshal([]byte(proposal.PatchJSON), &patch); err != nil {
+		t.Fatalf("proposal patch invalid JSON: %v", err)
+	}
+	if patch.DocumentTemplateVersionID != templateVersionID.String() ||
+		patch.DocumentTemplateID != templateID.String() ||
+		patch.DocumentTemplateSlug != "bound-paradigm" ||
+		patch.DocumentTemplateName != "绑定范式" ||
+		patch.DocumentTemplateVersionNo != 2 {
+		t.Fatalf("template patch fields = %+v, want bound template version %s", patch, templateVersionID)
+	}
+
+	var evidenceRefs []map[string]string
+	if err := json.Unmarshal([]byte(proposal.EvidenceRefs), &evidenceRefs); err != nil {
+		t.Fatalf("proposal evidence_refs invalid JSON: %v", err)
+	}
+	if len(evidenceRefs) != 1 {
+		t.Fatalf("evidence refs = %v, want bound template only", evidenceRefs)
+	}
+	if evidenceRefs[0]["type"] != "document_template" || evidenceRefs[0]["template_version_id"] != templateVersionID.String() {
+		t.Fatalf("template evidence = %v, want bound template version %s", evidenceRefs[0], templateVersionID)
+	}
+	if !strings.Contains(proposal.PreviewMarkdown, "文档模板：绑定范式 v2") {
+		t.Fatalf("proposal preview missing bound template source scope:\n%s", proposal.PreviewMarkdown)
+	}
+}
+
+func TestResolvePlanWritingParadigmPrefersPlanTemplate(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	planTemplateID := uuid.New()
+	planTemplateVersionID := uuid.New()
+	boundTemplateID := uuid.New()
+	boundTemplateVersionID := uuid.New()
+
+	planTemplate := models.DocumentTemplate{
+		ID:         planTemplateID,
+		Slug:       "plan-paradigm",
+		Name:       "Plan 范式",
+		Tags:       "[]",
+		Visibility: models.DocumentTemplateVisibilityPrivate,
+		OwnerID:    userID,
+		Status:     models.DocumentTemplateStatusActive,
+	}
+	planTemplateVersion := models.DocumentTemplateVersion{
+		ID:              planTemplateVersionID,
+		TemplateID:      planTemplateID,
+		VersionNo:       1,
+		BodyMarkdown:    "# Plan 范式",
+		SchemaVersion:   paradigm.SchemaVersionParadigmDoc,
+		ParadigmJSON:    testAgentParadigmJSON,
+		VariablesSchema: "{}",
+		DiagramSlots:    "[]",
+		SampleContext:   "{}",
+		Status:          models.DocumentTemplateStatusActive,
+		CreatedBy:       &userID,
+	}
+	boundTemplate := models.DocumentTemplate{
+		ID:         boundTemplateID,
+		Slug:       "bound-paradigm",
+		Name:       "绑定范式",
+		Tags:       "[]",
+		Visibility: models.DocumentTemplateVisibilityPrivate,
+		OwnerID:    userID,
+		Status:     models.DocumentTemplateStatusActive,
+	}
+	boundTemplateVersion := models.DocumentTemplateVersion{
+		ID:              boundTemplateVersionID,
+		TemplateID:      boundTemplateID,
+		VersionNo:       1,
+		BodyMarkdown:    "# 绑定范式",
+		SchemaVersion:   paradigm.SchemaVersionParadigmDoc,
+		ParadigmJSON:    testAgentParadigmJSON,
+		VariablesSchema: "{}",
+		DiagramSlots:    "[]",
+		SampleContext:   "{}",
+		Status:          models.DocumentTemplateStatusActive,
+		CreatedBy:       &userID,
+	}
+	for _, record := range []any{&planTemplate, &planTemplateVersion, &boundTemplate, &boundTemplateVersion} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	plan := models.DocCreationPlan{DocumentTemplateVersionID: &planTemplateVersionID}
+	doc := models.Document{BoundTemplateVersionID: &boundTemplateVersionID}
+	resolved, err := svc.resolvePlanWritingParadigmWithDB(db, userID, &plan, &doc)
+	if err != nil {
+		t.Fatalf("resolvePlanWritingParadigmWithDB: %v", err)
+	}
+	if resolved == nil || resolved.ID != planTemplateVersionID {
+		t.Fatalf("resolved template = %+v, want plan template %s", resolved, planTemplateVersionID)
 	}
 }
 

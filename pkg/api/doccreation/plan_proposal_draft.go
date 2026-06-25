@@ -25,12 +25,17 @@ func (s *Service) preparePlanProposalDraftWithDB(tx *gorm.DB, userID uuid.UUID, 
 		return planProposalDraft{}, err
 	}
 
+	template, err := s.resolvePlanWritingParadigmWithDB(tx, userID, plan, doc)
+	if err != nil {
+		return planProposalDraft{}, err
+	}
+
 	proposal, err := buildDocumentChangeProposal(proposalBuildInput{
 		userID:           userID,
 		plan:             plan,
 		doc:              doc,
 		currentRevision:  currentRevision,
-		template:         generationContext.template,
+		template:         template,
 		sourceProjectIDs: generationContext.sourceProjectIDs,
 		diagramRefs:      generationContext.diagramRefs,
 		agentResult:      agentResult,

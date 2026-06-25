@@ -12,8 +12,8 @@ type docAgentRequestContext struct {
 	doc              *models.Document
 	currentRevision  *models.DocumentRevision
 	sourceProjectIDs []string
-	template         *templateVersionRecord
 	diagramSetIDs    []string
+	template         *templateVersionRecord
 }
 
 func (s *Service) prepareDocAgentRequest(userID, planID uuid.UUID) (*DocAgentRequest, error) {
@@ -40,12 +40,9 @@ func (s *Service) prepareDocAgentRequestContextWithDB(db *gorm.DB, userID, planI
 		return docAgentRequestContext{}, err
 	}
 
-	template := generationContext.template
-	if template == nil && doc != nil && doc.BoundTemplateVersionID != nil {
-		template, err = s.findTemplateVersionWithDB(db, userID, *doc.BoundTemplateVersionID)
-		if err != nil {
-			return docAgentRequestContext{}, err
-		}
+	template, err := s.resolvePlanWritingParadigmWithDB(db, userID, plan, doc)
+	if err != nil {
+		return docAgentRequestContext{}, err
 	}
 
 	return docAgentRequestContext{
@@ -53,8 +50,8 @@ func (s *Service) prepareDocAgentRequestContextWithDB(db *gorm.DB, userID, planI
 		doc:              doc,
 		currentRevision:  currentRevision,
 		sourceProjectIDs: generationContext.sourceProjectIDs,
-		template:         template,
 		diagramSetIDs:    diagramReferenceIDs(generationContext.diagramRefs),
+		template:         template,
 	}, nil
 }
 
