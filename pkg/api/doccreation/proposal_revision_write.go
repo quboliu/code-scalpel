@@ -3,8 +3,6 @@ package doccreation
 import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-
-	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 type appliedProposalRevisionWriteInput struct {
@@ -26,14 +24,7 @@ func (s *Service) writeAppliedProposalRevisionWithDB(
 	}
 
 	revisionBody := input.application.revisionBody()
-	revisionInput := revisionContext.withRevisionMetadata(input.revisionMode.withRevisionMode(revisionBody.withSnapshots(models.DocumentRevision{
-		DocumentID: doc.ID,
-		PatchJSON:  proposal.PatchJSON,
-		SessionID:  proposal.SessionID,
-		ProposalID: &proposal.ID,
-		Summary:    proposal.Summary,
-		CreatedBy:  input.userID,
-	})))
+	revisionInput := revisionContext.withRevisionMetadata(input.revisionMode.withRevisionMode(revisionBody.withSnapshots(input.application.revisionSeed(input.userID))))
 	revision, err := s.createCurrentRevisionWithDB(tx, doc, revisionInput, revisionBody.documentUpdates(nil))
 	if err != nil {
 		return appliedProposalResult{}, err

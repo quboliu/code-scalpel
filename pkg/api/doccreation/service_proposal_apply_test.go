@@ -173,6 +173,51 @@ func TestPendingProposalApplicationRejectsEmptyMarkdown(t *testing.T) {
 	}
 }
 
+func TestPendingProposalApplicationBuildsRevisionSeed(t *testing.T) {
+	revisionID := uuid.New()
+	sessionID := uuid.New()
+	createdBy := uuid.New()
+	proposal := models.DocumentChangeProposal{
+		ID:              uuid.New(),
+		BaseRevisionID:  &revisionID,
+		SessionID:       &sessionID,
+		Status:          models.DocumentProposalStatusPending,
+		PatchJSON:       `{"markdown_patch":{"format":"v1"}}`,
+		PreviewMarkdown: "# 新版本",
+		Summary:         "生成设计",
+	}
+	doc := models.Document{
+		ID:                uuid.New(),
+		CurrentRevisionID: &revisionID,
+		Markdown:          "# 旧版本",
+		Content:           "{}",
+	}
+	application, err := newPendingProposalApplication(&proposal, &doc)
+	if err != nil {
+		t.Fatalf("newPendingProposalApplication: %v", err)
+	}
+
+	seed := application.revisionSeed(createdBy)
+	if seed.DocumentID != doc.ID {
+		t.Fatalf("seed document id = %s, want %s", seed.DocumentID, doc.ID)
+	}
+	if seed.PatchJSON != proposal.PatchJSON {
+		t.Fatalf("seed patch json = %s, want %s", seed.PatchJSON, proposal.PatchJSON)
+	}
+	if seed.SessionID == nil || *seed.SessionID != sessionID {
+		t.Fatalf("seed session id = %v, want %s", seed.SessionID, sessionID)
+	}
+	if seed.ProposalID == nil || *seed.ProposalID != proposal.ID {
+		t.Fatalf("seed proposal id = %v, want %s", seed.ProposalID, proposal.ID)
+	}
+	if seed.Summary != proposal.Summary {
+		t.Fatalf("seed summary = %q, want %q", seed.Summary, proposal.Summary)
+	}
+	if seed.CreatedBy != createdBy {
+		t.Fatalf("seed created by = %s, want %s", seed.CreatedBy, createdBy)
+	}
+}
+
 func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)

@@ -78,6 +78,17 @@ func (a pendingProposalApplication) revisionBody() documentRevisionBody {
 	return documentRevisionBodyWithContent(a.nextMarkdown, a.doc.Content)
 }
 
+func (a pendingProposalApplication) revisionSeed(createdBy uuid.UUID) models.DocumentRevision {
+	return models.DocumentRevision{
+		DocumentID: a.doc.ID,
+		PatchJSON:  a.proposal.PatchJSON,
+		SessionID:  a.proposal.SessionID,
+		ProposalID: &a.proposal.ID,
+		Summary:    a.proposal.Summary,
+		CreatedBy:  createdBy,
+	}
+}
+
 type appliedProposalResult struct {
 	proposal *models.DocumentChangeProposal
 	revision *models.DocumentRevision
