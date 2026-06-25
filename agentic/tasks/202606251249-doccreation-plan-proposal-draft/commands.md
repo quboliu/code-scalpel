@@ -35,3 +35,8 @@
 | 31 | `apply_patch` | 更新验证记录、交付总结和命令记录 | 成功 |
 | 32 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251249-doccreation-plan-proposal-draft/*.md && git diff --check && git status --short --branch && git diff --stat` | 归一化任务文档尾行并审查提交前状态 | 成功 |
 | 33 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251249-doccreation-plan-proposal-draft/*.md && git diff --check && git add pkg/api/doccreation/plans_generation_flow.go pkg/api/doccreation/plan_proposal_draft.go pkg/api/doccreation/proposal_execution.go agentic/tasks/202606251249-doccreation-plan-proposal-draft && git diff --cached --name-status && git diff --cached --stat` | 暂存并审查本轮重构提交范围 | 成功 |
+| 34 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251249-doccreation-plan-proposal-draft/*.md && git diff --check && git add agentic/tasks/202606251249-doccreation-plan-proposal-draft/commands.md && git commit -m "refactor(doccreation): 收拢 plan proposal draft" -m "task: 202606251249-doccreation-plan-proposal-draft"` | 提交本轮 Plan Proposal draft 重构和任务文档 | 成功，提交 `65816adb` |
+| 35 | `apply_patch` | 补齐重构提交、命令记录提交和推送命令记录 | 成功 |
+| 36 | `perl -0pi -e 's/\n+\z/\n/' agentic/tasks/202606251249-doccreation-plan-proposal-draft/*.md && git diff --check` | 提交命令记录前的尾行归一化和空白检查 | 成功 |
+| 37 | `git add agentic/tasks/202606251249-doccreation-plan-proposal-draft/commands.md && git commit -m "docs(agentic): 补齐 plan proposal draft 命令记录" -m "task: 202606251249-doccreation-plan-proposal-draft"` | 提交命令记录补丁 | 成功 |
+| 38 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本轮重构与命令记录提交 | 成功 |
