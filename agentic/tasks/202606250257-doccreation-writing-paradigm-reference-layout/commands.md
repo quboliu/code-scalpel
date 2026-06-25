@@ -37,3 +37,14 @@
 | 33 | `git diff --cached --stat` | 查看暂存区统计 | 成功 |
 | 34 | `git status --short --branch` | 确认工作区暂存状态 | 成功 |
 | 35 | `git add agentic/tasks/202606250257-doccreation-writing-paradigm-reference-layout/commands.md && git diff --cached --check && git diff --cached --name-status` | 重新暂存命令记录并做最终暂存区检查 | 成功 |
+| 36 | `git commit -m "refactor(doccreation): 拆出 writing paradigm 引用查询文件" -m "task: 202606250257-doccreation-writing-paradigm-reference-layout"` | 提交本切片代码与文档 | 成功，提交 `fe55d919` |
+| 37 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送本切片 | 成功，远端提示既有 Dependabot 漏洞告警 |
+| 38 | `git status --short --branch` | 推送后检查工作区状态 | 成功，工作区干净 |
+| 39 | `git log --oneline -5` | 查看最近提交 | 成功 |
+| 40 | `sed -n '1,170p' pkg/api/doccreation/references.go` | 最终复核 `references.go` 剩余职责 | 成功 |
+| 41 | `apply_patch` | 补齐 commit/push 与最终状态检查命令记录 | 完成 |
+| 42 | `git add agentic/tasks/202606250257-doccreation-writing-paradigm-reference-layout/commands.md` | 暂存补充后的命令记录 | 成功 |
+| 43 | `git diff --cached --check` | 补充提交前空白检查 | 成功 |
+| 44 | `git diff --cached --name-status` | 补充提交前范围检查 | 成功，仅包含命令记录 |
+| 45 | `git commit -m "docs(agentic): 补齐 writing paradigm 重构命令记录" -m "task: 202606250257-doccreation-writing-paradigm-reference-layout"` | 提交补充命令记录 | 成功 |
+| 46 | `GIT_SSH_COMMAND="ssh -o ConnectTimeout=20" git push` | 推送补充命令记录 | 成功，远端提示既有 Dependabot 漏洞告警 |
