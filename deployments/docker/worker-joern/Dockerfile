@@ -51,22 +51,36 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
-# Joern CLI 安装：优先用 buildx --build-context joern_cache=<path> 挂的本地缓存；
-# 缓存不存在时 fallback 到 GitHub release 下载（1.97GB，慢）。
-# 用法（推荐）：
-#   docker buildx build --build-context joern_cache=agentic/tasks/202605270615-w1-joern-benchmark/joern-install/downloads \
-#       -f deployments/docker/worker-joern/Dockerfile -t code-scalpel-worker-joern:latest .
-RUN --mount=from=joern_cache,target=/joern-cache \
-    mkdir -p /opt/joern && \
-    if [ -f /joern-cache/joern-cli-v4.0.548.zip ]; then \
-        echo "using cached joern zip"; \
-        unzip -q /joern-cache/joern-cli-v4.0.548.zip -d /opt/joern; \
-    else \
-        echo "no cache; downloading from ${JOERN_URL}"; \
-        curl -L "${JOERN_URL}" -o /tmp/joern-cli.zip && \
-        unzip -q /tmp/joern-cli.zip -d /opt/joern && \
-        rm -f /tmp/joern-cli.zip; \
-    fi && \
+# Joern CLI 安装：干净机器默认从 GitHub release 下载（约 2GB）。
+# 下载文件放在 BuildKit cache mount 中，网络中断后可重试/续传。
+RUN --mount=type=cache,target=/joern-cache \
+    set -eux; \
+    mkdir -p /opt/joern /joern-cache; \
+    JOERN_ZIP="/joern-cache/joern-cli-${JOERN_VERSION}.zip"; \
+    JOERN_PART="${JOERN_ZIP}.part"; \
+    if [ ! -s "${JOERN_ZIP}" ]; then \
+        echo "downloading ${JOERN_URL}"; \
+        attempt=1; \
+        while [ "${attempt}" -le 5 ]; do \
+            if curl -fL \
+                --retry 20 \
+                --retry-all-errors \
+                --retry-delay 5 \
+                --connect-timeout 30 \
+                --speed-time 60 \
+                --speed-limit 10240 \
+                -C - "${JOERN_URL}" \
+                -o "${JOERN_PART}"; then \
+                mv "${JOERN_PART}" "${JOERN_ZIP}"; \
+                break; \
+            fi; \
+            echo "Joern download attempt ${attempt} failed; retrying"; \
+            attempt=$((attempt + 1)); \
+            sleep 10; \
+        done; \
+    fi; \
+    test -s "${JOERN_ZIP}"; \
+    unzip -q "${JOERN_ZIP}" -d /opt/joern; \
     cd /opt/joern/joern-cli && \
     rm -f \
         abap2cpg csharpsrc2cpg ghidra2cpg gosrc2cpg javasrc2cpg jimple2cpg \

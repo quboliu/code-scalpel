@@ -115,6 +115,17 @@ services:
     networks:
       - codescalpel
 
+  observability-init:
+    image: alpine:latest
+    container_name: codescalpel-observability-init
+    volumes:
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/prometheus:/prometheus"
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/grafana:/grafana"
+    command: sh -c "chown -R 65534:65534 /prometheus && chown -R 472:472 /grafana"
+    restart: "no"
+    networks:
+      - codescalpel
+
   # ===== Application Services =====
 
   server:
@@ -169,16 +180,15 @@ services:
       - DEEPSEEK_MAX_TOKENS=${DEEPSEEK_MAX_TOKENS:-4000}
       - DEEPSEEK_TEMPERATURE=${DEEPSEEK_TEMPERATURE:-0.2}
       # Embedding (RAG)
-      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-openai}
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-siliconflow}
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-BAAI/bge-m3}
-      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-https://api.openai.com/v1}
+      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1}
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
       - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1024}
       - HOCUSPOCUS_JWT_SECRET=${HOCUSPOCUS_JWT_SECRET:-dev-secret-change-me}
       - INTERNAL_TOKEN=${INTERNAL_TOKEN:-internal-dev-secret-change-me}
       - DECOMPILER_URL=http://decompiler:8090
     volumes:
-      - ../.api_key:/app/.api_key:ro
       - "${CS_DATA_DIR:-../../data/code-scalpel}/server-memories:/app/.code-scalpel/memories"
       # 7 默认样例 zip 预置在仓库根 example/，只读挂进来；bootstrap seed 从这里
       # 读取上传（不再 go:embed、不再 github 下载）。每次数据目录清空重部署自动重跑。
@@ -415,6 +425,9 @@ services:
 
   worker-c-runtime:
     # v1.3 Step 5：C 语言走 Joern v4 c2cpg。复用 worker-joern 镜像。
+    build:
+      context: ..
+      dockerfile: deployments/docker/worker-joern/Dockerfile
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-c
     environment:
@@ -461,6 +474,9 @@ services:
 
   worker-cpp-runtime:
     # v1.3 Step 5：C++ 走 Joern v4 c2cpg（与 C 共享 frontend）。复用 worker-joern 镜像。
+    build:
+      context: ..
+      dockerfile: deployments/docker/worker-joern/Dockerfile
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-cpp
     environment:
@@ -507,6 +523,9 @@ services:
 
   worker-python-runtime:
     # v1.3 Step 5：Python 走 Joern v4 pysrc2cpg。复用 worker-joern 镜像。
+    build:
+      context: ..
+      dockerfile: deployments/docker/worker-joern/Dockerfile
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-python
     environment:
@@ -604,7 +623,11 @@ services:
     restart: unless-stopped
 
   generation-worker:
-    # 复用 worker service 构建的镜像（同 worker-java-runtime）
+    # 复用 worker service 构建的镜像；在干净机器上也显式声明 build，
+    # 避免 compose 尝试从 registry 拉取本地镜像名。
+    build:
+      context: ..
+      dockerfile: deployments/docker/Dockerfile.worker
     image: code-scalpel-worker:latest
     container_name: codescalpel-generation-worker
     environment:
@@ -613,9 +636,10 @@ services:
       - NEO4J_URI=bolt://neo4j:7687
       - NEO4J_USERNAME=neo4j
       - NEO4J_PASSWORD=Admin123456!
-      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-openai}
+      - NEO4J_DATABASE=neo4j
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-siliconflow}
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-BAAI/bge-m3}
-      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-https://api.openai.com/v1}
+      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1}
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
       - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1024}
       - DB_HOST=postgres
@@ -637,42 +661,15 @@ services:
       - DEEPSEEK_TIMEOUT=${DEEPSEEK_TIMEOUT_ARTIFACT:-300s}
       - DEEPSEEK_MAX_TOKENS=${DEEPSEEK_MAX_TOKENS:-4000}
       - DEEPSEEK_TEMPERATURE=${DEEPSEEK_TEMPERATURE:-0.2}
-    volumes:
-      - ../.api_key:/app/.api_key:ro
     ports:
       - "9094:9094"
     depends_on:
       postgres:
         condition: service_healthy
+      neo4j:
+        condition: service_healthy
       minio:
         condition: service_healthy
-    networks:
-      - codescalpel
-    restart: unless-stopped
-
-  # ===== Frontend =====
-
-  frontend:
-    build:
-      context: ../web/app
-      dockerfile: Dockerfile
-    image: code-scalpel:latest
-    container_name: codescalpel-frontend
-    ports:
-      - "3000:3000"
-    environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1
-      - NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL=admin@codescalpel.local
-      - NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD=Admin123456!
-      # Draw V2 服务端渲染：用 docker service name，不是 localhost
-      - PLANTUML_BASE_URL=${PLANTUML_BASE_URL:-http://plantuml-server:8080}
-      # Draw V2 AI Chat / MCP：OpenAI-compatible LLM，凭证由 shell env 注入
-      - DRAW_AI_BASE_URL=${DRAW_AI_BASE_URL:-https://api.deepseek.com}
-      - DRAW_AI_MODEL=${DRAW_AI_MODEL:-deepseek-chat}
-      - DRAW_AI_API_KEY=${DRAW_AI_API_KEY:-}
-    depends_on:
-      - server
-      - plantuml-server
     networks:
       - codescalpel
     restart: unless-stopped
@@ -705,6 +702,9 @@ services:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
       - '--web.enable-lifecycle'
+    depends_on:
+      observability-init:
+        condition: service_completed_successfully
     networks:
       - codescalpel
     restart: unless-stopped
@@ -723,7 +723,10 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - "${CS_DATA_DIR:-../../data/code-scalpel}/grafana:/var/lib/grafana"
     depends_on:
-      - prometheus
+      observability-init:
+        condition: service_completed_successfully
+      prometheus:
+        condition: service_started
     networks:
       - codescalpel
     restart: unless-stopped

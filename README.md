@@ -1,10 +1,10 @@
 # Code Scalpel
 
-> 拆分说明：本仓库是 Code Scalpel 后端拆分仓库，来源为原单体仓库 `code-scalpel` 在拆分时的快照，并排除了 `web/app` 前端目录。原单体仓库和远端仍保留不变。当前仓库仍包含文档、部署、worker、agentic 与工程脚本；其中部分 `docker compose` 配置仍可能引用已拆出的前端路径，后续会单独整理部署拓扑。
+> 拆分说明：本仓库是 Code Scalpel 后端拆分仓库，来源为原单体仓库 `code-scalpel` 在拆分时的快照，并排除了 `web/app` 前端目录。主部署文件只启动 API、worker、协同、渲染、存储与观测服务；前端由 `code-scalpel` 仓库独立构建和部署。
 
 Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分析与图谱为底，向上扩展出文档协同、图表创作、技能与代理、任务编排等能力，提供给团队一个统一的"读代码、写文档、做图、跑流程"的平台。
 
-当前版本：**v1.0**（首个正式发布）。本地默认以 `docker compose` 一键拉起全套服务。
+当前版本：**v1.0**（首个正式发布）。本地默认以 `docker compose` 一键拉起后端服务。
 
 ---
 
@@ -26,26 +26,29 @@ Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分�
 ## 2) 10 分钟 Quickstart
 
 ```bash
-# 1. 克隆 + 启动栈
+# 1. 克隆 + 启动后端栈
 git clone git@github.com:quboliu/code-scalpel.git
 cd code-scalpel
 docker compose -f deployments/docker-compose.yml up -d
-# 等待 frontend 健康（约 30 秒）
+# 等待 API 健康（约 30 秒）
 
-# 2. 打开 Web
-open http://localhost:3000
-# 登录：admin@codescalpel.local / Admin123456!（已预填，直接点 Access Dashboard）
+# 2. 验证后端
+curl http://localhost:8080/health
 
-# 3. 体验 Code 模块
+# 3. 启动前端
+# 在 code-scalpel 仓库里构建/启动，NEXT_PUBLIC_API_URL 指向本后端：
+# NEXT_PUBLIC_API_URL=http://localhost:8080 docker compose up -d --build
+
+# 4. 体验 Code 模块
 # 浏览器：/codesets/new 创建 codeset → 概览页弹出的上传弹窗里选
 # example/gin-v1.10.0.zip → 点 "Run Analysis"
 # 完成后看 /codesets/[id]/graph 出图谱
 
-# 4. 体验 Space 模块
+# 5. 体验 Space 模块
 # 浏览器：/codesets/[id]/space
 # Live 模式编辑 markdown，右上角"大纲"按钮看跨模式联动
 
-# 5. 体验 Draw 模块
+# 6. 体验 Draw 模块
 # 浏览器：/workbench/draw 选 mermaid，描述一段流程，看渲染
 ```
 
@@ -55,7 +58,7 @@ open http://localhost:3000
 
 **核心组件**
 
-- **Frontend (Next.js 14)**：单 SPA 容纳全部模块
+- **Frontend (Next.js 14)**：位于独立仓库 `code-scalpel`，单 SPA 容纳全部模块
 - **API Server (Go / Gin)**：认证 / Codeset / Space / Diagram / Skills / Agent / Generation / 任务观测 等 15+ 模块
 - **Worker (Go)**：多语言代码分析执行器（`LANGUAGE=go|java|rust` 切换运行时）
 - **Generation Worker (Go)**：异步生成任务（Profile Card / 文档汇总等），独立 metrics 端口 9094
@@ -75,7 +78,7 @@ open http://localhost:3000
 
 **容器内 Go 版本**：统一 `go1.25.5`（go.mod 声明 `go 1.25.0`）。
 
-完整 compose 服务清单见 `deployments/docker-compose.yml`（当前定义 24 个 service）。
+完整后端 compose 服务清单见 `deployments/docker-compose.yml`。
 
 ---
 
@@ -190,11 +193,11 @@ DEEPSEEK_API_KEY=...                    # 或 DEEPSEEK_API_KEY_FILE 指向密钥
 # Agent 各组件可分别绑定 provider：AGENT_LOOP_PROVIDER / AGENT_PLANNER_PROVIDER 等
 
 # Embedding（RAG 向量；不配则关检索增强）
-EMBEDDING_PROVIDER=openai
-EMBEDDING_MODEL=...
-EMBEDDING_DIMENSIONS=1536               # 代码默认 1536，范围 1..16000
+EMBEDDING_PROVIDER=siliconflow
+EMBEDDING_MODEL=BAAI/bge-m3
+EMBEDDING_DIMENSIONS=1024               # 代码默认 1024，范围 1..16000
 EMBEDDING_SEND_DIMENSIONS=false         # 默认不向上游发送 dimensions；仅 OpenAI text-embedding-3 降维时开启
-EMBEDDING_BASE_URL=...
+EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1
 EMBEDDING_API_KEY=...
 ```
 
@@ -208,11 +211,15 @@ EMBEDDING_API_KEY=...
 # 构建全部镜像
 docker compose -f deployments/docker-compose.yml build
 
-# 启动全套服务
+# 首次构建 C/C++/Python/Rust worker 会下载 Joern CLI v4.0.548（约 2GB）。
+# 下载完成后由 BuildKit cache 复用，后续重建通常不再重新下载。
+
+# 启动后端服务
 docker compose -f deployments/docker-compose.yml up -d
 
-# 单独重建 frontend
-docker compose -f deployments/docker-compose.yml up -d --build frontend
+# 前端独立部署
+cd ../code-scalpel
+NEXT_PUBLIC_API_URL=http://localhost:8080 docker compose up -d --build
 
 # 仅构建 CLI 二进制
 make build-cli
