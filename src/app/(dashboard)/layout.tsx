@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { TopNavbar } from '@/components/layout/top-navbar'
 import { ImmersiveProvider, ImmersiveLayout } from '@/components/layout/immersive-mode'
 import { Cody } from '@/components/cody/Cody'
+import { ModuleGate } from '@/platform/modules/module-gate'
 
 export default function DashboardLayout({
     children,
@@ -51,7 +52,7 @@ export default function DashboardLayout({
     return (
         <ImmersiveProvider>
             <ImmersiveLayout>
-                {children}
+                <ModuleGate>{children}</ModuleGate>
                 <Cody />
             </ImmersiveLayout>
         </ImmersiveProvider>

@@ -21,28 +21,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { getResolvedModuleNav } from '@/platform/modules/nav'
 import { Logo } from './logo'
-import {
-    ArticleNavIcon,
-    CodeNavIcon,
-    DiagramNavIcon,
-    MarketNavIcon,
-    SkillsNavIcon,
-    TackNavIcon,
-    TasksNavIcon,
-    WorkbenchNavIcon,
-    type NavIconComponent,
-} from './hf-nav-icons'
-
-type NavItem = {
-    href: string
-    label: string
-    icon: NavIconComponent
-    hoverText: string
-    iconHover: string
-    activeText: string
-    activeIcon: string
-}
 
 export function TopNavbar() {
     const pathname = usePathname()
@@ -50,86 +30,7 @@ export function TopNavbar() {
     const { user, isAuthenticated, logout } = useAuthStore()
     const { t } = useI18n()
     const [mobileOpen, setMobileOpen] = useState(false)
-
-    const navItems: NavItem[] = [
-        {
-            href: '/codesets',
-            label: t('layout.codesets'),
-            icon: CodeNavIcon,
-            hoverText: 'hover:text-indigo-700',
-            iconHover: 'group-hover:text-indigo-500',
-            activeText: 'text-indigo-700',
-            activeIcon: 'text-indigo-500',
-        },
-        {
-            href: '/doc-collections',
-            label: t('layout.docCollections'),
-            icon: ArticleNavIcon,
-            hoverText: 'hover:text-yellow-700',
-            iconHover: 'group-hover:text-yellow-500',
-            activeText: 'text-yellow-700',
-            activeIcon: 'text-yellow-500',
-        },
-        // templates → diagram-sets 融合 M5（task 202605182307）：
-        // 旧图模板兼容路由已删除，统一指向 /diagram-sets。
-        {
-            href: '/diagram-sets',
-            label: t('layout.graphTemplates'),
-            icon: DiagramNavIcon,
-            hoverText: 'hover:text-blue-700',
-            iconHover: 'group-hover:text-blue-500',
-            activeText: 'text-blue-700',
-            activeIcon: 'text-blue-500',
-        },
-        {
-            href: '/skills',
-            label: t('layout.skills'),
-            icon: SkillsNavIcon,
-            hoverText: 'hover:text-red-700',
-            iconHover: 'group-hover:text-red-500',
-            activeText: 'text-red-700',
-            activeIcon: 'text-red-500',
-        },
-        {
-            href: '/tack',
-            label: t('layout.tack'),
-            icon: TackNavIcon,
-            hoverText: 'hover:text-blue-800',
-            iconHover: 'group-hover:text-blue-600',
-            activeText: 'text-blue-800',
-            activeIcon: 'text-blue-600',
-        },
-        {
-            href: '/tasks',
-            label: t('layout.tasks'),
-            icon: TasksNavIcon,
-            hoverText: 'hover:text-purple-700',
-            iconHover: 'group-hover:text-purple-500',
-            activeText: 'text-purple-700',
-            activeIcon: 'text-purple-500',
-        },
-        // Phase B（资产模型）：移除 /studio 顶导航——「我的资产」已由 per-type 资产模块
-        // (codesets/doc-collections/diagram-sets/skills) 承载，社区浏览在 Market；
-        // Bucket（草稿盘）作为 Workbench 背后的存储，后续 Phase 接入，不占顶导航。
-        {
-            href: '/market',
-            label: t('layout.market'),
-            icon: MarketNavIcon,
-            hoverText: 'hover:text-pink-700',
-            iconHover: 'group-hover:text-pink-500',
-            activeText: 'text-pink-700',
-            activeIcon: 'text-pink-500',
-        },
-        {
-            href: '/workbench',
-            label: t('layout.workbench'),
-            icon: WorkbenchNavIcon,
-            hoverText: 'hover:text-gray-900',
-            iconHover: 'group-hover:text-gray-700',
-            activeText: 'text-gray-900',
-            activeIcon: 'text-gray-700',
-        },
-    ]
+    const navItems = getResolvedModuleNav()
 
     const handleLogout = () => {
         logout()
@@ -181,7 +82,7 @@ export function TopNavbar() {
                                             active ? item.activeIcon : item.iconHover
                                         )}
                                     />
-                                    <span>{item.label}</span>
+                                    <span>{t(item.labelKey)}</span>
                                 </Link>
                             )
                         })}
@@ -248,24 +149,24 @@ export function TopNavbar() {
 
                                 return (
                                     <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    onClick={() => setMobileOpen(false)}
-                                    className={cn(
-                                        'group flex items-center rounded-lg px-3 py-2 text-[15px] font-medium leading-6 transition-colors',
-                                        active ? cn('bg-muted/70', item.activeText) : cn('text-black hover:bg-muted', item.hoverText)
-                                    )}
-                                >
-                                    <item.icon
+                                        key={item.href}
+                                        href={item.href}
+                                        onClick={() => setMobileOpen(false)}
                                         className={cn(
-                                            'mr-2 h-4 w-4 shrink-0 text-gray-400 transition-colors',
-                                            active ? item.activeIcon : item.iconHover
+                                            'group flex items-center rounded-lg px-3 py-2 text-[15px] font-medium leading-6 transition-colors',
+                                            active ? cn('bg-muted/70', item.activeText) : cn('text-black hover:bg-muted', item.hoverText)
                                         )}
-                                    />
-                                    {item.label}
-                                </Link>
-                            )
-                        })}
+                                    >
+                                        <item.icon
+                                            className={cn(
+                                                'mr-2 h-4 w-4 shrink-0 text-gray-400 transition-colors',
+                                                active ? item.activeIcon : item.iconHover
+                                            )}
+                                        />
+                                        {t(item.labelKey)}
+                                    </Link>
+                                )
+                            })}
                         </div>
 
                         <div className="mt-3 flex items-center justify-between border-t pt-3">
