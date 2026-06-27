@@ -68,7 +68,7 @@ func (s *Service) GetTree(ctx context.Context, projectID, userID uuid.UUID) (*Fi
 	if err != nil {
 		return nil, err
 	}
-	if project.SourceType != models.SourceTypeZipUpload {
+	if !supportsSourceArchive(project.SourceType) {
 		return nil, ErrUnsupportedSource
 	}
 
@@ -90,7 +90,7 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 	if err != nil {
 		return nil, err
 	}
-	if project.SourceType != models.SourceTypeZipUpload {
+	if !supportsSourceArchive(project.SourceType) {
 		return nil, ErrUnsupportedSource
 	}
 
@@ -336,6 +336,10 @@ func (s *Service) authorizeProject(projectID, userID uuid.UUID) (*models.Project
 	}
 
 	return &project, nil
+}
+
+func supportsSourceArchive(sourceType models.SourceType) bool {
+	return sourceType == models.SourceTypeZipUpload || sourceType == models.SourceTypeGitURL
 }
 
 func (s *Service) openProjectZip(ctx context.Context, projectID uuid.UUID) (*zip.ReadCloser, string, string, func(), error) {

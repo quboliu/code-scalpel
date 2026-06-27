@@ -106,7 +106,27 @@ func TestGetContentFallsBackToBinaryWhenSidecarFails(t *testing.T) {
 	}
 }
 
+func TestGetContentAllowsGitURLSourceArchive(t *testing.T) {
+	classBytes := []byte("package com.example; class Foo {}")
+	svc, projectID, userID := newFilesContentTestServiceWithSourceType(t, classBytes, models.SourceTypeGitURL)
+
+	resp, err := svc.GetContent(context.Background(), projectID, userID, "README.md")
+	if err != nil {
+		t.Fatalf("GetContent returned error: %v", err)
+	}
+	if resp.Path != "README.md" {
+		t.Fatalf("path = %q, want README.md", resp.Path)
+	}
+	if resp.Content != "# fixture\n" {
+		t.Fatalf("content = %q, want fixture", resp.Content)
+	}
+}
+
 func newFilesContentTestService(t *testing.T, classBytes []byte) (*Service, uuid.UUID, uuid.UUID) {
+	return newFilesContentTestServiceWithSourceType(t, classBytes, models.SourceTypeZipUpload)
+}
+
+func newFilesContentTestServiceWithSourceType(t *testing.T, classBytes []byte, sourceType models.SourceType) (*Service, uuid.UUID, uuid.UUID) {
 	t.Helper()
 
 	db := newFilesContentTestDB(t)
@@ -117,7 +137,7 @@ func newFilesContentTestService(t *testing.T, classBytes []byte) (*Service, uuid
 		OwnerID:    userID,
 		Name:       "class preview",
 		Visibility: models.VisibilityPrivate,
-		SourceType: models.SourceTypeZipUpload,
+		SourceType: sourceType,
 		Language:   "java",
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
