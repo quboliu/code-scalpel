@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"testing"
 
 	"github.com/google/uuid"
@@ -92,6 +93,60 @@ func TestTranslateTextDeltaToDelta(t *testing.T) {
 	}
 	if deltas != 1 {
 		t.Fatalf("expected exactly 1 non-empty delta, got %d", deltas)
+	}
+}
+
+type scriptedRunner struct {
+	sessionID uuid.UUID
+	events    []agent.Event
+}
+
+func (r scriptedRunner) RunQA(context.Context, uuid.UUID, uuid.UUID, string, uuid.UUID, map[string]string) (uuid.UUID, error) {
+	return r.sessionID, nil
+}
+
+func (r scriptedRunner) SubscribeSession(uuid.UUID) chan agent.Event {
+	ch := make(chan agent.Event, len(r.events))
+	for _, ev := range r.events {
+		ch <- ev
+	}
+	close(ch)
+	return ch
+}
+
+func (scriptedRunner) UnsubscribeSession(uuid.UUID, chan agent.Event) {}
+
+func (r scriptedRunner) GetSession(uuid.UUID) (*agent.SessionResult, error) {
+	return &agent.SessionResult{ID: r.sessionID, Status: "running"}, nil
+}
+
+func TestAskQuestionUnifiedJSONPreservesEnglishDeltaSpaces(t *testing.T) {
+	projectID := uuid.New()
+	userID := uuid.New()
+	convID := uuid.New()
+	sessionID := uuid.New()
+	db := newLayoutRebuildTestDB(t)
+	insertLayoutRebuildProject(t, db, projectID, userID)
+	svc := &Service{
+		db: db,
+		unifiedQARunner: scriptedRunner{
+			sessionID: sessionID,
+			events: []agent.Event{
+				{Type: "text_delta", Data: map[string]string{"text": "ZodError"}},
+				{Type: "text_delta", Data: map[string]string{"text": " is"}},
+				{Type: "text_delta", Data: map[string]string{"text": " a structured error"}},
+				{Type: "session_done", Data: agent.SessionDoneData{Status: "success"}},
+			},
+		},
+		qaConvStore: stubConvResolver{id: convID},
+	}
+
+	resp, err := svc.askQuestionUnifiedJSON(context.Background(), projectID, userID, "what is ZodError?", "")
+	if err != nil {
+		t.Fatalf("askQuestionUnifiedJSON returned error: %v", err)
+	}
+	if resp.Answer != "ZodError is a structured error" {
+		t.Fatalf("answer = %q, want spaces preserved between English tokens", resp.Answer)
 	}
 }
 

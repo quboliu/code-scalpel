@@ -48,6 +48,7 @@ func mapFileGraphNodes(in []neo4jclient.FileGraphNode) []query.FileGraphNode {
 	for _, node := range in {
 		out = append(out, query.FileGraphNode{
 			ID:            node.ID,
+			StableID:      node.StableID,
 			Name:          node.Name,
 			QualifiedName: node.QualifiedName,
 			Type:          node.Type,

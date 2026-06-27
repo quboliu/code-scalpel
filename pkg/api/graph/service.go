@@ -1631,7 +1631,7 @@ func (s *Service) askQuestionUnifiedJSON(ctx context.Context, projectID, userID 
 				resp.ConversationID = cid
 			}
 		case "delta":
-			if content, ok := eventDataString(event.Data, "content"); ok {
+			if content, ok := eventDataRawString(event.Data, "content"); ok {
 				resp.Answer += content
 			}
 		case "done":
@@ -1665,6 +1665,18 @@ func eventDataString(data any, key string) (string, bool) {
 	if m, ok := data.(map[string]any); ok {
 		v, ok := m[key].(string)
 		v = strings.TrimSpace(v)
+		return v, ok && v != ""
+	}
+	return "", false
+}
+
+func eventDataRawString(data any, key string) (string, bool) {
+	if m, ok := data.(map[string]string); ok {
+		v, ok := m[key]
+		return v, ok && v != ""
+	}
+	if m, ok := data.(map[string]any); ok {
+		v, ok := m[key].(string)
 		return v, ok && v != ""
 	}
 	return "", false

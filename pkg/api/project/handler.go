@@ -123,7 +123,30 @@ func (h *Handler) List(c *gin.Context) {
 		pageSize = 20
 	}
 
-	projects, total, err := h.service.ListWithQuery(userID, page, pageSize, includePublic, q)
+	minEntities, _ := strconv.Atoi(c.Query("min_entities"))
+	maxEntities, _ := strconv.Atoi(c.Query("max_entities"))
+	var hasTests *bool
+	if raw := c.Query("has_tests"); raw != "" {
+		v := raw == "true" || raw == "1"
+		hasTests = &v
+	}
+
+	items, total, err := h.service.ListWithFilter(userID, ListProjectsQuery{
+		Page:          page,
+		PageSize:      pageSize,
+		IncludePublic: includePublic,
+		Q:             q,
+		Language:      c.Query("language"),
+		Visibility:    c.Query("visibility"),
+		SourceType:    c.Query("source_type"),
+		Status:        c.Query("status"),
+		Framework:     c.Query("framework"),
+		Host:          c.Query("host"),
+		MinEntities:   minEntities,
+		MaxEntities:   maxEntities,
+		HasTests:      hasTests,
+		Sort:          c.Query("sort"),
+	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{
 			Error: "Failed to list projects",
@@ -131,9 +154,9 @@ func (h *Handler) List(c *gin.Context) {
 		return
 	}
 
-	responses := make([]ProjectResponse, len(projects))
-	for i := range projects {
-		responses[i] = ToResponse(&projects[i])
+	responses := make([]ProjectResponse, len(items))
+	for i := range items {
+		responses[i] = ToResponseWithMetadata(&items[i].Project, items[i].Metadata)
 	}
 
 	c.JSON(http.StatusOK, ProjectListResponse{

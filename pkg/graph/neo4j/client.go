@@ -2281,6 +2281,7 @@ func serializeCypherValue(val any) any {
 // FileGraphNode represents a node in a file-scoped graph.
 type FileGraphNode struct {
 	ID            string `json:"id"`
+	StableID      string `json:"stable_id,omitempty"`
 	Name          string `json:"name"`
 	QualifiedName string `json:"qualified_name"`
 	Type          string `json:"type"`
@@ -2342,6 +2343,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			WHERE n.project_id = $projectId
 			  AND ` + fileMatchExpr + `
 			RETURN elementId(n) AS eid,
+			       coalesce(n.id, '') AS stable_id,
 			       coalesce(n.name, '') AS name,
 			       coalesce(n.qualified_name, '') AS qualified_name,
 			       [l IN labels(n) WHERE l <> 'Entity'][0] AS type,
@@ -2361,6 +2363,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 		for internalCursor.Next(ctx) {
 			rec := internalCursor.Record()
 			eid, _ := rec.Get("eid")
+			stableID, _ := rec.Get("stable_id")
 			name, _ := rec.Get("name")
 			qname, _ := rec.Get("qualified_name")
 			ntype, _ := rec.Get("type")
@@ -2371,6 +2374,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			id := fmt.Sprintf("%v", eid)
 			node := FileGraphNode{
 				ID:            id,
+				StableID:      fmt.Sprintf("%v", stableID),
 				Name:          fmt.Sprintf("%v", name),
 				QualifiedName: fmt.Sprintf("%v", qname),
 				Type:          fmt.Sprintf("%v", ntype),
@@ -2433,6 +2437,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			WITH b, r, a
 			LIMIT $maxExternal
 			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS rel_type,
+			       coalesce(b.id, '') AS stable_id,
 			       coalesce(b.name, '') AS name,
 			       coalesce(b.qualified_name, '') AS qualified_name,
 			       [l IN labels(b) WHERE l <> 'Entity'][0] AS type,
@@ -2451,6 +2456,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			tgtID := fmt.Sprintf("%v", mustGet(rec, "tgt"))
 			if _, exists := nodeMap[tgtID]; !exists {
 				name, _ := rec.Get("name")
+				stableID, _ := rec.Get("stable_id")
 				qname, _ := rec.Get("qualified_name")
 				ntype, _ := rec.Get("type")
 				file, _ := rec.Get("file")
@@ -2458,6 +2464,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 				el, _ := rec.Get("end_line")
 				node := FileGraphNode{
 					ID:            tgtID,
+					StableID:      fmt.Sprintf("%v", stableID),
 					Name:          fmt.Sprintf("%v", name),
 					QualifiedName: fmt.Sprintf("%v", qname),
 					Type:          fmt.Sprintf("%v", ntype),
@@ -2489,6 +2496,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			WITH a, r, b
 			LIMIT $maxExternal
 			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS rel_type,
+			       coalesce(a.id, '') AS stable_id,
 			       coalesce(a.name, '') AS name,
 			       coalesce(a.qualified_name, '') AS qualified_name,
 			       [l IN labels(a) WHERE l <> 'Entity'][0] AS type,
@@ -2506,6 +2514,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			srcID := fmt.Sprintf("%v", mustGet(rec, "src"))
 			if _, exists := nodeMap[srcID]; !exists {
 				name, _ := rec.Get("name")
+				stableID, _ := rec.Get("stable_id")
 				qname, _ := rec.Get("qualified_name")
 				ntype, _ := rec.Get("type")
 				file, _ := rec.Get("file")
@@ -2513,6 +2522,7 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 				el, _ := rec.Get("end_line")
 				node := FileGraphNode{
 					ID:            srcID,
+					StableID:      fmt.Sprintf("%v", stableID),
 					Name:          fmt.Sprintf("%v", name),
 					QualifiedName: fmt.Sprintf("%v", qname),
 					Type:          fmt.Sprintf("%v", ntype),

@@ -5,6 +5,7 @@ import "context"
 // FileGraphNode represents a node in a file-scoped graph.
 type FileGraphNode struct {
 	ID            string `json:"id"`
+	StableID      string `json:"stable_id,omitempty"`
 	Name          string `json:"name"`
 	QualifiedName string `json:"qualified_name"`
 	Type          string `json:"type"`

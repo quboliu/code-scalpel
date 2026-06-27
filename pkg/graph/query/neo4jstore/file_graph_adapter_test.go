@@ -14,6 +14,7 @@ func TestMapFileGraphResultPreservesFields(t *testing.T) {
 		Truncated:     true,
 		Nodes: []neo4jclient.FileGraphNode{{
 			ID:            "n1",
+			StableID:      "function:pkg_run.Run_abcd",
 			Name:          "Run",
 			QualifiedName: "pkg.Run",
 			Type:          "Function",
@@ -39,7 +40,8 @@ func TestMapFileGraphResultPreservesFields(t *testing.T) {
 		t.Fatalf("nodes len=%d, want 1", len(got.Nodes))
 	}
 	node := got.Nodes[0]
-	if node.ID != "n1" || node.Name != "Run" || node.QualifiedName != "pkg.Run" ||
+	if node.ID != "n1" || node.StableID != "function:pkg_run.Run_abcd" ||
+		node.Name != "Run" || node.QualifiedName != "pkg.Run" ||
 		node.Type != "Function" || node.File != "pkg/run.go" ||
 		node.StartLine != 10 || node.EndLine != 20 || !node.Internal {
 		t.Fatalf("node = %+v, want all node fields preserved", node)

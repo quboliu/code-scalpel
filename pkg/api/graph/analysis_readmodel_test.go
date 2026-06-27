@@ -60,6 +60,52 @@ func TestAnalysisListPackagesUsesInjectedReader(t *testing.T) {
 	}
 }
 
+func TestAnalysisFileDeclarationsReturnsStableIDs(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	projectID := uuid.New()
+	userID := uuid.New()
+	filePath := "pkg/api/server.go"
+	reader := &memstore.NavigationFake{
+		FileDeclarationsFunc: func(_ context.Context, projectID, gotFilePath string) ([]query.EntitySummary, error) {
+			if gotFilePath != filePath {
+				t.Fatalf("file path = %q, want %q", gotFilePath, filePath)
+			}
+			return []query.EntitySummary{{
+				ID:            "function:pkg_api_server.Serve_abcd",
+				Name:          "Serve",
+				Kind:          "Function",
+				QualifiedName: "pkg/api/server.Serve",
+				File:          gotFilePath,
+				StartLine:     42,
+			}}, nil
+		},
+	}
+	svc := NewService(nil, config.GraphConfig{}).WithReadModel(serviceTestReadModel{navigation: reader})
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(userID))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/analysis/file-declarations?file=pkg/api/server.go", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if len(reader.FileDeclarationsCalls) != 1 || reader.FileDeclarationsCalls[0].ProjectID != projectID.String() ||
+		reader.FileDeclarationsCalls[0].FilePath != filePath {
+		t.Fatalf("file declaration calls = %#v, want project/file forwarding", reader.FileDeclarationsCalls)
+	}
+	var got []query.EntitySummary
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != "function:pkg_api_server.Serve_abcd" || got[0].StartLine != 42 {
+		t.Fatalf("file declarations response = %#v, want stable id declaration", got)
+	}
+}
+
 func TestAnalysisPackageImportsUsesInjectedDependencyReader(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

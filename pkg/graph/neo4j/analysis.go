@@ -335,10 +335,14 @@ func (c *Client) GetEntityDetail(ctx context.Context, projectID, entityID string
 
 // GetFileDeclarations returns all declarations in a specific file.
 func (c *Client) GetFileDeclarations(ctx context.Context, projectID, filePath string) ([]EntitySummary, error) {
+	filePathSuffix := "/" + strings.TrimLeft(filePath, "/")
 	return c.queryEntitySummaries(ctx, `
 		MATCH (f:File {project_id: $projectId})-[:DECLARES]->(e)
 		WHERE NOT f:Deleted AND NOT e:Deleted
-		  AND f.file ENDS WITH $filePath
+		  AND (
+		    f.file = $filePath OR f.file ENDS WITH $filePathSuffix
+		    OR e.file = $filePath OR e.file ENDS WITH $filePathSuffix
+		  )
 		RETURN e.id AS id, e.name AS name,
 		       [l IN labels(e) WHERE l <> 'Entity' AND l <> 'Deleted' | l][0] AS kind,
 		       e.qualified_name AS qualified_name, e.file AS file,
@@ -347,8 +351,9 @@ func (c *Client) GetFileDeclarations(ctx context.Context, projectID, filePath st
 		       e.exported AS exported, e.signature AS signature
 		ORDER BY e.start_line
 	`, map[string]any{
-		"projectId": projectID,
-		"filePath":  filePath,
+		"projectId":      projectID,
+		"filePath":       filePath,
+		"filePathSuffix": filePathSuffix,
 	})
 }
 

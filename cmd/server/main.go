@@ -135,6 +135,7 @@ func main() {
 		&models.Project{},
 		&models.Job{},
 		&models.AnalysisRun{},
+		&models.ProjectFileFingerprint{},
 		&models.ArtifactRun{},
 		&models.LexiconTerm{},
 		&models.GraphInsightSnapshot{},
