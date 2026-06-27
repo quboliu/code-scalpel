@@ -6,20 +6,16 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
     AlertCircle,
-    BookOpen,
     Check,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
     ClipboardList,
     Clock3,
-    FolderGit2,
     Globe,
     History,
     LayoutGrid,
     Lock,
-    Network,
-    Palette,
     Plus,
     Search,
     SlidersHorizontal,
@@ -50,26 +46,25 @@ import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { getContributions } from '@/platform/modules/extensions'
+import type { MarketAssetTone, MarketAssetTypeContribution } from '@/platform/modules/types'
 import { formatDate, cn } from '@/lib/utils'
 
 const PAGE_SIZE = 24
 
+const MARKET_ASSET_TYPES = getContributions('market.assetType')
+
 const TYPE_OPTIONS: Array<{ value: MarketAssetTypeFilter; labelKey: string }> = [
     { value: 'all', labelKey: 'market.assets.type.all' },
-    { value: 'codeset', labelKey: 'market.assets.type.codeset' },
-    { value: 'diagram', labelKey: 'market.assets.type.diagram' },
-    { value: 'doc', labelKey: 'market.assets.type.doc' },
-    { value: 'skill', labelKey: 'market.assets.type.skill' },
-    { value: 'diagram_paradigm', labelKey: 'market.assets.type.diagram_paradigm' },
+    ...MARKET_ASSET_TYPES.map((assetType) => ({
+        value: assetType.assetType,
+        labelKey: assetType.labelKey,
+    })),
 ]
 
 const VALID_TYPE_FILTERS: MarketAssetTypeFilter[] = [
     'all',
-    'codeset',
-    'diagram',
-    'doc',
-    'skill',
-    'diagram_paradigm',
+    ...MARKET_ASSET_TYPES.map((assetType) => assetType.assetType),
 ]
 
 const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'markmap', 'excalidraw', 'drawio']
@@ -109,19 +104,15 @@ export default function MarketPage() {
     const [quickLook, setQuickLook] = useState<MarketAsset | null>(null)
     const [filtersOpen, setFiltersOpen] = useState(false)
 
-    const showEngineFilter =
-        typeFilter === 'all' || typeFilter === 'diagram' || typeFilter === 'diagram_paradigm'
+    const selectedTypeContribution = marketAssetTypeContribution(typeFilter)
+    const showEngineFilter = typeFilter === 'all'
+        ? MARKET_ASSET_TYPES.some((assetType) => assetType.facets?.includes('engine'))
+        : Boolean(selectedTypeContribution?.facets?.includes('engine'))
 
     const tagLabelKey = useMemo(() => {
-        switch (typeFilter) {
-            case 'skill':
-                return 'market.assets.facet.category'
-            case 'codeset':
-                return 'market.assets.facet.language'
-            default:
-                return 'market.assets.facet.tag'
-        }
-    }, [typeFilter])
+        if (typeFilter === 'all') return 'market.assets.facet.tag'
+        return selectedTypeContribution?.tagLabelKey ?? 'market.assets.facet.tag'
+    }, [selectedTypeContribution?.tagLabelKey, typeFilter])
 
     useEffect(() => {
         const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300)
@@ -532,20 +523,32 @@ function TagFilterBox({
     )
 }
 
+function marketAssetTypeContribution(kind: MarketAssetTypeFilter): MarketAssetTypeContribution | undefined {
+    if (kind === 'all') return undefined
+    return MARKET_ASSET_TYPES.find((assetType) => assetType.assetType === kind)
+}
+
+function marketKindContribution(kind: MarketAssetKind): MarketAssetTypeContribution | undefined {
+    return MARKET_ASSET_TYPES.find((assetType) => assetType.assetType === kind)
+}
+
 function marketKindIcon(kind: MarketAssetKind, iconName?: string) {
-    if (kind === 'codeset') return <FolderGit2 className="h-3.5 w-3.5" />
-    if (kind === 'diagram') return <Network className="h-3.5 w-3.5" />
-    if (kind === 'doc') return <BookOpen className="h-3.5 w-3.5" />
-    if (kind === 'diagram_paradigm') return <Palette className="h-3.5 w-3.5" />
-    const Icon = lucideIcon(iconName)
+    const contribution = marketKindContribution(kind)
+    const Icon = lucideIcon(iconName ?? contribution?.iconName)
     return <Icon className="h-3.5 w-3.5" />
 }
 
+const marketToneClasses: Record<MarketAssetTone, string> = {
+    emerald: 'border-emerald-100 bg-emerald-50 text-emerald-700',
+    sky: 'border-sky-100 bg-sky-50 text-sky-700',
+    violet: 'border-violet-100 bg-violet-50 text-violet-700',
+    indigo: 'border-indigo-100 bg-indigo-50 text-indigo-700',
+    fuchsia: 'border-fuchsia-100 bg-fuchsia-50 text-fuchsia-700',
+}
+
 function marketKindIconClass(kind: MarketAssetKind) {
-    if (kind === 'codeset') return 'border-emerald-100 bg-emerald-50 text-emerald-700'
-    if (kind === 'diagram') return 'border-sky-100 bg-sky-50 text-sky-700'
-    if (kind === 'doc') return 'border-violet-100 bg-violet-50 text-violet-700'
-    if (kind === 'diagram_paradigm') return 'border-indigo-100 bg-indigo-50 text-indigo-700'
+    const contribution = marketKindContribution(kind)
+    if (contribution) return marketToneClasses[contribution.tone]
     return 'border-fuchsia-100 bg-fuchsia-50 text-fuchsia-700'
 }
 

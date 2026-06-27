@@ -43,22 +43,20 @@ export function enabledModules<T extends ModuleManifest>(modules: readonly T[], 
         if (isModuleEnabled(manifest, overrides)) enabled.add(manifest.id)
     }
 
-    return modules.filter((manifest) => {
-        if (!enabled.has(manifest.id)) return false
-        return (manifest.dependencies ?? []).every((dependency) => enabled.has(dependency) && byId.has(dependency))
-    })
-}
+    let changed = true
+    while (changed) {
+        changed = false
 
-export function isRouteEnabled(pathname: string, modules: readonly ModuleManifest[]): boolean {
-    const activeModules = enabledModules(modules)
-    for (const manifest of activeModules) {
-        for (const route of manifest.contributions.routes ?? []) {
-            if (route.match === 'exact') {
-                if (pathname === route.path) return true
-                continue
+        for (const moduleId of Array.from(enabled)) {
+            const manifest = byId.get(moduleId)
+            const dependenciesSatisfied = (manifest?.dependencies ?? []).every((dependency) => enabled.has(dependency))
+
+            if (!manifest || !dependenciesSatisfied) {
+                enabled.delete(moduleId)
+                changed = true
             }
-            if (pathname === route.path || pathname.startsWith(`${route.path}/`)) return true
         }
     }
-    return false
+
+    return modules.filter((manifest) => enabled.has(manifest.id))
 }

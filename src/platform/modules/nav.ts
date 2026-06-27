@@ -1,7 +1,19 @@
-import type { ModuleNavContribution, ModuleNavTone } from './types'
+import {
+    ArticleNavIcon,
+    CodeNavIcon,
+    DiagramNavIcon,
+    MarketNavIcon,
+    SkillsNavIcon,
+    TackNavIcon,
+    TasksNavIcon,
+    WorkbenchNavIcon,
+    type NavIconComponent,
+} from '@/components/layout/hf-nav-icons'
+import type { ModuleIconId, ModuleNavContribution, ModuleNavTone } from './types'
 import { getEnabledModuleNav } from './registry'
 
-export type ResolvedModuleNavItem = ModuleNavContribution & {
+export type ResolvedModuleNavItem = Omit<ModuleNavContribution, 'iconId'> & {
+    icon: NavIconComponent
     hoverText: string
     iconHover: string
     activeText: string
@@ -59,9 +71,21 @@ const toneClasses: Record<ModuleNavTone, Pick<ResolvedModuleNavItem, 'hoverText'
     },
 }
 
+const iconComponents: Record<ModuleIconId, NavIconComponent> = {
+    code: CodeNavIcon,
+    article: ArticleNavIcon,
+    diagram: DiagramNavIcon,
+    skills: SkillsNavIcon,
+    tack: TackNavIcon,
+    tasks: TasksNavIcon,
+    market: MarketNavIcon,
+    workbench: WorkbenchNavIcon,
+}
+
 export function getResolvedModuleNav(): ResolvedModuleNavItem[] {
-    return getEnabledModuleNav().map((item) => ({
+    return getEnabledModuleNav().map(({ iconId, ...item }) => ({
         ...item,
+        icon: iconComponents[iconId],
         ...toneClasses[item.tone],
     }))
 }

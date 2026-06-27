@@ -37,11 +37,9 @@ export function TopNavbar() {
         router.push('/')
     }
 
-    const isActive = (href: string) => {
-        if (href === '/codesets') {
-            return pathname === '/codesets' || pathname.startsWith('/codesets/')
-        }
-        return pathname === href || pathname.startsWith(href + '/')
+    const isActive = (item: typeof navItems[number]) => {
+        if (item.exact) return pathname === item.href
+        return pathname === item.href || pathname.startsWith(`${item.href}/`)
     }
 
     return (
@@ -65,7 +63,7 @@ export function TopNavbar() {
                     {/* Center: Nav items (HuggingFace style - horizontal list) */}
                     <nav className="ml-auto hidden items-center gap-0.5 lg:flex">
                         {navItems.map((item) => {
-                            const active = isActive(item.href)
+                            const active = isActive(item)
 
                             return (
                                 <Link
@@ -145,7 +143,7 @@ export function TopNavbar() {
                     <nav className="relative border-b bg-background p-3 shadow-lg">
                         <div className="space-y-0.5">
                             {navItems.map((item) => {
-                                const active = isActive(item.href)
+                                const active = isActive(item)
 
                                 return (
                                     <Link

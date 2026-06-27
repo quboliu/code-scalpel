@@ -1,4 +1,4 @@
-import type { NavIconComponent } from '@/components/layout/hf-nav-icons'
+import type { MarketAssetKind } from '@/lib/api'
 
 export type ModuleId =
     | 'codesets'
@@ -11,6 +11,16 @@ export type ModuleId =
     | 'workbench'
 
 export type ModuleFlagKey = `modules.${ModuleId}`
+
+export type ModuleIconId =
+    | 'code'
+    | 'article'
+    | 'diagram'
+    | 'skills'
+    | 'tack'
+    | 'tasks'
+    | 'market'
+    | 'workbench'
 
 export type ModuleNavTone =
     | 'indigo'
@@ -26,7 +36,7 @@ export type ModuleNavContribution = {
     href: string
     labelKey: string
     order: number
-    icon: NavIconComponent
+    iconId: ModuleIconId
     tone: ModuleNavTone
     exact?: boolean
 }
@@ -34,14 +44,57 @@ export type ModuleNavContribution = {
 export type ModuleRouteContribution = {
     path: string
     match?: 'exact' | 'prefix'
+    implementation?: 'app' | 'module'
+    appRoutes?: string[]
 }
+
+export type MarketAssetTypeId = MarketAssetKind
+
+export type MarketAssetTone = 'emerald' | 'sky' | 'violet' | 'indigo' | 'fuchsia'
+
+export type MarketAssetTypeContribution = {
+    assetType: MarketAssetTypeId
+    labelKey: string
+    kindLabelKey: string
+    order: number
+    iconName: string
+    tone: MarketAssetTone
+    facets?: Array<'engine' | 'tag' | 'language' | 'category'>
+    tagLabelKey?: string
+}
+
+export type TaskKindContribution = {
+    kind: string
+    labelKey?: string
+    order: number
+}
+
+export type WorkbenchLauncherContribution = {
+    launcher: string
+    labelKey?: string
+    order: number
+}
+
+export type ModuleExtensionContribution =
+    | {
+          point: 'market.assetType'
+          value: MarketAssetTypeContribution
+      }
+    | {
+          point: 'task.kind'
+          value: TaskKindContribution
+      }
+    | {
+          point: 'workbench.launcher'
+          value: WorkbenchLauncherContribution
+      }
+
+export type ModuleExtensionPoint = ModuleExtensionContribution['point']
 
 export type ModuleContributions = {
     nav?: ModuleNavContribution
     routes?: ModuleRouteContribution[]
-    marketAssetTypes?: string[]
-    taskKinds?: string[]
-    workbenchLaunchers?: string[]
+    extensions?: ModuleExtensionContribution[]
 }
 
 export type ModuleManifest = {

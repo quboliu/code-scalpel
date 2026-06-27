@@ -1,152 +1,13 @@
-import {
-    ArticleNavIcon,
-    CodeNavIcon,
-    DiagramNavIcon,
-    MarketNavIcon,
-    SkillsNavIcon,
-    TackNavIcon,
-    TasksNavIcon,
-    WorkbenchNavIcon,
-} from '@/components/layout/hf-nav-icons'
-import { enabledModules, flagKeyForModule } from './flags'
+import { moduleManifests } from '@/modules'
+import { enabledModules } from './flags'
 import type { ModuleId, ModuleManifest, ModuleNavContribution, ModuleRouteContribution } from './types'
 
-function moduleManifest(
-    input: Omit<ModuleManifest, 'apiVersion' | 'flag' | 'version'> & {
-        version?: string
-    },
-): ModuleManifest {
-    return {
-        ...input,
-        apiVersion: 'module-v1',
-        version: input.version ?? '1.0.0',
-        flag: flagKeyForModule(input.id),
-    }
-}
+export const builtinModules = moduleManifests
 
-export const builtinModules = [
-    moduleManifest({
-        id: 'codesets',
-        labelKey: 'layout.codesets',
-        contributions: {
-            nav: {
-                href: '/codesets',
-                labelKey: 'layout.codesets',
-                order: 10,
-                icon: CodeNavIcon,
-                tone: 'indigo',
-            },
-            routes: [{ path: '/codesets' }],
-            marketAssetTypes: ['codeset'],
-            taskKinds: ['analysis', 'agent', 'qa'],
-        },
-    }),
-    moduleManifest({
-        id: 'doc-collections',
-        labelKey: 'layout.docCollections',
-        contributions: {
-            nav: {
-                href: '/doc-collections',
-                labelKey: 'layout.docCollections',
-                order: 20,
-                icon: ArticleNavIcon,
-                tone: 'yellow',
-            },
-            routes: [{ path: '/doc-collections' }],
-            marketAssetTypes: ['doc'],
-            workbenchLaunchers: ['doc'],
-        },
-    }),
-    moduleManifest({
-        id: 'diagram-sets',
-        labelKey: 'layout.graphTemplates',
-        contributions: {
-            nav: {
-                href: '/diagram-sets',
-                labelKey: 'layout.graphTemplates',
-                order: 30,
-                icon: DiagramNavIcon,
-                tone: 'blue',
-            },
-            routes: [{ path: '/diagram-sets' }],
-            marketAssetTypes: ['diagram', 'diagram_paradigm'],
-            workbenchLaunchers: ['draw'],
-        },
-    }),
-    moduleManifest({
-        id: 'skills',
-        labelKey: 'layout.skills',
-        contributions: {
-            nav: {
-                href: '/skills',
-                labelKey: 'layout.skills',
-                order: 40,
-                icon: SkillsNavIcon,
-                tone: 'red',
-            },
-            routes: [{ path: '/skills' }],
-            marketAssetTypes: ['skill'],
-            taskKinds: ['skill-run'],
-        },
-    }),
-    moduleManifest({
-        id: 'tack',
-        labelKey: 'layout.tack',
-        dependencies: ['skills'],
-        contributions: {
-            nav: {
-                href: '/tack',
-                labelKey: 'layout.tack',
-                order: 50,
-                icon: TackNavIcon,
-                tone: 'blueStrong',
-            },
-            routes: [{ path: '/tack' }],
-        },
-    }),
-    moduleManifest({
-        id: 'tasks',
-        labelKey: 'layout.tasks',
-        contributions: {
-            nav: {
-                href: '/tasks',
-                labelKey: 'layout.tasks',
-                order: 60,
-                icon: TasksNavIcon,
-                tone: 'purple',
-            },
-            routes: [{ path: '/tasks' }],
-        },
-    }),
-    moduleManifest({
-        id: 'market',
-        labelKey: 'layout.market',
-        contributions: {
-            nav: {
-                href: '/market',
-                labelKey: 'layout.market',
-                order: 70,
-                icon: MarketNavIcon,
-                tone: 'pink',
-            },
-            routes: [{ path: '/market' }],
-        },
-    }),
-    moduleManifest({
-        id: 'workbench',
-        labelKey: 'layout.workbench',
-        contributions: {
-            nav: {
-                href: '/workbench',
-                labelKey: 'layout.workbench',
-                order: 80,
-                icon: WorkbenchNavIcon,
-                tone: 'gray',
-            },
-            routes: [{ path: '/workbench' }],
-        },
-    }),
-] as const satisfies readonly ModuleManifest[]
+type OwnedRoute = {
+    module: ModuleManifest
+    route: ModuleRouteContribution
+}
 
 export function getEnabledModules(): ModuleManifest[] {
     return enabledModules(builtinModules)
@@ -172,10 +33,23 @@ function routeMatches(pathname: string, route: ModuleRouteContribution): boolean
     return pathname === route.path || pathname.startsWith(`${route.path}/`)
 }
 
+export function getOwnedRoutes(modules: readonly ModuleManifest[] = builtinModules): OwnedRoute[] {
+    return modules
+        .flatMap((module) =>
+            (module.contributions.routes ?? []).map((route) => ({
+                module,
+                route,
+            })),
+        )
+        .sort((a, b) => b.route.path.length - a.route.path.length)
+}
+
+export function getModuleRouteForPath(pathname: string): OwnedRoute | undefined {
+    return getOwnedRoutes().find(({ route }) => routeMatches(pathname, route))
+}
+
 export function getModuleForPath(pathname: string): ModuleManifest | undefined {
-    return builtinModules.find((module) =>
-        (module.contributions.routes ?? []).some((route) => routeMatches(pathname, route)),
-    )
+    return getModuleRouteForPath(pathname)?.module
 }
 
 export function isModulePathEnabled(pathname: string): boolean {
