@@ -4,18 +4,10 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-    BookOpen,
-    Bot,
     ChevronDown,
-    ClipboardList,
-    FolderGit2,
-    ListTodo,
     LogOut,
     Menu,
-    Network,
-    ShoppingBag,
     X,
-    Sparkles,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { LanguageToggle } from '@/components/ui/language-toggle'
@@ -30,6 +22,17 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Logo } from './logo'
+import {
+    ArticleNavIcon,
+    CodeNavIcon,
+    DiagramNavIcon,
+    MarketNavIcon,
+    SkillsNavIcon,
+    TackNavIcon,
+    TasksNavIcon,
+    WorkbenchNavIcon,
+    type NavIconComponent,
+} from './hf-nav-icons'
 
 export function TopNavbar() {
     const pathname = usePathname()
@@ -38,20 +41,20 @@ export function TopNavbar() {
     const { t } = useI18n()
     const [mobileOpen, setMobileOpen] = useState(false)
 
-    const navItems = [
-        { href: '/codesets', label: t('layout.codesets'), icon: FolderGit2 },
-        { href: '/doc-collections', label: t('layout.docCollections'), icon: BookOpen },
+    const navItems: Array<{ href: string; label: string; icon: NavIconComponent }> = [
+        { href: '/codesets', label: t('layout.codesets'), icon: CodeNavIcon },
+        { href: '/doc-collections', label: t('layout.docCollections'), icon: ArticleNavIcon },
         // templates → diagram-sets 融合 M5（task 202605182307）：
         // 旧图模板兼容路由已删除，统一指向 /diagram-sets。
-        { href: '/diagram-sets', label: t('layout.graphTemplates'), icon: Network },
-        { href: '/skills', label: t('layout.skills'), icon: ClipboardList },
-        { href: '/tack', label: t('layout.tack'), icon: Bot },
-        { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
+        { href: '/diagram-sets', label: t('layout.graphTemplates'), icon: DiagramNavIcon },
+        { href: '/skills', label: t('layout.skills'), icon: SkillsNavIcon },
+        { href: '/tack', label: t('layout.tack'), icon: TackNavIcon },
+        { href: '/tasks', label: t('layout.tasks'), icon: TasksNavIcon },
         // Phase B（资产模型）：移除 /studio 顶导航——「我的资产」已由 per-type 资产模块
         // (codesets/doc-collections/diagram-sets/skills) 承载，社区浏览在 Market；
         // Bucket（草稿盘）作为 Workbench 背后的存储，后续 Phase 接入，不占顶导航。
-        { href: '/market', label: t('layout.market'), icon: ShoppingBag },
-        { href: '/workbench', label: t('layout.workbench'), icon: Sparkles },
+        { href: '/market', label: t('layout.market'), icon: MarketNavIcon },
+        { href: '/workbench', label: t('layout.workbench'), icon: WorkbenchNavIcon },
     ]
 
     const handleLogout = () => {
@@ -91,13 +94,13 @@ export function TopNavbar() {
                                 key={item.href}
                                 href={item.href}
                                 className={cn(
-                                    'flex items-center gap-1.5 rounded-lg px-2 py-1.5 [font-family:var(--font-nav)] text-sm font-medium leading-5 tracking-normal text-black transition-all duration-150',
+                                    'group flex items-center gap-1.5 rounded-lg px-2 py-1.5 [font-family:var(--font-nav)] text-sm font-medium leading-5 tracking-normal text-black transition-all duration-150',
                                     isActive(item.href)
                                         ? 'bg-foreground/[0.06]'
                                         : 'hover:bg-foreground/[0.035]'
                                 )}
                             >
-                                <item.icon className="h-4 w-4" />
+                                <item.icon className="h-5 w-5 shrink-0 drop-shadow-[0_1px_1px_rgba(15,23,42,0.14)] transition-transform duration-150 group-hover:scale-105" />
                                 <span>{item.label}</span>
                             </Link>
                         ))}
@@ -171,7 +174,7 @@ export function TopNavbar() {
                                             : 'hover:bg-muted'
                                     )}
                                 >
-                                    <item.icon className="h-4 w-4" />
+                                    <item.icon className="h-5 w-5 shrink-0 drop-shadow-[0_1px_1px_rgba(15,23,42,0.14)]" />
                                     {item.label}
                                 </Link>
                             ))}
