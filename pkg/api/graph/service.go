@@ -174,6 +174,20 @@ func (s *Service) SetRAGPipeline(pipeline *rag.Pipeline) {
 	s.ragPipeline = pipeline
 }
 
+// WithLLM injects the completion provider used by graph explanations and
+// fallback QA paths.
+func (s *Service) WithLLM(provider generation.CompletionProvider, model string) *Service {
+	if provider == nil || !provider.Available() {
+		return s
+	}
+	s.llmProvider = provider
+	s.llmModel = strings.TrimSpace(model)
+	if s.llmModel == "" {
+		s.llmModel = "deepseek-chat"
+	}
+	return s
+}
+
 // WithReadModel injects typed graph readers after construction.
 func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	if readModel == nil {

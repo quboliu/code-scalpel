@@ -17,13 +17,15 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 // Handler handles agent-related HTTP requests.
 type Handler struct {
-	engine *agent.Engine
-	genCfg config.GenerationConfig
-	memory *memorycore.Store
+	engine        *agent.Engine
+	genCfg        config.GenerationConfig
+	memory        *memorycore.Store
+	runtimeConfig *runtimeconfig.Store
 }
 
 // NewHandler creates a new agent handler.
@@ -37,6 +39,11 @@ func NewHandler(engine *agent.Engine, genCfg ...config.GenerationConfig) *Handle
 
 func (h *Handler) WithMemoryStore(store *memorycore.Store) *Handler {
 	h.memory = store
+	return h
+}
+
+func (h *Handler) WithRuntimeConfig(store *runtimeconfig.Store) *Handler {
+	h.runtimeConfig = store
 	return h
 }
 
@@ -86,6 +93,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 
 	// Workbench endpoints
 	rg.GET("/agent/config", authMiddleware, h.GetConfigHandler)
+	rg.PUT("/agent/config/generation", authMiddleware, h.UpdateGenerationConfigHandler)
+	rg.PUT("/agent/config/embedding", authMiddleware, h.UpdateEmbeddingConfigHandler)
 	rg.PUT("/agent/flags", authMiddleware, h.UpdateFlagHandler)
 	rg.GET("/agent/memory", authMiddleware, h.ListAllMemoriesHandler)
 	rg.POST("/agent/memory/:memory_id/promote", authMiddleware, h.PromoteMemory)
@@ -866,16 +875,23 @@ func (h *Handler) DeleteAnyMemory(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
-// GetConfigHandler returns the current agent + LLM configuration (read-only).
+// GetConfigHandler returns the current agent + AI runtime configuration.
 func (h *Handler) GetConfigHandler(c *gin.Context) {
-	agentCfg := h.engine.AgentConfig()
+	agentCfg := config.AgentConfig{}
+	if h.engine != nil {
+		agentCfg = h.engine.AgentConfig()
+	}
 
-	// Mask API key
-	maskedKey := ""
-	if key := h.genCfg.DeepSeekAPIKey; len(key) > 8 {
-		maskedKey = key[:4] + "****" + key[len(key)-4:]
-	} else if key != "" {
-		maskedKey = "****"
+	var ai runtimeconfig.PublicSnapshot
+	if h.runtimeConfig != nil {
+		snap, err := h.runtimeConfig.Effective(c.Request.Context())
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		ai = snap.Public()
+	} else {
+		ai = runtimeconfig.EnvSnapshot(&config.Config{Generation: h.genCfg}).Public()
 	}
 
 	resp := gin.H{
@@ -890,25 +906,71 @@ func (h *Handler) GetConfigHandler(c *gin.Context) {
 			"memory_enabled":         agentCfg.MemoryEnabled,
 			"enable_evaluation":      agentCfg.EnableEvaluation,
 		},
-		"generation": gin.H{
-			"provider":       h.genCfg.DefaultProvider,
-			"model":          h.genCfg.DefaultModel,
-			"base_url":       h.genCfg.DeepSeekBaseURL,
-			"api_key_masked": maskedKey,
-			"max_tokens":     h.genCfg.DeepSeekMaxTokens,
-			"temperature":    h.genCfg.DeepSeekTemperature,
-			"timeout":        h.genCfg.DeepSeekTimeout.String(),
-		},
-		"feature_flags": h.engine.GetFeatureFlags(),
+		"generation":        ai.Generation,
+		"embedding":         ai.Embedding,
+		"config_source":     ai.Source,
+		"config_updated_at": ai.UpdatedAt,
+		"feature_flags":     map[string]any{},
+	}
+	if h.engine != nil {
+		resp["feature_flags"] = h.engine.GetFeatureFlags()
 	}
 	// Include multi-provider info if registry is available
-	if reg := h.engine.ProviderRegistry(); reg != nil {
-		resp["providers"] = reg.Info()
-		resp["bindings"] = reg.BindingDetails()
-		resp["default_provider"] = reg.Default()
+	if h.engine != nil {
+		if reg := h.engine.ProviderRegistry(); reg != nil {
+			resp["providers"] = reg.Info()
+			resp["bindings"] = reg.BindingDetails()
+			resp["default_provider"] = reg.Default()
+		}
+		resp["token_stats"] = h.engine.TokenStats()
 	}
-	resp["token_stats"] = h.engine.TokenStats()
 	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) UpdateGenerationConfigHandler(c *gin.Context) {
+	if h.runtimeConfig == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "runtime config store is not configured"})
+		return
+	}
+	var req runtimeconfig.GenerationPatch
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	userID, ok := middleware.GetUserID(c)
+	var updatedBy *uuid.UUID
+	if ok {
+		updatedBy = &userID
+	}
+	snap, err := h.runtimeConfig.UpdateGeneration(c.Request.Context(), req, updatedBy)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "updated", "config": snap.Public()})
+}
+
+func (h *Handler) UpdateEmbeddingConfigHandler(c *gin.Context) {
+	if h.runtimeConfig == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "runtime config store is not configured"})
+		return
+	}
+	var req runtimeconfig.EmbeddingPatch
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	userID, ok := middleware.GetUserID(c)
+	var updatedBy *uuid.UUID
+	if ok {
+		updatedBy = &userID
+	}
+	snap, err := h.runtimeConfig.UpdateEmbedding(c.Request.Context(), req, updatedBy)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "updated", "config": snap.Public()})
 }
 
 // ListAllMemoriesHandler returns memories across all projects.

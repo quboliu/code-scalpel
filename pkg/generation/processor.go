@@ -35,6 +35,15 @@ func NewProcessor(db *gorm.DB, cfg config.GenerationConfig, s3 *s3client.Client)
 	}
 }
 
+// NewProcessorWithRuntime creates a generation processor backed by live runtime config.
+func NewProcessorWithRuntime(db *gorm.DB, cfg config.GenerationConfig, llm CompletionProvider, resolver RuntimeGenerationResolver, s3 *s3client.Client) *Processor {
+	return &Processor{
+		db:           db,
+		orchestrator: NewOrchestratorWithRuntime(db, cfg, llm, resolver, s3),
+		pollInterval: defaultPollInterval,
+	}
+}
+
 // Start launches the background generation loop.
 func (p *Processor) Start(ctx context.Context) {
 	go p.run(ctx)
@@ -177,11 +186,20 @@ func (p *Processor) syncQueueDepth(ctx context.Context) {
 func (p *Processor) resolveMetricProvider(ctx context.Context, runID uuid.UUID) string {
 	var run models.GenerationRun
 	if err := p.db.WithContext(ctx).
-		Select("model_provider").
+		Select("model_provider", "model_name").
 		First(&run, "id = ?", runID).Error; err != nil {
 		return "unknown"
 	}
 
+	if strings.EqualFold(strings.TrimSpace(run.ModelProvider), "rule-based") {
+		return "rule-based"
+	}
+	if p.orchestrator.resolver != nil {
+		selection, err := p.orchestrator.resolver.ResolveGeneration(ctx, run.ModelProvider, run.ModelName)
+		if err == nil && strings.TrimSpace(selection.Provider) != "" {
+			return strings.TrimSpace(selection.Provider)
+		}
+	}
 	provider := strings.TrimSpace(p.orchestrator.cfg.ResolveProvider(run.ModelProvider))
 	if provider == "" {
 		return "unknown"

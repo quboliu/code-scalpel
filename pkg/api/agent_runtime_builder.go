@@ -19,12 +19,12 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	routineapi "github.com/quboliu/code-scalpel/backend/pkg/api/routine"
-	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/routine"
 	routinehandlers "github.com/quboliu/code-scalpel/backend/pkg/routine/handlers"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 type agentRuntimeDeps struct {
@@ -68,7 +68,7 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 		return
 	}
 
-	providers := buildProviderRegistry(r.cfg.Generation)
+	providers := buildProviderRegistry(r.cfg.Generation, r.runtimeConfig)
 	providerRegistry := providers.registry
 	llmProvider := providers.firstLLMProvider // for generation tools backward compat
 
@@ -145,7 +145,9 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 
 	deps.drawChatService.WithAgentEngine(agentEngine)
 	deps.docCreationService.WithDocAgentRunner(doccreationapi.NewEngineDocAgentRunner(agentEngine, r.cfg.Agent.MaxTimeout))
-	agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation).WithMemoryStore(deps.memoryStore)
+	agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation).
+		WithMemoryStore(deps.memoryStore).
+		WithRuntimeConfig(r.runtimeConfig)
 	agentHandler.RegisterRoutes(rg, deps.authMiddleware)
 
 	agenttools.RegisterPlatformTools(registry, &agenttools.PlatformDeps{
@@ -192,7 +194,7 @@ func (r *Router) registerRoutineRuntime(rg *gin.RouterGroup, authMiddleware gin.
 }
 
 func (r *Router) registerUnifiedQARuntime(registry *agent.ToolRegistry, agentEngine *agent.Engine, convStore *agent.ConversationStore, graphService *graph.Service, graphSearch query.SearchReader) {
-	embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
+	embProvider := runtimeconfig.NewDynamicEmbeddingProvider(r.runtimeConfig)
 	var qaRetriever *rag.HybridRetriever
 	if embProvider != nil && embProvider.Available() {
 		qaRetriever = rag.NewHybridRetriever(graphSearch, embProvider)

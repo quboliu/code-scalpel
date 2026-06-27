@@ -40,16 +40,35 @@ func ptrStr(p *string) string {
 type Orchestrator struct {
 	db       *gorm.DB
 	cfg      config.GenerationConfig
-	deepseek CompletionProvider
+	llm      CompletionProvider
+	resolver RuntimeGenerationResolver
 	s3       *s3client.Client
+}
+
+// RuntimeGenerationSelection describes the currently active generation runtime.
+type RuntimeGenerationSelection struct {
+	Provider   string
+	Model      string
+	Configured bool
+}
+
+// RuntimeGenerationResolver resolves provider/model defaults from a live store.
+type RuntimeGenerationResolver interface {
+	ResolveGeneration(ctx context.Context, requestedProvider, requestedModel string) (RuntimeGenerationSelection, error)
 }
 
 // NewOrchestrator creates a new generation orchestrator.
 func NewOrchestrator(db *gorm.DB, cfg config.GenerationConfig, s3 *s3client.Client) *Orchestrator {
+	return NewOrchestratorWithRuntime(db, cfg, NewDeepSeekClient(cfg), nil, s3)
+}
+
+// NewOrchestratorWithRuntime creates an orchestrator backed by a live provider.
+func NewOrchestratorWithRuntime(db *gorm.DB, cfg config.GenerationConfig, llm CompletionProvider, resolver RuntimeGenerationResolver, s3 *s3client.Client) *Orchestrator {
 	return &Orchestrator{
 		db:       db,
 		cfg:      cfg,
-		deepseek: NewDeepSeekClient(cfg),
+		llm:      llm,
+		resolver: resolver,
 		s3:       s3,
 	}
 }
@@ -85,7 +104,7 @@ func (o *Orchestrator) ExecuteRun(ctx context.Context, runID uuid.UUID) (runErr 
 		return err
 	}
 
-	selection, err := o.resolveExecutionSelection(execData.Run)
+	selection, err := o.resolveExecutionSelection(ctx, execData.Run)
 	if err != nil {
 		recorder.Fail(err, nil)
 		return err
@@ -387,36 +406,64 @@ func (o *Orchestrator) loadInsightSnapshot(ctx context.Context, projectID uuid.U
 	return &parsed, version, nil
 }
 
-func (o *Orchestrator) resolveExecutionSelection(run models.GenerationRun) (executionSelection, error) {
-	provider := o.cfg.ResolveProvider(run.ModelProvider)
-	model := strings.TrimSpace(run.ModelName)
+func (o *Orchestrator) resolveExecutionSelection(ctx context.Context, run models.GenerationRun) (executionSelection, error) {
+	requestedProvider := strings.TrimSpace(run.ModelProvider)
+	requestedModel := strings.TrimSpace(run.ModelName)
+	if strings.EqualFold(requestedProvider, "rule-based") {
+		return deterministicSelection(requestedModel), nil
+	}
+
+	if o.resolver != nil {
+		resolved, err := o.resolver.ResolveGeneration(ctx, requestedProvider, requestedModel)
+		if err != nil {
+			return executionSelection{}, err
+		}
+		if strings.EqualFold(resolved.Provider, "rule-based") {
+			return deterministicSelection(resolved.Model), nil
+		}
+		if !resolved.Configured || o.llm == nil || !o.llm.Available() {
+			return executionSelection{}, fmt.Errorf("generation provider %q is not configured", resolved.Provider)
+		}
+		return executionSelection{
+			Provider:      resolved.Provider,
+			Model:         resolved.Model,
+			Engine:        resolved.Provider,
+			Deterministic: false,
+		}, nil
+	}
+
+	provider := o.cfg.ResolveProvider(requestedProvider)
+	if provider == "rule-based" {
+		return deterministicSelection(requestedModel), nil
+	}
+	model := requestedModel
 	if model == "" {
 		model = o.cfg.DefaultModelFor(provider)
 	}
-
-	switch provider {
-	case "deepseek":
-		if o.deepseek == nil || !o.deepseek.Available() {
-			return executionSelection{}, errors.New("deepseek provider selected but no DeepSeek API key is configured")
-		}
-		return executionSelection{
-			Provider:      provider,
-			Model:         model,
-			Engine:        provider,
-			Deterministic: false,
-		}, nil
-	case "rule-based":
-		if model == "" {
-			model = "deterministic-markdown-v1"
-		}
-		return executionSelection{
-			Provider:      provider,
-			Model:         model,
-			Engine:        ruleBasedEngine,
-			Deterministic: true,
-		}, nil
-	default:
+	if provider != "deepseek" {
 		return executionSelection{}, fmt.Errorf("unsupported execution provider %q", provider)
+	}
+	if o.llm == nil || !o.llm.Available() {
+		return executionSelection{}, errors.New("deepseek provider selected but no DeepSeek API key is configured")
+	}
+	return executionSelection{
+		Provider:      provider,
+		Model:         model,
+		Engine:        provider,
+		Deterministic: false,
+	}, nil
+}
+
+func deterministicSelection(model string) executionSelection {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		model = "deterministic-markdown-v1"
+	}
+	return executionSelection{
+		Provider:      "rule-based",
+		Model:         model,
+		Engine:        ruleBasedEngine,
+		Deterministic: true,
 	}
 }
 
@@ -430,7 +477,7 @@ func (o *Orchestrator) generateArtifact(ctx context.Context, execData *execution
 		return nil, err
 	}
 
-	completion, err := o.deepseek.Complete(ctx, CompletionRequest{
+	completion, err := o.llm.Complete(ctx, CompletionRequest{
 		Model:        selection.Model,
 		SystemPrompt: systemPrompt,
 		UserPrompt:   userPrompt,

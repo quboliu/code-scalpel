@@ -44,6 +44,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 	"github.com/quboliu/code-scalpel/backend/pkg/scripts"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 	"github.com/quboliu/code-scalpel/backend/pkg/worker"
@@ -312,11 +313,13 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	generationProcessor := generationruntime.NewProcessor(db, cfg.Generation, s3)
+	runtimeConfig := runtimeconfig.NewStore(db, cfg)
+	llmProvider := runtimeconfig.NewDynamicCompletionProvider(runtimeConfig)
+	generationProcessor := generationruntime.NewProcessorWithRuntime(db, cfg.Generation, llmProvider, runtimeConfig, s3)
 	generationProcessor.Start(ctx)
 
 	eventPublisher := events.NewPublisher(db)
-	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, neo4jClient, s3)).
+	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, runtimeConfig, neo4jClient, s3)).
 		WithEventPublisher(eventPublisher).
 		WithMemoryStore(memorycore.NewStore(db, nil))
 	artifactProcessor.Start(ctx)
@@ -722,7 +725,7 @@ func (p artifactDiagramPublisher) PublishDiagram(ctx context.Context, projectID 
 	return artifact.DiagramAsset{ID: diagram.ID, Version: version.ID, Name: diagram.Name, Engine: diagram.Engine}, nil
 }
 
-func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jclient.Client, s3 *s3client.Client) map[models.ArtifactTrack]artifact.Handler {
+func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, runtimeStore *runtimeconfig.Store, neo4jClient *neo4jclient.Client, s3 *s3client.Client) map[models.ArtifactTrack]artifact.Handler {
 	var embeddingGraph artifact.EmbeddingGraph
 	var lexiconGraph lexicon.GraphReader
 	if neo4jClient != nil {
@@ -730,9 +733,14 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 		lexiconGraph = lexicon.NewNeo4jGraphReader(neo4jClient)
 	}
 
-	embeddingProvider := generationruntime.NewOpenAIEmbeddingClient(cfg.Embedding)
-	llmProvider := generationruntime.NewDeepSeekClient(cfg.Generation)
-	lexiconModel := cfg.Generation.DefaultModelFor(cfg.Generation.ResolveProvider(""))
+	snapshot, err := runtimeStore.Effective(context.Background())
+	if err != nil {
+		slog.Warn("failed to load runtime AI config; falling back to environment", "error", err)
+		snapshot = runtimeconfig.EnvSnapshot(cfg)
+	}
+	embeddingProvider := runtimeconfig.NewDynamicEmbeddingProvider(runtimeStore)
+	llmProvider := runtimeconfig.NewDynamicCompletionProvider(runtimeStore)
+	lexiconModel := snapshot.Generation.Model
 	lexiconEngine := lexicon.NewEngine(db, lexiconGraph, llmProvider, lexiconModel).
 		WithSymbolGlossaryOptions(lexicon.SymbolGlossaryOptions{
 			FileLimit: cfg.Worker.LexiconSymbolFileLimit,

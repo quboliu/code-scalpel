@@ -52,11 +52,11 @@ type AgentConfig struct {
 
 // EmbeddingConfig holds embedding provider settings for RAG.
 type EmbeddingConfig struct {
-	Provider       string `env:"EMBEDDING_PROVIDER" envDefault:"openai"`
-	Model          string `env:"EMBEDDING_MODEL" envDefault:"text-embedding-3-small"`
-	BaseURL        string `env:"EMBEDDING_BASE_URL" envDefault:"https://api.openai.com/v1"`
+	Provider       string `env:"EMBEDDING_PROVIDER" envDefault:"siliconflow"`
+	Model          string `env:"EMBEDDING_MODEL" envDefault:"BAAI/bge-m3"`
+	BaseURL        string `env:"EMBEDDING_BASE_URL" envDefault:"https://api.siliconflow.cn/v1"`
 	APIKey         string `env:"EMBEDDING_API_KEY" envDefault:""`
-	Dimensions     int    `env:"EMBEDDING_DIMENSIONS" envDefault:"1536"`
+	Dimensions     int    `env:"EMBEDDING_DIMENSIONS" envDefault:"1024"`
 	SendDimensions bool   `env:"EMBEDDING_SEND_DIMENSIONS" envDefault:"false"`
 }
 
@@ -156,7 +156,7 @@ type GraphConfig struct {
 	InsightsBuildOnSuccess           bool          `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_ENABLED" envDefault:"true"`
 	InsightsBuildTimeout             time.Duration `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_TIMEOUT" envDefault:"45s"`
 	InsightsBuildConcurrency         int           `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_CONCURRENCY" envDefault:"1"`
-	LayoutStructuralPackageThreshold int `env:"GRAPH_LAYOUT_STRUCTURAL_PACKAGE_THRESHOLD" envDefault:"8"`
+	LayoutStructuralPackageThreshold int           `env:"GRAPH_LAYOUT_STRUCTURAL_PACKAGE_THRESHOLD" envDefault:"8"`
 	// 力导向布局子进程（ADR 0023 修订三 / M1）。取代旧 ELK 摆位。
 	// LayoutForcemapNodeCmd：node 可执行；LayoutForcemapScript：CLI 入口（JSON 协议，免 proto）。
 	LayoutForcemapNodeCmd string `env:"GRAPH_LAYOUT_FORCEMAP_NODE_CMD" envDefault:"node"`

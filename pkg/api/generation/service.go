@@ -1,6 +1,7 @@
 package generation
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 var (
@@ -30,18 +32,26 @@ var (
 	ErrGenerationSourceJobNotSuccessful    = errors.New("source analysis job is not successful")
 	ErrGenerationSourceFingerprintMissing  = errors.New("source fingerprint missing")
 	ErrGenerationUnsupportedProvider       = errors.New("unsupported generation provider")
+	ErrGenerationProviderNotConfigured     = errors.New("generation provider is not configured")
 	ErrInvalidJSONPayload                  = errors.New("invalid JSON payload")
 )
 
 // Service handles generation run business logic.
 type Service struct {
-	db  *gorm.DB
-	cfg config.GenerationConfig
+	db            *gorm.DB
+	cfg           config.GenerationConfig
+	runtimeConfig *runtimeconfig.Store
 }
 
 // NewService creates a new generation service.
 func NewService(db *gorm.DB, cfg config.GenerationConfig) *Service {
 	return &Service{db: db, cfg: cfg}
+}
+
+// WithRuntimeConfig makes new generation runs default to the active runtime config.
+func (s *Service) WithRuntimeConfig(store *runtimeconfig.Store) *Service {
+	s.runtimeConfig = store
+	return s
 }
 
 // CreateRun creates a new generation run.
@@ -534,6 +544,17 @@ func mergeRevisionRequestConfig(raw string, artifactID uuid.UUID, comment string
 }
 
 func (s *Service) resolveProviderDefaults(requestedProvider, requestedModel string) (string, string, error) {
+	if s.runtimeConfig != nil {
+		selection, err := s.runtimeConfig.ResolveGeneration(context.Background(), requestedProvider, requestedModel)
+		if err != nil {
+			return "", "", err
+		}
+		if !selection.Configured {
+			return "", "", ErrGenerationProviderNotConfigured
+		}
+		return selection.Provider, selection.Model, nil
+	}
+
 	provider := s.cfg.ResolveProvider(requestedProvider)
 	switch provider {
 	case "deepseek", "rule-based":

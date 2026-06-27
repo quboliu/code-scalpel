@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 type providerRegistryBuild struct {
@@ -13,16 +15,35 @@ type providerRegistryBuild struct {
 	firstLLMProvider generationruntime.CompletionProvider
 }
 
-func buildProviderRegistry(cfg config.GenerationConfig) providerRegistryBuild {
+func buildProviderRegistry(cfg config.GenerationConfig, runtimeStore ...*runtimeconfig.Store) providerRegistryBuild {
 	providerRegistry := agent.NewProviderRegistry()
 
 	var firstLLMProvider generationruntime.CompletionProvider
+
+	if len(runtimeStore) > 0 && runtimeStore[0] != nil {
+		snap, err := runtimeStore[0].Effective(context.Background())
+		if err != nil {
+			slog.Warn("failed to load runtime provider config", "error", err)
+		} else {
+			dynamicProvider := runtimeconfig.NewDynamicCompletionProvider(runtimeStore[0])
+			firstLLMProvider = dynamicProvider
+			registerLLMProvider(providerRegistry, agent.ProviderEntry{
+				Name:              "configured",
+				Provider:          agentLLMAdapter{dynamicProvider},
+				Model:             snap.Generation.Model,
+				ContextWindowSize: snap.Generation.ContextWindowSize,
+				Priority:          100,
+			})
+		}
+	}
 
 	// Register DeepSeek (backward-compatible with DEEPSEEK_* env vars).
 	if cfg.HasDeepSeekCredentials() {
 		dsClient := generationruntime.NewDeepSeekClient(cfg)
 		if dsClient != nil && dsClient.Available() {
-			firstLLMProvider = dsClient
+			if firstLLMProvider == nil {
+				firstLLMProvider = dsClient
+			}
 			llmModel := cfg.DefaultModel
 			if llmModel == "" {
 				llmModel = "deepseek-chat"

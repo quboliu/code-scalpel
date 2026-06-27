@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -47,6 +48,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/routine"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 	"github.com/quboliu/code-scalpel/backend/pkg/scripts"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -61,6 +63,7 @@ type Router struct {
 	// through to the Space service so GetTree / GetContent hit Redis first.
 	// Nil-tolerant — NoopClient bridges dev environments without redis.
 	cacheClient         *cache.Client
+	runtimeConfig       *runtimeconfig.Store
 	graphSvc            *graph.Service
 	generationProcessor *generationruntime.Processor
 	diagramRunner       *diagramsets.Runner
@@ -73,11 +76,12 @@ type Router struct {
 // NewRouter creates a new Router with all dependencies.
 func NewRouter(db *gorm.DB, cfg *config.Config, neo4j *neo4jClient.Client, s3 *s3Client.Client, cacheClient *cache.Client) *Router {
 	return &Router{
-		db:          db,
-		cfg:         cfg,
-		neo4jClient: neo4j,
-		s3Client:    s3,
-		cacheClient: cacheClient,
+		db:            db,
+		cfg:           cfg,
+		neo4jClient:   neo4j,
+		s3Client:      s3,
+		cacheClient:   cacheClient,
+		runtimeConfig: runtimeconfig.NewStore(db, cfg),
 	}
 }
 
@@ -131,35 +135,33 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// API server 跑 distroless 镜像、起不了 ELK 的 node 子进程，故此处不再注入
 	// 进程内 precomputer；布局计算统一由持有 layoutPrecomputer 的 worker 完成。
 	graphReadModel := readmodel.NewNeo4j(r.neo4jClient)
-	graphService := graph.NewService(r.db, r.cfg.Graph, r.cfg.Generation).WithReadModel(graphReadModel)
+	runtimeSnapshot, err := r.runtimeConfig.Effective(context.Background())
+	if err != nil {
+		slog.Warn("failed to load runtime AI config; falling back to environment", "error", err)
+		runtimeSnapshot = runtimeconfig.EnvSnapshot(r.cfg)
+	}
+	llmProvider := runtimeconfig.NewDynamicCompletionProvider(r.runtimeConfig)
+	embeddingProvider := runtimeconfig.NewDynamicEmbeddingProvider(r.runtimeConfig)
+
+	graphService := graph.NewService(r.db, r.cfg.Graph).WithReadModel(graphReadModel)
+	if llmProvider.Available() {
+		graphService.WithLLM(llmProvider, runtimeSnapshot.Generation.Model)
+	}
 	r.graphSvc = graphService
 	filesService := files.NewService(r.db, r.s3Client)
 
 	// Wire up RAG pipeline if embedding credentials are configured
-	if r.cfg.Embedding.HasEmbeddingCredentials() {
-		embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
-		if embProvider != nil && embProvider.Available() {
-			var llmProvider generationruntime.CompletionProvider
-			if r.cfg.Generation.HasDeepSeekCredentials() {
-				llmProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
-			}
-			if llmProvider != nil && llmProvider.Available() {
-				llmModel := r.cfg.Generation.DefaultModel
-				if llmModel == "" {
-					llmModel = "deepseek-chat"
-				}
-				ragPipeline := rag.NewPipeline(
-					graphReadModel.SearchReader(),
-					graphReadModel.GraphSchemaReader(),
-					graphReadModel.ParentEntityReader(),
-					embProvider,
-					llmProvider,
-					llmModel,
-					filesService,
-				)
-				graphService.SetRAGPipeline(ragPipeline)
-			}
-		}
+	if embeddingProvider.Available() && llmProvider.Available() {
+		ragPipeline := rag.NewPipeline(
+			graphReadModel.SearchReader(),
+			graphReadModel.GraphSchemaReader(),
+			graphReadModel.ParentEntityReader(),
+			embeddingProvider,
+			llmProvider,
+			runtimeSnapshot.Generation.Model,
+			filesService,
+		)
+		graphService.SetRAGPipeline(ragPipeline)
 	}
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 
@@ -168,14 +170,12 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// StartBackgroundTasks so its lifetime tracks the API server's ctx.
 	diagramQueue := diagramsets.NewQueue(r.db)
 	var diagramEmbedder diagramsets.EmbedProvider
-	diagramEmbModel := r.cfg.Embedding.Model
+	diagramEmbModel := runtimeSnapshot.Embedding.Model
 	if diagramEmbModel == "" {
-		diagramEmbModel = "text-embedding-3-small"
+		diagramEmbModel = "BAAI/bge-m3"
 	}
-	if r.cfg.Embedding.HasEmbeddingCredentials() {
-		if p := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding); p != nil && p.Available() {
-			diagramEmbedder = p
-		}
+	if embeddingProvider.Available() {
+		diagramEmbedder = embeddingProvider
 	}
 	diagramSetService := diagramset.NewService(r.db).WithIndexer(diagramQueue)
 	if diagramEmbedder != nil {
@@ -186,7 +186,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		Queue:   diagramQueue,
 		Indexer: diagramIndexer,
 	})
-	memoryStore := memorycore.NewStore(r.db, generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding))
+	memoryStore := memorycore.NewStore(r.db, embeddingProvider)
 
 	// Draw V3: diagram thumbnail pre-render pipeline (task 202605210841).
 	// The reconciler renders /diagram-sets card previews server-side so the
@@ -216,20 +216,14 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
 	// produce real LLM output instead of placeholder stubs.
-	if r.cfg.Generation.HasDeepSeekCredentials() {
-		dsClient := generationruntime.NewDeepSeekClient(r.cfg.Generation)
-		if dsClient != nil && dsClient.Available() {
-			docExtractionModel := r.cfg.Generation.DefaultModel
-			if docExtractionModel == "" {
-				docExtractionModel = "deepseek-chat"
-			}
-			docCollectionService.WithLLM(dsClient, docExtractionModel)
-			docCreationService.WithLLM(doccreationapi.NewDocumentCompletionProvider(dsClient), docExtractionModel)
-			docCreationService.WithDLPScanner(doccreationapi.NewDocumentDLPScanner(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: dsClient}, docExtractionModel)))))
-			diagramParadigmService.WithLLM(dsClient, docExtractionModel)
-		}
+	if llmProvider.Available() {
+		docExtractionModel := runtimeSnapshot.Generation.Model
+		docCollectionService.WithLLM(llmProvider, docExtractionModel)
+		docCreationService.WithLLM(doccreationapi.NewDocumentCompletionProvider(llmProvider), docExtractionModel)
+		docCreationService.WithDLPScanner(doccreationapi.NewDocumentDLPScanner(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: llmProvider}, docExtractionModel)))))
+		diagramParadigmService.WithLLM(llmProvider, docExtractionModel)
 	}
-	generationService := generation.NewService(r.db, r.cfg.Generation)
+	generationService := generation.NewService(r.db, r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
 	profileService := profile.NewService(r.db)
 	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
 	artifactService := artifactapi.NewService(r.db, artifactapi.NewGenerationRevisionRunCreator(generationService), artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
@@ -250,7 +244,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// endpoints respond 503 in that case so dev environments without the
 	// sidecar stay functional.
 	spaceCollabService := spaceapi.NewCollabService(r.db, r.cfg.Collab)
-	r.generationProcessor = generationruntime.NewProcessor(r.db, r.cfg.Generation, r.s3Client)
+	r.generationProcessor = generationruntime.NewProcessorWithRuntime(r.db, r.cfg.Generation, llmProvider, r.runtimeConfig, r.s3Client)
 
 	// Create handlers
 	authHandler := auth.NewHandler(authService)

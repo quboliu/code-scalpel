@@ -68,6 +68,8 @@ func (h *Handler) CreateRun(c *gin.Context) {
 			c.JSON(http.StatusConflict, ErrorResponse{Error: "Selected source analysis job does not contain a source fingerprint"})
 		case errors.Is(err, ErrGenerationUnsupportedProvider):
 			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Unsupported generation provider"})
+		case errors.Is(err, ErrGenerationProviderNotConfigured):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "Generation provider is not configured"})
 		case errors.Is(err, ErrInvalidJSONPayload):
 			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid JSON payload in request_config"})
 		default:

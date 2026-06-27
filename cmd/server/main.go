@@ -208,6 +208,7 @@ func main() {
 		&models.EventSubscription{},
 		&models.Script{},
 		&models.Hook{},
+		&models.RuntimeConfig{},
 		// task 202606130151-graph-map-visualization（ADR 0023）：地图瓦片 + manifest + 版本指针
 		&models.GraphMapTile{},
 		&models.GraphMapManifest{},
