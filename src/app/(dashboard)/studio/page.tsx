@@ -7,9 +7,7 @@ import {
     Check,
     ChevronDown,
     Clock,
-    FileText,
     LayoutGrid,
-    Network,
     Plus,
     Search,
     Settings2,
@@ -42,13 +40,19 @@ import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { cn } from '@/lib/utils'
+import { getLucideIcon } from '@/platform/modules/lucide-icon'
+import { getStudioAssetRuntime, getStudioAssetRuntimes } from '@/platform/modules/runtime-registry'
+import type { StudioAssetRuntimeContribution } from '@/platform/modules/runtime-types'
 
 const PAGE_SIZE = 24
+const STUDIO_ASSET_RUNTIMES = getStudioAssetRuntimes()
 
 const TYPE_OPTIONS: Array<{ value: StudioAssetTypeFilter; labelKey: string }> = [
     { value: 'all', labelKey: 'studio.assets.type.all' },
-    { value: 'diagram', labelKey: 'studio.assets.type.diagram' },
-    { value: 'doc', labelKey: 'studio.assets.type.doc' },
+    ...STUDIO_ASSET_RUNTIMES.map((runtime) => ({
+        value: runtime.kind,
+        labelKey: runtime.labelKey,
+    })),
 ]
 
 const STATUS_OPTIONS: Array<{ value: StudioAssetStatusFilter; labelKey: string }> = [
@@ -149,12 +153,7 @@ export default function StudioPage() {
 
     const openAsset = useCallback(
         (asset: StudioAsset) => {
-            if (asset.kind === 'diagram') {
-                router.push(`/workbench/draw#load-diagram=${encodeURIComponent(asset.id)}`)
-                return
-            }
-
-            router.push(`/workbench/doc?doc=${encodeURIComponent(asset.id)}`)
+            getStudioAssetRuntime(asset.kind)?.openAsset(asset, { router })
         },
         [router],
     )
@@ -260,7 +259,7 @@ export default function StudioPage() {
                 label: t(option.labelKey),
                 selected: typeFilter === option.value,
                 onToggle: () => setTypeFilter(option.value),
-                icon: option.value === 'diagram' ? <Network className="h-3.5 w-3.5" /> : option.value === 'doc' ? <FileText className="h-3.5 w-3.5" /> : undefined,
+                icon: studioFilterIcon(option.value),
             })),
         },
         {
@@ -426,6 +425,9 @@ export default function StudioPage() {
 function CreateMenu() {
     const router = useRouter()
     const { t } = useI18n()
+    const createOptions = STUDIO_ASSET_RUNTIMES
+        .filter((runtime) => runtime.create)
+        .sort((a, b) => (a.create?.order ?? a.order) - (b.create?.order ?? b.order))
 
     return (
         <DropdownMenu>
@@ -438,14 +440,18 @@ function CreateMenu() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
                 <DropdownMenuLabel>{t('studio.assets.newMenuLabel')}</DropdownMenuLabel>
-                <DropdownMenuItem onSelect={() => router.push('/workbench/draw')}>
-                    <Network className="mr-2 h-4 w-4" />
-                    {t('studio.assets.newDiagram')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => router.push('/workbench/doc')}>
-                    <FileText className="mr-2 h-4 w-4" />
-                    {t('studio.assets.newDoc')}
-                </DropdownMenuItem>
+                {createOptions.map((runtime) => {
+                    const create = runtime.create
+                    if (!create) return null
+                    const Icon = getLucideIcon(create.iconName ?? runtime.iconName, LayoutGrid)
+
+                    return (
+                        <DropdownMenuItem key={runtime.kind} onSelect={() => router.push(create.href)}>
+                            <Icon className="mr-2 h-4 w-4" />
+                            {t(create.labelKey)}
+                        </DropdownMenuItem>
+                    )
+                })}
             </DropdownMenuContent>
         </DropdownMenu>
     )
@@ -466,11 +472,12 @@ function StudioAssetCard({
 }) {
     const { t } = useI18n()
     const title = asset.title.trim() || t('studio.assets.untitled')
-    const isDiagram = asset.kind === 'diagram'
+    const runtime = getStudioAssetRuntime(asset.kind)
+    const Icon = getLucideIcon(runtime?.iconName, LayoutGrid)
     const relative = formatRelativeTime(asset.updated_at, locale)
     const attached = new Set(asset.label_ids)
     const cardLabels = labels.filter((label) => attached.has(label.id))
-    const tags = studioTags(asset, cardLabels, t)
+    const tags = studioTags(asset, cardLabels, t, runtime)
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -492,10 +499,10 @@ function StudioAssetCard({
                 title={title}
                 titleText={title}
                 description={asset.has_unpublished_changes ? t('studio.assets.hasUnpublishedChanges') : undefined}
-                emptyDescription={isDiagram ? asset.engine || t('studio.assets.kind.diagram') : t('studio.assets.kind.doc')}
-                typeLabel={isDiagram ? t('studio.assets.kind.diagram') : t('studio.assets.kind.doc')}
-                typeIcon={isDiagram ? <Network className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
-                typeIconClassName={isDiagram ? 'border-sky-100 bg-sky-50 text-sky-700' : 'border-violet-100 bg-violet-50 text-violet-700'}
+                emptyDescription={runtime?.emptyDescription?.(asset, t) ?? t(`studio.assets.kind.${asset.kind}`)}
+                typeLabel={runtime ? t(runtime.kindLabelKey) : t(`studio.assets.kind.${asset.kind}`)}
+                typeIcon={<Icon className="h-3.5 w-3.5" />}
+                typeIconClassName={runtime?.iconClassName ?? 'border-neutral-100 bg-neutral-50 text-neutral-700'}
                 updatedLabel={relative ? t('studio.assets.updatedRelative', { time: relative }) : t('studio.assets.updatedUnknown')}
                 updatedTitle={asset.updated_at}
                 tags={tags}
@@ -520,11 +527,17 @@ function StudioAssetCard({
     )
 }
 
-function studioTags(asset: StudioAsset, labels: StudioLabel[], t: (key: string, vars?: Record<string, string | number>) => string): AssetCardTag[] {
-    const tags: AssetCardTag[] = []
-    if (asset.kind === 'diagram' && asset.engine) {
-        tags.push({ key: 'engine', label: asset.engine, variant: 'engine', value: asset.engine })
-    }
+function studioTags(
+    asset: StudioAsset,
+    labels: StudioLabel[],
+    t: (key: string, vars?: Record<string, string | number>) => string,
+    runtime?: StudioAssetRuntimeContribution,
+): AssetCardTag[] {
+    const tags: AssetCardTag[] =
+        runtime?.tags?.(asset, t).map((tag) => ({
+            ...tag,
+            style: tag.style as CSSProperties | undefined,
+        })) ?? []
     tags.push({
         key: 'status',
         label: t(`studio.assets.status.${asset.status}`),
@@ -551,6 +564,14 @@ function studioTags(asset: StudioAsset, labels: StudioLabel[], t: (key: string, 
         })
     }
     return tags
+}
+
+function studioFilterIcon(value: StudioAssetTypeFilter) {
+    if (value === 'all') return undefined
+    const runtime = getStudioAssetRuntime(value)
+    if (!runtime) return undefined
+    const Icon = getLucideIcon(runtime.iconName, LayoutGrid)
+    return <Icon className="h-3.5 w-3.5" />
 }
 
 function labelChipStyle(color?: string): CSSProperties {

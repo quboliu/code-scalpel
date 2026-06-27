@@ -26,6 +26,18 @@ export const codesetsModule = defineModule({
                     tagLabelKey: 'market.assets.facet.language',
                 },
             },
+            {
+                point: 'workbench.launcher',
+                value: {
+                    launcher: 'code',
+                    href: '/workbench/code',
+                    titleKey: 'workbench.home.newCode.title',
+                    descriptionKey: 'workbench.home.newCode.desc',
+                    iconName: 'code-2',
+                    iconClassName: 'text-sky-700 bg-sky-50 border-sky-100',
+                    order: 30,
+                },
+            },
             { point: 'task.kind', value: { kind: 'analysis', order: 10 } },
             { point: 'task.kind', value: { kind: 'agent', order: 20 } },
             { point: 'task.kind', value: { kind: 'qa', order: 30 } },

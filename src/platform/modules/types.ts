@@ -60,6 +60,7 @@ export type MarketAssetTypeContribution = {
     iconName: string
     tone: MarketAssetTone
     facets?: Array<'engine' | 'tag' | 'language' | 'category'>
+    engineOptions?: string[]
     tagLabelKey?: string
 }
 
@@ -71,7 +72,11 @@ export type TaskKindContribution = {
 
 export type WorkbenchLauncherContribution = {
     launcher: string
-    labelKey?: string
+    href: string
+    titleKey: string
+    descriptionKey: string
+    iconName: string
+    iconClassName: string
     order: number
 }
 

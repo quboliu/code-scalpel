@@ -26,7 +26,18 @@ export const docCollectionsModule = defineModule({
                     tagLabelKey: 'market.assets.facet.tag',
                 },
             },
-            { point: 'workbench.launcher', value: { launcher: 'doc', order: 20 } },
+            {
+                point: 'workbench.launcher',
+                value: {
+                    launcher: 'doc',
+                    href: '/workbench/doc',
+                    titleKey: 'workbench.home.newDoc.title',
+                    descriptionKey: 'workbench.home.newDoc.desc',
+                    iconName: 'file-text',
+                    iconClassName: 'text-emerald-700 bg-emerald-50 border-emerald-100',
+                    order: 20,
+                },
+            },
         ],
     },
 })

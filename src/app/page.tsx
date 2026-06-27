@@ -5,11 +5,9 @@ import Link from 'next/link'
 import {
     AlertTriangle,
     ArrowRight,
-    BookOpen,
     Bot,
     FileCode2,
     GitBranch,
-    Layers,
     Network,
     Sparkles,
     Workflow,
@@ -21,13 +19,16 @@ import { CodeTickerBackground } from '@/components/decor/code-ticker-background'
 import { AnatomyDiagram } from '@/components/home/anatomy/AnatomyDiagram'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { api, type MarketAsset } from '@/lib/api'
+import { api, type MarketAsset, type MarketAssetKind } from '@/lib/api'
 import { langColor } from '@/lib/lang-color'
+import { getContributions } from '@/platform/modules/extensions'
+import { getLucideIcon, type LucideIconComponent } from '@/platform/modules/lucide-icon'
+import { getMarketAssetRuntime } from '@/platform/modules/runtime-registry'
+import type { MarketAssetTone } from '@/platform/modules/types'
 
 // ───── 首页真实内容 feed（对标 HF：一上来就是真实内容，借皮不借骨）─────
-type FeedKind = 'codeset' | 'diagram' | 'doc' | 'skill' | 'diagram_paradigm'
 type FeedItem = {
-    kind: FeedKind
+    kind: MarketAssetKind
     id: string
     title: string
     desc?: string
@@ -38,17 +39,11 @@ type FeedItem = {
     href: string
 }
 
-const KIND_HREF: Record<string, string> = {
-    codeset: '/codesets',
-    diagram: '/diagram-sets',
-    doc: '/doc-collections',
-    skill: '/skills',
-    diagram_paradigm: '/diagram-sets',
-}
+const MARKET_ASSET_TYPES = getContributions('market.assetType')
 
 function marketToFeed(a: MarketAsset): FeedItem {
     return {
-        kind: (a.kind as FeedKind) ?? 'doc',
+        kind: a.kind,
         id: a.id,
         title: a.title,
         desc: a.description || a.summary,
@@ -56,28 +51,36 @@ function marketToFeed(a: MarketAsset): FeedItem {
         engine: a.engine,
         tags: a.tags,
         updated_at: a.updated_at,
-        href: KIND_HREF[a.kind] || '/market',
+        href: marketAssetHref(a),
     }
 }
 
 function docToFeed(d: { id: string; title: string; tags?: string[]; updated_at: string }): FeedItem {
-    return { kind: 'doc', id: d.id, title: d.title, tags: d.tags, updated_at: d.updated_at, href: '/doc-collections' }
+    return { kind: 'doc', id: d.id, title: d.title, tags: d.tags, updated_at: d.updated_at, href: marketAssetHref({ kind: 'doc', id: d.id }) }
 }
 
-function kindMeta(kind: string, zh: boolean): { label: string; Icon: typeof FileCode2; bg: string; text: string } {
-    switch (kind) {
-        case 'codeset':
-            return { label: zh ? '代码集' : 'Codeset', Icon: FileCode2, bg: 'bg-sky-50', text: 'text-sky-600' }
-        case 'diagram':
-            return { label: zh ? '图表' : 'Diagram', Icon: Network, bg: 'bg-teal-50', text: 'text-teal-600' }
-        case 'doc':
-            return { label: zh ? '文档' : 'Doc', Icon: BookOpen, bg: 'bg-amber-50', text: 'text-amber-600' }
-        case 'skill':
-            return { label: zh ? '技能' : 'Skill', Icon: Sparkles, bg: 'bg-violet-50', text: 'text-violet-600' }
-        case 'diagram_paradigm':
-            return { label: zh ? '范式' : 'Paradigm', Icon: Layers, bg: 'bg-slate-100', text: 'text-slate-600' }
-        default:
-            return { label: kind, Icon: FileCode2, bg: 'bg-neutral-100', text: 'text-neutral-600' }
+function marketAssetHref(asset: Pick<MarketAsset, 'kind' | 'id'> & Partial<MarketAsset>): string {
+    return getMarketAssetRuntime(asset.kind)?.fullPageHref?.(asset) ?? '/market'
+}
+
+const feedToneClasses: Record<MarketAssetTone, { bg: string; text: string }> = {
+    emerald: { bg: 'bg-emerald-50', text: 'text-emerald-600' },
+    sky: { bg: 'bg-sky-50', text: 'text-sky-600' },
+    violet: { bg: 'bg-violet-50', text: 'text-violet-600' },
+    indigo: { bg: 'bg-indigo-50', text: 'text-indigo-600' },
+    fuchsia: { bg: 'bg-fuchsia-50', text: 'text-fuchsia-600' },
+}
+
+function kindMeta(
+    kind: MarketAssetKind,
+    t: (key: string, vars?: Record<string, string | number>) => string,
+): { label: string; Icon: LucideIconComponent; bg: string; text: string } {
+    const contribution = MARKET_ASSET_TYPES.find((assetType) => assetType.assetType === kind)
+    const tone = contribution ? feedToneClasses[contribution.tone] : { bg: 'bg-neutral-100', text: 'text-neutral-600' }
+    return {
+        label: contribution ? t(contribution.kindLabelKey) : kind,
+        Icon: getLucideIcon(contribution?.iconName, FileCode2),
+        ...tone,
     }
 }
 
@@ -275,7 +278,7 @@ export default function HomePage() {
                     ) : (
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                             {feed.map((it) => {
-                                const m = kindMeta(it.kind, zh)
+                                const m = kindMeta(it.kind, t)
                                 const Icon = m.Icon
                                 return (
                                     <Link

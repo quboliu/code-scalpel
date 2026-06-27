@@ -7,23 +7,23 @@
  * 列出。数据来自 GET /studio/assets（api.studio.listAssets），同时覆盖未发布
  * 草稿与已发布资产（diagram + doc 统一模型）。
  *
- * 点击节点 → 跳对应编辑器：
- *   - diagram → /workbench/draw#load-diagram=<id>
- *   - doc     → /workbench/doc?doc=<id>
- * 路由约定与 studio/page.tsx 的 openAsset 保持一致。
+ * 点击节点 → 通过 studio runtime contribution 跳对应编辑器。
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { AlertCircle, ChevronsLeft, FileText, Network, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, ChevronsLeft, LayoutGrid, RefreshCw, Search } from 'lucide-react'
 import { api, type StudioAsset } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { getLucideIcon } from '@/platform/modules/lucide-icon'
+import { getStudioAssetRuntime, getStudioAssetRuntimes } from '@/platform/modules/runtime-registry'
+import type { StudioAssetIdentity } from '@/platform/modules/runtime-types'
 
 const PAGE_SIZE = 100
 
-// 把 StudioAsset 映射成「正在打开」的判定：解析当前 URL 上的 id。
-function useActiveAssetId(): { kind: StudioAsset['kind']; id: string } | null {
+// 把 StudioAsset 映射成「正在打开」的判定：由各模块 runtime 解析当前 URL。
+function useActiveAssetId(): StudioAssetIdentity | null {
     const pathname = usePathname()
     const [marker, setMarker] = useState<string>('')
 
@@ -38,21 +38,15 @@ function useActiveAssetId(): { kind: StudioAsset['kind']; id: string } | null {
 
     return useMemo(() => {
         if (typeof window === 'undefined') return null
-        const hash = window.location.hash
-        // draw hash 有两种形态：刚跳转时 #load-diagram=<id>，加载后会被
-        // useServerDiagramDraft 规范化为 #diagram=<id>。两者都视为「正在打开该图」。
-        const drawMatch = hash.match(/(?:^|[#&])(?:load-)?diagram=([^&]+)/)
-        if (drawMatch) return { kind: 'diagram', id: decodeURIComponent(drawMatch[1]) }
-        const params = new URLSearchParams(window.location.search)
-        const doc = params.get('doc')
-        if (doc) return { kind: 'doc', id: doc }
+        for (const runtime of getStudioAssetRuntimes()) {
+            const active = runtime.activeAssetFromLocation?.(window.location)
+            if (active) return active
+        }
         return null
         // marker 变化即重算
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [marker])
 }
-
-const DRAW_PATH = '/workbench/draw'
 
 export function BucketExplorer({ onCollapse }: { onCollapse?: () => void } = {}) {
     const router = useRouter()
@@ -99,21 +93,7 @@ export function BucketExplorer({ onCollapse }: { onCollapse?: () => void } = {})
 
     const openAsset = useCallback(
         (asset: StudioAsset) => {
-            if (asset.kind === 'diagram') {
-                const nextHash = `load-diagram=${encodeURIComponent(asset.id)}`
-                // 已在 draw 页时，仅 hash 变化的 router.push 不会触发原生 hashchange，
-                // draw 的 useServerDiagramDraft 监听器收不到 → 切不过去。
-                // 此处直接写 window.location.hash 触发 hashchange，让 hook 加载新图。
-                if (pathname === DRAW_PATH && typeof window !== 'undefined') {
-                    // 点击同一张图（hash 已是 #diagram=<id> 或 #load-diagram=<id>）则不重复加载。
-                    if (active?.kind === 'diagram' && active.id === asset.id) return
-                    window.location.hash = nextHash
-                    return
-                }
-                router.push(`${DRAW_PATH}#${nextHash}`)
-                return
-            }
-            router.push(`/workbench/doc?doc=${encodeURIComponent(asset.id)}`)
+            getStudioAssetRuntime(asset.kind)?.openAsset(asset, { router, pathname, activeAsset: active })
         },
         [router, pathname, active],
     )
@@ -221,11 +201,10 @@ function ExplorerRow({
     onOpen: () => void
     t: (key: string, vars?: Record<string, string | number>) => string
 }) {
-    const isDiagram = asset.kind === 'diagram'
+    const runtime = getStudioAssetRuntime(asset.kind)
+    const Icon = getLucideIcon(runtime?.iconName, LayoutGrid)
     const title = asset.title.trim() || t('workbench.explorer.untitled')
-    const badge = isDiagram
-        ? asset.engine || t('workbench.explorer.kind.diagram')
-        : t('workbench.explorer.kind.doc')
+    const badge = runtime?.badgeLabel?.(asset, t) ?? t(`studio.assets.kind.${asset.kind}`)
 
     return (
         <li>
@@ -240,11 +219,14 @@ function ExplorerRow({
                         : 'text-foreground/85 hover:bg-muted/70 hover:text-foreground',
                 )}
             >
-                {isDiagram ? (
-                    <Network className="h-3.5 w-3.5 shrink-0 text-sky-600" />
-                ) : (
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-violet-600" />
-                )}
+                <span
+                    className={cn(
+                        'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border',
+                        runtime?.iconClassName ?? 'border-neutral-100 bg-neutral-50 text-neutral-700',
+                    )}
+                >
+                    <Icon className="h-3.5 w-3.5" />
+                </span>
                 <span className="min-w-0 flex-1 truncate">{title}</span>
                 {asset.has_unpublished_changes ? (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />

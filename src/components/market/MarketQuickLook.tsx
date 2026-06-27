@@ -23,6 +23,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { getMarketAssetRuntime } from '@/platform/modules/runtime-registry'
 
 const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
 
@@ -31,21 +32,8 @@ function resolveThumbnailUrl(thumbnail: string): string {
     return `${resolveApiBase()}${thumbnail}`
 }
 
-/** kind → 完整页深链。skill 暂链 /skills 列表（无独立详情路由）。 */
 function fullPageHref(asset: MarketAsset): string {
-    switch (asset.kind) {
-        case 'codeset':
-            return `/codesets/${asset.id}`
-        case 'diagram':
-            return `/diagram-sets/${asset.id}`
-        case 'doc':
-            return `/doc-collections/${asset.id}`
-        case 'diagram_paradigm':
-            return `/diagram-sets`
-        case 'skill':
-        default:
-            return `/skills`
-    }
+    return getMarketAssetRuntime(asset.kind)?.fullPageHref?.(asset) ?? '/market'
 }
 
 type Props = {
@@ -62,8 +50,9 @@ export function MarketQuickLook({ asset, open, onOpenChange, onFork, onBorrow, i
     if (!asset) return null
 
     const title = asset.title.trim() || t('market.assets.untitled')
-    const canFork = asset.kind === 'diagram' || asset.kind === 'doc' || asset.kind === 'diagram_paradigm'
-    const canBorrow = asset.kind === 'diagram_paradigm'
+    const runtime = getMarketAssetRuntime(asset.kind)
+    const canFork = Boolean(runtime?.fork)
+    const canBorrow = Boolean(runtime?.borrow)
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

@@ -3,6 +3,11 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import { enabledModules } from '@/platform/modules/flags'
 import { getContributions } from '@/platform/modules/extensions'
+import {
+    getMarketAssetRuntime,
+    getMarketAssetRuntimes,
+    getStudioAssetRuntimes,
+} from '@/platform/modules/runtime-registry'
 import { builtinModules, getModuleForPath, getOwnedRoutes } from '@/platform/modules/registry'
 import type { ModuleId, ModuleManifest } from '@/platform/modules/types'
 
@@ -168,5 +173,33 @@ describe('same-repo module registry', () => {
         const assetTypes = getContributions('market.assetType').map((contribution) => contribution.assetType)
 
         expect(assetTypes).toEqual(['codeset', 'diagram', 'doc', 'skill', 'diagram_paradigm'])
+    })
+
+    it('collects Workbench launchers through module extension contributions', () => {
+        const launchers = getContributions('workbench.launcher')
+
+        expect(launchers.map((contribution) => contribution.launcher)).toEqual(['draw', 'doc', 'code'])
+        for (const launcher of launchers) {
+            expect(launcher.href).toMatch(/^\/workbench\//)
+            expect(launcher.titleKey).toMatch(/^workbench\.home\./)
+            expect(launcher.descriptionKey).toMatch(/^workbench\.home\./)
+            expect(launcher.iconName.length).toBeGreaterThan(0)
+            expect(launcher.iconClassName.length).toBeGreaterThan(0)
+        }
+    })
+
+    it('collects runtime asset behavior through module runtime contributions', () => {
+        const assetTypes = getContributions('market.assetType').map((contribution) => contribution.assetType)
+        const marketKinds = getMarketAssetRuntimes().map((contribution) => contribution.kind)
+        const studioKinds = getStudioAssetRuntimes().map((contribution) => contribution.kind)
+
+        expect(marketKinds).toEqual(assetTypes)
+        expect(studioKinds).toEqual(['diagram', 'doc'])
+        expect(new Set(studioKinds).size).toBe(studioKinds.length)
+        for (const assetType of assetTypes) {
+            expect(getMarketAssetRuntime(assetType)).toBeDefined()
+        }
+        expect(getMarketAssetRuntime('diagram')?.fork).toEqual(expect.any(Function))
+        expect(getMarketAssetRuntime('diagram_paradigm')?.borrow).toEqual(expect.any(Function))
     })
 })

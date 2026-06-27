@@ -3,15 +3,15 @@
 /**
  * Workbench 欢迎页（IDE 主区）。
  *
- * VSCode 系欢迎页：标题 + 三个大「New Draw / New Doc / New Code」启动入口
- * + 「最近打开」列表（复用 /studio/assets 数据，按 updated_at 取前若干）。
+ * VSCode 系欢迎页：标题 + 模块贡献的启动入口 + 「最近打开」列表
+ * （复用 /studio/assets 数据，按 updated_at 取前若干）。
  * 左侧 MyBucket Explorer 常驻侧栏在 layout.tsx 提供。
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Clock, Code2, FileText, Network, Sparkles } from 'lucide-react'
+import { Clock, LayoutGrid } from 'lucide-react'
 import { api, type StudioAsset } from '@/lib/api'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -19,16 +19,12 @@ import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
-
-type StartTile = {
-    href: string
-    title: string
-    desc: string
-    icon: typeof Sparkles
-    tone: string
-}
+import { getContributions } from '@/platform/modules/extensions'
+import { getLucideIcon } from '@/platform/modules/lucide-icon'
+import { getStudioAssetRuntime } from '@/platform/modules/runtime-registry'
 
 const RECENT_LIMIT = 8
+const START_LAUNCHERS = getContributions('workbench.launcher')
 
 export default function WorkbenchHome() {
     const { locale, t } = useI18n()
@@ -58,38 +54,10 @@ export default function WorkbenchHome() {
 
     const openAsset = useCallback(
         (asset: StudioAsset) => {
-            if (asset.kind === 'diagram') {
-                router.push(`/workbench/draw#load-diagram=${encodeURIComponent(asset.id)}`)
-                return
-            }
-            router.push(`/workbench/doc?doc=${encodeURIComponent(asset.id)}`)
+            getStudioAssetRuntime(asset.kind)?.openAsset(asset, { router })
         },
         [router],
     )
-
-    const tiles: StartTile[] = [
-        {
-            href: '/workbench/draw',
-            title: t('workbench.home.newDraw.title'),
-            desc: t('workbench.home.newDraw.desc'),
-            icon: Sparkles,
-            tone: 'text-violet-700 bg-violet-50 border-violet-100',
-        },
-        {
-            href: '/workbench/doc',
-            title: t('workbench.home.newDoc.title'),
-            desc: t('workbench.home.newDoc.desc'),
-            icon: FileText,
-            tone: 'text-emerald-700 bg-emerald-50 border-emerald-100',
-        },
-        {
-            href: '/workbench/code',
-            title: t('workbench.home.newCode.title'),
-            desc: t('workbench.home.newCode.desc'),
-            icon: Code2,
-            tone: 'text-sky-700 bg-sky-50 border-sky-100',
-        },
-    ]
 
     return (
         <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
@@ -105,19 +73,27 @@ export default function WorkbenchHome() {
                     {t('workbench.home.start')}
                 </h2>
                 <div className="mt-3 grid gap-4 sm:grid-cols-3">
-                    {tiles.map((tile) => (
-                        <Link
-                            key={tile.href}
-                            href={tile.href}
-                            className="group flex min-h-[160px] flex-col rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm transition-colors hover:border-black/15 hover:bg-neutral-50"
-                        >
-                            <div className={cn('inline-flex h-10 w-10 items-center justify-center rounded-lg border', tile.tone)}>
-                                <tile.icon className="h-5 w-5" />
-                            </div>
-                            <h3 className="mt-4 text-base font-semibold text-neutral-950">{tile.title}</h3>
-                            <p className="mt-1 text-sm leading-6 text-neutral-500">{tile.desc}</p>
-                        </Link>
-                    ))}
+                    {START_LAUNCHERS.map((launcher) => {
+                        const Icon = getLucideIcon(launcher.iconName, LayoutGrid)
+                        return (
+                            <Link
+                                key={launcher.launcher}
+                                href={launcher.href}
+                                className="group flex min-h-[160px] flex-col rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm transition-colors hover:border-black/15 hover:bg-neutral-50"
+                            >
+                                <div
+                                    className={cn(
+                                        'inline-flex h-10 w-10 items-center justify-center rounded-lg border',
+                                        launcher.iconClassName,
+                                    )}
+                                >
+                                    <Icon className="h-5 w-5" />
+                                </div>
+                                <h3 className="mt-4 text-base font-semibold text-neutral-950">{t(launcher.titleKey)}</h3>
+                                <p className="mt-1 text-sm leading-6 text-neutral-500">{t(launcher.descriptionKey)}</p>
+                            </Link>
+                        )
+                    })}
                 </div>
             </section>
 
@@ -170,9 +146,10 @@ function RecentRow({
     onOpen: () => void
     t: (key: string, vars?: Record<string, string | number>) => string
 }) {
-    const isDiagram = asset.kind === 'diagram'
+    const runtime = getStudioAssetRuntime(asset.kind)
+    const Icon = getLucideIcon(runtime?.iconName, LayoutGrid)
     const title = asset.title.trim() || t('workbench.explorer.untitled')
-    const badge = isDiagram ? asset.engine || t('workbench.explorer.kind.diagram') : t('workbench.explorer.kind.doc')
+    const badge = runtime?.badgeLabel?.(asset, t) ?? t(`studio.assets.kind.${asset.kind}`)
     const relative = formatRelativeTime(asset.updated_at, locale)
 
     return (
@@ -185,10 +162,10 @@ function RecentRow({
                 <div
                     className={cn(
                         'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
-                        isDiagram ? 'border-sky-100 bg-sky-50 text-sky-700' : 'border-violet-100 bg-violet-50 text-violet-700',
+                        runtime?.iconClassName ?? 'border-neutral-100 bg-neutral-50 text-neutral-700',
                     )}
                 >
-                    {isDiagram ? <Network className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                    <Icon className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-neutral-950">{title}</p>

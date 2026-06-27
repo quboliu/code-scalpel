@@ -1,6 +1,5 @@
 'use client'
 
-import * as Icons from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -47,6 +46,9 @@ import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { getContributions } from '@/platform/modules/extensions'
+import { getLucideIcon } from '@/platform/modules/lucide-icon'
+import { getMarketAssetRuntime } from '@/platform/modules/runtime-registry'
+import type { MarketBorrowTarget } from '@/platform/modules/runtime-types'
 import type { MarketAssetTone, MarketAssetTypeContribution } from '@/platform/modules/types'
 import { formatDate, cn } from '@/lib/utils'
 
@@ -66,8 +68,6 @@ const VALID_TYPE_FILTERS: MarketAssetTypeFilter[] = [
     'all',
     ...MARKET_ASSET_TYPES.map((assetType) => assetType.assetType),
 ]
-
-const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'markmap', 'excalidraw', 'drawio']
 
 const SORT_OPTIONS: Array<{ value: MarketAssetSort; labelKey: string; icon: ReactNode }> = [
     { value: 'updated_at', labelKey: 'market.assets.sort.updated', icon: <History className="h-3.5 w-3.5" /> },
@@ -100,14 +100,21 @@ export default function MarketPage() {
     const [error, setError] = useState<string | null>(null)
     const [revision, setRevision] = useState(0)
     const [forkingId, setForkingId] = useState<string | null>(null)
-    const [borrowTarget, setBorrowTarget] = useState<MarketAsset | null>(null)
+    const [borrowTarget, setBorrowTarget] = useState<MarketBorrowTarget | null>(null)
     const [quickLook, setQuickLook] = useState<MarketAsset | null>(null)
     const [filtersOpen, setFiltersOpen] = useState(false)
 
     const selectedTypeContribution = marketAssetTypeContribution(typeFilter)
-    const showEngineFilter = typeFilter === 'all'
-        ? MARKET_ASSET_TYPES.some((assetType) => assetType.facets?.includes('engine'))
-        : Boolean(selectedTypeContribution?.facets?.includes('engine'))
+    const engineOptions = useMemo(
+        () =>
+            uniqueOptions(
+                typeFilter === 'all'
+                    ? MARKET_ASSET_TYPES.flatMap((assetType) => assetType.engineOptions ?? [])
+                    : selectedTypeContribution?.engineOptions ?? [],
+            ),
+        [selectedTypeContribution?.engineOptions, typeFilter],
+    )
+    const showEngineFilter = engineOptions.length > 0
 
     const tagLabelKey = useMemo(() => {
         if (typeFilter === 'all') return 'market.assets.facet.tag'
@@ -176,17 +183,12 @@ export default function MarketPage() {
     const handleFork = useCallback(
         async (asset: MarketAsset) => {
             if (forkingId) return
+            const runtime = getMarketAssetRuntime(asset.kind)
+            if (!runtime?.fork) return
+
             setForkingId(asset.id)
             try {
-                if (asset.kind === 'diagram') {
-                    await api.diagramSets.fork(asset.id)
-                } else if (asset.kind === 'doc') {
-                    await api.documents.fork(asset.id)
-                } else if (asset.kind === 'diagram_paradigm') {
-                    await api.diagramParadigms.fork(asset.id)
-                } else {
-                    return
-                }
+                await runtime.fork(asset)
                 toast.success(t('market.forkSuccess'))
                 setQuickLook(null)
             } catch (err) {
@@ -199,9 +201,13 @@ export default function MarketPage() {
     )
 
     const handleBorrow = useCallback((asset: MarketAsset) => {
+        const runtime = getMarketAssetRuntime(asset.kind)
+        const target = runtime?.borrow?.(asset, { t }) ?? null
+        if (!target) return
+
         setQuickLook(null)
-        setBorrowTarget(asset)
-    }, [])
+        setBorrowTarget(target)
+    }, [t])
 
     const clearFacetFilters = () => {
         setTypeFilter('all')
@@ -215,6 +221,7 @@ export default function MarketPage() {
         typeFilter,
         setTypeFilter,
         showEngineFilter,
+        engineOptions,
         engineFilter,
         setEngineFilter,
     })
@@ -431,12 +438,8 @@ export default function MarketPage() {
                     if (!value) setBorrowTarget(null)
                 }}
                 paradigm={
-                    borrowTarget
-                        ? {
-                              id: borrowTarget.id,
-                              title: borrowTarget.title.trim() || t('market.assets.untitled'),
-                              engine: borrowTarget.engine ?? '',
-                          }
+                    borrowTarget?.kind === 'diagram-paradigm'
+                        ? borrowTarget.paradigm
                         : null
                 }
             />
@@ -449,6 +452,7 @@ function buildFilterSections({
     typeFilter,
     setTypeFilter,
     showEngineFilter,
+    engineOptions,
     engineFilter,
     setEngineFilter,
 }: {
@@ -456,6 +460,7 @@ function buildFilterSections({
     typeFilter: MarketAssetTypeFilter
     setTypeFilter: (value: MarketAssetTypeFilter) => void
     showEngineFilter: boolean
+    engineOptions: string[]
     engineFilter: string
     setEngineFilter: (value: string) => void
 }): FilterRailSection[] {
@@ -482,7 +487,7 @@ function buildFilterSections({
                               selected: engineFilter === '',
                               onToggle: () => setEngineFilter(''),
                           },
-                          ...ENGINE_OPTIONS.map((engine) => ({
+                          ...engineOptions.map((engine) => ({
                               id: engine,
                               label: engine,
                               selected: engineFilter === engine,
@@ -523,6 +528,10 @@ function TagFilterBox({
     )
 }
 
+function uniqueOptions(values: string[]): string[] {
+    return Array.from(new Set(values.filter(Boolean)))
+}
+
 function marketAssetTypeContribution(kind: MarketAssetTypeFilter): MarketAssetTypeContribution | undefined {
     if (kind === 'all') return undefined
     return MARKET_ASSET_TYPES.find((assetType) => assetType.assetType === kind)
@@ -534,7 +543,7 @@ function marketKindContribution(kind: MarketAssetKind): MarketAssetTypeContribut
 
 function marketKindIcon(kind: MarketAssetKind, iconName?: string) {
     const contribution = marketKindContribution(kind)
-    const Icon = lucideIcon(iconName ?? contribution?.iconName)
+    const Icon = getLucideIcon(iconName ?? contribution?.iconName, ClipboardList)
     return <Icon className="h-3.5 w-3.5" />
 }
 
@@ -550,18 +559,6 @@ function marketKindIconClass(kind: MarketAssetKind) {
     const contribution = marketKindContribution(kind)
     if (contribution) return marketToneClasses[contribution.tone]
     return 'border-fuchsia-100 bg-fuchsia-50 text-fuchsia-700'
-}
-
-function lucideIcon(name?: string) {
-    if (!name) return ClipboardList
-    const pascal = name
-        .split(/[-_ ]/)
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join('')
-    const Component = (Icons as Record<string, unknown>)[pascal] as
-        | React.ComponentType<{ className?: string }>
-        | undefined
-    return Component ?? ClipboardList
 }
 
 function assetTags(asset: MarketAsset): AssetCardTag[] {
