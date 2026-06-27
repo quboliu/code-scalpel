@@ -2367,7 +2367,7 @@ export const api = {
 
         get: (id: string) => fetchApi<Project>(`/projects/${id}`),
 
-        create: (data: { name: string; description?: string; visibility: string; source_type: string; language?: string }) =>
+        create: (data: { name: string; description?: string; visibility: string; source_type: string; source_url?: string; language?: string }) =>
             fetchApi<Project>('/projects', {
                 method: 'POST',
                 body: JSON.stringify(data),

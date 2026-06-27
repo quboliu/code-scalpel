@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
-import { ChevronRight, CircleHelp, Globe, Lock, Sparkles } from 'lucide-react'
+import { ChevronRight, CircleHelp, FolderGit2, Globe, Lock, Sparkles } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,6 +22,7 @@ export default function NewProjectPage() {
     const [description, setDescription] = useState('')
     const [visibility, setVisibility] = useState<'private' | 'public'>('private')
     const [sourceType, setSourceType] = useState<'zip_upload' | 'git_url'>('zip_upload')
+    const [sourceUrl, setSourceUrl] = useState('')
     const [language, setLanguage] = useState('go')
     const [error, setError] = useState('')
 
@@ -32,6 +33,7 @@ export default function NewProjectPage() {
                 description,
                 visibility,
                 source_type: sourceType,
+                source_url: sourceType === 'git_url' ? sourceUrl.trim() : undefined,
                 language,
             }),
         onSuccess: (project) => {
@@ -142,7 +144,7 @@ export default function NewProjectPage() {
                                                     <Globe className="h-4 w-4 text-muted-foreground" />
                                                     {t('newProject.public')}
                                                 </p>
-                                                <p className="mt-1 text-sm text-muted-foreground">{t('newProject.note.upload.desc')}</p>
+                                                <p className="mt-1 text-sm text-muted-foreground">{t('newProject.note.visibility.desc')}</p>
                                             </div>
                                         </div>
                                     </label>
@@ -152,11 +154,22 @@ export default function NewProjectPage() {
                                     <Select
                                         label={t('newProject.sourceType')}
                                         value={sourceType}
-                                        onChange={(e) => setSourceType(e.target.value as 'zip_upload')}
+                                        onChange={(e) => setSourceType(e.target.value as 'zip_upload' | 'git_url')}
                                     >
                                         <option value="zip_upload">{t('newProject.zipUpload')}</option>
-                                        <option value="git_url">{t('newProject.gitPlanned')}</option>
+                                        <option value="git_url">{t('newProject.gitImport')}</option>
                                     </Select>
+
+                                    {sourceType === 'git_url' && (
+                                        <Input
+                                            type="url"
+                                            label={t('newProject.sourceUrl')}
+                                            placeholder={t('newProject.sourceUrlPlaceholder')}
+                                            value={sourceUrl}
+                                            onChange={(e) => setSourceUrl(e.target.value)}
+                                            required
+                                        />
+                                    )}
 
                                     <Select
                                         label={t('newProject.primaryLanguage')}
@@ -197,6 +210,13 @@ export default function NewProjectPage() {
                             <div className="rounded-md bg-muted p-3">
                                 <p className="text-sm font-medium text-foreground">{t('newProject.note.upload.title')}</p>
                                 <p className="mt-1 text-sm text-muted-foreground">{t('newProject.note.upload.desc')}</p>
+                            </div>
+                            <div className="rounded-md border p-3">
+                                <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                                    <FolderGit2 className="h-4 w-4 text-muted-foreground" />
+                                    {t('newProject.note.git.title')}
+                                </p>
+                                <p className="mt-1 text-sm text-muted-foreground">{t('newProject.note.git.desc')}</p>
                             </div>
                             <div className="rounded-md border p-3">
                                 <p className="text-sm font-medium text-foreground">{t('newProject.note.language.title')}</p>
