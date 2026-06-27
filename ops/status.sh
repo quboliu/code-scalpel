@@ -2,7 +2,7 @@
 #
 # status.sh —— 部署健康总览（一眼看全栈状态）
 # =============================================================================
-# 汇总：容器状态、postgres 项目数、neo4j 节点总数、分析 job 队列概况、.data 磁盘占用。
+# 汇总：容器状态、postgres 项目数、neo4j 节点总数、分析 job 队列概况、数据目录磁盘占用。
 # 日常开机第一条命令。无参数。
 # =============================================================================
 set -euo pipefail
@@ -33,5 +33,5 @@ if docker ps --format '{{.Names}}' | grep -q "^$PG_CONTAINER$"; then
 fi
 
 echo ""
-echo "===== .data 磁盘占用 ====="
-docker run --rm -v "$DATA_DIR:/data" alpine du -sh /data/* 2>/dev/null | sort -k2 || echo "  无法读取 .data"
+echo "===== 数据目录磁盘占用：$DATA_DIR ====="
+docker run --rm -v "$DATA_DIR:/data" alpine sh -c 'du -sh /data/* 2>/dev/null' | sort -k2 || echo "  无法读取数据目录"

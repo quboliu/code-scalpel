@@ -3,7 +3,7 @@
 # 与主 docker-compose.yml 并存：
 #   - 不同 container_name 前缀 drawv3-*
 #   - 不同 host 端口（5533 / 8280 / 3200）
-#   - 不同数据卷路径 ./.data-drawv3/*
+#   - 不同数据卷路径 ../../data/code-scalpel-drawv3/*
 #   - 不同 image tag :drawv3（不覆盖 :latest）
 #   - 不同 docker network drawv3-smoke
 #   - restart: "no"（手动停止后不僵尸式拉起，避免长期占资源）
@@ -47,8 +47,8 @@ services:
       # 关掉 strict config validation 让 5.x 接受空值
       NEO4J_server_default__advertised__address: drawv3-neo4j
     volumes:
-      - ./.data-drawv3/neo4j/data:/data
-      - ./.data-drawv3/neo4j/logs:/logs
+      - "${CS_DRAWV3_DATA_DIR:-../../data/code-scalpel-drawv3}/neo4j/data:/data"
+      - "${CS_DRAWV3_DATA_DIR:-../../data/code-scalpel-drawv3}/neo4j/logs:/logs"
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --spider http://localhost:7474 || exit 1"]
       interval: 10s
@@ -70,7 +70,7 @@ services:
       - "9100:9000"   # S3 API（容器内 minio:9000；host 9100；presigned URL 给浏览器/外部 client 用 host）
       - "9101:9001"   # web console
     volumes:
-      - ./.data-drawv3/minio:/data
+      - "${CS_DRAWV3_DATA_DIR:-../../data/code-scalpel-drawv3}/minio:/data"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
@@ -90,7 +90,7 @@ services:
     ports:
       - "5533:5432"
     volumes:
-      - ./.data-drawv3/postgres:/var/lib/postgresql/data
+      - "${CS_DRAWV3_DATA_DIR:-../../data/code-scalpel-drawv3}/postgres:/var/lib/postgresql/data"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s

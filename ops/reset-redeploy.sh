@@ -12,9 +12,9 @@
 #   2. 删除所有 code-scalpel 自建镜像（code-scalpel-* / deployments-*），**保留基础镜像**
 #      （postgres / neo4j / minio / golang / node / eclipse-temurin / minlag-mermaid 等，
 #      省去重新拉取的时间和流量）
-#   3. 清空数据卷 `.data/{postgres,neo4j,minio}` —— 即项目元数据 / 知识图谱 / 上传源码，
+#   3. 清空数据目录 `data/code-scalpel/{postgres,neo4j,minio}` —— 即项目元数据 / 知识图谱 / 上传源码，
 #      用一个临时 root 容器删除（这些目录是容器以 root 写的，宿主直接 rm 需要 sudo）
-#      **保留** `.data/{grafana,prometheus,redis,server-memories}`（监控 / 缓存 / 记忆，
+#      **保留** `data/code-scalpel/{grafana,prometheus,redis,server-memories}`（监控 / 缓存 / 记忆，
 #      与样例图谱无关；如需连这些一起清，见文件末尾 WIPE_EXTRA 开关）
 #   4. 用 buildx 重建 worker-joern 镜像（**特殊**：它的 Dockerfile 用
 #      `--mount=from=joern_cache`，必须用 buildx `--build-context` 喂本地 Joern 缓存，
@@ -46,7 +46,8 @@ done
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 COMPOSE_DIR="$REPO_ROOT/deployments"
-DATA_DIR="$COMPOSE_DIR/.data"
+WORKSPACE_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
+DATA_DIR="${CS_DATA_DIR:-$WORKSPACE_ROOT/data/code-scalpel}"
 EXAMPLE_DIR="$REPO_ROOT/example"
 
 # Joern 本地缓存目录（worker-joern 构建用）。存在则用本地缓存加速，
@@ -76,7 +77,7 @@ fi
 if [ "$ASSUME_YES" -ne 1 ]; then
   echo "⚠️  即将【完全重置】Code Scalpel 部署："
   echo "    - 删除所有 code-scalpel 容器 / 网络 / 自建镜像"
-  echo "    - 清空 .data/{postgres,neo4j,minio}（项目 / 图谱 / 上传源码全部丢失）"
+  echo "    - 清空 $DATA_DIR/{postgres,neo4j,minio}（项目 / 图谱 / 上传源码全部丢失）"
   echo "    - 从 example/ 样例从零重建并重新分析（约 40-70 分钟）"
   read -r -p "确认继续？输入 yes 执行： " CONFIRM
   if [ "$CONFIRM" != "yes" ]; then
@@ -93,7 +94,7 @@ docker images --format '{{.Repository}}:{{.Tag}}' \
   | grep -E '^(code-scalpel-|deployments-)' \
   | xargs -r docker rmi -f || true
 
-echo "==> [3/5] 清空数据卷 .data/{postgres,neo4j,minio}（root 容器删 root-owned 文件）"
+echo "==> [3/5] 清空数据目录 $DATA_DIR/{postgres,neo4j,minio}（root 容器删 root-owned 文件）"
 docker run --rm -v "$DATA_DIR:/data" alpine \
   sh -c 'rm -rf /data/postgres /data/neo4j /data/minio'
 

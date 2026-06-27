@@ -2,7 +2,7 @@
 # ---------------------------------------------------------------------------
 # 与 live 栈完全隔离：
 #   - container_name 前缀 studio-*
-#   - 独立卷 ./.data-studio/*
+#   - 独立卷 ../../data/code-scalpel-studio/*
 #   - 独立 project 名 studio-verify、独立网络
 #   - 端口避开 live(3000/8080/5433/9000) 与 cody(8380/3300)
 # 只起 postgres + minio + server（后端访问控制验证不需要前端）。
@@ -17,7 +17,7 @@ services:
     ports:
       - "5534:5432"
     volumes:
-      - ./.data-studio/postgres:/var/lib/postgresql/data
+      - "${CS_STUDIO_DATA_DIR:-../../data/code-scalpel-studio}/postgres:/var/lib/postgresql/data"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d codescalpel"]
       interval: 3s
@@ -35,7 +35,7 @@ services:
     ports:
       - "9400:9000"
     volumes:
-      - ./.data-studio/minio:/data
+      - "${CS_STUDIO_DATA_DIR:-../../data/code-scalpel-studio}/minio:/data"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 3s
@@ -80,7 +80,12 @@ services:
       - EMBEDDING_MODEL=text-embedding-3-small
       - EMBEDDING_DIMENSIONS=1024
     volumes:
-      - /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/.api_key:/app/.api_key:ro
+      - type: bind
+        source: ${CS_API_KEY_FILE:-../.api_key}
+        target: /app/.api_key
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy

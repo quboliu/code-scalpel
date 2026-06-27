@@ -6,12 +6,13 @@
 # 与主 docker-compose.yml 完全隔离：
 #   - container_name 前缀 cody-*
 #   - host 端口 5633 / 9200 / 9201 / 8380 / 3300（错开主栈 5433/9000/8080/3000）
-#   - 数据卷 ./.data-cody/*（绝不碰主栈 .data）
+#   - 数据卷 ../../data/code-scalpel-cody/*（绝不碰主栈 data/code-scalpel）
 #   - image tag :cody（不覆盖 :latest）
 #   - network cody-verify
 #   - restart: "no"
 #
-# LLM 凭证：只读挂载主仓 .api_key（server 读 /app/.api_key，DEEPSEEK_API_KEY_FILE）。
+# LLM 凭证：只读挂载后端仓库 .api_key，可用 CS_API_KEY_FILE 覆盖
+# （server 读 /app/.api_key，DEEPSEEK_API_KEY_FILE）。
 #
 # 用法：
 #   docker compose -p cody-verify -f deployments/docker-compose.cody-verify.yml up -d
@@ -29,7 +30,7 @@ services:
     ports:
       - "5633:5432"
     volumes:
-      - ./.data-cody/postgres:/var/lib/postgresql/data
+      - "${CS_CODY_DATA_DIR:-../../data/code-scalpel-cody}/postgres:/var/lib/postgresql/data"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -49,7 +50,7 @@ services:
       - "9200:9000"
       - "9201:9001"
     volumes:
-      - ./.data-cody/minio:/data
+      - "${CS_CODY_DATA_DIR:-../../data/code-scalpel-cody}/minio:/data"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
@@ -91,12 +92,17 @@ services:
       - GENERATION_DEFAULT_PROVIDER=auto
       - GENERATION_DEFAULT_MODEL=deepseek-chat
       - DEEPSEEK_BASE_URL=https://api.deepseek.com
-      # DEEPSEEK_API_KEY 由 /app/.api_key 文件提供（只读挂载主仓 .api_key）
+      # DEEPSEEK_API_KEY 由 /app/.api_key 文件提供（只读挂载后端仓库 .api_key）
       - EMBEDDING_PROVIDER=openai
       - EMBEDDING_MODEL=text-embedding-3-small
       - EMBEDDING_DIMENSIONS=1024
     volumes:
-      - /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/.api_key:/app/.api_key:ro
+      - type: bind
+        source: ${CS_API_KEY_FILE:-../.api_key}
+        target: /app/.api_key
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy

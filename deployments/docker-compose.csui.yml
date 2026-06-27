@@ -3,7 +3,7 @@
 # 核心不变量：绝不碰主站（codescalpel-* 容器 / 主栈卷 / 主栈端口）。
 #   - 独立 project 名 csui（顶层 name: csui）
 #   - 全部容器名前缀 csui-*
-#   - 全部数据走 named volume（csui_*），绝不用 ./.data 相对 bind mount
+#   - 全部持久化数据走 ../../data/code-scalpel-csui，绝不用 deployments/.data 相对 bind mount
 #   - 端口全部偏移，避开主栈 (8080/3000/5433/7474/7687/9000/9001/6379/8180/3003/1234)
 #   - 独立 network csui / csui-render-internal
 #   - server 镜像独立 tag code-scalpel-server:csui，不覆盖主栈 :latest
@@ -24,7 +24,7 @@ services:
     ports:
       - "5435:5432"
     volumes:
-      - csui_postgres:/var/lib/postgresql/data
+      - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/postgres:/var/lib/postgresql/data"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d codescalpel"]
       interval: 3s
@@ -44,7 +44,7 @@ services:
       - "7476:7474"
       - "7689:7687"
     volumes:
-      - csui_neo4j:/data
+      - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/neo4j:/data"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null 2>&1 || exit 1"]
       interval: 5s
@@ -64,7 +64,7 @@ services:
       - "9006:9000"
       - "9007:9001"
     volumes:
-      - csui_minio:/data
+      - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/minio:/data"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -90,7 +90,7 @@ services:
     ports:
       - "6382:6379"
     volumes:
-      - csui_redis:/data
+      - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/redis:/data"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -103,7 +103,7 @@ services:
     image: alpine:latest
     container_name: csui-memory-init
     volumes:
-      - csui_server_memories:/data
+      - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/server-memories:/data"
     command: sh -c "chown -R 65532:65532 /data && chmod -R 755 /data"
     restart: "no"
     networks: [csui]
@@ -165,8 +165,13 @@ services:
       - INTERNAL_TOKEN=internal-dev-secret-change-me
       - DECOMPILER_URL=
     volumes:
-      - ../.api_key:/app/.api_key:ro
-      - csui_server_memories:/app/.code-scalpel/memories
+      - type: bind
+        source: ${CS_API_KEY_FILE:-../.api_key}
+        target: /app/.api_key
+        read_only: true
+        bind:
+          create_host_path: false
+      - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/server-memories:/app/.code-scalpel/memories"
       - ../example:/app/example:ro
     depends_on:
       postgres:
@@ -264,7 +269,12 @@ services:
       - DEEPSEEK_MAX_TOKENS=4000
       - DEEPSEEK_TEMPERATURE=0.2
     volumes:
-      - ../.api_key:/app/.api_key:ro
+      - type: bind
+        source: ${CS_API_KEY_FILE:-../.api_key}
+        target: /app/.api_key
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "9194:9094"
     depends_on:
@@ -318,13 +328,6 @@ services:
         condition: service_healthy
     networks: [csui]
     restart: unless-stopped
-
-volumes:
-  csui_postgres:
-  csui_neo4j:
-  csui_minio:
-  csui_redis:
-  csui_server_memories:
 
 networks:
   csui:

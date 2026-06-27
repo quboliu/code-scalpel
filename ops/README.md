@@ -24,7 +24,7 @@ docker / psql / cypher / curl 操作沉淀成一组一致、可组合的命令�
 | 脚本 | 作用 | 常用法 |
 | --- | --- | --- |
 | `common.sh` | 共享配置 + 工具函数（被其它脚本 source，不单独跑） | — |
-| `status.sh` | **健康总览**：容器状态 / 项目数 / 节点数 / job 队列 / .data 磁盘 | `ops/status.sh` |
+| `status.sh` | **健康总览**：容器状态 / 项目数 / 节点数 / job 队列 / 数据目录磁盘 | `ops/status.sh` |
 | `jobs.sh` | 分析任务队列 | `ops/jobs.sh` · `--failed` · `--watch` |
 | `graph-stats.sh` | 知识图谱规模与边类型分布 | `ops/graph-stats.sh` · `... rust` · `... <project-id>` |
 | `reanalyze.sh` | 触发重新分析（force re-queue，走完整 worker 流程重建图谱） | `ops/reanalyze.sh all` · `... java` |
@@ -73,3 +73,5 @@ ops/reset-redeploy.sh
   用空目录占位触发在线下载。
 - 样例 seed **完全本地化**：源自仓库根 `example/`（7 个 zip），不依赖 github、不走
   go:embed；每次 reset 都从 example/ 自动重 seed + 重分析。
+- 主栈持久化数据默认落在后端/前端仓库外的 `../data/code-scalpel/`；需要换盘或换目录时，
+  统一设置 `CS_DATA_DIR=/absolute/path` 后再运行 compose 或 ops 脚本。

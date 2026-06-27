@@ -1,3 +1,7 @@
+name: code-scalpel
+
+# 主栈持久化数据默认固定落在项目顶层 ../../data/code-scalpel。
+# 如需换盘，显式设置 CS_DATA_DIR=/absolute/path。
 services:
   # ===== Infrastructure Services =====
 
@@ -14,7 +18,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - ./.data/postgres:/var/lib/postgresql/data
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/postgres:/var/lib/postgresql/data"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -35,8 +39,8 @@ services:
       - "7474:7474"  # HTTP Browser
       - "7687:7687"  # Bolt Protocol
     volumes:
-      - ./.data/neo4j/data:/data
-      - ./.data/neo4j/logs:/logs
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/neo4j/data:/data"
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/neo4j/logs:/logs"
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --spider http://localhost:7474 || exit 1"]
       interval: 10s
@@ -58,7 +62,7 @@ services:
       - "9000:9000"   # S3 API
       - "9001:9001"   # Web Console
     volumes:
-      - ./.data/minio:/data
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/minio:/data"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -89,7 +93,7 @@ services:
     ports:
       - "6379:6379"
     volumes:
-      - ./.data/redis:/data
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/redis:/data"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -105,7 +109,7 @@ services:
     image: alpine:latest
     container_name: codescalpel-memory-init
     volumes:
-      - ./.data/server-memories:/data
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/server-memories:/data"
     command: sh -c "chown -R 65532:65532 /data && chmod -R 755 /data"
     restart: "no"
     networks:
@@ -175,9 +179,9 @@ services:
       - DECOMPILER_URL=http://decompiler:8090
     volumes:
       - ../.api_key:/app/.api_key:ro
-      - ./.data/server-memories:/app/.code-scalpel/memories
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/server-memories:/app/.code-scalpel/memories"
       # 7 默认样例 zip 预置在仓库根 example/，只读挂进来；bootstrap seed 从这里
-      # 读取上传（不再 go:embed、不再 github 下载）。每次 .data 清空重部署自动重跑。
+      # 读取上传（不再 go:embed、不再 github 下载）。每次数据目录清空重部署自动重跑。
       - ../example:/app/example:ro
     depends_on:
       postgres:
@@ -696,7 +700,7 @@ services:
       - "9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./.data/prometheus:/prometheus
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/prometheus:/prometheus"
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
@@ -717,7 +721,7 @@ services:
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - ./.data/grafana:/var/lib/grafana
+      - "${CS_DATA_DIR:-../../data/code-scalpel}/grafana:/var/lib/grafana"
     depends_on:
       - prometheus
     networks:

@@ -140,7 +140,7 @@
 
 - **规矩**：派 codex 到 worktree 实施时，brief 绝不能让它 `docker compose up/down/--force-recreate` 操作共享 live stack；docker 验证只允许 `docker build`（不碰运行容器），recreate 由 Claude 在主仓库做。
 - **Why**（2026-05-28 v1.4 #5 joern-slim 事故）：`deployments/docker-compose.yml` 用固定 `container_name: codescalpel-*`（无 project 前缀）+ 相对 bind mount `./.data/...`。codex 在 worktree 跑 `docker compose up -d --force-recreate worker-*`，compose 复用同名容器但 bind mount 解析成 worktree 的空 `.data/` → 主 DB 卷被重指到空目录 → server 重新 bootstrap seed → 数据「丢失」（实际卷被串）。多 codex 并行 + live stack 尤其危险。
-- **How to apply**：恢复办法——主仓库 `.data/` 数据还在（root-owned），从主仓库目录 `docker compose up -d --force-recreate postgres neo4j minio server` 把卷绑回主仓库即恢复；`docker inspect codescalpel-postgres --format '{{range .Mounts}}{{.Source}}{{end}}'` 看 bind mount 指哪。长期修：compose 加显式 `name:` project 或改 named volume。
+- **How to apply**：当前主栈 compose 已加显式 `name:`，持久化路径固定到顶层 `data/code-scalpel/`。恢复/巡检时用 `docker inspect codescalpel-postgres --format '{{range .Mounts}}{{.Source}}{{end}}'` 看 bind mount 指向，必须是顶层 `data/code-scalpel/postgres`。
 
 ### 5.5 评审 CLI 工具的非交互调用与陷阱
 
@@ -220,9 +220,9 @@
 
 ### 8.4 worktree 内绝不落 root 卷，否则删 worktree 被 Permission denied
 
-- **规矩**：在 worktree 里跑隔离/验证栈时，数据卷绝不用仓库相对路径 bind mount（`./.data*`）；必须走 named volume、worktree 外绝对路径、或 tmpfs（一次性验证优先 `scripts/test-stack.sh`）。
+- **规矩**：在 worktree 里跑隔离/验证栈时，数据卷绝不用 `deployments/.data*` 这类仓库内部相对路径；必须走顶层 `data/code-scalpel-<stack>/`、worktree 外绝对路径、或 tmpfs（一次性验证优先 `scripts/test-stack.sh`）。
 - **Why**（2026-06-10）：容器以 root 跑 + compose 相对 bind `./deployments/.data` → root 写出的文件落进 worktree → 非 root 当前用户删不动。删 `fix/doc-generation-chatty-output` worktree 时，`git worktree remove` 报 `Permission denied`（元凶 `deployments/.data/server-memories` 是 root 所有），git 登记已清、本地+远程分支已删，唯独物理目录只能 `sudo rm -rf` 收尾。与 §5.4「worktree 里的 codex 绝不碰 live docker stack」「同源」——都是相对 bind mount + 固定 root 容器在 worktree 内作祟。
-- **How to apply**：① 首选数据别落 worktree——bind 改 named volume（删 worktree 不受影响，清理走 `docker volume rm`）或 worktree 外绝对路径；② app 容器可加 `user: "${UID}:${GID}"` 让文件归你；DB/minio 等需 root 初始化的配合方案 ①；③ 删 worktree 前先 `docker compose -p <proj> -f <verify.yml> down -v` 停栈带卷再 `git worktree remove`；④ 兜底 `sudo rm -rf <worktree-dir>`。现有 `docker-compose.*-verify.yml` 仍是 `./.data-*` 相对 bind，待改造。详见 `docs/engineering/docker.md` 同名小节。
+- **How to apply**：① 本仓持久化 compose 默认写顶层 `data/`，用 `CS_DATA_DIR` 或对应 `CS_<STACK>_DATA_DIR` 可覆盖到其它绝对路径；② app 容器可加 `user: "${UID}:${GID}"` 让文件归你；DB/minio 等需 root 初始化的配合方案 ①；③ 删 worktree 前先 `docker compose -p <proj> -f <verify.yml> down` 停栈；④ 兜底 `sudo rm -rf <worktree-dir>`。详见 `docs/engineering/docker.md` 同名小节。
 
 ---
 

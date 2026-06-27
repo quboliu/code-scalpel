@@ -26,8 +26,8 @@ services:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
-      - ./.data/minio-ha/minio1-data1:/data1
-      - ./.data/minio-ha/minio1-data2:/data2
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio1-data1:/data1"
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio1-data2:/data2"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -46,8 +46,8 @@ services:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
-      - ./.data/minio-ha/minio2-data1:/data1
-      - ./.data/minio-ha/minio2-data2:/data2
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio2-data1:/data1"
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio2-data2:/data2"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -66,8 +66,8 @@ services:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
-      - ./.data/minio-ha/minio3-data1:/data1
-      - ./.data/minio-ha/minio3-data2:/data2
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio3-data1:/data1"
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio3-data2:/data2"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -86,8 +86,8 @@ services:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
-      - ./.data/minio-ha/minio4-data1:/data1
-      - ./.data/minio-ha/minio4-data2:/data2
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio4-data1:/data1"
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio4-data2:/data2"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -180,7 +180,7 @@ services:
     ports:
       - "6379:6379"
     volumes:
-      - ./.data/redis-ha/master:/data
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/redis/master:/data"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -199,7 +199,7 @@ services:
       redis-master:
         condition: service_healthy
     volumes:
-      - ./.data/redis-ha/replica1:/data
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/redis/replica1:/data"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -218,7 +218,7 @@ services:
       redis-master:
         condition: service_healthy
     volumes:
-      - ./.data/redis-ha/replica2:/data
+      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/redis/replica2:/data"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

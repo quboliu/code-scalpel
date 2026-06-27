@@ -63,7 +63,7 @@
 
 - `.env`、`.env.*`、`.api_key`、`.api_key.*` 等真实密钥和本地配置。
 - `node_modules/`、`.next/`、`tsconfig.tsbuildinfo` 等前端/Node 构建产物。
-- `deployments/.data/`、`deployments/.data-*`、数据库卷、对象存储数据和其它本地运行状态。
+- 顶层 `data/` 下的本地运行数据，以及历史遗留 `deployments/.data/`、`deployments/.data-*`。
 - `runs/`、`playwright-report/`、`test-results/`、临时日志、截图、console dump。
 - `reference/`、`_reference/` 下的大体积外部资料，除非后续明确转为项目正式样例或文档。
 - 工具私有缓存，例如 `.pytest_cache/`、`.antigravitycli/`、`.opencode/node_modules/`。

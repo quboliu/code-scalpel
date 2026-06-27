@@ -14,7 +14,8 @@
 OPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$OPS_DIR/.." && pwd)"
 COMPOSE_DIR="$REPO_ROOT/deployments"
-DATA_DIR="$COMPOSE_DIR/.data"
+WORKSPACE_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
+DATA_DIR="${CS_DATA_DIR:-$WORKSPACE_ROOT/data/code-scalpel}"
 EXAMPLE_DIR="$REPO_ROOT/example"
 
 # ---- 容器名（docker-compose 里写死的 container_name）-------------------------

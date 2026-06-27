@@ -36,7 +36,7 @@ web/app/tsconfig.tsbuildinfo
 # Node dependencies
 **/node_modules/
 
-# Local runtime data and backups
+# Legacy local runtime data and backups. Canonical compose data is ../data/.
 deployments/.data/
 deployments/.data-drawv3/
 deployments/.data-*/

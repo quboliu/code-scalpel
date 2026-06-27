@@ -1,7 +1,7 @@
-# 一次性集成测试依赖栈（隔离，绝不复用主栈 .data 卷与固定 container_name）。
+# 一次性集成测试依赖栈（隔离，绝不复用主栈 data/code-scalpel 卷与固定 container_name）。
 #
 # 设计纪律（03-design.md D6 + 全局原则）：
-#   - 用 tmpfs（内存盘）存数据 → 物理上不可能碰主栈磁盘 .data，用完即焚最彻底；
+#   - 用 tmpfs（内存盘）存数据 → 物理上不可能碰主栈磁盘 data/code-scalpel，用完即焚最彻底；
 #   - 端口偏移避开主栈（主栈 PG 5433 / Neo4j 7687 / Redis 6379 / MinIO 9000）；
 #   - 不写 container_name，由 compose project 名前缀命名，避免与主栈容器冲突；
 #   - 只含集成测试所需 4 依赖，不含 server / worker / 重引擎 / observability。

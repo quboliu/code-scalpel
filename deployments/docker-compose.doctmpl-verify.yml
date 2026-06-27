@@ -6,12 +6,13 @@
 # 与主 docker-compose.yml / cody-verify 完全隔离：
 #   - container_name 前缀 doctmpl-*
 #   - host 端口 5733 / 9300 / 9301 / 8480 / 3400（错开主栈 5433/9000/8080/3000 与 cody 5633/9200/8380/3300）
-#   - 数据卷 ./.data-doctmpl/*（绝不碰主栈 .data / cody .data-cody）
+#   - 数据卷 ../../data/code-scalpel-doctmpl/*（绝不碰主栈 data/code-scalpel / cody data/code-scalpel-cody）
 #   - image tag :doctmpl（不覆盖 :latest / :cody）
 #   - network doctmpl-verify
 #   - restart: "no"
 #
-# LLM 凭证：只读挂载主仓 .api_key（蒸馏 / 创作 agent 需要真实 DeepSeek）。
+# LLM 凭证：只读挂载后端仓库 .api_key，可用 CS_API_KEY_FILE 覆盖
+# （蒸馏 / 创作 agent 需要真实 DeepSeek）。
 #
 # 用法：
 #   docker compose -p doctmpl-verify -f deployments/docker-compose.doctmpl-verify.yml up -d
@@ -29,7 +30,7 @@ services:
     ports:
       - "5733:5432"
     volumes:
-      - ./.data-doctmpl/postgres:/var/lib/postgresql/data
+      - "${CS_DOCTMPL_DATA_DIR:-../../data/code-scalpel-doctmpl}/postgres:/var/lib/postgresql/data"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -49,7 +50,7 @@ services:
       - "9300:9000"
       - "9301:9001"
     volumes:
-      - ./.data-doctmpl/minio:/data
+      - "${CS_DOCTMPL_DATA_DIR:-../../data/code-scalpel-doctmpl}/minio:/data"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
@@ -91,12 +92,17 @@ services:
       - GENERATION_DEFAULT_PROVIDER=auto
       - GENERATION_DEFAULT_MODEL=deepseek-chat
       - DEEPSEEK_BASE_URL=https://api.deepseek.com
-      # DEEPSEEK_API_KEY 由 /app/.api_key 文件提供（只读挂载主仓 .api_key）
+      # DEEPSEEK_API_KEY 由 /app/.api_key 文件提供（只读挂载后端仓库 .api_key）
       - EMBEDDING_PROVIDER=openai
       - EMBEDDING_MODEL=text-embedding-3-small
       - EMBEDDING_DIMENSIONS=1024
     volumes:
-      - /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/.api_key:/app/.api_key:ro
+      - type: bind
+        source: ${CS_API_KEY_FILE:-../.api_key}
+        target: /app/.api_key
+        read_only: true
+        bind:
+          create_host_path: false
       - ../example:/app/example:ro
     depends_on:
       postgres:

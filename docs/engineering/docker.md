@@ -25,19 +25,19 @@
 
 **症状**：在某个 worktree 里跑过隔离/验证栈后，`git worktree remove` 报 `Permission denied`，目录删不掉。
 
-**根因**：容器以 root 跑 + compose 用了**仓库相对路径的 bind mount**（如 `./.data-cody/postgres`、`./deployments/.data`），于是 root 写出的文件落进 worktree 目录，非 root 的当前用户删不动。真实事故：删 `fix/doc-generation-chatty-output` worktree 时 `deployments/.data/server-memories` 是 root 所有，只能 `sudo rm -rf` 收尾。
+**根因**：容器以 root 跑 + compose 曾使用**仓库相对路径的 bind mount**（如 `./.data-cody/postgres`、`./deployments/.data`），于是 root 写出的文件落进 worktree 目录，非 root 的当前用户删不动。真实事故：删 `fix/doc-generation-chatty-output` worktree 时 `deployments/.data/server-memories` 是 root 所有，只能 `sudo rm -rf` 收尾。
 
 **规避（推荐 → 兜底）**：
 
 1. **数据别落 worktree**（最干净）——
-   - bind mount 从 `./.data*` 改成 docker **named volume**（落 `/var/lib/docker`，删 worktree 完全不受影响，清理走 `docker volume rm`）；
-   - 或 bind 到 **worktree 外绝对路径**（`/tmp/cs-stack-<name>`、`~/.cache/cs-stacks/<name>`），worktree 只放代码；
+   - 本仓 compose 持久化 bind mount 固定落到项目顶层 `data/code-scalpel*`，不落 `deployments/.data*`；
+   - 临时实验可 bind 到 **worktree 外绝对路径**（`/tmp/cs-stack-<name>`、`~/.cache/cs-stacks/<name>`），worktree 只放代码；
    - 一次性验证栈**优先 `scripts/test-stack.sh`**（tmpfs，数据在内存、零落盘、零 root 文件）。
 2. **容器以宿主 UID 跑**（治「root 写」）—— compose 服务加 `user: "${UID}:${GID}"`，写出的文件归你所有。注意 postgres/minio 等需要 root 初始化或固定 uid 的镜像不一定吃这招，适合 app 容器，DB 类配合方案 1。
 3. **流程纪律** —— 删 worktree 前先 `docker compose -p <proj> -f <verify.yml> down -v` 停栈并删卷，再 `git worktree remove`。
 4. **兜底** —— 真留了 root 残留：`sudo rm -rf <worktree-dir>`。不作为常规手段。
 
-**遗留**：现有 `docker-compose.cody-verify.yml` / `studio-verify.yml` / `doctmpl-verify.yml` 等仍是 `./.data-*` 相对 bind，是这类事故的直接来源，待改造成 named volume（与 §测试体系「隔离栈用完即焚」一脉相承）。
+**当前状态**：主栈和持久化验证栈默认写入项目顶层 `data/`：主栈 `data/code-scalpel/`，隔离栈使用 `data/code-scalpel-<stack>/`。一次性测试/性能栈使用 tmpfs，不落宿主盘。
 
 ## 定期巡检（每周或感觉变慢时）
 
