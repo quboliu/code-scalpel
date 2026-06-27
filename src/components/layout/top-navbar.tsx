@@ -31,8 +31,16 @@ import {
     TackNavIcon,
     TasksNavIcon,
     WorkbenchNavIcon,
+    navIconAccents,
     type NavIconComponent,
 } from './hf-nav-icons'
+
+type NavItem = {
+    href: string
+    label: string
+    icon: NavIconComponent
+    accent: string
+}
 
 export function TopNavbar() {
     const pathname = usePathname()
@@ -41,20 +49,20 @@ export function TopNavbar() {
     const { t } = useI18n()
     const [mobileOpen, setMobileOpen] = useState(false)
 
-    const navItems: Array<{ href: string; label: string; icon: NavIconComponent }> = [
-        { href: '/codesets', label: t('layout.codesets'), icon: CodeNavIcon },
-        { href: '/doc-collections', label: t('layout.docCollections'), icon: ArticleNavIcon },
+    const navItems: NavItem[] = [
+        { href: '/codesets', label: t('layout.codesets'), icon: CodeNavIcon, accent: navIconAccents.code },
+        { href: '/doc-collections', label: t('layout.docCollections'), icon: ArticleNavIcon, accent: navIconAccents.article },
         // templates → diagram-sets 融合 M5（task 202605182307）：
         // 旧图模板兼容路由已删除，统一指向 /diagram-sets。
-        { href: '/diagram-sets', label: t('layout.graphTemplates'), icon: DiagramNavIcon },
-        { href: '/skills', label: t('layout.skills'), icon: SkillsNavIcon },
-        { href: '/tack', label: t('layout.tack'), icon: TackNavIcon },
-        { href: '/tasks', label: t('layout.tasks'), icon: TasksNavIcon },
+        { href: '/diagram-sets', label: t('layout.graphTemplates'), icon: DiagramNavIcon, accent: navIconAccents.diagram },
+        { href: '/skills', label: t('layout.skills'), icon: SkillsNavIcon, accent: navIconAccents.skills },
+        { href: '/tack', label: t('layout.tack'), icon: TackNavIcon, accent: navIconAccents.tack },
+        { href: '/tasks', label: t('layout.tasks'), icon: TasksNavIcon, accent: navIconAccents.tasks },
         // Phase B（资产模型）：移除 /studio 顶导航——「我的资产」已由 per-type 资产模块
         // (codesets/doc-collections/diagram-sets/skills) 承载，社区浏览在 Market；
         // Bucket（草稿盘）作为 Workbench 背后的存储，后续 Phase 接入，不占顶导航。
-        { href: '/market', label: t('layout.market'), icon: MarketNavIcon },
-        { href: '/workbench', label: t('layout.workbench'), icon: WorkbenchNavIcon },
+        { href: '/market', label: t('layout.market'), icon: MarketNavIcon, accent: navIconAccents.market },
+        { href: '/workbench', label: t('layout.workbench'), icon: WorkbenchNavIcon, accent: navIconAccents.workbench },
     ]
 
     const handleLogout = () => {
@@ -89,21 +97,25 @@ export function TopNavbar() {
 
                     {/* Center: Nav items (HuggingFace style - horizontal list) */}
                     <nav className="ml-auto hidden items-center gap-0.5 lg:flex">
-                        {navItems.map((item) => (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                className={cn(
-                                    'group flex items-center gap-1.5 rounded-lg px-2 py-1.5 [font-family:var(--font-nav)] text-sm font-medium leading-5 tracking-normal text-black transition-all duration-150',
-                                    isActive(item.href)
-                                        ? 'bg-foreground/[0.06]'
-                                        : 'hover:bg-foreground/[0.035]'
-                                )}
-                            >
-                                <item.icon className="h-5 w-5 shrink-0 drop-shadow-[0_1px_1px_rgba(15,23,42,0.14)] transition-transform duration-150 group-hover:scale-105" />
-                                <span>{item.label}</span>
-                            </Link>
-                        ))}
+                        {navItems.map((item) => {
+                            const active = isActive(item.href)
+
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md border-b-2 px-2 py-1.5 [font-family:var(--font-nav)] text-sm font-medium leading-5 tracking-normal transition-all duration-150',
+                                        active
+                                            ? 'border-[#D98E48] text-[#3D332B]'
+                                            : 'border-transparent text-[#7C7067] hover:bg-[#F5F0E8]/70 hover:text-[#3D332B]'
+                                    )}
+                                >
+                                    <item.icon className="h-5 w-5 shrink-0" />
+                                    <span>{item.label}</span>
+                                </Link>
+                            )
+                        })}
                     </nav>
 
                     {/* Right: Language + User */}
@@ -162,22 +174,31 @@ export function TopNavbar() {
                     <div className="absolute inset-0 bg-foreground/20 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
                     <nav className="relative border-b bg-background p-3 shadow-lg">
                         <div className="space-y-0.5">
-                            {navItems.map((item) => (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    onClick={() => setMobileOpen(false)}
-                                    className={cn(
-                                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[15px] font-medium leading-6 text-black transition-colors',
-                                        isActive(item.href)
-                                            ? 'bg-foreground/[0.06]'
-                                            : 'hover:bg-muted'
-                                    )}
-                                >
-                                    <item.icon className="h-5 w-5 shrink-0 drop-shadow-[0_1px_1px_rgba(15,23,42,0.14)]" />
-                                    {item.label}
-                                </Link>
-                            ))}
+                            {navItems.map((item) => {
+                                const active = isActive(item.href)
+
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        onClick={() => setMobileOpen(false)}
+                                        className={cn(
+                                            'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[15px] font-medium leading-6 transition-colors',
+                                            active
+                                                ? 'bg-[#F5F0E8] text-[#3D332B]'
+                                                : 'text-[#5A4D43] hover:bg-muted'
+                                        )}
+                                    >
+                                        <span
+                                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#EAE3D9] text-[#3D332B]"
+                                            style={{ backgroundColor: `${item.accent}1F` }}
+                                        >
+                                            <item.icon className="h-5 w-5" />
+                                        </span>
+                                        {item.label}
+                                    </Link>
+                                )
+                            })}
                         </div>
 
                         <div className="mt-3 flex items-center justify-between border-t pt-3">
