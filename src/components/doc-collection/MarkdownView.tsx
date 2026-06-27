@@ -40,6 +40,7 @@ type MarkdownTheme = 'default' | 'things'
 type MdastNode = {
     type: string
     value?: string
+    alt?: string
     url?: string
     title?: string | null
     checked?: boolean | null
@@ -51,7 +52,8 @@ type MdastNode = {
 }
 
 const SKIP_INLINE_TRANSFORM = new Set(['code', 'inlineCode', 'link', 'linkReference', 'definition'])
-const OBSIDIAN_INLINE_TOKEN = /(\[\[([^\]\n]+?)\]\]|==([^=\n]+?)==|(^|[\s([{"'，。；、])#([\w\u00c0-\uffff/-]+))/g
+const OBSIDIAN_INLINE_TOKEN = /(!\[\[([^\]\n]+?)\]\]|\[\[([^\]\n]+?)\]\]|==([^=\n]+?)==|(^|[\s([{"'，。；、])#([\w\u00c0-\uffff/-]+))/g
+const IMAGE_URL_RE = /\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i
 
 function textNode(value: string): MdastNode {
     return { type: 'text', value }
@@ -83,6 +85,43 @@ function wikiLinkNode(value: string): MdastNode {
     }
 }
 
+function parseObsidianEmbed(value: string) {
+    const [rawTarget, ...rawParts] = value.split('|')
+    const target = rawTarget.trim()
+    const parts = rawParts.map((part) => part.trim()).filter(Boolean)
+    const size = parts.find((part) => /^\d{2,5}(?:x\d{2,5})?$/.test(part))
+    const caption = parts.find((part) => part !== size) ?? ''
+    const [width, height] = size?.split('x') ?? []
+    return {
+        target,
+        caption,
+        width: width ? Number(width) : undefined,
+        height: height ? Number(height) : undefined,
+    }
+}
+
+function imageAltFromUrl(url: string) {
+    const leaf = decodeURIComponent(url.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '')
+    return leaf.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'image'
+}
+
+function imageNode(value: string): MdastNode {
+    const { target, caption, width, height } = parseObsidianEmbed(value)
+    const props: Record<string, unknown> = {
+        className: ['markdown-image', 'obsidian-image'],
+        'data-obsidian-embed': target,
+    }
+    if (width) props.width = width
+    if (height) props.height = height
+    return {
+        type: 'image',
+        url: target,
+        title: caption || null,
+        alt: caption || imageAltFromUrl(target),
+        data: { hProperties: props },
+    }
+}
+
 function tagNode(value: string): MdastNode {
     return {
         type: 'link',
@@ -108,10 +147,11 @@ function splitObsidianInline(value: string): MdastNode[] {
         const token = match[0]
         const start = match.index ?? 0
         const end = start + token.length
-        const wikiValue = match[2]
-        const markValue = match[3]
-        const tagPrefix = match[4] ?? ''
-        const tagValue = match[5]
+        const embedValue = match[2]
+        const wikiValue = match[3]
+        const markValue = match[4]
+        const tagPrefix = match[5] ?? ''
+        const tagValue = match[6]
 
         if (tagValue) {
             const tagStart = start + tagPrefix.length
@@ -122,7 +162,10 @@ function splitObsidianInline(value: string): MdastNode[] {
         }
 
         if (start > lastIndex) nodes.push(textNode(value.slice(lastIndex, start)))
-        if (wikiValue) {
+        if (embedValue) {
+            const { target } = parseObsidianEmbed(embedValue)
+            nodes.push(IMAGE_URL_RE.test(target) ? imageNode(embedValue) : wikiLinkNode(embedValue))
+        } else if (wikiValue) {
             nodes.push(wikiLinkNode(wikiValue))
         } else if (markValue) {
             nodes.push(markNode(markValue))
@@ -278,10 +321,12 @@ function extractText(node: ReactNode): string {
     if (typeof node === 'number') return String(node)
     if (Array.isArray(node)) return node.map(extractText).join('')
     if (isValidElement(node)) {
+        const props = node.props as { alt?: string; children?: ReactNode }
         if (node.type === 'img') {
-            return (node.props as { alt?: string }).alt || ''
+            return props.alt || ''
         }
-        return extractText((node.props as { children?: ReactNode }).children)
+        if (!props.children && props.alt) return props.alt
+        return extractText(props.children)
     }
     return ''
 }
@@ -360,6 +405,32 @@ function renderHeading(
     )
 }
 
+function safeImageSrc(src: string | undefined) {
+    const trimmed = (src ?? '').trim()
+    if (!trimmed) return ''
+    const lower = trimmed.toLowerCase()
+    if (lower.startsWith('javascript:') || lower.startsWith('vbscript:')) return ''
+    return trimmed
+}
+
+function MarkdownImage(props: ComponentPropsWithoutRef<'img'> & { node?: unknown }) {
+    const { node: _node, src, alt, className, style, ...rest } = props
+    const safeSrc = safeImageSrc(src)
+    if (!safeSrc) return null
+    return (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+            {...rest}
+            src={safeSrc}
+            alt={alt ?? ''}
+            loading={props.loading ?? 'lazy'}
+            decoding={props.decoding ?? 'async'}
+            className={['markdown-image', className].filter(Boolean).join(' ')}
+            style={{ maxWidth: '100%', height: 'auto', ...style }}
+        />
+    )
+}
+
 export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle, fileLinkBase }: MarkdownViewProps) {
     const headingCounts: Record<string, number> = {}
 
@@ -375,6 +446,7 @@ export function MarkdownView({ markdown, className, theme = 'things', compact = 
     )
     const components = {
         pre: (props: ComponentPropsWithoutRef<'pre'>) => <Pre {...props} renderDiagrams={!preview} />,
+        img: MarkdownImage,
         // 内链（/ 开头，如切片5 的 file:line 深链）走 next/link 做 SPA 导航；其余（# 锚点 / 外链）原样。
         a: ({ href, children, node: _node, ...rest }: ComponentPropsWithoutRef<'a'> & { node?: unknown }) =>
             href && href.startsWith('/')

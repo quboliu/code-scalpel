@@ -529,6 +529,9 @@ https://www.buymeacoffee.com/colineckert
 
 /* Image card */
 .things-markdown img {
+  display: block;
+  max-width: 100%;
+  height: auto;
   border-radius: 4px;
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.12),

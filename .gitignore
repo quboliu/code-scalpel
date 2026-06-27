@@ -27,6 +27,7 @@ Thumbs.db
 # Build
 dist/
 build/
+public/mindcache-doc-assets/
 
 # Debug
 npm-debug.log*
