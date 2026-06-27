@@ -12,9 +12,14 @@ import { langColor } from '@/lib/lang-color'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
-import { type NormalizedStatus, type TaskKind, TASK_KINDS } from '@/lib/tasks/types'
+import { type NormalizedStatus, type TaskKind } from '@/lib/tasks/types'
+import {
+    getTaskKindMeta,
+    getVisibleTaskKindMetas,
+    isVisibleTaskKind,
+    taskKindLabel,
+} from '@/lib/tasks/task-kind-registry'
 import { TaskRow } from '@/components/tasks/task-row'
-import { KIND_META } from '@/components/tasks/task-badges'
 
 const STATUS_OPTIONS: (NormalizedStatus | 'all')[] = [
     'all',
@@ -33,20 +38,17 @@ interface TaskFilterState {
     query: string
 }
 
-function isTaskKind(value: string | null): value is TaskKind {
-    return !!value && (TASK_KINDS as string[]).includes(value)
-}
-
 function AllTasksInner() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
     const searchParams = useSearchParams()
     const initialKind = searchParams.get('kind')
+    const taskKindMetas = getVisibleTaskKindMetas()
 
     const { tasks, counts, isLoading, isFetching, error, refetch, stopTask } = useUnifiedTasks()
 
     const [filters, setFilters] = useState<TaskFilterState>(() => ({
-        kinds: isTaskKind(initialKind) ? new Set<TaskKind>([initialKind]) : new Set<TaskKind>(),
+        kinds: isVisibleTaskKind(initialKind) ? new Set<TaskKind>([initialKind]) : new Set<TaskKind>(),
         status: 'all',
         language: 'all',
         query: '',
@@ -105,11 +107,6 @@ function AllTasksInner() {
     const clearFilters = () => setFilters({ kinds: new Set(), status: 'all', language: 'all', query: '' })
     const clearFacets = () => setFilters({ ...filters, kinds: new Set(), status: 'all', language: 'all' })
 
-    const kindLabel = (kind: TaskKind) => {
-        const key = KIND_META[kind].labelKey
-        const translated = t(key)
-        return translated === key ? kind : translated
-    }
     const statusLabel = (status: NormalizedStatus | 'all') =>
         status === 'all' ? t('tasks.filter.allStatus') : t(`tasks.status.${status}`)
 
@@ -126,13 +123,13 @@ function AllTasksInner() {
                     count: tasks.length,
                     icon: <Check className="h-3.5 w-3.5" />,
                 },
-                ...TASK_KINDS.map((kind) => ({
-                    id: kind,
-                    label: kindLabel(kind),
-                    selected: filters.kinds.has(kind),
-                    onToggle: () => setKind(kind),
-                    count: counts.byKind[kind],
-                    icon: <span className={cn('h-2.5 w-2.5 rounded-full', KIND_META[kind].dot)} />,
+                ...taskKindMetas.map((meta) => ({
+                    id: meta.kind,
+                    label: taskKindLabel(meta.kind, t),
+                    selected: filters.kinds.has(meta.kind),
+                    onToggle: () => setKind(meta.kind),
+                    count: counts.byKind[meta.kind],
+                    icon: <span className={cn('h-2.5 w-2.5 rounded-full', meta.dotClassName)} />,
                 })),
             ],
         },
@@ -254,8 +251,8 @@ function AllTasksInner() {
                         <div className="flex flex-wrap items-center gap-1.5">
                             {Array.from(filters.kinds).map((kind) => (
                                 <FilterChip key={kind} onRemove={() => setKind(kind)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                    <span className={cn('h-2 w-2 rounded-full', KIND_META[kind].dot)} />
-                                    {kindLabel(kind)}
+                                    <span className={cn('h-2 w-2 rounded-full', getTaskKindMeta(kind).dotClassName)} />
+                                    {taskKindLabel(kind, t)}
                                 </FilterChip>
                             ))}
                             {filters.status !== 'all' && (

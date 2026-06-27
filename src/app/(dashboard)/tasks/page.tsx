@@ -18,9 +18,15 @@ import { Button } from '@/components/ui/button'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
-import { type TaskKind, TASK_KINDS } from '@/lib/tasks/types'
+import { type TaskKind } from '@/lib/tasks/types'
+import {
+    getTaskKindCardMetas,
+    getTaskKindMeta,
+    getVisibleTaskKindMetas,
+    taskKindDescription,
+    taskKindLabel,
+} from '@/lib/tasks/task-kind-registry'
 import { TaskRow } from '@/components/tasks/task-row'
-import { KIND_META } from '@/components/tasks/task-badges'
 import { AssetCard } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
@@ -33,6 +39,8 @@ export default function TasksOverviewPage() {
     const zh = locale === 'zh'
     const { running, tasks, counts, isLoading, isFetching, error, generatedAt, refetch, stopTask } =
         useUnifiedTasks({ liveInterval: 3000 })
+    const taskKindMetas = getVisibleTaskKindMetas()
+    const taskKindCardMetas = getTaskKindCardMetas()
 
     const [kindFilter, setKindFilter] = useState<Set<TaskKind>>(new Set())
     const [filtersOpen, setFiltersOpen] = useState(false)
@@ -69,13 +77,13 @@ export default function TasksOverviewPage() {
                     count: running.length,
                     icon: <span className="h-2.5 w-2.5 rounded-full bg-neutral-300" />,
                 },
-                ...TASK_KINDS.map((kind) => ({
-                    id: kind,
-                    label: kindLabel(kind, t, zh),
-                    selected: kindFilter.has(kind),
-                    onToggle: () => toggleKind(kind),
-                    count: counts.runningByKind[kind],
-                    icon: <span className={cn('h-2.5 w-2.5 rounded-full', kindDotClass(kind))} />,
+                ...taskKindMetas.map((meta) => ({
+                    id: meta.kind,
+                    label: taskKindLabel(meta.kind, t),
+                    selected: kindFilter.has(meta.kind),
+                    onToggle: () => toggleKind(meta.kind),
+                    count: counts.runningByKind[meta.kind],
+                    icon: <span className={cn('h-2.5 w-2.5 rounded-full', meta.dotClassName)} />,
                 })),
             ],
         },
@@ -238,8 +246,8 @@ export default function TasksOverviewPage() {
                             <div className="flex flex-wrap items-center gap-1.5">
                                 {Array.from(kindFilter).map((kind) => (
                                     <FilterChip key={kind} onRemove={() => toggleKind(kind)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                        <span className={cn('h-2 w-2 rounded-full', kindDotClass(kind))} />
-                                        {kindLabel(kind, t, zh)}
+                                        <span className={cn('h-2 w-2 rounded-full', getTaskKindMeta(kind).dotClassName)} />
+                                        {taskKindLabel(kind, t)}
                                     </FilterChip>
                                 ))}
                                 <button
@@ -268,22 +276,23 @@ export default function TasksOverviewPage() {
                     </section>
 
                     <section className="space-y-3">
-                        <SectionTitle title={zh ? '任务类型' : 'Task types'} count={TASK_KINDS.filter((kind) => kind !== 'qa').length} />
+                        <SectionTitle title={zh ? '任务类型' : 'Task types'} count={taskKindCardMetas.length} />
                         <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
-                            {TASK_KINDS.filter((kind) => kind !== 'qa').map((kind) => {
-                                const meta = KIND_META[kind]
+                            {taskKindCardMetas.map((meta) => {
+                                const kind = meta.kind
                                 const Icon = meta.icon
                                 const runningCount = counts.runningByKind[kind]
+                                const label = taskKindLabel(kind, t)
                                 return (
                                     <AssetCard
                                         key={kind}
                                         href={`/tasks/all?kind=${kind}`}
-                                        title={kindLabel(kind, t, zh)}
-                                        titleText={kindLabel(kind, t, zh)}
-                                        description={kindDescription(kind, t, zh)}
+                                        title={label}
+                                        titleText={label}
+                                        description={taskKindDescription(kind, t)}
                                         typeLabel={zh ? '任务类型' : 'Task kind'}
                                         typeIcon={<Icon className="h-3.5 w-3.5" />}
-                                        typeIconClassName={kindIconClass(kind)}
+                                        typeIconClassName={meta.cardIconClassName}
                                         updatedLabel={`${counts.byKind[kind]} ${zh ? '最近' : 'recent'}`}
                                         tags={[
                                             { key: 'total', label: `${counts.byKind[kind]} ${t('tasks.summary.recent')}`, variant: 'neutral' },
@@ -305,7 +314,7 @@ export default function TasksOverviewPage() {
                                                 label: zh ? '打开明细' : 'Open details',
                                             },
                                         ]}
-                                        ariaLabel={kindLabel(kind, t, zh)}
+                                        ariaLabel={label}
                                     />
                                 )
                             })}
@@ -397,38 +406,4 @@ function FilterChip({
             </button>
         </span>
     )
-}
-
-function kindLabel(kind: TaskKind, t: (key: string, vars?: Record<string, string>) => string, zh: boolean) {
-    const translated = t(KIND_META[kind].labelKey)
-    if (translated !== KIND_META[kind].labelKey) return translated
-    if (kind === 'routine') return zh ? '例行任务' : 'Routines'
-    return kind
-}
-
-function kindDescription(kind: TaskKind, t: (key: string, vars?: Record<string, string>) => string, zh: boolean) {
-    if (kind === 'analysis') return t('tasks.jobsDesc')
-    if (kind === 'generation') return t('tasks.generationDesc')
-    if (kind === 'agent') return t('tasks.agentDesc')
-    if (kind === 'profile-card') return t('tasks.profileCardsDesc')
-    if (kind === 'routine') return zh ? '跟踪周期性例行任务、触发和运行结果。' : 'Track recurring routines, triggers, and run results.'
-    return zh ? '查看任务运行状态和最新活动。' : 'Review task status and recent activity.'
-}
-
-function kindIconClass(kind: TaskKind) {
-    if (kind === 'analysis') return 'border-sky-100 bg-sky-50 text-sky-700'
-    if (kind === 'generation') return 'border-violet-100 bg-violet-50 text-violet-700'
-    if (kind === 'agent') return 'border-cyan-100 bg-cyan-50 text-cyan-700'
-    if (kind === 'profile-card') return 'border-rose-100 bg-rose-50 text-rose-700'
-    if (kind === 'routine') return 'border-emerald-100 bg-emerald-50 text-emerald-700'
-    return 'border-teal-100 bg-teal-50 text-teal-700'
-}
-
-function kindDotClass(kind: TaskKind) {
-    if (kind === 'analysis') return 'bg-sky-500'
-    if (kind === 'generation') return 'bg-violet-500'
-    if (kind === 'agent') return 'bg-cyan-500'
-    if (kind === 'profile-card') return 'bg-rose-500'
-    if (kind === 'routine') return 'bg-emerald-500'
-    return 'bg-teal-500'
 }

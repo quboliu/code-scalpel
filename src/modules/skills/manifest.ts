@@ -26,7 +26,21 @@ export const skillsModule = defineModule({
                     tagLabelKey: 'market.assets.facet.category',
                 },
             },
-            { point: 'task.kind', value: { kind: 'skill-run', order: 40 } },
+            {
+                point: 'task.kind',
+                value: {
+                    kind: 'skill-run',
+                    labelKey: 'tasks.kind.skillRun',
+                    descriptionKey: 'tasks.skillRunDesc',
+                    order: 70,
+                    iconName: 'clipboard-list',
+                    badgeToneClassName: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300',
+                    dotClassName: 'bg-fuchsia-500',
+                    cardIconClassName: 'border-fuchsia-100 bg-fuchsia-50 text-fuchsia-700',
+                    showInTaskTypeCards: false,
+                    visible: false,
+                },
+            },
         ],
     },
 })

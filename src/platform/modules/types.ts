@@ -66,8 +66,15 @@ export type MarketAssetTypeContribution = {
 
 export type TaskKindContribution = {
     kind: string
-    labelKey?: string
+    labelKey: string
+    descriptionKey: string
     order: number
+    iconName: string
+    badgeToneClassName: string
+    dotClassName: string
+    cardIconClassName: string
+    showInTaskTypeCards: boolean
+    visible?: boolean
 }
 
 export type WorkbenchLauncherContribution = {

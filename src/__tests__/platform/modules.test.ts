@@ -3,6 +3,8 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import { enabledModules } from '@/platform/modules/flags'
 import { getContributions } from '@/platform/modules/extensions'
+import { TASK_KINDS } from '@/lib/tasks/types'
+import { getTaskKindCardMetas, getVisibleTaskKindMetas } from '@/lib/tasks/task-kind-registry'
 import {
     getMarketAssetRuntime,
     getMarketAssetRuntimes,
@@ -185,6 +187,46 @@ describe('same-repo module registry', () => {
             expect(launcher.descriptionKey).toMatch(/^workbench\.home\./)
             expect(launcher.iconName.length).toBeGreaterThan(0)
             expect(launcher.iconClassName.length).toBeGreaterThan(0)
+        }
+    })
+
+    it('collects task kinds through module extension contributions', () => {
+        const taskKinds = getContributions('task.kind')
+
+        expect(taskKinds.map((contribution) => contribution.kind)).toEqual([
+            'analysis',
+            'generation',
+            'agent',
+            'profile-card',
+            'routine',
+            'qa',
+            'skill-run',
+        ])
+    })
+
+    it('keeps visible task kind contributions aligned with unified task kinds', () => {
+        const visibleTaskKinds = getVisibleTaskKindMetas()
+        const cardTaskKinds = getTaskKindCardMetas()
+
+        expect(visibleTaskKinds.map((contribution) => contribution.kind)).toEqual(TASK_KINDS)
+        expect(cardTaskKinds.map((contribution) => contribution.kind)).toEqual([
+            'analysis',
+            'generation',
+            'agent',
+            'profile-card',
+            'routine',
+        ])
+        expect(getContributions('task.kind').find((contribution) => contribution.kind === 'skill-run')?.visible).toBe(false)
+
+        for (const contribution of visibleTaskKinds) {
+            expect(contribution.labelKey).toMatch(/^tasks\.kind\./)
+            expect(contribution.descriptionKey.length).toBeGreaterThan(0)
+            expect(contribution.iconName.length).toBeGreaterThan(0)
+            expect(contribution.badgeToneClassName.length).toBeGreaterThan(0)
+            expect(contribution.dotClassName.length).toBeGreaterThan(0)
+            expect(contribution.cardIconClassName.length).toBeGreaterThan(0)
+            expect(typeof contribution.showInTaskTypeCards).toBe('boolean')
+            expect(contribution.icon).toBeTruthy()
         }
     })
 
