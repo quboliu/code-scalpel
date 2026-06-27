@@ -6,7 +6,7 @@
 
 ```bash
 npm ci
-npm run dev
+NEXT_PUBLIC_API_URL=http://localhost:8080 npm run dev
 ```
 
 默认开发服务使用 Next.js：
@@ -14,6 +14,28 @@ npm run dev
 ```bash
 npm run build
 npm run start
+```
+
+## Docker 部署
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+
+默认端口：
+
+| 服务 | 地址 |
+| --- | --- |
+| Frontend | `http://localhost:3000` |
+| Backend API | `http://localhost:8080` |
+| Hocuspocus WS | `ws://localhost:1234` |
+| PlantUML | `http://localhost:8180` |
+
+`NEXT_PUBLIC_*` 变量会在 `next build` 时写入浏览器 bundle。修改这些变量后，需要重新构建前端镜像：
+
+```bash
+docker compose up -d --build frontend
 ```
 
 ## 常用命令
@@ -31,6 +53,7 @@ npm run start
 
 ```bash
 NEXT_PUBLIC_API_URL=http://localhost:8080
+NEXT_PUBLIC_HOCUSPOCUS_URL=ws://localhost:1234
 ```
 
-具体环境变量以当前代码和部署配置为准。前后端完全解耦后的部署脚本、CI 与运行时变量整理会在后续任务中单独处理。
+后端由 `code-scalpel` 仓库独立部署；前端容器只依赖浏览器或容器可访问的后端端口，不挂载后端源码目录。

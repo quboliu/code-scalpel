@@ -1,12 +1,14 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { ArrowUpRight, Brain, GitBranch, Settings, Webhook, Wrench, Zap } from 'lucide-react'
+import { Activity, ArrowUpRight, Brain, BrainCircuit, DatabaseZap, GitBranch, Settings, Webhook, Wrench, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AssetCard } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { Tag } from '@/components/hf/Tag'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
@@ -45,6 +47,7 @@ export default function TackOverview() {
     })
 
     const workflows = (decksData?.skills ?? []).filter((d: any) => d.execution_mode === 'strategy')
+    const totalTokens = configData?.token_stats ? configData.token_stats.total_input + configData.token_stats.total_output : 0
 
     const cards = [
         {
@@ -97,9 +100,9 @@ export default function TackOverview() {
             icon: Settings,
             typeIconClassName: 'border-emerald-100 bg-emerald-50 text-emerald-700',
             title: t('tack.tabLLM'),
-            stat: configData ? `${configData.generation?.provider} / ${configData.generation?.model}` : '...',
-            description: zh ? '检查 provider、模型和执行配置' : 'Inspect provider, model, and execution configuration.',
-            kind: zh ? '配置' : 'Config',
+            stat: configData ? `${configData.generation?.provider} / ${configData.embedding?.provider ?? 'embedding'}` : '...',
+            description: zh ? '配置生成模型、Embedding 和路由绑定' : 'Configure generation, embeddings, and routing.',
+            kind: zh ? '运行配置' : 'Runtime config',
         },
     ]
 
@@ -118,6 +121,33 @@ export default function TackOverview() {
                     </Link>
                 }
             />
+
+            <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                <RuntimeTile
+                    icon={<BrainCircuit className="h-4 w-4" />}
+                    label={zh ? '生成模型' : 'Generation'}
+                    value={configData ? `${configData.generation.provider} / ${configData.generation.model}` : '...'}
+                    active={Boolean(configData?.generation.configured)}
+                />
+                <RuntimeTile
+                    icon={<DatabaseZap className="h-4 w-4" />}
+                    label="Embedding"
+                    value={configData ? `${configData.embedding?.provider ?? '-'} / ${configData.embedding?.model ?? '-'}` : '...'}
+                    active={Boolean(configData?.embedding?.configured)}
+                />
+                <RuntimeTile
+                    icon={<Settings className="h-4 w-4" />}
+                    label={zh ? '配置来源' : 'Config Source'}
+                    value={configData?.config_source ?? '...'}
+                    active={configData?.config_source === 'database'}
+                />
+                <RuntimeTile
+                    icon={<Activity className="h-4 w-4" />}
+                    label={zh ? 'Token 用量' : 'Token Usage'}
+                    value={totalTokens ? `${(totalTokens / 1000).toFixed(1)}K` : '0'}
+                    active={totalTokens > 0}
+                />
+            </section>
 
             <AssetGrid className="xl:grid-cols-3 2xl:grid-cols-6">
                 {cards.map((card) => {
@@ -145,6 +175,21 @@ export default function TackOverview() {
                     )
                 })}
             </AssetGrid>
+        </div>
+    )
+}
+
+function RuntimeTile({ icon, label, value, active }: { icon: ReactNode; label: string; value: string; active: boolean }) {
+    return (
+        <div className="rounded-lg border border-black/[0.07] bg-white px-4 py-3 shadow-sm">
+            <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-neutral-100 text-neutral-600">{icon}</span>
+                    <span className="truncate text-[12px] font-medium text-neutral-500">{label}</span>
+                </div>
+                <Tag label={active ? 'active' : 'idle'} variant="neutral" />
+            </div>
+            <div className="mt-2 truncate font-mono text-sm font-semibold text-neutral-950">{value}</div>
         </div>
     )
 }

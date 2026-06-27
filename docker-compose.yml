@@ -1,0 +1,23 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+        NEXT_PUBLIC_HOCUSPOCUS_URL: ${NEXT_PUBLIC_HOCUSPOCUS_URL:-ws://localhost:1234}
+        NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL: ${NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL:-admin@codescalpel.local}
+        NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD: ${NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD:-Admin123456!}
+    image: code-scalpel:latest
+    container_name: codescalpel-frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Server-side Next route /api/draw/render calls PlantUML from inside this
+      # container. The backend stack publishes PlantUML on the host at :8180.
+      PLANTUML_BASE_URL: ${PLANTUML_BASE_URL:-http://host.docker.internal:8180}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

@@ -2039,6 +2039,48 @@ export interface BindingDetail {
     model: string;
 }
 
+export interface RuntimeGenerationConfig {
+    provider: string;
+    model: string;
+    base_url: string;
+    api_key_masked: string;
+    configured: boolean;
+    max_tokens: number;
+    temperature: number;
+    timeout: string;
+    context_window_size: number;
+}
+
+export interface RuntimeEmbeddingConfig {
+    provider: string;
+    model: string;
+    base_url: string;
+    api_key_masked: string;
+    configured: boolean;
+    dimensions: number;
+    send_dimensions: boolean;
+}
+
+export type RuntimeGenerationConfigPatch = Partial<{
+    provider: string;
+    model: string;
+    base_url: string;
+    api_key: string;
+    max_tokens: number;
+    temperature: number;
+    timeout: string;
+    context_window_size: number;
+}>
+
+export type RuntimeEmbeddingConfigPatch = Partial<{
+    provider: string;
+    model: string;
+    base_url: string;
+    api_key: string;
+    dimensions: number;
+    send_dimensions: boolean;
+}>
+
 export interface AgentConfigResponse {
     agent: {
         max_steps: number;
@@ -2051,15 +2093,10 @@ export interface AgentConfigResponse {
         memory_enabled: boolean;
         enable_evaluation: boolean;
     };
-    generation: {
-        provider: string;
-        model: string;
-        base_url: string;
-        api_key_masked: string;
-        max_tokens: number;
-        temperature: number;
-        timeout: string;
-    };
+    generation: RuntimeGenerationConfig;
+    embedding?: RuntimeEmbeddingConfig;
+    config_source?: string;
+    config_updated_at?: string | null;
     feature_flags: Record<string, unknown>;
     providers?: ProviderInfo[];
     bindings?: Record<string, BindingDetail>;
@@ -3685,6 +3722,16 @@ export const api = {
         // Workbench endpoints
         getConfig: () =>
             fetchApi<AgentConfigResponse>('/agent/config'),
+
+        updateGenerationConfig: (data: RuntimeGenerationConfigPatch) =>
+            fetchApi<{ status: string; config: AgentConfigResponse }>('/agent/config/generation', {
+                method: 'PUT', body: JSON.stringify(data),
+            }),
+
+        updateEmbeddingConfig: (data: RuntimeEmbeddingConfigPatch) =>
+            fetchApi<{ status: string; config: AgentConfigResponse }>('/agent/config/embedding', {
+                method: 'PUT', body: JSON.stringify(data),
+            }),
 
         updateFlag: (key: string, value: unknown) =>
             fetchApi<{ status: string; key: string; value: unknown }>('/agent/flags', {

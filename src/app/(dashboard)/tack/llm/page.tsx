@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEventHandler, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Cpu, Info, Layers, Link2, Route, Settings, ToggleLeft } from 'lucide-react'
+import { Activity, BrainCircuit, DatabaseZap, KeyRound, PlugZap, Route, Save, Settings, ToggleLeft } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/lib/api'
+import { api, type RuntimeEmbeddingConfig, type RuntimeGenerationConfig } from '@/lib/api'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { PageHeader } from '@/components/hf/PageHeader'
@@ -20,6 +20,43 @@ const COMPONENT_LABELS: Record<string, string> = {
     relay: 'Session Relay',
 }
 
+const GENERATION_PROVIDERS = [
+    { value: 'deepseek', label: 'DeepSeek' },
+    { value: 'openai', label: 'OpenAI' },
+    { value: 'qwen', label: 'Qwen' },
+    { value: 'minimax', label: 'MiniMax' },
+    { value: 'glm', label: 'GLM' },
+    { value: 'custom', label: 'Custom' },
+]
+
+const EMBEDDING_PROVIDERS = [
+    { value: 'siliconflow', label: 'SiliconFlow' },
+    { value: 'openai', label: 'OpenAI-compatible' },
+    { value: 'custom', label: 'Custom' },
+]
+
+const DEFAULT_GENERATION: RuntimeGenerationConfig = {
+    provider: 'deepseek',
+    model: 'deepseek-chat',
+    base_url: 'https://api.deepseek.com',
+    api_key_masked: '',
+    configured: false,
+    max_tokens: 4000,
+    temperature: 0.2,
+    timeout: '90s',
+    context_window_size: 128000,
+}
+
+const DEFAULT_EMBEDDING: RuntimeEmbeddingConfig = {
+    provider: 'siliconflow',
+    model: 'BAAI/bge-m3',
+    base_url: 'https://api.siliconflow.com/v1',
+    api_key_masked: '',
+    configured: false,
+    dimensions: 1024,
+    send_dimensions: false,
+}
+
 export default function LLMConfigPage() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
@@ -30,52 +67,108 @@ export default function LLMConfigPage() {
         queryFn: () => api.agent.getConfig(),
     })
 
+    const { data: toolRoutesData } = useQuery({
+        queryKey: ['tool-routes'],
+        queryFn: () => api.agent.getToolRoutes(),
+    })
+
+    const generation = data?.generation ?? DEFAULT_GENERATION
+    const embedding = data?.embedding ?? DEFAULT_EMBEDDING
+    const providers = data?.providers ?? []
+    const bindings = data?.bindings ?? {}
+    const defaultProvider = data?.default_provider ?? ''
+    const flags = data?.feature_flags ?? {}
+    const tokenStats = data?.token_stats
+
+    const [genDraft, setGenDraft] = useState({ ...DEFAULT_GENERATION, api_key: '' })
+    const [embDraft, setEmbDraft] = useState({ ...DEFAULT_EMBEDDING, api_key: '' })
+
+    useEffect(() => {
+        setGenDraft({ ...generation, api_key: '' })
+    }, [generation])
+
+    useEffect(() => {
+        setEmbDraft({ ...embedding, api_key: '' })
+    }, [embedding])
+
+    const invalidateConfig = () => {
+        queryClient.invalidateQueries({ queryKey: ['tack-config'] })
+        queryClient.invalidateQueries({ queryKey: ['tool-routes'] })
+    }
+
+    const generationMutation = useMutation({
+        mutationFn: () => api.agent.updateGenerationConfig({
+            provider: genDraft.provider,
+            model: genDraft.model,
+            base_url: genDraft.base_url,
+            max_tokens: Number(genDraft.max_tokens),
+            temperature: Number(genDraft.temperature),
+            timeout: genDraft.timeout,
+            context_window_size: Number(genDraft.context_window_size),
+            ...(genDraft.api_key.trim() ? { api_key: genDraft.api_key.trim() } : {}),
+        }),
+        onSuccess: () => {
+            invalidateConfig()
+            toast.success(zh ? '生成模型配置已保存' : 'Generation configuration saved')
+            setGenDraft((draft) => ({ ...draft, api_key: '' }))
+        },
+        onError: (error: Error) => toast.error(error.message || (zh ? '保存失败' : 'Save failed')),
+    })
+
+    const embeddingMutation = useMutation({
+        mutationFn: () => api.agent.updateEmbeddingConfig({
+            provider: embDraft.provider,
+            model: embDraft.model,
+            base_url: embDraft.base_url,
+            dimensions: Number(embDraft.dimensions),
+            send_dimensions: Boolean(embDraft.send_dimensions),
+            ...(embDraft.api_key.trim() ? { api_key: embDraft.api_key.trim() } : {}),
+        }),
+        onSuccess: () => {
+            invalidateConfig()
+            toast.success(zh ? 'Embedding 配置已保存' : 'Embedding configuration saved')
+            setEmbDraft((draft) => ({ ...draft, api_key: '' }))
+        },
+        onError: (error: Error) => toast.error(error.message || (zh ? '保存失败' : 'Save failed')),
+    })
+
     const flagMutation = useMutation({
-        mutationFn: ({ key, value }: { key: string; value: unknown }) =>
-            api.agent.updateFlag(key, value),
+        mutationFn: ({ key, value }: { key: string; value: unknown }) => api.agent.updateFlag(key, value),
         onSuccess: (_, { key }) => {
-            queryClient.invalidateQueries({ queryKey: ['tack-config'] })
+            invalidateConfig()
             toast.success(zh ? `Flag ${key} 已更新` : `Flag ${key} updated`)
         },
         onError: () => toast.error(zh ? '更新失败' : 'Update failed'),
     })
 
     const bindingMutation = useMutation({
-        mutationFn: (bindings: Record<string, string>) =>
-            api.agent.updateProviderBindings(bindings),
+        mutationFn: (nextBindings: Record<string, string>) => api.agent.updateProviderBindings(nextBindings),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['tack-config'] })
+            invalidateConfig()
             toast.success(zh ? 'Provider 绑定已更新' : 'Provider bindings updated')
         },
         onError: () => toast.error(zh ? '绑定更新失败' : 'Binding update failed'),
     })
 
-    const { data: toolRoutesData } = useQuery({
-        queryKey: ['tool-routes'],
-        queryFn: () => api.agent.getToolRoutes(),
-    })
-
     const toolRouteMutation = useMutation({
-        mutationFn: (routes: Record<string, string>) =>
-            api.agent.updateToolRoutes(routes),
+        mutationFn: (routes: Record<string, string>) => api.agent.updateToolRoutes(routes),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['tool-routes'] })
+            invalidateConfig()
             toast.success(zh ? 'Tool route 已更新' : 'Tool route updated')
         },
         onError: () => toast.error(zh ? 'Tool route 更新失败' : 'Tool route update failed'),
     })
 
-    const toggleFlag = (key: string, current: unknown) => {
-        if (typeof current === 'boolean') {
-            flagMutation.mutate({ key, value: !current })
-        }
-    }
+    const totalTokens = useMemo(() => {
+        if (!tokenStats) return 0
+        return tokenStats.total_input + tokenStats.total_output
+    }, [tokenStats])
 
     if (isLoading) {
         return (
             <div className="space-y-5">
-                <PageHeader title={t('tack.llm.title')} description={zh ? '正在读取 provider、路由和执行配置。' : 'Loading provider, routing, and execution configuration.'} />
-                <div className="grid gap-3 lg:grid-cols-2">
+                <PageHeader title={t('tack.llm.title')} description={zh ? '读取运行时配置。' : 'Loading runtime configuration.'} />
+                <div className="grid gap-3 xl:grid-cols-2">
                     {Array.from({ length: 4 }).map((_, index) => (
                         <CardSkeleton key={index} className="h-[220px]" />
                     ))}
@@ -84,103 +177,110 @@ export default function LLMConfigPage() {
         )
     }
 
-    if (!data) return null
-
-    const gen = data.generation
-    const agent = data.agent
-    const flags = data.feature_flags ?? {}
-    const providers = data.providers ?? []
-    const bindings = data.bindings ?? {}
-    const defaultProvider = data.default_provider ?? ''
-    const tokenStats = data.token_stats
-
     return (
         <div className="space-y-5">
             <PageHeader
                 title={t('tack.llm.title')}
-                count={providers.length > 0 ? `${providers.length} ${zh ? '个提供商' : providers.length === 1 ? 'provider' : 'providers'}` : undefined}
-                description={zh ? '检查 provider、模型、组件绑定、工具路由和执行开关。' : 'Inspect providers, models, component bindings, tool routes, and execution flags.'}
+                count={data?.config_source ?? 'runtime'}
+                description={zh ? '模型、Embedding、路由和执行开关。' : 'Models, embeddings, routing, and execution switches.'}
             />
 
-            {providers.length > 0 && (
-                <ConfigSection
-                    icon={<Layers className="h-4 w-4" />}
-                    title={zh ? 'LLM 提供商' : 'LLM Providers'}
-                    count={`${providers.length} ${zh ? '已注册' : 'registered'}`}
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                <StatusTile icon={<BrainCircuit className="h-4 w-4" />} label={zh ? '生成模型' : 'Generation'} value={`${generation.provider} / ${generation.model}`} active={generation.configured} />
+                <StatusTile icon={<DatabaseZap className="h-4 w-4" />} label="Embedding" value={`${embedding.provider} / ${embedding.model}`} active={embedding.configured} />
+                <StatusTile icon={<PlugZap className="h-4 w-4" />} label={zh ? '默认路由' : 'Default Route'} value={defaultProvider || generation.provider || 'unbound'} active={Boolean(defaultProvider || generation.configured)} />
+                <StatusTile icon={<Activity className="h-4 w-4" />} label={zh ? 'Token' : 'Tokens'} value={totalTokens ? `${(totalTokens / 1000).toFixed(1)}K` : '0'} active={totalTokens > 0} />
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-2">
+                <ConfigPanel
+                    icon={<BrainCircuit className="h-4 w-4" />}
+                    title={zh ? '生成模型' : 'Generation Model'}
+                    badge={generation.configured ? (zh ? '已配置' : 'configured') : (zh ? '未配置' : 'missing key')}
+                    onSubmit={(event) => {
+                        event.preventDefault()
+                        generationMutation.mutate()
+                    }}
+                    pending={generationMutation.isPending}
                 >
-                    <div className="divide-y divide-black/[0.06]">
-                        {providers.map((provider) => {
-                            const stat = tokenStats?.by_provider?.[provider.name]
-                            const totalTokens = stat ? stat.total_input + stat.total_output : null
-                            return (
-                                <div key={provider.name} className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
-                                    <div className="min-w-0">
-                                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                            <span className={cn('h-2 w-2 rounded-full', provider.available ? 'bg-emerald-500' : 'bg-rose-400')} />
-                                            <span className="truncate text-sm font-semibold text-neutral-950">{provider.name}</span>
-                                            <span className="truncate font-mono text-[12px] text-neutral-500">{provider.model}</span>
-                                            {provider.name === defaultProvider && <Tag label="default" variant="neutral" />}
-                                        </div>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                        {provider.context_window_size ? (
-                                            <Tag label={`${(provider.context_window_size / 1000).toFixed(0)}K ctx`} variant="neutral" />
-                                        ) : null}
-                                        {totalTokens !== null && (
-                                            <Tag label={`${(totalTokens / 1000).toFixed(1)}K tok`} variant="neutral" />
-                                        )}
-                                        {provider.supports_tool_use && <Tag label="tool_use" variant="engine" />}
-                                        {provider.supports_streaming && <Tag label="streaming" variant="engine" />}
-                                    </div>
-                                </div>
-                            )
-                        })}
+                    <SelectField label="Provider" value={genDraft.provider} options={GENERATION_PROVIDERS} onChange={(value) => setGenDraft((draft) => ({ ...draft, provider: value }))} />
+                    <TextField label="Model" value={genDraft.model} onChange={(value) => setGenDraft((draft) => ({ ...draft, model: value }))} />
+                    <TextField label="Base URL" value={genDraft.base_url} mono onChange={(value) => setGenDraft((draft) => ({ ...draft, base_url: value }))} />
+                    <SecretField label="API Key" masked={generation.api_key_masked} value={genDraft.api_key} onChange={(value) => setGenDraft((draft) => ({ ...draft, api_key: value }))} />
+                    <NumberField label="Max Tokens" value={genDraft.max_tokens} onChange={(value) => setGenDraft((draft) => ({ ...draft, max_tokens: value }))} />
+                    <NumberField label="Temperature" step="0.1" value={genDraft.temperature} onChange={(value) => setGenDraft((draft) => ({ ...draft, temperature: value }))} />
+                    <TextField label="Timeout" value={genDraft.timeout} onChange={(value) => setGenDraft((draft) => ({ ...draft, timeout: value }))} />
+                    <NumberField label="Context Window" value={genDraft.context_window_size} onChange={(value) => setGenDraft((draft) => ({ ...draft, context_window_size: value }))} />
+                </ConfigPanel>
+
+                <ConfigPanel
+                    icon={<DatabaseZap className="h-4 w-4" />}
+                    title={zh ? 'Embedding / RAG' : 'Embedding / RAG'}
+                    badge={embedding.configured ? (zh ? '已配置' : 'configured') : (zh ? '未配置' : 'missing key')}
+                    onSubmit={(event) => {
+                        event.preventDefault()
+                        embeddingMutation.mutate()
+                    }}
+                    pending={embeddingMutation.isPending}
+                >
+                    <SelectField label="Provider" value={embDraft.provider} options={EMBEDDING_PROVIDERS} onChange={(value) => setEmbDraft((draft) => ({ ...draft, provider: value }))} />
+                    <TextField label="Model" value={embDraft.model} onChange={(value) => setEmbDraft((draft) => ({ ...draft, model: value }))} />
+                    <TextField label="Base URL" value={embDraft.base_url} mono onChange={(value) => setEmbDraft((draft) => ({ ...draft, base_url: value }))} />
+                    <SecretField label="API Key" masked={embedding.api_key_masked} value={embDraft.api_key} onChange={(value) => setEmbDraft((draft) => ({ ...draft, api_key: value }))} />
+                    <NumberField label="Dimensions" value={embDraft.dimensions} onChange={(value) => setEmbDraft((draft) => ({ ...draft, dimensions: value }))} />
+                    <ToggleField label="Send dimensions" checked={embDraft.send_dimensions} onChange={(value) => setEmbDraft((draft) => ({ ...draft, send_dimensions: value }))} />
+                </ConfigPanel>
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-2">
+                <ConfigSection icon={<Route className="h-4 w-4" />} title={zh ? 'Agent 路由' : 'Agent Routing'} count={providers.length ? `${providers.length} providers` : undefined}>
+                    {providers.length === 0 ? (
+                        <EmptyState icon={<Route className="h-10 w-10" />} title={zh ? '暂无可路由 provider' : 'No routable providers'} className="border-0 bg-neutral-50" />
+                    ) : (
+                        <div className="divide-y divide-black/[0.06]">
+                            {Object.entries(bindings).map(([component, detail]) => (
+                                <RouteRow
+                                    key={component}
+                                    name={component}
+                                    label={COMPONENT_LABELS[component] ?? component}
+                                    currentProvider={detail.provider}
+                                    currentModel={detail.model}
+                                    providers={providers}
+                                    pending={bindingMutation.isPending}
+                                    onUpdate={(providerName) => bindingMutation.mutate({ [component]: providerName })}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </ConfigSection>
+
+                <ConfigSection icon={<Settings className="h-4 w-4" />} title={zh ? '执行参数' : 'Execution'} count={data?.config_updated_at ? new Date(data.config_updated_at).toLocaleString() : undefined}>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                        <ReadOnlyRow label="Max Steps" value={String(data?.agent.max_steps ?? 0)} />
+                        <ReadOnlyRow label="Step Timeout" value={data?.agent.step_timeout ?? '-'} />
+                        <ReadOnlyRow label="Max Timeout" value={data?.agent.max_timeout ?? '-'} />
+                        <ReadOnlyRow label="Max Parallel" value={String(data?.agent.max_parallel ?? 0)} />
+                        <ReadOnlyRow label="Memory" value={data?.agent.memory_enabled ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} active={data?.agent.memory_enabled} />
+                        <ReadOnlyRow label="Evaluation" value={data?.agent.enable_evaluation ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} active={data?.agent.enable_evaluation} />
                     </div>
                 </ConfigSection>
-            )}
+            </div>
 
-            {providers.length > 0 && Object.keys(bindings).length > 0 && (
-                <ConfigSection icon={<Link2 className="h-4 w-4" />} title={zh ? '组件绑定' : 'Component Bindings'}>
-                    <div className="divide-y divide-black/[0.06]">
-                        {Object.entries(bindings).map(([component, detail]) => (
-                            <ComponentBindingRow
-                                key={component}
-                                component={component}
-                                label={COMPONENT_LABELS[component] ?? component}
-                                currentProvider={detail.provider}
-                                currentModel={detail.model}
-                                providers={providers}
-                                onUpdate={(providerName) => {
-                                    bindingMutation.mutate({ [component]: providerName })
-                                }}
-                                isPending={bindingMutation.isPending}
-                            />
-                        ))}
-                    </div>
-                </ConfigSection>
-            )}
-
-            {providers.length > 0 && toolRoutesData && toolRoutesData.routable_tools.length > 0 && (
-                <ConfigSection
-                    icon={<Route className="h-4 w-4" />}
-                    title={zh ? '工具路由' : 'Tool Routes'}
-                    count={`${toolRoutesData.routable_tools.length} ${zh ? '可路由' : 'routable'}`}
-                >
+            {toolRoutesData && toolRoutesData.routable_tools.length > 0 && (
+                <ConfigSection icon={<Route className="h-4 w-4" />} title={zh ? '工具级路由' : 'Tool Routing'} count={`${toolRoutesData.routable_tools.length}`}>
                     <div className="divide-y divide-black/[0.06]">
                         {toolRoutesData.routable_tools.map((toolName) => {
                             const route = toolRoutesData.routes[toolName]
                             return (
-                                <ComponentBindingRow
+                                <RouteRow
                                     key={toolName}
-                                    component={toolName}
+                                    name={toolName}
                                     label={toolName}
                                     currentProvider={route?.provider ?? defaultProvider}
-                                    currentModel={route?.model ?? providers[0]?.model ?? ''}
+                                    currentModel={route?.model ?? generation.model}
                                     providers={providers}
-                                    onUpdate={(providerName) => {
-                                        toolRouteMutation.mutate({ [toolName]: providerName })
-                                    }}
-                                    isPending={toolRouteMutation.isPending}
+                                    pending={toolRouteMutation.isPending}
+                                    onUpdate={(providerName) => toolRouteMutation.mutate({ [toolName]: providerName })}
                                 />
                             )
                         })}
@@ -188,59 +288,21 @@ export default function LLMConfigPage() {
                 </ConfigSection>
             )}
 
-            <div className="grid gap-4 xl:grid-cols-2">
-                <ConfigSection icon={<Settings className="h-4 w-4" />} title={t('tack.llm.provider')}>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                        <ConfigRow label="Provider" value={gen.provider} />
-                        <ConfigRow label="Model" value={gen.model} />
-                        <ConfigRow label="Base URL" value={gen.base_url} mono />
-                        <ConfigRow label="API Key" value={gen.api_key_masked || '(not set)'} mono />
-                        <ConfigRow label="Max Tokens" value={String(gen.max_tokens)} />
-                        <ConfigRow label="Temperature" value={String(gen.temperature)} />
-                        <ConfigRow label="Timeout" value={gen.timeout} />
-                    </div>
-                </ConfigSection>
-
-                <ConfigSection icon={<Cpu className="h-4 w-4" />} title={t('tack.llm.agentConfig')}>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                        <ConfigRow label="Max Steps" value={String(agent.max_steps)} />
-                        <ConfigRow label="Step Timeout" value={agent.step_timeout} />
-                        <ConfigRow label="Max Timeout" value={agent.max_timeout} />
-                        <ConfigRow label="Token Budget" value={agent.token_budget === 0 ? (zh ? '无限制' : 'Unlimited') : String(agent.token_budget)} />
-                        <ConfigRow label="Max Parallel" value={String(agent.max_parallel)} />
-                        <ConfigRow label="Context Window" value={`${(agent.context_window_size / 1000).toFixed(0)}K tokens`} />
-                        <ConfigRow label="Reserved Output" value={`${(agent.reserved_output_tokens / 1000).toFixed(0)}K tokens`} />
-                        <ConfigRow label="Memory" value={agent.memory_enabled ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} badge={agent.memory_enabled} />
-                        <ConfigRow label="Evaluation" value={agent.enable_evaluation ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} badge={agent.enable_evaluation} />
-                    </div>
-                </ConfigSection>
-            </div>
-
             <ConfigSection icon={<ToggleLeft className="h-4 w-4" />} title={t('tack.llm.flags')}>
                 {Object.keys(flags).length === 0 ? (
-                    <EmptyState
-                        icon={<ToggleLeft className="h-10 w-10" />}
-                        title={zh ? '暂无功能开关' : 'No feature flags'}
-                        className="border-0 bg-neutral-50"
-                    />
+                    <EmptyState icon={<ToggleLeft className="h-10 w-10" />} title={zh ? '暂无功能开关' : 'No feature flags'} className="border-0 bg-neutral-50" />
                 ) : (
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                         {Object.entries(flags).map(([key, value]) => (
-                            <div key={key} className="flex items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-white px-3 py-2">
+                            <div key={key} className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-white px-3 py-2">
                                 <span className="min-w-0 truncate font-mono text-[12px] text-neutral-600">{key}</span>
                                 {typeof value === 'boolean' ? (
                                     <button
                                         type="button"
-                                        onClick={() => toggleFlag(key, value)}
+                                        onClick={() => flagMutation.mutate({ key, value: !value })}
                                         disabled={flagMutation.isPending}
-                                        className={cn(
-                                            'inline-flex shrink-0 items-center gap-1.5 text-[12px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                                            value ? 'text-neutral-950' : 'text-neutral-500 hover:text-neutral-950',
-                                        )}
+                                        className={cn('inline-flex h-7 items-center gap-2 rounded-md px-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-50', value ? 'bg-neutral-950 text-white' : 'bg-neutral-100 text-neutral-600')}
                                     >
-                                        <span className={cn('relative inline-flex h-5 w-9 items-center rounded-full transition-colors', value ? 'bg-primary' : 'bg-neutral-200')}>
-                                            <span className={cn('inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform', value ? 'translate-x-4' : 'translate-x-1')} />
-                                        </span>
                                         {value ? 'ON' : 'OFF'}
                                     </button>
                                 ) : (
@@ -251,109 +313,133 @@ export default function LLMConfigPage() {
                     </div>
                 )}
             </ConfigSection>
-
-            <div className="flex items-start gap-2 rounded-xl border border-black/[0.06] bg-neutral-50 px-3 py-3 text-[12px] leading-5 text-neutral-500">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" />
-                <span>{t('tack.llm.envNote')}</span>
-            </div>
         </div>
     )
 }
 
-function ConfigSection({
-    icon,
-    title,
-    count,
-    children,
-}: {
-    icon: ReactNode
-    title: ReactNode
-    count?: ReactNode
-    children: ReactNode
-}) {
+function StatusTile({ icon, label, value, active }: { icon: ReactNode; label: string; value: string; active: boolean }) {
     return (
-        <section className="overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
+        <div className="min-w-0 rounded-lg border border-black/[0.07] bg-white px-4 py-3 shadow-sm">
+            <div className="flex items-center gap-2 text-[12px] text-neutral-500">
+                <span className={cn('inline-flex h-7 w-7 items-center justify-center rounded-md', active ? 'bg-emerald-50 text-emerald-700' : 'bg-neutral-100 text-neutral-500')}>{icon}</span>
+                <span>{label}</span>
+            </div>
+            <div className="mt-2 truncate font-mono text-sm font-semibold text-neutral-950">{value}</div>
+        </div>
+    )
+}
+
+function ConfigPanel({ icon, title, badge, pending, onSubmit, children }: { icon: ReactNode; title: string; badge: string; pending: boolean; onSubmit: FormEventHandler<HTMLFormElement>; children: ReactNode }) {
+    return (
+        <form onSubmit={onSubmit} className="overflow-hidden rounded-lg border border-black/[0.07] bg-white shadow-sm">
             <header className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
                 <span className="text-neutral-500">{icon}</span>
                 <h2 className="text-sm font-semibold text-neutral-950">{title}</h2>
-                {count && <span className="ml-auto text-[12px] text-neutral-500">{count}</span>}
+                <Tag label={badge} variant="neutral" className="ml-auto" />
+            </header>
+            <div className="grid gap-3 p-4 sm:grid-cols-2">{children}</div>
+            <footer className="flex justify-end border-t border-black/[0.06] px-4 py-3">
+                <button type="submit" disabled={pending} className="inline-flex h-9 items-center gap-2 rounded-md bg-neutral-950 px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+                    <Save className="h-4 w-4" />
+                    {pending ? 'Saving' : 'Save'}
+                </button>
+            </footer>
+        </form>
+    )
+}
+
+function ConfigSection({ icon, title, count, children }: { icon: ReactNode; title: ReactNode; count?: ReactNode; children: ReactNode }) {
+    return (
+        <section className="overflow-hidden rounded-lg border border-black/[0.07] bg-white shadow-sm">
+            <header className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
+                <span className="text-neutral-500">{icon}</span>
+                <h2 className="text-sm font-semibold text-neutral-950">{title}</h2>
+                {count && <span className="ml-auto truncate text-[12px] text-neutral-500">{count}</span>}
             </header>
             <div className="p-4">{children}</div>
         </section>
     )
 }
 
-function ComponentBindingRow({
-    component,
-    label,
-    currentProvider,
-    currentModel,
-    providers,
-    onUpdate,
-    isPending,
-}: {
-    component: string
-    label: string
-    currentProvider: string
-    currentModel: string
-    providers: Array<{ name: string; model: string; available: boolean }>
-    onUpdate: (providerName: string) => void
-    isPending: boolean
-}) {
-    const [editing, setEditing] = useState(false)
-
+function TextField({ label, value, mono, onChange }: { label: string; value: string; mono?: boolean; onChange: (value: string) => void }) {
     return (
-        <div className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
+        <label className="grid gap-1.5">
+            <span className="text-[12px] font-medium text-neutral-500">{label}</span>
+            <input value={value} onChange={(event) => onChange(event.target.value)} className={cn(inputClassName, mono && 'font-mono')} />
+        </label>
+    )
+}
+
+function SecretField({ label, masked, value, onChange }: { label: string; masked: string; value: string; onChange: (value: string) => void }) {
+    return (
+        <label className="grid gap-1.5">
+            <span className="flex items-center gap-1.5 text-[12px] font-medium text-neutral-500">
+                <KeyRound className="h-3.5 w-3.5" />
+                {label}
+                {masked && <span className="font-mono text-neutral-400">{masked}</span>}
+            </span>
+            <input type="password" value={value} placeholder={masked ? 'leave blank to keep' : ''} onChange={(event) => onChange(event.target.value)} className={cn(inputClassName, 'font-mono')} />
+        </label>
+    )
+}
+
+function NumberField({ label, value, step, onChange }: { label: string; value: number; step?: string; onChange: (value: number) => void }) {
+    return (
+        <label className="grid gap-1.5">
+            <span className="text-[12px] font-medium text-neutral-500">{label}</span>
+            <input type="number" step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} className={inputClassName} />
+        </label>
+    )
+}
+
+function SelectField({ label, value, options, onChange }: { label: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }) {
+    return (
+        <label className="grid gap-1.5">
+            <span className="text-[12px] font-medium text-neutral-500">{label}</span>
+            <select value={value} onChange={(event) => onChange(event.target.value)} className={inputClassName}>
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+            </select>
+        </label>
+    )
+}
+
+function ToggleField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
+    return (
+        <label className="flex min-h-[64px] items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-neutral-50 px-3 py-2">
+            <span className="text-[12px] font-medium text-neutral-600">{label}</span>
+            <button type="button" onClick={() => onChange(!checked)} className={cn('inline-flex h-7 min-w-12 items-center justify-center rounded-md px-2 text-[12px] font-semibold', checked ? 'bg-neutral-950 text-white' : 'bg-white text-neutral-500')}>
+                {checked ? 'ON' : 'OFF'}
+            </button>
+        </label>
+    )
+}
+
+function RouteRow({ name, label, currentProvider, currentModel, providers, pending, onUpdate }: { name: string; label: string; currentProvider: string; currentModel: string; providers: Array<{ name: string; model: string; available: boolean }>; pending: boolean; onUpdate: (provider: string) => void }) {
+    const availableProviders = providers.filter((provider) => provider.available)
+    return (
+        <div className="grid gap-2 px-1 py-3 md:grid-cols-[minmax(0,1fr)_260px] md:items-center">
             <div className="min-w-0">
-                <span className="block truncate text-sm font-medium text-neutral-950">{label}</span>
-                <span className="block truncate font-mono text-[11px] text-neutral-400">{component}</span>
+                <div className="truncate text-sm font-medium text-neutral-950">{label}</div>
+                <div className="truncate font-mono text-[11px] text-neutral-400">{name}</div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-                {editing ? (
-                    <select
-                        className="h-8 rounded-full border border-black/[0.08] bg-white px-3 text-[12px] text-neutral-700 outline-none focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
-                        defaultValue={currentProvider}
-                        onChange={(event) => {
-                            onUpdate(event.target.value)
-                            setEditing(false)
-                        }}
-                        onBlur={() => setEditing(false)}
-                        disabled={isPending}
-                        autoFocus
-                    >
-                        {providers.filter((provider) => provider.available).map((provider) => (
-                            <option key={provider.name} value={provider.name}>
-                                {provider.name} ({provider.model})
-                            </option>
-                        ))}
-                    </select>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={() => setEditing(true)}
-                        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-black/[0.06] bg-neutral-50 px-3 py-1.5 text-[12px] text-neutral-600 transition-colors hover:border-black/15 hover:bg-white hover:text-neutral-950"
-                    >
-                        <span className="truncate font-mono">{currentProvider}</span>
-                        <span className="hidden truncate text-neutral-400 sm:inline">({currentModel})</span>
-                    </button>
-                )}
-            </div>
+            <select value={currentProvider} disabled={pending || availableProviders.length === 0} onChange={(event) => onUpdate(event.target.value)} className={inputClassName}>
+                {availableProviders.map((provider) => (
+                    <option key={provider.name} value={provider.name}>{provider.name} ({provider.model || currentModel})</option>
+                ))}
+            </select>
         </div>
     )
 }
 
-function ConfigRow({ label, value, mono, badge }: { label: string; value: string; mono?: boolean; badge?: boolean }) {
+function ReadOnlyRow({ label, value, active }: { label: string; value: string; active?: boolean }) {
     return (
         <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-white px-3 py-2">
             <span className="text-[12px] text-neutral-500">{label}</span>
-            {badge !== undefined ? (
-                <span className={cn('inline-flex items-center gap-1 text-[12px] font-semibold', badge ? 'text-emerald-700' : 'text-rose-600')}>
-                    <span className={cn('h-2 w-2 rounded-full', badge ? 'bg-emerald-500' : 'bg-rose-400')} />
-                    {value}
-                </span>
-            ) : (
-                <span className={cn('min-w-0 truncate text-right text-[12px] text-neutral-950', mono && 'font-mono')}>{value}</span>
-            )}
+            <span className={cn('truncate text-right text-[12px] font-semibold', active === undefined ? 'text-neutral-950' : active ? 'text-emerald-700' : 'text-rose-600')}>{value}</span>
         </div>
     )
 }
+
+const inputClassName = 'h-9 w-full rounded-md border border-black/[0.08] bg-white px-3 text-sm text-neutral-950 outline-none transition-colors focus:border-black/20 focus:ring-2 focus:ring-black/[0.05] disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400'
