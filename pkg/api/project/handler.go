@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -49,8 +50,37 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
-	project, err := h.service.Create(userID, req)
+	project, err := h.service.CreateWithContext(c.Request.Context(), userID, req)
 	if err != nil {
+		if errors.Is(err, ErrSourceURLRequired) || errors.Is(err, ErrUnsupportedGitHubURL) {
+			c.JSON(http.StatusBadRequest, ErrorResponse{
+				Error:   "Invalid source URL",
+				Details: err.Error(),
+			})
+			return
+		}
+		if errors.Is(err, ErrGitHubArchiveTooLarge) {
+			c.JSON(http.StatusRequestEntityTooLarge, ErrorResponse{
+				Error:   "GitHub archive is too large",
+				Details: err.Error(),
+			})
+			return
+		}
+		if errors.Is(err, ErrSourceImportUnavailable) {
+			c.JSON(http.StatusServiceUnavailable, ErrorResponse{
+				Error: "Source import is unavailable",
+			})
+			return
+		}
+		var importErr *SourceImportError
+		if errors.As(err, &importErr) {
+			slog.Warn("Failed to import GitHub source archive", "error", err)
+			c.JSON(http.StatusBadGateway, ErrorResponse{
+				Error:   "Failed to import GitHub source archive",
+				Details: importErr.Err.Error(),
+			})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{
 			Error: "Failed to create project",
 		})

@@ -1,6 +1,7 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -12,34 +13,82 @@ import (
 )
 
 var (
-	ErrProjectNotFound = errors.New("project not found")
-	ErrNotAuthorized   = errors.New("not authorized to access this project")
+	ErrProjectNotFound           = errors.New("project not found")
+	ErrNotAuthorized             = errors.New("not authorized to access this project")
+	ErrSourceURLRequired         = errors.New("source_url is required for git_url projects")
+	ErrSourceImportUnavailable   = errors.New("source import is unavailable")
+	ErrSourceArchiveImportFailed = errors.New("source archive import failed")
 )
 
 // Service handles project business logic.
 type Service struct {
-	db *gorm.DB
+	db             *gorm.DB
+	sourceImporter SourceImporter
 }
 
 // NewService creates a new project service.
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+func NewService(db *gorm.DB, importers ...SourceImporter) *Service {
+	var importer SourceImporter
+	if len(importers) > 0 {
+		importer = importers[0]
+	}
+	return &Service{db: db, sourceImporter: importer}
+}
+
+// SourceImportError wraps failures that happen after the project row has been
+// accepted and while fetching or storing the remote source archive.
+type SourceImportError struct {
+	Err error
+}
+
+func (e *SourceImportError) Error() string {
+	return ErrSourceArchiveImportFailed.Error() + ": " + e.Err.Error()
+}
+
+func (e *SourceImportError) Unwrap() error {
+	return e.Err
 }
 
 // Create creates a new project.
 func (s *Service) Create(ownerID uuid.UUID, req CreateProjectRequest) (*models.Project, error) {
+	return s.CreateWithContext(context.Background(), ownerID, req)
+}
+
+// CreateWithContext creates a new project and, for GitHub sources, imports the
+// repository archive into the canonical S3 source object before returning.
+func (s *Service) CreateWithContext(ctx context.Context, ownerID uuid.UUID, req CreateProjectRequest) (*models.Project, error) {
+	sourceType := models.SourceType(req.SourceType)
+	sourceURL := strings.TrimSpace(req.SourceURL)
+	if sourceType == models.SourceTypeGitURL && sourceURL == "" {
+		return nil, ErrSourceURLRequired
+	}
+	if sourceType != models.SourceTypeGitURL {
+		sourceURL = ""
+	}
+
 	project := models.Project{
 		OwnerID:     ownerID,
 		Name:        req.Name,
 		Description: req.Description,
 		Visibility:  models.Visibility(req.Visibility),
-		SourceType:  models.SourceType(req.SourceType),
-		SourceURL:   req.SourceURL,
+		SourceType:  sourceType,
+		SourceURL:   sourceURL,
 		Language:    req.Language,
 	}
 
 	if err := s.db.Create(&project).Error; err != nil {
 		return nil, err
+	}
+
+	if project.SourceType == models.SourceTypeGitURL {
+		if s.sourceImporter == nil {
+			_ = s.db.Delete(&project).Error
+			return nil, ErrSourceImportUnavailable
+		}
+		if err := s.sourceImporter.ImportSource(ctx, project.ID, project.SourceURL); err != nil {
+			_ = s.db.Delete(&project).Error
+			return nil, &SourceImportError{Err: err}
+		}
 	}
 
 	return &project, nil

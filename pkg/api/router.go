@@ -124,7 +124,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 
 	// Create services
 	authService := auth.NewService(r.db, r.cfg.JWT)
-	projectService := project.NewService(r.db)
+	projectService := project.NewService(r.db, project.NewGitHubSourceImporter(r.s3Client))
 	jobService := job.NewService(r.db, job.NewS3SourceArchiveFingerprinter(r.s3Client))
 	observabilityService := observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
 	// 布局重建已改为「server 入队 layout_rebuild job → worker 执行」（方案二）。
