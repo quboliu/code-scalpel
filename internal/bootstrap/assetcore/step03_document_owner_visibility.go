@@ -9,6 +9,7 @@ import (
 const (
 	documentVisibilityPrivate = "private"
 	documentVisibilityPublic  = "public"
+	zeroUUIDLiteral           = "00000000-0000-0000-0000-000000000000"
 )
 
 func init() {
@@ -56,8 +57,8 @@ func migrateDocumentOwnerVisibility(tx *gorm.DB, applyFinalDDL bool) error {
 			(SELECT dc.owner_id FROM document_collections dc WHERE dc.id = documents.collection_id),
 			created_by
 		)
-		WHERE owner_id IS NULL
-	`).Error; err != nil {
+		WHERE owner_id IS NULL OR owner_id = ?
+	`, zeroUUIDLiteral).Error; err != nil {
 		return fmt.Errorf("backfill documents.owner_id: %w", err)
 	}
 
@@ -83,11 +84,11 @@ func migrateDocumentOwnerVisibility(tx *gorm.DB, applyFinalDDL bool) error {
 	}
 
 	var missingOwner int64
-	if err := tx.Table("documents").Where("owner_id IS NULL").Count(&missingOwner).Error; err != nil {
+	if err := tx.Table("documents").Where("owner_id IS NULL OR owner_id = ?", zeroUUIDLiteral).Count(&missingOwner).Error; err != nil {
 		return fmt.Errorf("count documents.owner_id nulls: %w", err)
 	}
 	if missingOwner != 0 {
-		return fmt.Errorf("assetcore: documents still has %d rows with NULL owner_id after backfill", missingOwner)
+		return fmt.Errorf("assetcore: documents still has %d rows with missing owner_id after backfill", missingOwner)
 	}
 
 	var missingVisibility int64

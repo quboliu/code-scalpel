@@ -1,14 +1,21 @@
 package models
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 const (
 	DocumentVisibilityPrivate = "private"
 	DocumentVisibilityPublic  = "public"
+)
+
+var (
+	ErrDocumentOwnerRequired     = errors.New("document owner_id is required")
+	ErrDocumentVisibilityInvalid = errors.New("document visibility must be private or public")
 )
 
 // Document represents an editable document inside a DocumentCollection.
@@ -64,4 +71,20 @@ type Document struct {
 // TableName returns the table name for Document.
 func (Document) TableName() string {
 	return "documents"
+}
+
+// BeforeCreate keeps the ADR 0019 asset invariant at the model boundary:
+// Document owner_id is the authorization truth source and must never be the
+// Go zero UUID. created_by is audit-only and cannot stand in for ownership.
+func (d *Document) BeforeCreate(tx *gorm.DB) error {
+	if d.OwnerID == uuid.Nil {
+		return ErrDocumentOwnerRequired
+	}
+	if d.Visibility == "" {
+		d.Visibility = DocumentVisibilityPrivate
+	}
+	if d.Visibility != DocumentVisibilityPrivate && d.Visibility != DocumentVisibilityPublic {
+		return ErrDocumentVisibilityInvalid
+	}
+	return nil
 }

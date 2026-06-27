@@ -102,6 +102,7 @@ func EnsureBuiltinDiagramSetsFromTemplates(db *gorm.DB) error {
 				Source:      string(body),
 				Description: fmt.Sprintf("内置样例（来自 %s）", spec.Dir),
 				SourceKind:  models.DiagramSourceBuiltin,
+				Visibility:  models.VisibilityPublic,
 				Author:      "system",
 				OwnerID:     platformID,
 			}
@@ -130,6 +131,9 @@ func EnsureBuiltinDiagramSetsFromTemplates(db *gorm.DB) error {
 
 	if totalCreated > 0 {
 		slog.Info("Seeded builtin diagram sets from templates/", "count", totalCreated)
+	}
+	if err := EnsureBuiltinDiagramSetsPublic(db); err != nil {
+		return err
 	}
 	return nil
 }

@@ -78,6 +78,8 @@ func upsertMarkdownDoc(db *gorm.DB, collectionID, createdBy uuid.UUID,
 
 	doc := models.Document{
 		CollectionID: collectionID,
+		OwnerID:      createdBy,
+		Visibility:   models.DocumentVisibilityPrivate,
 		Title:        title,
 		Icon:         icon,
 		Tags:         tagsJSON,

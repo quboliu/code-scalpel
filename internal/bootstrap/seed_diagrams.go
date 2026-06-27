@@ -113,6 +113,7 @@ func EnsureSystemDiagrams(db *gorm.DB) error {
 			Source:      d.Source,
 			Description: d.Description,
 			SourceKind:  models.DiagramSourceBuiltin,
+			Visibility:  models.VisibilityPublic,
 			Author:      "system",
 			OwnerID:     platformID,
 		}
@@ -151,6 +152,28 @@ func EnsureSystemDiagrams(db *gorm.DB) error {
 
 	if created > 0 {
 		slog.Info("Seeded builtin diagram sets", "count", created, "total", len(builtinDiagrams))
+	}
+	if err := EnsureBuiltinDiagramSetsPublic(db); err != nil {
+		return err
+	}
+	return nil
+}
+
+// EnsureBuiltinDiagramSetsPublic repairs builtin visibility after seed.
+// ADR 0019: source_kind is provenance only; builtin assets must be public to
+// appear in the read-only library.
+func EnsureBuiltinDiagramSetsPublic(db *gorm.DB) error {
+	if db == nil {
+		return errors.New("db is nil")
+	}
+	result := db.Model(&models.DiagramSet{}).
+		Where("source_kind = ? AND visibility <> ?", models.DiagramSourceBuiltin, models.VisibilityPublic).
+		Update("visibility", models.VisibilityPublic)
+	if result.Error != nil {
+		return fmt.Errorf("repair builtin diagram visibility: %w", result.Error)
+	}
+	if result.RowsAffected > 0 {
+		slog.Info("Repaired builtin diagram visibility", "count", result.RowsAffected)
 	}
 	return nil
 }
