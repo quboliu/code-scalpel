@@ -177,7 +177,7 @@ _Avoid_: 把 Origin 理解为「跑哪个 workflow-skill」（那是内核选择
 
 ### 资产模型（Bucket / 资产模块 / Market）—— 2026-06-01 大改，取代旧「Studio 创作之家」
 
-> ⚠️ **取代关系**：旧 **Studio（创作之家 / 跨类型聚合归属）** 概念**作废**。语义拆成三块：草稿暂存 → **Bucket**；我的资产管理 → **资产模块**；社区公共 → **Market**。旧词 `Studio` / `Creative Asset`（作 Studio 聚合呈现概念）**不再使用**；已上线的 `/studio` 页、`studio` 后端、Label(S7) 按本模型重构（见 ADR 0013 修订）。
+> ⚠️ **取代关系**：旧 **Studio（创作之家 / 跨类型聚合归属）** 概念**作废**。语义拆成三块：草稿暂存 → **Bucket**；我的资产管理 → **资产模块**；社区公共 → **Market**。旧词 `Studio` / `Creative Asset`（作 Studio 聚合呈现概念）**不再使用**；新前端不保留 Studio 产品入口或兼容入口；已上线的 `/studio` 页、`studio` 后端、Label(S7) 按本模型重构（见 ADR 0013 修订）。
 
 **Bucket（用户存储桶）**：
 每用户**自动建一个**的存储桶（理念仿 HuggingFace `huggingface.co/storage`），存 **Workbench 正在创作、尚未归位的草稿**——即「未绑定任何 codeset 且未发布」的独立 `Document`/`DiagramSet`。**作品一旦发布（或被归入某 codeset），自动移出 Bucket**。Bucket 是**草稿暂存区**，不是「我的创作总览之家」。
@@ -350,6 +350,10 @@ _Avoid_: 信息框自己推断路径、LLM 生成事实、解释内容与道路�
 - **「Draft」≡「Document」（已由代码定论）**：`doccreation/handler.go` 中 `ListDrafts` 调 `listDocuments(c, "drafts")`，与 legacy 别名 `ListDocuments`（`listDocuments(c, "documents")`）是**同一查询、仅响应 key 不同**；后端无独立 Draft 表，`document_revisions` / `document_change_proposals` / `document_collaborators` 均挂在 Document 上。故 **"draft" 是 doc-creation API 的历史别名，非独立实体，canonical 一律用 Document**；新代码与文案不再用 Draft 指代实体（口语可，落文档不可）。
 - **「Publish」一词撞车（已定）**：旧 `PublishDraftToSpace`（文档→Codeset 文件树，与可见性无关）与新 **Publish（私有→公共）** 是两个动作。canonical：新动作=**Publish**，旧动作改称 **Export to Space**。
 - **`/diagram-sets`、`/doc-collections` 语义反转（2026-06-01）**：Studio 期曾把它们改成「公共只读库」并上线（commit 494df21）；**新模型下它们退回「我的资产管理」（private/public），公共浏览移到 Market**。落地时 `scope=public` 只读那套要相应调整（仍可保留 publicScopeWhere 供 Market 复用）。
+- **`Tack` 是旧 UI 分组，不是新前端产品词（2026-06-26 定）**：旧 `/tack/*` 承载的能力应按 canonical 概念拆回 **Skill**、Agent runtime configuration、Memory、Hook、Tool / Provider routing 等，不再作为一级导航、页面标题或用户可见模块名出现。
+- **新前端 v1 无图谱可视化（2026-06-26 定）**：首版只保留 Explorer / Catalog / Query / Insights / Analysis / QA / Files 等表格与文本型代码理解能力；MapLibre map、UA cards、node-link canvas、世界坐标、路网和依赖 Graph View Variant 布局产物的可视化全部延期。新文案使用 **Graph Intelligence** 指代 v1 的表格/文本套件，不能暗示已有地图或图画布。
+- **Market v1 是只读画廊（2026-06-26 定）**：`/market` 首版只浏览 public 资产和详情预览，不提供 Market 内完整 Fork / Reference 借用 workflow，也不把 public 资产直接送入 Composer `@` 候选；Document / Diagram / Diagram Paradigm 虽已有各自资源命名空间内的 fork，Codeset 与 Skill 仍无 fork 端点，且 Market 只有 `GET /assets`。
+- **Codeset Git URL 导入不进新前端 v1 主链路（2026-06-26 定）**：虽然后端 `Project` 可存 `source_url`，当前分析 worker 只从 S3 `source.zip` 下载源码；新前端 v1 创建 Codeset 只暴露 ZIP 上传可分析链路，Git URL 导入延期。
 - **统一资产模型为大重构（P 级，分期）**：现状 owner/可见性三套各表（见 Relationships「统一资产模型」条），收敛到一把 `{owner,visibility}` 梯子是 Phase 3+ 工程，远大于「合并两分支」。Bucket / Market / 资产模块双视图 / 混合存储 / 按需提升 / fork-reference 均见本文件相应词条与 ADR 0013。
 - **`content` JSONB 字段与 Plate 编辑器孤岛**：`documents.content`（JSONB，原为 Plate JSON 预留）与 `components/doc-collection/PlateEditor.tsx` 均存在但从未接线。Doc Workbench 改造决定**弃用 Plate、保留 markdown 为真源**（见 `docs/adr/0008-doc-workbench-obsidian-cursor.md`）；`content` 列暂保留不写入。
 - **「workflow」一词三重含义（2026-06-10 grill 厘清）**：① `/tack/workflows` 页 = **流程式 skill 展示**（带 `steps[]` 的技能视图，task 202605200632）；② observability `WorkflowPattern`（「Common Workflows」）= **被动挖掘的 top-N 工具调用序列**（`collectWorkflowPatterns`）；③ 口语里指**新做的定时任务**。前两者均指「步骤序列」，故新单元 canonical 改叫 **例程 / Routine**，绝不沿用 workflow，避免三撞车。skill 的 `ExecutionMode` 实际枚举是 `strategy`/`freeform`，并无名为 `workflow` 的模式（`/tack/workflows` 是给「有 steps 的 skill」贴的展示标签）。
