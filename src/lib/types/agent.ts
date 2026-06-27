@@ -176,10 +176,10 @@ export interface AgentNode {
 }
 
 // ---------------------------------------------------------------------------
-// Stream state (for useAgentStream hook)
+// Agent stream state
 // ---------------------------------------------------------------------------
 
-/** Unified state managed by useAgentStream. */
+/** Unified state for agent execution streams. */
 export interface AgentStreamState {
     status: 'idle' | 'connecting' | 'running' | 'done' | 'failed'
     // Legacy Planner mode

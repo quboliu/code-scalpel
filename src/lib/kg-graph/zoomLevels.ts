@@ -9,8 +9,7 @@
  * 每档默认 ≤ 30 节点，与 §7 "L1/L2/L3 三档：30 / 30 / 30" 一致；
  * 实际过载时退化为按 degree 取 top-N + overflow 虚节点（沿用现有 MAX_HORIZONTAL 路径）。
  *
- * 仅决定"哪些节点类型出现在画布"——不影响节点的样式（样式由 lib/featureFlags.ts
- * 控制的 colorMode 决定）。
+ * 仅决定"哪些节点类型出现在画布"——不影响节点的样式。
  */
 export type ZoomLevel = 'city' | 'district' | 'building'
 

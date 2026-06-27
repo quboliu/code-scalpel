@@ -21,7 +21,7 @@ import type {
 } from '@/lib/types/agent'
 
 interface ExecutionTimelineProps {
-    /** Full stream state from useAgentStream. */
+    /** Full agent stream state. */
     state: AgentStreamState
 }
 

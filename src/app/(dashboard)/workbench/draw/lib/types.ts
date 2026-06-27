@@ -56,7 +56,7 @@ export type ChatMessage = {
     createdAt: number
 }
 
-/** One step in the agent's reasoning trace, surfaced by AgentInspector. */
+/** One step in the agent's reasoning trace. */
 export type AgentEvent =
     | { type: 'thought'; text: string; at: number }
     | { type: 'tool_use'; id: string; name: string; args: unknown; at: number }

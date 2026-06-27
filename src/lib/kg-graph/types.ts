@@ -107,7 +107,7 @@ export const NODE_TYPE_STYLES: Record<string, NodeTypeStyle> = {
  * 9 类核心节点用 9 种不同形状（基于 G6 v5 内置：circle/rect/diamond/hexagon/triangle/star/ellipse），
  * 配合 Google 地图调色板，满足色盲友好（形状 + 颜色二维识别）。
  *
- * 启用条件由 lib/featureFlags.ts 的 city-map flag 控制。
+ * 当前作为城市地图视图的样式常量使用。
  */
 export const CITY_MAP_NODE_STYLES: Record<string, NodeTypeStyle> = {
     Package:    { shape: 'circle',   color: '#5B8FF9', label: 'Package' },

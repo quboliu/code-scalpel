@@ -19,8 +19,8 @@ import type { AgentEvent, ChatMessage, SubmitPayload } from '../lib/types'
  * streams `event: <type>\ndata: <json>\n\n` SSE frames. We parse them into:
  *   - chat.delta            → append to assistant message.content
  *   - source.delta / .final → emit via onSourceDelta to push into Monaco / Canvas
- *   - agent.{thought,tool_use,tool_result} → push to message.events for the
- *     AgentInspector timeline
+ *   - agent.{thought,tool_use,tool_result} → push to message.events for
+ *     downstream timeline rendering
  *   - error                 → push as an error event + surface in inspector
  *
  * P6.5 will swap the backend Service to drive a real ReAct loop through
