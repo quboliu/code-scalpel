@@ -71,7 +71,7 @@ export default function ProjectsPage() {
 
     const { data, isLoading, error } = useQuery({
         queryKey: ['projects'],
-        queryFn: () => api.projects.list(),
+        queryFn: () => api.projects.list({ page_size: 100 }),
     })
 
     const projects = data?.projects || []
