@@ -235,9 +235,9 @@ export default function LLMConfigPage() {
             <div className="grid gap-4 xl:grid-cols-2">
                 <ConfigSection icon={<Route className="h-4 w-4" />} title={zh ? 'Agent 路由' : 'Agent Routing'} count={providers.length ? `${providers.length} providers` : undefined}>
                     {providers.length === 0 ? (
-                        <EmptyState icon={<Route className="h-10 w-10" />} title={zh ? '暂无可路由 provider' : 'No routable providers'} className="border-0 bg-neutral-50" />
+                        <EmptyState icon={<Route className="h-10 w-10" />} title={zh ? '暂无可路由 provider' : 'No routable providers'} className="border-0 bg-gray-50 dark:bg-gray-900" />
                     ) : (
-                        <div className="divide-y divide-black/[0.06]">
+                        <div className="divide-y divide-gray-100 dark:divide-gray-800">
                             {Object.entries(bindings).map(([component, detail]) => (
                                 <RouteRow
                                     key={component}
@@ -268,7 +268,7 @@ export default function LLMConfigPage() {
 
             {toolRoutesData && toolRoutesData.routable_tools.length > 0 && (
                 <ConfigSection icon={<Route className="h-4 w-4" />} title={zh ? '工具级路由' : 'Tool Routing'} count={`${toolRoutesData.routable_tools.length}`}>
-                    <div className="divide-y divide-black/[0.06]">
+                    <div className="divide-y divide-gray-100 dark:divide-gray-800">
                         {toolRoutesData.routable_tools.map((toolName) => {
                             const route = toolRoutesData.routes[toolName]
                             return (
@@ -290,20 +290,21 @@ export default function LLMConfigPage() {
 
             <ConfigSection icon={<ToggleLeft className="h-4 w-4" />} title={t('tack.llm.flags')}>
                 {Object.keys(flags).length === 0 ? (
-                    <EmptyState icon={<ToggleLeft className="h-10 w-10" />} title={zh ? '暂无功能开关' : 'No feature flags'} className="border-0 bg-neutral-50" />
+                    <EmptyState icon={<ToggleLeft className="h-10 w-10" />} title={zh ? '暂无功能开关' : 'No feature flags'} className="border-0 bg-gray-50 dark:bg-gray-900" />
                 ) : (
                     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                         {Object.entries(flags).map(([key, value]) => (
-                            <div key={key} className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-white px-3 py-2">
-                                <span className="min-w-0 truncate font-mono text-[12px] text-neutral-600">{key}</span>
+                            <div key={key} className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-gray-100 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-950">
+                                <span className="min-w-0 truncate font-mono text-[12px] text-gray-600 dark:text-gray-300">{key}</span>
                                 {typeof value === 'boolean' ? (
                                     <button
                                         type="button"
                                         onClick={() => flagMutation.mutate({ key, value: !value })}
                                         disabled={flagMutation.isPending}
-                                        className={cn('inline-flex h-7 items-center gap-2 rounded-md px-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-50', value ? 'bg-neutral-950 text-white' : 'bg-neutral-100 text-neutral-600')}
+                                        className={cn('relative h-5 w-9 flex-none rounded-full transition-colors disabled:opacity-50', value ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700')}
+                                        aria-pressed={value}
                                     >
-                                        {value ? 'ON' : 'OFF'}
+                                        <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all', value ? 'left-[18px]' : 'left-0.5')} />
                                     </button>
                                 ) : (
                                     <Tag label={String(value)} variant="neutral" />
@@ -319,27 +320,27 @@ export default function LLMConfigPage() {
 
 function StatusTile({ icon, label, value, active }: { icon: ReactNode; label: string; value: string; active: boolean }) {
     return (
-        <div className="min-w-0 rounded-lg border border-black/[0.07] bg-white px-4 py-3 shadow-sm">
-            <div className="flex items-center gap-2 text-[12px] text-neutral-500">
-                <span className={cn('inline-flex h-7 w-7 items-center justify-center rounded-md', active ? 'bg-emerald-50 text-emerald-700' : 'bg-neutral-100 text-neutral-500')}>{icon}</span>
+        <div className="min-w-0 rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white p-4 dark:border-gray-800 dark:from-gray-900 dark:to-gray-950">
+            <div className="flex items-center gap-2 text-[12px] text-gray-500 dark:text-gray-400">
+                <span className={cn('inline-flex h-7 w-7 items-center justify-center rounded-md', active ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-gray-100 text-gray-400 dark:bg-gray-800')}>{icon}</span>
                 <span>{label}</span>
             </div>
-            <div className="mt-2 truncate font-mono text-sm font-semibold text-neutral-950">{value}</div>
+            <div className="mt-2 truncate font-mono text-sm font-semibold text-gray-950 dark:text-gray-100">{value}</div>
         </div>
     )
 }
 
 function ConfigPanel({ icon, title, badge, pending, onSubmit, children }: { icon: ReactNode; title: string; badge: string; pending: boolean; onSubmit: FormEventHandler<HTMLFormElement>; children: ReactNode }) {
     return (
-        <form onSubmit={onSubmit} className="overflow-hidden rounded-lg border border-black/[0.07] bg-white shadow-sm">
-            <header className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
-                <span className="text-neutral-500">{icon}</span>
-                <h2 className="text-sm font-semibold text-neutral-950">{title}</h2>
+        <form onSubmit={onSubmit} className="overflow-hidden rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white dark:border-gray-800 dark:from-gray-900 dark:to-gray-950">
+            <header className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+                <span className="text-gray-500">{icon}</span>
+                <h2 className="text-sm font-semibold text-gray-950 dark:text-gray-100">{title}</h2>
                 <Tag label={badge} variant="neutral" className="ml-auto" />
             </header>
             <div className="grid gap-3 p-4 sm:grid-cols-2">{children}</div>
-            <footer className="flex justify-end border-t border-black/[0.06] px-4 py-3">
-                <button type="submit" disabled={pending} className="inline-flex h-9 items-center gap-2 rounded-md bg-neutral-950 px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+            <footer className="flex justify-end border-t border-gray-100 px-4 py-3 dark:border-gray-800">
+                <button type="submit" disabled={pending} className="inline-flex h-8 items-center gap-2 rounded-md bg-blue-600 px-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
                     <Save className="h-4 w-4" />
                     {pending ? 'Saving' : 'Save'}
                 </button>
@@ -350,11 +351,11 @@ function ConfigPanel({ icon, title, badge, pending, onSubmit, children }: { icon
 
 function ConfigSection({ icon, title, count, children }: { icon: ReactNode; title: ReactNode; count?: ReactNode; children: ReactNode }) {
     return (
-        <section className="overflow-hidden rounded-lg border border-black/[0.07] bg-white shadow-sm">
-            <header className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
-                <span className="text-neutral-500">{icon}</span>
-                <h2 className="text-sm font-semibold text-neutral-950">{title}</h2>
-                {count && <span className="ml-auto truncate text-[12px] text-neutral-500">{count}</span>}
+        <section className="overflow-hidden rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white dark:border-gray-800 dark:from-gray-900 dark:to-gray-950">
+            <header className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+                <span className="text-gray-500">{icon}</span>
+                <h2 className="text-sm font-semibold text-gray-950 dark:text-gray-100">{title}</h2>
+                {count && <span className="ml-auto truncate text-[12px] text-gray-400">{count}</span>}
             </header>
             <div className="p-4">{children}</div>
         </section>
@@ -364,7 +365,7 @@ function ConfigSection({ icon, title, count, children }: { icon: ReactNode; titl
 function TextField({ label, value, mono, onChange }: { label: string; value: string; mono?: boolean; onChange: (value: string) => void }) {
     return (
         <label className="grid gap-1.5">
-            <span className="text-[12px] font-medium text-neutral-500">{label}</span>
+            <span className="text-xs text-gray-400">{label}</span>
             <input value={value} onChange={(event) => onChange(event.target.value)} className={cn(inputClassName, mono && 'font-mono')} />
         </label>
     )
@@ -373,10 +374,10 @@ function TextField({ label, value, mono, onChange }: { label: string; value: str
 function SecretField({ label, masked, value, onChange }: { label: string; masked: string; value: string; onChange: (value: string) => void }) {
     return (
         <label className="grid gap-1.5">
-            <span className="flex items-center gap-1.5 text-[12px] font-medium text-neutral-500">
+            <span className="flex items-center gap-1.5 text-xs text-gray-400">
                 <KeyRound className="h-3.5 w-3.5" />
                 {label}
-                {masked && <span className="font-mono text-neutral-400">{masked}</span>}
+                {masked && <span className="font-mono text-gray-400">{masked}</span>}
             </span>
             <input type="password" value={value} placeholder={masked ? 'leave blank to keep' : ''} onChange={(event) => onChange(event.target.value)} className={cn(inputClassName, 'font-mono')} />
         </label>
@@ -386,7 +387,7 @@ function SecretField({ label, masked, value, onChange }: { label: string; masked
 function NumberField({ label, value, step, onChange }: { label: string; value: number; step?: string; onChange: (value: number) => void }) {
     return (
         <label className="grid gap-1.5">
-            <span className="text-[12px] font-medium text-neutral-500">{label}</span>
+            <span className="text-xs text-gray-400">{label}</span>
             <input type="number" step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} className={inputClassName} />
         </label>
     )
@@ -395,7 +396,7 @@ function NumberField({ label, value, step, onChange }: { label: string; value: n
 function SelectField({ label, value, options, onChange }: { label: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }) {
     return (
         <label className="grid gap-1.5">
-            <span className="text-[12px] font-medium text-neutral-500">{label}</span>
+            <span className="text-xs text-gray-400">{label}</span>
             <select value={value} onChange={(event) => onChange(event.target.value)} className={inputClassName}>
                 {options.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
@@ -407,10 +408,15 @@ function SelectField({ label, value, options, onChange }: { label: string; value
 
 function ToggleField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
     return (
-        <label className="flex min-h-[64px] items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-neutral-50 px-3 py-2">
-            <span className="text-[12px] font-medium text-neutral-600">{label}</span>
-            <button type="button" onClick={() => onChange(!checked)} className={cn('inline-flex h-7 min-w-12 items-center justify-center rounded-md px-2 text-[12px] font-semibold', checked ? 'bg-neutral-950 text-white' : 'bg-white text-neutral-500')}>
-                {checked ? 'ON' : 'OFF'}
+        <label className="flex min-h-[48px] items-center justify-between gap-3 rounded-lg border border-gray-100 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-950">
+            <span className="text-xs text-gray-500 dark:text-gray-400">{label}</span>
+            <button
+                type="button"
+                onClick={() => onChange(!checked)}
+                className={cn('relative h-5 w-9 flex-none rounded-full transition-colors', checked ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700')}
+                aria-pressed={checked}
+            >
+                <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all', checked ? 'left-[18px]' : 'left-0.5')} />
             </button>
         </label>
     )
@@ -421,8 +427,8 @@ function RouteRow({ name, label, currentProvider, currentModel, providers, pendi
     return (
         <div className="grid gap-2 px-1 py-3 md:grid-cols-[minmax(0,1fr)_260px] md:items-center">
             <div className="min-w-0">
-                <div className="truncate text-sm font-medium text-neutral-950">{label}</div>
-                <div className="truncate font-mono text-[11px] text-neutral-400">{name}</div>
+                <div className="truncate text-sm font-medium text-gray-950 dark:text-gray-100">{label}</div>
+                <div className="truncate font-mono text-[11px] text-gray-400">{name}</div>
             </div>
             <select value={currentProvider} disabled={pending || availableProviders.length === 0} onChange={(event) => onUpdate(event.target.value)} className={inputClassName}>
                 {availableProviders.map((provider) => (
@@ -435,11 +441,11 @@ function RouteRow({ name, label, currentProvider, currentModel, providers, pendi
 
 function ReadOnlyRow({ label, value, active }: { label: string; value: string; active?: boolean }) {
     return (
-        <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-white px-3 py-2">
-            <span className="text-[12px] text-neutral-500">{label}</span>
-            <span className={cn('truncate text-right text-[12px] font-semibold', active === undefined ? 'text-neutral-950' : active ? 'text-emerald-700' : 'text-rose-600')}>{value}</span>
+        <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-gray-100 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-950">
+            <span className="text-xs text-gray-400">{label}</span>
+            <span className={cn('truncate text-right text-[12px] font-semibold', active === undefined ? 'text-gray-950 dark:text-gray-100' : active ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600')}>{value}</span>
         </div>
     )
 }
 
-const inputClassName = 'h-9 w-full rounded-md border border-black/[0.08] bg-white px-3 text-sm text-neutral-950 outline-none transition-colors focus:border-black/20 focus:ring-2 focus:ring-black/[0.05] disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400'
+const inputClassName = 'h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-950 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100'
