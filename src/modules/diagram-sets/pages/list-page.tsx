@@ -28,9 +28,22 @@ import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { formatDate, cn } from '@/lib/utils'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 
-const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'excalidraw', 'drawio'] as const
-const SOURCE_KIND_OPTIONS = ['builtin', 'user', 'ai_generated'] as const
 type DiagramSort = 'recent' | 'created' | 'name'
+const ENGINE_COLOR: Record<string, string> = {
+    mermaid: '#ff3670',
+    graphviz: '#2e7dd1',
+    d2: '#6a5cff',
+    plantuml: '#d6a32f',
+    excalidraw: '#6965db',
+    drawio: '#f0833a',
+    markmap: '#3aab74',
+}
+const ENGINE_LABEL: Record<string, string> = { plantuml: 'PlantUML', drawio: 'Draw.io', d2: 'D2' }
+const SOURCE_LABEL: Record<string, string> = { builtin: 'Built-in', user: 'User', ai_generated: 'AI-generated' }
+const VIS_LABEL: Record<string, string> = { public: 'Public', private: 'Private' }
+const TAG_NOISE = new Set(
+    ['mermaid', 'graphviz', 'd2', 'plantuml', 'excalidraw', 'drawio', 'markmap', 'sample', 'basic'].map((tag) => tag.toLowerCase()),
+)
 
 export default function DiagramSetsPage() {
     const { locale } = useI18n()
@@ -43,6 +56,7 @@ export default function DiagramSetsPage() {
     const [engine, setEngine] = useState<string>('')
     const [sourceKind, setSourceKind] = useState<string>('')
     const [selectedTags, setSelectedTags] = useState<string[]>([])
+    const [visibility, setVisibility] = useState<string>('')
     const [detailId, setDetailId] = useState<string | null>(null)
     const [filtersOpen, setFiltersOpen] = useState(false)
     const [sort, setSort] = useState<DiagramSort>('recent')
@@ -59,7 +73,10 @@ export default function DiagramSetsPage() {
     const tagFacets = useMemo(() => {
         const counts = new Map<string, number>()
         for (const diagram of items) {
-            for (const tag of diagram.tags) counts.set(tag.tag, (counts.get(tag.tag) ?? 0) + 1)
+            for (const tag of diagram.tags) {
+                if (!tag.tag || TAG_NOISE.has(tag.tag.toLowerCase())) continue
+                counts.set(tag.tag, (counts.get(tag.tag) ?? 0) + 1)
+            }
         }
         return Array.from(counts.entries())
             .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -81,18 +98,26 @@ export default function DiagramSetsPage() {
         }
         return counts
     }, [items])
+    const visibilityCounts = useMemo(() => {
+        const counts = new Map<string, number>()
+        for (const diagram of items) {
+            if (diagram.visibility) counts.set(diagram.visibility, (counts.get(diagram.visibility) ?? 0) + 1)
+        }
+        return counts
+    }, [items])
 
     const detail: DiagramSetRow | null = detailId
         ? items.find((diagram) => diagram.id === detailId) ?? null
         : null
 
     const sortedItems = useMemo(() => {
-        return [...items].sort((a, b) => {
+        const base = visibility ? items.filter((item) => item.visibility === visibility) : items
+        return [...base].sort((a, b) => {
             if (sort === 'name') return a.name.localeCompare(b.name, zh ? 'zh' : 'en')
             if (sort === 'created') return (b.created_at || '').localeCompare(a.created_at || '')
             return (b.updated_at || '').localeCompare(a.updated_at || '')
         })
-    }, [items, sort, zh])
+    }, [items, sort, visibility, zh])
 
     const router = useRouter()
     const spaceDiagramQuery = useQuery({
@@ -111,71 +136,58 @@ export default function DiagramSetsPage() {
         setQ('')
         setEngine('')
         setSourceKind('')
+        setVisibility('')
         setSelectedTags([])
     }
 
-    const sourceKindLabel = (value: string) => {
-        if (value === 'builtin') return zh ? '内置' : 'Built-in'
-        if (value === 'ai_generated') return zh ? 'AI 生成' : 'AI generated'
-        if (value === 'user') return zh ? '用户' : 'User'
-        return zh ? '全部来源' : 'All sources'
-    }
+    const sourceKindLabel = (value: string) => SOURCE_LABEL[value] || value
 
-    const selectedFilterCount = (engine ? 1 : 0) + (sourceKind ? 1 : 0) + selectedTags.length
+    const selectedFilterCount = (engine ? 1 : 0) + (sourceKind ? 1 : 0) + (visibility ? 1 : 0) + selectedTags.length
     const activeFilterCount = selectedFilterCount + (q.trim() ? 1 : 0)
 
     const sortOptions: { value: DiagramSort; label: string }[] = [
         { value: 'recent', label: zh ? '最近更新' : 'Recently updated' },
         { value: 'created', label: zh ? '最新创建' : 'Newest' },
-        { value: 'name', label: zh ? '名称 A-Z' : 'Name A-Z' },
+        { value: 'name', label: zh ? '名称 A-Z' : 'Name A–Z' },
     ]
 
     const filterSections: FilterRailSection[] = [
         {
             id: 'engine',
             title: zh ? '引擎' : 'Engine',
-            items: [
-                {
-                    id: 'all',
-                    label: zh ? '全部引擎' : 'All engines',
-                    selected: engine === '',
-                    onToggle: () => setEngine(''),
-                    count: total,
-                },
-                ...ENGINE_OPTIONS.map((value) => ({
+            defaultOpen: true,
+            items: Array.from(engineCounts.entries())
+                .sort((a, b) => b[1] - a[1] || engineLabel(a[0]).localeCompare(engineLabel(b[0])))
+                .map(([value, count]) => ({
                     id: value,
-                    label: value,
+                    label: engineLabel(value),
                     selected: engine === value,
                     onToggle: () => setEngine((current) => (current === value ? '' : value)),
-                    count: engineCounts.get(value) ?? 0,
+                    count,
+                    color: engineDot(value),
                 })),
-            ],
         },
         {
             id: 'source',
             title: zh ? '来源' : 'Source',
-            items: [
-                {
-                    id: 'all',
-                    label: zh ? '全部来源' : 'All sources',
-                    selected: sourceKind === '',
-                    onToggle: () => setSourceKind(''),
-                    count: total,
-                },
-                ...SOURCE_KIND_OPTIONS.map((value) => ({
+            defaultOpen: true,
+            items: Array.from(sourceCounts.entries())
+                .sort((a, b) => b[1] - a[1] || sourceKindLabel(a[0]).localeCompare(sourceKindLabel(b[0])))
+                .map(([value, count]) => ({
                     id: value,
                     label: sourceKindLabel(value),
                     selected: sourceKind === value,
                     onToggle: () => setSourceKind((current) => (current === value ? '' : value)),
-                    count: sourceCounts.get(value) ?? 0,
+                    count,
                 })),
-            ],
         },
         ...(tagFacets.length > 0
             ? [
                   {
                       id: 'tags',
                       title: zh ? '标签' : 'Tags',
+                      searchable: true,
+                      defaultOpen: true,
                       items: tagFacets.slice(0, 20).map((facet) => ({
                           id: facet.value,
                           label: facet.value,
@@ -183,6 +195,24 @@ export default function DiagramSetsPage() {
                           onToggle: () => toggleTag(facet.value),
                           count: facet.count,
                       })),
+                  },
+              ]
+            : []),
+        ...(visibilityCounts.size > 0
+            ? [
+                  {
+                      id: 'visibility',
+                      title: 'Visibility',
+                      defaultOpen: false,
+                      items: Array.from(visibilityCounts.entries())
+                          .sort((a, b) => b[1] - a[1] || (VIS_LABEL[a[0]] || a[0]).localeCompare(VIS_LABEL[b[0]] || b[0]))
+                          .map(([value, count]) => ({
+                              id: value,
+                              label: VIS_LABEL[value] || value,
+                              selected: visibility === value,
+                              onToggle: () => setVisibility((current) => (current === value ? '' : value)),
+                              count,
+                          })),
                   },
               ]
             : []),
@@ -233,7 +263,7 @@ export default function DiagramSetsPage() {
                         sections={filterSections}
                         clearLabel={zh ? '清除' : 'Clear'}
                         onClear={clearAllFilters}
-                        className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
+                        className="no-scrollbar hidden text-base leading-6 lg:col-span-3 lg:block lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
                     />
 
                     <main className="min-w-0 lg:col-span-9">
@@ -313,10 +343,16 @@ export default function DiagramSetsPage() {
                                 {sourceKind && (
                                     <FilterChip onRemove={() => setSourceKind('')}>
                                         <span className="text-gray-400">{zh ? '来源' : 'Source'}:</span>
-                                        {sourceKindLabel(sourceKind)}
-                                    </FilterChip>
-                                )}
-                                {selectedTags.map((tag) => (
+                                {sourceKindLabel(sourceKind)}
+                            </FilterChip>
+                        )}
+                        {visibility && (
+                            <FilterChip onRemove={() => setVisibility('')}>
+                                <span className="text-gray-400">Visibility:</span>
+                                {VIS_LABEL[visibility] || visibility}
+                            </FilterChip>
+                        )}
+                        {selectedTags.map((tag) => (
                                     <FilterChip key={tag} onRemove={() => toggleTag(tag)}>
                                         <span className="text-gray-400">{zh ? '标签' : 'Tag'}:</span>
                                         {tag}
@@ -405,28 +441,19 @@ function FilterChip({ children, onRemove }: { children: ReactNode; onRemove: () 
 
 const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
 const colsFor = (width: number) => (width < 520 ? 1 : width < 900 ? 2 : 3)
-const ENGINE_DOTS: Record<string, string> = {
-    mermaid: '#ef4444',
-    plantuml: '#f59e0b',
-    graphviz: '#22c55e',
-    d2: '#3b82f6',
-    excalidraw: '#8b5cf6',
-    drawio: '#64748b',
-    svg: '#06b6d4',
-}
 
 function engineDot(engine: string) {
-    return ENGINE_DOTS[(engine || '').toLowerCase()] || '#9ca3af'
+    return ENGINE_COLOR[(engine || '').toLowerCase()] || '#9ca3af'
 }
 
 function engineLabel(engine: string) {
-    return engine || 'diagram'
+    const normalized = (engine || '').toLowerCase()
+    if (!normalized) return 'diagram'
+    return ENGINE_LABEL[normalized] || normalized.charAt(0).toUpperCase() + normalized.slice(1)
 }
 
 function sourceLabel(sourceKind: DiagramSetRow['source_kind']) {
-    if (sourceKind === 'builtin') return 'Built-in'
-    if (sourceKind === 'ai_generated') return 'AI generated'
-    return 'User'
+    return SOURCE_LABEL[sourceKind] || 'User'
 }
 
 function tagColorForDiagram(tag: string) {

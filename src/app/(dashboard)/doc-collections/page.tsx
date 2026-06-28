@@ -60,6 +60,11 @@ type FeedEntry =
     | { kind: 'codeset'; key: string; file: SpaceFileItem; updatedAt: string }
 
 type DocSortKey = 'updated' | 'created' | 'name_asc' | 'words'
+type DocVisibility = 'public' | 'private'
+
+const TAG_NOISE = new Set(
+    ['mindcache', 'mindcache-import', 'clippings', '"clippings', 'wucai', 'obweb', 'weread', '公众号导出', '星标', '有图长文', 'readwise', 'pocket'].map((tag) => tag.toLowerCase()),
+)
 
 export default function DocCollectionsPage() {
     const { locale } = useI18n()
@@ -77,6 +82,7 @@ export default function DocCollectionsPage() {
     const [activeView, setActiveView] = useState<'articles' | 'templates'>('articles')
     // 来源筛选：内置文档 vs 来自 codeset 的 markdown 文件（合并网格混排时用于区分/过滤）
     const [sourceFilter, setSourceFilter] = useState<'all' | 'builtin' | 'codeset'>('all')
+    const [activeVis, setActiveVis] = useState<Set<DocVisibility>>(new Set())
     // 排序 + 窄屏 facet 折叠（对齐 codesets 设计语言）
     const [sort, setSort] = useState<DocSortKey>('updated')
     const [filtersOpen, setFiltersOpen] = useState(false)
@@ -170,10 +176,9 @@ export default function DocCollectionsPage() {
         queryKey: ['space-my-files-markdown'],
         queryFn: () => api.space.listMyFiles({ kinds: 'markdown', page_size: 50 }),
     })
-    const spaceMarkdownFiles: SpaceFileItem[] = spaceMarkdownQuery.data?.items || []
-
-    const allDocuments: DocumentItem[] = documentsQuery.data?.documents || []
-    const tags = tagsQuery.data?.tags || []
+    const spaceMarkdownFiles: SpaceFileItem[] = useMemo(() => spaceMarkdownQuery.data?.items || [], [spaceMarkdownQuery.data?.items])
+    const allDocuments: DocumentItem[] = useMemo(() => documentsQuery.data?.documents || [], [documentsQuery.data?.documents])
+    const tags: DocumentTagCount[] = useMemo(() => tagsQuery.data?.tags || [], [tagsQuery.data?.tags])
     const isLoading = collectionsQuery.isLoading || documentsQuery.isLoading
 
     // codeset 每库自动生成的「画像卡」profile-card（中/英）不是文章，一律不进 Document Library：
@@ -188,6 +193,26 @@ export default function DocCollectionsPage() {
         () => spaceMarkdownFiles.filter((f) => !isProfileCardName(f.name)),
         [spaceMarkdownFiles],
     )
+    const promotedSourceIds = useMemo(
+        () => new Set(allDocuments.map((d) => d.source_space_item_id).filter(Boolean) as string[]),
+        [allDocuments],
+    )
+    const browsableCodesetFiles = useMemo(
+        () => visibleCodesetFiles.filter((f) => !promotedSourceIds.has(f.id)),
+        [promotedSourceIds, visibleCodesetFiles],
+    )
+    const topicTags = useMemo(
+        () => tags.filter((tag) => !TAG_NOISE.has(tag.name.toLowerCase())).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+        [tags],
+    )
+    const visibilityFacets = useMemo(() => {
+        const counts = new Map<DocVisibility, number>()
+        for (const doc of visibleDocuments) {
+            const visibility = doc.visibility as DocVisibility
+            counts.set(visibility, (counts.get(visibility) || 0) + 1)
+        }
+        return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
+    }, [visibleDocuments])
 
     // 合并 feed：内置文档 + 来自 codeset 的 markdown 文件，混排到同一网格。
     // 来源筛选 sourceFilter 控制纳入哪类；codeset 文件无 tags，标签筛选生效时不参与。
@@ -199,6 +224,9 @@ export default function DocCollectionsPage() {
             // OR 多选：至少含一个选中 tag 才显示；activeTags 为空时不过滤
             if (activeTags.size > 0) {
                 list = list.filter((d) => (d.tags || []).some((t) => activeTags.has(t)))
+            }
+            if (activeVis.size > 0) {
+                list = list.filter((d) => activeVis.has(d.visibility as DocVisibility))
             }
             if (q) {
                 list = list.filter(
@@ -217,12 +245,8 @@ export default function DocCollectionsPage() {
                 })
             }
         }
-        if (sourceFilter !== 'builtin' && activeTags.size === 0) {
-            // 去重：已懒接入为 Document 的 codeset 文件不再单独出 codeset 卡（避免重复）
-            const promotedSourceIds = new Set(
-                allDocuments.map((d) => d.source_space_item_id).filter(Boolean) as string[],
-            )
-            let list = visibleCodesetFiles.filter((f) => !promotedSourceIds.has(f.id))
+        if (sourceFilter !== 'builtin' && activeTags.size === 0 && activeVis.size === 0) {
+            let list = browsableCodesetFiles
             if (q) list = list.filter((f) => f.name.toLowerCase().includes(q))
             for (const f of list) {
                 entries.push({ kind: 'codeset', key: `cs:${f.id}`, file: f, updatedAt: f.updated_at })
@@ -248,9 +272,9 @@ export default function DocCollectionsPage() {
                     return (b.updatedAt || '').localeCompare(a.updatedAt || '')
             }
         })
-    }, [allDocuments, visibleDocuments, visibleCodesetFiles, search, activeTags, sourceFilter, sort])
+    }, [activeTags, activeVis, browsableCodesetFiles, search, sourceFilter, sort, visibleDocuments])
 
-    const hasCodesetFiles = visibleCodesetFiles.length > 0
+    const hasCodesetFiles = browsableCodesetFiles.length > 0
 
     // 懒接入：点开 codeset 文件 = 幂等 get-or-create 成 Document，跳文档详情页（统一文档体验）。
     // 后端 promote 已幂等（按 source_space_item_id + owner 去重），双击安全。
@@ -276,18 +300,43 @@ export default function DocCollectionsPage() {
     const clearAllFilters = () => {
         setSearch('')
         setActiveTags(new Set())
+        setActiveVis(new Set())
         setSourceFilter('all')
     }
-    const activeFilterCount = activeTags.size + (sourceFilter !== 'all' ? 1 : 0) + (search.trim() ? 1 : 0)
+    const toggleVisibility = (visibility: DocVisibility) => {
+        setActiveVis((prev) => {
+            const next = new Set(prev)
+            if (next.has(visibility)) next.delete(visibility)
+            else next.add(visibility)
+            return next
+        })
+    }
+    const activeFilterCount = activeTags.size + activeVis.size + (sourceFilter !== 'all' ? 1 : 0) + (search.trim() ? 1 : 0)
 
     const sortOptions: { key: DocSortKey; label: string }[] = [
         { key: 'updated', label: locale === 'zh' ? '最近更新' : 'Recently updated' },
-        { key: 'created', label: locale === 'zh' ? '最近创建' : 'Recently created' },
-        { key: 'words', label: locale === 'zh' ? '字数最多' : 'Most words' },
-        { key: 'name_asc', label: locale === 'zh' ? '名称 A-Z' : 'Name A-Z' },
+        { key: 'created', label: locale === 'zh' ? '最新' : 'Newest' },
+        { key: 'words', label: locale === 'zh' ? '最长' : 'Longest' },
+        { key: 'name_asc', label: locale === 'zh' ? '标题' : 'Title' },
     ]
 
     const filterSections: FilterRailSection[] = [
+        ...(topicTags.length > 0
+            ? [
+                  {
+                      id: 'topics',
+                      title: locale === 'zh' ? '主题' : 'Topics',
+                      items: topicTags.map((tg) => ({
+                          id: tg.name,
+                          label: tg.name,
+                          selected: activeTags.has(tg.name),
+                          onToggle: () => toggleTag(tg.name),
+                          count: tg.count,
+                          color: tg.color || tagColor(tg.name).fg,
+                      })),
+                  },
+              ]
+            : []),
         ...(hasCodesetFiles
             ? [
                   {
@@ -296,14 +345,14 @@ export default function DocCollectionsPage() {
                       items: [
                           {
                               id: 'all',
-                              label: locale === 'zh' ? '全部来源' : 'All sources',
+                              label: locale === 'zh' ? '全部' : 'All',
                               selected: sourceFilter === 'all',
                               onToggle: () => setSourceFilter('all'),
-                              count: visibleDocuments.length + visibleCodesetFiles.length,
+                              count: visibleDocuments.length + browsableCodesetFiles.length,
                           },
                           {
                               id: 'builtin',
-                              label: locale === 'zh' ? '内置文档' : 'Built-in',
+                              label: locale === 'zh' ? '文章' : 'Articles',
                               selected: sourceFilter === 'builtin',
                               onToggle: () => setSourceFilter((p) => (p === 'builtin' ? 'all' : 'builtin')),
                               count: visibleDocuments.length,
@@ -311,28 +360,28 @@ export default function DocCollectionsPage() {
                           },
                           {
                               id: 'codeset',
-                              label: locale === 'zh' ? '来自 codeset' : 'From codeset',
+                              label: locale === 'zh' ? '代码集笔记' : 'Codeset notes',
                               selected: sourceFilter === 'codeset',
                               onToggle: () => setSourceFilter((p) => (p === 'codeset' ? 'all' : 'codeset')),
-                              count: visibleCodesetFiles.length,
+                              count: browsableCodesetFiles.length,
                               icon: <FolderGit2 className="h-3.5 w-3.5" />,
                           },
                       ],
                   },
               ]
             : []),
-        ...(tags.length > 0
+        ...(visibilityFacets.length > 0
             ? [
                   {
-                      id: 'tags',
-                      title: locale === 'zh' ? '标签' : 'Tags',
-                      items: tags.map((tg) => ({
-                          id: tg.name,
-                          label: tg.name,
-                          selected: activeTags.has(tg.name),
-                          onToggle: () => toggleTag(tg.name),
-                          count: tg.count,
-                          color: tg.color || tagColor(tg.name).fg,
+                      id: 'visibility',
+                      title: 'Visibility',
+                      items: visibilityFacets.map(([visibility, count]) => ({
+                          id: visibility,
+                          label: visibility === 'public' ? 'Public' : 'Private',
+                          selected: activeVis.has(visibility),
+                          onToggle: () => toggleVisibility(visibility),
+                          count,
+                          icon: <Lock className="h-3.5 w-3.5" />,
                       })),
                   },
               ]
@@ -423,7 +472,7 @@ export default function DocCollectionsPage() {
             <TabsContent value="articles" className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
                 <div className="pwc">
                     <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
-                        <aside className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
+                        <aside className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
                             <FilterRail
                                 title={locale === 'zh' ? '筛选' : 'Filters'}
                                 activeCount={activeFilterCount}
@@ -440,8 +489,8 @@ export default function DocCollectionsPage() {
                                     <h1 className="font-semibold leading-7">{locale === 'zh' ? '文章' : 'Articles'}</h1>
                                     <span className="text-sm font-normal text-gray-400">
                                         {isLoading ? '...' : feed.length}
-                                        {!isLoading && feed.length !== visibleDocuments.length + visibleCodesetFiles.length && (
-                                            <span className="text-gray-300"> / {visibleDocuments.length + visibleCodesetFiles.length}</span>
+                                        {!isLoading && feed.length !== visibleDocuments.length + browsableCodesetFiles.length && (
+                                            <span className="text-gray-300"> / {visibleDocuments.length + browsableCodesetFiles.length}</span>
                                         )}
                                     </span>
                                 </div>
@@ -505,9 +554,15 @@ export default function DocCollectionsPage() {
                                     {sourceFilter !== 'all' && (
                                         <FilterChip onRemove={() => setSourceFilter('all')}>
                                             <span className="text-gray-400">{locale === 'zh' ? '来源' : 'Source'}:</span>
-                                            {sourceFilter === 'builtin' ? (locale === 'zh' ? '内置文档' : 'Built-in') : locale === 'zh' ? '来自 codeset' : 'From codeset'}
+                                            {sourceFilter === 'builtin' ? (locale === 'zh' ? '文章' : 'Articles') : locale === 'zh' ? '代码集笔记' : 'Codeset notes'}
                                         </FilterChip>
                                     )}
+                                    {Array.from(activeVis).map((visibility) => (
+                                        <FilterChip key={visibility} onRemove={() => toggleVisibility(visibility)}>
+                                            <span className="text-gray-400">Visibility:</span>
+                                            {visibility === 'public' ? 'Public' : 'Private'}
+                                        </FilterChip>
+                                    ))}
                                     {Array.from(activeTags).map((tname) => (
                                         <FilterChip key={tname} onRemove={() => toggleTag(tname)}>
                                             <span className="h-2 w-2 rounded-full" style={{ background: tagColor(tname).fg }} />
