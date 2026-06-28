@@ -4,10 +4,8 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { Activity, ArrowUpRight, Brain, BrainCircuit, DatabaseZap, GitBranch, Settings, Webhook, Wrench, Zap } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { AssetCard } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
-import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -107,21 +105,19 @@ export default function TackOverview() {
     ]
 
     return (
-        <div className="space-y-5">
-            <PageHeader
-                title={t('tack.tabOverview')}
-                count={`${cards.length} ${zh ? '个配置面板' : 'configuration panels'}`}
-                description={t('tack.subtitle')}
-                action={
-                    <Link href="/tack/llm">
-                        <Button size="sm" className="gap-1.5 rounded-full px-3.5">
-                            <Settings className="h-3.5 w-3.5" />
-                            {t('tack.tabLLM')}
-                        </Button>
-                    </Link>
-                }
-            />
+        <div>
+            <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-lg font-semibold">{zh ? 'Agent 控制台' : 'Agent console'}</h1>
+                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t('tack.subtitle')}</p>
+                </div>
+                <Link href="/tack/llm" className="btn rounded-lg">
+                    <Settings className="h-3.5 w-3.5" />
+                    {t('tack.tabLLM')}
+                </Link>
+            </div>
 
+            <div className="space-y-4">
             <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 <RuntimeTile
                     icon={<BrainCircuit className="h-4 w-4" />}
@@ -175,21 +171,22 @@ export default function TackOverview() {
                     )
                 })}
             </AssetGrid>
+            </div>
         </div>
     )
 }
 
 function RuntimeTile({ icon, label, value, active }: { icon: ReactNode; label: string; value: string; active: boolean }) {
     return (
-        <div className="rounded-lg border border-black/[0.07] bg-white px-4 py-3 shadow-sm">
+        <div className="rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white px-4 py-3 shadow-sm dark:border-gray-800 dark:from-gray-900 dark:to-gray-950">
             <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-neutral-100 text-neutral-600">{icon}</span>
-                    <span className="truncate text-[12px] font-medium text-neutral-500">{label}</span>
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300">{icon}</span>
+                    <span className="truncate text-[12px] font-medium text-gray-500">{label}</span>
                 </div>
                 <Tag label={active ? 'active' : 'idle'} variant="neutral" />
             </div>
-            <div className="mt-2 truncate font-mono text-sm font-semibold text-neutral-950">{value}</div>
+            <div className="mt-2 truncate font-mono text-sm font-semibold text-gray-950 dark:text-gray-100">{value}</div>
         </div>
     )
 }

@@ -9,8 +9,6 @@ import {
     CheckCircle2,
     Loader2,
     RefreshCw,
-    SlidersHorizontal,
-    X,
     XCircle,
     type LucideIcon,
 } from 'lucide-react'
@@ -32,7 +30,6 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
-import { PageHeader } from '@/components/hf/PageHeader'
 
 export default function TasksOverviewPage() {
     const { t, locale } = useI18n()
@@ -90,35 +87,39 @@ export default function TasksOverviewPage() {
     ]
 
     const pageHeader = (
-        <PageHeader
-            title={t('layout.tasksOverview')}
-            count={`${counts.total} ${zh ? '个任务' : counts.total === 1 ? 'task' : 'tasks'}`}
-            description={t('tasks.subtitle')}
-            action={
-                <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching} className="gap-1.5 rounded-full px-3.5">
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    {t('observability.refresh')}
-                </Button>
-            }
-        />
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+                <div className="flex items-baseline gap-2 text-lg">
+                    <h1 className="font-semibold">{t('layout.tasksOverview')}</h1>
+                    <span className="text-sm font-normal text-gray-400">
+                        {counts.total} {zh ? '个任务' : counts.total === 1 ? 'task' : 'tasks'}
+                    </span>
+                </div>
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t('tasks.subtitle')}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching} className="gap-1.5 rounded-full px-3.5">
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t('observability.refresh')}
+            </Button>
+        </div>
     )
 
     if (isLoading) {
         return (
-            <div className="space-y-5">
+            <div>
                 {pageHeader}
                 <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
                     {Array.from({ length: 4 }).map((_, index) => (
                         <CardSkeleton key={index} />
                     ))}
                 </AssetGrid>
-                <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
-                    <div className="hidden space-y-2 lg:block">
+                <div className="mt-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+                    <div className="hidden space-y-2 lg:col-span-3 lg:block">
                         {Array.from({ length: 6 }).map((_, index) => (
                             <div key={index} className="h-7 animate-pulse rounded-md bg-neutral-100" />
                         ))}
                     </div>
-                    <CardSkeleton className="h-64" />
+                    <CardSkeleton className="h-64 lg:col-span-9" />
                 </div>
             </div>
         )
@@ -126,7 +127,7 @@ export default function TasksOverviewPage() {
 
     if (error) {
         return (
-            <div className="space-y-5">
+            <div>
                 {pageHeader}
                 <EmptyState
                     icon={<AlertTriangle className="h-10 w-10" />}
@@ -144,7 +145,7 @@ export default function TasksOverviewPage() {
     }
 
     return (
-        <div className="space-y-5">
+        <div>
             {pageHeader}
 
             <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
@@ -185,17 +186,17 @@ export default function TasksOverviewPage() {
                 />
             </AssetGrid>
 
-            <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
+            <div className="mt-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
                 <FilterRail
                     title={zh ? '筛选' : 'Filters'}
                     activeCount={activeFilterCount}
                     sections={filterSections}
                     clearLabel={zh ? '清除' : 'Clear'}
                     onClear={clearKindFilters}
-                    className="sticky top-4 hidden self-start lg:block"
+                    className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
                 />
 
-                <main className="min-w-0 space-y-5">
+                <main className="min-w-0 space-y-5 lg:col-span-9">
                     <section className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <SectionTitle
@@ -213,16 +214,15 @@ export default function TasksOverviewPage() {
                                     type="button"
                                     onClick={() => setFiltersOpen((value) => !value)}
                                     className={cn(
-                                        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
+                                        'btn rounded-full lg:hidden',
                                         filtersOpen || activeFilterCount > 0
-                                            ? 'border-neutral-900 text-neutral-950'
-                                            : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950',
+                                            ? 'border-gray-900 text-gray-950 dark:border-gray-100 dark:text-gray-100'
+                                            : '',
                                     )}
                                 >
-                                    <SlidersHorizontal className="h-3.5 w-3.5" />
                                     {zh ? '筛选' : 'Filters'}
                                     {activeFilterCount > 0 && (
-                                        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                                        <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
                                             {activeFilterCount}
                                         </span>
                                     )}
@@ -231,7 +231,7 @@ export default function TasksOverviewPage() {
                         </div>
 
                         {filtersOpen && (
-                            <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
+                            <div className="rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
                                 <FilterRail
                                     title={zh ? '筛选' : 'Filters'}
                                     activeCount={activeFilterCount}
@@ -253,7 +253,7 @@ export default function TasksOverviewPage() {
                                 <button
                                     type="button"
                                     onClick={clearKindFilters}
-                                    className="ml-1 text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-950 hover:underline"
+                                    className="px-1 text-xs text-blue-600 hover:underline dark:text-blue-400"
                                 >
                                     {zh ? '清除全部' : 'Clear all'}
                                 </button>
@@ -394,16 +394,16 @@ function FilterChip({
     removeLabel: string
 }) {
     return (
-        <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-black/[0.08] bg-neutral-50 py-0.5 pl-2.5 pr-1 text-[12px] text-neutral-800">
-            <span className="inline-flex min-w-0 items-center gap-1.5">{children}</span>
-            <button
-                type="button"
-                onClick={onRemove}
-                aria-label={removeLabel}
-                className="rounded-full p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-950"
-            >
-                <X className="h-3 w-3" />
-            </button>
-        </span>
+        <button
+            type="button"
+            onClick={onRemove}
+            aria-label={removeLabel}
+            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-700 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-300"
+        >
+            {children}
+            <svg width="9" height="9" viewBox="0 0 10 10" className="text-gray-400" aria-hidden="true">
+                <path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+        </button>
     )
 }

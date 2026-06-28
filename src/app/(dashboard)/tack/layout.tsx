@@ -30,53 +30,36 @@ export default function TackLayout({
     }
 
     return (
-        <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-            <aside className="hidden lg:block">
-                <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain pr-4 no-scrollbar">
-                    <div className="mb-4">
-                        <h1 className="text-xl font-semibold tracking-tight text-gray-950">{t('layout.tack')}</h1>
-                        <p className="mt-1 text-sm leading-6 text-gray-500">{t('tack.subtitle')}</p>
-                    </div>
-                    <nav className="space-y-1" aria-label={t('layout.tack')}>
-                        {tabs.map((tab) => {
-                            const Icon = tab.icon
-                            const active = isTabActive(tab)
-                            return (
-                                <Link
-                                    key={tab.href}
-                                    href={tab.href}
-                                    className={cn(
-                                        'group flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors',
-                                        active ? 'border border-gray-200 bg-white text-gray-950 shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-950',
-                                    )}
-                                >
-                                    <Icon className={cn('h-4 w-4 shrink-0', active ? tab.tone : 'text-gray-400')} />
-                                    <span className="truncate">{tab.label}</span>
-                                </Link>
-                            )
-                        })}
-                    </nav>
+        <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+            <aside className="mb-4 lg:col-span-3 lg:mb-0 lg:sticky lg:top-6 lg:self-start">
+                <div className="mb-2 flex items-center gap-2 px-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">TACK</span>
+                    <span className="text-[11px] text-gray-300">· Agent console</span>
                 </div>
+                <nav className="space-y-0.5" aria-label={t('layout.tack')}>
+                    {tabs.map((tab) => {
+                        const Icon = tab.icon
+                        const active = isTabActive(tab)
+                        return (
+                            <Link
+                                key={tab.href}
+                                href={tab.href}
+                                className={cn(
+                                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors',
+                                    active
+                                        ? 'bg-gray-100 font-medium text-black dark:bg-gray-800 dark:text-white'
+                                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-900',
+                                )}
+                            >
+                                <Icon className={cn('h-4 w-4 shrink-0', tab.tone)} strokeWidth={1.9} />
+                                <span className="truncate">{tab.label}</span>
+                            </Link>
+                        )
+                    })}
+                </nav>
             </aside>
 
-            <section className="min-w-0 space-y-5">
-                <div className="flex gap-1 overflow-x-auto border-b border-gray-100 pb-3 lg:hidden">
-                    {tabs.map((tab) => (
-                        <Link
-                            key={tab.href}
-                            href={tab.href}
-                            className={cn(
-                                'tag whitespace-nowrap',
-                                isTabActive(tab) ? 'tag-active' : 'tag-white',
-                            )}
-                        >
-                            {tab.label}
-                        </Link>
-                    ))}
-                </div>
-
-                {children}
-            </section>
+            <section className="min-w-0 lg:col-span-9">{children}</section>
         </div>
     )
 }
