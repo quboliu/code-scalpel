@@ -183,6 +183,7 @@ func productionSchemaModels() []any {
 		&models.DocWebSnapshot{},
 		&models.TagMetadata{},
 		&models.GraphBookmark{},
+		&models.CodeAnnotation{},
 		&models.ProjectSpaceItem{},
 		&models.ProjectSpaceRevision{},
 		&models.ProjectSpaceProfileGroup{},

@@ -8,8 +8,10 @@ status: accepted
 
 全局 AI 智能体重设计为吉祥物 **Cody**（虎皮鹦鹉）：栖在左上角 navbar 位的「栖木」上，点击「出仓」飞出一个**非模态、半透明、可拖动**的伴随对话框，叉掉后「归仓」飞回。围绕「动画必须非常丝滑」这一硬指标，经 Claude × Codex 合议，定下以下架构：
 
+2026-06-28 UI 修订：codeset 等密集工作面允许 Cody 使用右侧 **side_panel** 形态，保留侧边栏阅读/问答体验；这不新增 QA agent，也不恢复旧 Advisor，而是 Cody 同一状态机的嵌入式形态。全局默认仍可用 `floating` Companion panel。若 side_panel 与 Code Annotation 共用同一右栏外壳，二者也只是 sibling tabs；Cody 消息流不得和代码批注流合并。
+
 1. **动画底座 = `motion`（framer-motion）**：引入为新依赖，承担飞行路径、拖拽、进出场（`AnimatePresence`）、飞向全屏的布局变形。当前仓库零动画库（仅 Tailwind keyframes），不足以表达这套交互。
-2. **Cody 是常驻全局 client 组件**：挂在 `app/(dashboard)/layout.tsx`（或更上层）下，**不随路由卸载**；`inline（栖木）/ floating（悬浮框）/ fullscreen（全屏）`三种形态由**组件内状态机**驱动的 `motion` 动画切换，**全屏不走真路由跳转**。`/assistant` URL 保留作深链入口——命中时把 Cody 直接设为 fullscreen 态，而非页面 push。
+2. **Cody 是常驻全局 client 组件**：挂在 `app/(dashboard)/layout.tsx`（或更上层）下，**不随路由卸载**；`inline（栖木）/ floating（悬浮框）/ side_panel（工作面右栏）/ fullscreen（全屏）`四种形态由**组件内状态机**驱动的 `motion` 动画切换，**全屏不走真路由跳转**。`/assistant` URL 保留作深链入口——命中时把 Cody 直接设为 fullscreen 态，而非页面 push。
 3. **角色资产 SVG 先行，预留 Rive 升级槽**：v1 用手画 / AI 生成的 SVG + `motion` 实现鹦鹉的 idle / thinking / has-response / 飞行动画。**角色本体组件与交互编排层（motion 的拖拽/飞行/全屏）解耦**，以后换 Rive 状态机只动角色那一个组件，harness 不改。
 4. **「丝滑」工程红线**（写进实现约束）：
    - 拖拽位置走 `motionValue` / `useSpring`，**绝不每帧 `setState`**；**只在 `onDragEnd` 写回 zustand**。

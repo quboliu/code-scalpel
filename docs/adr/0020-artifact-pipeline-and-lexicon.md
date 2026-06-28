@@ -5,6 +5,7 @@
 - 级别：A+（新增数据表与公共接口；不触鉴权/支付）
 - 上游：GOAL.md 能力一（图文表册）/ 原则一二五、v2 概设 D2/D3、ADR 0019（统一资产内核）
 - 设计基准：工业级三高（高并发 / 高性能 / 高可用），不做玩具管线。
+- UI 修订（2026-06-28）：术语册仍保留 Space 文件 + 结构化 API 双形态，但用户入口并入 `/codesets/[id]?tab=space`，不再作为独立 Lexicon 页面或顶层入口。
 
 ## 一、问题
 
@@ -77,7 +78,7 @@ Profile Card 不再是一条独立 agent 会话生成链。概览页 Profile 区
 
 ## 六、切片（执行单另出）
 
-S1 编排器 + job types + artifact_runs + 触发接缝；S2 enrichment 轨（embedding 批写）；S3 lexicon 两段式 + 存储；S4 导出 + API + 前端「术语册」入口；S5 文/表轨接线；S6 dogfooding——对 code-scalpel 自身全量跑一遍，术语册交用户人工过目（质量首闭环）。
+S1 编排器 + job types + artifact_runs + 触发接缝；S2 enrichment 轨（embedding 批写）；S3 lexicon 两段式 + 存储；S4 导出 + API + Space 内「术语册」入口；S5 文/表轨接线；S6 dogfooding——对 code-scalpel 自身全量跑一遍，术语册交用户人工过目（质量首闭环）。
 
 ## 七、验收（症状级）
 

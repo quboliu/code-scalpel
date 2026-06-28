@@ -113,7 +113,11 @@ _Avoid_: FAB、按钮、icon、停靠点
 
 **Companion panel（伴随对话框）**：
 Cody 出仓后呈现的非模态悬浮对话框——半透明、可随意拖动、相对页面常驻置顶但不锁页面（页面其余部分照常操作）。Cody 本体栖在对话框上当伴随角色兼拖动把手，承载 idle / thinking / has-response 状态动画。
-_Avoid_: widget、drawer、modal、弹窗
+_Avoid_: widget、modal、弹窗、把 Cody side panel 当另一个 agent
+
+**Cody side panel（Cody 侧边栏）**：
+Cody 在 codeset 等密集工作面中的右侧栏形态，用页面感知上下文回答当前对象问题；它是 Cody 的呈现方式，不是独立 QA 页面。
+_Avoid_: QA 页面、Ask 页面、第二个聊天系统、与 Cody Companion panel 并列的 agent、把 Code Annotation 批注混进 Cody 消息流
 
 ---
 
@@ -198,6 +202,19 @@ _Avoid_: 公共库、广场、应用商店（语义偏，但 UI 文案可酌）
 **codeset 内容 = Space 文件**（`ProjectSpaceItem`，CAS blob）——容器 fork 走 CAS 去重（便宜），可见性继承所属 codeset。**Workbench/Bucket 内容 = `Document`/`DiagramSet` 行**——富版本 / 快照发布 / 范式绑定 / 叶子 fork。当且仅当某个 Space 文档需要**单独发布到 Market / 绑范式 / 单独 fork** 时，**按需提升**为一个背靠该 Space 文件的 `Document` 行；否则安静地当 codeset 内容。
 _Avoid_: 预先给每个 Space 文件建 Document 行（应懒提升）
 
+**Project Profile（项目画像）**：
+一个 Codeset 的系统生成、只读讲解画像；它是 codeset 内部产物，不是普通 Space 文档，也不提升为 Document。
+_Avoid_: Article、用户笔记、普通 Space markdown、把 `profile-card` 当用户可见 canonical 词
+
+**Code Annotation（代码批注）**：
+用户对某个 Codeset 文件行区间留下的 markdown 批注；它锚定源码快照位置，但不修改源码。
+后端必须用独立表与 `/projects/:id/code-annotations` API 持久化；不是 Space hidden JSON 过渡方案。
+_Avoid_: Space note、Document comment、源码编辑、普通评论、Cody message、local-only editor decoration
+
+**Lexicon（术语册）**：
+一个 Codeset 的源码事实蒸馏术语产物，用户入口归入该 Codeset 的 Space，机器形态仍可由 lexicon API 查询。
+_Avoid_: 独立 Lexicon 产品页、顶层导航、Visual 子视图、把符号清单当概念术语
+
 **可见性单位（Visibility unit）**：
 `{owner + visibility}` 的承载单位 = **顶层可发布物**：`Codeset` / 独立 `Document` / 独立 `DiagramSet` / 范式 / `Skill`。**Space 内文件继承所属 codeset 的可见性**；独立物自管。codeset 用简单 `public/private` 开关（=现有 `Project.Visibility`）；版本化的独立物（doc/图/范式）用**快照发布**（published 指针，半成品不漏）。
 _Avoid_: 逐 Space 文件单独设可见性（除非已按需提升为独立物）
@@ -230,8 +247,8 @@ _Avoid_: 把「检测」逻辑在写入门与测试里各抄一份（历史曾�
 _Avoid_: 钻入视图、子图布局、前端布局
 
 **图谱视图变体（Graph View Variant）**：
-同一个 codeset graph 在同一语义世界坐标、同一实体索引和同一关系事实源上的不同表现形态。`map` 是现有 MapLibre 色块地图默认视图，`cards` 是拟新增的 UA 风格卡片大地图视图；二者不是两套图谱，也不应拥有分叉的数据解释。用户入口应保留在 `/codesets/[id]/graph`，用顶层 `view=map|cards` 切换表现形态，`view` 不再用于 cards 内部的 package/layer 等分组模式。
-_Avoid_: 为 cards 新开一套互不连通的图谱路由、让用户以为 map/cards 是两份数据、复用顶层 `view` 表达内部 grouping、把 `engine=rf/g6` 这类调试逃生口当正式视图切换、让不同视图各自重算关系布局
+同一个 codeset graph 在同一语义世界坐标、同一实体索引和同一关系事实源上的不同表现形态。`graph`、`map`、`cards` 是前端 **Visual view** 的子视图，统一挂在 `/codesets/[id]?tab=visual&visual=graph|map|cards`，旧 `/codesets/[id]/graph` 不再作为用户入口或兼容入口。
+_Avoid_: 为 cards 新开一套互不连通的图谱路由、保留 `/codesets/[id]/graph` 并行入口、让用户以为 graph/map/cards 是三份数据、把 `engine=rf/g6` 这类调试逃生口当正式视图切换、让不同视图各自重算关系布局
 
 **文件地块（FileRegion / File Region）**：
 一个 file 在最终图谱地图上被用户看到的不规则地块，是文件内符号布局、文件标签锚点、文件级道路锚点、边界出入口、点击命中和文件内路由的唯一几何事实源。文件地块来自最终可视的 file province；`buildingRects` 只能作为生成 province 的种子和 province 缺失时的兜底，不能再作为符号布局或道路路由的主空间。文件地块应提供视觉中心、边界、内部采样与边界出入口等几何能力，供符号和路网共用。
@@ -312,14 +329,16 @@ _Avoid_: 信息框自己推断路径、LLM 生成事实、解释内容与道路�
 
 ## Relationships
 
-- **Cody** 有三种**形态（Form）**，由常驻全局组件的状态机驱动、`motion` 动画切换：`inline`（栖在 **Perch** 栖木上待机）/ `floating`（**Companion panel** 悬浮对话框）/ `fullscreen`（全屏深度态）。形态切换不走真路由（见 `docs/adr/0009`）；窄屏（<768px）`floating` 退化为底部 sheet。
+- **Cody** 有四种**形态（Form）**，由常驻全局组件的状态机驱动、`motion` 动画切换：`inline`（栖在 **Perch** 栖木上待机）/ `floating`（**Companion panel** 悬浮对话框）/ `side_panel`（**Cody side panel**，嵌入密集工作面右栏）/ `fullscreen`（全屏深度态）。形态切换不走真路由（见 `docs/adr/0009`）；窄屏（<768px）`floating` / `side_panel` 退化为底部 sheet。
+- **Cody side panel** 可以和 **Code Annotation** 共用同一个右栏外壳，但只是 sibling tabs；Cody 消息、Code Annotation 批注、权限、持久化和操作流彼此独立。
+- **Code Annotation** 是一等后端对象，归属于一个 **Project/Codeset**，锚定 `file_path + start_line + end_line`，由 owner-scoped project 权限保护。
 - 回收 Cody（叉掉 / `Ctrl+`` `）= **最小化**语义：飞回 **Perch**，会话与消息保留，下次唤出接着聊；「新会话」是显式动作。
 - 一个 **Plan** 的创作上下文来自 composer 上的若干 **Context attachment**（@项目 / @图集 / @模板）
 - 一个 **Plan** 驱动 AI 产出一个或多个 **Proposal**
 - 一个 **Proposal** 应用到一个 **Document**，产生一个新 **Revision**
 - 一个 **Document** 拥有一条 **Revision** 历史链
 - `/workbench/doc`（AI 辅助创作台）是创作**入口/动作**；`/doc-collections`（文档 + 文档范式双视图）是**我的资产管理**——同一 `documents` 表上的两个界面，前者偏 AI 创作，后者偏管理/组织
-- **Space ≠ Bucket**：`Space` 专指**某个 Codeset 的文件目录树**（`ProjectSpaceItem`，CAS/MinIO/Yjs，入口 `/codesets/[id]/space`），归属 **Project**，存 codeset 内容；`Bucket` 是**用户级草稿暂存桶**（仿 HF storage，每用户一个、自动建），存未归位的 Workbench 草稿，归属 **User**。两者都不是「公共库」。
+- **Space ≠ Bucket**：`Space` 专指**某个 Codeset 的文件目录树**（`ProjectSpaceItem`，CAS/MinIO/Yjs，前端入口 `/codesets/[id]?tab=space`），归属 **Project**，存 codeset 内容；`Bucket` 是**用户级草稿暂存桶**（仿 HF storage，每用户一个、自动建），存未归位的 Workbench 草稿，归属 **User**。两者都不是「公共库」。
 - **三处家、各管一摊**：**Bucket**（我的草稿）/ **资产模块**（`/codesets`·`/doc-collections`·`/diagram-sets`·`/skills`，我的资产，private/public）/ **Market**（社区已发布资产）。Workbench 草稿默认在 Bucket，发布或归入 codeset 后移出。
 - **Draw / Doc 持久化对齐**：草图/文档从诞生即为**服务端 owner-scoped 行**（`DiagramSet`/`Document`，未绑 codeset 未发布 = 在 Bucket）、服务端自动存（IndexedDB 退化为离线缓存，非真源）——这样资产模块/Bucket 才能跨设备显示我的草稿
 - **作品 ⇄ 写作范式（创作 ↔ 提炼的循环；本质不同、绝不混淆）**（2026-06-01 定）：用户在**资产模块 / Workbench** 创造**作品**（图 + 文，private/public）；**写作范式是对作品的提炼**——提炼过程与产物**基于完整作品**；反过来创作时又**借用各种范式**作指导。循环：作品 → 蒸馏 → 范式 → 指导 → 新作品。但二者**本质不同、绝不并入同一界面/同一归属**：作品归资产模块，范式归**文档范式视图 / 范式资产**（自己的版本 + 可见性 + 蒸馏工作室）。范式**不是**作品的一种。
@@ -351,7 +370,7 @@ _Avoid_: 信息框自己推断路径、LLM 生成事实、解释内容与道路�
 - **「Publish」一词撞车（已定）**：旧 `PublishDraftToSpace`（文档→Codeset 文件树，与可见性无关）与新 **Publish（私有→公共）** 是两个动作。canonical：新动作=**Publish**，旧动作改称 **Export to Space**。
 - **`/diagram-sets`、`/doc-collections` 语义反转（2026-06-01）**：Studio 期曾把它们改成「公共只读库」并上线（commit 494df21）；**新模型下它们退回「我的资产管理」（private/public），公共浏览移到 Market**。落地时 `scope=public` 只读那套要相应调整（仍可保留 publicScopeWhere 供 Market 复用）。
 - **`Tack` 是旧 UI 分组，不是新前端产品词（2026-06-26 定）**：旧 `/tack/*` 承载的能力应按 canonical 概念拆回 **Skill**、Agent runtime configuration、Memory、Hook、Tool / Provider routing 等，不再作为一级导航、页面标题或用户可见模块名出现。
-- **新前端 v1 无图谱可视化（2026-06-26 定）**：首版只保留 Explorer / Catalog / Query / Insights / Analysis / QA / Files 等表格与文本型代码理解能力；MapLibre map、UA cards、node-link canvas、世界坐标、路网和依赖 Graph View Variant 布局产物的可视化全部延期。新文案使用 **Graph Intelligence** 指代 v1 的表格/文本套件，不能暗示已有地图或图画布。
+- ~~新前端 v1 无图谱可视化（2026-06-26 定）~~ **SUPERSEDED（2026-06-28）**：Codeset 模块改造恢复 **Visual view** 为顶层视图；Graph Intelligence 仍是文本/表格能力词，但 graph/map/cards 作为 Visual 子视图进入 `/codesets/[id]` 详情壳。
 - **Market v1 是只读画廊（2026-06-26 定）**：`/market` 首版只浏览 public 资产和详情预览，不提供 Market 内完整 Fork / Reference 借用 workflow，也不把 public 资产直接送入 Composer `@` 候选；Document / Diagram / Diagram Paradigm 虽已有各自资源命名空间内的 fork，Codeset 与 Skill 仍无 fork 端点，且 Market 只有 `GET /assets`。
 - **Codeset Git URL 导入不进新前端 v1 主链路（2026-06-26 定）**：虽然后端 `Project` 可存 `source_url`，当前分析 worker 只从 S3 `source.zip` 下载源码；新前端 v1 创建 Codeset 只暴露 ZIP 上传可分析链路，Git URL 导入延期。
 - **统一资产模型为大重构（P 级，分期）**：现状 owner/可见性三套各表（见 Relationships「统一资产模型」条），收敛到一把 `{owner,visibility}` 梯子是 Phase 3+ 工程，远大于「合并两分支」。Bucket / Market / 资产模块双视图 / 混合存储 / 按需提升 / fork-reference 均见本文件相应词条与 ADR 0013。

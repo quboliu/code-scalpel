@@ -53,8 +53,8 @@ Codeset 顶层能力：
 
 - `Explorer`、`Catalog`、`Query(Text2Cypher)`、`Insights` 只能使用表格、树、列表和文本摘要。
 - 禁止 node-link 画布、SVG 力导、MapLibre、UA cards 或任何伪装成图谱可视化的替代实现。
-- `/codesets/[id]/graph` 若保留，只能作为 Phase 2 状态页并引导到 Catalog / Insights；不能作为 v1 可视化页。
-- 保留 `/codesets/[id]/catalog`，删除旧 `/codesets/[id]/graph/catalog` 孤儿前端路由。
+- `/codesets/[id]/graph` 不再保留；Codeset 详情统一由 `/codesets/[id]` 承载。
+- Graph / Map / Cards 统一作为 Visual 子视图：`/codesets/[id]?tab=visual&visual=graph|map|cards`。
 
 ## 资产模块
 

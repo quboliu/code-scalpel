@@ -62,22 +62,16 @@
 | 页面 | 地址 | 状态 | 需登录 | 作用 |
 | --- | --- | --- | --- | --- |
 | Codeset 列表 | `/codesets` | alive | 是 | 项目列表 / 筛选 / 进入 |
-| 新建 Codeset | `/codesets/new` | alive | 是 | 创建新代码分析项目 |
-| Codeset 概览 | `/codesets/[id]` | alive | 是 | 概览 + 上传弹窗 + 任务统计 |
-| Codeset 分析 | `/codesets/[id]/analysis` | alive | 是 | 分析任务详情 |
-| Codeset 图谱 | `/codesets/[id]/graph` | alive | 是 | 知识图谱可视化（G6） |
-| Codeset 图谱地图 | `/codesets/[id]/graph/map` | alive | 是 | MapLibre 真地图视图 |
-| 图谱 Catalog | `/codesets/[id]/graph/catalog` | alive | 是 | 图谱节点/边的目录视图 |
-| Codeset Catalog | `/codesets/[id]/catalog` | alive | 是 | 项目目录 |
-| Codeset Explorer | `/codesets/[id]/explorer` | alive | 是 | 项目浏览器 |
-| Codeset Insights | `/codesets/[id]/insights` | alive | 是 | 数据洞察 |
-| Codeset 术语册 | `/codesets/[id]/lexicon` | alive | 是 | 术语册与符号册浏览 / 导出 |
-| Codeset Query | `/codesets/[id]/query` | alive | 是 | 查询入口 |
-| 文件浏览 | `/codesets/[id]/files` | alive | 是 | ZIP 内文件树 + 内容 |
-| Q&A | `/codesets/[id]/qa` | alive | 是 | 对项目提问 |
-| Agent | `/codesets/[id]/agent` | alive | 是 | Agent 入口（卡片视图） |
-| Agent Decks | `/codesets/[id]/agent/decks` | alive | 是 | Agent 卡组管理 |
-| Agent Run | `/codesets/[id]/agent/run/[slug]` | alive | 是 | 触发某个 Agent 运行 |
+| Codeset Detail Shell | `/codesets/[id]` | alive | 是 | Profile / Code / Visual / Space 统一详情壳；Profile ready 时默认进 Profile，否则默认进 Code |
+| Profile | `/codesets/[id]?tab=profile` | alive | 是 | 项目画像三栏阅读：大纲 / 正文 / 文件树 |
+| Code | `/codesets/[id]?tab=code` | alive | 是 | 源码阅读、图谱智能、Code Annotation / Cody 统一右栏 |
+| Visual Graph | `/codesets/[id]?tab=visual&visual=graph` | alive | 是 | graph facts 摘要与结构视图 |
+| Visual Map | `/codesets/[id]?tab=visual&visual=map` | alive | 是 | graph map 地图投影 |
+| Visual Cards | `/codesets/[id]?tab=visual&visual=cards` | alive | 是 | UA Cards 卡片投影 |
+| Space | `/codesets/[id]?tab=space` | alive | 是 | codeset 内可编辑资料与 Lexicon 入口 |
+| 旧 Graph 子路由 | `/codesets/[id]/graph*` | deleted | 是 | 已由 Visual 子视图取代，不保留兼容入口 |
+| 旧 Lexicon 页面 | `/codesets/[id]/lexicon` | deleted | 是 | 已并入 Space |
+| 旧 Q&A 页面 | `/codesets/[id]/qa` | deleted | 是 | 已并入 Cody side panel |
 | Profile | `/codesets/[id]/profile` | alive | 是 | Profile Card 视图 |
 | Artifacts | `/codesets/[id]/artifacts/[artifactId]` | alive | 是 | 生成物详情 |
 | Runs | `/codesets/[id]/runs/[runId]` | alive | 是 | 运行/任务详情 |
@@ -141,19 +135,19 @@
 | 项目列表 | `/projects` | deleted | 已迁到 `/codesets` |
 | 新建项目 | `/projects/new` | deleted | 已迁到 `/codesets/new` |
 | 项目详情 | `/projects/:id` | deleted | 已迁到 `/codesets/[id]` |
-| 知识图谱 | `/projects/:id/graph` | deleted | 已迁到 `/codesets/[id]/graph` |
+| 知识图谱 | `/projects/:id/graph` | deleted | 已迁到 `/codesets/[id]?tab=visual&visual=graph` |
 | 分析模板 | `/analysis-templates` | deleted | 已并入 `/skills`，旧 redirect 兼容壳已删除 |
 | 图谱模板列表 | `/graph-templates` | deleted | 已并入 `/diagram-sets`，旧 redirect 兼容壳已删除 |
 | 图谱模板详情 | `/graph-templates/[templateId]` | deleted | 已并入 `/diagram-sets`，旧 redirect 兼容壳已删除 |
 | Graph-DB 总览 | `/graph-db` | deleted | 已收敛到 `/codesets` 与 `/codesets/[id]/*` |
-| Graph-DB Codeset | `/graph-db/[codesetId]` | deleted | 已收敛到 `/codesets/[id]/explorer` |
-| Graph-DB Analysis | `/graph-db/[codesetId]/analysis` | deleted | 已收敛到 `/codesets/[id]/analysis` |
-| Graph-DB Catalog | `/graph-db/[codesetId]/catalog` | deleted | 已收敛到 `/codesets/[id]/catalog` |
-| Graph-DB Explorer | `/graph-db/[codesetId]/explorer` | deleted | 已收敛到 `/codesets/[id]/explorer` |
-| Graph-DB Insights | `/graph-db/[codesetId]/insights` | deleted | 已收敛到 `/codesets/[id]/insights` |
-| Graph-DB Q&A | `/graph-db/[codesetId]/qa` | deleted | 已收敛到 `/codesets/[id]/qa` |
-| Graph-DB Query | `/graph-db/[codesetId]/query` | deleted | 已收敛到 `/codesets/[id]/query` |
-| 文件浏览 | `/projects/:id/files` | deleted | 已迁到 `/codesets/[id]/files` |
+| Graph-DB Codeset | `/graph-db/[codesetId]` | deleted | 已收敛到 `/codesets/[id]` |
+| Graph-DB Analysis | `/graph-db/[codesetId]/analysis` | deleted | 已收敛到 `/codesets/[id]` 的状态/任务入口 |
+| Graph-DB Catalog | `/graph-db/[codesetId]/catalog` | deleted | 已收敛到 `/codesets/[id]?tab=visual&visual=graph` |
+| Graph-DB Explorer | `/graph-db/[codesetId]/explorer` | deleted | 已收敛到 `/codesets/[id]?tab=code` |
+| Graph-DB Insights | `/graph-db/[codesetId]/insights` | deleted | 已收敛到 `/codesets/[id]?tab=visual&visual=graph` |
+| Graph-DB Q&A | `/graph-db/[codesetId]/qa` | deleted | 已收敛到 Cody side panel |
+| Graph-DB Query | `/graph-db/[codesetId]/query` | deleted | 已收敛到 `/codesets/[id]?tab=visual&visual=graph` |
+| 文件浏览 | `/projects/:id/files` | deleted | 已迁到 `/codesets/[id]?tab=code` |
 | 可观测中心 | `/observability` | deleted | 能力拆到 `/tasks/services` 等任务中心 |
 
 ---

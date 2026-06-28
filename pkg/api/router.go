@@ -14,6 +14,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
+	codeannotationapi "github.com/quboliu/code-scalpel/backend/pkg/api/codeannotation"
 	diagramparadigmapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
@@ -225,6 +226,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	}
 	generationService := generation.NewService(r.db, r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
 	profileService := profile.NewService(r.db)
+	codeAnnotationService := codeannotationapi.NewService(r.db)
 	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
 	artifactService := artifactapi.NewService(r.db, artifactapi.NewGenerationRevisionRunCreator(generationService), artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
 		WithOrchestrator(artifactOrchestrator).
@@ -262,6 +264,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	labelHandler := labelapi.NewHandler(labelService)
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
+	codeAnnotationHandler := codeannotationapi.NewHandler(codeAnnotationService)
 	artifactHandler := artifactapi.NewHandler(artifactService)
 	scriptHandler := scriptassetapi.NewHandler(scriptService)
 	hookHandler := hookapi.NewHandler(hookService)
@@ -300,6 +303,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	docCreationHandler.RegisterRoutes(rg, authMiddleware)
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
+	codeAnnotationHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)
 	scriptHandler.RegisterRoutes(rg, authMiddleware)
 	hookHandler.RegisterRoutes(rg, authMiddleware)

@@ -1,6 +1,6 @@
 # ADR 0027：Graph 视图变体共用同一路由
 
-状态：accepted（2026-06-16，grill-with-docs 逐步确认）
+状态：superseded by ADR 0028（2026-06-28）
 
 ## 背景
 
