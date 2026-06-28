@@ -4,11 +4,6 @@ import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetSt
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import {
-    ArrowDownAZ,
-    ArrowUpAZ,
-    Check,
-    ChevronDown,
-    Clock3,
     FolderGit2,
     Globe,
     History,
@@ -23,18 +18,10 @@ import {
 } from 'lucide-react'
 import { api, type Project } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
-import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
 import { formatDate, cn } from '@/lib/utils'
 import { useI18n, type Locale } from '@/lib/i18n'
@@ -74,7 +61,7 @@ export default function ProjectsPage() {
         queryFn: () => api.projects.list({ page_size: 100 }),
     })
 
-    const projects = data?.projects || []
+    const projects = useMemo(() => data?.projects || [], [data?.projects])
 
     // facet 计数（从全量统计，静态）
     const langFacets = useMemo(() => {
@@ -153,14 +140,6 @@ export default function ProjectsPage() {
         setSelectedSource(new Set())
     }
 
-    const sortOptions: { key: SortKey; label: string; icon: ReactNode }[] = [
-        { key: 'updated', label: zh ? '最近更新' : 'Recently updated', icon: <History className="h-3.5 w-3.5" /> },
-        { key: 'created', label: zh ? '最近创建' : 'Recently created', icon: <Clock3 className="h-3.5 w-3.5" /> },
-        { key: 'name_asc', label: zh ? '名称 A-Z' : 'Name A-Z', icon: <ArrowDownAZ className="h-3.5 w-3.5" /> },
-        { key: 'name_desc', label: zh ? '名称 Z-A' : 'Name Z-A', icon: <ArrowUpAZ className="h-3.5 w-3.5" /> },
-    ]
-    const currentSort = sortOptions.find((o) => o.key === sort) || sortOptions[0]
-
     const filterSections: FilterRailSection[] = [
         {
             id: 'language',
@@ -204,9 +183,9 @@ export default function ProjectsPage() {
         zh ? '个代码集' : 'codesets'
     }`
 
-    const headerAction = (
-        <Link href="/codesets/new">
-            <Button size="sm" className="gap-1.5 rounded-full px-3.5">
+    const newProjectButton = (
+        <Link href="/codesets/new" className="shrink-0">
+            <Button size="sm" className="h-9 gap-1.5 rounded-full px-3.5">
                 <Plus className="h-4 w-4" />
                 {t('layout.newProject')}
             </Button>
@@ -215,27 +194,32 @@ export default function ProjectsPage() {
 
     if (isLoading) {
         return (
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                <div className="space-y-5">
-                    <PageHeader title={t('projects.title')} description={t('projects.subtitle')} action={headerAction} />
-                    <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
-                        <div className="hidden space-y-4 lg:block">
-                            <div className="h-5 w-24 animate-pulse rounded bg-neutral-100" />
-                            <div className="space-y-2">
-                                {Array.from({ length: 10 }).map((_, i) => (
-                                    <div key={i} className="h-7 animate-pulse rounded-md bg-neutral-100" />
-                                ))}
+            <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+                <div className="hidden lg:col-span-3 lg:block">
+                    <div className="mb-1 h-4 w-20 animate-pulse rounded bg-gray-100" />
+                    <div className="space-y-3">
+                        {Array.from({ length: 4 }).map((_, i) => (
+                            <div key={i} className="border-b border-gray-100 py-3">
+                                <div className="h-4 w-24 animate-pulse rounded bg-gray-100" />
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                    <div className="h-6 w-16 animate-pulse rounded-lg bg-gray-100" />
+                                    <div className="h-6 w-20 animate-pulse rounded-lg bg-gray-100" />
+                                    <div className="h-6 w-14 animate-pulse rounded-lg bg-gray-100" />
+                                </div>
                             </div>
-                        </div>
-                        <div className="space-y-4">
-                            <div className="h-9 w-full animate-pulse rounded-full bg-neutral-100" />
-                            <AssetGrid>
-                                {Array.from({ length: 6 }).map((_, i) => (
-                                    <CardSkeleton key={i} />
-                                ))}
-                            </AssetGrid>
-                        </div>
+                        ))}
                     </div>
+                </div>
+                <div className="space-y-4 lg:col-span-9">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="h-7 w-36 animate-pulse rounded bg-gray-100" />
+                        <div className="h-9 min-w-0 flex-1 animate-pulse rounded-full bg-gray-100 sm:max-w-xs" />
+                    </div>
+                    <AssetGrid>
+                        {Array.from({ length: 6 }).map((_, i) => (
+                            <CardSkeleton key={i} />
+                        ))}
+                    </AssetGrid>
                 </div>
             </div>
         )
@@ -243,204 +227,177 @@ export default function ProjectsPage() {
 
     if (error) {
         return (
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
-                    {t('projects.failedToLoad')}
-                </div>
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                {t('projects.failedToLoad')}
             </div>
         )
     }
 
     return (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="space-y-5">
-                <PageHeader
-                    title={t('projects.title')}
-                    count={countLabel}
-                    description={t('projects.subtitle')}
-                    action={headerAction}
-                />
+        <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+            <FilterRail
+                title={zh ? '筛选' : 'Filters'}
+                activeCount={activeFilterCount}
+                sections={filterSections}
+                clearLabel={zh ? '清除' : 'Clear'}
+                onClear={clearAll}
+                className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
+            />
 
-                <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
-                    <FilterRail
-                        title={zh ? '筛选' : 'Filters'}
-                        activeCount={activeFilterCount}
-                        sections={filterSections}
-                        clearLabel={zh ? '清除' : 'Clear'}
-                        onClear={clearAll}
-                        className="sticky top-4 hidden self-start lg:block"
-                    />
+            <main className="min-w-0 lg:col-span-9">
+                <div className="mb-3 flex flex-wrap items-center gap-3">
+                    <div className="flex items-baseline gap-2 text-lg">
+                        <h1 className="font-semibold">{t('projects.title')}</h1>
+                        <span className="text-sm font-normal text-gray-400">{countLabel}</span>
+                    </div>
 
-                    <main className="min-w-0 space-y-4">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                            <div className="relative min-w-[180px] flex-1">
-                                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
-                                <input
-                                    type="search"
-                                    className="h-9 w-full rounded-full border border-black/[0.08] bg-neutral-50/70 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:bg-white focus:ring-2 focus:ring-black/[0.05]"
-                                    placeholder={t('projects.searchPlaceholder')}
-                                    value={query}
-                                    onChange={(e) => setQuery(e.target.value)}
-                                />
-                            </div>
+                    <div className="relative min-w-0 flex-1 sm:max-w-xs">
+                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                        <input
+                            type="search"
+                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
+                            placeholder={t('projects.searchPlaceholder')}
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                        />
+                    </div>
 
-                            <button
-                                type="button"
-                                onClick={() => setFiltersOpen((v) => !v)}
-                                className={cn(
-                                    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
-                                    filtersOpen || activeFilterCount > 0
-                                        ? 'border-neutral-900 text-neutral-950'
-                                        : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950'
-                                )}
-                            >
-                                <SlidersHorizontal className="h-3.5 w-3.5" />
-                                {zh ? '筛选' : 'Filters'}
-                                {activeFilterCount > 0 && (
-                                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                                        {activeFilterCount}
-                                    </span>
-                                )}
-                            </button>
-
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <button
-                                        type="button"
-                                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-black/[0.08] px-3 text-[13px] text-neutral-500 transition-colors hover:text-neutral-950"
-                                    >
-                                        {currentSort.icon}
-                                        <span className="hidden sm:inline">{currentSort.label}</span>
-                                        <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-                                    </button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-44">
-                                    {sortOptions.map((o) => (
-                                        <DropdownMenuItem key={o.key} onClick={() => setSort(o.key)} className="gap-2">
-                                            {o.icon}
-                                            {o.label}
-                                            {sort === o.key && <Check className="ml-auto h-3.5 w-3.5" />}
-                                        </DropdownMenuItem>
-                                    ))}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-
-                            <div className="inline-flex h-9 shrink-0 items-center rounded-full border border-black/[0.08] bg-white p-0.5 text-neutral-500">
-                                <button
-                                    type="button"
-                                    onClick={() => changeView('grid')}
-                                    aria-label={zh ? '网格视图' : 'Grid view'}
-                                    title={zh ? '网格视图' : 'Grid view'}
-                                    className={cn(
-                                        'rounded-full p-1.5 transition-colors',
-                                        viewMode === 'grid' ? 'bg-primary text-primary-foreground' : 'hover:text-neutral-950'
-                                    )}
-                                >
-                                    <LayoutGrid className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => changeView('list')}
-                                    aria-label={zh ? '列表视图' : 'List view'}
-                                    title={zh ? '列表视图' : 'List view'}
-                                    className={cn(
-                                        'rounded-full p-1.5 transition-colors',
-                                        viewMode === 'list' ? 'bg-primary text-primary-foreground' : 'hover:text-neutral-950'
-                                    )}
-                                >
-                                    <ListIcon className="h-3.5 w-3.5" />
-                                </button>
-                            </div>
-                        </div>
-
-                        {filtersOpen && (
-                            <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
-                                <FilterRail
-                                    title={zh ? '筛选' : 'Filters'}
-                                    activeCount={activeFilterCount}
-                                    sections={filterSections}
-                                    clearLabel={zh ? '清除' : 'Clear'}
-                                    onClear={clearAll}
-                                />
-                            </div>
-                        )}
-
+                    <button type="button" onClick={() => setFiltersOpen((v) => !v)} className="btn rounded-full lg:hidden">
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        {zh ? '筛选' : 'Filters'}
                         {activeFilterCount > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {Array.from(selectedLangs).map((v) => (
-                                    <FilterChip key={`l-${v}`} onRemove={() => toggleSet(setSelectedLangs, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                        <span className="h-2 w-2 rounded-full" style={{ background: langColor(v === UNKNOWN_LANG ? undefined : v) }} />
-                                        {langLabel(v)}
-                                    </FilterChip>
-                                ))}
-                                {Array.from(selectedVis).map((v) => (
-                                    <FilterChip key={`v-${v}`} onRemove={() => toggleSet(setSelectedVis, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                        {visLabel(v)}
-                                    </FilterChip>
-                                ))}
-                                {Array.from(selectedSource).map((v) => (
-                                    <FilterChip key={`s-${v}`} onRemove={() => toggleSet(setSelectedSource, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                        {sourceLabel(v)}
-                                    </FilterChip>
-                                ))}
-                                <button
-                                    type="button"
-                                    onClick={clearAll}
-                                    className="ml-1 text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-950 hover:underline"
-                                >
-                                    {zh ? '清除全部' : 'Clear all'}
-                                </button>
-                            </div>
+                            <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
+                                {activeFilterCount}
+                            </span>
                         )}
+                    </button>
 
-                        {filtered.length === 0 ? (
-                            <EmptyState
-                                icon={<FolderGit2 className="h-10 w-10" />}
-                                title={t('projects.emptyMatched')}
-                                description={projects.length === 0 ? t('projects.emptyCreate') : t('projects.emptyAdjust')}
-                                action={
-                                    projects.length === 0 ? (
-                                        <Link href="/codesets/new">
-                                            <Button size="sm" className="gap-1.5 rounded-full px-3.5">
-                                                <Plus className="h-3.5 w-3.5" />
-                                                {t('projects.createProject')}
-                                            </Button>
-                                        </Link>
-                                    ) : undefined
-                                }
-                            />
-                        ) : viewMode === 'grid' ? (
-                            <AssetGrid>
-                                {filtered.map((p) => (
-                                    <CodesetCard
-                                        key={p.id}
-                                        project={p}
-                                        noDesc={t('common.noDescription')}
-                                        locale={locale}
-                                        zh={zh}
-                                        sourceLabel={sourceLabel}
-                                        visLabel={visLabel}
-                                    />
-                                ))}
-                            </AssetGrid>
-                        ) : (
-                            <div className="flex flex-col divide-y divide-black/[0.06] overflow-hidden rounded-xl border border-black/[0.08] bg-white">
-                                {filtered.map((p) => (
-                                    <CodesetRow
-                                        key={p.id}
-                                        project={p}
-                                        noDesc={t('common.noDescription')}
-                                        locale={locale}
-                                        zh={zh}
-                                        sourceLabel={sourceLabel}
-                                        visLabel={visLabel}
-                                    />
-                                ))}
-                            </div>
-                        )}
-                    </main>
+                    <label className="flex items-center gap-1.5 text-sm text-gray-500">
+                        <span className="hidden sm:inline">{zh ? '排序' : 'Sort'}</span>
+                        <select
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value as SortKey)}
+                            className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
+                        >
+                            <option value="updated">{zh ? '最近更新' : 'Recently updated'}</option>
+                            <option value="created">{zh ? '最近创建' : 'Recently created'}</option>
+                            <option value="name_asc">{zh ? '名称 A-Z' : 'Name A-Z'}</option>
+                            <option value="name_desc">{zh ? '名称 Z-A' : 'Name Z-A'}</option>
+                        </select>
+                    </label>
+
+                    <div className="inline-flex h-9 shrink-0 items-center rounded-full border border-gray-200 bg-white p-0.5 text-gray-500 dark:border-gray-700 dark:bg-gray-950">
+                        <button
+                            type="button"
+                            onClick={() => changeView('grid')}
+                            aria-label={zh ? '网格视图' : 'Grid view'}
+                            title={zh ? '网格视图' : 'Grid view'}
+                            className={cn(
+                                'rounded-full p-1.5 transition-colors',
+                                viewMode === 'grid' ? 'bg-gray-950 text-white dark:bg-gray-100 dark:text-gray-950' : 'hover:text-gray-950 dark:hover:text-white'
+                            )}
+                        >
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => changeView('list')}
+                            aria-label={zh ? '列表视图' : 'List view'}
+                            title={zh ? '列表视图' : 'List view'}
+                            className={cn(
+                                'rounded-full p-1.5 transition-colors',
+                                viewMode === 'list' ? 'bg-gray-950 text-white dark:bg-gray-100 dark:text-gray-950' : 'hover:text-gray-950 dark:hover:text-white'
+                            )}
+                        >
+                            <ListIcon className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+
+                    {newProjectButton}
                 </div>
-            </div>
+
+                {filtersOpen && (
+                    <div className="mb-4 rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
+                        <FilterRail
+                            title={zh ? '筛选' : 'Filters'}
+                            activeCount={activeFilterCount}
+                            sections={filterSections}
+                            clearLabel={zh ? '清除' : 'Clear'}
+                            onClear={clearAll}
+                        />
+                    </div>
+                )}
+
+                {activeFilterCount > 0 && (
+                    <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                        {Array.from(selectedLangs).map((v) => (
+                            <FilterChip key={`l-${v}`} onRemove={() => toggleSet(setSelectedLangs, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
+                                <span className="h-2 w-2 rounded-full" style={{ background: langColor(v === UNKNOWN_LANG ? undefined : v) }} />
+                                {langLabel(v)}
+                            </FilterChip>
+                        ))}
+                        {Array.from(selectedVis).map((v) => (
+                            <FilterChip key={`v-${v}`} onRemove={() => toggleSet(setSelectedVis, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
+                                {visLabel(v)}
+                            </FilterChip>
+                        ))}
+                        {Array.from(selectedSource).map((v) => (
+                            <FilterChip key={`s-${v}`} onRemove={() => toggleSet(setSelectedSource, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
+                                {sourceLabel(v)}
+                            </FilterChip>
+                        ))}
+                        <button type="button" onClick={clearAll} className="px-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
+                            {zh ? '清除全部' : 'Clear all'}
+                        </button>
+                    </div>
+                )}
+
+                {filtered.length === 0 ? (
+                    <EmptyState
+                        icon={<FolderGit2 className="h-10 w-10" />}
+                        title={t('projects.emptyMatched')}
+                        description={projects.length === 0 ? t('projects.emptyCreate') : t('projects.emptyAdjust')}
+                        action={
+                            projects.length === 0 ? (
+                                <Link href="/codesets/new">
+                                    <Button size="sm" className="gap-1.5 rounded-full px-3.5">
+                                        <Plus className="h-3.5 w-3.5" />
+                                        {t('projects.createProject')}
+                                    </Button>
+                                </Link>
+                            ) : undefined
+                        }
+                    />
+                ) : viewMode === 'grid' ? (
+                    <AssetGrid>
+                        {filtered.map((p) => (
+                            <CodesetCard
+                                key={p.id}
+                                project={p}
+                                noDesc={t('common.noDescription')}
+                                locale={locale}
+                                zh={zh}
+                                sourceLabel={sourceLabel}
+                                visLabel={visLabel}
+                            />
+                        ))}
+                    </AssetGrid>
+                ) : (
+                    <div className="flex flex-col divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-100 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-950">
+                        {filtered.map((p) => (
+                            <CodesetRow
+                                key={p.id}
+                                project={p}
+                                noDesc={t('common.noDescription')}
+                                locale={locale}
+                                zh={zh}
+                                sourceLabel={sourceLabel}
+                                visLabel={visLabel}
+                            />
+                        ))}
+                    </div>
+                )}
+            </main>
         </div>
     )
 }
@@ -477,14 +434,6 @@ function VisibilityIcon({ visibility }: { visibility: Project['visibility'] }) {
     return visibility === 'private' ? <Lock className="h-3 w-3" /> : <Globe className="h-3 w-3" />
 }
 
-function assetTags(project: Project): AssetCardTag[] {
-    const tags: AssetCardTag[] = []
-    if (project.language) {
-        tags.push({ key: 'language', label: project.language, variant: 'language', value: project.language })
-    }
-    return tags
-}
-
 function CodesetCard({
     project,
     noDesc,
@@ -500,32 +449,42 @@ function CodesetCard({
     sourceLabel: (v: 'git_url' | 'zip_upload') => string
     visLabel: (v: 'public' | 'private') => string
 }) {
+    const language = project.language || (zh ? '未知' : 'Unknown')
+
     return (
-        <AssetCard
-            href={`/codesets/${project.id}`}
-            title={project.name}
-            titleText={project.name}
-            description={project.description || noDesc}
-            typeLabel={zh ? '代码集' : 'Codeset'}
-            typeIcon={<FolderGit2 className="h-3.5 w-3.5" />}
-            typeIconClassName="border-emerald-100 bg-emerald-50 text-emerald-700"
-            updatedLabel={formatDate(project.updated_at, locale)}
-            updatedTitle={formatDate(project.updated_at, locale)}
-            tags={assetTags(project)}
-            footerItems={[
-                {
-                    key: 'visibility',
-                    icon: <VisibilityIcon visibility={project.visibility} />,
-                    label: visLabel(project.visibility),
-                },
-                {
-                    key: 'source',
-                    icon: <SourceIcon sourceType={project.source_type} />,
-                    label: sourceLabel(project.source_type),
-                },
-            ]}
-            ariaLabel={project.name}
-        />
+        <Link href={`/codesets/${project.id}`} className="overview-card-wrapper group block p-3" aria-label={project.name}>
+            <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ backgroundColor: langColor(project.language) }} />
+                <h3 className="min-w-0 flex-1 truncate font-mono text-[15px] font-semibold text-black group-hover:text-blue-700 dark:text-gray-100 dark:group-hover:text-blue-400" title={project.name}>
+                    {project.name}
+                </h3>
+                <span className="flex flex-none items-center gap-1 text-[10px] text-gray-400">
+                    <VisibilityIcon visibility={project.visibility} />
+                    <span>{visLabel(project.visibility)}</span>
+                </span>
+            </div>
+            <p className="mt-1 line-clamp-2 min-h-[32px] text-xs leading-5 text-gray-500">
+                {project.description || noDesc}
+            </p>
+            <div className="mt-2 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-gray-400">
+                <span className="uppercase tracking-wide">{language}</span>
+                <span className="text-gray-300">•</span>
+                <span>{sourceLabel(project.source_type)}</span>
+                <span className="text-gray-300">•</span>
+                <span>{formatDate(project.updated_at, locale)}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+                {project.language && <Tag label={project.language} variant="language" value={project.language} />}
+                <span className="tag tag-gray">
+                    <SourceIcon sourceType={project.source_type} />
+                    {sourceLabel(project.source_type)}
+                </span>
+                <span className={cn('tag', project.visibility === 'public' ? 'tag-blue' : 'tag-gray')}>
+                    <VisibilityIcon visibility={project.visibility} />
+                    {visLabel(project.visibility)}
+                </span>
+            </div>
+        </Link>
     )
 }
 
