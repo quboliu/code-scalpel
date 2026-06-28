@@ -16,7 +16,6 @@ import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
-import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
 
 // Monaco-based markdown source editor; SSR-incompatible.
@@ -100,9 +99,10 @@ export default function DocumentDetailPage() {
 
     if (documentQuery.isLoading) {
         return (
-            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+            <div className="container mx-auto px-4 py-6">
                 <div className="space-y-5">
-                    <div className="space-y-3 border-b border-black/[0.06] pb-4">
+                    <div className="space-y-3 border-b border-gray-100 pb-4 dark:border-gray-800">
                         <div className="h-4 w-28 animate-pulse rounded bg-neutral-100" />
                         <div className="h-9 w-80 max-w-full animate-pulse rounded bg-neutral-100" />
                         <div className="h-4 w-72 max-w-full animate-pulse rounded bg-neutral-100" />
@@ -110,12 +110,14 @@ export default function DocumentDetailPage() {
                     <CardSkeleton className="h-[70vh]" />
                 </div>
             </div>
+            </main>
         )
     }
 
     if (!documentQuery.data) {
         return (
-            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+            <div className="container mx-auto px-4 py-6">
                 <EmptyState
                     icon={<FileText className="h-10 w-10" />}
                     title={locale === 'zh' ? '文档未找到' : 'Document not found'}
@@ -131,6 +133,7 @@ export default function DocumentDetailPage() {
                     }
                 />
             </div>
+            </main>
         )
     }
 
@@ -145,22 +148,27 @@ export default function DocumentDetailPage() {
     const isOwner = !!currentUserId && doc.owner_id === currentUserId
     if (!isOwner) {
         return (
-            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+            <div className="container mx-auto px-4 py-6">
                 <div className="space-y-5">
-                    <PageHeader
-                        title={doc.title}
-                        count={<Tag label={locale === 'zh' ? '只读' : 'Read-only'} variant="neutral" />}
-                        description={documentMeta}
-                        action={
+                    <header className="flex flex-col gap-3 border-b border-gray-100 pb-4 dark:border-gray-800 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                            <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+                                <h1 className="truncate text-xl font-semibold text-gray-950 dark:text-gray-100">{doc.title}</h1>
+                                <Tag label={locale === 'zh' ? '只读' : 'Read-only'} variant="neutral" />
+                            </div>
+                            <p className="mt-1 text-sm text-gray-500">{documentMeta}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center justify-end">
                             <Link
                                 href="/doc-collections"
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-950"
+                                className="btn rounded-full"
                             >
                                 <ArrowLeft className="h-3.5 w-3.5" />
                                 {locale === 'zh' ? '公共文章库' : 'Public Articles'}
                             </Link>
-                        }
-                    />
+                        </div>
+                    </header>
 
                     {(doc.tags || []).length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -174,7 +182,7 @@ export default function DocumentDetailPage() {
                         <MarkdownView
                             markdown={readMarkdown}
                             theme="things"
-                            className="rounded-xl border border-black/[0.07] bg-white px-8 py-8 shadow-sm"
+                            className="rounded-lg border border-gray-100 bg-white px-8 py-8 shadow-sm dark:border-gray-800 dark:bg-gray-950"
                         />
                     ) : (
                         <EmptyState
@@ -185,44 +193,48 @@ export default function DocumentDetailPage() {
                     )}
                 </div>
             </div>
+            </main>
         )
     }
 
     return (
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+        <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+        <div className="container mx-auto px-4 py-6">
             <div className="space-y-5">
-                <PageHeader
-                    title={
-                        <input
-                            value={titleDraft !== null ? titleDraft : doc.title}
-                            onChange={(e) => setTitleDraft(e.target.value)}
-                            onBlur={handleTitleBlur}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                    e.preventDefault()
-                                    ;(e.target as HTMLInputElement).blur()
-                                }
-                            }}
-                            placeholder={locale === 'zh' ? '无标题' : 'Untitled'}
-                            className="w-full min-w-[12rem] max-w-3xl border-none bg-transparent p-0 text-2xl font-bold tracking-tight text-foreground outline-none placeholder:text-neutral-400"
-                        />
-                    }
-                    count={<Tag label={doc.visibility === 'public' ? (locale === 'zh' ? '公开' : 'Public') : (locale === 'zh' ? '私有' : 'Private')} variant="neutral" />}
-                    description={documentMeta}
-                    action={
+                <header className="flex flex-col gap-3 border-b border-gray-100 pb-4 dark:border-gray-800 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+                            <input
+                                value={titleDraft !== null ? titleDraft : doc.title}
+                                onChange={(e) => setTitleDraft(e.target.value)}
+                                onBlur={handleTitleBlur}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault()
+                                        ;(e.target as HTMLInputElement).blur()
+                                    }
+                                }}
+                                placeholder={locale === 'zh' ? '无标题' : 'Untitled'}
+                                className="min-w-[12rem] flex-1 border-none bg-transparent p-0 text-xl font-semibold text-gray-950 outline-none placeholder:text-gray-400 dark:text-gray-100"
+                            />
+                            <Tag label={doc.visibility === 'public' ? (locale === 'zh' ? '公开' : 'Public') : (locale === 'zh' ? '私有' : 'Private')} variant="neutral" />
+                        </div>
+                        <p className="mt-1 text-sm text-gray-500">{documentMeta}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center lg:justify-end">
                         <div className="flex flex-wrap items-center justify-end gap-2">
                             <Link
                                 href="/doc-collections"
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-950"
+                                className="btn rounded-full"
                             >
                                 <ArrowLeft className="h-3.5 w-3.5" />
                                 {backToArticles}
                             </Link>
-                            <div className="inline-flex h-8 shrink-0 items-center rounded-full border border-black/[0.08] bg-white p-0.5 text-neutral-500">
+                            <div className="inline-flex h-8 shrink-0 items-center rounded-full border border-gray-200 bg-white p-0.5 text-gray-500 dark:border-gray-700 dark:bg-gray-950">
                                 <button
                                     type="button"
                                     onClick={() => setViewMode('read')}
-                                    className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors ${viewMode === 'read' ? 'bg-primary text-primary-foreground shadow-sm' : 'hover:bg-neutral-100 hover:text-neutral-950'}`}
+                                    className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors ${viewMode === 'read' ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900' : 'hover:text-gray-950 dark:hover:text-gray-100'}`}
                                 >
                                     <BookOpen className="h-3 w-3" />
                                     {locale === 'zh' ? '阅读' : 'Read'}
@@ -230,13 +242,13 @@ export default function DocumentDetailPage() {
                                 <button
                                     type="button"
                                     onClick={() => setViewMode('edit')}
-                                    className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors ${viewMode === 'edit' ? 'bg-primary text-primary-foreground shadow-sm' : 'hover:bg-neutral-100 hover:text-neutral-950'}`}
+                                    className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors ${viewMode === 'edit' ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900' : 'hover:text-gray-950 dark:hover:text-gray-100'}`}
                                 >
                                     <Pencil className="h-3 w-3" />
                                     {locale === 'zh' ? '编辑' : 'Edit'}
                                 </button>
                             </div>
-                            <div className="inline-flex h-8 min-w-[86px] items-center justify-center gap-1.5 rounded-full border border-black/[0.08] bg-neutral-50 px-3 text-xs text-neutral-600">
+                            <div className="inline-flex h-8 min-w-[86px] items-center justify-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-950">
                                 {saveStatus === 'saving' && (
                                     <>
                                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -255,10 +267,10 @@ export default function DocumentDetailPage() {
                                 {saveStatus === 'idle' && (locale === 'zh' ? '就绪' : 'Ready')}
                             </div>
                         </div>
-                    }
-                />
+                    </div>
+                </header>
 
-                <div className="flex items-start gap-2 rounded-xl border border-black/[0.07] bg-white p-3 shadow-sm">
+                <div className="flex items-start gap-2 rounded-lg border border-gray-100 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-950">
                     <div className="min-w-0 flex-1">
                         <TagInput
                             value={doc.tags || []}
@@ -273,7 +285,7 @@ export default function DocumentDetailPage() {
                         type="button"
                         onClick={() => autoTagMutation.mutate()}
                         disabled={autoTagMutation.isPending || !doc.markdown?.trim()}
-                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-700 transition-colors hover:text-neutral-950 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="btn h-9 rounded-full disabled:cursor-not-allowed disabled:opacity-50"
                         title={
                             !doc.markdown?.trim()
                                 ? locale === 'zh' ? '请先写入正文' : 'Write some content first'
@@ -297,7 +309,7 @@ export default function DocumentDetailPage() {
                                     <MarkdownView
                                         markdown={readMarkdown}
                                         theme="things"
-                                        className="rounded-xl border border-black/[0.07] bg-white px-8 py-8 shadow-sm"
+                                        className="rounded-lg border border-gray-100 bg-white px-8 py-8 shadow-sm dark:border-gray-800 dark:bg-gray-950"
                                     />
                                 ) : (
                                     <EmptyState
@@ -351,5 +363,6 @@ export default function DocumentDetailPage() {
                 </div>
             </div>
         </div>
+        </main>
     )
 }

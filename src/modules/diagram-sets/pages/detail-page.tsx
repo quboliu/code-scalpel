@@ -28,7 +28,6 @@ import { ParamPanel, serializeParams } from '@/components/graph-renderer/param-p
 import { ParadigmBindingStatus } from '@/components/diagram-paradigm/ParadigmBindingStatus'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
-import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
 
 export default function DiagramSetDetailPage() {
@@ -128,9 +127,10 @@ export default function DiagramSetDetailPage() {
 
     if (diagramQuery.isLoading || versionsQuery.isLoading) {
         return (
-            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+            <div className="container mx-auto px-4 py-6">
                 <div className="space-y-5">
-                    <div className="space-y-3 border-b border-black/[0.06] pb-4">
+                    <div className="space-y-3 border-b border-gray-100 pb-4 dark:border-gray-800">
                         <div className="h-4 w-28 animate-pulse rounded bg-neutral-100" />
                         <div className="h-8 w-72 max-w-full animate-pulse rounded bg-neutral-100" />
                         <div className="h-4 w-96 max-w-full animate-pulse rounded bg-neutral-100" />
@@ -142,12 +142,14 @@ export default function DiagramSetDetailPage() {
                     <CardSkeleton className="h-[132px]" />
                 </div>
             </div>
+            </main>
         )
     }
 
     if (!diagram) {
         return (
-            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+            <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+            <div className="container mx-auto px-4 py-6">
                 <EmptyState
                     icon={<FileCode2 className="h-10 w-10" />}
                     title={locale === 'zh' ? '未找到该图集' : 'Diagram set not found'}
@@ -163,42 +165,44 @@ export default function DiagramSetDetailPage() {
                     }
                 />
             </div>
+            </main>
         )
     }
 
     const versions = versionsQuery.data?.versions || []
+    const diagramMeta =
+        diagram.description ||
+        `${locale === 'zh' ? '更新于' : 'Updated'} ${formatDate(diagram.updated_at, locale)}${
+            diagram.latest_version_no ? ` · v${diagram.latest_version_no}` : ''
+        }`
 
     return (
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+        <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+        <div className="container mx-auto px-4 py-6">
             <div className="space-y-5">
-                <PageHeader
-                    title={diagram.name}
-                    count={
-                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                <header className="flex flex-col gap-3 border-b border-gray-100 pb-4 dark:border-gray-800 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+                            <h1 className="truncate text-xl font-semibold text-gray-950 dark:text-gray-100">{diagram.name}</h1>
                             <Tag label={`${meta.icon} ${meta.label}`} variant="engine" />
                             {isBuiltin && <Tag label={locale === 'zh' ? '内置' : 'Builtin'} variant="neutral" />}
                             {!canEdit && <Tag label={readOnlyLabel} variant="neutral" />}
-                        </span>
-                    }
-                    description={
-                        diagram.description ||
-                        `${locale === 'zh' ? '更新于' : 'Updated'} ${formatDate(diagram.updated_at, locale)}${
-                            diagram.latest_version_no ? ` · v${diagram.latest_version_no}` : ''
-                        }`
-                    }
-                    action={
+                        </div>
+                        <p className="mt-1 text-sm text-gray-500">{diagramMeta}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center lg:justify-end">
                         <div className="flex flex-wrap items-center justify-end gap-2">
                             <Link
                                 href="/diagram-sets"
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-950"
+                                className="btn rounded-full"
                             >
                                 <ArrowLeft className="h-3.5 w-3.5" />
                                 {locale === 'zh' ? '图列表' : 'Diagrams'}
                             </Link>
-                            <div className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-2.5 text-xs text-neutral-600">
+                            <div className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2.5 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-950">
                                 <FolderPlus className="h-3.5 w-3.5 text-neutral-500" />
                                 <select
-                                    className="h-7 max-w-[180px] rounded-full border-0 bg-transparent px-1 text-[12px] font-medium text-neutral-800 outline-none"
+                                    className="h-7 max-w-[180px] rounded-full border-0 bg-transparent px-1 text-[12px] font-medium text-gray-800 outline-none dark:text-gray-200"
                                     value={targetCodeset}
                                     onChange={(e) => {
                                         const pid = e.target.value
@@ -217,7 +221,7 @@ export default function DiagramSetDetailPage() {
                                 <div className="flex flex-wrap items-center justify-end gap-2">
                                     <input
                                         type="text"
-                                        className="h-8 w-48 rounded-full border border-black/[0.08] bg-white px-3 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
+                                        className="h-8 w-48 rounded-full border border-gray-200 bg-white px-3 text-[13px] text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                                         placeholder={locale === 'zh' ? '存档名称（可选）' : 'Checkpoint name (optional)'}
                                         value={saveName}
                                         onChange={(e) => setSaveName(e.target.value)}
@@ -246,25 +250,25 @@ export default function DiagramSetDetailPage() {
                                 </Button>
                             )}
                         </div>
-                    }
-                />
+                    </div>
+                </header>
                 {isBuiltin && (
-                    <div className="flex items-center gap-2 rounded-xl border border-black/[0.07] bg-neutral-50/80 px-4 py-2 text-xs text-neutral-600">
+                    <div className="flex items-center gap-2 rounded-lg border border-gray-100 bg-gray-50 px-4 py-2 text-xs text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300">
                         <Lock className="h-3.5 w-3.5 text-neutral-500" />
                         {locale === 'zh' ? '这是内置图集，当前以只读方式浏览。' : 'This is a built-in diagram set and is shown read-only.'}
                     </div>
                 )}
                 {saveError && (
-                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
+                    <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
                         {saveError}
                     </div>
                 )}
 
                 <div className="grid gap-4 lg:grid-cols-2" style={{ minHeight: 420 }}>
-                    <div className="flex flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
-                        <div className="flex items-center justify-between border-b border-black/[0.06] bg-neutral-50/80 px-4 py-2">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Source</span>
-                            <span className="text-[11px] text-neutral-500">
+                    <div className="flex flex-col overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                        <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50 px-4 py-2 dark:border-gray-800 dark:bg-gray-900">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Source</span>
+                            <span className="text-[11px] text-gray-400">
                                 {meta.label}{!canEdit && ` · ${readOnlyLabel}`}
                             </span>
                         </div>
@@ -278,9 +282,9 @@ export default function DiagramSetDetailPage() {
                         />
                     </div>
 
-                    <div className="flex flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
-                        <div className="flex items-center border-b border-black/[0.06] bg-neutral-50/80 px-4 py-2">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Preview</span>
+                    <div className="flex flex-col overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                        <div className="flex items-center border-b border-gray-100 bg-gray-50 px-4 py-2 dark:border-gray-800 dark:bg-gray-900">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Preview</span>
                         </div>
                         <GraphRenderer
                             engine={engineKey}
@@ -290,9 +294,9 @@ export default function DiagramSetDetailPage() {
                     </div>
                 </div>
 
-                <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
-                    <div className="border-b border-black/[0.06] bg-neutral-50/80 px-4 py-2.5">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">
+                <div className="overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                    <div className="border-b border-gray-100 bg-gray-50 px-4 py-2.5 dark:border-gray-800 dark:bg-gray-900">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                             {meta.icon} {meta.label} {locale === 'zh' ? '属性参数' : 'Parameters'}
                         </span>
                     </div>
@@ -303,9 +307,9 @@ export default function DiagramSetDetailPage() {
 
                 {canEdit && <ParadigmBindingStatus diagramSetId={diagram.id} />}
 
-                <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
-                    <div className="border-b border-black/[0.06] bg-neutral-50/80 px-4 py-2.5">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">
+                <div className="overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                    <div className="border-b border-gray-100 bg-gray-50 px-4 py-2.5 dark:border-gray-800 dark:bg-gray-900">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                             {locale === 'zh' ? '存档点' : 'Checkpoints'}
                         </span>
                     </div>
@@ -364,5 +368,6 @@ export default function DiagramSetDetailPage() {
                 </div>
             </div>
         </div>
+        </main>
     )
 }
