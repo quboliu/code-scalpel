@@ -175,6 +175,7 @@ export default function ProjectsPage() {
         {
             id: 'kind',
             title: 'Type',
+            defaultOpen: true,
             items: kindFacets.map((f) => ({
                 id: f.value,
                 label: f.value,
@@ -187,6 +188,7 @@ export default function ProjectsPage() {
             id: 'framework',
             title: 'Libraries',
             searchable: true,
+            defaultOpen: true,
             items: frameworkFacets.map((f) => ({
                 id: f.value,
                 label: f.value,
@@ -200,6 +202,7 @@ export default function ProjectsPage() {
             id: 'language',
             title: 'Languages',
             searchable: true,
+            defaultOpen: true,
             items: langFacets.map((f) => ({
                 id: f.value,
                 label: f.value,
@@ -222,6 +225,7 @@ export default function ProjectsPage() {
         {
             id: 'status',
             title: 'Analysis',
+            defaultOpen: false,
             items: statusFacets.map((f) => ({
                 id: f.value,
                 label: STATUS_TEXT[f.value] || f.value,
@@ -234,6 +238,7 @@ export default function ProjectsPage() {
         {
             id: 'license',
             title: 'License',
+            defaultOpen: false,
             items: licenseFacets.map((f) => ({
                 id: f.value,
                 label: f.value,
@@ -245,6 +250,7 @@ export default function ProjectsPage() {
         {
             id: 'props',
             title: 'Properties',
+            defaultOpen: false,
             items: propFacets.map((f) => ({
                 id: f.value,
                 label: PROP_TEXT[f.value] || f.value,
@@ -256,6 +262,7 @@ export default function ProjectsPage() {
         {
             id: 'source',
             title: 'Source',
+            defaultOpen: false,
             items: sourceFacets.map((f) => ({
                 id: f.value,
                 label: SOURCE_TEXT[f.value] || f.value,
@@ -267,6 +274,7 @@ export default function ProjectsPage() {
         {
             id: 'visibility',
             title: 'Visibility',
+            defaultOpen: false,
             items: visFacets.map((f) => ({
                 id: f.value,
                 label: VIS_TEXT[f.value] || f.value,
@@ -336,7 +344,7 @@ export default function ProjectsPage() {
                 clearLabel="Clear"
                 onClear={clearAll}
                 showCounts={false}
-                className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
+                className="no-scrollbar hidden text-base leading-6 lg:col-span-3 lg:block lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
             />
 
             <main className="min-w-0 lg:col-span-9">

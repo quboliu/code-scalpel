@@ -22,6 +22,7 @@ export interface FilterRailSection {
     badge?: ReactNode
     content?: ReactNode
     searchable?: boolean
+    defaultOpen?: boolean
 }
 
 export interface FilterRailProps {
@@ -69,7 +70,7 @@ export function FilterRail({ title, activeCount = 0, sections, clearLabel, onCle
 }
 
 function FilterRailFacet({ section, showCounts }: { section: FilterRailSection; showCounts: boolean }) {
-    const [open, setOpen] = useState(true)
+    const [open, setOpen] = useState(section.defaultOpen ?? true)
     const [query, setQuery] = useState('')
     const [showAll, setShowAll] = useState(false)
 
