@@ -532,7 +532,41 @@ function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; o
     const thumbnail = diagramThumbUrl(diagram)
     const renderable = RENDERABLE_ENGINES.has((diagram.engine || '').toLowerCase())
     const [mode, setMode] = useState<'img' | 'render' | 'placeholder'>(thumbnail ? 'img' : renderable ? 'render' : 'placeholder')
+    const [thumbnailSrc, setThumbnailSrc] = useState<string | null>(null)
     const visual = mode === 'img' || mode === 'render'
+
+    useEffect(() => {
+        if (!thumbnail) {
+            setThumbnailSrc(null)
+            setMode(renderable ? 'render' : 'placeholder')
+            return
+        }
+
+        let active = true
+        let objectUrl: string | null = null
+        setMode('img')
+        setThumbnailSrc(null)
+
+        const token = typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
+        fetch(thumbnail, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+            .then((response) => {
+                if (!response.ok) throw new Error(`thumbnail ${response.status}`)
+                return response.blob()
+            })
+            .then((blob) => {
+                if (!active) return
+                objectUrl = URL.createObjectURL(blob)
+                setThumbnailSrc(objectUrl)
+            })
+            .catch(() => {
+                if (active) setMode(renderable ? 'render' : 'placeholder')
+            })
+
+        return () => {
+            active = false
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+        }
+    }, [renderable, thumbnail])
 
     return (
         <button
@@ -541,9 +575,9 @@ function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; o
             className="group block w-full overflow-hidden rounded-xl border border-gray-200 bg-white text-left shadow-sm transition hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
         >
             <div className="relative max-h-[460px] overflow-hidden">
-                {mode === 'img' && thumbnail ? (
+                {mode === 'img' && thumbnailSrc ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumbnail} alt={diagram.name} loading="lazy" onError={() => setMode(renderable ? 'render' : 'placeholder')} className="block w-full bg-white" />
+                    <img src={thumbnailSrc} alt={diagram.name} loading="lazy" onError={() => setMode(renderable ? 'render' : 'placeholder')} className="block w-full bg-white" />
                 ) : null}
                 {mode === 'render' ? (
                     <GraphRenderer
