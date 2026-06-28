@@ -66,7 +66,7 @@ export interface MarkdownEditorHandle {
     scrollContainer: HTMLDivElement | null
 }
 
-// 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
+// 保留最小必要样式：容器布局与编辑光标处理；其余由 HF Markdown 主题接管。
 // task 202605242300-space-editor-padding-control: 水平 padding 改用
 // CSS variable `--space-editor-pad-x`（由 SpaceShell 注入到 <section>），
 // 用户在 toolbar 的 EditorPaddingControl 滑块上拖动时实时更新。
@@ -143,7 +143,7 @@ const MarkdownLiveBody = forwardRef<HTMLDivElement, {
     }, [])
 
     return (
-        <div ref={ref} className="things-markdown things-fullwidth theme-light fancy-code fancy-highlight heading-underline-color relative h-full overflow-auto bg-background">
+        <div ref={ref} className="hf-markdown markdown-fullwidth relative h-full overflow-auto bg-background">
             <CollabBadge collab={collab} />
             <div className="markdown-reading-view">
                 <div className="markdown-preview-view markdown-rendered">
@@ -196,7 +196,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(function M
 
     if (mode === 'read') {
         // task 202605242300-space-editor-padding-control: Read mode now
-        // uses the same things-fullwidth as Live/Split (user feedback:
+        // uses the same markdown-fullwidth as Live/Split (user feedback:
         // "Live 和 Read 不应不一致") and the same `--space-editor-pad-x`
         // CSS variable so the toolbar slider tunes all three modes
         // uniformly. The old centered max-w-3xl column has been dropped
@@ -208,10 +208,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(function M
                 <CollabBadge collab={collab} />
                 <MarkdownView
                     markdown={content}
-                    theme="things"
                     headingAnchors
                     headingIdPrefix={headingIdPrefix}
-                    className="things-fullwidth prose py-1"
+                    className="markdown-fullwidth prose py-1"
                     bodyStyle={EDITOR_PAD_X_STYLE}
                 />
             </div>
@@ -291,10 +290,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(function M
                     水平边距由 toolbar slider 实时调节。 */}
                 <MarkdownView
                     markdown={draft}
-                    theme="things"
                     headingAnchors
                     headingIdPrefix={headingIdPrefix}
-                    className="things-fullwidth prose py-1"
+                    className="markdown-fullwidth prose py-1"
                     bodyStyle={EDITOR_PAD_X_STYLE}
                 />
             </div>

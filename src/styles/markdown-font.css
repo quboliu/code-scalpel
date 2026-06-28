@@ -12,43 +12,517 @@
     --cs-markdown-font-size: 14px;
     --cs-markdown-line-height: 20px;
     --cs-markdown-font-weight: 400;
+
+    --hf-md-text: #111827;
+    --hf-md-muted: #6b7280;
+    --hf-md-faint: #9ca3af;
+    --hf-md-heading: #0f172a;
+    --hf-md-link: #2563eb;
+    --hf-md-link-hover: #1d4ed8;
+    --hf-md-accent: #ffcc4d;
+    --hf-md-accent-strong: #d97706;
+    --hf-md-surface: #ffffff;
+    --hf-md-subtle: #f9fafb;
+    --hf-md-code: #f6f8fa;
+    --hf-md-code-text: #24292f;
+    --hf-md-border: #e5e7eb;
+    --hf-md-border-soft: #f3f4f6;
+    --hf-md-highlight: #fff3bf;
+    --hf-md-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
 }
 
-.things-markdown {
+:root[data-markdown-theme='hf-paper'] {
+    --hf-md-text: #1f2933;
+    --hf-md-muted: #667085;
+    --hf-md-heading: #111827;
+    --hf-md-link: #0f766e;
+    --hf-md-link-hover: #115e59;
+    --hf-md-accent: #f59e0b;
+    --hf-md-accent-strong: #b45309;
+    --hf-md-surface: #fffaf2;
+    --hf-md-subtle: #fff7ed;
+    --hf-md-code: #fff1e6;
+    --hf-md-code-text: #7c2d12;
+    --hf-md-border: #fed7aa;
+    --hf-md-border-soft: #ffedd5;
+    --hf-md-highlight: #fde68a;
+}
+
+:root[data-markdown-theme='hf-slate'] {
+    --hf-md-text: #111827;
+    --hf-md-muted: #64748b;
+    --hf-md-heading: #020617;
+    --hf-md-link: #4f46e5;
+    --hf-md-link-hover: #4338ca;
+    --hf-md-accent: #22d3ee;
+    --hf-md-accent-strong: #0891b2;
+    --hf-md-surface: #ffffff;
+    --hf-md-subtle: #f8fafc;
+    --hf-md-code: #eef2ff;
+    --hf-md-code-text: #312e81;
+    --hf-md-border: #dbe4f0;
+    --hf-md-border-soft: #e2e8f0;
+    --hf-md-highlight: #e0f2fe;
+}
+
+:root.dark {
+    --hf-md-text: #d1d5db;
+    --hf-md-muted: #9ca3af;
+    --hf-md-faint: #6b7280;
+    --hf-md-heading: #f3f4f6;
+    --hf-md-link: #8ab4ff;
+    --hf-md-link-hover: #bfdbfe;
+    --hf-md-accent: #facc15;
+    --hf-md-accent-strong: #f59e0b;
+    --hf-md-surface: #111827;
+    --hf-md-subtle: #0b1220;
+    --hf-md-code: #161b22;
+    --hf-md-code-text: #c9d1d9;
+    --hf-md-border: #30363d;
+    --hf-md-border-soft: #1f2937;
+    --hf-md-highlight: #5c4b16;
+    --hf-md-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+:root.dark[data-markdown-theme='hf-paper'] {
+    --hf-md-text: #eadfd0;
+    --hf-md-muted: #b9a997;
+    --hf-md-faint: #8b7c6c;
+    --hf-md-heading: #fff7ed;
+    --hf-md-link: #fbbf24;
+    --hf-md-link-hover: #fde68a;
+    --hf-md-accent: #f59e0b;
+    --hf-md-accent-strong: #fbbf24;
+    --hf-md-surface: #17120c;
+    --hf-md-subtle: #20170d;
+    --hf-md-code: #26180d;
+    --hf-md-code-text: #fed7aa;
+    --hf-md-border: #3f2c18;
+    --hf-md-border-soft: #2a1d11;
+    --hf-md-highlight: #5f420e;
+}
+
+:root.dark[data-markdown-theme='hf-slate'] {
+    --hf-md-text: #dbe4f0;
+    --hf-md-muted: #94a3b8;
+    --hf-md-faint: #64748b;
+    --hf-md-heading: #f8fafc;
+    --hf-md-link: #a5b4fc;
+    --hf-md-link-hover: #c4b5fd;
+    --hf-md-accent: #22d3ee;
+    --hf-md-accent-strong: #67e8f9;
+    --hf-md-surface: #0f172a;
+    --hf-md-subtle: #111827;
+    --hf-md-code: #111827;
+    --hf-md-code-text: #e0f2fe;
+    --hf-md-border: #334155;
+    --hf-md-border-soft: #1e293b;
+    --hf-md-highlight: #164e63;
+}
+
+.hf-markdown {
     --font-text-theme: var(--cs-markdown-font);
     --font-monospace-theme: var(--cs-markdown-mono-font);
-}
-
-.things-markdown .markdown-reading-view,
-.things-markdown .markdown-preview-view,
-.things-markdown .markdown-rendered,
-.things-markdown .plate-editor {
+    color: var(--hf-md-text);
     font-family: var(--cs-markdown-font);
     font-size: var(--cs-markdown-font-size);
     font-weight: var(--cs-markdown-font-weight);
     line-height: var(--cs-markdown-line-height);
-    letter-spacing: normal;
+    letter-spacing: 0;
     text-rendering: auto;
     -webkit-font-smoothing: auto;
     -webkit-text-stroke: 0;
 }
 
-.things-markdown .markdown-rendered :where(p, li, blockquote, td, th),
-.things-markdown .plate-editor :where(p, li, blockquote, td, th) {
+.hf-markdown .markdown-reading-view,
+.hf-markdown .markdown-preview-view,
+.hf-markdown .markdown-rendered,
+.hf-markdown .plate-editor {
+    color: inherit;
+    font-family: var(--cs-markdown-font);
+    font-size: var(--cs-markdown-font-size);
+    font-weight: var(--cs-markdown-font-weight);
+    line-height: var(--cs-markdown-line-height);
+    letter-spacing: 0;
+    text-rendering: auto;
+    -webkit-font-smoothing: auto;
+    -webkit-text-stroke: 0;
+}
+
+.hf-markdown .markdown-preview-view,
+.hf-markdown .markdown-rendered {
+    width: 100%;
+}
+
+.hf-markdown:not(.markdown-fullwidth):not(.compact-markdown):not(.doc-card-preview) .markdown-preview-view,
+.hf-markdown:not(.markdown-fullwidth):not(.compact-markdown):not(.doc-card-preview) .markdown-rendered {
+    max-width: min(100%, 78ch);
+    margin-inline: auto;
+}
+
+.hf-markdown.markdown-fullwidth .markdown-preview-view,
+.hf-markdown.markdown-fullwidth .markdown-rendered {
+    max-width: none;
+    margin-inline: 0;
+}
+
+.hf-markdown .markdown-rendered > :first-child,
+.hf-markdown .plate-editor > :first-child {
+    margin-top: 0;
+}
+
+.hf-markdown .markdown-rendered > :last-child,
+.hf-markdown .plate-editor > :last-child {
+    margin-bottom: 0;
+}
+
+.hf-markdown .markdown-rendered :where(p, li, blockquote, td, th),
+.hf-markdown .plate-editor :where(p, li, blockquote, td, th) {
     font-family: var(--cs-markdown-font);
     font-size: var(--cs-markdown-font-size);
     font-weight: var(--cs-markdown-font-weight);
     line-height: var(--cs-markdown-line-height);
 }
 
-.things-markdown :where(strong, b),
-.things-markdown .plate-editor :where(strong, b) {
+.hf-markdown .markdown-rendered p,
+.hf-markdown .markdown-rendered ul,
+.hf-markdown .markdown-rendered ol,
+.hf-markdown .markdown-rendered blockquote,
+.hf-markdown .markdown-rendered table,
+.hf-markdown .markdown-rendered pre,
+.hf-markdown .plate-editor p,
+.hf-markdown .plate-editor ul,
+.hf-markdown .plate-editor ol,
+.hf-markdown .plate-editor blockquote {
+    margin-top: 10px;
+    margin-bottom: 10px;
+}
+
+.hf-markdown .markdown-rendered h1,
+.hf-markdown .markdown-rendered h2,
+.hf-markdown .markdown-rendered h3,
+.hf-markdown .markdown-rendered h4,
+.hf-markdown .markdown-rendered h5,
+.hf-markdown .markdown-rendered h6,
+.hf-markdown .plate-editor h1,
+.hf-markdown .plate-editor h2,
+.hf-markdown .plate-editor h3,
+.hf-markdown .plate-editor h4,
+.hf-markdown .plate-editor h5,
+.hf-markdown .plate-editor h6 {
+    color: var(--hf-md-heading);
+    font-family: var(--cs-markdown-font);
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.hf-markdown .markdown-rendered h1,
+.hf-markdown .plate-editor h1 {
+    margin: 0 0 14px;
+    font-size: 24px;
+    line-height: 30px;
+}
+
+.hf-markdown .markdown-rendered h2,
+.hf-markdown .plate-editor h2 {
+    margin: 22px 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--hf-md-border-soft);
+    font-size: 20px;
+    line-height: 28px;
+}
+
+.hf-markdown .markdown-rendered h3,
+.hf-markdown .plate-editor h3 {
+    margin: 18px 0 8px;
+    font-size: 16px;
+    line-height: 24px;
+}
+
+.hf-markdown .markdown-rendered h4,
+.hf-markdown .plate-editor h4 {
+    margin: 16px 0 8px;
+    font-size: 15px;
+    line-height: 22px;
+}
+
+.hf-markdown .markdown-rendered h5,
+.hf-markdown .markdown-rendered h6,
+.hf-markdown .plate-editor h5,
+.hf-markdown .plate-editor h6 {
+    margin: 14px 0 6px;
+    color: var(--hf-md-muted);
+    font-size: 13px;
+    line-height: 18px;
+    text-transform: uppercase;
+}
+
+.hf-markdown .markdown-rendered :where(strong, b),
+.hf-markdown .plate-editor :where(strong, b) {
+    color: var(--hf-md-heading);
     font-weight: 600;
 }
 
-.things-markdown :where(code, pre, kbd) {
+.hf-markdown .markdown-rendered :where(em, i),
+.hf-markdown .plate-editor :where(em, i) {
+    color: inherit;
+}
+
+.hf-markdown .markdown-rendered a,
+.hf-markdown .plate-editor a {
+    color: var(--hf-md-link);
+    text-decoration: none;
+    text-underline-offset: 3px;
+}
+
+.hf-markdown .markdown-rendered a:hover,
+.hf-markdown .plate-editor a:hover {
+    color: var(--hf-md-link-hover);
+    text-decoration: underline;
+}
+
+.hf-markdown .markdown-rendered .internal-link {
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--hf-md-accent) 18%, transparent);
+    color: var(--hf-md-link);
+    padding: 0 3px;
+}
+
+.hf-markdown .markdown-rendered .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid color-mix(in srgb, var(--hf-md-accent) 38%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--hf-md-accent) 14%, transparent);
+    color: var(--hf-md-accent-strong);
+    padding: 1px 8px;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+}
+
+.hf-markdown .markdown-rendered mark,
+.hf-markdown .plate-editor mark {
+    border-radius: 3px;
+    background: var(--hf-md-highlight);
+    color: inherit;
+    padding: 0 2px;
+}
+
+.hf-markdown .markdown-rendered blockquote,
+.hf-markdown .plate-editor blockquote {
+    border-left: 3px solid var(--hf-md-accent);
+    border-radius: 0 8px 8px 0;
+    background: color-mix(in srgb, var(--hf-md-accent) 9%, transparent);
+    color: var(--hf-md-muted);
+    padding: 8px 12px;
+}
+
+.hf-markdown .markdown-rendered blockquote > :first-child,
+.hf-markdown .plate-editor blockquote > :first-child {
+    margin-top: 0;
+}
+
+.hf-markdown .markdown-rendered blockquote > :last-child,
+.hf-markdown .plate-editor blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+.hf-markdown .markdown-rendered ul,
+.hf-markdown .markdown-rendered ol,
+.hf-markdown .plate-editor ul,
+.hf-markdown .plate-editor ol {
+    padding-left: 22px;
+}
+
+.hf-markdown .markdown-rendered li,
+.hf-markdown .plate-editor li {
+    margin: 4px 0;
+    padding-left: 2px;
+}
+
+.hf-markdown .markdown-rendered li::marker,
+.hf-markdown .plate-editor li::marker {
+    color: var(--hf-md-faint);
+}
+
+.hf-markdown .markdown-rendered hr,
+.hf-markdown .plate-editor hr {
+    margin: 18px 0;
+    border: 0;
+    border-top: 1px solid var(--hf-md-border);
+}
+
+.hf-markdown .markdown-rendered table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.hf-markdown .markdown-rendered th,
+.hf-markdown .markdown-rendered td {
+    border: 1px solid var(--hf-md-border);
+    padding: 7px 10px;
+    text-align: left;
+    vertical-align: top;
+}
+
+.hf-markdown .markdown-rendered th {
+    background: var(--hf-md-subtle);
+    color: var(--hf-md-heading);
+    font-weight: 600;
+}
+
+.hf-markdown .markdown-rendered tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--hf-md-subtle) 72%, transparent);
+}
+
+.hf-markdown :where(code, pre, kbd),
+.hf-markdown .plate-editor :where(code, pre, kbd) {
     font-family: var(--cs-markdown-mono-font);
     -webkit-text-stroke: 0;
+}
+
+.hf-markdown .markdown-rendered code,
+.hf-markdown .plate-editor code {
+    border: 1px solid var(--hf-md-border-soft);
+    border-radius: 4px;
+    background: var(--hf-md-code);
+    color: var(--hf-md-code-text);
+    padding: 1px 4px;
+    font-size: 12.5px;
+    line-height: 18px;
+}
+
+.hf-markdown .markdown-rendered pre {
+    overflow-x: auto;
+    border: 1px solid var(--hf-md-border);
+    border-radius: 8px;
+    background: var(--hf-md-code);
+    box-shadow: var(--hf-md-shadow);
+    color: var(--hf-md-code-text);
+    padding: 12px 14px;
+}
+
+.hf-markdown .markdown-rendered pre code {
+    display: block;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    font-size: 12.5px;
+    line-height: 20px;
+}
+
+.hf-markdown .markdown-rendered kbd {
+    border: 1px solid var(--hf-md-border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--hf-md-surface);
+    color: var(--hf-md-heading);
+    padding: 1px 5px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.hf-markdown .markdown-rendered img.markdown-image,
+.hf-markdown .markdown-rendered img.obsidian-image {
+    border: 1px solid var(--hf-md-border);
+    border-radius: 8px;
+    background: var(--hf-md-surface);
+    box-shadow: var(--hf-md-shadow);
+}
+
+.hf-markdown .markdown-rendered input[type='checkbox'],
+.hf-markdown .plate-editor input[type='checkbox'] {
+    width: 14px;
+    height: 14px;
+    margin: 0 6px 0 -20px;
+    accent-color: var(--hf-md-link);
+}
+
+.hf-markdown .markdown-rendered li.task-list-item {
+    list-style: none;
+}
+
+.hf-markdown .markdown-rendered li.task-list-item.is-checked {
+    color: var(--hf-md-muted);
+}
+
+.hf-markdown .markdown-rendered li.task-list-item.is-checked > p {
+    text-decoration: line-through;
+    text-decoration-color: var(--hf-md-faint);
+}
+
+.hf-markdown.compact-markdown {
+    font-size: 13.5px;
+    line-height: 19px;
+}
+
+.hf-markdown.compact-markdown .markdown-preview-view,
+.hf-markdown.compact-markdown .markdown-rendered {
+    max-width: none;
+}
+
+.hf-markdown.compact-markdown .markdown-rendered h1,
+.hf-markdown.compact-markdown .markdown-rendered h2,
+.hf-markdown.compact-markdown .markdown-rendered h3,
+.hf-markdown.compact-markdown .markdown-rendered h4,
+.hf-markdown.compact-markdown .markdown-rendered h5,
+.hf-markdown.compact-markdown .markdown-rendered h6 {
+    margin-top: 12px;
+    margin-bottom: 6px;
+}
+
+.hf-markdown.compact-markdown .markdown-rendered h1 { font-size: 18px; line-height: 24px; }
+.hf-markdown.compact-markdown .markdown-rendered h2 { font-size: 16px; line-height: 22px; }
+.hf-markdown.compact-markdown .markdown-rendered h3 { font-size: 15px; line-height: 21px; }
+
+.hf-markdown.compact-markdown .markdown-rendered p,
+.hf-markdown.compact-markdown .markdown-rendered ul,
+.hf-markdown.compact-markdown .markdown-rendered ol,
+.hf-markdown.compact-markdown .markdown-rendered blockquote,
+.hf-markdown.compact-markdown .markdown-rendered table,
+.hf-markdown.compact-markdown .markdown-rendered pre {
+    margin-top: 7px;
+    margin-bottom: 7px;
+}
+
+.hf-markdown.doc-card-preview {
+    color: var(--hf-md-muted);
+    font-size: 13px;
+    line-height: 19px;
+}
+
+.hf-markdown.doc-card-preview .markdown-preview-view,
+.hf-markdown.doc-card-preview .markdown-rendered {
+    max-width: none;
+}
+
+.hf-markdown.doc-card-preview .markdown-rendered h1,
+.hf-markdown.doc-card-preview .markdown-rendered h2,
+.hf-markdown.doc-card-preview .markdown-rendered h3,
+.hf-markdown.doc-card-preview .markdown-rendered h4,
+.hf-markdown.doc-card-preview .markdown-rendered h5,
+.hf-markdown.doc-card-preview .markdown-rendered h6 {
+    margin: 0 0 6px;
+    color: var(--hf-md-heading);
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.hf-markdown.doc-card-preview .markdown-rendered p,
+.hf-markdown.doc-card-preview .markdown-rendered ul,
+.hf-markdown.doc-card-preview .markdown-rendered ol,
+.hf-markdown.doc-card-preview .markdown-rendered blockquote,
+.hf-markdown.doc-card-preview .markdown-rendered table,
+.hf-markdown.doc-card-preview .markdown-rendered pre {
+    margin-top: 6px;
+    margin-bottom: 6px;
 }
 
 .markdown-editor-input {
@@ -56,7 +530,7 @@
     font-size: var(--cs-markdown-font-size);
     font-weight: var(--cs-markdown-font-weight);
     line-height: var(--cs-markdown-line-height);
-    letter-spacing: normal;
+    letter-spacing: 0;
     text-rendering: auto;
     -webkit-font-smoothing: auto;
 }

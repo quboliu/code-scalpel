@@ -35,7 +35,7 @@ const GRAPH_ENGINES: Record<string, GraphEngine> = {
     plantuml: 'plantuml',
 }
 
-type MarkdownTheme = 'default' | 'things'
+type MarkdownTheme = 'default' | 'hf'
 
 type MdastNode = {
     type: string
@@ -61,7 +61,7 @@ function textNode(value: string): MdastNode {
 
 function markNode(value: string): MdastNode {
     return {
-        type: 'thingsMark',
+        type: 'obsidianMark',
         data: { hName: 'mark' },
         children: [textNode(value)],
     }
@@ -233,7 +233,7 @@ function applyTaskMetadata(node: MdastNode): void {
     node.children?.forEach(applyTaskMetadata)
 }
 
-function remarkObsidianThings() {
+function remarkObsidianMarkdown() {
     return (tree: MdastNode) => {
         applyTaskMetadata(tree)
         transformInlineSyntax(tree)
@@ -373,7 +373,7 @@ export interface MarkdownViewProps {
     markdown: string
     /** 外层容器类名，通常传 prose typography 样式。 */
     className?: string
-    /** 渲染主题。默认使用 Things，所有 Markdown 场景保持统一。 */
+    /** 渲染主题。默认使用 HuggingFace-aligned markdown shell. */
     theme?: MarkdownTheme
     /** 小容器内使用的紧凑排版，例如聊天气泡、侧栏和解释面板。 */
     compact?: boolean
@@ -431,12 +431,12 @@ function MarkdownImage(props: ComponentPropsWithoutRef<'img'> & { node?: unknown
     )
 }
 
-export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle, fileLinkBase }: MarkdownViewProps) {
+export function MarkdownView({ markdown, className, theme = 'hf', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle, fileLinkBase }: MarkdownViewProps) {
     const headingCounts: Record<string, number> = {}
 
     const remarkPlugins = useMemo(
         () => {
-            const plugins: PluggableList = theme === 'things' ? [remarkGfm, remarkObsidianThings] : [remarkGfm]
+            const plugins: PluggableList = theme === 'hf' ? [remarkGfm, remarkObsidianMarkdown] : [remarkGfm]
             if (fileLinkBase) {
                 plugins.push(() => (tree: MdastNode) => transformFileRefs(tree, fileLinkBase))
             }
@@ -462,10 +462,10 @@ export function MarkdownView({ markdown, className, theme = 'things', compact = 
         } : {}),
     }
 
-    if (theme === 'things') {
+    if (theme === 'hf') {
         return (
             <div
-                className={['things-markdown theme-light fancy-code fancy-highlight heading-underline-color', compact ? 'compact-markdown' : '', className].filter(Boolean).join(' ')}
+                className={['hf-markdown markdown-theme-shell', compact ? 'compact-markdown' : '', className].filter(Boolean).join(' ')}
                 style={bodyStyle}
             >
                 <div className="markdown-reading-view">

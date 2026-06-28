@@ -113,7 +113,7 @@ function getCodeBlockSource(children: unknown): string {
 
 /**
  * code_block 必须自定义，原因：
- * 1) Things CSS 需要 `<pre><code>` 结构（`.markdown-preview-view pre code`），
+ * 1) Markdown preview CSS 需要 `<pre><code>` 结构（`.markdown-preview-view pre code`），
  *    Plate 默认是 `<pre><span code_line>`，不命中。我们多包一层 `<code>`。
  * 2) Live 模式下 mermaid/d2/graphviz fence 需要分流到 GraphRenderer。
  * 3) Slate 要求 element 渲染中必须保留 `props.children` 才能定位光标，
@@ -169,7 +169,7 @@ export const MARKDOWN_COMPONENTS = {
     ul:         withProps(PlateElement, { as: 'ul' }),
     ol:         withProps(PlateElement, { as: 'ol' }),
     li:         withProps(PlateElement, { as: 'li' }),
-    // lic 是 plate-list 内部 li 内容容器，保留 div 即可（things css 没有 lic 专属规则）
+    // lic 是 plate-list 内部 li 内容容器，保留 div 即可（Markdown CSS 没有 lic 专属规则）
     // code_block + code_line：代码块自定义；code_line 包一层 <span> 以接近 read 模式语义
     code_block: CodeBlockElement,
     code_line:  withProps(PlateElement, { as: 'span' }),
@@ -182,5 +182,5 @@ export const MARKDOWN_COMPONENTS = {
     strikethrough: withProps(PlateLeaf, { as: 'del' }),
     subscript:     withProps(PlateLeaf, { as: 'sub' }),
     superscript:   withProps(PlateLeaf, { as: 'sup' }),
-    // code_syntax 是 prism 高亮 leaf，保留 span（things css 不针对该 leaf，prism 类名仍生效）
+    // code_syntax 是 prism 高亮 leaf，保留 span（Markdown CSS 不针对该 leaf，prism 类名仍生效）
 }

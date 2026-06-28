@@ -395,25 +395,25 @@ export const editorBaseTheme = EditorView.theme({
 })
 
 // Markdown editor text follows the /codesets typography baseline.
-const THINGS_TEXT_FONT =
+const HF_TEXT_FONT =
     '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
-const THINGS_MONO_FONT =
+const HF_MONO_FONT =
     '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
-const THINGS_TEXT_NORMAL = '#222222'
-const THINGS_BLUE = '#2e80f2'
-const THINGS_YELLOW = '#c98a1a'
-const THINGS_RED = '#e83e3e'
-const THINGS_PINK = '#d6336c'
-const THINGS_CODE_BG = '#eceef1'
+const HF_TEXT_NORMAL = '#222222'
+const HF_BLUE = '#2563eb'
+const HF_YELLOW = '#b45309'
+const HF_RED = '#dc2626'
+const HF_PINK = '#be185d'
+const HF_CODE_BG = '#f6f8fa'
 
 // Source 模式：同样用 /codesets 文本字体（与 Live 统一），裸 markdown 可读
 const sourceTheme = EditorView.theme({
     '.cm-content': {
-        fontFamily: THINGS_TEXT_FONT,
+        fontFamily: HF_TEXT_FONT,
         fontSize: '14px',
         fontWeight: '400',
         lineHeight: '20px',
-        color: THINGS_TEXT_NORMAL,
+        color: HF_TEXT_NORMAL,
         letterSpacing: 'normal',
         WebkitTextStroke: '0',
     },
@@ -422,33 +422,33 @@ const sourceTheme = EditorView.theme({
 const liveTheme = EditorView.theme({
     // 排版对齐 /codesets：字体 / 14px / 行高 20px / 400 正文。
     '.cm-content': {
-        fontFamily: THINGS_TEXT_FONT,
+        fontFamily: HF_TEXT_FONT,
         fontSize: '14px',
         fontWeight: '400',
         lineHeight: '20px',
-        color: THINGS_TEXT_NORMAL,
+        color: HF_TEXT_NORMAL,
         letterSpacing: 'normal',
         WebkitTextStroke: '0',
     },
     '.cm-line': { paddingTop: '1px', paddingBottom: '1px' },
     '.cm-md-h1': { fontSize: '1.7em', fontWeight: '700', lineHeight: '1.3', padding: '0.5em 0 0.1em' },
     '.cm-md-h2': { fontSize: '1.5em', fontWeight: '700', lineHeight: '1.35', padding: '0.5em 0 0.1em' },
-    '.cm-md-h3': { fontSize: '1.2em', fontWeight: '700', color: THINGS_BLUE, padding: '0.4em 0 0.05em' },
-    '.cm-md-h4': { fontSize: '1.05em', fontWeight: '700', color: THINGS_YELLOW, padding: '0.3em 0 0' },
-    '.cm-md-h5': { fontSize: '1em', fontWeight: '700', color: THINGS_RED, padding: '0.3em 0 0' },
+    '.cm-md-h3': { fontSize: '1.2em', fontWeight: '700', color: HF_BLUE, padding: '0.4em 0 0.05em' },
+    '.cm-md-h4': { fontSize: '1.05em', fontWeight: '700', color: HF_YELLOW, padding: '0.3em 0 0' },
+    '.cm-md-h5': { fontSize: '1em', fontWeight: '700', color: HF_RED, padding: '0.3em 0 0' },
     '.cm-md-h6': { fontSize: '0.95em', fontWeight: '700', color: '#888', padding: '0.3em 0 0' },
-    '.cm-md-strong': { fontWeight: '700', color: THINGS_PINK },
-    '.cm-md-em': { fontStyle: 'italic', color: THINGS_PINK },
+    '.cm-md-strong': { fontWeight: '700', color: HF_PINK },
+    '.cm-md-em': { fontStyle: 'italic', color: HF_PINK },
     '.cm-md-code': {
         borderRadius: '4px',
-        backgroundColor: THINGS_CODE_BG,
-        color: THINGS_TEXT_NORMAL,
-        fontFamily: THINGS_MONO_FONT,
+        backgroundColor: HF_CODE_BG,
+        color: HF_TEXT_NORMAL,
+        fontFamily: HF_MONO_FONT,
         fontSize: '0.9em',
         padding: '0.08em 0.34em',
         WebkitTextStroke: '0', // 代码保持清晰，不随正文描边
     },
-    // F1 表格（沿用 Things 风格的中性边框/表头）
+    // F1 表格（沿用 HF Markdown 的中性边框/表头）
     '.cm-md-table-wrap': { margin: '0.6em 0', overflowX: 'auto', cursor: 'text' },
     '.cm-md-table': { borderCollapse: 'collapse', width: '100%', fontSize: '0.95em' },
     '.cm-md-table th, .cm-md-table td': {

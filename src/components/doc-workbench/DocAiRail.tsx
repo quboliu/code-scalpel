@@ -274,7 +274,7 @@ function MessageRow({
                 <div className="space-y-2.5">
                     <p className="text-sm font-medium text-neutral-800">{message.content}</p>
                     <div className="max-h-56 overflow-auto rounded-lg border border-black/[0.06] bg-neutral-50 p-3">
-                        <MarkdownView markdown={message.proposal.preview_markdown} theme="things" compact />
+                        <MarkdownView markdown={message.proposal.preview_markdown} compact />
                     </div>
                     <div className="flex items-center gap-2">
                         <button

@@ -3,11 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Menu, X } from 'lucide-react'
+import { Check, Menu, Palette, X } from 'lucide-react'
 import { Avatar } from '@/components/Avatar'
 import { CodyParrot, type CodyState } from '@/components/cody/CodyParrot'
 import { AVATAR_CHANGED_EVENT, DEFAULT_AVATAR_STYLE, getAvatarStyle, type AvatarStyle } from '@/lib/avatar'
 import { useI18n, type Locale } from '@/lib/i18n'
+import {
+    DEFAULT_MARKDOWN_THEME,
+    MARKDOWN_THEME_OPTIONS,
+    SITE_THEME_MODES,
+    applySiteTheme,
+    persistSiteTheme,
+    readSiteThemeState,
+    type MarkdownThemeId,
+    type SiteThemeMode,
+} from '@/lib/site-theme'
 import { cn } from '@/lib/utils'
 import { getResolvedModuleNav } from '@/platform/modules/nav'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -77,6 +87,9 @@ export function TopNavbar() {
     const [mobileOpen, setMobileOpen] = useState(false)
     const [globalSearch, setGlobalSearch] = useState('')
     const [dark, setDark] = useState(false)
+    const [themeMode, setThemeMode] = useState<SiteThemeMode>('system')
+    const [markdownTheme, setMarkdownTheme] = useState<MarkdownThemeId>(DEFAULT_MARKDOWN_THEME)
+    const [themeMenuOpen, setThemeMenuOpen] = useState(false)
     const [expandedEditor, setExpandedEditor] = useState(false)
     const [userMenuOpen, setUserMenuOpen] = useState(false)
     const [avatarStyle, setAvatarStyle] = useState<AvatarStyle>(DEFAULT_AVATAR_STYLE)
@@ -86,8 +99,24 @@ export function TopNavbar() {
     )
 
     useEffect(() => {
-        if (typeof document === 'undefined') return
-        setDark(document.documentElement.classList.contains('dark'))
+        if (typeof window === 'undefined') return
+
+        const syncTheme = () => {
+            const next = readSiteThemeState()
+            const resolved = applySiteTheme(next)
+            setThemeMode(next.mode)
+            setMarkdownTheme(next.markdownTheme)
+            setDark(resolved === 'dark')
+        }
+
+        syncTheme()
+        const media = window.matchMedia?.('(prefers-color-scheme: dark)')
+        media?.addEventListener('change', syncTheme)
+        window.addEventListener('storage', syncTheme)
+        return () => {
+            media?.removeEventListener('change', syncTheme)
+            window.removeEventListener('storage', syncTheme)
+        }
     }, [])
 
     useEffect(() => {
@@ -103,6 +132,15 @@ export function TopNavbar() {
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
     }, [userMenuOpen])
+
+    useEffect(() => {
+        if (!themeMenuOpen) return
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setThemeMenuOpen(false)
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    }, [themeMenuOpen])
 
     useEffect(() => {
         if (!user?.email) {
@@ -122,10 +160,16 @@ export function TopNavbar() {
         router.push('/login')
     }
 
+    const commitTheme = (mode: SiteThemeMode, nextMarkdownTheme = markdownTheme) => {
+        persistSiteTheme(mode, nextMarkdownTheme)
+        const resolved = applySiteTheme({ mode, markdownTheme: nextMarkdownTheme })
+        setThemeMode(mode)
+        setMarkdownTheme(nextMarkdownTheme)
+        setDark(resolved === 'dark')
+    }
+
     const toggleDark = () => {
-        const next = !dark
-        setDark(next)
-        document.documentElement.classList.toggle('dark', next)
+        commitTheme(dark ? 'light' : 'dark')
     }
 
     const switchLang = () => {
@@ -211,6 +255,111 @@ export function TopNavbar() {
         </button>
     )
 
+    const renderThemeIcon = () => (
+        dark ? (
+            <svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" fill="currentColor" />
+                <path d="M12 2v2m0 16v2M4 12H2m20 0h-2M5 5l1.5 1.5M19 19l-1.5-1.5M19 5l-1.5 1.5M5 19l1.5-1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+        ) : (
+            <svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" fill="currentColor" />
+            </svg>
+        )
+    )
+
+    const renderThemeToggleButton = (className = 'flex items-center px-2 py-0.5 text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white') => (
+        <button
+            type="button"
+            onClick={toggleDark}
+            aria-label={t('nav.toggleTheme')}
+            title={t('nav.toggleTheme')}
+            className={className}
+        >
+            {renderThemeIcon()}
+        </button>
+    )
+
+    const renderMarkdownThemePicker = () => (
+        <div className="relative">
+            <button
+                type="button"
+                onClick={() => setThemeMenuOpen((value) => !value)}
+                aria-label={t('nav.markdownTheme')}
+                aria-haspopup="menu"
+                aria-expanded={themeMenuOpen}
+                title={t('nav.markdownTheme')}
+                className="flex items-center px-2 py-0.5 text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white"
+            >
+                <Palette className="h-[1.1em] w-[1.1em]" />
+            </button>
+            {themeMenuOpen && (
+                <>
+                    <div className="fixed inset-0 z-40" onClick={() => setThemeMenuOpen(false)} aria-hidden="true" />
+                    <div
+                        role="menu"
+                        className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-gray-100 bg-white p-2 text-gray-700 shadow-lg dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200"
+                    >
+                        <div className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
+                            {t('nav.appearance')}
+                        </div>
+                        <div className="mb-2 grid grid-cols-3 gap-1">
+                            {SITE_THEME_MODES.map((mode) => (
+                                <button
+                                    key={mode}
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked={themeMode === mode}
+                                    onClick={() => commitTheme(mode)}
+                                    className={cn(
+                                        'rounded-lg px-2 py-1.5 text-xs font-medium transition',
+                                        themeMode === mode
+                                            ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900'
+                                            : 'text-gray-500 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800'
+                                    )}
+                                >
+                                    {t(`nav.themeMode.${mode}`)}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
+                            {t('nav.readingTheme')}
+                        </div>
+                        <div className="space-y-1">
+                            {MARKDOWN_THEME_OPTIONS.map((option) => (
+                                <button
+                                    key={option.id}
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked={markdownTheme === option.id}
+                                    onClick={() => commitTheme(themeMode, option.id)}
+                                    className={cn(
+                                        'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition',
+                                        markdownTheme === option.id
+                                            ? 'bg-gray-50 text-gray-950 dark:bg-gray-800 dark:text-gray-100'
+                                            : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800'
+                                    )}
+                                >
+                                    <span className="flex -space-x-1">
+                                        {option.swatches.map((swatch) => (
+                                            <span
+                                                key={swatch}
+                                                className="h-4 w-4 rounded-full border border-white shadow-sm ring-1 ring-black/10 dark:border-gray-900 dark:ring-white/10"
+                                                style={{ backgroundColor: swatch }}
+                                            />
+                                        ))}
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate">{t(option.labelKey)}</span>
+                                    {markdownTheme === option.id && <Check className="h-3.5 w-3.5 flex-none" />}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </>
+            )}
+        </div>
+    )
+
     return (
         <>
             <header className="flex-none border-b border-gray-100 dark:border-gray-800">
@@ -253,25 +402,8 @@ export function TopNavbar() {
                                 <hr className="h-5 w-0.5 border-none bg-gray-100 dark:bg-gray-800" />
                             </li>
                             <li>{renderLanguageButton()}</li>
-                            <li>
-                                <button
-                                    type="button"
-                                    onClick={toggleDark}
-                                    aria-label={t('nav.toggleTheme')}
-                                    className="flex items-center px-2 py-0.5 text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white"
-                                >
-                                    {dark ? (
-                                        <svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                            <circle cx="12" cy="12" r="4" fill="currentColor" />
-                                            <path d="M12 2v2m0 16v2M4 12H2m20 0h-2M5 5l1.5 1.5M19 19l-1.5-1.5M19 5l-1.5 1.5M5 19l1.5-1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                                        </svg>
-                                    ) : (
-                                        <svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" fill="currentColor" />
-                                        </svg>
-                                    )}
-                                </button>
-                            </li>
+                            <li>{renderThemeToggleButton()}</li>
+                            <li>{renderMarkdownThemePicker()}</li>
                             {isAuthenticated && user ? (
                                 <li className="relative ml-1">
                                     <button
@@ -398,23 +530,8 @@ export function TopNavbar() {
                         <div className="mt-3 flex items-center justify-between gap-3 border-t border-gray-100 pt-3 dark:border-gray-800">
                             <div className="flex items-center gap-1">
                                 {renderLanguageButton()}
-                                <button
-                                    type="button"
-                                    onClick={toggleDark}
-                                    className="flex items-center px-2 py-0.5 text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white"
-                                    aria-label={t('nav.toggleTheme')}
-                                >
-                                    {dark ? (
-                                        <svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                            <circle cx="12" cy="12" r="4" fill="currentColor" />
-                                            <path d="M12 2v2m0 16v2M4 12H2m20 0h-2M5 5l1.5 1.5M19 19l-1.5-1.5M19 5l-1.5 1.5M5 19l1.5-1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                                        </svg>
-                                    ) : (
-                                        <svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" fill="currentColor" />
-                                        </svg>
-                                    )}
-                                </button>
+                                {renderThemeToggleButton()}
+                                {renderMarkdownThemePicker()}
                             </div>
                             {isAuthenticated && user ? (
                                 <div className="flex min-w-0 items-center gap-2">

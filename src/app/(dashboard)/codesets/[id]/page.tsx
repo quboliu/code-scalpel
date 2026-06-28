@@ -44,7 +44,7 @@ import {
     SPACE_EDITOR_PADDING_X_DEFAULT,
 } from './space/_hooks/use-stored-padding'
 
-const PROFILE_PROSE_CLASS = 'things-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
+const PROFILE_PROSE_CLASS = 'markdown-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
 
 interface OutlineNode extends MarkdownHeading {

@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { MarkdownEditor } from '@/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor'
 
 describe('markdown live render', () => {
-    test('renders semantic tags for things markdown styles', async () => {
+    test('renders semantic tags for markdown preview styles', async () => {
         // 覆盖 v2 验收硬要求第 2 条：13 个真语义标签
         const markdown = `# 标题一
 

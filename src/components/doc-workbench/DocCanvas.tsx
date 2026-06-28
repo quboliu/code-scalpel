@@ -105,7 +105,7 @@ export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChang
                         <MarkdownDiffView original={review!.original} proposed={review!.proposed} className="h-full w-full py-2" />
                     ) : activeMode === 'reading' ? (
                         <div className="py-6">
-                            <MarkdownView markdown={value} theme="things" />
+                            <MarkdownView markdown={value} />
                         </div>
                     ) : (
                         <MarkdownLiveEditor

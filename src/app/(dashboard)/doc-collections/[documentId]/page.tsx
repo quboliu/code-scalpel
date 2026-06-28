@@ -181,7 +181,6 @@ export default function DocumentDetailPage() {
                     {readMarkdown ? (
                         <MarkdownView
                             markdown={readMarkdown}
-                            theme="things"
                             className="rounded-lg border border-gray-100 bg-white px-8 py-8 shadow-sm dark:border-gray-800 dark:bg-gray-950"
                         />
                     ) : (
@@ -308,7 +307,6 @@ export default function DocumentDetailPage() {
                                 {readMarkdown ? (
                                     <MarkdownView
                                         markdown={readMarkdown}
-                                        theme="things"
                                         className="rounded-lg border border-gray-100 bg-white px-8 py-8 shadow-sm dark:border-gray-800 dark:bg-gray-950"
                                     />
                                 ) : (

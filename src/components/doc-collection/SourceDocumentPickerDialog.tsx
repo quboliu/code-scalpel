@@ -458,7 +458,6 @@ export function SourceDocumentPickerDialog({
                                             ) : (
                                                 <MarkdownView
                                                     markdown={previewMarkdown || '无正文'}
-                                                    theme="things"
                                                     compact
                                                     preview
                                                 />
