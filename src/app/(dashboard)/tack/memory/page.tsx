@@ -1,18 +1,15 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Brain, CheckCircle2, Clock, Hash, Search, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Brain, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type AgentMemoryEntry, type MemoryKind, type MemoryScope, type MemorySource } from '@/lib/api'
-import { Button } from '@/components/ui/button'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
-import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
-import { Tag } from '@/components/hf/Tag'
+import { Pill } from '@/components/tack/Pill'
 import { useI18n } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 
 type ScopeFilter = MemoryScope | 'all'
 type KindFilter = MemoryKind | 'all'
@@ -52,15 +49,25 @@ function sourceLabel(source: SourceFilter, zh: boolean) {
     return zh ? labels[source].zh : labels[source].en
 }
 
+function kindDot(kind: string) {
+    const dots: Record<string, string> = {
+        conclusion: '#2563eb',
+        insight: '#7c3aed',
+        correction: '#d97706',
+        preference: '#0d9488',
+        note: '#6b7280',
+    }
+    return dots[kind] || '#9ca3af'
+}
+
 export default function MemoryPage() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
     const queryClient = useQueryClient()
     const [search, setSearch] = useState('')
-    const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all')
-    const [kindFilter, setKindFilter] = useState<KindFilter>('all')
-    const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
-    const [filtersOpen, setFiltersOpen] = useState(false)
+    const [scopeFilters, setScopeFilters] = useState<Set<MemoryScope>>(new Set())
+    const [kindFilters, setKindFilters] = useState<Set<MemoryKind>>(new Set())
+    const [sourceFilters, setSourceFilters] = useState<Set<MemorySource>>(new Set())
 
     const { data, isLoading } = useQuery({
         queryKey: ['tack-memory-all'],
@@ -94,13 +101,13 @@ export default function MemoryPage() {
             const scope = memory.scope ?? (memory.project_id ? 'project' : 'user')
             const kind = memory.kind ?? 'note'
             const source = memory.source ?? 'auto'
-            if (scopeFilter !== 'all' && scope !== scopeFilter) return false
-            if (kindFilter !== 'all' && kind !== kindFilter) return false
-            if (sourceFilter !== 'all' && source !== sourceFilter) return false
+            if (scopeFilters.size > 0 && !scopeFilters.has(scope)) return false
+            if (kindFilters.size > 0 && !kindFilters.has(kind)) return false
+            if (sourceFilters.size > 0 && !sourceFilters.has(source)) return false
             if (!q) return true
             return [memory.title, memory.content, memory.project_id ?? '', kind].some((value) => value.toLowerCase().includes(q))
         })
-    }, [kindFilter, memories, scopeFilter, search, sourceFilter])
+    }, [kindFilters, memories, scopeFilters, search, sourceFilters])
 
     const counts = useMemo(() => {
         return memories.reduce(
@@ -127,76 +134,36 @@ export default function MemoryPage() {
         )
     }, [memories])
 
-    const activeFilterCount = [scopeFilter !== 'all', kindFilter !== 'all', sourceFilter !== 'all'].filter(Boolean).length
+    const activeFilterCount = scopeFilters.size + kindFilters.size + sourceFilters.size
     const clearFilters = () => {
-        setScopeFilter('all')
-        setKindFilter('all')
-        setSourceFilter('all')
+        setScopeFilters(new Set<MemoryScope>())
+        setKindFilters(new Set<MemoryKind>())
+        setSourceFilters(new Set<MemorySource>())
     }
 
-    const filterSections: FilterRailSection[] = [
-        {
-            id: 'scope',
-            title: 'Scope',
-            items: [
-                {
-                    id: 'all',
-                    label: scopeLabel('all', zh),
-                    selected: scopeFilter === 'all',
-                    onToggle: () => setScopeFilter('all'),
-                    count: counts.total,
-                },
-                ...SCOPES.map((scope) => ({
-                    id: scope,
-                    label: scopeLabel(scope, zh),
-                    selected: scopeFilter === scope,
-                    onToggle: () => setScopeFilter(scopeFilter === scope ? 'all' : scope),
-                    count: counts.scopes[scope],
-                })),
-            ],
-        },
-        {
-            id: 'kind',
-            title: 'Kind',
-            items: [
-                {
-                    id: 'all',
-                    label: kindLabel('all', zh),
-                    selected: kindFilter === 'all',
-                    onToggle: () => setKindFilter('all'),
-                    count: counts.total,
-                },
-                ...KINDS.map((kind) => ({
-                    id: kind,
-                    label: kindLabel(kind, zh),
-                    selected: kindFilter === kind,
-                    onToggle: () => setKindFilter(kindFilter === kind ? 'all' : kind),
-                    count: counts.kinds[kind],
-                })),
-            ],
-        },
-        {
-            id: 'source',
-            title: zh ? '来源' : 'Source',
-            items: [
-                {
-                    id: 'all',
-                    label: sourceLabel('all', zh),
-                    selected: sourceFilter === 'all',
-                    onToggle: () => setSourceFilter('all'),
-                    count: counts.total,
-                },
-                ...SOURCES.map((source) => ({
-                    id: source,
-                    label: sourceLabel(source, zh),
-                    selected: sourceFilter === source,
-                    onToggle: () => setSourceFilter(sourceFilter === source ? 'all' : source),
-                    count: counts.sources[source],
-                    icon: source === 'confirmed' ? <ShieldCheck className="h-3.5 w-3.5" /> : <Brain className="h-3.5 w-3.5" />,
-                })),
-            ],
-        },
-    ]
+    const toggleScope = (scope: MemoryScope) => {
+        setScopeFilters((prev) => {
+            const next = new Set(prev)
+            next.has(scope) ? next.delete(scope) : next.add(scope)
+            return next
+        })
+    }
+
+    const toggleKind = (kind: MemoryKind) => {
+        setKindFilters((prev) => {
+            const next = new Set(prev)
+            next.has(kind) ? next.delete(kind) : next.add(kind)
+            return next
+        })
+    }
+
+    const toggleSource = (source: MemorySource) => {
+        setSourceFilters((prev) => {
+            const next = new Set(prev)
+            next.has(source) ? next.delete(source) : next.add(source)
+            return next
+        })
+    }
 
     const countLabel = `${filtered.length}${filtered.length !== memories.length ? ` / ${memories.length}` : ''} ${
         zh ? '条记忆' : filtered.length === 1 ? 'memory' : 'memories'
@@ -207,179 +174,173 @@ export default function MemoryPage() {
             <PageHeader
                 title={t('tack.memory.title')}
                 count={countLabel}
-                description={zh ? '查看、筛选、升格或删除跨项目可检索上下文。' : 'Review, filter, promote, or delete retrievable cross-project context.'}
+                description={
+                    zh ? (
+                        <>
+                            跨项目 Agent 记忆上下文。{counts.total > 0 && <span>{counts.confirmed} confirmed / {counts.total}，{counts.conclusion} conclusion。</span>}
+                        </>
+                    ) : (
+                        <>
+                            Cross-project agent memory context. {counts.total > 0 && <span>{counts.confirmed} confirmed of {counts.total}; {counts.conclusion} conclusion.</span>}
+                        </>
+                    )
+                }
             />
 
-            <div className="grid gap-3 md:grid-cols-3">
-                <Stat label={zh ? '总记忆' : 'Total memories'} value={counts.total} icon={<Brain className="h-4 w-4" />} />
-                <Stat label="confirmed" value={counts.confirmed} icon={<ShieldCheck className="h-4 w-4" />} />
-                <Stat label="conclusion" value={counts.conclusion} icon={<CheckCircle2 className="h-4 w-4" />} />
-            </div>
-
-            <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
-                <FilterRail
-                    title={zh ? '筛选' : 'Filters'}
-                    activeCount={activeFilterCount}
-                    sections={filterSections}
-                    clearLabel={zh ? '清除' : 'Clear'}
-                    onClear={clearFilters}
-                    className="sticky top-4 hidden self-start lg:block"
-                />
-
-                <main className="min-w-0 space-y-4">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="relative min-w-[180px] flex-1">
-                            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
-                            <input
-                                type="search"
-                                aria-label={zh ? '搜索记忆' : 'Search memories'}
-                                placeholder={zh ? '搜索标题、内容、项目 ID 或 kind' : 'Search title, content, project ID, or kind'}
-                                value={search}
-                                onChange={(event) => setSearch(event.target.value)}
-                                className="h-9 w-full rounded-full border border-black/[0.08] bg-neutral-50/70 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:bg-white focus:ring-2 focus:ring-black/[0.05]"
-                            />
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => setFiltersOpen((value) => !value)}
-                            className={cn(
-                                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
-                                filtersOpen || activeFilterCount > 0
-                                    ? 'border-neutral-900 text-neutral-950'
-                                    : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950',
-                            )}
-                        >
-                            <SlidersHorizontal className="h-3.5 w-3.5" />
-                            {zh ? '筛选' : 'Filters'}
-                            {activeFilterCount > 0 && (
-                                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                                    {activeFilterCount}
-                                </span>
-                            )}
-                        </button>
-                    </div>
-
-                    {filtersOpen && (
-                        <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
-                            <FilterRail
-                                title={zh ? '筛选' : 'Filters'}
-                                activeCount={activeFilterCount}
-                                sections={filterSections}
-                                clearLabel={zh ? '清除' : 'Clear'}
-                                onClear={clearFilters}
-                            />
-                        </div>
-                    )}
-
-                    {isLoading ? (
-                        <div className="space-y-2">
-                            {Array.from({ length: 5 }).map((_, index) => (
-                                <CardSkeleton key={index} className="h-[124px]" />
-                            ))}
-                        </div>
-                    ) : filtered.length === 0 ? (
-                        <EmptyState
-                            icon={<Brain className="h-10 w-10" />}
-                            title={zh ? '暂无匹配记忆' : 'No matching memories'}
-                            description={zh ? '尝试调整搜索关键词或筛选条件。' : 'Try another search term or filter set.'}
+            <main className="min-w-0 space-y-4">
+                <div className="mb-4 space-y-2 border-b border-gray-100 pb-4 dark:border-gray-800">
+                    <div className="relative max-w-xs">
+                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                        <input
+                            type="search"
+                            aria-label={zh ? '搜索记忆' : 'Search memories'}
+                            placeholder={zh ? '搜索记忆...' : 'Search memory...'}
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
                         />
-                    ) : (
-                        <div className="flex flex-col divide-y divide-black/[0.06] overflow-hidden rounded-xl border border-black/[0.08] bg-white">
-                            {filtered.map((memory) => (
-                                <MemoryRow
-                                    key={memory.id}
-                                    memory={memory}
-                                    promoting={promoteMutation.isPending}
-                                    deleting={deleteMutation.isPending}
-                                    onPromote={() => promoteMutation.mutate(memory.id)}
-                                    onDelete={() => deleteMutation.mutate(memory.id)}
-                                    zh={zh}
-                                />
-                            ))}
-                        </div>
-                    )}
-                </main>
-            </div>
-        </div>
-    )
-}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {SCOPES.map((scope) => (
+                            <Pill key={scope} active={scopeFilters.has(scope)} count={counts.scopes[scope]} onClick={() => toggleScope(scope)}>
+                                {scopeLabel(scope, zh)}
+                            </Pill>
+                        ))}
+                        <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />
+                        {KINDS.map((kind) => (
+                            <Pill key={kind} active={kindFilters.has(kind)} count={counts.kinds[kind]} dot={kindDot(kind)} onClick={() => toggleKind(kind)}>
+                                {kindLabel(kind, zh)}
+                            </Pill>
+                        ))}
+                        <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />
+                        {SOURCES.map((source) => (
+                            <Pill key={source} active={sourceFilters.has(source)} count={counts.sources[source]} onClick={() => toggleSource(source)}>
+                                {sourceLabel(source, zh)}
+                            </Pill>
+                        ))}
+                        {activeFilterCount > 0 && (
+                            <button type="button" onClick={clearFilters} className="ml-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
+                                {zh ? `清除 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
+                            </button>
+                        )}
+                    </div>
+                </div>
 
-function Stat({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
-    return (
-        <div className="rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between text-[12px] text-neutral-500">
-                <span>{label}</span>
-                <span className="text-neutral-400">{icon}</span>
-            </div>
-            <div className="mt-2 text-2xl font-semibold tabular-nums text-neutral-950">{value}</div>
+                {isLoading ? (
+                    <div className="space-y-2">
+                        {Array.from({ length: 6 }).map((_, index) => (
+                            <CardSkeleton key={index} className="h-16" />
+                        ))}
+                    </div>
+                ) : filtered.length === 0 ? (
+                    <EmptyState
+                        icon={<Brain className="h-10 w-10" />}
+                        title={zh ? '暂无匹配记忆' : 'No matching memories'}
+                        description={zh ? '尝试调整搜索关键词或筛选条件。' : 'Try another search term or filter set.'}
+                    />
+                ) : (
+                    <div className="rounded-xl border border-gray-100 px-4 dark:border-gray-800">
+                        {filtered.map((memory) => (
+                            <MemoryRow
+                                key={memory.id}
+                                memory={memory}
+                                onPromote={() => promoteMutation.mutateAsync(memory.id)}
+                                onDelete={() => deleteMutation.mutateAsync(memory.id)}
+                                zh={zh}
+                            />
+                        ))}
+                    </div>
+                )}
+            </main>
         </div>
     )
 }
 
 function MemoryRow({
     memory,
-    promoting,
-    deleting,
     onPromote,
     onDelete,
     zh,
 }: {
     memory: AgentMemoryEntry
-    promoting: boolean
-    deleting: boolean
-    onPromote: () => void
-    onDelete: () => void
+    onPromote: () => Promise<unknown>
+    onDelete: () => Promise<unknown>
     zh: boolean
 }) {
+    const [busy, setBusy] = useState<'' | 'promote' | 'delete'>('')
+    const [confirmDelete, setConfirmDelete] = useState(false)
     const scope = memory.scope ?? (memory.project_id ? 'project' : 'user')
     const kind = memory.kind ?? 'note'
     const source = memory.source ?? 'auto'
+
+    const run = async (action: 'promote' | 'delete', fn: () => Promise<unknown>) => {
+        setBusy(action)
+        try {
+            await fn()
+        } finally {
+            setBusy('')
+        }
+    }
+
     return (
-        <div className="group flex flex-col gap-3 px-4 py-3 transition-colors hover:bg-neutral-50/80 md:flex-row md:items-start md:justify-between">
+        <div className="flex gap-3 border-b border-gray-100 py-3 last:border-0 dark:border-gray-800">
             <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <Tag label={scopeLabel(scope, zh)} variant="neutral" className={scope === 'project' ? 'border-sky-100 bg-sky-50 text-sky-700' : undefined} />
-                    <Tag label={kindLabel(kind, zh)} variant="category" value={kind} />
-                    <Tag
-                        label={sourceLabel(source, zh)}
-                        variant="neutral"
-                        className={source === 'confirmed' ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : undefined}
-                    />
-                    <h3 className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-snug text-neutral-950">
-                        {memory.title}
-                    </h3>
+                <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                    <span className="tag tag-gray text-[10px]">{scopeLabel(scope, zh)}</span>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-1.5 py-0.5 text-[10px] text-gray-600 dark:border-gray-700 dark:text-gray-300">
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: kindDot(kind) }} />
+                        {kindLabel(kind, zh)}
+                    </span>
+                    <span className={source === 'confirmed' ? 'tag tag-green text-[10px]' : 'tag tag-white text-[10px]'}>
+                        {sourceLabel(source, zh)}
+                    </span>
                 </div>
-                <p className="mt-2 line-clamp-2 text-[12px] leading-5 text-neutral-500">{memory.content}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
-                    {memory.project_id && <span className="font-mono">{memory.project_id.slice(0, 8)}</span>}
-                    <span className="inline-flex items-center gap-1">
-                        <Hash className="h-3 w-3" />
-                        {zh ? '使用' : 'used'} {memory.use_count}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3 w-3" />
-                        {(memory.created_at || '').slice(0, 10)}
-                    </span>
+                <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{memory.title || (zh ? '(未命名)' : '(untitled)')}</p>
+                <p className="mt-0.5 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">{memory.content}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
+                    {memory.project_id && <span className="font-mono">proj {memory.project_id.slice(0, 8)}</span>}
+                    <span>· {memory.use_count} {zh ? '次使用' : 'uses'}</span>
+                    <span>· {(memory.created_at || '').slice(0, 10)}</span>
                 </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5 md:justify-end">
-                {source !== 'confirmed' && (
-                    <Button size="sm" className="h-8 rounded-full px-3 text-[12px]" onClick={onPromote} disabled={promoting}>
-                        <ShieldCheck className="mr-1 h-3.5 w-3.5" />
-                        {zh ? '升格' : 'Promote'}
-                    </Button>
+            <div className="flex flex-none flex-col items-end gap-1.5">
+                {source === 'auto' && (
+                    <button
+                        type="button"
+                        onClick={() => run('promote', onPromote)}
+                        disabled={!!busy}
+                        className="rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-600 hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
+                    >
+                        {busy === 'promote' ? '...' : zh ? '升格' : 'Promote'}
+                    </button>
                 )}
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={zh ? '删除记忆' : 'Delete memory'}
-                    className="h-8 w-8 rounded-full p-0 text-neutral-500 hover:text-destructive"
-                    onClick={onDelete}
-                    disabled={deleting}
-                >
-                    <Trash2 className="h-4 w-4" />
-                </Button>
+                {confirmDelete ? (
+                    <div className="flex items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={() => run('delete', onDelete)}
+                            disabled={!!busy}
+                            className="rounded-md bg-red-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                        >
+                            {busy === 'delete' ? '...' : zh ? '删除' : 'Delete'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setConfirmDelete(false)}
+                            className="rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-500 dark:border-gray-700"
+                        >
+                            {zh ? '取消' : 'Cancel'}
+                        </button>
+                    </div>
+                ) : (
+                    <button
+                        type="button"
+                        onClick={() => setConfirmDelete(true)}
+                        className="rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-400 hover:border-red-300 hover:text-red-600 dark:border-gray-700"
+                    >
+                        {zh ? '删除' : 'Delete'}
+                    </button>
+                )}
             </div>
         </div>
     )

@@ -2,19 +2,19 @@
 
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, SlidersHorizontal, Sparkles, Wrench, Zap } from 'lucide-react'
+import { ChevronDown, ChevronRight, Search, Wrench, Zap } from 'lucide-react'
 import { api, type Skill } from '@/lib/api'
 import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
-import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
+import { Pill } from '@/components/tack/Pill'
 import { useI18n } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 
 const NAMESPACE_OPTIONS = ['doc', 'common', 'code', 'draw', 'system'] as const
+const CATEGORY_ORDER = ['analysis', 'exploration', 'generation', 'custom'] as const
 
 type SkillNamespace = (typeof NAMESPACE_OPTIONS)[number]
 type NamespaceFilter = 'all' | SkillNamespace
@@ -48,6 +48,16 @@ function categoryLabel(category: string, zh: boolean) {
     return zh ? item.zh : item.en
 }
 
+function categoryDot(category: string) {
+    const dots: Record<string, string> = {
+        analysis: '#2563eb',
+        exploration: '#d97706',
+        generation: '#7c3aed',
+        custom: '#6b7280',
+    }
+    return dots[category] || '#9ca3af'
+}
+
 function namespaceIconClass(namespace: SkillNamespace) {
     if (namespace === 'doc') return 'border-sky-100 bg-sky-50 text-sky-700'
     if (namespace === 'code') return 'border-emerald-100 bg-emerald-50 text-emerald-700'
@@ -68,9 +78,10 @@ function parseList(json: string): string[] {
 export default function TackSkillsPage() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
+    const [search, setSearch] = useState('')
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
-    const [namespaceFilter, setNamespaceFilter] = useState<NamespaceFilter>('all')
-    const [filtersOpen, setFiltersOpen] = useState(false)
+    const [categoryFilters, setCategoryFilters] = useState<Set<string>>(new Set())
+    const [namespaceFilters, setNamespaceFilters] = useState<Set<SkillNamespace>>(new Set())
 
     const { data, isLoading } = useQuery({
         queryKey: ['tack-skills'],
@@ -92,13 +103,44 @@ export default function TackSkillsPage() {
         return counts
     }, [freeformSkills])
 
-    const skills = useMemo(
-        () =>
-            namespaceFilter === 'all'
-                ? freeformSkills
-                : freeformSkills.filter((skill) => getSkillNamespace(skill) === namespaceFilter),
-        [freeformSkills, namespaceFilter],
-    )
+    const categoryCounts = useMemo(() => {
+        const counts = new Map<string, number>()
+        for (const skill of freeformSkills) counts.set(skill.category, (counts.get(skill.category) || 0) + 1)
+        return counts
+    }, [freeformSkills])
+
+    const orderedCategories = useMemo(() => {
+        const extras = Array.from(categoryCounts.keys()).filter((category) => !CATEGORY_ORDER.includes(category as (typeof CATEGORY_ORDER)[number]))
+        return [...CATEGORY_ORDER.filter((category) => categoryCounts.has(category)), ...extras]
+    }, [categoryCounts])
+
+    const orderedNamespaces = useMemo(() => NAMESPACE_OPTIONS.filter((namespace) => namespaceCounts[namespace] > 0), [namespaceCounts])
+
+    const skills = useMemo(() => {
+        const q = search.trim().toLowerCase()
+        return freeformSkills.filter((skill) => {
+            if (categoryFilters.size > 0 && !categoryFilters.has(skill.category)) return false
+            if (namespaceFilters.size > 0 && !namespaceFilters.has(getSkillNamespace(skill))) return false
+            if (!q) return true
+            return [skill.name, skill.slug, skill.description || '', skill.category, getSkillNamespace(skill)].some((value) => value.toLowerCase().includes(q))
+        })
+    }, [categoryFilters, freeformSkills, namespaceFilters, search])
+
+    const toggleCategory = (category: string) => {
+        setCategoryFilters((prev) => {
+            const next = new Set(prev)
+            next.has(category) ? next.delete(category) : next.add(category)
+            return next
+        })
+    }
+
+    const toggleNamespace = (namespace: SkillNamespace) => {
+        setNamespaceFilters((prev) => {
+            const next = new Set(prev)
+            next.has(namespace) ? next.delete(namespace) : next.add(namespace)
+            return next
+        })
+    }
 
     const toggle = (slug: string) => {
         setExpanded((prev) => {
@@ -109,31 +151,11 @@ export default function TackSkillsPage() {
         })
     }
 
-    const filterSections: FilterRailSection[] = [
-        {
-            id: 'namespace',
-            title: 'Namespace',
-            items: [
-                {
-                    id: 'all',
-                    label: namespaceLabel('all', zh),
-                    selected: namespaceFilter === 'all',
-                    onToggle: () => setNamespaceFilter('all'),
-                    count: freeformSkills.length,
-                    icon: <Sparkles className="h-3.5 w-3.5" />,
-                },
-                ...NAMESPACE_OPTIONS.map((namespace) => ({
-                    id: namespace,
-                    label: namespaceLabel(namespace, zh),
-                    selected: namespaceFilter === namespace,
-                    onToggle: () => setNamespaceFilter(namespaceFilter === namespace ? 'all' : namespace),
-                    count: namespaceCounts[namespace],
-                    disabled: namespaceCounts[namespace] === 0 && namespaceFilter !== namespace,
-                    icon: <Zap className="h-3.5 w-3.5" />,
-                })),
-            ],
-        },
-    ]
+    const activeFilterCount = categoryFilters.size + namespaceFilters.size
+    const clearFilters = () => {
+        setCategoryFilters(new Set<string>())
+        setNamespaceFilters(new Set<SkillNamespace>())
+    }
 
     const countLabel = `${skills.length}${skills.length !== freeformSkills.length ? ` / ${freeformSkills.length}` : ''} ${
         zh ? '个自主式技能' : skills.length === 1 ? 'freeform skill' : 'freeform skills'
@@ -151,92 +173,86 @@ export default function TackSkillsPage() {
                 }
             />
 
-            <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
-                <FilterRail
-                    title={zh ? '筛选' : 'Filters'}
-                    activeCount={namespaceFilter === 'all' ? 0 : 1}
-                    sections={filterSections}
-                    clearLabel={zh ? '清除' : 'Clear'}
-                    onClear={() => setNamespaceFilter('all')}
-                    className="sticky top-4 hidden self-start lg:block"
-                />
-
-                <main className="min-w-0 space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                        <div className="text-[12px] leading-5 text-neutral-500">
-                            {zh
-                                ? '给技能一个目标，它会根据角色定义决定下一步动作。'
-                                : 'Give a skill a goal; it decides the next action from its role definition.'}
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setFiltersOpen((value) => !value)}
-                            className={cn(
-                                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
-                                filtersOpen || namespaceFilter !== 'all'
-                                    ? 'border-neutral-900 text-neutral-950'
-                                    : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950',
-                            )}
-                        >
-                            <SlidersHorizontal className="h-3.5 w-3.5" />
-                            {zh ? '筛选' : 'Filters'}
-                            {namespaceFilter !== 'all' && (
-                                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                                    1
-                                </span>
-                            )}
-                        </button>
+            <main className="min-w-0 space-y-4">
+                <div className="mb-4 space-y-2 border-b border-gray-100 pb-4 dark:border-gray-800">
+                    <div className="relative max-w-xs">
+                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                        <input
+                            type="search"
+                            aria-label={zh ? '搜索技能' : 'Search skills'}
+                            placeholder={zh ? '搜索技能...' : 'Search skills...'}
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
+                        />
                     </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {orderedCategories.map((category) => (
+                            <Pill
+                                key={category}
+                                active={categoryFilters.has(category)}
+                                count={categoryCounts.get(category) || 0}
+                                dot={categoryDot(category)}
+                                onClick={() => toggleCategory(category)}
+                            >
+                                {categoryLabel(category, zh)}
+                            </Pill>
+                        ))}
+                        {orderedNamespaces.length > 0 && <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />}
+                        {orderedNamespaces.map((namespace) => (
+                            <Pill
+                                key={namespace}
+                                active={namespaceFilters.has(namespace)}
+                                count={namespaceCounts[namespace]}
+                                onClick={() => toggleNamespace(namespace)}
+                            >
+                                {namespaceLabel(namespace, zh)}
+                            </Pill>
+                        ))}
+                        {activeFilterCount > 0 && (
+                            <button type="button" onClick={clearFilters} className="ml-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
+                                {zh ? `清除 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
+                            </button>
+                        )}
+                    </div>
+                </div>
 
-                    {filtersOpen && (
-                        <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
-                            <FilterRail
-                                title={zh ? '筛选' : 'Filters'}
-                                activeCount={namespaceFilter === 'all' ? 0 : 1}
-                                sections={filterSections}
-                                clearLabel={zh ? '清除' : 'Clear'}
-                                onClear={() => setNamespaceFilter('all')}
+                {isLoading ? (
+                    <AssetGrid>
+                        {Array.from({ length: 6 }).map((_, index) => (
+                            <CardSkeleton key={index} />
+                        ))}
+                    </AssetGrid>
+                ) : freeformSkills.length === 0 ? (
+                    <EmptyState
+                        icon={<Zap className="h-10 w-10" />}
+                        title={zh ? '尚无自主式技能' : 'No freeform skills yet'}
+                        description={
+                            zh
+                                ? '自主式技能即「执行模式 = 自主式」的技能，包含内置技能和用户自建技能。'
+                                : 'Freeform skills are skills whose execution mode is freeform, including built-in and user-created skills.'
+                        }
+                    />
+                ) : skills.length === 0 ? (
+                    <EmptyState
+                        icon={<Zap className="h-10 w-10" />}
+                        title={zh ? '当前筛选下暂无自主式技能' : 'No freeform skills match these filters'}
+                        description={zh ? '调整搜索、分类或 namespace。' : 'Adjust search, category, or namespace filters.'}
+                    />
+                ) : (
+                    <AssetGrid>
+                        {skills.map((skill) => (
+                            <SkillCard
+                                key={skill.slug}
+                                skill={skill}
+                                expanded={expanded.has(skill.slug)}
+                                onToggle={() => toggle(skill.slug)}
+                                zh={zh}
                             />
-                        </div>
-                    )}
-
-                    {isLoading ? (
-                        <AssetGrid>
-                            {Array.from({ length: 6 }).map((_, index) => (
-                                <CardSkeleton key={index} />
-                            ))}
-                        </AssetGrid>
-                    ) : freeformSkills.length === 0 ? (
-                        <EmptyState
-                            icon={<Zap className="h-10 w-10" />}
-                            title={zh ? '尚无自主式技能' : 'No freeform skills yet'}
-                            description={
-                                zh
-                                    ? '自主式技能即「执行模式 = 自主式」的技能，包含内置技能和用户自建技能。'
-                                    : 'Freeform skills are skills whose execution mode is freeform, including built-in and user-created skills.'
-                            }
-                        />
-                    ) : skills.length === 0 ? (
-                        <EmptyState
-                            icon={<Zap className="h-10 w-10" />}
-                            title={zh ? '当前 namespace 下暂无自主式技能' : 'No freeform skills in this namespace'}
-                            description={zh ? '切换 namespace 或清除筛选。' : 'Switch namespace or clear filters.'}
-                        />
-                    ) : (
-                        <AssetGrid>
-                            {skills.map((skill) => (
-                                <SkillCard
-                                    key={skill.slug}
-                                    skill={skill}
-                                    expanded={expanded.has(skill.slug)}
-                                    onToggle={() => toggle(skill.slug)}
-                                    zh={zh}
-                                />
-                            ))}
-                        </AssetGrid>
-                    )}
-                </main>
-            </div>
+                        ))}
+                    </AssetGrid>
+                )}
+            </main>
         </div>
     )
 }

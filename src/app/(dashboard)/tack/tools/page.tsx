@@ -8,7 +8,6 @@ import {
     FileCode2,
     GitBranch,
     Search,
-    SlidersHorizontal,
     Wrench,
     Zap,
 } from 'lucide-react'
@@ -17,13 +16,12 @@ import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
-import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
+import { Pill } from '@/components/tack/Pill'
 import { useI18n } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 
-const CATEGORIES = ['all', 'graph', 'file', 'meta', 'generation'] as const
+const CATEGORIES = ['graph', 'file', 'generation', 'platform', 'retrieval', 'draw', 'meta'] as const
 
 function categoryLabel(category: string, zh: boolean) {
     const labels: Record<string, { zh: string; en: string }> = {
@@ -32,6 +30,9 @@ function categoryLabel(category: string, zh: boolean) {
         file: { zh: '文件', en: 'File' },
         meta: { zh: '元数据', en: 'Meta' },
         generation: { zh: '生成', en: 'Generation' },
+        platform: { zh: '平台', en: 'Platform' },
+        retrieval: { zh: '检索', en: 'Retrieval' },
+        draw: { zh: '绘图', en: 'Draw' },
     }
     const item = labels[category]
     if (!item) return category
@@ -45,10 +46,26 @@ function categoryIcon(category: string) {
     return <Wrench className="h-3.5 w-3.5" />
 }
 
+function toolCategoryDot(category: string) {
+    const dots: Record<string, string> = {
+        graph: '#2563eb',
+        file: '#0d9488',
+        generation: '#7c3aed',
+        platform: '#d97706',
+        retrieval: '#0891b2',
+        draw: '#db2777',
+        meta: '#6b7280',
+    }
+    return dots[category] || '#9ca3af'
+}
+
 function categoryIconClass(category: string) {
     if (category === 'graph') return 'border-sky-100 bg-sky-50 text-sky-700'
     if (category === 'file') return 'border-emerald-100 bg-emerald-50 text-emerald-700'
     if (category === 'generation') return 'border-violet-100 bg-violet-50 text-violet-700'
+    if (category === 'platform') return 'border-amber-100 bg-amber-50 text-amber-700'
+    if (category === 'retrieval') return 'border-cyan-100 bg-cyan-50 text-cyan-700'
+    if (category === 'draw') return 'border-pink-100 bg-pink-50 text-pink-700'
     if (category === 'meta') return 'border-slate-200 bg-slate-50 text-slate-700'
     return 'border-neutral-200 bg-neutral-50 text-neutral-600'
 }
@@ -57,9 +74,9 @@ export default function ToolsPage() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
     const [search, setSearch] = useState('')
-    const [category, setCategory] = useState<string>('all')
+    const [categoryFilters, setCategoryFilters] = useState<Set<string>>(new Set())
+    const [readOnlyOnly, setReadOnlyOnly] = useState(false)
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
-    const [filtersOpen, setFiltersOpen] = useState(false)
 
     const { data, isLoading } = useQuery({
         queryKey: ['tack-tools-detail'],
@@ -82,17 +99,26 @@ export default function ToolsPage() {
 
     const availableCategories = useMemo(() => {
         const extras = Array.from(categoryCounts.keys()).filter((item) => !CATEGORIES.includes(item as (typeof CATEGORIES)[number]))
-        return [...CATEGORIES, ...extras]
+        return [...CATEGORIES.filter((item) => categoryCounts.has(item)), ...extras]
     }, [categoryCounts])
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase()
         return tools.filter((tool) => {
-            if (category !== 'all' && tool.category !== category) return false
+            if (categoryFilters.size > 0 && !categoryFilters.has(tool.category)) return false
+            if (readOnlyOnly && !tool.is_read_only) return false
             if (!q) return true
             return tool.name.toLowerCase().includes(q) || tool.description.toLowerCase().includes(q)
         })
-    }, [category, search, tools])
+    }, [categoryFilters, readOnlyOnly, search, tools])
+
+    const toggleCategory = (category: string) => {
+        setCategoryFilters((prev) => {
+            const next = new Set(prev)
+            next.has(category) ? next.delete(category) : next.add(category)
+            return next
+        })
+    }
 
     const toggle = (name: string) => {
         setExpanded((prev) => {
@@ -102,21 +128,11 @@ export default function ToolsPage() {
         })
     }
 
-    const filterSections: FilterRailSection[] = [
-        {
-            id: 'category',
-            title: zh ? '分类' : 'Category',
-            items: availableCategories.map((cat) => ({
-                id: cat,
-                label: categoryLabel(cat, zh),
-                selected: category === cat,
-                onToggle: () => setCategory(category === cat ? 'all' : cat),
-                count: cat === 'all' ? tools.length : categoryCounts.get(cat) || 0,
-                disabled: cat !== 'all' && !categoryCounts.get(cat),
-                icon: categoryIcon(cat),
-            })),
-        },
-    ]
+    const activeFilterCount = categoryFilters.size + (readOnlyOnly ? 1 : 0)
+    const clearFilters = () => {
+        setCategoryFilters(new Set())
+        setReadOnlyOnly(false)
+    }
 
     const countLabel = `${filtered.length}${filtered.length !== tools.length ? ` / ${tools.length}` : ''} ${
         zh ? '个工具' : filtered.length === 1 ? 'tool' : 'tools'
@@ -134,91 +150,71 @@ export default function ToolsPage() {
                 }
             />
 
-            <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
-                <FilterRail
-                    title={zh ? '筛选' : 'Filters'}
-                    activeCount={category === 'all' ? 0 : 1}
-                    sections={filterSections}
-                    clearLabel={zh ? '清除' : 'Clear'}
-                    onClear={() => setCategory('all')}
-                    className="sticky top-4 hidden self-start lg:block"
-                />
-
-                <main className="min-w-0 space-y-4">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="relative min-w-[180px] flex-1">
-                            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
-                            <input
-                                type="search"
-                                aria-label={zh ? '搜索工具' : 'Search tools'}
-                                placeholder={t('tack.tools.search')}
-                                value={search}
-                                onChange={(event) => setSearch(event.target.value)}
-                                className="h-9 w-full rounded-full border border-black/[0.08] bg-neutral-50/70 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:bg-white focus:ring-2 focus:ring-black/[0.05]"
-                            />
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => setFiltersOpen((value) => !value)}
-                            className={cn(
-                                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
-                                filtersOpen || category !== 'all'
-                                    ? 'border-neutral-900 text-neutral-950'
-                                    : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950',
-                            )}
-                        >
-                            <SlidersHorizontal className="h-3.5 w-3.5" />
-                            {zh ? '筛选' : 'Filters'}
-                            {category !== 'all' && (
-                                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                                    1
-                                </span>
-                            )}
-                        </button>
-                    </div>
-
-                    {filtersOpen && (
-                        <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
-                            <FilterRail
-                                title={zh ? '筛选' : 'Filters'}
-                                activeCount={category === 'all' ? 0 : 1}
-                                sections={filterSections}
-                                clearLabel={zh ? '清除' : 'Clear'}
-                                onClear={() => setCategory('all')}
-                            />
-                        </div>
-                    )}
-
-                    {isLoading ? (
-                        <AssetGrid>
-                            {Array.from({ length: 6 }).map((_, index) => (
-                                <CardSkeleton key={index} />
-                            ))}
-                        </AssetGrid>
-                    ) : filtered.length === 0 ? (
-                        <EmptyState
-                            icon={<Wrench className="h-10 w-10" />}
-                            title={zh ? '暂无匹配工具' : 'No matching tools'}
-                            description={zh ? '尝试调整分类或搜索关键词。' : 'Try another category or search term.'}
+            <main className="min-w-0 space-y-4">
+                <div className="mb-4 space-y-2 border-b border-gray-100 pb-4 dark:border-gray-800">
+                    <div className="relative max-w-xs">
+                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                        <input
+                            type="search"
+                            aria-label={zh ? '搜索工具' : 'Search tools'}
+                            placeholder={t('tack.tools.search')}
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
                         />
-                    ) : (
-                        <AssetGrid>
-                            {filtered.map((tool) => (
-                                <ToolCard
-                                    key={tool.name}
-                                    tool={tool}
-                                    stats={toolStats.get(tool.name)}
-                                    expanded={expanded.has(tool.name)}
-                                    onToggle={() => toggle(tool.name)}
-                                    zh={zh}
-                                    t={t}
-                                />
-                            ))}
-                        </AssetGrid>
-                    )}
-                </main>
-            </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {availableCategories.map((cat) => (
+                            <Pill
+                                key={cat}
+                                active={categoryFilters.has(cat)}
+                                count={categoryCounts.get(cat) || 0}
+                                dot={toolCategoryDot(cat)}
+                                onClick={() => toggleCategory(cat)}
+                            >
+                                {categoryLabel(cat, zh)}
+                            </Pill>
+                        ))}
+                        <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />
+                        <Pill active={readOnlyOnly} onClick={() => setReadOnlyOnly((value) => !value)}>
+                            read-only
+                        </Pill>
+                        {activeFilterCount > 0 && (
+                            <button type="button" onClick={clearFilters} className="ml-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
+                                {zh ? '清除' : 'Clear'}
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {isLoading ? (
+                    <AssetGrid>
+                        {Array.from({ length: 6 }).map((_, index) => (
+                            <CardSkeleton key={index} />
+                        ))}
+                    </AssetGrid>
+                ) : filtered.length === 0 ? (
+                    <EmptyState
+                        icon={<Wrench className="h-10 w-10" />}
+                        title={zh ? '暂无匹配工具' : 'No matching tools'}
+                        description={zh ? '尝试调整分类或搜索关键词。' : 'Try another category or search term.'}
+                    />
+                ) : (
+                    <AssetGrid>
+                        {filtered.map((tool) => (
+                            <ToolCard
+                                key={tool.name}
+                                tool={tool}
+                                stats={toolStats.get(tool.name)}
+                                expanded={expanded.has(tool.name)}
+                                onToggle={() => toggle(tool.name)}
+                                zh={zh}
+                                t={t}
+                            />
+                        ))}
+                    </AssetGrid>
+                )}
+            </main>
         </div>
     )
 }

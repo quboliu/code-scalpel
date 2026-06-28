@@ -2,22 +2,22 @@
 
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, GitBranch, ListChecks, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronRight, GitBranch, ListChecks, Search } from 'lucide-react'
 import { api, type Skill } from '@/lib/api'
 import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
-import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
+import { Pill } from '@/components/tack/Pill'
 import { useI18n } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 
 // 工作流 = 「流程式」执行模式的技能（task 202605200632-unify-skill-set）。
 // 内置 strategy 与文档抽取 workflow 已统一进 skills 表，此页只读展示。
 
 const NAMESPACE_OPTIONS = ['doc', 'common', 'code', 'draw', 'system'] as const
+const CATEGORY_ORDER = ['analysis', 'exploration', 'generation', 'custom'] as const
 
 type SkillNamespace = (typeof NAMESPACE_OPTIONS)[number]
 type NamespaceFilter = 'all' | SkillNamespace
@@ -56,6 +56,16 @@ function categoryLabel(category: string, zh: boolean) {
     return zh ? item.zh : item.en
 }
 
+function categoryDot(category: string) {
+    const dots: Record<string, string> = {
+        analysis: '#2563eb',
+        exploration: '#d97706',
+        generation: '#7c3aed',
+        custom: '#6b7280',
+    }
+    return dots[category] || '#9ca3af'
+}
+
 function namespaceIconClass(namespace: SkillNamespace) {
     if (namespace === 'doc') return 'border-sky-100 bg-sky-50 text-sky-700'
     if (namespace === 'code') return 'border-emerald-100 bg-emerald-50 text-emerald-700'
@@ -76,9 +86,10 @@ function parseSteps(json: string): Step[] {
 export default function WorkflowsPage() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
+    const [search, setSearch] = useState('')
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
-    const [namespaceFilter, setNamespaceFilter] = useState<NamespaceFilter>('all')
-    const [filtersOpen, setFiltersOpen] = useState(false)
+    const [categoryFilters, setCategoryFilters] = useState<Set<string>>(new Set())
+    const [namespaceFilters, setNamespaceFilters] = useState<Set<SkillNamespace>>(new Set())
 
     const { data, isLoading } = useQuery({
         queryKey: ['tack-workflows'],
@@ -100,13 +111,44 @@ export default function WorkflowsPage() {
         return counts
     }, [strategySkills])
 
-    const workflows = useMemo(
-        () =>
-            namespaceFilter === 'all'
-                ? strategySkills
-                : strategySkills.filter((workflow) => getSkillNamespace(workflow) === namespaceFilter),
-        [namespaceFilter, strategySkills],
-    )
+    const categoryCounts = useMemo(() => {
+        const counts = new Map<string, number>()
+        for (const workflow of strategySkills) counts.set(workflow.category, (counts.get(workflow.category) || 0) + 1)
+        return counts
+    }, [strategySkills])
+
+    const orderedCategories = useMemo(() => {
+        const extras = Array.from(categoryCounts.keys()).filter((category) => !CATEGORY_ORDER.includes(category as (typeof CATEGORY_ORDER)[number]))
+        return [...CATEGORY_ORDER.filter((category) => categoryCounts.has(category)), ...extras]
+    }, [categoryCounts])
+
+    const orderedNamespaces = useMemo(() => NAMESPACE_OPTIONS.filter((namespace) => namespaceCounts[namespace] > 0), [namespaceCounts])
+
+    const workflows = useMemo(() => {
+        const q = search.trim().toLowerCase()
+        return strategySkills.filter((workflow) => {
+            if (categoryFilters.size > 0 && !categoryFilters.has(workflow.category)) return false
+            if (namespaceFilters.size > 0 && !namespaceFilters.has(getSkillNamespace(workflow))) return false
+            if (!q) return true
+            return [workflow.name, workflow.slug, workflow.description || '', workflow.category, getSkillNamespace(workflow)].some((value) => value.toLowerCase().includes(q))
+        })
+    }, [categoryFilters, namespaceFilters, search, strategySkills])
+
+    const toggleCategory = (category: string) => {
+        setCategoryFilters((prev) => {
+            const next = new Set(prev)
+            next.has(category) ? next.delete(category) : next.add(category)
+            return next
+        })
+    }
+
+    const toggleNamespace = (namespace: SkillNamespace) => {
+        setNamespaceFilters((prev) => {
+            const next = new Set(prev)
+            next.has(namespace) ? next.delete(namespace) : next.add(namespace)
+            return next
+        })
+    }
 
     const toggle = (slug: string) => {
         setExpanded((prev) => {
@@ -117,31 +159,11 @@ export default function WorkflowsPage() {
         })
     }
 
-    const filterSections: FilterRailSection[] = [
-        {
-            id: 'namespace',
-            title: 'Namespace',
-            items: [
-                {
-                    id: 'all',
-                    label: namespaceLabel('all', zh),
-                    selected: namespaceFilter === 'all',
-                    onToggle: () => setNamespaceFilter('all'),
-                    count: strategySkills.length,
-                    icon: <Sparkles className="h-3.5 w-3.5" />,
-                },
-                ...NAMESPACE_OPTIONS.map((namespace) => ({
-                    id: namespace,
-                    label: namespaceLabel(namespace, zh),
-                    selected: namespaceFilter === namespace,
-                    onToggle: () => setNamespaceFilter(namespaceFilter === namespace ? 'all' : namespace),
-                    count: namespaceCounts[namespace],
-                    disabled: namespaceCounts[namespace] === 0 && namespaceFilter !== namespace,
-                    icon: <GitBranch className="h-3.5 w-3.5" />,
-                })),
-            ],
-        },
-    ]
+    const activeFilterCount = categoryFilters.size + namespaceFilters.size
+    const clearFilters = () => {
+        setCategoryFilters(new Set<string>())
+        setNamespaceFilters(new Set<SkillNamespace>())
+    }
 
     const countLabel = `${workflows.length}${workflows.length !== strategySkills.length ? ` / ${strategySkills.length}` : ''} ${
         zh ? '个工作流' : workflows.length === 1 ? 'workflow' : 'workflows'
@@ -159,88 +181,82 @@ export default function WorkflowsPage() {
                 }
             />
 
-            <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
-                <FilterRail
-                    title={zh ? '筛选' : 'Filters'}
-                    activeCount={namespaceFilter === 'all' ? 0 : 1}
-                    sections={filterSections}
-                    clearLabel={zh ? '清除' : 'Clear'}
-                    onClear={() => setNamespaceFilter('all')}
-                    className="sticky top-4 hidden self-start lg:block"
-                />
-
-                <main className="min-w-0 space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                        <div className="text-[12px] leading-5 text-neutral-500">
-                            {zh
-                                ? '流程式技能来自 skills 表中的 strategy 执行模式。'
-                                : 'Workflow entries come from strategy-mode skills.'}
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setFiltersOpen((value) => !value)}
-                            className={cn(
-                                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
-                                filtersOpen || namespaceFilter !== 'all'
-                                    ? 'border-neutral-900 text-neutral-950'
-                                    : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950',
-                            )}
-                        >
-                            <SlidersHorizontal className="h-3.5 w-3.5" />
-                            {zh ? '筛选' : 'Filters'}
-                            {namespaceFilter !== 'all' && (
-                                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                                    1
-                                </span>
-                            )}
-                        </button>
+            <main className="min-w-0 space-y-4">
+                <div className="mb-4 space-y-2 border-b border-gray-100 pb-4 dark:border-gray-800">
+                    <div className="relative max-w-xs">
+                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                        <input
+                            type="search"
+                            aria-label={zh ? '搜索工作流' : 'Search workflows'}
+                            placeholder={zh ? '搜索工作流...' : 'Search workflows...'}
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
+                        />
                     </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {orderedCategories.map((category) => (
+                            <Pill
+                                key={category}
+                                active={categoryFilters.has(category)}
+                                count={categoryCounts.get(category) || 0}
+                                dot={categoryDot(category)}
+                                onClick={() => toggleCategory(category)}
+                            >
+                                {categoryLabel(category, zh)}
+                            </Pill>
+                        ))}
+                        {orderedNamespaces.length > 0 && <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />}
+                        {orderedNamespaces.map((namespace) => (
+                            <Pill
+                                key={namespace}
+                                active={namespaceFilters.has(namespace)}
+                                count={namespaceCounts[namespace]}
+                                onClick={() => toggleNamespace(namespace)}
+                            >
+                                {namespaceLabel(namespace, zh)}
+                            </Pill>
+                        ))}
+                        {activeFilterCount > 0 && (
+                            <button type="button" onClick={clearFilters} className="ml-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
+                                {zh ? `清除 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
+                            </button>
+                        )}
+                    </div>
+                </div>
 
-                    {filtersOpen && (
-                        <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
-                            <FilterRail
-                                title={zh ? '筛选' : 'Filters'}
-                                activeCount={namespaceFilter === 'all' ? 0 : 1}
-                                sections={filterSections}
-                                clearLabel={zh ? '清除' : 'Clear'}
-                                onClear={() => setNamespaceFilter('all')}
+                {isLoading ? (
+                    <AssetGrid>
+                        {Array.from({ length: 6 }).map((_, index) => (
+                            <CardSkeleton key={index} />
+                        ))}
+                    </AssetGrid>
+                ) : strategySkills.length === 0 ? (
+                    <EmptyState
+                        icon={<GitBranch className="h-10 w-10" />}
+                        title={zh ? '尚无工作流' : 'No workflows yet'}
+                        description={t('tack.workflows.empty')}
+                    />
+                ) : workflows.length === 0 ? (
+                    <EmptyState
+                        icon={<GitBranch className="h-10 w-10" />}
+                        title={zh ? '当前筛选下暂无工作流' : 'No workflows match these filters'}
+                        description={zh ? '调整搜索、分类或 namespace。' : 'Adjust search, category, or namespace filters.'}
+                    />
+                ) : (
+                    <AssetGrid>
+                        {workflows.map((workflow) => (
+                            <WorkflowCard
+                                key={workflow.slug}
+                                workflow={workflow}
+                                expanded={expanded.has(workflow.slug)}
+                                onToggle={() => toggle(workflow.slug)}
+                                zh={zh}
                             />
-                        </div>
-                    )}
-
-                    {isLoading ? (
-                        <AssetGrid>
-                            {Array.from({ length: 6 }).map((_, index) => (
-                                <CardSkeleton key={index} />
-                            ))}
-                        </AssetGrid>
-                    ) : strategySkills.length === 0 ? (
-                        <EmptyState
-                            icon={<GitBranch className="h-10 w-10" />}
-                            title={zh ? '尚无工作流' : 'No workflows yet'}
-                            description={t('tack.workflows.empty')}
-                        />
-                    ) : workflows.length === 0 ? (
-                        <EmptyState
-                            icon={<GitBranch className="h-10 w-10" />}
-                            title={zh ? '当前 namespace 下暂无工作流' : 'No workflows in this namespace'}
-                            description={zh ? '切换 namespace 或清除筛选。' : 'Switch namespace or clear filters.'}
-                        />
-                    ) : (
-                        <AssetGrid>
-                            {workflows.map((workflow) => (
-                                <WorkflowCard
-                                    key={workflow.slug}
-                                    workflow={workflow}
-                                    expanded={expanded.has(workflow.slug)}
-                                    onToggle={() => toggle(workflow.slug)}
-                                    zh={zh}
-                                />
-                            ))}
-                        </AssetGrid>
-                    )}
-                </main>
-            </div>
+                        ))}
+                    </AssetGrid>
+                )}
+            </main>
         </div>
     )
 }
