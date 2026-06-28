@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Code2, Files, GitBranch, List, Maximize2, Minimize2, PanelLeft, Search } from 'lucide-react'
+import { Code2, Files, GitBranch, Globe2, LayoutDashboard, List, Maximize2, MessageSquare, Minimize2, PanelLeft, Search } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { CodesetQaDrawer } from '@/components/codeset-workspace/CodesetQaDrawer'
 import { useI18n } from '@/lib/i18n'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { cn } from '@/lib/utils'
@@ -61,6 +62,7 @@ export default function FileBrowserPage() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [filter, setFilter] = useState('')
     const [graphFilterOn, setGraphFilterOn] = useState(false)
+    const [qaOpen, setQaOpen] = useState(false)
 
     const selectedPath = searchParams.get('path')
     const modeParam = searchParams.get('mode')
@@ -494,10 +496,27 @@ export default function FileBrowserPage() {
                         {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
                     </button>
                     <Link href={`/codesets/${projectId}/graph`}>
-                        <Button variant="outline" size="sm" className="h-7 rounded-lg border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] text-[11px] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
-                            {t('common.openGraph')}
+                        <Button variant="outline" size="sm" className="h-7 gap-1 rounded-lg border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-2 text-[11px] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
+                            <Globe2 className="h-3.5 w-3.5" />
+                            map
                         </Button>
                     </Link>
+                    <Link href={`/codesets/${projectId}/graph?view=cards`}>
+                        <Button variant="outline" size="sm" className="h-7 gap-1 rounded-lg border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-2 text-[11px] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
+                            <LayoutDashboard className="h-3.5 w-3.5" />
+                            card
+                        </Button>
+                    </Link>
+                    <Button
+                        type="button"
+                        variant={qaOpen ? 'secondary' : 'primary'}
+                        size="sm"
+                        onClick={() => setQaOpen((open) => !open)}
+                        className="h-7 gap-1 rounded-lg px-2 text-[11px]"
+                    >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                        QA
+                    </Button>
                 </div>
             </div>
 
@@ -671,6 +690,13 @@ export default function FileBrowserPage() {
                     )}
                     </div>
                 </div>
+                {qaOpen ? (
+                    <CodesetQaDrawer
+                        projectId={projectId}
+                        activePath={selectedPath || ''}
+                        onClose={() => setQaOpen(false)}
+                    />
+                ) : null}
             </div>
 
             <CommandPalette

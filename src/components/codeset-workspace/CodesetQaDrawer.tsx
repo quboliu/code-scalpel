@@ -10,7 +10,7 @@ import type { QASource } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useTaskStore, type QAMessage, type QAToolStep } from '@/stores/useTaskStore'
 
-interface SpaceQaDrawerProps {
+interface CodesetQaDrawerProps {
     projectId: string
     activePath: string
     onClose: () => void
@@ -106,7 +106,7 @@ function AssistantMessage({ message, projectId }: { message: QAMessage; projectI
                     compact
                     preview
                     fileLinkBase={`/codesets/${projectId}/files`}
-                    className="space-qa-markdown"
+                    className="codeset-qa-markdown"
                 />
             ) : message.loading ? (
                 <div className="flex items-center gap-1.5 py-1">
@@ -121,7 +121,7 @@ function AssistantMessage({ message, projectId }: { message: QAMessage; projectI
     )
 }
 
-export function SpaceQaDrawer({ projectId, activePath, onClose }: SpaceQaDrawerProps) {
+export function CodesetQaDrawer({ projectId, activePath, onClose }: CodesetQaDrawerProps) {
     const [question, setQuestion] = useState('')
     const tasks = useTaskStore((state) => state.tasks)
     const startQATask = useTaskStore((state) => state.startQATask)

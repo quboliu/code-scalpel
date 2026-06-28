@@ -19,7 +19,7 @@ import { SpaceSidebar } from './sidebar/SpaceSidebar'
 import { SpaceTabs } from './workspace/SpaceTabs'
 import { SpaceToolbar, type CsvMode, type MarkdownMode } from './workspace/SpaceToolbar'
 import { SpaceEditorHost } from './workspace/SpaceEditorHost'
-import { SpaceQaDrawer } from './workspace/SpaceQaDrawer'
+import { CodesetQaDrawer } from '@/components/codeset-workspace/CodesetQaDrawer'
 import type { MarkdownEditorHandle } from './editors/MarkdownEditor'
 
 interface SpaceShellProps {
@@ -572,7 +572,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                 </div>
             </section>
             {qaOpen ? (
-                <SpaceQaDrawer
+                <CodesetQaDrawer
                     projectId={projectId}
                     activePath={selectedPath}
                     onClose={() => setQaOpen(false)}
