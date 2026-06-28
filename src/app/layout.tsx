@@ -33,7 +33,7 @@ export default function RootLayout({
 }) {
     return (
         <html lang="en">
-            <body className="font-sans">
+            <body className="bg-white text-black dark:bg-gray-950 dark:text-gray-100" style={{ fontSize: 16 }}>
                 <Providers>
                     {children}
                 </Providers>
