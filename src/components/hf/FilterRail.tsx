@@ -43,7 +43,7 @@ export function FilterRail({ title, activeCount = 0, sections, clearLabel, onCle
                 <div className="mb-1 flex items-center justify-between gap-3 px-1">
                     {title && (
                         <div className="flex items-center gap-2">
-                            <h2 className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{title}</h2>
+                            <span className="text-[11px] font-semibold uppercase leading-[16.5px] tracking-wide text-gray-400">{title}</span>
                             {activeCount > 0 && (
                                 <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-black px-1 text-[10px] font-semibold leading-none text-white dark:bg-white dark:text-black">
                                     {activeCount}
@@ -78,8 +78,8 @@ function FilterRailFacet({ section, showCounts }: { section: FilterRailSection; 
     if (section.content) {
         return (
             <section className="border-b border-gray-100 py-3 dark:border-gray-800">
-                <div className="mb-2 flex w-full items-center gap-1.5 px-1 text-left">
-                    <span className="text-[13px] font-semibold text-gray-900 dark:text-gray-100">{section.title}</span>
+                <div className="mb-2 flex w-full items-center gap-1.5 px-1 text-left leading-[21px]">
+                    <span className="text-[13px] font-semibold leading-[19.5px] text-gray-900 dark:text-gray-100">{section.title}</span>
                     {section.badge ? (
                         <span className="rounded-full bg-black px-1.5 text-[10px] text-white dark:bg-white dark:text-black">
                             {section.badge}
@@ -105,8 +105,8 @@ function FilterRailFacet({ section, showCounts }: { section: FilterRailSection; 
 
     return (
         <section className="border-b border-gray-100 py-3 dark:border-gray-800">
-            <button type="button" onClick={() => setOpen((value) => !value)} className="mb-2 flex w-full items-center gap-1.5 px-1 text-left">
-                <span className="text-[13px] font-semibold text-gray-900 dark:text-gray-100">{section.title}</span>
+            <button type="button" onClick={() => setOpen((value) => !value)} className="mb-2 flex w-full items-center gap-1.5 px-1 text-left leading-[21px]">
+                <span className="text-[13px] font-semibold leading-[19.5px] text-gray-900 dark:text-gray-100">{section.title}</span>
                 {selectedCount > 0 && (
                     <span className="rounded-full bg-black px-1.5 text-[10px] leading-4 text-white dark:bg-white dark:text-black">
                         {selectedCount}
