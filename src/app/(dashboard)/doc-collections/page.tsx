@@ -442,7 +442,7 @@ export default function DocCollectionsPage() {
         <Tabs
             value={activeView}
             onValueChange={(value) => setActiveView(value as 'articles' | 'templates')}
-            className="flex min-h-[calc(100vh-3.5rem)] flex-col bg-white text-foreground"
+            className="flex h-[calc(100vh-3.5rem)] min-h-0 flex-col overflow-hidden bg-white text-foreground"
         >
             {activeView === 'templates' && !paradigmWorkbenchActive ? (
                 <div className="border-b border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950">
@@ -470,9 +470,9 @@ export default function DocCollectionsPage() {
                 />
             )}
 
-            <TabsContent value="articles" className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
-                <div className="pwc">
-                    <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+            <TabsContent value="articles" className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white lg:overflow-hidden dark:bg-gray-950">
+                <div className="pwc h-full min-h-0">
+                    <div className="min-h-0 lg:grid lg:h-full lg:grid-cols-12 lg:items-start lg:gap-6">
                         <aside className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
                             <FilterRail
                                 title={locale === 'zh' ? '筛选' : 'Filters'}
@@ -484,7 +484,7 @@ export default function DocCollectionsPage() {
                             {tagManagerAction}
                         </aside>
 
-                        <div className="min-w-0 lg:col-span-9">
+                        <main className="min-w-0 lg:col-span-9 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
                             <div className="mb-3 flex flex-wrap items-center gap-3">
                                 <div className="flex items-baseline gap-2 text-lg">
                                     <h1 className="font-semibold leading-7">{locale === 'zh' ? '文章' : 'Articles'}</h1>
@@ -661,7 +661,7 @@ export default function DocCollectionsPage() {
                                     })}
                                 </div>
                             )}
-                        </div>
+                        </main>
                     </div>
                 </div>
             </TabsContent>
