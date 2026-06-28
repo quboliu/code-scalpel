@@ -13,7 +13,7 @@
  * 后端走 store 复用的 /cody/* SSE，本组件不碰后端。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, MessageSquare, Minimize2, Plus, Trash2 } from 'lucide-react'
@@ -66,6 +66,7 @@ function formatConversationTranscript(messages: CodyMessage[], streamingText?: s
 export function Cody() {
     const form = useCodyStore((s) => s.form)
     const position = useCodyStore((s) => s.position)
+    const launchAnchor = useCodyStore((s) => s.launchAnchor)
     const messages = useCodyStore((s) => s.messages)
     const stream = useCodyStore((s) => s.stream)
     const conversationId = useCodyStore((s) => s.conversationId)
@@ -125,6 +126,8 @@ export function Cody() {
     const endRef = useRef<HTMLDivElement>(null)
     const shellRef = useRef<HTMLDivElement>(null)
     const lastParrotClickRef = useRef(0)
+    const previousFormRef = useRef(form)
+    const flightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
     const isInline = form === 'inline'
     const isBar = form === 'bar'
@@ -151,6 +154,16 @@ export function Cody() {
     const panelTargetHeight = clampPanelHeight(size?.panelHeight ?? PANEL_HEIGHT)
     const hasComposerContext = composerRefs.length > 0 || Boolean(composerCommand)
     const barTargetHeight = hasComposerContext ? 104 : BAR_HEIGHT
+    const inlineAnchor = launchAnchor ?? { left: PERCH.left, top: PERCH.top }
+
+    const flightBeat = useCallback(() => {
+        if (flightTimerRef.current) clearTimeout(flightTimerRef.current)
+        setFlying(true)
+        flightTimerRef.current = setTimeout(() => {
+            setFlying(false)
+            flightTimerRef.current = null
+        }, 650)
+    }, [])
 
     const codyState: CodyState = flying
         ? 'flying'
@@ -249,13 +262,31 @@ export function Cody() {
     const centerX = Math.round((vp.w - targetWidth) / 2)
     const centerY = Math.round(vp.h * 0.16)
     const fx =
-        isFull ? 0 : isInline ? PERCH.left : isNarrow && (isBar || isPanel) ? SHEET_PADDING : clamp(position?.x ?? centerX, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.w - targetWidth - VIEWPORT_PADDING))
+        isFull ? 0 : isInline ? inlineAnchor.left : isNarrow && (isBar || isPanel) ? SHEET_PADDING : clamp(position?.x ?? centerX, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.w - targetWidth - VIEWPORT_PADDING))
     const fy =
         isFull ? 0 : isInline
-            ? PERCH.top
+            ? inlineAnchor.top
             : isNarrow && (isBar || isPanel)
               ? vp.h - targetHeight - SHEET_PADDING
               : clamp(position?.y ?? centerY, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.h - targetHeight - VIEWPORT_PADDING))
+
+    useLayoutEffect(() => {
+        const previousForm = previousFormRef.current
+        if (previousForm === 'inline' && !isInline) {
+            x.set(inlineAnchor.left)
+            y.set(inlineAnchor.top)
+            shellWidth.set(INLINE_SIZE)
+            shellHeight.set(INLINE_SIZE)
+            flightBeat()
+        }
+        if (isInline && !flying) {
+            x.set(inlineAnchor.left)
+            y.set(inlineAnchor.top)
+            shellWidth.set(INLINE_SIZE)
+            shellHeight.set(INLINE_SIZE)
+        }
+        previousFormRef.current = form
+    }, [flightBeat, flying, form, inlineAnchor.left, inlineAnchor.top, isInline, shellHeight, shellWidth, x, y])
 
     // form / 视口变化 → 命令式 animate x/y 到锚点（drag 写同一对 x/y）
     useEffect(() => {
@@ -277,10 +308,6 @@ export function Cody() {
         endRef.current?.scrollIntoView({ behavior: 'smooth' })
     }, [messages, stream.textDelta])
 
-    const flightBeat = () => {
-        setFlying(true)
-        setTimeout(() => setFlying(false), 650)
-    }
     const doSummon = () => {
         flightBeat()
         summon()
@@ -535,12 +562,16 @@ export function Cody() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open])
 
-    if (isInline) return null
+    if (isInline && !flying) return null
 
     return (
         <motion.div
             ref={shellRef}
-            style={{ x, y, width: shellWidth, height: shellHeight, backgroundColor: shellBackground }}
+            style={
+                isInline
+                    ? { x, y, width: shellWidth, height: shellHeight }
+                    : { x, y, width: shellWidth, height: shellHeight, backgroundColor: shellBackground }
+            }
             animate={{ borderRadius: isFull ? 0 : 16 }}
             transition={SHELL}
             drag={draggable}
@@ -549,10 +580,20 @@ export function Cody() {
             dragMomentum={false}
             dragElastic={0.06}
             onDragEnd={() => setPosition({ x: x.get(), y: y.get() })}
-            // 注意：不要加 `relative` —— 会覆盖基础的 `fixed`，使 bar/panel 在长页面
-            // 脱离视口定位、随滚动跑到文档底部（fixed 本身已是 absolute 子元素的定位上下文）。
-            className="fixed left-0 top-0 z-[60] flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-background/80 text-foreground shadow-2xl shadow-black/20 backdrop-blur-xl"
+            className={`fixed left-0 top-0 z-[60] flex flex-col text-foreground ${
+                isInline
+                    ? 'pointer-events-none overflow-visible'
+                    : // 注意：不要加 `relative` —— 会覆盖基础的 `fixed`，使 bar/panel 在长页面
+                      // 脱离视口定位、随滚动跑到文档底部（fixed 本身已是 absolute 子元素的定位上下文）。
+                      'overflow-hidden rounded-2xl border border-border/50 bg-background/80 shadow-2xl shadow-black/20 backdrop-blur-xl'
+            }`}
         >
+            {isInline && flying && (
+                <div className="flex h-full w-full items-center justify-center">
+                    <CodyParrot size={30} state="flying" />
+                </div>
+            )}
+
             {/* bar：居中横条输入条 */}
             {isBar && (
                 <div className="flex h-full cursor-grab items-center gap-3 px-4 active:cursor-grabbing" onPointerDown={startDrag}>

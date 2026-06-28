@@ -8,6 +8,7 @@ import { useCodyPageContextStore } from './useCodyPageContextStore'
 import type { ComposerCommand, ComposerReference } from '@/components/composer'
 
 export type CodyForm = 'inline' | 'bar' | 'panel' | 'fullscreen'
+export type CodyLaunchAnchor = { left: number; top: number }
 
 interface CodySize {
     barWidth: number
@@ -39,6 +40,7 @@ interface CodyState {
     form: CodyForm
     position: { x: number; y: number } | null
     size: CodySize | null
+    launchAnchor: CodyLaunchAnchor | null
 
     // Streaming
     stream: CodyStreamState
@@ -62,6 +64,7 @@ interface CodyState {
     toggleFullscreen: () => void
     setSize: (size: Partial<CodySize>) => void
     setPosition: (pos: { x: number; y: number }) => void
+    setLaunchAnchor: (anchor: CodyLaunchAnchor | null) => void
     deleteConversation: (id: string) => Promise<void>
     newConversation: () => void
     setGlassOpacity: (glassOpacity: number) => void
@@ -371,6 +374,7 @@ export const useCodyStore = create<CodyState>()(
                 form: 'inline',
                 position: null,
                 size: null,
+                launchAnchor: null,
 
                 sendMessage: async (content, references, command) =>
                     sendMessageInternal(content, { references, command }),
@@ -435,6 +439,8 @@ export const useCodyStore = create<CodyState>()(
                     }),
 
                 setPosition: (pos: { x: number; y: number }) => set({ position: pos }),
+
+                setLaunchAnchor: (anchor: CodyLaunchAnchor | null) => set({ launchAnchor: anchor }),
 
                 deleteConversation: async (id: string) => {
                     try {

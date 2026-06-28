@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -26,6 +26,8 @@ import { useCodyStore } from '@/stores/useCodyStore'
 import { CodyParrot, type CodyState } from '@/components/cody/CodyParrot'
 import { Logo } from './logo'
 
+const CODY_INLINE_SIZE = 40
+
 export function TopNavbar() {
     const pathname = usePathname()
     const router = useRouter()
@@ -35,6 +37,8 @@ export function TopNavbar() {
     const codyStream = useCodyStore((s) => s.stream)
     const summonCody = useCodyStore((s) => s.summon)
     const expandCody = useCodyStore((s) => s.expand)
+    const setCodyLaunchAnchor = useCodyStore((s) => s.setLaunchAnchor)
+    const codyLauncherRef = useRef<HTMLButtonElement | null>(null)
     const [mobileOpen, setMobileOpen] = useState(false)
     const [globalSearch, setGlobalSearch] = useState('')
     const [dark, setDark] = useState(false)
@@ -88,9 +92,27 @@ export function TopNavbar() {
             : codyStream.status === 'done' && codyStream.result
               ? 'has-response'
               : 'idle'
+
+    const syncCodyLaunchAnchor = useCallback(() => {
+        const node = codyLauncherRef.current
+        if (!node) return
+        const rect = node.getBoundingClientRect()
+        setCodyLaunchAnchor({
+            left: Math.round(rect.left + rect.width / 2 - CODY_INLINE_SIZE / 2),
+            top: Math.round(rect.top + rect.height / 2 - CODY_INLINE_SIZE / 2),
+        })
+    }, [setCodyLaunchAnchor])
+
+    useEffect(() => {
+        syncCodyLaunchAnchor()
+        window.addEventListener('resize', syncCodyLaunchAnchor)
+        return () => window.removeEventListener('resize', syncCodyLaunchAnchor)
+    }, [syncCodyLaunchAnchor, pathname, mobileOpen])
+
     const handleCodyLauncherClick = (event: MouseEvent<HTMLButtonElement>) => {
         event.preventDefault()
         event.stopPropagation()
+        syncCodyLaunchAnchor()
         if (codyForm === 'inline') {
             summonCody()
         } else if (codyForm === 'bar') {
@@ -98,8 +120,9 @@ export function TopNavbar() {
         }
         setMobileOpen(false)
     }
-    const searchIcon = (
+    const renderCodyLauncher = () => (
         <button
+            ref={codyLauncherRef}
             type="button"
             onClick={handleCodyLauncherClick}
             onMouseDown={(event) => event.preventDefault()}
@@ -133,7 +156,7 @@ export function TopNavbar() {
                                 value={globalSearch}
                                 onChange={(event) => setGlobalSearch(event.target.value)}
                             />
-                            {searchIcon}
+                            {renderCodyLauncher()}
                         </form>
                     </div>
 
@@ -238,7 +261,7 @@ export function TopNavbar() {
                                 value={globalSearch}
                                 onChange={(event) => setGlobalSearch(event.target.value)}
                             />
-                            {searchIcon}
+                            {renderCodyLauncher()}
                         </form>
                         <div className="space-y-0.5">
                             {navItems.map((item) => {
