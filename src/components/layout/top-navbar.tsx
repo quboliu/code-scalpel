@@ -22,6 +22,7 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { getResolvedModuleNav } from '@/platform/modules/nav'
+import { CodyParrot } from '@/components/cody/CodyParrot'
 import { Logo } from './logo'
 
 export function TopNavbar() {
@@ -77,15 +78,9 @@ export function TopNavbar() {
 
     const navLinkClass = 'group flex items-center px-2 py-0.5 hover:text-indigo-700 dark:hover:text-gray-400'
     const searchIcon = (
-        <svg
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 transform text-gray-400"
-            width="1em"
-            height="1em"
-            viewBox="0 0 32 32"
-            aria-hidden="true"
-        >
-            <path d="M30 28.59L22.45 21A11 11 0 1 0 21 22.45L28.59 30zM5 14a9 9 0 1 1 9 9a9 9 0 0 1-9-9z" fill="currentColor" />
-        </svg>
+        <span className="pointer-events-none absolute left-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center" aria-hidden="true">
+            <CodyParrot size={18} state="idle" />
+        </span>
     )
 
     return (
