@@ -19,6 +19,9 @@ export interface FilterRailSection {
     id: string
     title: ReactNode
     items: FilterRailItem[]
+    badge?: ReactNode
+    content?: ReactNode
+    searchable?: boolean
 }
 
 export interface FilterRailProps {
@@ -28,9 +31,10 @@ export interface FilterRailProps {
     clearLabel?: ReactNode
     onClear?: () => void
     className?: string
+    showCounts?: boolean
 }
 
-export function FilterRail({ title, activeCount = 0, sections, clearLabel, onClear, className }: FilterRailProps) {
+export function FilterRail({ title, activeCount = 0, sections, clearLabel, onClear, className, showCounts = true }: FilterRailProps) {
     return (
         <aside className={cn('bg-white text-sm text-gray-950 dark:bg-gray-950 dark:text-gray-100', className)}>
             {(title || onClear) && (
@@ -58,18 +62,44 @@ export function FilterRail({ title, activeCount = 0, sections, clearLabel, onCle
             )}
 
             {sections.map((section) => (
-                <FilterRailFacet key={section.id} section={section} />
+                <FilterRailFacet key={section.id} section={section} showCounts={showCounts} />
             ))}
         </aside>
     )
 }
 
-function FilterRailFacet({ section }: { section: FilterRailSection }) {
+function FilterRailFacet({ section, showCounts }: { section: FilterRailSection; showCounts: boolean }) {
     const [open, setOpen] = useState(true)
+    const [query, setQuery] = useState('')
+    const [showAll, setShowAll] = useState(false)
+
+    if (section.content) {
+        return (
+            <section className="border-b border-gray-100 py-3 dark:border-gray-800">
+                <div className="mb-2 flex w-full items-center gap-1.5 px-1 text-left">
+                    <span className="text-[13px] font-semibold text-gray-900 dark:text-gray-100">{section.title}</span>
+                    {section.badge ? (
+                        <span className="rounded-full bg-black px-1.5 text-[10px] text-white dark:bg-white dark:text-black">
+                            {section.badge}
+                        </span>
+                    ) : null}
+                </div>
+                <div className="px-1">{section.content}</div>
+            </section>
+        )
+    }
+
     const liveItems = section.items.filter((item) => !item.disabled || item.selected || (item.count ?? 0) > 0)
     const selectedCount = liveItems.filter((item) => item.selected).length
 
     if (!liveItems.length) return null
+
+    const trimmedQuery = query.trim().toLowerCase()
+    const filteredItems = trimmedQuery
+        ? liveItems.filter((item) => String(item.label).toLowerCase().includes(trimmedQuery))
+        : liveItems
+    const limit = 12
+    const visibleItems = showAll ? filteredItems : filteredItems.slice(0, limit)
 
     return (
         <section className="border-b border-gray-100 py-3 dark:border-gray-800">
@@ -91,29 +121,44 @@ function FilterRailFacet({ section }: { section: FilterRailSection }) {
             </button>
 
             {open && (
-                <div className="flex flex-wrap gap-1.5 px-1">
-                    {liveItems.map((item) => (
-                        <button
-                            key={item.id}
-                            type="button"
-                            aria-pressed={item.selected}
-                            disabled={item.disabled}
-                            title={item.title}
-                            onClick={item.onToggle}
-                            className={cn(
-                                'tag max-w-full disabled:cursor-not-allowed disabled:opacity-50',
-                                item.selected ? 'tag-active' : 'tag-white',
-                            )}
-                        >
-                            {item.color ? (
-                                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                            ) : item.icon ? (
-                                <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-gray-400">{item.icon}</span>
-                            ) : null}
-                            <span className="truncate">{item.label}</span>
-                            {item.count !== undefined && <span className="text-gray-400">{item.count}</span>}
-                        </button>
-                    ))}
+                <div className="px-1">
+                    {section.searchable && liveItems.length > limit ? (
+                        <input
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            placeholder={`Filter ${section.title} by name`}
+                            className="mb-2 h-7 w-full rounded-full border border-gray-200/70 bg-white pl-3 pr-3 text-sm placeholder-gray-400 outline-none dark:border-gray-700 dark:bg-gray-950"
+                        />
+                    ) : null}
+                    <div className="flex flex-wrap gap-1.5">
+                        {visibleItems.map((item) => (
+                            <button
+                                key={item.id}
+                                type="button"
+                                aria-pressed={item.selected}
+                                disabled={item.disabled}
+                                title={item.title}
+                                onClick={item.onToggle}
+                                className={cn(
+                                    'tag max-w-full disabled:cursor-not-allowed disabled:opacity-50',
+                                    item.selected ? 'tag-active' : 'tag-white',
+                                )}
+                            >
+                                {item.icon ? (
+                                    <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">{item.icon}</span>
+                                ) : item.color ? (
+                                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                                ) : null}
+                                <span className="truncate">{item.label}</span>
+                                {showCounts && item.count !== undefined ? <span className="text-gray-400">{item.count}</span> : null}
+                            </button>
+                        ))}
+                        {filteredItems.length > limit ? (
+                            <button type="button" onClick={() => setShowAll((value) => !value)} className="tag tag-white text-blue-600 dark:text-blue-400">
+                                {showAll ? 'Show less' : `+ ${filteredItems.length - limit}`}
+                            </button>
+                        ) : null}
+                    </div>
                 </div>
             )}
         </section>

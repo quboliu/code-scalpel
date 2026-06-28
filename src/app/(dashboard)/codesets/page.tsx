@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import {
@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { useI18n } from '@/lib/i18n'
 import { langColor } from '@/lib/lang-color'
+import { cn } from '@/lib/utils'
 
 type SortKey = 'updated' | 'size' | 'name' | 'language'
 type CodesetProject = Project & {
@@ -73,6 +74,7 @@ export default function ProjectsPage() {
     const [selectedVis, setSelectedVis] = useState<Set<string>>(new Set())
     const [selectedSource, setSelectedSource] = useState<Set<string>>(new Set())
     const [sort, setSort] = useState<SortKey>('updated')
+    const [sizeRange, setSizeRange] = useState<[number, number]>([0, 1])
     const [filtersOpen, setFiltersOpen] = useState(false) // 窄屏 facet 折叠
 
     const { data, isLoading, error } = useQuery({
@@ -90,11 +92,22 @@ export default function ProjectsPage() {
     const propFacets = useMemo(() => countFacet(projects, propValues), [projects])
     const sourceFacets = useMemo(() => countFacet(projects, (p) => [p.source_type]), [projects])
     const visFacets = useMemo(() => countFacet(projects, (p) => [p.visibility]), [projects])
-    const sizeMin = useMemo(() => Math.min(...projects.map(entitiesOf), 0), [projects])
-    const sizeMax = useMemo(() => Math.max(...projects.map(entitiesOf), 0), [projects])
+    const sizeMin = useMemo(() => {
+        if (!projects.length) return 0
+        return Math.min(...projects.map(entitiesOf))
+    }, [projects])
+    const sizeMax = useMemo(() => {
+        if (!projects.length) return 1
+        return Math.max(...projects.map(entitiesOf))
+    }, [projects])
+    useEffect(() => {
+        setSizeRange([sizeMin, sizeMax])
+    }, [sizeMin, sizeMax])
+    const sizeActive = sizeRange[0] > sizeMin || sizeRange[1] < sizeMax
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase()
+        const [rangeMin, rangeMax] = sizeRange
         const list = projects.filter((p) => {
             if (q) {
                 const hay = [p.name, p.description || '', p.language || ''].join(' ').toLowerCase()
@@ -108,6 +121,7 @@ export default function ProjectsPage() {
             if (selectedProps.size > 0 && !propValues(p).some((v) => selectedProps.has(v))) return false
             if (selectedVis.size > 0 && !selectedVis.has(p.visibility)) return false
             if (selectedSource.size > 0 && !selectedSource.has(p.source_type)) return false
+            if (entitiesOf(p) < rangeMin || entitiesOf(p) > rangeMax) return false
             return true
         })
         const sorted = [...list]
@@ -125,7 +139,7 @@ export default function ProjectsPage() {
             }
         })
         return sorted
-    }, [projects, query, selectedFrameworks, selectedKinds, selectedLangs, selectedLicenses, selectedProps, selectedSource, selectedStatus, selectedVis, sort])
+    }, [projects, query, selectedFrameworks, selectedKinds, selectedLangs, selectedLicenses, selectedProps, selectedSource, selectedStatus, selectedVis, sizeRange, sort])
 
     const activeFilterCount =
         selectedKinds.size +
@@ -135,7 +149,8 @@ export default function ProjectsPage() {
         selectedLicenses.size +
         selectedProps.size +
         selectedVis.size +
-        selectedSource.size
+        selectedSource.size +
+        (sizeActive ? 1 : 0)
 
     const toggleSet = (setter: Dispatch<SetStateAction<Set<string>>>, val: string) =>
         setter((prev) => {
@@ -153,6 +168,7 @@ export default function ProjectsPage() {
         setSelectedProps(new Set())
         setSelectedVis(new Set())
         setSelectedSource(new Set())
+        setSizeRange([sizeMin, sizeMax])
     }
 
     const filterSections: FilterRailSection[] = [
@@ -170,17 +186,20 @@ export default function ProjectsPage() {
         {
             id: 'framework',
             title: 'Libraries',
+            searchable: true,
             items: frameworkFacets.map((f) => ({
                 id: f.value,
                 label: f.value,
                 selected: selectedFrameworks.has(f.value),
                 onToggle: () => toggleSet(setSelectedFrameworks, f.value),
                 count: f.count,
+                icon: iconForFilter(frameworkIcon(f.value)),
             })),
         },
         {
             id: 'language',
             title: 'Languages',
+            searchable: true,
             items: langFacets.map((f) => ({
                 id: f.value,
                 label: f.value,
@@ -188,19 +207,17 @@ export default function ProjectsPage() {
                 onToggle: () => toggleSet(setSelectedLangs, f.value),
                 count: f.count,
                 color: langColor(f.value),
+                icon: iconForFilter(langIcon(f.value)),
             })),
         },
         {
             id: 'size',
             title: 'Size (entities)',
-            items: [
-                {
-                    id: 'size-range',
-                    label: `${formatCompactCount(sizeMin)} ${formatCompactCount(sizeMax)}`,
-                    selected: false,
-                    onToggle: () => undefined,
-                },
-            ],
+            badge: sizeActive ? `${formatCompactCount(sizeRange[0])}–${formatCompactCount(sizeRange[1])}` : undefined,
+            items: [],
+            content: sizeMax > sizeMin ? (
+                <SizeRangeControl min={sizeMin} max={sizeMax} value={sizeRange} onChange={setSizeRange} />
+            ) : null,
         },
         {
             id: 'status',
@@ -318,6 +335,7 @@ export default function ProjectsPage() {
                 sections={filterSections}
                 clearLabel="Clear"
                 onClear={clearAll}
+                showCounts={false}
                 className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
             />
 
@@ -376,6 +394,7 @@ export default function ProjectsPage() {
                             sections={filterSections}
                             clearLabel="Clear"
                             onClear={clearAll}
+                            showCounts={false}
                         />
                     </div>
                 )}
@@ -430,6 +449,12 @@ export default function ProjectsPage() {
                                 {VIS_TEXT[v] || v}
                             </FilterChip>
                         ))}
+                        {sizeActive ? (
+                            <FilterChip key="size" onRemove={() => setSizeRange([sizeMin, sizeMax])} removeLabel="Remove filter">
+                                <span className="text-gray-400">Size:</span>
+                                {formatCompactCount(sizeRange[0])}–{formatCompactCount(sizeRange[1])}
+                            </FilterChip>
+                        ) : null}
                         <button type="button" onClick={clearAll} className="px-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
                             Clear all
                         </button>
@@ -489,6 +514,70 @@ function FilterChip({
                 <X className="h-3 w-3" />
             </button>
         </span>
+    )
+}
+
+function SizeRangeControl({
+    min,
+    max,
+    value,
+    onChange,
+}: {
+    min: number
+    max: number
+    value: [number, number]
+    onChange: (value: [number, number]) => void
+}) {
+    const spread = Math.max(1, max - min)
+    const low = Math.min(value[0], value[1])
+    const high = Math.max(value[0], value[1])
+    const lowPct = ((low - min) / spread) * 100
+    const highPct = ((high - min) / spread) * 100
+    const step = Math.max(1, Math.round(spread / 200))
+    const rangeInputClass =
+        'pointer-events-none absolute inset-0 h-5 w-full appearance-none bg-transparent outline-none [&::-webkit-slider-runnable-track]:h-5 [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-gray-300 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-gray-300 [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:shadow-sm [&::-moz-range-track]:bg-transparent'
+
+    const setLower = (next: number) => {
+        onChange([Math.min(next, high), high])
+    }
+    const setUpper = (next: number) => {
+        onChange([low, Math.max(next, low)])
+    }
+
+    return (
+        <>
+            <div className="relative flex h-5 w-full items-center">
+                <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-gray-200 dark:bg-gray-700" />
+                <div
+                    className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-black dark:bg-white"
+                    style={{ left: `${lowPct}%`, right: `${100 - highPct}%` }}
+                />
+                <input
+                    aria-label="Minimum size"
+                    type="range"
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={low}
+                    onChange={(event) => setLower(Number(event.target.value))}
+                    className={cn(rangeInputClass, lowPct > 88 ? 'z-30' : 'z-20')}
+                />
+                <input
+                    aria-label="Maximum size"
+                    type="range"
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={high}
+                    onChange={(event) => setUpper(Number(event.target.value))}
+                    className={cn(rangeInputClass, 'z-10')}
+                />
+            </div>
+            <div className="mt-1 flex justify-between text-[11px] text-gray-400">
+                <span>{formatCompactCount(min)}</span>
+                <span>{formatCompactCount(max)}</span>
+            </div>
+        </>
     )
 }
 
@@ -610,13 +699,100 @@ function statusColor(status: string) {
 
 function formatCompactCount(value: number) {
     if (value >= 1000) {
-        return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1).replace(/\\.0$/, '')}k`
+        return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1).replace(/\.0$/, '')}k`
     }
     return String(value)
 }
 
 function entitiesOf(project: CodesetProject) {
     return project.stats?.entities_total ?? 0
+}
+
+type IconMeta = { src: string; invertDark: boolean }
+
+const LANG_ICON: Record<string, string> = {
+    go: 'go',
+    python: 'python',
+    c: 'c',
+    cpp: 'cpp',
+    'c++': 'cpp',
+    java: 'java',
+    rust: 'rust',
+    typescript: 'typescript',
+    javascript: 'javascript',
+    php: 'php',
+}
+
+function langIcon(language: string | undefined): IconMeta | null {
+    const slug = LANG_ICON[(language || '').toLowerCase()]
+    return slug ? { src: `/lang-icons/${slug}.svg`, invertDark: slug === 'rust' } : null
+}
+
+const FW_DARK = new Set(['express', 'threejs', 'nextjs'])
+const FW_ALIAS: Record<string, string> = {
+    react: 'react',
+    vue: 'vuejs',
+    vuejs: 'vuejs',
+    svelte: 'svelte',
+    sveltejs: 'svelte',
+    sveltekit: 'svelte',
+    express: 'express',
+    jest: 'jest',
+    vite: 'vitejs',
+    vitejs: 'vitejs',
+    webpack: 'webpack',
+    rollup: 'rollup',
+    bun: 'bun',
+    fastapi: 'fastapi',
+    spring: 'spring',
+    springboot: 'spring',
+    django: 'django',
+    flask: 'flask',
+    numpy: 'numpy',
+    pytest: 'pytest',
+    laravel: 'laravel',
+    symfony: 'symfony',
+    qt: 'qt',
+    redux: 'redux',
+    next: 'nextjs',
+    nextjs: 'nextjs',
+    nestjs: 'nestjs',
+    tailwind: 'tailwindcss',
+    tailwindcss: 'tailwindcss',
+    eslint: 'eslint',
+    babel: 'babel',
+    jquery: 'jquery',
+    bootstrap: 'bootstrap',
+    d3: 'd3js',
+    d3js: 'd3js',
+    three: 'threejs',
+    threejs: 'threejs',
+    electron: 'electron',
+    graphql: 'graphql',
+    axios: 'axios',
+    mocha: 'mocha',
+    storybook: 'storybook',
+    vitest: 'vitest',
+    cypress: 'cypressio',
+    jasmine: 'jasmine',
+}
+
+function frameworkIcon(name: string): IconMeta | null {
+    let normalized = (name || '').toLowerCase().replace(/^@/, '')
+    if (normalized.includes('rollup')) normalized = 'rollup'
+    const slug = FW_ALIAS[normalized] || FW_ALIAS[normalized.replace(/[^a-z0-9]/g, '')]
+    return slug ? { src: `/framework-icons/${slug}.svg`, invertDark: FW_DARK.has(slug) } : null
+}
+
+function IconImage({ icon }: { icon: IconMeta }) {
+    return (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={icon.src} alt="" className={cn('h-full w-full flex-none object-contain', icon.invertDark && 'dark:invert')} />
+    )
+}
+
+function iconForFilter(icon: IconMeta | null): ReactNode {
+    return icon ? <IconImage icon={icon} /> : undefined
 }
 
 function filesOf(project: CodesetProject) {
@@ -627,11 +803,17 @@ function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: str
     const status = project.analysis_status || 'none'
     const frameworks = (project.frameworks || []).slice(0, 2)
     const language = project.language || 'Unknown'
+    const languageIcon = langIcon(project.language)
 
     return (
         <Link href={`/codesets/${project.id}`} className="overview-card-wrapper group block p-3" aria-label={project.name}>
             <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ backgroundColor: langColor(project.language) }} />
+                {languageIcon ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={languageIcon.src} alt="" className={cn('h-[18px] w-[18px] flex-none', languageIcon.invertDark && 'dark:invert')} />
+                ) : (
+                    <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ backgroundColor: langColor(project.language) }} />
+                )}
                 <h3 className="min-w-0 flex-1 truncate font-mono text-[15px] font-semibold text-black group-hover:text-blue-700 dark:text-gray-100 dark:group-hover:text-blue-400" title={project.name}>
                     {project.name}
                 </h3>
@@ -654,11 +836,18 @@ function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: str
                 <span className="truncate">{project.kind}</span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1">
-                {frameworks.map((framework) => (
-                    <span key={framework.name} className="tag tag-purple">
-                        {framework.name}
-                    </span>
-                ))}
+                {frameworks.map((framework) => {
+                    const icon = frameworkIcon(framework.name)
+                    return (
+                        <span key={framework.name} className="tag tag-purple">
+                            {icon ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={icon.src} alt="" className={cn('h-3.5 w-3.5 flex-none', icon.invertDark && 'dark:invert')} />
+                            ) : null}
+                            {framework.name}
+                        </span>
+                    )
+                })}
                 {project.license && project.license !== 'Unknown' ? (
                     <span className="tag tag-gray">{project.license}</span>
                 ) : null}
