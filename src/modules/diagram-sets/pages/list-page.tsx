@@ -20,7 +20,7 @@ import {
 } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
 import { DiagramDetailDrawer } from '../components/DiagramDetailDrawer'
 import { useI18n, type Locale } from '@/lib/i18n'
-import { api, type SpaceFileItem } from '@/lib/api'
+import { api, resolveApiBase, type SpaceFileItem } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DiagramParadigmWorkspace } from '@/components/diagram-paradigm/DiagramParadigmWorkspace'
@@ -529,7 +529,7 @@ function DiagramMasonry({
 }
 
 function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; onOpen: () => void; onReindex: () => void }) {
-    const thumbnail = diagram.thumbnail || ''
+    const thumbnail = diagramThumbUrl(diagram)
     const renderable = RENDERABLE_ENGINES.has((diagram.engine || '').toLowerCase())
     const [mode, setMode] = useState<'img' | 'render' | 'placeholder'>(thumbnail ? 'img' : renderable ? 'render' : 'placeholder')
     const visual = mode === 'img' || mode === 'render'
@@ -583,8 +583,16 @@ function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; o
     )
 }
 
+function diagramThumbUrl(diagram: DiagramSetRow): string | null {
+    const thumbnailStatus = (diagram as DiagramSetRow & { thumbnail_status?: string }).thumbnail_status
+    if (!diagram.thumbnail || thumbnailStatus === 'failed') return null
+    if (/^https?:\/\//.test(diagram.thumbnail)) return diagram.thumbnail
+    const normalizedPath = diagram.thumbnail.startsWith('/') ? diagram.thumbnail : `/${diagram.thumbnail}`
+    return `${resolveApiBase()}${normalizedPath}`
+}
+
 function DiagramPlaceholder({ diagram }: { diagram: DiagramSetRow }) {
-    const tags = diagram.tags.map((tag) => tag.tag).slice(0, 4)
+    const tags = diagram.tags.map((tag) => tag.tag).filter((tag) => !TAG_NOISE.has(tag.toLowerCase())).slice(0, 4)
     return (
         <div className="flex min-h-[150px] flex-col gap-2 bg-gradient-to-b from-gray-50 to-white p-4 dark:from-gray-900 dark:to-gray-950">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-gray-400">

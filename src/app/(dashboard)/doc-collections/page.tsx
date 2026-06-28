@@ -347,6 +347,7 @@ export default function DocCollectionsPage() {
                               id: 'all',
                               label: locale === 'zh' ? '全部' : 'All',
                               selected: sourceFilter === 'all',
+                              countAsActive: false,
                               onToggle: () => setSourceFilter('all'),
                               count: visibleDocuments.length + browsableCodesetFiles.length,
                           },

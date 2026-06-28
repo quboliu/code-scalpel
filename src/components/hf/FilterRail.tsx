@@ -8,6 +8,7 @@ export interface FilterRailItem {
     label: ReactNode
     count?: number
     selected: boolean
+    countAsActive?: boolean
     onToggle: () => void
     color?: string
     icon?: ReactNode
@@ -91,7 +92,7 @@ function FilterRailFacet({ section, showCounts }: { section: FilterRailSection; 
     }
 
     const liveItems = section.items.filter((item) => !item.disabled || item.selected || (item.count ?? 0) > 0)
-    const selectedCount = liveItems.filter((item) => item.selected).length
+    const selectedCount = liveItems.filter((item) => item.selected && item.countAsActive !== false).length
 
     if (!liveItems.length) return null
 
