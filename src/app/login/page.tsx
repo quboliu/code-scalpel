@@ -3,6 +3,8 @@
 import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
+import { Cody } from '@/components/cody/Cody'
+import { TopNavbar } from '@/components/layout/top-navbar'
 import { ApiError } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -119,8 +121,12 @@ function LoginForm() {
 
 export default function LoginPage() {
     return (
-        <Suspense fallback={<div className="cs-auth-bg flex-1" />}>
-            <LoginForm />
-        </Suspense>
+        <main className="flex min-h-screen flex-col bg-white text-black dark:bg-gray-950 dark:text-gray-100">
+            <TopNavbar />
+            <Suspense fallback={<div className="cs-auth-bg flex-1" />}>
+                <LoginForm />
+            </Suspense>
+            <Cody />
+        </main>
     )
 }
