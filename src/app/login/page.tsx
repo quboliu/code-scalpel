@@ -1,33 +1,30 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, LockKeyhole } from 'lucide-react'
-import { useAuthStore } from '@/stores/useAuthStore'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { useSearchParams } from 'next/navigation'
 import { ApiError } from '@/lib/api'
-import { LanguageToggle } from '@/components/ui/language-toggle'
 import { useI18n } from '@/lib/i18n'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 const defaultEmail = process.env.NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL || 'admin@codescalpel.local'
 const defaultPassword = process.env.NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD || 'Admin123456!'
 
-export default function LoginPage() {
+function LoginForm() {
     const { t } = useI18n()
-    const router = useRouter()
+    const searchParams = useSearchParams()
+    const redirect = searchParams.get('redirect') || '/codesets'
     const { login, isLoading } = useAuthStore()
     const [email, setEmail] = useState(defaultEmail)
     const [password, setPassword] = useState(defaultPassword)
     const [error, setError] = useState('')
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault()
+    const handleSubmit = async (event: React.FormEvent) => {
+        event.preventDefault()
         setError('')
         try {
             await login(email, password)
-            router.push('/')
+            window.location.href = redirect
         } catch (err) {
             if (err instanceof ApiError) setError(err.message)
             else setError(t('login.errorFallback'))
@@ -35,69 +32,95 @@ export default function LoginPage() {
     }
 
     return (
-        <main className="flex min-h-screen flex-col bg-neutral-50 text-foreground">
-            <header className="flex items-center justify-between px-6 py-4">
-                <Link href="/" className="flex items-center gap-1.5 text-sm text-neutral-500 transition-colors hover:text-neutral-950">
-                    <ArrowLeft className="h-4 w-4" />
-                    {t('login.backToOverview')}
-                </Link>
-                <LanguageToggle />
-            </header>
+        <div className="cs-auth-bg flex flex-1 items-center justify-center px-4 py-12">
+            <div className="relative w-full max-w-md">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                    src="/brand-icon.png"
+                    alt="Code Scalpel"
+                    className="absolute left-1/2 top-0 z-10 h-16 w-16 -translate-x-1/2 -translate-y-1/2"
+                />
+                <div className="rounded-2xl border border-gray-100 bg-white px-8 pb-8 pt-14 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                    <h1 className="text-center text-4xl font-bold tracking-tight">{t('login.title')}</h1>
+                    <p className="mt-1 text-center text-gray-500 dark:text-gray-400">{t('login.subtitle')}</p>
 
-            <div className="flex flex-1 items-center justify-center px-4 py-10 sm:py-12">
-                <div className="w-full max-w-[380px]">
-                    <div className="mb-6 text-center">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src="/brand-wordmark.png" alt="Code Scalpel" className="mx-auto w-40" draggable={false} />
-                        <h1 className="mt-5 text-2xl font-bold tracking-tight text-neutral-950">{t('login.title')}</h1>
-                        <p className="mt-1 text-sm leading-6 text-neutral-500">{t('login.description')}</p>
-                    </div>
+                    {error && (
+                        <div className="mt-6 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-400">
+                            {error}
+                        </div>
+                    )}
 
-                    <div className="rounded-xl border border-black/[0.08] bg-white p-6 shadow-sm">
-                        <form onSubmit={handleSubmit} className="space-y-4">
-                            {error && (
-                                <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">
-                                    {error}
-                                </div>
-                            )}
-                            <div className="rounded-lg border border-black/[0.08] bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
-                                {t('login.prefillHint')}
-                            </div>
-                            <Input
-                                label={t('login.email')}
+                    <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
+                        <div>
+                            <label htmlFor="email" className="block text-sm font-medium text-gray-900 dark:text-gray-200">
+                                {t('login.email')}
+                            </label>
+                            <input
+                                id="email"
                                 type="email"
-                                placeholder={t('login.emailPlaceholder')}
+                                required
                                 value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                required
+                                onChange={(event) => setEmail(event.target.value)}
+                                className="form-input mt-1"
+                                placeholder={t('login.email')}
                                 autoComplete="email"
-                                className="h-10 rounded-full border-black/[0.08] bg-neutral-50/70 focus-visible:ring-black/[0.08]"
                             />
-                            <Input
-                                label={t('login.password')}
-                                type="password"
-                                placeholder={t('login.passwordPlaceholder')}
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                required
-                                autoComplete="current-password"
-                                className="h-10 rounded-full border-black/[0.08] bg-neutral-50/70 focus-visible:ring-black/[0.08]"
-                            />
-                            <Button type="submit" className="h-10 w-full rounded-full" isLoading={isLoading}>
-                                <LockKeyhole className="mr-1.5 h-4 w-4" />
-                                {t('login.submit')}
-                            </Button>
-                        </form>
+                        </div>
 
-                        <p className="mt-5 text-center text-sm text-neutral-500">
-                            {t('login.newHere')}{' '}
-                            <Link href="/register" className="font-semibold text-neutral-950 underline-offset-2 hover:underline">
-                                {t('login.createAccount')}
-                            </Link>
-                        </p>
-                    </div>
+                        <div>
+                            <div className="flex items-center justify-between">
+                                <label htmlFor="password" className="block text-sm font-medium text-gray-900 dark:text-gray-200">
+                                    {t('login.password')}
+                                </label>
+                                <a
+                                    href="#"
+                                    onClick={(event) => event.preventDefault()}
+                                    className="text-sm text-gray-500 underline hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                                >
+                                    {t('login.forgot')}
+                                </a>
+                            </div>
+                            <input
+                                id="password"
+                                type="password"
+                                required
+                                value={password}
+                                onChange={(event) => setPassword(event.target.value)}
+                                className="form-input mt-1"
+                                placeholder={t('login.password')}
+                                autoComplete="current-password"
+                            />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={isLoading}
+                            className="btn mt-2 w-full justify-center py-3 text-base font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {isLoading ? t('login.submitting') : t('login.submit')}
+                        </button>
+                    </form>
+
+                    <p className="mt-5 text-center text-gray-700 dark:text-gray-300">
+                        {t('login.noAccount')}{' '}
+                        <Link href="/register" className="font-medium text-blue-600 hover:underline">
+                            {t('login.signUp')}
+                        </Link>
+                    </p>
+
+                    <p className="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-center text-xs text-gray-500 dark:bg-gray-800/50">
+                        {t('login.demoHint')}
+                    </p>
                 </div>
             </div>
-        </main>
+        </div>
+    )
+}
+
+export default function LoginPage() {
+    return (
+        <Suspense fallback={<div className="cs-auth-bg flex-1" />}>
+            <LoginForm />
+        </Suspense>
     )
 }

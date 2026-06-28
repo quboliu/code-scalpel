@@ -489,6 +489,9 @@
     border-color: rgb(20 28 46 / 1);
     background-color: rgb(3 7 18 / 1);
   }
+  .form-input {
+    @apply block w-full rounded-md border-2 border-gray-200 bg-white px-3 py-2.5 text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-200/50 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100;
+  }
 
   .tag {
     @apply inline-flex flex-none items-center gap-1 rounded-lg border border-transparent bg-gradient-to-b px-1.5 py-0.5 text-sm leading-tight;
@@ -533,6 +536,13 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+}
+
+.cs-auth-bg {
+  background-image: linear-gradient(180deg, #eceefb 0%, #f3f1f3 50%, #fdf4ec 100%);
+}
+.dark .cs-auth-bg {
+  background-image: linear-gradient(180deg, #0b1020 0%, #0a0a12 52%, #15100b 100%);
 }
 
 .pwc {
