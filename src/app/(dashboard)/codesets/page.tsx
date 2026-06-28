@@ -1,18 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import {
     FolderGit2,
     Globe,
-    History,
-    LayoutGrid,
-    List as ListIcon,
     Lock,
     Plus,
     Search,
-    SlidersHorizontal,
     UploadCloud,
     X,
 } from 'lucide-react'
@@ -22,13 +18,29 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
-import { Tag } from '@/components/hf/Tag'
-import { formatDate, cn } from '@/lib/utils'
-import { useI18n, type Locale } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
 import { langColor } from '@/lib/lang-color'
 
 type SortKey = 'updated' | 'created' | 'name_asc' | 'name_desc'
-type ViewMode = 'grid' | 'list'
+type CodesetProject = Project & {
+    kind?: string
+    analysis_status?: string
+    stats?: {
+        entities_total?: number
+        files?: number
+    }
+    file_count?: number
+    frameworks?: { name: string; entity_count?: number }[]
+    has_tests?: boolean
+    license?: string
+}
+
+const STATUS_TEXT: Record<string, string> = {
+    analyzed: 'Analyzed',
+    analyzing: 'Analyzing',
+    failed: 'Failed',
+    none: 'Not analyzed',
+}
 
 // 语言色点 langColor / LANG_COLORS 已抽到 @/lib/lang-color（便于单测，task 202606051346）
 
@@ -42,26 +54,14 @@ export default function ProjectsPage() {
     const [selectedVis, setSelectedVis] = useState<Set<'public' | 'private'>>(new Set())
     const [selectedSource, setSelectedSource] = useState<Set<'git_url' | 'zip_upload'>>(new Set())
     const [sort, setSort] = useState<SortKey>('updated')
-    const [viewMode, setViewMode] = useState<ViewMode>('grid')
     const [filtersOpen, setFiltersOpen] = useState(false) // 窄屏 facet 折叠
-
-    // 视图模式 localStorage 持久（SSR 安全延迟读）
-    useEffect(() => {
-        if (typeof window === 'undefined') return
-        const saved = window.localStorage.getItem('codesets.view')
-        if (saved === 'grid' || saved === 'list') setViewMode(saved)
-    }, [])
-    const changeView = (v: ViewMode) => {
-        setViewMode(v)
-        if (typeof window !== 'undefined') window.localStorage.setItem('codesets.view', v)
-    }
 
     const { data, isLoading, error } = useQuery({
         queryKey: ['projects'],
         queryFn: () => api.projects.list({ page_size: 100 }),
     })
 
-    const projects = useMemo(() => data?.projects || [], [data?.projects])
+    const projects = useMemo(() => (data?.projects || []).map(enrichProject), [data?.projects])
 
     // facet 计数（从全量统计，静态）
     const langFacets = useMemo(() => {
@@ -179,10 +179,6 @@ export default function ProjectsPage() {
         },
     ]
 
-    const countLabel = `${filtered.length}${projects.length !== filtered.length ? ` / ${projects.length}` : ''} ${
-        zh ? '个代码集' : 'codesets'
-    }`
-
     const newProjectButton = (
         <Link href="/codesets/new" className="shrink-0">
             <Button size="sm" className="h-9 gap-1.5 rounded-full px-3.5">
@@ -247,8 +243,11 @@ export default function ProjectsPage() {
             <main className="min-w-0 lg:col-span-9">
                 <div className="mb-3 flex flex-wrap items-center gap-3">
                     <div className="flex items-baseline gap-2 text-lg">
-                        <h1 className="font-semibold">{t('projects.title')}</h1>
-                        <span className="text-sm font-normal text-gray-400">{countLabel}</span>
+                        <h1 className="font-semibold leading-7">Codesets</h1>
+                        <span className="text-sm font-normal text-gray-400">
+                            {filtered.length}
+                            {projects.length !== filtered.length ? <span className="text-gray-300"> / {projects.length}</span> : null}
+                        </span>
                     </div>
 
                     <div className="relative min-w-0 flex-1 sm:max-w-xs">
@@ -284,33 +283,6 @@ export default function ProjectsPage() {
                             <option value="name_desc">{zh ? '名称 Z-A' : 'Name Z-A'}</option>
                         </select>
                     </label>
-
-                    <div className="inline-flex h-9 shrink-0 items-center rounded-full border border-gray-200 bg-white p-0.5 text-gray-500 dark:border-gray-700 dark:bg-gray-950">
-                        <button
-                            type="button"
-                            onClick={() => changeView('grid')}
-                            aria-label={zh ? '网格视图' : 'Grid view'}
-                            title={zh ? '网格视图' : 'Grid view'}
-                            className={cn(
-                                'rounded-full p-1.5 transition-colors',
-                                viewMode === 'grid' ? 'bg-gray-950 text-white dark:bg-gray-100 dark:text-gray-950' : 'hover:text-gray-950 dark:hover:text-white'
-                            )}
-                        >
-                            <LayoutGrid className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => changeView('list')}
-                            aria-label={zh ? '列表视图' : 'List view'}
-                            title={zh ? '列表视图' : 'List view'}
-                            className={cn(
-                                'rounded-full p-1.5 transition-colors',
-                                viewMode === 'list' ? 'bg-gray-950 text-white dark:bg-gray-100 dark:text-gray-950' : 'hover:text-gray-950 dark:hover:text-white'
-                            )}
-                        >
-                            <ListIcon className="h-3.5 w-3.5" />
-                        </button>
-                    </div>
 
                     {newProjectButton}
                 </div>
@@ -367,34 +339,16 @@ export default function ProjectsPage() {
                             ) : undefined
                         }
                     />
-                ) : viewMode === 'grid' ? (
+                ) : (
                     <AssetGrid>
                         {filtered.map((p) => (
                             <CodesetCard
                                 key={p.id}
                                 project={p}
                                 noDesc={t('common.noDescription')}
-                                locale={locale}
-                                zh={zh}
-                                sourceLabel={sourceLabel}
-                                visLabel={visLabel}
                             />
                         ))}
                     </AssetGrid>
-                ) : (
-                    <div className="flex flex-col divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-100 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-950">
-                        {filtered.map((p) => (
-                            <CodesetRow
-                                key={p.id}
-                                project={p}
-                                noDesc={t('common.noDescription')}
-                                locale={locale}
-                                zh={zh}
-                                sourceLabel={sourceLabel}
-                                visLabel={visLabel}
-                            />
-                        ))}
-                    </div>
                 )}
             </main>
         </div>
@@ -425,30 +379,51 @@ function FilterChip({
     )
 }
 
-function SourceIcon({ sourceType }: { sourceType: Project['source_type'] }) {
-    return sourceType === 'git_url' ? <FolderGit2 className="h-3 w-3" /> : <UploadCloud className="h-3 w-3" />
+function enrichProject(project: Project): CodesetProject {
+    const raw = project as CodesetProject
+    const stats = raw.stats || {}
+
+    return {
+        ...raw,
+        kind: raw.kind || (raw.source_type === 'git_url' ? 'repository' : 'upload'),
+        analysis_status: raw.analysis_status || 'none',
+        stats: {
+            ...stats,
+            entities_total: stats.entities_total ?? 0,
+            files: stats.files ?? raw.file_count ?? 0,
+        },
+        file_count: raw.file_count ?? stats.files ?? 0,
+        frameworks: raw.frameworks || [],
+    }
 }
 
-function VisibilityIcon({ visibility }: { visibility: Project['visibility'] }) {
-    return visibility === 'private' ? <Lock className="h-3 w-3" /> : <Globe className="h-3 w-3" />
+function statusColor(status: string) {
+    if (status === 'analyzed') return '#10b981'
+    if (status === 'analyzing') return '#f59e0b'
+    if (status === 'failed') return '#ef4444'
+    return '#9ca3af'
 }
 
-function CodesetCard({
-    project,
-    noDesc,
-    locale,
-    zh,
-    sourceLabel,
-    visLabel,
-}: {
-    project: Project
-    noDesc: string
-    locale: Locale
-    zh: boolean
-    sourceLabel: (v: 'git_url' | 'zip_upload') => string
-    visLabel: (v: 'public' | 'private') => string
-}) {
-    const language = project.language || (zh ? '未知' : 'Unknown')
+function formatCompactCount(value: number) {
+    if (value >= 1000) {
+        const rounded = Math.round(value / 100) / 10
+        return `${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded}k`
+    }
+    return String(value)
+}
+
+function entitiesOf(project: CodesetProject) {
+    return project.stats?.entities_total ?? 0
+}
+
+function filesOf(project: CodesetProject) {
+    return project.file_count ?? project.stats?.files ?? 0
+}
+
+function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: string }) {
+    const status = project.analysis_status || 'none'
+    const frameworks = (project.frameworks || []).slice(0, 2)
+    const language = project.language || 'Unknown'
 
     return (
         <Link href={`/codesets/${project.id}`} className="overview-card-wrapper group block p-3" aria-label={project.name}>
@@ -457,9 +432,9 @@ function CodesetCard({
                 <h3 className="min-w-0 flex-1 truncate font-mono text-[15px] font-semibold text-black group-hover:text-blue-700 dark:text-gray-100 dark:group-hover:text-blue-400" title={project.name}>
                     {project.name}
                 </h3>
-                <span className="flex flex-none items-center gap-1 text-[10px] text-gray-400">
-                    <VisibilityIcon visibility={project.visibility} />
-                    <span>{visLabel(project.visibility)}</span>
+                <span className="flex flex-none items-center gap-1 text-[10px]">
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: statusColor(status) }} />
+                    <span className="text-gray-400">{STATUS_TEXT[status] || STATUS_TEXT.none}</span>
                 </span>
             </div>
             <p className="mt-1 line-clamp-2 min-h-[32px] text-xs leading-5 text-gray-500">
@@ -468,79 +443,24 @@ function CodesetCard({
             <div className="mt-2 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-gray-400">
                 <span className="uppercase tracking-wide">{language}</span>
                 <span className="text-gray-300">•</span>
-                <span>{sourceLabel(project.source_type)}</span>
+                <span className="font-medium text-gray-500 dark:text-gray-400">{formatCompactCount(entitiesOf(project))}</span>
+                <span>entities</span>
                 <span className="text-gray-300">•</span>
-                <span>{formatDate(project.updated_at, locale)}</span>
+                <span>{formatCompactCount(filesOf(project))} files</span>
+                <span className="text-gray-300">•</span>
+                <span className="truncate">{project.kind}</span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1">
-                {project.language && <Tag label={project.language} variant="language" value={project.language} />}
-                <span className="tag tag-gray">
-                    <SourceIcon sourceType={project.source_type} />
-                    {sourceLabel(project.source_type)}
-                </span>
-                <span className={cn('tag', project.visibility === 'public' ? 'tag-blue' : 'tag-gray')}>
-                    <VisibilityIcon visibility={project.visibility} />
-                    {visLabel(project.visibility)}
-                </span>
-            </div>
-        </Link>
-    )
-}
-
-function CodesetRow({
-    project,
-    noDesc,
-    locale,
-    zh,
-    sourceLabel,
-    visLabel,
-}: {
-    project: Project
-    noDesc: string
-    locale: Locale
-    zh: boolean
-    sourceLabel: (v: 'git_url' | 'zip_upload') => string
-    visLabel: (v: 'public' | 'private') => string
-}) {
-    return (
-        <Link href={`/codesets/${project.id}`} className="group block">
-            <div className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-neutral-50/80">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-100 bg-emerald-50 text-emerald-700">
-                    <FolderGit2 className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                        <h3 className="truncate text-[15px] font-semibold leading-snug text-neutral-950 transition-colors group-hover:text-primary">
-                            {project.name}
-                        </h3>
-                        <span className="hidden shrink-0 items-center gap-1 rounded-full border border-black/[0.06] bg-neutral-50 px-2 py-0.5 text-[11px] text-neutral-600 sm:inline-flex">
-                            <VisibilityIcon visibility={project.visibility} />
-                            {visLabel(project.visibility)}
-                        </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[12px] leading-relaxed text-neutral-500">
-                        {project.description || noDesc}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 md:hidden">
-                        {project.language && <Tag label={project.language} variant="language" value={project.language} />}
-                        <span className="inline-flex h-5 items-center gap-1 rounded-full border border-black/[0.06] bg-neutral-50 px-2 text-[11px] text-neutral-600">
-                            <SourceIcon sourceType={project.source_type} />
-                            {sourceLabel(project.source_type)}
-                        </span>
-                    </div>
-                </div>
-                <div className="hidden shrink-0 items-center gap-3 text-[11px] text-neutral-500 md:flex">
-                    {project.language && <Tag label={project.language} variant="language" value={project.language} />}
-                    <span className="inline-flex items-center gap-1.5">
-                        <SourceIcon sourceType={project.source_type} />
-                        {sourceLabel(project.source_type)}
+                {frameworks.map((framework) => (
+                    <span key={framework.name} className="tag tag-purple">
+                        {framework.name}
                     </span>
-                    <span className="inline-flex items-center gap-1.5">
-                        <History className="h-3 w-3" />
-                        {formatDate(project.updated_at, locale)}
-                    </span>
-                </div>
-                <span className="sr-only">{zh ? '打开代码集' : 'Open codeset'}</span>
+                ))}
+                {project.license && project.license !== 'Unknown' ? (
+                    <span className="tag tag-gray">{project.license}</span>
+                ) : null}
+                {project.visibility === 'public' ? <span className="tag tag-blue">public</span> : null}
+                {project.has_tests ? <span className="tag tag-green">tested</span> : null}
             </div>
         </Link>
     )

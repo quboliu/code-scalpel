@@ -437,7 +437,7 @@ export default function DocCollectionsPage() {
                         <div className="min-w-0 lg:col-span-9">
                             <div className="mb-3 flex flex-wrap items-center gap-3">
                                 <div className="flex items-baseline gap-2 text-lg">
-                                    <h1 className="font-semibold">{locale === 'zh' ? '文章' : 'Articles'}</h1>
+                                    <h1 className="font-semibold leading-7">{locale === 'zh' ? '文章' : 'Articles'}</h1>
                                     <span className="text-sm font-normal text-gray-400">
                                         {isLoading ? '...' : feed.length}
                                         {!isLoading && feed.length !== visibleDocuments.length + visibleCodesetFiles.length && (
