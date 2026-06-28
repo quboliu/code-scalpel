@@ -2,7 +2,6 @@ import type { FileNode, FileGraphResponse, FileGraphNode as FGNode, FileGraphEdg
 
 export type { FileNode, FileGraphResponse, FGNode, FGEdge }
 
-export type CodeTheme = 'dark' | 'light'
 export type ViewMode = 'code' | 'analysis'
 export type SidebarView = 'explorer' | 'search' | 'outline'
 

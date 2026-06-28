@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Tab, SidebarView, CodeTheme, ViewMode } from './types'
+import type { Tab, SidebarView, ViewMode } from './types'
 
 interface FileBrowserState {
     // Tabs
@@ -10,15 +10,13 @@ interface FileBrowserState {
     // Panels
     sidebarVisible: boolean
     sidebarView: SidebarView
-    codeTheme: CodeTheme
     viewMode: ViewMode
-    minimapEnabled: boolean
 
     // Command palette
     commandPaletteOpen: boolean
     quickOpenOpen: boolean
 
-    // Cursor info (from Monaco)
+    // Cursor info (from CodeMirror)
     cursorLine: number
     cursorColumn: number
 
@@ -38,10 +36,7 @@ interface FileBrowserState {
     setSidebarVisible: (v: boolean) => void
     toggleSidebar: () => void
     setSidebarView: (v: SidebarView) => void
-    setCodeTheme: (t: CodeTheme) => void
-    toggleCodeTheme: () => void
     setViewMode: (v: ViewMode) => void
-    setMinimapEnabled: (v: boolean) => void
     setCommandPaletteOpen: (v: boolean) => void
     setQuickOpenOpen: (v: boolean) => void
     setCursorPosition: (line: number, col: number) => void
@@ -59,11 +54,7 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
     previewTabId: null,
     sidebarVisible: true,
     sidebarView: 'explorer',
-    // 默认跟随站点：整站默认浅色，文件浏览器也默认浅色（#fff 与站点背景一致），
-    // 避免浅色站点上出现深色孤岛。用户在工具栏切到 dark 后由 localStorage 记住。
-    codeTheme: (typeof window !== 'undefined' ? window.localStorage.getItem('files.code-theme') as CodeTheme : null) || 'light',
     viewMode: 'code',
-    minimapEnabled: true,
     commandPaletteOpen: false,
     quickOpenOpen: false,
     cursorLine: 1,
@@ -188,18 +179,7 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
         }
     },
 
-    setCodeTheme: (t) => {
-        if (typeof window !== 'undefined') window.localStorage.setItem('files.code-theme', t)
-        set({ codeTheme: t })
-    },
-    toggleCodeTheme: () => {
-        const next = get().codeTheme === 'dark' ? 'light' : 'dark' as CodeTheme
-        if (typeof window !== 'undefined') window.localStorage.setItem('files.code-theme', next)
-        set({ codeTheme: next })
-    },
-
     setViewMode: (v) => set({ viewMode: v }),
-    setMinimapEnabled: (v) => set({ minimapEnabled: v }),
     setCommandPaletteOpen: (v) => set({ commandPaletteOpen: v }),
     setQuickOpenOpen: (v) => set({ quickOpenOpen: v }),
     setCursorPosition: (line, col) => set({ cursorLine: line, cursorColumn: col }),

@@ -64,36 +64,36 @@ export function AssetCard({
     const card = (
         <article
             className={cn(
-                'flex h-full min-h-[168px] flex-col rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm transition-colors hover:border-black/15 hover:shadow-hf',
+                'overview-card-wrapper flex h-full min-h-[168px] flex-col rounded-lg p-4 transition-colors',
                 className
             )}
         >
-            <header className="flex min-w-0 items-center gap-2 text-xs leading-tight text-neutral-500">
+            <header className="flex min-w-0 items-center gap-2 text-xs leading-tight text-gray-500">
                 <span
                     className={cn(
-                        'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-black/[0.06] bg-neutral-50 text-neutral-600',
+                        'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-gray-100 bg-gray-50 text-gray-600',
                         typeIconClassName
                     )}
                 >
                     {typeIcon}
                 </span>
-                <span className="truncate font-medium text-neutral-600">{typeLabel}</span>
+                <span className="truncate font-medium text-gray-600">{typeLabel}</span>
                 {updatedLabel && (
-                    <span className="ml-auto max-w-[46%] truncate text-[11px] text-neutral-400" title={updatedTitle}>
+                    <span className="ml-auto max-w-[46%] truncate text-[11px] text-gray-400" title={updatedTitle}>
                         {updatedLabel}
                     </span>
                 )}
             </header>
 
             <h3
-                className="mt-3 truncate text-[15px] font-semibold leading-snug text-neutral-950 transition-colors group-hover:text-primary"
+                className="mt-3 truncate text-[15px] font-semibold leading-snug text-gray-950 transition-colors group-hover:text-blue-700"
                 title={titleText}
             >
                 {title}
             </h3>
 
             {renderedDescription && (
-                <p className="mt-2 line-clamp-2 min-h-[40px] text-[13px] leading-5 text-neutral-500">
+                <p className="mt-2 line-clamp-2 min-h-[40px] text-[13px] leading-5 text-gray-500">
                     {renderedDescription}
                 </p>
             )}
@@ -129,12 +129,12 @@ export function AssetCard({
             )}
 
             {(footer || footerItems.length > 0) && (
-                <footer className="mt-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-black/[0.06] pt-3 text-[11px] leading-tight text-neutral-500">
+                <footer className="mt-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-gray-100 pt-3 text-[11px] leading-tight text-gray-500">
                     {footer ||
                         footerItems.map((item, index) => (
                             <span key={item.key || index} className="inline-flex min-w-0 items-center gap-1.5">
-                                {index > 0 && <span className="text-neutral-300">•</span>}
-                                {item.icon && <span className="shrink-0 text-neutral-400">{item.icon}</span>}
+                                {index > 0 && <span className="text-gray-300">•</span>}
+                                {item.icon && <span className="shrink-0 text-gray-400">{item.icon}</span>}
                                 <span className="truncate" title={item.title}>
                                     {item.label}
                                 </span>

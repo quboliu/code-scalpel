@@ -91,12 +91,12 @@ export function ImmersiveLayout({ children }: { children: React.ReactNode }) {
     }
 
     return (
-        <div className="flex h-[100dvh] flex-col bg-white text-[#151714]">
+        <div className="flex h-[100dvh] flex-col bg-white text-gray-950 dark:bg-gray-950 dark:text-gray-100">
             <TopNavbar />
             <main className={
                 isFullWidth
-                    ? 'flex flex-1 flex-col overflow-hidden px-2 pb-2'
-                    : 'mx-auto w-full max-w-[1440px] flex-1 min-h-0 overflow-auto px-5 py-6 sm:px-8 lg:px-10'
+                    ? 'flex flex-1 flex-col overflow-hidden'
+                    : 'container mx-auto min-h-0 w-full flex-1 overflow-auto px-4 py-6'
             }>
                 {children}
             </main>

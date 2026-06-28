@@ -1,12 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
     ChevronDown,
     LogOut,
     Menu,
+    Moon,
+    Search,
+    Sun,
     X,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -30,11 +33,35 @@ export function TopNavbar() {
     const { user, isAuthenticated, logout } = useAuthStore()
     const { t } = useI18n()
     const [mobileOpen, setMobileOpen] = useState(false)
-    const navItems = getResolvedModuleNav()
+    const [globalSearch, setGlobalSearch] = useState('')
+    const [dark, setDark] = useState(false)
+    const navItems = useMemo(
+        () => getResolvedModuleNav().filter((item) => item.href !== '/skills'),
+        [],
+    )
+
+    useEffect(() => {
+        if (typeof document === 'undefined') return
+        setDark(document.documentElement.classList.contains('dark'))
+    }, [])
 
     const handleLogout = () => {
         logout()
         router.push('/')
+    }
+
+    const toggleDark = () => {
+        const next = !dark
+        setDark(next)
+        document.documentElement.classList.toggle('dark', next)
+    }
+
+    const submitGlobalSearch = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault()
+        const q = globalSearch.trim()
+        if (!q) return
+        router.push(`/market?q=${encodeURIComponent(q)}`)
+        setMobileOpen(false)
     }
 
     const isActive = (item: typeof navItems[number]) => {
@@ -44,23 +71,30 @@ export function TopNavbar() {
 
     return (
         <>
-            <header className="sticky top-0 z-50 border-b border-black/[0.06] bg-white/90 backdrop-blur-md">
-                <div className="flex h-16 w-full items-center px-4 sm:px-6 lg:px-8 2xl:px-16">
-                    {/* Left: Logo */}
-                    <div className="flex items-center gap-2.5 pr-3 lg:pr-1">
-                        <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
-                            <Logo className="h-10 w-10 shrink-0" />
-                            <span className="hidden text-lg font-bold leading-7 text-black sm:inline">Code Scalpel</span>
+            <header className="sticky top-0 z-50 flex-none border-b border-gray-100 bg-white/95 backdrop-blur dark:border-gray-800 dark:bg-gray-950/95">
+                <div className="container mx-auto flex h-16 items-center px-4">
+                    <div className="flex min-w-0 flex-1 items-center">
+                        <Link href="/" className="mr-5 flex flex-none items-center transition-opacity hover:opacity-80 lg:mr-6">
+                            <Logo className="w-7 shrink-0 md:mr-2" />
+                            <span className="hidden whitespace-nowrap text-lg font-bold leading-7 text-gray-950 dark:text-gray-100 md:block">
+                                Code Scalpel
+                            </span>
                         </Link>
+
+                        <form onSubmit={submitGlobalSearch} className="relative mr-2 hidden flex-1 sm:mr-4 sm:block lg:mr-6 lg:max-w-sm">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                            <input
+                                autoComplete="off"
+                                className="form-input-alt h-9 w-full bg-white pl-8 pr-3 text-sm text-gray-900 transition focus:shadow-xl dark:bg-gray-950 dark:text-gray-100"
+                                placeholder="Search codesets, assets, skills..."
+                                spellCheck={false}
+                                type="search"
+                                value={globalSearch}
+                                onChange={(event) => setGlobalSearch(event.target.value)}
+                            />
+                        </form>
                     </div>
 
-                    {/* Cody（全局智能体）由 components/cody/Cody.tsx 以悬浮 overlay 渲染，
-                        inline 栖木锚定在此 navbar 左区，不再在导航栏内嵌图标 */}
-
-                    {/* Separator */}
-                    <div className="mx-1 hidden h-5 w-px bg-border/50 lg:block" />
-
-                    {/* Center: Nav items (HuggingFace style - horizontal list) */}
                     <nav className="ml-auto hidden items-center gap-0.5 lg:flex">
                         {navItems.map((item) => {
                             const active = isActive(item)
@@ -70,13 +104,13 @@ export function TopNavbar() {
                                     key={item.href}
                                     href={item.href}
                                     className={cn(
-                                        'group flex items-center rounded px-2 py-0.5 [font-family:var(--font-nav)] text-sm font-medium leading-5 tracking-normal transition-colors',
-                                        active ? item.activeText : cn('text-black', item.hoverText)
+                                        'group flex items-center px-2 py-0.5 [font-family:var(--font-nav)] text-sm font-medium leading-5 tracking-normal transition-colors',
+                                        active ? item.activeText : cn('text-gray-800 dark:text-gray-200', item.hoverText)
                                     )}
                                 >
                                     <item.icon
                                         className={cn(
-                                            'mr-1.5 h-4 w-4 shrink-0 text-gray-400 transition-colors',
+                                            'mr-1.5 h-4 w-4 shrink-0 text-gray-400 transition-colors dark:text-gray-500',
                                             active ? item.activeIcon : item.iconHover
                                         )}
                                     />
@@ -86,22 +120,31 @@ export function TopNavbar() {
                         })}
                     </nav>
 
-                    {/* Right: Language + User */}
                     <div className="ml-6 hidden items-center gap-2 lg:flex">
                         <LanguageToggle />
 
-                        <div className="mx-1 h-4 w-px bg-border" />
+                        <button
+                            type="button"
+                            onClick={toggleDark}
+                            aria-label={dark ? 'Use light theme' : 'Use dark theme'}
+                            title={dark ? 'Use light theme' : 'Use dark theme'}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-gray-900 dark:hover:text-white"
+                        >
+                            {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                        </button>
+
+                        <div className="mx-1 h-5 w-0.5 bg-gray-100 dark:bg-gray-800" />
 
                         {isAuthenticated && user ? (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <button className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base leading-6 transition-colors hover:bg-muted">
-                                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-900 text-white">
+                                    <button className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base leading-6 transition-colors hover:bg-gray-50 dark:hover:bg-gray-900">
+                                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900">
                                             <span className="text-[10px] font-bold">
                                                 {(user.display_name || user.email || 'U')[0].toUpperCase()}
                                             </span>
                                         </div>
-                                        <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                                        <ChevronDown className="h-3 w-3 text-gray-400" />
                                     </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-56">
@@ -119,7 +162,7 @@ export function TopNavbar() {
                         ) : (
                             <Link
                                 href="/login"
-                                className="rounded-lg px-2.5 py-1.5 text-[15px] font-medium leading-6 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                className="rounded-lg px-2.5 py-1.5 text-[15px] font-medium leading-6 text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-900 dark:hover:text-white"
                             >
                                 {t('home.signIn')}
                             </Link>
@@ -129,18 +172,28 @@ export function TopNavbar() {
                     {/* Mobile hamburger */}
                     <button
                         onClick={() => setMobileOpen(!mobileOpen)}
-                        className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg hover:bg-muted lg:hidden"
+                        className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-900 lg:hidden"
                     >
                         {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
                     </button>
                 </div>
             </header>
 
-            {/* Mobile menu overlay */}
             {mobileOpen && (
-                <div className="fixed inset-0 top-12 z-40 lg:hidden">
+                <div className="fixed inset-0 top-16 z-40 lg:hidden">
                     <div className="absolute inset-0 bg-foreground/20 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-                    <nav className="relative border-b bg-background p-3 shadow-lg">
+                    <nav className="relative border-b border-gray-100 bg-white p-3 shadow-lg dark:border-gray-800 dark:bg-gray-950">
+                        <form onSubmit={submitGlobalSearch} className="relative mb-3">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                            <input
+                                autoComplete="off"
+                                className="form-input-alt h-9 w-full bg-white pl-8 pr-3 text-sm dark:bg-gray-950"
+                                placeholder="Search codesets, assets, skills..."
+                                type="search"
+                                value={globalSearch}
+                                onChange={(event) => setGlobalSearch(event.target.value)}
+                            />
+                        </form>
                         <div className="space-y-0.5">
                             {navItems.map((item) => {
                                 const active = isActive(item)
@@ -152,12 +205,12 @@ export function TopNavbar() {
                                         onClick={() => setMobileOpen(false)}
                                         className={cn(
                                             'group flex items-center rounded-lg px-3 py-2 text-[15px] font-medium leading-6 transition-colors',
-                                            active ? cn('bg-muted/70', item.activeText) : cn('text-black hover:bg-muted', item.hoverText)
+                                            active ? cn('bg-gray-50 dark:bg-gray-900', item.activeText) : cn('text-gray-800 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-900', item.hoverText)
                                         )}
                                     >
                                         <item.icon
                                             className={cn(
-                                                'mr-2 h-4 w-4 shrink-0 text-gray-400 transition-colors',
+                                                'mr-2 h-4 w-4 shrink-0 text-gray-400 transition-colors dark:text-gray-500',
                                                 active ? item.activeIcon : item.iconHover
                                             )}
                                         />
@@ -167,13 +220,21 @@ export function TopNavbar() {
                             })}
                         </div>
 
-                        <div className="mt-3 flex items-center justify-between border-t pt-3">
+                        <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3 dark:border-gray-800">
                             <LanguageToggle />
+                            <button
+                                type="button"
+                                onClick={toggleDark}
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-900"
+                                aria-label={dark ? 'Use light theme' : 'Use dark theme'}
+                            >
+                                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                            </button>
                             {isAuthenticated && user ? (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-base leading-6 hover:bg-muted">
-                                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-900 text-white">
+                                        <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-base leading-6 hover:bg-gray-50 dark:hover:bg-gray-900">
+                                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900">
                                                 <span className="text-[10px] font-bold">
                                                     {(user.display_name || user.email || 'U')[0].toUpperCase()}
                                                 </span>

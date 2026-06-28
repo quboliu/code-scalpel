@@ -1,21 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Code2, GitBranch, Maximize2, Minimize2, Moon, Sun } from 'lucide-react'
+import { Code2, Files, GitBranch, List, Maximize2, Minimize2, PanelLeft, Search } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 import { useImmersive } from '@/components/layout/immersive-mode'
+import { cn } from '@/lib/utils'
 
 import {
     FileTree,
-    MonacoViewer,
+    CodeMirrorViewer,
     TabBar,
-    ActivityBar,
-    StatusBar,
     BreadcrumbNav,
     CommandPalette,
     AnalysisView,
@@ -28,7 +27,10 @@ import {
     findFirstBrowsableFile,
     resolveRelativePath,
     nodeHasGraphFile,
-    getThemeVars,
+    FILE_BROWSER_THEME_VARS,
+    extToLanguage,
+    filenameToLanguage,
+    humanizeBytes,
 } from '@/components/file-browser'
 
 import type { ViewMode } from '@/components/file-browser'
@@ -44,12 +46,12 @@ export default function FileBrowserPage() {
     // Store state
     const store = useFileBrowserStore()
     const {
-        tabs, activeTabId, sidebarVisible, sidebarView, codeTheme, viewMode, minimapEnabled,
+        tabs, activeTabId, sidebarVisible, sidebarView, viewMode,
         commandPaletteOpen, quickOpenOpen,
         cursorLine, cursorColumn,
         openTab, closeTab, closeOtherTabs, closeTabsToRight, closeAllTabs, reorderTabs,
         setActiveTab, pinTab,
-        setSidebarView, toggleSidebar, toggleCodeTheme, setViewMode,
+        setSidebarView, toggleSidebar, setViewMode,
         setCommandPaletteOpen, setQuickOpenOpen,
         setCursorPosition,
         referencesTarget, showReferences, setReferencesTarget, clearReferences,
@@ -370,13 +372,6 @@ export default function FileBrowserPage() {
             action: toggleSidebar,
         },
         {
-            id: 'toggle-theme',
-            labelEn: 'Toggle Color Theme',
-            labelZh: '切换颜色主题',
-            category: 'View',
-            action: toggleCodeTheme,
-        },
-        {
             id: 'view-code',
             labelEn: 'Switch to Code View',
             labelZh: '切换到代码视图',
@@ -413,7 +408,7 @@ export default function FileBrowserPage() {
             shortcut: 'Ctrl+P',
             action: () => setQuickOpenOpen(true),
         },
-    ], [activeTabId, handleTabClose, toggleSidebar, toggleCodeTheme, setViewMode, setQuickOpenOpen, store.closeAllTabs])
+    ], [activeTabId, closeAllTabs, handleTabClose, setQuickOpenOpen, setViewMode, toggleSidebar])
 
     // ─── Derived state ──────────────────────────────────────────────
 
@@ -421,14 +416,24 @@ export default function FileBrowserPage() {
     const fileName = activeTab?.name || null
     const fileExtension = contentData?.extension || null
     const totalLines = contentData?.line_count ?? null
-    const themeVars = useMemo(() => getThemeVars(codeTheme), [codeTheme])
+    const languageLabel = fileName
+        ? filenameToLanguage(fileName) || extToLanguage(fileExtension || '')
+        : null
+    const fileSize = contentData?.size ?? null
+    const sidebarTabs = [
+        { view: 'explorer' as const, icon: Files, label: locale === 'zh' ? '文件' : 'Files' },
+        { view: 'search' as const, icon: Search, label: locale === 'zh' ? '搜索' : 'Search' },
+        { view: 'outline' as const, icon: List, label: locale === 'zh' ? '大纲' : 'Outline' },
+    ]
 
     // ─── Render ─────────────────────────────────────────────────────
 
     return (
-        <div className="flex flex-1 flex-col overflow-hidden bg-[var(--fb-bg)]" style={{ ...themeVars } as React.CSSProperties}>
-            {/* Page header — compact */}
-            <div className="flex shrink-0 items-center justify-between gap-2 bg-[var(--fb-bg-tertiary)] border-b border-[var(--fb-border)] px-3 py-1.5">
+        <div
+            className="flex flex-1 flex-col overflow-hidden bg-[var(--fb-bg)]"
+            style={FILE_BROWSER_THEME_VARS as CSSProperties}
+        >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--fb-border)] bg-[var(--fb-bg)] px-3 py-2">
                 <div className="flex items-center gap-2 text-[13px] min-w-0">
                     <Link href={`/codesets/${projectId}`} className="text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors shrink-0">
                         {t('common.backToCodeset')}
@@ -437,6 +442,19 @@ export default function FileBrowserPage() {
                     <span className="text-[var(--fb-text)] font-medium truncate">{project?.name || t('files.title')}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={toggleSidebar}
+                        title={sidebarVisible ? (locale === 'zh' ? '隐藏侧栏' : 'Hide sidebar') : (locale === 'zh' ? '显示侧栏' : 'Show sidebar')}
+                        className={cn(
+                            'inline-flex items-center rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 transition-colors',
+                            sidebarVisible
+                                ? 'text-[var(--fb-text)]'
+                                : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]',
+                        )}
+                    >
+                        <PanelLeft className="h-3.5 w-3.5" />
+                    </button>
                     {/* View mode toggle */}
                     {selectedPath && (
                         <div className="inline-flex rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-0.5">
@@ -452,36 +470,43 @@ export default function FileBrowserPage() {
                             </button>
                         </div>
                     )}
-                    {/* Theme toggle */}
-                    <button type="button" onClick={toggleCodeTheme}
-                        className="inline-flex items-center rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
-                        {codeTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                    </button>
                     <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
-                        className="inline-flex items-center rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
+                        className="inline-flex items-center rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
                         {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
                     </button>
                     <Link href={`/codesets/${projectId}/graph`}>
-                        <Button variant="outline" size="sm" className="h-7 text-[11px] border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
+                        <Button variant="outline" size="sm" className="h-7 rounded-lg border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] text-[11px] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
                             {t('common.openGraph')}
                         </Button>
                     </Link>
                 </div>
             </div>
 
-            {/* Main IDE layout */}
             <div className="flex min-h-0 flex-1">
-                {/* Activity Bar */}
-                <ActivityBar
-                    activeView={sidebarView}
-                    sidebarVisible={sidebarVisible}
-                    onViewChange={setSidebarView}
-                    locale={locale}
-                />
-
-                {/* Sidebar */}
                 {sidebarVisible && (
                     <div className="w-[260px] shrink-0 border-r border-[var(--fb-border)] overflow-hidden">
+                        <div className="border-b border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-3 py-2">
+                            <div className="flex items-center gap-1 rounded-lg bg-[var(--fb-bg-tertiary)] p-0.5">
+                                {sidebarTabs.map(({ view, icon: Icon, label }) => (
+                                    <button
+                                        key={view}
+                                        type="button"
+                                        onClick={() => {
+                                            if (sidebarView !== view) setSidebarView(view)
+                                        }}
+                                        className={cn(
+                                            'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-medium transition-colors',
+                                            sidebarView === view
+                                                ? 'bg-white text-gray-950 shadow-sm'
+                                                : 'text-gray-500 hover:text-gray-900',
+                                        )}
+                                    >
+                                        <Icon className="h-3.5 w-3.5" />
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                         {sidebarView === 'explorer' ? (
                             treeLoading ? (
                                 <div className="px-3 py-4 text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingTree')}</div>
@@ -523,9 +548,7 @@ export default function FileBrowserPage() {
                     </div>
                 )}
 
-                {/* Editor area */}
                 <div className="flex min-w-0 flex-1 flex-col">
-                    {/* Tab Bar */}
                     <TabBar
                         tabs={tabs}
                         activeTabId={activeTabId}
@@ -539,15 +562,13 @@ export default function FileBrowserPage() {
                         onReorder={reorderTabs}
                     />
 
-                    {/* Breadcrumb */}
                     <BreadcrumbNav path={selectedPath} locale={locale} />
 
-                    {/* Content area + References panel */}
                     <div className="min-h-0 flex-1 flex flex-col overflow-hidden bg-[var(--fb-bg)]">
-                    <div className="min-h-0 flex-1 overflow-hidden">
+                        <div className="min-h-0 flex-1 overflow-hidden">
                         {!selectedPath ? (
                             <div className="flex h-full flex-col items-center justify-center gap-3 text-[var(--fb-text-muted)]">
-                                <div className="text-[48px] opacity-20">{ }</div>
+                                <Code2 className="h-12 w-12 opacity-20" />
                                 <p className="text-[14px]">{t('files.pickFile')}</p>
                                 <div className="flex flex-col items-center gap-1 text-[12px]">
                                     <span>Ctrl+P — {locale === 'zh' ? '快速打开' : 'Quick Open'}</span>
@@ -580,14 +601,12 @@ export default function FileBrowserPage() {
                                     </div>
                                 </div>
                             ) : (
-                                <MonacoViewer
+                                <CodeMirrorViewer
                                     content={contentData.content}
                                     fileName={activeTab?.name || ''}
                                     extension={contentData.extension || ''}
-                                    theme={codeTheme}
                                     targetLine={targetLine}
                                     targetColumn={targetColumn}
-                                    minimapEnabled={minimapEnabled}
                                     truncated={contentData.truncated}
                                     locale={locale}
                                     projectId={projectId}
@@ -600,9 +619,26 @@ export default function FileBrowserPage() {
                         ) : (
                             <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.noContent')}</div>
                         )}
-                    </div>
+                        </div>
 
-                    {/* References Panel */}
+                        <div className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-3 text-[11px] text-[var(--fb-text-muted)]">
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className="truncate text-[var(--fb-text)]">{fileName || (locale === 'zh' ? '未选择文件' : 'No file selected')}</span>
+                                {contentData?.truncated && (
+                                    <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">
+                                        {locale === 'zh' ? '已截断' : 'Truncated'}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="hidden shrink-0 items-center gap-3 sm:flex">
+                                {languageLabel && <span className="uppercase">{languageLabel}</span>}
+                                {typeof fileSize === 'number' && <span>{humanizeBytes(fileSize)}</span>}
+                                {totalLines !== null && <span>{totalLines} {locale === 'zh' ? '行' : 'lines'}</span>}
+                                {selectedPath && <span>Ln {cursorLine}, Col {cursorColumn}</span>}
+                                <span>UTF-8</span>
+                            </div>
+                        </div>
+
                     {showReferences && referencesTarget && (
                         <ReferencesPanel
                             projectId={projectId}
@@ -618,19 +654,6 @@ export default function FileBrowserPage() {
                 </div>
             </div>
 
-            {/* Status Bar */}
-            <StatusBar
-                fileName={fileName}
-                extension={fileExtension}
-                fileSize={contentData?.size ?? null}
-                totalLines={totalLines}
-                cursorLine={cursorLine}
-                cursorColumn={cursorColumn}
-                projectName={project?.name || null}
-                locale={locale}
-            />
-
-            {/* Command Palette */}
             <CommandPalette
                 open={commandPaletteOpen}
                 mode="commands"

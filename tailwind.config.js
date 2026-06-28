@@ -99,8 +99,7 @@ module.exports = {
       },
       fontFamily: {
         sans: [
-          '"Inter Variable"',
-          '"Inter"',
+          '"Source Sans Pro"',
           'ui-sans-serif',
           'system-ui',
           '-apple-system',
@@ -117,10 +116,7 @@ module.exports = {
           '"Noto Color Emoji"',
         ],
         mono: [
-          '"Maple Mono"',
-          '"Source Code Pro"',
-          '"Fira Code"',
-          '"JetBrains Mono"',
+          '"IBM Plex Mono"',
           '"Noto Sans Mono CJK SC"',
           '"PingFang SC"',
           '"Microsoft YaHei"',

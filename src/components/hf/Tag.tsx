@@ -19,11 +19,11 @@ export function Tag({ label, variant = 'neutral', value, dotColor, className, st
     return (
         <span
             className={cn(
-                'inline-flex h-5 max-w-full items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium leading-none',
+                'inline-flex h-5 max-w-full items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium leading-none',
                 variant === 'engine' && 'border-sky-100 bg-sky-50 text-sky-700',
-                variant === 'neutral' && 'border-black/[0.06] bg-neutral-50 text-neutral-600',
-                variant === 'language' && 'border-black/[0.06] bg-white text-neutral-700',
-                variant === 'category' && 'border-black/[0.06]',
+                variant === 'neutral' && 'border-gray-100 bg-gradient-to-b from-gray-100 to-gray-100/0 text-gray-600',
+                variant === 'language' && 'border-gray-100 bg-white text-gray-700',
+                variant === 'category' && 'border-gray-100',
                 className
             )}
             style={{

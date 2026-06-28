@@ -1,9 +1,11 @@
+@import url('https://fonts.googleapis.com/css2?family=Source+Sans+Pro:ital,wght@0,300;0,400;0,600;0,700;0,900;1,400;1,600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+/* DM Serif Display & Noto Serif SC — 仅图谱模块 (data-theme="dark-luxury") 使用衬线大字标题，全站其他位置不参与。 */
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Noto+Serif+SC:wght@400;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-/* DM Serif Display & Noto Serif SC — 仅图谱模块 (data-theme="dark-luxury") 使用衬线大字标题，全站其他位置不参与。 */
-@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Noto+Serif+SC:wght@400;600;700&display=swap');
 
 @layer base {
   html {
@@ -11,7 +13,7 @@
   }
 
   body {
-    font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    font-family: "Source Sans Pro", "Noto Sans SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
     font-size: 16px;
     line-height: 24px;
     font-weight: 400;
@@ -22,7 +24,20 @@
   }
 
   :root {
-    --font-nav: "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    --font-nav: "Source Sans Pro", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", "Maple Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --cs-accent: #2563eb;
+    --cs-accent-soft: #eff6ff;
+    --cs-accent-text: #1d4ed8;
+    --cm-fg: #1f2937;
+    --cm-comment: #6b7280;
+    --cm-keyword: #1d4ed8;
+    --cm-string: #047857;
+    --cm-number: #b45309;
+    --cm-func: #6d28d9;
+    --cm-type: #0f766e;
+    --cm-prop: #0e7490;
+    --cm-punc: #6b7280;
 
     /* ── HuggingFace-inspired palette ── */
     --background: 0 0% 100%;
@@ -258,6 +273,15 @@
     /* Extended */
     --success: 160 70% 40%;
     --warning: 38 92% 50%;
+    --cm-fg: #d1d5db;
+    --cm-comment: #8a93a3;
+    --cm-keyword: #60a5fa;
+    --cm-string: #34d399;
+    --cm-number: #fbbf24;
+    --cm-func: #c4b5fd;
+    --cm-type: #2dd4bf;
+    --cm-prop: #22d3ee;
+    --cm-punc: #9ca3af;
   }
 
   * {
@@ -271,7 +295,7 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    font-family: 'Source Sans Pro', 'Noto Sans SC', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     min-height: 100vh;
     margin: 0;
     -webkit-font-smoothing: antialiased;
@@ -449,6 +473,126 @@
 }
 
 /* ── HuggingFace utilities ── */
+@layer components {
+  .form-input-alt {
+    border-color: rgb(229 231 235 / 1);
+    border-radius: 0.5rem;
+    border-width: 1px;
+    box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.05);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+  .form-input-alt::placeholder {
+    color: rgb(156 163 175 / 1);
+  }
+  .dark .form-input-alt {
+    border-color: rgb(20 28 46 / 1);
+    background-color: rgb(3 7 18 / 1);
+  }
+
+  .tag {
+    @apply inline-flex flex-none items-center gap-1 rounded-lg border border-transparent bg-gradient-to-b px-1.5 py-0.5 text-sm leading-tight;
+  }
+  .tag-green {
+    @apply from-emerald-50 to-emerald-50/0 text-emerald-800 hover:to-emerald-100 dark:from-emerald-950/40 dark:to-transparent dark:text-emerald-300;
+  }
+  .tag-blue {
+    @apply from-blue-50 to-blue-50/0 text-blue-800 hover:to-blue-100 dark:from-blue-950/40 dark:to-transparent dark:text-blue-300;
+  }
+  .tag-purple {
+    @apply from-violet-50 to-violet-50/0 text-violet-800 hover:to-violet-100 dark:from-violet-950/40 dark:to-transparent dark:text-violet-300;
+  }
+  .tag-gray {
+    @apply from-gray-100 to-gray-100/0 text-gray-600 hover:to-gray-200 dark:from-gray-800 dark:to-transparent dark:text-gray-300;
+  }
+  .tag-white {
+    @apply border-gray-200/80 from-white to-white text-gray-700 hover:to-gray-50 dark:border-gray-700 dark:from-gray-900 dark:to-gray-900 dark:text-gray-200 dark:hover:to-gray-800;
+  }
+  .tag-orange {
+    @apply from-orange-50 to-orange-50/0 text-orange-800 hover:to-orange-100 dark:from-orange-950/40 dark:to-transparent dark:text-orange-300;
+  }
+  .tag-active {
+    @apply border-black bg-black bg-none text-white dark:border-white dark:bg-white dark:text-black;
+  }
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gradient-to-b from-white to-gray-100 px-2.5 py-1.5 text-sm text-gray-700 transition hover:to-gray-200 dark:border-gray-800 dark:from-gray-900 dark:to-gray-950 dark:text-gray-200 dark:hover:to-gray-900;
+  }
+  .overview-card-wrapper {
+    @apply rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white shadow-sm transition hover:border-gray-200 hover:shadow-md dark:border-gray-800 dark:from-gray-900 dark:to-gray-950 dark:hover:border-gray-700;
+  }
+  .cs-page-shell {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+  .cs-toolbar {
+    @apply flex flex-wrap items-center gap-2.5 rounded-xl border border-gray-100 bg-white/80 p-2 shadow-sm;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ---- CodeMirror 6: v2 editor chrome, dissolved into the HF surface ---- */
+.cm-editor {
+  height: 100%;
+  background: transparent;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+.cm-content {
+  color: var(--cm-fg);
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-scroller {
+  font-family: inherit;
+  line-height: 1.6;
+}
+.cm-gutters {
+  background: transparent;
+  border-right: none;
+  color: rgb(156 163 175 / 1);
+}
+.cm-activeLineGutter {
+  background: transparent;
+  color: rgb(107 114 128 / 1);
+}
+.cm-activeLine {
+  background: rgb(249 250 251 / 0.7);
+}
+.dark .cm-activeLine {
+  background: rgb(17 24 39 / 0.5);
+}
+.dark .cm-gutters {
+  color: rgb(75 85 99 / 1);
+}
+.cm-selectionBackground,
+.cm-editor .cm-selectionBackground {
+  background: rgb(191 219 254 / 0.6) !important;
+}
+.dark .cm-selectionBackground,
+.dark .cm-editor .cm-selectionBackground {
+  background: rgb(30 64 175 / 0.4) !important;
+}
+.cm-scroller::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.cm-scroller::-webkit-scrollbar-thumb {
+  background: rgb(0 0 0 / 0.12);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.dark .cm-scroller::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.12);
+  background-clip: content-box;
+}
+
 @layer utilities {
   .transition-lift {
     transition: transform 0.2s ease, box-shadow 0.2s ease;

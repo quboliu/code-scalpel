@@ -1,14 +1,9 @@
 import type { Metadata } from 'next'
-import '@fontsource-variable/inter'
 import '@fontsource/noto-sans-sc/400.css'
 import '@fontsource/noto-sans-sc/500.css'
 import '@fontsource/noto-sans-sc/600.css'
 import '@fontsource/noto-sans-sc/700.css'
 import '@fontsource/noto-sans-sc/800.css'
-import '@fontsource/maple-mono/400.css'
-import '@fontsource/maple-mono/500.css'
-import '@fontsource/maple-mono/600.css'
-import '@fontsource/maple-mono/700.css'
 // 霞鹜文楷（LXGW WenKai，OFL/MIT 开源可商用）——markdown 显示区域默认楷体；
 // 分块 woff2 + unicode-range 懒加载。正字重(400)做正文，Bold(700)让 **加粗**/标题
 // 用真 Bold 字形而非浏览器合成的 CJK 伪粗（霞鹜无 500 中黑，正文偏细仍靠细描边补足）。
