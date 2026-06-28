@@ -9,10 +9,10 @@
  * Tab「图范式」：DiagramParadigmWorkspace（图范式管理 + 蒸馏工作台）
  */
 
-import { useMemo, useState, type KeyboardEvent } from 'react'
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { GitFork, Layers, Pencil, Plus, RefreshCcw, Search, SlidersHorizontal } from 'lucide-react'
+import { GitFork, Layers, Pencil, Plus, RefreshCcw, Search } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import {
     useDiagramSets,
@@ -29,11 +29,11 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
-import { PageHeader } from '@/components/hf/PageHeader'
 import { formatDate, cn } from '@/lib/utils'
 
 const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'excalidraw', 'drawio'] as const
 const SOURCE_KIND_OPTIONS = ['builtin', 'user', 'ai_generated'] as const
+type DiagramSort = 'recent' | 'created' | 'name'
 
 export default function DiagramSetsPage() {
     const { locale } = useI18n()
@@ -48,6 +48,7 @@ export default function DiagramSetsPage() {
     const [selectedTags, setSelectedTags] = useState<string[]>([])
     const [detailId, setDetailId] = useState<string | null>(null)
     const [filtersOpen, setFiltersOpen] = useState(false)
+    const [sort, setSort] = useState<DiagramSort>('recent')
 
     const { items, total, loading, error, refetch } = useDiagramSets({
         q: q.trim() || undefined,
@@ -88,6 +89,14 @@ export default function DiagramSetsPage() {
         ? items.find((diagram) => diagram.id === detailId) ?? null
         : null
 
+    const sortedItems = useMemo(() => {
+        return [...items].sort((a, b) => {
+            if (sort === 'name') return a.name.localeCompare(b.name, zh ? 'zh' : 'en')
+            if (sort === 'created') return (b.created_at || '').localeCompare(a.created_at || '')
+            return (b.updated_at || '').localeCompare(a.updated_at || '')
+        })
+    }, [items, sort, zh])
+
     const router = useRouter()
     const spaceDiagramQuery = useQuery({
         queryKey: ['space-my-files-diagrams'],
@@ -102,6 +111,7 @@ export default function DiagramSetsPage() {
     }
 
     const clearAllFilters = () => {
+        setQ('')
         setEngine('')
         setSourceKind('')
         setSelectedTags([])
@@ -114,7 +124,14 @@ export default function DiagramSetsPage() {
         return zh ? '全部来源' : 'All sources'
     }
 
-    const activeFilterCount = (engine ? 1 : 0) + (sourceKind ? 1 : 0) + selectedTags.length
+    const selectedFilterCount = (engine ? 1 : 0) + (sourceKind ? 1 : 0) + selectedTags.length
+    const activeFilterCount = selectedFilterCount + (q.trim() ? 1 : 0)
+
+    const sortOptions: { value: DiagramSort; label: string }[] = [
+        { value: 'recent', label: zh ? '最近更新' : 'Recently updated' },
+        { value: 'created', label: zh ? '最新创建' : 'Newest' },
+        { value: 'name', label: zh ? '名称 A-Z' : 'Name A-Z' },
+    ]
 
     const filterSections: FilterRailSection[] = [
         {
@@ -175,10 +192,10 @@ export default function DiagramSetsPage() {
     ]
 
     const hidePageChrome = activeView === 'paradigms' && paradigmWorkbenchActive
-    const countLabel =
-        activeView === 'diagrams'
-            ? `${total} ${zh ? '张图' : total === 1 ? 'diagram' : 'diagrams'}`
-            : undefined
+    const countText =
+        sortedItems.length === total
+            ? String(total)
+            : `${sortedItems.length} / ${total}`
     const headerAction = (
         <Link href="/workbench/draw">
             <Button size="sm" className="gap-1.5 rounded-full px-3.5">
@@ -195,16 +212,9 @@ export default function DiagramSetsPage() {
             className="flex min-h-[calc(100vh-3.5rem)] flex-col bg-white text-foreground"
         >
             {!hidePageChrome && (
-                <div className="mx-auto w-full max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
-                    <div className="space-y-4">
-                        <PageHeader
-                            title={zh ? '我的图与图范式' : 'My Diagrams & Paradigms'}
-                            count={countLabel}
-                            description={zh ? '统一浏览我的图与图范式' : 'Browse your diagrams and diagram paradigms in one place'}
-                            action={activeView === 'diagrams' ? headerAction : undefined}
-                        />
-
-                        <div className="flex flex-wrap items-center gap-3 border-b border-black/[0.06] pb-3">
+                <div className="border-b border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950">
+                    <div className="container mx-auto px-4 py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                             <TabsList className="bg-neutral-100/80">
                                 <TabsTrigger value="diagrams" className="gap-1.5">
                                     <Layers className="h-3.5 w-3.5" />
@@ -215,58 +225,77 @@ export default function DiagramSetsPage() {
                                     {zh ? '图范式' : 'Diagram Paradigms'}
                                 </TabsTrigger>
                             </TabsList>
+                            {activeView === 'diagrams' ? headerAction : undefined}
                         </div>
-
                     </div>
                 </div>
             )}
 
-            <TabsContent value="diagrams" className="mt-0 min-h-0 flex-1 overflow-y-auto py-5">
-                <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-                    <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
+            <TabsContent value="diagrams" className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+                <div className="container mx-auto px-4 py-6">
+                    <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
                         <FilterRail
                             title={zh ? '筛选' : 'Filters'}
                             activeCount={activeFilterCount}
                             sections={filterSections}
                             clearLabel={zh ? '清除' : 'Clear'}
                             onClear={clearAllFilters}
-                            className="sticky top-4 hidden self-start lg:block"
+                            className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
                         />
 
-                        <main className="min-w-0 space-y-4">
-                            <div className="flex flex-wrap items-center gap-2.5">
-                                <div className="relative min-w-[180px] flex-1">
-                                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                        <main className="min-w-0 space-y-4 lg:col-span-9">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex items-baseline gap-2 text-lg">
+                                    <h1 className="font-semibold">{zh ? '图谱集' : 'Diagram sets'}</h1>
+                                    <span className="text-sm font-normal text-gray-400">
+                                        {countText}
+                                    </span>
+                                </div>
+                                <div className="relative min-w-0 flex-1 sm:max-w-xs">
+                                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                                     <input
                                         type="search"
                                         value={q}
                                         onChange={(event) => setQ(event.target.value)}
-                                        placeholder={zh ? '搜索名称 / 描述...' : 'Search name / description...'}
-                                        className="h-9 w-full rounded-full border border-black/[0.08] bg-neutral-50/70 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:bg-white focus:ring-2 focus:ring-black/[0.05]"
+                                        placeholder={zh ? '搜索图谱...' : 'Search diagrams...'}
+                                        className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
                                     />
                                 </div>
                                 <button
                                     type="button"
                                     onClick={() => setFiltersOpen((value) => !value)}
                                     className={cn(
-                                        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden',
+                                        'btn rounded-full lg:hidden',
                                         filtersOpen || activeFilterCount > 0
-                                            ? 'border-neutral-900 text-neutral-950'
-                                            : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950',
+                                            ? 'border-gray-900 text-gray-950 dark:border-gray-100 dark:text-gray-100'
+                                            : '',
                                     )}
                                 >
-                                    <SlidersHorizontal className="h-3.5 w-3.5" />
                                     {zh ? '筛选' : 'Filters'}
                                     {activeFilterCount > 0 && (
-                                        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                                        <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
                                             {activeFilterCount}
                                         </span>
                                     )}
                                 </button>
+                                <label className="flex items-center gap-1.5 text-sm text-gray-500">
+                                    <span className="hidden sm:inline">{zh ? '排序' : 'Sort'}</span>
+                                    <select
+                                        value={sort}
+                                        onChange={(event) => setSort(event.target.value as DiagramSort)}
+                                        className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
+                                    >
+                                        {sortOptions.map((option) => (
+                                            <option key={option.value} value={option.value}>
+                                                {option.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
                             </div>
 
                             {filtersOpen && (
-                                <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
+                                <div className="rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
                                     <FilterRail
                                         title={zh ? '筛选' : 'Filters'}
                                         activeCount={activeFilterCount}
@@ -274,6 +303,32 @@ export default function DiagramSetsPage() {
                                         clearLabel={zh ? '清除' : 'Clear'}
                                         onClear={clearAllFilters}
                                     />
+                                </div>
+                            )}
+
+                            {selectedFilterCount > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {engine && (
+                                        <FilterChip onRemove={() => setEngine('')}>
+                                            <span className="text-gray-400">{zh ? '引擎' : 'Engine'}:</span>
+                                            {engine}
+                                        </FilterChip>
+                                    )}
+                                    {sourceKind && (
+                                        <FilterChip onRemove={() => setSourceKind('')}>
+                                            <span className="text-gray-400">{zh ? '来源' : 'Source'}:</span>
+                                            {sourceKindLabel(sourceKind)}
+                                        </FilterChip>
+                                    )}
+                                    {selectedTags.map((tag) => (
+                                        <FilterChip key={tag} onRemove={() => toggleTag(tag)}>
+                                            <span className="text-gray-400">{zh ? '标签' : 'Tag'}:</span>
+                                            {tag}
+                                        </FilterChip>
+                                    ))}
+                                    <button onClick={clearAllFilters} className="px-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
+                                        {zh ? '清除全部' : 'Clear all'}
+                                    </button>
                                 </div>
                             )}
 
@@ -294,7 +349,7 @@ export default function DiagramSetsPage() {
                                 <EmptyMine locale={locale} hasSpaceFiles={spaceDiagramFiles.length > 0} />
                             ) : (
                                 <AssetGrid>
-                                    {items.map((diagram) => (
+                                    {sortedItems.map((diagram) => (
                                         <DiagramAssetCard
                                             key={diagram.id}
                                             diagram={diagram}
@@ -325,12 +380,12 @@ export default function DiagramSetsPage() {
 
             <TabsContent
                 value="paradigms"
-                className={paradigmWorkbenchActive ? 'mt-0 min-h-0 flex-1' : 'mt-0 min-h-0 flex-1 overflow-y-auto py-5'}
+                className={paradigmWorkbenchActive ? 'mt-0 min-h-0 flex-1' : 'mt-0 min-h-0 flex-1 overflow-y-auto bg-white py-6 dark:bg-gray-950'}
             >
                 {paradigmWorkbenchActive ? (
                     <DiagramParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
                 ) : (
-                    <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+                    <div className="container mx-auto px-4">
                         <DiagramParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
                     </div>
                 )}
@@ -344,6 +399,21 @@ export default function DiagramSetsPage() {
                 onDeleted={refetch}
             />
         </Tabs>
+    )
+}
+
+function FilterChip({ children, onRemove }: { children: ReactNode; onRemove: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onRemove}
+            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-700 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-300"
+        >
+            {children}
+            <svg width="9" height="9" viewBox="0 0 10 10" className="text-gray-400" aria-hidden="true">
+                <path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+        </button>
     )
 }
 
