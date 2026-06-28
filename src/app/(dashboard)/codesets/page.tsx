@@ -263,7 +263,6 @@ export default function ProjectsPage() {
                     </div>
 
                     <button type="button" onClick={() => setFiltersOpen((v) => !v)} className="btn rounded-full lg:hidden">
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
                         {zh ? '筛选' : 'Filters'}
                         {activeFilterCount > 0 && (
                             <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
@@ -412,13 +411,13 @@ function FilterChip({
     removeLabel: string
 }) {
     return (
-        <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-black/[0.08] bg-neutral-50 py-0.5 pl-2.5 pr-1 text-[12px] text-neutral-800">
+        <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-700 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-300">
             <span className="inline-flex min-w-0 items-center gap-1.5">{children}</span>
             <button
                 type="button"
                 onClick={onRemove}
                 aria-label={removeLabel}
-                className="rounded-full p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-950"
+                className="text-gray-400"
             >
                 <X className="h-3 w-3" />
             </button>
