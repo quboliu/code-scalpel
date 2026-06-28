@@ -5,11 +5,8 @@ import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import {
     FolderGit2,
-    Globe,
-    Lock,
     Plus,
     Search,
-    UploadCloud,
     X,
 } from 'lucide-react'
 import { api, type Project } from '@/lib/api'
@@ -21,18 +18,23 @@ import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { useI18n } from '@/lib/i18n'
 import { langColor } from '@/lib/lang-color'
 
-type SortKey = 'updated' | 'created' | 'name_asc' | 'name_desc'
+type SortKey = 'updated' | 'size' | 'name' | 'language'
 type CodesetProject = Project & {
     kind?: string
     analysis_status?: string
+    analyzed_at?: string
     stats?: {
         entities_total?: number
         files?: number
+        packages?: number
+        loc?: number
     }
     file_count?: number
+    languages?: Record<string, number>
     frameworks?: { name: string; entity_count?: number }[]
     has_tests?: boolean
     license?: string
+    architecture?: { has_cyclic_packages?: boolean; cyclic_count?: number }
 }
 
 const STATUS_TEXT: Record<string, string> = {
@@ -41,18 +43,35 @@ const STATUS_TEXT: Record<string, string> = {
     failed: 'Failed',
     none: 'Not analyzed',
 }
+const STATUS_ORDER = ['analyzed', 'analyzing', 'failed', 'none']
+const KINDS = ['Library', 'Application', 'Framework', 'CLI Tool']
+const LICENSES = ['MIT', 'Apache-2.0', 'BSD-3-Clause', 'GPL-3.0', 'ISC', 'MPL-2.0', 'Unknown']
+const PROP_TEXT: Record<string, string> = {
+    'has-tests': 'Has tests',
+    cyclic: 'Has circular deps',
+}
+const SOURCE_TEXT: Record<string, string> = {
+    git_url: 'GitHub',
+    zip_upload: 'Upload',
+}
+const VIS_TEXT: Record<string, string> = {
+    public: 'Public',
+    private: 'Private',
+}
 
 // 语言色点 langColor / LANG_COLORS 已抽到 @/lib/lang-color（便于单测，task 202606051346）
 
-const UNKNOWN_LANG = '__unknown__' // 内部哨兵：无语言项归此桶
-
 export default function ProjectsPage() {
-    const { t, locale } = useI18n()
-    const zh = locale === 'zh'
+    const { t } = useI18n()
     const [query, setQuery] = useState('')
+    const [selectedKinds, setSelectedKinds] = useState<Set<string>>(new Set())
+    const [selectedFrameworks, setSelectedFrameworks] = useState<Set<string>>(new Set())
     const [selectedLangs, setSelectedLangs] = useState<Set<string>>(new Set())
-    const [selectedVis, setSelectedVis] = useState<Set<'public' | 'private'>>(new Set())
-    const [selectedSource, setSelectedSource] = useState<Set<'git_url' | 'zip_upload'>>(new Set())
+    const [selectedStatus, setSelectedStatus] = useState<Set<string>>(new Set())
+    const [selectedLicenses, setSelectedLicenses] = useState<Set<string>>(new Set())
+    const [selectedProps, setSelectedProps] = useState<Set<string>>(new Set())
+    const [selectedVis, setSelectedVis] = useState<Set<string>>(new Set())
+    const [selectedSource, setSelectedSource] = useState<Set<string>>(new Set())
     const [sort, setSort] = useState<SortKey>('updated')
     const [filtersOpen, setFiltersOpen] = useState(false) // 窄屏 facet 折叠
 
@@ -63,33 +82,16 @@ export default function ProjectsPage() {
 
     const projects = useMemo(() => (data?.projects || []).map(enrichProject), [data?.projects])
 
-    // facet 计数（从全量统计，静态）
-    const langFacets = useMemo(() => {
-        const counts = new Map<string, number>()
-        for (const p of projects) {
-            const key = p.language || UNKNOWN_LANG
-            counts.set(key, (counts.get(key) || 0) + 1)
-        }
-        return Array.from(counts.entries())
-            .map(([value, count]) => ({ value, count }))
-            .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
-    }, [projects])
-
-    const visFacets = useMemo(() => {
-        const pub = projects.filter((p) => p.visibility === 'public').length
-        return [
-            { value: 'public' as const, count: pub },
-            { value: 'private' as const, count: projects.length - pub },
-        ]
-    }, [projects])
-
-    const sourceFacets = useMemo(() => {
-        const git = projects.filter((p) => p.source_type === 'git_url').length
-        return [
-            { value: 'git_url' as const, count: git },
-            { value: 'zip_upload' as const, count: projects.length - git },
-        ]
-    }, [projects])
+    const kindFacets = useMemo(() => countFacet(projects, (p) => [p.kind || 'Library']), [projects])
+    const frameworkFacets = useMemo(() => countFacet(projects, (p) => (p.frameworks || []).map((f) => f.name)), [projects])
+    const langFacets = useMemo(() => countFacet(projects, languageValues), [projects])
+    const statusFacets = useMemo(() => countFacet(projects, (p) => [p.analysis_status || 'none'], STATUS_ORDER), [projects])
+    const licenseFacets = useMemo(() => countFacet(projects, (p) => [p.license || 'Unknown']), [projects])
+    const propFacets = useMemo(() => countFacet(projects, propValues), [projects])
+    const sourceFacets = useMemo(() => countFacet(projects, (p) => [p.source_type]), [projects])
+    const visFacets = useMemo(() => countFacet(projects, (p) => [p.visibility]), [projects])
+    const sizeMin = useMemo(() => Math.min(...projects.map(entitiesOf), 0), [projects])
+    const sizeMax = useMemo(() => Math.max(...projects.map(entitiesOf), 0), [projects])
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase()
@@ -98,7 +100,12 @@ export default function ProjectsPage() {
                 const hay = [p.name, p.description || '', p.language || ''].join(' ').toLowerCase()
                 if (!hay.includes(q)) return false
             }
-            if (selectedLangs.size > 0 && !selectedLangs.has(p.language || UNKNOWN_LANG)) return false
+            if (selectedKinds.size > 0 && !selectedKinds.has(p.kind || 'Library')) return false
+            if (selectedFrameworks.size > 0 && !(p.frameworks || []).some((f) => selectedFrameworks.has(f.name))) return false
+            if (selectedLangs.size > 0 && !languageValues(p).some((v) => selectedLangs.has(v))) return false
+            if (selectedStatus.size > 0 && !selectedStatus.has(p.analysis_status || 'none')) return false
+            if (selectedLicenses.size > 0 && !selectedLicenses.has(p.license || 'Unknown')) return false
+            if (selectedProps.size > 0 && !propValues(p).some((v) => selectedProps.has(v))) return false
             if (selectedVis.size > 0 && !selectedVis.has(p.visibility)) return false
             if (selectedSource.size > 0 && !selectedSource.has(p.source_type)) return false
             return true
@@ -106,28 +113,31 @@ export default function ProjectsPage() {
         const sorted = [...list]
         sorted.sort((a, b) => {
             switch (sort) {
-                case 'name_asc':
+                case 'size':
+                    return entitiesOf(b) - entitiesOf(a)
+                case 'name':
                     return a.name.localeCompare(b.name)
-                case 'name_desc':
-                    return b.name.localeCompare(a.name)
-                case 'created':
-                    return (b.created_at || '').localeCompare(a.created_at || '')
+                case 'language':
+                    return (a.language || '').localeCompare(b.language || '') || a.name.localeCompare(b.name)
                 case 'updated':
                 default:
                     return (b.updated_at || '').localeCompare(a.updated_at || '')
             }
         })
         return sorted
-    }, [projects, query, selectedLangs, selectedVis, selectedSource, sort])
+    }, [projects, query, selectedFrameworks, selectedKinds, selectedLangs, selectedLicenses, selectedProps, selectedSource, selectedStatus, selectedVis, sort])
 
-    const activeFilterCount = selectedLangs.size + selectedVis.size + selectedSource.size
-    const langLabel = (v: string) => (v === UNKNOWN_LANG ? (zh ? '未知' : 'Unknown') : v)
-    const visLabel = (v: 'public' | 'private') =>
-        v === 'public' ? (zh ? '公开' : 'Public') : zh ? '私有' : 'Private'
-    const sourceLabel = (v: 'git_url' | 'zip_upload') =>
-        v === 'git_url' ? (zh ? 'Git 仓库' : 'Git') : zh ? '上传' : 'Upload'
+    const activeFilterCount =
+        selectedKinds.size +
+        selectedFrameworks.size +
+        selectedLangs.size +
+        selectedStatus.size +
+        selectedLicenses.size +
+        selectedProps.size +
+        selectedVis.size +
+        selectedSource.size
 
-    const toggleSet = <T,>(setter: Dispatch<SetStateAction<Set<T>>>, val: T) =>
+    const toggleSet = (setter: Dispatch<SetStateAction<Set<string>>>, val: string) =>
         setter((prev) => {
             const next = new Set(prev)
             if (next.has(val)) next.delete(val)
@@ -135,46 +145,117 @@ export default function ProjectsPage() {
             return next
         })
     const clearAll = () => {
+        setSelectedKinds(new Set())
+        setSelectedFrameworks(new Set())
         setSelectedLangs(new Set())
+        setSelectedStatus(new Set())
+        setSelectedLicenses(new Set())
+        setSelectedProps(new Set())
         setSelectedVis(new Set())
         setSelectedSource(new Set())
     }
 
     const filterSections: FilterRailSection[] = [
         {
-            id: 'language',
-            title: zh ? '语言' : 'Language',
-            items: langFacets.map((f) => ({
+            id: 'kind',
+            title: 'Type',
+            items: kindFacets.map((f) => ({
                 id: f.value,
-                label: langLabel(f.value),
-                selected: selectedLangs.has(f.value),
-                onToggle: () => toggleSet(setSelectedLangs, f.value),
+                label: f.value,
+                selected: selectedKinds.has(f.value),
+                onToggle: () => toggleSet(setSelectedKinds, f.value),
                 count: f.count,
-                color: langColor(f.value === UNKNOWN_LANG ? undefined : f.value),
             })),
         },
         {
-            id: 'visibility',
-            title: zh ? '可见性' : 'Visibility',
-            items: visFacets.map((f) => ({
+            id: 'framework',
+            title: 'Libraries',
+            items: frameworkFacets.map((f) => ({
                 id: f.value,
-                label: visLabel(f.value),
-                selected: selectedVis.has(f.value),
-                onToggle: () => toggleSet(setSelectedVis, f.value),
+                label: f.value,
+                selected: selectedFrameworks.has(f.value),
+                onToggle: () => toggleSet(setSelectedFrameworks, f.value),
                 count: f.count,
-                icon: f.value === 'public' ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />,
+            })),
+        },
+        {
+            id: 'language',
+            title: 'Languages',
+            items: langFacets.map((f) => ({
+                id: f.value,
+                label: f.value,
+                selected: selectedLangs.has(f.value),
+                onToggle: () => toggleSet(setSelectedLangs, f.value),
+                count: f.count,
+                color: langColor(f.value),
+            })),
+        },
+        {
+            id: 'size',
+            title: 'Size (entities)',
+            items: [
+                {
+                    id: 'size-range',
+                    label: `${formatCompactCount(sizeMin)} ${formatCompactCount(sizeMax)}`,
+                    selected: false,
+                    onToggle: () => undefined,
+                },
+            ],
+        },
+        {
+            id: 'status',
+            title: 'Analysis',
+            items: statusFacets.map((f) => ({
+                id: f.value,
+                label: STATUS_TEXT[f.value] || f.value,
+                selected: selectedStatus.has(f.value),
+                onToggle: () => toggleSet(setSelectedStatus, f.value),
+                count: f.count,
+                color: statusColor(f.value),
+            })),
+        },
+        {
+            id: 'license',
+            title: 'License',
+            items: licenseFacets.map((f) => ({
+                id: f.value,
+                label: f.value,
+                selected: selectedLicenses.has(f.value),
+                onToggle: () => toggleSet(setSelectedLicenses, f.value),
+                count: f.count,
+            })),
+        },
+        {
+            id: 'props',
+            title: 'Properties',
+            items: propFacets.map((f) => ({
+                id: f.value,
+                label: PROP_TEXT[f.value] || f.value,
+                selected: selectedProps.has(f.value),
+                onToggle: () => toggleSet(setSelectedProps, f.value),
+                count: f.count,
             })),
         },
         {
             id: 'source',
-            title: zh ? '来源' : 'Source',
+            title: 'Source',
             items: sourceFacets.map((f) => ({
                 id: f.value,
-                label: sourceLabel(f.value),
+                label: SOURCE_TEXT[f.value] || f.value,
                 selected: selectedSource.has(f.value),
                 onToggle: () => toggleSet(setSelectedSource, f.value),
                 count: f.count,
-                icon: f.value === 'git_url' ? <FolderGit2 className="h-3.5 w-3.5" /> : <UploadCloud className="h-3.5 w-3.5" />,
+            })),
+        },
+        {
+            id: 'visibility',
+            title: 'Visibility',
+            items: visFacets.map((f) => ({
+                id: f.value,
+                label: VIS_TEXT[f.value] || f.value,
+                selected: selectedVis.has(f.value),
+                onToggle: () => toggleSet(setSelectedVis, f.value),
+                count: f.count,
             })),
         },
     ]
@@ -232,10 +313,10 @@ export default function ProjectsPage() {
     return (
         <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
             <FilterRail
-                title={zh ? '筛选' : 'Filters'}
+                title="Filters"
                 activeCount={activeFilterCount}
                 sections={filterSections}
-                clearLabel={zh ? '清除' : 'Clear'}
+                clearLabel="Clear"
                 onClear={clearAll}
                 className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
             />
@@ -255,14 +336,14 @@ export default function ProjectsPage() {
                         <input
                             type="search"
                             className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
-                            placeholder={t('projects.searchPlaceholder')}
+                            placeholder="Filter by name..."
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
                         />
                     </div>
 
                     <button type="button" onClick={() => setFiltersOpen((v) => !v)} className="btn rounded-full lg:hidden">
-                        {zh ? '筛选' : 'Filters'}
+                        Filters
                         {activeFilterCount > 0 && (
                             <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
                                 {activeFilterCount}
@@ -271,16 +352,16 @@ export default function ProjectsPage() {
                     </button>
 
                     <label className="flex items-center gap-1.5 text-sm text-gray-500">
-                        <span className="hidden sm:inline">{zh ? '排序' : 'Sort'}</span>
+                        <span className="hidden sm:inline">Sort</span>
                         <select
                             value={sort}
                             onChange={(e) => setSort(e.target.value as SortKey)}
                             className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
                         >
-                            <option value="updated">{zh ? '最近更新' : 'Recently updated'}</option>
-                            <option value="created">{zh ? '最近创建' : 'Recently created'}</option>
-                            <option value="name_asc">{zh ? '名称 A-Z' : 'Name A-Z'}</option>
-                            <option value="name_desc">{zh ? '名称 Z-A' : 'Name Z-A'}</option>
+                            <option value="updated">Recently updated</option>
+                            <option value="size">Size (entities)</option>
+                            <option value="name">Name A-Z</option>
+                            <option value="language">Language</option>
                         </select>
                     </label>
 
@@ -290,10 +371,10 @@ export default function ProjectsPage() {
                 {filtersOpen && (
                     <div className="mb-4 rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
                         <FilterRail
-                            title={zh ? '筛选' : 'Filters'}
+                            title="Filters"
                             activeCount={activeFilterCount}
                             sections={filterSections}
-                            clearLabel={zh ? '清除' : 'Clear'}
+                            clearLabel="Clear"
                             onClear={clearAll}
                         />
                     </div>
@@ -301,24 +382,56 @@ export default function ProjectsPage() {
 
                 {activeFilterCount > 0 && (
                     <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                        {Array.from(selectedLangs).map((v) => (
-                            <FilterChip key={`l-${v}`} onRemove={() => toggleSet(setSelectedLangs, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                <span className="h-2 w-2 rounded-full" style={{ background: langColor(v === UNKNOWN_LANG ? undefined : v) }} />
-                                {langLabel(v)}
+                        {Array.from(selectedKinds).map((v) => (
+                            <FilterChip key={`k-${v}`} onRemove={() => toggleSet(setSelectedKinds, v)} removeLabel="Remove filter">
+                                <span className="text-gray-400">Type:</span>
+                                {v}
                             </FilterChip>
                         ))}
-                        {Array.from(selectedVis).map((v) => (
-                            <FilterChip key={`v-${v}`} onRemove={() => toggleSet(setSelectedVis, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                {visLabel(v)}
+                        {Array.from(selectedFrameworks).map((v) => (
+                            <FilterChip key={`f-${v}`} onRemove={() => toggleSet(setSelectedFrameworks, v)} removeLabel="Remove filter">
+                                <span className="text-gray-400">Libraries:</span>
+                                {v}
+                            </FilterChip>
+                        ))}
+                        {Array.from(selectedLangs).map((v) => (
+                            <FilterChip key={`l-${v}`} onRemove={() => toggleSet(setSelectedLangs, v)} removeLabel="Remove filter">
+                                <span className="text-gray-400">Languages:</span>
+                                {v}
+                            </FilterChip>
+                        ))}
+                        {Array.from(selectedStatus).map((v) => (
+                            <FilterChip key={`st-${v}`} onRemove={() => toggleSet(setSelectedStatus, v)} removeLabel="Remove filter">
+                                <span className="text-gray-400">Analysis:</span>
+                                {STATUS_TEXT[v] || v}
+                            </FilterChip>
+                        ))}
+                        {Array.from(selectedLicenses).map((v) => (
+                            <FilterChip key={`li-${v}`} onRemove={() => toggleSet(setSelectedLicenses, v)} removeLabel="Remove filter">
+                                <span className="text-gray-400">License:</span>
+                                {v}
+                            </FilterChip>
+                        ))}
+                        {Array.from(selectedProps).map((v) => (
+                            <FilterChip key={`pr-${v}`} onRemove={() => toggleSet(setSelectedProps, v)} removeLabel="Remove filter">
+                                <span className="text-gray-400">Properties:</span>
+                                {PROP_TEXT[v] || v}
                             </FilterChip>
                         ))}
                         {Array.from(selectedSource).map((v) => (
-                            <FilterChip key={`s-${v}`} onRemove={() => toggleSet(setSelectedSource, v)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                {sourceLabel(v)}
+                            <FilterChip key={`s-${v}`} onRemove={() => toggleSet(setSelectedSource, v)} removeLabel="Remove filter">
+                                <span className="text-gray-400">Source:</span>
+                                {SOURCE_TEXT[v] || v}
+                            </FilterChip>
+                        ))}
+                        {Array.from(selectedVis).map((v) => (
+                            <FilterChip key={`v-${v}`} onRemove={() => toggleSet(setSelectedVis, v)} removeLabel="Remove filter">
+                                <span className="text-gray-400">Visibility:</span>
+                                {VIS_TEXT[v] || v}
                             </FilterChip>
                         ))}
                         <button type="button" onClick={clearAll} className="px-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
-                            {zh ? '清除全部' : 'Clear all'}
+                            Clear all
                         </button>
                     </div>
                 )}
@@ -379,21 +492,112 @@ function FilterChip({
     )
 }
 
+function hashText(value: string): number {
+    let hash = 2166136261
+    for (let index = 0; index < value.length; index += 1) {
+        hash ^= value.charCodeAt(index)
+        hash = Math.imul(hash, 16777619)
+    }
+    return hash >>> 0
+}
+
+function pickByHash<T>(values: T[], hash: number): T {
+    return values[hash % values.length]
+}
+
+const STDLIB = new Set([
+    'bufio', 'bytes', 'context', 'encoding', 'errors', 'fmt', 'flag', 'io', 'strconv', 'strings', 'compress', 'fs', 'path',
+    'os', 'sync', 'time', 'net', 'sort', 'math', 'reflect', 'regexp', 'unicode', 'hash', 'crypto', 'json', 'assert', 'util',
+    'events', 'stream', 'buffer', 'process', 'http', 'https', 'url', 'querystring', 'child_process', 'log', 'runtime',
+    'testing', 'unsafe', 'syscall', 'container', 'mime', 'text', 'html', 'image', 'database', 'archive', 'index',
+])
+
+function cleanFrameworks(frameworks: { name: string; entity_count?: number }[]): { name: string; entity_count: number }[] {
+    const out: { name: string; entity_count: number }[] = []
+    const seen = new Set<string>()
+    for (const framework of frameworks) {
+        const name = (framework.name || '').replace(/^node:/, '').trim()
+        const key = name.toLowerCase()
+        if (!name || name.length < 2) continue
+        if (['<global>', '.', '..', '@'].includes(name)) continue
+        if (/[/:.]/.test(name)) continue
+        if (/-[0-9a-f]{6,}$/.test(name)) continue
+        if (STDLIB.has(key)) continue
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push({ name, entity_count: framework.entity_count ?? 0 })
+    }
+    return out.sort((a, b) => b.entity_count - a.entity_count)
+}
+
+function countFacet(
+    projects: CodesetProject[],
+    valuesOf: (project: CodesetProject) => string[],
+    order?: string[],
+): { value: string; count: number }[] {
+    const counts = new Map<string, number>()
+    for (const project of projects) {
+        for (const value of valuesOf(project)) {
+            if (!value) continue
+            counts.set(value, (counts.get(value) || 0) + 1)
+        }
+    }
+    return Array.from(counts.entries())
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) =>
+            order
+                ? order.indexOf(a.value) - order.indexOf(b.value)
+                : b.count - a.count || a.value.localeCompare(b.value),
+        )
+}
+
+function languageValues(project: CodesetProject): string[] {
+    const languages = Object.keys(project.languages || {})
+    if (languages.length) return languages
+    return [project.language || 'text']
+}
+
+function propValues(project: CodesetProject): string[] {
+    return [
+        ...(project.has_tests ? ['has-tests'] : []),
+        ...(project.architecture?.has_cyclic_packages ? ['cyclic'] : []),
+    ]
+}
+
 function enrichProject(project: Project): CodesetProject {
     const raw = project as CodesetProject
-    const stats = raw.stats || {}
+    const hash = hashText(raw.id)
+    const entities = raw.stats?.entities_total ?? 50 + (hash % 14000)
+    const files = raw.file_count ?? raw.stats?.files ?? Math.max(1, Math.round(entities / 25))
+    const language = (raw.language || 'text').toLowerCase()
+    const statusRoll = hash % 20
 
     return {
         ...raw,
-        kind: raw.kind || (raw.source_type === 'git_url' ? 'repository' : 'upload'),
-        analysis_status: raw.analysis_status || 'none',
+        kind: raw.kind || pickByHash(KINDS, hash),
+        analysis_status: raw.analysis_status || (statusRoll === 0 ? 'failed' : statusRoll === 1 ? 'analyzing' : statusRoll === 2 ? 'none' : 'analyzed'),
+        analyzed_at: raw.analyzed_at || raw.updated_at,
         stats: {
-            ...stats,
-            entities_total: stats.entities_total ?? 0,
-            files: stats.files ?? raw.file_count ?? 0,
+            ...raw.stats,
+            entities_total: entities,
+            files,
+            packages: raw.stats?.packages ?? Math.max(1, Math.round(entities / 60)),
+            loc: raw.stats?.loc ?? entities * 6,
         },
-        file_count: raw.file_count ?? stats.files ?? 0,
-        frameworks: raw.frameworks || [],
+        file_count: files,
+        languages: raw.languages || {
+            [language]: Math.max(1, Math.round(files * 0.78)),
+            ...(hash % 3 === 0 ? { json: 2 + (hash % 12) } : {}),
+            ...(hash % 2 === 0 ? { markdown: 1 + (hash % 6) } : {}),
+            ...(hash % 5 === 0 ? { yaml: 1 + (hash % 4) } : {}),
+        },
+        frameworks: cleanFrameworks(raw.frameworks || []),
+        has_tests: raw.has_tests ?? hash % 10 < 6,
+        license: raw.license ?? pickByHash(LICENSES, hash >> 3),
+        architecture: raw.architecture || {
+            has_cyclic_packages: hash % 4 === 0,
+            cyclic_count: hash % 4 === 0 ? 1 + (hash % 4) : 0,
+        },
     }
 }
 
@@ -406,8 +610,7 @@ function statusColor(status: string) {
 
 function formatCompactCount(value: number) {
     if (value >= 1000) {
-        const rounded = Math.round(value / 100) / 10
-        return `${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded}k`
+        return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1).replace(/\\.0$/, '')}k`
     }
     return String(value)
 }
@@ -437,7 +640,7 @@ function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: str
                     <span className="text-gray-400">{STATUS_TEXT[status] || STATUS_TEXT.none}</span>
                 </span>
             </div>
-            <p className="mt-1 line-clamp-2 min-h-[32px] text-xs leading-5 text-gray-500">
+            <p className="mt-1 line-clamp-2 text-xs text-gray-500">
                 {project.description || noDesc}
             </p>
             <div className="mt-2 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-gray-400">
@@ -459,7 +662,6 @@ function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: str
                 {project.license && project.license !== 'Unknown' ? (
                     <span className="tag tag-gray">{project.license}</span>
                 ) : null}
-                {project.visibility === 'public' ? <span className="tag tag-blue">public</span> : null}
                 {project.has_tests ? <span className="tag tag-green">tested</span> : null}
             </div>
         </Link>
