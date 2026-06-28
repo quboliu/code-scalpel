@@ -172,6 +172,7 @@ export function Cody() {
     // 指针下若有能消化此方向滚动的内部可滚区则放行；否则（无可滚区/已到边界）preventDefault
     // 阻止页面滚。非 passive 监听才能 preventDefault；只在 Cody 上拦截，非模态不受影响。
     useEffect(() => {
+        if (!open) return
         const shell = shellRef.current
         if (!shell) return
         const onWheel = (e: WheelEvent) => {
@@ -193,7 +194,7 @@ export function Cody() {
         }
         shell.addEventListener('wheel', onWheel, { passive: false })
         return () => shell.removeEventListener('wheel', onWheel)
-    }, [])
+    }, [open])
 
     // 路由变化 → 同步当前页面上下文快照（供 sendMessage 携带给 Cody）
     useEffect(() => {
@@ -534,14 +535,12 @@ export function Cody() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open])
 
+    if (isInline) return null
+
     return (
         <motion.div
             ref={shellRef}
-            style={
-                isInline
-                    ? { x, y, width: shellWidth, height: shellHeight }
-                    : { x, y, width: shellWidth, height: shellHeight, backgroundColor: shellBackground }
-            }
+            style={{ x, y, width: shellWidth, height: shellHeight, backgroundColor: shellBackground }}
             animate={{ borderRadius: isFull ? 0 : 16 }}
             transition={SHELL}
             drag={draggable}
@@ -550,27 +549,10 @@ export function Cody() {
             dragMomentum={false}
             dragElastic={0.06}
             onDragEnd={() => setPosition({ x: x.get(), y: y.get() })}
-            className={`fixed left-0 top-0 z-[60] flex flex-col text-foreground ${
-                isInline
-                    ? 'overflow-visible' // 栖木态：裸鹦鹉，无外壳框
-                    : // 注意：不要加 `relative` —— 会覆盖基础的 `fixed`，使 bar/panel 在长页面
-                      // 脱离视口定位、随滚动跑到文档底部（fixed 本身已是 absolute 子元素的定位上下文）。
-                      'overflow-hidden rounded-2xl border border-border/50 bg-background/80 shadow-2xl shadow-black/20 backdrop-blur-xl'
-            }`}
+            // 注意：不要加 `relative` —— 会覆盖基础的 `fixed`，使 bar/panel 在长页面
+            // 脱离视口定位、随滚动跑到文档底部（fixed 本身已是 absolute 子元素的定位上下文）。
+            className="fixed left-0 top-0 z-[60] flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-background/80 text-foreground shadow-2xl shadow-black/20 backdrop-blur-xl"
         >
-            {/* inline：栖木——只露鹦鹉（无框），点击唤出 */}
-            {isInline && (
-                <motion.button
-                    onClick={doSummon}
-                    aria-label={t('cody.summon')}
-                    className="flex h-full w-full items-center justify-center"
-                    whileHover={{ scale: 1.12 }}
-                    whileTap={{ scale: 0.92 }}
-                >
-                    <CodyParrot size={30} state={flying ? 'flying' : 'idle'} />
-                </motion.button>
-            )}
-
             {/* bar：居中横条输入条 */}
             {isBar && (
                 <div className="flex h-full cursor-grab items-center gap-3 px-4 active:cursor-grabbing" onPointerDown={startDrag}>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -22,7 +22,8 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { getResolvedModuleNav } from '@/platform/modules/nav'
-import { CodyParrot } from '@/components/cody/CodyParrot'
+import { useCodyStore } from '@/stores/useCodyStore'
+import { CodyParrot, type CodyState } from '@/components/cody/CodyParrot'
 import { Logo } from './logo'
 
 export function TopNavbar() {
@@ -30,6 +31,10 @@ export function TopNavbar() {
     const router = useRouter()
     const { user, isAuthenticated, logout } = useAuthStore()
     const { t, locale } = useI18n()
+    const codyForm = useCodyStore((s) => s.form)
+    const codyStream = useCodyStore((s) => s.stream)
+    const summonCody = useCodyStore((s) => s.summon)
+    const expandCody = useCodyStore((s) => s.expand)
     const [mobileOpen, setMobileOpen] = useState(false)
     const [globalSearch, setGlobalSearch] = useState('')
     const [dark, setDark] = useState(false)
@@ -77,10 +82,33 @@ export function TopNavbar() {
     const inContainer = !(isEditor && expandedEditor)
 
     const navLinkClass = 'group flex items-center px-2 py-0.5 hover:text-indigo-700 dark:hover:text-gray-400'
+    const codyState: CodyState =
+        codyStream.status === 'connecting' || codyStream.status === 'streaming'
+            ? 'thinking'
+            : codyStream.status === 'done' && codyStream.result
+              ? 'has-response'
+              : 'idle'
+    const handleCodyLauncherClick = (event: MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (codyForm === 'inline') {
+            summonCody()
+        } else if (codyForm === 'bar') {
+            expandCody()
+        }
+        setMobileOpen(false)
+    }
     const searchIcon = (
-        <span className="pointer-events-none absolute left-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center" aria-hidden="true">
-            <CodyParrot size={18} state="idle" />
-        </span>
+        <button
+            type="button"
+            onClick={handleCodyLauncherClick}
+            onMouseDown={(event) => event.preventDefault()}
+            aria-label={codyForm === 'inline' ? t('cody.summon') : t('cody.expandCody')}
+            title={codyForm === 'inline' ? t('cody.summon') : t('cody.expandCody')}
+            className="absolute left-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-gray-900/10 dark:focus:ring-gray-100/20"
+        >
+            <CodyParrot size={18} state={codyState} />
+        </button>
     )
 
     return (
