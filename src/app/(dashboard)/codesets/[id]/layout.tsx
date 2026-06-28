@@ -99,8 +99,11 @@ export default function CodesetDetailLayout({
     // 的 aside / section / editor 各自的 overflow 接不上，左右两栏滚动会
     // 一起被页级 scroll 接管或彻底失效。
     const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph') || pathname.includes('/space')
+    const isOverviewPage = pathname === `/codesets/${codesetId}`
+    const isCompactContentPage = isFullContentPage || isOverviewPage
 
     const compactTabs = [
+        { key: 'profile', href: `/codesets/${codesetId}`, label: zh ? '画像' : 'Profile', icon: BookOpenText },
         { key: 'source', href: `/codesets/${codesetId}/space`, label: zh ? '源码' : 'Source', icon: Library },
         { key: 'code', href: `/codesets/${codesetId}/files`, label: zh ? '代码' : 'Code', icon: FolderOpen },
         { key: 'graph', href: `/codesets/${codesetId}/files?mode=analysis`, label: 'graph', icon: GitBranch },
@@ -110,6 +113,7 @@ export default function CodesetDetailLayout({
     ]
 
     const compactActiveKey = (() => {
+        if (isOverviewPage) return 'profile'
         if (pathname.includes('/space')) return 'source'
         if (pathname.includes('/files')) return searchParams.get('mode') === 'analysis' ? 'graph' : 'code'
         if (pathname.includes('/graph')) return searchParams.get('view') === 'cards' ? 'card' : 'map'
@@ -117,7 +121,7 @@ export default function CodesetDetailLayout({
         return ''
     })()
 
-    if (isFullContentPage) {
+    if (isCompactContentPage) {
         return (
             <div className="flex min-h-0 flex-1 flex-col bg-white">
                 <div className="shrink-0 border-b border-gray-100 bg-white">
@@ -162,7 +166,7 @@ export default function CodesetDetailLayout({
                     </div>
                 </div>
 
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div className={isFullContentPage ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : 'min-h-0 flex-1 overflow-y-auto'}>
                     {children}
                 </div>
             </div>
