@@ -34,9 +34,19 @@ export interface FilterRailProps {
     onClear?: () => void
     className?: string
     showCounts?: boolean
+    facetButtonClassName?: string
 }
 
-export function FilterRail({ title, activeCount = 0, sections, clearLabel, onClear, className, showCounts = true }: FilterRailProps) {
+export function FilterRail({
+    title,
+    activeCount = 0,
+    sections,
+    clearLabel,
+    onClear,
+    className,
+    showCounts = true,
+    facetButtonClassName = 'leading-[21px]',
+}: FilterRailProps) {
     return (
         <aside className={cn('bg-white text-sm text-gray-950 dark:bg-gray-950 dark:text-gray-100', className)}>
             {(title || onClear) && (
@@ -64,13 +74,13 @@ export function FilterRail({ title, activeCount = 0, sections, clearLabel, onCle
             )}
 
             {sections.map((section) => (
-                <FilterRailFacet key={section.id} section={section} showCounts={showCounts} />
+                <FilterRailFacet key={section.id} section={section} showCounts={showCounts} facetButtonClassName={facetButtonClassName} />
             ))}
         </aside>
     )
 }
 
-function FilterRailFacet({ section, showCounts }: { section: FilterRailSection; showCounts: boolean }) {
+function FilterRailFacet({ section, showCounts, facetButtonClassName }: { section: FilterRailSection; showCounts: boolean; facetButtonClassName: string }) {
     const [open, setOpen] = useState(section.defaultOpen ?? true)
     const [query, setQuery] = useState('')
     const [showAll, setShowAll] = useState(false)
@@ -105,7 +115,7 @@ function FilterRailFacet({ section, showCounts }: { section: FilterRailSection; 
 
     return (
         <section className="border-b border-gray-100 py-3 dark:border-gray-800">
-            <button type="button" onClick={() => setOpen((value) => !value)} className="mb-2 flex w-full items-center gap-1.5 px-1 text-left leading-[24px]">
+            <button type="button" onClick={() => setOpen((value) => !value)} className={cn('mb-2 flex w-full items-center gap-1.5 px-1 text-left', facetButtonClassName)}>
                 <span className="text-[13px] font-semibold leading-[19.5px] text-gray-900 dark:text-gray-100">{section.title}</span>
                 {selectedCount > 0 && (
                     <span className="rounded-full bg-black px-1.5 text-[10px] leading-4 text-white dark:bg-white dark:text-black">

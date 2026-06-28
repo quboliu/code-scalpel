@@ -344,6 +344,7 @@ export default function ProjectsPage() {
                 clearLabel="Clear"
                 onClear={clearAll}
                 showCounts={false}
+                facetButtonClassName="leading-[24px]"
                 className="no-scrollbar hidden text-base leading-6 lg:col-span-3 lg:block lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
             />
 
@@ -403,6 +404,7 @@ export default function ProjectsPage() {
                             clearLabel="Clear"
                             onClear={clearAll}
                             showCounts={false}
+                            facetButtonClassName="leading-[24px]"
                         />
                     </div>
                 )}
