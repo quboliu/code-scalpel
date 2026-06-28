@@ -5,14 +5,9 @@ import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
     Archive,
-    ArrowDownAZ,
     Calendar,
-    Check,
-    ChevronDown,
-    Clock3,
     FileText,
     FolderGit2,
-    History,
     Layers,
     LayoutGrid,
     List,
@@ -24,9 +19,7 @@ import {
     UploadCloud,
     Search,
     Settings2,
-    SlidersHorizontal,
     Trash2,
-    X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type DocumentItem, type DocumentParadigmBinding, type DocumentTagCount, type ParadigmListItem, type SpaceFileItem } from '@/lib/api'
@@ -70,7 +63,6 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
-import { PageHeader } from '@/components/hf/PageHeader'
 
 /**
  * doc-collections —— 文章卡片画廊。
@@ -319,18 +311,18 @@ export default function DocCollectionsPage() {
     }
 
     const clearAllFilters = () => {
+        setSearch('')
         setActiveTags(new Set())
         setSourceFilter('all')
     }
-    const activeFilterCount = activeTags.size + (sourceFilter !== 'all' ? 1 : 0)
+    const activeFilterCount = activeTags.size + (sourceFilter !== 'all' ? 1 : 0) + (search.trim() ? 1 : 0)
 
-    const sortOptions: { key: DocSortKey; label: string; icon: React.ReactNode }[] = [
-        { key: 'updated', label: locale === 'zh' ? '最近更新' : 'Recently updated', icon: <History className="h-3.5 w-3.5" /> },
-        { key: 'created', label: locale === 'zh' ? '最近创建' : 'Recently created', icon: <Clock3 className="h-3.5 w-3.5" /> },
-        { key: 'words', label: locale === 'zh' ? '字数最多' : 'Most words', icon: <FileText className="h-3.5 w-3.5" /> },
-        { key: 'name_asc', label: locale === 'zh' ? '名称 A–Z' : 'Name A–Z', icon: <ArrowDownAZ className="h-3.5 w-3.5" /> },
+    const sortOptions: { key: DocSortKey; label: string }[] = [
+        { key: 'updated', label: locale === 'zh' ? '最近更新' : 'Recently updated' },
+        { key: 'created', label: locale === 'zh' ? '最近创建' : 'Recently created' },
+        { key: 'words', label: locale === 'zh' ? '字数最多' : 'Most words' },
+        { key: 'name_asc', label: locale === 'zh' ? '名称 A-Z' : 'Name A-Z' },
     ]
-    const currentSort = sortOptions.find((o) => o.key === sort) || sortOptions[0]
 
     const filterSections: FilterRailSection[] = [
         ...(hasCodesetFiles
@@ -441,18 +433,9 @@ export default function DocCollectionsPage() {
                 className="flex min-h-[calc(100vh-3.5rem)] flex-col bg-white text-foreground"
             >
                 {!(activeView === 'templates' && paradigmWorkbenchActive) ? (
-                    <div className="mx-auto w-full max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
-                        <div className="space-y-4">
-                            <PageHeader
-                                title={locale === 'zh' ? 'Document 知识库' : 'Document Library'}
-                                count={`${feed.length}${feed.length !== visibleDocuments.length + visibleCodesetFiles.length ? ` / ${visibleDocuments.length + visibleCodesetFiles.length}` : ''} ${
-                                    locale === 'zh' ? '项' : feed.length === 1 ? 'item' : 'items'
-                                }`}
-                                description={locale === 'zh' ? '统一浏览文章与写作范式' : 'Browse articles and writing paradigms in one place'}
-                                action={headerAction}
-                            />
-
-                            <div className="flex flex-wrap items-center gap-3 border-b border-black/[0.06] pb-3">
+                    <div className="border-b border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950">
+                        <div className="container mx-auto px-4 py-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
                                 <TabsList className="bg-neutral-100/80">
                                     <TabsTrigger value="articles" className="gap-1.5">
                                         <FileText className="h-3.5 w-3.5" />
@@ -463,6 +446,7 @@ export default function DocCollectionsPage() {
                                         {locale === 'zh' ? '模板视图' : 'Templates'}
                                     </TabsTrigger>
                                 </TabsList>
+                                {headerAction}
                             </div>
                         </div>
                     </div>
@@ -478,10 +462,10 @@ export default function DocCollectionsPage() {
                     />
                 )}
 
-                <TabsContent value="articles" className="mt-0 min-h-0 flex-1 overflow-y-auto py-5">
-                    <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-                        <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
-                            <aside className="sticky top-4 hidden self-start lg:block">
+                <TabsContent value="articles" className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+                    <div className="container mx-auto px-4 py-6">
+                        <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+                            <aside className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
                                 <FilterRail
                                     title={locale === 'zh' ? '筛选' : 'Filters'}
                                     activeCount={activeFilterCount}
@@ -491,63 +475,63 @@ export default function DocCollectionsPage() {
                                 />
                                 {tagManagerAction}
                             </aside>
-                            <div className="min-w-0 space-y-4">
-                            {/* 工具条：搜索 + 排序 + 视图切换（窄屏含筛选按钮）*/}
-                            <div className="flex flex-wrap items-center gap-2.5">
-                                <div className="relative min-w-[180px] flex-1">
-                                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                            <div className="min-w-0 space-y-4 lg:col-span-9">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex items-baseline gap-2 text-lg">
+                                    <h1 className="font-semibold">{locale === 'zh' ? '文章' : 'Articles'}</h1>
+                                    <span className="text-sm font-normal text-gray-400">
+                                        {isLoading ? '...' : feed.length}
+                                        {!isLoading && feed.length !== visibleDocuments.length + visibleCodesetFiles.length && (
+                                            <span className="text-gray-300"> / {visibleDocuments.length + visibleCodesetFiles.length}</span>
+                                        )}
+                                    </span>
+                                </div>
+                                <div className="relative min-w-0 flex-1 sm:max-w-xs">
+                                    <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                                     <input
                                         type="text"
                                         value={search}
                                         onChange={(e) => setSearch(e.target.value)}
-                                        placeholder={locale === 'zh' ? '搜索文档标题或正文...' : 'Search documents...'}
-                                        className="h-9 w-full rounded-full border border-black/[0.08] bg-neutral-50/70 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-neutral-400 focus:border-black/20 focus:bg-white focus:ring-2 focus:ring-black/[0.05]"
+                                        placeholder={locale === 'zh' ? '按标题筛选...' : 'Filter by title...'}
+                                        spellCheck={false}
+                                        className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
                                     />
                                 </div>
-                                {(hasCodesetFiles || tags.length > 0) && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setFiltersOpen((v) => !v)}
-                                        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors lg:hidden ${
-                                            filtersOpen || activeFilterCount > 0 ? 'border-neutral-900 text-neutral-950' : 'border-black/[0.08] text-neutral-500 hover:text-neutral-950'
-                                        }`}
+                                <button
+                                    type="button"
+                                    onClick={() => setFiltersOpen((v) => !v)}
+                                    className={`btn rounded-full lg:hidden ${filtersOpen || activeFilterCount > 0 ? 'border-gray-900 text-gray-950 dark:border-gray-100 dark:text-gray-100' : ''}`}
+                                >
+                                    {locale === 'zh' ? '筛选' : 'Filters'}
+                                    {activeFilterCount > 0 && (
+                                        <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">{activeFilterCount}</span>
+                                    )}
+                                </button>
+                                <label className="flex items-center gap-1.5 text-sm text-gray-500">
+                                    <span className="hidden sm:inline">{locale === 'zh' ? '排序' : 'Sort'}</span>
+                                    <select
+                                        value={sort}
+                                        onChange={(event) => setSort(event.target.value as DocSortKey)}
+                                        className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
                                     >
-                                        <SlidersHorizontal className="h-3.5 w-3.5" />
-                                        {locale === 'zh' ? '筛选' : 'Filters'}
-                                        {activeFilterCount > 0 && (
-                                            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">{activeFilterCount}</span>
-                                        )}
-                                    </button>
-                                )}
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <button type="button" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-black/[0.08] px-3 text-[13px] text-neutral-500 transition-colors hover:text-neutral-950">
-                                            {currentSort.icon}
-                                            <span className="hidden sm:inline">{currentSort.label}</span>
-                                            <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-                                        </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-44">
-                                        {sortOptions.map((o) => (
-                                            <DropdownMenuItem key={o.key} onClick={() => setSort(o.key)} className="gap-2">
-                                                {o.icon}
-                                                {o.label}
-                                                {sort === o.key && <Check className="ml-auto h-3.5 w-3.5" />}
-                                            </DropdownMenuItem>
+                                        {sortOptions.map((option) => (
+                                            <option key={option.key} value={option.key}>
+                                                {option.label}
+                                            </option>
                                         ))}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                                <div className="inline-flex h-9 shrink-0 items-center rounded-full border border-black/[0.08] bg-white p-0.5 text-neutral-500">
-                                    <button onClick={() => changeView('grid')} aria-label="Grid view" title={locale === 'zh' ? '网格视图' : 'Grid view'} className={`rounded-full p-1.5 transition-colors ${viewMode === 'grid' ? 'bg-primary text-primary-foreground' : 'hover:text-neutral-950'}`}>
+                                    </select>
+                                </label>
+                                <div className="inline-flex h-9 shrink-0 items-center rounded-full border border-gray-200 bg-white p-0.5 text-gray-500 dark:border-gray-700 dark:bg-gray-950">
+                                    <button onClick={() => changeView('grid')} aria-label="Grid view" title={locale === 'zh' ? '网格视图' : 'Grid view'} className={`rounded-full p-1.5 transition-colors ${viewMode === 'grid' ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900' : 'hover:text-gray-950 dark:hover:text-gray-100'}`}>
                                         <LayoutGrid className="h-3.5 w-3.5" />
                                     </button>
-                                    <button onClick={() => changeView('list')} aria-label="List view" title={locale === 'zh' ? '列表视图' : 'List view'} className={`rounded-full p-1.5 transition-colors ${viewMode === 'list' ? 'bg-primary text-primary-foreground' : 'hover:text-neutral-950'}`}>
+                                    <button onClick={() => changeView('list')} aria-label="List view" title={locale === 'zh' ? '列表视图' : 'List view'} className={`rounded-full p-1.5 transition-colors ${viewMode === 'list' ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900' : 'hover:text-gray-950 dark:hover:text-gray-100'}`}>
                                         <List className="h-3.5 w-3.5" />
                                     </button>
                                 </div>
                             </div>
                             {filtersOpen && (
-                                <div className="rounded-xl border border-black/[0.08] bg-white p-3 lg:hidden">
+                                <div className="rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
                                     <FilterRail
                                         title={locale === 'zh' ? '筛选' : 'Filters'}
                                         activeCount={activeFilterCount}
@@ -559,9 +543,10 @@ export default function DocCollectionsPage() {
                                 </div>
                             )}
                             {activeFilterCount > 0 && (
-                                <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="mb-3 flex flex-wrap items-center gap-1.5">
                                     {sourceFilter !== 'all' && (
                                         <FilterChip onRemove={() => setSourceFilter('all')}>
+                                            <span className="text-gray-400">{locale === 'zh' ? '来源' : 'Source'}:</span>
                                             {sourceFilter === 'builtin' ? (locale === 'zh' ? '内置文档' : 'Built-in') : locale === 'zh' ? '来自 codeset' : 'From codeset'}
                                         </FilterChip>
                                     )}
@@ -571,7 +556,13 @@ export default function DocCollectionsPage() {
                                             {tname}
                                         </FilterChip>
                                     ))}
-                                    <button onClick={clearAllFilters} className="ml-1 text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-950 hover:underline">
+                                    {search.trim() && (
+                                        <FilterChip onRemove={() => setSearch('')}>
+                                            <span className="text-gray-400">{locale === 'zh' ? '搜索' : 'Query'}:</span>
+                                            {search.trim()}
+                                        </FilterChip>
+                                    )}
+                                    <button onClick={clearAllFilters} className="px-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
                                         {locale === 'zh' ? '清除全部' : 'Clear all'}
                                     </button>
                                 </div>
@@ -732,11 +723,11 @@ export default function DocCollectionsPage() {
                         </div>
                     </div>
                 </TabsContent>
-                <TabsContent value="templates" className={paradigmWorkbenchActive ? 'mt-0 min-h-0 flex-1' : 'mt-0 min-h-0 flex-1 overflow-y-auto py-5'}>
+                <TabsContent value="templates" className={paradigmWorkbenchActive ? 'mt-0 min-h-0 flex-1' : 'mt-0 min-h-0 flex-1 overflow-y-auto bg-white py-6 dark:bg-gray-950'}>
                     {paradigmWorkbenchActive ? (
                         <ParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
                     ) : (
-                        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+                        <div className="container mx-auto px-4">
                             <ParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
                         </div>
                     )}
@@ -750,17 +741,16 @@ export default function DocCollectionsPage() {
 
 function FilterChip({ children, onRemove }: { children: React.ReactNode; onRemove: () => void }) {
     return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-muted/40 py-0.5 pl-2.5 pr-1 text-[12px] text-foreground">
-            <span className="inline-flex items-center gap-1.5">{children}</span>
-            <button
-                type="button"
-                onClick={onRemove}
-                aria-label="remove filter"
-                className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-                <X className="h-3 w-3" />
-            </button>
-        </span>
+        <button
+            type="button"
+            onClick={onRemove}
+            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-700 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-300"
+        >
+            {children}
+            <svg width="9" height="9" viewBox="0 0 10 10" className="text-gray-400" aria-hidden="true">
+                <path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+        </button>
     )
 }
 
