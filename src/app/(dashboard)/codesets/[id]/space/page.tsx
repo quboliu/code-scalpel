@@ -8,7 +8,7 @@ export default function SpacePage() {
     const projectId = params.id as string
 
     return (
-        <div className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-black/[0.07] bg-white shadow-sm">
+        <div className="flex min-h-0 flex-1 overflow-hidden bg-white">
             <SpaceShell projectId={projectId} />
         </div>
     )

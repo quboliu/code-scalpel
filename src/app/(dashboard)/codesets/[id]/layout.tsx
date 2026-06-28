@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useParams, usePathname } from 'next/navigation'
+import { useParams, usePathname, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
     ArrowLeft,
@@ -35,6 +35,7 @@ export default function CodesetDetailLayout({
     const { t, locale } = useI18n()
     const params = useParams()
     const pathname = usePathname()
+    const searchParams = useSearchParams()
     const codesetId = params.id as string
 
     const { data: project } = useQuery({
@@ -98,6 +99,75 @@ export default function CodesetDetailLayout({
     // 的 aside / section / editor 各自的 overflow 接不上，左右两栏滚动会
     // 一起被页级 scroll 接管或彻底失效。
     const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph') || pathname.includes('/space')
+
+    const compactTabs = [
+        { key: 'source', href: `/codesets/${codesetId}/space`, label: zh ? '源码' : 'Source', icon: Library },
+        { key: 'code', href: `/codesets/${codesetId}/files`, label: zh ? '代码' : 'Code', icon: FolderOpen },
+        { key: 'graph', href: `/codesets/${codesetId}/files?mode=analysis`, label: 'graph', icon: GitBranch },
+        { key: 'map', href: `/codesets/${codesetId}/graph`, label: 'map', icon: Globe },
+        { key: 'card', href: `/codesets/${codesetId}/graph?view=cards`, label: 'card', icon: LayoutDashboard },
+        { key: 'qa', href: `/codesets/${codesetId}/qa`, label: 'QA', icon: MessageSquare },
+    ]
+
+    const compactActiveKey = (() => {
+        if (pathname.includes('/space')) return 'source'
+        if (pathname.includes('/files')) return searchParams.get('mode') === 'analysis' ? 'graph' : 'code'
+        if (pathname.includes('/graph')) return searchParams.get('view') === 'cards' ? 'card' : 'map'
+        if (pathname.includes('/qa')) return 'qa'
+        return ''
+    })()
+
+    if (isFullContentPage) {
+        return (
+            <div className="flex min-h-0 flex-1 flex-col bg-white">
+                <div className="shrink-0 border-b border-gray-100 bg-white">
+                    <div className="flex h-12 min-w-0 items-center gap-2 px-3 sm:px-4">
+                        <Link
+                            href="/codesets"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
+                            aria-label={t('layout.codesets')}
+                        >
+                            <ArrowLeft className="h-4 w-4" />
+                        </Link>
+                        <Link href={`/codesets/${codesetId}`} className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-sm font-semibold text-gray-950">{projectName}</span>
+                            <Tag label={languageLabel} variant="language" value={project?.language || languageLabel} className="hidden shrink-0 sm:inline-flex" />
+                            <span className="hidden shrink-0 items-center gap-1 rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 lg:inline-flex">
+                                {project?.visibility === 'private' ? <Lock className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
+                                {visibilityLabel}
+                            </span>
+                        </Link>
+                        <nav className="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto" aria-label={zh ? '代码集工作区导航' : 'Codeset workspace navigation'}>
+                            {compactTabs.map((tab) => {
+                                const Icon = tab.icon
+                                const active = compactActiveKey === tab.key
+                                return (
+                                    <Link
+                                        key={tab.key}
+                                        href={tab.href}
+                                        aria-current={active ? 'page' : undefined}
+                                        className={cn(
+                                            'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors',
+                                            active
+                                                ? 'bg-black text-white shadow-sm'
+                                                : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900',
+                                        )}
+                                    >
+                                        <Icon className="h-3.5 w-3.5" />
+                                        <span>{tab.label}</span>
+                                    </Link>
+                                )
+                            })}
+                        </nav>
+                    </div>
+                </div>
+
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    {children}
+                </div>
+            </div>
+        )
+    }
 
     return (
         <div className={cn('flex min-h-0 flex-col bg-white', isFullContentPage ? 'flex-1 overflow-hidden' : 'space-y-0')}>

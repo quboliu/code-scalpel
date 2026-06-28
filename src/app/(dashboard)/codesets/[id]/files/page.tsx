@@ -63,6 +63,7 @@ export default function FileBrowserPage() {
     const [graphFilterOn, setGraphFilterOn] = useState(false)
 
     const selectedPath = searchParams.get('path')
+    const modeParam = searchParams.get('mode')
     const lineParam = searchParams.get('line')
     const targetLine = lineParam ? parseInt(lineParam, 10) : null
     const colParam = searchParams.get('col')
@@ -214,6 +215,24 @@ export default function FileBrowserPage() {
         openTab(path, name, true)
         updateSelectedPath(path)
     }, [openTab, updateSelectedPath])
+
+    useEffect(() => {
+        const nextMode: ViewMode = modeParam === 'analysis' ? 'analysis' : 'code'
+        if (viewMode !== nextMode) {
+            setViewMode(nextMode)
+        }
+    }, [modeParam, setViewMode, viewMode])
+
+    const updateModeParam = useCallback((nextMode: ViewMode) => {
+        setViewMode(nextMode)
+        const params = new URLSearchParams(searchParams.toString())
+        if (nextMode === 'analysis') {
+            params.set('mode', 'analysis')
+        } else {
+            params.delete('mode')
+        }
+        router.replace(`/codesets/${projectId}/files?${params.toString()}`)
+    }, [projectId, router, searchParams, setViewMode])
 
     const handleFileDoubleClick = useCallback((path: string) => {
         pinTab(path)
@@ -376,14 +395,14 @@ export default function FileBrowserPage() {
             labelEn: 'Switch to Code View',
             labelZh: '切换到代码视图',
             category: 'View',
-            action: () => setViewMode('code'),
+            action: () => updateModeParam('code'),
         },
         {
             id: 'view-analysis',
             labelEn: 'Switch to Analysis View',
             labelZh: '切换到分析视图',
             category: 'View',
-            action: () => setViewMode('analysis'),
+            action: () => updateModeParam('analysis'),
         },
         {
             id: 'close-tab',
@@ -408,7 +427,7 @@ export default function FileBrowserPage() {
             shortcut: 'Ctrl+P',
             action: () => setQuickOpenOpen(true),
         },
-    ], [activeTabId, closeAllTabs, handleTabClose, setQuickOpenOpen, setViewMode, toggleSidebar])
+    ], [activeTabId, closeAllTabs, handleTabClose, setQuickOpenOpen, toggleSidebar, updateModeParam])
 
     // ─── Derived state ──────────────────────────────────────────────
 
@@ -458,12 +477,12 @@ export default function FileBrowserPage() {
                     {/* View mode toggle */}
                     {selectedPath && (
                         <div className="inline-flex rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-0.5">
-                            <button type="button" onClick={() => setViewMode('code')}
+                            <button type="button" onClick={() => updateModeParam('code')}
                                 className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'code' ? 'bg-[var(--fb-bg)] text-[var(--fb-text)]' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
                                 <Code2 className="h-3 w-3" />
                                 {locale === 'zh' ? '代码' : 'Code'}
                             </button>
-                            <button type="button" onClick={() => setViewMode('analysis')}
+                            <button type="button" onClick={() => updateModeParam('analysis')}
                                 className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'analysis' ? 'bg-[var(--fb-bg)] text-[var(--fb-text)]' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
                                 <GitBranch className="h-3 w-3" />
                                 {locale === 'zh' ? '分析' : 'Analysis'}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
@@ -18,6 +19,7 @@ import { SpaceSidebar } from './sidebar/SpaceSidebar'
 import { SpaceTabs } from './workspace/SpaceTabs'
 import { SpaceToolbar, type CsvMode, type MarkdownMode } from './workspace/SpaceToolbar'
 import { SpaceEditorHost } from './workspace/SpaceEditorHost'
+import { SpaceQaDrawer } from './workspace/SpaceQaDrawer'
 import type { MarkdownEditorHandle } from './editors/MarkdownEditor'
 
 interface SpaceShellProps {
@@ -66,6 +68,7 @@ function inferKindFromPath(path: string): SpaceFileKind {
 }
 
 export function SpaceShell({ projectId }: SpaceShellProps) {
+    const router = useRouter()
     const {
         treeData,
         treeLoading,
@@ -86,6 +89,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('live')
     const [csvMode, setCsvMode] = useState<CsvMode>('text')
     const [outlineOpen, setOutlineOpen] = useState(false)
+    const [qaOpen, setQaOpen] = useState(false)
     const [activeHeadingId, setActiveHeadingId] = useState('')
     const [collabEnabled, setCollabEnabled] = useState(false)
     const markdownEditorRef = useRef<MarkdownEditorHandle | null>(null)
@@ -406,6 +410,26 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
         setActiveHeadingId(headingId)
     }, [])
 
+    const handleOpenGraph = useCallback(() => {
+        const params = new URLSearchParams()
+        if (selectedPath) params.set('path', selectedPath)
+        params.set('mode', 'analysis')
+        router.push(`/codesets/${projectId}/files?${params.toString()}`)
+    }, [projectId, router, selectedPath])
+
+    const handleOpenMap = useCallback(() => {
+        router.push(`/codesets/${projectId}/graph`)
+    }, [projectId, router])
+
+    const handleOpenCard = useCallback(() => {
+        router.push(`/codesets/${projectId}/graph?view=cards`)
+    }, [projectId, router])
+
+    const handleAsk = useCallback(() => {
+        setOutlineOpen(false)
+        setQaOpen((prev) => !prev)
+    }, [])
+
     const renderEditor = () => {
         if (!selectedPath) {
             return <SpaceEmptyState />
@@ -537,12 +561,23 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     onPaddingXChange={setEditorPaddingX}
                     paddingDefault={EDITOR_PADDING_X_DEFAULT}
                     showPadding={fileKind === 'markdown'}
+                    qaOpen={qaOpen}
+                    onAsk={handleAsk}
+                    onOpenGraph={handleOpenGraph}
+                    onOpenMap={handleOpenMap}
+                    onOpenCard={handleOpenCard}
                 />
                 <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
                     {treeEmpty ? <SpaceEmptyState /> : renderEditor()}
                 </div>
             </section>
-            {outlineOpen ? (
+            {qaOpen ? (
+                <SpaceQaDrawer
+                    projectId={projectId}
+                    activePath={selectedPath}
+                    onClose={() => setQaOpen(false)}
+                />
+            ) : outlineOpen ? (
                 // outline 右栏与左侧 sidebar 同样需要 min-h-0 + overflow-auto
                 // 才能在大纲条目多时独立滚动；否则外层 overflow-hidden 会剪
                 // 掉超出部分。
