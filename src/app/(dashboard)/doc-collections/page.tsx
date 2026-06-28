@@ -5,12 +5,9 @@ import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
     Archive,
-    Calendar,
     FileText,
     FolderGit2,
     Layers,
-    LayoutGrid,
-    List,
     Lock,
     MoreVertical,
     Pin,
@@ -36,12 +33,6 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/components/ui/tooltip'
-import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -50,32 +41,17 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { formatDate } from '@/lib/utils'
 import { useI18n, type Locale } from '@/lib/i18n'
-import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { ParadigmWorkspace } from '@/components/doc-collection/ParadigmWorkspace'
 import { TagManagerDialog } from '@/components/doc-collection/TagManagerDialog'
 import {
     extractFirstParagraph,
-    firstEmoji,
     tagColor,
 } from '@/lib/tag-color'
-import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
-import { AssetGrid } from '@/components/hf/AssetGrid'
-import { CardSkeleton } from '@/components/hf/CardSkeleton'
-import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 
 /**
- * doc-collections —— 文章卡片画廊。
- *
- * Task 202605240439-doc-collections-card-redesign（PR1）重做封面与标签：
- * - DocCard 改为 Hero 视觉渐变卡：HSL 渐变色块 + Emoji 锚点 + 摘要首段
- * - 标签 hash → HSL 配色，全站一致
- * - 顶部 tag bar 多选 OR 过滤（前端聚合，不动后端）
- * - 卡片标签 pill 可点击 = 追加 filter
- * - sticky header + 标签 >12 折叠
- * - hover ≥500ms 弹 markdown preview tooltip（缓解删 markdown 失落感）
- *
- * 数据不动：documents.tags 仍是 jsonb string[]，配色由前端 hash 计算。
+ * doc-collections —— v2 paper-list 文档库。
+ * 业务数据不动：documents.tags 仍是 jsonb string[]，配色由前端 hash 计算。
  */
 
 // 合并网格条目：内置文档 与 来自 codeset 的 markdown 文件混排到同一 feed。
@@ -104,19 +80,6 @@ export default function DocCollectionsPage() {
     // 排序 + 窄屏 facet 折叠（对齐 codesets 设计语言）
     const [sort, setSort] = useState<DocSortKey>('updated')
     const [filtersOpen, setFiltersOpen] = useState(false)
-    // PR2d: Grid/List 视图切换，localStorage 持久（SSR 安全延迟读）
-    const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
-    useEffect(() => {
-        if (typeof window === 'undefined') return
-        const saved = window.localStorage.getItem('doc-collections.view') as 'grid' | 'list' | null
-        if (saved === 'grid' || saved === 'list') setViewMode(saved)
-    }, [])
-    const changeView = (v: 'grid' | 'list') => {
-        setViewMode(v)
-        if (typeof window !== 'undefined') {
-            window.localStorage.setItem('doc-collections.view', v)
-        }
-    }
     const collectionsQuery = useQuery({
         queryKey: ['doc-collections-resolve-default'],
         queryFn: () => api.docCollections.list(),
@@ -426,57 +389,53 @@ export default function DocCollectionsPage() {
     ) : undefined
 
     return (
-        <TooltipProvider delayDuration={500}>
-            <Tabs
-                value={activeView}
-                onValueChange={(value) => setActiveView(value as 'articles' | 'templates')}
-                className="flex min-h-[calc(100vh-3.5rem)] flex-col bg-white text-foreground"
-            >
-                {!(activeView === 'templates' && paradigmWorkbenchActive) ? (
-                    <div className="border-b border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950">
-                        <div className="container mx-auto px-4 py-4">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <TabsList className="bg-neutral-100/80">
-                                    <TabsTrigger value="articles" className="gap-1.5">
-                                        <FileText className="h-3.5 w-3.5" />
-                                        {locale === 'zh' ? '文章视图' : 'Articles'}
-                                    </TabsTrigger>
-                                    <TabsTrigger value="templates" className="gap-1.5">
-                                        <Layers className="h-3.5 w-3.5" />
-                                        {locale === 'zh' ? '模板视图' : 'Templates'}
-                                    </TabsTrigger>
-                                </TabsList>
-                                {headerAction}
-                            </div>
-                        </div>
+        <Tabs
+            value={activeView}
+            onValueChange={(value) => setActiveView(value as 'articles' | 'templates')}
+            className="flex min-h-[calc(100vh-3.5rem)] flex-col bg-white text-foreground"
+        >
+            {activeView === 'templates' && !paradigmWorkbenchActive ? (
+                <div className="border-b border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950">
+                    <div className="container mx-auto px-4 py-4">
+                        <TabsList className="bg-neutral-100/80">
+                            <TabsTrigger value="articles" className="gap-1.5">
+                                <FileText className="h-3.5 w-3.5" />
+                                {locale === 'zh' ? '文章视图' : 'Articles'}
+                            </TabsTrigger>
+                            <TabsTrigger value="templates" className="gap-1.5">
+                                <Layers className="h-3.5 w-3.5" />
+                                {locale === 'zh' ? '模板视图' : 'Templates'}
+                            </TabsTrigger>
+                        </TabsList>
                     </div>
-                ) : null}
+                </div>
+            ) : null}
 
-                {/* PR2b: Tag manager dialog */}
-                {activeView === 'articles' && defaultCollectionId && (
-                    <TagManagerDialog
-                        open={tagManagerOpen}
-                        onOpenChange={setTagManagerOpen}
-                        collectionId={defaultCollectionId}
-                        tags={tags}
-                    />
-                )}
+            {activeView === 'articles' && defaultCollectionId && (
+                <TagManagerDialog
+                    open={tagManagerOpen}
+                    onOpenChange={setTagManagerOpen}
+                    collectionId={defaultCollectionId}
+                    tags={tags}
+                />
+            )}
 
-                <TabsContent value="articles" className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
-                    <div className="container mx-auto px-4 py-6">
-                        <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
-                            <aside className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
-                                <FilterRail
-                                    title={locale === 'zh' ? '筛选' : 'Filters'}
-                                    activeCount={activeFilterCount}
-                                    sections={filterSections}
-                                    clearLabel={locale === 'zh' ? '清除' : 'Clear'}
-                                    onClear={clearAllFilters}
-                                />
-                                {tagManagerAction}
-                            </aside>
-                            <div className="min-w-0 space-y-4 lg:col-span-9">
-                            <div className="flex flex-wrap items-center gap-3">
+            <TabsContent value="articles" className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+                <div className="pwc">
+                    <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+                        <aside className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
+                            <FilterRail
+                                title={locale === 'zh' ? '筛选' : 'Filters'}
+                                activeCount={activeFilterCount}
+                                sections={filterSections}
+                                clearLabel={locale === 'zh' ? '清除' : 'Clear'}
+                                onClear={clearAllFilters}
+                            />
+                            {tagManagerAction}
+                        </aside>
+
+                        <div className="min-w-0 lg:col-span-9">
+                            <div className="mb-3 flex flex-wrap items-center gap-3">
                                 <div className="flex items-baseline gap-2 text-lg">
                                     <h1 className="font-semibold">{locale === 'zh' ? '文章' : 'Articles'}</h1>
                                     <span className="text-sm font-normal text-gray-400">
@@ -521,17 +480,15 @@ export default function DocCollectionsPage() {
                                         ))}
                                     </select>
                                 </label>
-                                <div className="inline-flex h-9 shrink-0 items-center rounded-full border border-gray-200 bg-white p-0.5 text-gray-500 dark:border-gray-700 dark:bg-gray-950">
-                                    <button onClick={() => changeView('grid')} aria-label="Grid view" title={locale === 'zh' ? '网格视图' : 'Grid view'} className={`rounded-full p-1.5 transition-colors ${viewMode === 'grid' ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900' : 'hover:text-gray-950 dark:hover:text-gray-100'}`}>
-                                        <LayoutGrid className="h-3.5 w-3.5" />
-                                    </button>
-                                    <button onClick={() => changeView('list')} aria-label="List view" title={locale === 'zh' ? '列表视图' : 'List view'} className={`rounded-full p-1.5 transition-colors ${viewMode === 'list' ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900' : 'hover:text-gray-950 dark:hover:text-gray-100'}`}>
-                                        <List className="h-3.5 w-3.5" />
-                                    </button>
-                                </div>
+                                <button type="button" onClick={() => setActiveView('templates')} className="btn rounded-full">
+                                    <Layers className="h-3.5 w-3.5" />
+                                    {locale === 'zh' ? '模板' : 'Templates'}
+                                </button>
+                                {headerAction}
                             </div>
+
                             {filtersOpen && (
-                                <div className="rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
+                                <div className="mb-4 rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
                                     <FilterRail
                                         title={locale === 'zh' ? '筛选' : 'Filters'}
                                         activeCount={activeFilterCount}
@@ -542,6 +499,7 @@ export default function DocCollectionsPage() {
                                     {tagManagerAction}
                                 </div>
                             )}
+
                             {activeFilterCount > 0 && (
                                 <div className="mb-3 flex flex-wrap items-center gap-1.5">
                                     {sourceFilter !== 'all' && (
@@ -567,173 +525,101 @@ export default function DocCollectionsPage() {
                                     </button>
                                 </div>
                             )}
-                            {isLoading ? (
-                        <AssetGrid>
-                            {[...Array(6)].map((_, i) => (
-                                <CardSkeleton key={i} />
-                            ))}
-                        </AssetGrid>
-                    ) : feed.length === 0 ? (
-                        <EmptyState
-                            icon={<FileText className="h-10 w-10" />}
-                            title={locale === 'zh' ? '没有文档' : 'No documents'}
-                            description={
-                                search.trim()
-                                    ? locale === 'zh'
-                                        ? `没有匹配「${search.trim()}」的文档`
-                                        : `No documents match "${search.trim()}"`
-                                    : activeTags.size > 0
-                                      ? locale === 'zh'
-                                          ? '没有含已选标签的文档'
-                                          : 'No documents with selected tags'
-                                      : sourceFilter === 'codeset'
+
+                            {isLoading || spaceMarkdownQuery.isLoading ? (
+                                <div className="paper-list">
+                                    {Array.from({ length: 5 }).map((_, index) => (
+                                        <div key={index} className="paper-card">
+                                            <div className="pwc-skel" style={{ width: 160, height: 220 }} />
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                                <div className="pwc-skel" style={{ height: 14, width: 120 }} />
+                                                <div className="pwc-skel" style={{ height: 24, width: '70%' }} />
+                                                <div className="pwc-skel" style={{ height: 48, width: '100%' }} />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : feed.length === 0 ? (
+                                <div className="pwc-empty">
+                                    {search.trim()
                                         ? locale === 'zh'
-                                            ? '没有来自 codeset 的 markdown 文件'
-                                            : 'No markdown files from codesets'
-                                        : locale === 'zh'
-                                          ? '还没有文档，点击右上角新建'
-                                          : 'No documents yet. Click New above.'
-                            }
-                        />
-                    ) : (
-                        viewMode === 'grid' ? (
-                        <AssetGrid>
-                            {feed.map((entry) => {
-                                if (entry.kind === 'codeset') {
-                                    const file = entry.file
-                                    // 点开 = 懒接入为 Document 并跳文档详情页（统一文档体验）
-                                    const onOpenDoc = () => openCodesetMutation.mutate(file.id)
-                                    return (
-                                        <CodesetFileCard
-                                            key={entry.key}
-                                            file={file}
-                                            locale={locale}
-                                            onOpen={onOpenDoc}
-                                            opening={openCodesetMutation.isPending}
-                                        />
-                                    )
-                                }
-                                const doc = entry.doc
-                                const onTagClick = (t: string) => {
-                                    setActiveTags((prev) => {
-                                        if (prev.has(t)) return prev
-                                        const next = new Set(prev)
-                                        next.add(t)
-                                        return next
-                                    })
-                                    if (typeof window !== 'undefined') {
-                                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                                    }
-                                }
-                                const onPin = () =>
-                                    pinMutation.mutate({ id: doc.id, isPinned: !doc.is_pinned })
-                                const onArchive = () => {
-                                    if (confirm(locale === 'zh' ? `归档「${doc.title}」？` : `Archive "${doc.title}"?`)) {
-                                        archiveMutation.mutate(doc.id)
-                                    }
-                                }
-                                const onDelete = () => {
-                                    if (confirm(locale === 'zh' ? `删除「${doc.title}」？` : `Delete "${doc.title}"?`)) {
-                                        deleteMutation.mutate(doc.id)
-                                    }
-                                }
-                                const isPublished = doc.visibility === 'public'
-                                const onTogglePublish = () =>
-                                    publishMutation.mutate({ id: doc.id, publish: !isPublished })
-                                return (
-                                    <DocCard
-                                        key={entry.key}
-                                        doc={doc}
-                                        tagsMeta={tags}
-                                        locale={locale}
-                                        onOpen={() => router.push(`/doc-collections/${doc.id}`)}
-                                        onTagClick={onTagClick}
-                                        onPin={onPin}
-                                        onArchive={onArchive}
-                                        onDelete={onDelete}
-                                        isPublished={isPublished}
-                                        onTogglePublish={onTogglePublish}
-                                    />
-                                )
-                            })}
-                        </AssetGrid>
-                        ) : (
-                        <div className="flex flex-col divide-y divide-black/[0.06] overflow-hidden rounded-xl border border-black/[0.08] bg-white">
-                            {feed.map((entry) => {
-                                if (entry.kind === 'codeset') {
-                                    const file = entry.file
-                                    const onOpenDoc = () => openCodesetMutation.mutate(file.id)
-                                    return (
-                                        <CodesetFileRow
-                                            key={entry.key}
-                                            file={file}
-                                            locale={locale}
-                                            onOpen={onOpenDoc}
-                                            opening={openCodesetMutation.isPending}
-                                        />
-                                    )
-                                }
-                                const doc = entry.doc
-                                const onTagClick = (t: string) => {
-                                    setActiveTags((prev) => {
-                                        if (prev.has(t)) return prev
-                                        const next = new Set(prev)
-                                        next.add(t)
-                                        return next
-                                    })
-                                    if (typeof window !== 'undefined') {
-                                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                                    }
-                                }
-                                const onPin = () =>
-                                    pinMutation.mutate({ id: doc.id, isPinned: !doc.is_pinned })
-                                const onArchive = () => {
-                                    if (confirm(locale === 'zh' ? `归档「${doc.title}」？` : `Archive "${doc.title}"?`)) {
-                                        archiveMutation.mutate(doc.id)
-                                    }
-                                }
-                                const onDelete = () => {
-                                    if (confirm(locale === 'zh' ? `删除「${doc.title}」？` : `Delete "${doc.title}"?`)) {
-                                        deleteMutation.mutate(doc.id)
-                                    }
-                                }
-                                const isPublished = doc.visibility === 'public'
-                                const onTogglePublish = () =>
-                                    publishMutation.mutate({ id: doc.id, publish: !isPublished })
-                                return (
-                                    <DocListItem
-                                        key={entry.key}
-                                        doc={doc}
-                                        tagsMeta={tags}
-                                        locale={locale}
-                                        onOpen={() => router.push(`/doc-collections/${doc.id}`)}
-                                        onTagClick={onTagClick}
-                                        onPin={onPin}
-                                        onArchive={onArchive}
-                                        onDelete={onDelete}
-                                        isPublished={isPublished}
-                                        onTogglePublish={onTogglePublish}
-                                    />
-                                )
-                            })}
-                        </div>
-                        )
-                    )}
-                        </div>
+                                            ? `没有匹配「${search.trim()}」的文档。`
+                                            : `No documents match "${search.trim()}".`
+                                        : activeTags.size > 0
+                                          ? locale === 'zh'
+                                              ? '没有含已选标签的文档。'
+                                              : 'No documents with selected tags.'
+                                          : sourceFilter === 'codeset'
+                                            ? locale === 'zh'
+                                                ? '没有来自 codeset 的 markdown 文件。'
+                                                : 'No markdown files from codesets.'
+                                            : locale === 'zh'
+                                              ? '这个文档集还没有文章。'
+                                              : 'This collection has no articles yet.'}
+                                </div>
+                            ) : (
+                                <div className="paper-list">
+                                    {feed.map((entry) => {
+                                        if (entry.kind === 'codeset') {
+                                            const file = entry.file
+                                            return (
+                                                <CodesetPaperCard
+                                                    key={entry.key}
+                                                    file={file}
+                                                    locale={locale}
+                                                    onOpen={() => openCodesetMutation.mutate(file.id)}
+                                                    opening={openCodesetMutation.isPending}
+                                                />
+                                            )
+                                        }
+                                        const doc = entry.doc
+                                        const isPublished = doc.visibility === 'public'
+                                        const onTagClick = (tag: string) => {
+                                            setActiveTags((prev) => {
+                                                const next = new Set(prev)
+                                                next.add(tag)
+                                                return next
+                                            })
+                                            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
+                                        }
+                                        return (
+                                            <DocPaperCard
+                                                key={entry.key}
+                                                doc={doc}
+                                                tagsMeta={tags}
+                                                locale={locale}
+                                                selectedTags={activeTags}
+                                                onOpen={() => router.push(`/doc-collections/${doc.id}`)}
+                                                onTagClick={onTagClick}
+                                                onPin={() => pinMutation.mutate({ id: doc.id, isPinned: !doc.is_pinned })}
+                                                onArchive={() => {
+                                                    if (confirm(locale === 'zh' ? `归档「${doc.title}」？` : `Archive "${doc.title}"?`)) archiveMutation.mutate(doc.id)
+                                                }}
+                                                onDelete={() => {
+                                                    if (confirm(locale === 'zh' ? `删除「${doc.title}」？` : `Delete "${doc.title}"?`)) deleteMutation.mutate(doc.id)
+                                                }}
+                                                isPublished={isPublished}
+                                                onTogglePublish={() => publishMutation.mutate({ id: doc.id, publish: !isPublished })}
+                                            />
+                                        )
+                                    })}
+                                </div>
+                            )}
                         </div>
                     </div>
-                </TabsContent>
-                <TabsContent value="templates" className={paradigmWorkbenchActive ? 'mt-0 min-h-0 flex-1' : 'mt-0 min-h-0 flex-1 overflow-y-auto bg-white py-6 dark:bg-gray-950'}>
-                    {paradigmWorkbenchActive ? (
+                </div>
+            </TabsContent>
+
+            <TabsContent value="templates" className={paradigmWorkbenchActive ? 'mt-0 min-h-0 flex-1' : 'mt-0 min-h-0 flex-1 overflow-y-auto bg-white py-6 dark:bg-gray-950'}>
+                {paradigmWorkbenchActive ? (
+                    <ParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
+                ) : (
+                    <div className="container mx-auto px-4">
                         <ParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
-                    ) : (
-                        <div className="container mx-auto px-4">
-                            <ParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
-                        </div>
-                    )}
-                </TabsContent>
-            </Tabs>
-        </TooltipProvider>
+                    </div>
+                )}
+            </TabsContent>
+        </Tabs>
     )
 }
 
@@ -754,67 +640,50 @@ function FilterChip({ children, onRemove }: { children: React.ReactNode; onRemov
     )
 }
 
-/**
- * CodesetFileCard —— 来自 codeset Space 的只读 markdown 文件，统一为内置文档同款图标块卡片。
- * 与 DocCard 共用 article 外壳；左上中性图标块放 FolderGit2 区分来源；
- * 来源徽标行标注 codeset + 项目名；右上 promote 按钮（hover 出现）。
- * task 202606050150（合并来源 + 来源筛选）。原 SpaceFilesSection（紧凑小卡）被取代。
- */
-function CodesetFileCard({
-    file,
-    locale,
-    onOpen,
-    opening,
-}: {
-    file: SpaceFileItem
-    locale: Locale
-    onOpen: () => void
-    opening: boolean
-}) {
+function DocThumb({ doc, onOpen }: { doc: DocumentItem; onOpen: () => void }) {
     return (
-        <div
-            role="button"
-            tabIndex={opening ? -1 : 0}
-            onClick={() => {
-                if (!opening) onOpen()
-            }}
-            onKeyDown={(event) => {
-                if (opening) return
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    onOpen()
-                }
-            }}
-            className="h-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-black/[0.12]"
-            aria-label={locale === 'zh' ? '打开文档' : 'Open document'}
-            aria-disabled={opening}
-        >
-            <AssetCard
-                title={file.name}
-                titleText={file.name}
-                description={file.project_name}
-                typeLabel={locale === 'zh' ? 'codeset 文件' : 'Codeset file'}
-                typeIcon={<FolderGit2 className="h-3.5 w-3.5" />}
-                typeIconClassName="border-emerald-100 bg-emerald-50 text-emerald-700"
-                updatedLabel={formatDate(file.updated_at, locale)}
-                updatedTitle={formatDate(file.updated_at, locale)}
-                tags={[
-                    { key: 'source', label: 'codeset', variant: 'neutral' },
-                    { key: 'kind', label: file.file_kind, variant: 'engine', value: file.file_kind },
-                ]}
-                footerItems={[
-                    { key: 'project', label: file.project_name, title: file.project_name },
-                    { key: 'path', label: file.path, title: file.path },
-                ]}
-            />
+        <div className="paper-thumb-wrap">
+            <div className="paper-thumb-card" onClick={onOpen}>
+                <div className="tt-kicker">{doc.icon ? `${doc.icon} ` : ''}Article</div>
+                <div className="tt-title">{doc.title || 'Untitled'}</div>
+                <div className="tt-rule" />
+                <div className="tt-body">{extractFirstParagraph(doc.markdown || '', 260)}</div>
+            </div>
         </div>
     )
 }
 
-/**
- * CodesetFileRow —— codeset 文件的列表视图行，仿 DocListItem 结构。
- */
-function CodesetFileRow({
+function CodesetThumb({ file, onOpen }: { file: SpaceFileItem; onOpen: () => void }) {
+    return (
+        <div className="paper-thumb-wrap">
+            <div className="paper-thumb-card paper-thumb-card--codeset" onClick={onOpen}>
+                <div className="tt-kicker">Codeset note</div>
+                <div className="tt-title">{file.name}</div>
+                <div className="tt-rule" />
+                <div className="tt-body">{`${file.project_name}\n${file.path}`}</div>
+            </div>
+        </div>
+    )
+}
+
+function ResourceGutter({ codesets, paradigm }: { codesets: number; paradigm: boolean }) {
+    return (
+        <div className="paper-resources">
+            <div className="paper-resource" title="Bound codesets">
+                <FolderGit2 className="resource-icon h-3.5 w-3.5" />
+                <span className={`resource-value${codesets ? '' : ' muted'}`}>{codesets || '—'}</span>
+                <span className="resource-label">codesets</span>
+            </div>
+            <div className="paper-resource" title="Writing paradigm">
+                <Layers className="resource-icon h-3.5 w-3.5" />
+                <span className={`resource-value${paradigm ? '' : ' muted'}`}>{paradigm ? '✓' : '—'}</span>
+                <span className="resource-label">paradigm</span>
+            </div>
+        </div>
+    )
+}
+
+function CodesetPaperCard({
     file,
     locale,
     onOpen,
@@ -826,34 +695,29 @@ function CodesetFileRow({
     opening: boolean
 }) {
     return (
-        <div className="group relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
-            <button
-                onClick={onOpen}
-                disabled={opening}
-                title={locale === 'zh' ? '打开文档' : 'Open document'}
-                className="flex flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-70"
-            >
-                <span className="grid h-9 w-9 shrink-0 select-none place-items-center rounded-lg bg-muted/60 text-[18px] leading-none">
-                    📄
-                </span>
-                <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-sm font-medium text-foreground">{file.name}</h3>
-                    <p className="truncate text-[11px] text-muted-foreground">
-                        codeset · {file.project_name}
-                    </p>
+        <article className="paper-card">
+            <CodesetThumb file={file} onOpen={onOpen} />
+            <div className="paper-body">
+                <div className="paper-body-main">
+                    <div className="paper-meta-line">
+                        <span>{formatDate(file.updated_at, locale)}</span>
+                        <span className="sep">·</span>
+                        <span>代码集</span>
+                    </div>
+                    <h3 className="paper-title" onClick={() => !opening && onOpen()}>{file.name}</h3>
+                    <div className="paper-submeta"><span className="faint">{file.project_name}</span></div>
+                    <div className="paper-path">{file.path}</div>
+                    <div className="paper-tags">
+                        <button type="button" className="method-chip" onClick={() => !opening && onOpen()}>Markdown</button>
+                        <span className="tag-chip" style={{ background: '#ecfdf5', color: '#065f46' }}>
+                            <span className="dot" />
+                            可导入
+                        </span>
+                    </div>
                 </div>
-                <div className="hidden md:flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {formatDate(file.updated_at, locale)}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                        <FileText className="h-3 w-3" />
-                        {file.file_kind}
-                    </span>
-                </div>
-            </button>
-        </div>
+                <ResourceGutter codesets={1} paradigm={false} />
+            </div>
+        </article>
     )
 }
 
@@ -864,10 +728,11 @@ function countModules(doc: DocumentItem): number {
     ).length
 }
 
-function DocCard({
+function DocPaperCard({
     doc,
     tagsMeta,
     locale,
+    selectedTags,
     onOpen,
     onTagClick,
     onPin,
@@ -879,6 +744,7 @@ function DocCard({
     doc: DocumentItem
     tagsMeta: DocumentTagCount[]
     locale: Locale
+    selectedTags: Set<string>
     onOpen: () => void
     onTagClick: (tag: string) => void
     onPin: () => void
@@ -887,142 +753,77 @@ function DocCard({
     isPublished: boolean
     onTogglePublish: () => void
 }) {
-    // PR2b: 把全局 tagsMeta 转 Map 给每个 doc tag 找 metadata.color/namespace
     const metaByName = useMemo(() => {
-        const m = new Map<string, DocumentTagCount>()
-        for (const t of tagsMeta) m.set(t.name, t)
-        return m
+        const map = new Map<string, DocumentTagCount>()
+        for (const tag of tagsMeta) map.set(tag.name, tag)
+        return map
     }, [tagsMeta])
-    const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 80), [doc.markdown])
-    // 无 emoji/icon 时一律回退到统一文档封面 📄（与内置文章卡一致），不再用标题首字母
-    const emoji = doc.icon || firstEmoji(doc.title) || '📄'
+    const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 320), [doc.markdown])
     const modules = countModules(doc)
-    const allTags = doc.tags || []
-    const VISIBLE = 3
-    const visibleTags = allTags.slice(0, VISIBLE)
-    const overflow = allTags.length - visibleTags.length
-
-    const tagItems: AssetCardTag[] = visibleTags.map((tag) => {
-        const meta = metaByName.get(tag)
-        const fallback = tagColor(tag)
-        return {
-            key: tag,
-            label: meta?.namespace === 'auto' ? `#${tag} AI` : `#${tag}`,
-            variant: 'category',
-            value: tag,
-            title: meta?.namespace === 'auto' ? `Click to filter by ${tag} (AI)` : `Click to filter by ${tag}`,
-            style: meta?.color
-                ? { backgroundColor: meta.color, borderColor: 'transparent', color: '#fff' }
-                : { backgroundColor: fallback.bg, borderColor: fallback.border, color: fallback.fg },
-            onClick: (event) => {
-                event.stopPropagation()
-                onTagClick(tag)
-            },
-        }
-    })
-    if (overflow > 0) {
-        tagItems.push({ key: 'overflow', label: `+${overflow}`, variant: 'neutral' })
-    }
+    const tags = (doc.tags || []).slice(0, 6)
+    const codesets = doc.source_space_item_id ? 1 : 0
+    const paradigm = Boolean(doc.framework && doc.framework.trim())
 
     return (
-        <div className="group relative h-full">
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <div
-                        role="link"
-                        tabIndex={0}
-                        onClick={onOpen}
-                        onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault()
-                                onOpen()
-                            }
-                        }}
-                        className="h-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-black/[0.12]"
-                    >
-                        <AssetCard
-                            title={doc.title}
-                            titleText={doc.title}
-                            description={
-                                <>
-                                    {doc.framework && <span className="font-medium text-neutral-700">{doc.framework}</span>}
-                                    {doc.framework && summary && <span className="text-neutral-400"> · </span>}
-                                    {summary || (doc.framework ? '' : locale === 'zh' ? '暂无摘要' : 'No summary')}
-                                </>
-                            }
-                            typeLabel={locale === 'zh' ? '文档' : 'Document'}
-                            typeIcon={<span className="text-[16px] leading-none">{emoji}</span>}
-                            typeIconClassName="border-violet-100 bg-violet-50 text-violet-700"
-                            updatedLabel={formatDate(doc.updated_at, locale)}
-                            updatedTitle={formatDate(doc.updated_at, locale)}
-                            tags={tagItems}
-                            footer={
-                                <>
-                                    <span className="inline-flex min-w-0 items-center gap-1.5">
-                                        <FileText className="h-3 w-3" />
-                                        {doc.word_count} {locale === 'zh' ? '字' : 'words'}
-                                    </span>
-                                    {modules > 0 && (
-                                        <>
-                                            <span className="text-neutral-300">•</span>
-                                            <span className="inline-flex min-w-0 items-center gap-1.5">
-                                                <Layers className="h-3 w-3" />
-                                                {modules} {locale === 'zh' ? '模块' : 'modules'}
-                                            </span>
-                                        </>
-                                    )}
-                                    <span className="ml-auto" onClick={(event) => event.stopPropagation()}>
-                                        <DocumentParadigmControl documentId={doc.id} locale={locale} compact />
-                                    </span>
-                                </>
-                            }
-                        />
+        <article className="paper-card group relative">
+            <DocThumb doc={doc} onOpen={onOpen} />
+            <div className="paper-body">
+                <div className="paper-body-main">
+                    <div className="paper-meta-line">
+                        <span>{formatDate(doc.updated_at, locale)}</span>
+                        <span className="sep">·</span>
+                        <span>{doc.word_count} 字</span>
+                        {doc.is_pinned ? (
+                            <>
+                                <span className="sep">·</span>
+                                <span className="accent">{locale === 'zh' ? '置顶' : 'Pinned'}</span>
+                            </>
+                        ) : null}
+                        {modules > 0 ? (
+                            <>
+                                <span className="sep">·</span>
+                                <span>{modules} {locale === 'zh' ? '模块' : 'modules'}</span>
+                            </>
+                        ) : null}
                     </div>
-                </TooltipTrigger>
-                {doc.markdown && doc.markdown.trim() && (
-                    <TooltipContent
-                        side="bottom"
-                        align="start"
-                        className="max-h-[60vh] max-w-md overflow-hidden p-0"
-                    >
-                        <div className="max-h-[60vh] overflow-y-auto p-3">
-                            <MarkdownView
-                                markdown={doc.markdown.slice(0, 600)}
-                                theme="things"
-                                compact
-                                preview
-                                className="text-[12px]"
-                            />
-                        </div>
-                    </TooltipContent>
-                )}
-            </Tooltip>
-            {doc.is_pinned && (
-                <span
-                    className="absolute left-2 top-2 z-20 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm"
-                    title={locale === 'zh' ? '已置顶' : 'Pinned'}
-                >
-                    <Pin className="h-3 w-3 fill-current" />
-                </span>
-            )}
+                    <h3 className="paper-title" onClick={onOpen}>{doc.title || (locale === 'zh' ? '无标题' : 'Untitled')}</h3>
+                    {summary ? <p className="paper-abstract">{summary}</p> : null}
+                    <div className="paper-tags">
+                        {tags.map((tag) => {
+                            const meta = metaByName.get(tag)
+                            const color = meta?.color ? { bg: meta.color, fg: '#fff' } : tagColor(tag)
+                            return (
+                                <button
+                                    type="button"
+                                    key={tag}
+                                    className={`tag-chip${selectedTags.has(tag) ? ' sel' : ''}`}
+                                    style={{ background: color.bg, color: color.fg }}
+                                    onClick={() => onTagClick(tag)}
+                                >
+                                    <span className="dot" />
+                                    {tag}
+                                    {meta?.namespace === 'auto' ? <span className="opacity-70">AI</span> : null}
+                                </button>
+                            )
+                        })}
+                        <DocumentParadigmControl documentId={doc.id} locale={locale} compact />
+                    </div>
+                </div>
+                <ResourceGutter codesets={codesets} paradigm={paradigm} />
+            </div>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <button
+                        type="button"
                         onClick={(event) => event.stopPropagation()}
-                        className="absolute right-2 top-2 z-20 rounded-md bg-white/90 p-1.5 text-neutral-500 shadow-sm backdrop-blur transition-colors hover:bg-neutral-100 hover:text-neutral-950"
+                        className="absolute right-0 top-5 z-20 rounded-md bg-white/90 p-1.5 text-neutral-400 opacity-0 shadow-sm backdrop-blur transition hover:bg-neutral-100 hover:text-neutral-950 group-hover:opacity-100 focus:opacity-100"
                         aria-label="more"
                     >
                         <MoreVertical className="h-3.5 w-3.5" />
                     </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent
-                    align="end"
-                    className="w-44"
-                    onClick={(event) => event.stopPropagation()}
-                >
-                    <DropdownMenuItem onClick={onOpen}>
-                        {locale === 'zh' ? '打开' : 'Open'}
-                    </DropdownMenuItem>
+                <DropdownMenuContent align="end" className="w-44" onClick={(event) => event.stopPropagation()}>
+                    <DropdownMenuItem onClick={onOpen}>{locale === 'zh' ? '打开' : 'Open'}</DropdownMenuItem>
                     <DropdownMenuItem onClick={onTogglePublish}>
                         {isPublished ? (
                             <>
@@ -1054,48 +855,13 @@ function DocCard({
                         <Archive className="mr-2 h-3.5 w-3.5" />
                         {locale === 'zh' ? '归档' : 'Archive'}
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                        onClick={onDelete}
-                        className="text-destructive focus:text-destructive"
-                    >
+                    <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
                         <Trash2 className="mr-2 h-3.5 w-3.5" />
                         {locale === 'zh' ? '删除' : 'Delete'}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-        </div>
-    )
-}
-
-function CardTagPill({
-    name,
-    color,
-    namespace,
-    onClick,
-}: {
-    name: string
-    color?: string
-    namespace?: 'user' | 'auto'
-    onClick: (e: React.MouseEvent) => void
-}) {
-    // PR2b: metadata.color 优先；空则 fallback hash
-    const c = color
-        ? { bg: color, fg: 'inherit', border: 'transparent' }
-        : tagColor(name)
-    return (
-        <button
-            onClick={onClick}
-            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-all hover:brightness-95 dark:hover:brightness-110"
-            style={{
-                backgroundColor: c.bg,
-                color: c.fg,
-                border: `1px solid ${c.border}`,
-            }}
-            title={namespace === 'auto' ? `Click to filter by ${name} (AI)` : `Click to filter by ${name}`}
-        >
-            #{name}
-            {namespace === 'auto' && <span className="text-[8px] opacity-70">AI</span>}
-        </button>
+        </article>
     )
 }
 
@@ -1273,140 +1039,4 @@ function findParadigmByVersion(paradigms: ParadigmListItem[], versionId: string)
 function errorMessage(error: unknown, fallback: string) {
     if (error instanceof Error && error.message) return error.message
     return fallback
-}
-
-/* ─── PR2d: List 视图紧凑组件 ────────────────────────────────────────── */
-function DocListItem({
-    doc,
-    tagsMeta,
-    locale,
-    onOpen,
-    onTagClick,
-    onPin,
-    onArchive,
-    onDelete,
-    isPublished,
-    onTogglePublish,
-}: {
-    doc: DocumentItem
-    tagsMeta: DocumentTagCount[]
-    locale: Locale
-    onOpen: () => void
-    onTagClick: (tag: string) => void
-    onPin: () => void
-    onArchive: () => void
-    onDelete: () => void
-    isPublished: boolean
-    onTogglePublish: () => void
-}) {
-    const metaByName = useMemo(() => {
-        const m = new Map<string, DocumentTagCount>()
-        for (const t of tagsMeta) m.set(t.name, t)
-        return m
-    }, [tagsMeta])
-    // 无 emoji/icon 时一律回退到统一文档封面 📄（与内置文章卡一致），不再用标题首字母
-    const emoji = doc.icon || firstEmoji(doc.title) || '📄'
-    const allTags = doc.tags || []
-    const VISIBLE_LIST = 6
-    const visibleTags = allTags.slice(0, VISIBLE_LIST)
-    const overflow = allTags.length - visibleTags.length
-
-    return (
-        <div className="group relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
-            {doc.is_pinned && (
-                <span className="absolute left-1 top-1/2 -translate-y-1/2" title={locale === 'zh' ? '已置顶' : 'Pinned'}>
-                    <Pin className="h-3 w-3 fill-current text-primary" />
-                </span>
-            )}
-            <button
-                onClick={onOpen}
-                className="flex flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted/60 text-[18px]">{emoji}</span>
-                <div className="flex-1 min-w-0">
-                    <h3 className="truncate text-sm font-medium text-foreground">{doc.title}</h3>
-                    {doc.framework && (
-                        <p className="truncate text-[11px] text-muted-foreground">{doc.framework}</p>
-                    )}
-                </div>
-                <div className="hidden lg:flex flex-wrap items-center justify-end gap-1 max-w-[40%]">
-                    {visibleTags.map((t) => (
-                        <CardTagPill
-                            key={t}
-                            name={t}
-                            color={metaByName.get(t)?.color}
-                            namespace={metaByName.get(t)?.namespace}
-                            onClick={(e) => {
-                                e.stopPropagation()
-                                onTagClick(t)
-                            }}
-                        />
-                    ))}
-                    {overflow > 0 && (
-                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">+{overflow}</span>
-                    )}
-                </div>
-                <div className="hidden md:flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {formatDate(doc.updated_at, locale)}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                        <FileText className="h-3 w-3" />
-                        {doc.word_count}
-                    </span>
-                </div>
-            </button>
-            <DocumentParadigmControl documentId={doc.id} locale={locale} compact />
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <button
-                        onClick={(e) => e.stopPropagation()}
-                        className="shrink-0 rounded-md p-1.5 text-muted-foreground/60 opacity-0 hover:text-foreground group-hover:opacity-100 focus:opacity-100"
-                        aria-label="more"
-                    >
-                        <MoreVertical className="h-3.5 w-3.5" />
-                    </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenuItem onClick={onOpen}>{locale === 'zh' ? '打开' : 'Open'}</DropdownMenuItem>
-                    <DropdownMenuItem onClick={onTogglePublish}>
-                        {isPublished ? (
-                            <>
-                                <Lock className="mr-2 h-3.5 w-3.5" />
-                                {locale === 'zh' ? '撤回（私有）' : 'Unpublish'}
-                            </>
-                        ) : (
-                            <>
-                                <UploadCloud className="mr-2 h-3.5 w-3.5" />
-                                {locale === 'zh' ? '发布到 Market' : 'Publish to Market'}
-                            </>
-                        )}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={onPin}>
-                        {doc.is_pinned ? (
-                            <>
-                                <PinOff className="mr-2 h-3.5 w-3.5" />
-                                {locale === 'zh' ? '取消置顶' : 'Unpin'}
-                            </>
-                        ) : (
-                            <>
-                                <Pin className="mr-2 h-3.5 w-3.5" />
-                                {locale === 'zh' ? '置顶' : 'Pin'}
-                            </>
-                        )}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={onArchive}>
-                        <Archive className="mr-2 h-3.5 w-3.5" />
-                        {locale === 'zh' ? '归档' : 'Archive'}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
-                        <Trash2 className="mr-2 h-3.5 w-3.5" />
-                        {locale === 'zh' ? '删除' : 'Delete'}
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </div>
-    )
 }
