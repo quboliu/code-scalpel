@@ -105,7 +105,7 @@ function FilterRailFacet({ section, showCounts }: { section: FilterRailSection; 
 
     return (
         <section className="border-b border-gray-100 py-3 dark:border-gray-800">
-            <button type="button" onClick={() => setOpen((value) => !value)} className="mb-2 flex w-full items-center gap-1.5 px-1 text-left leading-[21px]">
+            <button type="button" onClick={() => setOpen((value) => !value)} className="mb-2 flex w-full items-center gap-1.5 px-1 text-left leading-[24px]">
                 <span className="text-[13px] font-semibold leading-[19.5px] text-gray-900 dark:text-gray-100">{section.title}</span>
                 {selectedCount > 0 && (
                     <span className="rounded-full bg-black px-1.5 text-[10px] leading-4 text-white dark:bg-white dark:text-black">
