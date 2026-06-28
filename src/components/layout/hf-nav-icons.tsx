@@ -20,9 +20,11 @@ function FilledIcon({
             className={className}
             fill="currentColor"
             focusable="false"
+            height="1em"
             preserveAspectRatio="xMidYMid meet"
             role="img"
             viewBox={viewBox}
+            width="1em"
         >
             {children}
         </svg>
