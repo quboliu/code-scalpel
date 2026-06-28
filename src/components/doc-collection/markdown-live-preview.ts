@@ -394,11 +394,11 @@ export const editorBaseTheme = EditorView.theme({
     },
 })
 
-// 对齐 Obsidian Things 主题 token（与 Reading 模式 MarkdownView theme="things" 统一）
+// Markdown editor text follows the /codesets typography baseline.
 const THINGS_TEXT_FONT =
-    '"LXGW WenKai", "霞鹜文楷", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Ubuntu, "PingFang SC", sans-serif'
+    '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
 const THINGS_MONO_FONT =
-    '"JetBrains Mono", "Fira Code", Menlo, SFMono-Regular, Consolas, "Roboto Mono", monospace'
+    '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
 const THINGS_TEXT_NORMAL = '#222222'
 const THINGS_BLUE = '#2e80f2'
 const THINGS_YELLOW = '#c98a1a'
@@ -406,26 +406,29 @@ const THINGS_RED = '#e83e3e'
 const THINGS_PINK = '#d6336c'
 const THINGS_CODE_BG = '#eceef1'
 
-// Source 模式：同样用 Things 文本字体（与 Live 统一），裸 markdown 可读
+// Source 模式：同样用 /codesets 文本字体（与 Live 统一），裸 markdown 可读
 const sourceTheme = EditorView.theme({
     '.cm-content': {
         fontFamily: THINGS_TEXT_FONT,
-        fontSize: '16px',
-        lineHeight: '1.7',
+        fontSize: '14px',
+        fontWeight: '400',
+        lineHeight: '20px',
         color: THINGS_TEXT_NORMAL,
-        // 霞鹜文楷偏细，细描边让正文稍粗一点点（currentColor，随字色）
-        WebkitTextStroke: '0.25px',
+        letterSpacing: 'normal',
+        WebkitTextStroke: '0',
     },
 })
 
 const liveTheme = EditorView.theme({
-    // 排版对齐 Things：字体 / 16px / 行高 1.7 / 标题字号与配色 / 粉色强调 / 代码底色
+    // 排版对齐 /codesets：字体 / 14px / 行高 20px / 400 正文。
     '.cm-content': {
         fontFamily: THINGS_TEXT_FONT,
-        fontSize: '16px',
-        lineHeight: '1.7',
+        fontSize: '14px',
+        fontWeight: '400',
+        lineHeight: '20px',
         color: THINGS_TEXT_NORMAL,
-        WebkitTextStroke: '0.25px',
+        letterSpacing: 'normal',
+        WebkitTextStroke: '0',
     },
     '.cm-line': { paddingTop: '1px', paddingBottom: '1px' },
     '.cm-md-h1': { fontSize: '1.7em', fontWeight: '700', lineHeight: '1.3', padding: '0.5em 0 0.1em' },

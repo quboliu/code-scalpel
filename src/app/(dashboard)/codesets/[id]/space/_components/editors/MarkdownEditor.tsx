@@ -19,7 +19,10 @@ import type { SpaceCollabHandle } from '../../_hooks/use-space-collab'
 const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
 
 const MONACO_OPTIONS = {
-    fontSize: 13,
+    fontFamily: '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '400',
     minimap: {
         enabled: false,
     },

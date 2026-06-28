@@ -319,7 +319,7 @@ function ModuleCard({
                                 placeholder={locale === 'zh'
                                     ? '输入 markdown…（失焦或 ⌘/Ctrl+Enter 保存）'
                                     : 'Markdown…(save on blur or ⌘/Ctrl+Enter)'}
-                                className="h-[300px] w-full resize-none rounded-lg border border-black/[0.08] bg-white p-2 font-mono text-[11px] leading-5 text-neutral-800 outline-none placeholder:text-neutral-400 focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
+                                className="markdown-editor-input h-[300px] w-full resize-none rounded-lg border border-black/[0.08] bg-white p-2 text-neutral-800 outline-none placeholder:text-neutral-400 focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
                                 spellCheck={false}
                             />
                         )}

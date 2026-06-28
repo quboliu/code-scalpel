@@ -349,7 +349,16 @@ export function SkillEditor({ skill, availableTools, onSave, onCancel, readOnly 
                                 theme="vs"
                                 value={mdText}
                                 onChange={onMdChange}
-                                options={{ minimap: { enabled: false }, fontSize: 13, wordWrap: 'on', scrollBeyondLastLine: false, readOnly }}
+                                options={{
+                                    minimap: { enabled: false },
+                                    fontFamily: '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+                                    fontSize: 14,
+                                    fontWeight: '400',
+                                    lineHeight: 20,
+                                    wordWrap: 'on',
+                                    scrollBeyondLastLine: false,
+                                    readOnly,
+                                }}
                             />
                         </div>
                     </div>

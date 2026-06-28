@@ -52,10 +52,11 @@ export function MarkdownSourceEditor({
             minimap: { enabled: false },
             scrollBeyondLastLine: false,
             fontSize: 14,
-            lineHeight: 22,
+            lineHeight: 20,
+            fontWeight: '400',
             renderLineHighlight: 'line',
             padding: { top: 16, bottom: 16 },
-            fontFamily: '"Maple Mono", "Source Code Pro", ui-monospace, SFMono-Regular, monospace',
+            fontFamily: '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
         })
     }
 

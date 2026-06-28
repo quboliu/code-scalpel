@@ -1,0 +1,62 @@
+/*
+ * Markdown read/write surfaces follow the /codesets typography baseline:
+ * Source Sans Pro stack, 14px regular body text, 20px line-height.
+ */
+:root {
+    --cs-markdown-font:
+        "Source Sans Pro", ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+        sans-serif;
+    --cs-markdown-mono-font:
+        "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --cs-markdown-font-size: 14px;
+    --cs-markdown-line-height: 20px;
+    --cs-markdown-font-weight: 400;
+}
+
+.things-markdown {
+    --font-text-theme: var(--cs-markdown-font);
+    --font-monospace-theme: var(--cs-markdown-mono-font);
+}
+
+.things-markdown .markdown-reading-view,
+.things-markdown .markdown-preview-view,
+.things-markdown .markdown-rendered,
+.things-markdown .plate-editor {
+    font-family: var(--cs-markdown-font);
+    font-size: var(--cs-markdown-font-size);
+    font-weight: var(--cs-markdown-font-weight);
+    line-height: var(--cs-markdown-line-height);
+    letter-spacing: normal;
+    text-rendering: auto;
+    -webkit-font-smoothing: auto;
+    -webkit-text-stroke: 0;
+}
+
+.things-markdown .markdown-rendered :where(p, li, blockquote, td, th),
+.things-markdown .plate-editor :where(p, li, blockquote, td, th) {
+    font-family: var(--cs-markdown-font);
+    font-size: var(--cs-markdown-font-size);
+    font-weight: var(--cs-markdown-font-weight);
+    line-height: var(--cs-markdown-line-height);
+}
+
+.things-markdown :where(strong, b),
+.things-markdown .plate-editor :where(strong, b) {
+    font-weight: 600;
+}
+
+.things-markdown :where(code, pre, kbd) {
+    font-family: var(--cs-markdown-mono-font);
+    -webkit-text-stroke: 0;
+}
+
+.markdown-editor-input {
+    font-family: var(--cs-markdown-font);
+    font-size: var(--cs-markdown-font-size);
+    font-weight: var(--cs-markdown-font-weight);
+    line-height: var(--cs-markdown-line-height);
+    letter-spacing: normal;
+    text-rendering: auto;
+    -webkit-font-smoothing: auto;
+}

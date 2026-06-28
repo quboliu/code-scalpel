@@ -766,7 +766,7 @@ function DiagramParadigmWorkbench({
                         <textarea
                             value={draftMarkdown}
                             onChange={(e) => setDraftMarkdown(e.target.value)}
-                            className="h-full min-h-[400px] w-full resize-none rounded-lg border border-border/60 bg-background p-4 font-mono text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
+                            className="markdown-editor-input h-full min-h-[400px] w-full resize-none rounded-lg border border-border/60 bg-background p-4 text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
                             placeholder="在这里编辑图范式 Markdown…"
                             spellCheck={false}
                         />
