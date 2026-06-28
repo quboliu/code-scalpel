@@ -261,14 +261,19 @@ export function Cody() {
             : panelTargetHeight
     const centerX = Math.round((vp.w - targetWidth) / 2)
     const centerY = Math.round(vp.h * 0.16)
-    const fx =
+    const baseFx =
         isFull ? 0 : isInline ? inlineAnchor.left : isNarrow && (isBar || isPanel) ? SHEET_PADDING : clamp(position?.x ?? centerX, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.w - targetWidth - VIEWPORT_PADDING))
-    const fy =
+    const baseFy =
         isFull ? 0 : isInline
             ? inlineAnchor.top
             : isNarrow && (isBar || isPanel)
               ? vp.h - targetHeight - SHEET_PADDING
               : clamp(position?.y ?? centerY, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.h - targetHeight - VIEWPORT_PADDING))
+    const flightToOpen = flying && !isInline
+    const motionWidth = flying ? INLINE_SIZE : targetWidth
+    const motionHeight = flying ? INLINE_SIZE : targetHeight
+    const motionX = flightToOpen ? Math.round((vp.w - INLINE_SIZE) / 2) : baseFx
+    const motionY = flightToOpen ? centerY : baseFy
 
     useLayoutEffect(() => {
         const previousForm = previousFormRef.current
@@ -290,18 +295,17 @@ export function Cody() {
 
     // form / 视口变化 → 命令式 animate x/y 到锚点（drag 写同一对 x/y）
     useEffect(() => {
-        const cx = animate(x, fx, SHELL)
-        const cy = animate(y, fy, SHELL)
-        const cw = isResizing ? null : animate(shellWidth, targetWidth, SHELL)
-        const ch = isResizing ? null : animate(shellHeight, targetHeight, SHELL)
+        const cx = animate(x, motionX, SHELL)
+        const cy = animate(y, motionY, SHELL)
+        const cw = isResizing ? null : animate(shellWidth, motionWidth, SHELL)
+        const ch = isResizing ? null : animate(shellHeight, motionHeight, SHELL)
         return () => {
             cx.stop()
             cy.stop()
             cw?.stop()
             ch?.stop()
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [form, vp.w, vp.h, targetWidth, targetHeight, isResizing])
+    }, [form, vp.w, vp.h, motionX, motionY, motionWidth, motionHeight, isResizing, x, y, shellWidth, shellHeight])
 
     // 自动滚到底
     useEffect(() => {
@@ -568,34 +572,34 @@ export function Cody() {
         <motion.div
             ref={shellRef}
             style={
-                isInline
+                isInline || flying
                     ? { x, y, width: shellWidth, height: shellHeight }
                     : { x, y, width: shellWidth, height: shellHeight, backgroundColor: shellBackground }
             }
-            animate={{ borderRadius: isFull ? 0 : 16 }}
+            animate={{ borderRadius: isFull && !flying ? 0 : flying ? 999 : 16 }}
             transition={SHELL}
-            drag={draggable}
+            drag={draggable && !flying}
             dragListener={false}
             dragControls={dragControls}
             dragMomentum={false}
             dragElastic={0.06}
             onDragEnd={() => setPosition({ x: x.get(), y: y.get() })}
             className={`fixed left-0 top-0 z-[60] flex flex-col text-foreground ${
-                isInline
+                isInline || flying
                     ? 'pointer-events-none overflow-visible'
                     : // 注意：不要加 `relative` —— 会覆盖基础的 `fixed`，使 bar/panel 在长页面
                       // 脱离视口定位、随滚动跑到文档底部（fixed 本身已是 absolute 子元素的定位上下文）。
                       'overflow-hidden rounded-2xl border border-border/50 bg-background/80 shadow-2xl shadow-black/20 backdrop-blur-xl'
             }`}
         >
-            {isInline && flying && (
+            {flying && (
                 <div className="flex h-full w-full items-center justify-center">
                     <CodyParrot size={30} state="flying" />
                 </div>
             )}
 
             {/* bar：居中横条输入条 */}
-            {isBar && (
+            {isBar && !flying && (
                 <div className="flex h-full cursor-grab items-center gap-3 px-4 active:cursor-grabbing" onPointerDown={startDrag}>
                     {/* 双击鹦鹉直接进全屏。用 button（startDrag 排除 button，不当拖拽起点）+
                         两次点击计时检测，比依赖原生 dblclick 与 framer-motion 拖拽共存更稳。 */}
@@ -671,7 +675,7 @@ export function Cody() {
             )}
 
             {/* panel / fullscreen：完整会话 */}
-            {(isPanel || isFull) && (
+            {(isPanel || isFull) && !flying && (
                 <div className="flex h-full min-h-0">
                     {isFull ? (
                         <>
