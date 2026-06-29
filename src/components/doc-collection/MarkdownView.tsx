@@ -6,6 +6,7 @@ import type { PluggableList } from 'unified'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { cn } from '@/lib/utils'
 import { MarkmapDiagram } from './MarkmapDiagram'
 import { createHeadingId } from './markdown-headings'
 
@@ -245,12 +246,25 @@ function remarkObsidianMarkdown() {
 // 要求路径含至少一个 `/`（避开 domain:port 之类误匹配），跳过 code/link 节点。
 const FILE_REF_TOKEN = /(?:[\w.\-]+\/)+[\w.\-]+\.\w{1,6}:\d+(?:-\d+)?/g
 const FILE_REF_FULL = /^(?:[\w.\-]+\/)+[\w.\-]+\.\w{1,6}:\d+(?:-\d+)?$/
+const SOURCE_CITATION_TOKEN = /\[\[source:([^\]\n]+?)\]\]/g
+
+function sourceLocation(raw: string): { path: string; line: string; endLine?: string } | null {
+    const match = raw.trim().match(/^(.+):(\d+)(?:-(\d+))?$/)
+    if (!match) return null
+    return { path: match[1].trim(), line: match[2], endLine: match[3] }
+}
+
+function sourceRefUrl(path: string, line: string, base: string, sourceCitation = false): string {
+    const params = new URLSearchParams({ path, line })
+    if (sourceCitation) params.set('sourceCitation', '1')
+    return `${base}?${params.toString()}`
+}
 
 function refUrl(matched: string, base: string): string {
     const colon = matched.lastIndexOf(':')
     const path = matched.slice(0, colon)
     const line = matched.slice(colon + 1).split('-')[0]
-    return `${base}?path=${encodeURIComponent(path)}&line=${encodeURIComponent(line)}`
+    return sourceRefUrl(path, line, base)
 }
 
 function refLink(matched: string, base: string, child: MdastNode): MdastNode {
@@ -261,6 +275,64 @@ function refLink(matched: string, base: string, child: MdastNode): MdastNode {
         data: { hProperties: { className: ['code-ref'], 'data-file-ref': matched.slice(0, matched.lastIndexOf(':')) } },
         children: [child],
     }
+}
+
+function sourceCitationLabel(location: { path: string; line: string; endLine?: string }) {
+    const leaf = location.path.split('/').filter(Boolean).pop() || location.path
+    return `${leaf}:${location.line}${location.endLine ? `-${location.endLine}` : ''}`
+}
+
+function sourceCitationNode(raw: string, base: string): MdastNode {
+    const location = sourceLocation(raw)
+    if (!location) return textNode(`[[source:${raw}]]`)
+    const fullRef = `${location.path}:${location.line}${location.endLine ? `-${location.endLine}` : ''}`
+    return {
+        type: 'link',
+        url: sourceRefUrl(location.path, location.line, base, true),
+        title: fullRef,
+        data: {
+            hProperties: {
+                className: ['source-citation'],
+                'data-source-citation': 'true',
+                'data-file-ref': location.path,
+            },
+        },
+        children: [textNode(sourceCitationLabel(location))],
+    }
+}
+
+function splitSourceCitations(value: string, base: string): MdastNode[] {
+    const nodes: MdastNode[] = []
+    let lastIndex = 0
+    SOURCE_CITATION_TOKEN.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = SOURCE_CITATION_TOKEN.exec(value)) !== null) {
+        const token = match[0]
+        const start = match.index ?? 0
+        if (start > lastIndex) nodes.push(textNode(value.slice(lastIndex, start)))
+        nodes.push(sourceCitationNode(match[1], base))
+        lastIndex = start + token.length
+    }
+    if (lastIndex === 0) return [textNode(value)]
+    if (lastIndex < value.length) nodes.push(textNode(value.slice(lastIndex)))
+    return nodes
+}
+
+function transformSourceCitations(node: MdastNode, base: string): void {
+    if (!node.children || SKIP_INLINE_TRANSFORM.has(node.type)) return
+    const next: MdastNode[] = []
+    let changed = false
+    for (const child of node.children) {
+        if (child.type === 'text' && child.value) {
+            const repl = splitSourceCitations(child.value, base)
+            next.push(...repl)
+            changed ||= repl.length !== 1 || repl[0].value !== child.value
+        } else {
+            transformSourceCitations(child, base)
+            next.push(child)
+        }
+    }
+    if (changed) node.children = next
 }
 
 function fileRefNode(matched: string, base: string): MdastNode {
@@ -431,12 +503,25 @@ function MarkdownImage(props: ComponentPropsWithoutRef<'img'> & { node?: unknown
     )
 }
 
+function sourceCitationClassName(className?: string) {
+    return cn(
+        'not-prose ml-1 inline-flex max-w-full items-center rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 align-baseline font-mono text-[11px] leading-none text-gray-600 no-underline hover:border-gray-300 hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-500 dark:hover:bg-gray-800',
+        className,
+    )
+}
+
 export function MarkdownView({ markdown, className, theme = 'hf', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle, fileLinkBase }: MarkdownViewProps) {
     const headingCounts: Record<string, number> = {}
 
     const remarkPlugins = useMemo(
         () => {
-            const plugins: PluggableList = theme === 'hf' ? [remarkGfm, remarkObsidianMarkdown] : [remarkGfm]
+            const plugins: PluggableList = [remarkGfm]
+            if (fileLinkBase) {
+                plugins.push(() => (tree: MdastNode) => transformSourceCitations(tree, fileLinkBase))
+            }
+            if (theme === 'hf') {
+                plugins.push(remarkObsidianMarkdown)
+            }
             if (fileLinkBase) {
                 plugins.push(() => (tree: MdastNode) => transformFileRefs(tree, fileLinkBase))
             }
@@ -448,10 +533,13 @@ export function MarkdownView({ markdown, className, theme = 'hf', compact = fals
         pre: (props: ComponentPropsWithoutRef<'pre'>) => <Pre {...props} renderDiagrams={!preview} />,
         img: MarkdownImage,
         // 内链（/ 开头，如切片5 的 file:line 深链）走 next/link 做 SPA 导航；其余（# 锚点 / 外链）原样。
-        a: ({ href, children, node: _node, ...rest }: ComponentPropsWithoutRef<'a'> & { node?: unknown }) =>
-            href && href.startsWith('/')
-                ? <Link href={href} {...rest}>{children}</Link>
-                : <a href={href} {...rest}>{children}</a>,
+        a: ({ href, children, node: _node, className, ...rest }: ComponentPropsWithoutRef<'a'> & { node?: unknown; 'data-source-citation'?: string }) => {
+            const isSourceCitation = rest['data-source-citation'] === 'true'
+            const linkClassName = isSourceCitation ? sourceCitationClassName(className) : className
+            return href && href.startsWith('/')
+                ? <Link href={href} className={linkClassName} {...rest}>{children}</Link>
+                : <a href={href} className={linkClassName} {...rest}>{children}</a>
+        },
         ...(headingAnchors ? {
             h1: (props: ComponentPropsWithoutRef<'h1'>) => renderHeading('h1', props, headingCounts, headingIdPrefix),
             h2: (props: ComponentPropsWithoutRef<'h2'>) => renderHeading('h2', props, headingCounts, headingIdPrefix),

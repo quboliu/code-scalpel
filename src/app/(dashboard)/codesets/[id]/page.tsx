@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import {
     BookOpenText,
+    ChevronDown,
+    ChevronRight,
     FolderOpen,
     Library,
     Loader2,
@@ -21,7 +23,7 @@ import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { FileIcon } from '@/components/file-browser/file-icon'
+import { FileIcon, FILE_BROWSER_THEME_VARS } from '@/components/file-browser'
 
 const PROFILE_PROSE_CLASS = 'markdown-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
@@ -58,34 +60,41 @@ function sortFileNodes(nodes: FileNode[] | undefined) {
 }
 
 function ProfileSourceTreeNode({ node, depth, fileLinkBase }: { node: FileNode; depth: number; fileLinkBase: string }) {
-    const paddingLeft = depth * 12
+    const [expanded, setExpanded] = useState(depth < 2)
+    const paddingLeft = depth * 16 + 8
     if (node.type === 'dir') {
         return (
-            <details open={depth < 2} className="group">
-                <summary
-                    className="flex cursor-pointer list-none items-center gap-1.5 rounded-md py-1 text-[12px] font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-950 [&::-webkit-details-marker]:hidden"
+            <div>
+                <button
+                    type="button"
+                    className="flex w-full items-center gap-1.5 py-[3px] text-left text-[13px] leading-[22px] text-[var(--fb-text)] transition-colors outline-none hover:bg-[var(--fb-bg-hover)]"
                     style={{ paddingLeft }}
+                    onClick={() => setExpanded((current) => !current)}
                 >
-                    <FileIcon name={node.name} isDir className="h-3.5 w-3.5 shrink-0" />
+                    {expanded ? <ChevronDown className="h-4 w-4 shrink-0 opacity-70" /> : <ChevronRight className="h-4 w-4 shrink-0 opacity-70" />}
+                    <FileIcon name={node.name} isDir isOpen={expanded} className="h-4 w-4 shrink-0" />
                     <span className="truncate">{node.name || '/'}</span>
-                </summary>
-                <div>
-                    {sortFileNodes(node.children).map((child) => (
-                        <ProfileSourceTreeNode key={`${child.type}:${child.path}`} node={child} depth={depth + 1} fileLinkBase={fileLinkBase} />
-                    ))}
-                </div>
-            </details>
+                </button>
+                {expanded ? (
+                    <div>
+                        {sortFileNodes(node.children).map((child) => (
+                            <ProfileSourceTreeNode key={`${child.type}:${child.path}`} node={child} depth={depth + 1} fileLinkBase={fileLinkBase} />
+                        ))}
+                    </div>
+                ) : null}
+            </div>
         )
     }
 
     return (
         <Link
             href={`${fileLinkBase}?path=${encodeURIComponent(node.path)}`}
-            className="flex items-center gap-1.5 rounded-md py-1 pr-1 text-[12px] text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-950"
+            className="flex w-full items-center gap-1.5 py-[3px] text-left text-[13px] leading-[22px] text-[var(--fb-text)] transition-colors outline-none hover:bg-[var(--fb-bg-hover)]"
             style={{ paddingLeft }}
             title={node.path}
         >
-            <FileIcon name={node.name} className="h-3.5 w-3.5 shrink-0" />
+            <span className="w-4 shrink-0" />
+            <FileIcon name={node.name} className="h-4 w-4 shrink-0" />
             <span className="truncate">{node.name}</span>
         </Link>
     )
@@ -101,33 +110,33 @@ function ProfileSourceRail({ projectId, fileLinkBase }: { projectId: string; fil
     })
 
     return (
-        <aside className="hidden min-h-0 overflow-hidden border-l border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
-            <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-gray-100 px-4">
-                <div className="flex min-w-0 items-center gap-2">
-                    <FolderOpen className="h-4 w-4 shrink-0 text-gray-400" />
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+        <aside className="hidden min-h-0 overflow-hidden border-l border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] lg:flex lg:flex-col">
+            <div className="shrink-0 space-y-1.5 px-2 pt-2 pb-1">
+                <div className="flex items-center justify-between px-1">
+                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fb-text-heading)]">
+                        <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--fb-text-muted)]" />
                         {zh ? '源码文件' : 'Source files'}
                     </span>
+                    {treeData ? (
+                        <span className="shrink-0 text-[10px] text-[var(--fb-text-muted)]">
+                            {treeData.total_files}F
+                        </span>
+                    ) : null}
                 </div>
-                {treeData ? (
-                    <span className="shrink-0 text-[10px] font-medium text-gray-400">
-                        {treeData.total_files}F
-                    </span>
-                ) : null}
             </div>
-            <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
+            <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 {isLoading ? (
-                    <div className="space-y-2">
+                    <div className="space-y-2 px-3 py-3">
                         {Array.from({ length: 12 }).map((_, index) => <Skeleton key={index} className="h-5 rounded-md" />)}
                     </div>
                 ) : error ? (
-                    <p className="px-1 py-2 text-xs leading-5 text-red-500">{zh ? '源码树加载失败。' : 'Failed to load source tree.'}</p>
+                    <p className="px-3 py-4 text-[13px] leading-5 text-red-500">{zh ? '源码树加载失败。' : 'Failed to load source tree.'}</p>
                 ) : treeData?.root ? (
                     sortFileNodes(treeData.root.children).map((node) => (
                         <ProfileSourceTreeNode key={`${node.type}:${node.path}`} node={node} depth={0} fileLinkBase={fileLinkBase} />
                     ))
                 ) : (
-                    <p className="px-1 py-2 text-xs leading-5 text-gray-400">{zh ? '暂无源码树。' : 'No source tree.'}</p>
+                    <p className="px-3 py-4 text-[12px] leading-5 text-[var(--fb-text-muted)]">{zh ? '暂无源码树。' : 'No source tree.'}</p>
                 )}
             </nav>
         </aside>
@@ -232,7 +241,10 @@ function ProfileCardReader({
     )
 
     return (
-        <div className="grid h-full min-h-0 overflow-hidden border-t border-gray-100 bg-white lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]">
+        <div
+            className="grid h-full min-h-0 overflow-hidden border-t border-[var(--fb-border)] bg-[var(--fb-bg)] lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]"
+            style={FILE_BROWSER_THEME_VARS as CSSProperties}
+        >
             <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
                 <div className="flex h-11 shrink-0 items-center gap-2 border-b border-gray-100 px-3">
                     <BookOpenText className="h-4 w-4 text-gray-400" />
