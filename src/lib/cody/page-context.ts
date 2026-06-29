@@ -113,7 +113,7 @@ const ROUTE_TABLE: RouteEntry[] = [
         paramNames: ['codesetId'],
         module: 'codeset-graph',
         title: 'Codeset 图谱',
-        description: '当前 codeset 的代码结构图谱视图（包/类/函数及其依赖关系的可视化）。支持探索器、目录、查询、洞察等子视图。',
+        description: '当前 codeset 的 Visual 工作区，包含 Graph、Map、Card 三个视图。',
         actions: (p) => codesetTabActions(p.codesetId),
     },
     {
@@ -133,7 +133,7 @@ const ROUTE_TABLE: RouteEntry[] = [
         actions: (p) => codesetTabActions(p.codesetId),
     },
     {
-        test: /^\/codesets\/([^/]+)(?:\/(?:explorer|catalog|query|insights|runs|artifacts))?(?:\/.*)?$/,
+        test: /^\/codesets\/([^/]+)(?:\/(?:runs|artifacts))?(?:\/.*)?$/,
         paramNames: ['codesetId'],
         module: 'codeset-detail',
         title: 'Codeset Profile',

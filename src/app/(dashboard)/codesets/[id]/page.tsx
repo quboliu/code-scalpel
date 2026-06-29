@@ -16,7 +16,6 @@ import {
     Loader2,
     Play,
     RefreshCw,
-    UploadCloud,
     WandSparkles,
     XCircle,
 } from 'lucide-react'
@@ -30,7 +29,6 @@ import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { UploadDialog } from './upload/upload-dialog'
 import { FileIcon } from '@/components/file-browser/file-icon'
 import {
     useStoredEditorPaddingX,
@@ -436,7 +434,6 @@ export default function ProjectDetailPage() {
     const [algorithm, setAlgorithm] = useState('cha')
     const [filterStdlib, setFilterStdlib] = useState(false)
     const [showAnalysisOptions, setShowAnalysisOptions] = useState(false)
-    const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
 
     const { data: project, isLoading: projectLoading } = useQuery({
         queryKey: ['project', projectId],
@@ -633,15 +630,6 @@ export default function ProjectDetailPage() {
                             ) : null}
                         </div>
 
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setUploadDialogOpen(true)}
-                            className="h-8 w-full gap-1.5 rounded-lg border-gray-200 bg-white"
-                        >
-                            <UploadCloud className="h-3.5 w-3.5" />
-                            {t('projectOverview.uploadSource')}
-                        </Button>
                     </div>
                 </ActionPanel>
 
@@ -759,11 +747,6 @@ export default function ProjectDetailPage() {
                     locale={locale}
                 />
             )}
-            <UploadDialog
-                projectId={projectId}
-                open={uploadDialogOpen}
-                onOpenChange={setUploadDialogOpen}
-            />
         </div>
     )
 }

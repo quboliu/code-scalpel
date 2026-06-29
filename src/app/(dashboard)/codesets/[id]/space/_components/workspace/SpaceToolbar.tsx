@@ -1,6 +1,6 @@
 'use client'
 
-import { FolderGit2, Globe2, LayoutDashboard, MessageSquare } from 'lucide-react'
+import { BookOpenText, MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SpaceFileKind } from '../../_lib/file-kind'
 import { EditorPaddingControl } from './EditorPaddingControl'
@@ -31,11 +31,10 @@ interface SpaceToolbarProps {
     onPaddingXChange?: (next: number) => void
     showPadding?: boolean
     paddingDefault?: number
+    lexiconOpen?: boolean
+    onToggleLexicon?: () => void
     qaOpen?: boolean
     onAsk?: () => void
-    onOpenGraph?: () => void
-    onOpenMap?: () => void
-    onOpenCard?: () => void
 }
 
 function buildBreadcrumb(path: string) {
@@ -134,11 +133,10 @@ export function SpaceToolbar({
     onPaddingXChange,
     showPadding,
     paddingDefault,
+    lexiconOpen,
+    onToggleLexicon,
     qaOpen,
     onAsk,
-    onOpenGraph,
-    onOpenMap,
-    onOpenCard,
 }: SpaceToolbarProps) {
     const parts = buildBreadcrumb(path)
     const showCollabToggle = fileKind === 'markdown' && onToggleCollab
@@ -157,40 +155,16 @@ export function SpaceToolbar({
             <div>{renderModeSwitcher(fileKind, mode, onModeChange)}</div>
             <div className="flex items-center gap-2">
                 <div className="hidden items-center gap-1 lg:flex">
-                    {onOpenGraph ? (
+                    {onToggleLexicon ? (
                         <Button
                             type="button"
                             size="sm"
-                            variant="outline"
-                            onClick={onOpenGraph}
+                            variant={lexiconOpen ? 'secondary' : 'outline'}
+                            onClick={onToggleLexicon}
                             className="h-7 gap-1 rounded-lg border-border bg-background px-2 text-[11px]"
                         >
-                            <FolderGit2 className="h-3.5 w-3.5" />
-                            graph
-                        </Button>
-                    ) : null}
-                    {onOpenMap ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={onOpenMap}
-                            className="h-7 gap-1 rounded-lg border-border bg-background px-2 text-[11px]"
-                        >
-                            <Globe2 className="h-3.5 w-3.5" />
-                            map
-                        </Button>
-                    ) : null}
-                    {onOpenCard ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={onOpenCard}
-                            className="h-7 gap-1 rounded-lg border-border bg-background px-2 text-[11px]"
-                        >
-                            <LayoutDashboard className="h-3.5 w-3.5" />
-                            card
+                            <BookOpenText className="h-3.5 w-3.5" />
+                            Lexicon
                         </Button>
                     ) : null}
                     {onAsk ? (

@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
@@ -21,6 +20,7 @@ import { SpaceToolbar, type CsvMode, type MarkdownMode } from './workspace/Space
 import { SpaceEditorHost } from './workspace/SpaceEditorHost'
 import { CodesetQaDrawer } from '@/components/codeset-workspace/CodesetQaDrawer'
 import type { MarkdownEditorHandle } from './editors/MarkdownEditor'
+import { SpaceLexiconPanel } from './lexicon/SpaceLexiconPanel'
 
 interface SpaceShellProps {
     projectId: string
@@ -68,7 +68,6 @@ function inferKindFromPath(path: string): SpaceFileKind {
 }
 
 export function SpaceShell({ projectId }: SpaceShellProps) {
-    const router = useRouter()
     const {
         treeData,
         treeLoading,
@@ -89,6 +88,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('live')
     const [csvMode, setCsvMode] = useState<CsvMode>('text')
     const [outlineOpen, setOutlineOpen] = useState(false)
+    const [lexiconOpen, setLexiconOpen] = useState(false)
     const [qaOpen, setQaOpen] = useState(false)
     const [activeHeadingId, setActiveHeadingId] = useState('')
     const [collabEnabled, setCollabEnabled] = useState(false)
@@ -410,24 +410,22 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
         setActiveHeadingId(headingId)
     }, [])
 
-    const handleOpenGraph = useCallback(() => {
-        const params = new URLSearchParams()
-        if (selectedPath) params.set('path', selectedPath)
-        params.set('mode', 'analysis')
-        router.push(`/codesets/${projectId}/files?${params.toString()}`)
-    }, [projectId, router, selectedPath])
-
-    const handleOpenMap = useCallback(() => {
-        router.push(`/codesets/${projectId}/graph`)
-    }, [projectId, router])
-
-    const handleOpenCard = useCallback(() => {
-        router.push(`/codesets/${projectId}/graph?view=cards`)
-    }, [projectId, router])
-
     const handleAsk = useCallback(() => {
         setOutlineOpen(false)
+        setLexiconOpen(false)
         setQaOpen((prev) => !prev)
+    }, [])
+
+    const handleToggleLexicon = useCallback(() => {
+        setOutlineOpen(false)
+        setQaOpen(false)
+        setLexiconOpen((prev) => !prev)
+    }, [])
+
+    const handleToggleOutline = useCallback(() => {
+        setLexiconOpen(false)
+        setQaOpen(false)
+        setOutlineOpen((prev) => !prev)
     }, [])
 
     const renderEditor = () => {
@@ -553,7 +551,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     onSave={fileState.save}
                     onModeChange={handleTreeModeChange}
                     outlineOpen={outlineOpen}
-                    onToggleOutline={() => setOutlineOpen((prev) => !prev)}
+                    onToggleOutline={handleToggleOutline}
                     collabEnabled={fileKind === 'markdown' ? collabEnabled : undefined}
                     collabStatus={fileKind === 'markdown' ? markdownCollab.status : undefined}
                     onToggleCollab={fileKind === 'markdown' ? () => setCollabEnabled((prev) => !prev) : undefined}
@@ -561,11 +559,10 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     onPaddingXChange={setEditorPaddingX}
                     paddingDefault={EDITOR_PADDING_X_DEFAULT}
                     showPadding={fileKind === 'markdown'}
+                    lexiconOpen={lexiconOpen}
+                    onToggleLexicon={handleToggleLexicon}
                     qaOpen={qaOpen}
                     onAsk={handleAsk}
-                    onOpenGraph={handleOpenGraph}
-                    onOpenMap={handleOpenMap}
-                    onOpenCard={handleOpenCard}
                 />
                 <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
                     {treeEmpty ? <SpaceEmptyState /> : renderEditor()}
@@ -576,6 +573,11 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     projectId={projectId}
                     activePath={selectedPath}
                     onClose={() => setQaOpen(false)}
+                />
+            ) : lexiconOpen ? (
+                <SpaceLexiconPanel
+                    projectId={projectId}
+                    onClose={() => setLexiconOpen(false)}
                 />
             ) : outlineOpen ? (
                 // outline 右栏与左侧 sidebar 同样需要 min-h-0 + overflow-auto

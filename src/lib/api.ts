@@ -161,72 +161,6 @@ export interface CFGData {
     complexity: number;
 }
 
-export interface GraphInsightsSummary {
-    packages: number;
-    functions: number;
-    methods: number;
-    calls: number;
-    references: number;
-    reads: number;
-    writes: number;
-}
-
-export interface GraphHotspotItem {
-    id?: string;
-    name: string;
-    qualified_name?: string;
-    file?: string;
-    node_type?: string;
-    entity_count: number;
-    incoming_calls: number;
-    outgoing_calls: number;
-    references: number;
-    score: number;
-}
-
-export interface GraphInsights {
-    summary: GraphInsightsSummary;
-    hot_libraries: GraphHotspotItem[];
-    hot_packages: GraphHotspotItem[];
-    hot_files: GraphHotspotItem[];
-    hot_functions: GraphHotspotItem[];
-    cross_package_calls: GraphCallPairItem[];
-    entry_functions: GraphHotspotItem[];
-    cyclic_packages: GraphCycleItem[];
-}
-
-export interface GraphCallPairItem {
-    source: string;
-    target: string;
-    calls: number;
-    score: number;
-}
-
-export interface GraphCycleItem {
-    left: string;
-    right: string;
-    calls_left: number;
-    calls_right: number;
-    score: number;
-}
-
-export interface GraphDrilldownLink {
-    id?: string;
-    name: string;
-    qualified_name?: string;
-    file?: string;
-    node_type?: string;
-    calls: number;
-}
-
-export interface GraphInsightDrilldown {
-    kind: string;
-    title: string;
-    subtitle?: string;
-    outgoing: GraphDrilldownLink[];
-    incoming: GraphDrilldownLink[];
-}
-
 // --- Package Graph types ---
 
 export type PackageGraphData = {
@@ -772,12 +706,6 @@ export interface SpaceProfileTriggerResponse {
         message?: string;
     }>;
     message: string;
-}
-
-export interface UploadUrlResponse {
-    upload_url: string;
-    object_key: string;
-    expires_in: number;
 }
 
 export interface DocumentCollection {
@@ -2422,33 +2350,6 @@ export const api = {
             }),
     },
 
-    upload: {
-        getUrl: (projectId: string) =>
-            fetchApi<UploadUrlResponse>(`/projects/${projectId}/upload-url`, {
-                method: 'POST',
-            }),
-
-        confirm: (projectId: string, objectKey: string) =>
-            fetchApi<{ success: boolean }>(`/projects/${projectId}/upload-complete`, {
-                method: 'POST',
-                body: JSON.stringify({ object_key: objectKey }),
-            }),
-
-        // Direct upload to S3 (bypasses our API)
-        uploadToS3: async (uploadUrl: string, file: File) => {
-            const response = await fetch(uploadUrl, {
-                method: 'PUT',
-                body: file,
-                headers: {
-                    'Content-Type': 'application/zip',
-                },
-            });
-            if (!response.ok) {
-                throw new ApiError(response.status, 'Upload failed');
-            }
-        },
-    },
-
     jobs: {
         create: (projectId: string, language: string, force = false, options?: { algorithm?: string; filter_stdlib?: boolean }) =>
             fetchApi<Job>(`/projects/${projectId}/analyze`, {
@@ -2471,16 +2372,6 @@ export const api = {
             fetchApi<GraphLayoutRebuildResponse>(`/projects/${projectId}/graph/layout/rebuild`, {
                 method: 'POST',
             }),
-        insights: (projectId: string) =>
-            fetchApi<GraphInsights>(`/projects/${projectId}/graph/insights`),
-        drilldown: (projectId: string, params: { kind: string; id?: string; key?: string; target?: string }) => {
-            const search = new URLSearchParams();
-            search.set('kind', params.kind);
-            if (params.id) search.set('id', params.id);
-            if (params.key) search.set('key', params.key);
-            if (params.target) search.set('target', params.target);
-            return fetchApi<GraphInsightDrilldown>(`/projects/${projectId}/graph/insights/drilldown?${search.toString()}`);
-        },
         catalogSummary: (projectId: string) =>
             fetchApi<CatalogSummary>(`/projects/${projectId}/graph/catalog/summary`),
         catalogEntities: (projectId: string, params: { type: string; page?: number; page_size?: number; search?: string }) => {
@@ -3606,31 +3497,6 @@ export const api = {
         },
     },
 
-    profile: {
-        upload: async (projectId: string, file: File, name?: string) => {
-            const formData = new FormData();
-            formData.append('file', file);
-            if (name) formData.append('name', name);
-            const token = localStorage.getItem('token');
-            const resp = await fetch(`${resolveApiBase()}/projects/${projectId}/profile/upload`, {
-                method: 'POST',
-                headers: token ? { Authorization: `Bearer ${token}` } : {},
-                body: formData,
-            });
-            if (!resp.ok) {
-                const body = await resp.json().catch(() => ({}));
-                throw new ApiError(resp.status, (body as Record<string, string>).error || 'Upload failed', body);
-            }
-            return resp.json() as Promise<ProfileUploadResult>;
-        },
-
-        list: (projectId: string) =>
-            fetchApi<ProfileListResponse>(`/projects/${projectId}/profile/list`),
-
-        hotspots: (projectId: string, profileId: string) =>
-            fetchApi<ProfileHotspotsResponse>(`/projects/${projectId}/profile/${profileId}/hotspots`),
-    },
-
     workspace: {
         listDiagramSetBindings: (projectId: string) =>
             fetchApi<{ bindings: DiagramSetBinding[]; total: number }>(`/projects/${projectId}/workspace/diagram-sets`),
@@ -4331,43 +4197,6 @@ export interface AgentStep {
     reasoning?: string;
     duration_ms: number;
     status: string;
-}
-
-export interface ProfileUploadResult {
-    id: string;
-    name: string;
-    type: string;
-    samples: number;
-}
-
-export interface ProfileSummary {
-    id: string;
-    name: string;
-    type: string;
-    samples: number;
-    duration: number;
-    created_at: string;
-}
-
-export interface ProfileListResponse {
-    profiles: ProfileSummary[];
-}
-
-export interface ProfileHotspotEntry {
-    function: string;
-    flat_samples: number;
-    cum_samples: number;
-    flat_percent: number;
-    cum_percent: number;
-    matched_node_id?: string;
-}
-
-export interface ProfileHotspotsResponse {
-    profile_id: string;
-    profile_name: string;
-    profile_type: string;
-    total_samples: number;
-    hotspots: ProfileHotspotEntry[];
 }
 
 // ---------- 图范式（Diagram Paradigm）类型 ----------

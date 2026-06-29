@@ -67,13 +67,7 @@ export default function CodesetDetailLayout({
         if (isOverviewPage) return 'profile'
         if (pathname.includes('/space')) return 'space'
         if (pathname.includes('/files')) return 'code'
-        if (
-            pathname.includes('/graph') ||
-            pathname.includes('/catalog') ||
-            pathname.includes('/explorer') ||
-            pathname.includes('/query') ||
-            pathname.includes('/insights')
-        ) return 'visual'
+        if (pathname.includes('/graph')) return 'visual'
         return 'profile'
     })()
     const qaActive = pathname.includes('/files') && searchParams.get('rail') === 'qa'
