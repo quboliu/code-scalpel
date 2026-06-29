@@ -91,9 +91,8 @@ func (s *EditService) Edit(ctx context.Context, req EditRequest) (EditResponse, 
 	if !isKnownFileType(fileType) {
 		return EditResponse{}, fmt.Errorf("%w: %q", ErrEditUnsupportedType, req.FileType)
 	}
-	if strings.TrimSpace(req.Source) == "" {
-		return EditResponse{}, fmt.Errorf("%w: source is required", ErrEditInvalidInput)
-	}
+	// Empty source is allowed: an instruction on a blank document means "write from
+	// scratch" (generation), which uses the same edited-source return path.
 	if strings.TrimSpace(req.Instruction) == "" && len(req.Annotations) == 0 {
 		return EditResponse{}, fmt.Errorf("%w: instruction or annotations required", ErrEditInvalidInput)
 	}
@@ -196,7 +195,11 @@ func buildUserPrompt(fileType, engine, source string, annotations []EditAnnotati
 		fmt.Fprintf(&b, "[engine] %s\n", engine)
 	}
 	b.WriteString("\n[当前源码]\n")
-	b.WriteString(source)
+	if strings.TrimSpace(source) == "" {
+		b.WriteString("（空文档，请按指令从零创作完整内容）")
+	} else {
+		b.WriteString(source)
+	}
 	b.WriteString("\n\n")
 
 	fmt.Fprintf(&b, "[批注]（共 %d 条）\n", len(annotations))
