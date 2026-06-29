@@ -434,49 +434,6 @@ export interface CypherQueryResponse {
     cypher: string;
 }
 
-export interface QASource {
-    name: string;
-    qualified_name: string;
-    entity_type: string;
-    file: string;
-    start_line: number;
-    end_line: number;
-    score: number;
-    source: string;
-}
-
-export interface PipelineStep {
-    name: string;
-    channel: string;
-    hit_count?: number;
-    confidence?: number;
-    duration_ms: number;
-    detail?: string;
-}
-
-export interface TokenUsage {
-    prompt_tokens: number;
-    completion_tokens: number;
-    total_tokens: number;
-}
-
-export interface PipelineMetadata {
-    steps: PipelineStep[];
-    total_ms: number;
-    usage?: TokenUsage;
-}
-
-export interface QAResponse {
-    answer: string;
-    cypher: string;
-    columns?: string[];
-    rows?: unknown[][];
-    total_rows: number;
-    error?: string;
-    sources?: QASource[];
-    pipeline?: PipelineMetadata;
-}
-
 export interface FileGraphNode {
     id: string;
     name: string;
@@ -2396,56 +2353,6 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify({ cypher }),
             }),
-        qa: (projectId: string, question: string, history?: { role: string; content: string }[]) =>
-            fetchApi<QAResponse>(`/projects/${projectId}/graph/qa`, {
-                method: 'POST',
-                body: JSON.stringify({ question, history }),
-            }),
-
-        qaStream: async function* (projectId: string, question: string, history?: { role: string; content: string }[]): AsyncGenerator<{ event: string; data: unknown }> {
-            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-            const headers: HeadersInit = {
-                'Content-Type': 'application/json',
-                'Accept': 'text/event-stream',
-            };
-            if (token) {
-                (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
-            }
-            const response = await fetch(`${resolveApiBase()}/projects/${projectId}/graph/qa`, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({ question, history }),
-            });
-            if (!response.ok) {
-                const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-                throw new ApiError(response.status, error.error || 'Request failed', error);
-            }
-            const reader = response.body?.getReader();
-            if (!reader) return;
-            const decoder = new TextDecoder();
-            let buffer = '';
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-                let currentEvent = '';
-                for (const line of lines) {
-                    if (line.startsWith('event: ')) {
-                        currentEvent = line.slice(7).trim();
-                    } else if (line.startsWith('data: ')) {
-                        const data = line.slice(6);
-                        try {
-                            yield { event: currentEvent, data: JSON.parse(data) };
-                        } catch {
-                            yield { event: currentEvent, data };
-                        }
-                        currentEvent = '';
-                    }
-                }
-            }
-        },
 
         explainStream: async function* (projectId: string, req: {
             nodes: { id: string; name: string; type: string; package?: string }[];
@@ -3622,9 +3529,6 @@ export const api = {
 
         saveSessionAsSkill: (sessionId: string, data: { name: string; slug?: string; description?: string; icon?: string; color?: string }) =>
             fetchApi<Skill>(`/agent/sessions/${sessionId}/save-as-deck`, { method: 'POST', body: JSON.stringify(data) }),
-
-        saveQAAsSkill: (data: { name: string; slug?: string; description?: string; question: string; allowed_tools?: string[]; icon?: string; color?: string }) =>
-            fetchApi<Skill>('/agent/skills/from-qa', { method: 'POST', body: JSON.stringify(data) }),
 
         listSessions: (projectId: string) =>
             fetchApi<{ sessions: AgentSession[] }>(`/projects/${projectId}/agent/sessions`),

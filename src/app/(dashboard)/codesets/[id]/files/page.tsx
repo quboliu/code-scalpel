@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Code2, Files, GitBranch, List, Maximize2, MessageSquare, Minimize2, PanelLeft, Search, StickyNote } from 'lucide-react'
+import { Code2, Files, GitBranch, List, Maximize2, Minimize2, PanelLeft, Search, StickyNote } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { CodesetRightRail, type CodeSelectionRange, type CodesetRightRailTab } from '@/components/codeset-workspace/CodesetRightRail'
 import { useI18n } from '@/lib/i18n'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { cn } from '@/lib/utils'
+import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
+import type { PageResource } from '@/lib/cody/page-context'
 
 import {
     FileTree,
@@ -39,6 +41,7 @@ import type { ViewMode } from '@/components/file-browser'
 export default function FileBrowserPage() {
     const { t, locale } = useI18n()
     const { immersive, toggleImmersive } = useImmersive()
+    const setCodyExtraResources = useCodyPageContextStore((s) => s.setExtraResources)
     const params = useParams()
     const router = useRouter()
     const searchParams = useSearchParams()
@@ -113,6 +116,23 @@ export default function FileBrowserPage() {
         enabled: viewMode === 'analysis' && !!selectedPath,
         staleTime: 5 * 60 * 1000,
     })
+
+    useEffect(() => {
+        const resources: PageResource[] = [
+            { type: 'codeset', id: projectId, name: project?.name },
+        ]
+        if (selectedPath) {
+            resources.push({
+                type: 'source_file',
+                id: selectedPath,
+                name: selectedPath.split('/').pop() || selectedPath,
+                path: selectedPath,
+                extension: contentData?.extension,
+            })
+        }
+        setCodyExtraResources(resources)
+        return () => setCodyExtraResources([])
+    }, [contentData?.extension, project?.name, projectId, selectedPath, setCodyExtraResources])
 
     const { data: graphFileQueryData } = useQuery({
         queryKey: ['graph-file-paths', projectId],
@@ -228,8 +248,8 @@ export default function FileBrowserPage() {
     }, [modeParam, setViewMode, viewMode])
 
     useEffect(() => {
-        if (railParam === 'qa' || railParam === 'annotations') {
-            setRightRail(railParam)
+        if (railParam === 'annotations') {
+            setRightRail('annotations')
         }
     }, [railParam])
 
@@ -521,16 +541,6 @@ export default function FileBrowserPage() {
                         <StickyNote className="h-3.5 w-3.5" />
                         {locale === 'zh' ? '批注' : 'Notes'}
                     </Button>
-                    <Button
-                        type="button"
-                        variant={rightRail === 'qa' ? 'secondary' : 'primary'}
-                        size="sm"
-                        onClick={() => toggleRightRail('qa')}
-                        className="h-7 gap-1 rounded-lg px-2 text-[11px]"
-                    >
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        QA
-                    </Button>
                 </div>
             </div>
 
@@ -709,9 +719,7 @@ export default function FileBrowserPage() {
                     <CodesetRightRail
                         projectId={projectId}
                         activePath={selectedPath || ''}
-                        activeTab={rightRail}
                         selection={codeSelection}
-                        onTabChange={setRightRail}
                         onClose={() => setRightRail(null)}
                     />
                 ) : null}

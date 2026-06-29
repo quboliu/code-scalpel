@@ -1,6 +1,6 @@
 'use client'
 
-import { BookOpenText, MessageSquare } from 'lucide-react'
+import { BookOpenText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SpaceFileKind } from '../../_lib/file-kind'
 import { EditorPaddingControl } from './EditorPaddingControl'
@@ -33,8 +33,6 @@ interface SpaceToolbarProps {
     paddingDefault?: number
     lexiconOpen?: boolean
     onToggleLexicon?: () => void
-    qaOpen?: boolean
-    onAsk?: () => void
 }
 
 function buildBreadcrumb(path: string) {
@@ -135,8 +133,6 @@ export function SpaceToolbar({
     paddingDefault,
     lexiconOpen,
     onToggleLexicon,
-    qaOpen,
-    onAsk,
 }: SpaceToolbarProps) {
     const parts = buildBreadcrumb(path)
     const showCollabToggle = fileKind === 'markdown' && onToggleCollab
@@ -165,18 +161,6 @@ export function SpaceToolbar({
                         >
                             <BookOpenText className="h-3.5 w-3.5" />
                             Lexicon
-                        </Button>
-                    ) : null}
-                    {onAsk ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={qaOpen ? 'secondary' : 'primary'}
-                            onClick={onAsk}
-                            className="h-7 gap-1 rounded-lg px-2 text-[11px]"
-                        >
-                            <MessageSquare className="h-3.5 w-3.5" />
-                            QA
                         </Button>
                     ) : null}
                 </div>

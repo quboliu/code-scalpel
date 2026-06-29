@@ -1,9 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import type { ElementType } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Loader2, MessageSquare, StickyNote, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Loader2, StickyNote, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -11,9 +10,8 @@ import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { api, type CodeAnnotation } from '@/lib/api'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { CodesetQaDrawer } from './CodesetQaDrawer'
 
-export type CodesetRightRailTab = 'annotations' | 'qa'
+export type CodesetRightRailTab = 'annotations'
 
 export interface CodeSelectionRange {
     startLine: number
@@ -24,9 +22,7 @@ export interface CodeSelectionRange {
 interface CodesetRightRailProps {
     projectId: string
     activePath: string
-    activeTab: CodesetRightRailTab
     selection: CodeSelectionRange | null
-    onTabChange: (tab: CodesetRightRailTab) => void
     onClose: () => void
 }
 
@@ -189,7 +185,7 @@ function CodeAnnotationsPanel({
                                         compact
                                         preview
                                         fileLinkBase={`/codesets/${projectId}/files`}
-                                        className="codeset-qa-markdown"
+                                        className="codeset-annotation-markdown"
                                     />
                                     <div className="mt-3 flex items-center gap-1.5">
                                         <Button
@@ -228,40 +224,18 @@ function CodeAnnotationsPanel({
 export function CodesetRightRail({
     projectId,
     activePath,
-    activeTab,
     selection,
-    onTabChange,
     onClose,
 }: CodesetRightRailProps) {
     const { locale } = useI18n()
     const zh = locale === 'zh'
-    const tabs: Array<{ key: CodesetRightRailTab; label: string; icon: ElementType }> = [
-        { key: 'annotations', label: zh ? '批注' : 'Annotations', icon: StickyNote },
-        { key: 'qa', label: 'Cody', icon: MessageSquare },
-    ]
 
     return (
         <aside className="flex h-full w-[min(28rem,92vw)] shrink-0 flex-col border-l border-gray-100 bg-white">
             <div className="flex h-12 shrink-0 items-center gap-2 border-b border-gray-100 px-3">
-                <div className="flex min-w-0 flex-1 items-center gap-1 rounded-lg bg-gray-100 p-0.5">
-                    {tabs.map((tab) => {
-                        const Icon = tab.icon
-                        const active = activeTab === tab.key
-                        return (
-                            <button
-                                key={tab.key}
-                                type="button"
-                                onClick={() => onTabChange(tab.key)}
-                                className={cn(
-                                    'flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-semibold transition-colors',
-                                    active ? 'bg-white text-gray-950 shadow-sm' : 'text-gray-500 hover:text-gray-900',
-                                )}
-                            >
-                                <Icon className="h-3.5 w-3.5" />
-                                {tab.label}
-                            </button>
-                        )
-                    })}
+                <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-gray-950">
+                    <StickyNote className="h-4 w-4 text-gray-500" />
+                    {zh ? '代码批注' : 'Code Annotation'}
                 </div>
                 <button
                     type="button"
@@ -274,11 +248,7 @@ export function CodesetRightRail({
             </div>
 
             <div className="min-h-0 flex-1">
-                {activeTab === 'annotations' ? (
-                    <CodeAnnotationsPanel projectId={projectId} activePath={activePath} selection={selection} />
-                ) : (
-                    <CodesetQaDrawer projectId={projectId} activePath={activePath} onClose={onClose} embedded />
-                )}
+                <CodeAnnotationsPanel projectId={projectId} activePath={activePath} selection={selection} />
             </div>
         </aside>
     )

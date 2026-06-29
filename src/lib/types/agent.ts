@@ -63,7 +63,7 @@ export interface AgentMessage {
 }
 
 // ---------------------------------------------------------------------------
-// SSE event types (Phase F2 — unified for Agent + QA)
+// SSE event types (Phase F2 — unified agent stream)
 // ---------------------------------------------------------------------------
 
 /** Legacy step data (Planner mode). */

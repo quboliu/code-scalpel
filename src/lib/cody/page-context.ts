@@ -73,13 +73,6 @@ function codesetTabActions(codesetId: string): PageAction[] {
         view('graph', 'Visual', '打开图谱、地图和卡片视图'),
         view('space', 'Space', '打开 Space 工作区'),
         {
-            id: 'codeset.rail.qa',
-            label: 'QA',
-            description: '在 Code 视图右栏打开 QA',
-            kind: 'navigate',
-            to: `/codesets/${codesetId}/files?rail=qa`,
-        },
-        {
             id: 'codeset.list',
             label: '返回 codeset 列表',
             description: '离开当前 codeset，回到 codeset 列表页',

@@ -1,7 +1,7 @@
-// 统一任务模型 — 把分析 jobs / 生成 runs / agent sessions / profile-card jobs /
-// 前端 QA 任务归一化到同一形状，供「任务中心」总览与全部任务视图共用。
+// 统一任务模型 — 把分析 jobs / 生成 runs / agent sessions / profile-card jobs
+// 归一化到同一形状，供「任务中心」总览与全部任务视图共用。
 
-export type TaskKind = 'analysis' | 'generation' | 'agent' | 'profile-card' | 'routine' | 'qa'
+export type TaskKind = 'analysis' | 'generation' | 'agent' | 'profile-card' | 'routine'
 
 // 归一化后的状态，跨来源统一为这几类，便于统一筛选与配色。
 export type NormalizedStatus =
@@ -39,7 +39,7 @@ export interface UnifiedTask {
     detailHref?: string
     /** 是否可停止 */
     canStop: boolean
-    /** agent / qa 的实时流提示 */
+    /** agent 的实时流提示 */
     live?: { tool?: string | null; text?: string }
 }
 
@@ -49,7 +49,6 @@ export const TASK_KINDS: TaskKind[] = [
     'agent',
     'profile-card',
     'routine',
-    'qa',
 ]
 
 const RUNNING_RAW = new Set(['running', 'processing', 'in_progress', 'active'])

@@ -18,9 +18,10 @@ import { SpaceSidebar } from './sidebar/SpaceSidebar'
 import { SpaceTabs } from './workspace/SpaceTabs'
 import { SpaceToolbar, type CsvMode, type MarkdownMode } from './workspace/SpaceToolbar'
 import { SpaceEditorHost } from './workspace/SpaceEditorHost'
-import { CodesetQaDrawer } from '@/components/codeset-workspace/CodesetQaDrawer'
 import type { MarkdownEditorHandle } from './editors/MarkdownEditor'
 import { SpaceLexiconPanel } from './lexicon/SpaceLexiconPanel'
+import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
+import type { PageResource } from '@/lib/cody/page-context'
 
 interface SpaceShellProps {
     projectId: string
@@ -68,6 +69,7 @@ function inferKindFromPath(path: string): SpaceFileKind {
 }
 
 export function SpaceShell({ projectId }: SpaceShellProps) {
+    const setCodyExtraResources = useCodyPageContextStore((s) => s.setExtraResources)
     const {
         treeData,
         treeLoading,
@@ -89,7 +91,6 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const [csvMode, setCsvMode] = useState<CsvMode>('text')
     const [outlineOpen, setOutlineOpen] = useState(false)
     const [lexiconOpen, setLexiconOpen] = useState(false)
-    const [qaOpen, setQaOpen] = useState(false)
     const [activeHeadingId, setActiveHeadingId] = useState('')
     const [collabEnabled, setCollabEnabled] = useState(false)
     const markdownEditorRef = useRef<MarkdownEditorHandle | null>(null)
@@ -152,6 +153,23 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     useEffect(() => {
         setActiveHeadingId(outlineHeadings[0]?.id || '')
     }, [outlineHeadings])
+
+    useEffect(() => {
+        const resources: PageResource[] = [
+            { type: 'codeset', id: projectId },
+        ]
+        if (selectedPath) {
+            resources.push({
+                type: 'space_file',
+                id: selectedPath,
+                name: getBaseName(selectedPath),
+                path: selectedPath,
+                file_kind: fileKind,
+            })
+        }
+        setCodyExtraResources(resources)
+        return () => setCodyExtraResources([])
+    }, [fileKind, projectId, selectedPath, setCodyExtraResources])
 
     useEffect(() => {
         const container = markdownEditorRef.current?.scrollContainer
@@ -410,21 +428,13 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
         setActiveHeadingId(headingId)
     }, [])
 
-    const handleAsk = useCallback(() => {
-        setOutlineOpen(false)
-        setLexiconOpen(false)
-        setQaOpen((prev) => !prev)
-    }, [])
-
     const handleToggleLexicon = useCallback(() => {
         setOutlineOpen(false)
-        setQaOpen(false)
         setLexiconOpen((prev) => !prev)
     }, [])
 
     const handleToggleOutline = useCallback(() => {
         setLexiconOpen(false)
-        setQaOpen(false)
         setOutlineOpen((prev) => !prev)
     }, [])
 
@@ -561,20 +571,12 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     showPadding={fileKind === 'markdown'}
                     lexiconOpen={lexiconOpen}
                     onToggleLexicon={handleToggleLexicon}
-                    qaOpen={qaOpen}
-                    onAsk={handleAsk}
                 />
                 <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
                     {treeEmpty ? <SpaceEmptyState /> : renderEditor()}
                 </div>
             </section>
-            {qaOpen ? (
-                <CodesetQaDrawer
-                    projectId={projectId}
-                    activePath={selectedPath}
-                    onClose={() => setQaOpen(false)}
-                />
-            ) : lexiconOpen ? (
+            {lexiconOpen ? (
                 <SpaceLexiconPanel
                     projectId={projectId}
                     onClose={() => setLexiconOpen(false)}

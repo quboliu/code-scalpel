@@ -139,8 +139,6 @@ export function TaskRow({
 
                     {liveAgent ? (
                         <LiveStream sessionId={task.id} />
-                    ) : task.kind === 'qa' && task.status === 'running' ? (
-                        <LiveQa live={task.live} />
                     ) : null}
                 </div>
 
@@ -167,26 +165,6 @@ export function TaskRow({
                     )}
                 </div>
             </div>
-        </div>
-    )
-}
-
-function LiveQa({ live }: { live?: { tool?: string | null; text?: string } }) {
-    const { t } = useI18n()
-    return (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="h-3 w-3 animate-spin text-teal-500" />
-            {live?.tool ? (
-                <span className="flex items-center gap-1">
-                    <Wrench className="h-3 w-3" />
-                    {t('tasks.live.calling')}{' '}
-                    <code className="rounded bg-muted px-1 font-mono text-[10px]">{live.tool}</code>
-                </span>
-            ) : live?.text ? (
-                <span className="max-w-[420px] truncate italic">{live.text.replace(/\n/g, ' ')}</span>
-            ) : (
-                <span>{t('tasks.live.processing')}</span>
-            )}
         </div>
     )
 }

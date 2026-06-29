@@ -4,7 +4,6 @@ import { useCallback, useMemo } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
-import { useTaskStore } from '@/stores/useTaskStore'
 import {
     type TaskKind,
     type UnifiedTask,
@@ -12,14 +11,6 @@ import {
     isActiveStatus,
     TASK_KINDS,
 } from './types'
-
-const FRONTEND_TYPE_LABEL: Record<string, string> = {
-    qa: 'tasks.live.qa',
-    ask: 'tasks.live.ask',
-    analyze: 'tasks.live.analyze',
-    card: 'tasks.live.card',
-    skill: 'tasks.live.skill',
-}
 
 export interface UnifiedTasksResult {
     tasks: UnifiedTask[]
@@ -50,9 +41,6 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
     const snapshotInterval = options?.refetchInterval ?? 15000
     // /agent/sessions/active 不在该限流器下，运行中 agent 走它 + SSE 保持实时。
     const liveInterval = options?.liveInterval ?? 3000
-
-    const storeTasks = useTaskStore((s) => s.tasks)
-    const cancelStoreTask = useTaskStore((s) => s.cancelTask)
 
     const results = useQueries({
         queries: [
@@ -241,33 +229,10 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
             })
         }
 
-        // 6) 前端 QA / store 任务（仅运行中，且不与 backend agent session 重复）
-        for (const fe of Object.values(storeTasks)) {
-            if (fe.status !== 'running') continue
-            if (fe.type !== 'qa' && fe.sessionId && seenAgentIds.has(fe.sessionId)) continue
-            out.push({
-                kind: 'qa',
-                id: fe.id,
-                projectId: fe.projectId,
-                projectName: fe.projectId,
-                status: 'running',
-                rawStatus: fe.status,
-                createdAtMs: fe.createdAt,
-                createdAt: new Date(fe.createdAt).toISOString(),
-                meta: [
-                    { label: t('tasks.meta.kind'), value: t(FRONTEND_TYPE_LABEL[fe.type] || 'tasks.live.ask') },
-                    ...((fe.stepCount ?? 0) > 0 ? [{ label: t('tasks.meta.steps'), value: String(fe.stepCount) }] : []),
-                ],
-                detailHref: fe.projectId ? `/codesets/${fe.projectId}` : undefined,
-                canStop: true,
-                live: { tool: fe.currentTool, text: fe.lastStreamText },
-            })
-        }
-
         // 默认按创建时间倒序
         out.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
         return out
-    }, [overview.data, agent.data, profileCards.data, activeSessions.data, routineRuns.data, storeTasks, t])
+    }, [overview.data, agent.data, profileCards.data, activeSessions.data, routineRuns.data, t])
 
     const counts = useMemo(() => {
         const byKind = Object.fromEntries(TASK_KINDS.map((k) => [k, 0])) as Record<TaskKind, number>
@@ -299,20 +264,16 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
             switch (task.kind) {
                 case 'agent':
                     api.agent.cancel(task.id).catch(() => {})
-                    cancelStoreTask(`agent-${task.id}`)
                     queryClient.invalidateQueries({ queryKey: ['active-sessions'] })
                     return true
                 case 'profile-card':
                     // cancel endpoint removed; profile-card tasks are no longer stoppable from the client
                     return false
-                case 'qa':
-                    cancelStoreTask(task.id)
-                    return true
                 default:
                     return false
             }
         },
-        [cancelStoreTask, queryClient]
+        [queryClient]
     )
 
     // 优雅降级：任一来源有数据就渲染；仅当全部无数据时才视为加载中/错误，

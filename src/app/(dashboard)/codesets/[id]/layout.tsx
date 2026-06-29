@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useParams, usePathname, useSearchParams } from 'next/navigation'
+import { useRef } from 'react'
+import { useParams, usePathname } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
     ArrowLeft,
@@ -19,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { Tag } from '@/components/hf/Tag'
 import { AnimatedSegmentedSwitch } from '@/components/codeset-workspace/AnimatedSegmentedSwitch'
+import { useCodyStore } from '@/stores/useCodyStore'
 
 export default function CodesetDetailLayout({
     children,
@@ -28,8 +30,12 @@ export default function CodesetDetailLayout({
     const { t, locale } = useI18n()
     const params = useParams()
     const pathname = usePathname()
-    const searchParams = useSearchParams()
     const codesetId = params.id as string
+    const codyButtonRef = useRef<HTMLButtonElement | null>(null)
+    const codyForm = useCodyStore((s) => s.form)
+    const summonCody = useCodyStore((s) => s.summon)
+    const expandCody = useCodyStore((s) => s.expand)
+    const setCodyLaunchAnchor = useCodyStore((s) => s.setLaunchAnchor)
 
     const { data: project } = useQuery({
         queryKey: ['project', codesetId],
@@ -71,7 +77,23 @@ export default function CodesetDetailLayout({
         if (pathname.includes('/graph')) return 'visual'
         return 'profile'
     })()
-    const qaActive = pathname.includes('/files') && searchParams.get('rail') === 'qa'
+    const codyOpen = codyForm !== 'inline'
+
+    const handleCodyClick = () => {
+        const node = codyButtonRef.current
+        if (node) {
+            const rect = node.getBoundingClientRect()
+            setCodyLaunchAnchor({
+                left: rect.left + rect.width / 2 - 20,
+                top: rect.top + rect.height / 2 - 20,
+            })
+        }
+        if (codyForm === 'inline') {
+            summonCody()
+        } else if (codyForm === 'bar') {
+            expandCody()
+        }
+    }
 
     return (
         <div className="flex min-h-0 flex-1 flex-col bg-white">
@@ -101,21 +123,23 @@ export default function CodesetDetailLayout({
                             variant="icon"
                         />
                         <span className="hidden h-5 w-px bg-gray-200 sm:block" />
-                        <Link
-                            href={`/codesets/${codesetId}/files?rail=qa`}
-                            aria-current={qaActive ? 'page' : undefined}
-                            aria-label={zh ? '打开 QA 右栏' : 'Open QA rail'}
-                            title={zh ? '打开 QA 右栏' : 'Open QA rail'}
+                        <button
+                            ref={codyButtonRef}
+                            type="button"
+                            onClick={handleCodyClick}
+                            aria-pressed={codyOpen}
+                            aria-label={zh ? '打开 Cody' : 'Open Cody'}
+                            title={zh ? '打开 Cody' : 'Open Cody'}
                             className={cn(
                                 'relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-gray-500 shadow-sm transition-colors',
-                                qaActive
+                                codyOpen
                                     ? 'border-gray-950 bg-gray-950 text-white'
                                     : 'border-gray-200 bg-white hover:bg-gray-50 hover:text-gray-950',
                             )}
                         >
                             <MessageSquare className="h-4 w-4" />
-                            {qaActive ? <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400" /> : null}
-                        </Link>
+                            {codyOpen ? <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400" /> : null}
+                        </button>
                     </nav>
                 </div>
             </div>

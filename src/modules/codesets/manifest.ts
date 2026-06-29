@@ -94,20 +94,6 @@ export const codesetsModule = defineModule({
                     showInTaskTypeCards: true,
                 },
             },
-            {
-                point: 'task.kind',
-                value: {
-                    kind: 'qa',
-                    labelKey: 'tasks.kind.qa',
-                    descriptionKey: 'tasks.qaDesc',
-                    order: 60,
-                    iconName: 'message-square',
-                    badgeToneClassName: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
-                    dotClassName: 'bg-teal-500',
-                    cardIconClassName: 'border-teal-100 bg-teal-50 text-teal-700',
-                    showInTaskTypeCards: false,
-                },
-            },
         ],
     },
 })

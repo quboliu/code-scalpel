@@ -199,7 +199,6 @@ describe('same-repo module registry', () => {
             'agent',
             'profile-card',
             'routine',
-            'qa',
             'skill-run',
         ])
     })
