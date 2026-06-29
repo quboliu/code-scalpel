@@ -1,8 +1,9 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  // 让 `dark:` 修饰符跟 useGraphTheme 注入到 <html> 上的 data-theme="dark-luxury" 联动
-  // —— 这样图谱模块的 V2 组件可以用 dark:border-border/40 vs border-border 表达两套主题
-  darkMode: ['class', '[data-theme="dark-luxury"]'],
+  // `dark:` must respond to the global <html class="dark"> preference and the
+  // graph module's local dark-luxury theme. A single custom selector keeps both
+  // paths using the same Tailwind dark variants.
+  darkMode: ['class', ':is(.dark, [data-theme="dark-luxury"])'],
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
