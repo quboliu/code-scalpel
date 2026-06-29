@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import TasksServicesPage from '@/app/(dashboard)/tasks/services/page'
 import { I18nProvider } from '@/lib/i18n'
 import { api } from '@/lib/api'
+import enMessages from '../../../messages/en.json'
+import zhMessages from '../../../messages/zh.json'
 
 vi.mock('@/lib/api', () => ({
     api: {
@@ -89,6 +92,24 @@ const overviewFixture = {
     ],
 }
 
+const messagesByLocale = {
+    en: enMessages,
+    zh: zhMessages,
+}
+
+vi.mock('next/navigation', async () => {
+    const actual = await vi.importActual<typeof import('next/navigation')>('next/navigation')
+    return {
+        ...actual,
+        useRouter: () => ({
+            refresh: vi.fn(),
+            push: vi.fn(),
+            replace: vi.fn(),
+            prefetch: vi.fn(),
+        }),
+    }
+})
+
 function renderPage(locale: 'en' | 'zh') {
     const queryClient = new QueryClient({
         defaultOptions: {
@@ -99,11 +120,13 @@ function renderPage(locale: 'en' | 'zh') {
     })
 
     return render(
-        <I18nProvider initialLocale={locale}>
-            <QueryClientProvider client={queryClient}>
-                <TasksServicesPage />
-            </QueryClientProvider>
-        </I18nProvider>
+        <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
+            <I18nProvider>
+                <QueryClientProvider client={queryClient}>
+                    <TasksServicesPage />
+                </QueryClientProvider>
+            </I18nProvider>
+        </NextIntlClientProvider>
     )
 }
 

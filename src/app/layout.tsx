@@ -1,15 +1,15 @@
 import type { Metadata } from 'next'
-import { cookies, headers } from 'next/headers'
+import { cookies } from 'next/headers'
+import { NextIntlClientProvider } from 'next-intl'
+import { getLocale, getMessages } from 'next-intl/server'
 import '@/styles/google-font-Source-Sans-Pro.css'
 import '@/styles/google-font-IBM-Plex-Mono.css'
 import './globals.css'
 import '@/styles/markdown-font.css'
 import { Providers } from './providers'
 import {
-    LOCALE_COOKIE,
     MARKDOWN_THEME_COOKIE,
     THEME_COOKIE,
-    resolveLocalePreference,
     resolveMarkdownThemePreference,
     resolveThemePreference,
 } from '@/lib/preferences'
@@ -23,16 +23,14 @@ export const metadata: Metadata = {
     },
 }
 
-export default function RootLayout({
+export default async function RootLayout({
     children,
 }: {
     children: React.ReactNode
 }) {
+    const locale = await getLocale()
+    const messages = await getMessages()
     const cookieStore = cookies()
-    const locale = resolveLocalePreference(
-        cookieStore.get(LOCALE_COOKIE)?.value,
-        headers().get('accept-language'),
-    )
     const theme = resolveThemePreference(cookieStore.get(THEME_COOKIE)?.value)
     const markdownTheme = resolveMarkdownThemePreference(cookieStore.get(MARKDOWN_THEME_COOKIE)?.value)
     const isDark = theme === 'dark'
@@ -47,9 +45,11 @@ export default function RootLayout({
             suppressHydrationWarning
         >
             <body className="bg-white text-black dark:bg-gray-950 dark:text-gray-100" style={{ fontSize: 16 }}>
-                <Providers initialLocale={locale}>
-                    {children}
-                </Providers>
+                <NextIntlClientProvider locale={locale} messages={messages}>
+                    <Providers>
+                        {children}
+                    </Providers>
+                </NextIntlClientProvider>
             </body>
         </html>
     )

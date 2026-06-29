@@ -164,7 +164,6 @@ export function TopNavbar() {
     const switchLang = () => {
         const next: Locale = locale === 'zh' ? 'en' : 'zh'
         setLocale(next)
-        router.refresh()
     }
 
     const submitGlobalSearch = (event: FormEvent<HTMLFormElement>) => {

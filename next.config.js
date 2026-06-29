@@ -1,4 +1,9 @@
 /** @type {import('next').NextConfig} */
+const createNextIntlPlugin = require('next-intl/plugin')
+
+// i18n (next-intl, cookie mode — no URL routing). Locale is resolved in i18n/request.ts.
+const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
+
 const nextConfig = {
     // Enable standalone output for Docker
     output: 'standalone',
@@ -57,4 +62,4 @@ const nextConfig = {
     },
 }
 
-module.exports = nextConfig
+module.exports = withNextIntl(nextConfig)
