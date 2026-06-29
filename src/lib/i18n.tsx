@@ -2,10 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { useLocale } from 'next-intl'
+import { useLocale, useMessages } from 'next-intl'
 
-import enMessages from '../../messages/en.json'
-import zhMessages from '../../messages/zh.json'
 import {
     DEFAULT_LOCALE,
     LOCALE_COOKIE,
@@ -28,13 +26,7 @@ type I18nContextValue = {
 
 const I18nContext = createContext<I18nContextValue | null>(null)
 
-const messageCatalog: Record<Locale, Record<string, unknown>> = {
-    en: enMessages,
-    zh: zhMessages,
-}
-
-function readMessageNode(locale: Locale, key: string): MessageNode | undefined {
-    const root = messageCatalog[locale]
+function readMessageNode(root: Record<string, unknown>, key: string): MessageNode | undefined {
     let cursor: unknown = root
 
     for (const part of key.split('.')) {
@@ -47,10 +39,6 @@ function readMessageNode(locale: Locale, key: string): MessageNode | undefined {
     if (Array.isArray(cursor)) return { __items: cursor.filter((item): item is string => typeof item === 'string') }
     if (typeof cursor === 'object') return cursor as MessageNode
     return undefined
-}
-
-function readMessage(locale: Locale, key: string): MessageNode | undefined {
-    return readMessageNode(locale, key) ?? readMessageNode(DEFAULT_LOCALE, key)
 }
 
 function interpolate(template: string, vars?: TranslationVars) {
@@ -77,6 +65,7 @@ function listValue(node: MessageNode | undefined) {
 export function I18nProvider({ children }: { children: ReactNode }) {
     const router = useRouter()
     const nextLocale = useLocale()
+    const messages = useMessages() as Record<string, unknown>
     const locale = isLocale(nextLocale) ? nextLocale : DEFAULT_LOCALE
 
     useEffect(() => {
@@ -98,9 +87,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const value = useMemo<I18nContextValue>(() => ({
         locale,
         setLocale,
-        t: (key, vars) => stringValue(readMessage(locale, key), key, vars),
-        list: (key) => listValue(readMessage(locale, key)),
-    }), [locale, setLocale])
+        t: (key, vars) => stringValue(readMessageNode(messages, key), key, vars),
+        list: (key) => listValue(readMessageNode(messages, key)),
+    }), [locale, messages, setLocale])
 
     return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }
