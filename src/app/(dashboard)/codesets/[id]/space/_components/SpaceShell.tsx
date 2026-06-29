@@ -22,7 +22,6 @@ import type { MarkdownEditorHandle } from './editors/MarkdownEditor'
 import { SpaceLexiconPanel } from './lexicon/SpaceLexiconPanel'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
 import type { PageResource } from '@/lib/cody/page-context'
-import { CodesetRightRail, type CodesetRightRailTab } from '@/components/codeset-workspace/CodesetRightRail'
 
 interface SpaceShellProps {
     projectId: string
@@ -92,7 +91,6 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const [csvMode, setCsvMode] = useState<CsvMode>('text')
     const [outlineOpen, setOutlineOpen] = useState(false)
     const [lexiconOpen, setLexiconOpen] = useState(false)
-    const [codesetRail, setCodesetRail] = useState<CodesetRightRailTab | null>(null)
     const [activeHeadingId, setActiveHeadingId] = useState('')
     const [collabEnabled, setCollabEnabled] = useState(false)
     const markdownEditorRef = useRef<MarkdownEditorHandle | null>(null)
@@ -431,21 +429,13 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     }, [])
 
     const handleToggleLexicon = useCallback(() => {
-        setCodesetRail(null)
         setOutlineOpen(false)
         setLexiconOpen((prev) => !prev)
     }, [])
 
     const handleToggleOutline = useCallback(() => {
-        setCodesetRail(null)
         setLexiconOpen(false)
         setOutlineOpen((prev) => !prev)
-    }, [])
-
-    const handleToggleCody = useCallback(() => {
-        setLexiconOpen(false)
-        setOutlineOpen(false)
-        setCodesetRail((prev) => prev === 'cody' ? null : 'cody')
     }, [])
 
     const renderEditor = () => {
@@ -581,29 +571,12 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     showPadding={fileKind === 'markdown'}
                     lexiconOpen={lexiconOpen}
                     onToggleLexicon={handleToggleLexicon}
-                    codyOpen={codesetRail === 'cody'}
-                    onToggleCody={handleToggleCody}
                 />
                 <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
                     {treeEmpty ? <SpaceEmptyState /> : renderEditor()}
                 </div>
             </section>
-            {codesetRail === 'cody' ? (
-                <CodesetRightRail
-                    projectId={projectId}
-                    activePath={selectedPath}
-                    selection={null}
-                    activeTab="cody"
-                    onTabChange={setCodesetRail}
-                    onClose={() => setCodesetRail(null)}
-                    annotationsEnabled={false}
-                    codyContext={{
-                        surface: 'space',
-                        title: 'Space',
-                        activePath: selectedPath,
-                    }}
-                />
-            ) : lexiconOpen ? (
+            {lexiconOpen ? (
                 <SpaceLexiconPanel
                     projectId={projectId}
                     onClose={() => setLexiconOpen(false)}

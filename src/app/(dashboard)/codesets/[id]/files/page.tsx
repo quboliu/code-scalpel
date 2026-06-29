@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Code2, Files, GitBranch, List, Maximize2, MessageSquare, Minimize2, PanelLeft, Search, StickyNote } from 'lucide-react'
+import { Code2, Files, GitBranch, List, Maximize2, Minimize2, PanelLeft, Search, StickyNote } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { CodesetRightRail, type CodeSelectionRange, type CodesetRightRailTab } from '@/components/codeset-workspace/CodesetRightRail'
+import { CodesetRightRail, type CodeSelectionRange } from '@/components/codeset-workspace/CodesetRightRail'
 import { useI18n } from '@/lib/i18n'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { cn } from '@/lib/utils'
@@ -65,7 +65,7 @@ export default function FileBrowserPage() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [filter, setFilter] = useState('')
     const [graphFilterOn, setGraphFilterOn] = useState(false)
-    const [rightRail, setRightRail] = useState<CodesetRightRailTab | null>(null)
+    const [rightRail, setRightRail] = useState<'annotations' | null>(null)
     const [codeSelection, setCodeSelection] = useState<CodeSelectionRange | null>(null)
 
     const selectedPath = searchParams.get('path')
@@ -248,7 +248,7 @@ export default function FileBrowserPage() {
     }, [modeParam, setViewMode, viewMode])
 
     useEffect(() => {
-        if (railParam === 'annotations' || railParam === 'cody') setRightRail(railParam)
+        if (railParam === 'annotations') setRightRail('annotations')
     }, [railParam])
 
     useEffect(() => {
@@ -303,7 +303,7 @@ export default function FileBrowserPage() {
         setCursorPosition(line, col)
     }, [setCursorPosition])
 
-    const toggleRightRail = useCallback((tab: CodesetRightRailTab) => {
+    const toggleRightRail = useCallback((tab: 'annotations') => {
         setRightRail((current) => current === tab ? null : tab)
     }, [])
 
@@ -539,16 +539,6 @@ export default function FileBrowserPage() {
                         <StickyNote className="h-3.5 w-3.5" />
                         {locale === 'zh' ? '批注' : 'Notes'}
                     </Button>
-                    <Button
-                        type="button"
-                        variant={rightRail === 'cody' ? 'secondary' : 'outline'}
-                        size="sm"
-                        onClick={() => toggleRightRail('cody')}
-                        className="h-7 gap-1 rounded-lg px-2 text-[11px]"
-                    >
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        Cody
-                    </Button>
                 </div>
             </div>
 
@@ -728,16 +718,7 @@ export default function FileBrowserPage() {
                         projectId={projectId}
                         activePath={selectedPath || ''}
                         selection={codeSelection}
-                        activeTab={rightRail}
-                        onTabChange={setRightRail}
                         onClose={() => setRightRail(null)}
-                        codyContext={{
-                            surface: 'code',
-                            title: 'Code',
-                            projectName: project?.name,
-                            activePath: selectedPath || '',
-                            referenceKind: 'file',
-                        }}
                     />
                 ) : null}
             </div>

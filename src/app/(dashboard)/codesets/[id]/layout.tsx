@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useEffect, useState } from 'react'
 import { useParams, usePathname } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -11,6 +12,7 @@ import {
     Globe,
     Lock,
     Library,
+    MessageSquare,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -18,6 +20,8 @@ import { cn } from '@/lib/utils'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { Tag } from '@/components/hf/Tag'
 import { AnimatedSegmentedSwitch } from '@/components/codeset-workspace/AnimatedSegmentedSwitch'
+import { CodesetChatSidebar } from '@/components/codeset-workspace/CodesetChatSidebar'
+import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
 
 export default function CodesetDetailLayout({
     children,
@@ -28,6 +32,8 @@ export default function CodesetDetailLayout({
     const params = useParams()
     const pathname = usePathname()
     const codesetId = params.id as string
+    const [chatOpen, setChatOpen] = useState(false)
+    const syncCodyPagePath = useCodyPageContextStore((s) => s.syncPath)
 
     const { data: project } = useQuery({
         queryKey: ['project', codesetId],
@@ -41,6 +47,10 @@ export default function CodesetDetailLayout({
         ? (zh ? '私有' : 'Private')
         : (zh ? '公开' : 'Public')
     const { immersive } = useImmersive()
+
+    useEffect(() => {
+        syncCodyPagePath(pathname)
+    }, [pathname, syncCodyPagePath])
 
     // In immersive mode, render only children (no breadcrumb/tabs)
     if (immersive) {
@@ -60,6 +70,7 @@ export default function CodesetDetailLayout({
         { key: 'code', href: `/codesets/${codesetId}/files`, label: 'Code', icon: Code2 },
         { key: 'visual', href: `/codesets/${codesetId}/graph`, label: 'Visual', icon: GitBranch },
         { key: 'space', href: `/codesets/${codesetId}/space`, label: 'Space', icon: Library },
+        { key: 'chat', label: 'Chat', icon: MessageSquare },
     ]
 
     const compactActiveKey = (() => {
@@ -92,23 +103,36 @@ export default function CodesetDetailLayout({
                     <nav className="ml-auto flex min-w-0 items-center gap-2 overflow-x-auto" aria-label={zh ? '代码集工作区导航' : 'Codeset workspace navigation'}>
                         <AnimatedSegmentedSwitch
                             items={compactTabs}
-                            activeKey={compactActiveKey}
+                            activeKey={chatOpen ? 'chat' : compactActiveKey}
                             ariaLabel={zh ? '代码集主视图切换' : 'Codeset primary view switch'}
+                            onChange={(key) => {
+                                if (key === 'chat') setChatOpen((current) => !current)
+                            }}
                             showLabels={false}
-                            variant="icon"
+                            variant="topbar"
                         />
                     </nav>
                 </div>
             </div>
 
-            <div
-                className={cn(
-                    usesIsolatedPaneScroll
-                        ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
-                        : 'min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 lg:px-8',
-                )}
-            >
-                {children}
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+                <div
+                    className={cn(
+                        'min-w-0 flex-1',
+                        usesIsolatedPaneScroll
+                            ? 'flex min-h-0 flex-col overflow-hidden'
+                            : 'min-h-0 overflow-y-auto px-4 py-4 sm:px-6 lg:px-8',
+                    )}
+                >
+                    {children}
+                </div>
+                {chatOpen ? (
+                    <CodesetChatSidebar
+                        projectId={codesetId}
+                        projectName={project?.name}
+                        onClose={() => setChatOpen(false)}
+                    />
+                ) : null}
             </div>
         </div>
     )
