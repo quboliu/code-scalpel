@@ -11,7 +11,6 @@ import { useI18n, type Locale } from '@/lib/i18n'
 import {
     DEFAULT_MARKDOWN_THEME,
     MARKDOWN_THEME_OPTIONS,
-    SITE_THEME_MODES,
     applySiteTheme,
     persistSiteTheme,
     readSiteThemeState,
@@ -87,7 +86,6 @@ export function TopNavbar() {
     const [mobileOpen, setMobileOpen] = useState(false)
     const [globalSearch, setGlobalSearch] = useState('')
     const [dark, setDark] = useState(false)
-    const [themeMode, setThemeMode] = useState<SiteThemeMode>('system')
     const [markdownTheme, setMarkdownTheme] = useState<MarkdownThemeId>(DEFAULT_MARKDOWN_THEME)
     const [themeMenuOpen, setThemeMenuOpen] = useState(false)
     const [expandedEditor, setExpandedEditor] = useState(false)
@@ -104,19 +102,11 @@ export function TopNavbar() {
         const syncTheme = () => {
             const next = readSiteThemeState()
             const resolved = applySiteTheme(next)
-            setThemeMode(next.mode)
             setMarkdownTheme(next.markdownTheme)
             setDark(resolved === 'dark')
         }
 
         syncTheme()
-        const media = window.matchMedia?.('(prefers-color-scheme: dark)')
-        media?.addEventListener('change', syncTheme)
-        window.addEventListener('storage', syncTheme)
-        return () => {
-            media?.removeEventListener('change', syncTheme)
-            window.removeEventListener('storage', syncTheme)
-        }
     }, [])
 
     useEffect(() => {
@@ -163,7 +153,6 @@ export function TopNavbar() {
     const commitTheme = (mode: SiteThemeMode, nextMarkdownTheme = markdownTheme) => {
         persistSiteTheme(mode, nextMarkdownTheme)
         const resolved = applySiteTheme({ mode, markdownTheme: nextMarkdownTheme })
-        setThemeMode(mode)
         setMarkdownTheme(nextMarkdownTheme)
         setDark(resolved === 'dark')
     }
@@ -175,6 +164,7 @@ export function TopNavbar() {
     const switchLang = () => {
         const next: Locale = locale === 'zh' ? 'en' : 'zh'
         setLocale(next)
+        router.refresh()
     }
 
     const submitGlobalSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -301,28 +291,6 @@ export function TopNavbar() {
                         className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-gray-100 bg-white p-2 text-gray-700 shadow-lg dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200"
                     >
                         <div className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
-                            {t('nav.appearance')}
-                        </div>
-                        <div className="mb-2 grid grid-cols-3 gap-1">
-                            {SITE_THEME_MODES.map((mode) => (
-                                <button
-                                    key={mode}
-                                    type="button"
-                                    role="menuitemradio"
-                                    aria-checked={themeMode === mode}
-                                    onClick={() => commitTheme(mode)}
-                                    className={cn(
-                                        'rounded-lg px-2 py-1.5 text-xs font-medium transition',
-                                        themeMode === mode
-                                            ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900'
-                                            : 'text-gray-500 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800'
-                                    )}
-                                >
-                                    {t(`nav.themeMode.${mode}`)}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
                             {t('nav.readingTheme')}
                         </div>
                         <div className="space-y-1">
@@ -332,7 +300,7 @@ export function TopNavbar() {
                                     type="button"
                                     role="menuitemradio"
                                     aria-checked={markdownTheme === option.id}
-                                    onClick={() => commitTheme(themeMode, option.id)}
+                                    onClick={() => commitTheme(dark ? 'dark' : 'light', option.id)}
                                     className={cn(
                                         'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition',
                                         markdownTheme === option.id

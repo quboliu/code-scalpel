@@ -1,8 +1,14 @@
 'use client'
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+    DEFAULT_LOCALE,
+    LOCALE_COOKIE,
+    writeBrowserPreferenceCookie,
+    type Locale,
+} from '@/lib/preferences'
 
-export type Locale = 'en' | 'zh'
+export type { Locale }
 
 type MessageValue = string | string[]
 
@@ -41,11 +47,7 @@ const messages: Record<Locale, Messages> = {
         'nav.signOut': 'Sign Out',
         'nav.toggleTheme': 'Toggle theme',
         'nav.markdownTheme': 'Markdown theme',
-        'nav.appearance': 'Appearance',
         'nav.readingTheme': 'Reading theme',
-        'nav.themeMode.light': 'Light',
-        'nav.themeMode.dark': 'Dark',
-        'nav.themeMode.system': 'System',
         'nav.markdownThemeClassic': 'HF Classic',
         'nav.markdownThemePaper': 'HF Paper',
         'nav.markdownThemeSlate': 'HF Slate',
@@ -1378,11 +1380,7 @@ const messages: Record<Locale, Messages> = {
         'nav.signOut': '退出登录',
         'nav.toggleTheme': '切换主题',
         'nav.markdownTheme': 'Markdown 主题',
-        'nav.appearance': '外观',
         'nav.readingTheme': '阅读主题',
-        'nav.themeMode.light': '浅色',
-        'nav.themeMode.dark': '深色',
-        'nav.themeMode.system': '跟随系统',
         'nav.markdownThemeClassic': 'HF 经典',
         'nav.markdownThemePaper': 'HF 纸感',
         'nav.markdownThemeSlate': 'HF 深板',
@@ -2699,29 +2697,37 @@ function interpolate(template: string, vars?: Record<string, string | number>) {
     return template.replace(/\{(\w+)\}/g, (_, key) => String(vars[key] ?? `{${key}}`))
 }
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-    const [locale, setLocaleState] = useState<Locale>('en')
+export function I18nProvider({
+    children,
+    initialLocale = DEFAULT_LOCALE,
+}: {
+    children: ReactNode
+    initialLocale?: Locale
+}) {
+    const [locale, setLocaleState] = useState<Locale>(initialLocale)
 
     useEffect(() => {
-        const stored = window.localStorage.getItem('locale')
-        if (stored === 'en' || stored === 'zh') {
-            setLocaleState(stored)
-            return
-        }
-
-        if (navigator.language.toLowerCase().startsWith('zh')) {
-            setLocaleState('zh')
-        }
-    }, [])
+        setLocaleState(initialLocale)
+    }, [initialLocale])
 
     useEffect(() => {
-        window.localStorage.setItem('locale', locale)
-        document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
+        document.documentElement.lang = locale
+        writeBrowserPreferenceCookie(LOCALE_COOKIE, locale)
+        try {
+            window.localStorage.removeItem('locale')
+        } catch {
+            // Ignore storage access failures in restricted browser contexts.
+        }
     }, [locale])
+
+    const setLocale = useCallback((nextLocale: Locale) => {
+        writeBrowserPreferenceCookie(LOCALE_COOKIE, nextLocale)
+        setLocaleState(nextLocale)
+    }, [])
 
     const value = useMemo<I18nContextValue>(() => ({
         locale,
-        setLocale: setLocaleState,
+        setLocale,
         t: (key, vars) => {
             const value = messages[locale][key] ?? messages.en[key] ?? key
             return Array.isArray(value) ? value.join(', ') : interpolate(value, vars)
@@ -2730,7 +2736,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
             const value = messages[locale][key] ?? messages.en[key]
             return Array.isArray(value) ? value : []
         },
-    }), [locale])
+    }), [locale, setLocale])
 
     return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }

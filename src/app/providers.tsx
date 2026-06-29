@@ -9,6 +9,7 @@ import {
 import { useState, type ReactNode } from 'react'
 import { Toaster } from 'sonner'
 import { I18nProvider } from '@/lib/i18n'
+import type { Locale } from '@/lib/preferences'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -26,7 +27,7 @@ function handleSessionExpiry(error: unknown) {
     }
 }
 
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({ children, initialLocale }: { children: ReactNode; initialLocale: Locale }) {
     const [queryClient] = useState(
         () =>
             new QueryClient({
@@ -49,7 +50,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
     return (
         <QueryClientProvider client={queryClient}>
-            <I18nProvider>
+            <I18nProvider initialLocale={initialLocale}>
                 <TooltipProvider>
                     {children}
                     <Toaster position="bottom-right" richColors />

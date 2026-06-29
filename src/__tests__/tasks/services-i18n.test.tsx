@@ -90,7 +90,6 @@ const overviewFixture = {
 }
 
 function renderPage(locale: 'en' | 'zh') {
-    window.localStorage.setItem('locale', locale)
     const queryClient = new QueryClient({
         defaultOptions: {
             queries: {
@@ -100,7 +99,7 @@ function renderPage(locale: 'en' | 'zh') {
     })
 
     return render(
-        <I18nProvider>
+        <I18nProvider initialLocale={locale}>
             <QueryClientProvider client={queryClient}>
                 <TasksServicesPage />
             </QueryClientProvider>
