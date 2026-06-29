@@ -111,7 +111,7 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
                         : []),
                     { label: t('tasks.meta.steps'), value: String(s.step_count) },
                 ],
-                detailHref: `/codesets/${s.project_id}/agent`,
+                detailHref: '/tasks/agent',
                 canStop: isActiveStatus(status),
                 live: {},
             })
@@ -134,7 +134,7 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
                     { label: t('tasks.meta.strategy'), value: s.strategy || s.task_type },
                     { label: t('tasks.meta.steps'), value: String(s.step_count) },
                 ],
-                detailHref: `/codesets/${s.project_id}/agent`,
+                detailHref: '/tasks/agent',
                 canStop: false,
             })
         }

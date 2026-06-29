@@ -14,6 +14,7 @@ interface CodesetQaDrawerProps {
     projectId: string
     activePath: string
     onClose: () => void
+    embedded?: boolean
 }
 
 const EXAMPLES = [
@@ -121,7 +122,7 @@ function AssistantMessage({ message, projectId }: { message: QAMessage; projectI
     )
 }
 
-export function CodesetQaDrawer({ projectId, activePath, onClose }: CodesetQaDrawerProps) {
+export function CodesetQaDrawer({ projectId, activePath, onClose, embedded = false }: CodesetQaDrawerProps) {
     const [question, setQuestion] = useState('')
     const tasks = useTaskStore((state) => state.tasks)
     const startQATask = useTaskStore((state) => state.startQATask)
@@ -160,9 +161,14 @@ export function CodesetQaDrawer({ projectId, activePath, onClose }: CodesetQaDra
         setQuestion('')
     }, [activePath, messages, projectId, running, startQATask])
 
-    return (
-        <aside className="flex h-full w-[min(26rem,92vw)] shrink-0 flex-col border-l border-gray-100 bg-white">
-            <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-3">
+    const content = (
+        <>
+            {embedded ? (
+                <div className="flex h-10 shrink-0 items-center border-b border-gray-100 px-3">
+                    <div className="truncate font-mono text-[11px] text-gray-400">{activePath || projectId}</div>
+                </div>
+            ) : (
+                <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-3">
                 <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-950">
                         <MessageSquare className="h-4 w-4 text-gray-500" />
@@ -179,6 +185,7 @@ export function CodesetQaDrawer({ projectId, activePath, onClose }: CodesetQaDra
                     <X className="h-4 w-4" />
                 </button>
             </div>
+            )}
 
             <div ref={scrollerRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-sm">
                 {messages.length === 0 ? (
@@ -251,6 +258,16 @@ export function CodesetQaDrawer({ projectId, activePath, onClose }: CodesetQaDra
                     )}
                 </form>
             </div>
+        </>
+    )
+
+    if (embedded) {
+        return <div className="flex h-full min-h-0 flex-col bg-white">{content}</div>
+    }
+
+    return (
+        <aside className="flex h-full w-[min(26rem,92vw)] shrink-0 flex-col border-l border-gray-100 bg-white">
+            {content}
         </aside>
     )
 }

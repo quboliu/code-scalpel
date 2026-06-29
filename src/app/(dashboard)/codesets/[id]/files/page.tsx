@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Code2, Files, GitBranch, Globe2, LayoutDashboard, List, Maximize2, MessageSquare, Minimize2, PanelLeft, Search } from 'lucide-react'
+import { Code2, Files, GitBranch, List, Maximize2, MessageSquare, Minimize2, PanelLeft, Search, StickyNote } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { CodesetQaDrawer } from '@/components/codeset-workspace/CodesetQaDrawer'
+import { CodesetRightRail, type CodeSelectionRange, type CodesetRightRailTab } from '@/components/codeset-workspace/CodesetRightRail'
 import { useI18n } from '@/lib/i18n'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { cn } from '@/lib/utils'
@@ -62,12 +62,12 @@ export default function FileBrowserPage() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [filter, setFilter] = useState('')
     const [graphFilterOn, setGraphFilterOn] = useState(false)
-    const [qaOpen, setQaOpen] = useState(false)
+    const [rightRail, setRightRail] = useState<CodesetRightRailTab | null>(null)
+    const [codeSelection, setCodeSelection] = useState<CodeSelectionRange | null>(null)
 
     const selectedPath = searchParams.get('path')
     const modeParam = searchParams.get('mode')
     const railParam = searchParams.get('rail')
-    const qaParam = searchParams.get('qa')
     const lineParam = searchParams.get('line')
     const targetLine = lineParam ? parseInt(lineParam, 10) : null
     const colParam = searchParams.get('col')
@@ -228,10 +228,14 @@ export default function FileBrowserPage() {
     }, [modeParam, setViewMode, viewMode])
 
     useEffect(() => {
-        if (railParam === 'cody' || qaParam === '1') {
-            setQaOpen(true)
+        if (railParam === 'qa' || railParam === 'annotations') {
+            setRightRail(railParam)
         }
-    }, [qaParam, railParam])
+    }, [railParam])
+
+    useEffect(() => {
+        setCodeSelection(null)
+    }, [selectedPath])
 
     const updateModeParam = useCallback((nextMode: ViewMode) => {
         setViewMode(nextMode)
@@ -280,6 +284,10 @@ export default function FileBrowserPage() {
     const handleCursorChange = useCallback((line: number, col: number) => {
         setCursorPosition(line, col)
     }, [setCursorPosition])
+
+    const toggleRightRail = useCallback((tab: CodesetRightRailTab) => {
+        setRightRail((current) => current === tab ? null : tab)
+    }, [])
 
     // Go to line (from Symbol Outline)
     const handleGoToLine = useCallback((line: number) => {
@@ -503,23 +511,21 @@ export default function FileBrowserPage() {
                         className="inline-flex items-center rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
                         {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
                     </button>
-                    <Link href={`/codesets/${projectId}/graph`}>
-                        <Button variant="outline" size="sm" className="h-7 gap-1 rounded-lg border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-2 text-[11px] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
-                            <Globe2 className="h-3.5 w-3.5" />
-                            map
-                        </Button>
-                    </Link>
-                    <Link href={`/codesets/${projectId}/graph?view=cards`}>
-                        <Button variant="outline" size="sm" className="h-7 gap-1 rounded-lg border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-2 text-[11px] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
-                            <LayoutDashboard className="h-3.5 w-3.5" />
-                            card
-                        </Button>
-                    </Link>
                     <Button
                         type="button"
-                        variant={qaOpen ? 'secondary' : 'primary'}
+                        variant={rightRail === 'annotations' ? 'secondary' : 'outline'}
                         size="sm"
-                        onClick={() => setQaOpen((open) => !open)}
+                        onClick={() => toggleRightRail('annotations')}
+                        className="h-7 gap-1 rounded-lg px-2 text-[11px]"
+                    >
+                        <StickyNote className="h-3.5 w-3.5" />
+                        {locale === 'zh' ? '批注' : 'Notes'}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant={rightRail === 'qa' ? 'secondary' : 'primary'}
+                        size="sm"
+                        onClick={() => toggleRightRail('qa')}
                         className="h-7 gap-1 rounded-lg px-2 text-[11px]"
                     >
                         <MessageSquare className="h-3.5 w-3.5" />
@@ -658,6 +664,7 @@ export default function FileBrowserPage() {
                                     projectId={projectId}
                                     declarations={declarationsData || undefined}
                                     onCursorChange={handleCursorChange}
+                                    onSelectionChange={setCodeSelection}
                                     onGoToDefinition={handleGoToDefinition}
                                     onFindReferences={handleFindReferences}
                                 />
@@ -698,11 +705,14 @@ export default function FileBrowserPage() {
                     )}
                     </div>
                 </div>
-                {qaOpen ? (
-                    <CodesetQaDrawer
+                {rightRail ? (
+                    <CodesetRightRail
                         projectId={projectId}
                         activePath={selectedPath || ''}
-                        onClose={() => setQaOpen(false)}
+                        activeTab={rightRail}
+                        selection={codeSelection}
+                        onTabChange={setRightRail}
+                        onClose={() => setRightRail(null)}
                     />
                 ) : null}
             </div>

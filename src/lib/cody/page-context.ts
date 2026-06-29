@@ -58,23 +58,27 @@ interface RouteEntry {
     actions: (params: Record<string, string>) => PageAction[]
 }
 
-/** codeset 详情页的标准 tab 导航动作（id 形如 codeset.tab.graph）。 */
+/** codeset 详情页的主视图导航动作。 */
 function codesetTabActions(codesetId: string): PageAction[] {
-    const tab = (slug: string, label: string, desc: string): PageAction => ({
-        id: `codeset.tab.${slug || 'overview'}`,
+    const view = (slug: string, label: string, desc: string): PageAction => ({
+        id: `codeset.view.${slug || 'profile'}`,
         label,
         description: desc,
         kind: 'navigate',
         to: `/codesets/${codesetId}${slug ? '/' + slug : ''}`,
     })
     return [
-        tab('', '概览', '回到该 codeset 的概览页（项目摘要、上传入口）'),
-        tab('graph', '图谱', '打开代码结构图谱视图'),
-        tab('files', '文件', '浏览该 codeset 的源文件'),
-        tab('space', '空间', '打开 Space 工作区'),
-        tab('qa', '问答', '打开针对该 codeset 的问答页'),
-        tab('agent', '智能体', '打开 codeset 级 Agent 分析页'),
-        tab('profile', '画像', '查看该 codeset 的复杂度/热力画像'),
+        view('', 'Profile', '打开该 codeset 的 Profile 阅读页'),
+        view('files', 'Code', '浏览该 codeset 的源文件'),
+        view('graph', 'Visual', '打开图谱、地图和卡片视图'),
+        view('space', 'Space', '打开 Space 工作区'),
+        {
+            id: 'codeset.rail.qa',
+            label: 'QA',
+            description: '在 Code 视图右栏打开 QA',
+            kind: 'navigate',
+            to: `/codesets/${codesetId}/files?rail=qa`,
+        },
         {
             id: 'codeset.list',
             label: '返回 codeset 列表',
@@ -129,35 +133,11 @@ const ROUTE_TABLE: RouteEntry[] = [
         actions: (p) => codesetTabActions(p.codesetId),
     },
     {
-        test: /^\/codesets\/([^/]+)\/qa\/?$/,
-        paramNames: ['codesetId'],
-        module: 'codeset-qa',
-        title: 'Codeset 问答',
-        description: '针对当前 codeset 的问答页，可就该项目的代码提问。',
-        actions: (p) => codesetTabActions(p.codesetId),
-    },
-    {
-        test: /^\/codesets\/([^/]+)\/(?:agent|analysis)(?:\/.*)?$/,
-        paramNames: ['codesetId'],
-        module: 'codeset-agent',
-        title: 'Codeset 智能体',
-        description: '当前 codeset 的 Agent 分析页，可运行分析卡片/决策牌组、查看分析运行结果。',
-        actions: (p) => codesetTabActions(p.codesetId),
-    },
-    {
-        test: /^\/codesets\/([^/]+)\/profile\/?$/,
-        paramNames: ['codesetId'],
-        module: 'codeset-profile',
-        title: 'Codeset 画像',
-        description: '当前 codeset 的复杂度/热力画像。',
-        actions: (p) => codesetTabActions(p.codesetId),
-    },
-    {
-        test: /^\/codesets\/([^/]+)(?:\/(?:explorer|catalog|query|insights|runs|artifacts|upload))?(?:\/.*)?$/,
+        test: /^\/codesets\/([^/]+)(?:\/(?:explorer|catalog|query|insights|runs|artifacts))?(?:\/.*)?$/,
         paramNames: ['codesetId'],
         module: 'codeset-detail',
-        title: 'Codeset 概览',
-        description: '当前 codeset 的概览页：项目摘要、语言、Job 统计与上传入口，以及通往图谱/文件/空间/问答/智能体/画像的各 tab。',
+        title: 'Codeset Profile',
+        description: '当前 codeset 的 Profile、Code、Visual、Space 工作区。',
         actions: (p) => codesetTabActions(p.codesetId),
     },
     {

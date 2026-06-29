@@ -83,10 +83,10 @@ export default function StudioRunDetailPage() {
                     title={t('studio.runMissing')}
                     action={
                         <Link
-                            href={`/codesets/${projectId}/agent`}
+                            href={`/codesets/${projectId}`}
                             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-neutral-700 hover:text-neutral-950"
                         >
-                            {t('studio.backToAgent')}
+                            {t('common.backToCodeset')}
                         </Link>
                     }
                 />
@@ -102,8 +102,8 @@ export default function StudioRunDetailPage() {
         <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
             <div className="space-y-6">
                 <StudioTopNav
-                    backHref={`/codesets/${projectId}/agent`}
-                    backLabel={t('studio.backToAgent')}
+                    backHref={`/codesets/${projectId}`}
+                    backLabel={t('common.backToCodeset')}
                     title={t('studio.runDetailTitle')}
                     subtitle={t('studio.runDetailSubtitle')}
                     badges={[run.mode, run.status, run.diagram_set?.name || run.target_kind]}
@@ -202,10 +202,10 @@ export default function StudioRunDetailPage() {
                             </Button>
                         </Link>
                     ) : (
-                        <Link href={`/codesets/${projectId}/agent`}>
+                        <Link href={`/codesets/${projectId}`}>
                             <Button variant="outline" className="w-full rounded-full">
                                 <PlayCircle className="mr-1.5 h-4 w-4" />
-                                {t('studio.backToAgent')}
+                                {t('common.backToCodeset')}
                             </Button>
                         </Link>
                     )}

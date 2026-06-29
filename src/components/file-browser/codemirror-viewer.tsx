@@ -133,6 +133,7 @@ interface CodeMirrorViewerProps {
     projectId?: string
     declarations?: AnalysisEntity[]
     onCursorChange?: (line: number, col: number) => void
+    onSelectionChange?: (selection: { startLine: number; endLine: number; selectedText: string } | null) => void
     onGoToDefinition?: (file: string, line: number, column?: number) => void
     onFindReferences?: (entityId: string, entityName: string, entityKind: string) => void
 }
@@ -162,6 +163,7 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
     projectId,
     declarations,
     onCursorChange,
+    onSelectionChange,
     onGoToDefinition,
     onFindReferences,
 }: CodeMirrorViewerProps) {
@@ -174,6 +176,10 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
     declarationsRef.current = declarations
     const projectIdRef = useRef(projectId)
     projectIdRef.current = projectId
+    const onCursorChangeRef = useRef(onCursorChange)
+    onCursorChangeRef.current = onCursorChange
+    const onSelectionChangeRef = useRef(onSelectionChange)
+    onSelectionChangeRef.current = onSelectionChange
     const onGoToDefinitionRef = useRef(onGoToDefinition)
     onGoToDefinitionRef.current = onGoToDefinition
     const onFindReferencesRef = useRef(onFindReferences)
@@ -277,10 +283,24 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
                 langComp.current.of(langFor(language)),
                 EditorView.lineWrapping,
                 EditorView.updateListener.of((update) => {
-                    if (!update.selectionSet || !onCursorChange) return
+                    if (!update.selectionSet) return
                     const pos = update.state.selection.main.head
                     const line = update.state.doc.lineAt(pos)
-                    onCursorChange(line.number, pos - line.from + 1)
+                    onCursorChangeRef.current?.(line.number, pos - line.from + 1)
+                    const selection = update.state.selection.main
+                    if (selection.empty) {
+                        onSelectionChangeRef.current?.(null)
+                    } else {
+                        const from = Math.min(selection.from, selection.to)
+                        const to = Math.max(selection.from, selection.to)
+                        const startLine = update.state.doc.lineAt(from)
+                        const endLine = update.state.doc.lineAt(to)
+                        onSelectionChangeRef.current?.({
+                            startLine: startLine.number,
+                            endLine: endLine.number,
+                            selectedText: update.state.doc.sliceString(from, to),
+                        })
+                    }
                 }),
             ],
         })

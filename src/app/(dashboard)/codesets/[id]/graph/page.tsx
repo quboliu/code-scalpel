@@ -6,9 +6,10 @@
 // Graph View Variant：
 //   - view=map/default：MapLibre 真地图
 //   - view=cards：Understand Anything 风格 Cards graph
-import { useCallback } from 'react'
 import dynamic from 'next/dynamic'
-import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { GitBranch, Globe2, LayoutDashboard } from 'lucide-react'
+import { useParams, useSearchParams } from 'next/navigation'
+import { AnimatedSegmentedSwitch } from '@/components/codeset-workspace/AnimatedSegmentedSwitch'
 
 type PublicGraphTarget = 'map' | 'cards'
 
@@ -32,58 +33,33 @@ function GraphPageLoading() {
 
 export default function GraphPage() {
     const params = useParams()
-    const pathname = usePathname()
-    const router = useRouter()
     const searchParams = useSearchParams()
     const id = typeof params.id === 'string' ? params.id : Array.isArray(params.id) ? params.id[0] : ''
     const target: PublicGraphTarget = searchParams.get('view') === 'cards' ? 'cards' : 'map'
 
-    const switchView = useCallback((nextTarget: PublicGraphTarget) => {
-        const search = new URLSearchParams(searchParams.toString())
-        search.delete('engine')
-        if (nextTarget === 'cards') {
-            search.set('view', 'cards')
-        } else {
-            search.delete('view')
-        }
-        const query = search.toString()
-        router.push(query ? `${pathname}?${query}` : pathname)
-    }, [pathname, router, searchParams])
-
     if (!id) return null
 
     const viewSwitch = (
-        <GraphViewSwitch current={target} onChange={switchView} />
+        <GraphViewSwitch projectId={id} current={target} />
     )
     if (target === 'cards') return <CardsGraphPage projectId={id} viewSwitch={viewSwitch} />
     return <MapLibreView projectId={id} viewSwitch={viewSwitch} />
 }
 
-function GraphViewSwitch({ current, onChange }: { current: PublicGraphTarget; onChange: (target: PublicGraphTarget) => void }) {
+function GraphViewSwitch({ projectId, current }: { projectId: string; current: 'graph' | PublicGraphTarget }) {
     return (
-        <div
-            data-testid="graph-view-switch"
-            className="pointer-events-auto inline-flex overflow-hidden rounded-lg border border-slate-200 bg-white/95 p-0.5 text-xs font-semibold shadow-md backdrop-blur-sm"
-            aria-label="图谱视图切换"
-        >
-            <button
-                type="button"
-                data-testid="graph-view-map"
-                aria-pressed={current === 'map'}
-                onClick={() => onChange('map')}
-                className={`rounded-md px-3 py-1.5 transition ${current === 'map' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-            >
-                地图
-            </button>
-            <button
-                type="button"
-                data-testid="graph-view-cards"
-                aria-pressed={current === 'cards'}
-                onClick={() => onChange('cards')}
-                className={`rounded-md px-3 py-1.5 transition ${current === 'cards' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-            >
-                Cards
-            </button>
-        </div>
+        <AnimatedSegmentedSwitch
+            testId="graph-view-switch"
+            items={[
+                { key: 'graph', href: `/codesets/${projectId}/catalog`, label: 'Graph', icon: GitBranch, testId: 'graph-view-graph' },
+                { key: 'map', href: `/codesets/${projectId}/graph`, label: 'Map', icon: Globe2, testId: 'graph-view-map' },
+                { key: 'cards', href: `/codesets/${projectId}/graph?view=cards`, label: 'Card', icon: LayoutDashboard, testId: 'graph-view-cards' },
+            ]}
+            activeKey={current}
+            ariaLabel="图谱视图切换"
+            showLabels
+            variant="compact"
+            className="pointer-events-auto shadow-md"
+        />
     )
 }

@@ -3,34 +3,26 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
-import { useParams, useRouter, useSearchParams } from 'next/navigation'
+import { useParams } from 'next/navigation'
 import {
-    AlertCircle,
-    Bot,
     BookOpenText,
     CheckCircle2,
+    Check,
     ChevronDown,
-    ChevronRight,
-    CircleDot,
+    Copy,
     Clock3,
-    FileCode,
     FolderOpen,
-    GitBranch,
-    Globe2,
-    LayoutDashboard,
     Library,
     Loader2,
-    MessageSquare,
     Play,
     RefreshCw,
-    Search,
     UploadCloud,
     WandSparkles,
     XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { ApiError, api, type ArtifactProductStatusItem, type Job, type SourceUnchangedConflict } from '@/lib/api'
+import { ApiError, api, type ArtifactProductStatusItem, type FileNode, type Job, type SourceUnchangedConflict } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tag } from '@/components/hf/Tag'
@@ -39,6 +31,7 @@ import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { UploadDialog } from './upload/upload-dialog'
+import { FileIcon } from '@/components/file-browser/file-icon'
 import {
     useStoredEditorPaddingX,
     SPACE_EDITOR_PADDING_X_DEFAULT,
@@ -133,77 +126,131 @@ function ActionPanel({ title, children }: { title: string; children: ReactNode }
     )
 }
 
-function FeatureLink({
-    href,
-    icon,
-    label,
-    description,
-}: {
-    href: string
-    icon: ReactNode
-    label: string
-    description: string
-}) {
+function sortFileNodes(nodes: FileNode[] | undefined) {
+    return [...(nodes || [])].sort((a, b) => {
+        if (a.type !== b.type) return a.type === 'dir' ? -1 : 1
+        return a.name.localeCompare(b.name)
+    })
+}
+
+function ProfileSourceTreeNode({ node, depth, fileLinkBase }: { node: FileNode; depth: number; fileLinkBase: string }) {
+    const paddingLeft = depth * 12
+    if (node.type === 'dir') {
+        return (
+            <details open={depth < 2} className="group">
+                <summary
+                    className="flex cursor-pointer list-none items-center gap-1.5 rounded-md py-1 text-[12px] font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-950 [&::-webkit-details-marker]:hidden"
+                    style={{ paddingLeft }}
+                >
+                    <FileIcon name={node.name} isDir className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{node.name || '/'}</span>
+                </summary>
+                <div>
+                    {sortFileNodes(node.children).map((child) => (
+                        <ProfileSourceTreeNode key={`${child.type}:${child.path}`} node={child} depth={depth + 1} fileLinkBase={fileLinkBase} />
+                    ))}
+                </div>
+            </details>
+        )
+    }
+
     return (
         <Link
-            href={href}
-            className="group flex min-h-[62px] items-start gap-3 rounded-lg border border-gray-100 bg-white px-3 py-2.5 transition-colors hover:border-gray-200 hover:bg-gray-50"
+            href={`${fileLinkBase}?path=${encodeURIComponent(node.path)}`}
+            className="flex items-center gap-1.5 rounded-md py-1 pr-1 text-[12px] text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-950"
+            style={{ paddingLeft }}
+            title={node.path}
         >
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-gray-100 bg-gray-50 text-gray-500 group-hover:text-gray-900">
-                {icon}
-            </span>
-            <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-gray-950">{label}</span>
-                <span className="mt-0.5 line-clamp-2 text-xs leading-5 text-gray-500">{description}</span>
-            </span>
+            <FileIcon name={node.name} className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{node.name}</span>
         </Link>
     )
 }
 
-function codesetShellTarget(projectId: string, searchParams: { get: (key: string) => string | null }) {
-    const tab = searchParams.get('tab')
-    const action = searchParams.get('action')
-    if (action === 'upload') return `/codesets/${projectId}?action=upload`
+function ProfileSourceRail({ projectId, fileLinkBase }: { projectId: string; fileLinkBase: string }) {
+    const { locale } = useI18n()
+    const zh = locale === 'zh'
+    const [copied, setCopied] = useState(false)
+    const { data: treeData, isLoading, error } = useQuery({
+        queryKey: ['file-tree', projectId],
+        queryFn: () => api.files.tree(projectId),
+        staleTime: 10 * 60 * 1000,
+    })
 
-    const keep = new URLSearchParams()
-    const copy = (from: string, to = from) => {
-        const value = searchParams.get(from)
-        if (value) keep.set(to, value)
+    const copyBadge = async () => {
+        const origin = typeof window !== 'undefined' ? window.location.origin : ''
+        const badge = `[![Code Scalpel](https://img.shields.io/badge/Code%20Scalpel-Profile-111827)](${origin}/codesets/${projectId})`
+        await navigator.clipboard.writeText(badge)
+        setCopied(true)
+        toast.success(zh ? 'README badge 已复制' : 'README badge copied')
+        window.setTimeout(() => setCopied(false), 1600)
     }
 
-    if (tab === 'code') {
-        copy('open', 'path')
-        copy('path')
-        copy('line')
-        copy('col')
-        if (searchParams.get('rail') === 'cody') keep.set('qa', '1')
-        const qs = keep.toString()
-        return `/codesets/${projectId}/files${qs ? `?${qs}` : ''}`
-    }
+    return (
+        <aside className="hidden min-h-0 border-l border-gray-100 bg-white lg:flex lg:flex-col">
+            <section className="border-b border-gray-100 px-4 py-4">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                    {zh ? 'README 徽章' : 'README badge'}
+                </h2>
+                <div className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-3">
+                    <p className="text-sm font-semibold text-emerald-950">Code Scalpel</p>
+                    <p className="mt-1 text-xs leading-5 text-emerald-700">
+                        {zh ? '把 Profile 入口加到仓库 README。' : 'Add this Profile entry to the repository README.'}
+                    </p>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={copyBadge}
+                        className="mt-3 h-8 w-full gap-1.5 rounded-lg border-emerald-200 bg-white text-xs text-emerald-900 hover:bg-emerald-100"
+                    >
+                        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copied ? (zh ? '已复制' : 'Copied') : (zh ? '复制 Markdown' : 'Copy Markdown')}
+                    </Button>
+                </div>
+            </section>
 
-    if (tab === 'space') {
-        copy('path')
-        const qs = keep.toString()
-        return `/codesets/${projectId}/space${qs ? `?${qs}` : ''}`
-    }
-
-    if (tab === 'visual') {
-        const panel = searchParams.get('panel')
-        const visual = searchParams.get('visual')
-        if (panel === 'query') return `/codesets/${projectId}/query`
-        if (panel === 'insights') return `/codesets/${projectId}/insights`
-        if (panel === 'analysis') return `/codesets/${projectId}/analysis`
-        if (panel === 'catalog') return `/codesets/${projectId}/catalog`
-        if (panel === 'explorer') return `/codesets/${projectId}/explorer`
-        if (visual === 'cards') return `/codesets/${projectId}/graph?view=cards`
-        if (visual === 'map') return `/codesets/${projectId}/graph`
-        return `/codesets/${projectId}/catalog`
-    }
-
-    return null
+            <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-gray-100 px-4">
+                <div className="flex min-w-0 items-center gap-2">
+                    <FolderOpen className="h-4 w-4 shrink-0 text-gray-400" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Source</span>
+                </div>
+                {treeData ? (
+                    <span className="shrink-0 text-[10px] font-medium text-gray-400">
+                        {treeData.total_files}F
+                    </span>
+                ) : null}
+            </div>
+            <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+                {isLoading ? (
+                    <div className="space-y-2">
+                        {Array.from({ length: 12 }).map((_, index) => <Skeleton key={index} className="h-5 rounded-md" />)}
+                    </div>
+                ) : error ? (
+                    <p className="px-1 py-2 text-xs leading-5 text-red-500">{zh ? '源码树加载失败。' : 'Failed to load source tree.'}</p>
+                ) : treeData?.root ? (
+                    sortFileNodes(treeData.root.children).map((node) => (
+                        <ProfileSourceTreeNode key={`${node.type}:${node.path}`} node={node} depth={0} fileLinkBase={fileLinkBase} />
+                    ))
+                ) : (
+                    <p className="px-1 py-2 text-xs leading-5 text-gray-400">{zh ? '暂无源码树。' : 'No source tree.'}</p>
+                )}
+            </nav>
+        </aside>
+    )
 }
 
-function ProfileCardReader({ markdown, fileLinkBase }: { markdown: string; fileLinkBase?: string }) {
+function ProfileCardReader({
+    markdown,
+    fileLinkBase,
+    projectId,
+    leftRail,
+}: {
+    markdown: string
+    fileLinkBase: string
+    projectId: string
+    leftRail: ReactNode
+}) {
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
     const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
     const [activeId, setActiveId] = useState('')
@@ -293,13 +340,16 @@ function ProfileCardReader({ markdown, fileLinkBase }: { markdown: string; fileL
     )
 
     return (
-        <div className="grid h-full min-h-[640px] overflow-hidden border border-gray-100 bg-white lg:grid-cols-[260px_minmax(0,1fr)]">
+        <div className="grid h-[calc(100vh-5.5rem)] min-h-[680px] overflow-hidden border border-gray-100 bg-white lg:grid-cols-[280px_minmax(0,1fr)_320px]">
             <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/70 lg:flex lg:flex-col">
-                <div className="flex h-11 shrink-0 items-center gap-2 border-b border-gray-100 px-3">
+                <div className="min-h-0 flex-1 overflow-y-auto px-3">
+                    {leftRail}
+                </div>
+                <div className="flex h-11 shrink-0 items-center gap-2 border-y border-gray-100 px-3">
                     <BookOpenText className="h-4 w-4 text-gray-400" />
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Profile outline</span>
                 </div>
-                <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+                <nav className="min-h-0 flex-[1.2] overflow-y-auto px-2 py-2">
                     {outlineTree.length > 0 ? renderOutlineNodes(outlineTree) : (
                         <p className="px-2 py-2 text-xs text-gray-400">No outline</p>
                     )}
@@ -316,6 +366,8 @@ function ProfileCardReader({ markdown, fileLinkBase }: { markdown: string; fileL
                     fileLinkBase={fileLinkBase}
                 />
             </div>
+
+            <ProfileSourceRail projectId={projectId} fileLinkBase={fileLinkBase} />
         </div>
     )
 }
@@ -377,8 +429,6 @@ function ProfileEmptyState({
 export default function ProjectDetailPage() {
     const { t, locale } = useI18n()
     const params = useParams()
-    const router = useRouter()
-    const searchParams = useSearchParams()
     const projectId = params.id as string
     const queryClient = useQueryClient()
     const zh = locale === 'zh'
@@ -387,23 +437,6 @@ export default function ProjectDetailPage() {
     const [filterStdlib, setFilterStdlib] = useState(false)
     const [showAnalysisOptions, setShowAnalysisOptions] = useState(false)
     const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
-
-    useEffect(() => {
-        const action = searchParams.get('action')
-        if (action === 'upload') {
-            setUploadDialogOpen(true)
-            return
-        }
-        if (action === 'analyze') {
-            setShowAnalysisOptions(true)
-        }
-
-        const tab = searchParams.get('tab')
-        if (!tab || tab === 'profile') return
-
-        const target = codesetShellTarget(projectId, searchParams)
-        if (target) router.replace(target)
-    }, [projectId, router, searchParams])
 
     const { data: project, isLoading: projectLoading } = useQuery({
         queryKey: ['project', projectId],
@@ -542,82 +575,8 @@ export default function ProjectDetailPage() {
     const profileMarkdown = profileCard?.found ? profileCard.content?.content || '' : ''
     const latestJob = stats.latest
 
-    const featureLinks = [
-        {
-            href: `/codesets/${projectId}/files`,
-            icon: <FolderOpen className="h-4 w-4" />,
-            label: zh ? '代码' : 'Code',
-            description: zh ? '浏览源码、文件图分析和引用跳转。' : 'Browse source, file graph analysis, and references.',
-        },
-        {
-            href: openSpaceHref,
-            icon: <Library className="h-4 w-4" />,
-            label: 'Space',
-            description: zh ? '编辑 Profile、文档和源码空间文件。' : 'Edit profile, docs, and source-space files.',
-        },
-        {
-            href: `/codesets/${projectId}/files?mode=analysis`,
-            icon: <GitBranch className="h-4 w-4" />,
-            label: 'graph',
-            description: zh ? '在源码浏览器中查看当前文件图分析。' : 'Inspect per-file graph analysis in the source browser.',
-        },
-        {
-            href: `/codesets/${projectId}/graph`,
-            icon: <Globe2 className="h-4 w-4" />,
-            label: 'map',
-            description: zh ? '打开地图式知识图谱视图。' : 'Open the map-style graph view.',
-        },
-        {
-            href: `/codesets/${projectId}/graph?view=cards`,
-            icon: <LayoutDashboard className="h-4 w-4" />,
-            label: 'card',
-            description: zh ? '打开卡片式结构图视图。' : 'Open the card-style structural graph.',
-        },
-        {
-            href: `/codesets/${projectId}/lexicon`,
-            icon: <BookOpenText className="h-4 w-4" />,
-            label: zh ? '术语册' : 'Lexicon',
-            description: zh ? '查看项目术语、实体和解释。' : 'Review project terms, entities, and explanations.',
-        },
-        {
-            href: `/codesets/${projectId}/files?qa=1`,
-            icon: <MessageSquare className="h-4 w-4" />,
-            label: 'QA',
-            description: zh ? '在统一右栏打开代码问答。' : 'Open code Q&A in the unified right rail.',
-        },
-        {
-            href: `/codesets/${projectId}/agent`,
-            icon: <Bot className="h-4 w-4" />,
-            label: 'Agent',
-            description: zh ? '使用分析工具和可复用 Agent 卡。' : 'Use analysis tools and reusable agent cards.',
-        },
-        {
-            href: `/codesets/${projectId}/analysis`,
-            icon: <Search className="h-4 w-4" />,
-            label: zh ? '分析' : 'Analysis',
-            description: zh ? '查看依赖、调用链、质量和并发分析。' : 'Inspect dependencies, calls, quality, and concurrency.',
-        },
-    ]
-
-    return (
-        <div className="mx-auto grid w-full max-w-[1600px] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <main className="min-w-0">
-                {profileMarkdown ? (
-                    <ProfileCardReader markdown={profileMarkdown} fileLinkBase={`/codesets/${projectId}/files`} />
-                ) : (
-                    <ProfileEmptyState
-                        status={profileCard?.status?.status}
-                        error={profileCard?.status?.error_message || profileCard?.status?.last_error}
-                        generating={profileGenerating}
-                        onGenerate={() => profileCardMutation.mutate()}
-                        generatePending={profileCardMutation.isPending}
-                        spaceHref={openSpaceHref}
-                        locale={locale}
-                    />
-                )}
-            </main>
-
-            <aside className="min-w-0 border-l border-gray-100 bg-white pl-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto">
+    const profileLeftRail = (
+        <>
                 <ActionPanel title={zh ? '主要操作' : 'Primary actions'}>
                     <div className="space-y-2">
                         <div className="relative">
@@ -683,14 +642,6 @@ export default function ProjectDetailPage() {
                             <UploadCloud className="h-3.5 w-3.5" />
                             {t('projectOverview.uploadSource')}
                         </Button>
-                    </div>
-                </ActionPanel>
-
-                <ActionPanel title={zh ? '打开' : 'Open'}>
-                    <div className="grid gap-2">
-                        {featureLinks.map((item) => (
-                            <FeatureLink key={item.href} {...item} />
-                        ))}
                     </div>
                 </ActionPanel>
 
@@ -785,8 +736,29 @@ export default function ProjectDetailPage() {
                         </div>
                     </div>
                 </ActionPanel>
-            </aside>
+        </>
+    )
 
+    return (
+        <div className="mx-auto w-full max-w-[1800px] px-4 py-4">
+            {profileMarkdown ? (
+                <ProfileCardReader
+                    markdown={profileMarkdown}
+                    fileLinkBase={`/codesets/${projectId}/files`}
+                    projectId={projectId}
+                    leftRail={profileLeftRail}
+                />
+            ) : (
+                <ProfileEmptyState
+                    status={profileCard?.status?.status}
+                    error={profileCard?.status?.error_message || profileCard?.status?.last_error}
+                    generating={profileGenerating}
+                    onGenerate={() => profileCardMutation.mutate()}
+                    generatePending={profileCardMutation.isPending}
+                    spaceHref={openSpaceHref}
+                    locale={locale}
+                />
+            )}
             <UploadDialog
                 projectId={projectId}
                 open={uploadDialogOpen}

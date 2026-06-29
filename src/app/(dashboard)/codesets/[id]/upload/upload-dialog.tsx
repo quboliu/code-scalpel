@@ -1,8 +1,7 @@
 'use client'
 
-// task 202605201047-codeset-upload-into-overview:
-// 将原独立上传页 /codesets/[id]/upload 的完整上传能力收进概览页弹窗。
-// 上传调用链与业务规则保持不变（.zip、≤100MB、getUrl → uploadToS3 → confirm）。
+// Codeset Profile 内部上传弹窗。
+// 上传调用链与业务规则：.zip、≤100MB、getUrl → uploadToS3 → confirm。
 
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'

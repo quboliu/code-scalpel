@@ -616,6 +616,43 @@ export interface FileContentResponse {
     is_binary: boolean;
 }
 
+export interface CodeAnnotation {
+    id: string;
+    project_id: string;
+    file_path: string;
+    start_line: number;
+    end_line: number;
+    selected_text_hash?: string;
+    body_markdown: string;
+    status: 'open' | 'resolved' | string;
+    created_by: string;
+    updated_by: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface CodeAnnotationListResponse {
+    items: CodeAnnotation[];
+    total: number;
+}
+
+export interface CodeAnnotationCreateRequest {
+    file_path: string;
+    start_line: number;
+    end_line: number;
+    selected_text_hash?: string;
+    body_markdown: string;
+}
+
+export interface CodeAnnotationUpdateRequest {
+    file_path?: string;
+    start_line?: number;
+    end_line?: number;
+    selected_text_hash?: string;
+    body_markdown?: string;
+    status?: 'open' | 'resolved' | string;
+}
+
 export interface SpaceNode {
     id?: string;
     name: string;
@@ -2688,6 +2725,27 @@ export const api = {
             fetchApi<FileContentResponse>(
                 `/projects/${projectId}/files/content?path=${encodeURIComponent(filePath)}`
             ),
+    },
+
+    codeAnnotations: {
+        list: (projectId: string, filePath?: string) => {
+            const query = filePath ? `?file_path=${encodeURIComponent(filePath)}` : '';
+            return fetchApi<CodeAnnotationListResponse>(`/projects/${projectId}/code-annotations${query}`);
+        },
+        create: (projectId: string, data: CodeAnnotationCreateRequest) =>
+            fetchApi<CodeAnnotation>(`/projects/${projectId}/code-annotations`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+        update: (projectId: string, annotationId: string, data: CodeAnnotationUpdateRequest) =>
+            fetchApi<CodeAnnotation>(`/projects/${projectId}/code-annotations/${annotationId}`, {
+                method: 'PATCH',
+                body: JSON.stringify(data),
+            }),
+        remove: (projectId: string, annotationId: string) =>
+            fetchApi<{ success: boolean }>(`/projects/${projectId}/code-annotations/${annotationId}`, {
+                method: 'DELETE',
+            }),
     },
 
     space: {

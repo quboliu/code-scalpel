@@ -205,7 +205,7 @@ export default function TasksAgentPage() {
                         {data.recent.map((session) => (
                             <AssetCard
                                 key={session.id}
-                                href={`/codesets/${session.project_id}/agent`}
+                                href={`/codesets/${session.project_id}`}
                                 title={session.project_name || session.project_id}
                                 titleText={session.project_name || session.project_id}
                                 description={session.error_message || `${session.id.slice(0, 8)} · ${formatDate(session.created_at, locale)}`}
