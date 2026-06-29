@@ -837,9 +837,9 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, runtimeStore *runtim
 		graphReadModel := readmodel.NewNeo4j(neo4jClient)
 		codeContext = ragCodeContextProvider{
 			retriever: rag.NewHybridRetriever(graphReadModel.SearchReader(), embeddingProvider),
-			assembler: rag.NewContextAssembler(filesapi.NewService(db, s3), graphReadModel.ParentEntityReader(), 6000),
-			topK:      4,
-			maxTotal:  10,
+			assembler: rag.NewContextAssembler(filesapi.NewService(db, s3), graphReadModel.ParentEntityReader(), 12000),
+			topK:      6,
+			maxTotal:  24,
 		}
 	}
 
@@ -873,11 +873,11 @@ func (p ragCodeContextProvider) RetrieveSourceContext(ctx context.Context, proje
 	}
 	topK := p.topK
 	if topK <= 0 {
-		topK = 4
+		topK = 6
 	}
 	maxTotal := p.maxTotal
 	if maxTotal <= 0 {
-		maxTotal = 10
+		maxTotal = 24
 	}
 	seen := make(map[string]bool)
 	merged := make([]rag.RetrievalResult, 0, maxTotal)

@@ -354,6 +354,7 @@ func TestProfileHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testin
 	projectID := uuid.New()
 	provider := &fakeTextGenerationProvider{content: "# 项目画像\n\n真实导读"}
 	publisher := &fakeSpacePublisher{}
+	codeContext := &fakeCodeContextProvider{source: "pkg/artifact/profile_compose.go:42\nfunc profileSectionSpecs() []sectionSpec {\n"}
 	handler := NewProfileHandler(
 		fakeProjectInfoLoader{project: ProjectInfo{
 			ID:          projectID,
@@ -374,6 +375,9 @@ func TestProfileHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testin
 		PackageRelations: []PackageRelationEvidence{
 			{Source: "cmd/worker", Target: "pkg/artifact", Count: 2, Kind: "calls"},
 		},
+		HotFunctions: []HotspotEvidence{
+			{Name: "profileSectionSpecs", QualifiedName: "pkg/artifact.profileSectionSpecs", File: "pkg/artifact/profile_compose.go", NodeType: "Function", OutgoingCalls: 3},
+		},
 		// 类型关系 + 对外接口面：触发 BE1「类型关系与数据模型」与 BE4「对外接口与边界」两条件节
 		// （task 202606221050），使条件出节全部命中，调用数 = len(profileSectionSpecs())。
 		TypeRelations: TypeRelationsEvidence{
@@ -390,7 +394,7 @@ func TestProfileHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testin
 			EntryFuncs: []InterfaceSurfaceEvidence{{Name: "Run", Detail: "扇出 3", File: "cmd/worker/main.go"}},
 		},
 		Summary: GraphEvidenceSummary{Packages: 3, Functions: 14, Calls: 2},
-	}})
+	}}).WithCodeContext(codeContext)
 
 	result, err := handler.Handle(context.Background(), models.ArtifactRun{
 		ID:              uuid.New(),
@@ -412,11 +416,27 @@ func TestProfileHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testin
 		allPrompts.WriteString("\n")
 	}
 	combined := allPrompts.String()
-	for _, want := range []string{"cmd/worker", "pkg/artifact", "cmd/worker -> pkg/artifact", "默认项目画像范式", "只负责其中一节", "全文章节大纲"} {
+	for _, want := range []string{
+		"cmd/worker",
+		"pkg/artifact",
+		"cmd/worker -> pkg/artifact",
+		"默认项目画像范式",
+		"只负责其中一节",
+		"全文章节大纲",
+		"pkg/artifact/profile_compose.go:42",
+		"[[source:path/to/file.go:123]]",
+		"每个事实性段落",
+	} {
 		if !strings.Contains(combined, want) {
 			t.Fatalf("combined section prompts missing %q", want)
 		}
 	}
+	for _, r := range provider.requests {
+		if !strings.Contains(r.UserPrompt, "可引用真实源码") || !strings.Contains(r.UserPrompt, "pkg/artifact/profile_compose.go:42") {
+			t.Fatalf("section prompt missing source citation context:\n%s", r.UserPrompt)
+		}
+	}
+	require.True(t, len(codeContext.queries) > 0)
 
 	// 产物按 canonical 章节标题装配（前端大纲树契约）。
 	for _, want := range []string{"# Code Scalpel — 项目深度画像", "## 架构总览", "## 模块耦合、复杂度与维护风险"} {
@@ -645,6 +665,16 @@ func (p *fakeTextGenerationProvider) Complete(ctx context.Context, req TextGener
 	p.requests = append(p.requests, req)
 	p.mu.Unlock()
 	return TextGenerationResult{Content: p.content}, nil
+}
+
+type fakeCodeContextProvider struct {
+	source  string
+	queries []string
+}
+
+func (p *fakeCodeContextProvider) RetrieveSourceContext(ctx context.Context, projectID string, queries []string) (string, error) {
+	p.queries = append([]string(nil), queries...)
+	return p.source, nil
 }
 
 type fakeLexiconTermStore struct {

@@ -22,7 +22,7 @@ type profileInput struct {
 	classDiagram    string // BE1 确定性 UML 类图 mermaid block（"" 表示无）
 }
 
-// sectionSpec 声明式描述一节：写什么、喂哪部分证据、是否要源码/架构图/类图。
+// sectionSpec 声明式描述一节：写什么、喂哪部分证据、是否必须嵌源码片段/架构图/类图。
 type sectionSpec struct {
 	key               string
 	title             string
@@ -43,7 +43,7 @@ func profileSectionSpecs() []sectionSpec {
 	return []sectionSpec{
 		{
 			key: "positioning", title: "项目定位与适用场景",
-			instruction: "用 2-4 段说明项目是什么、解决什么问题、适用场景；只陈述证据能支撑的定位，不照搬作者自述。",
+			instruction: "用 2-4 段说明项目是什么、解决什么问题、适用场景；只陈述证据能支撑的定位，不照搬作者自述。每段末尾给出支撑该判断的源码引注。",
 			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceSummary(e) },
 		},
 		{
@@ -54,7 +54,7 @@ func profileSectionSpecs() []sectionSpec {
 		},
 		{
 			key: "modules", title: "主要模块与结构地图",
-			instruction: "按包拓扑解释主要模块各自的职责与边界；用列表或小标题组织。",
+			instruction: "按包拓扑解释主要模块各自的职责与边界；用列表或小标题组织。每个模块条目末尾给出支撑该职责判断的源码引注。",
 			evidenceOf:  func(e ProjectEvidence) string { return formatPackages(e.Packages, 40) },
 		},
 		{
@@ -96,7 +96,7 @@ func profileSectionSpecs() []sectionSpec {
 		},
 		{
 			key: "reading", title: "新人阅读路线",
-			instruction: "给初次接触者一条由浅入深的阅读路线（从入口/核心包到热点实现），3-6 步。",
+			instruction: "给初次接触者一条由浅入深的阅读路线（从入口/核心包到热点实现），3-6 步；每一步给出应打开的源码引注。",
 			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceHotspots(e) },
 		},
 		{
@@ -230,14 +230,18 @@ func (c *profileComposer) generateSection(ctx context.Context, in profileInput, 
 	if spec.needsClassDiagram && strings.TrimSpace(in.classDiagram) != "" {
 		p.WriteString("\n说明：本节正文后会**自动附上一张由知识图谱确定性生成的 UML 类图**（类型 IMPLEMENTS/EMBEDS 关系与方法契约）。请在文字中引导读者结合该图理解类型关系，**不要自己绘制 mermaid 或代码块图**。\n")
 	}
-	if spec.needsSource && strings.TrimSpace(in.sourceContext) != "" {
-		fmt.Fprintf(&p, "\n代表性真实源码（引用具体实现处标注 file:line）：\n%s\n", in.sourceContext)
+	if source := strings.TrimSpace(in.sourceContext); source != "" {
+		fmt.Fprintf(&p, "\n可引用真实源码（已带真实 file:line；正文引注必须来自这里或上方图谱证据中已确认的真实位置）：\n%s\n", source)
 	}
 	fmt.Fprintf(&p, `
 约束：
 - 只依据上方证据/源码，不编造路径、包、函数、调用或统计；该节证据为空则写「未在当前证据中确认」。
 - 输出本节 Markdown，以「## %s」开头；不要写其它章节、不要写顶层 # 标题、不要写解释性前后缀。
-- 引用具体实现标注 file:line。新加坡中文，克制、准确。`, spec.title)
+- 正文里的每个事实性段落、列表项和表格解释都必须在句末带源码引注；引注格式固定为 `+"`[[source:path/to/file.go:123]]`"+` 或 `+"`[[source:path/to/file.go:123-145]]`"+`，同一段可以有多个引注。
+- 引注必须指向上方真实源码或图谱证据已确认的位置；不要编造文件、行号或范围。无法源码确认时写「未在当前源码证据中确认」，不要输出伪引注。
+- 尽量覆盖不同文件：若某个文件出现在可引用源码中，并且和本节主题相关，至少在一个相关段落引用它；不要整节只反复引用同一个文件。
+- 不要只在代码块标题写引用；解释段落也必须有引注。需要嵌入源码片段的章节，代码块前后的解释段落都要带引注。
+- 新加坡中文，克制、准确。`, spec.title)
 
 	res, err := c.provider.Complete(ctx, TextGenerationRequest{
 		Model:        c.model,
