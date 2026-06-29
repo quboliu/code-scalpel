@@ -44,6 +44,9 @@ type GenerationSettings struct {
 	Temperature       float64 `json:"temperature"`
 	Timeout           string  `json:"timeout"`
 	ContextWindowSize int     `json:"context_window_size"`
+	// Vision force-enables multimodal (image) input for the resolved model.
+	// When false, vision is still auto-detected from the model id heuristic.
+	Vision bool `json:"vision"`
 }
 
 type EmbeddingSettings struct {
@@ -72,6 +75,9 @@ type PublicGenerationSettings struct {
 	Temperature       float64 `json:"temperature"`
 	Timeout           string  `json:"timeout"`
 	ContextWindowSize int     `json:"context_window_size"`
+	// Vision reports whether the resolved model accepts image input (explicit
+	// flag OR model-id heuristic).
+	Vision bool `json:"vision"`
 }
 
 type PublicEmbeddingSettings struct {
@@ -98,6 +104,7 @@ type GenerationPatch struct {
 	Temperature       *float64 `json:"temperature"`
 	Timeout           *string  `json:"timeout"`
 	ContextWindowSize *int     `json:"context_window_size"`
+	Vision            *bool    `json:"vision"`
 }
 
 type EmbeddingPatch struct {
@@ -234,6 +241,9 @@ func (s *Store) UpdateGeneration(ctx context.Context, patch GenerationPatch, upd
 	if patch.ContextWindowSize != nil {
 		current.Generation.ContextWindowSize = *patch.ContextWindowSize
 	}
+	if patch.Vision != nil {
+		current.Generation.Vision = *patch.Vision
+	}
 	if current.Generation.Model == "" {
 		current.Generation.Model = defaultGenerationModel(current.Generation.Provider)
 	}
@@ -360,6 +370,7 @@ func (snap Snapshot) Public() PublicSnapshot {
 			Temperature:       snap.Generation.Temperature,
 			Timeout:           snap.Generation.Timeout,
 			ContextWindowSize: snap.Generation.ContextWindowSize,
+			Vision:            snap.GenerationSupportsVision(),
 		},
 		Embedding: PublicEmbeddingSettings{
 			Provider:       snap.Embedding.Provider,
@@ -410,6 +421,9 @@ func mergeSnapshot(base Snapshot, override Snapshot) Snapshot {
 	}
 	if override.Generation.ContextWindowSize > 0 {
 		base.Generation.ContextWindowSize = override.Generation.ContextWindowSize
+	}
+	if override.Generation.Vision {
+		base.Generation.Vision = true
 	}
 	if override.Embedding.Provider != "" {
 		base.Embedding.Provider = override.Embedding.Provider
@@ -598,4 +612,65 @@ func parseDurationOrDefault(raw string, fallback time.Duration) time.Duration {
 		return parsed
 	}
 	return fallback
+}
+
+// visionModelMarkers are case-insensitive substrings of model ids that are
+// known to accept image input. Used as a heuristic fallback when the explicit
+// Generation.Vision flag is not set.
+var visionModelMarkers = []string{
+	"gpt-4o", "gpt-4.1", "gpt-4-vision", "gpt-4-turbo", "o4-", "chatgpt-4o", "gpt-5",
+	"claude-3", "claude-sonnet-4", "claude-opus-4", "claude-haiku-4", "sonnet-4", "opus-4",
+	"gemini",
+	"qwen-vl", "qwen2-vl", "qwen2.5-vl", "qwen-vl-max", "qwen-vl-plus", "qvq",
+	"glm-4v", "glm-4.1v", "cogvlm",
+	"deepseek-vl",
+	"llava", "pixtral", "internvl", "minicpm-v", "step-1v", "yi-vision", "grok-vision", "grok-4", "grok-2-vision",
+}
+
+// ModelSupportsVision reports whether the given model id is heuristically
+// known to accept image input.
+func ModelSupportsVision(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if m == "" {
+		return false
+	}
+	for _, marker := range visionModelMarkers {
+		if strings.Contains(m, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// GenerationSupportsVision reports whether the resolved generation model can
+// accept image input: the explicit Vision flag OR the model-id heuristic.
+func (snap Snapshot) GenerationSupportsVision() bool {
+	if snap.Generation.Vision {
+		return true
+	}
+	return ModelSupportsVision(snap.Generation.Model)
+}
+
+// ResolvedGenerationModel returns the effective generation model id (after
+// applying provider defaults). Returns "" if the config cannot be loaded.
+func (s *Store) ResolvedGenerationModel(ctx context.Context) string {
+	snap, err := s.Effective(ctx)
+	if err != nil {
+		return ""
+	}
+	model := strings.TrimSpace(snap.Generation.Model)
+	if model == "" {
+		model = defaultGenerationModel(snap.Generation.Provider)
+	}
+	return model
+}
+
+// SupportsVision reports whether the effective generation model accepts image
+// input. Returns false if the config cannot be loaded.
+func (s *Store) SupportsVision(ctx context.Context) bool {
+	snap, err := s.Effective(ctx)
+	if err != nil {
+		return false
+	}
+	return snap.GenerationSupportsVision()
 }

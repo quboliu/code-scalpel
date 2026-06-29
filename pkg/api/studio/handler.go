@@ -13,12 +13,20 @@ import (
 
 // Handler binds Studio service methods to gin routes.
 type Handler struct {
-	service *Service
+	service     *Service
+	editService *EditService
 }
 
 // NewHandler creates a Studio handler.
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
+}
+
+// WithEditService attaches the AI-edit / capabilities service, enabling the
+// POST /studio/edit and GET /studio/capabilities routes.
+func (h *Handler) WithEditService(editService *EditService) *Handler {
+	h.editService = editService
+	return h
 }
 
 // RegisterRoutes installs /studio routes under the given group.
@@ -27,6 +35,10 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	g.Use(authMiddleware)
 	{
 		g.GET("/assets", h.ListAssets)
+		if h.editService != nil {
+			g.POST("/edit", h.Edit)
+			g.GET("/capabilities", h.Capabilities)
+		}
 	}
 }
 

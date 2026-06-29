@@ -267,7 +267,12 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	diagramParadigmHandler := diagramparadigmapi.NewHandler(diagramParadigmService)
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
 	docCreationHandler := doccreationapi.NewHandler(docCreationService)
-	studioHandler := studioapi.NewHandler(studioService)
+	// Studio AI-edit (ADR-0005/0006): single-shot annotation-driven edit against
+	// the runtime LLM (same resolution doc-creation uses) + vision capability
+	// reporting. EditService is always wired so /studio/capabilities can report
+	// vision=false when no model is configured; /studio/edit returns 503 then.
+	studioEditService := studioapi.NewEditService(llmProvider, r.runtimeConfig)
+	studioHandler := studioapi.NewHandler(studioService).WithEditService(studioEditService)
 	studioNodeHandler := studioapi.NewNodeHandler(studioNodeService)
 	labelHandler := labelapi.NewHandler(labelService)
 	generationHandler := generation.NewHandler(generationService)

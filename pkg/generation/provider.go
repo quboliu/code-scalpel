@@ -61,11 +61,30 @@ type executionSelection struct {
 
 // ChatMessage supports all OpenAI message roles including tool calls and tool results.
 type ChatMessage struct {
-	Role       string     `json:"role"`                   // system, user, assistant, tool
-	Content    *string    `json:"content,omitempty"`      // nullable for tool_calls-only assistant messages
-	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`   // assistant's tool invocations
-	ToolCallID string     `json:"tool_call_id,omitempty"` // for role=tool responses
-	Name       string     `json:"name,omitempty"`         // tool name for role=tool
+	Role       string      `json:"role"`                   // system, user, assistant, tool
+	Content    *string     `json:"content,omitempty"`      // nullable for tool_calls-only assistant messages
+	ToolCalls  []ToolCall  `json:"tool_calls,omitempty"`   // assistant's tool invocations
+	ToolCallID string      `json:"tool_call_id,omitempty"` // for role=tool responses
+	Name       string      `json:"name,omitempty"`         // tool name for role=tool
+	Images     []ImagePart `json:"images,omitempty"`       // optional image parts for vision-capable models
+}
+
+// ImagePart is an inline base64-encoded image attached to a ChatMessage.
+// It is additive: messages without images serialize exactly as before, and
+// providers that do not support vision simply ignore it.
+type ImagePart struct {
+	MediaType  string `json:"media_type"`  // e.g. "image/png", "image/jpeg"
+	DataBase64 string `json:"data_base64"` // raw base64 (no data: URI prefix)
+}
+
+// DataURI returns the image encoded as an RFC 2397 data URI, the form expected
+// by OpenAI-compatible image_url content parts.
+func (p ImagePart) DataURI() string {
+	mediaType := p.MediaType
+	if mediaType == "" {
+		mediaType = "image/png"
+	}
+	return "data:" + mediaType + ";base64," + p.DataBase64
 }
 
 // TextContent is a helper to create a ChatMessage content string pointer.

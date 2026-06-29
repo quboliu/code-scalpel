@@ -12,9 +12,6 @@ import (
 	"time"
 )
 
-// strPtr returns a pointer to the given string.
-func strPtr(s string) *string { return &s }
-
 // extractTokenUsage extracts token usage from a raw JSON map.
 func extractTokenUsage(raw map[string]any) TokenUsage {
 	getInt := func(key string) int {
@@ -115,7 +112,7 @@ func (c *OpenAICompatibleClient) chatURL() string {
 
 type oaiChatRequest struct {
 	Model         string            `json:"model"`
-	Messages      []oaiMessage      `json:"messages"`
+	Messages      []oaiOutMessage   `json:"messages"`
 	Stream        bool              `json:"stream"`
 	MaxTokens     int               `json:"max_tokens,omitempty"`
 	Temperature   float64           `json:"temperature,omitempty"`
@@ -128,12 +125,36 @@ type oaiStreamOptions struct {
 	IncludeUsage bool `json:"include_usage"`
 }
 
+// oaiMessage is the inbound (response / streaming delta) message shape. Content
+// is always a plain string here, so this type stays unchanged.
 type oaiMessage struct {
 	Role       string        `json:"role"`
 	Content    *string       `json:"content,omitempty"`
 	ToolCalls  []oaiToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string        `json:"tool_call_id,omitempty"`
 	Name       string        `json:"name,omitempty"`
+}
+
+// oaiOutMessage is the outbound (request) message shape. Content is `any` so it
+// can serialize either as a plain string (text-only — byte-identical to the
+// previous *string form) or as a content-parts array for vision messages.
+type oaiOutMessage struct {
+	Role       string        `json:"role"`
+	Content    any           `json:"content,omitempty"`
+	ToolCalls  []oaiToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string        `json:"tool_call_id,omitempty"`
+	Name       string        `json:"name,omitempty"`
+}
+
+// oaiContentPart is one element of a multimodal content array.
+type oaiContentPart struct {
+	Type     string       `json:"type"` // "text" | "image_url"
+	Text     string       `json:"text,omitempty"`
+	ImageURL *oaiImageURL `json:"image_url,omitempty"`
+}
+
+type oaiImageURL struct {
+	URL string `json:"url"` // data URI: data:<media_type>;base64,<data>
 }
 
 type oaiToolCall struct {
@@ -589,22 +610,44 @@ func (c *OpenAICompatibleClient) doStreamSimple(ctx context.Context, payload oai
 	}
 }
 
-func buildOAIMessages(req CompletionRequest) []oaiMessage {
-	msgs := make([]oaiMessage, 0, 2+len(req.History))
-	msgs = append(msgs, oaiMessage{Role: "system", Content: strPtr(req.SystemPrompt)})
+func buildOAIMessages(req CompletionRequest) []oaiOutMessage {
+	msgs := make([]oaiOutMessage, 0, 2+len(req.History))
+	msgs = append(msgs, oaiOutMessage{Role: "system", Content: req.SystemPrompt})
 	for _, h := range req.History {
-		msgs = append(msgs, oaiMessage{Role: h.Role, Content: strPtr(h.Content)})
+		msgs = append(msgs, oaiOutMessage{Role: h.Role, Content: h.Content})
 	}
-	msgs = append(msgs, oaiMessage{Role: "user", Content: strPtr(req.UserPrompt)})
+	msgs = append(msgs, oaiOutMessage{Role: "user", Content: req.UserPrompt})
 	return msgs
 }
 
-func chatMsgsToOAI(msgs []ChatMessage) []oaiMessage {
-	result := make([]oaiMessage, 0, len(msgs))
+func chatMsgsToOAI(msgs []ChatMessage) []oaiOutMessage {
+	result := make([]oaiOutMessage, 0, len(msgs))
 	for _, m := range msgs {
-		om := oaiMessage{
-			Role: m.Role, Content: m.Content,
-			ToolCallID: m.ToolCallID, Name: m.Name,
+		om := oaiOutMessage{
+			Role:       m.Role,
+			ToolCallID: m.ToolCallID,
+			Name:       m.Name,
+		}
+		switch {
+		case len(m.Images) > 0:
+			// Vision message → content-parts array. Leaving the existing
+			// text-only branch below untouched keeps non-image requests
+			// byte-identical to before.
+			parts := make([]oaiContentPart, 0, len(m.Images)+1)
+			if m.Content != nil && *m.Content != "" {
+				parts = append(parts, oaiContentPart{Type: "text", Text: *m.Content})
+			}
+			for _, img := range m.Images {
+				parts = append(parts, oaiContentPart{
+					Type:     "image_url",
+					ImageURL: &oaiImageURL{URL: img.DataURI()},
+				})
+			}
+			om.Content = parts
+		case m.Content != nil:
+			// Plain string content (omitempty + interface(nil) keep nil content
+			// fields omitted exactly as the previous *string form did).
+			om.Content = *m.Content
 		}
 		if len(m.ToolCalls) > 0 {
 			om.ToolCalls = make([]oaiToolCall, len(m.ToolCalls))

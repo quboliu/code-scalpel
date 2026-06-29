@@ -77,14 +77,22 @@ type anthropicMessage struct {
 }
 
 type anthropicContentBlock struct {
-	Type      string          `json:"type"` // "text", "tool_use", "tool_result"
-	Text      string          `json:"text,omitempty"`
-	ID        string          `json:"id,omitempty"`          // tool_use
-	Name      string          `json:"name,omitempty"`        // tool_use
-	Input     json.RawMessage `json:"input,omitempty"`       // tool_use
-	ToolUseID string          `json:"tool_use_id,omitempty"` // tool_result
-	Content   string          `json:"content,omitempty"`     // tool_result (simplified)
-	IsError   bool            `json:"is_error,omitempty"`    // tool_result
+	Type      string                `json:"type"` // "text", "image", "tool_use", "tool_result"
+	Text      string                `json:"text,omitempty"`
+	Source    *anthropicImageSource `json:"source,omitempty"`      // image
+	ID        string                `json:"id,omitempty"`          // tool_use
+	Name      string                `json:"name,omitempty"`        // tool_use
+	Input     json.RawMessage       `json:"input,omitempty"`       // tool_use
+	ToolUseID string                `json:"tool_use_id,omitempty"` // tool_result
+	Content   string                `json:"content,omitempty"`     // tool_result (simplified)
+	IsError   bool                  `json:"is_error,omitempty"`    // tool_result
+}
+
+// anthropicImageSource is the base64 image payload for an "image" content block.
+type anthropicImageSource struct {
+	Type      string `json:"type"`       // "base64"
+	MediaType string `json:"media_type"` // e.g. "image/png"
+	Data      string `json:"data"`       // raw base64
 }
 
 type anthropicTool struct {
@@ -522,6 +530,29 @@ func (c *AnthropicClient) convertMessages(msgs []ChatMessage) (string, []anthrop
 			}
 			blockJSON, _ := json.Marshal(blocks)
 			result = append(result, anthropicMessage{Role: "assistant", Content: blockJSON})
+			continue
+		}
+
+		// Multimodal message: emit text + image content blocks. Only taken when
+		// the message actually carries images, so text-only messages below keep
+		// serializing as a plain JSON string exactly as before.
+		if len(m.Images) > 0 {
+			var blocks []anthropicContentBlock
+			if text := derefStr(m.Content); text != "" {
+				blocks = append(blocks, anthropicContentBlock{Type: "text", Text: text})
+			}
+			for _, img := range m.Images {
+				blocks = append(blocks, anthropicContentBlock{
+					Type: "image",
+					Source: &anthropicImageSource{
+						Type:      "base64",
+						MediaType: img.MediaType,
+						Data:      img.DataBase64,
+					},
+				})
+			}
+			blockJSON, _ := json.Marshal(blocks)
+			result = append(result, anthropicMessage{Role: m.Role, Content: blockJSON})
 			continue
 		}
 
