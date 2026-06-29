@@ -252,6 +252,8 @@
     "noDescription": "暂无描述",
     "notAvailable": "无",
     "openGraph": "打开图谱",
+    "private": "私有",
+    "public": "公开",
     "retry": "重试",
     "search": "搜索",
     "unknown": "未知"
@@ -1192,6 +1194,7 @@
     "feedbackDescription": "为最新产物记录质量反馈，并把这些信息带到下一次修订。",
     "feedbackEmpty": "这个产物还没有反馈。",
     "feedbackError": "提交产物反馈失败。",
+    "noFeedback": "这个产物还没有反馈。",
     "feedbackRating": "评分",
     "feedbackRatingLabel": "评分",
     "feedbackRecentTitle": "最近反馈",

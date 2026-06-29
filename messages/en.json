@@ -252,6 +252,8 @@
     "noDescription": "No description",
     "notAvailable": "n/a",
     "openGraph": "Open Graph",
+    "private": "Private",
+    "public": "Public",
     "retry": "Retry",
     "search": "Search",
     "unknown": "unknown"
@@ -1192,6 +1194,7 @@
     "feedbackDescription": "Capture quality signals for the latest artifact and use them to guide the next revision.",
     "feedbackEmpty": "No feedback yet for this artifact.",
     "feedbackError": "Failed to submit artifact feedback.",
+    "noFeedback": "No feedback yet for this artifact.",
     "feedbackRating": "Rating",
     "feedbackRatingLabel": "Rating",
     "feedbackRecentTitle": "Recent Feedback",
