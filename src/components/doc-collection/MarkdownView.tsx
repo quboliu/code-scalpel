@@ -482,7 +482,7 @@ export interface MarkdownViewProps {
     /** 设置后，正文中的 `path/file.ext:line` 会 linkify 成 `${fileLinkBase}?path=&line=` 内链（切片5 深链）。 */
     fileLinkBase?: string
     /** 设置后，正文中的源码引用点击由宿主接管，例如 profile 页打开源码浮窗而不是跳转文件模块。 */
-    onFileReferenceClick?: (ref: { path: string; line?: number }) => void
+    onFileReferenceClick?: (ref: { path: string; line?: number }, event: ReactMouseEvent<HTMLAnchorElement>) => void
 }
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
@@ -565,7 +565,7 @@ export function MarkdownView({ markdown, className, theme = 'hf', compact = fals
                 onClick?.(event)
                 if (event.defaultPrevented || !filePath || !onFileReferenceClick) return
                 event.preventDefault()
-                onFileReferenceClick({ path: filePath, line: lineFromHref(href) })
+                onFileReferenceClick({ path: filePath, line: lineFromHref(href) }, event)
             }
             return href && href.startsWith('/')
                 ? <Link href={href} className={linkClassName} onClick={handleClick} {...rest}>{children}</Link>

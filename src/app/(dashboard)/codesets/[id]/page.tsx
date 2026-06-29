@@ -45,6 +45,14 @@ type SourcePreviewTarget = {
     requestedPath?: string
     line?: number
     column?: number
+    placement?: SourcePreviewPlacement
+}
+
+type SourcePreviewPlacement = {
+    left: number
+    top: number
+    width: number
+    height: number
 }
 
 const PROFILE_SOURCE_PREVIEW_THEME = {
@@ -95,6 +103,52 @@ function resolveProfileSourcePath(path: string, knownPaths: Set<string>) {
     const normalized = path.trim().replace(/^\/+/, '')
     if (!normalized || knownPaths.size === 0) return normalized
     return resolveRelativePath(normalized, knownPaths) || normalized
+}
+
+function clampNumber(value: number, min: number, max: number) {
+    return Math.min(Math.max(value, min), max)
+}
+
+function buildSourcePreviewPlacement({
+    anchor,
+    markdownBody,
+    scrollContainer,
+}: {
+    anchor?: HTMLElement | null
+    markdownBody?: HTMLElement | null
+    scrollContainer?: HTMLElement | null
+}): SourcePreviewPlacement | undefined {
+    if (typeof window === 'undefined') return undefined
+
+    const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
+    const margin = 18
+    const bodyRect = markdownBody?.getBoundingClientRect()
+    const scrollRect = scrollContainer?.getBoundingClientRect()
+    const anchorRect = anchor?.getBoundingClientRect()
+    const maxViewportWidth = Math.max(280, viewportWidth - margin * 2)
+    const width = clampNumber(bodyRect?.width || Math.min(720, maxViewportWidth), 280, maxViewportWidth)
+    const left = clampNumber(bodyRect?.left ?? margin, margin, Math.max(margin, viewportWidth - width - margin))
+    const naturalHeight = Math.round(width * 0.75)
+    const maxViewportHeight = Math.max(260, viewportHeight - margin * 2)
+    let height = clampNumber(naturalHeight, 260, Math.min(720, maxViewportHeight))
+    let top = anchorRect ? anchorRect.bottom + 4 : (scrollRect?.top ?? 88) + 14
+
+    const availableBelow = viewportHeight - top - margin
+    if (availableBelow < height) {
+        if (availableBelow >= 220) {
+            height = availableBelow
+        } else {
+            top = Math.max(margin, viewportHeight - height - margin)
+        }
+    }
+
+    return {
+        left,
+        top: Math.max(margin, top),
+        width,
+        height,
+    }
 }
 
 function ProfileSourceTreeNode({ node, depth, onOpenFile }: { node: FileNode; depth: number; onOpenFile: (target: SourcePreviewTarget) => void }) {
@@ -208,9 +262,6 @@ function ProfileSourcePreviewPopover({
         enabled: !!filePath && !!contentData && !contentData.is_binary,
         staleTime: 5 * 60 * 1000,
     })
-    const fileName = contentData?.name || fileLeaf(filePath)
-    const languageLabel = (contentData?.extension || fileName.split('.').pop() || 'text').replace(/^\./, '') || 'text'
-
     useEffect(() => {
         if (!target) return
         const onKeyDown = (event: KeyboardEvent) => {
@@ -222,14 +273,33 @@ function ProfileSourcePreviewPopover({
 
     if (!target) return null
 
+    const fileName = contentData?.name || fileLeaf(filePath)
+    const languageLabel = (contentData?.extension || fileName.split('.').pop() || 'text').replace(/^\./, '') || 'text'
+    const popoverStyle = target.placement
+        ? ({
+            ...PROFILE_SOURCE_PREVIEW_THEME,
+            left: target.placement.left,
+            top: target.placement.top,
+            width: target.placement.width,
+            height: target.placement.height,
+        } as CSSProperties)
+        : ({
+            ...PROFILE_SOURCE_PREVIEW_THEME,
+            left: '50%',
+            top: 104,
+            width: 'min(720px, calc(100vw - 36px))',
+            height: 'min(540px, calc(100vh - 122px))',
+            transform: 'translateX(-50%)',
+        } as CSSProperties)
+
     return (
         <div className="pointer-events-none fixed inset-0 z-50">
             <section
                 role="dialog"
                 aria-modal="false"
                 aria-labelledby="profile-source-preview-title"
-                className="dark pointer-events-auto fixed left-1/2 top-[104px] flex h-[min(68vh,720px)] w-[min(1080px,calc(100vw-36px))] -translate-x-1/2 flex-col overflow-hidden rounded-lg border border-white/10 bg-[#252a33] text-slate-100 shadow-[0_24px_80px_rgba(15,23,42,0.42)]"
-                style={PROFILE_SOURCE_PREVIEW_THEME}
+                className="profile-source-preview dark pointer-events-auto fixed flex flex-col overflow-hidden rounded-lg border border-white/10 bg-[#252a33] text-slate-100 shadow-[0_24px_80px_rgba(15,23,42,0.42)]"
+                style={popoverStyle}
             >
                 <header className="flex h-10 shrink-0 items-center gap-3 border-b border-white/10 bg-[#222731] px-3">
                     <FileIcon name={fileName} className="h-4 w-4 shrink-0" />
@@ -318,6 +388,7 @@ function ProfileCardReader({
     const [activeId, setActiveId] = useState('')
     const [previewTarget, setPreviewTarget] = useState<SourcePreviewTarget | null>(null)
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+    const markdownBodyRef = useRef<HTMLDivElement | null>(null)
     const { data: treeData } = useQuery({
         queryKey: ['file-tree', projectId],
         queryFn: () => api.files.tree(projectId),
@@ -329,13 +400,21 @@ function ProfileCardReader({
         return paths
     }, [treeData])
 
-    const openSourcePreview = useCallback((target: SourcePreviewTarget) => {
+    const openSourcePreview = useCallback((target: SourcePreviewTarget, event?: MouseEvent<HTMLAnchorElement>) => {
         const resolvedPath = resolveProfileSourcePath(target.path, knownFilePaths)
-        setPreviewTarget({
-            path: resolvedPath,
-            requestedPath: target.requestedPath || (resolvedPath !== target.path ? target.path : undefined),
-            line: target.line,
-            column: target.column,
+        const placement = buildSourcePreviewPlacement({
+            anchor: event?.currentTarget ?? null,
+            markdownBody: markdownBodyRef.current,
+            scrollContainer: scrollContainerRef.current,
+        })
+        setPreviewTarget((current) => {
+            return {
+                path: resolvedPath,
+                requestedPath: target.requestedPath || (resolvedPath !== target.path ? target.path : undefined),
+                line: target.line,
+                column: target.column,
+                placement: placement || target.placement || current?.placement,
+            }
         })
     }, [knownFilePaths])
 
@@ -444,14 +523,16 @@ function ProfileCardReader({
                             <BookOpenText className="h-4 w-4 shrink-0" />
                             <span className="truncate">{profilePath || 'project-profile.md'}</span>
                         </div>
-                        <MarkdownView
-                            markdown={markdown}
-                            className={PROFILE_PROSE_CLASS}
-                            headingAnchors
-                            headingIdPrefix={PROFILE_HEADING_PREFIX}
-                            fileLinkBase={fileLinkBase}
-                            onFileReferenceClick={openSourcePreview}
-                        />
+                        <div ref={markdownBodyRef}>
+                            <MarkdownView
+                                markdown={markdown}
+                                className={PROFILE_PROSE_CLASS}
+                                headingAnchors
+                                headingIdPrefix={PROFILE_HEADING_PREFIX}
+                                fileLinkBase={fileLinkBase}
+                                onFileReferenceClick={openSourcePreview}
+                            />
+                        </div>
                     </article>
                 </div>
 

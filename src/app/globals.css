@@ -660,6 +660,26 @@
 .dark .cm-gutters {
   color: rgb(75 85 99 / 1);
 }
+.profile-source-preview .cm-editor,
+.profile-source-preview .cm-scroller,
+.profile-source-preview .cm-gutters,
+.profile-source-preview .cm-gutter {
+  background: #252a33 !important;
+}
+.profile-source-preview .cm-gutters {
+  border-right: 1px solid rgb(255 255 255 / 0.06);
+  color: rgb(126 138 154 / 1);
+}
+.profile-source-preview .cm-gutterElement {
+  background: transparent !important;
+}
+.profile-source-preview .cm-activeLineGutter {
+  background: rgb(130 170 255 / 0.12) !important;
+  color: rgb(203 213 225 / 1);
+}
+.profile-source-preview .cm-activeLine {
+  background: rgb(130 170 255 / 0.08);
+}
 .cm-selectionBackground,
 .cm-editor .cm-selectionBackground {
   background: rgb(191 219 254 / 0.6) !important;
