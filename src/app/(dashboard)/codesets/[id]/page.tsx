@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
@@ -8,6 +8,7 @@ import {
     BookOpenText,
     ChevronDown,
     ChevronRight,
+    Code2,
     FolderOpen,
     Library,
     Loader2,
@@ -17,19 +18,32 @@ import { toast } from 'sonner'
 
 import { ApiError, api, type FileNode } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tag } from '@/components/hf/Tag'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { FileIcon, FILE_BROWSER_THEME_VARS } from '@/components/file-browser'
+import { CodeMirrorViewer, FileIcon, FILE_BROWSER_THEME_VARS } from '@/components/file-browser'
 
 const PROFILE_PROSE_CLASS = 'markdown-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
 
 interface OutlineNode extends MarkdownHeading {
     children: OutlineNode[]
+}
+
+type SourcePreviewTarget = {
+    path: string
+    line?: number
+    column?: number
 }
 
 function buildOutlineTree(headings: MarkdownHeading[]): OutlineNode[] {
@@ -59,7 +73,11 @@ function sortFileNodes(nodes: FileNode[] | undefined) {
     })
 }
 
-function ProfileSourceTreeNode({ node, depth, fileLinkBase }: { node: FileNode; depth: number; fileLinkBase: string }) {
+function fileLeaf(path: string) {
+    return path.split('/').filter(Boolean).pop() || path
+}
+
+function ProfileSourceTreeNode({ node, depth, onOpenFile }: { node: FileNode; depth: number; onOpenFile: (target: SourcePreviewTarget) => void }) {
     const [expanded, setExpanded] = useState(depth < 2)
     const paddingLeft = depth * 16 + 8
     if (node.type === 'dir') {
@@ -78,7 +96,7 @@ function ProfileSourceTreeNode({ node, depth, fileLinkBase }: { node: FileNode; 
                 {expanded ? (
                     <div>
                         {sortFileNodes(node.children).map((child) => (
-                            <ProfileSourceTreeNode key={`${child.type}:${child.path}`} node={child} depth={depth + 1} fileLinkBase={fileLinkBase} />
+                            <ProfileSourceTreeNode key={`${child.type}:${child.path}`} node={child} depth={depth + 1} onOpenFile={onOpenFile} />
                         ))}
                     </div>
                 ) : null}
@@ -87,20 +105,21 @@ function ProfileSourceTreeNode({ node, depth, fileLinkBase }: { node: FileNode; 
     }
 
     return (
-        <Link
-            href={`${fileLinkBase}?path=${encodeURIComponent(node.path)}`}
+        <button
+            type="button"
             className="flex w-full items-center gap-1.5 py-[3px] text-left text-[13px] leading-[22px] text-[var(--fb-text)] transition-colors outline-none hover:bg-[var(--fb-bg-hover)]"
             style={{ paddingLeft }}
             title={node.path}
+            onClick={() => onOpenFile({ path: node.path })}
         >
             <span className="w-4 shrink-0" />
             <FileIcon name={node.name} className="h-4 w-4 shrink-0" />
             <span className="truncate">{node.name}</span>
-        </Link>
+        </button>
     )
 }
 
-function ProfileSourceRail({ projectId, fileLinkBase }: { projectId: string; fileLinkBase: string }) {
+function ProfileSourceRail({ projectId, onOpenFile }: { projectId: string; onOpenFile: (target: SourcePreviewTarget) => void }) {
     const { locale } = useI18n()
     const zh = locale === 'zh'
     const { data: treeData, isLoading, error } = useQuery({
@@ -133,13 +152,108 @@ function ProfileSourceRail({ projectId, fileLinkBase }: { projectId: string; fil
                     <p className="px-3 py-4 text-[13px] leading-5 text-red-500">{zh ? '源码树加载失败。' : 'Failed to load source tree.'}</p>
                 ) : treeData?.root ? (
                     sortFileNodes(treeData.root.children).map((node) => (
-                        <ProfileSourceTreeNode key={`${node.type}:${node.path}`} node={node} depth={0} fileLinkBase={fileLinkBase} />
+                        <ProfileSourceTreeNode key={`${node.type}:${node.path}`} node={node} depth={0} onOpenFile={onOpenFile} />
                     ))
                 ) : (
                     <p className="px-3 py-4 text-[12px] leading-5 text-[var(--fb-text-muted)]">{zh ? '暂无源码树。' : 'No source tree.'}</p>
                 )}
             </nav>
         </aside>
+    )
+}
+
+function ProfileSourcePreviewDialog({
+    projectId,
+    target,
+    onOpenChange,
+    onOpenFile,
+}: {
+    projectId: string
+    target: SourcePreviewTarget | null
+    onOpenChange: (open: boolean) => void
+    onOpenFile: (target: SourcePreviewTarget) => void
+}) {
+    const { locale } = useI18n()
+    const zh = locale === 'zh'
+    const filePath = target?.path || ''
+    const { data: contentData, isLoading, error, refetch } = useQuery({
+        queryKey: ['profile-source-preview', projectId, filePath],
+        queryFn: () => api.files.content(projectId, filePath),
+        enabled: !!filePath,
+        staleTime: 5 * 60 * 1000,
+    })
+    const { data: declarationsData } = useQuery({
+        queryKey: ['profile-source-preview-declarations', projectId, filePath],
+        queryFn: () => api.graph.analysis.fileDeclarations(projectId, filePath),
+        enabled: !!filePath && !!contentData && !contentData.is_binary,
+        staleTime: 5 * 60 * 1000,
+    })
+    const fileName = contentData?.name || fileLeaf(filePath)
+
+    return (
+        <Dialog open={!!target} onOpenChange={onOpenChange}>
+            <DialogContent
+                className="flex h-[82vh] max-h-[860px] w-[92vw] max-w-6xl flex-col gap-0 overflow-hidden p-0"
+                style={FILE_BROWSER_THEME_VARS as CSSProperties}
+            >
+                <DialogHeader className="shrink-0 border-b border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-4 py-3 pr-12 text-left">
+                    <DialogTitle className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--fb-text-heading)]">
+                        <FileIcon name={fileName} className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{fileName}</span>
+                    </DialogTitle>
+                    <DialogDescription className="sr-only">
+                        {zh ? '源码预览浮窗' : 'Source preview dialog'}
+                    </DialogDescription>
+                    <div className="truncate font-mono text-[11px] leading-5 text-[var(--fb-text-muted)]" title={filePath}>
+                        {filePath}
+                        {target?.line ? `:${target.line}` : ''}
+                    </div>
+                </DialogHeader>
+
+                <div className="min-h-0 flex-1 bg-[var(--fb-bg)]">
+                    {isLoading ? (
+                        <div className="flex h-full items-center justify-center gap-2 text-[13px] text-[var(--fb-text-muted)]">
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            {zh ? '正在加载源码...' : 'Loading source...'}
+                        </div>
+                    ) : error ? (
+                        <div className="flex h-full items-center justify-center px-6">
+                            <div className="max-w-md border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+                                <div className="font-semibold">{zh ? '源码加载失败' : 'Failed to load source'}</div>
+                                <div className="mt-1 break-words text-xs">{error instanceof Error ? error.message : String(error)}</div>
+                                <Button type="button" variant="outline" size="sm" className="mt-3 h-8 rounded-lg bg-white" onClick={() => refetch()}>
+                                    {zh ? '重试' : 'Retry'}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : contentData?.is_binary ? (
+                        <div className="flex h-full items-center justify-center px-6">
+                            <div className="border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-5 text-center">
+                                <Code2 className="mx-auto h-8 w-8 text-[var(--fb-text-muted)]" />
+                                <p className="mt-3 text-sm font-medium text-[var(--fb-text)]">{zh ? '二进制文件无法预览' : 'Binary file cannot be previewed'}</p>
+                            </div>
+                        </div>
+                    ) : contentData ? (
+                        <CodeMirrorViewer
+                            content={contentData.content}
+                            fileName={fileName}
+                            extension={contentData.extension || ''}
+                            targetLine={target?.line ?? null}
+                            targetColumn={target?.column ?? null}
+                            truncated={contentData.truncated}
+                            locale={locale}
+                            projectId={projectId}
+                            declarations={declarationsData || undefined}
+                            onGoToDefinition={(file, line, column) => onOpenFile({ path: file, line, column })}
+                        />
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">
+                            {zh ? '暂无源码内容。' : 'No source content.'}
+                        </div>
+                    )}
+                </div>
+            </DialogContent>
+        </Dialog>
     )
 }
 
@@ -157,7 +271,16 @@ function ProfileCardReader({
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
     const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
     const [activeId, setActiveId] = useState('')
+    const [previewTarget, setPreviewTarget] = useState<SourcePreviewTarget | null>(null)
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+
+    const openSourcePreview = useCallback((target: SourcePreviewTarget) => {
+        setPreviewTarget({
+            path: target.path,
+            line: target.line,
+            column: target.column,
+        })
+    }, [])
 
     useEffect(() => {
         setActiveId(headings[0]?.id || '')
@@ -241,40 +364,51 @@ function ProfileCardReader({
     )
 
     return (
-        <div
-            className="grid h-full min-h-0 overflow-hidden border-t border-[var(--fb-border)] bg-[var(--fb-bg)] lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]"
-            style={FILE_BROWSER_THEME_VARS as CSSProperties}
-        >
-            <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
-                <div className="flex h-11 shrink-0 items-center gap-2 border-b border-gray-100 px-3">
-                    <BookOpenText className="h-4 w-4 text-gray-400" />
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Outline</span>
-                </div>
-                <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
-                    {outlineTree.length > 0 ? renderOutlineNodes(outlineTree) : (
-                        <p className="px-2 py-2 text-xs text-gray-400">No outline</p>
-                    )}
-                </nav>
-            </aside>
-
-            <div ref={scrollContainerRef} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white">
-                <article className="mx-auto w-full max-w-3xl px-5 py-6 lg:px-8">
-                    <div className="mb-5 flex items-center gap-2 text-sm text-gray-500">
-                        <BookOpenText className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{profilePath || 'project-profile.md'}</span>
+        <>
+            <div
+                className="grid h-full min-h-0 overflow-hidden border-t border-[var(--fb-border)] bg-[var(--fb-bg)] lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]"
+                style={FILE_BROWSER_THEME_VARS as CSSProperties}
+            >
+                <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
+                    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-gray-100 px-3">
+                        <BookOpenText className="h-4 w-4 text-gray-400" />
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Outline</span>
                     </div>
-                    <MarkdownView
-                        markdown={markdown}
-                        className={PROFILE_PROSE_CLASS}
-                        headingAnchors
-                        headingIdPrefix={PROFILE_HEADING_PREFIX}
-                        fileLinkBase={fileLinkBase}
-                    />
-                </article>
-            </div>
+                    <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
+                        {outlineTree.length > 0 ? renderOutlineNodes(outlineTree) : (
+                            <p className="px-2 py-2 text-xs text-gray-400">No outline</p>
+                        )}
+                    </nav>
+                </aside>
 
-            <ProfileSourceRail projectId={projectId} fileLinkBase={fileLinkBase} />
-        </div>
+                <div ref={scrollContainerRef} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white">
+                    <article className="mx-auto w-full max-w-3xl px-5 py-6 lg:px-8">
+                        <div className="mb-5 flex items-center gap-2 text-sm text-gray-500">
+                            <BookOpenText className="h-4 w-4 shrink-0" />
+                            <span className="truncate">{profilePath || 'project-profile.md'}</span>
+                        </div>
+                        <MarkdownView
+                            markdown={markdown}
+                            className={PROFILE_PROSE_CLASS}
+                            headingAnchors
+                            headingIdPrefix={PROFILE_HEADING_PREFIX}
+                            fileLinkBase={fileLinkBase}
+                            onFileReferenceClick={openSourcePreview}
+                        />
+                    </article>
+                </div>
+
+                <ProfileSourceRail projectId={projectId} onOpenFile={openSourcePreview} />
+            </div>
+            <ProfileSourcePreviewDialog
+                projectId={projectId}
+                target={previewTarget}
+                onOpenChange={(open) => {
+                    if (!open) setPreviewTarget(null)
+                }}
+                onOpenFile={openSourcePreview}
+            />
+        </>
     )
 }
 

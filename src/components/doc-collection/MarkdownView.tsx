@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { isValidElement, useMemo, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react'
+import { isValidElement, useMemo, type ComponentPropsWithoutRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { PluggableList } from 'unified'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -260,6 +260,28 @@ function sourceRefUrl(path: string, line: string, base: string, sourceCitation =
     return `${base}?${params.toString()}`
 }
 
+function filePathFromHref(href: string | undefined): string | null {
+    if (!href) return null
+    try {
+        const url = new URL(href, 'http://codescalpel.local')
+        return url.searchParams.get('path')
+    } catch {
+        return null
+    }
+}
+
+function lineFromHref(href: string | undefined): number | undefined {
+    if (!href) return undefined
+    try {
+        const url = new URL(href, 'http://codescalpel.local')
+        const raw = url.searchParams.get('line')
+        const line = raw ? Number(raw) : NaN
+        return Number.isFinite(line) && line > 0 ? line : undefined
+    } catch {
+        return undefined
+    }
+}
+
 function refUrl(matched: string, base: string): string {
     const colon = matched.lastIndexOf(':')
     const path = matched.slice(0, colon)
@@ -459,6 +481,8 @@ export interface MarkdownViewProps {
     bodyStyle?: CSSProperties
     /** 设置后，正文中的 `path/file.ext:line` 会 linkify 成 `${fileLinkBase}?path=&line=` 内链（切片5 深链）。 */
     fileLinkBase?: string
+    /** 设置后，正文中的源码引用点击由宿主接管，例如 profile 页打开源码浮窗而不是跳转文件模块。 */
+    onFileReferenceClick?: (ref: { path: string; line?: number }) => void
 }
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
@@ -510,7 +534,7 @@ function sourceCitationClassName(className?: string) {
     )
 }
 
-export function MarkdownView({ markdown, className, theme = 'hf', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle, fileLinkBase }: MarkdownViewProps) {
+export function MarkdownView({ markdown, className, theme = 'hf', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle, fileLinkBase, onFileReferenceClick }: MarkdownViewProps) {
     const headingCounts: Record<string, number> = {}
 
     const remarkPlugins = useMemo(
@@ -532,13 +556,20 @@ export function MarkdownView({ markdown, className, theme = 'hf', compact = fals
     const components = {
         pre: (props: ComponentPropsWithoutRef<'pre'>) => <Pre {...props} renderDiagrams={!preview} />,
         img: MarkdownImage,
-        // 内链（/ 开头，如切片5 的 file:line 深链）走 next/link 做 SPA 导航；其余（# 锚点 / 外链）原样。
-        a: ({ href, children, node: _node, className, ...rest }: ComponentPropsWithoutRef<'a'> & { node?: unknown; 'data-source-citation'?: string }) => {
+        // 内链（/ 开头，如切片5 的 file:line 深链）默认走 next/link；宿主可接管源码引用点击。
+        a: ({ href, children, node: _node, className, onClick, ...rest }: ComponentPropsWithoutRef<'a'> & { node?: unknown; 'data-source-citation'?: string; 'data-file-ref'?: string }) => {
             const isSourceCitation = rest['data-source-citation'] === 'true'
             const linkClassName = isSourceCitation ? sourceCitationClassName(className) : className
+            const filePath = typeof rest['data-file-ref'] === 'string' ? rest['data-file-ref'] : filePathFromHref(href)
+            const handleClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+                onClick?.(event)
+                if (event.defaultPrevented || !filePath || !onFileReferenceClick) return
+                event.preventDefault()
+                onFileReferenceClick({ path: filePath, line: lineFromHref(href) })
+            }
             return href && href.startsWith('/')
-                ? <Link href={href} className={linkClassName} {...rest}>{children}</Link>
-                : <a href={href} className={linkClassName} {...rest}>{children}</a>
+                ? <Link href={href} className={linkClassName} onClick={handleClick} {...rest}>{children}</Link>
+                : <a href={href} className={linkClassName} onClick={handleClick} {...rest}>{children}</a>
         },
         ...(headingAnchors ? {
             h1: (props: ComponentPropsWithoutRef<'h1'>) => renderHeading('h1', props, headingCounts, headingIdPrefix),
