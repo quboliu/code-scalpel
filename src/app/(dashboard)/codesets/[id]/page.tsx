@@ -1,39 +1,27 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import {
     BookOpenText,
-    CheckCircle2,
-    Check,
-    ChevronDown,
-    Copy,
-    Clock3,
     FolderOpen,
     Library,
     Loader2,
-    Play,
-    RefreshCw,
     WandSparkles,
-    XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { ApiError, api, type ArtifactProductStatusItem, type FileNode, type Job, type SourceUnchangedConflict } from '@/lib/api'
+import { ApiError, api, type FileNode } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tag } from '@/components/hf/Tag'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
-import { cn, formatDate } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { FileIcon } from '@/components/file-browser/file-icon'
-import {
-    useStoredEditorPaddingX,
-    SPACE_EDITOR_PADDING_X_DEFAULT,
-} from './space/_hooks/use-stored-padding'
 
 const PROFILE_PROSE_CLASS = 'markdown-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
@@ -60,68 +48,6 @@ function buildOutlineTree(headings: MarkdownHeading[]): OutlineNode[] {
 
 function isActiveBranch(node: OutlineNode, activeId: string): boolean {
     return node.id === activeId || node.children.some((child) => isActiveBranch(child, activeId))
-}
-
-function productStatusTone(status: string) {
-    switch (status) {
-        case 'success':
-        case 'ready':
-            return 'bg-emerald-500'
-        case 'generating':
-        case 'running':
-        case 'queued':
-            return 'bg-blue-500'
-        case 'failed':
-            return 'bg-red-500'
-        default:
-            return 'bg-gray-300'
-    }
-}
-
-function jobTone(status?: string) {
-    switch (status) {
-        case 'success':
-            return 'border-emerald-200 bg-emerald-50 text-emerald-700'
-        case 'processing':
-        case 'pending':
-            return 'border-blue-200 bg-blue-50 text-blue-700'
-        case 'failed':
-        case 'timeout':
-            return 'border-red-200 bg-red-50 text-red-700'
-        default:
-            return 'border-gray-200 bg-gray-50 text-gray-600'
-    }
-}
-
-function latestJobIcon(status?: string) {
-    if (status === 'success') return <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-    if (status === 'processing' || status === 'pending') return <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
-    if (status === 'failed' || status === 'timeout') return <XCircle className="h-4 w-4 text-red-500" />
-    return <Clock3 className="h-4 w-4 text-gray-400" />
-}
-
-function trackProductLabel(track: string | undefined, key: string, locale: string) {
-    const zh = locale === 'zh'
-    if (key === 'knowledge_graph') return zh ? 'graph 布局' : 'graph layout'
-    switch (track || key) {
-        case 'profile':
-            return 'Profile'
-        case 'lexicon':
-            return zh ? '术语册' : 'Lexicon'
-        case 'diagram':
-            return zh ? '图表' : 'Diagram'
-        default:
-            return key
-    }
-}
-
-function ActionPanel({ title, children }: { title: string; children: ReactNode }) {
-    return (
-        <section className="border-b border-gray-100 py-4 last:border-b-0">
-            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{title}</h2>
-            {children}
-        </section>
-    )
 }
 
 function sortFileNodes(nodes: FileNode[] | undefined) {
@@ -168,50 +94,20 @@ function ProfileSourceTreeNode({ node, depth, fileLinkBase }: { node: FileNode; 
 function ProfileSourceRail({ projectId, fileLinkBase }: { projectId: string; fileLinkBase: string }) {
     const { locale } = useI18n()
     const zh = locale === 'zh'
-    const [copied, setCopied] = useState(false)
     const { data: treeData, isLoading, error } = useQuery({
         queryKey: ['file-tree', projectId],
         queryFn: () => api.files.tree(projectId),
         staleTime: 10 * 60 * 1000,
     })
 
-    const copyBadge = async () => {
-        const origin = typeof window !== 'undefined' ? window.location.origin : ''
-        const badge = `[![Code Scalpel](https://img.shields.io/badge/Code%20Scalpel-Profile-111827)](${origin}/codesets/${projectId})`
-        await navigator.clipboard.writeText(badge)
-        setCopied(true)
-        toast.success(zh ? 'README badge 已复制' : 'README badge copied')
-        window.setTimeout(() => setCopied(false), 1600)
-    }
-
     return (
-        <aside className="hidden min-h-0 border-l border-gray-100 bg-white lg:flex lg:flex-col">
-            <section className="border-b border-gray-100 px-4 py-4">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                    {zh ? 'README 徽章' : 'README badge'}
-                </h2>
-                <div className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-3">
-                    <p className="text-sm font-semibold text-emerald-950">Code Scalpel</p>
-                    <p className="mt-1 text-xs leading-5 text-emerald-700">
-                        {zh ? '把 Profile 入口加到仓库 README。' : 'Add this Profile entry to the repository README.'}
-                    </p>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={copyBadge}
-                        className="mt-3 h-8 w-full gap-1.5 rounded-lg border-emerald-200 bg-white text-xs text-emerald-900 hover:bg-emerald-100"
-                    >
-                        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        {copied ? (zh ? '已复制' : 'Copied') : (zh ? '复制 Markdown' : 'Copy Markdown')}
-                    </Button>
-                </div>
-            </section>
-
+        <aside className="hidden min-h-0 border-l border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
             <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-gray-100 px-4">
                 <div className="flex min-w-0 items-center gap-2">
                     <FolderOpen className="h-4 w-4 shrink-0 text-gray-400" />
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Source</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                        {zh ? '源码文件' : 'Source files'}
+                    </span>
                 </div>
                 {treeData ? (
                     <span className="shrink-0 text-[10px] font-medium text-gray-400">
@@ -242,19 +138,17 @@ function ProfileCardReader({
     markdown,
     fileLinkBase,
     projectId,
-    leftRail,
+    profilePath,
 }: {
     markdown: string
     fileLinkBase: string
     projectId: string
-    leftRail: ReactNode
+    profilePath?: string
 }) {
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
     const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
     const [activeId, setActiveId] = useState('')
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-    const paddingX = useStoredEditorPaddingX(SPACE_EDITOR_PADDING_X_DEFAULT)
-    const profileBodyStyle = useMemo(() => ({ paddingInline: `${paddingX}px` }), [paddingX])
 
     useEffect(() => {
         setActiveId(headings[0]?.id || '')
@@ -293,7 +187,7 @@ function ProfileCardReader({
         }
     }, [headings])
 
-    const scrollToHeading = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    const scrollToHeading = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
         event.preventDefault()
         const container = scrollContainerRef.current
         const target = document.getElementById(id)
@@ -338,31 +232,33 @@ function ProfileCardReader({
     )
 
     return (
-        <div className="grid h-[calc(100vh-5.5rem)] min-h-[680px] overflow-hidden border border-gray-100 bg-white lg:grid-cols-[280px_minmax(0,1fr)_320px]">
-            <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/70 lg:flex lg:flex-col">
-                <div className="min-h-0 flex-1 overflow-y-auto px-3">
-                    {leftRail}
-                </div>
-                <div className="flex h-11 shrink-0 items-center gap-2 border-y border-gray-100 px-3">
+        <div className="grid h-full min-h-[680px] overflow-hidden border-t border-gray-100 bg-white lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]">
+            <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
+                <div className="flex h-11 shrink-0 items-center gap-2 border-b border-gray-100 px-3">
                     <BookOpenText className="h-4 w-4 text-gray-400" />
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Profile outline</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Outline</span>
                 </div>
-                <nav className="min-h-0 flex-[1.2] overflow-y-auto px-2 py-2">
+                <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
                     {outlineTree.length > 0 ? renderOutlineNodes(outlineTree) : (
                         <p className="px-2 py-2 text-xs text-gray-400">No outline</p>
                     )}
                 </nav>
             </aside>
 
-            <div ref={scrollContainerRef} className="min-h-0 overflow-y-auto py-5">
-                <MarkdownView
-                    markdown={markdown}
-                    className={PROFILE_PROSE_CLASS}
-                    headingAnchors
-                    headingIdPrefix={PROFILE_HEADING_PREFIX}
-                    bodyStyle={profileBodyStyle}
-                    fileLinkBase={fileLinkBase}
-                />
+            <div ref={scrollContainerRef} className="min-h-0 overflow-y-auto bg-white">
+                <article className="mx-auto w-full max-w-3xl px-5 py-6 lg:px-8">
+                    <div className="mb-5 flex items-center gap-2 text-sm text-gray-500">
+                        <BookOpenText className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{profilePath || 'project-profile.md'}</span>
+                    </div>
+                    <MarkdownView
+                        markdown={markdown}
+                        className={PROFILE_PROSE_CLASS}
+                        headingAnchors
+                        headingIdPrefix={PROFILE_HEADING_PREFIX}
+                        fileLinkBase={fileLinkBase}
+                    />
+                </article>
             </div>
 
             <ProfileSourceRail projectId={projectId} fileLinkBase={fileLinkBase} />
@@ -431,19 +327,9 @@ export default function ProjectDetailPage() {
     const queryClient = useQueryClient()
     const zh = locale === 'zh'
 
-    const [algorithm, setAlgorithm] = useState('cha')
-    const [filterStdlib, setFilterStdlib] = useState(false)
-    const [showAnalysisOptions, setShowAnalysisOptions] = useState(false)
-
     const { data: project, isLoading: projectLoading } = useQuery({
         queryKey: ['project', projectId],
         queryFn: () => api.projects.get(projectId),
-    })
-
-    const { data: jobsData } = useQuery({
-        queryKey: ['jobs', projectId],
-        queryFn: () => api.jobs.list(projectId),
-        refetchInterval: 4000,
     })
 
     const { data: profileCard } = useQuery({
@@ -453,38 +339,10 @@ export default function ProjectDetailPage() {
         refetchInterval: (query) => query.state.data?.status?.status === 'generating' ? 3000 : false,
     })
 
-    const { data: artifactStatus, isLoading: artifactStatusLoading } = useQuery({
-        queryKey: ['artifact-product-status', projectId],
-        queryFn: () => api.artifacts.status(projectId),
-        refetchInterval: (query) => query.state.data?.items.some((item) => item.status === 'generating') ? 5000 : false,
-    })
-
-    const jobs = useMemo(() => jobsData?.jobs || [], [jobsData])
-    const artifactItems = useMemo(() => artifactStatus?.items || [], [artifactStatus])
-    const stats = useMemo(() => {
-        const success = jobs.filter((job: Job) => job.status === 'success').length
-        const failed = jobs.filter((job: Job) => job.status === 'failed' || job.status === 'timeout').length
-        const running = jobs.filter((job: Job) => job.status === 'processing' || job.status === 'pending').length
-        return { success, failed, running, total: jobs.length, latest: jobs[0] }
-    }, [jobs])
-
-    const analyzeMutation = useMutation({
-        mutationFn: (force: boolean) => api.jobs.create(
-            projectId,
-            project?.language || 'go',
-            force,
-            { algorithm, filter_stdlib: filterStdlib },
-        ),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['jobs', projectId] })
-        },
-    })
-
     const profileCardMutation = useMutation({
         mutationFn: () => api.artifacts.rerunTrack(projectId, 'profile'),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['space-profile-card', projectId, locale] })
-            queryClient.invalidateQueries({ queryKey: ['artifact-product-status', projectId] })
             toast.success(zh ? 'Profile 生成已触发' : 'Profile generation started')
         },
         onError: (err) => {
@@ -495,52 +353,6 @@ export default function ProjectDetailPage() {
             }
         },
     })
-
-    const artifactMutation = useMutation({
-        mutationFn: async (item: ArtifactProductStatusItem) => {
-            if (item.key === 'knowledge_graph') {
-                return api.graph.rebuildLayout(projectId)
-            }
-            if (!item.track) throw new Error(zh ? '该产物不能重跑' : 'This artifact cannot be rerun')
-            return api.artifacts.rerunTrack(projectId, item.track)
-        },
-        onSuccess: (_data, item) => {
-            queryClient.invalidateQueries({ queryKey: ['artifact-product-status', projectId] })
-            if (item.track === 'profile') {
-                queryClient.invalidateQueries({ queryKey: ['space-profile-card', projectId, locale] })
-            }
-            toast.success(zh ? `${trackProductLabel(item.track, item.key, locale)} 已触发` : `${trackProductLabel(item.track, item.key, locale)} started`)
-        },
-        onError: (err) => {
-            if (err instanceof ApiError && err.status === 409) {
-                toast.info(zh ? '任务已在运行中' : 'Task is already running')
-            } else {
-                toast.error(err instanceof Error ? err.message : (zh ? '触发失败' : 'Failed to start'))
-            }
-        },
-    })
-
-    const handleAnalyze = async () => {
-        try {
-            await analyzeMutation.mutateAsync(false)
-        } catch (err) {
-            if (err instanceof ApiError && err.status === 409) {
-                const body = err.body as SourceUnchangedConflict | undefined
-                if (body?.error_code === 'source_unchanged') {
-                    toast.info(t('projectOverview.sourceUnchangedNotice'))
-                    if (!window.confirm(t('projectOverview.sourceUnchangedConfirm'))) return
-                    try {
-                        await analyzeMutation.mutateAsync(true)
-                        return
-                    } catch (forceErr) {
-                        toast.error(forceErr instanceof Error ? forceErr.message : t('projectOverview.analyzeFallback'))
-                        return
-                    }
-                }
-            }
-            toast.error(err instanceof Error ? err.message : t('projectOverview.analyzeFallback'))
-        }
-    }
 
     if (projectLoading) {
         return (
@@ -570,171 +382,15 @@ export default function ProjectDetailPage() {
         : `/codesets/${projectId}/space`
     const profileGenerating = profileCard?.status?.status === 'generating' || profileCard?.status?.status === 'queued'
     const profileMarkdown = profileCard?.found ? profileCard.content?.content || '' : ''
-    const latestJob = stats.latest
-
-    const profileLeftRail = (
-        <>
-                <ActionPanel title={zh ? '主要操作' : 'Primary actions'}>
-                    <div className="space-y-2">
-                        <div className="relative">
-                            <div className="flex">
-                                <Button
-                                    size="sm"
-                                    onClick={handleAnalyze}
-                                    isLoading={analyzeMutation.isPending}
-                                    className="h-8 flex-1 rounded-l-lg rounded-r-none px-3"
-                                >
-                                    <Play className="mr-1.5 h-3.5 w-3.5" />
-                                    {t('projectOverview.triggerJob')}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-8 rounded-l-none rounded-r-lg border-l-0 border-gray-200 bg-white px-2.5"
-                                    onClick={() => setShowAnalysisOptions((open) => !open)}
-                                    aria-label={zh ? '分析选项' : 'Analysis options'}
-                                >
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                </Button>
-                            </div>
-                            {showAnalysisOptions ? (
-                                <div className="absolute right-0 top-full z-20 mt-2 w-full rounded-lg border border-gray-100 bg-white p-3 shadow-lg">
-                                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                                        {zh ? '分析选项' : 'Analysis options'}
-                                    </p>
-                                    <div className="space-y-2.5">
-                                        <div>
-                                            <label className="mb-1 block text-xs text-gray-500">{zh ? '算法' : 'Algorithm'}</label>
-                                            <select
-                                                value={algorithm}
-                                                onChange={(event) => setAlgorithm(event.target.value)}
-                                                className="h-8 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-950 outline-none"
-                                            >
-                                                <option value="cha">CHA</option>
-                                                <option value="rta">RTA</option>
-                                                <option value="static">Static</option>
-                                                <option value="vta">VTA</option>
-                                            </select>
-                                        </div>
-                                        <label className="flex cursor-pointer items-center gap-2 text-xs text-gray-700">
-                                            <input
-                                                type="checkbox"
-                                                checked={filterStdlib}
-                                                onChange={(event) => setFilterStdlib(event.target.checked)}
-                                                className="h-3.5 w-3.5 rounded border-gray-300"
-                                            />
-                                            {zh ? '过滤标准库' : 'Filter stdlib'}
-                                        </label>
-                                    </div>
-                                </div>
-                            ) : null}
-                        </div>
-
-                    </div>
-                </ActionPanel>
-
-                <ActionPanel title={zh ? '产物' : 'Artifacts'}>
-                    {artifactStatusLoading ? (
-                        <div className="space-y-2">
-                            {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-9 rounded-lg" />)}
-                        </div>
-                    ) : artifactItems.length > 0 ? (
-                        <div className="space-y-1.5">
-                            {artifactItems.map((item) => {
-                                const pending = artifactMutation.isPending && artifactMutation.variables?.key === item.key
-                                return (
-                                    <div key={item.key} className="flex items-center gap-2 rounded-lg border border-gray-100 bg-white px-2.5 py-2">
-                                        <span className={cn('h-2 w-2 shrink-0 rounded-full', productStatusTone(item.status))} />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate text-xs font-semibold text-gray-900">
-                                                {trackProductLabel(item.track, item.key, locale)}
-                                            </p>
-                                            <p className="truncate text-[11px] text-gray-400">{item.status_label || item.status}</p>
-                                        </div>
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="ghost"
-                                            disabled={pending || !item.can_rerun}
-                                            onClick={() => artifactMutation.mutate(item)}
-                                            className="h-7 w-7 shrink-0"
-                                            title={zh ? '重跑' : 'Rerun'}
-                                        >
-                                            {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                                        </Button>
-                                    </div>
-                                )
-                            })}
-                        </div>
-                    ) : (
-                        <p className="text-xs leading-5 text-gray-500">{zh ? '暂无产物状态。' : 'No artifact status yet.'}</p>
-                    )}
-                </ActionPanel>
-
-                <ActionPanel title={zh ? '分析健康度' : 'Analysis health'}>
-                    <div className="grid grid-cols-4 gap-1.5 text-center">
-                        {[
-                            { label: zh ? '成功' : 'OK', value: stats.success, className: 'text-emerald-600' },
-                            { label: zh ? '运行' : 'Run', value: stats.running, className: 'text-blue-600' },
-                            { label: zh ? '失败' : 'Fail', value: stats.failed, className: 'text-red-600' },
-                            { label: zh ? '总数' : 'All', value: stats.total, className: 'text-gray-900' },
-                        ].map((metric) => (
-                            <div key={metric.label} className="rounded-lg border border-gray-100 bg-gray-50 px-2 py-2">
-                                <p className={cn('text-base font-semibold tabular-nums', metric.className)}>{metric.value}</p>
-                                <p className="text-[10px] font-medium text-gray-400">{metric.label}</p>
-                            </div>
-                        ))}
-                    </div>
-
-                    <div className="mt-3 rounded-lg border border-gray-100 bg-white p-3">
-                        <div className="flex items-center gap-2">
-                            {latestJobIcon(latestJob?.status)}
-                            <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-semibold', jobTone(latestJob?.status))}>
-                                {latestJob?.status || (zh ? '无任务' : 'No jobs')}
-                            </span>
-                            {latestJob ? <span className="ml-auto text-[11px] text-gray-400">{formatDate(latestJob.created_at, locale)}</span> : null}
-                        </div>
-                        {latestJob?.status === 'processing' ? (
-                            <div className="mt-2 flex items-center gap-2">
-                                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100">
-                                    <div className="h-full rounded-full bg-blue-500" style={{ width: `${latestJob.progress || 0}%` }} />
-                                </div>
-                                <span className="text-[11px] font-medium tabular-nums text-blue-600">{latestJob.progress || 0}%</span>
-                            </div>
-                        ) : null}
-                        {latestJob?.error_message ? (
-                            <p className="mt-2 line-clamp-2 text-xs leading-5 text-red-600">{latestJob.error_message}</p>
-                        ) : null}
-                    </div>
-                </ActionPanel>
-
-                <ActionPanel title={zh ? '项目' : 'Project'}>
-                    <div className="space-y-2 text-xs text-gray-500">
-                        <div className="flex items-center justify-between gap-3">
-                            <span>{zh ? '语言' : 'Language'}</span>
-                            <Tag label={project.language || t('common.notAvailable')} variant="language" value={project.language || undefined} />
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                            <span>{zh ? '来源' : 'Source'}</span>
-                            <span className="truncate text-gray-900">{project.source_type === 'git_url' ? (zh ? 'Git 仓库' : 'Git repository') : (zh ? 'ZIP 上传' : 'ZIP upload')}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                            <span>{zh ? '可见性' : 'Visibility'}</span>
-                            <span className="text-gray-900">{project.visibility === 'private' ? (zh ? '私有' : 'Private') : (zh ? '公开' : 'Public')}</span>
-                        </div>
-                    </div>
-                </ActionPanel>
-        </>
-    )
 
     return (
-        <div className="mx-auto w-full max-w-[1800px] px-4 py-4">
+        <div className="h-full min-h-0 bg-white">
             {profileMarkdown ? (
                 <ProfileCardReader
                     markdown={profileMarkdown}
                     fileLinkBase={`/codesets/${projectId}/files`}
                     projectId={projectId}
-                    leftRail={profileLeftRail}
+                    profilePath={profileCard?.content?.item.path || profileCard?.item?.path}
                 />
             ) : (
                 <ProfileEmptyState
