@@ -53,10 +53,13 @@ export function ImmersiveProvider({ children }: { children: React.ReactNode }) {
 // 导致 <main> 不是 flex 容器、子布局 flex-1 失效、编辑器高度塌缩。
 function isFullWidthPath(pathname: string): boolean {
     const segments = pathname.split('/').filter(Boolean)
+    const isCodesetProfile = segments[0] === 'codesets' && segments.length === 2 && segments[1] !== 'new'
     // space 路由（/codesets/<id>/space）也走全宽 flex 布局，否则默认 main
     // 的 overflow-auto 会把左右两栏的滚动 hijack 成 page 级整体滚动，
     // 用户感知就是"侧边栏和编辑器滑动绑死"。详见
     // tasks/202605231236-space-scroll-isolation/。
+    // Profile 路由（/codesets/<id>）同样是三栏阅读器，需要固定高度的父链；
+    // 否则 OUTLINE / 正文 / Source files 会被默认 main 的 page 级滚动带动。
     //   - '/workbench/draw'             → 段含 'draw'（DrawShell 全屏画布）
     //   - '/workbench/doc'              → 段含 'doc'（DocWorkbenchShell IDE 布局；与 draw 对齐，
     //                                     避免被默认 main 的 max-w-[1440px] + py-6 截断/居中，
@@ -66,6 +69,7 @@ function isFullWidthPath(pathname: string): boolean {
     //                                     IDE 外壳，必须全宽。否则首页/code 子页落到默认居中 main，
     //                                     大屏上 bucket 侧栏左侧露出 max-w-[1440px] 的左 margin（空白）。
     return (
+        isCodesetProfile ||
         segments.includes('workbench') ||
         segments.includes('files') ||
         segments.includes('graph') ||

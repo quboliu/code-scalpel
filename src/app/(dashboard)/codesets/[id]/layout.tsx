@@ -55,6 +55,7 @@ export default function CodesetDetailLayout({
     // 一起被页级 scroll 接管或彻底失效。
     const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph') || pathname.includes('/space')
     const isOverviewPage = pathname === `/codesets/${codesetId}`
+    const usesIsolatedPaneScroll = isFullContentPage || isOverviewPage
 
     const compactTabs = [
         { key: 'profile', href: `/codesets/${codesetId}`, label: 'Profile', icon: BookOpenText },
@@ -121,11 +122,9 @@ export default function CodesetDetailLayout({
 
             <div
                 className={cn(
-                    isFullContentPage
+                    usesIsolatedPaneScroll
                         ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
-                        : isOverviewPage
-                            ? 'min-h-0 flex-1 overflow-y-auto'
-                            : 'min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 lg:px-8',
+                        : 'min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 lg:px-8',
                 )}
             >
                 {children}

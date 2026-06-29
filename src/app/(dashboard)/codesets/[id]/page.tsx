@@ -101,7 +101,7 @@ function ProfileSourceRail({ projectId, fileLinkBase }: { projectId: string; fil
     })
 
     return (
-        <aside className="hidden min-h-0 border-l border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
+        <aside className="hidden min-h-0 overflow-hidden border-l border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
             <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-gray-100 px-4">
                 <div className="flex min-w-0 items-center gap-2">
                     <FolderOpen className="h-4 w-4 shrink-0 text-gray-400" />
@@ -115,7 +115,7 @@ function ProfileSourceRail({ projectId, fileLinkBase }: { projectId: string; fil
                     </span>
                 ) : null}
             </div>
-            <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+            <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
                 {isLoading ? (
                     <div className="space-y-2">
                         {Array.from({ length: 12 }).map((_, index) => <Skeleton key={index} className="h-5 rounded-md" />)}
@@ -232,20 +232,20 @@ function ProfileCardReader({
     )
 
     return (
-        <div className="grid h-full min-h-[680px] overflow-hidden border-t border-gray-100 bg-white lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]">
+        <div className="grid h-full min-h-0 overflow-hidden border-t border-gray-100 bg-white lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]">
             <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
                 <div className="flex h-11 shrink-0 items-center gap-2 border-b border-gray-100 px-3">
                     <BookOpenText className="h-4 w-4 text-gray-400" />
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Outline</span>
                 </div>
-                <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+                <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
                     {outlineTree.length > 0 ? renderOutlineNodes(outlineTree) : (
                         <p className="px-2 py-2 text-xs text-gray-400">No outline</p>
                     )}
                 </nav>
             </aside>
 
-            <div ref={scrollContainerRef} className="min-h-0 overflow-y-auto bg-white">
+            <div ref={scrollContainerRef} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white">
                 <article className="mx-auto w-full max-w-3xl px-5 py-6 lg:px-8">
                     <div className="mb-5 flex items-center gap-2 text-sm text-gray-500">
                         <BookOpenText className="h-4 w-4 shrink-0" />
@@ -285,7 +285,7 @@ function ProfileEmptyState({
 }) {
     const zh = locale === 'zh'
     return (
-        <div className="flex min-h-[640px] items-center justify-center border border-gray-100 bg-white px-6 py-12">
+        <div className="flex h-full min-h-0 items-center justify-center overflow-y-auto overscroll-contain border border-gray-100 bg-white px-6 py-12">
             <div className="max-w-lg text-center">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-gray-100 bg-gray-50 text-gray-500">
                     {generating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Library className="h-5 w-5" />}
@@ -384,7 +384,7 @@ export default function ProjectDetailPage() {
     const profileMarkdown = profileCard?.found ? profileCard.content?.content || '' : ''
 
     return (
-        <div className="h-full min-h-0 bg-white">
+        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
             {profileMarkdown ? (
                 <ProfileCardReader
                     markdown={profileMarkdown}
