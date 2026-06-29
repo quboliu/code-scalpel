@@ -66,6 +66,8 @@ export default function FileBrowserPage() {
 
     const selectedPath = searchParams.get('path')
     const modeParam = searchParams.get('mode')
+    const railParam = searchParams.get('rail')
+    const qaParam = searchParams.get('qa')
     const lineParam = searchParams.get('line')
     const targetLine = lineParam ? parseInt(lineParam, 10) : null
     const colParam = searchParams.get('col')
@@ -224,6 +226,12 @@ export default function FileBrowserPage() {
             setViewMode(nextMode)
         }
     }, [modeParam, setViewMode, viewMode])
+
+    useEffect(() => {
+        if (railParam === 'cody' || qaParam === '1') {
+            setQaOpen(true)
+        }
+    }, [qaParam, railParam])
 
     const updateModeParam = useCallback((nextMode: ViewMode) => {
         setViewMode(nextMode)

@@ -65,7 +65,7 @@ export default function CodesetDetailLayout({
         { href: `/codesets/${codesetId}/files`, label: t('layout.files'), icon: FolderOpen },
         { href: `/codesets/${codesetId}/space`, label: t('layout.space'), icon: Library },
         { href: `/codesets/${codesetId}/lexicon`, label: locale === 'zh' ? '术语册' : 'Lexicon', icon: BookOpenText },
-        { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
+        { href: `/codesets/${codesetId}/files?qa=1`, label: t('layout.qa'), icon: MessageSquare },
         { href: `/codesets/${codesetId}/agent`, label: t('layout.agent'), icon: Bot },
         { href: `/codesets/${codesetId}/profile`, label: t('layout.profile'), icon: Flame },
     ]
@@ -109,13 +109,13 @@ export default function CodesetDetailLayout({
         { key: 'graph', href: `/codesets/${codesetId}/files?mode=analysis`, label: 'graph', icon: GitBranch },
         { key: 'map', href: `/codesets/${codesetId}/graph`, label: 'map', icon: Globe },
         { key: 'card', href: `/codesets/${codesetId}/graph?view=cards`, label: 'card', icon: LayoutDashboard },
-        { key: 'qa', href: `/codesets/${codesetId}/qa`, label: 'QA', icon: MessageSquare },
+        { key: 'qa', href: `/codesets/${codesetId}/files?qa=1`, label: 'QA', icon: MessageSquare },
     ]
 
     const compactActiveKey = (() => {
         if (isOverviewPage) return 'profile'
         if (pathname.includes('/space')) return 'source'
-        if (pathname.includes('/files')) return searchParams.get('mode') === 'analysis' ? 'graph' : 'code'
+        if (pathname.includes('/files')) return searchParams.get('qa') === '1' ? 'qa' : searchParams.get('mode') === 'analysis' ? 'graph' : 'code'
         if (pathname.includes('/graph')) return searchParams.get('view') === 'cards' ? 'card' : 'map'
         if (pathname.includes('/qa')) return 'qa'
         return ''

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import {
     AlertCircle,
     Bot,
@@ -158,6 +158,49 @@ function FeatureLink({
             </span>
         </Link>
     )
+}
+
+function codesetShellTarget(projectId: string, searchParams: { get: (key: string) => string | null }) {
+    const tab = searchParams.get('tab')
+    const action = searchParams.get('action')
+    if (action === 'upload') return `/codesets/${projectId}?action=upload`
+
+    const keep = new URLSearchParams()
+    const copy = (from: string, to = from) => {
+        const value = searchParams.get(from)
+        if (value) keep.set(to, value)
+    }
+
+    if (tab === 'code') {
+        copy('open', 'path')
+        copy('path')
+        copy('line')
+        copy('col')
+        if (searchParams.get('rail') === 'cody') keep.set('qa', '1')
+        const qs = keep.toString()
+        return `/codesets/${projectId}/files${qs ? `?${qs}` : ''}`
+    }
+
+    if (tab === 'space') {
+        copy('path')
+        const qs = keep.toString()
+        return `/codesets/${projectId}/space${qs ? `?${qs}` : ''}`
+    }
+
+    if (tab === 'visual') {
+        const panel = searchParams.get('panel')
+        const visual = searchParams.get('visual')
+        if (panel === 'query') return `/codesets/${projectId}/query`
+        if (panel === 'insights') return `/codesets/${projectId}/insights`
+        if (panel === 'analysis') return `/codesets/${projectId}/analysis`
+        if (panel === 'catalog') return `/codesets/${projectId}/catalog`
+        if (panel === 'explorer') return `/codesets/${projectId}/explorer`
+        if (visual === 'cards') return `/codesets/${projectId}/graph?view=cards`
+        if (visual === 'map') return `/codesets/${projectId}/graph`
+        return `/codesets/${projectId}/catalog`
+    }
+
+    return null
 }
 
 function ProfileCardReader({ markdown, fileLinkBase }: { markdown: string; fileLinkBase?: string }) {
@@ -334,6 +377,8 @@ function ProfileEmptyState({
 export default function ProjectDetailPage() {
     const { t, locale } = useI18n()
     const params = useParams()
+    const router = useRouter()
+    const searchParams = useSearchParams()
     const projectId = params.id as string
     const queryClient = useQueryClient()
     const zh = locale === 'zh'
@@ -342,6 +387,23 @@ export default function ProjectDetailPage() {
     const [filterStdlib, setFilterStdlib] = useState(false)
     const [showAnalysisOptions, setShowAnalysisOptions] = useState(false)
     const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
+
+    useEffect(() => {
+        const action = searchParams.get('action')
+        if (action === 'upload') {
+            setUploadDialogOpen(true)
+            return
+        }
+        if (action === 'analyze') {
+            setShowAnalysisOptions(true)
+        }
+
+        const tab = searchParams.get('tab')
+        if (!tab || tab === 'profile') return
+
+        const target = codesetShellTarget(projectId, searchParams)
+        if (target) router.replace(target)
+    }, [projectId, router, searchParams])
 
     const { data: project, isLoading: projectLoading } = useQuery({
         queryKey: ['project', projectId],
@@ -518,10 +580,10 @@ export default function ProjectDetailPage() {
             description: zh ? '查看项目术语、实体和解释。' : 'Review project terms, entities, and explanations.',
         },
         {
-            href: `/codesets/${projectId}/qa`,
+            href: `/codesets/${projectId}/files?qa=1`,
             icon: <MessageSquare className="h-4 w-4" />,
             label: 'QA',
-            description: zh ? '进入完整代码问答和执行链。' : 'Open full code Q&A with execution chains.',
+            description: zh ? '在统一右栏打开代码问答。' : 'Open code Q&A in the unified right rail.',
         },
         {
             href: `/codesets/${projectId}/agent`,

@@ -256,7 +256,7 @@ export default function AgentPage() {
 
     const reaskPinned = (card: PinnedCard) => {
         if (card.question) {
-            router.push(`/codesets/${projectId}/qa`)
+            router.push(`/codesets/${projectId}/files?qa=1`)
         }
     }
 
