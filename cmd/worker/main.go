@@ -55,6 +55,12 @@ import (
 
 var version = "worker-v1"
 
+const (
+	generationNeo4jConnectAttempts = 30
+	generationNeo4jConnectDelay    = 2 * time.Second
+	generationNeo4jPingTimeout     = 5 * time.Second
+)
+
 func main() {
 	os.Exit(run())
 }
@@ -277,21 +283,17 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	}
 	logger.Info("connected to object storage")
 
-	neo4jClient, err := neo4jclient.NewClient(cfg.Neo4j)
+	neo4jClient, err := connectGenerationNeo4j(context.Background(), cfg.Neo4j, logger)
 	if err != nil {
-		logger.Warn("failed to connect to Neo4j; artifact graph tracks will fail until it is available", "error", err)
-		neo4jClient = nil
-	} else if err := neo4jClient.Ping(context.Background()); err != nil {
-		logger.Warn("Neo4j ping failed; artifact graph tracks will fail until it is available", "error", err)
-		neo4jClient = nil
-	} else {
-		defer func() {
-			if err := neo4jClient.Close(context.Background()); err != nil {
-				logger.Warn("failed to close Neo4j client", "error", err)
-			}
-		}()
-		logger.Info("connected to Neo4j for artifact processor")
+		logger.Error("failed to connect to Neo4j for artifact processor after retries", "error", err)
+		return 1
 	}
+	defer func() {
+		if err := neo4jClient.Close(context.Background()); err != nil {
+			logger.Warn("failed to close Neo4j client", "error", err)
+		}
+	}()
+	logger.Info("connected to Neo4j for artifact processor")
 
 	metrics.SetBuildInfo(version, "worker-generation")
 
@@ -333,6 +335,73 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	<-ctx.Done()
 	logger.Info("generation worker shutdown complete")
 	return 0
+}
+
+func connectGenerationNeo4j(ctx context.Context, cfg config.Neo4jConfig, logger *slog.Logger) (*neo4jclient.Client, error) {
+	var client *neo4jclient.Client
+	err := retryDependency(ctx, generationNeo4jConnectAttempts, generationNeo4jConnectDelay, logger, "Neo4j for artifact processor", func(ctx context.Context) error {
+		c, err := neo4jclient.NewClient(cfg)
+		if err != nil {
+			return fmt.Errorf("create client: %w", err)
+		}
+		pingCtx, cancel := context.WithTimeout(ctx, generationNeo4jPingTimeout)
+		err = c.Ping(pingCtx)
+		cancel()
+		if err != nil {
+			if closeErr := c.Close(context.Background()); closeErr != nil && logger != nil {
+				logger.Warn("failed to close Neo4j client after ping failure", "error", closeErr)
+			}
+			return fmt.Errorf("ping: %w", err)
+		}
+		client = c
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+func retryDependency(ctx context.Context, attempts int, delay time.Duration, logger *slog.Logger, name string, check func(context.Context) error) error {
+	if attempts < 1 {
+		attempts = 1
+	}
+	if check == nil {
+		return fmt.Errorf("%s readiness check is not configured", name)
+	}
+	var lastErr error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := check(ctx); err != nil {
+			lastErr = err
+		} else {
+			return nil
+		}
+		if attempt == attempts {
+			break
+		}
+		if logger != nil {
+			logger.Warn("dependency not ready; retrying",
+				"dependency", name,
+				"attempt", attempt,
+				"max_attempts", attempts,
+				"error", lastErr,
+			)
+		}
+		if delay <= 0 {
+			continue
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return fmt.Errorf("%s not ready after %d attempt(s): %w", name, attempts, lastErr)
 }
 
 func startHookEventConsumer(ctx context.Context, db *gorm.DB, logger *slog.Logger) {
