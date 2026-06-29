@@ -12,6 +12,7 @@ import {
     FolderOpen,
     Library,
     Loader2,
+    MessageSquare,
     WandSparkles,
     X,
 } from 'lucide-react'
@@ -32,6 +33,7 @@ import {
     FILE_BROWSER_THEME_VARS,
     resolveRelativePath,
 } from '@/components/file-browser'
+import { CodesetRightRail, type CodesetRightRailTab } from '@/components/codeset-workspace/CodesetRightRail'
 
 const PROFILE_PROSE_CLASS = 'markdown-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
@@ -193,7 +195,15 @@ function ProfileSourceTreeNode({ node, depth, onOpenFile }: { node: FileNode; de
     )
 }
 
-function ProfileSourceRail({ projectId, onOpenFile }: { projectId: string; onOpenFile: (target: SourcePreviewTarget) => void }) {
+function ProfileSourceRail({
+    projectId,
+    onOpenFile,
+    onOpenCody,
+}: {
+    projectId: string
+    onOpenFile: (target: SourcePreviewTarget) => void
+    onOpenCody: () => void
+}) {
     const { locale } = useI18n()
     const zh = locale === 'zh'
     const { data: treeData, isLoading, error } = useQuery({
@@ -210,11 +220,22 @@ function ProfileSourceRail({ projectId, onOpenFile }: { projectId: string; onOpe
                         <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--fb-text-muted)]" />
                         {zh ? '源码文件' : 'Source files'}
                     </span>
-                    {treeData ? (
-                        <span className="shrink-0 text-[10px] text-[var(--fb-text-muted)]">
-                            {treeData.total_files}F
-                        </span>
-                    ) : null}
+                    <div className="flex shrink-0 items-center gap-1">
+                        {treeData ? (
+                            <span className="text-[10px] text-[var(--fb-text-muted)]">
+                                {treeData.total_files}F
+                            </span>
+                        ) : null}
+                        <button
+                            type="button"
+                            onClick={onOpenCody}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--fb-text-muted)] transition-colors hover:bg-[var(--fb-bg-hover)] hover:text-[var(--fb-text)]"
+                            title={zh ? '打开 Cody 侧栏' : 'Open Cody rail'}
+                            aria-label={zh ? '打开 Cody 侧栏' : 'Open Cody rail'}
+                        >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
                 </div>
             </div>
             <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -387,6 +408,7 @@ function ProfileCardReader({
     const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
     const [activeId, setActiveId] = useState('')
     const [previewTarget, setPreviewTarget] = useState<SourcePreviewTarget | null>(null)
+    const [rightRail, setRightRail] = useState<CodesetRightRailTab | null>(null)
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
     const markdownBodyRef = useRef<HTMLDivElement | null>(null)
     const { data: treeData } = useQuery({
@@ -502,7 +524,12 @@ function ProfileCardReader({
     return (
         <>
             <div
-                className="grid h-full min-h-0 overflow-hidden border-t border-[var(--fb-border)] bg-[var(--fb-bg)] lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]"
+                className={cn(
+                    'grid h-full min-h-0 overflow-hidden border-t border-[var(--fb-border)] bg-[var(--fb-bg)]',
+                    rightRail === 'cody'
+                        ? 'lg:grid-cols-[240px_minmax(0,1fr)_minmax(340px,420px)] xl:grid-cols-[260px_minmax(0,1fr)_minmax(360px,440px)]'
+                        : 'lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]',
+                )}
                 style={FILE_BROWSER_THEME_VARS as CSSProperties}
             >
                 <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
@@ -536,7 +563,28 @@ function ProfileCardReader({
                     </article>
                 </div>
 
-                <ProfileSourceRail projectId={projectId} onOpenFile={openSourcePreview} />
+                {rightRail === 'cody' ? (
+                    <CodesetRightRail
+                        projectId={projectId}
+                        activePath={profilePath || ''}
+                        selection={null}
+                        activeTab="cody"
+                        onTabChange={setRightRail}
+                        onClose={() => setRightRail(null)}
+                        annotationsEnabled={false}
+                        codyContext={{
+                            surface: 'profile',
+                            title: 'Profile',
+                            activePath: profilePath,
+                        }}
+                    />
+                ) : (
+                    <ProfileSourceRail
+                        projectId={projectId}
+                        onOpenFile={openSourcePreview}
+                        onOpenCody={() => setRightRail('cody')}
+                    />
+                )}
             </div>
             <ProfileSourcePreviewPopover
                 projectId={projectId}
