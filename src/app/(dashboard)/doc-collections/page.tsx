@@ -19,7 +19,7 @@ import {
     Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type DocumentItem, type DocumentParadigmBinding, type DocumentTagCount, type ParadigmListItem, type SpaceFileItem } from '@/lib/api'
+import { api, type DocumentItem, type DocumentParadigmBinding, type DocumentTagCount, type ParadigmListItem } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -54,10 +54,8 @@ import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
  * 业务数据不动：documents.tags 仍是 jsonb string[]，配色由前端 hash 计算。
  */
 
-// 合并网格条目：内置文档 与 来自 codeset 的 markdown 文件混排到同一 feed。
 type FeedEntry =
     | { kind: 'doc'; key: string; doc: DocumentItem; updatedAt: string; pinned: boolean }
-    | { kind: 'codeset'; key: string; file: SpaceFileItem; updatedAt: string }
 
 type DocSortKey = 'updated' | 'created' | 'name_asc' | 'words'
 type DocVisibility = 'public' | 'private'
@@ -80,8 +78,6 @@ export default function DocCollectionsPage() {
     // 进入范式工作台时隐藏页面级头部（沉浸全屏）
     const [paradigmWorkbenchActive, setParadigmWorkbenchActive] = useState(false)
     const [activeView, setActiveView] = useState<'articles' | 'templates'>('articles')
-    // 来源筛选：内置文档 vs 来自 codeset 的 markdown 文件（合并网格混排时用于区分/过滤）
-    const [sourceFilter, setSourceFilter] = useState<'all' | 'builtin' | 'codeset'>('all')
     const [activeVis, setActiveVis] = useState<Set<DocVisibility>>(new Set())
     // 排序 + 窄屏 facet 折叠（对齐 codesets 设计语言）
     const [sort, setSort] = useState<DocSortKey>('updated')
@@ -169,37 +165,17 @@ export default function DocCollectionsPage() {
         onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
     })
 
-    // Phase C1（只读汇聚）：来自我的 codeset Space 的 markdown 文件。
-    // task 202606012100-phase-c-aggregation。
-    // TODO(phase-c2): lazy promotion / codeset↔Document 绑定。
-    const spaceMarkdownQuery = useQuery({
-        queryKey: ['space-my-files-markdown'],
-        queryFn: () => api.space.listMyFiles({ kinds: 'markdown', page_size: 50 }),
-    })
-    const spaceMarkdownFiles: SpaceFileItem[] = useMemo(() => spaceMarkdownQuery.data?.items || [], [spaceMarkdownQuery.data?.items])
     const allDocuments: DocumentItem[] = useMemo(() => documentsQuery.data?.documents || [], [documentsQuery.data?.documents])
     const tags: DocumentTagCount[] = useMemo(() => tagsQuery.data?.tags || [], [tagsQuery.data?.tags])
     const isLoading = collectionsQuery.isLoading || documentsQuery.isLoading
 
-    // codeset 每库自动生成的「画像卡」profile-card（中/英）不是文章，一律不进 Document Library：
-    // ① 排除 codeset 来源文件本身；② 排除已被接入成 Document 的画像卡（source 溯源 + 文件名匹配）。
+    // codeset 每库自动生成的「画像卡」profile-card（中/英）不是文章。
+    // 历史数据里已被接入成 Document 的画像卡继续排除；普通 codeset 文件不再由本页默认汇聚。
     const isProfileCardName = (name: string) =>
         name === 'profile-card.md' || name === 'profile-card.en.md'
     const visibleDocuments = useMemo(
         () => allDocuments.filter((d) => !(d.source_space_item_id && isProfileCardName(d.title))),
         [allDocuments],
-    )
-    const visibleCodesetFiles = useMemo(
-        () => spaceMarkdownFiles.filter((f) => !isProfileCardName(f.name)),
-        [spaceMarkdownFiles],
-    )
-    const promotedSourceIds = useMemo(
-        () => new Set(allDocuments.map((d) => d.source_space_item_id).filter(Boolean) as string[]),
-        [allDocuments],
-    )
-    const browsableCodesetFiles = useMemo(
-        () => visibleCodesetFiles.filter((f) => !promotedSourceIds.has(f.id)),
-        [promotedSourceIds, visibleCodesetFiles],
     )
     const topicTags = useMemo(
         () => tags.filter((tag) => !TAG_NOISE.has(tag.name.toLowerCase())).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
@@ -214,51 +190,40 @@ export default function DocCollectionsPage() {
         return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
     }, [visibleDocuments])
 
-    // 合并 feed：内置文档 + 来自 codeset 的 markdown 文件，混排到同一网格。
-    // 来源筛选 sourceFilter 控制纳入哪类；codeset 文件无 tags，标签筛选生效时不参与。
     const feed = useMemo<FeedEntry[]>(() => {
         const q = search.trim().toLowerCase()
         const entries: FeedEntry[] = []
-        if (sourceFilter !== 'codeset') {
-            let list = visibleDocuments
-            // OR 多选：至少含一个选中 tag 才显示；activeTags 为空时不过滤
-            if (activeTags.size > 0) {
-                list = list.filter((d) => (d.tags || []).some((t) => activeTags.has(t)))
-            }
-            if (activeVis.size > 0) {
-                list = list.filter((d) => activeVis.has(d.visibility as DocVisibility))
-            }
-            if (q) {
-                list = list.filter(
-                    (d) =>
-                        d.title.toLowerCase().includes(q) ||
-                        (d.markdown || '').toLowerCase().includes(q),
-                )
-            }
-            for (const d of list) {
-                entries.push({
-                    kind: 'doc',
-                    key: `doc:${d.id}`,
-                    doc: d,
-                    updatedAt: d.updated_at,
-                    pinned: !!d.is_pinned,
-                })
-            }
+        let list = visibleDocuments
+        // OR 多选：至少含一个选中 tag 才显示；activeTags 为空时不过滤
+        if (activeTags.size > 0) {
+            list = list.filter((d) => (d.tags || []).some((t) => activeTags.has(t)))
         }
-        if (sourceFilter !== 'builtin' && activeTags.size === 0 && activeVis.size === 0) {
-            let list = browsableCodesetFiles
-            if (q) list = list.filter((f) => f.name.toLowerCase().includes(q))
-            for (const f of list) {
-                entries.push({ kind: 'codeset', key: `cs:${f.id}`, file: f, updatedAt: f.updated_at })
-            }
+        if (activeVis.size > 0) {
+            list = list.filter((d) => activeVis.has(d.visibility as DocVisibility))
+        }
+        if (q) {
+            list = list.filter(
+                (d) =>
+                    d.title.toLowerCase().includes(q) ||
+                    (d.markdown || '').toLowerCase().includes(q),
+            )
+        }
+        for (const d of list) {
+            entries.push({
+                kind: 'doc',
+                key: `doc:${d.id}`,
+                doc: d,
+                updatedAt: d.updated_at,
+                pinned: !!d.is_pinned,
+            })
         }
         // 置顶（仅内置文档）始终在前；其余按 sort 维度排
-        const entryName = (e: FeedEntry) => (e.kind === 'doc' ? e.doc.title : e.file.name)
-        const entryCreated = (e: FeedEntry) => (e.kind === 'doc' ? e.doc.created_at : e.file.updated_at)
-        const entryWords = (e: FeedEntry) => (e.kind === 'doc' ? e.doc.word_count || 0 : 0)
+        const entryName = (e: FeedEntry) => e.doc.title
+        const entryCreated = (e: FeedEntry) => e.doc.created_at
+        const entryWords = (e: FeedEntry) => e.doc.word_count || 0
         return entries.sort((a, b) => {
-            const ap = a.kind === 'doc' && a.pinned ? 1 : 0
-            const bp = b.kind === 'doc' && b.pinned ? 1 : 0
+            const ap = a.pinned ? 1 : 0
+            const bp = b.pinned ? 1 : 0
             if (ap !== bp) return bp - ap
             switch (sort) {
                 case 'name_asc':
@@ -272,21 +237,7 @@ export default function DocCollectionsPage() {
                     return (b.updatedAt || '').localeCompare(a.updatedAt || '')
             }
         })
-    }, [activeTags, activeVis, browsableCodesetFiles, search, sourceFilter, sort, visibleDocuments])
-
-    const hasCodesetFiles = browsableCodesetFiles.length > 0
-
-    // 懒接入：点开 codeset 文件 = 幂等 get-or-create 成 Document，跳文档详情页（统一文档体验）。
-    // 后端 promote 已幂等（按 source_space_item_id + owner 去重），双击安全。
-    const openCodesetMutation = useMutation({
-        mutationFn: (itemId: string) => api.space.promoteFile(itemId),
-        onSuccess: (doc) => {
-            queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
-            queryClient.invalidateQueries({ queryKey: ['space-my-files-markdown'] })
-            router.push(`/doc-collections/${doc.id}`)
-        },
-        onError: () => toast.error(locale === 'zh' ? '打开失败，请重试' : 'Failed to open document'),
-    })
+    }, [activeTags, activeVis, search, sort, visibleDocuments])
 
     const toggleTag = (name: string) => {
         setActiveTags((prev) => {
@@ -301,7 +252,6 @@ export default function DocCollectionsPage() {
         setSearch('')
         setActiveTags(new Set())
         setActiveVis(new Set())
-        setSourceFilter('all')
     }
     const toggleVisibility = (visibility: DocVisibility) => {
         setActiveVis((prev) => {
@@ -311,7 +261,7 @@ export default function DocCollectionsPage() {
             return next
         })
     }
-    const activeFilterCount = activeTags.size + activeVis.size + (sourceFilter !== 'all' ? 1 : 0) + (search.trim() ? 1 : 0)
+    const activeFilterCount = activeTags.size + activeVis.size + (search.trim() ? 1 : 0)
 
     const sortOptions: { key: DocSortKey; label: string }[] = [
         { key: 'updated', label: locale === 'zh' ? '最近更新' : 'Recently updated' },
@@ -334,40 +284,6 @@ export default function DocCollectionsPage() {
                           count: tg.count,
                           color: tg.color || tagColor(tg.name).fg,
                       })),
-                  },
-              ]
-            : []),
-        ...(hasCodesetFiles
-            ? [
-                  {
-                      id: 'source',
-                      title: locale === 'zh' ? '来源' : 'Source',
-                      items: [
-                          {
-                              id: 'all',
-                              label: locale === 'zh' ? '全部' : 'All',
-                              selected: sourceFilter === 'all',
-                              countAsActive: false,
-                              onToggle: () => setSourceFilter('all'),
-                              count: visibleDocuments.length + browsableCodesetFiles.length,
-                          },
-                          {
-                              id: 'builtin',
-                              label: locale === 'zh' ? '文章' : 'Articles',
-                              selected: sourceFilter === 'builtin',
-                              onToggle: () => setSourceFilter((p) => (p === 'builtin' ? 'all' : 'builtin')),
-                              count: visibleDocuments.length,
-                              icon: <FileText className="h-3.5 w-3.5" />,
-                          },
-                          {
-                              id: 'codeset',
-                              label: locale === 'zh' ? '代码集笔记' : 'Codeset notes',
-                              selected: sourceFilter === 'codeset',
-                              onToggle: () => setSourceFilter((p) => (p === 'codeset' ? 'all' : 'codeset')),
-                              count: browsableCodesetFiles.length,
-                              icon: <FolderGit2 className="h-3.5 w-3.5" />,
-                          },
-                      ],
                   },
               ]
             : []),
@@ -490,8 +406,8 @@ export default function DocCollectionsPage() {
                                     <h1 className="font-semibold leading-7">{locale === 'zh' ? '文章' : 'Articles'}</h1>
                                     <span className="text-sm font-normal text-gray-400">
                                         {isLoading ? '...' : feed.length}
-                                        {!isLoading && feed.length !== visibleDocuments.length + browsableCodesetFiles.length && (
-                                            <span className="text-gray-300"> / {visibleDocuments.length + browsableCodesetFiles.length}</span>
+                                        {!isLoading && feed.length !== visibleDocuments.length && (
+                                            <span className="text-gray-300"> / {visibleDocuments.length}</span>
                                         )}
                                     </span>
                                 </div>
@@ -552,12 +468,6 @@ export default function DocCollectionsPage() {
 
                             {activeFilterCount > 0 && (
                                 <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                                    {sourceFilter !== 'all' && (
-                                        <FilterChip onRemove={() => setSourceFilter('all')}>
-                                            <span className="text-gray-400">{locale === 'zh' ? '来源' : 'Source'}:</span>
-                                            {sourceFilter === 'builtin' ? (locale === 'zh' ? '文章' : 'Articles') : locale === 'zh' ? '代码集笔记' : 'Codeset notes'}
-                                        </FilterChip>
-                                    )}
                                     {Array.from(activeVis).map((visibility) => (
                                         <FilterChip key={visibility} onRemove={() => toggleVisibility(visibility)}>
                                             <span className="text-gray-400">Visibility:</span>
@@ -582,7 +492,7 @@ export default function DocCollectionsPage() {
                                 </div>
                             )}
 
-                            {isLoading || spaceMarkdownQuery.isLoading ? (
+                            {isLoading ? (
                                 <div className="paper-list">
                                     {Array.from({ length: 5 }).map((_, index) => (
                                         <div key={index} className="paper-card">
@@ -605,29 +515,13 @@ export default function DocCollectionsPage() {
                                           ? locale === 'zh'
                                               ? '没有含已选标签的文档。'
                                               : 'No documents with selected tags.'
-                                          : sourceFilter === 'codeset'
-                                            ? locale === 'zh'
-                                                ? '没有来自 codeset 的 markdown 文件。'
-                                                : 'No markdown files from codesets.'
-                                            : locale === 'zh'
-                                              ? '这个文档集还没有文章。'
-                                              : 'This collection has no articles yet.'}
+                                          : locale === 'zh'
+                                            ? '这个文档集还没有文章。'
+                                            : 'This collection has no articles yet.'}
                                 </div>
                             ) : (
                                 <div className="paper-list">
                                     {feed.map((entry) => {
-                                        if (entry.kind === 'codeset') {
-                                            const file = entry.file
-                                            return (
-                                                <CodesetPaperCard
-                                                    key={entry.key}
-                                                    file={file}
-                                                    locale={locale}
-                                                    onOpen={() => openCodesetMutation.mutate(file.id)}
-                                                    opening={openCodesetMutation.isPending}
-                                                />
-                                            )
-                                        }
                                         const doc = entry.doc
                                         const isPublished = doc.visibility === 'public'
                                         const onTagClick = (tag: string) => {
@@ -709,19 +603,6 @@ function DocThumb({ doc, onOpen }: { doc: DocumentItem; onOpen: () => void }) {
     )
 }
 
-function CodesetThumb({ file, onOpen }: { file: SpaceFileItem; onOpen: () => void }) {
-    return (
-        <div className="paper-thumb-wrap">
-            <div className="paper-thumb-card paper-thumb-card--codeset" onClick={onOpen}>
-                <div className="tt-kicker">Codeset note</div>
-                <div className="tt-title">{file.name}</div>
-                <div className="tt-rule" />
-                <div className="tt-body">{`${file.project_name}\n${file.path}`}</div>
-            </div>
-        </div>
-    )
-}
-
 function ResourceGutter({ codesets, paradigm }: { codesets: number; paradigm: boolean }) {
     return (
         <div className="paper-resources">
@@ -736,44 +617,6 @@ function ResourceGutter({ codesets, paradigm }: { codesets: number; paradigm: bo
                 <span className="resource-label">paradigm</span>
             </div>
         </div>
-    )
-}
-
-function CodesetPaperCard({
-    file,
-    locale,
-    onOpen,
-    opening,
-}: {
-    file: SpaceFileItem
-    locale: Locale
-    onOpen: () => void
-    opening: boolean
-}) {
-    return (
-        <article className="paper-card">
-            <CodesetThumb file={file} onOpen={onOpen} />
-            <div className="paper-body">
-                <div className="paper-body-main">
-                    <div className="paper-meta-line">
-                        <span>{formatDate(file.updated_at, locale)}</span>
-                        <span className="sep">·</span>
-                        <span>代码集</span>
-                    </div>
-                    <h3 className="paper-title" onClick={() => !opening && onOpen()}>{file.name}</h3>
-                    <div className="paper-submeta"><span className="faint">{file.project_name}</span></div>
-                    <div className="paper-path">{file.path}</div>
-                    <div className="paper-tags">
-                        <button type="button" className="method-chip" onClick={() => !opening && onOpen()}>Markdown</button>
-                        <span className="tag-chip" style={{ background: '#ecfdf5', color: '#065f46' }}>
-                            <span className="dot" />
-                            可导入
-                        </span>
-                    </div>
-                </div>
-                <ResourceGutter codesets={1} paradigm={false} />
-            </div>
-        </article>
     )
 }
 
