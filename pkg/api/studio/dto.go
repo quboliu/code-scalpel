@@ -25,7 +25,8 @@ type AssetStatus string
 
 // ErrorResponse is the standard error envelope used by Studio handlers.
 type ErrorResponse struct {
-	Error string `json:"error"`
+	Error   string `json:"error"`
+	Details string `json:"details,omitempty"`
 }
 
 // ListAssetsFilter is the normalized query for GET /studio/assets.

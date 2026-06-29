@@ -199,6 +199,9 @@ func main() {
 		&models.StudioLabel{},
 		&models.LabelDiagramSet{},
 		&models.LabelDocument{},
+		// Studio workspace tree（ADR-0005 前端创作工作台）：per-user 文件夹树，
+		// 叠加在 documents / diagram_sets 之上。
+		&models.StudioNode{},
 		// task 202606012100-phase-c-aggregation: 图范式 Slice 2（DiagramTemplate + version）
 		&models.DiagramTemplate{},
 		&models.DiagramTemplateVersion{},

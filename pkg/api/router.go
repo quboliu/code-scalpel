@@ -214,6 +214,13 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		studioapi.NewDocumentAssetLister(docCollectionService),
 		studioapi.NewLabelAssetIndex(labelService),
 	)
+	// Studio workspace tree (ADR-0005)：per-user 文件夹树，draft 创建复用
+	// doccollection / diagramset 服务（不重复建表/建文档 SQL）。
+	studioNodeService := studioapi.NewNodeService(
+		r.db,
+		studioapi.NewDocumentDrafter(docCollectionService),
+		studioapi.NewDiagramDrafter(diagramSetService),
+	)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
 	// produce real LLM output instead of placeholder stubs.
@@ -261,6 +268,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
 	docCreationHandler := doccreationapi.NewHandler(docCreationService)
 	studioHandler := studioapi.NewHandler(studioService)
+	studioNodeHandler := studioapi.NewNodeHandler(studioNodeService)
 	labelHandler := labelapi.NewHandler(labelService)
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
@@ -284,6 +292,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// TODO(diagram-paradigm S2b/S3): 绑定/消费端点在后续切片补充
 	diagramParadigmHandler.RegisterRoutes(rg, authMiddleware)
 	studioHandler.RegisterRoutes(rg, authMiddleware)
+	studioNodeHandler.RegisterRoutes(rg, authMiddleware)
 	// Market（社区）：聚合全体用户已发布的 public 资产（codeset/diagram/doc/skill）。
 	// TODO(market): fork/reference + paradigm 类型 待 Phase A 合并后补
 	marketService := marketapi.NewService(r.db)
