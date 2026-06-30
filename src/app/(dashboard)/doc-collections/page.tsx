@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import { useI18n, type Locale } from '@/lib/i18n'
-import { extractFirstParagraph, tagColor } from '@/lib/tag-color'
+import { extractFirstParagraph } from '@/lib/tag-color'
 
 type FeedEntry = { kind: 'doc'; key: string; doc: DocumentItem; updatedAt: string; pinned: boolean }
 type DocSortKey = 'updated' | 'created' | 'name_asc' | 'words'
@@ -26,6 +26,20 @@ const PAGE_SIZE = 15
 const TAG_NOISE = new Set(
     ['mindcache', 'mindcache-import', 'clippings', '"clippings', 'wucai', 'obweb', 'weread', '公众号导出', '星标', '有图长文', 'readwise', 'pocket'].map((tag) => tag.toLowerCase()),
 )
+const TAG_PALETTE: { bg: string; fg: string }[] = [
+    { bg: '#eff6ff', fg: '#1e40af' },
+    { bg: '#ecfdf5', fg: '#065f46' },
+    { bg: '#f5f3ff', fg: '#5b21b6' },
+    { bg: '#fff7ed', fg: '#9a3412' },
+    { bg: '#ecfeff', fg: '#155e75' },
+    { bg: '#f3f4f6', fg: '#4b5563' },
+]
+
+function articleTagColor(name: string): { bg: string; fg: string } {
+    let hash = 0
+    for (let index = 0; index < name.length; index++) hash = (hash * 31 + name.charCodeAt(index)) >>> 0
+    return TAG_PALETTE[hash % TAG_PALETTE.length]
+}
 
 export default function DocCollectionsPage() {
     const { locale } = useI18n()
@@ -210,7 +224,7 @@ export default function DocCollectionsPage() {
                         key={tag.name}
                         active={activeTags.has(tag.name)}
                         count={tag.count}
-                        dot={tag.color || tagColor(tag.name).fg}
+                        dot={articleTagColor(tag.name).fg}
                         onClick={() => toggleTag(tag.name)}
                     >
                         {tag.name}
@@ -272,7 +286,7 @@ export default function DocCollectionsPage() {
                 )}
             >
                 <section className="min-h-0 min-w-0 overflow-y-auto bg-white dark:bg-gray-950">
-                    <div className="pwc container mx-auto px-4 py-6">
+                    <div className="pwc container mx-auto px-4">
                         {collectionsQuery.isError || documentsQuery.isError || tagsQuery.isError ? (
                             <div className="pwc-empty">
                                 <p style={{ color: 'var(--ink)' }}>
@@ -293,7 +307,7 @@ export default function DocCollectionsPage() {
                             </div>
                         ) : (
                             <div className="min-h-0 lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-6">
-                                <aside className="no-scrollbar hidden lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
+                                <aside className="no-scrollbar hidden lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
                                     <div className="mb-1 flex items-center justify-between px-1">
                                         <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                                             {locale === 'zh' ? '筛选' : 'Filters'}
@@ -520,37 +534,6 @@ const GlobeIcon = () => (
     </svg>
 )
 
-const CodesetIcon = () => (
-    <svg className="resource-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path d="M8 1.6l5.5 3.1v6.6L8 14.4 2.5 11.3V4.7L8 1.6z" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
-        <path d="M2.6 4.8L8 7.9l5.4-3.1M8 7.9v6.4" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
-    </svg>
-)
-
-const ParadigmIcon = () => (
-    <svg className="resource-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2.4" y="2.4" width="11.2" height="11.2" rx="1.4" stroke="currentColor" strokeWidth="1.1" />
-        <path d="M2.6 6.1h10.8M6.2 6.3v7" stroke="currentColor" strokeWidth="1.1" />
-    </svg>
-)
-
-function ResourceGutter({ codesets, paradigm, locale }: { codesets: number; paradigm: boolean; locale: Locale }) {
-    return (
-        <div className="paper-resources">
-            <div className="paper-resource" title={locale === 'zh' ? '关联 Codeset' : 'Bound codesets'}>
-                <CodesetIcon />
-                <span className={cn('resource-value', !codesets && 'muted')}>{codesets || '-'}</span>
-                <span className="resource-label">Codesets</span>
-            </div>
-            <div className="paper-resource" title={locale === 'zh' ? '关联写作范式' : 'Bound paradigm'}>
-                <ParadigmIcon />
-                <span className={cn('resource-value', !paradigm && 'muted')}>{paradigm ? '✓' : '-'}</span>
-                <span className="resource-label">{locale === 'zh' ? '范式' : 'Paradigm'}</span>
-            </div>
-        </div>
-    )
-}
-
 function DocRowSkeleton() {
     return (
         <div className="paper-card">
@@ -597,8 +580,6 @@ function DocLibraryRow({
     const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 320), [doc.markdown])
     const modules = countModules(doc)
     const tags = (doc.tags || []).slice(0, 6)
-    const codesets = doc.source_space_item_id ? 1 : 0
-    const paradigm = !!(doc.framework && doc.framework.trim())
 
     return (
         <article
@@ -631,7 +612,7 @@ function DocLibraryRow({
                     {tags.length > 0 ? (
                         <div className="paper-tags">
                             {tags.map((tag) => {
-                                const color = tagColor(tag)
+                                const color = articleTagColor(tag)
                                 return (
                                     <button
                                         type="button"
@@ -651,7 +632,6 @@ function DocLibraryRow({
                         </div>
                     ) : null}
                 </div>
-                <ResourceGutter codesets={codesets} paradigm={paradigm} locale={locale} />
             </div>
         </article>
     )
