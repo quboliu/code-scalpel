@@ -465,7 +465,10 @@
     --cs-markdown-mono-font:
         "Maple Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --cs-markdown-font-size: 16px;
-    --cs-markdown-line-height: 1.66;
+    --profile-card-line-height: 1.66;
+    --profile-card-block-gap: 0.78em;
+    --profile-card-list-gap: 0.32em;
+    --cs-markdown-line-height: var(--profile-card-line-height);
     --cs-markdown-font-weight: 400;
     --hf-md-text: #37352f;
     --hf-md-muted: #787774;
@@ -479,7 +482,18 @@
 
 .hf-markdown.profile-card-markdown.profile-card-markdown-small {
     --cs-markdown-font-size: 14px;
-    --cs-markdown-line-height: 1.62;
+}
+
+.hf-markdown.profile-card-markdown.profile-card-markdown-lines-compact {
+    --profile-card-line-height: 1.48;
+    --profile-card-block-gap: 0.54em;
+    --profile-card-list-gap: 0.18em;
+}
+
+.hf-markdown.profile-card-markdown.profile-card-markdown-lines-relaxed {
+    --profile-card-line-height: 1.84;
+    --profile-card-block-gap: 1em;
+    --profile-card-list-gap: 0.45em;
 }
 
 .hf-markdown.profile-card-markdown.profile-card-markdown-serif {
@@ -504,13 +518,13 @@
 .hf-markdown.profile-card-markdown .markdown-rendered blockquote,
 .hf-markdown.profile-card-markdown .markdown-rendered table,
 .hf-markdown.profile-card-markdown .markdown-rendered pre {
-    margin-top: 0.78em;
-    margin-bottom: 0.78em;
+    margin-top: var(--profile-card-block-gap);
+    margin-bottom: var(--profile-card-block-gap);
 }
 
 .hf-markdown.profile-card-markdown .markdown-rendered li {
-    margin-top: 0.32em;
-    margin-bottom: 0.32em;
+    margin-top: var(--profile-card-list-gap);
+    margin-bottom: var(--profile-card-list-gap);
     padding-left: 0.12em;
 }
 
@@ -577,10 +591,32 @@
     box-shadow: none;
 }
 
+.hf-markdown.profile-card-markdown .markdown-rendered pre.markdown-code-block,
+.hf-markdown .markdown-rendered pre.markdown-code-block {
+    overflow-x: auto;
+    tab-size: 4;
+}
+
 .hf-markdown.profile-card-markdown .markdown-rendered pre code {
     background: transparent;
     color: inherit;
     font-size: 0.92em;
+}
+
+.hf-markdown .markdown-rendered pre.markdown-code-block code.markdown-code-lines {
+    display: block;
+    min-width: max-content;
+    background: transparent;
+    color: inherit;
+    font-family: var(--cs-markdown-mono-font);
+    font-size: 0.92em;
+    line-height: 1.58;
+}
+
+.hf-markdown .markdown-rendered .markdown-code-line {
+    display: block;
+    min-height: 1.58em;
+    white-space: pre;
 }
 
 .hf-markdown.profile-card-markdown .markdown-rendered table {

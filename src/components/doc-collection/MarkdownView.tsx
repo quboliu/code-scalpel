@@ -5,6 +5,7 @@ import { isValidElement, useMemo, type ComponentPropsWithoutRef, type CSSPropert
 import type { PluggableList } from 'unified'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { Highlight, Prism, themes } from 'prism-react-renderer'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 import { cn } from '@/lib/utils'
 import { MarkmapDiagram } from './MarkmapDiagram'
@@ -35,6 +36,110 @@ const GRAPH_ENGINES: Record<string, GraphEngine> = {
     d2: 'd2',
     plantuml: 'plantuml',
 }
+
+const PRISM_LANGUAGE_ALIASES: Record<string, string> = {
+    cc: 'cpp',
+    conf: 'ini',
+    cxx: 'cpp',
+    dockerfile: 'docker',
+    env: 'ini',
+    fs: 'fsharp',
+    h: 'c',
+    hpp: 'cpp',
+    htm: 'markup',
+    html: 'markup',
+    js: 'javascript',
+    mjs: 'javascript',
+    cjs: 'javascript',
+    md: 'markdown',
+    mdx: 'markdown',
+    plist: 'markup',
+    ps1: 'powershell',
+    py: 'python',
+    rb: 'ruby',
+    rs: 'rust',
+    sh: 'bash',
+    shell: 'bash',
+    text: 'text',
+    plaintext: 'text',
+    txt: 'text',
+    ts: 'typescript',
+    yml: 'yaml',
+}
+
+function loadPrismLanguages() {
+    const globalObject = globalThis as typeof globalThis & { Prism?: typeof Prism }
+    globalObject.Prism = Prism
+    try {
+        require('prismjs/components/prism-apacheconf')
+        require('prismjs/components/prism-applescript')
+        require('prismjs/components/prism-clike')
+        require('prismjs/components/prism-c')
+        require('prismjs/components/prism-cpp')
+        require('prismjs/components/prism-arduino')
+        require('prismjs/components/prism-bash')
+        require('prismjs/components/prism-batch')
+        require('prismjs/components/prism-csharp')
+        require('prismjs/components/prism-cmake')
+        require('prismjs/components/prism-markup')
+        require('prismjs/components/prism-css')
+        require('prismjs/components/prism-scss')
+        require('prismjs/components/prism-sass')
+        require('prismjs/components/prism-less')
+        require('prismjs/components/prism-dart')
+        require('prismjs/components/prism-diff')
+        require('prismjs/components/prism-docker')
+        require('prismjs/components/prism-elixir')
+        require('prismjs/components/prism-erlang')
+        require('prismjs/components/prism-fsharp')
+        require('prismjs/components/prism-go')
+        require('prismjs/components/prism-yaml')
+        require('prismjs/components/prism-markdown')
+        require('prismjs/components/prism-graphql')
+        require('prismjs/components/prism-groovy')
+        require('prismjs/components/prism-haskell')
+        require('prismjs/components/prism-regex')
+        require('prismjs/components/prism-javascript')
+        require('prismjs/components/prism-json')
+        require('prismjs/components/prism-http')
+        require('prismjs/components/prism-ini')
+        require('prismjs/components/prism-java')
+        require('prismjs/components/prism-json5')
+        require('prismjs/components/prism-jsonp')
+        require('prismjs/components/prism-markup-templating')
+        require('prismjs/components/prism-php')
+        require('prismjs/components/prism-javadoclike')
+        require('prismjs/components/prism-sql')
+        require('prismjs/components/prism-typescript')
+        require('prismjs/components/prism-jsdoc')
+        require('prismjs/components/prism-jsx')
+        require('prismjs/components/prism-kotlin')
+        require('prismjs/components/prism-latex')
+        require('prismjs/components/prism-lua')
+        require('prismjs/components/prism-makefile')
+        require('prismjs/components/prism-nginx')
+        require('prismjs/components/prism-objectivec')
+        require('prismjs/components/prism-perl')
+        require('prismjs/components/prism-powershell')
+        require('prismjs/components/prism-protobuf')
+        require('prismjs/components/prism-python')
+        require('prismjs/components/prism-r')
+        require('prismjs/components/prism-ruby')
+        require('prismjs/components/prism-rust')
+        require('prismjs/components/prism-scala')
+        require('prismjs/components/prism-scheme')
+        require('prismjs/components/prism-solidity')
+        require('prismjs/components/prism-swift')
+        require('prismjs/components/prism-toml')
+        require('prismjs/components/prism-tsx')
+        require('prismjs/components/prism-vim')
+        require('prismjs/components/prism-wasm')
+    } catch {
+        // The base prism-react-renderer bundle still highlights common web languages.
+    }
+}
+
+loadPrismLanguages()
 
 type MarkdownTheme = 'default' | 'hf'
 
@@ -406,6 +511,12 @@ function getLanguage(className: unknown): string | null {
     return m ? m[1].toLowerCase() : null
 }
 
+function normalizePrismLanguage(language: string | null) {
+    const normalized = (language || 'text').replace(/^language-/, '').replace(/^\./, '').toLowerCase()
+    const aliased = PRISM_LANGUAGE_ALIASES[normalized] || normalized
+    return Prism.languages[aliased] ? aliased : 'text'
+}
+
 /**
  * 把 React 子节点里的纯文本抽出来（fenced block 的源码）。
  * ReactMarkdown 把 code 块内容作为 string children 传入，多数情况下直接就是字符串。
@@ -423,6 +534,50 @@ function extractText(node: ReactNode): string {
         return extractText(props.children)
     }
     return ''
+}
+
+function SyntaxHighlightedCodeBlock({
+    source,
+    language,
+    preProps,
+}: {
+    source: string
+    language: string | null
+    preProps: ComponentPropsWithoutRef<'pre'>
+}) {
+    const resolvedLanguage = normalizePrismLanguage(language)
+    const { className: preClassName, style: preStyle, ...rest } = preProps
+
+    return (
+        <Highlight code={source} language={resolvedLanguage} theme={themes.github}>
+            {({ className, style, tokens, getLineProps, getTokenProps }) => {
+                const highlightStyle = { ...style }
+                delete highlightStyle.background
+                delete highlightStyle.backgroundColor
+                delete highlightStyle.color
+                return (
+                    <pre
+                        {...rest}
+                        className={cn('markdown-code-block', className, preClassName)}
+                        style={{ ...highlightStyle, ...preStyle }}
+                        data-language={resolvedLanguage}
+                    >
+                        <code className={cn('markdown-code-lines', `language-${resolvedLanguage}`)}>
+                            {tokens.map((line, lineIndex) => (
+                                <span key={lineIndex} {...getLineProps({ line, className: 'markdown-code-line' })}>
+                                    {line.length > 0
+                                        ? line.map((token, tokenIndex) => (
+                                            <span key={tokenIndex} {...getTokenProps({ token })} />
+                                        ))
+                                        : ' '}
+                                </span>
+                            ))}
+                        </code>
+                    </pre>
+                )
+            }}
+        </Highlight>
+    )
 }
 
 /**
@@ -458,8 +613,15 @@ function Pre(props: ComponentPropsWithoutRef<'pre'> & { renderDiagrams?: boolean
         }
     }
 
-    // 普通代码块：正常渲染 <pre>
-    return <pre {...rest}>{children}</pre>
+    if (isValidElement(child)) {
+        const childProps = child.props as { className?: string; children?: ReactNode }
+        const lang = getLanguage(childProps.className)
+        const source = extractText(childProps.children).replace(/\n$/, '')
+        return <SyntaxHighlightedCodeBlock source={source} language={lang} preProps={rest} />
+    }
+
+    // 普通代码块兜底：没有 code child 时按纯文本高亮。
+    return <SyntaxHighlightedCodeBlock source={extractText(children).replace(/\n$/, '')} language="text" preProps={rest} />
 }
 
 export interface MarkdownViewProps {

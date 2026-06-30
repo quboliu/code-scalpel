@@ -19,6 +19,7 @@ import {
     ListTree,
     Loader2,
     MoreHorizontal,
+    Rows3,
     Search,
     WandSparkles,
     X,
@@ -47,15 +48,18 @@ const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
 const PROFILE_READER_PREF_STORAGE_KEY = 'code-scalpel.profile-reader-preferences'
 
 type ProfileTypography = 'default' | 'serif' | 'mono'
+type ProfileLineSpacing = 'compact' | 'normal' | 'relaxed'
 
 interface ProfileReaderPreferences {
     typography: ProfileTypography
+    lineSpacing: ProfileLineSpacing
     smallText: boolean
     fullWidth: boolean
 }
 
 const DEFAULT_PROFILE_READER_PREFERENCES: ProfileReaderPreferences = {
     typography: 'default',
+    lineSpacing: 'normal',
     smallText: false,
     fullWidth: false,
 }
@@ -67,8 +71,10 @@ function readProfileReaderPreferences(): ProfileReaderPreferences {
         if (!raw) return DEFAULT_PROFILE_READER_PREFERENCES
         const parsed = JSON.parse(raw) as Partial<ProfileReaderPreferences>
         const typography: ProfileTypography = parsed.typography === 'serif' || parsed.typography === 'mono' ? parsed.typography : 'default'
+        const lineSpacing: ProfileLineSpacing = parsed.lineSpacing === 'compact' || parsed.lineSpacing === 'relaxed' ? parsed.lineSpacing : 'normal'
         return {
             typography,
+            lineSpacing,
             smallText: parsed.smallText === true,
             fullWidth: parsed.fullWidth === true,
         }
@@ -382,11 +388,60 @@ function ProfileStyleToggleRow({
     )
 }
 
+function ProfileLineSpacingControl({
+    value,
+    onChange,
+    visible,
+}: {
+    value: ProfileLineSpacing
+    onChange: (value: ProfileLineSpacing) => void
+    visible: boolean
+}) {
+    const { locale } = useI18n()
+    const zh = locale === 'zh'
+    if (!visible) return null
+
+    const options: Array<{ value: ProfileLineSpacing; label: string }> = [
+        { value: 'compact', label: zh ? '紧凑' : 'Tight' },
+        { value: 'normal', label: zh ? '默认' : 'Default' },
+        { value: 'relaxed', label: zh ? '舒展' : 'Relaxed' },
+    ]
+
+    return (
+        <div className="rounded-md px-2 py-1.5">
+            <div className="flex items-center gap-3">
+                <Rows3 className="h-4 w-4 shrink-0 text-gray-500" strokeWidth={1.9} />
+                <span className="min-w-0 flex-1 text-[14px] text-gray-800">{zh ? '行距' : 'Line spacing'}</span>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-gray-100 p-0.5">
+                {options.map((option) => {
+                    const active = value === option.value
+                    return (
+                        <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => onChange(option.value)}
+                            className={cn(
+                                'h-7 rounded-md text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300',
+                                active ? 'bg-white text-gray-950 shadow-sm' : 'text-gray-500 hover:text-gray-950',
+                            )}
+                        >
+                            {option.label}
+                        </button>
+                    )
+                })}
+            </div>
+        </div>
+    )
+}
+
 function ProfileReaderStyleMenu({
     preferences,
     outlineOpen,
     sourceOpen,
     onTypographyChange,
+    onLineSpacingChange,
     onSmallTextChange,
     onFullWidthChange,
     onOutlineOpenChange,
@@ -396,6 +451,7 @@ function ProfileReaderStyleMenu({
     outlineOpen: boolean
     sourceOpen: boolean
     onTypographyChange: (typography: ProfileTypography) => void
+    onLineSpacingChange: (lineSpacing: ProfileLineSpacing) => void
     onSmallTextChange: (checked: boolean) => void
     onFullWidthChange: (checked: boolean) => void
     onOutlineOpenChange: (checked: boolean) => void
@@ -407,6 +463,7 @@ function ProfileReaderStyleMenu({
     const normalizedQuery = query.trim().toLowerCase()
     const matches = (values: string[]) => normalizedQuery === '' || values.some((value) => value.toLowerCase().includes(normalizedQuery))
     const showFonts = matches(['font', 'type', 'default', 'serif', 'mono', '字体', '默认', '衬线', '等宽'])
+    const showLineSpacing = matches(['line', 'spacing', 'leading', 'tight', 'relaxed', '行距', '紧凑', '舒展'])
     const toggleRows = [
         {
             key: 'small',
@@ -493,8 +550,13 @@ function ProfileReaderStyleMenu({
                     </div>
                 ) : null}
 
-                {toggleRows.length > 0 ? (
+                {showLineSpacing || toggleRows.length > 0 ? (
                     <div className="mt-2 border-t border-gray-100 pt-2">
+                        <ProfileLineSpacingControl
+                            value={preferences.lineSpacing}
+                            onChange={onLineSpacingChange}
+                            visible={showLineSpacing}
+                        />
                         {toggleRows.map((row) => (
                             <ProfileStyleToggleRow
                                 key={row.key}
@@ -507,7 +569,7 @@ function ProfileReaderStyleMenu({
                     </div>
                 ) : null}
 
-                {!showFonts && toggleRows.length === 0 ? (
+                {!showFonts && !showLineSpacing && toggleRows.length === 0 ? (
                     <div className="px-2 py-5 text-center text-[13px] text-gray-400">{zh ? '没有匹配的样式项' : 'No matching style option'}</div>
                 ) : null}
             </DropdownMenuContent>
@@ -521,6 +583,7 @@ function ProfileDocumentHeader({
     outlineOpen,
     sourceOpen,
     onTypographyChange,
+    onLineSpacingChange,
     onSmallTextChange,
     onFullWidthChange,
     onOutlineOpenChange,
@@ -531,6 +594,7 @@ function ProfileDocumentHeader({
     outlineOpen: boolean
     sourceOpen: boolean
     onTypographyChange: (typography: ProfileTypography) => void
+    onLineSpacingChange: (lineSpacing: ProfileLineSpacing) => void
     onSmallTextChange: (checked: boolean) => void
     onFullWidthChange: (checked: boolean) => void
     onOutlineOpenChange: (checked: boolean) => void
@@ -547,6 +611,7 @@ function ProfileDocumentHeader({
                     outlineOpen={outlineOpen}
                     sourceOpen={sourceOpen}
                     onTypographyChange={onTypographyChange}
+                    onLineSpacingChange={onLineSpacingChange}
                     onSmallTextChange={onSmallTextChange}
                     onFullWidthChange={onFullWidthChange}
                     onOutlineOpenChange={onOutlineOpenChange}
@@ -773,6 +838,8 @@ function ProfileCardReader({
         PROFILE_PROSE_CLASS,
         readerPreferences.typography === 'serif' && 'profile-card-markdown-serif',
         readerPreferences.typography === 'mono' && 'profile-card-markdown-mono',
+        readerPreferences.lineSpacing === 'compact' && 'profile-card-markdown-lines-compact',
+        readerPreferences.lineSpacing === 'relaxed' && 'profile-card-markdown-lines-relaxed',
         readerPreferences.smallText && 'profile-card-markdown-small',
     )
 
@@ -910,6 +977,7 @@ function ProfileCardReader({
                         outlineOpen={outlineOpen}
                         sourceOpen={sourceOpen}
                         onTypographyChange={(typography) => setReaderPreferences((current) => ({ ...current, typography }))}
+                        onLineSpacingChange={(lineSpacing) => setReaderPreferences((current) => ({ ...current, lineSpacing }))}
                         onSmallTextChange={(smallText) => setReaderPreferences((current) => ({ ...current, smallText }))}
                         onFullWidthChange={(fullWidth) => setReaderPreferences((current) => ({ ...current, fullWidth }))}
                         onOutlineOpenChange={setOutlineOpen}
