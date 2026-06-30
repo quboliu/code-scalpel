@@ -737,17 +737,98 @@
   border-radius: 9999px;
   background: currentColor;
 }
-.pwc .paper-action {
-  position: absolute;
-  top: 24px;
-  right: 0;
-  z-index: 10;
+.pwc .paper-resources {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: 92px;
+  padding-left: 20px;
+  border-left: 1px solid var(--hairline);
+}
+.pwc .paper-resource {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+}
+.pwc .resource-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.pwc .resource-value.muted {
+  color: var(--ink-faint);
+}
+.pwc .resource-label {
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.pwc .resource-icon {
+  color: var(--ink-soft);
+}
+.pwc .pwc-empty {
+  padding: 48px;
+  border: 1px dashed var(--hairline-strong);
+  border-radius: 8px;
+  color: var(--ink-soft);
+  font-family: var(--serif);
+  text-align: center;
+}
+.pwc .chip-clear {
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.pwc .chip-clear:hover {
+  text-decoration: underline;
+}
+.pwc .load-more {
+  cursor: pointer;
+  padding: 8px 16px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.pwc .load-more:hover {
+  border-color: var(--ink);
+  color: var(--ink);
 }
 @media (max-width: 639px) {
   .pwc .paper-card {
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 16px;
     padding: 18px 0;
+  }
+  .pwc .paper-body {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .pwc .paper-resources {
+    flex-direction: row;
+    justify-content: flex-start;
+    width: auto;
+    padding-left: 0;
+    border-left: none;
+    gap: 24px;
   }
   .pwc .paper-thumb-card {
     width: 96px;
