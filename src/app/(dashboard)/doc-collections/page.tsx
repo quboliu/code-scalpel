@@ -6,10 +6,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
     Archive,
     BookOpen,
-    CheckCircle2,
     ChevronLeft,
     ChevronRight,
-    Clock3,
     FileText,
     Image as ImageIcon,
     Layers,
@@ -531,10 +529,10 @@ export default function DocCollectionsPage() {
                             </div>
                         ) : null}
 
-                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 lg:px-5">
+                        <div className="pwc min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 lg:px-6">
                             {isLoading ? (
-                                <div className="space-y-2">
-                                    {Array.from({ length: 8 }).map((_, index) => (
+                                <div className="paper-list">
+                                    {Array.from({ length: 5 }).map((_, index) => (
                                         <DocRowSkeleton key={index} />
                                     ))}
                                 </div>
@@ -543,7 +541,7 @@ export default function DocCollectionsPage() {
                                     {emptyMessage({ locale, search, activeTags })}
                                 </div>
                             ) : (
-                                <div className="space-y-1.5">
+                                <div className="paper-list">
                                     {feed.map((entry) => {
                                         const doc = entry.doc
                                         const isPublished = doc.visibility === 'public'
@@ -664,59 +662,29 @@ function FilterChip({ children, onRemove }: { children: ReactNode; onRemove: () 
 
 function DocRowSkeleton() {
     return (
-        <div className="rounded-lg border border-gray-100 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
-            <div className="flex gap-4">
-                <Skeleton className="h-[102px] w-[76px] rounded-md sm:h-[146px] sm:w-[108px]" />
-                <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-4 w-2/5 rounded" />
-                    <Skeleton className="h-3 w-4/5 rounded" />
-                    <Skeleton className="h-3 w-3/5 rounded" />
-                </div>
+        <div className="paper-card">
+            <Skeleton className="h-[132px] w-[96px] rounded-sm sm:h-[220px] sm:w-[160px]" />
+            <div className="min-w-0 space-y-3 pt-1">
+                <Skeleton className="h-3 w-32 rounded" />
+                <Skeleton className="h-7 w-4/5 rounded" />
+                <Skeleton className="h-4 w-full rounded" />
+                <Skeleton className="h-4 w-11/12 rounded" />
+                <Skeleton className="h-4 w-2/3 rounded" />
             </div>
         </div>
     )
 }
 
-function DocArticleThumb({
-    doc,
-    summary,
-    locale,
-    onOpen,
-}: {
-    doc: DocumentItem
-    summary: string
-    locale: Locale
-    onOpen: () => void
-}) {
-    const title = doc.title || (locale === 'zh' ? '无标题' : 'Untitled')
-    const excerpt = summary || (locale === 'zh' ? '暂无正文内容。' : 'No body content yet.')
-
+function DocThumb({ doc, onOpen }: { doc: DocumentItem; onOpen: () => void }) {
     return (
-        <button
-            type="button"
-            onClick={onOpen}
-            className="group/thumb w-[76px] shrink-0 sm:w-[108px]"
-            aria-label={locale === 'zh' ? '打开文档预览' : 'Open document preview'}
-            title={title}
-        >
-            <div className="relative flex h-[102px] w-[76px] flex-col overflow-hidden rounded-[5px] border border-gray-200 bg-white px-2 py-2 text-left shadow-[0_1px_4px_rgba(15,23,42,0.08)] transition-transform duration-150 group-hover/thumb:-translate-y-0.5 group-hover/thumb:border-gray-300 group-hover/thumb:shadow-[0_8px_18px_rgba(15,23,42,0.12)] dark:border-gray-800 dark:bg-gray-950 dark:group-hover/thumb:border-gray-700 sm:h-[146px] sm:w-[108px] sm:px-3 sm:py-3">
-                <div className="mb-1 flex items-center gap-1 text-[6px] font-semibold uppercase leading-none text-gray-400 sm:mb-1.5 sm:text-[7px]">
-                    <FileText className="h-2.5 w-2.5" strokeWidth={2} />
-                    <span className="truncate">{doc.icon ? `${doc.icon} ` : ''}Article</span>
-                </div>
-                <div className="truncate text-[7px] font-semibold leading-[1.18] text-gray-800 dark:text-gray-200 sm:text-[8px] sm:leading-[1.2]">
-                    {title}
-                </div>
-                <div className="my-1 h-px w-full bg-gray-100 dark:bg-gray-800 sm:my-1.5" />
-                <div className="overflow-hidden whitespace-pre-wrap text-[6px] leading-[1.42] text-gray-500 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:7] dark:text-gray-400 sm:text-[7px] sm:leading-[1.5] sm:[-webkit-line-clamp:10]">
-                    {excerpt}
-                </div>
-                <div className="mt-auto space-y-1 pt-1.5">
-                    <div className="h-px w-3/4 bg-gray-100 dark:bg-gray-800" />
-                    <div className="h-px w-1/2 bg-gray-100 dark:bg-gray-800" />
-                </div>
+        <div className="paper-thumb-wrap">
+            <div className="paper-thumb-card" onClick={onOpen} role="button" tabIndex={0} onKeyDown={(event) => event.key === 'Enter' && onOpen()}>
+                <div className="tt-kicker">{doc.icon ? `${doc.icon} ` : ''}Article</div>
+                <div className="tt-title">{doc.title || 'Untitled'}</div>
+                <div className="tt-rule" />
+                <div className="tt-body">{extractFirstParagraph(doc.markdown || '', 260)}</div>
             </div>
-        </button>
+        </div>
     )
 }
 
@@ -754,46 +722,50 @@ function DocLibraryRow({
         for (const tag of tagsMeta) map.set(tag.name, tag)
         return map
     }, [tagsMeta])
-    const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 260), [doc.markdown])
+    const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 320), [doc.markdown])
     const modules = countModules(doc)
-    const tags = (doc.tags || []).slice(0, 5)
+    const tags = (doc.tags || []).slice(0, 6)
 
     return (
         <article
             onMouseEnter={onPreview}
             onFocus={onPreview}
             className={cn(
-                'group rounded-lg border bg-white p-3 transition-colors dark:bg-gray-950',
-                selected ? 'border-gray-300 shadow-sm dark:border-gray-700' : 'border-gray-100 hover:border-gray-200 dark:border-gray-800 dark:hover:border-gray-700',
+                'paper-card group relative',
+                selected && 'is-selected',
             )}
         >
-            <div className="flex min-w-0 items-start gap-4">
-                <DocArticleThumb doc={doc} summary={summary} locale={locale} onOpen={onOpen} />
-                <div className="min-w-0 flex-1">
+            <DocThumb doc={doc} onOpen={onOpen} />
+            <div className="paper-body">
+                <div className="paper-body-main">
+                    <div className="paper-meta-line">
+                        <span>{formatDate(doc.updated_at, locale)}</span>
+                        <span className="sep">·</span>
+                        <span>{compactNumber(doc.word_count || 0)} words</span>
+                        {doc.is_pinned ? (
+                            <>
+                                <span className="sep">·</span>
+                                <span className="accent">{locale === 'zh' ? '置顶' : 'Pinned'}</span>
+                            </>
+                        ) : null}
+                        {modules > 0 ? (
+                            <>
+                                <span className="sep">·</span>
+                                <span>{modules} {locale === 'zh' ? '模块' : 'modules'}</span>
+                            </>
+                        ) : null}
+                    </div>
                     <div className="flex min-w-0 items-start gap-2">
                         <button
                             type="button"
                             onClick={onOpen}
-                            className="min-w-0 flex-1 truncate text-left text-[15px] font-semibold leading-5 text-gray-950 hover:text-blue-600 dark:text-gray-100 dark:hover:text-blue-400"
+                            className="paper-title min-w-0 flex-1 text-left"
                         >
                             {doc.title || (locale === 'zh' ? '无标题' : 'Untitled')}
                         </button>
-                        <DocumentVisibilityPill visibility={doc.visibility} locale={locale} />
-                        {doc.is_pinned ? <Pin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" /> : null}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-5 text-gray-500">
-                        <span className="inline-flex items-center gap-1">
-                            <Clock3 className="h-3 w-3" />
-                            {formatDate(doc.updated_at, locale)}
-                        </span>
-                        <span>{compactNumber(doc.word_count || 0)} {locale === 'zh' ? '字' : 'words'}</span>
-                        {modules > 0 ? <span>{modules} {locale === 'zh' ? '模块' : 'modules'}</span> : null}
-                        {doc.has_unpublished_changes ? <span className="text-amber-600">{locale === 'zh' ? '有未发布修改' : 'Unpublished changes'}</span> : null}
-                    </div>
-                    {summary ? (
-                        <p className="mt-1.5 line-clamp-2 text-[13px] leading-5 text-gray-600 dark:text-gray-400">{summary}</p>
-                    ) : null}
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {summary ? <p className="paper-abstract">{summary}</p> : null}
+                    <div className="paper-tags">
                         {tags.map((tag) => {
                             const meta = metaByName.get(tag)
                             const color = meta?.color ? { bg: meta.color, fg: '#fff' } : tagColor(tag)
@@ -801,15 +773,12 @@ function DocLibraryRow({
                                 <button
                                     type="button"
                                     key={tag}
-                                    className={cn(
-                                        'inline-flex max-w-[180px] items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors',
-                                        selectedTags.has(tag) ? 'border-current' : 'border-transparent',
-                                    )}
+                                    className={cn('tag-chip', selectedTags.has(tag) && 'sel')}
                                     style={{ background: color.bg, color: color.fg }}
                                     onClick={() => onTagClick(tag)}
                                 >
-                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-70" />
-                                    <span className="truncate">{tag}</span>
+                                    <span className="dot" />
+                                    {tag}
                                     {meta?.namespace === 'auto' ? <span className="opacity-70">AI</span> : null}
                                 </button>
                             )
@@ -817,6 +786,8 @@ function DocLibraryRow({
                         <DocumentParadigmControl documentId={doc.id} locale={locale} compact />
                     </div>
                 </div>
+            </div>
+            <div className="paper-action">
                 <DocumentActionMenu
                     doc={doc}
                     locale={locale}
@@ -985,21 +956,6 @@ function PreviewImageFigure({ image, locale }: { image: DocumentPreviewImage; lo
                 ) : null}
             </figcaption>
         </figure>
-    )
-}
-
-function DocumentVisibilityPill({ visibility, locale }: { visibility: DocumentItem['visibility']; locale: Locale }) {
-    const publicDoc = visibility === 'public'
-    return (
-        <span className={cn(
-            'inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[11px] font-medium',
-            publicDoc
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
-                : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400',
-        )}>
-            {publicDoc ? <CheckCircle2 className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
-            {publicDoc ? (locale === 'zh' ? '公开' : 'Public') : (locale === 'zh' ? '私有' : 'Private')}
-        </span>
     )
 }
 
