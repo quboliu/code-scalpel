@@ -1,6 +1,7 @@
 /*
- * Markdown read/write surfaces follow the /codesets typography baseline:
- * Source Sans Pro stack, 14px regular body text, 20px line-height.
+ * Markdown read/write surfaces share one document typography system.
+ * Full document reading inherits the refined codeset profile style; compact
+ * previews and editors override only density, not the base language.
  */
 :root {
     --cs-markdown-font:
@@ -154,8 +155,8 @@
     width: 100%;
 }
 
-.hf-markdown:not(.markdown-fullwidth):not(.compact-markdown):not(.doc-card-preview) .markdown-preview-view,
-.hf-markdown:not(.markdown-fullwidth):not(.compact-markdown):not(.doc-card-preview) .markdown-rendered {
+.hf-markdown.markdown-document-surface:not(.markdown-fullwidth):not(.markdown-compact-surface) .markdown-preview-view,
+.hf-markdown.markdown-document-surface:not(.markdown-fullwidth):not(.markdown-compact-surface) .markdown-rendered {
     max-width: min(100%, 78ch);
     margin-inline: auto;
 }
@@ -458,17 +459,18 @@
     text-decoration-color: var(--hf-md-faint);
 }
 
-.hf-markdown.profile-card-markdown {
+.markdown-document-surface,
+.markdown-source-editor-surface {
     --cs-markdown-font:
         "Inter", ui-sans-serif, system-ui, -apple-system,
         BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
     --cs-markdown-mono-font:
         "Maple Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --cs-markdown-font-size: 16px;
-    --profile-card-line-height: 1.66;
-    --profile-card-block-gap: 0.78em;
-    --profile-card-list-gap: 0.32em;
-    --cs-markdown-line-height: var(--profile-card-line-height);
+    --markdown-document-line-height: 1.66;
+    --markdown-document-block-gap: 0.78em;
+    --markdown-document-list-gap: 0.32em;
+    --cs-markdown-line-height: var(--markdown-document-line-height);
     --cs-markdown-font-weight: 400;
     --hf-md-text: #37352f;
     --hf-md-muted: #787774;
@@ -480,124 +482,143 @@
     color: #37352f;
 }
 
-.hf-markdown.profile-card-markdown.profile-card-markdown-small {
+:root.dark .markdown-document-surface,
+:root.dark .markdown-source-editor-surface {
+    --hf-md-text: #d8d5cf;
+    --hf-md-muted: #a7a39a;
+    --hf-md-heading: #f3efe7;
+    --hf-md-border: #34322e;
+    --hf-md-border-soft: #292722;
+    --hf-md-code: #1d1c19;
+    --hf-md-code-text: #f0e7db;
+    color: var(--hf-md-text);
+}
+
+.hf-markdown.markdown-document-surface.markdown-small {
     --cs-markdown-font-size: 14px;
 }
 
-.hf-markdown.profile-card-markdown.profile-card-markdown-lines-compact {
-    --profile-card-line-height: 1.48;
-    --profile-card-block-gap: 0.54em;
-    --profile-card-list-gap: 0.18em;
+.markdown-document-surface.markdown-lines-compact,
+.markdown-source-editor-surface.markdown-lines-compact {
+    --markdown-document-line-height: 1.48;
+    --markdown-document-block-gap: 0.54em;
+    --markdown-document-list-gap: 0.18em;
 }
 
-.hf-markdown.profile-card-markdown.profile-card-markdown-lines-relaxed {
-    --profile-card-line-height: 1.84;
-    --profile-card-block-gap: 1em;
-    --profile-card-list-gap: 0.45em;
+.markdown-document-surface.markdown-lines-relaxed,
+.markdown-source-editor-surface.markdown-lines-relaxed {
+    --markdown-document-line-height: 1.84;
+    --markdown-document-block-gap: 1em;
+    --markdown-document-list-gap: 0.45em;
 }
 
-.hf-markdown.profile-card-markdown.profile-card-markdown-serif {
+.hf-markdown.markdown-document-surface.markdown-serif {
     --cs-markdown-font:
         ui-serif, Georgia, Cambria, "Times New Roman", Times,
         "Songti SC", "Noto Serif CJK SC", serif;
 }
 
-.hf-markdown.profile-card-markdown.profile-card-markdown-mono {
+.hf-markdown.markdown-document-surface.markdown-mono {
     --cs-markdown-font:
         "Maple Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered {
+.hf-markdown.markdown-document-surface .markdown-rendered {
     font-variant-ligatures: common-ligatures;
     word-break: break-word;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered p,
-.hf-markdown.profile-card-markdown .markdown-rendered ul,
-.hf-markdown.profile-card-markdown .markdown-rendered ol,
-.hf-markdown.profile-card-markdown .markdown-rendered blockquote,
-.hf-markdown.profile-card-markdown .markdown-rendered table,
-.hf-markdown.profile-card-markdown .markdown-rendered pre {
-    margin-top: var(--profile-card-block-gap);
-    margin-bottom: var(--profile-card-block-gap);
+.hf-markdown.markdown-document-surface .markdown-rendered p,
+.hf-markdown.markdown-document-surface .markdown-rendered ul,
+.hf-markdown.markdown-document-surface .markdown-rendered ol,
+.hf-markdown.markdown-document-surface .markdown-rendered blockquote,
+.hf-markdown.markdown-document-surface .markdown-rendered table,
+.hf-markdown.markdown-document-surface .markdown-rendered pre {
+    margin-top: var(--markdown-document-block-gap);
+    margin-bottom: var(--markdown-document-block-gap);
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered li {
-    margin-top: var(--profile-card-list-gap);
-    margin-bottom: var(--profile-card-list-gap);
+.hf-markdown.markdown-document-surface .markdown-rendered li {
+    margin-top: var(--markdown-document-list-gap);
+    margin-bottom: var(--markdown-document-list-gap);
     padding-left: 0.12em;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered ul,
-.hf-markdown.profile-card-markdown .markdown-rendered ol {
+.hf-markdown.markdown-document-surface .markdown-rendered ul,
+.hf-markdown.markdown-document-surface .markdown-rendered ol {
     padding-left: 1.55em;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered h1 {
+.hf-markdown.markdown-document-surface .markdown-rendered h1 {
     margin: 0 0 0.72em;
-    color: #2f3437;
+    color: var(--hf-md-heading);
     font-size: calc(var(--cs-markdown-font-size) * 2.1);
     line-height: 1.18;
     font-weight: 700;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered h2 {
+.hf-markdown.markdown-document-surface .markdown-rendered h2 {
     margin: 1.65em 0 0.45em;
     padding-bottom: 0;
     border-bottom: 0;
-    color: #2f3437;
+    color: var(--hf-md-heading);
     font-size: calc(var(--cs-markdown-font-size) * 1.72);
     line-height: 1.22;
     font-weight: 700;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered h3 {
+.hf-markdown.markdown-document-surface .markdown-rendered h3 {
     margin: 1.35em 0 0.45em;
-    color: #2f3437;
+    color: var(--hf-md-heading);
     font-size: calc(var(--cs-markdown-font-size) * 1.32);
     line-height: 1.28;
     font-weight: 700;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered h4 {
+.hf-markdown.markdown-document-surface .markdown-rendered h4 {
     margin: 1.1em 0 0.35em;
-    color: #2f3437;
+    color: var(--hf-md-heading);
     font-size: calc(var(--cs-markdown-font-size) * 1.12);
     line-height: 1.35;
     font-weight: 700;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered code {
+.hf-markdown.markdown-document-surface .markdown-rendered code {
     border-color: transparent;
     background: #f1f1ef;
     color: #eb5757;
     font-size: 0.86em;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered blockquote {
-    border-left: 3px solid #37352f;
+:root.dark .hf-markdown.markdown-document-surface .markdown-rendered code {
+    background: #2a2925;
+    color: #ff8f8f;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered blockquote {
+    border-left: 3px solid var(--hf-md-heading);
     border-radius: 0;
     background: transparent;
-    color: #37352f;
+    color: var(--hf-md-text);
     padding: 0.2em 0 0.2em 1em;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered pre {
-    border: 1px solid #efeeeb;
+.hf-markdown.markdown-document-surface .markdown-rendered pre {
+    border: 1px solid var(--hf-md-border-soft);
     border-radius: 8px;
-    background: #f7f6f3;
+    background: var(--hf-md-code);
     padding: 1.1em 1.25em;
-    color: #37352f;
+    color: var(--hf-md-code-text);
     box-shadow: none;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered pre.markdown-code-block,
+.hf-markdown.markdown-document-surface .markdown-rendered pre.markdown-code-block,
 .hf-markdown .markdown-rendered pre.markdown-code-block {
     overflow-x: auto;
     tab-size: 4;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered pre code {
+.hf-markdown.markdown-document-surface .markdown-rendered pre code {
     background: transparent;
     color: inherit;
     font-size: 0.92em;
@@ -619,107 +640,92 @@
     white-space: pre;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered table {
+.hf-markdown.markdown-document-surface .markdown-rendered table {
     display: table;
     width: 100%;
     border-collapse: collapse;
-    border: 1px solid #e3e2de;
+    border: 1px solid var(--hf-md-border);
     border-radius: 0;
     overflow: hidden;
     font-size: 0.95em;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered th,
-.hf-markdown.profile-card-markdown .markdown-rendered td {
-    border: 1px solid #e3e2de;
+.hf-markdown.markdown-document-surface .markdown-rendered th,
+.hf-markdown.markdown-document-surface .markdown-rendered td {
+    border: 1px solid var(--hf-md-border);
     padding: 0.62em 0.78em;
     vertical-align: top;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered th {
-    background: #f7f6f3;
-    color: #37352f;
+.hf-markdown.markdown-document-surface .markdown-rendered th {
+    background: var(--hf-md-code);
+    color: var(--hf-md-heading);
     font-weight: 600;
 }
 
-.hf-markdown.profile-card-markdown .markdown-rendered hr {
+.hf-markdown.markdown-document-surface .markdown-rendered hr {
     margin: 1.65em 0;
-    border-color: #e9e7e3;
+    border-color: var(--hf-md-border);
 }
 
-.hf-markdown.compact-markdown {
-    font-size: 13.5px;
-    line-height: 19px;
+.hf-markdown.markdown-compact-surface {
+    --cs-markdown-font-size: 13.5px;
+    --markdown-document-line-height: 1.48;
+    --markdown-document-block-gap: 0.52em;
+    --markdown-document-list-gap: 0.18em;
 }
 
-.hf-markdown.compact-markdown .markdown-preview-view,
-.hf-markdown.compact-markdown .markdown-rendered {
+.hf-markdown.markdown-compact-surface .markdown-preview-view,
+.hf-markdown.markdown-compact-surface .markdown-rendered {
     max-width: none;
 }
 
-.hf-markdown.compact-markdown .markdown-rendered h1,
-.hf-markdown.compact-markdown .markdown-rendered h2,
-.hf-markdown.compact-markdown .markdown-rendered h3,
-.hf-markdown.compact-markdown .markdown-rendered h4,
-.hf-markdown.compact-markdown .markdown-rendered h5,
-.hf-markdown.compact-markdown .markdown-rendered h6 {
+.hf-markdown.markdown-compact-surface .markdown-rendered h1,
+.hf-markdown.markdown-compact-surface .markdown-rendered h2,
+.hf-markdown.markdown-compact-surface .markdown-rendered h3,
+.hf-markdown.markdown-compact-surface .markdown-rendered h4,
+.hf-markdown.markdown-compact-surface .markdown-rendered h5,
+.hf-markdown.markdown-compact-surface .markdown-rendered h6 {
     margin-top: 12px;
     margin-bottom: 6px;
 }
 
-.hf-markdown.compact-markdown .markdown-rendered h1 { font-size: 18px; line-height: 24px; }
-.hf-markdown.compact-markdown .markdown-rendered h2 { font-size: 16px; line-height: 22px; }
-.hf-markdown.compact-markdown .markdown-rendered h3 { font-size: 15px; line-height: 21px; }
+.hf-markdown.markdown-compact-surface .markdown-rendered h1 { font-size: 18px; line-height: 24px; }
+.hf-markdown.markdown-compact-surface .markdown-rendered h2 { font-size: 16px; line-height: 22px; }
+.hf-markdown.markdown-compact-surface .markdown-rendered h3 { font-size: 15px; line-height: 21px; }
 
-.hf-markdown.compact-markdown .markdown-rendered p,
-.hf-markdown.compact-markdown .markdown-rendered ul,
-.hf-markdown.compact-markdown .markdown-rendered ol,
-.hf-markdown.compact-markdown .markdown-rendered blockquote,
-.hf-markdown.compact-markdown .markdown-rendered table,
-.hf-markdown.compact-markdown .markdown-rendered pre {
-    margin-top: 7px;
-    margin-bottom: 7px;
-}
-
-.hf-markdown.doc-card-preview {
-    color: var(--hf-md-muted);
-    font-size: 13px;
-    line-height: 19px;
-}
-
-.hf-markdown.doc-card-preview .markdown-preview-view,
-.hf-markdown.doc-card-preview .markdown-rendered {
-    max-width: none;
-}
-
-.hf-markdown.doc-card-preview .markdown-rendered h1,
-.hf-markdown.doc-card-preview .markdown-rendered h2,
-.hf-markdown.doc-card-preview .markdown-rendered h3,
-.hf-markdown.doc-card-preview .markdown-rendered h4,
-.hf-markdown.doc-card-preview .markdown-rendered h5,
-.hf-markdown.doc-card-preview .markdown-rendered h6 {
-    margin: 0 0 6px;
-    color: var(--hf-md-heading);
-    font-size: 14px;
-    line-height: 20px;
-}
-
-.hf-markdown.doc-card-preview .markdown-rendered p,
-.hf-markdown.doc-card-preview .markdown-rendered ul,
-.hf-markdown.doc-card-preview .markdown-rendered ol,
-.hf-markdown.doc-card-preview .markdown-rendered blockquote,
-.hf-markdown.doc-card-preview .markdown-rendered table,
-.hf-markdown.doc-card-preview .markdown-rendered pre {
-    margin-top: 6px;
-    margin-bottom: 6px;
+.hf-markdown.markdown-compact-surface .markdown-rendered p,
+.hf-markdown.markdown-compact-surface .markdown-rendered ul,
+.hf-markdown.markdown-compact-surface .markdown-rendered ol,
+.hf-markdown.markdown-compact-surface .markdown-rendered blockquote,
+.hf-markdown.markdown-compact-surface .markdown-rendered table,
+.hf-markdown.markdown-compact-surface .markdown-rendered pre {
+    margin-top: var(--markdown-document-block-gap);
+    margin-bottom: var(--markdown-document-block-gap);
 }
 
 .markdown-editor-input {
+    --cs-markdown-font:
+        "Inter", ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --cs-markdown-mono-font:
+        "Maple Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --cs-markdown-font-size: 16px;
+    --cs-markdown-line-height: 1.66;
+    --cs-markdown-font-weight: 400;
+    --hf-md-text: #37352f;
+    --hf-md-muted: #787774;
     font-family: var(--cs-markdown-font);
     font-size: var(--cs-markdown-font-size);
     font-weight: var(--cs-markdown-font-weight);
     line-height: var(--cs-markdown-line-height);
+    color: var(--hf-md-text, #37352f);
     letter-spacing: 0;
     text-rendering: auto;
     -webkit-font-smoothing: auto;
+}
+
+:root.dark .markdown-editor-input {
+    --hf-md-text: #d8d5cf;
+    --hf-md-muted: #a7a39a;
 }

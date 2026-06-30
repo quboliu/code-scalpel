@@ -2,6 +2,12 @@
 
 import { useEffect, useRef } from 'react'
 import Editor, { type OnMount } from '@monaco-editor/react'
+import {
+    MARKDOWN_SOURCE_FONT_SIZE,
+    MARKDOWN_SOURCE_LINE_HEIGHT,
+    MARKDOWN_TEXT_FONT,
+    markdownEditorSurfaceClassName,
+} from './markdown-surface'
 
 export interface MarkdownSourceEditorProps {
     documentId: string
@@ -51,12 +57,12 @@ export function MarkdownSourceEditor({
             lineNumbers: 'on',
             minimap: { enabled: false },
             scrollBeyondLastLine: false,
-            fontSize: 14,
-            lineHeight: 20,
+            fontSize: MARKDOWN_SOURCE_FONT_SIZE,
+            lineHeight: MARKDOWN_SOURCE_LINE_HEIGHT,
             fontWeight: '400',
             renderLineHighlight: 'line',
             padding: { top: 16, bottom: 16 },
-            fontFamily: '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+            fontFamily: MARKDOWN_TEXT_FONT,
         })
     }
 
@@ -82,7 +88,7 @@ export function MarkdownSourceEditor({
     }
 
     return (
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
+        <div className={markdownEditorSurfaceClassName('overflow-hidden rounded-lg border border-border bg-background')}>
             <Editor
                 key={documentId}
                 height={height}

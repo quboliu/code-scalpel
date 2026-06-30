@@ -4,6 +4,21 @@ import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
 
 describe('MarkdownView heading anchors', () => {
+    it('uses the shared document surface classes', () => {
+        const { container } = render(
+            <MarkdownView markdown="# Title" compact typography="serif" lineSpacing="relaxed" smallText fullWidth />
+        )
+        const rootClass = container.firstElementChild?.className ?? ''
+
+        expect(rootClass).toContain('markdown-document-surface')
+        expect(rootClass).toContain('markdown-compact-surface')
+        expect(rootClass).toContain('markdown-serif')
+        expect(rootClass).toContain('markdown-lines-relaxed')
+        expect(rootClass).toContain('markdown-small')
+        expect(rootClass).toContain('markdown-fullwidth')
+        expect(rootClass).not.toContain('profile-card-markdown')
+    })
+
     it('renders the same heading ids as the outline extractor', () => {
         const markdown = [
             '# [[Target|Label]]',

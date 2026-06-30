@@ -10,6 +10,7 @@ import {
     modeExtension,
     sharedEditorExtensions,
 } from './markdown-live-preview'
+import { markdownEditorSurfaceClassName } from './markdown-surface'
 
 export interface MarkdownLiveEditorProps {
     value: string
@@ -163,9 +164,9 @@ export function MarkdownLiveEditor({
     return (
         <div
             ref={hostRef}
-            className={
-                className ?? 'h-full min-h-[320px] w-full overflow-hidden rounded-lg border border-black/[0.08]'
-            }
+            className={markdownEditorSurfaceClassName(
+                className ?? 'h-full min-h-[320px] w-full overflow-hidden rounded-lg border border-black/[0.08]',
+            )}
         />
     )
 }

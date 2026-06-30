@@ -374,9 +374,9 @@ const livePreviewPlugin = ViewPlugin.fromClass(
 )
 
 export const editorBaseTheme = EditorView.theme({
-    '&': { height: '100%', backgroundColor: '#ffffff', color: '#0f172a' },
+    '&': { height: '100%', backgroundColor: 'var(--hf-md-surface)', color: 'var(--hf-md-text)' },
     '.cm-scroller': { overflow: 'auto' },
-    '.cm-content': { minHeight: '320px', padding: '16px 20px', caretColor: '#0f172a' },
+    '.cm-content': { minHeight: '320px', padding: '16px 20px', caretColor: 'var(--hf-md-heading)' },
     '&.cm-focused': { outline: 'none' },
     // F2 选区"加入对话"浮动按钮（tooltip 内）
     '.cm-tooltip:has(.cm-add-to-chat-btn)': { border: 'none', background: 'transparent', boxShadow: 'none' },
@@ -394,56 +394,43 @@ export const editorBaseTheme = EditorView.theme({
     },
 })
 
-// Markdown editor text follows the /codesets typography baseline.
-const HF_TEXT_FONT =
-    '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
-const HF_MONO_FONT =
-    '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
-const HF_TEXT_NORMAL = '#222222'
-const HF_BLUE = '#2563eb'
-const HF_YELLOW = '#b45309'
-const HF_RED = '#dc2626'
-const HF_PINK = '#be185d'
-const HF_CODE_BG = '#f6f8fa'
-
-// Source 模式：同样用 /codesets 文本字体（与 Live 统一），裸 markdown 可读
+// Source / Live 模式共用 markdown-document-surface 的 CSS 变量。
 const sourceTheme = EditorView.theme({
     '.cm-content': {
-        fontFamily: HF_TEXT_FONT,
-        fontSize: '14px',
+        fontFamily: 'var(--cs-markdown-font)',
+        fontSize: 'var(--cs-markdown-font-size)',
         fontWeight: '400',
-        lineHeight: '20px',
-        color: HF_TEXT_NORMAL,
+        lineHeight: 'var(--cs-markdown-line-height)',
+        color: 'var(--hf-md-text)',
         letterSpacing: 'normal',
         WebkitTextStroke: '0',
     },
 })
 
 const liveTheme = EditorView.theme({
-    // 排版对齐 /codesets：字体 / 14px / 行高 20px / 400 正文。
     '.cm-content': {
-        fontFamily: HF_TEXT_FONT,
-        fontSize: '14px',
+        fontFamily: 'var(--cs-markdown-font)',
+        fontSize: 'var(--cs-markdown-font-size)',
         fontWeight: '400',
-        lineHeight: '20px',
-        color: HF_TEXT_NORMAL,
+        lineHeight: 'var(--cs-markdown-line-height)',
+        color: 'var(--hf-md-text)',
         letterSpacing: 'normal',
         WebkitTextStroke: '0',
     },
     '.cm-line': { paddingTop: '1px', paddingBottom: '1px' },
-    '.cm-md-h1': { fontSize: '1.7em', fontWeight: '700', lineHeight: '1.3', padding: '0.5em 0 0.1em' },
-    '.cm-md-h2': { fontSize: '1.5em', fontWeight: '700', lineHeight: '1.35', padding: '0.5em 0 0.1em' },
-    '.cm-md-h3': { fontSize: '1.2em', fontWeight: '700', color: HF_BLUE, padding: '0.4em 0 0.05em' },
-    '.cm-md-h4': { fontSize: '1.05em', fontWeight: '700', color: HF_YELLOW, padding: '0.3em 0 0' },
-    '.cm-md-h5': { fontSize: '1em', fontWeight: '700', color: HF_RED, padding: '0.3em 0 0' },
-    '.cm-md-h6': { fontSize: '0.95em', fontWeight: '700', color: '#888', padding: '0.3em 0 0' },
-    '.cm-md-strong': { fontWeight: '700', color: HF_PINK },
-    '.cm-md-em': { fontStyle: 'italic', color: HF_PINK },
+    '.cm-md-h1': { fontSize: '2.1em', fontWeight: '700', lineHeight: '1.18', color: 'var(--hf-md-heading)', padding: '0.42em 0 0.1em' },
+    '.cm-md-h2': { fontSize: '1.72em', fontWeight: '700', lineHeight: '1.22', color: 'var(--hf-md-heading)', padding: '0.52em 0 0.1em' },
+    '.cm-md-h3': { fontSize: '1.32em', fontWeight: '700', lineHeight: '1.28', color: 'var(--hf-md-heading)', padding: '0.42em 0 0.05em' },
+    '.cm-md-h4': { fontSize: '1.12em', fontWeight: '700', lineHeight: '1.35', color: 'var(--hf-md-heading)', padding: '0.32em 0 0' },
+    '.cm-md-h5': { fontSize: '1em', fontWeight: '700', color: 'var(--hf-md-muted)', padding: '0.3em 0 0' },
+    '.cm-md-h6': { fontSize: '0.95em', fontWeight: '700', color: 'var(--hf-md-muted)', padding: '0.3em 0 0' },
+    '.cm-md-strong': { fontWeight: '700', color: 'var(--hf-md-heading)' },
+    '.cm-md-em': { fontStyle: 'italic', color: 'inherit' },
     '.cm-md-code': {
         borderRadius: '4px',
-        backgroundColor: HF_CODE_BG,
-        color: HF_TEXT_NORMAL,
-        fontFamily: HF_MONO_FONT,
+        backgroundColor: 'var(--hf-md-code)',
+        color: 'var(--hf-md-code-text)',
+        fontFamily: 'var(--cs-markdown-mono-font)',
         fontSize: '0.9em',
         padding: '0.08em 0.34em',
         WebkitTextStroke: '0', // 代码保持清晰，不随正文描边
@@ -457,8 +444,8 @@ const liveTheme = EditorView.theme({
         textAlign: 'left',
         lineHeight: '1.5',
     },
-    '.cm-md-table th': { backgroundColor: 'rgba(15,23,42,0.035)', fontWeight: '600' },
-    '.cm-md-table tbody tr:nth-child(even)': { backgroundColor: 'rgba(15,23,42,0.015)' },
+    '.cm-md-table th': { backgroundColor: 'var(--hf-md-code)', color: 'var(--hf-md-heading)', fontWeight: '600' },
+    '.cm-md-table tbody tr:nth-child(even)': { backgroundColor: 'color-mix(in srgb, var(--hf-md-code) 42%, transparent)' },
 })
 
 /** 共享基础扩展（两模式都用）。 */

@@ -6,6 +6,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { sharedEditorExtensions } from './markdown-live-preview'
+import { markdownEditorSurfaceClassName } from './markdown-surface'
 
 /**
  * 行内 diff 评审视图（S-5）。
@@ -58,7 +59,7 @@ export function MarkdownDiffView({ original, proposed, className }: MarkdownDiff
     return (
         <div
             ref={hostRef}
-            className={className ?? 'h-full w-full overflow-hidden'}
+            className={markdownEditorSurfaceClassName(className ?? 'h-full w-full overflow-hidden')}
         />
     )
 }

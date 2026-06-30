@@ -1,7 +1,7 @@
 import { Sparkles } from 'lucide-react'
 import { useMemo } from 'react'
-import ReactMarkdown from 'react-markdown'
 
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import styles from '../../cards.module.css'
 import type { CardsGraphModel } from '../../lib/cardsModel'
 import type { CardsLocale } from '../../lib/locales'
@@ -113,9 +113,7 @@ export function CardsLearnPanel({
                     <h3>{currentStep.title}</h3>
                     <em>{currentStep.metricLabel ?? `${currentStep.fileCount} ${locale.common.files}`}</em>
                     <div className={styles.learnMarkdown} data-testid="ua-cards-learn-markdown">
-                        <ReactMarkdown>
-                            {currentStep.description}
-                        </ReactMarkdown>
+                        <MarkdownView markdown={currentStep.description} compact />
                     </div>
 
                     <div className={styles.learnLesson}>

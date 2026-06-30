@@ -32,6 +32,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tag } from '@/components/hf/Tag'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import type { MarkdownLineSpacing, MarkdownTypography } from '@/components/doc-collection/markdown-surface'
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
@@ -43,12 +44,11 @@ import {
     resolveRelativePath,
 } from '@/components/file-browser'
 
-const PROFILE_PROSE_CLASS = 'profile-card-markdown markdown-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
 const PROFILE_READER_PREF_STORAGE_KEY = 'code-scalpel.profile-reader-preferences'
 
-type ProfileTypography = 'default' | 'serif' | 'mono'
-type ProfileLineSpacing = 'compact' | 'normal' | 'relaxed'
+type ProfileTypography = MarkdownTypography
+type ProfileLineSpacing = MarkdownLineSpacing
 
 interface ProfileReaderPreferences {
     typography: ProfileTypography
@@ -834,15 +834,6 @@ function ProfileCardReader({
         return paths
     }, [treeData])
     const articleWidthClassName = readerPreferences.fullWidth ? 'max-w-[1120px]' : 'max-w-[820px]'
-    const profileMarkdownClassName = cn(
-        PROFILE_PROSE_CLASS,
-        readerPreferences.typography === 'serif' && 'profile-card-markdown-serif',
-        readerPreferences.typography === 'mono' && 'profile-card-markdown-mono',
-        readerPreferences.lineSpacing === 'compact' && 'profile-card-markdown-lines-compact',
-        readerPreferences.lineSpacing === 'relaxed' && 'profile-card-markdown-lines-relaxed',
-        readerPreferences.smallText && 'profile-card-markdown-small',
-    )
-
     const openSourcePreview = useCallback((target: SourcePreviewTarget, event?: MouseEvent<HTMLAnchorElement>) => {
         const resolvedPath = resolveProfileSourcePath(target.path, knownFilePaths)
         const placement = buildSourcePreviewPlacement({
@@ -988,7 +979,10 @@ function ProfileCardReader({
                             <div ref={markdownBodyRef}>
                                 <MarkdownView
                                     markdown={markdown}
-                                    className={profileMarkdownClassName}
+                                    fullWidth
+                                    typography={readerPreferences.typography}
+                                    lineSpacing={readerPreferences.lineSpacing}
+                                    smallText={readerPreferences.smallText}
                                     headingAnchors
                                     headingIdPrefix={PROFILE_HEADING_PREFIX}
                                     fileLinkBase={fileLinkBase}

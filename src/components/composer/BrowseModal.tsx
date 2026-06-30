@@ -18,6 +18,7 @@ import {
     isRenderableDiagramEngine,
     referenceKindPresentation,
 } from './referencePresentation'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { useCandidates, type GroupedCandidate } from './useCandidates'
 import type { ComposerReference, ReferenceKindConfig } from './types'
 
@@ -356,6 +357,7 @@ function Preview({
         bodyText.trim().length > 0 &&
         renderableEngine != null
     const shouldRenderImage = Boolean(thumb) && !canRenderDiagram
+    const shouldRenderMarkdown = kind !== 'diagram_set' && bodyText.trim().length > 0
 
     const hasPreview = Boolean(canRenderDiagram || shouldRenderImage || body || desc || meta.engine || meta.sub || meta.count != null)
 
@@ -425,7 +427,11 @@ function Preview({
                 ) : null}
 
                 {/* markdown / body / 源码片段 */}
-                {body ? (
+                {shouldRenderMarkdown ? (
+                    <div className="max-h-[360px] overflow-auto rounded-md border border-slate-200 bg-white p-3">
+                        <MarkdownView markdown={truncate(bodyText, 900) ?? ''} compact preview />
+                    </div>
+                ) : body ? (
                     <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap break-words rounded-md border border-slate-200 bg-white p-3 font-mono text-[11px] leading-relaxed text-slate-700">
                         {truncate(bodyText, kind === 'diagram_set' ? 1200 : 900)}
                     </pre>

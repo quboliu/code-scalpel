@@ -6,6 +6,12 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'rea
 import { Plate, PlateContent, usePlateEditor } from '@udecode/plate-core/react'
 
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import {
+    MARKDOWN_SOURCE_FONT_SIZE,
+    MARKDOWN_SOURCE_LINE_HEIGHT,
+    MARKDOWN_TEXT_FONT,
+    markdownEditorSurfaceClassName,
+} from '@/components/doc-collection/markdown-surface'
 
 import {
     MARKDOWN_EDITOR_PLUGINS,
@@ -19,9 +25,9 @@ import type { SpaceCollabHandle } from '../../_hooks/use-space-collab'
 const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
 
 const MONACO_OPTIONS = {
-    fontFamily: '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-    fontSize: 14,
-    lineHeight: 20,
+    fontFamily: MARKDOWN_TEXT_FONT,
+    fontSize: MARKDOWN_SOURCE_FONT_SIZE,
+    lineHeight: MARKDOWN_SOURCE_LINE_HEIGHT,
     fontWeight: '400',
     minimap: {
         enabled: false,
@@ -143,7 +149,7 @@ const MarkdownLiveBody = forwardRef<HTMLDivElement, {
     }, [])
 
     return (
-        <div ref={ref} className="hf-markdown markdown-fullwidth relative h-full overflow-auto bg-background">
+        <div ref={ref} className={markdownEditorSurfaceClassName('relative h-full overflow-auto bg-background')}>
             <CollabBadge collab={collab} />
             <div className="markdown-reading-view">
                 <div className="markdown-preview-view markdown-rendered">
@@ -210,7 +216,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(function M
                     markdown={content}
                     headingAnchors
                     headingIdPrefix={headingIdPrefix}
-                    className="markdown-fullwidth prose py-1"
+                    fullWidth
+                    className="py-1"
                     bodyStyle={EDITOR_PAD_X_STYLE}
                 />
             </div>
@@ -292,7 +299,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(function M
                     markdown={draft}
                     headingAnchors
                     headingIdPrefix={headingIdPrefix}
-                    className="markdown-fullwidth prose py-1"
+                    fullWidth
+                    className="py-1"
                     bodyStyle={EDITOR_PAD_X_STYLE}
                 />
             </div>

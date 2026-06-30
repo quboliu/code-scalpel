@@ -20,6 +20,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { markdownToSkill, skillToMarkdown } from '@/components/skills/skill-md'
+import {
+    MARKDOWN_SOURCE_FONT_SIZE,
+    MARKDOWN_SOURCE_LINE_HEIGHT,
+    MARKDOWN_TEXT_FONT,
+    markdownEditorSurfaceClassName,
+} from '@/components/doc-collection/markdown-surface'
 
 // Monaco 仅在客户端加载，避免 SSR 报错。
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false })
@@ -342,7 +348,7 @@ export function SkillEditor({ skill, availableTools, onSave, onCancel, readOnly 
                             SKILL.md：YAML frontmatter（name / description / allowed_tools / category /
                             icon / color）+ markdown 正文（系统提示词）。仅覆盖自主式技能相关字段。
                         </p>
-                        <div className="overflow-hidden rounded-md border border-border">
+                        <div className={markdownEditorSurfaceClassName('overflow-hidden rounded-md border border-border')}>
                             <MonacoEditor
                                 height="340px"
                                 language="markdown"
@@ -351,10 +357,10 @@ export function SkillEditor({ skill, availableTools, onSave, onCancel, readOnly 
                                 onChange={onMdChange}
                                 options={{
                                     minimap: { enabled: false },
-                                    fontFamily: '"Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                                    fontSize: 14,
+                                    fontFamily: MARKDOWN_TEXT_FONT,
+                                    fontSize: MARKDOWN_SOURCE_FONT_SIZE,
                                     fontWeight: '400',
-                                    lineHeight: 20,
+                                    lineHeight: MARKDOWN_SOURCE_LINE_HEIGHT,
                                     wordWrap: 'on',
                                     scrollBeyondLastLine: false,
                                     readOnly,

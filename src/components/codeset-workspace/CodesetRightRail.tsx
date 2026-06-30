@@ -126,7 +126,7 @@ function CodeAnnotationsPanel({
                         onChange={(event) => setBody(event.target.value)}
                         disabled={!selection || !activePath}
                         placeholder={zh ? '写下这段代码的设计说明、风险或 TODO...' : 'Write design notes, risk, or TODO for this code range...'}
-                        className="mt-2 min-h-[82px] w-full resize-none rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-sm outline-none placeholder:text-gray-400 focus:border-gray-300 focus:ring-2 focus:ring-gray-100 disabled:bg-gray-50"
+                        className="markdown-editor-input mt-2 min-h-[82px] w-full resize-none rounded-lg border border-gray-200 bg-white px-2.5 py-2 outline-none placeholder:text-gray-400 focus:border-gray-300 focus:ring-2 focus:ring-gray-100 disabled:bg-gray-50"
                     />
                     <Button
                         type="button"

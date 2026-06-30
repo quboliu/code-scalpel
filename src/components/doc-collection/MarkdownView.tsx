@@ -10,6 +10,11 @@ import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 import { cn } from '@/lib/utils'
 import { MarkmapDiagram } from './MarkmapDiagram'
 import { createHeadingId } from './markdown-headings'
+import {
+    markdownSurfaceClassName,
+    type MarkdownLineSpacing,
+    type MarkdownTypography,
+} from './markdown-surface'
 
 /**
  * MarkdownView —— 可复用的 markdown 渲染组件。
@@ -633,6 +638,14 @@ export interface MarkdownViewProps {
     theme?: MarkdownTheme
     /** 小容器内使用的紧凑排版，例如聊天气泡、侧栏和解释面板。 */
     compact?: boolean
+    /** 长文阅读区是否填满宿主宽度；默认保留舒适行宽。 */
+    fullWidth?: boolean
+    /** 正文偏好：默认 / 衬线 / 等宽。 */
+    typography?: MarkdownTypography
+    /** 正文偏好：紧凑 / 默认 / 舒展。 */
+    lineSpacing?: MarkdownLineSpacing
+    /** 正文偏好：小字号。 */
+    smallText?: boolean
     /** 是否为 h1-h6 生成稳定 anchor id。默认关闭，避免影响既有 markdown 场景。 */
     headingAnchors?: boolean
     /** heading anchor id 前缀，用于同页多份 markdown 时避免 id 冲突。 */
@@ -696,7 +709,22 @@ function sourceCitationClassName(className?: string) {
     )
 }
 
-export function MarkdownView({ markdown, className, theme = 'hf', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle, fileLinkBase, onFileReferenceClick }: MarkdownViewProps) {
+export function MarkdownView({
+    markdown,
+    className,
+    theme = 'hf',
+    compact = false,
+    fullWidth = false,
+    typography = 'default',
+    lineSpacing = 'normal',
+    smallText = false,
+    headingAnchors = false,
+    headingIdPrefix = '',
+    preview = false,
+    bodyStyle,
+    fileLinkBase,
+    onFileReferenceClick,
+}: MarkdownViewProps) {
     const headingCounts: Record<string, number> = {}
 
     const remarkPlugins = useMemo(
@@ -746,7 +774,14 @@ export function MarkdownView({ markdown, className, theme = 'hf', compact = fals
     if (theme === 'hf') {
         return (
             <div
-                className={['hf-markdown markdown-theme-shell', compact ? 'compact-markdown' : '', className].filter(Boolean).join(' ')}
+                className={markdownSurfaceClassName({
+                    compact,
+                    fullWidth,
+                    typography,
+                    lineSpacing,
+                    smallText,
+                    className,
+                })}
                 style={bodyStyle}
             >
                 <div className="markdown-reading-view">
