@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { useParams, usePathname } from 'next/navigation'
+import { useParams, usePathname, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
     ArrowLeft,
@@ -10,6 +10,8 @@ import {
     Code2,
     GitBranch,
     Globe,
+    Globe2,
+    LayoutDashboard,
     Lock,
     Library,
     MessageSquare,
@@ -31,6 +33,7 @@ export default function CodesetDetailLayout({
     const { t, locale } = useI18n()
     const params = useParams()
     const pathname = usePathname()
+    const searchParams = useSearchParams()
     const codesetId = params.id as string
     const [chatOpen, setChatOpen] = useState(false)
     const syncCodyPagePath = useCodyPageContextStore((s) => s.syncPath)
@@ -62,6 +65,7 @@ export default function CodesetDetailLayout({
     // 的 aside / section / editor 各自的 overflow 接不上，左右两栏滚动会
     // 一起被页级 scroll 接管或彻底失效。
     const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph') || pathname.includes('/space')
+    const isGraphPage = pathname.includes('/graph')
     const isOverviewPage = pathname === `/codesets/${codesetId}`
     const usesIsolatedPaneScroll = isFullContentPage || isOverviewPage
 
@@ -80,6 +84,16 @@ export default function CodesetDetailLayout({
         if (pathname.includes('/graph')) return 'visual'
         return 'profile'
     })()
+    const graphViewTarget = (() => {
+        const rawTarget = searchParams.get('view')
+        if (rawTarget === 'map' || rawTarget === 'cards') return rawTarget
+        return 'graph'
+    })()
+    const graphViewTabs = [
+        { key: 'graph', href: `/codesets/${codesetId}/graph`, label: 'Graph', icon: GitBranch, testId: 'graph-view-graph' },
+        { key: 'map', href: `/codesets/${codesetId}/graph?view=map`, label: 'Map', icon: Globe2, testId: 'graph-view-map' },
+        { key: 'cards', href: `/codesets/${codesetId}/graph?view=cards`, label: 'Card', icon: LayoutDashboard, testId: 'graph-view-cards' },
+    ]
 
     return (
         <div className="flex min-h-0 flex-1 flex-col bg-white">
@@ -92,7 +106,7 @@ export default function CodesetDetailLayout({
                     >
                         <ArrowLeft className="h-4 w-4" />
                     </Link>
-                    <Link href={`/codesets/${codesetId}`} className="flex min-w-0 items-center gap-2">
+                    <Link href={`/codesets/${codesetId}`} className="flex min-w-0 shrink items-center gap-2">
                         <span className="truncate text-sm font-semibold text-gray-950">{projectName}</span>
                         <Tag label={languageLabel} variant="language" value={project?.language || languageLabel} className="hidden shrink-0 sm:inline-flex" />
                         <span className="hidden shrink-0 items-center gap-1 rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 lg:inline-flex">
@@ -100,7 +114,7 @@ export default function CodesetDetailLayout({
                             {visibilityLabel}
                         </span>
                     </Link>
-                    <nav className="ml-auto flex min-w-0 items-center gap-2 overflow-x-auto" aria-label={zh ? '代码集工作区导航' : 'Codeset workspace navigation'}>
+                    <nav className="ml-2 flex shrink-0 items-center sm:ml-4" aria-label={zh ? '代码集工作区导航' : 'Codeset workspace navigation'}>
                         <AnimatedSegmentedSwitch
                             items={compactTabs}
                             activeKey={chatOpen ? 'chat' : compactActiveKey}
@@ -111,6 +125,20 @@ export default function CodesetDetailLayout({
                             showLabels={false}
                             variant="topbar"
                         />
+                    </nav>
+                    <div className="min-w-2 flex-1" aria-hidden="true" />
+                    <nav className="flex min-h-8 shrink-0 items-center justify-end" aria-label={zh ? '图谱视图切换' : 'Graph view switch'}>
+                        {isGraphPage ? (
+                            <AnimatedSegmentedSwitch
+                                testId="graph-view-switch"
+                                items={graphViewTabs}
+                                activeKey={graphViewTarget}
+                                ariaLabel={zh ? '图谱视图切换' : 'Graph view switch'}
+                                showLabels
+                                variant="topbar"
+                                className="bg-gray-50/90"
+                            />
+                        ) : null}
                     </nav>
                 </div>
             </div>

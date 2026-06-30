@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Boxes, ExternalLink, GitBranch, Search } from 'lucide-react'
 
@@ -153,10 +153,8 @@ function RelationCard({ projectId, relation }: { projectId: string; relation: En
 
 export function GraphEntityView({
     projectId,
-    viewSwitch,
 }: {
     projectId: string
-    viewSwitch?: ReactNode
 }) {
     const [selectedType, setSelectedType] = useState('')
     const [page, setPage] = useState(1)
@@ -215,7 +213,6 @@ export function GraphEntityView({
                     </div>
                     <p className="mt-1 text-xs text-gray-500">按实体、类型和关系检查项目图谱。</p>
                 </div>
-                {viewSwitch}
             </div>
 
             {summaryQuery.error ? (

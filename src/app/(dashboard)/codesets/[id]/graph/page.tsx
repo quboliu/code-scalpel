@@ -8,9 +8,7 @@
 //   - view=map：MapLibre 真地图
 //   - view=cards：Understand Anything 风格 Cards graph
 import dynamic from 'next/dynamic'
-import { GitBranch, Globe2, LayoutDashboard } from 'lucide-react'
 import { useParams, useSearchParams } from 'next/navigation'
-import { AnimatedSegmentedSwitch } from '@/components/codeset-workspace/AnimatedSegmentedSwitch'
 import { GraphEntityView } from './_components/GraphEntityView'
 
 type PublicGraphTarget = 'graph' | 'map' | 'cards'
@@ -42,28 +40,7 @@ export default function GraphPage() {
 
     if (!id) return null
 
-    const viewSwitch = (
-        <GraphViewSwitch projectId={id} current={target} />
-    )
-    if (target === 'cards') return <CardsGraphPage projectId={id} viewSwitch={viewSwitch} />
-    if (target === 'graph') return <GraphEntityView projectId={id} viewSwitch={viewSwitch} />
-    return <MapLibreView projectId={id} viewSwitch={viewSwitch} />
-}
-
-function GraphViewSwitch({ projectId, current }: { projectId: string; current: PublicGraphTarget }) {
-    return (
-        <AnimatedSegmentedSwitch
-            testId="graph-view-switch"
-            items={[
-                { key: 'graph', href: `/codesets/${projectId}/graph`, label: 'Graph', icon: GitBranch, testId: 'graph-view-graph' },
-                { key: 'map', href: `/codesets/${projectId}/graph?view=map`, label: 'Map', icon: Globe2, testId: 'graph-view-map' },
-                { key: 'cards', href: `/codesets/${projectId}/graph?view=cards`, label: 'Card', icon: LayoutDashboard, testId: 'graph-view-cards' },
-            ]}
-            activeKey={current}
-            ariaLabel="图谱视图切换"
-            showLabels
-            variant="topbar"
-            className="pointer-events-auto bg-gray-50/90"
-        />
-    )
+    if (target === 'cards') return <CardsGraphPage projectId={id} />
+    if (target === 'graph') return <GraphEntityView projectId={id} />
+    return <MapLibreView projectId={id} />
 }

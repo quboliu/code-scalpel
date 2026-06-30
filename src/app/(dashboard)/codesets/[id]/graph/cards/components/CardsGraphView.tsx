@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow, type Node, type Viewport } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
@@ -107,7 +107,6 @@ interface Props {
     domainSourceIssues?: CardsGraphIssue[]
     knowledgeSourceStatus?: CardsUaKnowledgeSourceStatus
     knowledgeSourceIssues?: CardsGraphIssue[]
-    viewSwitch?: ReactNode
 }
 
 export default function CardsGraphView(props: Props) {
@@ -130,7 +129,6 @@ function CardsGraphViewInner({
     domainSourceIssues = [],
     knowledgeSourceStatus = 'missing',
     knowledgeSourceIssues = [],
-    viewSwitch,
 }: Props) {
     const { fitView } = useReactFlow()
     const {
@@ -951,7 +949,6 @@ function CardsGraphViewInner({
             activePreset={activePreset}
             activeAccent={activeAccent}
             themePresets={presets}
-            viewSwitch={viewSwitch}
             activeLayer={activeLayer}
             activePackage={activePackage}
             graphViewMode={graphViewMode}

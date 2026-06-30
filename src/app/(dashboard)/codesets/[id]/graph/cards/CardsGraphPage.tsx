@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties } from 'react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 
 import { fetchMapGeoJSON, MapNotReadyError } from '../map/_map/lib/geojsonApi'
 import styles from './cards.module.css'
@@ -42,10 +42,9 @@ function cardsGraphModelHasContent(model: CardsGraphModel): boolean {
 
 interface Props {
     projectId: string
-    viewSwitch?: ReactNode
 }
 
-export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
+export default function CardsGraphPage({ projectId }: Props) {
     const [status, setStatus] = useState<Status>('loading')
     const [model, setModel] = useState<CardsGraphModel | null>(null)
     const [nativeKnowledgeGraph, setNativeKnowledgeGraph] = useState<CardsKnowledgeGraph | null>(null)
@@ -133,13 +132,13 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
     }, [projectId])
 
     if (status === 'loading') {
-        return <CardsShellMessage locale={locale} title={locale.common.loading} viewSwitch={viewSwitch} />
+        return <CardsShellMessage locale={locale} title={locale.common.loading} />
     }
     if (status === 'empty') {
-        return <CardsShellMessage locale={locale} title={locale.common.emptyTitle} body={locale.common.emptyBody} viewSwitch={viewSwitch} />
+        return <CardsShellMessage locale={locale} title={locale.common.emptyTitle} body={locale.common.emptyBody} />
     }
     if (status === 'error') {
-        return <CardsShellMessage locale={locale} title={locale.common.errorTitle} body={errMsg} danger viewSwitch={viewSwitch} />
+        return <CardsShellMessage locale={locale} title={locale.common.errorTitle} body={errMsg} danger />
     }
     if (!model) return null
 
@@ -156,7 +155,6 @@ export default function CardsGraphPage({ projectId, viewSwitch }: Props) {
             domainSourceStatus={domainSourceStatus}
             domainSourceIssues={domainSourceIssues}
             onLocaleChange={changeLocale}
-            viewSwitch={viewSwitch}
         />
     )
 }
@@ -166,13 +164,11 @@ export function CardsShellMessage({
     title,
     body,
     danger,
-    viewSwitch,
 }: {
     locale: CardsLocale
     title: string
     body?: string
     danger?: boolean
-    viewSwitch?: ReactNode
 }) {
     const preset = getCardsThemePreset('dark-gold')
     const accent = getCardsAccent(preset, preset.defaultAccentId)
@@ -193,7 +189,6 @@ export function CardsShellMessage({
                     <span>{state === 'error' ? locale.common.statusUnavailable : locale.common.statusGraph}</span>
                     <strong>{locale.common.appName}</strong>
                 </div>
-                {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
             </header>
             <main className={styles.statusMain} data-state={state} data-testid="ua-cards-status-main">
                 <div className={danger ? styles.statusPanelDanger : styles.statusPanel} data-testid="ua-cards-status-panel">

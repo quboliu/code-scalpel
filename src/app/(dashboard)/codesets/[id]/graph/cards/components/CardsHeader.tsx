@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import {
     ArrowLeft,
     CircleHelp,
@@ -39,7 +38,6 @@ export function CardsHeader({
     activePreset,
     activeAccent,
     themePresets,
-    viewSwitch,
     activeLayer,
     activePackage,
     graphViewMode,
@@ -92,7 +90,6 @@ export function CardsHeader({
     activePreset: CardsThemePreset
     activeAccent: CardsAccentSwatch
     themePresets: CardsThemePreset[]
-    viewSwitch?: ReactNode
     activeLayer: CardsLayer | null
     activePackage: CardsPackage | null
     graphViewMode: CardsGraphViewMode
@@ -162,7 +159,6 @@ export function CardsHeader({
             </div>
 
             <div className={styles.headerNavigationGroup}>
-                {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
                 <nav className={styles.primaryTabs}>
                     <button
                         type="button"

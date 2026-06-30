@@ -4,7 +4,7 @@
 // 用开源地图引擎 MapLibre GL JS 渲染——缩放/平移/标签碰撞/LOD 全部引擎免费提供，不自研。
 // 取代旧 deck.gl + protobuf 瓦片渲染路径。亮色基调（硬性 UI 原则）。
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Map as MapLibreMap, NavigationControl, type ExpressionSpecification, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
@@ -41,10 +41,9 @@ type Crumb = { pkg?: string; file?: string; cls?: string }
 
 interface Props {
     projectId: string
-    viewSwitch?: ReactNode
 }
 
-export default function MapLibreView({ projectId, viewSwitch }: Props) {
+export default function MapLibreView({ projectId }: Props) {
     const containerRef = useRef<HTMLDivElement | null>(null)
     const mapRef = useRef<MapLibreMap | null>(null)
     const focusApiRef = useRef<{ focusById: (id: string) => void; selectSymbol: (id: string) => void; clear: () => void; clearAll: () => void } | null>(null)
@@ -176,16 +175,13 @@ export default function MapLibreView({ projectId, viewSwitch }: Props) {
     return (
         <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
             <div ref={containerRef} className="min-h-0 w-full flex-1" />
-            {(viewSwitch || status === 'ready') && (
+            {status === 'ready' && (
                 <div className="pointer-events-none absolute right-4 top-4 z-20 flex flex-col items-end gap-2">
-                    {viewSwitch && <div className="pointer-events-auto">{viewSwitch}</div>}
-                    {status === 'ready' && (
-                        <TopControls
-                            showClear={selKind !== null}
-                            onClear={() => clearAllRef.current?.()}
-                            onFit={() => fitAllRef.current?.()}
-                        />
-                    )}
+                    <TopControls
+                        showClear={selKind !== null}
+                        onClear={() => clearAllRef.current?.()}
+                        onFit={() => fitAllRef.current?.()}
+                    />
                 </div>
             )}
             {status === 'ready' && <Legend />}
