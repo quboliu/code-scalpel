@@ -458,6 +458,72 @@
     text-decoration-color: var(--hf-md-faint);
 }
 
+.hf-markdown.profile-card-markdown {
+    --cs-markdown-font-size: 15px;
+    --cs-markdown-line-height: 24px;
+    color: #1f2937;
+}
+
+.hf-markdown.profile-card-markdown .markdown-rendered {
+    font-variant-ligatures: common-ligatures;
+}
+
+.hf-markdown.profile-card-markdown .markdown-rendered p,
+.hf-markdown.profile-card-markdown .markdown-rendered ul,
+.hf-markdown.profile-card-markdown .markdown-rendered ol,
+.hf-markdown.profile-card-markdown .markdown-rendered blockquote,
+.hf-markdown.profile-card-markdown .markdown-rendered table,
+.hf-markdown.profile-card-markdown .markdown-rendered pre {
+    margin-top: 12px;
+    margin-bottom: 12px;
+}
+
+.hf-markdown.profile-card-markdown .markdown-rendered h1 {
+    margin: 0 0 18px;
+    color: #0f172a;
+    font-size: 26px;
+    line-height: 34px;
+    font-weight: 650;
+}
+
+.hf-markdown.profile-card-markdown .markdown-rendered h2 {
+    margin: 32px 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #eef2f7;
+    color: #111827;
+    font-size: 22px;
+    line-height: 30px;
+    font-weight: 650;
+}
+
+.hf-markdown.profile-card-markdown .markdown-rendered h3 {
+    margin: 24px 0 10px;
+    color: #111827;
+    font-size: 17px;
+    line-height: 25px;
+    font-weight: 650;
+}
+
+.hf-markdown.profile-card-markdown .markdown-rendered h4 {
+    margin: 18px 0 8px;
+    color: #1f2937;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 650;
+}
+
+.hf-markdown.profile-card-markdown .markdown-rendered code {
+    border-color: #e9eef5;
+    background: linear-gradient(to bottom, #f9fafb, #f3f4f6);
+    color: #374151;
+}
+
+.hf-markdown.profile-card-markdown .markdown-rendered blockquote {
+    border-left-color: #f59e0b;
+    background: #fffbeb;
+    color: #4b5563;
+}
+
 .hf-markdown.compact-markdown {
     font-size: 13.5px;
     line-height: 19px;

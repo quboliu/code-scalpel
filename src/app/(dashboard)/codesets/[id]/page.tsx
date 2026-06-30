@@ -5,13 +5,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import {
-    BookOpenText,
     ChevronDown,
     ChevronRight,
     Code2,
-    FolderOpen,
+    FileText,
+    FolderTree,
     Library,
+    ListTree,
     Loader2,
+    PanelLeftClose,
+    PanelLeftOpen,
+    PanelRightClose,
+    PanelRightOpen,
     WandSparkles,
     X,
 } from 'lucide-react'
@@ -33,7 +38,7 @@ import {
     resolveRelativePath,
 } from '@/components/file-browser'
 
-const PROFILE_PROSE_CLASS = 'markdown-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
+const PROFILE_PROSE_CLASS = 'profile-card-markdown markdown-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
 
 interface OutlineNode extends MarkdownHeading {
@@ -97,6 +102,25 @@ function sortFileNodes(nodes: FileNode[] | undefined) {
 
 function fileLeaf(path: string) {
     return path.split('/').filter(Boolean).pop() || path
+}
+
+function isUuidSegment(segment: string) {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(segment)
+}
+
+function readableProfilePath(path?: string) {
+    const fallback = 'profile/project-profile.md'
+    if (!path) return fallback
+    const parts = path.replace(/^\/+/, '').split('/').filter(Boolean)
+    if (parts.length >= 3 && parts[0] === 'artifacts' && isUuidSegment(parts[1])) {
+        return parts.slice(2).join('/') || fallback
+    }
+    const uuidIndex = parts.findIndex(isUuidSegment)
+    if (uuidIndex >= 0) {
+        const readable = parts.filter((_, index) => index !== uuidIndex).join('/')
+        return readable || fallback
+    }
+    return parts.join('/') || fallback
 }
 
 function resolveProfileSourcePath(path: string, knownPaths: Set<string>) {
@@ -193,12 +217,101 @@ function ProfileSourceTreeNode({ node, depth, onOpenFile }: { node: FileNode; de
     )
 }
 
+function ProfilePaneHeader({
+    icon: Icon,
+    title,
+    meta,
+    side,
+    onCollapse,
+}: {
+    icon: typeof ListTree
+    title: string
+    meta?: string | number
+    side: 'left' | 'right'
+    onCollapse: () => void
+}) {
+    const CollapseIcon = side === 'left' ? PanelLeftClose : PanelRightClose
+
+    return (
+        <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--fb-border)] px-3">
+            <div className="flex min-w-0 items-center gap-2">
+                <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--fb-text-muted)]" strokeWidth={1.8} />
+                <span className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--fb-text-heading)]">{title}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+                {meta ? <span className="text-[10px] text-[var(--fb-text-muted)]">{meta}</span> : null}
+                <button
+                    type="button"
+                    onClick={onCollapse}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--fb-text-muted)] transition-colors hover:bg-[var(--fb-bg-hover)] hover:text-[var(--fb-text-heading)]"
+                    aria-label={side === 'left' ? 'Collapse outline' : 'Collapse source files'}
+                    title={side === 'left' ? 'Collapse outline' : 'Collapse source files'}
+                >
+                    <CollapseIcon className="h-3.5 w-3.5" strokeWidth={1.8} />
+                </button>
+            </div>
+        </div>
+    )
+}
+
+function ProfileCollapsedRail({
+    side,
+    title,
+    icon: Icon,
+    onOpen,
+}: {
+    side: 'left' | 'right'
+    title: string
+    icon: typeof ListTree
+    onOpen: () => void
+}) {
+    const OpenIcon = side === 'left' ? PanelLeftOpen : PanelRightOpen
+    return (
+        <aside
+            className={cn(
+                'hidden min-h-0 bg-white lg:flex lg:flex-col lg:items-center',
+                side === 'left' ? 'border-r border-[var(--fb-border)]' : 'border-l border-[var(--fb-border)]',
+            )}
+        >
+            <div className="flex h-11 w-full items-center justify-center border-b border-[var(--fb-border)]">
+                <button
+                    type="button"
+                    onClick={onOpen}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--fb-text-muted)] transition-colors hover:bg-[var(--fb-bg-hover)] hover:text-[var(--fb-text-heading)]"
+                    aria-label={`Open ${title}`}
+                    title={`Open ${title}`}
+                >
+                    <OpenIcon className="h-3.5 w-3.5" strokeWidth={1.8} />
+                </button>
+            </div>
+            <div className="mt-3 flex flex-col items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--fb-text-muted)]">
+                <Icon className="h-3.5 w-3.5" strokeWidth={1.8} />
+                <span className="[writing-mode:vertical-rl]">{title}</span>
+            </div>
+        </aside>
+    )
+}
+
+function ProfileDocumentHeader({ path }: { path?: string }) {
+    const displayPath = readableProfilePath(path)
+    return (
+        <header className="flex h-11 shrink-0 items-center border-b border-[var(--fb-border)] bg-white px-5 lg:px-8">
+            <div className="mx-auto flex w-full max-w-[820px] min-w-0 items-center gap-2 text-[13px] text-gray-500">
+                <FileText className="h-3.5 w-3.5 shrink-0 text-gray-400" strokeWidth={1.8} />
+                <span className="truncate font-mono text-[12px] text-gray-500" title={displayPath}>{displayPath}</span>
+            </div>
+        </header>
+    )
+}
+
 function ProfileSourceRail({
     projectId,
     onOpenFile,
+    onCollapse,
 }: {
     projectId: string
     onOpenFile: (target: SourcePreviewTarget) => void
+    onCollapse: () => void
 }) {
     const { locale } = useI18n()
     const zh = locale === 'zh'
@@ -210,19 +323,13 @@ function ProfileSourceRail({
 
     return (
         <aside className="hidden min-h-0 overflow-hidden border-l border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] lg:flex lg:flex-col">
-            <div className="shrink-0 space-y-1.5 px-2 pt-2 pb-1">
-                <div className="flex items-center justify-between px-1">
-                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fb-text-heading)]">
-                        <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--fb-text-muted)]" />
-                        {zh ? '源码文件' : 'Source files'}
-                    </span>
-                    {treeData ? (
-                        <span className="shrink-0 text-[10px] text-[var(--fb-text-muted)]">
-                            {treeData.total_files}F
-                        </span>
-                    ) : null}
-                </div>
-            </div>
+            <ProfilePaneHeader
+                icon={FolderTree}
+                title={zh ? '源码文件' : 'Source files'}
+                meta={treeData ? `${treeData.total_files}F` : undefined}
+                side="right"
+                onCollapse={onCollapse}
+            />
             <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 {isLoading ? (
                     <div className="space-y-2 px-3 py-3">
@@ -392,6 +499,8 @@ function ProfileCardReader({
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
     const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
     const [activeId, setActiveId] = useState('')
+    const [outlineOpen, setOutlineOpen] = useState(true)
+    const [sourceOpen, setSourceOpen] = useState(true)
     const [previewTarget, setPreviewTarget] = useState<SourcePreviewTarget | null>(null)
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
     const markdownBodyRef = useRef<HTMLDivElement | null>(null)
@@ -488,14 +597,15 @@ function ProfileCardReader({
                             href={`#${node.id}`}
                             onClick={(event) => scrollToHeading(event, node.id)}
                             className={cn(
-                                'block rounded-md px-2 py-1.5 leading-5 transition-colors',
-                                node.depth <= 2 ? 'text-[13px] font-semibold' : 'text-xs font-medium',
+                                'relative block rounded-md px-2 py-1.5 leading-5 transition-colors',
+                                node.depth <= 2 ? 'text-[13px] font-semibold' : 'text-[12px] font-medium',
                                 isActive
-                                    ? 'bg-gray-100 text-gray-950'
+                                    ? 'bg-gray-100/80 text-gray-950'
                                     : 'text-gray-500 hover:bg-gray-50 hover:text-gray-950',
-                                branchActive && 'text-gray-800',
+                                branchActive && 'text-gray-700',
                             )}
                         >
+                            {isActive ? <span className="absolute left-0 top-1.5 h-[calc(100%-12px)] w-0.5 rounded-full bg-gray-900" /> : null}
                             <span className="line-clamp-2">{node.text}</span>
                         </a>
                         {node.children.length > 0 ? renderOutlineNodes(node.children, depth + 1) : null}
@@ -505,44 +615,52 @@ function ProfileCardReader({
         </div>
     )
 
+    const gridStyle = {
+        '--profile-grid-cols': `${outlineOpen ? '260px' : '44px'} minmax(0, 1fr) ${sourceOpen ? '320px' : '44px'}`,
+    } as CSSProperties
+
     return (
         <>
             <div
-                className="grid h-full min-h-0 overflow-hidden border-t border-[var(--fb-border)] bg-[var(--fb-bg)] lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[260px_minmax(0,1fr)_320px]"
-                style={FILE_BROWSER_THEME_VARS as CSSProperties}
+                className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] overflow-hidden border-t border-[var(--fb-border)] bg-[var(--fb-bg)] lg:grid-cols-[var(--profile-grid-cols)]"
+                style={{ ...FILE_BROWSER_THEME_VARS, ...gridStyle } as CSSProperties}
             >
-                <aside className="hidden min-h-0 border-r border-gray-100 bg-gray-50/60 lg:flex lg:flex-col">
-                    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-gray-100 px-3">
-                        <BookOpenText className="h-4 w-4 text-gray-400" />
-                        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Outline</span>
+                {outlineOpen ? (
+                    <aside className="hidden min-h-0 border-r border-[var(--fb-border)] bg-white lg:flex lg:flex-col">
+                        <ProfilePaneHeader icon={ListTree} title="Outline" side="left" onCollapse={() => setOutlineOpen(false)} />
+                        <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
+                            {outlineTree.length > 0 ? renderOutlineNodes(outlineTree) : (
+                                <p className="px-2 py-2 text-xs text-gray-400">No outline</p>
+                            )}
+                        </nav>
+                    </aside>
+                ) : (
+                    <ProfileCollapsedRail side="left" title="Outline" icon={ListTree} onOpen={() => setOutlineOpen(true)} />
+                )}
+
+                <section className="flex min-h-0 min-w-0 flex-col bg-white">
+                    <ProfileDocumentHeader path={profilePath} />
+                    <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-white">
+                        <article className="mx-auto w-full max-w-[820px] px-5 py-6 lg:px-8">
+                            <div ref={markdownBodyRef}>
+                                <MarkdownView
+                                    markdown={markdown}
+                                    className={PROFILE_PROSE_CLASS}
+                                    headingAnchors
+                                    headingIdPrefix={PROFILE_HEADING_PREFIX}
+                                    fileLinkBase={fileLinkBase}
+                                    onFileReferenceClick={openSourcePreview}
+                                />
+                            </div>
+                        </article>
                     </div>
-                    <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
-                        {outlineTree.length > 0 ? renderOutlineNodes(outlineTree) : (
-                            <p className="px-2 py-2 text-xs text-gray-400">No outline</p>
-                        )}
-                    </nav>
-                </aside>
+                </section>
 
-                <div ref={scrollContainerRef} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white">
-                    <article className="mx-auto w-full max-w-3xl px-5 py-6 lg:px-8">
-                        <div className="mb-5 flex items-center gap-2 text-sm text-gray-500">
-                            <BookOpenText className="h-4 w-4 shrink-0" />
-                            <span className="truncate">{profilePath || 'project-profile.md'}</span>
-                        </div>
-                        <div ref={markdownBodyRef}>
-                            <MarkdownView
-                                markdown={markdown}
-                                className={PROFILE_PROSE_CLASS}
-                                headingAnchors
-                                headingIdPrefix={PROFILE_HEADING_PREFIX}
-                                fileLinkBase={fileLinkBase}
-                                onFileReferenceClick={openSourcePreview}
-                            />
-                        </div>
-                    </article>
-                </div>
-
-                <ProfileSourceRail projectId={projectId} onOpenFile={openSourcePreview} />
+                {sourceOpen ? (
+                    <ProfileSourceRail projectId={projectId} onOpenFile={openSourcePreview} onCollapse={() => setSourceOpen(false)} />
+                ) : (
+                    <ProfileCollapsedRail side="right" title="Source files" icon={FolderTree} onOpen={() => setSourceOpen(true)} />
+                )}
             </div>
             <ProfileSourcePreviewPopover
                 projectId={projectId}
