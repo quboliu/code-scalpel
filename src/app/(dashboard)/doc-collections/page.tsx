@@ -7,9 +7,13 @@ import {
     Archive,
     BookOpen,
     CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
     Clock3,
     FileText,
+    Image as ImageIcon,
     Layers,
+    Loader2,
     Lock,
     MoreVertical,
     Pin,
@@ -23,7 +27,7 @@ import {
     UploadCloud,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type DocumentItem, type DocumentParadigmBinding, type DocumentTagCount, type ParadigmListItem } from '@/lib/api'
+import { api, type DocumentItem, type DocumentParadigmBinding, type DocumentPreviewImage, type DocumentTagCount, type ParadigmListItem } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -43,7 +47,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { ParadigmWorkspace } from '@/components/doc-collection/ParadigmWorkspace'
 import { TagManagerDialog } from '@/components/doc-collection/TagManagerDialog'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
@@ -75,6 +78,7 @@ export default function DocCollectionsPage() {
     const [sort, setSort] = useState<DocSortKey>('updated')
     const [filtersOpen, setFiltersOpen] = useState(false)
     const [selectedDocId, setSelectedDocId] = useState<string | null>(null)
+    const [previewOpen, setPreviewOpen] = useState(true)
 
     const collectionsQuery = useQuery({
         queryKey: ['doc-collections-resolve-default'],
@@ -383,7 +387,12 @@ export default function DocCollectionsPage() {
             )}
 
             <TabsContent value="articles" className="mt-0 min-h-0 flex-1 overflow-hidden">
-                <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] border-t border-gray-100 bg-white lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_340px] dark:border-gray-800 dark:bg-gray-950">
+                <div className={cn(
+                    'grid h-full min-h-0 grid-cols-[minmax(0,1fr)] border-t border-gray-100 bg-white lg:grid-cols-[260px_minmax(0,1fr)] dark:border-gray-800 dark:bg-gray-950',
+                    previewOpen
+                        ? 'xl:grid-cols-[260px_minmax(0,1fr)_360px]'
+                        : 'xl:grid-cols-[260px_minmax(0,1fr)_44px]',
+                )}>
                     <aside className="hidden min-h-0 border-r border-gray-100 bg-white lg:flex lg:flex-col dark:border-gray-800 dark:bg-gray-950">
                         <div className="flex h-12 shrink-0 items-center justify-between border-b border-gray-100 px-3 dark:border-gray-800">
                             <div className="flex items-center gap-2">
@@ -568,11 +577,9 @@ export default function DocCollectionsPage() {
 
                     <DocPreviewRail
                         doc={selectedDoc}
-                        tagsMeta={tags}
                         locale={locale}
-                        onOpen={(id) => openDocument(id)}
-                        onTagClick={onTagClick}
-                        onTogglePublish={(doc) => publishMutation.mutate({ id: doc.id, publish: doc.visibility !== 'public' })}
+                        open={previewOpen}
+                        onOpenChange={setPreviewOpen}
                     />
                 </div>
             </TabsContent>
@@ -693,15 +700,15 @@ function DocArticleThumb({
             title={title}
         >
             <div className="relative flex h-[102px] w-[76px] flex-col overflow-hidden rounded-[5px] border border-gray-200 bg-white px-2 py-2 text-left shadow-[0_1px_4px_rgba(15,23,42,0.08)] transition-transform duration-150 group-hover/thumb:-translate-y-0.5 group-hover/thumb:border-gray-300 group-hover/thumb:shadow-[0_8px_18px_rgba(15,23,42,0.12)] dark:border-gray-800 dark:bg-gray-950 dark:group-hover/thumb:border-gray-700 sm:h-[146px] sm:w-[108px] sm:px-3 sm:py-3">
-                <div className="mb-1.5 flex items-center gap-1 text-[6px] font-semibold uppercase leading-none text-gray-400 sm:mb-2 sm:text-[7px]">
+                <div className="mb-1 flex items-center gap-1 text-[6px] font-semibold uppercase leading-none text-gray-400 sm:mb-1.5 sm:text-[7px]">
                     <FileText className="h-2.5 w-2.5" strokeWidth={2} />
                     <span className="truncate">{doc.icon ? `${doc.icon} ` : ''}Article</span>
                 </div>
-                <div className="line-clamp-3 text-[8px] font-semibold leading-[1.18] text-gray-950 dark:text-gray-100 sm:text-[11px] sm:leading-[1.2]">
+                <div className="truncate text-[7px] font-semibold leading-[1.18] text-gray-800 dark:text-gray-200 sm:text-[8px] sm:leading-[1.2]">
                     {title}
                 </div>
-                <div className="my-1.5 h-px w-full bg-gray-100 dark:bg-gray-800 sm:my-2" />
-                <div className="line-clamp-5 whitespace-pre-wrap text-[6px] leading-[1.42] text-gray-500 dark:text-gray-400 sm:line-clamp-7 sm:text-[7px] sm:leading-[1.5]">
+                <div className="my-1 h-px w-full bg-gray-100 dark:bg-gray-800 sm:my-1.5" />
+                <div className="overflow-hidden whitespace-pre-wrap text-[6px] leading-[1.42] text-gray-500 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:7] dark:text-gray-400 sm:text-[7px] sm:leading-[1.5] sm:[-webkit-line-clamp:10]">
                     {excerpt}
                 </div>
                 <div className="mt-auto space-y-1 pt-1.5">
@@ -827,24 +834,47 @@ function DocLibraryRow({
 
 function DocPreviewRail({
     doc,
-    tagsMeta,
     locale,
-    onOpen,
-    onTagClick,
-    onTogglePublish,
+    open,
+    onOpenChange,
 }: {
     doc: DocumentItem | null
-    tagsMeta: DocumentTagCount[]
     locale: Locale
-    onOpen: (id: string) => void
-    onTagClick: (tag: string) => void
-    onTogglePublish: (doc: DocumentItem) => void
+    open: boolean
+    onOpenChange: (open: boolean) => void
 }) {
-    const metaByName = useMemo(() => {
-        const map = new Map<string, DocumentTagCount>()
-        for (const tag of tagsMeta) map.set(tag.name, tag)
-        return map
-    }, [tagsMeta])
+    const previewQuery = useQuery({
+        enabled: open && !!doc?.id,
+        queryKey: ['doc-preview', doc?.id],
+        queryFn: () => api.documents.preview(doc!.id),
+        staleTime: 5 * 60 * 1000,
+    })
+    const fallbackSummary = useMemo(
+        () => extractFirstParagraph(doc?.markdown || '', 420),
+        [doc?.markdown],
+    )
+    const summary = previewQuery.data?.summary || fallbackSummary
+    const images = previewQuery.data?.images || []
+
+    if (!open) {
+        return (
+            <aside className="hidden min-h-0 border-l border-gray-100 bg-white xl:flex xl:flex-col xl:items-center dark:border-gray-800 dark:bg-gray-950">
+                <button
+                    type="button"
+                    onClick={() => onOpenChange(true)}
+                    className="mt-2 inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-900 dark:hover:text-gray-200"
+                    aria-label={locale === 'zh' ? '展开预览' : 'Expand preview'}
+                    title={locale === 'zh' ? '展开预览' : 'Expand preview'}
+                >
+                    <ChevronLeft className="h-4 w-4" />
+                </button>
+                <div className="mt-3 flex flex-col items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">
+                    <BookOpen className="h-3.5 w-3.5" />
+                    <span className="[writing-mode:vertical-rl]">{locale === 'zh' ? '预览' : 'Preview'}</span>
+                </div>
+            </aside>
+        )
+    }
 
     return (
         <aside className="hidden min-h-0 border-l border-gray-100 bg-white xl:flex xl:flex-col dark:border-gray-800 dark:bg-gray-950">
@@ -853,84 +883,73 @@ function DocPreviewRail({
                 <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
                     {locale === 'zh' ? '预览' : 'Preview'}
                 </span>
+                <button
+                    type="button"
+                    onClick={() => onOpenChange(false)}
+                    className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-900 dark:hover:text-gray-200"
+                    aria-label={locale === 'zh' ? '收起预览' : 'Collapse preview'}
+                    title={locale === 'zh' ? '收起预览' : 'Collapse preview'}
+                >
+                    <ChevronRight className="h-4 w-4" />
+                </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
                 {!doc ? (
                     <div className="flex h-full min-h-[240px] items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
                         {locale === 'zh' ? '选择一篇文档查看上下文。' : 'Select a document for context.'}
                     </div>
                 ) : (
-                    <div className="space-y-3">
-                        <div className="rounded-lg border border-gray-100 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
-                            <div className="flex items-start gap-2">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-50 text-gray-500 dark:bg-gray-900">
-                                    <FileText className="h-4 w-4" />
+                    <div className="space-y-5">
+                        <div className="border-b border-gray-100 pb-4 dark:border-gray-800">
+                            <h2 className="text-[16px] font-semibold leading-6 text-gray-950 dark:text-gray-100">
+                                {doc.title || (locale === 'zh' ? '无标题' : 'Untitled')}
+                            </h2>
+                            {previewQuery.isLoading ? (
+                                <div className="mt-3 space-y-2">
+                                    <Skeleton className="h-3 w-full rounded" />
+                                    <Skeleton className="h-3 w-11/12 rounded" />
+                                    <Skeleton className="h-3 w-2/3 rounded" />
                                 </div>
-                                <div className="min-w-0 flex-1">
-                                    <h2 className="line-clamp-3 text-[15px] font-semibold leading-5 text-gray-950 dark:text-gray-100">
-                                        {doc.title || (locale === 'zh' ? '无标题' : 'Untitled')}
-                                    </h2>
-                                    <p className="mt-1 text-[12px] text-gray-500">
-                                        {formatDate(doc.updated_at, locale)} · {compactNumber(doc.word_count || 0)} {locale === 'zh' ? '字' : 'words'}
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[12px]">
-                                <DocMetric label={locale === 'zh' ? '模块' : 'Modules'} value={countModules(doc)} />
-                                <DocMetric label={locale === 'zh' ? '标签' : 'Tags'} value={(doc.tags || []).length} />
-                                <DocMetric label={locale === 'zh' ? '状态' : 'State'} value={doc.visibility === 'public' ? 'Pub' : 'Pri'} />
-                            </div>
-                            <div className="mt-3 flex gap-2">
-                                <Button size="sm" className="h-8 flex-1 rounded-lg" onClick={() => onOpen(doc.id)}>
-                                    {locale === 'zh' ? '打开' : 'Open'}
-                                </Button>
-                                <Button size="sm" variant="outline" className="h-8 rounded-lg" onClick={() => onTogglePublish(doc)}>
-                                    {doc.visibility === 'public'
-                                        ? locale === 'zh' ? '撤回' : 'Unpublish'
-                                        : locale === 'zh' ? '发布' : 'Publish'}
-                                </Button>
-                            </div>
-                        </div>
-
-                        {(doc.tags || []).length > 0 ? (
-                            <div className="rounded-lg border border-gray-100 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
-                                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
-                                    <TagIcon className="h-3.5 w-3.5" />
-                                    {locale === 'zh' ? '标签' : 'Tags'}
-                                </div>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {(doc.tags || []).map((tag) => {
-                                        const meta = metaByName.get(tag)
-                                        const color = meta?.color ? { bg: meta.color, fg: '#fff' } : tagColor(tag)
-                                        return (
-                                            <button
-                                                type="button"
-                                                key={tag}
-                                                className="inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium"
-                                                style={{ background: color.bg, color: color.fg }}
-                                                onClick={() => onTagClick(tag)}
-                                            >
-                                                <span className="truncate">{tag}</span>
-                                            </button>
-                                        )
-                                    })}
-                                </div>
-                            </div>
-                        ) : null}
-
-                        <div className="rounded-lg border border-gray-100 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
-                            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
-                                <BookOpen className="h-3.5 w-3.5" />
-                                {locale === 'zh' ? '正文片段' : 'Excerpt'}
-                            </div>
-                            {doc.markdown?.trim() ? (
-                                <div className="max-h-[360px] overflow-hidden">
-                                    <MarkdownView markdown={doc.markdown} compact smallText preview />
-                                </div>
+                            ) : previewQuery.isError && !summary ? (
+                                <p className="mt-3 text-[13px] leading-6 text-gray-500 dark:text-gray-400">
+                                    {locale === 'zh' ? '摘要暂时不可用。' : 'Summary is unavailable.'}
+                                </p>
                             ) : (
-                                <p className="text-sm text-gray-500">{locale === 'zh' ? '暂无正文内容。' : 'No body content yet.'}</p>
+                                <p className="mt-3 text-[13px] leading-6 text-gray-700 dark:text-gray-300">
+                                    {summary || (locale === 'zh' ? '暂无摘要。' : 'No summary yet.')}
+                                </p>
                             )}
                         </div>
+
+                        <section className="space-y-3">
+                            <div className="flex items-center gap-2">
+                                <ImageIcon className="h-3.5 w-3.5 text-gray-400" />
+                                <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+                                    {locale === 'zh' ? '图片' : 'Images'}
+                                </h3>
+                                {previewQuery.isLoading ? (
+                                    <Loader2 className="ml-auto h-3.5 w-3.5 animate-spin text-gray-400" />
+                                ) : (
+                                    <span className="ml-auto text-[11px] tabular-nums text-gray-400">{images.length}</span>
+                                )}
+                            </div>
+                            {previewQuery.isLoading ? (
+                                <div className="space-y-3">
+                                    <Skeleton className="h-40 w-full rounded-lg" />
+                                    <Skeleton className="h-3 w-4/5 rounded" />
+                                </div>
+                            ) : images.length > 0 ? (
+                                <div className="space-y-3">
+                                    {images.map((image) => (
+                                        <PreviewImageFigure key={`${image.index}:${image.url}`} image={image} locale={locale} />
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="rounded-lg border border-dashed border-gray-200 px-4 py-8 text-center text-[13px] text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                                    {locale === 'zh' ? '这篇文章未检测到图片。' : 'No images detected in this article.'}
+                                </div>
+                            )}
+                        </section>
                     </div>
                 )}
             </div>
@@ -938,12 +957,34 @@ function DocPreviewRail({
     )
 }
 
-function DocMetric({ label, value }: { label: string; value: ReactNode }) {
+function PreviewImageFigure({ image, locale }: { image: DocumentPreviewImage; locale: Locale }) {
+    const caption = image.caption || image.alt || image.title || `${locale === 'zh' ? '图片' : 'Image'} ${image.index}`
+    const description = image.description && image.description !== caption ? image.description : ''
+
     return (
-        <div className="rounded-md bg-gray-50 px-2 py-2 dark:bg-gray-900">
-            <div className="font-medium text-gray-950 dark:text-gray-100">{value}</div>
-            <div className="mt-0.5 text-[10px] uppercase tracking-[0.06em] text-gray-400">{label}</div>
-        </div>
+        <figure className="overflow-hidden rounded-lg border border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950">
+            <div className="flex min-h-[160px] items-center justify-center bg-gray-50 dark:bg-gray-900">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                    src={image.url}
+                    alt={image.alt || caption}
+                    loading="lazy"
+                    decoding="async"
+                    className="max-h-[280px] w-full object-contain"
+                />
+            </div>
+            <figcaption className="space-y-1 px-3 py-2.5">
+                <div className="flex items-start gap-2">
+                    <span className="mt-0.5 text-[11px] tabular-nums text-gray-400">{image.index}</span>
+                    <p className="min-w-0 flex-1 text-[12px] font-medium leading-5 text-gray-800 dark:text-gray-200">
+                        {caption}
+                    </p>
+                </div>
+                {description ? (
+                    <p className="pl-5 text-[12px] leading-5 text-gray-500 dark:text-gray-400">{description}</p>
+                ) : null}
+            </figcaption>
+        </figure>
     )
 }
 

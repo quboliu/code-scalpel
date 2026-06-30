@@ -708,6 +708,22 @@ export interface DocumentItem {
     updated_at: string;
 }
 
+export interface DocumentPreviewImage {
+    index: number;
+    url: string;
+    alt?: string;
+    title?: string;
+    caption?: string;
+    description?: string;
+    description_source: 'caption' | 'alt' | 'nearby_text' | 'filename' | 'empty' | string;
+}
+
+export interface DocumentPreviewMetadata {
+    summary: string;
+    summary_source: 'llm' | 'attachment' | 'heuristic' | 'empty' | string;
+    images: DocumentPreviewImage[];
+}
+
 export interface SourceDocumentItem {
     id: string;
     title: string;
@@ -2883,6 +2899,8 @@ export const api = {
 
     documents: {
         get: (id: string) => fetchApi<DocumentItem>(`/documents/${id}`),
+
+        preview: (id: string) => fetchApi<DocumentPreviewMetadata>(`/documents/${id}/preview`),
 
         publish: (id: string, data?: { expected_revision_id?: string }) =>
             fetchApi<DocumentPublishState>(`/documents/${id}/publish`, {
