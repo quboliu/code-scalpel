@@ -658,8 +658,8 @@ function FilterChip({ children, onRemove }: { children: ReactNode; onRemove: () 
 function DocRowSkeleton() {
     return (
         <div className="rounded-lg border border-gray-100 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
-            <div className="flex gap-3">
-                <Skeleton className="h-[82px] w-[60px] rounded-md sm:h-[104px] sm:w-[78px]" />
+            <div className="flex gap-4">
+                <Skeleton className="h-[102px] w-[76px] rounded-md sm:h-[146px] sm:w-[108px]" />
                 <div className="min-w-0 flex-1 space-y-2">
                     <Skeleton className="h-4 w-2/5 rounded" />
                     <Skeleton className="h-3 w-4/5 rounded" />
@@ -688,23 +688,23 @@ function DocArticleThumb({
         <button
             type="button"
             onClick={onOpen}
-            className="group/thumb w-[60px] shrink-0 sm:w-[78px]"
+            className="group/thumb w-[76px] shrink-0 sm:w-[108px]"
             aria-label={locale === 'zh' ? '打开文档预览' : 'Open document preview'}
             title={title}
         >
-            <div className="relative flex h-[82px] w-[60px] flex-col overflow-hidden rounded-[4px] border border-gray-200 bg-white px-1.5 py-1.5 text-left shadow-[0_1px_3px_rgba(15,23,42,0.08)] transition-transform duration-150 group-hover/thumb:-translate-y-0.5 group-hover/thumb:border-gray-300 group-hover/thumb:shadow-[0_5px_14px_rgba(15,23,42,0.12)] dark:border-gray-800 dark:bg-gray-950 dark:group-hover/thumb:border-gray-700 sm:h-[104px] sm:w-[78px] sm:px-2 sm:py-2">
-                <div className="mb-1 flex items-center gap-1 text-[6px] font-semibold uppercase leading-none text-gray-400">
-                    <FileText className="h-2 w-2" strokeWidth={2} />
+            <div className="relative flex h-[102px] w-[76px] flex-col overflow-hidden rounded-[5px] border border-gray-200 bg-white px-2 py-2 text-left shadow-[0_1px_4px_rgba(15,23,42,0.08)] transition-transform duration-150 group-hover/thumb:-translate-y-0.5 group-hover/thumb:border-gray-300 group-hover/thumb:shadow-[0_8px_18px_rgba(15,23,42,0.12)] dark:border-gray-800 dark:bg-gray-950 dark:group-hover/thumb:border-gray-700 sm:h-[146px] sm:w-[108px] sm:px-3 sm:py-3">
+                <div className="mb-1.5 flex items-center gap-1 text-[6px] font-semibold uppercase leading-none text-gray-400 sm:mb-2 sm:text-[7px]">
+                    <FileText className="h-2.5 w-2.5" strokeWidth={2} />
                     <span className="truncate">{doc.icon ? `${doc.icon} ` : ''}Article</span>
                 </div>
-                <div className="line-clamp-3 text-[7px] font-semibold leading-[1.18] text-gray-950 dark:text-gray-100 sm:text-[8px]">
+                <div className="line-clamp-3 text-[8px] font-semibold leading-[1.18] text-gray-950 dark:text-gray-100 sm:text-[11px] sm:leading-[1.2]">
                     {title}
                 </div>
-                <div className="my-1 h-px w-full bg-gray-100 dark:bg-gray-800" />
-                <div className="line-clamp-5 whitespace-pre-wrap text-[5px] leading-[1.38] text-gray-500 dark:text-gray-400 sm:line-clamp-6 sm:text-[5.8px] sm:leading-[1.42]">
+                <div className="my-1.5 h-px w-full bg-gray-100 dark:bg-gray-800 sm:my-2" />
+                <div className="line-clamp-5 whitespace-pre-wrap text-[6px] leading-[1.42] text-gray-500 dark:text-gray-400 sm:line-clamp-7 sm:text-[7px] sm:leading-[1.5]">
                     {excerpt}
                 </div>
-                <div className="mt-auto space-y-0.5 pt-1">
+                <div className="mt-auto space-y-1 pt-1.5">
                     <div className="h-px w-3/4 bg-gray-100 dark:bg-gray-800" />
                     <div className="h-px w-1/2 bg-gray-100 dark:bg-gray-800" />
                 </div>
@@ -760,7 +760,7 @@ function DocLibraryRow({
                 selected ? 'border-gray-300 shadow-sm dark:border-gray-700' : 'border-gray-100 hover:border-gray-200 dark:border-gray-800 dark:hover:border-gray-700',
             )}
         >
-            <div className="flex min-w-0 items-start gap-3">
+            <div className="flex min-w-0 items-start gap-4">
                 <DocArticleThumb doc={doc} summary={summary} locale={locale} onOpen={onOpen} />
                 <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-start gap-2">
