@@ -34,6 +34,11 @@ import { Tag } from '@/components/hf/Tag'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import type { MarkdownLineSpacing, MarkdownTypography } from '@/components/doc-collection/markdown-surface'
 import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
+import {
+    findActiveMarkdownHeading,
+    findMarkdownHeadingElement,
+    scrollMarkdownHeadingIntoContainer,
+} from '@/components/doc-collection/markdown-scroll-sync'
 import { MarkdownOutline } from '@/components/doc-collection/MarkdownOutline'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
@@ -843,14 +848,7 @@ function ProfileCardReader({
         let frame = 0
         const updateActiveHeading = () => {
             frame = 0
-            const markerTop = container.getBoundingClientRect().top + 28
-            let current = headings[0]?.id || ''
-            for (const heading of headings) {
-                const element = document.getElementById(heading.id)
-                if (!element) continue
-                if (element.getBoundingClientRect().top <= markerTop) current = heading.id
-                else break
-            }
+            const current = findActiveMarkdownHeading(headings, container)
             setActiveId((prev) => (prev === current ? prev : current))
         }
 
@@ -872,16 +870,11 @@ function ProfileCardReader({
     const scrollToHeading = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
         event.preventDefault()
         const container = scrollContainerRef.current
-        const target = document.getElementById(id)
+        const target = container ? findMarkdownHeadingElement(container, id) : null
         if (!container || !target) return
 
-        const containerTop = container.getBoundingClientRect().top
-        const targetTop = target.getBoundingClientRect().top
-        container.scrollTo({
-            top: targetTop - containerTop + container.scrollTop - 16,
-            behavior: 'smooth',
-        })
-        setActiveId(id)
+        scrollMarkdownHeadingIntoContainer(container, target)
+        setActiveId(findActiveMarkdownHeading(headings, container) || id)
         window.history.replaceState(null, '', `#${id}`)
     }
 

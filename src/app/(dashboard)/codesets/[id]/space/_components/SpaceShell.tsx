@@ -4,6 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
+import {
+    findActiveMarkdownHeading,
+    findMarkdownHeadingElement,
+    scrollMarkdownHeadingIntoContainer,
+} from '@/components/doc-collection/markdown-scroll-sync'
 import { api, type SpaceNode } from '@/lib/api'
 import { SpaceFileKind } from '../_lib/file-kind'
 import { getBaseName, getParentPath, joinPathWithName, getSafeFileName } from '../_lib/path'
@@ -178,26 +183,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
         let frame = 0
         const updateActiveHeading = () => {
             frame = 0
-            const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 2
-            if (isAtBottom) {
-                const lastId = outlineHeadings[outlineHeadings.length - 1]?.id || ''
-                setActiveHeadingId((prev) => prev === lastId ? prev : lastId)
-                return
-            }
-
-            const markerTop = container.getBoundingClientRect().top + 28
-            let current = outlineHeadings[0]?.id || ''
-
-            for (const heading of outlineHeadings) {
-                const element = document.getElementById(heading.id)
-                if (!element) continue
-                if (element.getBoundingClientRect().top <= markerTop) {
-                    current = heading.id
-                } else {
-                    break
-                }
-            }
-
+            const current = findActiveMarkdownHeading(outlineHeadings, container)
             setActiveHeadingId((prev) => prev === current ? prev : current)
         }
 
@@ -416,17 +402,12 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
 
     const handleOutlineJump = useCallback((headingId: string) => {
         const container = markdownEditorRef.current?.scrollContainer
-        const target = document.getElementById(headingId)
+        const target = container ? findMarkdownHeadingElement(container, headingId) : null
         if (!container || !target) return
 
-        const containerTop = container.getBoundingClientRect().top
-        const targetTop = target.getBoundingClientRect().top
-        container.scrollTo({
-            top: targetTop - containerTop + container.scrollTop - 16,
-            behavior: 'smooth',
-        })
-        setActiveHeadingId(headingId)
-    }, [])
+        scrollMarkdownHeadingIntoContainer(container, target)
+        setActiveHeadingId(findActiveMarkdownHeading(outlineHeadings, container) || headingId)
+    }, [outlineHeadings])
 
     const handleToggleLexicon = useCallback(() => {
         setOutlineOpen(false)
