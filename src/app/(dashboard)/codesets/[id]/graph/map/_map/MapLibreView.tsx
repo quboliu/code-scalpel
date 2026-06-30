@@ -176,16 +176,20 @@ export default function MapLibreView({ projectId, viewSwitch }: Props) {
     return (
         <div className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-slate-50">
             <div ref={containerRef} className="min-h-0 w-full flex-1" />
-            {viewSwitch && <div className="absolute left-4 top-4 z-20">{viewSwitch}</div>}
+            {(viewSwitch || status === 'ready') && (
+                <div className="pointer-events-none absolute right-4 top-4 z-20 flex flex-col items-end gap-2">
+                    {viewSwitch && <div className="pointer-events-auto">{viewSwitch}</div>}
+                    {status === 'ready' && (
+                        <TopControls
+                            showClear={selKind !== null}
+                            onClear={() => clearAllRef.current?.()}
+                            onFit={() => fitAllRef.current?.()}
+                        />
+                    )}
+                </div>
+            )}
             {status === 'ready' && <Legend />}
             {status === 'ready' && crumb && <Breadcrumb crumb={crumb} />}
-            {status === 'ready' && (
-                <TopControls
-                    showClear={selKind !== null}
-                    onClear={() => clearAllRef.current?.()}
-                    onFit={() => fitAllRef.current?.()}
-                />
-            )}
             {infoEntity && (
                 <GraphInfoPanel
                     projectId={projectId}
@@ -322,7 +326,7 @@ function Legend() {
 // "适应全图"(镜头回默认全景，与清除解耦)。统一清除入口的可见落点，配合 ESC/点背景/再点取消。
 function TopControls({ showClear, onClear, onFit }: { showClear: boolean; onClear: () => void; onFit: () => void }) {
     return (
-        <div className="pointer-events-none absolute right-4 top-4 z-20 flex flex-col items-end gap-2">
+        <div className="pointer-events-none flex flex-col items-end gap-2">
             {showClear && (
                 <button
                     onClick={onClear}

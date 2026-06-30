@@ -62,8 +62,8 @@ function GraphViewSwitch({ projectId, current }: { projectId: string; current: P
             activeKey={current}
             ariaLabel="图谱视图切换"
             showLabels
-            variant="compact"
-            className="pointer-events-auto shadow-md"
+            variant="topbar"
+            className="pointer-events-auto bg-gray-50/90"
         />
     )
 }

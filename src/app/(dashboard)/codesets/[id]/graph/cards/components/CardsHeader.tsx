@@ -159,10 +159,10 @@ export function CardsHeader({
                     <div className={styles.brandTitle}>{sourceTitle}</div>
                     <div className={styles.brandSubtitle}>{sourceMeta}</div>
                 </div>
-                {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
             </div>
 
             <div className={styles.headerNavigationGroup}>
+                {viewSwitch && <div className={styles.viewSwitchSlot}>{viewSwitch}</div>}
                 <nav className={styles.primaryTabs}>
                     <button
                         type="button"

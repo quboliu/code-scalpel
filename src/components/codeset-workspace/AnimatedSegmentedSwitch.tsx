@@ -59,17 +59,21 @@ export function AnimatedSegmentedSwitch({
                 {items.map((item) => {
                     const Icon = item.icon
                     const active = item.key === activeKey
+                    const revealLabel = showLabels && active
+                    const itemStyle = {
+                        width: active ? (showLabels ? 76 : 38) : 30,
+                    } satisfies CSSProperties
                     const itemClassName = cn(
                         'inline-flex h-7 min-w-0 items-center justify-center overflow-hidden rounded-full outline-none transition-[width,background-color,color,box-shadow] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                         active
-                            ? 'w-9 bg-gray-100 text-gray-950'
-                            : 'w-7 text-gray-500 hover:bg-gray-100 hover:text-gray-950 focus-visible:ring-2 focus-visible:ring-gray-300',
+                            ? 'bg-gray-100 text-gray-950'
+                            : 'text-gray-500 hover:bg-gray-100 hover:text-gray-950 focus-visible:ring-2 focus-visible:ring-gray-300',
                         item.disabled && 'pointer-events-none opacity-50',
                     )
                     const content = (
                         <>
-                            <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.1} />
-                            <span className={cn(showLabels ? 'ml-1.5 truncate text-[12px] font-semibold' : 'sr-only')}>{item.label}</span>
+                            <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                            <span className={cn(revealLabel ? 'ml-1.5 truncate text-[11px] font-semibold' : 'sr-only')}>{item.label}</span>
                         </>
                     )
 
@@ -85,6 +89,7 @@ export function AnimatedSegmentedSwitch({
                                 title={item.label}
                                 data-testid={item.testId}
                                 className={itemClassName}
+                                style={itemStyle}
                             >
                                 {content}
                             </Link>
