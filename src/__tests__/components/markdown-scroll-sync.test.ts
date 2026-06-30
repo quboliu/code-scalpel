@@ -105,4 +105,21 @@ describe('markdown scroll sync helpers', () => {
         expect(scrollTo).toHaveBeenCalledWith({ top: 376, behavior: 'auto' })
         expect(container.scrollTop).toBe(376)
     })
+
+    it('supports smooth outline jumps without changing the target calculation', () => {
+        document.body.innerHTML = '<div id="container"><h2 id="target">Target</h2></div>'
+
+        const container = document.getElementById('container') as HTMLElement
+        const target = document.getElementById('target') as HTMLElement
+        const scrollTo = vi.fn()
+
+        container.scrollTop = 100
+        container.scrollTo = scrollTo as unknown as typeof container.scrollTo
+        mockRect(container, 200)
+        mockRect(target, 500)
+
+        scrollMarkdownHeadingIntoContainer(container, target, { behavior: 'smooth' })
+
+        expect(scrollTo).toHaveBeenCalledWith({ top: 376, behavior: 'smooth' })
+    })
 })

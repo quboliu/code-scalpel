@@ -593,8 +593,8 @@ function SyntaxHighlightedCodeBlock({
  *  - 子节点是图表语言的 code → 直接返回图组件（不包 <pre>）
  *  - 否则 → 正常渲染 <pre>
  */
-function Pre(props: ComponentPropsWithoutRef<'pre'> & { renderDiagrams?: boolean }) {
-    const { children, renderDiagrams = true, ...rest } = props
+function Pre(props: ComponentPropsWithoutRef<'pre'> & { renderDiagrams?: boolean; diagramDebounceMs?: number }) {
+    const { children, renderDiagrams = true, diagramDebounceMs = 0, ...rest } = props
     const child = Array.isArray(children) ? children[0] : children
 
     if (renderDiagrams && isValidElement(child)) {
@@ -611,7 +611,7 @@ function Pre(props: ComponentPropsWithoutRef<'pre'> & { renderDiagrams?: boolean
                 // querySelectorAll 定位并滚动跳转（task 202606220232 FE2）。纯附加，不影响渲染。
                 return (
                     <div className="my-4 markdown-diagram-block" data-diagram-engine={engine}>
-                        <GraphRenderer engine={engine} source={source} errorMode="summary" />
+                        <GraphRenderer engine={engine} source={source} errorMode="summary" debounceMs={diagramDebounceMs} />
                     </div>
                 )
             }
@@ -652,6 +652,8 @@ export interface MarkdownViewProps {
     headingIdPrefix?: string
     /** 预览模式禁用图表组件渲染，用于卡片列表等小尺寸高密度场景。 */
     preview?: boolean
+    /** 图表渲染防抖；只读 markdown 默认即时渲染，编辑器可显式传入防抖值。 */
+    diagramDebounceMs?: number
     /** 外层容器 inline style；用于注入 CSS variables 如 padding。 */
     bodyStyle?: CSSProperties
     /** 设置后，正文中的 `path/file.ext:line` 会 linkify 成 `${fileLinkBase}?path=&line=` 内链（切片5 深链）。 */
@@ -721,6 +723,7 @@ export function MarkdownView({
     headingAnchors = false,
     headingIdPrefix = '',
     preview = false,
+    diagramDebounceMs = 0,
     bodyStyle,
     fileLinkBase,
     onFileReferenceClick,
@@ -744,7 +747,7 @@ export function MarkdownView({
         [theme, fileLinkBase]
     )
     const components = {
-        pre: (props: ComponentPropsWithoutRef<'pre'>) => <Pre {...props} renderDiagrams={!preview} />,
+        pre: (props: ComponentPropsWithoutRef<'pre'>) => <Pre {...props} renderDiagrams={!preview} diagramDebounceMs={diagramDebounceMs} />,
         img: MarkdownImage,
         // 内链（/ 开头，如切片5 的 file:line 深链）默认走 next/link；宿主可接管源码引用点击。
         a: ({ href, children, node: _node, className, onClick, ...rest }: ComponentPropsWithoutRef<'a'> & { node?: unknown; 'data-source-citation'?: string; 'data-file-ref'?: string }) => {

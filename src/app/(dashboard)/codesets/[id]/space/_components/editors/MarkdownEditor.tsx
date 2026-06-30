@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import type React from 'react'
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { Plate, PlateContent, usePlateEditor } from '@udecode/plate-core/react'
 
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
@@ -176,7 +176,7 @@ const MarkdownLiveBody = forwardRef<HTMLDivElement, {
     )
 })
 
-export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(function MarkdownEditor({
+export const MarkdownEditor = memo(forwardRef<MarkdownEditorHandle, Props>(function MarkdownEditor({
     path,
     content,
     draft,
@@ -306,4 +306,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(function M
             </div>
         </div>
     )
-})
+}))
+
+MarkdownEditor.displayName = 'MarkdownEditor'

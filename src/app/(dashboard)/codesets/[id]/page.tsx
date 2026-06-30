@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
@@ -785,6 +785,46 @@ function ProfileSourcePreviewPopover({
     )
 }
 
+interface ProfileMarkdownArticleProps {
+    markdown: string
+    fileLinkBase: string
+    readerPreferences: ProfileReaderPreferences
+    articleWidthClassName: string
+    scrollContainerRef: RefObject<HTMLDivElement>
+    markdownBodyRef: RefObject<HTMLDivElement>
+    onFileReferenceClick: (ref: { path: string; line?: number }, event: MouseEvent<HTMLAnchorElement>) => void
+}
+
+const ProfileMarkdownArticle = memo(function ProfileMarkdownArticle({
+    markdown,
+    fileLinkBase,
+    readerPreferences,
+    articleWidthClassName,
+    scrollContainerRef,
+    markdownBodyRef,
+    onFileReferenceClick,
+}: ProfileMarkdownArticleProps) {
+    return (
+        <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-white">
+            <article className={cn('mx-auto w-full px-5 py-8 lg:px-8', articleWidthClassName)}>
+                <div ref={markdownBodyRef}>
+                    <MarkdownView
+                        markdown={markdown}
+                        fullWidth
+                        typography={readerPreferences.typography}
+                        lineSpacing={readerPreferences.lineSpacing}
+                        smallText={readerPreferences.smallText}
+                        headingAnchors
+                        headingIdPrefix={PROFILE_HEADING_PREFIX}
+                        fileLinkBase={fileLinkBase}
+                        onFileReferenceClick={onFileReferenceClick}
+                    />
+                </div>
+            </article>
+        </div>
+    )
+})
+
 function ProfileCardReader({
     markdown,
     fileLinkBase,
@@ -873,8 +913,8 @@ function ProfileCardReader({
         const target = container ? findMarkdownHeadingElement(container, id) : null
         if (!container || !target) return
 
-        scrollMarkdownHeadingIntoContainer(container, target)
-        setActiveId(findActiveMarkdownHeading(headings, container) || id)
+        scrollMarkdownHeadingIntoContainer(container, target, { behavior: 'smooth' })
+        setActiveId(id)
         window.history.replaceState(null, '', `#${id}`)
     }
 
@@ -918,23 +958,15 @@ function ProfileCardReader({
                         onOutlineOpenChange={setOutlineOpen}
                         onSourceOpenChange={setSourceOpen}
                     />
-                    <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-white">
-                        <article className={cn('mx-auto w-full px-5 py-8 lg:px-8', articleWidthClassName)}>
-                            <div ref={markdownBodyRef}>
-                                <MarkdownView
-                                    markdown={markdown}
-                                    fullWidth
-                                    typography={readerPreferences.typography}
-                                    lineSpacing={readerPreferences.lineSpacing}
-                                    smallText={readerPreferences.smallText}
-                                    headingAnchors
-                                    headingIdPrefix={PROFILE_HEADING_PREFIX}
-                                    fileLinkBase={fileLinkBase}
-                                    onFileReferenceClick={openSourcePreview}
-                                />
-                            </div>
-                        </article>
-                    </div>
+                    <ProfileMarkdownArticle
+                        markdown={markdown}
+                        fileLinkBase={fileLinkBase}
+                        readerPreferences={readerPreferences}
+                        articleWidthClassName={articleWidthClassName}
+                        scrollContainerRef={scrollContainerRef}
+                        markdownBodyRef={markdownBodyRef}
+                        onFileReferenceClick={openSourcePreview}
+                    />
                 </section>
 
                 {sourceOpen ? (

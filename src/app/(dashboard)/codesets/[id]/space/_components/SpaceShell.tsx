@@ -405,9 +405,9 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
         const target = container ? findMarkdownHeadingElement(container, headingId) : null
         if (!container || !target) return
 
-        scrollMarkdownHeadingIntoContainer(container, target)
-        setActiveHeadingId(findActiveMarkdownHeading(outlineHeadings, container) || headingId)
-    }, [outlineHeadings])
+        scrollMarkdownHeadingIntoContainer(container, target, { behavior: 'smooth' })
+        setActiveHeadingId(headingId)
+    }, [])
 
     const handleToggleLexicon = useCallback(() => {
         setOutlineOpen(false)

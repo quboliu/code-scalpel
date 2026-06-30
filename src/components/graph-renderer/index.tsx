@@ -11,6 +11,8 @@ interface GraphRendererProps {
     className?: string
     interactionMode?: 'interactive' | 'static'
     errorMode?: 'details' | 'summary'
+    /** Delay before rendering non-static diagrams. Use 0 for read-only markdown surfaces. */
+    debounceMs?: number
     /**
      * Contain-fit mode: scale the whole diagram to fit the (definite-size) container
      * — like a cover image's object-contain — regardless of the source engine's SVG
@@ -36,6 +38,7 @@ export function GraphRenderer({
     className = '',
     interactionMode = 'interactive',
     errorMode = 'details',
+    debounceMs = 300,
     fit = false,
 }: GraphRendererProps) {
     const [svg, setSvg] = useState<string>('')
@@ -44,18 +47,9 @@ export function GraphRenderer({
     const containerRef = useRef<HTMLDivElement>(null)
     const renderIdRef = useRef(0)
     const isStaticPreview = interactionMode === 'static'
+    const hasSource = source.trim().length > 0
 
-    const render = useCallback(async (src: string, eng: GraphEngine) => {
-        if (!src.trim()) {
-            setSvg('')
-            setError('')
-            return
-        }
-
-        const renderId = ++renderIdRef.current
-        setLoading(true)
-        setError('')
-
+    const render = useCallback(async (src: string, eng: GraphEngine, renderId: number) => {
         try {
             let result = ''
             switch (eng) {
@@ -89,16 +83,30 @@ export function GraphRenderer({
     }, [])
 
     useEffect(() => {
-        // 静态预览（卡片缩略图兜底路径）的 source 不会逐字变化，无需防抖——
-        // 立即渲染，去掉每次必然产生的 300ms 空白。交互式编辑器仍保留 300ms
-        // 防抖以合并打字过程中的高频重渲染。（task 202605210841）
-        if (isStaticPreview) {
-            render(source, engine)
+        const renderId = ++renderIdRef.current
+        const trimmedSource = source.trim()
+
+        if (!trimmedSource) {
+            setSvg('')
+            setError('')
+            setLoading(false)
             return
         }
-        const timer = setTimeout(() => render(source, engine), 300)
+
+        setError('')
+        setLoading(true)
+
+        // Static card previews render immediately; editable/interactive surfaces may
+        // debounce high-frequency source changes. Read-only markdown passes 0.
+        const delay = isStaticPreview ? 0 : Math.max(0, debounceMs)
+        if (delay === 0) {
+            void render(source, engine, renderId)
+            return
+        }
+
+        const timer = setTimeout(() => render(source, engine, renderId), delay)
         return () => clearTimeout(timer)
-    }, [source, engine, render, isStaticPreview])
+    }, [source, engine, render, isStaticPreview, debounceMs])
 
     return (
         <div
@@ -111,7 +119,7 @@ export function GraphRenderer({
                     : 'overflow-auto'
             } ${className}`}
         >
-            {loading && (
+            {loading && svg && !error && (
                 <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/80">
                     <div className="h-5 w-5 animate-spin rounded-full border-2 border-muted border-t-primary" />
                 </div>
@@ -140,7 +148,12 @@ export function GraphRenderer({
                     dangerouslySetInnerHTML={{ __html: svg }}
                 />
             )}
-            {!svg && !error && !loading && (
+            {loading && !svg && !error && (
+                <div className="flex items-center justify-center p-8 text-sm text-muted-foreground">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-muted border-t-primary" />
+                </div>
+            )}
+            {!hasSource && !svg && !error && !loading && (
                 <div className="flex items-center justify-center p-8 text-sm text-muted-foreground/40">
                     No preview
                 </div>

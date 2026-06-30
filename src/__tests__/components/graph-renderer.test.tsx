@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { GraphRenderer } from '@/components/graph-renderer'
 
@@ -16,6 +16,10 @@ vi.mock('mermaid', () => ({
 }))
 
 describe('GraphRenderer', () => {
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
     it('uses static preview mode without internal scrolling or pointer interaction', () => {
         const { container } = render(
             <GraphRenderer engine="mermaid" source="" interactionMode="static" />
@@ -27,6 +31,17 @@ describe('GraphRenderer', () => {
         expect(renderer?.className).toContain('pointer-events-none')
         expect(renderer?.className).not.toContain('overflow-auto')
         expect(screen.getByText('No preview')).toBeTruthy()
+    })
+
+    it('does not show No preview while a non-empty diagram is waiting to render', () => {
+        vi.useFakeTimers()
+
+        const { container } = render(
+            <GraphRenderer engine="mermaid" source="graph TD; A-->B" debounceMs={300} />
+        )
+
+        expect(screen.queryByText('No preview')).toBeNull()
+        expect(container.querySelector('.animate-spin')).toBeTruthy()
     })
 
     it('hides raw Mermaid parser text in summary error mode', async () => {

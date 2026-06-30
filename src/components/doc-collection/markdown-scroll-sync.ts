@@ -3,6 +3,11 @@ import type { MarkdownHeading } from './markdown-headings'
 export const MARKDOWN_OUTLINE_SCROLL_OFFSET = 24
 const MARKDOWN_OUTLINE_ACTIVE_TOLERANCE = 2
 
+interface MarkdownHeadingScrollOptions {
+    offset?: number
+    behavior?: ScrollBehavior
+}
+
 export function findMarkdownHeadingElement(container: HTMLElement, id: string) {
     if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
         const scoped = container.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
@@ -36,8 +41,9 @@ export function findActiveMarkdownHeading(headings: MarkdownHeading[], container
 export function scrollMarkdownHeadingIntoContainer(
     container: HTMLElement,
     target: HTMLElement,
-    offset = MARKDOWN_OUTLINE_SCROLL_OFFSET,
+    options: MarkdownHeadingScrollOptions = {},
 ) {
+    const { offset = MARKDOWN_OUTLINE_SCROLL_OFFSET, behavior = 'auto' } = options
     const nextTop = getMarkdownHeadingScrollTop(container, target) - offset
-    container.scrollTo({ top: Math.max(0, nextTop), behavior: 'auto' })
+    container.scrollTo({ top: Math.max(0, nextTop), behavior })
 }
