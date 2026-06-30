@@ -23,6 +23,7 @@ import { useImmersive } from '@/components/layout/immersive-mode'
 import { Tag } from '@/components/hf/Tag'
 import { AnimatedSegmentedSwitch } from '@/components/codeset-workspace/AnimatedSegmentedSwitch'
 import { CodesetChatSidebar } from '@/components/codeset-workspace/CodesetChatSidebar'
+import { FilesTopbarControls } from '@/components/codeset-workspace/FilesTopbarControls'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
 
 export default function CodesetDetailLayout({
@@ -66,6 +67,7 @@ export default function CodesetDetailLayout({
     // 一起被页级 scroll 接管或彻底失效。
     const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph') || pathname.includes('/space')
     const isGraphPage = pathname.includes('/graph')
+    const isFilesPage = pathname.includes('/files')
     const isOverviewPage = pathname === `/codesets/${codesetId}`
     const usesIsolatedPaneScroll = isFullContentPage || isOverviewPage
 
@@ -127,7 +129,7 @@ export default function CodesetDetailLayout({
                         />
                     </nav>
                     <div className="min-w-2 flex-1" aria-hidden="true" />
-                    <nav className="flex min-h-8 shrink-0 items-center justify-end" aria-label={zh ? '图谱视图切换' : 'Graph view switch'}>
+                    <nav className="flex min-h-8 shrink-0 items-center justify-end" aria-label={isFilesPage ? (zh ? '源码视图工具' : 'Source view tools') : (zh ? '图谱视图切换' : 'Graph view switch')}>
                         {isGraphPage ? (
                             <AnimatedSegmentedSwitch
                                 testId="graph-view-switch"
@@ -138,6 +140,8 @@ export default function CodesetDetailLayout({
                                 variant="topbar"
                                 className="bg-gray-50/90"
                             />
+                        ) : isFilesPage ? (
+                            <FilesTopbarControls />
                         ) : null}
                     </nav>
                 </div>

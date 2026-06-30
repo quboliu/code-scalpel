@@ -1,17 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Code2, Files, GitBranch, List, Maximize2, Minimize2, PanelLeft, Search, StickyNote } from 'lucide-react'
+import { Code2, Files, List, Minimize2, Search } from 'lucide-react'
 import { api } from '@/lib/api'
-import { Button } from '@/components/ui/button'
 import { CodesetRightRail, type CodeSelectionRange } from '@/components/codeset-workspace/CodesetRightRail'
 import { useI18n } from '@/lib/i18n'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { cn } from '@/lib/utils'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
+import { useFilesTopbarControlsStore } from '@/stores/useFilesTopbarControlsStore'
 import type { PageResource } from '@/lib/cody/page-context'
 
 import {
@@ -42,6 +41,8 @@ export default function FileBrowserPage() {
     const { t, locale } = useI18n()
     const { immersive, toggleImmersive } = useImmersive()
     const setCodyExtraResources = useCodyPageContextStore((s) => s.setExtraResources)
+    const setFilesTopbarControls = useFilesTopbarControlsStore((s) => s.setControls)
+    const resetFilesTopbarControls = useFilesTopbarControlsStore((s) => s.reset)
     const params = useParams()
     const router = useRouter()
     const searchParams = useSearchParams()
@@ -307,6 +308,30 @@ export default function FileBrowserPage() {
         setRightRail((current) => current === tab ? null : tab)
     }, [])
 
+    useEffect(() => () => resetFilesTopbarControls(), [resetFilesTopbarControls])
+
+    useEffect(() => {
+        setFilesTopbarControls({
+            visible: true,
+            selectedPath: selectedPath || null,
+            sidebarVisible,
+            viewMode,
+            notesOpen: rightRail === 'annotations',
+            toggleSidebar,
+            setMode: updateModeParam,
+            toggleNotes: () => toggleRightRail('annotations'),
+        })
+    }, [
+        rightRail,
+        selectedPath,
+        setFilesTopbarControls,
+        sidebarVisible,
+        toggleRightRail,
+        toggleSidebar,
+        updateModeParam,
+        viewMode,
+    ])
+
     // Go to line (from Symbol Outline)
     const handleGoToLine = useCallback((line: number) => {
         const params = new URLSearchParams(searchParams.toString())
@@ -485,62 +510,20 @@ export default function FileBrowserPage() {
 
     return (
         <div
-            className="flex flex-1 flex-col overflow-hidden bg-[var(--fb-bg)]"
+            className="relative flex flex-1 flex-col overflow-hidden bg-[var(--fb-bg)]"
             style={FILE_BROWSER_THEME_VARS as CSSProperties}
         >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--fb-border)] bg-[var(--fb-bg)] px-3 py-2">
-                <div className="flex items-center gap-2 text-[13px] min-w-0">
-                    <Link href={`/codesets/${projectId}`} className="text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors shrink-0">
-                        {t('common.backToCodeset')}
-                    </Link>
-                    <span className="text-[var(--fb-text-divider)]">/</span>
-                    <span className="text-[var(--fb-text)] font-medium truncate">{project?.name || t('files.title')}</span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                    <button
-                        type="button"
-                        onClick={toggleSidebar}
-                        title={sidebarVisible ? (locale === 'zh' ? '隐藏侧栏' : 'Hide sidebar') : (locale === 'zh' ? '显示侧栏' : 'Show sidebar')}
-                        className={cn(
-                            'inline-flex items-center rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 transition-colors',
-                            sidebarVisible
-                                ? 'text-[var(--fb-text)]'
-                                : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]',
-                        )}
-                    >
-                        <PanelLeft className="h-3.5 w-3.5" />
-                    </button>
-                    {/* View mode toggle */}
-                    {selectedPath && (
-                        <div className="inline-flex rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-0.5">
-                            <button type="button" onClick={() => updateModeParam('code')}
-                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'code' ? 'bg-[var(--fb-bg)] text-[var(--fb-text)]' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
-                                <Code2 className="h-3 w-3" />
-                                {locale === 'zh' ? '代码' : 'Code'}
-                            </button>
-                            <button type="button" onClick={() => updateModeParam('analysis')}
-                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'analysis' ? 'bg-[var(--fb-bg)] text-[var(--fb-text)]' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
-                                <GitBranch className="h-3 w-3" />
-                                {locale === 'zh' ? '分析' : 'Analysis'}
-                            </button>
-                        </div>
-                    )}
-                    <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
-                        className="inline-flex items-center rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
-                        {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                    </button>
-                    <Button
-                        type="button"
-                        variant={rightRail === 'annotations' ? 'secondary' : 'outline'}
-                        size="sm"
-                        onClick={() => toggleRightRail('annotations')}
-                        className="h-7 gap-1 rounded-lg px-2 text-[11px]"
-                    >
-                        <StickyNote className="h-3.5 w-3.5" />
-                        {locale === 'zh' ? '批注' : 'Notes'}
-                    </Button>
-                </div>
-            </div>
+            {immersive ? (
+                <button
+                    type="button"
+                    onClick={toggleImmersive}
+                    aria-label={locale === 'zh' ? '退出沉浸模式' : 'Exit immersive mode'}
+                    title={locale === 'zh' ? '退出沉浸模式' : 'Exit immersive mode'}
+                    className="absolute right-3 top-3 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white/90 text-gray-500 shadow-sm backdrop-blur transition-colors hover:bg-gray-100 hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+                >
+                    <Minimize2 className="h-3.5 w-3.5" />
+                </button>
+            ) : null}
 
             <div className="flex min-h-0 flex-1">
                 {sidebarVisible && (
