@@ -278,15 +278,15 @@ export default function DocCollectionsPage() {
     )
 
     return (
-        <main className="flex h-[calc(100vh-3.5rem)] min-h-0 overflow-hidden bg-white dark:bg-gray-950">
+        <main className="flex h-full min-h-0 overflow-hidden bg-white dark:bg-gray-950">
             <div
                 className={cn(
-                    'grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] border-t border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950',
+                    'grid h-full min-h-0 flex-1 grid-cols-[minmax(0,1fr)] border-t border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950',
                     previewOpen ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : 'xl:grid-cols-[minmax(0,1fr)_44px]',
                 )}
             >
-                <section className="min-h-0 min-w-0 overflow-y-auto bg-white dark:bg-gray-950">
-                    <div className="pwc container mx-auto px-4">
+                <section className="doc-collection-list-scroll min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white dark:bg-gray-950">
+                    <div className="pwc">
                         {collectionsQuery.isError || documentsQuery.isError || tagsQuery.isError ? (
                             <div className="pwc-empty">
                                 <p style={{ color: 'var(--ink)' }}>
@@ -306,7 +306,7 @@ export default function DocCollectionsPage() {
                                 </button>
                             </div>
                         ) : (
-                            <div className="min-h-0 lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-6">
+                            <div className="doc-collection-index-grid min-h-0 lg:grid lg:items-start lg:gap-6">
                                 <aside className="no-scrollbar hidden lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
                                     <div className="mb-1 flex items-center justify-between px-1">
                                         <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
@@ -698,7 +698,7 @@ function DocPreviewRail({
                     <ChevronRight className="h-4 w-4" />
                 </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+            <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
                 {!doc ? (
                     <div className="flex h-full min-h-[240px] items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
                         {locale === 'zh' ? '选择一篇文档查看上下文。' : 'Select a document for context.'}

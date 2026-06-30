@@ -539,6 +539,48 @@
 }
 
 /* ---- Document collections paper list ---- */
+.doc-collection-index-grid {
+  --doc-filter-rail-width: calc((100vw - 18.5rem) / 4 + 3rem - 1.5px);
+  grid-template-columns: minmax(var(--doc-filter-rail-width), var(--doc-filter-rail-width)) minmax(0, 1fr);
+}
+@media (min-width: 1280px) {
+  .doc-collection-index-grid {
+    --doc-filter-rail-width: calc((1280px - 18.5rem) / 4 + 3rem - 1.5px);
+  }
+}
+@media (min-width: 1536px) {
+  .doc-collection-index-grid {
+    --doc-filter-rail-width: calc((1536px - 18.5rem) / 4 + 3rem - 1.5px);
+  }
+}
+.doc-collection-list-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(220 9% 46% / 0.2) transparent;
+}
+.doc-collection-list-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.doc-collection-list-scroll::-webkit-scrollbar-track {
+  margin-block: 112px 44px;
+  background: transparent;
+}
+.doc-collection-list-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: hsl(220 9% 46% / 0.2);
+}
+.doc-collection-list-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(220 9% 46% / 0.34);
+}
+.dark .doc-collection-list-scroll {
+  scrollbar-color: hsl(220 9% 70% / 0.22) transparent;
+}
+.dark .doc-collection-list-scroll::-webkit-scrollbar-thumb {
+  background: hsl(220 9% 70% / 0.22);
+}
+.dark .doc-collection-list-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(220 9% 70% / 0.38);
+}
 .pwc {
   --serif: 'Source Sans Pro', ui-sans-serif, system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
