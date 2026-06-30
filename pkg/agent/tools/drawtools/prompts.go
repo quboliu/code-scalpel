@@ -263,18 +263,41 @@ line 不支持 start/end 绑定，width=0 时会被前端兜底为 1。
 `
 
 const cheatDrawio = `
-## Draw.io (drawio) XML 速查
-最小：
-<mxfile><diagram id="d1" name="Page-1">
-  <mxGraphModel dx="800" dy="600" grid="1" gridSize="10">
-    <root>
-      <mxCell id="0"/>
-      <mxCell id="1" parent="0"/>
-      <mxCell id="2" parent="1" vertex="1" value="A" style="rounded=1;..."><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell>
-    </root>
-  </mxGraphModel>
-</diagram></mxfile>
-style 关键键：shape / rounded / fillColor / strokeColor / fontColor / endArrow
+## Draw.io (drawio) XML 速查（必须产出可渲染的合法 XML）
+
+### 硬性规则（违反任意一条，drawio 都能解析出 mxfile 但画布会全空白）
+1. 每个顶点 mxCell（vertex="1"）必须内含一个子元素 <mxGeometry x=".." y=".." width=".." height=".." as="geometry"/>，用来定义坐标和尺寸。
+2. 每条连线 mxCell（edge="1"）必须带 source / target 指向已存在节点的 id，并内含一个子元素 <mxGeometry relative="1" as="geometry"/>。
+3. 几何信息只能写成 <mxGeometry .../> 子元素；绝对禁止写成 mxCell 上的 geometry="x=..,y=..,w=..,h=.." 属性 —— 这种属性写法 drawio 无法解析，会导致整张图空白。
+4. root 下固定先放两个底座单元：<mxCell id="0"/> 与 <mxCell id="1" parent="0"/>；其余节点 parent="1"。
+5. 只输出纯 XML 本身：禁止任何 markdown 代码围栏（不要用三个反引号包裹），禁止任何解释文字。
+
+### 完整正确示例（请照此结构产出）
+<mxfile host="app.diagrams.net">
+  <diagram id="d1" name="Page-1">
+    <mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" arrows="1" fold="1" page="1" pageScale="1">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="n1" parent="1" vertex="1" value="开始" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+          <mxGeometry x="40" y="40" width="120" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="n2" parent="1" vertex="1" value="处理" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;">
+          <mxGeometry x="40" y="160" width="120" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" parent="1" edge="1" source="n1" target="n2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
+
+### 错误示例（严禁，这样写画布必空白）
+<mxCell id="t1" parent="1" vertex="1" value="A" style="rounded=1;" geometry="x=280,y=10,w=400,h=40"/>   ← 几何写成了属性，非法！必须改成内含 <mxGeometry .../> 子元素的形式。
+
+### style 常用键
+shape / rounded / whiteSpace=wrap / html=1 / fillColor / strokeColor / fontColor / endArrow / edgeStyle
 `
 
 // excalidrawChartSpecs 是分图表类型的视觉规范（仅供 excalidraw 引擎使用）。

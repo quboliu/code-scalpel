@@ -150,12 +150,38 @@ func validateExcalidraw(src string) *Violation {
 	return nil
 }
 
+// drawioGeometryAttr 抓「几何写成属性」的非法写法 geometry="..."。
+// 它不会误伤合法的子元素：<mxGeometry x=".."> 里 mxGeometry 后面跟空格再跟 x=，
+// 而 as="geometry" 里 geometry 后面跟的是引号而非 =，两者都不匹配 geometry\s*=\s*"。
+var drawioGeometryAttr = regexp.MustCompile(`geometry\s*=\s*"`)
+
+// drawioVertex 抓顶点单元 vertex="1"，用来判断「有顶点却没有任何 <mxGeometry> 子元素」。
+var drawioVertex = regexp.MustCompile(`vertex\s*=\s*"1"`)
+
 func validateDrawio(src string) *Violation {
 	if !strings.Contains(src, "<mxfile>") && !strings.Contains(src, "<mxfile ") {
 		return &Violation{
 			Code:   "missing_mxfile",
 			Reason: "Drawio XML 必须包含 <mxfile> 标签",
 			Hint:   "请输出完整的 <mxfile><diagram><mxGraphModel>... 结构",
+		}
+	}
+	// 几何信息必须是 <mxGeometry .../> 子元素，绝不能写成 mxCell 上的
+	// geometry="x=..,y=..,w=..,h=.." 属性 —— 后者 drawio 解析不出坐标，整张图会空白。
+	// 这是本期 drawio 空画布的根因，必须 reject 触发重新生成。
+	if drawioGeometryAttr.MatchString(src) {
+		return &Violation{
+			Code:   "geometry_as_attr",
+			Reason: "几何信息写成了 geometry=\"...\" 属性，drawio 无法解析",
+			Hint:   "drawio 几何必须是 <mxGeometry x=\"..\" y=\"..\" width=\"..\" height=\"..\" as=\"geometry\"/> 子元素，不能写成 geometry=\"...\" 属性",
+		}
+	}
+	// 有顶点却完全没有 <mxGeometry> 子元素 → 同样定位不出形状，画布空白。
+	if drawioVertex.MatchString(src) && !strings.Contains(src, "<mxGeometry") {
+		return &Violation{
+			Code:   "missing_geometry",
+			Reason: "顶点 mxCell 缺少 <mxGeometry> 子元素",
+			Hint:   "每个 vertex=\"1\" 的 mxCell 必须内含 <mxGeometry x=\"..\" y=\"..\" width=\"..\" height=\"..\" as=\"geometry\"/> 子元素，否则形状没有坐标",
 		}
 	}
 	return nil

@@ -114,14 +114,44 @@ func TestValidateSource_Excalidraw(t *testing.T) {
 }
 
 func TestValidateSource_Drawio(t *testing.T) {
+	// 含 <mxGeometry> 子元素的完整正确样本（顶点 + 连线）必须接受。
+	valid := `<mxfile host="app.diagrams.net"><diagram id="d1" name="Page-1"><mxGraphModel><root>` +
+		`<mxCell id="0"/><mxCell id="1" parent="0"/>` +
+		`<mxCell id="n1" parent="1" vertex="1" value="A" style="rounded=1;"><mxGeometry x="40" y="40" width="120" height="50" as="geometry"/></mxCell>` +
+		`<mxCell id="n2" parent="1" vertex="1" value="B" style="rounded=0;"><mxGeometry x="40" y="160" width="120" height="50" as="geometry"/></mxCell>` +
+		`<mxCell id="e1" parent="1" edge="1" source="n1" target="n2" style="endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>` +
+		`</root></mxGraphModel></diagram></mxfile>`
+	if v := ValidateSource("drawio", valid); v != nil {
+		t.Errorf("应接受含 <mxGeometry> 子元素的合法 drawio，得 %+v", v)
+	}
 	if v := ValidateSource("drawio", `<mxfile><diagram id="1"><mxGraphModel/></diagram></mxfile>`); v != nil {
-		t.Errorf("应接受合法 drawio，得 %+v", v)
+		t.Errorf("应接受空图 drawio（无顶点），得 %+v", v)
 	}
 	if v := ValidateSource("drawio", `<mxfile host="app.diagrams.net"><diagram/></mxfile>`); v != nil {
 		t.Errorf("应接受带属性 mxfile，得 %+v", v)
 	}
 	if v := ValidateSource("drawio", `<diagram/>`); v == nil || v.Code != "missing_mxfile" {
 		t.Errorf("应拒缺 mxfile，得 %+v", v)
+	}
+
+	// 几何写成属性 geometry="..." → 必拒（本期空画布的根因）。
+	geomAttr := `<mxfile><diagram><mxGraphModel><root>` +
+		`<mxCell id="0"/><mxCell id="1" parent="0"/>` +
+		`<mxCell id="t1" parent="1" vertex="1" value="A" style="rounded=1;" geometry="x=280,y=10,w=400,h=40"/>` +
+		`</root></mxGraphModel></diagram></mxfile>`
+	if v := ValidateSource("drawio", geomAttr); v == nil || v.Code != "geometry_as_attr" {
+		t.Fatalf("应拒 geometry=\"...\" 属性写法，得 %+v", v)
+	} else if !strings.Contains(v.Hint, "<mxGeometry") {
+		t.Errorf("hint 应指向 <mxGeometry> 子元素，得 %q", v.Hint)
+	}
+
+	// 有顶点但完全没有 <mxGeometry 子元素 → 必拒。
+	noGeom := `<mxfile><diagram><mxGraphModel><root>` +
+		`<mxCell id="0"/><mxCell id="1" parent="0"/>` +
+		`<mxCell id="t1" parent="1" vertex="1" value="A" style="rounded=1;"/>` +
+		`</root></mxGraphModel></diagram></mxfile>`
+	if v := ValidateSource("drawio", noGeom); v == nil || v.Code != "missing_geometry" {
+		t.Fatalf("应拒顶点缺 <mxGeometry> 子元素，得 %+v", v)
 	}
 }
 
