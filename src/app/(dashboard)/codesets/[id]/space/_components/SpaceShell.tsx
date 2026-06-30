@@ -585,7 +585,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                 // outline 右栏与左侧 sidebar 同样需要 min-h-0 + overflow-auto
                 // 才能在大纲条目多时独立滚动；否则外层 overflow-hidden 会剪
                 // 掉超出部分。
-                <aside className="w-[240px] shrink-0 overflow-y-auto border-l border-border bg-background">
+                <aside className="w-[260px] shrink-0 overflow-y-auto border-l border-border bg-background">
                     {outlineContent}
                 </aside>
             ) : null}

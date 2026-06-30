@@ -33,7 +33,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tag } from '@/components/hf/Tag'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import type { MarkdownLineSpacing, MarkdownTypography } from '@/components/doc-collection/markdown-surface'
-import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
+import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
+import { MarkdownOutline } from '@/components/doc-collection/MarkdownOutline'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import {
@@ -92,10 +93,6 @@ function writeProfileReaderPreferences(preferences: ProfileReaderPreferences) {
     }
 }
 
-interface OutlineNode extends MarkdownHeading {
-    children: OutlineNode[]
-}
-
 type SourcePreviewTarget = {
     path: string
     requestedPath?: string
@@ -123,26 +120,6 @@ const PROFILE_SOURCE_PREVIEW_THEME = {
     '--cm-prop': '#80cbc4',
     '--cm-punc': '#a6accd',
 } as CSSProperties
-
-function buildOutlineTree(headings: MarkdownHeading[]): OutlineNode[] {
-    const roots: OutlineNode[] = []
-    const stack: OutlineNode[] = []
-
-    for (const heading of headings) {
-        const node: OutlineNode = { ...heading, children: [] }
-        while (stack.length > 0 && stack[stack.length - 1].depth >= heading.depth) stack.pop()
-        const parent = stack[stack.length - 1]
-        if (parent) parent.children.push(node)
-        else roots.push(node)
-        stack.push(node)
-    }
-
-    return roots
-}
-
-function isActiveBranch(node: OutlineNode, activeId: string): boolean {
-    return node.id === activeId || node.children.some((child) => isActiveBranch(child, activeId))
-}
 
 function sortFileNodes(nodes: FileNode[] | undefined) {
     return [...(nodes || [])].sort((a, b) => {
@@ -815,7 +792,6 @@ function ProfileCardReader({
     profilePath?: string
 }) {
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
-    const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
     const [activeId, setActiveId] = useState('')
     const [outlineOpen, setOutlineOpen] = useState(true)
     const [sourceOpen, setSourceOpen] = useState(true)
@@ -909,35 +885,6 @@ function ProfileCardReader({
         window.history.replaceState(null, '', `#${id}`)
     }
 
-    const renderOutlineNodes = (nodes: OutlineNode[], depth = 0) => (
-        <div className={cn(depth > 0 && 'ml-3 border-l border-gray-100 pl-2')}>
-            {nodes.map((node) => {
-                const isActive = activeId === node.id
-                const branchActive = !isActive && isActiveBranch(node, activeId)
-                return (
-                    <div key={node.id}>
-                        <a
-                            href={`#${node.id}`}
-                            onClick={(event) => scrollToHeading(event, node.id)}
-                            className={cn(
-                                'relative block rounded-md px-2 py-1.5 leading-5 transition-colors',
-                                node.depth <= 2 ? 'text-[13px] font-semibold' : 'text-[12px] font-medium',
-                                isActive
-                                    ? 'bg-gray-100/80 text-gray-950'
-                                    : 'text-gray-500 hover:bg-gray-50 hover:text-gray-950',
-                                branchActive && 'text-gray-700',
-                            )}
-                        >
-                            {isActive ? <span className="absolute left-0 top-1.5 h-[calc(100%-12px)] w-0.5 rounded-full bg-gray-900" /> : null}
-                            <span className="line-clamp-2">{node.text}</span>
-                        </a>
-                        {node.children.length > 0 ? renderOutlineNodes(node.children, depth + 1) : null}
-                    </div>
-                )
-            })}
-        </div>
-    )
-
     const gridStyle = {
         '--profile-grid-cols': `${outlineOpen ? '260px' : '44px'} minmax(0, 1fr) ${sourceOpen ? '320px' : '44px'}`,
     } as CSSProperties
@@ -951,11 +898,15 @@ function ProfileCardReader({
                 {outlineOpen ? (
                     <aside className="hidden min-h-0 border-r border-[var(--fb-border)] bg-white lg:flex lg:flex-col">
                         <ProfilePaneHeader icon={ListTree} title="Outline" side="left" onCollapse={() => setOutlineOpen(false)} />
-                        <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
-                            {outlineTree.length > 0 ? renderOutlineNodes(outlineTree) : (
-                                <p className="px-2 py-2 text-xs text-gray-400">No outline</p>
-                            )}
-                        </nav>
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                            <MarkdownOutline
+                                headings={headings}
+                                activeHeadingId={activeId}
+                                emptyLabel="No outline"
+                                ariaLabel="Profile outline"
+                                onJump={(headingId, event) => scrollToHeading(event, headingId)}
+                            />
+                        </div>
                     </aside>
                 ) : (
                     <ProfileCollapsedRail side="left" title="Outline" icon={ListTree} onOpen={() => setOutlineOpen(true)} />
