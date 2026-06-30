@@ -659,7 +659,7 @@ function DocRowSkeleton() {
     return (
         <div className="rounded-lg border border-gray-100 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
             <div className="flex gap-3">
-                <Skeleton className="h-10 w-10 rounded-lg" />
+                <Skeleton className="h-[82px] w-[60px] rounded-md sm:h-[104px] sm:w-[78px]" />
                 <div className="min-w-0 flex-1 space-y-2">
                     <Skeleton className="h-4 w-2/5 rounded" />
                     <Skeleton className="h-3 w-4/5 rounded" />
@@ -667,6 +667,49 @@ function DocRowSkeleton() {
                 </div>
             </div>
         </div>
+    )
+}
+
+function DocArticleThumb({
+    doc,
+    summary,
+    locale,
+    onOpen,
+}: {
+    doc: DocumentItem
+    summary: string
+    locale: Locale
+    onOpen: () => void
+}) {
+    const title = doc.title || (locale === 'zh' ? '无标题' : 'Untitled')
+    const excerpt = summary || (locale === 'zh' ? '暂无正文内容。' : 'No body content yet.')
+
+    return (
+        <button
+            type="button"
+            onClick={onOpen}
+            className="group/thumb w-[60px] shrink-0 sm:w-[78px]"
+            aria-label={locale === 'zh' ? '打开文档预览' : 'Open document preview'}
+            title={title}
+        >
+            <div className="relative flex h-[82px] w-[60px] flex-col overflow-hidden rounded-[4px] border border-gray-200 bg-white px-1.5 py-1.5 text-left shadow-[0_1px_3px_rgba(15,23,42,0.08)] transition-transform duration-150 group-hover/thumb:-translate-y-0.5 group-hover/thumb:border-gray-300 group-hover/thumb:shadow-[0_5px_14px_rgba(15,23,42,0.12)] dark:border-gray-800 dark:bg-gray-950 dark:group-hover/thumb:border-gray-700 sm:h-[104px] sm:w-[78px] sm:px-2 sm:py-2">
+                <div className="mb-1 flex items-center gap-1 text-[6px] font-semibold uppercase leading-none text-gray-400">
+                    <FileText className="h-2 w-2" strokeWidth={2} />
+                    <span className="truncate">{doc.icon ? `${doc.icon} ` : ''}Article</span>
+                </div>
+                <div className="line-clamp-3 text-[7px] font-semibold leading-[1.18] text-gray-950 dark:text-gray-100 sm:text-[8px]">
+                    {title}
+                </div>
+                <div className="my-1 h-px w-full bg-gray-100 dark:bg-gray-800" />
+                <div className="line-clamp-5 whitespace-pre-wrap text-[5px] leading-[1.38] text-gray-500 dark:text-gray-400 sm:line-clamp-6 sm:text-[5.8px] sm:leading-[1.42]">
+                    {excerpt}
+                </div>
+                <div className="mt-auto space-y-0.5 pt-1">
+                    <div className="h-px w-3/4 bg-gray-100 dark:bg-gray-800" />
+                    <div className="h-px w-1/2 bg-gray-100 dark:bg-gray-800" />
+                </div>
+            </div>
+        </button>
     )
 }
 
@@ -718,14 +761,7 @@ function DocLibraryRow({
             )}
         >
             <div className="flex min-w-0 items-start gap-3">
-                <button
-                    type="button"
-                    onClick={onOpen}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-100 bg-gray-50 text-gray-500 transition-colors hover:border-gray-200 hover:bg-white hover:text-gray-950 dark:border-gray-800 dark:bg-gray-900 dark:hover:bg-gray-950 dark:hover:text-gray-100"
-                    aria-label={locale === 'zh' ? '打开文档' : 'Open document'}
-                >
-                    <FileText className="h-4 w-4" />
-                </button>
+                <DocArticleThumb doc={doc} summary={summary} locale={locale} onOpen={onOpen} />
                 <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-start gap-2">
                         <button
