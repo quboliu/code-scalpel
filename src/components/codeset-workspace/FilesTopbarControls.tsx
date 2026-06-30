@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties, ElementType } from 'react'
-import { Code2, GitBranch, Maximize2, PanelLeft, StickyNote } from 'lucide-react'
+import { Code2, GitBranch, Maximize2, SidebarClose, SidebarOpen, StickyNote } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { useImmersive } from '@/components/layout/immersive-mode'
@@ -84,7 +84,7 @@ export function FilesTopbarControls() {
         >
             <TopbarActionButton
                 label={sidebarVisible ? (zh ? '隐藏侧栏' : 'Hide sidebar') : (zh ? '显示侧栏' : 'Show sidebar')}
-                icon={PanelLeft}
+                icon={sidebarVisible ? SidebarClose : SidebarOpen}
                 active={sidebarVisible}
                 disabled={!toggleSidebar}
                 onClick={() => toggleSidebar?.()}
