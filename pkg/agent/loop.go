@@ -734,7 +734,18 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 
 	_ = l.store.RecordStep(sessionID, step)
 
-	emitOutput := truncate(output, 4000) // SSE preview can be larger than old 2000
+	// Tool-result events are SSE previews, but some tools (e.g. the diagram-source
+	// generators) carry a payload a downstream consumer must read IN FULL — honour
+	// their ToolWithResultLimit so the source isn't clipped below usefulness.
+	emitLimit := 4000
+	if l.registry != nil {
+		if tool, ok := l.registry.Get(tu.ToolName); ok {
+			if rl, ok := tool.(ToolWithResultLimit); ok && rl.MaxResultSizeChars() > emitLimit {
+				emitLimit = rl.MaxResultSizeChars()
+			}
+		}
+	}
+	emitOutput := truncate(output, emitLimit)
 	l.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
 		StepNumber: sn, StepType: "act", ToolName: tu.ToolName,
 		Status: step.Status, DurationMs: int(duration.Milliseconds()),

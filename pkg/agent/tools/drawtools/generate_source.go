@@ -25,6 +25,11 @@ func (t *GenerateSourceTool) Description() string {
 
 func (t *GenerateSourceTool) IsReadOnly() bool        { return true }
 func (t *GenerateSourceTool) IsConcurrencySafe() bool { return true }
+
+// MaxResultSizeChars lets the full generated source reach the tool_result event
+// (drawchat re-emits it as source.final). The default 4000-char SSE preview clips
+// larger diagrams (e.g. drawio / excalidraw), which would silently drop the canvas.
+func (t *GenerateSourceTool) MaxResultSizeChars() int { return 50_000 }
 func (t *GenerateSourceTool) Category() agent.ToolCategory {
 	return agent.ToolCategoryGeneration
 }
