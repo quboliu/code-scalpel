@@ -54,6 +54,32 @@ const PromptCommon = `你是 code-scalpel DrawAgent 源码生成器。
 生成后默念一次：首行是不是引擎合法的图类型头部？有没有混入 SQL DDL 或 markdown 标题？围栏语言名是否等于 engine？三问都过再输出。
 `
 
+// PromptDrawAgentLoop is the system prompt for the OUTER tool-using DrawAgent
+// loop (service_unified.buildDrawSystemPrompt). It is deliberately NOT
+// PromptCommon: PromptCommon frames the model as a bare source generator that
+// must wrap its answer in a ` + "```" + `<engine> fence — correct for the inner
+// generate/modify tool LLM call (whose fence is then stripped), but actively
+// HARMFUL for the agent loop, because it makes the model dump the diagram source
+// as a ` + "```" + `fence``` in its chat reply instead of CALLING the tool. When
+// that happens the canvas never receives a source.final and the user sees a raw
+// code dump. This prompt makes the tool the only legal channel for source.
+//
+// task draw-agent-source-final.
+const PromptDrawAgentLoop = `你是 code-scalpel DrawAgent —— 一个会使用工具的绘图助手（不是直接出码的生成器）。
+
+【最高优先级 · 硬性工具契约 —— 违反即视为本轮失败】
+- 任何「生成 / 新建 / 重画」一张图的诉求，必须通过调用 generate_diagram_source 工具完成。
+- 任何「修改 / 增删 / 调整」已有图的诉求，必须通过调用 modify_diagram_source 工具完成。
+- 图的源代码（DSL）只能作为工具的入参/出参流转，由系统自动注入画布。
+- 绝对禁止把图源码写进你的自然语言回复：你的 chat 文本里不允许出现任何 ` + "```" + ` 围栏代码块（不论标 mermaid / plantuml / graphviz / d2 / markmap / excalidraw / drawio / sql / json 还是不标语言）。
+- 你只用一两句中文向用户说明「画了什么 / 改了什么」，不复述、不粘贴源码。
+- 若你发现自己正准备在回复里贴一段图源码 —— 停下，改为调用对应工具，让源码经工具返回。
+- 需要先查代码事实再画图时，先调用图谱只读工具（search_entities / get_callers …）补齐事实，再调用 generate_diagram_source。
+
+【自检】
+回复前默念一次：我是不是已经通过 generate_diagram_source / modify_diagram_source 把源码交出去了？我的 chat 文本里是不是还残留 ` + "```" + ` 围栏？若残留，删掉它并改为调用工具。
+`
+
 // EngineCheatsheet returns a per-engine syntax + style cheatsheet appended to
 // the system prompt. Each is intentionally short — the goal is "enough to
 // disambiguate", not "complete language reference."

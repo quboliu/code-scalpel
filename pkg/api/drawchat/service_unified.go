@@ -65,7 +65,10 @@ func (s *Service) WithAgentEngine(engine *agent.Engine) *Service {
 // method so it is unit-testable directly (the source of truth since the bespoke
 // provider.Complete path was retired in ADR 0016 Step 5).
 func (s *Service) buildDrawSystemPrompt(userID uuid.UUID, req Request) string {
-	systemPrompt := drawtools.PromptCommon + s.engineCheatsheetForRun(req.Engine)
+	// Use PromptDrawAgentLoop (not PromptCommon): the loop must route source
+	// through the generate/modify tools, never dump it as a fenced block in the
+	// chat reply. PromptCommon stays the inner generator-tool prompt only.
+	systemPrompt := drawtools.PromptDrawAgentLoop + s.engineCheatsheetForRun(req.Engine)
 	if command := s.resolveComposerCommand(userID, req.Command); command != nil {
 		systemPrompt += "\n\n---\n本轮命令（/）指令：\n" + command.Prompt + "\n---\n"
 	}
@@ -155,9 +158,10 @@ func (s *Service) translateLoopEvents(ctx context.Context, sessionID uuid.UUID, 
 	ch := s.engine.SubscribeSession(sessionID)
 	defer s.engine.UnsubscribeSession(sessionID, ch)
 
-	// Track which tool_use_ids belong to source-producing tools so we can route
-	// their tool_result to source.* instead of agent.tool_result.
-	sourceToolUses := map[string]bool{}
+	ts := &turnState{
+		sourceToolUses: map[string]bool{},
+		filter:         &chatStreamFilter{},
+	}
 
 	for {
 		select {
@@ -168,20 +172,49 @@ func (s *Service) translateLoopEvents(ctx context.Context, sessionID uuid.UUID, 
 				out <- ChatEvent{Type: "done", Data: nil}
 				return
 			}
-			if s.translateOne(ev, engine, sourceToolUses, out) {
+			if s.translateOne(ev, engine, ts, out) {
 				return // terminal event reached
 			}
 		}
 	}
 }
 
+// turnState carries the per-turn mutable state threaded through translateOne:
+// which tool_use_ids produce source, whether a source.final was already emitted
+// (so the fenced-block safety net never double-emits), and the chat fence filter
+// that holds back fenced source from the live chat.delta stream.
+type turnState struct {
+	// sourceToolUses tracks tool_use ids belonging to source-producing tools so
+	// their tool_result is routed to source.* instead of agent.tool_result.
+	sourceToolUses map[string]bool
+	// sourceFinalEmitted is set once any source.final has been emitted (by a
+	// tool result or by the safety net) — gates the fenced-dump fallback.
+	sourceFinalEmitted bool
+	// filter holds back ```fenced``` diagram source from the live chat stream.
+	filter *chatStreamFilter
+}
+
 // translateOne maps a single loop event to zero or more Draw ChatEvents pushed
 // to out. It returns true when the event is terminal (done/error) so the caller
-// stops the loop. sourceToolUses is mutated to remember source-producing
-// tool_use ids between the tool_use and tool_result events.
-func (s *Service) translateOne(ev agent.Event, engine string, sourceToolUses map[string]bool, out chan<- ChatEvent) bool {
+// stops the loop. ts is mutated across calls to remember source-producing
+// tool_use ids, whether a source.final was already emitted, and the chat fence
+// filter state.
+func (s *Service) translateOne(ev agent.Event, engine string, ts *turnState, out chan<- ChatEvent) bool {
 	switch ev.Type {
-	case "text_delta", "thinking_delta":
+	case "text_delta":
+		// Stream the reply, but hold back any ```fenced``` block: a model that
+		// wrongly dumps diagram source as a fence must never show that raw dump.
+		// Prose streams live exactly as before; the held fence is resolved at
+		// session_done (the safety net).
+		if m, ok := ev.Data.(map[string]string); ok && m["text"] != "" {
+			if emit := ts.filter.push(m["text"]); emit != "" {
+				out <- ChatEvent{Type: "chat.delta", Data: map[string]string{"text": emit}}
+			}
+		}
+
+	case "thinking_delta":
+		// Thinking is reasoning, not the final reply — pass through untouched so
+		// it is never mistaken for canvas source.
 		if m, ok := ev.Data.(map[string]string); ok && m["text"] != "" {
 			out <- ChatEvent{Type: "chat.delta", Data: map[string]string{"text": m["text"]}}
 		}
@@ -191,7 +224,7 @@ func (s *Service) translateOne(ev agent.Event, engine string, sourceToolUses map
 		id, _ := m["tool_use_id"].(string)
 		name, _ := m["tool_name"].(string)
 		if sourceProducingTools[name] {
-			sourceToolUses[id] = true
+			ts.sourceToolUses[id] = true
 		}
 		out <- ChatEvent{Type: "agent.tool_use", Data: map[string]any{
 			"id":   id,
@@ -204,8 +237,10 @@ func (s *Service) translateOne(ev agent.Event, engine string, sourceToolUses map
 		id, _ := m["tool_use_id"].(string)
 		result, _ := m["result"].(string)
 		isErr, _ := m["is_error"].(bool)
-		if sourceToolUses[id] && !isErr {
-			s.emitSourceFromToolResult(engine, result, out)
+		if ts.sourceToolUses[id] && !isErr {
+			if s.emitSourceFromToolResult(engine, result, out) {
+				ts.sourceFinalEmitted = true
+			}
 		}
 		out <- ChatEvent{Type: "agent.tool_result", Data: map[string]any{
 			"id":      id,
@@ -220,7 +255,13 @@ func (s *Service) translateOne(ev agent.Event, engine string, sourceToolUses map
 		}
 
 	case "session_done":
-		// The loop's final text is already streamed via text_delta; just close.
+		// Finalisation hook. The loop's prose was streamed via text_delta; flush
+		// what the fence filter held back. Safety net: if the turn produced no
+		// source.final but the model dumped a valid ```fenced``` diagram source
+		// in its reply, rescue it to the canvas as source.final and keep it out
+		// of the chat. Anything that isn't rescued is restored verbatim so no
+		// legitimate text is swallowed.
+		s.finalizeChatFilter(engine, ts, out)
 		out <- ChatEvent{Type: "done", Data: nil}
 		return true
 
@@ -239,14 +280,16 @@ func (s *Service) translateOne(ev agent.Event, engine string, sourceToolUses map
 // emitSourceFromToolResult extracts the `source` field from a
 // generate/modify tool result ({"engine":...,"source":...}), runs the same
 // ValidateSource codegen-discipline gate as the legacy path, and emits either a
-// structured error (rejected) or source.delta + source.final (accepted).
-func (s *Service) emitSourceFromToolResult(engine, result string, out chan<- ChatEvent) {
+// structured error (rejected) or source.delta + source.final (accepted). It
+// returns true only when a source.final was emitted, so the caller can mark the
+// turn as having delivered source (gating the fenced-dump safety net).
+func (s *Service) emitSourceFromToolResult(engine, result string, out chan<- ChatEvent) bool {
 	var parsed struct {
 		Engine string `json:"engine"`
 		Source string `json:"source"`
 	}
 	if err := json.Unmarshal([]byte(result), &parsed); err != nil || strings.TrimSpace(parsed.Source) == "" {
-		return
+		return false
 	}
 	src := parsed.Source
 	if v := ValidateSource(engine, src); v != nil {
@@ -258,10 +301,136 @@ func (s *Service) emitSourceFromToolResult(engine, result string, out chan<- Cha
 			"engine":  engine,
 			"snippet": firstNLines(src, 5),
 		}}
-		return
+		return false
 	}
 	out <- ChatEvent{Type: "source.delta", Data: map[string]string{"chunk": src}}
 	out <- ChatEvent{Type: "source.final", Data: map[string]string{"source": src}}
+	return true
+}
+
+// finalizeChatFilter runs at session_done. It flushes whatever the chat fence
+// filter held back and applies the fenced-block safety net:
+//
+//   - rescue: no source.final was emitted this turn AND a complete fenced block
+//     was held whose body is valid engine source → emit it as source.delta +
+//     source.final (canvas updates) and keep it out of the chat.
+//   - drop-dup: a tool already delivered source but the model ALSO dumped a
+//     fence → drop the redundant dump, keep only trailing prose.
+//   - restore: a fence was held but its body is not valid engine source (e.g. a
+//     ```bash explanation) → restore it verbatim so nothing is swallowed.
+//   - default: no fence — flush the held prose tail.
+//
+// This is purely additive: when the tool was used correctly and the reply is
+// plain prose, the filter held nothing and this is a no-op.
+func (s *Service) finalizeChatFilter(engine string, ts *turnState, out chan<- ChatEvent) {
+	held, body, after, hasFence := ts.filter.finalize()
+	switch {
+	case hasFence && !ts.sourceFinalEmitted && ValidateSource(engine, body) == nil:
+		out <- ChatEvent{Type: "source.delta", Data: map[string]string{"chunk": body}}
+		out <- ChatEvent{Type: "source.final", Data: map[string]string{"source": body}}
+		ts.sourceFinalEmitted = true
+		if strings.TrimSpace(after) != "" {
+			out <- ChatEvent{Type: "chat.delta", Data: map[string]string{"text": after}}
+		}
+	case hasFence && ts.sourceFinalEmitted:
+		if strings.TrimSpace(after) != "" {
+			out <- ChatEvent{Type: "chat.delta", Data: map[string]string{"text": after}}
+		}
+	case hasFence:
+		out <- ChatEvent{Type: "chat.delta", Data: map[string]string{"text": held}}
+	default:
+		if held != "" {
+			out <- ChatEvent{Type: "chat.delta", Data: map[string]string{"text": held}}
+		}
+	}
+}
+
+// chatStreamFilter holds back ```fenced``` code blocks from the live chat.delta
+// stream so a model that wrongly dumps diagram source as a fence never shows the
+// raw source to the user. Prose outside fences streams live exactly as before
+// (no behaviour change when the reply is plain prose, e.g. the one-sentence
+// explanation the prompt now mandates). Once a fence opener is seen, everything
+// from it onward is held until finalize, where the safety net decides whether to
+// rescue it to the canvas or restore it to the chat.
+type chatStreamFilter struct {
+	acc     strings.Builder // everything received so far
+	emitted int             // bytes of acc already emitted as chat.delta
+	held    bool            // true once a ``` fence opener was seen (holding tail)
+}
+
+// push appends a text_delta and returns the prose safe to emit as chat.delta
+// now. Before any fence is seen it emits everything except a trailing partial
+// backtick run (1-2 backticks could still grow into a ``` opener). Once a fence
+// opener appears, the prose before it is emitted and everything from the fence
+// onward is held (returns "").
+func (f *chatStreamFilter) push(text string) string {
+	if text == "" {
+		return ""
+	}
+	f.acc.WriteString(text)
+	if f.held {
+		return ""
+	}
+	rest := f.acc.String()[f.emitted:]
+	if i := strings.Index(rest, "```"); i >= 0 {
+		f.held = true
+		f.emitted += i
+		return rest[:i]
+	}
+	// Hold back up to 2 trailing backticks — they may be a partial fence opener
+	// that completes on the next chunk.
+	n := len(rest)
+	b := 0
+	for b < 2 && n-1-b >= 0 && rest[n-1-b] == '`' {
+		b++
+	}
+	f.emitted += n - b
+	return rest[:n-b]
+}
+
+// finalize is called at session_done. It consumes whatever is still held and
+// returns: held (the raw held tail, for restore), body (the extracted fenced
+// block body when a complete fence was held), after (text following the closing
+// fence), and hasFence (a complete fenced block was held). When no fence was
+// held, held carries the leftover prose tail and hasFence is false.
+func (f *chatStreamFilter) finalize() (held, body, after string, hasFence bool) {
+	full := f.acc.String()
+	held = full[f.emitted:]
+	f.emitted = len(full)
+	if !f.held {
+		return held, "", "", false
+	}
+	b, a, ok := extractFirstFencedBlock(held)
+	if !ok {
+		// Opener with no close (garbled / unterminated) — treat as prose so it
+		// is restored, never silently swallowed.
+		return held, "", "", false
+	}
+	return held, b, a, true
+}
+
+// extractFirstFencedBlock parses the first ```...``` fenced block in s. It
+// returns the block's inner body (the opening fence + language tag line and the
+// closing fence stripped), any text following the closing fence, and ok=false
+// when no complete (opened and closed) fence is present.
+func extractFirstFencedBlock(s string) (body, after string, ok bool) {
+	open := strings.Index(s, "```")
+	if open < 0 {
+		return "", "", false
+	}
+	rest := s[open+3:] // skip the opening ```
+	nl := strings.IndexByte(rest, '\n')
+	if nl < 0 {
+		return "", "", false // opener with no newline → no complete body
+	}
+	rest = rest[nl+1:] // skip the language-tag line
+	close := strings.Index(rest, "```")
+	if close < 0 {
+		return "", "", false // unterminated
+	}
+	body = strings.TrimRight(rest[:close], "\n")
+	after = strings.TrimPrefix(rest[close+3:], "\n")
+	return body, after, true
 }
 
 func truncateSummary(s string, n int) string {

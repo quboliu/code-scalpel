@@ -20,7 +20,7 @@ type GenerateSourceTool struct {
 func (t *GenerateSourceTool) Name() string { return "generate_diagram_source" }
 
 func (t *GenerateSourceTool) Description() string {
-	return "为指定引擎生成一段可直接渲染的 DSL 源码。输入：engine、intent（自然语言诉求）、chart_type（可选）、context（可选，传入由其它工具返回的事实摘要）、style_hint（可选，通常是 borrow_diagram_style 的 style_fingerprint）。输出 {engine, source}。"
+	return "生成一张图时【必须】调用本工具，这是把源码送上画布的唯一通道——禁止把图源码写进聊天回复。为指定引擎生成一段可直接渲染的 DSL 源码。输入：engine、intent（自然语言诉求）、chart_type（可选）、context（可选，传入由其它工具返回的事实摘要）、style_hint（可选，通常是 borrow_diagram_style 的 style_fingerprint）。输出 {engine, source}，source 会被系统自动注入画布。"
 }
 
 func (t *GenerateSourceTool) IsReadOnly() bool        { return true }

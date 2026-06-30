@@ -19,7 +19,7 @@ type ModifySourceTool struct {
 func (t *ModifySourceTool) Name() string { return "modify_diagram_source" }
 
 func (t *ModifySourceTool) Description() string {
-	return "对已有引擎源码做增量修改。输入：engine、current_source、instruction（中文修改指令）。返回 {engine, source} —— 修改后的完整新源码。保持原 DSL 风格不变；仅做指令要求的最小改动。"
+	return "修改一张已有图时【必须】调用本工具，这是把改后源码送上画布的唯一通道——禁止把图源码写进聊天回复。对已有引擎源码做增量修改。输入：engine、current_source、instruction（中文修改指令）。返回 {engine, source} —— 修改后的完整新源码，会被系统自动注入画布。保持原 DSL 风格不变；仅做指令要求的最小改动。"
 }
 
 func (t *ModifySourceTool) IsReadOnly() bool        { return true }
