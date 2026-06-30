@@ -622,17 +622,28 @@
 .pwc .paper-list {
   display: flex;
   flex-direction: column;
+  gap: 14px;
 }
 .pwc .paper-card {
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr);
   gap: 28px;
   align-items: stretch;
-  padding: 24px 0;
-  border-bottom: 1px solid var(--hairline);
+  padding: 18px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-subtle) 72%, var(--bg-elevated));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 .pwc .paper-card:first-child {
-  padding-top: 0;
+  padding-top: 18px;
+}
+.pwc .paper-card:hover,
+.pwc .paper-card:focus-within {
+  border-color: color-mix(in srgb, var(--hairline-strong) 62%, var(--ink-faint));
+  background: var(--bg-elevated);
+  box-shadow: 0 4px 14px rgb(15 23 42 / 0.06);
 }
 .pwc .paper-card.is-selected .paper-title {
   color: var(--ink);
@@ -819,7 +830,7 @@
   .pwc .paper-card {
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 16px;
-    padding: 18px 0;
+    padding: 14px;
   }
   .pwc .paper-body {
     flex-direction: column;
