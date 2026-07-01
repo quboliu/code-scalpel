@@ -1,9 +1,14 @@
 package drawchat
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 )
 
 // Violation 描述一条 source 校验失败信息，由 Service.Run 通过 error event
@@ -17,29 +22,41 @@ type Violation struct {
 	Hint   string `json:"hint"`
 }
 
+// renderValidatorFunc abstracts diagramsets.ValidateEngineSource so tests can
+// substitute a fake render backend instead of hitting real mermaid-renderer /
+// d2-renderer / plantuml-server containers over the network.
+type renderValidatorFunc func(ctx context.Context, engine, source string) error
+
+// renderValidator is swapped out in tests.
+var renderValidator renderValidatorFunc = diagramsets.ValidateEngineSource
+
 // ValidateSource 在 Service.Run 把 source 推给前端前调用。
-// 返回 nil 表示通过；非 nil 表示拒绝。
+// 返回 nil 表示通过；非 nil 表示拒绝——调用方（service_unified.go）据此真正
+// 拦截坏内容，不会把非 nil Violation 对应的 source 写上画布。
 //
-// 引擎语法白名单按从严到宽：
-//   - mermaid：首行必须是已知图类型 + 禁止 SQL DDL（截图触发场景）
-//   - plantuml：必须 @startXXX/@endXXX 包对
-//   - graphviz：必须 (di)?graph 头
-//   - markmap：至少一个 # 标题
+// 引擎语法白名单按从严到宽，mermaid/plantuml/d2/graphviz 在浅层 pattern 检查
+// 之后，会再调用自建渲染服务做一次真实渲染校验（4xx/渲染失败 → 判定语法错误；
+// 5xx/网络不可达/超时 → 判定"校验服务暂时不可用"，不拒绝用户内容，见
+// validateViaRender）：
+//   - mermaid：首行必须是已知图类型 + 禁止 SQL DDL（截图触发场景）+ 真实渲染
+//   - plantuml：必须 @startXXX/@endXXX 包对 + 真实渲染
+//   - graphviz：必须 (di)?graph 头 + go-graphviz 真实解析（进程内，无网络依赖）
+//   - markmap：至少一个 # 标题（超出本期真实渲染校验范围）
 //   - excalidraw：合法 JSON + 顶层 type=excalidraw
 //   - drawio：含 <mxfile> 标签
-//   - d2：语法过于自由，本期不强校验（仅非空，已在入口处理）
-func ValidateSource(engine, source string) *Violation {
+//   - d2：语法过于自由，浅层不做 pattern 检查，直接真实渲染校验
+func ValidateSource(ctx context.Context, engine, source string) *Violation {
 	src := strings.TrimSpace(source)
 	if src == "" {
 		return &Violation{Code: "empty", Reason: "源代码为空", Hint: "请重新生成"}
 	}
 	switch strings.ToLower(strings.TrimSpace(engine)) {
 	case "mermaid":
-		return validateMermaid(src)
+		return validateMermaid(ctx, src)
 	case "plantuml":
-		return validatePlantUML(src)
+		return validatePlantUML(ctx, src)
 	case "graphviz":
-		return validateGraphviz(src)
+		return validateGraphviz(ctx, src)
 	case "markmap":
 		return validateMarkmap(src)
 	case "excalidraw":
@@ -47,9 +64,37 @@ func ValidateSource(engine, source string) *Violation {
 	case "drawio":
 		return validateDrawio(src)
 	case "d2":
-		return nil
+		return validateD2(ctx, src)
 	default:
 		return nil
+	}
+}
+
+// validateD2 has no shallow pattern rules (d2's syntax is too free-form for
+// cheap regex heuristics — see the doc comment on ValidateSource) so it goes
+// straight to a real render pass against d2-renderer.
+func validateD2(ctx context.Context, src string) *Violation {
+	return validateViaRender(ctx, "d2", src)
+}
+
+// validateViaRender calls the real render backend for engine/source. A
+// backend-unavailable error (5xx / network failure / timeout) is treated as
+// "skip validation" — nil is returned so a transient render-service hiccup
+// never rejects legitimate user content. Any other error is a genuine
+// syntax/render failure, surfaced as a Violation carrying the backend's
+// diagnostic text.
+func validateViaRender(ctx context.Context, engine, source string) *Violation {
+	err := renderValidator(ctx, engine, source)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, diagramsets.ErrRenderBackendUnavailable) {
+		return nil
+	}
+	return &Violation{
+		Code:   "render_syntax_error",
+		Reason: fmt.Sprintf("%s 源码未能通过真实渲染校验", engine),
+		Hint:   fmt.Sprintf("渲染服务返回的错误信息：%s；请修正语法后重新生成", err.Error()),
 	}
 }
 
@@ -63,7 +108,7 @@ var mermaidHeader = regexp.MustCompile(
 var sqlDDL = regexp.MustCompile(`(?i)\b(CREATE|ALTER|DROP)\s+(TABLE|INDEX|VIEW|DATABASE|SCHEMA)\b`)
 var sqlPrimaryKey = regexp.MustCompile(`(?i)\bPRIMARY\s+KEY\s*\(`)
 
-func validateMermaid(src string) *Violation {
+func validateMermaid(ctx context.Context, src string) *Violation {
 	// 先抓 SQL DDL（截图触发场景）；mermaid 的 erDiagram 用 USER {...} 语法
 	// 而非 CREATE TABLE，所以这里 reject SQL 不会误伤合法 erDiagram。
 	if sqlDDL.MatchString(src) || sqlPrimaryKey.MatchString(src) {
@@ -80,12 +125,15 @@ func validateMermaid(src string) *Violation {
 			Hint:   "首行必须是 flowchart / sequenceDiagram / classDiagram / erDiagram / stateDiagram-v2 / gantt / pie / mindmap 等关键字",
 		}
 	}
-	return nil
+	// 浅层 pattern 检查只能挡住已知的错误形状（SQL DDL、缺头部）；像
+	// `note[A] : "..."` 这种"看起来合法、实际是幻觉出来的构造"（只存在于
+	// sequenceDiagram，flowchart 里根本没有这个语法）必须靠真实渲染才能抓到。
+	return validateViaRender(ctx, "mermaid", src)
 }
 
 var plantumlEnd = regexp.MustCompile(`@end\w+\s*$`)
 
-func validatePlantUML(src string) *Violation {
+func validatePlantUML(ctx context.Context, src string) *Violation {
 	if !strings.HasPrefix(src, "@start") {
 		return &Violation{
 			Code:   "missing_start",
@@ -100,12 +148,12 @@ func validatePlantUML(src string) *Violation {
 			Hint:   "PlantUML 源必须以对应的 @end 标签结尾（与开头的 @start 配对）",
 		}
 	}
-	return nil
+	return validateViaRender(ctx, "plantuml", src)
 }
 
 var graphvizHeader = regexp.MustCompile(`(?m)^\s*(strict\s+)?(di)?graph(\s+\w+)?\s*\{`)
 
-func validateGraphviz(src string) *Violation {
+func validateGraphviz(ctx context.Context, src string) *Violation {
 	if !graphvizHeader.MatchString(src) {
 		return &Violation{
 			Code:   "missing_header",
@@ -113,7 +161,10 @@ func validateGraphviz(src string) *Violation {
 			Hint:   "Graphviz 源必须以 digraph 或 graph 开头并跟 { 块",
 		}
 	}
-	return nil
+	// graphviz 没有独立自建渲染服务，但 go-graphviz 已经在 diagramsets 里以
+	// 进程内方式解析/渲染（无网络依赖，不存在"服务不可用"的情况），复用它做一次
+	// 真实语法校验成本几乎为零，顺手做。
+	return validateViaRender(ctx, "graphviz", src)
 }
 
 var markmapHeading = regexp.MustCompile(`(?m)^#`)

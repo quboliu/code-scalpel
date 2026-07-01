@@ -1,6 +1,7 @@
 package drawchat
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ func drainOne(t *testing.T, ev agent.Event, engine string, sourceToolUses map[st
 	s := &Service{}
 	out := make(chan ChatEvent, 16)
 	ts := &turnState{sourceToolUses: sourceToolUses, filter: &chatStreamFilter{}}
-	terminal := s.translateOne(ev, engine, ts, out)
+	terminal := s.translateOne(context.Background(), ev, engine, ts, out)
 	close(out)
 	var got []ChatEvent
 	for e := range out {
@@ -36,7 +37,7 @@ func drainSeq(t *testing.T, engine string, evs ...agent.Event) []ChatEvent {
 	out := make(chan ChatEvent, 64)
 	ts := &turnState{sourceToolUses: map[string]bool{}, filter: &chatStreamFilter{}}
 	for _, ev := range evs {
-		if s.translateOne(ev, engine, ts, out) {
+		if s.translateOne(context.Background(), ev, engine, ts, out) {
 			break
 		}
 	}
@@ -77,6 +78,7 @@ func TestTranslateOne_TextDelta(t *testing.T) {
 // followed by its tool_result yields source.delta + source.final (the diagram
 // source comes from the tool RESULT, not the LLM prose — the Step 1 crux).
 func TestTranslateOne_SourceToolFlow(t *testing.T) {
+	withFakeRenderValidator(t, alwaysValidRenderValidator)
 	sourceToolUses := map[string]bool{}
 
 	// tool_use for a source-producing tool → marks the id + emits agent.tool_use.
@@ -151,7 +153,7 @@ func TestTranslateOne_NonSourceTool(t *testing.T) {
 func TestEmitSourceFromToolResult_ValidationGate(t *testing.T) {
 	s := &Service{}
 	out := make(chan ChatEvent, 16)
-	s.emitSourceFromToolResult("mermaid", `{"engine":"mermaid","source":"CREATE TABLE u (id int);"}`, out)
+	s.emitSourceFromToolResult(context.Background(), "mermaid", `{"engine":"mermaid","source":"CREATE TABLE u (id int);"}`, out)
 	close(out)
 	var sawError, sawSource bool
 	for e := range out {
@@ -202,6 +204,7 @@ func sourceFinals(evs []ChatEvent) []string {
 // must still deliver the source as source.final, and the raw fence must NOT
 // reach the chat.
 func TestSafetyNet_FencedDumpRescued(t *testing.T) {
+	withFakeRenderValidator(t, alwaysValidRenderValidator)
 	evs := drainSeq(t, "mermaid",
 		textDelta("好的，我来画：\n```mermaid\nflowchart TD\n  A-->B\n```\n"),
 		sessionDone(),
@@ -221,6 +224,7 @@ func TestSafetyNet_FencedDumpRescued(t *testing.T) {
 // TestSafetyNet_FencedDumpSplitDeltas verifies the rescue still works when the
 // fence opener is split across text_delta chunks (partial backtick run held).
 func TestSafetyNet_FencedDumpSplitDeltas(t *testing.T) {
+	withFakeRenderValidator(t, alwaysValidRenderValidator)
 	evs := drainSeq(t, "mermaid",
 		textDelta("好的：\n``"),
 		textDelta("`mermaid\nflowchart TD\nA-->B\n``"),
@@ -272,6 +276,7 @@ func TestSafetyNet_InvalidFenceRestored(t *testing.T) {
 // source, the safety net does not double-emit (plain-prose reply → exactly one
 // source.final, the tool's).
 func TestSafetyNet_ToolUsedNoDoubleEmit(t *testing.T) {
+	withFakeRenderValidator(t, alwaysValidRenderValidator)
 	evs := drainSeq(t, "mermaid",
 		agent.Event{Type: "tool_use", Data: map[string]any{
 			"tool_use_id": "tu-1", "tool_name": "generate_diagram_source",
@@ -296,6 +301,7 @@ func TestSafetyNet_ToolUsedNoDoubleEmit(t *testing.T) {
 // source AND the model also dumped a fence, the redundant dump is dropped (not
 // re-emitted as source, not shown raw) while trailing prose survives.
 func TestSafetyNet_ToolUsedDropsDuplicateDump(t *testing.T) {
+	withFakeRenderValidator(t, alwaysValidRenderValidator)
 	evs := drainSeq(t, "mermaid",
 		agent.Event{Type: "tool_use", Data: map[string]any{
 			"tool_use_id": "tu-1", "tool_name": "generate_diagram_source",

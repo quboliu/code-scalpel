@@ -218,7 +218,7 @@ func (s *Service) translateLoopEvents(ctx context.Context, sessionID uuid.UUID, 
 				out <- ChatEvent{Type: "done", Data: nil}
 				return
 			}
-			if s.translateOne(ev, engine, ts, out) {
+			if s.translateOne(ctx, ev, engine, ts, out) {
 				return // terminal event reached
 			}
 		}
@@ -245,7 +245,7 @@ type turnState struct {
 // stops the loop. ts is mutated across calls to remember source-producing
 // tool_use ids, whether a source.final was already emitted, and the chat fence
 // filter state.
-func (s *Service) translateOne(ev agent.Event, engine string, ts *turnState, out chan<- ChatEvent) bool {
+func (s *Service) translateOne(ctx context.Context, ev agent.Event, engine string, ts *turnState, out chan<- ChatEvent) bool {
 	switch ev.Type {
 	case "text_delta":
 		// Stream the reply, but hold back any ```fenced``` block: a model that
@@ -284,7 +284,7 @@ func (s *Service) translateOne(ev agent.Event, engine string, ts *turnState, out
 		result, _ := m["result"].(string)
 		isErr, _ := m["is_error"].(bool)
 		if ts.sourceToolUses[id] && !isErr {
-			if s.emitSourceFromToolResult(engine, result, out) {
+			if s.emitSourceFromToolResult(ctx, engine, result, out) {
 				ts.sourceFinalEmitted = true
 			}
 		}
@@ -307,7 +307,7 @@ func (s *Service) translateOne(ev agent.Event, engine string, ts *turnState, out
 		// in its reply, rescue it to the canvas as source.final and keep it out
 		// of the chat. Anything that isn't rescued is restored verbatim so no
 		// legitimate text is swallowed.
-		s.finalizeChatFilter(engine, ts, out)
+		s.finalizeChatFilter(ctx, engine, ts, out)
 		out <- ChatEvent{Type: "done", Data: nil}
 		return true
 
@@ -329,7 +329,7 @@ func (s *Service) translateOne(ev agent.Event, engine string, ts *turnState, out
 // structured error (rejected) or source.delta + source.final (accepted). It
 // returns true only when a source.final was emitted, so the caller can mark the
 // turn as having delivered source (gating the fenced-dump safety net).
-func (s *Service) emitSourceFromToolResult(engine, result string, out chan<- ChatEvent) bool {
+func (s *Service) emitSourceFromToolResult(ctx context.Context, engine, result string, out chan<- ChatEvent) bool {
 	var parsed struct {
 		Engine string `json:"engine"`
 		Source string `json:"source"`
@@ -338,7 +338,7 @@ func (s *Service) emitSourceFromToolResult(engine, result string, out chan<- Cha
 		return false
 	}
 	src := parsed.Source
-	if v := ValidateSource(engine, src); v != nil {
+	if v := ValidateSource(ctx, engine, src); v != nil {
 		out <- ChatEvent{Type: "error", Data: map[string]any{
 			"code":    v.Code,
 			"reason":  v.Reason,
@@ -368,10 +368,10 @@ func (s *Service) emitSourceFromToolResult(engine, result string, out chan<- Cha
 //
 // This is purely additive: when the tool was used correctly and the reply is
 // plain prose, the filter held nothing and this is a no-op.
-func (s *Service) finalizeChatFilter(engine string, ts *turnState, out chan<- ChatEvent) {
+func (s *Service) finalizeChatFilter(ctx context.Context, engine string, ts *turnState, out chan<- ChatEvent) {
 	held, body, after, hasFence := ts.filter.finalize()
 	switch {
-	case hasFence && !ts.sourceFinalEmitted && ValidateSource(engine, body) == nil:
+	case hasFence && !ts.sourceFinalEmitted && ValidateSource(ctx, engine, body) == nil:
 		out <- ChatEvent{Type: "source.delta", Data: map[string]string{"chunk": body}}
 		out <- ChatEvent{Type: "source.final", Data: map[string]string{"source": body}}
 		ts.sourceFinalEmitted = true

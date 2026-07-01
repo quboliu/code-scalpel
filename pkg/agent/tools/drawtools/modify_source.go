@@ -168,16 +168,10 @@ func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (an
 		current, instruction, engine,
 	)
 
-	res, err := t.llmProvider.Complete(ctx, agent.CompletionRequest{
-		Model:        t.llmModel,
-		SystemPrompt: sys,
-		UserPrompt:   user,
-	})
+	source, err := completeGeneralSourceWithRepair(ctx, t.llmProvider, t.llmModel, sys, user, engine)
 	if err != nil {
 		return nil, err
 	}
-
-	source := stripCodeFence(res.Content)
 	return map[string]any{
 		"engine": engine,
 		"source": source,

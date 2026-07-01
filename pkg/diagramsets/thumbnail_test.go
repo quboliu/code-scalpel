@@ -125,3 +125,52 @@ func TestRenderEmptySource(t *testing.T) {
 		t.Error("expected error for empty source")
 	}
 }
+
+func TestValidateSourceAcceptsRenderableSource(t *testing.T) {
+	tr := stubThumbnailRenderer(http.StatusOK, `<svg><g/></svg>`)
+	if err := tr.ValidateSource(context.Background(), "mermaid", "graph TD; a-->b"); err != nil {
+		t.Fatalf("expected nil for renderable source, got %v", err)
+	}
+}
+
+func TestValidateSourceFlagsBackend4xxAsGenuineError(t *testing.T) {
+	// Simulates the real note[A] accident: renderer rejects the source with a
+	// parse error (4xx) — ValidateSource must surface that as a real error,
+	// distinct from backend unavailability.
+	tr := stubThumbnailRenderer(http.StatusBadRequest, "Parse error on line 15: ... note[A] : \"记录订单信息并进入系统\"")
+	err := tr.ValidateSource(context.Background(), "mermaid", "flowchart TD\nA-->B\nnote[A] : \"记录订单信息并进入系统\"")
+	if err == nil {
+		t.Fatal("expected error for backend-rejected source")
+	}
+	if errors.Is(err, ErrRenderBackendUnavailable) {
+		t.Errorf("4xx must not be classified as backend-unavailable, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "note[A]") {
+		t.Errorf("expected renderer diagnostic to be preserved, got %v", err)
+	}
+}
+
+func TestValidateSourceSkipsOn5xxBackendUnavailable(t *testing.T) {
+	tr := stubThumbnailRenderer(http.StatusServiceUnavailable, "renderer overloaded")
+	err := tr.ValidateSource(context.Background(), "d2", "a -> b")
+	if err == nil {
+		t.Fatal("expected an error to be returned")
+	}
+	if !errors.Is(err, ErrRenderBackendUnavailable) {
+		t.Errorf("5xx must be classified as backend-unavailable so callers skip rejecting content, got %v", err)
+	}
+}
+
+func TestValidateEngineSourceUsesDefaultRenderValidator(t *testing.T) {
+	if DefaultRenderValidator == nil {
+		t.Fatal("DefaultRenderValidator must be initialized")
+	}
+	// graphviz renders in-process (go-graphviz), no network dependency, so this
+	// exercises the package-level convenience wrapper end-to-end for free.
+	if err := ValidateEngineSource(context.Background(), "graphviz", "digraph { a -> b }"); err != nil {
+		t.Errorf("expected valid graphviz source to pass, got %v", err)
+	}
+	if err := ValidateEngineSource(context.Background(), "graphviz", "digraph { a -> "); err == nil {
+		t.Error("expected malformed graphviz source to fail validation")
+	}
+}

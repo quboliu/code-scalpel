@@ -145,6 +145,41 @@ func (tr *ThumbnailRenderer) Render(ctx context.Context, engine, source string) 
 	return sanitizeSVG(svg), nil
 }
 
+// ValidateSource performs a real render pass to check whether engine source
+// is syntactically valid, without the caller needing the SVG bytes. It is
+// Render's thin sibling for callers that only care pass/fail (drawchat's
+// post-generation gate, drawtools' generate/modify repair loop) — same
+// backends, same 4xx-vs-5xx semantics:
+//
+//   - nil: source rendered successfully.
+//   - error wrapping ErrRenderBackendUnavailable: the render backend itself
+//     is unreachable / erroring (5xx, network failure, timeout). This is NOT
+//     a verdict on the source — callers must not reject user content on this
+//     basis, only treat it as "validation temporarily unavailable".
+//   - any other non-nil error: the source failed to render (backend 4xx, or
+//     a local parse failure for the in-process graphviz path) — a genuine
+//     syntax/semantic problem in the source. The error message carries the
+//     backend's diagnostic text so it can be fed back to an LLM repair pass.
+func (tr *ThumbnailRenderer) ValidateSource(ctx context.Context, engine, source string) error {
+	_, err := tr.Render(ctx, engine, source)
+	return err
+}
+
+// DefaultRenderValidator is a package-level renderer sharing the same
+// docker-compose service defaults as the thumbnail pre-render pipeline
+// (pkg/api/router.go wires an equivalent instance for thumbnails). Source
+// validation call sites that don't already own a renderer instance
+// (pkg/api/drawchat, pkg/agent/tools/drawtools) use this instead of each
+// standing up their own http.Client.
+var DefaultRenderValidator = NewThumbnailRenderer(ThumbnailRendererConfig{})
+
+// ValidateEngineSource is the package-level convenience wrapper around
+// DefaultRenderValidator.ValidateSource — see its docstring for the
+// nil / ErrRenderBackendUnavailable / genuine-error contract.
+func ValidateEngineSource(ctx context.Context, engine, source string) error {
+	return DefaultRenderValidator.ValidateSource(ctx, engine, source)
+}
+
 // httpRender POSTs/GETs a render backend and returns the response body,
 // bounding the read so an oversized response cannot exhaust memory.
 func (tr *ThumbnailRenderer) httpRender(ctx context.Context, method, url, contentType string, body []byte) ([]byte, error) {

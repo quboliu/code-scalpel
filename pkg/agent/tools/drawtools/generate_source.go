@@ -145,16 +145,10 @@ func (t *GenerateSourceTool) Execute(ctx context.Context, args map[string]any) (
 	userPrompt.WriteString(engine)
 	userPrompt.WriteString(" 源码。不要添加 markdown 围栏或解释文字。")
 
-	res, err := t.llmProvider.Complete(ctx, agent.CompletionRequest{
-		Model:        t.llmModel,
-		SystemPrompt: sys,
-		UserPrompt:   userPrompt.String(),
-	})
+	source, err := completeGeneralSourceWithRepair(ctx, t.llmProvider, t.llmModel, sys, userPrompt.String(), engine)
 	if err != nil {
 		return nil, err
 	}
-
-	source := stripCodeFence(res.Content)
 	return map[string]any{
 		"engine": engine,
 		"source": source,
