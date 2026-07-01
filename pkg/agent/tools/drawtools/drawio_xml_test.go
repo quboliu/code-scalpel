@@ -4,6 +4,12 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 )
 
 func TestValidateDrawioXMLStructuralChecks(t *testing.T) {
@@ -123,6 +129,86 @@ func TestModifySourceToolDrawioCellPatchesRejectUnknownCell(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "unknown cell_id") {
 		t.Fatalf("unknown cell should fail, got %v", err)
+	}
+}
+
+func TestModifySourceToolParametersAllowDiagramSetIDWithoutCurrentSource(t *testing.T) {
+	tool := &ModifySourceTool{}
+
+	var currentSourceRequired bool
+	for _, param := range tool.Parameters() {
+		if param.Name == "current_source" {
+			currentSourceRequired = param.Required
+			break
+		}
+	}
+	if currentSourceRequired {
+		t.Fatal("current_source should be optional when diagram_set_id is available")
+	}
+
+	if err := tool.Validate(map[string]any{
+		"engine":         "drawio",
+		"diagram_set_id": uuid.NewString(),
+		"instruction":    "把 n1 改成红色",
+	}); err != nil {
+		t.Fatalf("Validate with diagram_set_id only: %v", err)
+	}
+
+	err := tool.Validate(map[string]any{
+		"engine":      "drawio",
+		"instruction": "把 n1 改成红色",
+	})
+	if err == nil || !strings.Contains(err.Error(), "current_source or diagram_set_id is required") {
+		t.Fatalf("Validate without source identifiers should fail, got %v", err)
+	}
+}
+
+func TestModifySourceToolDrawioCellPatchesPreferPersistedSource(t *testing.T) {
+	db := newDiagramTestDB(t)
+	service := diagramset.NewService(db)
+	tool := &ModifySourceTool{DiagramService: service}
+
+	userID := uuid.New()
+	diagramID := uuid.New()
+	current := validDrawioXMLForTest()
+	if err := db.Create(&models.DiagramSet{
+		ID:              diagramID,
+		Name:            "权威源码图",
+		Engine:          "drawio",
+		Source:          current,
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceUser,
+		Status:          "draft",
+		OwnerID:         userID,
+		Visibility:      models.VisibilityPrivate,
+		LatestVersionNo: 1,
+	}).Error; err != nil {
+		t.Fatalf("seed diagram set: %v", err)
+	}
+
+	polluted := strings.Replace(current, `id="n2"`, `id="n1"`, 1)
+	out, err := tool.Execute(agent.WithActorUserID(context.Background(), userID), map[string]any{
+		"engine":         "drawio",
+		"diagram_set_id": diagramID.String(),
+		"current_source": polluted,
+		"instruction":    "把 n1 改成红色",
+		"cell_patches":   `[{"cell_id":"n1","style":{"fillColor":"#f8cecc","strokeColor":"#b85450"}}]`,
+	})
+	if err != nil {
+		t.Fatalf("Execute should ignore polluted current_source when persisted source is available: %v", err)
+	}
+
+	res := out.(map[string]any)
+	source := res["source"].(string)
+	if _, err := ValidateDrawioXML(source); err != nil {
+		t.Fatalf("patched source invalid: %v", err)
+	}
+	if count := strings.Count(source, `id="n1"`); count != 1 {
+		t.Fatalf("source should come from persisted clean XML, n1 count = %d", count)
+	}
+	n1 := mustDrawioCellBlock(t, source, "n1")
+	if !strings.Contains(n1, "fillColor=#f8cecc") || !strings.Contains(n1, "strokeColor=#b85450") {
+		t.Fatalf("n1 style not patched from persisted source: %s", n1)
 	}
 }
 

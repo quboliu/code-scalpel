@@ -31,7 +31,7 @@ func (t *ModifySourceTool) Name() string { return "modify_diagram_source" }
 func (t *ModifySourceTool) MaxResultSizeChars() int { return 120_000 }
 
 func (t *ModifySourceTool) Description() string {
-	return "修改一张已有图时【必须】调用本工具，这是把改后源码送上画布的唯一通道——禁止把图源码写进聊天回复。对已有引擎源码做增量修改。输入：engine、current_source、instruction（中文修改指令）。drawio 专用：当框选批注已经给出精确 cell_id 且只是改颜色/样式/文字时，优先传 cell_patches，让后端确定性直改，不要全量重写。返回 {engine, source} —— 修改后的完整新源码，会被系统自动注入画布。保持原 DSL 风格不变；仅做指令要求的最小改动。"
+	return "修改一张已有图时【必须】调用本工具，这是把改后源码送上画布的唯一通道——禁止把图源码写进聊天回复。对已有引擎源码做增量修改。输入：engine、instruction（中文修改指令），优先传 diagram_set_id；有 diagram_set_id 时不要重复贴 current_source，后端会读取最新持久化源码。drawio 专用：当框选批注已经给出精确 cell_id 且只是改颜色/样式/文字时，优先传 cell_patches，让后端确定性直改，不要全量重写。返回 {engine, source} —— 修改后的完整新源码，会被系统自动注入画布。保持原 DSL 风格不变；仅做指令要求的最小改动。"
 }
 
 func (t *ModifySourceTool) IsReadOnly() bool        { return true }
@@ -43,11 +43,11 @@ func (t *ModifySourceTool) Category() agent.ToolCategory {
 func (t *ModifySourceTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
 		{Name: "engine", Type: "string", Required: true, Description: "引擎类型", Enum: SupportedEngines},
-		{Name: "current_source", Type: "string", Required: true, Description: "当前 Monaco 编辑器中的完整源码"},
+		{Name: "current_source", Type: "string", Required: false, Description: "当前 Monaco 编辑器中的完整源码兜底值。若有 diagram_set_id，无需重复贴当前源码，服务端会自动读取最新持久化内容；仅在没有 diagram_set_id 或服务端回读不可用时传入。"},
 		{Name: "instruction", Type: "string", Required: true, Description: "中文修改指令，如「加一个『退款』状态，连到『已支付』」"},
 		{Name: "cell_patches", Type: "string", Required: false, Description: `drawio direct 模式专用：JSON 数组字符串。框选批注给出精确 cell_id 且指令仅改样式/文字时优先使用，不要全量重写。元素形如 {"cell_id":"n1","style":{"fillColor":"#f8cecc","strokeColor":"#b85450"},"value":"新标签"}；style 会合并进现有 style，其它 key 保留。`},
 		{Name: "current_ir", Type: "string", Required: false, Description: "drawio 专用：当前图的 Semantic IR JSON；如果工具结果里已有 ir，请原样传入"},
-		{Name: "diagram_set_id", Type: "string", Required: false, Description: "drawio 专用：当前图集 ID；用于从后端读取已持久化 IR"},
+		{Name: "diagram_set_id", Type: "string", Required: false, Description: "当前图集 ID。优先传此参数；服务端会用它读取最新持久化源码作为权威 current_source，drawio IR 模式也会用它读取已持久化 IR。"},
 	}
 }
 
@@ -55,8 +55,8 @@ func (t *ModifySourceTool) Validate(args map[string]any) error {
 	if !IsSupportedEngine(stringArg(args, "engine")) {
 		return fmt.Errorf("engine must be one of %v", SupportedEngines)
 	}
-	if stringArg(args, "current_source") == "" {
-		return fmt.Errorf("current_source is required")
+	if stringArg(args, "current_source") == "" && stringArg(args, "diagram_set_id") == "" {
+		return fmt.Errorf("current_source or diagram_set_id is required")
 	}
 	if stringArg(args, "instruction") == "" {
 		return fmt.Errorf("instruction is required")
@@ -76,7 +76,7 @@ func (t *ModifySourceTool) ApplyContextArgs(ctx context.Context, args map[string
 func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	applyForcedEngineArg(ctx, args)
 	engine := effectiveEngine(ctx, args)
-	current := stringArg(args, "current_source")
+	current := t.resolveCurrentSource(ctx, args)
 	instruction := stringArg(args, "instruction")
 
 	if strings.EqualFold(strings.TrimSpace(engine), "drawio") {
@@ -155,6 +155,33 @@ func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (an
 		"engine": engine,
 		"source": source,
 	}, nil
+}
+
+func (t *ModifySourceTool) resolveCurrentSource(ctx context.Context, args map[string]any) string {
+	fallback := stringArg(args, "current_source")
+	if t.DiagramService == nil {
+		return fallback
+	}
+	rawID := stringArg(args, "diagram_set_id")
+	if rawID == "" {
+		return fallback
+	}
+	diagramID, err := uuid.Parse(rawID)
+	if err != nil {
+		return fallback
+	}
+	userID, ok := agent.ActorUserIDFromContext(ctx)
+	if !ok {
+		return fallback
+	}
+	row, err := t.DiagramService.Get(userID, diagramID)
+	if err != nil || row == nil {
+		return fallback
+	}
+	if strings.TrimSpace(row.Source) == "" {
+		return fallback
+	}
+	return row.Source
 }
 
 func (t *ModifySourceTool) resolveCurrentIR(ctx context.Context, args map[string]any) string {
