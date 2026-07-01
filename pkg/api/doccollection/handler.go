@@ -646,6 +646,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		// 扁平 owner-scoped 列表 + q 搜索，@document 候选浮层用（ADR 0015 §A.3）。
 		documents.GET("", h.ListOwnedDocuments)
 		documents.GET("/:id", h.GetDocument)
+		documents.GET("/:id/preview", h.GetDocumentPreview)
 		documents.PATCH("/:id", h.UpdateDocument)
 		documents.DELETE("/:id", h.DeleteDocument)
 		documents.POST("/:id/publish", h.PublishDocument)

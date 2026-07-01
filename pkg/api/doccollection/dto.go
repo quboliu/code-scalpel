@@ -208,6 +208,26 @@ type ListPublicDocumentsResponse struct {
 	PageSize  int                `json:"page_size"`
 }
 
+// DocumentPreviewResponse is the compact reading preview used by
+// /doc-collections. It intentionally excludes document actions, tags and other
+// management metadata.
+type DocumentPreviewResponse struct {
+	Summary       string                 `json:"summary"`
+	SummarySource string                 `json:"summary_source"`
+	Images        []DocumentPreviewImage `json:"images"`
+}
+
+// DocumentPreviewImage describes one image in markdown order.
+type DocumentPreviewImage struct {
+	Index             int    `json:"index"`
+	URL               string `json:"url"`
+	Alt               string `json:"alt,omitempty"`
+	Title             string `json:"title,omitempty"`
+	Caption           string `json:"caption,omitempty"`
+	Description       string `json:"description,omitempty"`
+	DescriptionSource string `json:"description_source"`
+}
+
 // ToCollectionResponse converts a collection model to an API response.
 func ToCollectionResponse(c *models.DocumentCollection) CollectionResponse {
 	return CollectionResponse{
