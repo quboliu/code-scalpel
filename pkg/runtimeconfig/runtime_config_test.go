@@ -136,6 +136,44 @@ func TestVisionPatchRoundTripAndPublicMasking(t *testing.T) {
 	}
 }
 
+func TestDiagramPatchRoundTripAndDefault(t *testing.T) {
+	store := newRuntimeConfigTestStore(t)
+	ctx := context.Background()
+
+	snap, err := store.Effective(ctx)
+	if err != nil {
+		t.Fatalf("Effective: %v", err)
+	}
+	if snap.Diagram.DrawioLayoutMode != DrawioLayoutModeDirect {
+		t.Fatalf("default drawio layout mode = %q, want %q", snap.Diagram.DrawioLayoutMode, DrawioLayoutModeDirect)
+	}
+	if snap.Public().Diagram.DrawioLayoutMode != DrawioLayoutModeDirect {
+		t.Fatalf("public default drawio layout mode = %q", snap.Public().Diagram.DrawioLayoutMode)
+	}
+
+	mode := " ir_graphviz "
+	snap, err = store.UpdateDiagram(ctx, DiagramPatch{DrawioLayoutMode: &mode}, nil)
+	if err != nil {
+		t.Fatalf("UpdateDiagram: %v", err)
+	}
+	if snap.Diagram.DrawioLayoutMode != DrawioLayoutModeIRGraphviz {
+		t.Fatalf("drawio layout mode = %q, want %q", snap.Diagram.DrawioLayoutMode, DrawioLayoutModeIRGraphviz)
+	}
+
+	next, err := store.Effective(ctx)
+	if err != nil {
+		t.Fatalf("Effective after update: %v", err)
+	}
+	if next.Public().Diagram.DrawioLayoutMode != DrawioLayoutModeIRGraphviz {
+		t.Fatalf("public diagram config = %+v", next.Public().Diagram)
+	}
+
+	bad := "graphviz"
+	if _, err := store.UpdateDiagram(ctx, DiagramPatch{DrawioLayoutMode: &bad}, nil); err == nil {
+		t.Fatalf("UpdateDiagram should reject invalid mode")
+	}
+}
+
 func newRuntimeConfigTestStore(t *testing.T) *Store {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})

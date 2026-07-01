@@ -93,6 +93,7 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 	// actually call. LLM tools receive their provider per-call.
 	drawtools.RegisterDrawTools(registry, drawtools.Deps{
 		DiagramService: deps.diagramSetService,
+		RuntimeConfig:  r.runtimeConfig,
 	})
 
 	toolExecutor := agent.NewRegistryToolExecutor(registry)

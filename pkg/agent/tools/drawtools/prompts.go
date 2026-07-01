@@ -98,7 +98,7 @@ func EngineCheatsheet(engine string) string {
 	case "excalidraw":
 		return cheatExcalidraw
 	case "drawio":
-		return cheatDrawioIR
+		return cheatDrawio
 	default:
 		return ""
 	}
@@ -274,27 +274,77 @@ drawio 已改为可靠 IR 管线：外层 DrawAgent 只需要调用 generate_dia
 `
 
 const cheatDrawio = `
-## Draw.io (drawio) XML 速查（必须产出可渲染的合法 XML）
+## Draw.io (drawio) mxXML 速查（默认路径：直接生成带坐标的最终内容）
 
-### 硬性规则（违反任意一条，drawio 都能解析出 mxfile 但画布会全空白）
-1. 每个顶点 mxCell（vertex="1"）必须内含一个子元素 <mxGeometry x=".." y=".." width=".." height=".." as="geometry"/>，用来定义坐标和尺寸。
-2. 每条连线 mxCell（edge="1"）必须带 source / target 指向已存在节点的 id，并内含一个子元素 <mxGeometry relative="1" as="geometry"/>。
-3. 几何信息只能写成 <mxGeometry .../> 子元素；绝对禁止写成 mxCell 上的 geometry="x=..,y=..,w=..,h=.." 属性 —— 这种属性写法 drawio 无法解析，会导致整张图空白。
-4. root 下固定先放两个底座单元：<mxCell id="0"/> 与 <mxCell id="1" parent="0"/>；其余节点 parent="1"。
-5. 只输出纯 XML 本身：禁止任何 markdown 代码围栏（不要用三个反引号包裹），禁止任何解释文字。
+### 输出协议
+- 只输出完整 drawio mxXML。禁止解释、标题、列表、diff、JSON、SQL。
+- 如果外层协议要求代码围栏，围栏语言必须是 drawio；围栏内只能放 XML。
+- XML 必须完整闭合。宁可减少装饰或节点描述，也不要输出半截 XML。
+- 大图先规划全局网格和画布尺寸，再输出 XML；使用短 id、短标签、复用样式，避免因冗长内容耗尽输出长度。
 
-### 完整正确示例（请照此结构产出）
+### 顶层结构
+- 推荐顶层使用 <mxfile><diagram><mxGraphModel><root>...</root></mxGraphModel></diagram></mxfile>。
+- root 下固定先放底座 cell：
+  <mxCell id="0"/>
+  <mxCell id="1" parent="0"/>
+- 其它节点和连线通常 parent="1"。容器节点可作为其它节点 parent，但必须先定义容器。
+
+### 顶点 mxCell（节点/容器/分区）
+- 顶点必须写 vertex="1"。
+- 顶点必须内含 <mxGeometry x=".." y=".." width=".." height=".." as="geometry"/> 子元素。
+- x / y / width / height 都必须是数字，width / height 必须大于 0。
+- 几何信息只能写成 mxGeometry 子元素，绝对不能写成 mxCell 的 geometry="..." 属性。
+- value 是显示文本；style 是 drawio 分号分隔键值串。
+
+正确节点示例：
+<mxCell id="n1" value="订单服务" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+  <mxGeometry x="190" y="172.98" width="118" height="43.2" as="geometry"/>
+</mxCell>
+
+### 连线 mxCell
+- 连线必须写 edge="1"。
+- source / target 必须引用已经存在的 cell id。常规连线必须给齐 source 和 target。
+- 连线必须内含 <mxGeometry relative="1" as="geometry"/> 子元素。
+- 常用 style：edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;
+
+正确连线示例：
+<mxCell id="e1" parent="1" edge="1" source="n1" target="n2" value="同步调用" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf;">
+  <mxGeometry relative="1" as="geometry"/>
+</mxCell>
+
+### style 常用键
+- 基础：whiteSpace=wrap;html=1;rounded=1;
+- 填充/描边/文字：fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#1f2937;
+- 形状：shape=process / ellipse / rhombus / cylinder / swimlane / folder / component;
+- 连线：edgeStyle=orthogonalEdgeStyle;endArrow=block;dashed=1;strokeWidth=2;
+- 容器：swimlane;childLayout=stackLayout;horizontal=1;startSize=30;
+
+### 布局规则（直接生成必须自己摆坐标）
+- 流程图：优先使用网格。默认节点 140x54，节点水平间距 >= 80，垂直间距 >= 80。
+- 架构图：按层级分 band 或 swimlane；同层横向排列，跨层连接尽量垂直或正交。
+- UML / 类图：类框建议 180x90 起；父类在上，子类在下，关联类横向并排。
+- 容器/泳道：容器尺寸必须覆盖内部节点，并给内部节点至少 30px padding。
+- 10 个以上节点：先确定列数或层数；不要把多个节点放在同一 x/y；必要时扩大 pageWidth/pageHeight。
+- 避免严重重叠。允许容器包含内部节点，但普通顶点之间不要覆盖彼此主体区域。
+
+### XML 转义
+- 属性值里的 & 必须写成 &amp;。
+- 属性值里的 < 必须写成 &lt;，> 建议写成 &gt;。
+- 双引号必须写成 &quot;，或避免在 value/style 中使用双引号。
+- 不要在 XML 属性里直接写未转义的换行控制字符。
+
+### 完整正确示例
 <mxfile host="app.diagrams.net">
   <diagram id="d1" name="Page-1">
-    <mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" arrows="1" fold="1" page="1" pageScale="1">
+    <mxGraphModel dx="1000" dy="700" grid="1" gridSize="10" guides="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="800">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
         <mxCell id="n1" parent="1" vertex="1" value="开始" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;">
-          <mxGeometry x="40" y="40" width="120" height="50" as="geometry"/>
+          <mxGeometry x="40" y="40" width="140" height="54" as="geometry"/>
         </mxCell>
         <mxCell id="n2" parent="1" vertex="1" value="处理" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;">
-          <mxGeometry x="40" y="160" width="120" height="50" as="geometry"/>
+          <mxGeometry x="40" y="174" width="140" height="54" as="geometry"/>
         </mxCell>
         <mxCell id="e1" parent="1" edge="1" source="n1" target="n2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;">
           <mxGeometry relative="1" as="geometry"/>
@@ -304,11 +354,10 @@ const cheatDrawio = `
   </diagram>
 </mxfile>
 
-### 错误示例（严禁，这样写画布必空白）
-<mxCell id="t1" parent="1" vertex="1" value="A" style="rounded=1;" geometry="x=280,y=10,w=400,h=40"/>   ← 几何写成了属性，非法！必须改成内含 <mxGeometry .../> 子元素的形式。
-
-### style 常用键
-shape / rounded / whiteSpace=wrap / html=1 / fillColor / strokeColor / fontColor / endArrow / edgeStyle
+### 严禁错误
+- <mxCell ... vertex="1" geometry="x=280,y=10,w=400,h=40"/> 是非法写法；必须改为子元素 <mxGeometry ... as="geometry"/>。
+- edge 的 source / target 指向不存在 id 会导致图形断裂，禁止。
+- id 重复会导致 drawio 行为不可预测，禁止。
 `
 
 // excalidrawChartSpecs 是分图表类型的视觉规范（仅供 excalidraw 引擎使用）。

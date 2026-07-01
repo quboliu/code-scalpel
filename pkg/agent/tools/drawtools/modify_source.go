@@ -9,6 +9,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 // ModifySourceTool produces a new version of existing engine source with one
@@ -19,6 +20,7 @@ type ModifySourceTool struct {
 	DiagramService *diagramset.Service
 	llmProvider    agent.CompletionProvider
 	llmModel       string
+	runtimeConfig  *runtimeconfig.Store
 }
 
 func (t *ModifySourceTool) Name() string { return "modify_diagram_source" }
@@ -29,7 +31,7 @@ func (t *ModifySourceTool) Name() string { return "modify_diagram_source" }
 func (t *ModifySourceTool) MaxResultSizeChars() int { return 120_000 }
 
 func (t *ModifySourceTool) Description() string {
-	return "修改一张已有图时【必须】调用本工具，这是把改后源码送上画布的唯一通道——禁止把图源码写进聊天回复。对已有引擎源码做增量修改。输入：engine、current_source、instruction（中文修改指令）。返回 {engine, source} —— 修改后的完整新源码，会被系统自动注入画布。保持原 DSL 风格不变；仅做指令要求的最小改动。"
+	return "修改一张已有图时【必须】调用本工具，这是把改后源码送上画布的唯一通道——禁止把图源码写进聊天回复。对已有引擎源码做增量修改。输入：engine、current_source、instruction（中文修改指令）。drawio 专用：当框选批注已经给出精确 cell_id 且只是改颜色/样式/文字时，优先传 cell_patches，让后端确定性直改，不要全量重写。返回 {engine, source} —— 修改后的完整新源码，会被系统自动注入画布。保持原 DSL 风格不变；仅做指令要求的最小改动。"
 }
 
 func (t *ModifySourceTool) IsReadOnly() bool        { return true }
@@ -43,6 +45,7 @@ func (t *ModifySourceTool) Parameters() []agent.ToolParam {
 		{Name: "engine", Type: "string", Required: true, Description: "引擎类型", Enum: SupportedEngines},
 		{Name: "current_source", Type: "string", Required: true, Description: "当前 Monaco 编辑器中的完整源码"},
 		{Name: "instruction", Type: "string", Required: true, Description: "中文修改指令，如「加一个『退款』状态，连到『已支付』」"},
+		{Name: "cell_patches", Type: "string", Required: false, Description: `drawio direct 模式专用：JSON 数组字符串。框选批注给出精确 cell_id 且指令仅改样式/文字时优先使用，不要全量重写。元素形如 {"cell_id":"n1","style":{"fillColor":"#f8cecc","strokeColor":"#b85450"},"value":"新标签"}；style 会合并进现有 style，其它 key 保留。`},
 		{Name: "current_ir", Type: "string", Required: false, Description: "drawio 专用：当前图的 Semantic IR JSON；如果工具结果里已有 ir，请原样传入"},
 		{Name: "diagram_set_id", Type: "string", Required: false, Description: "drawio 专用：当前图集 ID；用于从后端读取已持久化 IR"},
 	}
@@ -71,31 +74,64 @@ func (t *ModifySourceTool) ApplyContextArgs(ctx context.Context, args map[string
 }
 
 func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	if t.llmProvider == nil {
-		return nil, fmt.Errorf("LLM provider not configured for modify_diagram_source")
-	}
 	applyForcedEngineArg(ctx, args)
 	engine := effectiveEngine(ctx, args)
 	current := stringArg(args, "current_source")
 	instruction := stringArg(args, "instruction")
 
 	if strings.EqualFold(strings.TrimSpace(engine), "drawio") {
-		currentIR := t.resolveCurrentIR(ctx, args)
-		ir, irJSON, err := editDrawioIR(ctx, t.llmProvider, t.llmModel, currentIR, instruction, current)
+		mode, err := drawioLayoutMode(ctx, t.runtimeConfig)
 		if err != nil {
 			return nil, err
 		}
-		rendered, err := renderDrawioIR(ctx, ir, irJSON)
+		if mode == runtimeconfig.DrawioLayoutModeIRGraphviz {
+			if t.llmProvider == nil {
+				return nil, fmt.Errorf("LLM provider not configured for modify_diagram_source")
+			}
+			currentIR := t.resolveCurrentIR(ctx, args)
+			ir, irJSON, err := editDrawioIR(ctx, t.llmProvider, t.llmModel, currentIR, instruction, current)
+			if err != nil {
+				return nil, err
+			}
+			rendered, err := renderDrawioIR(ctx, ir, irJSON)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{
+				"engine": engine,
+				"source": rendered.Source,
+				"ir":     rendered.IRJSON,
+			}, nil
+		}
+
+		if rawPatches := stringArg(args, "cell_patches"); rawPatches != "" {
+			source, err := applyDrawioCellPatches(current, rawPatches)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{
+				"engine":            engine,
+				"source":            source,
+				"modification_mode": "cell_patches",
+			}, nil
+		}
+
+		if t.llmProvider == nil {
+			return nil, fmt.Errorf("LLM provider not configured for modify_diagram_source")
+		}
+		source, err := editDrawioXMLDirect(ctx, t.llmProvider, t.llmModel, current, instruction)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{
 			"engine": engine,
-			"source": rendered.Source,
-			"ir":     rendered.IRJSON,
+			"source": source,
 		}, nil
 	}
 
+	if t.llmProvider == nil {
+		return nil, fmt.Errorf("LLM provider not configured for modify_diagram_source")
+	}
 	sys := PromptCommon +
 		"\n本次任务是「增量修改」：保持原 DSL 风格 / 命名 / 缩进，只做指令要求的最小改动。" +
 		"\n返回完整的新源码，不要 diff 格式。" +

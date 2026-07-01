@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 // GenerateSourceTool is the central LLM call in the DrawAgent flow: given an
@@ -13,8 +14,9 @@ import (
 // get_callers / borrow_diagram_style) and optional style hint, produce the
 // engine's DSL ready for the canvas.
 type GenerateSourceTool struct {
-	llmProvider agent.CompletionProvider
-	llmModel    string
+	llmProvider   agent.CompletionProvider
+	llmModel      string
+	runtimeConfig *runtimeconfig.Store
 }
 
 func (t *GenerateSourceTool) Name() string { return "generate_diagram_source" }
@@ -76,6 +78,10 @@ func (t *GenerateSourceTool) Execute(ctx context.Context, args map[string]any) (
 	styleHint := stringArg(args, "style_hint")
 
 	if strings.EqualFold(strings.TrimSpace(engine), "drawio") {
+		mode, err := drawioLayoutMode(ctx, t.runtimeConfig)
+		if err != nil {
+			return nil, err
+		}
 		var userPrompt strings.Builder
 		if chartType != "" {
 			fmt.Fprintf(&userPrompt, "目标图表类型：%s\n", chartType)
@@ -87,19 +93,31 @@ func (t *GenerateSourceTool) Execute(ctx context.Context, args map[string]any) (
 		if styleHint != "" {
 			fmt.Fprintf(&userPrompt, "\n风格参考（只提取颜色/分组/命名语义，不要复制坐标或 XML）：%s\n", styleHint)
 		}
-		userPrompt.WriteString("\n请输出 drawio Semantic IR JSON object。")
-		ir, irJSON, err := generateDrawioIR(ctx, t.llmProvider, t.llmModel, userPrompt.String())
-		if err != nil {
-			return nil, err
+		if mode == runtimeconfig.DrawioLayoutModeIRGraphviz {
+			userPrompt.WriteString("\n请输出 drawio Semantic IR JSON object。")
+			ir, irJSON, err := generateDrawioIR(ctx, t.llmProvider, t.llmModel, userPrompt.String())
+			if err != nil {
+				return nil, err
+			}
+			rendered, err := renderDrawioIR(ctx, ir, irJSON)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{
+				"engine": engine,
+				"source": rendered.Source,
+				"ir":     rendered.IRJSON,
+			}, nil
 		}
-		rendered, err := renderDrawioIR(ctx, ir, irJSON)
+
+		userPrompt.WriteString("\n现在请直接给出完整 drawio mxXML。不要添加 markdown 围栏或解释文字。")
+		source, err := generateDrawioXMLDirect(ctx, t.llmProvider, t.llmModel, userPrompt.String())
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{
 			"engine": engine,
-			"source": rendered.Source,
-			"ir":     rendered.IRJSON,
+			"source": source,
 		}, nil
 	}
 

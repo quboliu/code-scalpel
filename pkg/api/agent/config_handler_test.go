@@ -73,6 +73,67 @@ func TestAgentConfigVisionEndpointAndGetPayload(t *testing.T) {
 	}
 }
 
+func TestAgentConfigDiagramEndpointAndGetPayload(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := newRuntimeConfigHandlerTestStore(t)
+	userID := uuid.New()
+
+	router := gin.New()
+	handler := NewHandler(nil).WithRuntimeConfig(store)
+	handler.RegisterRoutes(router.Group("/api/v1"), func(c *gin.Context) {
+		c.Set(middleware.ContextKeyUserID, userID)
+		c.Next()
+	})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/agent/config", nil)
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var initial struct {
+		Diagram runtimeconfig.PublicDiagramSettings `json:"diagram"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &initial); err != nil {
+		t.Fatalf("decode initial GET: %v", err)
+	}
+	if initial.Diagram.DrawioLayoutMode != runtimeconfig.DrawioLayoutModeDirect {
+		t.Fatalf("default diagram payload = %+v", initial.Diagram)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/agent/config/diagram", strings.NewReader(`{"drawio_layout_mode":"ir_graphviz"}`))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/agent/config", nil)
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET after PUT status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Diagram runtimeconfig.PublicDiagramSettings `json:"diagram"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode GET: %v", err)
+	}
+	if got.Diagram.DrawioLayoutMode != runtimeconfig.DrawioLayoutModeIRGraphviz {
+		t.Fatalf("diagram payload = %+v", got.Diagram)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/agent/config/diagram", strings.NewReader(`{"drawio_layout_mode":"dot"}`))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid PUT status = %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 func newRuntimeConfigHandlerTestStore(t *testing.T) *runtimeconfig.Store {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})

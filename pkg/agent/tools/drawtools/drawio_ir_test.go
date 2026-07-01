@@ -6,10 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 const simpleValidDrawioIR = `{"type":"flowchart","direction":"LR","nodes":[{"id":"a","label":"A","shape":"process"},{"id":"b","label":"B","shape":"process"}],"edges":[{"from":"a","to":"b","label":"ok","kind":"arrow","dir":"forward"}]}`
@@ -19,7 +24,7 @@ func TestGenerateSourceToolDrawioUsesIRRepairAndRenderer(t *testing.T) {
 		`{"type":"flowchart","direction":"LR","nodes":[{"id":"a","label":"A","shape":"process"}],"edges":[{"from":"a","to":"missing","label":"bad"}]}`,
 		`{"type":"flowchart","direction":"LR","nodes":[{"id":"a","label":"A & <B> \"C\"","shape":"process"},{"id":"b","label":"B","shape":"db"}],"edges":[{"from":"a","to":"b","label":"ok","kind":"arrow","dir":"forward"}]}`,
 	}}
-	tool := &GenerateSourceTool{}
+	tool := &GenerateSourceTool{runtimeConfig: newDrawioModeStore(t, runtimeconfig.DrawioLayoutModeIRGraphviz)}
 	tool.SetLLMProvider(provider, "test-model")
 
 	out, err := tool.Execute(context.Background(), map[string]any{
@@ -64,7 +69,7 @@ func TestGenerateSourceToolDrawioUsesIRRepairAndRenderer(t *testing.T) {
 
 func TestGenerateSourceToolForcedDrawEngineOverridesMermaidArg(t *testing.T) {
 	provider := &fakeDrawioIRProvider{responses: []string{simpleValidDrawioIR}}
-	tool := &GenerateSourceTool{}
+	tool := &GenerateSourceTool{runtimeConfig: newDrawioModeStore(t, runtimeconfig.DrawioLayoutModeIRGraphviz)}
 	tool.SetLLMProvider(provider, "test-model")
 
 	out, err := tool.Execute(agent.WithDrawEngine(context.Background(), "drawio"), map[string]any{
@@ -91,7 +96,7 @@ func TestGenerateSourceToolForcedDrawEngineOverridesMermaidArg(t *testing.T) {
 
 func TestModifySourceToolForcedDrawEngineOverridesMermaidArg(t *testing.T) {
 	provider := &fakeDrawioIRProvider{responses: []string{simpleValidDrawioIR}}
-	tool := &ModifySourceTool{}
+	tool := &ModifySourceTool{runtimeConfig: newDrawioModeStore(t, runtimeconfig.DrawioLayoutModeIRGraphviz)}
 	tool.SetLLMProvider(provider, "test-model")
 
 	out, err := tool.Execute(agent.WithDrawEngine(context.Background(), "drawio"), map[string]any{
@@ -135,7 +140,7 @@ func TestRetrieveTemplateToolForcedDrawEngineOverridesMermaidArg(t *testing.T) {
 
 func TestDispatcherAppliesForcedDrawEngineBeforeValidate(t *testing.T) {
 	provider := &fakeDrawioIRProvider{responses: []string{simpleValidDrawioIR}}
-	tool := &GenerateSourceTool{}
+	tool := &GenerateSourceTool{runtimeConfig: newDrawioModeStore(t, runtimeconfig.DrawioLayoutModeIRGraphviz)}
 	tool.SetLLMProvider(provider, "test-model")
 
 	registry := agent.NewToolRegistry()
@@ -155,7 +160,7 @@ func TestDispatcherAppliesForcedDrawEngineBeforeValidate(t *testing.T) {
 
 func TestRegistryExecutorAppliesForcedDrawEngineBeforeValidate(t *testing.T) {
 	provider := &fakeDrawioIRProvider{responses: []string{simpleValidDrawioIR}}
-	tool := &GenerateSourceTool{}
+	tool := &GenerateSourceTool{runtimeConfig: newDrawioModeStore(t, runtimeconfig.DrawioLayoutModeIRGraphviz)}
 	tool.SetLLMProvider(provider, "test-model")
 
 	registry := agent.NewToolRegistry()
@@ -170,18 +175,13 @@ func TestRegistryExecutorAppliesForcedDrawEngineBeforeValidate(t *testing.T) {
 	assertDrawioToolResult(t, typed)
 }
 
-func TestEngineCheatsheetDrawioUsesIRPath(t *testing.T) {
+func TestEngineCheatsheetDrawioUsesDirectXMLPath(t *testing.T) {
 	got := EngineCheatsheet("drawio")
-	if !strings.Contains(got, "IR") {
-		t.Fatalf("drawio cheatsheet should describe IR path: %s", got)
+	if !strings.Contains(got, "mxXML") || !strings.Contains(got, "mxGeometry") {
+		t.Fatalf("drawio cheatsheet should describe direct mxXML path: %s", got)
 	}
-	if !strings.Contains(got, `engine 参数必须始终为 "drawio"`) {
-		t.Fatalf("drawio cheatsheet should pin tool engine to drawio: %s", got)
-	}
-	for _, oldPromptMarker := range []string{"XML 速查", "完整正确示例", "每个顶点 mxCell"} {
-		if strings.Contains(got, oldPromptMarker) {
-			t.Fatalf("drawio cheatsheet must not ask active path to emit raw mxXML: %s", got)
-		}
+	if strings.Contains(got, "Semantic IR") {
+		t.Fatalf("drawio public cheatsheet must not describe IR as default path: %s", got)
 	}
 }
 
@@ -230,4 +230,22 @@ type fakeTemplateSearchService struct {
 func (s *fakeTemplateSearchService) Search(_ uuid.UUID, req diagramset.SearchDiagramSetRequest) ([]diagramset.SearchMatch, error) {
 	s.req = req
 	return []diagramset.SearchMatch{}, nil
+}
+
+func newDrawioModeStore(t *testing.T, mode string) *runtimeconfig.Store {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&models.RuntimeConfig{}); err != nil {
+		t.Fatalf("migrate runtime_configs: %v", err)
+	}
+	store := runtimeconfig.NewStore(db, &config.Config{})
+	if mode != "" {
+		if _, err := store.UpdateDiagram(context.Background(), runtimeconfig.DiagramPatch{DrawioLayoutMode: &mode}, nil); err != nil {
+			t.Fatalf("UpdateDiagram: %v", err)
+		}
+	}
+	return store
 }
