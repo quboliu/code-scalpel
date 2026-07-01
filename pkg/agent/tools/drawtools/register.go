@@ -23,10 +23,14 @@ func RegisterDrawTools(r *agent.ToolRegistry, deps Deps) {
 	if r == nil {
 		return
 	}
-	r.MustRegister(&RetrieveTemplateTool{Service: deps.DiagramService})
+	var templateSearch DiagramTemplateSearchService
+	if deps.DiagramService != nil {
+		templateSearch = deps.DiagramService
+	}
+	r.MustRegister(&RetrieveTemplateTool{Service: templateSearch})
 	r.MustRegister(&BorrowStyleTool{Service: deps.DiagramService})
 	r.MustRegister(&ExplainDiagramTool{})
 	r.MustRegister(&GenerateSourceTool{})
-	r.MustRegister(&ModifySourceTool{})
+	r.MustRegister(&ModifySourceTool{DiagramService: deps.DiagramService})
 	r.MustRegister(&SaveDiagramTool{Service: deps.DiagramService})
 }

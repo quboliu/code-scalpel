@@ -17,6 +17,7 @@ type CreateDiagramSetVersionRequest struct {
 	ContentSchema     json.RawMessage `json:"content_schema"`
 	TemplateBody      string          `json:"template_body"`
 	ContentJSON       json.RawMessage `json:"content_json"`
+	IR                json.RawMessage `json:"ir,omitempty"`
 	ThemeConfig       json.RawMessage `json:"theme_config"`
 	ValidationRules   json.RawMessage `json:"validation_rules"`
 	IsDefault         bool            `json:"is_default"`
@@ -33,6 +34,7 @@ type DiagramSetVersionResponse struct {
 	ContentSchema     json.RawMessage `json:"content_schema"`
 	TemplateBody      string          `json:"template_body"`
 	ContentJSON       json.RawMessage `json:"content_json,omitempty"`
+	IR                json.RawMessage `json:"ir,omitempty"`
 	ThemeConfig       json.RawMessage `json:"theme_config"`
 	ValidationRules   json.RawMessage `json:"validation_rules"`
 	IsDefault         bool            `json:"is_default"`
@@ -67,6 +69,9 @@ func ToVersionResponse(v models.DiagramSetVersion) DiagramSetVersionResponse {
 	}
 	if v.ContentJSON != nil {
 		resp.ContentJSON = json.RawMessage(*v.ContentJSON)
+	}
+	if v.IR != nil && *v.IR != "" {
+		resp.IR = json.RawMessage(*v.IR)
 	}
 	if v.CreatedBy != nil {
 		id := v.CreatedBy.String()

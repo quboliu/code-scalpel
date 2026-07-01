@@ -46,6 +46,10 @@ func (d *ToolDispatcher) Dispatch(ctx context.Context, toolName string, args map
 	}
 
 	// Before hooks
+	if applier, ok := tool.(ContextArgApplier); ok {
+		applier.ApplyContextArgs(ctx, args)
+	}
+
 	for _, mw := range d.middlewares {
 		if err := mw.Before(ctx, toolName, args); err != nil {
 			return nil, fmt.Errorf("middleware before %s: %w", toolName, err)

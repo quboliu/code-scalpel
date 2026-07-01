@@ -85,6 +85,7 @@ func newBuiltinDiagramSeedTestDB(t *testing.T) *gorm.DB {
 			name text not null,
 			engine text not null,
 			source text not null,
+			ir text,
 			description text,
 			thumbnail text,
 			thumbnail_status text not null default 'pending',

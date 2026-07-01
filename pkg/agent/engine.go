@@ -882,6 +882,9 @@ func (e *Engine) RunDrawChat(ctx context.Context, p DrawChatParams, options map[
 	// regression).
 	options["surface"] = "draw"
 	options["user_id"] = p.UserID.String()
+	if engine := strings.ToLower(strings.TrimSpace(p.Engine)); engine != "" {
+		options["engine"] = engine
+	}
 	if p.DiagramID != nil {
 		options["entity_id"] = p.DiagramID.String()
 	}

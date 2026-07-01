@@ -105,7 +105,7 @@ func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, user
 		var latest models.DiagramSetVersion
 		err := tx.Where("diagram_set_id = ? AND version_no = ?", row.ID, row.LatestVersionNo).
 			First(&latest).Error
-		if err == nil && latest.TemplateBody == row.Source {
+		if err == nil && latest.TemplateBody == row.Source && stringPtrEqual(latest.IR, row.IR) {
 			return &latest, nil
 		}
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -142,6 +142,7 @@ func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, user
 		VersionNo:       nextVersionNo,
 		Title:           row.Name,
 		TemplateBody:    row.Source,
+		IR:              cloneStringPtr(row.IR),
 		ContentSchema:   "{}",
 		ThemeConfig:     "{}",
 		ValidationRules: "{}",

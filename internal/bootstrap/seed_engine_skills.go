@@ -128,7 +128,7 @@ func engineSkills() []models.Skill {
 		{
 			Slug:          "draw-engine-drawio",
 			Name:          "Draw.io 引擎 Skill",
-			Description:   "教 Draw Agent 如何在 Draw.io XML 格式中机械地正确作图：mxfile/mxGraphModel/mxCell 骨架、style 关键字、连线与子图。",
+			Description:   "教 Draw Agent 使用 drawio 可靠 IR 管线：工具产 Semantic IR，后端自动布局并确定性渲染 mxXML。",
 			Namespace:     models.SkillNamespaceDraw,
 			Category:      models.SkillCategoryGeneration,
 			TargetType:    models.SkillTargetDraw,
@@ -815,124 +815,22 @@ Excalidraw 坐标系：左上 (0,0)，右下增大。
 `
 
 // enginePromptDrawio 是 Draw.io (drawio) 引擎的机械 how-to prompt。
-var enginePromptDrawio = `# Draw.io (drawio) 引擎机械 How-to（引擎 Skill）
+var enginePromptDrawio = `# Draw.io (drawio) 引擎 Skill
 
-## 一、最小骨架（必须完整）
+drawio 已改为「Semantic IR JSON → 后端 Graphviz 自动布局 → 确定性 mxXML renderer」管线。
 
-` + "```" + `xml
-<mxfile>
-  <diagram id="d1" name="Page-1">
-    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10">
-      <root>
-        <mxCell id="0"/>
-        <mxCell id="1" parent="0"/>
-        <!-- 所有内容节点 parent="1"，连线也 parent="1" -->
-      </root>
-    </mxGraphModel>
-  </diagram>
-</mxfile>
-` + "```" + `
+## 硬性纪律
 
-id="0" 和 id="1" 是固定根节点，必须存在。所有内容 mxCell 的 parent="1"（或子容器 id）。
+- 必须调用 generate_diagram_source 或 modify_diagram_source，不要在聊天回复中输出源码。
+- 不要要求模型手写 <mxfile>、<mxCell>、<mxGeometry> 或任何 mxXML。
+- 不要让模型写坐标、x/y/width/height、waypoints。
+- 生成/修改工具内部会要求 LLM 输出小型 Semantic IR JSON；后端负责布局、XML 转义和 mxGeometry 子元素。
+- 修改已有 drawio 图时，如果当前图有 diagram_set_id，应传给 modify_diagram_source；如果上一轮工具结果含 ir 字段，应把 current_ir 原样传入。
 
-## 二、节点（vertex）
+## drawio 的语义边界
 
-### 基础节点
-
-` + "```" + `xml
-<mxCell id="2" parent="1" vertex="1" value="服务 A"
-    style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;
-           fontStyle=1;fontSize=13;">
-    <mxGeometry x="80" y="80" width="160" height="60" as="geometry"/>
-</mxCell>
-` + "```" + `
-
-### style 关键属性
-
-| 属性 | 说明 | 示例值 |
-|---|---|---|
-| rounded | 圆角 | 0=直角，1=圆角 |
-| fillColor | 填充色 | #dae8fc |
-| strokeColor | 边框色 | #6c8ebf |
-| fontColor | 字体颜色 | #000000 |
-| fontSize | 字体大小 | 13 |
-| fontStyle | 字体样式 | 0=普通，1=粗体，2=斜体，3=粗斜，4=下划线 |
-| strokeWidth | 边框/连线粗细 | 2 |
-| dashed | 虚线边框 | 1（是）/ 0（否） |
-| whiteSpace | 文字换行 | wrap（推荐）/ nowrap |
-| align | 水平对齐 | left / center / right |
-| verticalAlign | 垂直对齐 | top / middle / bottom |
-
-### 常用形状
-- rounded=1                     矩形圆角
-- shape=cylinder                数据库圆柱
-- shape=hexagon                 六边形
-- shape=rhombus                 菱形（判断）
-- shape=cloud                   云形
-
-## 三、连线（edge）与拐弯控制
-
-### 基础连线
-
-` + "```" + `xml
-<mxCell id="10" parent="1" edge="1" source="2" target="3" value="调用"
-    style="edgeStyle=orthogonalEdgeStyle;rounded=0;
-           strokeColor=#333;strokeWidth=2;fontSize=11;
-           exitX=1;exitY=0.5;exitDx=0;exitDy=0;
-           entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
-    <mxGeometry relative="1" as="geometry"/>
-</mxCell>
-` + "```" + `
-
-### 拐弯方式（edgeStyle）
-
-| edgeStyle 值 | 效果 |
-|---|---|
-| orthogonalEdgeStyle | 正交（直角拐弯，最常用） |
-| elbowEdgeStyle | 肘形（一个拐角） |
-| entityRelationEdgeStyle | ER 关系线 |
-| straight / none | 直线（不拐弯） |
-| curved=1（追加到 style）| 弧线 |
-
-### 连接点方向（exit/entry）
-- exitX=1;exitY=0.5    从源节点右侧中心出
-- entryX=0;entryY=0.5  从目标节点左侧中心进
-- exitX=0.5;exitY=1    从源节点底部中心出
-- entryX=0.5;entryY=0  从目标节点顶部中心进
-
-## 四、分组（子容器）
-
-### 容器节点
-
-` + "```" + `xml
-<mxCell id="20" parent="1" vertex="1" value="前端层"
-    style="swimlane;fillColor=#f5f5f5;strokeColor=#666666;
-           fontStyle=1;fontSize=14;startSize=30;">
-    <mxGeometry x="40" y="40" width="280" height="200" as="geometry"/>
-</mxCell>
-<!-- 子节点：parent 指向容器 id -->
-<mxCell id="21" parent="20" vertex="1" value="UI 组件"
-    style="rounded=1;fillColor=#fff9c4;strokeColor=#d6b656;">
-    <mxGeometry x="20" y="50" width="120" height="50" as="geometry"/>
-</mxCell>
-` + "```" + `
-
-嵌套容器时子节点坐标相对于父容器（不是绝对坐标）。
-
-## 五、字体/线条粗细与行间距
-
-- 字体粗体：fontStyle=1；粗+斜：fontStyle=3
-- 字体大小：fontSize=14（影响文字密度感知）
-- 节点高度：height 值影响文字行间距；多行文字时 height >= 行数 x 20
-- 连线粗细：style 中 strokeWidth=2
-- 多行文字：value 属性中用 HTML，如 value="&lt;b&gt;标题&lt;/b&gt;&lt;br/&gt;副标题"（需 html=1）
-
-## 六、能力边界
-- Draw.io XML 适合：详细架构图、流程图、带品牌图标的云架构
-- 文件通常较大（XML verbose），超过 80 个节点时生成质量下降
-- 坐标必须精确规划（无自动布局），建议先规划层级再填坐标
-- AWS/Azure 图标需引用 mxgraph.aws4.*/mxgraph.azure.* shape library
-`
+适合：流程图、调用图、架构图、ER/类/状态等 boxes-and-arrows 图。
+不适合：需要 Mermaid 原生 sequence/gantt/pie 等富语法时，应选择对应直接 DSL 引擎。`
 
 // enginePromptMarkmap 是 Markmap 引擎的机械 how-to prompt。
 //

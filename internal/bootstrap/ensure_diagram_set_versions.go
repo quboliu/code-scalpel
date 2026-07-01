@@ -54,6 +54,7 @@ func EnsureBuiltinDiagramSetVersions(db *gorm.DB) error {
 				VersionNo:       1,
 				Title:           "v1 — 初始版本",
 				TemplateBody:    ds.Source,
+				IR:              ds.IR,
 				ContentSchema:   "{}",
 				ThemeConfig:     "{}",
 				ValidationRules: "{}",

@@ -309,7 +309,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// sole execution path (ADR 0016 Step 5, bespoke provider.Complete path retired).
 	// The engine is wired below via WithAgentEngine.
 	drawChatService := drawchat.NewService(diagramSetService).
-		WithDB(r.db).                               // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
+		WithDB(r.db). // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
+		WithRuntimeConfig(r.runtimeConfig).
 		WithParadigmService(diagramParadigmService) // ADR 0014 §三：图范式消费（Slice 3）
 	drawChatHandler := drawchat.NewHandler(drawChatService)
 	drawChatHandler.RegisterRoutes(rg, authMiddleware)

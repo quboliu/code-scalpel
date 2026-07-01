@@ -6,6 +6,7 @@
 package diagramset
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -29,6 +30,7 @@ type CreateDiagramSetRequest struct {
 	Name        string            `json:"name" binding:"required,min=1,max=255"`
 	Engine      string            `json:"engine" binding:"required,oneof=mermaid plantuml graphviz d2 markmap excalidraw drawio"`
 	Source      string            `json:"source" binding:"required"`
+	IR          json.RawMessage   `json:"ir,omitempty"`
 	Description string            `json:"description" binding:"max=2000"`
 	Thumbnail   string            `json:"thumbnail" binding:"max=512"`
 	Tags        []DiagramTagInput `json:"tags"`
@@ -40,6 +42,7 @@ type UpdateDiagramSetRequest struct {
 	Name        *string            `json:"name" binding:"omitempty,min=1,max=255"`
 	Engine      *string            `json:"engine" binding:"omitempty,oneof=mermaid plantuml graphviz d2 markmap excalidraw drawio"`
 	Source      *string            `json:"source"`
+	IR          *json.RawMessage   `json:"ir,omitempty"`
 	Description *string            `json:"description"`
 	Thumbnail   *string            `json:"thumbnail"`
 	Tags        *[]DiagramTagInput `json:"tags"`
@@ -63,11 +66,12 @@ type SearchDiagramSetRequest struct {
 
 // DiagramSetResponse is the public shape of one diagram in API responses.
 type DiagramSetResponse struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Engine      string `json:"engine"`
-	Source      string `json:"source"`
-	Description string `json:"description,omitempty"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Engine      string          `json:"engine"`
+	Source      string          `json:"source"`
+	IR          json.RawMessage `json:"ir,omitempty"`
+	Description string          `json:"description,omitempty"`
 	// Thumbnail is a browser-facing relative URL to the pre-rendered preview
 	// (e.g. "/diagrams/<id>/thumbnail?v=<ts>"), populated only when the
 	// thumbnail has been rendered (ThumbnailStatus == ready). Empty otherwise,
@@ -178,6 +182,9 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 	if d.ForkedFromID != nil {
 		s := d.ForkedFromID.String()
 		resp.ForkedFromID = &s
+	}
+	if d.IR != nil && *d.IR != "" {
+		resp.IR = json.RawMessage(*d.IR)
 	}
 	return resp
 }

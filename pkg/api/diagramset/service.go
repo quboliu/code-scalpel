@@ -314,10 +314,15 @@ func (s *Service) CreateAIGenerated(req CreateDiagramSetRequest, userID uuid.UUI
 }
 
 func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.UUID, sourceKind models.DiagramSourceKind) (*models.DiagramSet, error) {
+	irJSON, err := normalizeOptionalJSON(req.IR)
+	if err != nil {
+		return nil, err
+	}
 	row := models.DiagramSet{
 		Name:            req.Name,
 		Engine:          req.Engine,
 		Source:          req.Source,
+		IR:              irJSON,
 		Description:     req.Description,
 		Thumbnail:       req.Thumbnail,
 		ThumbnailStatus: models.ThumbnailPending,
@@ -360,6 +365,13 @@ func (s *Service) Update(userID, id uuid.UUID, req UpdateDiagramSetRequest) (*mo
 		// reconciler picks the row up. (task 202605210841)
 		updates["thumbnail_status"] = models.ThumbnailPending
 	}
+	if req.IR != nil {
+		irJSON, err := normalizeOptionalJSON(*req.IR)
+		if err != nil {
+			return nil, err
+		}
+		updates["ir"] = irJSON
+	}
 	if req.Description != nil {
 		updates["description"] = *req.Description
 	}
@@ -379,7 +391,7 @@ func (s *Service) Update(userID, id uuid.UUID, req UpdateDiagramSetRequest) (*mo
 
 	// Only re-embed when something the indexer actually consumes changed.
 	// Thumbnail-only edits skip the queue.
-	if req.Name != nil || req.Engine != nil || req.Source != nil || req.Description != nil || req.Tags != nil {
+	if req.Name != nil || req.Engine != nil || req.Source != nil || req.IR != nil || req.Description != nil || req.Tags != nil {
 		s.enqueueReindexBestEffort(id)
 	}
 	return s.Get(userID, id)
@@ -443,11 +455,13 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 	// 2. 取发布快照内容（非 owner 读已发布快照，对 builtin 直接读 source）。
 	//    fork 时保存公开呈现的内容，而非 owner 草稿。
 	forkSource := src.Source
+	forkIR := src.IR
 	if src.PublishedVersionID != nil {
 		var ver models.DiagramSetVersion
 		if e := s.db.Where("id = ? AND diagram_set_id = ?", *src.PublishedVersionID, src.ID).
 			First(&ver).Error; e == nil {
 			forkSource = ver.TemplateBody
+			forkIR = ver.IR
 		}
 	}
 
@@ -457,6 +471,7 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 		Name:            forkName,
 		Engine:          src.Engine,
 		Source:          forkSource,
+		IR:              cloneStringPtr(forkIR),
 		Description:     src.Description,
 		ThumbnailStatus: models.ThumbnailPending,
 		Author:          userID.String(),
@@ -799,15 +814,31 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 		if owner {
 			// owner 看最新草稿（不覆盖 source）；按内容比对发布版算 flag——
 			// 不依赖 latest_version_no（Update 改 source 不 bump 版本号会让旧式判定失灵）。
-			row.HasUnpublishedChanges = version.TemplateBody != row.Source
+			row.HasUnpublishedChanges = version.TemplateBody != row.Source || !stringPtrEqual(version.IR, row.IR)
 			continue
 		}
 		// 非 owner：公共读返回发布快照，flag 保持 false。
 		row.Source = version.TemplateBody
+		row.IR = cloneStringPtr(version.IR)
 		row.Thumbnail = ""
 		row.ThumbnailStatus = models.ThumbnailPending
 	}
 	return nil
+}
+
+func cloneStringPtr(in *string) *string {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	return &out
+}
+
+func stringPtrEqual(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 // enqueueReindexBestEffort fires an index job without bubbling errors up to

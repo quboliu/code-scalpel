@@ -29,7 +29,7 @@ func (t *GenerateSourceTool) IsConcurrencySafe() bool { return true }
 // MaxResultSizeChars lets the full generated source reach the tool_result event
 // (drawchat re-emits it as source.final). The default 4000-char SSE preview clips
 // larger diagrams (e.g. drawio / excalidraw), which would silently drop the canvas.
-func (t *GenerateSourceTool) MaxResultSizeChars() int { return 50_000 }
+func (t *GenerateSourceTool) MaxResultSizeChars() int { return 120_000 }
 func (t *GenerateSourceTool) Category() agent.ToolCategory {
 	return agent.ToolCategoryGeneration
 }
@@ -60,15 +60,48 @@ func (t *GenerateSourceTool) SetLLMProvider(p agent.CompletionProvider, model st
 	t.llmModel = model
 }
 
+func (t *GenerateSourceTool) ApplyContextArgs(ctx context.Context, args map[string]any) {
+	applyForcedEngineArg(ctx, args)
+}
+
 func (t *GenerateSourceTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	if t.llmProvider == nil {
 		return nil, fmt.Errorf("LLM provider not configured for generate_diagram_source")
 	}
-	engine := stringArg(args, "engine")
+	applyForcedEngineArg(ctx, args)
+	engine := effectiveEngine(ctx, args)
 	intent := stringArg(args, "intent")
 	chartType := stringArg(args, "chart_type")
 	contextInfo := stringArg(args, "context")
 	styleHint := stringArg(args, "style_hint")
+
+	if strings.EqualFold(strings.TrimSpace(engine), "drawio") {
+		var userPrompt strings.Builder
+		if chartType != "" {
+			fmt.Fprintf(&userPrompt, "目标图表类型：%s\n", chartType)
+		}
+		fmt.Fprintf(&userPrompt, "用户诉求：%s\n", intent)
+		if contextInfo != "" {
+			fmt.Fprintf(&userPrompt, "\n已收集到的事实上下文（请基于此生成，不要捏造）：\n%s\n", contextInfo)
+		}
+		if styleHint != "" {
+			fmt.Fprintf(&userPrompt, "\n风格参考（只提取颜色/分组/命名语义，不要复制坐标或 XML）：%s\n", styleHint)
+		}
+		userPrompt.WriteString("\n请输出 drawio Semantic IR JSON object。")
+		ir, irJSON, err := generateDrawioIR(ctx, t.llmProvider, t.llmModel, userPrompt.String())
+		if err != nil {
+			return nil, err
+		}
+		rendered, err := renderDrawioIR(ctx, ir, irJSON)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"engine": engine,
+			"source": rendered.Source,
+			"ir":     rendered.IRJSON,
+		}, nil
+	}
 
 	sys := PromptCommon + EngineCheatsheet(engine)
 	// excalidraw 引擎且带 chart_type 时，追加该图表类型的视觉规范。仅 excalidraw

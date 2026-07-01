@@ -26,6 +26,7 @@ type DiagramSetVersion struct {
 	ContentJSON       *string    `gorm:"type:jsonb" json:"content_json,omitempty"`
 	ThemeConfig       string     `gorm:"type:jsonb;not null;default:'{}'" json:"theme_config"`
 	ValidationRules   string     `gorm:"type:jsonb;not null;default:'{}'" json:"validation_rules"`
+	IR                *string    `gorm:"type:jsonb" json:"ir,omitempty"`
 	IsDefault         bool       `gorm:"not null;default:false;index:idx_dsv_default" json:"is_default"`
 	CreatedBy         *uuid.UUID `gorm:"type:uuid" json:"created_by,omitempty"`
 	Creator           *User      `gorm:"foreignKey:CreatedBy" json:"-"`

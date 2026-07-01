@@ -95,6 +95,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	rg.GET("/agent/config", authMiddleware, h.GetConfigHandler)
 	rg.PUT("/agent/config/generation", authMiddleware, h.UpdateGenerationConfigHandler)
 	rg.PUT("/agent/config/embedding", authMiddleware, h.UpdateEmbeddingConfigHandler)
+	rg.PUT("/agent/config/vision", authMiddleware, h.UpdateVisionConfigHandler)
 	rg.PUT("/agent/flags", authMiddleware, h.UpdateFlagHandler)
 	rg.GET("/agent/memory", authMiddleware, h.ListAllMemoriesHandler)
 	rg.POST("/agent/memory/:memory_id/promote", authMiddleware, h.PromoteMemory)
@@ -908,6 +909,9 @@ func (h *Handler) GetConfigHandler(c *gin.Context) {
 		},
 		"generation":        ai.Generation,
 		"embedding":         ai.Embedding,
+		"vision":            ai.Vision,
+		"vision_available":  ai.VisionAvailable,
+		"vision_source":     ai.VisionSource,
 		"config_source":     ai.Source,
 		"config_updated_at": ai.UpdatedAt,
 		"feature_flags":     map[string]any{},
@@ -966,6 +970,29 @@ func (h *Handler) UpdateEmbeddingConfigHandler(c *gin.Context) {
 		updatedBy = &userID
 	}
 	snap, err := h.runtimeConfig.UpdateEmbedding(c.Request.Context(), req, updatedBy)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "updated", "config": snap.Public()})
+}
+
+func (h *Handler) UpdateVisionConfigHandler(c *gin.Context) {
+	if h.runtimeConfig == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "runtime config store is not configured"})
+		return
+	}
+	var req runtimeconfig.VisionPatch
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	userID, ok := middleware.GetUserID(c)
+	var updatedBy *uuid.UUID
+	if ok {
+		updatedBy = &userID
+	}
+	snap, err := h.runtimeConfig.UpdateVision(c.Request.Context(), req, updatedBy)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

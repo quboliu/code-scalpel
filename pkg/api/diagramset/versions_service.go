@@ -100,6 +100,10 @@ func (s *Service) CreateVersion(
 			contentJSON = &normalized
 		}
 	}
+	irJSON, err := normalizeOptionalJSON(req.IR)
+	if err != nil {
+		return nil, err
+	}
 
 	var created models.DiagramSetVersion
 	err = s.db.Transaction(func(tx *gorm.DB) error {
@@ -147,6 +151,7 @@ func (s *Service) CreateVersion(
 			ContentSchema:     contentSchema,
 			TemplateBody:      req.TemplateBody,
 			ContentJSON:       contentJSON,
+			IR:                irJSON,
 			ThemeConfig:       themeConfig,
 			ValidationRules:   validationRules,
 			IsDefault:         isDefault,
@@ -163,6 +168,7 @@ func (s *Service) CreateVersion(
 			Scopes(assets.Scope("").Own(userID).Gorm()).
 			Updates(map[string]any{
 				"source":            req.TemplateBody,
+				"ir":                irJSON,
 				"latest_version_no": nextVersionNo,
 			}).Error; err != nil {
 			return err
@@ -190,4 +196,23 @@ func normalizeJSON(raw json.RawMessage, fallback string) (string, error) {
 		return "", ErrInvalidJSONPayload
 	}
 	return string(out), nil
+}
+
+func normalizeOptionalJSON(raw json.RawMessage) (*string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var decoded any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return nil, ErrInvalidJSONPayload
+	}
+	if decoded == nil {
+		return nil, nil
+	}
+	out, err := json.Marshal(decoded)
+	if err != nil {
+		return nil, ErrInvalidJSONPayload
+	}
+	s := string(out)
+	return &s, nil
 }

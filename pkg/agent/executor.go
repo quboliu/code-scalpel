@@ -55,6 +55,10 @@ func (e *RegistryToolExecutor) ExecuteTyped(ctx context.Context, toolName string
 		return nil, "", fmt.Errorf("parse tool args: %w", err)
 	}
 
+	if applier, ok := tool.(ContextArgApplier); ok {
+		applier.ApplyContextArgs(ctx, args)
+	}
+
 	if err := tool.Validate(args); err != nil {
 		return nil, "", fmt.Errorf("validate args for %s: %w", toolName, err)
 	}

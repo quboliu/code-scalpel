@@ -166,9 +166,8 @@ func validateDrawio(src string) *Violation {
 			Hint:   "请输出完整的 <mxfile><diagram><mxGraphModel>... 结构",
 		}
 	}
-	// 几何信息必须是 <mxGeometry .../> 子元素，绝不能写成 mxCell 上的
-	// geometry="x=..,y=..,w=..,h=.." 属性 —— 后者 drawio 解析不出坐标，整张图会空白。
-	// 这是本期 drawio 空画布的根因，必须 reject 触发重新生成。
+	// Phase 1 后 drawio 由 diagramir renderer 确定性输出，下面两个检查只是
+	// cheap defense-in-depth；正常生成路径不应触发。
 	if drawioGeometryAttr.MatchString(src) {
 		return &Violation{
 			Code:   "geometry_as_attr",

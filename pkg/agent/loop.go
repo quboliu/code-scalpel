@@ -425,6 +425,12 @@ func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projec
 			ctx = WithActorUserID(ctx, uid)
 		}
 	}
+	// For DrawChat, the selected engine is a server-side conversation
+	// invariant. Seed it into ctx once here so both dispatcher and legacy
+	// executor paths pass the same trusted value to diagram tools.
+	if options["surface"] == "draw" {
+		ctx = WithDrawEngine(ctx, options["engine"])
+	}
 	// Native tool-use: one deep loop body (runNativeLoop), with the streaming vs
 	// batch difference isolated behind the roundProducer seam. Production providers
 	// (DeepSeek, Anthropic) stream, so streamingProducer is the live path;

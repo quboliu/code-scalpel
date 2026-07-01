@@ -2,6 +2,7 @@ package diagramset
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"reflect"
@@ -79,6 +80,55 @@ func TestCreateAIGeneratedSetsSourceKindAndOwnerID(t *testing.T) {
 	}
 	if diagram.OwnerID != userID {
 		t.Fatalf("owner_id = %v, want %s", diagram.OwnerID, userID)
+	}
+}
+
+func TestDiagramIRPersistsThroughCreateUpdateAndVersion(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	userID := uuid.New()
+	svc := NewService(db)
+
+	initialIR := json.RawMessage(`{"type":"flowchart","nodes":[{"id":"a","label":"A","shape":"process"}],"edges":[]}`)
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Drawio IR",
+		Engine: "drawio",
+		Source: "<mxfile></mxfile>",
+		IR:     initialIR,
+	}, userID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if diagram.IR == nil || !strings.Contains(*diagram.IR, `"nodes"`) {
+		t.Fatalf("created IR = %v, want JSON", diagram.IR)
+	}
+
+	nextIR := json.RawMessage(`{"type":"flowchart","nodes":[{"id":"a","label":"A","shape":"process"},{"id":"b","label":"B","shape":"db"}],"edges":[{"from":"a","to":"b"}]}`)
+	updated, err := svc.Update(userID, diagram.ID, UpdateDiagramSetRequest{IR: &nextIR})
+	if err != nil {
+		t.Fatalf("Update IR: %v", err)
+	}
+	if updated.IR == nil || !strings.Contains(*updated.IR, `"db"`) {
+		t.Fatalf("updated IR = %v, want next JSON", updated.IR)
+	}
+
+	versionIR := json.RawMessage(`{"type":"flowchart","nodes":[{"id":"v","label":"V","shape":"process"}],"edges":[]}`)
+	v, err := svc.CreateVersion(userID, diagram.ID, CreateDiagramSetVersionRequest{
+		Title:        "v2",
+		TemplateBody: "<mxfile><diagram/></mxfile>",
+		IR:           versionIR,
+	})
+	if err != nil {
+		t.Fatalf("CreateVersion: %v", err)
+	}
+	if v.IR == nil || !strings.Contains(*v.IR, `"v"`) {
+		t.Fatalf("version IR = %v, want version JSON", v.IR)
+	}
+	latest, err := svc.Get(userID, diagram.ID)
+	if err != nil {
+		t.Fatalf("Get latest: %v", err)
+	}
+	if latest.IR == nil || *latest.IR != *v.IR {
+		t.Fatalf("latest IR = %v, want version IR %v", latest.IR, v.IR)
 	}
 }
 
@@ -825,6 +875,7 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 			name text not null,
 			engine text not null,
 			source text not null,
+			ir text,
 			description text,
 			thumbnail text,
 			thumbnail_status text not null,
@@ -856,6 +907,7 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 			content_schema text not null default '{}',
 			template_body text not null,
 			content_json text,
+			ir text,
 			theme_config text not null default '{}',
 			validation_rules text not null default '{}',
 			is_default boolean,

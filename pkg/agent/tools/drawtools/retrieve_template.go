@@ -14,8 +14,12 @@ import (
 // intent (and optional engine / style reference / tag filter), return top-K
 // matching templates so the agent can either reuse one outright or borrow its
 // structure / style.
+type DiagramTemplateSearchService interface {
+	Search(userID uuid.UUID, req diagramset.SearchDiagramSetRequest) ([]diagramset.SearchMatch, error)
+}
+
 type RetrieveTemplateTool struct {
-	Service *diagramset.Service
+	Service DiagramTemplateSearchService
 }
 
 func (t *RetrieveTemplateTool) Name() string { return "retrieve_diagram_template" }
@@ -54,9 +58,14 @@ func (t *RetrieveTemplateTool) Validate(args map[string]any) error {
 	return nil
 }
 
+func (t *RetrieveTemplateTool) ApplyContextArgs(ctx context.Context, args map[string]any) {
+	applyForcedEngineArg(ctx, args)
+}
+
 func (t *RetrieveTemplateTool) Execute(ctx context.Context, args map[string]any) (any, error) {
+	applyForcedEngineArg(ctx, args)
 	intent, _ := args["intent"].(string)
-	engine, _ := args["engine"].(string)
+	engine := effectiveEngine(ctx, args)
 	styleRef, _ := args["style_ref_id"].(string)
 	topK := intArg(args, "top_k", 6)
 	if topK > 20 {

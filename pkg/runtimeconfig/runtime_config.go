@@ -31,6 +31,7 @@ func NewStore(db *gorm.DB, env *config.Config) *Store {
 type Snapshot struct {
 	Generation GenerationSettings `json:"generation"`
 	Embedding  EmbeddingSettings  `json:"embedding"`
+	Vision     VisionSettings     `json:"vision"`
 	Source     string             `json:"source"`
 	UpdatedAt  *time.Time         `json:"updated_at,omitempty"`
 }
@@ -58,11 +59,22 @@ type EmbeddingSettings struct {
 	SendDimensions bool   `json:"send_dimensions"`
 }
 
+type VisionSettings struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	BaseURL  string `json:"base_url"`
+	APIKey   string `json:"api_key,omitempty"`
+	Enabled  bool   `json:"enabled"`
+}
+
 type PublicSnapshot struct {
-	Generation PublicGenerationSettings `json:"generation"`
-	Embedding  PublicEmbeddingSettings  `json:"embedding"`
-	Source     string                   `json:"source"`
-	UpdatedAt  *time.Time               `json:"updated_at,omitempty"`
+	Generation      PublicGenerationSettings `json:"generation"`
+	Embedding       PublicEmbeddingSettings  `json:"embedding"`
+	Vision          PublicVisionSettings     `json:"vision"`
+	VisionAvailable bool                     `json:"vision_available"`
+	VisionSource    string                   `json:"vision_source"`
+	Source          string                   `json:"source"`
+	UpdatedAt       *time.Time               `json:"updated_at,omitempty"`
 }
 
 type PublicGenerationSettings struct {
@@ -90,9 +102,18 @@ type PublicEmbeddingSettings struct {
 	SendDimensions bool   `json:"send_dimensions"`
 }
 
+type PublicVisionSettings struct {
+	Configured   bool   `json:"configured"`
+	Provider     string `json:"provider"`
+	Model        string `json:"model"`
+	APIKeyMasked string `json:"api_key_masked"`
+	Enabled      bool   `json:"enabled"`
+}
+
 type persistedConfig struct {
 	Generation GenerationSettings `json:"generation"`
 	Embedding  EmbeddingSettings  `json:"embedding"`
+	Vision     VisionSettings     `json:"vision"`
 }
 
 type GenerationPatch struct {
@@ -114,6 +135,14 @@ type EmbeddingPatch struct {
 	APIKey         *string `json:"api_key"`
 	Dimensions     *int    `json:"dimensions"`
 	SendDimensions *bool   `json:"send_dimensions"`
+}
+
+type VisionPatch struct {
+	Provider *string `json:"provider"`
+	Model    *string `json:"model"`
+	BaseURL  *string `json:"base_url"`
+	APIKey   *string `json:"api_key"`
+	Enabled  *bool   `json:"enabled"`
 }
 
 func (s *Store) Effective(ctx context.Context) (Snapshot, error) {
@@ -142,6 +171,7 @@ func (s *Store) Effective(ctx context.Context) (Snapshot, error) {
 	merged := mergeSnapshot(base, Snapshot{
 		Generation: persisted.Generation,
 		Embedding:  persisted.Embedding,
+		Vision:     persisted.Vision,
 		Source:     "database",
 		UpdatedAt:  &row.UpdatedAt,
 	})
@@ -208,6 +238,7 @@ func EnvSnapshot(cfg *config.Config) Snapshot {
 			Dimensions:     dimensions,
 			SendDimensions: cfg.Embedding.SendDimensions,
 		},
+		Vision: VisionSettings{},
 		Source: "environment",
 	}
 }
@@ -294,6 +325,29 @@ func (s *Store) UpdateEmbedding(ctx context.Context, patch EmbeddingPatch, updat
 	return s.save(ctx, current, updatedBy)
 }
 
+func (s *Store) UpdateVision(ctx context.Context, patch VisionPatch, updatedBy *uuid.UUID) (Snapshot, error) {
+	current, err := s.Effective(ctx)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if patch.Provider != nil {
+		current.Vision.Provider = normalizeProvider(*patch.Provider)
+	}
+	if patch.Model != nil {
+		current.Vision.Model = strings.TrimSpace(*patch.Model)
+	}
+	if patch.BaseURL != nil {
+		current.Vision.BaseURL = strings.TrimRight(strings.TrimSpace(*patch.BaseURL), "/")
+	}
+	if patch.APIKey != nil {
+		current.Vision.APIKey = strings.TrimSpace(*patch.APIKey)
+	}
+	if patch.Enabled != nil {
+		current.Vision.Enabled = *patch.Enabled
+	}
+	return s.save(ctx, current, updatedBy)
+}
+
 func (s *Store) ResolveGeneration(ctx context.Context, requestedProvider, requestedModel string) (generationruntime.RuntimeGenerationSelection, error) {
 	if strings.EqualFold(strings.TrimSpace(requestedProvider), "rule-based") {
 		model := strings.TrimSpace(requestedModel)
@@ -340,7 +394,7 @@ func (s *Store) save(ctx context.Context, snap Snapshot, updatedBy *uuid.UUID) (
 	if s == nil || s.db == nil {
 		return Snapshot{}, errors.New("runtime config store is not configured")
 	}
-	value, err := json.Marshal(persistedConfig{Generation: snap.Generation, Embedding: snap.Embedding})
+	value, err := json.Marshal(persistedConfig{Generation: snap.Generation, Embedding: snap.Embedding, Vision: snap.Vision})
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -359,6 +413,7 @@ func (s *Store) save(ctx context.Context, snap Snapshot, updatedBy *uuid.UUID) (
 }
 
 func (snap Snapshot) Public() PublicSnapshot {
+	_, _, _, _, visionAvailable, visionSource := snap.ResolveVision()
 	return PublicSnapshot{
 		Generation: PublicGenerationSettings{
 			Provider:          snap.Generation.Provider,
@@ -381,8 +436,17 @@ func (snap Snapshot) Public() PublicSnapshot {
 			Dimensions:     snap.Embedding.Dimensions,
 			SendDimensions: snap.Embedding.SendDimensions,
 		},
-		Source:    snap.Source,
-		UpdatedAt: snap.UpdatedAt,
+		Vision: PublicVisionSettings{
+			Configured:   strings.TrimSpace(snap.Vision.APIKey) != "",
+			Provider:     snap.Vision.Provider,
+			Model:        snap.Vision.Model,
+			APIKeyMasked: MaskSecret(snap.Vision.APIKey),
+			Enabled:      snap.Vision.Enabled,
+		},
+		VisionAvailable: visionAvailable,
+		VisionSource:    visionSource,
+		Source:          snap.Source,
+		UpdatedAt:       snap.UpdatedAt,
 	}
 }
 
@@ -441,6 +505,21 @@ func mergeSnapshot(base Snapshot, override Snapshot) Snapshot {
 		base.Embedding.Dimensions = override.Embedding.Dimensions
 	}
 	base.Embedding.SendDimensions = override.Embedding.SendDimensions
+	if override.Vision.Provider != "" {
+		base.Vision.Provider = override.Vision.Provider
+	}
+	if override.Vision.Model != "" {
+		base.Vision.Model = override.Vision.Model
+	}
+	if override.Vision.BaseURL != "" {
+		base.Vision.BaseURL = override.Vision.BaseURL
+	}
+	if override.Vision.APIKey != "" {
+		base.Vision.APIKey = override.Vision.APIKey
+	}
+	if override.Vision.Enabled {
+		base.Vision.Enabled = true
+	}
 	return base
 }
 
@@ -523,6 +602,32 @@ func (snap Snapshot) NewEmbeddingProvider() generationruntime.EmbeddingProvider 
 		cfg.Dimensions = 1024
 	}
 	return generationruntime.NewOpenAIEmbeddingClient(cfg)
+}
+
+func NewVisionCompletionProvider(provider, model, baseURL, apiKey string) generationruntime.FunctionCallingProvider {
+	provider = normalizeProvider(provider)
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	cfg := generationruntime.OpenAIClientConfig{
+		Name:        provider,
+		BaseURL:     baseURL,
+		APIKey:      strings.TrimSpace(apiKey),
+		Model:       strings.TrimSpace(model),
+		MaxTokens:   512,
+		Temperature: 0.1,
+		Timeout:     60 * time.Second,
+	}
+	switch provider {
+	case "openai":
+		return generationruntime.NewOpenAIClient(cfg)
+	case "qwen":
+		return generationruntime.NewQwenClient(cfg)
+	case "minimax":
+		return generationruntime.NewMiniMaxClient(cfg)
+	case "glm":
+		return generationruntime.NewGLMClient(cfg)
+	default:
+		return generationruntime.NewOpenAICompatibleClient(cfg)
+	}
 }
 
 func baseURLForGenerationProvider(provider string, cfg config.GenerationConfig) string {
@@ -649,6 +754,29 @@ func (snap Snapshot) GenerationSupportsVision() bool {
 		return true
 	}
 	return ModelSupportsVision(snap.Generation.Model)
+}
+
+func (snap Snapshot) ResolveVision() (provider, model, baseURL, apiKey string, available bool, source string) {
+	if snap.GenerationSupportsVision() {
+		return snap.Generation.Provider,
+			snap.Generation.Model,
+			snap.Generation.BaseURL,
+			snap.Generation.APIKey,
+			true,
+			"generation"
+	}
+	if snap.Vision.Enabled &&
+		strings.TrimSpace(snap.Vision.Model) != "" &&
+		strings.TrimSpace(snap.Vision.BaseURL) != "" &&
+		strings.TrimSpace(snap.Vision.APIKey) != "" {
+		return snap.Vision.Provider,
+			snap.Vision.Model,
+			snap.Vision.BaseURL,
+			snap.Vision.APIKey,
+			true,
+			"vision_aux"
+	}
+	return "", "", "", "", false, ""
 }
 
 // ResolvedGenerationModel returns the effective generation model id (after

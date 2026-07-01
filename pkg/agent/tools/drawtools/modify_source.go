@@ -3,8 +3,12 @@ package drawtools
 import (
 	"context"
 	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 )
 
 // ModifySourceTool produces a new version of existing engine source with one
@@ -12,8 +16,9 @@ import (
 // adding a node, renaming, switching direction — without round-tripping the
 // whole graph through the LLM's generation pipeline.
 type ModifySourceTool struct {
-	llmProvider agent.CompletionProvider
-	llmModel    string
+	DiagramService *diagramset.Service
+	llmProvider    agent.CompletionProvider
+	llmModel       string
 }
 
 func (t *ModifySourceTool) Name() string { return "modify_diagram_source" }
@@ -21,7 +26,7 @@ func (t *ModifySourceTool) Name() string { return "modify_diagram_source" }
 // MaxResultSizeChars lets the full modified source reach the tool_result event
 // (drawchat re-emits it as source.final); the default 4000-char SSE preview clips
 // larger diagrams (e.g. drawio / excalidraw).
-func (t *ModifySourceTool) MaxResultSizeChars() int { return 50_000 }
+func (t *ModifySourceTool) MaxResultSizeChars() int { return 120_000 }
 
 func (t *ModifySourceTool) Description() string {
 	return "修改一张已有图时【必须】调用本工具，这是把改后源码送上画布的唯一通道——禁止把图源码写进聊天回复。对已有引擎源码做增量修改。输入：engine、current_source、instruction（中文修改指令）。返回 {engine, source} —— 修改后的完整新源码，会被系统自动注入画布。保持原 DSL 风格不变；仅做指令要求的最小改动。"
@@ -38,6 +43,8 @@ func (t *ModifySourceTool) Parameters() []agent.ToolParam {
 		{Name: "engine", Type: "string", Required: true, Description: "引擎类型", Enum: SupportedEngines},
 		{Name: "current_source", Type: "string", Required: true, Description: "当前 Monaco 编辑器中的完整源码"},
 		{Name: "instruction", Type: "string", Required: true, Description: "中文修改指令，如「加一个『退款』状态，连到『已支付』」"},
+		{Name: "current_ir", Type: "string", Required: false, Description: "drawio 专用：当前图的 Semantic IR JSON；如果工具结果里已有 ir，请原样传入"},
+		{Name: "diagram_set_id", Type: "string", Required: false, Description: "drawio 专用：当前图集 ID；用于从后端读取已持久化 IR"},
 	}
 }
 
@@ -59,13 +66,35 @@ func (t *ModifySourceTool) SetLLMProvider(p agent.CompletionProvider, model stri
 	t.llmModel = model
 }
 
+func (t *ModifySourceTool) ApplyContextArgs(ctx context.Context, args map[string]any) {
+	applyForcedEngineArg(ctx, args)
+}
+
 func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	if t.llmProvider == nil {
 		return nil, fmt.Errorf("LLM provider not configured for modify_diagram_source")
 	}
-	engine := stringArg(args, "engine")
+	applyForcedEngineArg(ctx, args)
+	engine := effectiveEngine(ctx, args)
 	current := stringArg(args, "current_source")
 	instruction := stringArg(args, "instruction")
+
+	if strings.EqualFold(strings.TrimSpace(engine), "drawio") {
+		currentIR := t.resolveCurrentIR(ctx, args)
+		ir, irJSON, err := editDrawioIR(ctx, t.llmProvider, t.llmModel, currentIR, instruction, current)
+		if err != nil {
+			return nil, err
+		}
+		rendered, err := renderDrawioIR(ctx, ir, irJSON)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"engine": engine,
+			"source": rendered.Source,
+			"ir":     rendered.IRJSON,
+		}, nil
+	}
 
 	sys := PromptCommon +
 		"\n本次任务是「增量修改」：保持原 DSL 风格 / 命名 / 缩进，只做指令要求的最小改动。" +
@@ -90,4 +119,33 @@ func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (an
 		"engine": engine,
 		"source": source,
 	}, nil
+}
+
+func (t *ModifySourceTool) resolveCurrentIR(ctx context.Context, args map[string]any) string {
+	if currentIR := stringArg(args, "current_ir"); currentIR != "" {
+		return currentIR
+	}
+	if t.DiagramService == nil {
+		return ""
+	}
+	rawID := stringArg(args, "diagram_set_id")
+	if rawID == "" {
+		return ""
+	}
+	diagramID, err := uuid.Parse(rawID)
+	if err != nil {
+		return ""
+	}
+	userID, ok := agent.ActorUserIDFromContext(ctx)
+	if !ok {
+		return ""
+	}
+	row, err := t.DiagramService.Get(userID, diagramID)
+	if err != nil || row == nil {
+		return ""
+	}
+	if row.IR == nil {
+		return ""
+	}
+	return strings.TrimSpace(*row.IR)
 }

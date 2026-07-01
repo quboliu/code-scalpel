@@ -48,6 +48,40 @@ type Request struct {
 	// skill_slug 非空时载入该 skill 的 prompt 拌进本轮 system prompt；
 	// builtin 一般前端自处理（/clear、/web 等），此处留扩展位。
 	Command *CommandInvocation `json:"command,omitempty"`
+
+	// Images 是当前画布截图/批注图。后端只在 vision 可用时做一次感知 grounding；
+	// 主 DrawAgent 推理循环仍只接收文本 query，保持 SSE 和工具契约不变。
+	Images []ImageInput `json:"images,omitempty"`
+
+	// Annotations 是画布批注的结构化语义（ADR 0031）。无论是否有图片都会被后端
+	// 解析成 【画布批注理解】 块 prepend 到 query；这是无视觉地板，主通道。
+	Annotations []AnnotationInput `json:"annotations,omitempty"`
+}
+
+type ImageInput struct {
+	MimeType   string `json:"mime_type"`
+	DataBase64 string `json:"data_base64"`
+}
+
+type AnnotationInput struct {
+	Kind         string             `json:"kind"` // marquee | pen | point
+	Region       *AnnotationRect    `json:"region,omitempty"`
+	Comment      string             `json:"comment,omitempty"`
+	SelectedText string             `json:"selected_text,omitempty"`
+	Targets      []AnnotationTarget `json:"targets,omitempty"`
+}
+
+type AnnotationTarget struct {
+	CellID     string  `json:"cell_id"`
+	CellKind   string  `json:"cell_kind"`
+	Confidence float64 `json:"confidence"`
+}
+
+type AnnotationRect struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	W float64 `json:"w"`
+	H float64 `json:"h"`
 }
 
 // Reference 是一条结构化 @ 引用（03 §A.2 冻结契约，JSON 键不得擅改）。

@@ -43,6 +43,14 @@ type Tool interface {
 	Execute(ctx context.Context, args map[string]any) (any, error)
 }
 
+// ContextArgApplier is an optional capability for tools whose effective
+// arguments depend on trusted per-run context. The built-in dispatcher and
+// registry executor call it before Validate, so context-forced args cannot be
+// rejected based on stale LLM-supplied values.
+type ContextArgApplier interface {
+	ApplyContextArgs(ctx context.Context, args map[string]any)
+}
+
 // LLMAwareTool is an optional interface for tools that need LLM assets.
 // Tools implementing this interface receive a provider from the Per-Tool
 // LLM routing system before each execution via dispatchTool.

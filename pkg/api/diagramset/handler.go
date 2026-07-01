@@ -188,6 +188,10 @@ func (h *Handler) Create(c *gin.Context) {
 
 	row, err := h.service.Create(req, userID)
 	if err != nil {
+		if errors.Is(err, ErrInvalidJSONPayload) {
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid JSON payload"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to create diagram"})
 		return
 	}
@@ -252,6 +256,10 @@ func (h *Handler) Update(c *gin.Context) {
 		}
 		if errors.Is(err, ErrBuiltinReadOnly) {
 			c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+			return
+		}
+		if errors.Is(err, ErrInvalidJSONPayload) {
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid JSON payload"})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to update diagram"})

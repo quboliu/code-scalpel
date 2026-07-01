@@ -58,11 +58,14 @@ const (
 //     features (versioning, codeset binding, categories, doc-links) can hang
 //     on diagram_sets without losing semantics.
 type DiagramSet struct {
-	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	Name        string    `gorm:"size:255;not null" json:"name"`
-	Engine      string    `gorm:"size:32;not null;index:idx_diagram_sets_engine" json:"engine"`
-	Source      string    `gorm:"type:text;not null" json:"source"`
-	Description string    `gorm:"type:text" json:"description,omitempty"`
+	ID     uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	Name   string    `gorm:"size:255;not null" json:"name"`
+	Engine string    `gorm:"size:32;not null;index:idx_diagram_sets_engine" json:"engine"`
+	Source string    `gorm:"type:text;not null" json:"source"`
+	// IR stores the canonical Semantic IR JSON for engines rendered from IR
+	// (drawio Phase 1). Source remains the derived render cache.
+	IR          *string `gorm:"type:jsonb" json:"ir,omitempty"`
+	Description string  `gorm:"type:text" json:"description,omitempty"`
 	// Thumbnail holds the MinIO object key of the pre-rendered preview
 	// (e.g. "diagram-thumbnails/<id>.svg"), not a browser URL. The public
 	// DTO converts it to a proxy URL. Empty until the renderer succeeds.

@@ -14,7 +14,15 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
+
+type drawChatEngine interface {
+	RunDrawChat(ctx context.Context, p agent.DrawChatParams, options map[string]string) (uuid.UUID, error)
+	SubscribeSession(sessionID uuid.UUID) chan agent.Event
+	UnsubscribeSession(sessionID uuid.UUID, ch chan agent.Event)
+}
 
 // Service orchestrates one V3 chat turn end-to-end.
 //
@@ -57,7 +65,13 @@ type Service struct {
 	// 带真 UUID conversation_id 时为 store-backed 跨轮会话（工具化 ReAct + 跨轮记忆）；
 	// conversation_id 缺失/非 UUID 时以 nil convID 跑单轮（同一循环，工具可用）。
 	// 旧 provider.Complete 单发路径已于 ADR 0016 Step 5 删除（M0 清尾确认）。
-	engine *agent.Engine
+	engine drawChatEngine
+	// runtimeConfig resolves generation vs vision-aux capability for optional
+	// canvas annotation grounding before the unified DrawAgent loop starts.
+	runtimeConfig *runtimeconfig.Store
+	// visionProviderFactory is overridden in tests so grounding never calls the
+	// network. Production uses runtimeconfig.NewVisionCompletionProvider.
+	visionProviderFactory func(provider, model, baseURL, apiKey string) generationruntime.FunctionCallingProvider
 }
 
 // NewService builds a Service. The unified Agent Harness engine (the sole DrawChat
@@ -80,6 +94,11 @@ func (s *Service) WithDB(db *gorm.DB) *Service {
 // 若不注入，则 Run() 不会注入任何图范式（行为与 S2 相同，不回归）。
 func (s *Service) WithParadigmService(ps *diagramparadigm.Service) *Service {
 	s.paradigmService = ps
+	return s
+}
+
+func (s *Service) WithRuntimeConfig(store *runtimeconfig.Store) *Service {
+	s.runtimeConfig = store
 	return s
 }
 
@@ -153,6 +172,9 @@ func (s *Service) loadEngineSkillPrompt(engineName string) string {
 // engineCheatsheetForRun 返回引擎机械 how-to 文本：优先从 DB skills 表取，
 // 不可用时 fallback 到 drawtools.EngineCheatsheet 硬编码（保证不回归）。
 func (s *Service) engineCheatsheetForRun(engine string) string {
+	if strings.EqualFold(strings.TrimSpace(engine), "drawio") {
+		return drawtools.EngineCheatsheet(engine)
+	}
 	if prompt := s.loadEngineSkillPrompt(engine); prompt != "" {
 		return prompt
 	}

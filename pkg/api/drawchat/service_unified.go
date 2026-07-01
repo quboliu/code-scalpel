@@ -105,11 +105,29 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 	if refContext != "" {
 		fmt.Fprintf(&q, "\n[已引用资源]\n%s\n", refContext)
 	}
-	if strings.TrimSpace(req.Source) != "" {
+	if strings.TrimSpace(req.DiagramSetID) != "" {
+		fmt.Fprintf(&q, "\n当前图 ID（diagram_set_id）：%s\n", strings.TrimSpace(req.DiagramSetID))
+	}
+	omitDrawioSourceForUnresolvedAnnotation := drawioHasAnnotations(req) && !drawioHasAnnotationTargets(req)
+	if strings.TrimSpace(req.Source) != "" && !omitDrawioSourceForUnresolvedAnnotation {
+		if strings.EqualFold(strings.TrimSpace(req.Engine), "drawio") {
+			q.WriteString("\n源码约束：以下源码仅供按 cell id 定位修改，不得用 mxGeometry 坐标反推用户框选目标。\n")
+		}
 		fmt.Fprintf(&q, "\n当前编辑器源码：\n```%s\n%s\n```\n", req.Engine, req.Source)
+	} else if strings.TrimSpace(req.Source) != "" && omitDrawioSourceForUnresolvedAnnotation {
+		q.WriteString("\n当前编辑器源码：已省略，避免模型根据 mxGeometry 坐标或节点清单猜测用户框选目标。\n")
 	}
 	q.WriteString("\n你可以调用绘图工具生成/修改源码（generate_diagram_source / modify_diagram_source），" +
 		"或调用图谱工具补齐事实后再生成。生成的源码会自动注入画布；你只需用一句简短的话向用户解释。")
+
+	annotationGrounding := buildAnnotationGrounding(req)
+	visionObservation, err := s.applyVisionGrounding(ctx, req)
+	if err != nil {
+		out <- ChatEvent{Type: "error", Data: map[string]string{"message": err.Error()}}
+		out <- ChatEvent{Type: "done", Data: nil}
+		return
+	}
+	query := composeGroundedQuery(annotationGrounding, visionObservation, q.String())
 
 	// 4. Resolve scope ids. entity = diagram; conversation = frontend thread id.
 	var diagramID *uuid.UUID
@@ -136,7 +154,7 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 		DiagramID:      diagramID,
 		ConversationID: convID,
 		Engine:         req.Engine,
-		Query:          q.String(),
+		Query:          query,
 		SystemPrompt:   systemPrompt,
 		AllowedTools:   drawAllowedTools,
 	}, nil)
