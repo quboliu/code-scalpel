@@ -36,13 +36,21 @@ type EditRequest struct {
 	Images      []EditImage      `json:"images"`
 }
 
-// EditResponse is the body of POST /studio/edit.
+// EditEvent is one item yielded over POST /studio/edit SSE.
+type EditEvent struct {
+	Type string `json:"type"`
+	Data any    `json:"data,omitempty"`
+}
+
+// EditResponse is the source.final payload of POST /studio/edit.
 //
 //	edited_source — full edited source for source-backed file types; null for
 //	                visual file types (excalidraw/drawio), which are suggestion-only.
+//	source        — DrawChat-compatible alias for edited_source when present.
 //	rationale     — natural-language explanation / suggestion.
 //	vision_used   — whether the supplied images were actually sent to the model.
 type EditResponse struct {
+	Source       *string `json:"source,omitempty"`
 	EditedSource *string `json:"edited_source"`
 	Rationale    string  `json:"rationale"`
 	VisionUsed   bool    `json:"vision_used"`

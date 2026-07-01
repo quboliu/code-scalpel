@@ -13,6 +13,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
@@ -858,7 +859,8 @@ type DrawChatParams struct {
 	DiagramID      *uuid.UUID // entity scope; nil → no entity
 	ConversationID *uuid.UUID // per-thread identity; must be a real UUID or nil (single-turn)
 	Engine         string
-	Query          string   // user message, already @-resolved/composed by the caller
+	Query          string // user message, already @-resolved/composed by the caller
+	Images         []generationruntime.ImagePart
 	SystemPrompt   string   // draw domain system prompt (engine cheatsheet + paradigm + command)
 	AllowedTools   []string // drawtools whitelist (DrawAgent skill allowed_tools)
 }
@@ -908,9 +910,10 @@ func (e *Engine) RunDrawChat(ctx context.Context, p DrawChatParams, options map[
 	}
 
 	inputJSON := marshalJSON(map[string]any{
-		"query":   p.Query,
-		"engine":  p.Engine,
-		"options": options,
+		"query":       p.Query,
+		"engine":      p.Engine,
+		"image_count": len(p.Images),
+		"options":     options,
 	})
 
 	session, err := e.store.CreateSession(nil, p.UserID, "draw", "free", inputJSON)
@@ -918,7 +921,7 @@ func (e *Engine) RunDrawChat(ctx context.Context, p DrawChatParams, options map[
 		return uuid.Nil, fmt.Errorf("create draw session: %w", err)
 	}
 
-	go e.executeFreeForm(context.Background(), session.ID, "", p.Query, options)
+	go e.executeFreeFormWithImages(context.Background(), session.ID, "", p.Query, p.Images, options)
 
 	return session.ID, nil
 }
@@ -977,6 +980,10 @@ func (e *Engine) recordSessionMetrics(sessionStart time.Time, strategy, taskType
 
 // executeFreeForm runs a free-form ReAct loop.
 func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
+	e.executeFreeFormWithImages(ctx, sessionID, projectID, query, nil, options)
+}
+
+func (e *Engine) executeFreeFormWithImages(ctx context.Context, sessionID uuid.UUID, projectID string, query string, images []generationruntime.ImagePart, options map[string]string) {
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
 	sessionStart := time.Now()
@@ -1006,7 +1013,7 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 	// - Batch tool_use mode (when LLM supports ChatCompletionProvider)
 	// All P0-P3 enhancements (context window management, tool result budget,
 	// system prompt builder, concurrent execution, etc.) are in the loop.
-	e.loop.RunFreeForm(ctx, sessionID, projectID, query, options)
+	e.loop.RunFreeFormWithImages(ctx, sessionID, projectID, query, images, options)
 
 	// Check final status for metrics
 	if sess, err := e.store.GetSession(sessionID); err == nil {

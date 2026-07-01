@@ -16,6 +16,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
@@ -415,6 +416,10 @@ func (l *AgentLoop) effectiveMaxSteps(options map[string]string) int {
 }
 
 func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
+	l.RunFreeFormWithImages(ctx, sessionID, projectID, query, nil, options)
+}
+
+func (l *AgentLoop) RunFreeFormWithImages(ctx context.Context, sessionID uuid.UUID, projectID string, query string, images []generationruntime.ImagePart, options map[string]string) {
 	// Seed the per-call ctx with the authenticated acting user (trusted
 	// options["user_id"], set server-side from auth — never LLM-supplied) so
 	// owner-scoped write tools (e.g. save_diagram) can resolve the owner without
@@ -437,9 +442,9 @@ func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projec
 	// batchProducer covers tool_use-capable-but-non-streaming providers.
 	switch {
 	case l.SupportsStreaming():
-		l.runNativeLoop(ctx, &streamingProducer{l: l}, sessionID, projectID, query, options)
+		l.runNativeLoopWithImages(ctx, &streamingProducer{l: l}, sessionID, projectID, query, images, options)
 	case l.SupportsNativeToolUse():
-		l.runNativeLoop(ctx, &batchProducer{l: l}, sessionID, projectID, query, options)
+		l.runNativeLoopWithImages(ctx, &batchProducer{l: l}, sessionID, projectID, query, images, options)
 	default:
 		// Provider does not support tool_use. This should not happen after enforcement
 		// at registration time (provider_registry.go). Fail the session with a clear,

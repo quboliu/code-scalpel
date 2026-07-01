@@ -51,7 +51,7 @@ func isKnownFileType(ft string) bool    { return sourceBackedFileTypes[ft] || vi
 // doc-creation uses) satisfies it; it resolves the model itself.
 type ChatCompleter interface {
 	Available() bool
-	CompleteChat(ctx context.Context, req generation.ChatCompletionRequest) (*generation.ChatCompletionResult, error)
+	CompleteChatStreamEvents(ctx context.Context, req generation.ChatCompletionRequest) (<-chan generation.ChatStreamEvent, error)
 }
 
 // ModelCapabilityResolver reports the resolved default model and whether it
@@ -85,19 +85,36 @@ func (s *EditService) Capabilities(ctx context.Context) CapabilitiesResponse {
 	}
 }
 
-// Edit runs one annotation-driven edit turn against the runtime LLM.
-func (s *EditService) Edit(ctx context.Context, req EditRequest) (EditResponse, error) {
+// StreamEdit runs one annotation-driven edit turn against the runtime LLM and
+// returns DrawChat-shaped SSE events.
+func (s *EditService) StreamEdit(ctx context.Context, req EditRequest) (<-chan EditEvent, error) {
+	chatReq, sourceBacked, useVision, err := s.buildChatRequest(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	eventCh, err := s.llm.CompleteChatStreamEvents(ctx, chatReq)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrEditCompletionFailed, err)
+	}
+
+	out := make(chan EditEvent, 16)
+	go s.emitStreamEvents(ctx, eventCh, sourceBacked, useVision, out)
+	return out, nil
+}
+
+func (s *EditService) buildChatRequest(ctx context.Context, req EditRequest) (generation.ChatCompletionRequest, bool, bool, error) {
 	fileType := strings.ToLower(strings.TrimSpace(req.FileType))
 	if !isKnownFileType(fileType) {
-		return EditResponse{}, fmt.Errorf("%w: %q", ErrEditUnsupportedType, req.FileType)
+		return generation.ChatCompletionRequest{}, false, false, fmt.Errorf("%w: %q", ErrEditUnsupportedType, req.FileType)
 	}
 	// Empty source is allowed: an instruction on a blank document means "write from
 	// scratch" (generation), which uses the same edited-source return path.
 	if strings.TrimSpace(req.Instruction) == "" && len(req.Annotations) == 0 {
-		return EditResponse{}, fmt.Errorf("%w: instruction or annotations required", ErrEditInvalidInput)
+		return generation.ChatCompletionRequest{}, false, false, fmt.Errorf("%w: instruction or annotations required", ErrEditInvalidInput)
 	}
 	if s == nil || s.llm == nil || !s.llm.Available() {
-		return EditResponse{}, ErrEditLLMUnavailable
+		return generation.ChatCompletionRequest{}, false, false, ErrEditLLMUnavailable
 	}
 
 	visionCapable := s.caps != nil && s.caps.SupportsVision(ctx)
@@ -122,31 +139,104 @@ func (s *EditService) Edit(ctx context.Context, req EditRequest) (EditResponse, 
 		userMsg,
 	}
 
-	result, err := s.llm.CompleteChat(ctx, generation.ChatCompletionRequest{
+	return generation.ChatCompletionRequest{
 		Messages:    messages,
 		MaxTokens:   editMaxOutputTokens,
 		Temperature: editTemperature,
-	})
-	if err != nil {
-		return EditResponse{}, fmt.Errorf("%w: %v", ErrEditCompletionFailed, err)
+	}, sourceBacked, useVision, nil
+}
+
+func (s *EditService) emitStreamEvents(ctx context.Context, eventCh <-chan generation.ChatStreamEvent, sourceBacked, useVision bool, out chan<- EditEvent) {
+	defer close(out)
+	send := func(ev EditEvent) bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case out <- ev:
+			return true
+		}
 	}
 
-	content := ""
-	if result != nil && result.Message.Content != nil {
-		content = *result.Message.Content
+	if !send(EditEvent{Type: "agent.thought", Data: map[string]string{"text": "正在生成编辑结果…"}}) {
+		return
 	}
-	content = strings.TrimSpace(content)
+
+	var raw strings.Builder
+	var streamedSource strings.Builder
+	emittedSourceLen := 0
+	markerSeen := false
+
+	for ev := range eventCh {
+		switch ev.Type {
+		case "text_delta":
+			if ev.Text == "" {
+				continue
+			}
+			raw.WriteString(ev.Text)
+			if !sourceBacked {
+				if !send(EditEvent{Type: "source.delta", Data: map[string]string{"chunk": ev.Text}}) {
+					return
+				}
+				continue
+			}
+			src, ok := partialEditedSource(raw.String())
+			if !ok {
+				continue
+			}
+			markerSeen = true
+			if len(src) > emittedSourceLen {
+				delta := src[emittedSourceLen:]
+				emittedSourceLen = len(src)
+				streamedSource.WriteString(delta)
+				if !send(EditEvent{Type: "source.delta", Data: map[string]string{"chunk": delta}}) {
+					return
+				}
+			}
+		case "error":
+			msg := "AI edit failed"
+			if ev.Error != nil {
+				msg = ev.Error.Error()
+			}
+			_ = send(EditEvent{Type: "error", Data: map[string]string{"message": msg}})
+			return
+		}
+	}
+
+	content := strings.TrimSpace(raw.String())
 	if content == "" {
-		return EditResponse{}, ErrEditEmptyResponse
+		_ = send(EditEvent{Type: "error", Data: map[string]string{"message": ErrEditEmptyResponse.Error()}})
+		return
 	}
 
-	// Visual canvases are suggestion-only: never auto-edit the JSON/XML.
 	if !sourceBacked {
-		return EditResponse{EditedSource: nil, Rationale: content, VisionUsed: useVision}, nil
+		if !send(EditEvent{Type: "source.final", Data: EditResponse{EditedSource: nil, Rationale: content, VisionUsed: useVision}}) {
+			return
+		}
+		_ = send(EditEvent{Type: "done", Data: nil})
+		return
 	}
 
 	edited, rationale := splitEditedSource(content)
-	return EditResponse{EditedSource: &edited, Rationale: rationale, VisionUsed: useVision}, nil
+	if markerSeen {
+		edited = streamedSource.String()
+	} else if edited != "" {
+		if !send(EditEvent{Type: "source.delta", Data: map[string]string{"chunk": edited}}) {
+			return
+		}
+	}
+	final := EditResponse{Source: &edited, EditedSource: &edited, Rationale: rationale, VisionUsed: useVision}
+	if !send(EditEvent{Type: "source.final", Data: final}) {
+		return
+	}
+	_ = send(EditEvent{Type: "done", Data: nil})
+}
+
+func partialEditedSource(content string) (string, bool) {
+	idx := strings.Index(content, editedSourceMarker)
+	if idx < 0 {
+		return "", false
+	}
+	return strings.TrimLeft(content[idx+len(editedSourceMarker):], " \t\r\n"), true
 }
 
 func toImageParts(imgs []EditImage) []generation.ImagePart {

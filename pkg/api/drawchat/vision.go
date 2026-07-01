@@ -9,6 +9,9 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
+// applyVisionGrounding is the vision_aux fallback path for text-only generation
+// models. Native multimodal generation skips this translation and sends images
+// directly to the main DrawAgent loop.
 func (s *Service) applyVisionGrounding(ctx context.Context, req Request) (string, error) {
 	images := imageInputsToParts(req.Images)
 	if len(images) == 0 {

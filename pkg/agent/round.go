@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
@@ -155,6 +156,10 @@ func (p *streamingProducer) Produce(ctx context.Context, sessionID uuid.UUID, re
 // streamingProducer or batchProducer is selected in RunFreeForm by provider
 // capability, and both run this body. Tests pass a scripted producer.
 func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
+	l.runNativeLoopWithImages(ctx, producer, sessionID, projectID, query, nil, options)
+}
+
+func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundProducer, sessionID uuid.UUID, projectID string, query string, images []generationruntime.ImagePart, options map[string]string) {
 	// Write back token metrics on exit.
 	defer func() {
 		promptTotal, completionTotal := l.tokenTracker.TotalTokens()
@@ -164,9 +169,15 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 	// Conversation memory (ADR 0016 §六): prepend windowed prior history before the
 	// current query, then persist this turn's user message.
 	priorHistory, memCtx := l.beginConversationMemory(options)
-	userMsg := TextMessage(RoleUser, query)
+	textOnlyUserMsg := TextMessage(RoleUser, query)
+	userMsg := textOnlyUserMsg
+	if len(images) > 0 {
+		userMsg = TextImageMessage(RoleUser, query, images)
+	}
 	messages := append(append([]Message{}, priorHistory...), userMsg)
-	l.persistMessage(memCtx, RoleUser, userMsg.Content)
+	// Do not persist base64 screenshots into conversation memory; they are a
+	// per-turn bonus signal and can be large/stale on replay.
+	l.persistMessage(memCtx, RoleUser, textOnlyUserMsg.Content)
 
 	// Skill mode: filter tools to allowed set.
 	activeRegistry := l.registry

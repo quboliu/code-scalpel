@@ -10,6 +10,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
 // drawAllowedTools mirrors skills/draw_agent/SKILL.md allowed_tools. It is the
@@ -121,7 +122,7 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 		"或调用图谱工具补齐事实后再生成。生成的源码会自动注入画布；你只需用一句简短的话向用户解释。")
 
 	annotationGrounding := buildAnnotationGrounding(req)
-	visionObservation, err := s.applyVisionGrounding(ctx, req)
+	visionObservation, drawImages, err := s.resolveVisionGrounding(ctx, req)
 	if err != nil {
 		out <- ChatEvent{Type: "error", Data: map[string]string{"message": err.Error()}}
 		out <- ChatEvent{Type: "done", Data: nil}
@@ -155,6 +156,7 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 		ConversationID: convID,
 		Engine:         req.Engine,
 		Query:          query,
+		Images:         drawImages,
 		SystemPrompt:   systemPrompt,
 		AllowedTools:   drawAllowedTools,
 	}, nil)
@@ -165,6 +167,32 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 	}
 
 	s.translateLoopEvents(ctx, sessionID, req.Engine, out)
+}
+
+func (s *Service) resolveVisionGrounding(ctx context.Context, req Request) (string, []generationruntime.ImagePart, error) {
+	images := imageInputsToParts(req.Images)
+	if len(images) == 0 || s.runtimeConfig == nil {
+		return "", nil, nil
+	}
+
+	snap, err := s.runtimeConfig.Effective(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	_, _, _, _, available, source := snap.ResolveVision()
+	if !available {
+		return "", nil, nil
+	}
+
+	switch source {
+	case "generation":
+		return "", images, nil
+	case "vision_aux":
+		grounding, err := s.applyVisionGrounding(ctx, req)
+		return grounding, nil, err
+	default:
+		return "", nil, nil
+	}
 }
 
 // translateLoopEvents subscribes to the unified loop's events for sessionID and

@@ -49,8 +49,8 @@ type Request struct {
 	// builtin 一般前端自处理（/clear、/web 等），此处留扩展位。
 	Command *CommandInvocation `json:"command,omitempty"`
 
-	// Images 是当前画布截图/批注图。后端只在 vision 可用时做一次感知 grounding；
-	// 主 DrawAgent 推理循环仍只接收文本 query，保持 SSE 和工具契约不变。
+	// Images 是当前画布截图/批注图。主模型原生支持 vision 时直连 DrawAgent
+	// 主循环；只有 text-only 主模型才走辅助视觉模型转述。
 	Images []ImageInput `json:"images,omitempty"`
 
 	// Annotations 是画布批注的结构化语义（ADR 0031）。无论是否有图片都会被后端

@@ -1,7 +1,9 @@
 package studio
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -9,9 +11,8 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
 
-// Edit handles POST /studio/edit (auth, owner-scoped). It builds an LLM request
-// from the source + annotations + instruction and returns the edited source
-// (source-backed file types) or a textual suggestion (visual file types).
+// Edit handles POST /studio/edit (auth, owner-scoped). It streams edited source
+// chunks as SSE, using the same event frame shape as DrawChat.
 func (h *Handler) Edit(c *gin.Context) {
 	if _, ok := middleware.GetUserID(c); !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
@@ -24,7 +25,7 @@ func (h *Handler) Edit(c *gin.Context) {
 		return
 	}
 
-	resp, err := h.editService.Edit(c.Request.Context(), req)
+	events, err := h.editService.StreamEdit(c.Request.Context(), req)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrEditUnsupportedType), errors.Is(err, ErrEditInvalidInput):
@@ -39,7 +40,35 @@ func (h *Handler) Edit(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, resp)
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+
+	ctx := c.Request.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
+			writeEditSSE(c, ev)
+			if ev.Type == "done" || ev.Type == "error" {
+				return
+			}
+		}
+	}
+}
+
+func writeEditSSE(c *gin.Context, ev EditEvent) {
+	payload, err := json.Marshal(ev.Data)
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", ev.Type, string(payload))
+	c.Writer.Flush()
 }
 
 // Capabilities handles GET /studio/capabilities (auth). It reports whether the

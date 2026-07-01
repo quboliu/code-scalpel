@@ -58,8 +58,55 @@ func TestRunUnifiedPrependsVisionGrounding(t *testing.T) {
 	if len(vision.lastReq.Messages) != 1 || len(vision.lastReq.Messages[0].Images) != 1 {
 		t.Fatalf("vision request images not passed: %+v", vision.lastReq.Messages)
 	}
+	if len(engine.params.Images) != 0 {
+		t.Fatalf("vision_aux path should not pass images to main loop: %+v", engine.params.Images)
+	}
 	if prompt := *vision.lastReq.Messages[0].Content; !strings.Contains(prompt, "drawio") || !strings.Contains(prompt, "把红框里的节点改名") {
 		t.Fatalf("vision prompt missing engine/message: %q", prompt)
+	}
+	assertNoErrorEvent(t, events)
+}
+
+func TestRunUnifiedGenerationVisionPassesImagesToMainLoop(t *testing.T) {
+	store := newDrawRuntimeConfigStore(t)
+	configureDrawGenerationVision(t, store)
+	engine := &captureDrawEngine{events: doneEventChan()}
+	svc := NewService(nil).WithRuntimeConfig(store)
+	svc.engine = engine
+	svc.visionProviderFactory = func(provider, model, baseURL, apiKey string) generationruntime.FunctionCallingProvider {
+		t.Fatalf("vision provider factory should not be called for generation vision source")
+		return nil
+	}
+
+	events := runUnifiedForTest(t, svc, Request{
+		Engine:  "drawio",
+		Message: "把我圈出来的节点改成审批",
+		Source:  annotationTestDrawioXML,
+		Images:  []ImageInput{{MimeType: "image/png", DataBase64: "aW1hZ2U="}},
+		Annotations: []AnnotationInput{{
+			Kind:    "marquee",
+			Comment: "这里是审批节点",
+			Region:  &AnnotationRect{X: 0.2, Y: 0.2, W: 0.3, H: 0.3},
+			Targets: []AnnotationTarget{{CellID: "n1", CellKind: "vertex", Confidence: 0.95}},
+		}},
+	})
+
+	if engine.calls != 1 {
+		t.Fatalf("RunDrawChat calls = %d, want 1", engine.calls)
+	}
+	if len(engine.params.Images) != 1 {
+		t.Fatalf("main loop images len = %d, want 1", len(engine.params.Images))
+	}
+	if engine.params.Images[0].MediaType != "image/png" || engine.params.Images[0].DataBase64 != "aW1hZ2U=" {
+		t.Fatalf("unexpected main loop image: %+v", engine.params.Images[0])
+	}
+	if strings.Contains(engine.params.Query, "图像观察") || strings.Contains(engine.params.Query, "用户标记了") {
+		t.Fatalf("generation vision path should not prepend translated grounding:\n%s", engine.params.Query)
+	}
+	if !strings.Contains(engine.params.Query, annotationGroundingPrefix) ||
+		!strings.Contains(engine.params.Query, "cell_id=`n1` label=`Optimizer Core`") ||
+		!strings.Contains(engine.params.Query, "这里是审批节点") {
+		t.Fatalf("annotation grounding should remain in query:\n%s", engine.params.Query)
 	}
 	assertNoErrorEvent(t, events)
 }
@@ -203,5 +250,23 @@ func configureDrawVision(t *testing.T, store *runtimeconfig.Store) {
 		Enabled:  &enabled,
 	}, nil); err != nil {
 		t.Fatalf("configure vision: %v", err)
+	}
+}
+
+func configureDrawGenerationVision(t *testing.T, store *runtimeconfig.Store) {
+	t.Helper()
+	provider := "openai"
+	model := "gpt-4o-mini"
+	baseURL := "https://api.openai.com/v1"
+	apiKey := "generation-key"
+	vision := true
+	if _, err := store.UpdateGeneration(context.Background(), runtimeconfig.GenerationPatch{
+		Provider: &provider,
+		Model:    &model,
+		BaseURL:  &baseURL,
+		APIKey:   &apiKey,
+		Vision:   &vision,
+	}, nil); err != nil {
+		t.Fatalf("configure generation vision: %v", err)
 	}
 }

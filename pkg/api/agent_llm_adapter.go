@@ -186,9 +186,11 @@ func agentMsgToGenMsg(m agent.Message) []generationruntime.ChatMessage {
 
 	default: // user, system
 		text := agent.ExtractText(m.Content)
-		return []generationruntime.ChatMessage{
-			{Role: role, Content: generationruntime.TextContent(text)},
+		msg := generationruntime.ChatMessage{Role: role, Content: generationruntime.TextContent(text)}
+		if m.Role == agent.RoleUser {
+			msg.Images = agent.ExtractImages(m.Content)
 		}
+		return []generationruntime.ChatMessage{msg}
 	}
 }
 
