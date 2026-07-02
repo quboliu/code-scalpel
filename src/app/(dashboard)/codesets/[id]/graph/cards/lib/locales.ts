@@ -1397,9 +1397,9 @@ export const CARDS_LOCALE_OPTIONS: { code: CardsLocaleCode; label: string }[] = 
 ]
 
 export function resolveCardsLocaleCode(): CardsLocaleCode {
-    if (typeof window === 'undefined') return 'zh'
+    if (typeof window === 'undefined') return 'en'
     const stored = window.localStorage.getItem(CARDS_LOCALE_STORAGE_KEY)
-    return CARDS_LOCALE_OPTIONS.some((option) => option.code === stored) ? (stored as CardsLocaleCode) : 'zh'
+    return CARDS_LOCALE_OPTIONS.some((option) => option.code === stored) ? (stored as CardsLocaleCode) : 'en'
 }
 
 export function persistCardsLocaleCode(code: CardsLocaleCode): void {

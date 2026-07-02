@@ -17,9 +17,9 @@ export function isLocale(value: string | null | undefined): value is Locale {
     return value === 'en' || value === 'zh'
 }
 
-export function resolveLocalePreference(value: string | null | undefined, acceptLanguage?: string | null): Locale {
+export function resolveLocalePreference(value: string | null | undefined, _acceptLanguage?: string | null): Locale {
     if (isLocale(value)) return value
-    return (acceptLanguage || '').toLowerCase().trim().startsWith('zh') ? 'zh' : DEFAULT_LOCALE
+    return DEFAULT_LOCALE
 }
 
 export function isColorTheme(value: string | null | undefined): value is ColorTheme {

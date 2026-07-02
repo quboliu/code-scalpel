@@ -591,7 +591,7 @@ function HeroIllustration() {
 }
 
 export default function Home() {
-    const [lang, setLang] = useState<Language>('zh')
+    const [lang, setLang] = useState<Language>('en')
     const t = DICT[lang]
 
     return (

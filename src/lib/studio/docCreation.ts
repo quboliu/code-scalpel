@@ -35,7 +35,7 @@ export async function createDocPlan(input: {
   const body = {
     goal: input.goal,
     target_document_id: input.targetDocumentId,
-    output_language: 'zh',
+    output_language: 'en',
     apply_mode: 'confirm',
     operation_intent: input.operationIntent,
     plan_json: input.selectionAnchor ? { selection_anchor: input.selectionAnchor } : undefined,

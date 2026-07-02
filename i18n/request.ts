@@ -10,7 +10,7 @@ import {
 } from '../src/lib/preferences'
 
 /* Cookie-based locale, aligned with v2: no locale URL prefix. The cs_lang
-   cookie wins; first visit falls back to Accept-Language (zh-* -> zh, else en). */
+   cookie wins; first visit falls back to English. */
 
 export { DEFAULT_LOCALE, LOCALE_COOKIE, LOCALES, type Locale }
 
