@@ -1,0 +1,563 @@
+'use client'
+
+import { useEffect, useMemo, useState, type DragEvent, type JSX } from 'react'
+import {
+  Folder,
+  FolderOpen,
+  ChevronRight,
+  Plus,
+  Search,
+  X,
+  Pencil,
+  Trash2,
+  Check,
+  AtSign,
+  ChevronsLeft,
+} from 'lucide-react'
+
+import { type StudioNode, type FileType, fileTypeOf, ENGINE_EXT } from '@/lib/studio/store'
+import { canMoveNode, childrenOf, pathForNode } from '@/lib/studio/tree'
+import { FileTypeIcon } from '@/components/studio/FileTypeIcon'
+
+/* Left pane: the per-user Workspace tree (folders + mixed-type drafts) with a storage
+   quota footer. All naming is INLINE (no system dialogs): creating a file/folder drops you
+   straight into an inline rename; ✎ renames; deletion asks for inline confirmation; @ adds
+   the file to the AI chat context (⌘L). Mirrors the prototype's 资产 tree, HF-native. */
+
+type Props = {
+  nodes: StudioNode[]
+  loading: boolean
+  selectedId: string | null
+  onSelect: (id: string) => void
+  onCreateDraft: (parentId: string | null, type: FileType) => Promise<StudioNode>
+  onCreateFolder: (parentId: string | null) => Promise<StudioNode>
+  onRename: (id: string, name: string) => void
+  onDelete: (id: string) => void
+  onMove: (id: string, newParentId: string | null) => void
+  onAddReference: (node: StudioNode) => void
+  onCollapse?: () => void
+}
+
+type TreeContextMenu = {
+  nodeId: string
+  x: number
+  y: number
+  view: 'actions' | 'move'
+}
+
+const NEW_TYPES: { type: FileType; label: string }[] = [
+  { type: 'markdown', label: 'Markdown 文档' },
+  { type: 'mermaid', label: 'Mermaid 图' },
+  { type: 'excalidraw', label: 'Excalidraw 白板' },
+  { type: 'drawio', label: 'Draw.io 图' },
+  { type: 'd2', label: 'D2 图' },
+  { type: 'graphviz', label: 'Graphviz 图' },
+  { type: 'plantuml', label: 'PlantUML 图' },
+  { type: 'markmap', label: 'Markmap 脑图' },
+]
+
+const ROOT_DROP_TARGET = '__studio-root-drop__'
+
+export default function FileTree(props: Props) {
+  const { nodes } = props
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editingValue, setEditingValue] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const [contextMenu, setContextMenu] = useState<TreeContextMenu | null>(null)
+
+  const query = q.trim().toLowerCase()
+  const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes])
+  const selectedPath = pathForNode(nodes, props.selectedId).join(' / ')
+  const contextNode = contextMenu ? nodeById.get(contextMenu.nodeId) ?? null : null
+
+  const visibleIds = useMemo(() => {
+    if (!query) return null
+    const visible = new Set<string>()
+
+    function visit(node: StudioNode): boolean {
+      const selfMatches = node.name.toLowerCase().includes(query)
+      const childMatches = node.kind === 'folder' && childrenOf(nodes, node.id).some(visit)
+      if (selfMatches || childMatches) visible.add(node.id)
+      return selfMatches || childMatches
+    }
+
+    childrenOf(nodes, null).forEach(visit)
+    return visible
+  }, [nodes, query])
+
+  const moveTargets = useMemo(() => {
+    if (!contextNode) return []
+    return nodes
+      .filter((node) => node.kind === 'folder' && canMoveNode(nodes, contextNode.id, node.id))
+      .sort((a, b) => pathForNode(nodes, a.id).join(' / ').localeCompare(pathForNode(nodes, b.id).join(' / ')))
+  }, [contextNode, nodes])
+
+  useEffect(() => {
+    const closeContextMenu = () => setContextMenu(null)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setContextMenu(null)
+    }
+    window.addEventListener('click', closeContextMenu)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('click', closeContextMenu)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [])
+
+  const toggle = (id: string) =>
+    setExpanded((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+
+  function startEdit(node: StudioNode) {
+    setConfirmDeleteId(null)
+    setContextMenu(null)
+    setEditingId(node.id)
+    setEditingValue(node.name)
+  }
+  function commitEdit() {
+    if (editingId) props.onRename(editingId, editingValue)
+    setEditingId(null)
+  }
+  async function createAndEdit(parentId: string | null, make: () => Promise<StudioNode>) {
+    setMenuOpen(false)
+    setContextMenu(null)
+    if (parentId) {
+      setExpanded((cur) => new Set(cur).add(parentId))
+    }
+    const n = await make()
+    startEdit(n)
+  }
+
+  function requestMove(id: string, newParentId: string | null) {
+    if (!canMoveNode(nodes, id, newParentId)) {
+      setContextMenu(null)
+      return
+    }
+    if (newParentId) {
+      setExpanded((cur) => new Set(cur).add(newParentId))
+    }
+    setContextMenu(null)
+    props.onMove(id, newParentId)
+  }
+
+  function dragNodeId(event: DragEvent): string | null {
+    return event.dataTransfer.getData('text/plain') || draggingId
+  }
+
+  function onRootDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!draggingId || !canMoveNode(nodes, draggingId, null)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setDropTargetId(ROOT_DROP_TARGET)
+  }
+
+  function onRootDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    const id = dragNodeId(event)
+    if (id) requestMove(id, null)
+    setDraggingId(null)
+    setDropTargetId(null)
+  }
+
+  const render = (pid: string | null, depth: number): JSX.Element[] =>
+    childrenOf(nodes, pid)
+      .filter((node) => !visibleIds || visibleIds.has(node.id))
+      .flatMap((node) => {
+      const isFolder = node.kind === 'folder'
+      const open = expanded.has(node.id) || (!!query && !!visibleIds?.has(node.id))
+      const sel = node.id === props.selectedId
+      const editing = node.id === editingId
+      const confirming = node.id === confirmDeleteId
+      const t = isFolder ? null : fileTypeOf(node)
+      const dropActive = dropTargetId === node.id
+      const row = (
+        <div
+          key={node.id}
+          draggable={!editing}
+          title={pathForNode(nodes, node.id).join(' / ')}
+          onClick={() => {
+            if (editing) return
+            isFolder ? toggle(node.id) : props.onSelect(node.id)
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            setMenuOpen(false)
+            setConfirmDeleteId(null)
+            setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY, view: 'actions' })
+          }}
+          onDragStart={(event) => {
+            if (editing) {
+              event.preventDefault()
+              return
+            }
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', node.id)
+            setDraggingId(node.id)
+            setContextMenu(null)
+          }}
+          onDragEnd={() => {
+            setDraggingId(null)
+            setDropTargetId(null)
+          }}
+          onDragOver={(event) => {
+            if (!isFolder) {
+              event.stopPropagation()
+              setDropTargetId(null)
+              return
+            }
+            if (!draggingId || !canMoveNode(nodes, draggingId, node.id)) return
+            event.preventDefault()
+            event.stopPropagation()
+            event.dataTransfer.dropEffect = 'move'
+            setDropTargetId(node.id)
+          }}
+          onDrop={(event) => {
+            if (!isFolder) {
+              event.preventDefault()
+              event.stopPropagation()
+              setDraggingId(null)
+              setDropTargetId(null)
+              return
+            }
+            event.preventDefault()
+            event.stopPropagation()
+            const id = dragNodeId(event)
+            if (id) requestMove(id, node.id)
+            setDraggingId(null)
+            setDropTargetId(null)
+          }}
+          className={`group flex items-center gap-1.5 rounded-md py-1 pr-1.5 text-[13px] transition-colors ${
+            editing ? '' : 'cursor-pointer'
+          } ${
+            dropActive
+              ? 'bg-blue-50 ring-1 ring-blue-200 dark:bg-blue-950/40 dark:ring-blue-800'
+              : ''
+          } ${
+            sel && !editing
+              ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
+              : 'hover:bg-gray-100 dark:hover:bg-gray-800'
+          }`}
+          style={{ paddingLeft: 8 + depth * 14 }}
+        >
+          {isFolder ? (
+            <>
+              <ChevronRight
+                size={13}
+                className={`flex-none text-gray-400 transition-transform ${open ? 'rotate-90' : ''}`}
+              />
+              {open ? (
+                <FolderOpen size={14} className="flex-none text-gray-400" />
+              ) : (
+                <Folder size={14} className="flex-none text-gray-400" />
+              )}
+            </>
+          ) : (
+            <>
+              <span className="w-[13px] flex-none" />
+              <FileTypeIcon type={t!} className="flex-none" />
+            </>
+          )}
+
+          {editing ? (
+            <input
+              autoFocus
+              value={editingValue}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => setEditingValue(e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitEdit()
+                else if (e.key === 'Escape') setEditingId(null)
+              }}
+              className="min-w-0 flex-1 rounded border border-blue-400 bg-white px-1 text-[13px] outline-none dark:bg-gray-900"
+            />
+          ) : (
+            <span className="flex-1 truncate">
+              {node.name}
+              {t && <span className="text-gray-400 dark:text-gray-500">.{ENGINE_EXT[t]}</span>}
+            </span>
+          )}
+
+          {!editing && confirming && (
+            <span className="flex flex-none items-center gap-0.5">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setConfirmDeleteId(null)
+                  props.onDelete(node.id)
+                }}
+                className="rounded p-0.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                title="确认删除"
+              >
+                <Check size={13} />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setConfirmDeleteId(null)
+                }}
+                className="rounded p-0.5 text-gray-400 hover:text-gray-700"
+                title="取消"
+              >
+                <X size={13} />
+              </button>
+            </span>
+          )}
+
+          {!editing && !confirming && (
+            <span className="hidden flex-none items-center gap-0.5 group-hover:flex">
+              {!isFolder && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    props.onAddReference(node)
+                  }}
+                  className="rounded p-0.5 text-gray-400 hover:text-blue-600"
+                  title="加入 AI 对话 (⌘L)"
+                >
+                  <AtSign size={12} />
+                </button>
+              )}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  startEdit(node)
+                }}
+                className="rounded p-0.5 text-gray-400 hover:text-blue-600"
+                title="重命名"
+              >
+                <Pencil size={12} />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setConfirmDeleteId(node.id)
+                }}
+                className="rounded p-0.5 text-gray-400 hover:text-rose-500"
+                title="删除"
+              >
+                <Trash2 size={12} />
+              </button>
+            </span>
+          )}
+        </div>
+      )
+      if (!isFolder || !open) return [row]
+
+      const childRows = render(node.id, depth + 1)
+      if (childRows.length > 0 || query) return [row, ...childRows]
+
+      return [
+        row,
+        <div
+          key={`${node.id}-empty`}
+          className="py-1 pr-1.5 text-[12px] text-gray-400"
+          style={{ paddingLeft: 8 + (depth + 1) * 14 }}
+        >
+          空文件夹
+        </div>,
+      ]
+    })
+
+  const rootRows = render(null, 0)
+
+  return (
+    <section className="flex h-full min-h-0 w-[264px] flex-none flex-col border-r border-gray-100 dark:border-gray-800">
+      <div className="flex items-center justify-between px-3.5 pb-2.5 pt-3.5">
+        <span className="flex items-center gap-2">
+          <span className="text-[13px] font-semibold tracking-wide">资产</span>
+          <span className="font-mono text-[11px] text-gray-400">{nodes.length} 项</span>
+        </span>
+        {props.onCollapse && (
+          <button
+            onClick={props.onCollapse}
+            className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+            title="收起资产"
+          >
+            <ChevronsLeft size={14} />
+          </button>
+        )}
+      </div>
+
+      {selectedPath && (
+        <div className="-mt-1 truncate px-3.5 pb-2 text-[11px] text-gray-400" title={selectedPath}>
+          {selectedPath}
+        </div>
+      )}
+
+      <div className="px-3.5 pb-2">
+        <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-gray-400 dark:border-gray-800 dark:bg-gray-900">
+          <Search size={13} />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="搜索文件…"
+            className="w-full bg-transparent text-[12px] text-gray-700 outline-none dark:text-gray-200"
+          />
+        </div>
+      </div>
+
+      <div className="relative px-3.5 pb-2">
+        <button
+          onClick={() => setMenuOpen((v) => !v)}
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 py-1.5 text-[12px] text-gray-500 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+        >
+          <Plus size={13} /> 新建
+        </button>
+        {menuOpen && (
+          <div className="absolute left-3.5 right-3.5 z-20 mt-1 rounded-lg border border-gray-100 bg-white py-1 shadow-lg dark:border-gray-800 dark:bg-gray-900">
+            <button
+              onClick={() => createAndEdit(null, () => props.onCreateFolder(null))}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] hover:bg-gray-50 dark:hover:bg-gray-800"
+            >
+              <Folder size={13} className="text-gray-400" /> 文件夹
+            </button>
+            <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+            {NEW_TYPES.map((x) => (
+              <button
+                key={x.type}
+                onClick={() => createAndEdit(null, () => props.onCreateDraft(null, x.type))}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                <FileTypeIcon type={x.type} size={13} className="flex-none" /> {x.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div
+        className={`no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2 transition-colors ${
+          dropTargetId === ROOT_DROP_TARGET ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
+        }`}
+        onDragOver={onRootDragOver}
+        onDrop={onRootDrop}
+      >
+        {props.loading ? (
+          <div className="px-2 py-4 text-[12px] text-gray-400">加载中…</div>
+        ) : rootRows.length > 0 ? (
+          rootRows
+        ) : (
+          <div className="px-2 py-4 text-[12px] text-gray-400">{query ? '没有匹配文件' : '还没有文件，先新建一个草稿。'}</div>
+        )}
+      </div>
+
+      {contextMenu && contextNode && (
+        <div
+          className="fixed z-50 w-[238px] overflow-hidden rounded-lg border border-gray-100 bg-white py-1 text-[12px] shadow-lg dark:border-gray-800 dark:bg-gray-900"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {contextMenu.view === 'actions' ? (
+            <>
+              <div className="truncate px-3 py-1.5 text-[11px] font-medium text-gray-400">{contextNode.name}</div>
+              {contextNode.kind !== 'folder' && (
+                <button
+                  onClick={() => {
+                    props.onAddReference(contextNode)
+                    setContextMenu(null)
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                >
+                  <AtSign size={13} className="text-blue-500" /> 加入 AI 对话
+                </button>
+              )}
+              {contextNode.kind === 'folder' && (
+                <>
+                  <button
+                    onClick={() => createAndEdit(contextNode.id, () => props.onCreateFolder(contextNode.id))}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                  >
+                    <Folder size={13} className="text-gray-400" /> 新建文件夹
+                  </button>
+                  <button
+                    onClick={() => createAndEdit(contextNode.id, () => props.onCreateDraft(contextNode.id, 'markdown'))}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                  >
+                    <FileTypeIcon type="markdown" size={13} className="flex-none" /> 新建 Markdown
+                  </button>
+                </>
+              )}
+              <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+              <button
+                onClick={() => setContextMenu((cur) => (cur ? { ...cur, view: 'move' } : cur))}
+                className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                <span>移动到…</span>
+                <ChevronRight size={13} className="text-gray-400" />
+              </button>
+              <button
+                onClick={() => startEdit(contextNode)}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                <Pencil size={13} className="text-gray-400" /> 重命名
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmDeleteId(contextNode.id)
+                  setContextMenu(null)
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              >
+                <Trash2 size={13} /> 删除
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => setContextMenu((cur) => (cur ? { ...cur, view: 'actions' } : cur))}
+                className="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                <ChevronRight size={13} className="rotate-180" /> 移动到…
+              </button>
+              <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+              {canMoveNode(nodes, contextNode.id, null) && (
+                <button
+                  onClick={() => requestMove(contextNode.id, null)}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                >
+                  <Folder size={13} className="text-gray-400" /> 顶层
+                </button>
+              )}
+              <div className="max-h-[240px] overflow-y-auto">
+                {moveTargets.map((folder) => (
+                  <button
+                    key={folder.id}
+                    onClick={() => requestMove(contextNode.id, folder.id)}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                  >
+                    <Folder size={13} className="flex-none text-gray-400" />
+                    <span className="truncate">{pathForNode(nodes, folder.id).join(' / ')}</span>
+                  </button>
+                ))}
+              </div>
+              {!canMoveNode(nodes, contextNode.id, null) && moveTargets.length === 0 && (
+                <div className="px-3 py-2 text-[11px] text-gray-400">没有可移动的目标文件夹</div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="flex-none border-t border-gray-100 px-3.5 py-2.5 dark:border-gray-800">
+        <div className="flex items-center justify-between text-[11px] text-gray-400">
+          <span>存储空间</span>
+          <span className="font-mono">3.2 / 10 GB</span>
+        </div>
+        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+          <div className="h-full rounded-full bg-blue-500" style={{ width: '32%' }} />
+        </div>
+      </div>
+    </section>
+  )
+}

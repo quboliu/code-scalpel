@@ -1,0 +1,441 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { EditorView } from '@codemirror/view'
+import { ChevronsLeft, ChevronsRight, ListTree } from 'lucide-react'
+
+import MarkdownEditor from './editors/MarkdownEditor'
+import { MarkdownOutline } from './MarkdownOutline'
+import { MarkdownStyleMenu } from './MarkdownStyleMenu'
+import { extractMarkdownHeadings } from '@/lib/studio/markdownHeadings'
+import {
+  MARKDOWN_OUTLINE_SCROLL_OFFSET,
+  findActiveMarkdownHeading,
+  findMarkdownHeadingElement,
+  scrollMarkdownHeadingIntoContainer,
+} from '@/lib/studio/markdownScrollSync'
+import {
+  readReaderPreferences,
+  writeReaderPreferences,
+  type StudioReaderPreferences,
+} from '@/lib/studio/readerPreferences'
+import MermaidPreview from './editors/MermaidPreview'
+import ServerRenderPreview from './editors/ServerRenderPreview'
+import GraphvizPreview from './editors/GraphvizPreview'
+import MarkmapPreview from './editors/MarkmapPreview'
+import ExcalidrawBoard from './editors/ExcalidrawBoard'
+import DrawioBoard from './editors/DrawioBoard'
+import AnnotationOverlay from './AnnotationOverlay'
+import type { AnnotationMark, AnnotationTool, CanvasAnnotation } from '@/lib/studio/annotations'
+import { type StudioNode, fileTypeOf, familyOf, MODES, ENGINE_LABEL, ENGINE_COLOR } from '@/lib/studio/store'
+import { composeAnnotatedPng, type VisualBoardExport, type VisualImageExporter } from '@/lib/studio/annotatedImage'
+import type { DrawioGraphHitter } from '@/lib/studio/drawioGraphHit'
+import type { ExcalidrawHitter } from '@/lib/studio/excalidrawHit'
+import type { ContentCommitMeta, SaveState } from '@/lib/studio/contentCommit'
+
+/* Center pane: the type-aware Canvas. Mounts an editor by the opened file's family
+   (markdown 源码/Live/阅读 · DSL 源码/预览 · visual 编辑/预览), carries the shared annotation
+   overlay (光标/框选/画笔/评论). Content is controlled by StudioShell (single source of truth
+   so the AI Capture bundle sees live source). */
+
+const TOOLS: { id: AnnotationTool; label: string }[] = [
+  { id: 'cursor', label: '光标' },
+  { id: 'marquee', label: '框选' },
+  { id: 'pen', label: '画笔' },
+  { id: 'comment', label: '评论' },
+]
+
+/* Shared id prefix so the outline (extractMarkdownHeadings on the source) and the reading
+   view (MarkdownView's h1..h6 ids) agree on the same anchor ids. */
+const HEADING_PREFIX = 'studio-md-'
+
+function bboxOf(mark: AnnotationMark): { x: number; y: number; w: number; h: number } {
+  if (mark.kind === 'marquee') return { x: mark.x, y: mark.y, w: mark.w, h: mark.h }
+  if (mark.kind === 'point') return { x: mark.x, y: mark.y, w: 0, h: 0 }
+  const xs = mark.points.map((p) => p.x)
+  const ys = mark.points.map((p) => p.y)
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
+}
+
+function markViewportRect(mark: AnnotationMark, overlay: HTMLElement): { left: number; top: number; right: number; bottom: number } {
+  const root = overlay.getBoundingClientRect()
+  const bb = bboxOf(mark)
+  return {
+    left: root.left + bb.x,
+    top: root.top + bb.y,
+    right: root.left + bb.x + bb.w,
+    bottom: root.top + bb.y + bb.h,
+  }
+}
+
+export default function CanvasPane({
+  node,
+  value,
+  commitMeta,
+  onChange,
+  annotations,
+  onCommitAnnotation,
+  annotationsProcessing = false,
+  saveState,
+  onSaveNow,
+  onVisualExporterChange,
+}: {
+  node: StudioNode | null
+  value: string
+  commitMeta: ContentCommitMeta
+  onChange: (v: string) => void
+  annotations: CanvasAnnotation[]
+  onCommitAnnotation: (a: CanvasAnnotation) => void
+  annotationsProcessing?: boolean
+  saveState: SaveState
+  onSaveNow: () => void
+  onVisualExporterChange?: (exporter: VisualImageExporter | null) => void
+}) {
+  const [mode, setMode] = useState('source')
+  const [tool, setTool] = useState<AnnotationTool>('cursor')
+
+  const t = node ? fileTypeOf(node) : null
+  const family = t ? familyOf(t) : 'markdown'
+
+  // Resolve a geometric mark → the text/labels under it (the no-vision floor).
+  const mdViewRef = useRef<EditorView | null>(null)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const boardExporterRef = useRef<(() => Promise<VisualBoardExport | null>) | null>(null)
+  const drawioGraphHitterRef = useRef<DrawioGraphHitter | null>(null)
+  const excalidrawHitterRef = useRef<ExcalidrawHitter | null>(null)
+  const setBoardExporter = useCallback((exporter: (() => Promise<VisualBoardExport | null>) | null) => {
+    boardExporterRef.current = exporter
+  }, [])
+  const setDrawioGraphHitter = useCallback((hitter: DrawioGraphHitter | null) => {
+    drawioGraphHitterRef.current = hitter
+  }, [])
+  const setExcalidrawHitter = useCallback((hitter: ExcalidrawHitter | null) => {
+    excalidrawHitterRef.current = hitter
+  }, [])
+  async function resolveSelection(
+    mark: AnnotationMark,
+    overlay: HTMLElement,
+  ): Promise<{ selectedText?: string; targets?: CanvasAnnotation['targets'] } | undefined> {
+    const rect = markViewportRect(mark, overlay)
+    // markdown: the source text under the mark (CM6 coordinate mapping).
+    const v = mdViewRef.current
+    if (family === 'markdown' && v) {
+      const from = v.posAtCoords({ x: rect.left, y: rect.top })
+      const to = v.posAtCoords({ x: rect.right, y: rect.bottom })
+      if (from != null && to != null) {
+        const text = v.state.doc.sliceString(Math.min(from, to), Math.max(from, to)).trim()
+        if (text) return { selectedText: text.slice(0, 2000) }
+      }
+    }
+    // drawio: resolved from the source XML's own geometry + draw.io's reported view transform
+    // (drawioGraphHit.ts) — draw.io's embed iframe never exposes a live graph instance to
+    // reach into, so this is the sole hit-testing path (available as soon as the board mounts,
+    // not just a best-effort fallback).
+    if (family === 'visual' && t === 'drawio' && bodyRef.current) {
+      const hitter = drawioGraphHitterRef.current
+      return { targets: hitter ? await hitter(mark) : [] }
+    }
+    if (family === 'visual' && t === 'excalidraw') {
+      const hitter = excalidrawHitterRef.current
+      return { targets: hitter ? hitter(mark) : [] }
+    }
+    // DSL diagrams: the labels of the rendered SVG <text> nodes the mark covers (no source
+    // map needed — works for mermaid / d2 / graphviz / plantuml previews).
+    if (family === 'dsl' && bodyRef.current) {
+      const hit = Array.from(bodyRef.current.querySelectorAll('svg text'))
+        .filter((el) => {
+          const r = el.getBoundingClientRect()
+          return r.right >= rect.left && r.left <= rect.right && r.bottom >= rect.top && r.top <= rect.bottom
+        })
+        .map((el) => (el.textContent || '').trim())
+        .filter(Boolean)
+      if (hit.length) return { selectedText: hit.join(' / ').slice(0, 2000) }
+    }
+    return undefined
+  }
+
+  useEffect(() => {
+    if (!node) return
+    const nextType = fileTypeOf(node)
+    setMode(nextType === 'drawio' ? 'preview' : MODES[familyOf(nextType)][0].id)
+  }, [node])
+
+  useEffect(() => {
+    if (!onVisualExporterChange) return
+    if (family !== 'visual' || t !== 'excalidraw') {
+      onVisualExporterChange(null)
+      return
+    }
+    const exporter: VisualImageExporter = async (items) => {
+      const root = bodyRef.current
+      const exportBase = boardExporterRef.current
+      if (!root) throw new Error('画布容器尚未就绪，无法导出画布图片。')
+      if (!exportBase) throw new Error('画布图片导出器尚未就绪，请稍候重试。')
+      const rect = root.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) throw new Error('画布尺寸无效，无法导出画布图片。')
+      const baseDataUrl = await exportBase()
+      if (!baseDataUrl) throw new Error('Draw.io 没有返回画布图片。')
+      const composed = await composeAnnotatedPng(baseDataUrl, items, { width: rect.width, height: rect.height })
+      if (!composed) throw new Error('画布图片合成失败，请稍候重试。')
+      return composed
+    }
+    onVisualExporterChange(exporter)
+    return () => onVisualExporterChange(null)
+  }, [family, onVisualExporterChange, t])
+
+  // Reading experience: reader preferences (persisted) + outline + scroll-sync,
+  // ported from code-scalpel's Codesets Profile reader.
+  const isMarkdown = family === 'markdown'
+  const [prefs, setPrefs] = useState<StudioReaderPreferences>(() => readReaderPreferences())
+  const [activeHeadingId, setActiveHeadingId] = useState('')
+  useEffect(() => {
+    writeReaderPreferences(prefs)
+  }, [prefs])
+
+  const headings = useMemo(
+    () => (isMarkdown ? extractMarkdownHeadings(value, HEADING_PREFIX) : []),
+    [isMarkdown, value],
+  )
+
+  useEffect(() => {
+    setActiveHeadingId(headings[0]?.id || '')
+  }, [headings])
+
+  // Active-heading highlight follows scroll — reading mode only (h1..h6 exist in the DOM).
+  useEffect(() => {
+    const container = scrollRef.current
+    if (!container || !isMarkdown || mode !== 'reading' || headings.length === 0) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const current = findActiveMarkdownHeading(headings, container)
+      setActiveHeadingId((prev) => (prev === current ? prev : current))
+    }
+    const onScroll = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(update)
+    }
+    update()
+    container.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll, { passive: true })
+    return () => {
+      container.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [headings, isMarkdown, mode])
+
+  const jumpToHeading = useCallback(
+    (headingId: string) => {
+      const container = scrollRef.current
+      if (!container) return
+      if (mode === 'reading') {
+        const target = findMarkdownHeadingElement(container, headingId)
+        if (!target) return
+        scrollMarkdownHeadingIntoContainer(container, target, { behavior: 'smooth' })
+        setActiveHeadingId(headingId)
+        return
+      }
+      // 源码 / Live: scroll the CodeMirror body (laid out full-height inside the same scroll
+      // container — .cm-scroller is overflow:visible) to the heading's source line. Use
+      // lineBlockAt (height-map based, works for lines OUTSIDE the rendered viewport) rather
+      // than coordsAtPos (which returns null for un-rendered lines → the reason a plain
+      // top→bottom jump silently did nothing).
+      const view = mdViewRef.current
+      const heading = headings.find((h) => h.id === headingId)
+      if (!view || !heading) return
+      const lineNumber = Math.min(heading.line + 1, view.state.doc.lines)
+      const pos = view.state.doc.line(lineNumber).from
+      const block = view.lineBlockAt(pos)
+      const contentTop =
+        view.contentDOM.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
+      container.scrollTo({ top: Math.max(0, contentTop + block.top - MARKDOWN_OUTLINE_SCROLL_OFFSET), behavior: 'smooth' })
+      setActiveHeadingId(headingId)
+    },
+    [headings, mode],
+  )
+
+  if (!node || !t) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-gray-400">
+        从左侧选择或新建一个文件
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-none items-center gap-3 border-b border-gray-100 px-4 py-2 dark:border-gray-800">
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: ENGINE_COLOR[t] }} />
+          <span className="text-[13px] font-medium">{node.name}</span>
+          <span className="font-mono text-[10px] text-gray-400">{ENGINE_LABEL[t]}</span>
+        </div>
+        <div className="flex-1" />
+        <span className="flex items-center gap-1.5 text-[11px] text-gray-400">
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              saveState === 'saved' ? 'bg-emerald-500' : saveState === 'saving' ? 'bg-amber-400' : saveState === 'error' ? 'bg-rose-500' : 'bg-gray-300'
+            }`}
+          />
+          {saveState === 'saving' ? '保存中…' : saveState === 'saved' ? '已保存' : saveState === 'error' ? '保存失败，改动可能未同步' : '未改动'}
+        </span>
+        <button
+          onClick={onSaveNow}
+          className="rounded-lg border border-gray-200 px-2.5 py-1 text-[12px] text-gray-600 hover:border-blue-300 hover:text-blue-600 dark:border-gray-700 dark:text-gray-300"
+        >
+          {saveState === 'error' ? '重试' : '保存'}
+        </button>
+        <div className="flex items-center rounded-lg bg-gray-100 p-0.5 text-[12px] dark:bg-gray-800">
+          {MODES[family].map((m) => (
+            <button
+              key={m.id}
+              onClick={() => setMode(m.id)}
+              className={`rounded-md px-2.5 py-1 transition ${
+                mode === m.id
+                  ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-950 dark:text-gray-100'
+                  : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-0.5 rounded-lg border border-gray-200 p-0.5 dark:border-gray-800">
+          {TOOLS.map((x) => (
+            <button
+              key={x.id}
+              onClick={() => setTool(x.id)}
+              title={x.label}
+              className={`rounded-md px-2 py-1 text-[12px] transition ${
+                tool === x.id
+                  ? 'bg-emerald-500 text-white'
+                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+        {isMarkdown && (
+          <MarkdownStyleMenu
+            preferences={prefs}
+            onTypographyChange={(typography) => setPrefs((p) => ({ ...p, typography }))}
+            onLineSpacingChange={(lineSpacing) => setPrefs((p) => ({ ...p, lineSpacing }))}
+            onSmallTextChange={(smallText) => setPrefs((p) => ({ ...p, smallText }))}
+            onFullWidthChange={(fullWidth) => setPrefs((p) => ({ ...p, fullWidth }))}
+            onOutlineOpenChange={(outlineOpen) => setPrefs((p) => ({ ...p, outlineOpen }))}
+          />
+        )}
+      </div>
+
+      <div className="flex min-h-0 flex-1">
+        {isMarkdown &&
+          (prefs.outlineOpen ? (
+            <aside className="hidden min-h-0 w-[248px] flex-none flex-col border-r border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950 lg:flex">
+              <div className="flex h-10 flex-none items-center justify-between border-b border-gray-100 px-3 dark:border-gray-800">
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                  <ListTree size={13} /> 大纲
+                </span>
+                <button
+                  onClick={() => setPrefs((p) => ({ ...p, outlineOpen: false }))}
+                  title="收起大纲"
+                  className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                >
+                  <ChevronsLeft size={14} />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <MarkdownOutline
+                  headings={headings}
+                  activeHeadingId={activeHeadingId}
+                  onJump={(headingId, event) => {
+                    event.preventDefault()
+                    jumpToHeading(headingId)
+                  }}
+                />
+              </div>
+            </aside>
+          ) : (
+            <div className="hidden w-9 flex-none flex-col items-center border-r border-gray-100 py-3 dark:border-gray-800 lg:flex">
+              <button
+                onClick={() => setPrefs((p) => ({ ...p, outlineOpen: true }))}
+                title="展开大纲"
+                className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+              >
+                <ChevronsRight size={16} />
+              </button>
+            </div>
+          ))}
+
+        <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-hidden bg-gray-50/40 dark:bg-gray-950">
+        {family === 'visual' ? (
+          <div className="h-full w-full">
+            {t === 'excalidraw' && (
+              <ExcalidrawBoard
+                key={node.id}
+                documentKey={node.id}
+                value={value}
+                commitMeta={commitMeta}
+                readOnly={mode === 'preview'}
+                onChange={onChange}
+                onExporterChange={setBoardExporter}
+                onHitterChange={setExcalidrawHitter}
+              />
+            )}
+            {t === 'drawio' && (
+              <DrawioBoard
+                key={node.id}
+                value={value}
+                commitMeta={commitMeta}
+                readOnly={mode !== 'edit'}
+                onChange={onChange}
+                onGraphHitterChange={setDrawioGraphHitter}
+              />
+            )}
+          </div>
+        ) : (
+          <div ref={scrollRef} className="h-full overflow-y-auto">
+            {family === 'markdown' && (
+              <MarkdownEditor
+                value={value}
+                mode={mode}
+                onChange={onChange}
+                onViewChange={(v) => (mdViewRef.current = v)}
+                preferences={prefs}
+                headingIdPrefix={HEADING_PREFIX}
+              />
+            )}
+            {family === 'dsl' && mode === 'source' && (
+              <textarea
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                spellCheck={false}
+                className="block h-full w-full resize-none bg-transparent px-6 py-6 font-mono text-[13px] leading-relaxed outline-none"
+              />
+            )}
+            {family === 'dsl' && mode !== 'source' && t === 'mermaid' && <MermaidPreview source={value} />}
+            {family === 'dsl' && mode !== 'source' && (t === 'd2' || t === 'plantuml') && (
+              <ServerRenderPreview engine={t} source={value} />
+            )}
+            {family === 'dsl' && mode !== 'source' && t === 'graphviz' && <GraphvizPreview source={value} />}
+            {family === 'dsl' && mode !== 'source' && t === 'markmap' && <MarkmapPreview key={node.id} source={value} />}
+          </div>
+        )}
+        <AnnotationOverlay
+          tool={tool}
+          nodeId={node.id}
+          annotations={annotations}
+          annotationsProcessing={annotationsProcessing}
+          onCommit={onCommitAnnotation}
+          onDone={() => setTool('cursor')}
+          resolve={resolveSelection}
+        />
+        </div>
+      </div>
+    </div>
+  )
+}

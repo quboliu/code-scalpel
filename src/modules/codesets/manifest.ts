@@ -30,7 +30,7 @@ export const codesetsModule = defineModule({
                 point: 'workbench.launcher',
                 value: {
                     launcher: 'code',
-                    href: '/workbench/code',
+                    href: '/studio',
                     titleKey: 'workbench.home.newCode.title',
                     descriptionKey: 'workbench.home.newCode.desc',
                     iconName: 'code-2',

@@ -30,7 +30,7 @@ export const docCollectionsModule = defineModule({
                 point: 'workbench.launcher',
                 value: {
                     launcher: 'doc',
-                    href: '/workbench/doc',
+                    href: '/studio',
                     titleKey: 'workbench.home.newDoc.title',
                     descriptionKey: 'workbench.home.newDoc.desc',
                     iconName: 'file-text',

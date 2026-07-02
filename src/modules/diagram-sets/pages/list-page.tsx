@@ -224,7 +224,7 @@ export default function DiagramSetsPage() {
             ? String(total)
             : `${sortedItems.length} / ${total}`
     const headerAction = (
-        <Link href="/workbench/draw">
+        <Link href="/studio">
             <Button size="sm" className="gap-1.5 rounded-full px-3.5">
                 <Plus className="h-3.5 w-3.5" />
                 {zh ? '新建图' : 'New diagram'}
@@ -739,7 +739,7 @@ function EmptyMine({ locale, hasSpaceFiles }: { locale: Locale; hasSpaceFiles: b
                         {zh ? '去 Market 浏览' : 'Browse Market'}
                     </Button>
                 </Link>
-                <Link href="/workbench/draw">
+                <Link href="/studio">
                     <Button size="sm" className="gap-1.5 rounded-full px-3.5">
                         <Plus className="h-3.5 w-3.5" />
                         {zh ? '新建图' : 'New diagram'}

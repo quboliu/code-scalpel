@@ -7,6 +7,7 @@ const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
 const nextConfig = {
     // Enable standalone output for Docker
     output: 'standalone',
+    skipTrailingSlashRedirect: true,
 
     // Transpile Excalidraw / D2 packages (ESM + browser APIs; @terrastruct/d2 also has a
     // broken package.json exports field that webpack rejects unless transpiled)
@@ -34,6 +35,16 @@ const nextConfig = {
     async redirects() {
         return [
             {
+                source: '/workbench/:path*',
+                destination: '/studio',
+                permanent: true,
+            },
+            {
+                source: '/workbench',
+                destination: '/studio',
+                permanent: true,
+            },
+            {
                 source: '/projects/:path*',
                 destination: '/codesets/:path*',
                 permanent: true,
@@ -58,6 +69,14 @@ const nextConfig = {
                 destination: '/tasks',
                 permanent: true,
             },
+        ]
+    },
+
+    async rewrites() {
+        const upstream = process.env.DRAWIO_UPSTREAM || 'http://drawio:8080'
+        return [
+            { source: '/draw', destination: `${upstream}/draw` },
+            { source: '/draw/:path*', destination: `${upstream}/draw/:path*` },
         ]
     },
 }

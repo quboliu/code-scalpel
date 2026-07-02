@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { api, type User } from '@/lib/api'
+import { SESSION_MAX_AGE, TOKEN_COOKIE } from '@/lib/authConstants'
 
 interface AuthState {
     user: User | null;
@@ -15,6 +16,16 @@ interface AuthState {
     checkAuth: () => Promise<void>;
 }
 
+function persistSessionToken(token: string) {
+    localStorage.setItem('token', token);
+    document.cookie = `${TOKEN_COOKIE}=${token}; path=/; max-age=${SESSION_MAX_AGE}; samesite=lax`;
+}
+
+function clearSessionToken() {
+    localStorage.removeItem('token');
+    document.cookie = `${TOKEN_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
 export const useAuthStore = create<AuthState>()(
     persist(
         (set, get) => ({
@@ -27,7 +38,7 @@ export const useAuthStore = create<AuthState>()(
                 set({ isLoading: true });
                 try {
                     const response = await api.auth.login({ email, password });
-                    localStorage.setItem('token', response.token);
+                    persistSessionToken(response.token);
                     set({
                         user: response.user,
                         token: response.token,
@@ -48,7 +59,7 @@ export const useAuthStore = create<AuthState>()(
                         password,
                         display_name: displayName,
                     });
-                    localStorage.setItem('token', response.token);
+                    persistSessionToken(response.token);
                     set({
                         user: response.user,
                         token: response.token,
@@ -62,7 +73,7 @@ export const useAuthStore = create<AuthState>()(
             },
 
             logout: () => {
-                localStorage.removeItem('token');
+                clearSessionToken();
                 set({
                     user: null,
                     token: null,
@@ -79,13 +90,14 @@ export const useAuthStore = create<AuthState>()(
 
                 try {
                     const user = await api.auth.me();
+                    persistSessionToken(token);
                     set({
                         user,
                         token,
                         isAuthenticated: true,
                     });
                 } catch {
-                    localStorage.removeItem('token');
+                    clearSessionToken();
                     set({
                         user: null,
                         token: null,

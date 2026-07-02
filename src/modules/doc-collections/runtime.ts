@@ -14,13 +14,13 @@ export const docCollectionsRuntime = {
                 iconName: 'file-text',
                 iconClassName: 'border-violet-100 bg-violet-50 text-violet-700',
                 create: {
-                    href: '/workbench/doc',
+                    href: '/studio',
                     labelKey: 'studio.assets.newDoc',
                     order: 20,
                     iconName: 'file-text',
                 },
                 openAsset: (asset, { router }) => {
-                    router.push(`/workbench/doc?doc=${encodeURIComponent(asset.id)}`)
+                    router.push('/studio')
                 },
                 activeAssetFromLocation: (location) => {
                     const doc = new URLSearchParams(location.search).get('doc')

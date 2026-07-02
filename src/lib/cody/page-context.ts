@@ -90,7 +90,7 @@ const GLOBAL_NAV_ACTIONS: PageAction[] = [
     { id: 'nav.skills', label: '技能', description: '前往技能（Skills）页', kind: 'navigate', to: '/skills' },
     { id: 'nav.tack', label: 'Tack', description: '前往 Tack（工具/工作流/记忆等）页', kind: 'navigate', to: '/tack' },
     { id: 'nav.tasks', label: '任务', description: '前往任务列表页', kind: 'navigate', to: '/tasks' },
-    { id: 'nav.workbench', label: '工作台', description: '前往工作台（code/doc/draw）', kind: 'navigate', to: '/workbench' },
+    { id: 'nav.workbench', label: 'Studio', description: '前往 Studio 创作工作台', kind: 'navigate', to: '/studio' },
 ]
 
 const ROUTE_TABLE: RouteEntry[] = [
@@ -195,14 +195,12 @@ const ROUTE_TABLE: RouteEntry[] = [
         ],
     },
     {
-        test: /^\/workbench(?:\/[^/]+)?(?:\/.*)?$/,
+        test: /^\/studio(?:\/.*)?$/,
         module: 'workbench',
-        title: '工作台',
-        description: '工作台：code / doc / draw 三类沉浸式工作区。',
+        title: 'Studio',
+        description: 'Studio：文档、图表与 AI 协同创作工作区。',
         actions: () => [
-            { id: 'workbench.code', label: 'Code 工作台', description: '前往 code 工作台', kind: 'navigate', to: '/workbench/code' },
-            { id: 'workbench.doc', label: 'Doc 工作台', description: '前往 doc 工作台', kind: 'navigate', to: '/workbench/doc' },
-            { id: 'workbench.draw', label: 'Draw 工作台', description: '前往 draw 工作台', kind: 'navigate', to: '/workbench/draw' },
+            { id: 'workbench.studio', label: 'Studio', description: '前往 Studio', kind: 'navigate', to: '/studio' },
         ],
     },
     {
@@ -238,8 +236,8 @@ export function resolveActionTarget(to: string, params?: Record<string, unknown>
  * registry 本身保持稳定全集，绝不按路由增删。
  *
  * 主对象推导规则（其余路由返回 null，即只用稳定 registry，无默认引用）：
- *   - /workbench/draw（hash #diagram=<id> / #load-diagram=<id> 打开了某图）→ @diagram_set:<id>
- *   - /workbench/doc（query ?doc=<id> 打开了某文档）→ @document:<id>
+ *   - /studio（hash #diagram=<id> / #load-diagram=<id> 打开了某图）→ @diagram_set:<id>
+ *   - /studio（query ?doc=<id> 打开了某文档）→ @document:<id>
  *   - /codesets/<id>/*（path 段）→ @codeset:<id>
  *
  * 读 window.location 而非仅 pathname：draw 用 hash、doc 用 query 承载当前实体 id，
@@ -261,17 +259,12 @@ export function derivePrimaryReference(pathname: string): PrimaryReference | nul
         return { kind: 'codeset', id: codesetMatch[1] }
     }
 
-    // /workbench/draw#diagram=<id> | #load-diagram=<id> → @diagram_set:<id>
-    if (/^\/workbench\/draw/.test(pathname)) {
+    // /studio#diagram=<id> | #load-diagram=<id> → @diagram_set:<id>
+    if (/^\/studio/.test(pathname)) {
         const raw = window.location.hash.replace(/^#/, '')
         const hashParams = new URLSearchParams(raw)
         const did = hashParams.get('diagram') || hashParams.get('load-diagram')
         if (did) return { kind: 'diagram_set', id: did }
-        return null
-    }
-
-    // /workbench/doc?doc=<id> → @document:<id>
-    if (/^\/workbench\/doc/.test(pathname)) {
         const sp = new URLSearchParams(window.location.search)
         const docId = sp.get('doc')?.trim()
         if (docId) return { kind: 'document', id: docId }

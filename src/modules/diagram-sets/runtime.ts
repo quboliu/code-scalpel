@@ -1,7 +1,7 @@
 import { api } from '@/lib/api'
 import type { ModuleRuntime } from '@/platform/modules/runtime-types'
 
-const DRAW_PATH = '/workbench/draw'
+const DRAW_PATH = '/studio'
 
 export const diagramSetsRuntime = {
     moduleId: 'diagram-sets',

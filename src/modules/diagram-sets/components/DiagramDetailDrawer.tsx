@@ -209,12 +209,12 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                         <div className="mb-1 flex items-center gap-2 text-xs font-medium">
                             源码（只读）
                             <a
-                                href={`/workbench/draw#load-diagram=${diagram.id}`}
+                                href="/studio"
                                 target="_blank"
                                 rel="noreferrer"
                                 className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline"
                             >
-                                在 Workbench 中打开 <ExternalLink size={11} />
+                                在 Studio 中打开 <ExternalLink size={11} />
                             </a>
                         </div>
                         <pre className="max-h-48 overflow-auto rounded-md border border-border bg-muted/30 p-2 text-[11px] leading-relaxed">

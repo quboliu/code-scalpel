@@ -171,7 +171,7 @@ export function SourceDiagramPickerDialog({
                                     <p className="mt-3 text-sm text-muted-foreground">
                                         {search.trim()
                                             ? `没有匹配的 ${engine} 图`
-                                            : `你还没有 ${engine} 引擎的图（在 /workbench/draw 中创建后即可选择）`}
+                                            : `你还没有 ${engine} 引擎的图（在 /studio 中创建后即可选择）`}
                                     </p>
                                 </div>
                             ) : (

@@ -54,7 +54,7 @@ export const diagramSetsModule = defineModule({
                 point: 'workbench.launcher',
                 value: {
                     launcher: 'draw',
-                    href: '/workbench/draw',
+                    href: '/studio',
                     titleKey: 'workbench.home.newDraw.title',
                     descriptionKey: 'workbench.home.newDraw.desc',
                     iconName: 'sparkles',

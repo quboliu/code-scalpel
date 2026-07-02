@@ -32,7 +32,7 @@ const NAV_LABEL_BY_HREF: Record<string, string> = {
     '/tack': 'nav.tack',
     '/tasks': 'nav.monitor',
     '/market': 'nav.market',
-    '/workbench': 'nav.studio',
+    '/studio': 'nav.studio',
 }
 
 function GlobeIcon() {

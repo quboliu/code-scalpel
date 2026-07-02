@@ -6,6 +6,7 @@ import '@/styles/google-font-Source-Sans-Pro.css'
 import '@/styles/google-font-IBM-Plex-Mono.css'
 import './globals.css'
 import '@/styles/markdown-font.css'
+import '@/styles/studio-v2.css'
 import { Providers } from './providers'
 import {
     MARKDOWN_THEME_COOKIE,

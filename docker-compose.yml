@@ -15,9 +15,20 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      # v2 Studio runs backend calls server-side through /api/cs, so the
+      # container must reach the host-published backend explicitly.
+      CS_BACKEND_URL: ${CS_BACKEND_URL:-http://host.docker.internal:8080}
+      DRAWIO_UPSTREAM: ${DRAWIO_UPSTREAM:-http://drawio:8080}
       # Server-side Next route /api/draw/render calls PlantUML from inside this
       # container. The backend stack publishes PlantUML on the host at :8180.
       PLANTUML_BASE_URL: ${PLANTUML_BASE_URL:-http://host.docker.internal:8180}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      - drawio
+    restart: unless-stopped
+
+  drawio:
+    image: jgraph/drawio:latest
+    container_name: codescalpel-frontend-drawio
     restart: unless-stopped

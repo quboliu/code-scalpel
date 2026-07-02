@@ -5,12 +5,12 @@ export const workbenchModule = defineModule({
     labelKey: 'layout.workbench',
     contributions: {
         nav: {
-            href: '/workbench',
+            href: '/studio',
             labelKey: 'layout.workbench',
             order: 80,
             iconId: 'workbench',
             tone: 'gray',
         },
-        routes: [{ path: '/workbench' }],
+        routes: [{ path: '/studio' }],
     },
 })

@@ -135,7 +135,7 @@ export default function HomePage() {
         { href: '/diagram-sets', title: t('home.module.graph.title'), desc: t('home.module.graph.desc'), icon: Network, tone: 'text-teal-600 bg-teal-50 border-teal-100' },
         { href: '/tack', title: t('home.module.tack.title'), desc: t('home.module.tack.desc'), icon: Bot, tone: 'text-amber-700 bg-amber-50 border-amber-100' },
         {
-            href: '/workbench',
+            href: '/studio',
             title: t('home.module.workbench.title'),
             desc: t('home.module.workbench.desc'),
             icon: Sparkles,

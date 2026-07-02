@@ -182,7 +182,7 @@ describe('same-repo module registry', () => {
 
         expect(launchers.map((contribution) => contribution.launcher)).toEqual(['draw', 'doc', 'code'])
         for (const launcher of launchers) {
-            expect(launcher.href).toMatch(/^\/workbench\//)
+            expect(launcher.href).toBe('/studio')
             expect(launcher.titleKey).toMatch(/^workbench\.home\./)
             expect(launcher.descriptionKey).toMatch(/^workbench\.home\./)
             expect(launcher.iconName.length).toBeGreaterThan(0)
