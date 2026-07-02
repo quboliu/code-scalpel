@@ -25,7 +25,7 @@ const DICT = {
     zh: {
         langToggle: 'EN',
         navDocs: '文档',
-        navOpen: '打开 Code Scalpel',
+        navOpen: '登录 / 打开',
         heroBadge: '面向 Code Agent 时代的代码智能层',
         heroTitleA: '读懂 · 评估 · 重构',
         heroTitleB: '每一个代码仓库',
@@ -117,7 +117,7 @@ const DICT = {
     en: {
         langToggle: '中文',
         navDocs: 'Docs',
-        navOpen: 'Open Code Scalpel',
+        navOpen: 'Log in',
         heroBadge: 'The code intelligence layer for the Code-Agent era',
         heroTitleA: 'Read · Evaluate · Refactor',
         heroTitleB: 'every code repository',
@@ -665,7 +665,7 @@ export default function Home() {
                             {t.navDocs}
                         </a>
                         <a
-                            href="#capabilities"
+                            href="/login?redirect=/codesets"
                             className="cs-dark-cta"
                             style={{
                                 display: 'inline-flex',
@@ -742,7 +742,7 @@ export default function Home() {
                     </p>
                     <div style={{ marginTop: 34, display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
                         <a
-                            href="#capabilities"
+                            href="/codesets"
                             className="cs-hero-primary"
                             style={{
                                 display: 'inline-flex',
@@ -762,7 +762,7 @@ export default function Home() {
                             {t.heroCta1}
                         </a>
                         <a
-                            href="#capabilities"
+                            href="/codesets"
                             className="cs-soft-link"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 700, color: '#16171A' }}
                         >
@@ -1128,7 +1128,7 @@ export default function Home() {
                     <p style={{ margin: '24px auto 0', fontSize: 17, lineHeight: 1.66, color: '#A7ADB5', maxWidth: 560 }}>{t.closeDesc}</p>
                     <div style={{ marginTop: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 20, flexWrap: 'wrap' }}>
                         <a
-                            href="#top"
+                            href="/codesets"
                             className="cs-close-primary"
                             style={{
                                 display: 'inline-flex',
