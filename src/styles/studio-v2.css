@@ -1,4 +1,4 @@
-   Doc Studio — Markdown read + edit surfaces (.hf-markdown).  Consumed by
+/* Doc Studio — Markdown read + edit surfaces (.hf-markdown).  Consumed by
    components/studio/MarkdownView.tsx (阅读) and lib/editor/docTheme.ts +
    lib/editor/livePreview/theme.ts (源码/Live), so all three modes share one
    typography + palette.
