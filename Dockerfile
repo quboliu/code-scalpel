@@ -17,11 +17,15 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_HOCUSPOCUS_URL=$NEXT_PUBLIC_HOCUSPOCUS_URL
 ENV NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL=$NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL
 ENV NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD=$NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD
-RUN --mount=type=cache,target=/root/.npm npm run build
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN --mount=type=cache,target=/root/.npm \
+    --mount=type=cache,target=/app/.next/cache \
+    npm run build
 
 FROM node:18-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 
 COPY --from=builder /app/public ./public
