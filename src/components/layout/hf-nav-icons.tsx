@@ -46,33 +46,33 @@ function HomeStyleNavIcon({
 }
 
 export function CodeNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#60A5FA" Icon={Code2} />
+    return <HomeStyleNavIcon className={className} color="#7AA8F9" Icon={Code2} />
 }
 
 export function ArticleNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#34D399" Icon={FileText} />
+    return <HomeStyleNavIcon className={className} color="#62CFAE" Icon={FileText} />
 }
 
 export function DiagramNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#A78BFA" Icon={Network} />
+    return <HomeStyleNavIcon className={className} color="#AE8EF8" Icon={Network} />
 }
 
 export function SkillsNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#FB7185" Icon={Zap} />
+    return <HomeStyleNavIcon className={className} color="#F77B91" Icon={Zap} />
 }
 
 export function TackNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#FB7185" Icon={Zap} />
+    return <HomeStyleNavIcon className={className} color="#F77B91" Icon={Zap} />
 }
 
 export function TasksNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#22D3EE" Icon={Activity} />
+    return <HomeStyleNavIcon className={className} color="#61CEC2" Icon={Activity} />
 }
 
 export function MarketNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#E879F9" Icon={LayoutGrid} />
+    return <HomeStyleNavIcon className={className} color="#F17EB8" Icon={LayoutGrid} />
 }
 
 export function WorkbenchNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#2DD4BF" Icon={PenTool} />
+    return <HomeStyleNavIcon className={className} color="#9BA6B3" Icon={PenTool} />
 }
