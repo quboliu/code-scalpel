@@ -29,7 +29,7 @@ export function Avatar({
 }) {
     const uri = useMemo(() => {
         if (style === 'letter') return null
-        const collection = (DICEBEAR[style as keyof typeof DICEBEAR] ?? bottts) as unknown as Parameters<typeof createAvatar>[0]
+        const collection = (DICEBEAR[style as keyof typeof DICEBEAR] ?? notionists) as unknown as Parameters<typeof createAvatar>[0]
         return createAvatar(collection, { seed: email }).toDataUri()
     }, [style, email])
 

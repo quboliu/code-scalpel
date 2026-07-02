@@ -1,6 +1,6 @@
 export type AvatarStyle = 'bottts' | 'letter' | 'fun-emoji' | 'adventurer' | 'notionists' | 'thumbs' | 'shapes'
 
-export const DEFAULT_AVATAR_STYLE: AvatarStyle = 'bottts'
+export const DEFAULT_AVATAR_STYLE: AvatarStyle = 'notionists'
 
 export const AVATAR_STYLES: { id: AvatarStyle; labelKey: string }[] = [
     { id: 'bottts', labelKey: 'account.styles.bottts' },
