@@ -136,8 +136,8 @@ const ROUTE_TABLE: RouteEntry[] = [
     {
         test: /^\/codesets\/?$/,
         module: 'codesets',
-        title: 'Codesets 列表',
-        description: 'Codesets（代码集）列表页：浏览、搜索所有项目，可新建 codeset 或点入某个项目。',
+        title: 'Codesets',
+        description: 'Codesets page: browse and search the current user\'s own codesets only; an empty list means this account has no codesets.',
         actions: () => [
             { id: 'codeset.new', label: '新建 Codeset', description: '前往新建 codeset 页', kind: 'navigate', to: '/codesets/new' },
         ],
