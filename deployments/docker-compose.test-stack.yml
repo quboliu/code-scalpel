@@ -57,6 +57,7 @@ services:
     volumes:
       # 7 默认样例 zip：bootstrap seed 从这里读取上传（与主栈一致）。
       - ../example:/app/example:ro
+      - ../seed-assets:/app/seed-assets:ro
     tmpfs:
       - /app/.code-scalpel/memories
     depends_on:

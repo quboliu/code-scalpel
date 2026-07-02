@@ -10,6 +10,7 @@ bin
 cli
 docs/change
 example
+seed-assets
 tmp
 web
 web/app/node_modules

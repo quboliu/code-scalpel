@@ -173,6 +173,7 @@ services:
           create_host_path: false
       - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/server-memories:/app/.code-scalpel/memories"
       - ../example:/app/example:ro
+      - ../seed-assets:/app/seed-assets:ro
     depends_on:
       postgres:
         condition: service_healthy

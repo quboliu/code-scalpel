@@ -2,6 +2,8 @@ package bootstrap
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -48,8 +50,9 @@ func (s *fakeGinDemoStore) StatObject(_ context.Context, objectKey string) (*s3.
 	if !ok {
 		return nil, gorm.ErrRecordNotFound
 	}
+	sum := md5.Sum(obj)
 	return &s3.ObjectInfo{
-		ETag:         "test-etag",
+		ETag:         hex.EncodeToString(sum[:]),
 		Size:         int64(len(obj)),
 		LastModified: time.Now().UTC(),
 	}, nil

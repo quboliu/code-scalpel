@@ -530,6 +530,18 @@ func main() {
 					slog.Info("Skipped typescript demo codeset bootstrap", "reason", result.SkippedReason)
 				}
 			}
+			if result, err := bootstrap.EnsureDemoAccountSeedAssets(ctx, db, s3Client, cfg.DemoUser); err != nil {
+				slog.Warn("Failed to seed demo account assets", "error", err)
+			} else if result.SkippedReason != "" {
+				slog.Info("Skipped demo account assets bootstrap", "reason", result.SkippedReason, "root", result.Root)
+			} else if result.Codesets > 0 || result.Uploaded > 0 || result.JobsCreated > 0 {
+				slog.Info("Demo account assets bootstrap completed",
+					"root", result.Root,
+					"owner_email", result.OwnerEmail,
+					"codesets", result.Codesets,
+					"source_uploaded", result.Uploaded,
+					"jobs_created", result.JobsCreated)
+			}
 		}
 	}
 

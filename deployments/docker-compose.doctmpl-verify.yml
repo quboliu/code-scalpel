@@ -104,6 +104,7 @@ services:
         bind:
           create_host_path: false
       - ../example:/app/example:ro
+      - ../seed-assets:/app/seed-assets:ro
     depends_on:
       postgres:
         condition: service_healthy

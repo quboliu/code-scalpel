@@ -133,6 +133,7 @@ services:
     volumes:
       # 7 默认样例 zip：bootstrap seed 从这里读取（与主栈一致；perf 不需要可忽略，但保持范式对齐）。
       - ../example:/app/example:ro
+      - ../seed-assets:/app/seed-assets:ro
     tmpfs:
       - /app/.code-scalpel/memories
     deploy:
