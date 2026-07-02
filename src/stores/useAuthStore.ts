@@ -84,6 +84,7 @@ export const useAuthStore = create<AuthState>()(
             checkAuth: async () => {
                 const token = localStorage.getItem('token');
                 if (!token) {
+                    clearSessionToken();
                     set({ isAuthenticated: false, user: null, token: null });
                     return;
                 }

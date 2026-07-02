@@ -33,11 +33,20 @@ function mapNode(n: ApiNode): StudioNode {
   }
 }
 
+function headersWithCurrentSession(initHeaders?: HeadersInit): Headers {
+  const headers = new Headers(initHeaders)
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  const token = typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
+  return headers
+}
+
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const { headers: initHeaders, ...restInit } = init ?? {}
   const res = await fetch(url, {
     cache: 'no-store',
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
+    ...restInit,
+    headers: headersWithCurrentSession(initHeaders),
   })
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
