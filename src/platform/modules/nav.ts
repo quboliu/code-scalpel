@@ -52,22 +52,22 @@ const toneClasses: Record<ModuleNavTone, Pick<ResolvedModuleNavItem, 'hoverText'
         activeIcon: 'text-rose-500',
     },
     purple: {
+        hoverText: 'hover:text-cyan-700',
+        iconHover: 'group-hover:text-cyan-500',
+        activeText: 'text-cyan-700',
+        activeIcon: 'text-cyan-500',
+    },
+    pink: {
+        hoverText: 'hover:text-fuchsia-700',
+        iconHover: 'group-hover:text-fuchsia-500',
+        activeText: 'text-fuchsia-700',
+        activeIcon: 'text-fuchsia-500',
+    },
+    gray: {
         hoverText: 'hover:text-teal-700',
         iconHover: 'group-hover:text-teal-500',
         activeText: 'text-teal-700',
         activeIcon: 'text-teal-500',
-    },
-    pink: {
-        hoverText: 'hover:text-pink-700',
-        iconHover: 'group-hover:text-pink-500',
-        activeText: 'text-pink-700',
-        activeIcon: 'text-pink-500',
-    },
-    gray: {
-        hoverText: 'hover:text-slate-700',
-        iconHover: 'group-hover:text-slate-500',
-        activeText: 'text-slate-700',
-        activeIcon: 'text-slate-500',
     },
 }
 
