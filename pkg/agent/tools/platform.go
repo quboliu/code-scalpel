@@ -9,6 +9,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	memstore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 )
 
@@ -21,7 +22,7 @@ type ListProjectsTool struct {
 
 func (t *ListProjectsTool) Name() string { return "list_projects" }
 func (t *ListProjectsTool) Description() string {
-	return "列出当前用户可访问的所有项目，包括项目名称、ID、语言、状态等信息"
+	return "列出当前登录用户自己拥有的 projects/codesets，包括项目名称、ID、语言、状态等信息；返回空表示该账号没有 codesets"
 }
 func (t *ListProjectsTool) IsReadOnly() bool             { return true }
 func (t *ListProjectsTool) IsConcurrencySafe() bool      { return true }
@@ -34,8 +35,16 @@ func (t *ListProjectsTool) Parameters() []agent.ToolParam {
 func (t *ListProjectsTool) Validate(_ map[string]any) error { return nil }
 
 func (t *ListProjectsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
+	actorID, err := requireActorUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if t.DB == nil {
+		return nil, fmt.Errorf("list projects: database is nil")
+	}
+
 	var projects []models.Project
-	query := t.DB.WithContext(ctx).Model(&models.Project{})
+	query := t.DB.WithContext(ctx).Model(&models.Project{}).Where("owner_id = ?", actorID)
 	if err := query.Order("created_at DESC").Limit(50).Find(&projects).Error; err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
@@ -88,9 +97,9 @@ func (t *GetProjectSummaryTool) Validate(args map[string]any) error {
 func (t *GetProjectSummaryTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	projectID := getString(args, "project_id")
 
-	var project models.Project
-	if err := t.DB.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
-		return nil, fmt.Errorf("project not found: %s", projectID)
+	project, err := loadReadableProject(ctx, t.DB, projectID)
+	if err != nil {
+		return nil, err
 	}
 
 	var jobCount int64
@@ -139,10 +148,9 @@ func (t *SwitchProjectContextTool) Validate(args map[string]any) error {
 func (t *SwitchProjectContextTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	projectID := getString(args, "project_id")
 
-	// Verify project exists
-	var project models.Project
-	if err := t.DB.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
-		return nil, fmt.Errorf("project not found: %s", projectID)
+	project, err := loadReadableProject(ctx, t.DB, projectID)
+	if err != nil {
+		return nil, err
 	}
 
 	return map[string]any{
@@ -152,6 +160,38 @@ func (t *SwitchProjectContextTool) Execute(ctx context.Context, args map[string]
 		"language":   project.Language,
 		"message":    fmt.Sprintf("已切换到项目「%s」，后续的分析工具将使用此项目 ID", project.Name),
 	}, nil
+}
+
+func requireActorUserID(ctx context.Context) (uuid.UUID, error) {
+	actorID, ok := agent.ActorUserIDFromContext(ctx)
+	if !ok || actorID == uuid.Nil {
+		return uuid.Nil, fmt.Errorf("authenticated actor required")
+	}
+	return actorID, nil
+}
+
+func loadReadableProject(ctx context.Context, db *gorm.DB, projectID string) (*models.Project, error) {
+	actorID, err := requireActorUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if db == nil {
+		return nil, fmt.Errorf("project not found: %s", projectID)
+	}
+
+	id, err := uuid.Parse(projectID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid project_id: %w", err)
+	}
+
+	var project models.Project
+	if err := db.WithContext(ctx).First(&project, "id = ?", id).Error; err != nil {
+		return nil, fmt.Errorf("project not found: %s", projectID)
+	}
+	if !assets.CanRead(actorID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
+		return nil, fmt.Errorf("project not found: %s", projectID)
+	}
+	return &project, nil
 }
 
 // --- RecallMemoryTool ---

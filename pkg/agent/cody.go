@@ -29,6 +29,12 @@ const (
 
 var publicCodyUserID = uuid.MustParse(publicCodyUserIDString)
 
+// PublicCodyUserID returns the fixed anonymous owner used for unauthenticated
+// public Cody sessions.
+func PublicCodyUserID() uuid.UUID {
+	return publicCodyUserID
+}
+
 // NewCodyEngine creates a Cody engine.
 func NewCodyEngine(engine *Engine, db *gorm.DB) *CodyEngine {
 	if _, err := ensurePublicCodyUser(db); err != nil {

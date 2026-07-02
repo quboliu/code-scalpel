@@ -209,7 +209,8 @@ func (h *Handler) GetSession(c *gin.Context) {
 		return
 	}
 
-	result, err := h.engine.GetSession(sessionID)
+	userID, _ := middleware.GetUserID(c)
+	result, err := h.engine.GetOwnedSession(userID, sessionID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
 		return
@@ -226,9 +227,10 @@ func (h *Handler) GetSteps(c *gin.Context) {
 		return
 	}
 
-	steps, err := h.engine.GetSteps(sessionID)
+	userID, _ := middleware.GetUserID(c)
+	steps, err := h.engine.GetOwnedSteps(userID, sessionID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
 		return
 	}
 
@@ -243,8 +245,9 @@ func (h *Handler) CancelSession(c *gin.Context) {
 		return
 	}
 
-	if err := h.engine.CancelSession(sessionID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	userID, _ := middleware.GetUserID(c)
+	if err := h.engine.CancelOwnedSession(userID, sessionID); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
 		return
 	}
 
@@ -271,7 +274,8 @@ func (h *Handler) StreamSession(c *gin.Context) {
 	}
 
 	// Check if session exists and if it's already terminal
-	session, err := h.engine.GetSession(sessionID)
+	userID, _ := middleware.GetUserID(c)
+	session, err := h.engine.GetOwnedSession(userID, sessionID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
 		return
@@ -322,7 +326,8 @@ func (h *Handler) ListSessions(c *gin.Context) {
 		return
 	}
 
-	sessions, err := h.engine.ListSessions(projectID, 20)
+	userID, _ := middleware.GetUserID(c)
+	sessions, err := h.engine.ListOwnedSessions(projectID, userID, 20)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

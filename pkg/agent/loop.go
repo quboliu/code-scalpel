@@ -237,17 +237,18 @@ type AgentLoop struct {
 	cfg        config.AgentConfig
 
 	// P0/P1 enhancements
-	promptBuilder    *SystemPromptBuilder
-	tokenTracker     *TokenTracker
-	contextWindowMgr *ContextWindowManager
-	resultMgr        *ToolResultManager
-	dispatcher       *ToolDispatcher   // registry-based dispatch with middleware
-	featureFlags     *FeatureFlags     // runtime feature switches (set by Engine)
-	hookMgr          *HookManager      // runtime hooks (set by Engine)
-	memoryStore      MemoryStore       // optional file-based memory (set by Engine)
-	safetyClassifier *SafetyClassifier // tool risk classification (set by Engine)
-	permissionStore  *PermissionStore  // user permission checks (set by Engine)
-	providerRegistry *ProviderRegistry // multi-LLM provider registry (set by Engine)
+	promptBuilder              *SystemPromptBuilder
+	tokenTracker               *TokenTracker
+	contextWindowMgr           *ContextWindowManager
+	resultMgr                  *ToolResultManager
+	dispatcher                 *ToolDispatcher   // registry-based dispatch with middleware
+	blockProjectScopedFallback bool              // project-scoped tools must use dispatcher when access middleware is active
+	featureFlags               *FeatureFlags     // runtime feature switches (set by Engine)
+	hookMgr                    *HookManager      // runtime hooks (set by Engine)
+	memoryStore                MemoryStore       // optional file-based memory (set by Engine)
+	safetyClassifier           *SafetyClassifier // tool risk classification (set by Engine)
+	permissionStore            *PermissionStore  // user permission checks (set by Engine)
+	providerRegistry           *ProviderRegistry // multi-LLM provider registry (set by Engine)
 
 	// Unified conversation memory (ADR 0016 §一/二/六, task step 0c). When
 	// convStore + windowFn + toLLMFn are all set AND the request carries a
@@ -908,6 +909,15 @@ func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string)
 
 	// Fallback to legacy executor — prefer the typed variant so in-process
 	// consumers (QA panels) get the concrete result; wire output is identical.
+	if l.blockProjectScopedFallback {
+		var args map[string]any
+		if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
+			return nil, "", fmt.Errorf("invalid tool args JSON: %w", err)
+		}
+		if _, ok := projectIDFromArgs(args); ok {
+			return nil, "", fmt.Errorf("project-scoped tool %q is not registered; refusing legacy fallback", toolName)
+		}
+	}
 	if te, ok := l.executor.(TypedToolExecutor); ok {
 		typed, output, execErr = te.ExecuteTyped(ctx, toolName, argsJSON)
 	} else {

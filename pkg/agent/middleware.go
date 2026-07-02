@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
@@ -142,6 +144,67 @@ func (m *LoggingMiddleware) After(_ context.Context, toolName string, _ map[stri
 		slog.Debug("agent: tool call success", "tool", toolName)
 	}
 	return result, err
+}
+
+// ProjectAccessMiddleware enforces project ownership/visibility for any registry
+// tool that accepts a project_id argument. The actor must come from trusted
+// server-side context, never from model-supplied tool args.
+type ProjectAccessMiddleware struct {
+	DB *gorm.DB
+}
+
+func (m *ProjectAccessMiddleware) Before(ctx context.Context, _ string, args map[string]any) error {
+	projectID, ok := projectIDFromArgs(args)
+	if !ok {
+		return nil
+	}
+	if projectID == "" {
+		return fmt.Errorf("project access denied: project_id is required")
+	}
+	if m == nil || m.DB == nil {
+		return fmt.Errorf("project access denied: authorizer unavailable")
+	}
+
+	actorID, ok := ActorUserIDFromContext(ctx)
+	if !ok || actorID == uuid.Nil {
+		return fmt.Errorf("project access denied: authenticated actor required")
+	}
+
+	id, err := uuid.Parse(projectID)
+	if err != nil {
+		return fmt.Errorf("project access denied: invalid project_id")
+	}
+
+	var project models.Project
+	if err := m.DB.WithContext(ctx).
+		Select("id", "owner_id", "visibility").
+		First(&project, "id = ?", id).Error; err != nil {
+		return fmt.Errorf("project access denied: project not found")
+	}
+	if !assets.CanRead(actorID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
+		return fmt.Errorf("project access denied: project not found")
+	}
+
+	return nil
+}
+
+func (m *ProjectAccessMiddleware) After(_ context.Context, _ string, _ map[string]any, result any, err error) (any, error) {
+	return result, err
+}
+
+func projectIDFromArgs(args map[string]any) (string, bool) {
+	if args == nil {
+		return "", false
+	}
+	raw, ok := args["project_id"]
+	if !ok {
+		return "", false
+	}
+	projectID, ok := raw.(string)
+	if !ok {
+		return "", true
+	}
+	return projectID, true
 }
 
 // BroadcastMiddleware emits SSE events for tool start/complete.

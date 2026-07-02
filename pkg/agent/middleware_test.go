@@ -4,6 +4,12 @@ import (
 	"context"
 	"fmt"
 	"testing"
+
+	"github.com/glebarez/sqlite"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 // trackingMiddleware records calls for testing.
@@ -129,5 +135,75 @@ func TestToolDispatcher_ToolError(t *testing.T) {
 	// After hook should still be called even on error
 	if len(mw.afterCalls) != 1 {
 		t.Errorf("after hook should be called on error: %v", mw.afterCalls)
+	}
+}
+
+func newProjectAccessMiddlewareDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.Exec(`
+CREATE TABLE projects (
+	id text PRIMARY KEY,
+	owner_id text NOT NULL,
+	visibility text NOT NULL,
+	deleted_at datetime
+)`).Error; err != nil {
+		t.Fatalf("create projects table: %v", err)
+	}
+	return db
+}
+
+func insertProjectAccessProject(t *testing.T, db *gorm.DB, id, owner uuid.UUID, visibility models.Visibility) {
+	t.Helper()
+	if err := db.Exec(
+		`INSERT INTO projects (id, owner_id, visibility, deleted_at) VALUES (?, ?, ?, NULL)`,
+		id.String(), owner.String(), string(visibility),
+	).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+}
+
+func TestProjectAccessMiddlewareEnforcesReadableProject(t *testing.T) {
+	db := newProjectAccessMiddlewareDB(t)
+	actor := uuid.New()
+	other := uuid.New()
+	ownProject := uuid.New()
+	foreignPrivate := uuid.New()
+	foreignPublic := uuid.New()
+	insertProjectAccessProject(t, db, ownProject, actor, models.VisibilityPrivate)
+	insertProjectAccessProject(t, db, foreignPrivate, other, models.VisibilityPrivate)
+	insertProjectAccessProject(t, db, foreignPublic, other, models.VisibilityPublic)
+
+	mw := &ProjectAccessMiddleware{DB: db}
+	ctx := WithActorUserID(context.Background(), actor)
+	if err := mw.Before(ctx, "any_tool", map[string]any{"project_id": ownProject.String()}); err != nil {
+		t.Fatalf("own project should pass: %v", err)
+	}
+	if err := mw.Before(ctx, "any_tool", map[string]any{"project_id": foreignPublic.String()}); err != nil {
+		t.Fatalf("public project should pass: %v", err)
+	}
+	if err := mw.Before(ctx, "any_tool", map[string]any{"project_id": foreignPrivate.String()}); err == nil {
+		t.Fatal("expected foreign private project to be denied")
+	}
+}
+
+func TestProjectAccessMiddlewareFailsClosedWithoutActor(t *testing.T) {
+	db := newProjectAccessMiddlewareDB(t)
+	projectID := uuid.New()
+	insertProjectAccessProject(t, db, projectID, uuid.New(), models.VisibilityPrivate)
+
+	mw := &ProjectAccessMiddleware{DB: db}
+	if err := mw.Before(context.Background(), "any_tool", map[string]any{"project_id": projectID.String()}); err == nil {
+		t.Fatal("expected missing actor to be denied")
+	}
+}
+
+func TestProjectAccessMiddlewareIgnoresToolsWithoutProjectID(t *testing.T) {
+	mw := &ProjectAccessMiddleware{}
+	if err := mw.Before(context.Background(), "global_tool", map[string]any{"query": "status"}); err != nil {
+		t.Fatalf("tool without project_id should not be checked: %v", err)
 	}
 }

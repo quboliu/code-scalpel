@@ -22,6 +22,7 @@ func sessionToResult(s models.AgentSession) SessionResult {
 	r := SessionResult{
 		ID:                    s.ID,
 		ProjectID:             s.ProjectID,
+		UserID:                s.UserID,
 		TaskType:              s.TaskType,
 		Strategy:              s.Strategy,
 		Status:                string(s.Status),
@@ -172,6 +173,17 @@ func (e *Engine) ConversationStore() *ConversationStore {
 	return e.loop.convStore
 }
 
+// UseToolMiddleware appends a middleware to the engine's registry dispatcher.
+func (e *Engine) UseToolMiddleware(mw ToolMiddleware) {
+	if e == nil || e.loop == nil || e.loop.dispatcher == nil || mw == nil {
+		return
+	}
+	e.loop.dispatcher.Use(mw)
+	if _, ok := mw.(*ProjectAccessMiddleware); ok {
+		e.loop.blockProjectScopedFallback = true
+	}
+}
+
 // SetCompactor wires Phase 2 full compaction into the underlying loop (ADR 0016
 // §六). Optional and independent of SetConversationMemory; when unset the loop runs
 // pure Phase 1 windowing with no behavior change. The closures are supplied by the
@@ -229,6 +241,19 @@ func (e *Engine) UnsubscribeSession(sessionID uuid.UUID, ch chan Event) {
 // ListSessions returns recent sessions for a project.
 func (e *Engine) ListSessions(projectID uuid.UUID, limit int) ([]SessionResult, error) {
 	sessions, err := e.store.ListSessions(projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]SessionResult, len(sessions))
+	for i := range sessions {
+		results[i] = sessionToResult(sessions[i])
+	}
+	return results, nil
+}
+
+// ListOwnedSessions returns recent sessions for a project owned by the caller.
+func (e *Engine) ListOwnedSessions(projectID, userID uuid.UUID, limit int) ([]SessionResult, error) {
+	sessions, err := e.store.ListSessionsByProjectAndUser(projectID, userID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -931,6 +956,14 @@ func (e *Engine) CancelSession(sessionID uuid.UUID) error {
 	return e.store.SetCancelled(sessionID)
 }
 
+// CancelOwnedSession cancels a session only when it belongs to the caller.
+func (e *Engine) CancelOwnedSession(userID, sessionID uuid.UUID) error {
+	if _, err := e.GetOwnedSession(userID, sessionID); err != nil {
+		return err
+	}
+	return e.CancelSession(sessionID)
+}
+
 // GetSession returns a session by ID.
 func (e *Engine) GetSession(sessionID uuid.UUID) (*SessionResult, error) {
 	s, err := e.store.GetSession(sessionID)
@@ -939,6 +972,21 @@ func (e *Engine) GetSession(sessionID uuid.UUID) (*SessionResult, error) {
 	}
 	result := sessionToResult(*s)
 	return &result, nil
+}
+
+// GetOwnedSession returns a session only when it belongs to the caller.
+func (e *Engine) GetOwnedSession(userID, sessionID uuid.UUID) (*SessionResult, error) {
+	if userID == uuid.Nil {
+		return nil, fmt.Errorf("session not found")
+	}
+	result, err := e.GetSession(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if result.UserID != userID {
+		return nil, fmt.Errorf("session not found")
+	}
+	return result, nil
 }
 
 // GetSteps returns all steps for a session.
@@ -964,6 +1012,14 @@ func (e *Engine) GetSteps(sessionID uuid.UUID) ([]StepResult, error) {
 		}
 	}
 	return results, nil
+}
+
+// GetOwnedSteps returns all execution steps for a caller-owned session.
+func (e *Engine) GetOwnedSteps(userID, sessionID uuid.UUID) ([]StepResult, error) {
+	if _, err := e.GetOwnedSession(userID, sessionID); err != nil {
+		return nil, err
+	}
+	return e.GetSteps(sessionID)
 }
 
 // recordSessionMetrics emits Prometheus metrics when a session finishes.

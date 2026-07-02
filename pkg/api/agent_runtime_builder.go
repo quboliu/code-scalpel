@@ -104,6 +104,7 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 		sessionStore,
 		r.cfg.Agent,
 	)
+	agentEngine.UseToolMiddleware(&agent.ProjectAccessMiddleware{DB: r.db})
 	agentEngine.SetMemoryStore(agent.NewPGMemoryStore(deps.memoryStore))
 	r.agentEngine = agentEngine
 

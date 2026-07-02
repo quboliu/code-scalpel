@@ -97,6 +97,7 @@ type AskRequest struct {
 type SessionResult struct {
 	ID             uuid.UUID  `json:"id"`
 	ProjectID      *uuid.UUID `json:"project_id"`
+	UserID         uuid.UUID  `json:"user_id"`
 	TaskType       string     `json:"task_type"`
 	Strategy       string     `json:"strategy,omitempty"`
 	Status         string     `json:"status"`

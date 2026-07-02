@@ -179,6 +179,16 @@ func (s *SessionStore) ListSessions(projectID uuid.UUID, limit int) ([]models.Ag
 	return sessions, err
 }
 
+// ListSessionsByProjectAndUser returns recent sessions for a project owned by a user.
+func (s *SessionStore) ListSessionsByProjectAndUser(projectID, userID uuid.UUID, limit int) ([]models.AgentSession, error) {
+	var sessions []models.AgentSession
+	err := s.db.Where("project_id = ? AND user_id = ?", projectID, userID).
+		Order("created_at DESC").
+		Limit(limit).
+		Find(&sessions).Error
+	return sessions, err
+}
+
 // CreateCardSession inserts a new session linked to a card deck.
 func (s *SessionStore) CreateCardSession(projectID *uuid.UUID, userID uuid.UUID, deck *models.Skill, inputJSON string, sourceJobID *uuid.UUID, outputLanguage string) (*models.AgentSession, error) {
 	session := models.AgentSession{

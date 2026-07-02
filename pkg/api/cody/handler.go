@@ -172,6 +172,10 @@ func (h *Handler) StreamSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
 		return
 	}
+	if !canStreamSession(c, session.UserID) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
+		return
+	}
 
 	// SSE headers
 	c.Header("Content-Type", "text/event-stream")
@@ -219,11 +223,24 @@ func (h *Handler) CancelSession(c *gin.Context) {
 	}
 
 	engine := h.cody.Engine()
-	if err := engine.CancelSession(sessionID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
+		return
+	}
+
+	if err := engine.CancelOwnedSession(userID, sessionID); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "canceled"})
+}
+
+func canStreamSession(c *gin.Context, ownerID uuid.UUID) bool {
+	if userID, ok := middleware.GetUserID(c); ok {
+		return ownerID == userID
+	}
+	return ownerID == agent.PublicCodyUserID()
 }
 
 func writeSSE(c *gin.Context, eventType string, data any) {
