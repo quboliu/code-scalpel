@@ -3,7 +3,7 @@
 /**
  * /diagram-sets — 我的图 + 图范式 双视图页
  *
- * Tab「图」：现有「我的图」scope=mine 列表（Phase B 已上线，不破坏）
+ * Tab「图」：公共图库 scope=public 列表（不混入 Studio 私有草稿）
  *           包含：DiagramDetailDrawer + 发布/fork 抽屉
  *           + Phase C1 只读汇聚（codeset Space 图文件）
  * Tab「图范式」：DiagramParadigmWorkspace（图范式管理 + 蒸馏工作台）
@@ -66,7 +66,7 @@ export default function DiagramSetsPage() {
         engine: engine || undefined,
         sourceKind: (sourceKind as 'builtin' | 'user' | 'ai_generated' | undefined) || undefined,
         tags: selectedTags.length ? selectedTags : undefined,
-        scope: undefined,
+        scope: 'public',
         pageSize: 200,
     })
 
