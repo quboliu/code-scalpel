@@ -277,9 +277,8 @@ function LogoMark({ size = 32 }: { size?: number }) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 3px 10px rgba(22,23,26,0.12)',
-                overflow: 'hidden',
-                background: '#fff',
+                overflow: 'visible',
+                background: 'transparent',
                 flexShrink: 0,
             }}
         >
@@ -287,7 +286,7 @@ function LogoMark({ size = 32 }: { size?: number }) {
                 src="/brand-icon.png"
                 alt="Code Scalpel"
                 draggable={false}
-                style={{ display: 'block', width: '100%', height: '100%' }}
+                style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
             />
         </span>
     )
