@@ -45,7 +45,7 @@ export default function MermaidPreview({ source }: { source: string }) {
   if (err) {
     return (
       <div className="mx-auto max-w-[760px] whitespace-pre-wrap px-8 py-10 font-mono text-[12px] text-rose-500">
-        Mermaid 解析错误：{err}
+        Mermaid parse error: {err}
       </div>
     )
   }

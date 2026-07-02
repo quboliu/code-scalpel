@@ -39,7 +39,7 @@ const Excalidraw = dynamic(
     }),
   {
     ssr: false,
-    loading: () => <div className="flex h-full items-center justify-center text-sm text-gray-400">加载白板…</div>,
+    loading: () => <div className="flex h-full items-center justify-center text-sm text-gray-400">Loading board...</div>,
   },
 ) as ComponentType<any>
 

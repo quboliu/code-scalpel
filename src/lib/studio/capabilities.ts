@@ -17,4 +17,4 @@ export async function fetchStudioVisionCapability(): Promise<StudioVisionCapabil
   return { available: !!cfg.vision_available, source: cfg.vision_source }
 }
 
-export const NO_VISION_NOTICE = '当前未配置视觉模型，图片无法解析和使用，已仅用文本 / 语义。'
+export const NO_VISION_NOTICE = 'Vision is not configured. Image content will be skipped; text and semantic context are still used.'

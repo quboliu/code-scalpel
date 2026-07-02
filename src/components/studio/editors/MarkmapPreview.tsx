@@ -16,7 +16,7 @@ export default function MarkmapPreview({ source }: { source: string }) {
     const timer = setTimeout(async () => {
       const [{ Transformer }, { Markmap }] = await Promise.all([import('markmap-lib'), import('markmap-view')])
       if (!alive || !svgRef.current) return
-      const { root } = new Transformer().transform(source && source.trim() ? source : '# 空白脑图')
+      const { root } = new Transformer().transform(source && source.trim() ? source : '# Blank mind map')
       if (!mmRef.current) {
         mmRef.current = Markmap.create(svgRef.current, undefined, root)
         // Only auto-fit the very first time this instance renders content. Calling fit()

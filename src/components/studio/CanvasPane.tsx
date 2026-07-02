@@ -39,10 +39,10 @@ import type { ContentCommitMeta, SaveState } from '@/lib/studio/contentCommit'
    so the AI Capture bundle sees live source). */
 
 const TOOLS: { id: AnnotationTool; label: string }[] = [
-  { id: 'cursor', label: '光标' },
-  { id: 'marquee', label: '框选' },
-  { id: 'pen', label: '画笔' },
-  { id: 'comment', label: '评论' },
+  { id: 'cursor', label: 'Cursor' },
+  { id: 'marquee', label: 'Marquee' },
+  { id: 'pen', label: 'Pen' },
+  { id: 'comment', label: 'Comment' },
 ]
 
 /* Shared id prefix so the outline (extractMarkdownHeadings on the source) and the reading
@@ -172,14 +172,14 @@ export default function CanvasPane({
     const exporter: VisualImageExporter = async (items) => {
       const root = bodyRef.current
       const exportBase = boardExporterRef.current
-      if (!root) throw new Error('画布容器尚未就绪，无法导出画布图片。')
-      if (!exportBase) throw new Error('画布图片导出器尚未就绪，请稍候重试。')
+      if (!root) throw new Error('The canvas container is not ready yet.')
+      if (!exportBase) throw new Error('The canvas image exporter is not ready yet. Try again shortly.')
       const rect = root.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) throw new Error('画布尺寸无效，无法导出画布图片。')
+      if (rect.width <= 0 || rect.height <= 0) throw new Error('The canvas has an invalid size and cannot be exported.')
       const baseDataUrl = await exportBase()
-      if (!baseDataUrl) throw new Error('Draw.io 没有返回画布图片。')
+      if (!baseDataUrl) throw new Error('Draw.io did not return a canvas image.')
       const composed = await composeAnnotatedPng(baseDataUrl, items, { width: rect.width, height: rect.height })
-      if (!composed) throw new Error('画布图片合成失败，请稍候重试。')
+      if (!composed) throw new Error('Canvas image composition failed. Try again shortly.')
       return composed
     }
     onVisualExporterChange(exporter)
@@ -261,7 +261,7 @@ export default function CanvasPane({
   if (!node || !t) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-gray-400">
-        从左侧选择或新建一个文件
+        Select a file on the left, or create a new draft.
       </div>
     )
   }
@@ -281,13 +281,13 @@ export default function CanvasPane({
               saveState === 'saved' ? 'bg-emerald-500' : saveState === 'saving' ? 'bg-amber-400' : saveState === 'error' ? 'bg-rose-500' : 'bg-gray-300'
             }`}
           />
-          {saveState === 'saving' ? '保存中…' : saveState === 'saved' ? '已保存' : saveState === 'error' ? '保存失败，改动可能未同步' : '未改动'}
+          {saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Save failed. Changes may not be synced.' : 'No changes'}
         </span>
         <button
           onClick={onSaveNow}
           className="rounded-lg border border-gray-200 px-2.5 py-1 text-[12px] text-gray-600 hover:border-blue-300 hover:text-blue-600 dark:border-gray-700 dark:text-gray-300"
         >
-          {saveState === 'error' ? '重试' : '保存'}
+          {saveState === 'error' ? 'Retry' : 'Save'}
         </button>
         <div className="flex items-center rounded-lg bg-gray-100 p-0.5 text-[12px] dark:bg-gray-800">
           {MODES[family].map((m) => (
@@ -338,11 +338,11 @@ export default function CanvasPane({
             <aside className="hidden min-h-0 w-[248px] flex-none flex-col border-r border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950 lg:flex">
               <div className="flex h-10 flex-none items-center justify-between border-b border-gray-100 px-3 dark:border-gray-800">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                  <ListTree size={13} /> 大纲
+                  <ListTree size={13} /> Outline
                 </span>
                 <button
                   onClick={() => setPrefs((p) => ({ ...p, outlineOpen: false }))}
-                  title="收起大纲"
+                  title="Collapse outline"
                   className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
                 >
                   <ChevronsLeft size={14} />
@@ -363,7 +363,7 @@ export default function CanvasPane({
             <div className="hidden w-9 flex-none flex-col items-center border-r border-gray-100 py-3 dark:border-gray-800 lg:flex">
               <button
                 onClick={() => setPrefs((p) => ({ ...p, outlineOpen: true }))}
-                title="展开大纲"
+                title="Expand outline"
                 className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
               >
                 <ChevronsRight size={16} />

@@ -230,7 +230,7 @@ export default function AnnotationOverlay({
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             rows={2}
-            placeholder="写句批注（可留空）…"
+            placeholder="Add a note (optional)..."
             className="w-full resize-none bg-transparent text-[13px] outline-none"
           />
           <div className="mt-1 flex items-center justify-end gap-2">
@@ -240,14 +240,14 @@ export default function AnnotationOverlay({
               disabled={committing}
               className="rounded-md px-2 py-1 text-[12px] text-gray-500 hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-gray-800"
             >
-              取消
+              Cancel
             </button>
             <button
               onClick={commit}
               disabled={committing}
               className="rounded-md bg-blue-600 px-2.5 py-1 text-[12px] text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              {committing ? '识别中…' : '发送给 AI'}
+              {committing ? 'Resolving...' : 'Send to AI'}
             </button>
           </div>
         </div>

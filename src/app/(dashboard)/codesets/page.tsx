@@ -151,6 +151,7 @@ export default function ProjectsPage() {
         selectedVis.size +
         selectedSource.size +
         (sizeActive ? 1 : 0)
+    const hasProjects = projects.length > 0
 
     const toggleSet = (setter: Dispatch<SetStateAction<Set<string>>>, val: string) =>
         setter((prev) => {
@@ -337,18 +338,20 @@ export default function ProjectsPage() {
 
     return (
         <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
-            <FilterRail
-                title="Filters"
-                activeCount={activeFilterCount}
-                sections={filterSections}
-                clearLabel="Clear"
-                onClear={clearAll}
-                showCounts={false}
-                facetButtonClassName="leading-[24px]"
-                className="no-scrollbar hidden text-base leading-6 lg:col-span-3 lg:block lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
-            />
+            {hasProjects ? (
+                <FilterRail
+                    title="Filters"
+                    activeCount={activeFilterCount}
+                    sections={filterSections}
+                    clearLabel="Clear"
+                    onClear={clearAll}
+                    showCounts={false}
+                    facetButtonClassName="leading-[24px]"
+                    className="no-scrollbar hidden text-base leading-6 lg:col-span-3 lg:block lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
+                />
+            ) : null}
 
-            <main className="min-w-0 lg:col-span-9">
+            <main className={cn('min-w-0', hasProjects ? 'lg:col-span-9' : 'lg:col-span-12')}>
                 <div className="mb-3 flex flex-wrap items-center gap-3">
                     <div className="flex items-baseline gap-2 text-lg">
                         <h1 className="font-semibold leading-7">Codesets</h1>
@@ -358,44 +361,50 @@ export default function ProjectsPage() {
                         </span>
                     </div>
 
-                    <div className="relative min-w-0 flex-1 sm:max-w-xs">
-                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                        <input
-                            type="search"
-                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
-                            placeholder="Filter by name..."
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                        />
-                    </div>
+                    {hasProjects ? (
+                        <>
+                            <div className="relative min-w-0 flex-1 sm:max-w-xs">
+                                <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                                <input
+                                    type="search"
+                                    className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
+                                    placeholder="Filter by name..."
+                                    value={query}
+                                    onChange={(e) => setQuery(e.target.value)}
+                                />
+                            </div>
 
-                    <button type="button" onClick={() => setFiltersOpen((v) => !v)} className="btn rounded-full lg:hidden">
-                        Filters
-                        {activeFilterCount > 0 && (
-                            <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
-                                {activeFilterCount}
-                            </span>
-                        )}
-                    </button>
+                            <button type="button" onClick={() => setFiltersOpen((v) => !v)} className="btn rounded-full lg:hidden">
+                                Filters
+                                {activeFilterCount > 0 && (
+                                    <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
+                                        {activeFilterCount}
+                                    </span>
+                                )}
+                            </button>
 
-                    <label className="flex items-center gap-1.5 text-sm text-gray-500">
-                        <span className="hidden sm:inline">Sort</span>
-                        <select
-                            value={sort}
-                            onChange={(e) => setSort(e.target.value as SortKey)}
-                            className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
-                        >
-                            <option value="updated">Recently updated</option>
-                            <option value="size">Size (entities)</option>
-                            <option value="name">Name A-Z</option>
-                            <option value="language">Language</option>
-                        </select>
-                    </label>
+                            <label className="flex items-center gap-1.5 text-sm text-gray-500">
+                                <span className="hidden sm:inline">Sort</span>
+                                <select
+                                    value={sort}
+                                    onChange={(e) => setSort(e.target.value as SortKey)}
+                                    className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
+                                >
+                                    <option value="updated">Recently updated</option>
+                                    <option value="size">Size (entities)</option>
+                                    <option value="name">Name A-Z</option>
+                                    <option value="language">Language</option>
+                                </select>
+                            </label>
+                        </>
+                    ) : (
+                        <div className="min-w-0 flex-1" />
+                    )}
 
                     {newProjectButton}
                 </div>
 
-                {filtersOpen && (
+                {hasProjects && filtersOpen && (
                     <div className="mb-4 rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
                         <FilterRail
                             title="Filters"
@@ -409,7 +418,7 @@ export default function ProjectsPage() {
                     </div>
                 )}
 
-                {activeFilterCount > 0 && (
+                {hasProjects && activeFilterCount > 0 && (
                     <div className="mb-3 flex flex-wrap items-center gap-1.5">
                         {Array.from(selectedKinds).map((v) => (
                             <FilterChip key={`k-${v}`} onRemove={() => toggleSet(setSelectedKinds, v)} removeLabel="Remove filter">
@@ -474,7 +483,7 @@ export default function ProjectsPage() {
                 {filtered.length === 0 ? (
                     <EmptyState
                         icon={<FolderGit2 className="h-10 w-10" />}
-                        title={t('projects.emptyMatched')}
+                        title={projects.length === 0 ? t('projects.emptyTitle') : t('projects.emptyMatched')}
                         description={projects.length === 0 ? t('projects.emptyCreate') : t('projects.emptyAdjust')}
                         action={
                             projects.length === 0 ? (

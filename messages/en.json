@@ -1037,6 +1037,7 @@
     "emptyAdjust": "Try adjusting your search query.",
     "emptyCreate": "Create your first repository workspace to begin analysis.",
     "emptyMatched": "No projects matched",
+    "emptyTitle": "No codesets yet",
     "failedToLoad": "Failed to load projects.",
     "kicker": "Project Control Plane",
     "searchPlaceholder": "Search by project name, description, or language",

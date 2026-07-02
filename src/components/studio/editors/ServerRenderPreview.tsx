@@ -43,13 +43,13 @@ export default function ServerRenderPreview({ engine, source }: { engine: 'd2' |
   if (err) {
     return (
       <div className="mx-auto max-w-[760px] whitespace-pre-wrap px-8 py-10 font-mono text-[12px] text-rose-500">
-        {engine} 渲染失败：{err}
-        <div className="mt-1 text-gray-400">（需要后端 render 服务在线）</div>
+        {engine} render failed: {err}
+        <div className="mt-1 text-gray-400">The backend render service must be online.</div>
       </div>
     )
   }
   if (loading && !svg) {
-    return <div className="flex min-h-full items-center justify-center text-sm text-gray-400">渲染中…</div>
+    return <div className="flex min-h-full items-center justify-center text-sm text-gray-400">Rendering...</div>
   }
   return (
     <div

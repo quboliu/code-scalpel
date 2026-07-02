@@ -1037,6 +1037,7 @@
     "emptyAdjust": "尝试调整搜索关键词。",
     "emptyCreate": "创建第一个 Codeset 以开始分析。",
     "emptyMatched": "没有匹配的 Codeset",
+    "emptyTitle": "还没有 Codeset",
     "failedToLoad": "加载 Codeset 失败。",
     "kicker": "代码集控制平面",
     "searchPlaceholder": "按名称、描述或语言搜索…",

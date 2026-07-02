@@ -301,7 +301,7 @@ export default function DrawioBoard({
         activeLoadAction.current = null
         activeLoadXml.current = null
         activeEpoch.current = null
-        rejectReadyWaiters(new Error(`Draw.io merge 失败：${String(error)}`))
+        rejectReadyWaiters(new Error(`Draw.io merge failed: ${String(error)}`))
         return
       }
       startLoad(xml, { forceLoad: true })
@@ -424,7 +424,7 @@ export default function DrawioBoard({
       if (data.error) {
         if (isActiveRequest) {
           const action = activeLoadAction.current ?? 'load'
-          const error = new Error(`Draw.io ${action} 失败：${String(data.error)}`)
+          const error = new Error(`Draw.io ${action} failed: ${String(data.error)}`)
           console.warn('Draw.io content load action failed.', data.error)
           loadInFlight.current = false
           activeLoadAction.current = null
@@ -433,7 +433,7 @@ export default function DrawioBoard({
           rejectReadyWaiters(error)
           return
         }
-        settleExport(null, new Error(`Draw.io 导出失败：${String(data.error)}`))
+        settleExport(null, new Error(`Draw.io export failed: ${String(data.error)}`))
         return
       }
 
@@ -493,7 +493,7 @@ export default function DrawioBoard({
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         readyWaiters.current = readyWaiters.current.filter((w) => w.timer !== timer)
-        reject(new Error(requireExplicitLoad ? 'Draw.io 还未完成载入，请稍候重试。' : 'Draw.io 还在载入，暂时无法导出画布图片。'))
+        reject(new Error(requireExplicitLoad ? 'Draw.io is not fully loaded yet. Try again shortly.' : 'Draw.io is still loading, so the canvas image cannot be exported yet.'))
       }, 8000)
       readyWaiters.current.push({ requireExplicitLoad, resolve, reject, timer })
     })
@@ -503,10 +503,10 @@ export default function DrawioBoard({
     async (format: DrawioExportFormat, parentEvent: string, extra?: Partial<DrawioExportAction>, options?: { strictParentEvent?: boolean }) => {
       const run = async () => {
         const target = iframeWindow()
-        if (!target) throw new Error('Draw.io 导出器尚未就绪。')
-        if (pendingExport.current) throw new Error('Draw.io 正在导出，请稍候。')
+        if (!target) throw new Error('Draw.io exporter is not ready yet.')
+        if (pendingExport.current) throw new Error('Draw.io is already exporting. Please wait.')
         return new Promise<any>((resolve, reject) => {
-          const timer = setTimeout(() => settleExport(null, new Error('Draw.io 导出超时，请稍候重试。')), 10000)
+          const timer = setTimeout(() => settleExport(null, new Error('Draw.io export timed out. Try again shortly.')), 10000)
           pendingExport.current = { format, parentEvent, strictParentEvent: options?.strictParentEvent, resolve, reject, timer }
           target.postMessage(JSON.stringify({ action: 'export', format, parentEvent, spin: format === 'png', ...extra }), '*')
         })
@@ -523,7 +523,7 @@ export default function DrawioBoard({
 
   const refreshViewStateForHit = useCallback(async () => {
     const xml = currentXmlRef.current || loadXmlRef.current
-    if (!isDrawioMxXml(xml)) throw new Error('Draw.io 当前源码不是 mxXML，无法识别选区。')
+    if (!isDrawioMxXml(xml)) throw new Error('The current Draw.io source is not mxXML, so selections cannot be resolved.')
     await waitForReady()
     const data = await requestExport('xml', `${HIT_TEST_EXPORT_EVENT}-${++exportSeq.current}`, undefined, { strictParentEvent: true })
     viewState.current = updateViewState(viewState.current, data)
@@ -550,7 +550,7 @@ export default function DrawioBoard({
 
   const exportPng = useCallback(async (): Promise<VisualBoardExport | null> => {
     const xml = currentXmlRef.current || loadXmlRef.current
-    if (!isDrawioMxXml(xml)) throw new Error('Draw.io 当前源码不是 mxXML，无法导出画布图片。')
+    if (!isDrawioMxXml(xml)) throw new Error('The current Draw.io source is not mxXML, so the canvas image cannot be exported.')
     await waitForReady()
     const mappingView = viewState.current
     const png = await requestExport('png', `${VISION_EXPORT_EVENT}-${++exportSeq.current}`, {
@@ -565,7 +565,7 @@ export default function DrawioBoard({
     })
     viewState.current = updateViewState(viewState.current, png)
     const dataUrl = pngDataFromExport(png)
-    if (!dataUrl) throw new Error('Draw.io 没有返回 PNG 图片。')
+    if (!dataUrl) throw new Error('Draw.io did not return a PNG image.')
     const canMapToExport = !!mappingView?.bounds
     return {
       dataUrl,
@@ -582,8 +582,8 @@ export default function DrawioBoard({
 
   useEffect(() => {
     return () => {
-      settleExport(null, new Error('Draw.io 已卸载，导出已取消。'))
-      rejectReadyWaiters(new Error('Draw.io 已卸载，导出已取消。'))
+      settleExport(null, new Error('Draw.io was unmounted; export was cancelled.'))
+      rejectReadyWaiters(new Error('Draw.io was unmounted; export was cancelled.'))
       loadInFlight.current = false
       activeLoadAction.current = null
       activeLoadXml.current = null
@@ -605,7 +605,7 @@ export default function DrawioBoard({
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/90 px-6 text-center text-sm text-gray-600 dark:bg-gray-950/90 dark:text-gray-300">
           <div className="max-w-md rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
             {sourceIssue}
-            <div className="mt-1 text-xs opacity-80">请恢复为 &lt;mxfile&gt; 或 &lt;mxGraphModel&gt; 后再编辑 / 导出。</div>
+            <div className="mt-1 text-xs opacity-80">Restore an &lt;mxfile&gt; or &lt;mxGraphModel&gt; document before editing or exporting.</div>
           </div>
         </div>
       )}

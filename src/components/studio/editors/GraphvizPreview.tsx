@@ -33,7 +33,7 @@ export default function GraphvizPreview({ source }: { source: string }) {
   if (err) {
     return (
       <div className="mx-auto max-w-[760px] whitespace-pre-wrap px-8 py-10 font-mono text-[12px] text-rose-500">
-        Graphviz 解析错误：{err}
+        Graphviz parse error: {err}
       </div>
     )
   }

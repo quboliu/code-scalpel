@@ -70,15 +70,15 @@ function LineSpacingControl({
 }) {
   if (!visible) return null
   const options: Array<{ value: MarkdownLineSpacing; label: string }> = [
-    { value: 'compact', label: '紧凑' },
-    { value: 'normal', label: '默认' },
-    { value: 'relaxed', label: '舒展' },
+    { value: 'compact', label: 'Compact' },
+    { value: 'normal', label: 'Default' },
+    { value: 'relaxed', label: 'Relaxed' },
   ]
   return (
     <div className="rounded-md px-2 py-1.5">
       <div className="flex items-center gap-3">
         <Rows3 className="h-4 w-4 shrink-0 text-gray-500" strokeWidth={1.9} />
-        <span className="min-w-0 flex-1 text-[14px] text-gray-800 dark:text-gray-200">行距</span>
+        <span className="min-w-0 flex-1 text-[14px] text-gray-800 dark:text-gray-200">Line spacing</span>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800">
         {options.map((option) => {
@@ -126,38 +126,38 @@ export function MarkdownStyleMenu({
   const normalizedQuery = query.trim().toLowerCase()
   const matches = (values: string[]) =>
     normalizedQuery === '' || values.some((value) => value.toLowerCase().includes(normalizedQuery))
-  const showFonts = matches(['font', 'type', 'default', 'serif', 'mono', '字体', '默认', '衬线', '等宽'])
-  const showLineSpacing = matches(['line', 'spacing', 'leading', 'tight', 'relaxed', '行距', '紧凑', '舒展'])
+  const showFonts = matches(['font', 'type', 'default', 'serif', 'mono'])
+  const showLineSpacing = matches(['line', 'spacing', 'leading', 'tight', 'relaxed'])
   const toggleRows = [
     {
       key: 'small',
       icon: ALargeSmall,
-      label: '小字号',
+      label: 'Small text',
       checked: preferences.smallText,
       onChange: onSmallTextChange,
-      terms: ['small', 'text', '字号', '小字号'],
+      terms: ['small', 'text'],
     },
     {
       key: 'full',
       icon: AlignJustify,
-      label: '全宽',
+      label: 'Full width',
       checked: preferences.fullWidth,
       onChange: onFullWidthChange,
-      terms: ['full', 'width', '全宽'],
+      terms: ['full', 'width'],
     },
     {
       key: 'outline',
       icon: ListTree,
-      label: '目录',
+      label: 'Outline',
       checked: preferences.outlineOpen,
       onChange: onOutlineOpenChange,
-      terms: ['outline', 'toc', '目录', '大纲'],
+      terms: ['outline', 'toc'],
     },
   ].filter((row) => matches([row.label, ...row.terms]))
   const fontOptions: Array<{ id: MarkdownTypography; label: string; hint: string; className: string }> = [
-    { id: 'default', label: '默认', hint: 'Ag', className: 'font-sans' },
-    { id: 'serif', label: '衬线体', hint: 'Ag', className: 'font-serif' },
-    { id: 'mono', label: '等宽体', hint: 'Ag', className: 'font-mono' },
+    { id: 'default', label: 'Default', hint: 'Ag', className: 'font-sans' },
+    { id: 'serif', label: 'Serif', hint: 'Ag', className: 'font-serif' },
+    { id: 'mono', label: 'Mono', hint: 'Ag', className: 'font-mono' },
   ]
 
   return (
@@ -166,8 +166,8 @@ export function MarkdownStyleMenu({
         <button
           type="button"
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-          aria-label="页面样式"
-          title="页面样式"
+          aria-label="Page style"
+          title="Page style"
         >
           <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={2.1} />
         </button>
@@ -183,7 +183,7 @@ export function MarkdownStyleMenu({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索样式..."
+              placeholder="Search styles..."
               className="h-full min-w-0 flex-1 border-0 bg-transparent text-[14px] text-gray-900 outline-none placeholder:text-gray-400 dark:text-gray-100"
             />
           </div>
@@ -221,7 +221,7 @@ export function MarkdownStyleMenu({
           ) : null}
 
           {!showFonts && !showLineSpacing && toggleRows.length === 0 ? (
-            <div className="px-2 py-5 text-center text-[13px] text-gray-400">没有匹配的样式项</div>
+            <div className="px-2 py-5 text-center text-[13px] text-gray-400">No matching style options</div>
           ) : null}
         </Popover.Content>
       </Popover.Portal>

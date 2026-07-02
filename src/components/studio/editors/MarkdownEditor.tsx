@@ -57,7 +57,7 @@ export default function MarkdownEditor({
           docTheme,
           markdownHighlight,
           EditorView.lineWrapping,
-          placeholder('开始写作…'),
+          placeholder('Start writing...'),
           lpComp.current.of(mode === 'live' ? livePreview() : []),
           EditorView.updateListener.of((u) => {
             if (!u.docChanged) return

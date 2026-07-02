@@ -36,7 +36,7 @@ export type ChatReference = { id: string; name: string; content: string }
    an echo when the backend edit endpoint isn't deployed yet. Reminds the user when no
    vision model is configured (images can't be parsed/used). */
 
-const QUICK = ['润色', '扩写', '转图表', '修复语法', '总结']
+const QUICK = ['Polish', 'Expand', 'Diagram', 'Fix syntax', 'Summarize']
 
 type Msg = {
   role: 'user' | 'assistant'
@@ -140,8 +140,8 @@ export default function AiPanel({
     if (drawioHasUnresolvedAnnotations) {
       setMessages((m) => [
         ...m,
-        { role: 'user', text: instruction || '（按画布批注修改）' },
-        { role: 'assistant', text: '没框中任何节点，请重新框选或直接点选要改的节点。' },
+        { role: 'user', text: instruction || '(Edit from canvas annotations)' },
+        { role: 'assistant', text: 'No node was captured. Select a node directly or draw the region again.' },
       ])
       setInput('')
       return
@@ -168,14 +168,14 @@ export default function AiPanel({
       return `- #${i + 1} ${label}${a.comment ? '：' + a.comment : ''}`
     })
     const refBlock = references.length
-      ? '\n\n[参考资料]\n' + references.map((r) => `### ${r.name}\n${r.content}`).join('\n\n')
+      ? '\n\n[References]\n' + references.map((r) => `### ${r.name}\n${r.content}`).join('\n\n')
       : ''
     let message = instruction
-    if (annLines.length) message = (instruction ? instruction + '\n\n' : '') + '针对画布上选中的部分：\n' + annLines.join('\n')
+    if (annLines.length) message = (instruction ? instruction + '\n\n' : '') + 'For the selected canvas regions:\n' + annLines.join('\n')
     message += refBlock
     setMessages((m) => [
       ...m,
-      { role: 'user', text: instruction || '（按画布批注修改）' },
+      { role: 'user', text: instruction || '(Edit from canvas annotations)' },
       { role: 'assistant', text: '', streaming: true, thoughts: [] },
     ])
     setInput('')
@@ -194,11 +194,11 @@ export default function AiPanel({
     const applyFinalSource = (nextSource: string) => {
       const snapshot = renderableStreamingSnapshot(engine, nextSource)
       if ((engine === 'drawio' || engine === 'excalidraw') && snapshot == null) {
-        throw new Error(`${engine === 'drawio' ? 'Draw.io' : 'Excalidraw'} 输出还不是完整可渲染源码`)
+        throw new Error(`${engine === 'drawio' ? 'Draw.io' : 'Excalidraw'} output is not complete renderable source yet.`)
       }
       const finalSource = snapshot ?? nextSource
       if (engine === 'drawio' && finalSource.trim() && !isDrawioMxXml(finalSource)) {
-        throw new Error('拒绝写入 Draw.io 非 mxXML 内容')
+        throw new Error('Refusing to write Draw.io content that is not mxXML.')
       }
       onApplyEdit(finalSource)
       appliedSource = true
@@ -206,11 +206,11 @@ export default function AiPanel({
     try {
       if (engine === 'excalidraw' && attachedAnnotations.length > 0 && visionAvailable) {
         if (!exportAnnotatedImage) {
-          throw new Error('无法导出画布图片：导出器尚未就绪，请稍候重试。')
+          throw new Error('Cannot export the canvas image because the exporter is not ready yet. Try again shortly.')
         }
         const image = await exportAnnotatedImage(attachedAnnotations)
         if (!image?.data_base64) {
-          throw new Error('无法导出画布图片，请稍候重试。')
+          throw new Error('Cannot export the canvas image. Try again shortly.')
         }
         images = [image]
       }
@@ -242,7 +242,7 @@ export default function AiPanel({
             applyFinalSource(s)
           },
           onError: (e) => {
-            assistantText += `${assistantText ? '\n\n' : ''}⚠️ ${e.reason || e.message || '生成出错'}${e.hint ? '\n提示：' + e.hint : ''}`
+            assistantText += `${assistantText ? '\n\n' : ''}Warning: ${e.reason || e.message || 'Generation failed'}${e.hint ? '\nHint: ' + e.hint : ''}`
             updateLastAssistant({ text: assistantText })
           },
         },
@@ -253,17 +253,17 @@ export default function AiPanel({
         const ext = extractFencedSource(assistantText)
         if (ext) {
           applyFinalSource(ext.source)
-          finalText = ext.rest || '已根据回复更新画布。'
+          finalText = ext.rest || 'Canvas updated from the response.'
         }
       }
       updateLastAssistant({
-        text: finalText || (appliedSource ? '已更新画布。' : '（无输出）'),
+        text: finalText || (appliedSource ? 'Canvas updated.' : '(No output)'),
         streaming: false,
         appliedDiagram: appliedSource,
       })
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
-      const prefix = engine === 'excalidraw' && attachedAnnotations.length > 0 && visionAvailable && !images ? '' : '出错了：'
+      const prefix = engine === 'excalidraw' && attachedAnnotations.length > 0 && visionAvailable && !images ? '' : 'Error: '
       updateLastAssistant({ text: `${prefix}${message}`, streaming: false })
     } finally {
       onClearAnnotations()
@@ -281,18 +281,18 @@ export default function AiPanel({
     const anchorSel = annotations.find((a) => a.capture?.selectedText)?.capture?.selectedText
     const selectionAnchor = anchorSel ? buildSelectionAnchor(baseline, anchorSel) : undefined
     const refBlock = references.length
-      ? '\n\n[参考资料（仅作上下文）]\n' + references.map((r) => `### ${r.name}\n${r.content}`).join('\n\n')
+      ? '\n\n[References for context]\n' + references.map((r) => `### ${r.name}\n${r.content}`).join('\n\n')
       : ''
     let goal = instruction
     if (annComments.length) goal = (goal ? goal + '\n' : '') + annComments.map((c) => `- ${c}`).join('\n')
     goal += refBlock
 
-    setMessages((m) => [...m, { role: 'user', text: instruction || '（按批注修改）' }])
+    setMessages((m) => [...m, { role: 'user', text: instruction || '(Edit from annotations)' }])
     setInput('')
     onClearAnnotations()
 
     if (!backendUp) {
-      setMessages((m) => [...m, { role: 'assistant', text: '后端未上线，无法生成提案。' }])
+      setMessages((m) => [...m, { role: 'assistant', text: 'The backend edit service is not available, so a proposal cannot be generated.' }])
       return
     }
 
@@ -310,14 +310,14 @@ export default function AiPanel({
         ...m,
         {
           role: 'assistant',
-          text: proposal.summary || '已生成修改提案，请预览 diff 后应用。',
+          text: proposal.summary || 'A change proposal is ready. Review the diff before applying it.',
           proposalId: proposal.id,
           editedSource: proposal.preview_markdown,
           diffOriginal: baseline,
         },
       ])
     } catch (e) {
-      setMessages((m) => [...m, { role: 'assistant', text: '出错了：' + (e instanceof Error ? e.message : String(e)) }])
+      setMessages((m) => [...m, { role: 'assistant', text: 'Error: ' + (e instanceof Error ? e.message : String(e)) }])
     } finally {
       setPanelBusy(false)
     }
@@ -327,16 +327,16 @@ export default function AiPanel({
   async function convertToDiagram() {
     if (!node || busy) return
     if (!backendUp) {
-      setMessages((m) => [...m, { role: 'assistant', text: '后端编辑端点未上线，转图表暂不可用。' }])
+      setMessages((m) => [...m, { role: 'assistant', text: 'The backend edit endpoint is not available, so diagram generation is unavailable.' }])
       return
     }
     const engine: FileType = 'mermaid'
     const bundle = buildCaptureBundle(engine, '', [], engine)
-    const instr = `根据下面这份「${node.name}」的内容，生成一张 ${engine} 图来表达它的结构 / 流程。只输出图源码，不要解释。\n\n${source}`
-    setMessages((m) => [...m, { role: 'user', text: '转图表 → mermaid' }])
+    const instr = `Create a ${engine} diagram that expresses the structure or flow of "${node.name}". Output only diagram source, with no explanation.\n\n${source}`
+    setMessages((m) => [...m, { role: 'user', text: 'Diagram -> mermaid' }])
     setPanelBusy(true)
     try {
-      setMessages((m) => [...m, { role: 'assistant', text: '正在生成 mermaid 图…', streaming: true, thoughts: [] }])
+      setMessages((m) => [...m, { role: 'assistant', text: 'Generating a mermaid diagram...', streaming: true, thoughts: [] }])
       const thoughts: string[] = []
       let streamedSource = ''
       const r = await requestStudioEdit(bundle, instr, {
@@ -347,24 +347,24 @@ export default function AiPanel({
         },
         onSourceDelta: (_chunk, accumulated) => {
           streamedSource = accumulated
-          updateLastAssistant({ text: `正在生成 mermaid 图…\n\n${accumulated.slice(-800)}`, streaming: true })
+          updateLastAssistant({ text: `Generating a mermaid diagram...\n\n${accumulated.slice(-800)}`, streaming: true })
         },
         onSourceFinal: (source) => {
           if (source) streamedSource = source
         },
         onError: (error) => {
-          updateLastAssistant({ text: '出错了：' + (error.message || error.reason || '生成出错'), streaming: false })
+          updateLastAssistant({ text: 'Error: ' + (error.message || error.reason || 'Generation failed'), streaming: false })
         },
       })
       const finalSource = r.editedSource || streamedSource
       if (finalSource && finalSource.trim()) {
-        await onSpawnDiagram(`${node.name} · 图`, engine, finalSource)
-        updateLastAssistant({ text: `已生成 mermaid 图并新建文件「${node.name} · 图」，已为你打开。`, streaming: false })
+        await onSpawnDiagram(`${node.name} diagram`, engine, finalSource)
+        updateLastAssistant({ text: `Generated a mermaid diagram and opened the new file "${node.name} diagram".`, streaming: false })
       } else {
-        updateLastAssistant({ text: r.rationale || '未能生成图。', streaming: false })
+        updateLastAssistant({ text: r.rationale || 'Could not generate a diagram.', streaming: false })
       }
     } catch (e) {
-      updateLastAssistant({ text: '出错了：' + (e instanceof Error ? e.message : String(e)), streaming: false })
+      updateLastAssistant({ text: 'Error: ' + (e instanceof Error ? e.message : String(e)), streaming: false })
     } finally {
       setPanelBusy(false)
     }
@@ -378,7 +378,7 @@ export default function AiPanel({
         onApplyEdit(r.markdown)
         setMessages((m) => m.map((x, idx) => (idx === i ? { ...x, applied: true } : x)))
       } catch (e) {
-        setMessages((m) => [...m, { role: 'assistant', text: '应用失败：' + (e instanceof Error ? e.message : String(e)) }])
+        setMessages((m) => [...m, { role: 'assistant', text: 'Apply failed: ' + (e instanceof Error ? e.message : String(e)) }])
       } finally {
         setPanelBusy(false)
       }
@@ -399,25 +399,25 @@ export default function AiPanel({
     <section className="flex h-full min-h-0 w-[360px] flex-none flex-col border-l border-gray-100 dark:border-gray-800">
       <div className="flex flex-none items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
         <span className="text-emerald-500">✦</span>
-        <span className="text-[13px] font-semibold">AI 协作</span>
+        <span className="text-[13px] font-semibold">AI Assistant</span>
         <span className="ml-auto flex items-center gap-2 text-[11px]">
           {showNoVisionNotice && (
             <span
               className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
               title={NO_VISION_NOTICE}
             >
-              视觉未配置
+              Vision off
             </span>
           )}
           <span className="flex items-center gap-1.5 text-gray-400">
             <span className={`h-1.5 w-1.5 rounded-full ${backendUp ? 'bg-emerald-500' : 'bg-gray-300'}`} />
-            {backendUp ? '在线' : '离线'}
+            {backendUp ? 'Online' : 'Offline'}
           </span>
           {onCollapse && (
             <button
               onClick={onCollapse}
               className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title="收起 AI 协作"
+              title="Collapse AI assistant"
             >
               <ChevronsRight size={14} />
             </button>
@@ -428,7 +428,7 @@ export default function AiPanel({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-[13px]">
         {messages.length === 0 && (
           <div className="rounded-xl bg-gray-50 p-3 leading-relaxed text-gray-600 dark:bg-gray-900 dark:text-gray-300">
-            你好，我是你的创作助手「小艾」。在画布上圈一圈、框一框，或点选任意元素，把它连同上下文交给我，我来帮你做针对性修改。
+            Hi, I am your creative assistant. Select an element, mark a region on the canvas, or attach context, and I will help make a focused edit.
           </div>
         )}
         {messages.map((m, i) => (
@@ -440,10 +440,10 @@ export default function AiPanel({
                   : 'max-w-[95%] whitespace-pre-wrap rounded-xl bg-gray-50 px-3 py-2 leading-relaxed text-gray-600 dark:bg-gray-900 dark:text-gray-300'
               }
             >
-              {m.text || (m.streaming ? '小艾创作中…' : '')}
+              {m.text || (m.streaming ? 'Working...' : '')}
               {m.role === 'user' && m.attached && m.attached.length > 0 && (
                 <div className="mt-1 text-[10px] text-blue-100">
-                  已附 {m.attached.length} 处选区 · 源码 {m.sourceChars ?? 0} 字
+                  Attached {m.attached.length} selections · {m.sourceChars ?? 0} source characters
                 </div>
               )}
             </div>
@@ -457,7 +457,7 @@ export default function AiPanel({
               </div>
             )}
             {m.role === 'assistant' && m.appliedDiagram && (
-              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">✓ 已更新画布</div>
+              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">Updated canvas</div>
             )}
             {m.role === 'assistant' && m.editedSource != null && !m.applied && (
               <div className="mt-1.5 w-full max-w-[95%] space-y-1.5">
@@ -468,28 +468,28 @@ export default function AiPanel({
                     disabled={busy}
                     className="rounded-lg bg-gray-900 px-3 py-1 text-[12px] text-white disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900"
                   >
-                    一键应用
+                    Apply
                   </button>
                   <button
                     onClick={() => ignore(i, m)}
                     className="rounded-lg px-3 py-1 text-[12px] text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
                   >
-                    忽略
+                    Ignore
                   </button>
                 </div>
               </div>
             )}
             {m.role === 'assistant' && m.applied && (
-              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">✓ 已应用到画布</div>
+              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">Applied to canvas</div>
             )}
           </div>
         ))}
-        {busy && <div className="text-[12px] text-gray-400">小艾思考中…</div>}
+        {busy && <div className="text-[12px] text-gray-400">Thinking...</div>}
       </div>
 
       {references.length > 0 && (
         <div className="flex-none space-y-1.5 border-t border-gray-100 px-4 py-2 dark:border-gray-800">
-          <div className="text-[11px] font-medium text-gray-400">上下文引用 · {references.length}</div>
+          <div className="text-[11px] font-medium text-gray-400">Context references · {references.length}</div>
           {references.map((r) => (
             <div
               key={r.id}
@@ -500,7 +500,7 @@ export default function AiPanel({
               <button
                 onClick={() => onRemoveReference(r.id)}
                 className="hidden flex-none text-gray-400 hover:text-rose-500 group-hover:block"
-                title="移除"
+                title="Remove"
               >
                 ✕
               </button>
@@ -511,7 +511,7 @@ export default function AiPanel({
 
       {annotations.length > 0 && (
         <div className="flex-none space-y-1.5 border-t border-gray-100 px-4 py-2 dark:border-gray-800">
-          <div className="text-[11px] font-medium text-gray-400">已附上选区 · {annotations.length}</div>
+          <div className="text-[11px] font-medium text-gray-400">Attached selections · {annotations.length}</div>
           {annotations.map((a) => (
             <div
               key={a.id}
@@ -521,12 +521,12 @@ export default function AiPanel({
                 {markKindLabel(a.mark)}
               </span>
               <span className="flex-1 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
-                {a.comment || '（无批注）'}
+                {a.comment || '(No comment)'}
               </span>
               <button
                 onClick={() => onRemoveAnnotation(a.id)}
                 className="hidden flex-none text-gray-400 hover:text-rose-500 group-hover:block"
-                title="移除"
+                title="Remove"
               >
                 ✕
               </button>
@@ -540,7 +540,7 @@ export default function AiPanel({
           {QUICK.map((q) => (
             <button
               key={q}
-              onClick={() => (q === '转图表' ? convertToDiagram() : send(q))}
+              onClick={() => (q === 'Diagram' ? convertToDiagram() : send(q))}
               disabled={!node || busy}
               className="rounded-full border border-gray-200 px-2.5 py-1 text-[11px] text-gray-600 hover:border-blue-300 hover:text-blue-600 disabled:opacity-40 dark:border-gray-700 dark:text-gray-300"
             >
@@ -559,14 +559,14 @@ export default function AiPanel({
               }
             }}
             rows={2}
-            placeholder={node ? '向 AI 描述你想要的修改…' : '选择文件后开始创作…'}
+            placeholder={node ? 'Describe the edit you want...' : 'Select a file to start creating...'}
             className="w-full resize-none bg-transparent text-[13px] outline-none"
           />
           <button
             onClick={() => send(input)}
             disabled={!node || busy}
             className="flex-none rounded-lg bg-blue-600 px-2.5 py-1.5 text-white disabled:opacity-40"
-            title="发送"
+            title="Send"
           >
             ↑
           </button>

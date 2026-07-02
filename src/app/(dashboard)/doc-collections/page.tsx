@@ -86,6 +86,7 @@ export default function DocCollectionsPage() {
         () => allDocuments.filter((d) => !(d.source_space_item_id && isProfileCardName(d.title))),
         [allDocuments],
     )
+    const hasDocuments = visibleDocuments.length > 0
 
     const topicTags = useMemo(
         () => tags.filter((tag) => !TAG_NOISE.has(tag.name.toLowerCase())).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
@@ -211,6 +212,8 @@ export default function DocCollectionsPage() {
         { value: 'codeset', label: locale === 'zh' ? 'Codeset 笔记' : 'Codeset notes', count: 0, icon: <HexIcon /> },
     ]
     const sourceLabel = sourceOptions.find((option) => option.value === source)?.label ?? source
+    const showLibraryControls = hasDocuments
+    const showPreviewRail = hasDocuments && !(collectionsQuery.isError || documentsQuery.isError || tagsQuery.isError)
     const visibilityLabel = (visibility: DocVisibility) => (
         visibility === 'public'
             ? locale === 'zh' ? '公开' : 'Public'
@@ -282,7 +285,7 @@ export default function DocCollectionsPage() {
             <div
                 className={cn(
                     'grid h-full min-h-0 flex-1 grid-cols-[minmax(0,1fr)] border-t border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950',
-                    previewOpen ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : 'xl:grid-cols-[minmax(0,1fr)_44px]',
+                    showPreviewRail ? (previewOpen ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : 'xl:grid-cols-[minmax(0,1fr)_44px]') : '',
                 )}
             >
                 <section className="doc-collection-list-scroll min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white dark:bg-gray-950">
@@ -306,20 +309,22 @@ export default function DocCollectionsPage() {
                                 </button>
                             </div>
                         ) : (
-                            <div className="doc-collection-index-grid min-h-0 lg:grid lg:items-start lg:gap-6">
-                                <aside className="no-scrollbar hidden lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
-                                    <div className="mb-1 flex items-center justify-between px-1">
-                                        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                                            {locale === 'zh' ? '筛选' : 'Filters'}
-                                        </span>
-                                        {activeFilterCount > 0 ? (
-                                            <button onClick={clearAllFilters} className="text-xs text-blue-600 hover:underline dark:text-blue-400">
-                                                {locale === 'zh' ? `清除 ${activeFilterCount}` : `Clear ${activeFilterCount}`}
-                                            </button>
-                                        ) : null}
-                                    </div>
-                                    {rail}
-                                </aside>
+                            <div className={cn('doc-collection-index-grid min-h-0 lg:grid lg:items-start lg:gap-6', !showLibraryControls && 'doc-collection-index-grid-empty')}>
+                                {showLibraryControls ? (
+                                    <aside className="no-scrollbar hidden lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
+                                        <div className="mb-1 flex items-center justify-between px-1">
+                                            <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                                                {locale === 'zh' ? '筛选' : 'Filters'}
+                                            </span>
+                                            {activeFilterCount > 0 ? (
+                                                <button onClick={clearAllFilters} className="text-xs text-blue-600 hover:underline dark:text-blue-400">
+                                                    {locale === 'zh' ? `清除 ${activeFilterCount}` : `Clear ${activeFilterCount}`}
+                                                </button>
+                                            ) : null}
+                                        </div>
+                                        {rail}
+                                    </aside>
+                                ) : null}
 
                                 <div className="min-w-0">
                                     <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -327,39 +332,45 @@ export default function DocCollectionsPage() {
                                             <h1 className="font-semibold">{locale === 'zh' ? '文章' : 'Articles'}</h1>
                                             <span className="text-sm font-normal text-gray-400">{isLoading ? '…' : feed.length}</span>
                                         </div>
-                                        <div className="relative min-w-0 flex-1 sm:max-w-xs">
-                                            <svg className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 32 32" aria-hidden="true">
-                                                <path d="M30 28.59L22.45 21A11 11 0 1 0 21 22.45L28.59 30zM5 14a9 9 0 1 1 9 9a9 9 0 0 1-9-9z" fill="currentColor" />
-                                            </svg>
-                                            <input
-                                                value={search}
-                                                onChange={(event) => setSearch(event.target.value)}
-                                                placeholder={locale === 'zh' ? '按标题筛选' : 'Filter by title'}
-                                                spellCheck={false}
-                                                className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
-                                            />
-                                        </div>
-                                        <button type="button" onClick={() => setFiltersOpen((open) => !open)} className="btn rounded-full lg:hidden">
-                                            {locale === 'zh' ? '筛选' : 'Filters'}
-                                            {activeFilterCount > 0 ? <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">{activeFilterCount}</span> : null}
-                                        </button>
-                                        <label className="flex items-center gap-1.5 text-sm text-gray-500">
-                                            <span className="hidden sm:inline">{locale === 'zh' ? '排序' : 'Sort'}</span>
-                                            <select
-                                                value={sort}
-                                                onChange={(event) => setSort(event.target.value as DocSortKey)}
-                                                className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
-                                            >
-                                                {sortOptions.map((option) => (
-                                                    <option key={option.key} value={option.key}>
-                                                        {option.label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </label>
+                                        {showLibraryControls ? (
+                                            <>
+                                                <div className="relative min-w-0 flex-1 sm:max-w-xs">
+                                                    <svg className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 32 32" aria-hidden="true">
+                                                        <path d="M30 28.59L22.45 21A11 11 0 1 0 21 22.45L28.59 30zM5 14a9 9 0 1 1 9 9a9 9 0 0 1-9-9z" fill="currentColor" />
+                                                    </svg>
+                                                    <input
+                                                        value={search}
+                                                        onChange={(event) => setSearch(event.target.value)}
+                                                        placeholder={locale === 'zh' ? '按标题筛选' : 'Filter by title'}
+                                                        spellCheck={false}
+                                                        className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
+                                                    />
+                                                </div>
+                                                <button type="button" onClick={() => setFiltersOpen((open) => !open)} className="btn rounded-full lg:hidden">
+                                                    {locale === 'zh' ? '筛选' : 'Filters'}
+                                                    {activeFilterCount > 0 ? <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">{activeFilterCount}</span> : null}
+                                                </button>
+                                                <label className="flex items-center gap-1.5 text-sm text-gray-500">
+                                                    <span className="hidden sm:inline">{locale === 'zh' ? '排序' : 'Sort'}</span>
+                                                    <select
+                                                        value={sort}
+                                                        onChange={(event) => setSort(event.target.value as DocSortKey)}
+                                                        className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
+                                                    >
+                                                        {sortOptions.map((option) => (
+                                                            <option key={option.key} value={option.key}>
+                                                                {option.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </label>
+                                            </>
+                                        ) : (
+                                            <div className="min-w-0 flex-1" />
+                                        )}
                                     </div>
 
-                                    {activeFilterCount > 0 ? (
+                                    {showLibraryControls && activeFilterCount > 0 ? (
                                         <div className="mb-3 flex flex-wrap items-center gap-1.5">
                                             {source !== 'all' ? (
                                                 <button onClick={() => setSource('all')} className={chipClass}>
@@ -393,7 +404,7 @@ export default function DocCollectionsPage() {
                                         </div>
                                     ) : null}
 
-                                    {filtersOpen ? <div className="mb-4 rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">{rail}</div> : null}
+                                    {showLibraryControls && filtersOpen ? <div className="mb-4 rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">{rail}</div> : null}
 
                                     {isLoading ? (
                                         <div className="paper-list">
@@ -442,12 +453,14 @@ export default function DocCollectionsPage() {
                     </div>
                 </section>
 
-                <DocPreviewRail
-                    doc={selectedDoc}
-                    locale={locale}
-                    open={previewOpen}
-                    onOpenChange={setPreviewOpen}
-                />
+                {showPreviewRail ? (
+                    <DocPreviewRail
+                        doc={selectedDoc}
+                        locale={locale}
+                        open={previewOpen}
+                        onOpenChange={setPreviewOpen}
+                    />
+                ) : null}
             </div>
         </main>
     )

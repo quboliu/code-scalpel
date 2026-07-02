@@ -543,6 +543,9 @@
   --doc-filter-rail-width: calc((100vw - 18.5rem) / 4 + 3rem - 1.5px);
   grid-template-columns: minmax(var(--doc-filter-rail-width), var(--doc-filter-rail-width)) minmax(0, 1fr);
 }
+.doc-collection-index-grid-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
 @media (min-width: 1280px) {
   .doc-collection-index-grid {
     --doc-filter-rail-width: calc((1280px - 18.5rem) / 4 + 3rem - 1.5px);

@@ -10,26 +10,26 @@ const nid = (p: string) => `${p}-${++seq}`
 const iso = () => new Date().toISOString()
 
 const SEED: StudioNode[] = [
-  { id: 'f-prod', parentId: null, kind: 'folder', name: '产品设计', updatedAt: iso(), sortOrder: 0 },
-  { id: 'd-prd', parentId: 'f-prod', kind: 'document', name: 'PRD 草稿', refId: 'd-prd', visibility: 'private', updatedAt: iso(), sortOrder: 0 },
-  { id: 'g-flow', parentId: 'f-prod', kind: 'diagram', engine: 'mermaid', name: '用户流程图', refId: 'g-flow', visibility: 'private', updatedAt: iso(), sortOrder: 1 },
-  { id: 'f-arch', parentId: null, kind: 'folder', name: '架构', updatedAt: iso(), sortOrder: 1 },
-  { id: 'g-arch', parentId: 'f-arch', kind: 'diagram', engine: 'drawio', name: '系统架构', refId: 'g-arch', visibility: 'private', updatedAt: iso(), sortOrder: 0 },
-  { id: 'g-board', parentId: null, kind: 'diagram', engine: 'excalidraw', name: '白板草图', refId: 'g-board', visibility: 'private', updatedAt: iso(), sortOrder: 2 },
-  { id: 'f-notes', parentId: null, kind: 'folder', name: '笔记', updatedAt: iso(), sortOrder: 3 },
-  { id: 'd-meeting', parentId: 'f-notes', kind: 'document', name: '会议记录', refId: 'd-meeting', visibility: 'private', updatedAt: iso(), sortOrder: 0 },
+  { id: 'f-prod', parentId: null, kind: 'folder', name: 'Product design', updatedAt: iso(), sortOrder: 0 },
+  { id: 'd-prd', parentId: 'f-prod', kind: 'document', name: 'PRD draft', refId: 'd-prd', visibility: 'private', updatedAt: iso(), sortOrder: 0 },
+  { id: 'g-flow', parentId: 'f-prod', kind: 'diagram', engine: 'mermaid', name: 'User flow', refId: 'g-flow', visibility: 'private', updatedAt: iso(), sortOrder: 1 },
+  { id: 'f-arch', parentId: null, kind: 'folder', name: 'Architecture', updatedAt: iso(), sortOrder: 1 },
+  { id: 'g-arch', parentId: 'f-arch', kind: 'diagram', engine: 'drawio', name: 'System architecture', refId: 'g-arch', visibility: 'private', updatedAt: iso(), sortOrder: 0 },
+  { id: 'g-board', parentId: null, kind: 'diagram', engine: 'excalidraw', name: 'Whiteboard sketch', refId: 'g-board', visibility: 'private', updatedAt: iso(), sortOrder: 2 },
+  { id: 'f-notes', parentId: null, kind: 'folder', name: 'Notes', updatedAt: iso(), sortOrder: 3 },
+  { id: 'd-meeting', parentId: 'f-notes', kind: 'document', name: 'Meeting notes', refId: 'd-meeting', visibility: 'private', updatedAt: iso(), sortOrder: 0 },
 ]
 
 const CONTENT: Record<string, string> = {
-  'd-prd': `# PRD：协同创作工作台\n\n## 背景\n把创作（文档 / 图）和 AI 协同放进一个三栏工作台。\n\n## 目标\n- 左侧网盘树管理草稿\n- 中间画布按类型渲染\n- 右侧批注式与 AI 协同\n`,
-  'd-meeting': `# 周会记录\n\n- 敲定 Studio 三栏布局\n- 存储走 \`studio_node\` 覆盖 documents/diagrams\n- 批注「给足」上下文策略\n`,
-  'g-flow': `graph TD\n  A[打开 Studio] --> B[选择文件]\n  B --> C[在画布上编辑]\n  C --> D[圈选 → 发给 AI]\n  D --> E[一键应用]\n  E --> F[发布]\n`,
-  'g-arch': `<mxGraphModel>\n  <root>\n    <!-- 系统架构（drawio 占位）-->\n  </root>\n</mxGraphModel>\n`,
+  'd-prd': `# PRD: Co-creation studio\n\n## Background\nBring document and diagram creation together with AI collaboration in a three-pane workspace.\n\n## Goals\n- Manage drafts in the left asset tree\n- Render content by type in the center canvas\n- Collaborate with AI from the right annotation panel\n`,
+  'd-meeting': `# Weekly notes\n\n- Finalized the Studio three-pane layout\n- Store drafts through studio_node over documents/diagrams\n- Preserve full annotation context for AI requests\n`,
+  'g-flow': `graph TD\n  A[Open Studio] --> B[Select a file]\n  B --> C[Edit on canvas]\n  C --> D[Mark region and send to AI]\n  D --> E[Apply edit]\n  E --> F[Publish]\n`,
+  'g-arch': `<mxGraphModel>\n  <root>\n    <!-- System architecture placeholder -->\n  </root>\n</mxGraphModel>\n`,
   'g-board': `{"type":"excalidraw","version":2,"elements":[],"appState":{}}`,
 }
 
 const DEFAULT_NAME: Record<string, string> = {
-  markdown: '未命名文档',
+  markdown: 'Untitled document',
 }
 
 class MockStudioStore implements StudioStore {
@@ -53,7 +53,7 @@ class MockStudioStore implements StudioStore {
       parentId,
       kind: type === 'markdown' ? 'document' : 'diagram',
       engine: type === 'markdown' ? undefined : type,
-      name: name ?? DEFAULT_NAME[type] ?? `未命名 ${type}`,
+      name: name ?? DEFAULT_NAME[type] ?? `Untitled ${type}`,
       refId: id,
       visibility: 'private',
       updatedAt: iso(),

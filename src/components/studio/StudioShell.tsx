@@ -227,7 +227,7 @@ export default function StudioShell() {
 
   const onCreateDraft = useCallback(
     async (parentId: string | null, type: FileType) => {
-      const def = type === 'markdown' ? '未命名文档' : `未命名${type}`
+      const def = type === 'markdown' ? 'Untitled document' : `Untitled ${type}`
       const n = await store.createDraft(parentId, type, uniqueSiblingName(nodes, parentId, def))
       await refresh()
       setSelectedId(n.id)
@@ -238,7 +238,7 @@ export default function StudioShell() {
 
   const onCreateFolder = useCallback(
     async (parentId: string | null) => {
-      const n = await store.createFolder(parentId, uniqueSiblingName(nodes, parentId, '新建文件夹'))
+      const n = await store.createFolder(parentId, uniqueSiblingName(nodes, parentId, 'New folder'))
       await refresh()
       return n
     },
@@ -281,7 +281,7 @@ export default function StudioShell() {
             <button
               onClick={() => setAssetsCollapsed(false)}
               className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title="展开资产"
+              title="Expand assets"
             >
               <ChevronsRight size={16} />
             </button>
@@ -320,7 +320,7 @@ export default function StudioShell() {
             <button
               onClick={() => setAiCollapsed(false)}
               className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title="展开 AI 协作"
+              title="Expand AI assistant"
             >
               <ChevronsLeft size={16} />
             </button>

@@ -46,14 +46,14 @@ type TreeContextMenu = {
 }
 
 const NEW_TYPES: { type: FileType; label: string }[] = [
-  { type: 'markdown', label: 'Markdown 文档' },
-  { type: 'mermaid', label: 'Mermaid 图' },
-  { type: 'excalidraw', label: 'Excalidraw 白板' },
-  { type: 'drawio', label: 'Draw.io 图' },
-  { type: 'd2', label: 'D2 图' },
-  { type: 'graphviz', label: 'Graphviz 图' },
-  { type: 'plantuml', label: 'PlantUML 图' },
-  { type: 'markmap', label: 'Markmap 脑图' },
+  { type: 'markdown', label: 'Markdown document' },
+  { type: 'mermaid', label: 'Mermaid diagram' },
+  { type: 'excalidraw', label: 'Excalidraw board' },
+  { type: 'drawio', label: 'Draw.io diagram' },
+  { type: 'd2', label: 'D2 diagram' },
+  { type: 'graphviz', label: 'Graphviz diagram' },
+  { type: 'plantuml', label: 'PlantUML diagram' },
+  { type: 'markmap', label: 'Markmap mind map' },
 ]
 
 const ROOT_DROP_TARGET = '__studio-root-drop__'
@@ -297,7 +297,7 @@ export default function FileTree(props: Props) {
                   props.onDelete(node.id)
                 }}
                 className="rounded p-0.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                title="确认删除"
+                title="Confirm delete"
               >
                 <Check size={13} />
               </button>
@@ -307,7 +307,7 @@ export default function FileTree(props: Props) {
                   setConfirmDeleteId(null)
                 }}
                 className="rounded p-0.5 text-gray-400 hover:text-gray-700"
-                title="取消"
+                title="Cancel"
               >
                 <X size={13} />
               </button>
@@ -323,7 +323,7 @@ export default function FileTree(props: Props) {
                     props.onAddReference(node)
                   }}
                   className="rounded p-0.5 text-gray-400 hover:text-blue-600"
-                  title="加入 AI 对话 (⌘L)"
+                  title="Add to AI chat (⌘L)"
                 >
                   <AtSign size={12} />
                 </button>
@@ -334,7 +334,7 @@ export default function FileTree(props: Props) {
                   startEdit(node)
                 }}
                 className="rounded p-0.5 text-gray-400 hover:text-blue-600"
-                title="重命名"
+                title="Rename"
               >
                 <Pencil size={12} />
               </button>
@@ -344,7 +344,7 @@ export default function FileTree(props: Props) {
                   setConfirmDeleteId(node.id)
                 }}
                 className="rounded p-0.5 text-gray-400 hover:text-rose-500"
-                title="删除"
+                title="Delete"
               >
                 <Trash2 size={12} />
               </button>
@@ -364,7 +364,7 @@ export default function FileTree(props: Props) {
           className="py-1 pr-1.5 text-[12px] text-gray-400"
           style={{ paddingLeft: 8 + (depth + 1) * 14 }}
         >
-          空文件夹
+          Empty folder
         </div>,
       ]
     })
@@ -375,14 +375,14 @@ export default function FileTree(props: Props) {
     <section className="flex h-full min-h-0 w-[264px] flex-none flex-col border-r border-gray-100 dark:border-gray-800">
       <div className="flex items-center justify-between px-3.5 pb-2.5 pt-3.5">
         <span className="flex items-center gap-2">
-          <span className="text-[13px] font-semibold tracking-wide">资产</span>
-          <span className="font-mono text-[11px] text-gray-400">{nodes.length} 项</span>
+          <span className="text-[13px] font-semibold tracking-wide">Assets</span>
+          <span className="font-mono text-[11px] text-gray-400">{nodes.length} items</span>
         </span>
         {props.onCollapse && (
           <button
             onClick={props.onCollapse}
             className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-            title="收起资产"
+            title="Collapse assets"
           >
             <ChevronsLeft size={14} />
           </button>
@@ -401,7 +401,7 @@ export default function FileTree(props: Props) {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索文件…"
+            placeholder="Search files..."
             className="w-full bg-transparent text-[12px] text-gray-700 outline-none dark:text-gray-200"
           />
         </div>
@@ -412,7 +412,7 @@ export default function FileTree(props: Props) {
           onClick={() => setMenuOpen((v) => !v)}
           className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 py-1.5 text-[12px] text-gray-500 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
         >
-          <Plus size={13} /> 新建
+          <Plus size={13} /> New
         </button>
         {menuOpen && (
           <div className="absolute left-3.5 right-3.5 z-20 mt-1 rounded-lg border border-gray-100 bg-white py-1 shadow-lg dark:border-gray-800 dark:bg-gray-900">
@@ -420,7 +420,7 @@ export default function FileTree(props: Props) {
               onClick={() => createAndEdit(null, () => props.onCreateFolder(null))}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] hover:bg-gray-50 dark:hover:bg-gray-800"
             >
-              <Folder size={13} className="text-gray-400" /> 文件夹
+              <Folder size={13} className="text-gray-400" /> Folder
             </button>
             <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
             {NEW_TYPES.map((x) => (
@@ -444,11 +444,11 @@ export default function FileTree(props: Props) {
         onDrop={onRootDrop}
       >
         {props.loading ? (
-          <div className="px-2 py-4 text-[12px] text-gray-400">加载中…</div>
+          <div className="px-2 py-4 text-[12px] text-gray-400">Loading...</div>
         ) : rootRows.length > 0 ? (
           rootRows
         ) : (
-          <div className="px-2 py-4 text-[12px] text-gray-400">{query ? '没有匹配文件' : '还没有文件，先新建一个草稿。'}</div>
+          <div className="px-2 py-4 text-[12px] text-gray-400">{query ? 'No matching files.' : 'No files yet. Create a draft to start.'}</div>
         )}
       </div>
 
@@ -469,7 +469,7 @@ export default function FileTree(props: Props) {
                   }}
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
                 >
-                  <AtSign size={13} className="text-blue-500" /> 加入 AI 对话
+                  <AtSign size={13} className="text-blue-500" /> Add to AI chat
                 </button>
               )}
               {contextNode.kind === 'folder' && (
@@ -478,13 +478,13 @@ export default function FileTree(props: Props) {
                     onClick={() => createAndEdit(contextNode.id, () => props.onCreateFolder(contextNode.id))}
                     className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
                   >
-                    <Folder size={13} className="text-gray-400" /> 新建文件夹
+                    <Folder size={13} className="text-gray-400" /> New folder
                   </button>
                   <button
                     onClick={() => createAndEdit(contextNode.id, () => props.onCreateDraft(contextNode.id, 'markdown'))}
                     className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
                   >
-                    <FileTypeIcon type="markdown" size={13} className="flex-none" /> 新建 Markdown
+                    <FileTypeIcon type="markdown" size={13} className="flex-none" /> New Markdown
                   </button>
                 </>
               )}
@@ -493,14 +493,14 @@ export default function FileTree(props: Props) {
                 onClick={() => setContextMenu((cur) => (cur ? { ...cur, view: 'move' } : cur))}
                 className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
               >
-                <span>移动到…</span>
+                <span>Move to...</span>
                 <ChevronRight size={13} className="text-gray-400" />
               </button>
               <button
                 onClick={() => startEdit(contextNode)}
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
               >
-                <Pencil size={13} className="text-gray-400" /> 重命名
+                <Pencil size={13} className="text-gray-400" /> Rename
               </button>
               <button
                 onClick={() => {
@@ -509,7 +509,7 @@ export default function FileTree(props: Props) {
                 }}
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
               >
-                <Trash2 size={13} /> 删除
+                <Trash2 size={13} /> Delete
               </button>
             </>
           ) : (
@@ -518,7 +518,7 @@ export default function FileTree(props: Props) {
                 onClick={() => setContextMenu((cur) => (cur ? { ...cur, view: 'actions' } : cur))}
                 className="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800"
               >
-                <ChevronRight size={13} className="rotate-180" /> 移动到…
+                <ChevronRight size={13} className="rotate-180" /> Move to...
               </button>
               <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
               {canMoveNode(nodes, contextNode.id, null) && (
@@ -526,7 +526,7 @@ export default function FileTree(props: Props) {
                   onClick={() => requestMove(contextNode.id, null)}
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
                 >
-                  <Folder size={13} className="text-gray-400" /> 顶层
+                  <Folder size={13} className="text-gray-400" /> Top level
                 </button>
               )}
               <div className="max-h-[240px] overflow-y-auto">
@@ -542,7 +542,7 @@ export default function FileTree(props: Props) {
                 ))}
               </div>
               {!canMoveNode(nodes, contextNode.id, null) && moveTargets.length === 0 && (
-                <div className="px-3 py-2 text-[11px] text-gray-400">没有可移动的目标文件夹</div>
+                <div className="px-3 py-2 text-[11px] text-gray-400">No destination folders available.</div>
               )}
             </>
           )}
@@ -551,7 +551,7 @@ export default function FileTree(props: Props) {
 
       <div className="flex-none border-t border-gray-100 px-3.5 py-2.5 dark:border-gray-800">
         <div className="flex items-center justify-between text-[11px] text-gray-400">
-          <span>存储空间</span>
+          <span>Storage</span>
           <span className="font-mono">3.2 / 10 GB</span>
         </div>
         <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">

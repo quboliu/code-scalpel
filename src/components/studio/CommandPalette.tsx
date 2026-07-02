@@ -59,21 +59,21 @@ export default function CommandPalette({
           }}
           className="fixed left-1/2 top-[18%] z-50 w-[min(560px,92vw)] -translate-x-1/2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900"
         >
-          <Dialog.Title className="sr-only">命令面板</Dialog.Title>
+          <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <div className="flex items-center gap-2 border-b border-gray-100 px-3 py-2.5 dark:border-gray-800">
             <Search size={15} className="text-gray-400" />
             <input
               autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="跳转到文件…"
+              placeholder="Jump to file..."
               className="w-full bg-transparent text-sm outline-none"
             />
             <span className="font-mono text-[10px] text-gray-400">⌘K</span>
           </div>
           <div className="max-h-[50vh] overflow-y-auto py-1">
             {matches.length === 0 ? (
-              <div className="px-4 py-6 text-center text-sm text-gray-400">无匹配文件</div>
+              <div className="px-4 py-6 text-center text-sm text-gray-400">No matching files</div>
             ) : (
               matches.map((f, i) => {
                 const ft = fileTypeOf(f)

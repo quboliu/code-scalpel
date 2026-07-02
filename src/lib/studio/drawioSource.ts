@@ -17,11 +17,11 @@ export function isDrawioMxXml(value: string | null | undefined): boolean {
 export function coerceDrawioSourceForSave(value: string): string {
   if (!value.trim()) return EMPTY_DRAWIO_XML
   if (isDrawioMxXml(value)) return value
-  throw new Error('拒绝保存 Draw.io 非 mxXML 内容')
+  throw new Error('Refusing to save Draw.io content that is not mxXML.')
 }
 
 export function drawioSourceIssue(value: string): string | null {
   if (!value.trim() || isDrawioMxXml(value)) return null
-  if (/^data:image\//i.test(value.trim())) return '当前 Draw.io 源码是图片 data URL，不是可编辑的 mxXML。'
-  return '当前 Draw.io 源码不是可编辑的 mxXML。'
+  if (/^data:image\//i.test(value.trim())) return 'The current Draw.io source is an image data URL, not editable mxXML.'
+  return 'The current Draw.io source is not editable mxXML.'
 }

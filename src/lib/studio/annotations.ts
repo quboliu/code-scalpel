@@ -31,12 +31,12 @@ export type CanvasAnnotation = {
 }
 
 export const TOOL_LABEL: Record<AnnotationTool, string> = {
-  cursor: '光标',
-  marquee: '框选',
-  pen: '画笔',
-  comment: '评论',
+  cursor: 'Cursor',
+  marquee: 'Marquee',
+  pen: 'Pen',
+  comment: 'Comment',
 }
 
 export function markKindLabel(m: AnnotationMark): string {
-  return m.kind === 'marquee' ? '框选区域' : m.kind === 'pen' ? '手绘圈选' : '批注点'
+  return m.kind === 'marquee' ? 'Marquee region' : m.kind === 'pen' ? 'Freehand selection' : 'Comment pin'
 }

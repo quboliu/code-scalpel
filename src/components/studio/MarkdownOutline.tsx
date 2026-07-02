@@ -21,8 +21,8 @@ export interface MarkdownOutlineProps {
 export function MarkdownOutline({
   headings,
   activeHeadingId,
-  emptyLabel = '暂无大纲',
-  ariaLabel = 'Markdown 大纲',
+  emptyLabel = 'No outline yet',
+  ariaLabel = 'Markdown outline',
   className,
   onJump,
 }: MarkdownOutlineProps) {
@@ -44,7 +44,7 @@ export function MarkdownOutline({
             style={{ '--markdown-outline-indent': `${(depth - 1) * 18}px` } as OutlineItemStyle}
             onClick={(event) => onJump(heading.id, event)}
           >
-            <span className="markdown-outline-text">{heading.text || '未命名'}</span>
+            <span className="markdown-outline-text">{heading.text || 'Untitled'}</span>
           </a>
         )
       })}
