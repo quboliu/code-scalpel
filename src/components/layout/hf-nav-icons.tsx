@@ -17,61 +17,49 @@ export type NavIconComponent = (props: NavIconProps) => JSX.Element
 
 function HomeStyleNavIcon({
     className,
-    color,
     Icon,
 }: NavIconProps & {
-    color: string
     Icon: LucideIcon
 }) {
     return (
-        <span
+        <Icon
             aria-hidden="true"
             className={className}
-            style={{
-                width: 20,
-                height: 20,
-                borderRadius: Math.round(20 * 0.3),
-                background: color,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#fff',
-                flexShrink: 0,
-            }}
-        >
-            <Icon size={12} color="#fff" strokeWidth={1.7} />
-        </span>
+            focusable="false"
+            size="1em"
+            strokeWidth={1.9}
+        />
     )
 }
 
 export function CodeNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#3B82F6" Icon={Code2} />
+    return <HomeStyleNavIcon className={className} Icon={Code2} />
 }
 
 export function ArticleNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#10B981" Icon={FileText} />
+    return <HomeStyleNavIcon className={className} Icon={FileText} />
 }
 
 export function DiagramNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#8B5CF6" Icon={Network} />
+    return <HomeStyleNavIcon className={className} Icon={Network} />
 }
 
 export function SkillsNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#F43F5E" Icon={Zap} />
+    return <HomeStyleNavIcon className={className} Icon={Zap} />
 }
 
 export function TackNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#F43F5E" Icon={Zap} />
+    return <HomeStyleNavIcon className={className} Icon={Zap} />
 }
 
 export function TasksNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#14B8A6" Icon={Activity} />
+    return <HomeStyleNavIcon className={className} Icon={Activity} />
 }
 
 export function MarketNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#EC4899" Icon={LayoutGrid} />
+    return <HomeStyleNavIcon className={className} Icon={LayoutGrid} />
 }
 
 export function WorkbenchNavIcon({ className }: NavIconProps) {
-    return <HomeStyleNavIcon className={className} color="#64748B" Icon={PenTool} />
+    return <HomeStyleNavIcon className={className} Icon={PenTool} />
 }
