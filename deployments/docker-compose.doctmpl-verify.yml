@@ -104,7 +104,8 @@ services:
         bind:
           create_host_path: false
       - ../example:/app/example:ro
-      - ../seed-assets:/app/seed-assets:ro
+      - "${CS_SEED_ASSETS_HOST_DIR:-../seed-assets}:/app/seed-assets:ro"
+      - "${CS_SEED_CODESETS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/codesets}:/app/seed-assets/codesets:ro"
     depends_on:
       postgres:
         condition: service_healthy

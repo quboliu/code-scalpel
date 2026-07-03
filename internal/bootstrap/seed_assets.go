@@ -13,7 +13,10 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 )
 
-const defaultSeedAssetsDir = "/app/seed-assets"
+const (
+	defaultSeedAssetsDir      = "/app/seed-assets"
+	seedAssetCodesetsManifest = "codesets.manifest"
+)
 
 type SeedAssetsResult struct {
 	Root          string
@@ -58,34 +61,24 @@ func EnsureDemoAccountSeedAssets(ctx context.Context, db *gorm.DB, store ginDemo
 		return result, nil
 	}
 
-	codesetsDir := filepath.Join(root, "codesets")
-	entries, err := os.ReadDir(codesetsDir)
+	items, skippedReason, err := loadSeedAssetCodesets(root)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			result.SkippedReason = "seed assets codesets directory not found"
-			return result, nil
-		}
-		return nil, fmt.Errorf("read seed assets codesets dir %s: %w", codesetsDir, err)
+		return nil, err
+	}
+	if skippedReason != "" {
+		result.SkippedReason = skippedReason
+		return result, nil
 	}
 
-	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		repoPath := filepath.Join("codesets", entry.Name())
-		language, err := inferSeedAssetLanguage(filepath.Join(root, repoPath))
+	for _, item := range items {
+		language, err := inferSeedAssetLanguage(filepath.Join(root, item.Path))
 		if err != nil {
-			return nil, fmt.Errorf("infer seed assets codeset %q language: %w", entry.Name(), err)
+			return nil, fmt.Errorf("infer seed assets codeset %q language: %w", item.Name, err)
 		}
 		if language == "" {
-			return nil, fmt.Errorf("infer seed assets codeset %q language: no supported source files found", entry.Name())
+			return nil, fmt.Errorf("infer seed assets codeset %q language: no supported source files found", item.Name)
 		}
-		item := seedAssetCodeset{
-			Name:        entry.Name(),
-			Description: "Seed asset codeset: " + entry.Name(),
-			Language:    language,
-			Path:        repoPath,
-		}
+		item.Language = language
 		seeded, err := ensureSeedAssetCodeset(ctx, db, store, ownerEmail, root, item)
 		if err != nil {
 			return nil, err
@@ -99,6 +92,96 @@ func EnsureDemoAccountSeedAssets(ctx context.Context, db *gorm.DB, store ginDemo
 		}
 	}
 	return result, nil
+}
+
+func loadSeedAssetCodesets(root string) ([]seedAssetCodeset, string, error) {
+	items, found, err := loadSeedAssetCodesetManifest(root)
+	if err != nil {
+		return nil, "", err
+	}
+	if found {
+		if len(items) == 0 {
+			return nil, "seed assets codesets manifest is empty", nil
+		}
+		return items, "", nil
+	}
+	return scanSeedAssetCodesets(root)
+}
+
+func loadSeedAssetCodesetManifest(root string) ([]seedAssetCodeset, bool, error) {
+	path := filepath.Join(root, seedAssetCodesetsManifest)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("read seed assets codesets manifest %s: %w", path, err)
+	}
+
+	seen := map[string]int{}
+	var items []seedAssetCodeset
+	for i, raw := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(raw)
+		if cut := strings.Index(line, "#"); cut >= 0 {
+			line = strings.TrimSpace(line[:cut])
+		}
+		if line == "" {
+			continue
+		}
+		name, err := normalizeSeedAssetCodesetName(line)
+		if err != nil {
+			return nil, true, fmt.Errorf("seed assets codesets manifest %s line %d: %w", path, i+1, err)
+		}
+		if first, ok := seen[name]; ok {
+			return nil, true, fmt.Errorf("seed assets codesets manifest %s line %d duplicates %q from line %d", path, i+1, name, first)
+		}
+		seen[name] = i + 1
+		items = append(items, seedAssetCodeset{
+			Name:        name,
+			Description: "Seed asset codeset: " + name,
+			Path:        filepath.Join("codesets", name),
+		})
+	}
+	return items, true, nil
+}
+
+func normalizeSeedAssetCodesetName(raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" {
+		return "", errors.New("codeset name is empty")
+	}
+	if filepath.IsAbs(name) || strings.Contains(name, "/") || strings.Contains(name, "\\") {
+		return "", fmt.Errorf("codeset name must be a direct child directory name: %q", raw)
+	}
+	clean := filepath.Clean(name)
+	if clean != name || clean == "." || clean == ".." || strings.HasPrefix(clean, ".") {
+		return "", fmt.Errorf("codeset name must be a visible direct child directory name: %q", raw)
+	}
+	return name, nil
+}
+
+func scanSeedAssetCodesets(root string) ([]seedAssetCodeset, string, error) {
+	codesetsDir := filepath.Join(root, "codesets")
+	entries, err := os.ReadDir(codesetsDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, "seed assets codesets directory not found", nil
+		}
+		return nil, "", fmt.Errorf("read seed assets codesets dir %s: %w", codesetsDir, err)
+	}
+
+	var items []seedAssetCodeset
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		items = append(items, seedAssetCodeset{
+			Name:        entry.Name(),
+			Description: "Seed asset codeset: " + entry.Name(),
+			Path:        filepath.Join("codesets", entry.Name()),
+		})
+	}
+	return items, "", nil
 }
 
 func seedAssetsEnabled() bool {

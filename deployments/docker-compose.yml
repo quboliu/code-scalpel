@@ -194,7 +194,8 @@ services:
       # 读取上传（不再 go:embed、不再 github 下载）。每次数据目录清空重部署自动重跑。
       - ../example:/app/example:ro
       # 测试账号专属 seed 素材。codesets/* 以普通文件夹保存，server 启动时逐个打包上传。
-      - ../seed-assets:/app/seed-assets:ro
+      - "${CS_SEED_ASSETS_HOST_DIR:-../seed-assets}:/app/seed-assets:ro"
+      - "${CS_SEED_CODESETS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/codesets}:/app/seed-assets/codesets:ro"
     depends_on:
       postgres:
         condition: service_healthy

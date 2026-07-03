@@ -63,6 +63,56 @@ func TestEnsureDemoAccountSeedAssetsPacksRepoDirectory(t *testing.T) {
 	}
 }
 
+func TestEnsureDemoAccountSeedAssetsUsesManifestWhenPresent(t *testing.T) {
+	db := newGinDemoTestDB(t)
+	owner := seedGinDemoUser(t, db)
+	store := newFakeGinDemoStore()
+
+	root := t.TempDir()
+	listed := filepath.Join(root, "codesets", "listed-go")
+	if err := os.MkdirAll(listed, 0o755); err != nil {
+		t.Fatalf("mkdir listed repo: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(listed, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+		t.Fatalf("write listed source: %v", err)
+	}
+	unlisted := filepath.Join(root, "codesets", "unlisted-go")
+	if err := os.MkdirAll(unlisted, 0o755); err != nil {
+		t.Fatalf("mkdir unlisted repo: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(unlisted, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+		t.Fatalf("write unlisted source: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, seedAssetCodesetsManifest), []byte("# imported seed projects\nlisted-go\n\n"), 0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+
+	t.Setenv("CS_SEED_ASSETS_DIR", root)
+
+	result, err := EnsureDemoAccountSeedAssets(context.Background(), db, store, demoSeedConfig())
+	if err != nil {
+		t.Fatalf("EnsureDemoAccountSeedAssets returned error: %v", err)
+	}
+	if result.Codesets != 1 || result.Uploaded != 1 || result.JobsCreated != 1 {
+		t.Fatalf("result = %+v, want one manifest-listed codeset/upload/job", result)
+	}
+
+	var count int64
+	if err := db.Model(&models.Project{}).Where("owner_id = ?", owner.ID).Count(&count).Error; err != nil {
+		t.Fatalf("count projects: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("project count = %d, want only manifest-listed project", count)
+	}
+	var project models.Project
+	if err := db.Where("owner_id = ? AND name = ?", owner.ID, "listed-go").First(&project).Error; err != nil {
+		t.Fatalf("find listed project: %v", err)
+	}
+	if err := db.Where("owner_id = ? AND name = ?", owner.ID, "unlisted-go").First(&models.Project{}).Error; err == nil {
+		t.Fatalf("unlisted project was seeded")
+	}
+}
+
 func TestZipDirectoryArchiveFileCreatesReadableZipAndHonorsLimit(t *testing.T) {
 	repo := t.TempDir()
 	if err := os.WriteFile(filepath.Join(repo, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {

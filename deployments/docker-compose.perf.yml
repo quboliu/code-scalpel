@@ -133,7 +133,8 @@ services:
     volumes:
       # 7 默认样例 zip：bootstrap seed 从这里读取（与主栈一致；perf 不需要可忽略，但保持范式对齐）。
       - ../example:/app/example:ro
-      - ../seed-assets:/app/seed-assets:ro
+      - "${CS_SEED_ASSETS_HOST_DIR:-../seed-assets}:/app/seed-assets:ro"
+      - "${CS_SEED_CODESETS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/codesets}:/app/seed-assets/codesets:ro"
     tmpfs:
       - /app/.code-scalpel/memories
     deploy:
