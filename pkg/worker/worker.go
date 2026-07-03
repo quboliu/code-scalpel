@@ -40,6 +40,14 @@ const (
 	RecoveryInterval = 1 * time.Minute
 )
 
+var recoveryExcludedJobTypes = []models.JobType{
+	models.JobTypeArtifactEnrich,
+	models.JobTypeArtifactLexicon,
+	models.JobTypeArtifactProfile,
+	models.JobTypeArtifactDiagram,
+	models.JobTypeHookExecute,
+}
+
 // Analyzer defines the interface for language-specific code analysis.
 type Analyzer interface {
 	// Analyze performs code analysis on the given directory and returns an IR result.
@@ -306,7 +314,10 @@ func (w *Worker) runRecoveryLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			requeued, failed, err := w.queue.RecoverStaleJobs(ctx)
+			requeued, failed, err := w.queue.RecoverStaleJobs(ctx, queue.RecoverStaleJobsOptions{
+				Language:        w.language,
+				ExcludeJobTypes: recoveryExcludedJobTypes,
+			})
 			if err != nil {
 				w.logger.Error("failed to recover stale jobs", "error", err)
 			} else if requeued > 0 || failed > 0 {

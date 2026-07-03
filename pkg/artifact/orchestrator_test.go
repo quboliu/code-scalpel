@@ -61,6 +61,9 @@ func testArtifactDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.Exec(`
 		CREATE TABLE jobs (
 			id text PRIMARY KEY,
@@ -156,9 +159,191 @@ func TestProcessorIsolatesTrackFailure(t *testing.T) {
 	}
 	require.Equal(t, models.ArtifactRunStatusSucceeded, runs[models.ArtifactTrackEnrich].Status)
 	require.Equal(t, models.ArtifactRunStatusFailed, runs[models.ArtifactTrackLexicon].Status)
-	require.Equal(t, models.ArtifactRunStatusSkipped, runs[models.ArtifactTrackProfile].Status)
+	require.Equal(t, models.ArtifactRunStatusFailed, runs[models.ArtifactTrackProfile].Status)
 	require.Equal(t, models.ArtifactRunStatusSkipped, runs[models.ArtifactTrackDiagram].Status)
 	require.Equal(t, 3, runs[models.ArtifactTrackLexicon].Attempt)
+}
+
+func TestProcessorDefersProfileUntilDependenciesSucceeded(t *testing.T) {
+	db := testArtifactDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	_, err := NewOrchestrator(db, nil).Dispatch(ctx, projectID, "analysis-deps")
+	require.NoError(t, err)
+	old := time.Now().UTC().Add(-time.Hour)
+	require.NoError(t, db.Model(&models.Job{}).
+		Where("job_type = ?", models.JobTypeArtifactProfile).
+		Update("created_at", old).Error)
+
+	var calls []models.ArtifactTrack
+	processor := NewProcessor(db, map[models.ArtifactTrack]Handler{
+		models.ArtifactTrackEnrich: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			calls = append(calls, models.ArtifactTrackEnrich)
+			return HandlerResult{Status: models.ArtifactRunStatusSucceeded}, nil
+		}),
+		models.ArtifactTrackLexicon: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			calls = append(calls, models.ArtifactTrackLexicon)
+			return HandlerResult{Status: models.ArtifactRunStatusSucceeded}, nil
+		}),
+		models.ArtifactTrackProfile: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			calls = append(calls, models.ArtifactTrackProfile)
+			return HandlerResult{Status: models.ArtifactRunStatusSucceeded}, nil
+		}),
+		models.ArtifactTrackDiagram: StubHandler(models.ArtifactTrackDiagram),
+	})
+	processor.processAvailable(ctx)
+
+	profileIndex := -1
+	enrichIndex := -1
+	lexiconIndex := -1
+	for i, call := range calls {
+		switch call {
+		case models.ArtifactTrackProfile:
+			profileIndex = i
+		case models.ArtifactTrackEnrich:
+			enrichIndex = i
+		case models.ArtifactTrackLexicon:
+			lexiconIndex = i
+		}
+	}
+	if profileIndex < 0 || enrichIndex < 0 || lexiconIndex < 0 {
+		t.Fatalf("missing expected calls: %#v", calls)
+	}
+	if profileIndex < enrichIndex || profileIndex < lexiconIndex {
+		t.Fatalf("profile ran before dependencies: %#v", calls)
+	}
+}
+
+func TestProcessorTimeoutRequeuesRunAndJobConsistently(t *testing.T) {
+	db := testArtifactDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	_, _, err := NewOrchestrator(db, nil).DispatchTrack(ctx, projectID, "analysis-timeout", models.ArtifactTrackEnrich)
+	require.NoError(t, err)
+
+	processor := NewProcessor(db, map[models.ArtifactTrack]Handler{
+		models.ArtifactTrackEnrich: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			<-ctx.Done()
+			return HandlerResult{}, ctx.Err()
+		}),
+	}).WithOptions(ProcessorOptions{
+		TrackTimeouts: map[models.ArtifactTrack]time.Duration{models.ArtifactTrackEnrich: 10 * time.Millisecond},
+	})
+	processor.processAvailable(ctx)
+
+	var run models.ArtifactRun
+	require.NoError(t, db.First(&run, "track = ?", models.ArtifactTrackEnrich).Error)
+	require.Equal(t, models.ArtifactRunStatusFailed, run.Status)
+	require.Equal(t, 3, run.Attempt)
+	var job models.Job
+	require.NoError(t, db.First(&job, "id = ?", *run.JobID).Error)
+	require.Equal(t, models.JobStatusFailed, job.Status)
+	require.Equal(t, 3, job.Attempts)
+}
+
+func TestProcessorReconcilesRunningRunWithPendingJob(t *testing.T) {
+	db := testArtifactDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	_, _, err := NewOrchestrator(db, nil).DispatchTrack(ctx, projectID, "analysis-split", models.ArtifactTrackLexicon)
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&models.ArtifactRun{}).Where("track = ?", models.ArtifactTrackLexicon).Update("status", models.ArtifactRunStatusRunning).Error)
+	require.NoError(t, db.Model(&models.Job{}).Where("job_type = ?", models.JobTypeArtifactLexicon).Updates(map[string]any{
+		"status":   models.JobStatusPending,
+		"attempts": 1,
+	}).Error)
+
+	recovered, err := NewProcessor(db, nil).RecoverStale(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, recovered)
+
+	var run models.ArtifactRun
+	require.NoError(t, db.First(&run, "track = ?", models.ArtifactTrackLexicon).Error)
+	require.Equal(t, models.ArtifactRunStatusPending, run.Status)
+	require.Equal(t, 1, run.Attempt)
+}
+
+func TestProcessorReconcilesProfileWhenDependencyAlreadyFailed(t *testing.T) {
+	db := testArtifactDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	_, err := NewOrchestrator(db, nil).Dispatch(ctx, projectID, "analysis-existing-failure")
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&models.ArtifactRun{}).
+		Where("track = ?", models.ArtifactTrackLexicon).
+		Updates(map[string]any{
+			"status":        models.ArtifactRunStatusFailed,
+			"error_message": "lexicon quota exceeded",
+		}).Error)
+	require.NoError(t, db.Model(&models.Job{}).
+		Where("job_type = ?", models.JobTypeArtifactLexicon).
+		Updates(map[string]any{
+			"status":        models.JobStatusFailed,
+			"error_message": "lexicon quota exceeded",
+		}).Error)
+
+	recovered, err := NewProcessor(db, nil).RecoverStale(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, recovered)
+
+	var run models.ArtifactRun
+	require.NoError(t, db.First(&run, "track = ?", models.ArtifactTrackProfile).Error)
+	require.Equal(t, models.ArtifactRunStatusFailed, run.Status)
+	if !strings.Contains(run.ErrorMessage, "required artifact dependency lexicon failed") ||
+		!strings.Contains(run.ErrorMessage, "lexicon quota exceeded") {
+		t.Fatalf("unexpected profile error: %s", run.ErrorMessage)
+	}
+	var job models.Job
+	require.NoError(t, db.First(&job, "id = ?", *run.JobID).Error)
+	require.Equal(t, models.JobStatusFailed, job.Status)
+	if !strings.Contains(job.ErrorMessage, "lexicon quota exceeded") {
+		t.Fatalf("unexpected job error: %s", job.ErrorMessage)
+	}
+}
+
+func TestProcessorWorkerPoolAvoidsHeadOfLineBlocking(t *testing.T) {
+	db := testArtifactDB(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	projectID := uuid.New()
+	_, err := NewOrchestrator(db, nil).Dispatch(ctx, projectID, "analysis-pool")
+	require.NoError(t, err)
+
+	lexiconStarted := make(chan struct{})
+	diagramDone := make(chan struct{})
+	processor := NewProcessor(db, map[models.ArtifactTrack]Handler{
+		models.ArtifactTrackEnrich: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			return HandlerResult{Status: models.ArtifactRunStatusSucceeded}, nil
+		}),
+		models.ArtifactTrackLexicon: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			close(lexiconStarted)
+			<-ctx.Done()
+			return HandlerResult{}, ctx.Err()
+		}),
+		models.ArtifactTrackProfile: StubHandler(models.ArtifactTrackProfile),
+		models.ArtifactTrackDiagram: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			close(diagramDone)
+			return HandlerResult{Status: models.ArtifactRunStatusSucceeded}, nil
+		}),
+	}).WithOptions(ProcessorOptions{
+		MaxWorkers:        2,
+		PollInterval:      10 * time.Millisecond,
+		HeartbeatInterval: time.Hour,
+		RecoveryInterval:  time.Hour,
+		TrackTimeouts:     map[models.ArtifactTrack]time.Duration{models.ArtifactTrackLexicon: time.Hour},
+	})
+	processor.Start(ctx)
+
+	select {
+	case <-lexiconStarted:
+	case <-time.After(time.Second):
+		t.Fatal("lexicon job did not start")
+	}
+	select {
+	case <-diagramDone:
+	case <-time.After(time.Second):
+		t.Fatal("diagram job was blocked behind lexicon")
+	}
 }
 
 func TestConclusionMemoryWriterWritesOnceWhenAllTracksSucceeded(t *testing.T) {

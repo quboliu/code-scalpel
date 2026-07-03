@@ -40,3 +40,7 @@ deployments/.data-cody
 # 写作范式验证独立数据卷（postgres 容器 root 写入）
 deployments/.data-doctmpl
 deployments/.data-studio
+
+# Joern CLI zip 可达 2GB，经 compose additional_contexts 单独挂入，
+# 不要混进主构建上下文。
+deployments/joern-cache

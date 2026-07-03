@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 # Production Dockerfile for Code Scalpel Joern Worker.
 #
 # 架构：Go worker 负责 PG queue / S3 / Neo4j；pkg/analyzer/joern 作为 shim
@@ -51,13 +52,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
-# Joern CLI 安装：干净机器默认从 GitHub release 下载（约 2GB）。
-# 下载文件放在 BuildKit cache mount 中，网络中断后可重试/续传。
-RUN --mount=type=cache,target=/joern-cache \
+# Joern CLI 安装：
+# 1. 优先使用 compose additional_contexts 挂进来的本地 joern-cache。
+# 2. 如果本地没有预下载 zip，再从 GitHub release 下载（约 2GB）。
+# 3. 下载文件放在固定 BuildKit cache id 中，后续重建可复用，网络中断后可重试/续传。
+RUN --mount=type=cache,id=code-scalpel-joern-cli-v4.0.548,target=/joern-cache,sharing=locked \
+    --mount=type=bind,from=joern-cache,source=.,target=/joern-local,readonly \
     set -eux; \
     mkdir -p /opt/joern /joern-cache; \
     JOERN_ZIP="/joern-cache/joern-cli-${JOERN_VERSION}.zip"; \
     JOERN_PART="${JOERN_ZIP}.part"; \
+    LOCAL_JOERN_ZIP="/joern-local/joern-cli-${JOERN_VERSION}.zip"; \
+    if [ ! -s "${JOERN_ZIP}" ] && [ -s "${LOCAL_JOERN_ZIP}" ]; then \
+        echo "using local Joern CLI ${LOCAL_JOERN_ZIP}"; \
+        cp "${LOCAL_JOERN_ZIP}" "${JOERN_ZIP}"; \
+    fi; \
     if [ ! -s "${JOERN_ZIP}" ]; then \
         echo "downloading ${JOERN_URL}"; \
         attempt=1; \

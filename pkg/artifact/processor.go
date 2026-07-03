@@ -22,20 +22,75 @@ import (
 
 const defaultPollInterval = 2 * time.Second
 
+const (
+	defaultMaxWorkers        = 4
+	defaultHeartbeatInterval = 30 * time.Second
+	defaultRecoveryInterval  = time.Minute
+)
+
+var defaultTrackTimeouts = map[models.ArtifactTrack]time.Duration{
+	models.ArtifactTrackEnrich:  30 * time.Minute,
+	models.ArtifactTrackLexicon: 30 * time.Minute,
+	models.ArtifactTrackProfile: 15 * time.Minute,
+	models.ArtifactTrackDiagram: 10 * time.Minute,
+}
+
 type Processor struct {
-	db           *gorm.DB
-	handlers     map[models.ArtifactTrack]Handler
-	pollInterval time.Duration
-	publisher    events.Publisher
-	conclusions  *ConclusionMemoryWriter
+	db                *gorm.DB
+	handlers          map[models.ArtifactTrack]Handler
+	pollInterval      time.Duration
+	maxWorkers        int
+	heartbeatInterval time.Duration
+	recoveryInterval  time.Duration
+	trackTimeouts     map[models.ArtifactTrack]time.Duration
+	publisher         events.Publisher
+	conclusions       *ConclusionMemoryWriter
+}
+
+type ProcessorOptions struct {
+	MaxWorkers        int
+	PollInterval      time.Duration
+	HeartbeatInterval time.Duration
+	RecoveryInterval  time.Duration
+	TrackTimeouts     map[models.ArtifactTrack]time.Duration
 }
 
 func NewProcessor(db *gorm.DB, handlers map[models.ArtifactTrack]Handler) *Processor {
 	return &Processor{
-		db:           db,
-		handlers:     handlers,
-		pollInterval: defaultPollInterval,
+		db:                db,
+		handlers:          handlers,
+		pollInterval:      defaultPollInterval,
+		maxWorkers:        defaultMaxWorkers,
+		heartbeatInterval: defaultHeartbeatInterval,
+		recoveryInterval:  defaultRecoveryInterval,
+		trackTimeouts:     copyTrackTimeouts(defaultTrackTimeouts),
 	}
+}
+
+func (p *Processor) WithOptions(options ProcessorOptions) *Processor {
+	if options.MaxWorkers > 0 {
+		p.maxWorkers = options.MaxWorkers
+	}
+	if options.PollInterval > 0 {
+		p.pollInterval = options.PollInterval
+	}
+	if options.HeartbeatInterval > 0 {
+		p.heartbeatInterval = options.HeartbeatInterval
+	}
+	if options.RecoveryInterval > 0 {
+		p.recoveryInterval = options.RecoveryInterval
+	}
+	if len(options.TrackTimeouts) > 0 {
+		if p.trackTimeouts == nil {
+			p.trackTimeouts = map[models.ArtifactTrack]time.Duration{}
+		}
+		for track, timeout := range options.TrackTimeouts {
+			if timeout > 0 {
+				p.trackTimeouts[track] = timeout
+			}
+		}
+	}
+	return p
 }
 
 func (p *Processor) WithEventPublisher(publisher events.Publisher) *Processor {
@@ -49,7 +104,14 @@ func (p *Processor) WithMemoryStore(memory *memstore.Store) *Processor {
 }
 
 func (p *Processor) Start(ctx context.Context) {
-	go p.Run(ctx)
+	workers := p.maxWorkers
+	if workers < 1 {
+		workers = 1
+	}
+	for i := 0; i < workers; i++ {
+		go p.Run(ctx)
+	}
+	go p.RunRecovery(ctx)
 }
 
 func (p *Processor) Run(ctx context.Context) {
@@ -63,6 +125,25 @@ func (p *Processor) Run(ctx context.Context) {
 			return
 		case <-ticker.C:
 			p.processAvailable(ctx)
+		}
+	}
+}
+
+func (p *Processor) RunRecovery(ctx context.Context) {
+	ticker := time.NewTicker(p.recoveryInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			recovered, err := p.RecoverStale(ctx)
+			if err != nil {
+				slog.Error("artifact stale recovery failed", "error", err)
+			} else if recovered > 0 {
+				slog.Warn("artifact stale recovery reconciled jobs", "count", recovered)
+			}
 		}
 	}
 }
@@ -90,8 +171,15 @@ func (p *Processor) claimNextJob(ctx context.Context) (models.Job, bool, error) 
 	var claimed models.Job
 	err := p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var job models.Job
-		err := tx.Where("status = ? AND job_type IN ? AND attempts < ?", models.JobStatusPending, artifactJobTypes(), queue.MaxAttempts).
-			Order("priority ASC, created_at ASC").
+		err := tx.Model(&models.Job{}).
+			Joins("JOIN artifact_runs ar ON ar.job_id = jobs.id").
+			Where("jobs.status = ? AND jobs.job_type IN ? AND jobs.attempts < ?", models.JobStatusPending, artifactJobTypes(), queue.MaxAttempts).
+			Where(profileDependencyReadySQL(),
+				models.JobTypeArtifactProfile,
+				models.ArtifactTrackEnrich, models.ArtifactRunStatusSucceeded,
+				models.ArtifactTrackLexicon, models.ArtifactRunStatusSucceeded,
+			).
+			Order("jobs.priority ASC, jobs.created_at ASC").
 			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			First(&job).Error
 		if err != nil {
@@ -154,31 +242,42 @@ func (p *Processor) processJob(ctx context.Context, job models.Job) error {
 	run.Attempt = job.Attempts
 	run.Status = models.ArtifactRunStatusRunning
 
-	result, err := handler.Handle(ctx, run)
+	jobCtx := ctx
+	var cancel context.CancelFunc
+	timeout := p.timeoutForTrack(track)
+	if timeout > 0 {
+		jobCtx, cancel = context.WithTimeout(ctx, timeout)
+	} else {
+		jobCtx, cancel = context.WithCancel(ctx)
+	}
+	defer cancel()
+
+	heartbeatCtx, stopHeartbeat := context.WithCancel(ctx)
+	defer stopHeartbeat()
+	go p.runHeartbeat(heartbeatCtx, job.ID)
+
+	result, err := handler.Handle(jobCtx, run)
+	if jobCtx.Err() != nil {
+		err = fmt.Errorf("artifact %s timed out after %s: %w", track, timeout, jobCtx.Err())
+	}
 	if err != nil {
 		status := models.ArtifactRunStatusFailed
 		metrics.ArtifactTrackDurationSeconds.WithLabelValues(string(track), string(status)).Observe(time.Since(started).Seconds())
 		metrics.ArtifactTrackRunsTotal.WithLabelValues(string(track), string(status)).Inc()
 		metrics.ArtifactTrackAttempts.WithLabelValues(string(track), string(status)).Observe(float64(job.Attempts))
-		if updateErr := p.markRunFailed(ctx, run.ID, job.Attempts, err); updateErr != nil {
-			err = errors.Join(err, updateErr)
-		}
 		if job.Attempts >= queue.MaxAttempts {
 			p.publishTrackFinished(ctx, run, job, models.ArtifactRunStatusFailed)
 		}
-		return p.retryOrFailJob(ctx, job, err)
+		return p.retryOrFailRunAndJob(ctx, run, job, err)
 	}
 
 	if result.Status == "" {
 		result.Status = models.ArtifactRunStatusSucceeded
 	}
 	if result.Status != models.ArtifactRunStatusSucceeded && result.Status != models.ArtifactRunStatusSkipped {
-		return p.retryOrFailJob(ctx, job, fmt.Errorf("handler returned non-terminal success status %q", result.Status))
+		return p.retryOrFailRunAndJob(ctx, run, job, fmt.Errorf("handler returned non-terminal success status %q", result.Status))
 	}
-	if err := p.markRunCompleted(ctx, run.ID, job.Attempts, result); err != nil {
-		return p.retryOrFailJob(ctx, job, err)
-	}
-	if err := p.markJobSuccess(ctx, job); err != nil {
+	if err := p.markRunAndJobCompleted(ctx, run.ID, job.ID, job.Attempts, result); err != nil {
 		return err
 	}
 
@@ -203,6 +302,24 @@ func (p *Processor) processJob(ctx context.Context, job models.Job) error {
 		"status", result.Status,
 		"attempt", job.Attempts)
 	return nil
+}
+
+func (p *Processor) runHeartbeat(ctx context.Context, jobID uuid.UUID) {
+	ticker := time.NewTicker(p.heartbeatInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			now := time.Now().UTC()
+			if err := p.db.WithContext(ctx).Model(&models.Job{}).
+				Where("id = ? AND status = ?", jobID, models.JobStatusProcessing).
+				Update("locked_at", &now).Error; err != nil {
+				slog.Warn("artifact heartbeat failed", "job_id", jobID, "error", err)
+			}
+		}
+	}
 }
 
 func (p *Processor) publishTrackFinished(ctx context.Context, run models.ArtifactRun, job models.Job, status models.ArtifactRunStatus) {
@@ -257,6 +374,40 @@ func (p *Processor) markRunCompleted(ctx context.Context, runID uuid.UUID, attem
 		}).Error
 }
 
+func (p *Processor) markRunAndJobCompleted(ctx context.Context, runID uuid.UUID, jobID uuid.UUID, attempt int, result HandlerResult) error {
+	meta := result.Meta
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	metaJSON, err := marshalJSON(meta)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	return p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&models.ArtifactRun{}).
+			Where("id = ?", runID).
+			Updates(map[string]any{
+				"status":             result.Status,
+				"attempt":            attempt,
+				"error_message":      "",
+				"finished_at":        &now,
+				"space_item_id":      result.SpaceItemID,
+				"lexicon_term_count": result.LexiconTermCount,
+				"artifact_meta":      metaJSON,
+			}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&models.Job{}).
+			Where("id = ?", jobID).
+			Updates(map[string]any{
+				"status":       models.JobStatusSuccess,
+				"locked_at":    nil,
+				"completed_at": &now,
+			}).Error
+	})
+}
+
 func (p *Processor) markRunFailed(ctx context.Context, runID uuid.UUID, attempt int, runErr error) error {
 	now := time.Now().UTC()
 	return p.db.WithContext(ctx).Model(&models.ArtifactRun{}).
@@ -269,17 +420,62 @@ func (p *Processor) markRunFailed(ctx context.Context, runID uuid.UUID, attempt 
 		}).Error
 }
 
-func (p *Processor) retryOrFailJob(ctx context.Context, job models.Job, runErr error) error {
+func (p *Processor) retryOrFailRunAndJob(ctx context.Context, run models.ArtifactRun, job models.Job, runErr error) error {
 	if job.Attempts >= queue.MaxAttempts {
-		return p.markJobFailed(ctx, job, runErr)
+		if err := p.markRunAndJobFailed(ctx, run.ID, job.ID, job.Attempts, runErr); err != nil {
+			return err
+		}
+		return p.failDependentProfiles(ctx, run, runErr)
 	}
-	return p.db.WithContext(ctx).Model(&models.Job{}).
-		Where("id = ?", job.ID).
-		Updates(map[string]any{
-			"status":        models.JobStatusPending,
-			"locked_at":     nil,
-			"error_message": truncateError(runErr),
-		}).Error
+	return p.markRunAndJobPending(ctx, run.ID, job.ID, job.Attempts, runErr)
+}
+
+func (p *Processor) markRunAndJobPending(ctx context.Context, runID uuid.UUID, jobID uuid.UUID, attempt int, runErr error) error {
+	msg := truncateError(runErr)
+	return p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&models.ArtifactRun{}).
+			Where("id = ?", runID).
+			Updates(map[string]any{
+				"status":        models.ArtifactRunStatusPending,
+				"attempt":       attempt,
+				"error_message": msg,
+				"finished_at":   nil,
+			}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&models.Job{}).
+			Where("id = ?", jobID).
+			Updates(map[string]any{
+				"status":        models.JobStatusPending,
+				"locked_at":     nil,
+				"error_message": msg,
+			}).Error
+	})
+}
+
+func (p *Processor) markRunAndJobFailed(ctx context.Context, runID uuid.UUID, jobID uuid.UUID, attempt int, runErr error) error {
+	now := time.Now().UTC()
+	msg := truncateError(runErr)
+	return p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&models.ArtifactRun{}).
+			Where("id = ?", runID).
+			Updates(map[string]any{
+				"status":        models.ArtifactRunStatusFailed,
+				"attempt":       attempt,
+				"error_message": msg,
+				"finished_at":   &now,
+			}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&models.Job{}).
+			Where("id = ?", jobID).
+			Updates(map[string]any{
+				"status":        models.JobStatusFailed,
+				"locked_at":     nil,
+				"completed_at":  &now,
+				"error_message": msg,
+			}).Error
+	})
 }
 
 func (p *Processor) markJobSuccess(ctx context.Context, job models.Job) error {
@@ -305,6 +501,162 @@ func (p *Processor) markJobFailed(ctx context.Context, job models.Job, runErr er
 		}).Error
 }
 
+func (p *Processor) failDependentProfiles(ctx context.Context, dependency models.ArtifactRun, cause error) error {
+	if dependency.Track != models.ArtifactTrackEnrich && dependency.Track != models.ArtifactTrackLexicon {
+		return nil
+	}
+	msg := truncateError(fmt.Errorf("required artifact dependency %s failed: %w", dependency.Track, cause))
+	now := time.Now().UTC()
+	return p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var profile models.ArtifactRun
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("project_id = ? AND analysis_version = ? AND track = ?", dependency.ProjectID, dependency.AnalysisVersion, models.ArtifactTrackProfile).
+			First(&profile).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if profile.Status == models.ArtifactRunStatusSucceeded || profile.Status == models.ArtifactRunStatusFailed || profile.Status == models.ArtifactRunStatusSkipped {
+			return nil
+		}
+		if err := tx.Model(&models.ArtifactRun{}).Where("id = ?", profile.ID).Updates(map[string]any{
+			"status":        models.ArtifactRunStatusFailed,
+			"error_message": msg,
+			"finished_at":   &now,
+		}).Error; err != nil {
+			return err
+		}
+		if profile.JobID == nil {
+			return nil
+		}
+		return tx.Model(&models.Job{}).
+			Where("id = ? AND status IN ?", *profile.JobID, []models.JobStatus{models.JobStatusPending, models.JobStatusProcessing}).
+			Updates(map[string]any{
+				"status":        models.JobStatusFailed,
+				"locked_at":     nil,
+				"completed_at":  &now,
+				"error_message": msg,
+			}).Error
+	})
+}
+
+func (p *Processor) RecoverStale(ctx context.Context) (int, error) {
+	if err := ensureDB(p.db); err != nil {
+		return 0, err
+	}
+	now := time.Now().UTC()
+	staleTime := now.Add(-queue.LockTimeout)
+	recovered := 0
+	err := p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var staleJobs []models.Job
+		if err := tx.
+			Where("status = ? AND job_type IN ? AND (locked_at IS NULL OR locked_at < ?)", models.JobStatusProcessing, artifactJobTypes(), staleTime).
+			Find(&staleJobs).Error; err != nil {
+			return err
+		}
+		for _, job := range staleJobs {
+			payload, err := parsePayload(job)
+			if err != nil {
+				if updateErr := tx.Model(&models.Job{}).Where("id = ?", job.ID).Updates(map[string]any{
+					"status":        models.JobStatusFailed,
+					"locked_at":     nil,
+					"completed_at":  &now,
+					"error_message": truncateError(err),
+				}).Error; updateErr != nil {
+					return updateErr
+				}
+				recovered++
+				continue
+			}
+			msg := "artifact job lease expired; worker likely crashed or stopped heartbeating"
+			if job.Attempts >= queue.MaxAttempts {
+				if err := markRunAndJobFailedTx(tx, payload.ArtifactRunID, job.ID, job.Attempts, msg, now); err != nil {
+					return err
+				}
+			} else {
+				if err := markRunAndJobPendingTx(tx, payload.ArtifactRunID, job.ID, job.Attempts, msg); err != nil {
+					return err
+				}
+			}
+			recovered++
+		}
+
+		var runningRuns []models.ArtifactRun
+		if err := tx.Where("status = ?", models.ArtifactRunStatusRunning).Find(&runningRuns).Error; err != nil {
+			return err
+		}
+		for _, run := range runningRuns {
+			if run.JobID == nil {
+				if err := tx.Model(&models.ArtifactRun{}).Where("id = ?", run.ID).Updates(map[string]any{
+					"status":        models.ArtifactRunStatusFailed,
+					"error_message": "artifact run has no owning job",
+					"finished_at":   &now,
+				}).Error; err != nil {
+					return err
+				}
+				recovered++
+				continue
+			}
+			var job models.Job
+			if err := tx.First(&job, "id = ?", *run.JobID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					if updateErr := tx.Model(&models.ArtifactRun{}).Where("id = ?", run.ID).Updates(map[string]any{
+						"status":        models.ArtifactRunStatusFailed,
+						"error_message": "artifact owning job no longer exists",
+						"finished_at":   &now,
+					}).Error; updateErr != nil {
+						return updateErr
+					}
+					recovered++
+					continue
+				}
+				return err
+			}
+			switch job.Status {
+			case models.JobStatusProcessing:
+				continue
+			case models.JobStatusPending:
+				if err := tx.Model(&models.ArtifactRun{}).Where("id = ?", run.ID).Updates(map[string]any{
+					"status":        models.ArtifactRunStatusPending,
+					"attempt":       job.Attempts,
+					"error_message": job.ErrorMessage,
+					"finished_at":   nil,
+				}).Error; err != nil {
+					return err
+				}
+			case models.JobStatusFailed, models.JobStatusTimeout:
+				if err := tx.Model(&models.ArtifactRun{}).Where("id = ?", run.ID).Updates(map[string]any{
+					"status":        models.ArtifactRunStatusFailed,
+					"attempt":       job.Attempts,
+					"error_message": job.ErrorMessage,
+					"finished_at":   &now,
+				}).Error; err != nil {
+					return err
+				}
+			default:
+				if err := tx.Model(&models.ArtifactRun{}).Where("id = ?", run.ID).Updates(map[string]any{
+					"status":        models.ArtifactRunStatusFailed,
+					"attempt":       job.Attempts,
+					"error_message": "artifact run/job state diverged after terminal job status",
+					"finished_at":   &now,
+				}).Error; err != nil {
+					return err
+				}
+			}
+			recovered++
+		}
+		dependencyFailures, err := failProfilesWithFailedDependenciesTx(tx, now)
+		if err != nil {
+			return err
+		}
+		recovered += dependencyFailures
+		return nil
+	})
+	return recovered, err
+}
+
 func parsePayload(job models.Job) (JobPayload, error) {
 	var payload JobPayload
 	if strings.TrimSpace(job.Options) == "" {
@@ -317,6 +669,144 @@ func parsePayload(job models.Job) (JobPayload, error) {
 		return payload, fmt.Errorf("artifact_run_id is required")
 	}
 	return payload, nil
+}
+
+func profileDependencyReadySQL() string {
+	return `jobs.job_type <> ? OR (
+		EXISTS (
+			SELECT 1 FROM artifact_runs dep
+			WHERE dep.project_id = ar.project_id
+			  AND dep.analysis_version = ar.analysis_version
+			  AND dep.track = ?
+			  AND dep.status = ?
+		)
+		AND EXISTS (
+			SELECT 1 FROM artifact_runs dep
+			WHERE dep.project_id = ar.project_id
+			  AND dep.analysis_version = ar.analysis_version
+			  AND dep.track = ?
+			  AND dep.status = ?
+		)
+	)`
+}
+
+func (p *Processor) timeoutForTrack(track models.ArtifactTrack) time.Duration {
+	if p.trackTimeouts != nil {
+		if timeout := p.trackTimeouts[track]; timeout > 0 {
+			return timeout
+		}
+	}
+	return defaultTrackTimeouts[track]
+}
+
+func copyTrackTimeouts(in map[models.ArtifactTrack]time.Duration) map[models.ArtifactTrack]time.Duration {
+	out := make(map[models.ArtifactTrack]time.Duration, len(in))
+	for track, timeout := range in {
+		out[track] = timeout
+	}
+	return out
+}
+
+func markRunAndJobPendingTx(tx *gorm.DB, runID uuid.UUID, jobID uuid.UUID, attempt int, msg string) error {
+	if err := tx.Model(&models.ArtifactRun{}).
+		Where("id = ?", runID).
+		Updates(map[string]any{
+			"status":        models.ArtifactRunStatusPending,
+			"attempt":       attempt,
+			"error_message": msg,
+			"finished_at":   nil,
+		}).Error; err != nil {
+		return err
+	}
+	return tx.Model(&models.Job{}).
+		Where("id = ?", jobID).
+		Updates(map[string]any{
+			"status":        models.JobStatusPending,
+			"locked_at":     nil,
+			"error_message": msg,
+		}).Error
+}
+
+func markRunAndJobFailedTx(tx *gorm.DB, runID uuid.UUID, jobID uuid.UUID, attempt int, msg string, now time.Time) error {
+	if err := tx.Model(&models.ArtifactRun{}).
+		Where("id = ?", runID).
+		Updates(map[string]any{
+			"status":        models.ArtifactRunStatusFailed,
+			"attempt":       attempt,
+			"error_message": msg,
+			"finished_at":   &now,
+		}).Error; err != nil {
+		return err
+	}
+	return tx.Model(&models.Job{}).
+		Where("id = ?", jobID).
+		Updates(map[string]any{
+			"status":        models.JobStatusFailed,
+			"locked_at":     nil,
+			"completed_at":  &now,
+			"error_message": msg,
+		}).Error
+}
+
+func failProfilesWithFailedDependenciesTx(tx *gorm.DB, now time.Time) (int, error) {
+	var profiles []models.ArtifactRun
+	if err := tx.Model(&models.ArtifactRun{}).
+		Where("track = ? AND status IN ?", models.ArtifactTrackProfile, []models.ArtifactRunStatus{
+			models.ArtifactRunStatusPending,
+			models.ArtifactRunStatusRunning,
+		}).
+		Where(`EXISTS (
+			SELECT 1 FROM artifact_runs dep
+			WHERE dep.project_id = artifact_runs.project_id
+			  AND dep.analysis_version = artifact_runs.analysis_version
+			  AND dep.track IN ?
+			  AND dep.status = ?
+		)`, []models.ArtifactTrack{models.ArtifactTrackEnrich, models.ArtifactTrackLexicon}, models.ArtifactRunStatusFailed).
+		Find(&profiles).Error; err != nil {
+		return 0, err
+	}
+
+	failed := 0
+	for _, profile := range profiles {
+		var dependency models.ArtifactRun
+		if err := tx.Model(&models.ArtifactRun{}).
+			Where("project_id = ? AND analysis_version = ? AND track IN ? AND status = ?",
+				profile.ProjectID,
+				profile.AnalysisVersion,
+				[]models.ArtifactTrack{models.ArtifactTrackEnrich, models.ArtifactTrackLexicon},
+				models.ArtifactRunStatusFailed,
+			).
+			Order("updated_at ASC").
+			First(&dependency).Error; err != nil {
+			return failed, err
+		}
+		cause := strings.TrimSpace(dependency.ErrorMessage)
+		if cause == "" {
+			cause = "dependency run failed"
+		}
+		msg := truncateError(fmt.Errorf("required artifact dependency %s failed: %s", dependency.Track, cause))
+		if err := tx.Model(&models.ArtifactRun{}).Where("id = ?", profile.ID).Updates(map[string]any{
+			"status":        models.ArtifactRunStatusFailed,
+			"error_message": msg,
+			"finished_at":   &now,
+		}).Error; err != nil {
+			return failed, err
+		}
+		if profile.JobID != nil {
+			if err := tx.Model(&models.Job{}).
+				Where("id = ? AND status IN ?", *profile.JobID, []models.JobStatus{models.JobStatusPending, models.JobStatusProcessing}).
+				Updates(map[string]any{
+					"status":        models.JobStatusFailed,
+					"locked_at":     nil,
+					"completed_at":  &now,
+					"error_message": msg,
+				}).Error; err != nil {
+				return failed, err
+			}
+		}
+		failed++
+	}
+	return failed, nil
 }
 
 func artifactJobTypes() []models.JobType {

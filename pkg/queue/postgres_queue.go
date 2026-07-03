@@ -31,6 +31,12 @@ type Queue struct {
 	db *gorm.DB
 }
 
+type RecoverStaleJobsOptions struct {
+	Language        string
+	IncludeJobTypes []models.JobType
+	ExcludeJobTypes []models.JobType
+}
+
 // New creates a new Queue instance.
 func New(db *gorm.DB) *Queue {
 	return &Queue{db: db}
@@ -146,19 +152,18 @@ func (q *Queue) Heartbeat(ctx context.Context, jobID string) error {
 	return nil
 }
 
-// RecoverStaleJobs handles jobs whose lock has expired:
+// RecoverStaleJobs handles jobs whose lock has expired within the caller's
+// ownership boundary:
 //   - 仍有重试次数 → 重置为 pending，让 worker 重新 pick
 //   - 已达 MaxAttempts → 标记 failed，避免烂在 processing 状态导致后续 dequeue
 //     永远跳过（之前的 bug：worker 反复被 docker compose 重启打断 3 次后，
 //     prometheus 这种长任务会停在 processing 永不退出，UI 也永远看不到 failed）。
 //
 // 返回 (requeued, failed, err)：分别是被重置回 pending 的数量和被终结为 failed 的数量。
-func (q *Queue) RecoverStaleJobs(ctx context.Context) (int, int, error) {
-	staleTime := time.Now().Add(-LockTimeout)
+func (q *Queue) RecoverStaleJobs(ctx context.Context, opts RecoverStaleJobsOptions) (int, int, error) {
+	staleTime := time.Now().UTC().Add(-LockTimeout)
 
-	requeue := q.db.WithContext(ctx).Model(&models.Job{}).
-		Where("status = ?", models.JobStatusProcessing).
-		Where("locked_at < ?", staleTime).
+	requeue := q.staleJobsQuery(ctx, staleTime, opts).
 		Where("attempts < ?", MaxAttempts).
 		Updates(map[string]interface{}{
 			"status":    models.JobStatusPending,
@@ -168,10 +173,8 @@ func (q *Queue) RecoverStaleJobs(ctx context.Context) (int, int, error) {
 		return 0, 0, fmt.Errorf("failed to requeue stale jobs: %w", requeue.Error)
 	}
 
-	now := time.Now()
-	fail := q.db.WithContext(ctx).Model(&models.Job{}).
-		Where("status = ?", models.JobStatusProcessing).
-		Where("locked_at < ?", staleTime).
+	now := time.Now().UTC()
+	fail := q.staleJobsQuery(ctx, staleTime, opts).
 		Where("attempts >= ?", MaxAttempts).
 		Updates(map[string]interface{}{
 			"status":        models.JobStatusFailed,
@@ -184,6 +187,22 @@ func (q *Queue) RecoverStaleJobs(ctx context.Context) (int, int, error) {
 	}
 
 	return int(requeue.RowsAffected), int(fail.RowsAffected), nil
+}
+
+func (q *Queue) staleJobsQuery(ctx context.Context, staleTime time.Time, opts RecoverStaleJobsOptions) *gorm.DB {
+	query := q.db.WithContext(ctx).Model(&models.Job{}).
+		Where("status = ?", models.JobStatusProcessing).
+		Where("locked_at < ?", staleTime)
+	if opts.Language != "" {
+		query = query.Where("language = ?", opts.Language)
+	}
+	if len(opts.IncludeJobTypes) > 0 {
+		query = query.Where("job_type IN ?", opts.IncludeJobTypes)
+	}
+	if len(opts.ExcludeJobTypes) > 0 {
+		query = query.Where("job_type NOT IN ?", opts.ExcludeJobTypes)
+	}
+	return query
 }
 
 // PendingCount returns the number of pending jobs for a language that are

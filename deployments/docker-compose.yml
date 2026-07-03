@@ -383,6 +383,8 @@ services:
     build:
       context: ..
       dockerfile: deployments/docker/worker-joern/Dockerfile
+      additional_contexts:
+        joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-rust
     environment:
@@ -434,6 +436,8 @@ services:
     build:
       context: ..
       dockerfile: deployments/docker/worker-joern/Dockerfile
+      additional_contexts:
+        joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-c
     environment:
@@ -483,6 +487,8 @@ services:
     build:
       context: ..
       dockerfile: deployments/docker/worker-joern/Dockerfile
+      additional_contexts:
+        joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-cpp
     environment:
@@ -532,6 +538,8 @@ services:
     build:
       context: ..
       dockerfile: deployments/docker/worker-joern/Dockerfile
+      additional_contexts:
+        joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-python
     environment:

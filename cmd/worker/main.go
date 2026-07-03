@@ -322,6 +322,17 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 
 	eventPublisher := events.NewPublisher(db)
 	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, runtimeConfig, neo4jClient, s3)).
+		WithOptions(artifact.ProcessorOptions{
+			MaxWorkers:        cfg.Worker.ArtifactWorkerConcurrency,
+			HeartbeatInterval: cfg.Worker.ArtifactHeartbeatInterval,
+			RecoveryInterval:  cfg.Worker.ArtifactRecoveryInterval,
+			TrackTimeouts: map[models.ArtifactTrack]time.Duration{
+				models.ArtifactTrackEnrich:  cfg.Worker.ArtifactEnrichTimeout,
+				models.ArtifactTrackLexicon: cfg.Worker.ArtifactLexiconTimeout,
+				models.ArtifactTrackProfile: cfg.Worker.ArtifactProfileTimeout,
+				models.ArtifactTrackDiagram: cfg.Worker.ArtifactDiagramTimeout,
+			},
+		}).
 		WithEventPublisher(eventPublisher).
 		WithMemoryStore(memorycore.NewStore(db, nil))
 	artifactProcessor.Start(ctx)
