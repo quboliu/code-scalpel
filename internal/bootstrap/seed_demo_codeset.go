@@ -27,7 +27,10 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
-const maxRemoteDemoArchiveBytes = 100 << 20
+const (
+	maxExampleDemoArchiveBytes int64 = 100 << 20
+	maxSeedAssetArchiveBytes   int64 = 5 << 30
+)
 
 // defaultExampleDir is where the 7 默认样例 zip 预置在本地（compose 把仓库根
 // example/ 只读挂到这里）。可用 CS_EXAMPLE_DIR 覆盖。所有 seed 都从这里读源码
@@ -60,15 +63,19 @@ func readExampleArchive(filename string) ([]byte, error) {
 		return nil, errors.New("example archive filename is empty")
 	}
 	path := filepath.Join(exampleDir(), filename)
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to stat example archive %s: %w", path, err)
+	}
+	if info.Size() > maxExampleDemoArchiveBytes {
+		return nil, fmt.Errorf("example archive %s exceeds %d bytes", path, maxExampleDemoArchiveBytes)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read example archive %s: %w", path, err)
 	}
 	if len(data) == 0 {
 		return nil, fmt.Errorf("example archive %s is empty", path)
-	}
-	if len(data) > maxRemoteDemoArchiveBytes {
-		return nil, fmt.Errorf("example archive %s exceeds %d bytes", path, maxRemoteDemoArchiveBytes)
 	}
 	return data, nil
 }
@@ -80,6 +87,19 @@ type DemoCodesetSeedResult struct {
 	SourceUploaded bool
 	JobCreated     bool
 	SkippedReason  string
+}
+
+type demoArchiveSource struct {
+	Size    int64
+	Open    func() (io.ReadCloser, error)
+	Matches func(*s3.ObjectInfo) bool
+}
+
+type seedArchiveFile struct {
+	Path   string
+	Size   int64
+	SHA256 string
+	MD5    string
 }
 
 func ensureDemoCodesetFromLocalArchive(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, cfg config.DemoUserConfig, spec demoCodesetSpec) (*DemoCodesetSeedResult, error) {
@@ -101,14 +121,43 @@ func ensureDemoCodesetFromLocalArchive(ctx context.Context, db *gorm.DB, store g
 }
 
 func ensureDemoCodesetFromArchiveBytes(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, ownerEmail string, spec demoCodesetSpec, archive []byte) (*DemoCodesetSeedResult, error) {
+	if len(archive) > int(maxExampleDemoArchiveBytes) {
+		return nil, fmt.Errorf("%s demo archive exceeds %d bytes", spec.LogName, maxExampleDemoArchiveBytes)
+	}
+	source := demoArchiveSource{
+		Size: int64(len(archive)),
+		Open: func() (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(archive)), nil
+		},
+		Matches: func(info *s3.ObjectInfo) bool {
+			return archiveMatchesObjectInfo(archive, info)
+		},
+	}
+	return ensureDemoCodesetFromArchiveSource(ctx, db, store, ownerEmail, spec, source)
+}
+
+func ensureDemoCodesetFromArchiveFile(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, ownerEmail string, spec demoCodesetSpec, archive seedArchiveFile) (*DemoCodesetSeedResult, error) {
+	source := demoArchiveSource{
+		Size: archive.Size,
+		Open: func() (io.ReadCloser, error) {
+			return os.Open(archive.Path)
+		},
+		Matches: func(info *s3.ObjectInfo) bool {
+			return archiveFileMatchesObjectInfo(archive.Size, archive.MD5, info)
+		},
+	}
+	return ensureDemoCodesetFromArchiveSource(ctx, db, store, ownerEmail, spec, source)
+}
+
+func ensureDemoCodesetFromArchiveSource(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, ownerEmail string, spec demoCodesetSpec, source demoArchiveSource) (*DemoCodesetSeedResult, error) {
 	if store == nil {
 		return nil, fmt.Errorf("%s demo seed requires S3 object store", spec.LogName)
 	}
-	if len(archive) == 0 {
+	if source.Size <= 0 {
 		return nil, fmt.Errorf("%s demo archive is empty", spec.LogName)
 	}
-	if len(archive) > maxRemoteDemoArchiveBytes {
-		return nil, fmt.Errorf("%s demo archive exceeds %d bytes", spec.LogName, maxRemoteDemoArchiveBytes)
+	if source.Open == nil {
+		return nil, fmt.Errorf("%s demo archive source is not readable", spec.LogName)
 	}
 
 	email := strings.TrimSpace(strings.ToLower(ownerEmail))
@@ -124,7 +173,7 @@ func ensureDemoCodesetFromArchiveBytes(ctx context.Context, db *gorm.DB, store g
 	}
 
 	result := &DemoCodesetSeedResult{}
-	project, created, err := ensureDemoProject(db, owner.ID, spec)
+	project, created, sourceChanged, err := ensureDemoProject(db, owner.ID, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +181,7 @@ func ensureDemoCodesetFromArchiveBytes(ctx context.Context, db *gorm.DB, store g
 	result.ProjectCreated = created
 
 	objectKey := s3.GenerateProjectSourcePath(project.ID.String())
-	uploaded, err := ensureLocalDemoSource(ctx, store, objectKey, spec, archive)
+	uploaded, err := ensureLocalDemoSource(ctx, store, objectKey, spec, source, sourceChanged)
 	if err != nil {
 		return nil, err
 	}
@@ -154,13 +203,14 @@ func ensureDemoCodesetFromArchiveBytes(ctx context.Context, db *gorm.DB, store g
 	return result, nil
 }
 
-func ensureDemoProject(db *gorm.DB, ownerID uuid.UUID, spec demoCodesetSpec) (*models.Project, bool, error) {
+func ensureDemoProject(db *gorm.DB, ownerID uuid.UUID, spec demoCodesetSpec) (*models.Project, bool, bool, error) {
 	var project models.Project
 	err := db.
 		Where("owner_id = ? AND name = ?", ownerID, spec.ProjectName).
 		First(&project).Error
 	if err == nil {
 		updates := map[string]any{}
+		sourceChanged := strings.TrimSpace(project.SourceURL) != spec.SourceURL
 		if project.SourceType != models.SourceTypeZipUpload {
 			updates["source_type"] = models.SourceTypeZipUpload
 		}
@@ -175,16 +225,16 @@ func ensureDemoProject(db *gorm.DB, ownerID uuid.UUID, spec demoCodesetSpec) (*m
 		}
 		if len(updates) > 0 {
 			if err := db.Model(&project).Updates(updates).Error; err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			if err := db.First(&project, "id = ?", project.ID).Error; err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 		}
-		return &project, false, nil
+		return &project, false, sourceChanged, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, false, err
+		return nil, false, false, err
 	}
 
 	project = models.Project{
@@ -198,28 +248,32 @@ func ensureDemoProject(db *gorm.DB, ownerID uuid.UUID, spec demoCodesetSpec) (*m
 		Language:    spec.Language,
 	}
 	if err := db.Create(&project).Error; err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
-	return &project, true, nil
+	return &project, true, true, nil
 }
 
-func ensureLocalDemoSource(ctx context.Context, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec, archive []byte) (bool, error) {
+func ensureLocalDemoSource(ctx context.Context, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec, source demoArchiveSource, forceUpload bool) (bool, error) {
 	exists, err := store.ObjectExists(ctx, objectKey)
 	if err != nil {
 		return false, fmt.Errorf("failed to check %s demo source object: %w", spec.LogName, err)
 	}
-	if exists {
+	if exists && !forceUpload {
 		info, err := store.StatObject(ctx, objectKey)
 		if err != nil {
 			return false, fmt.Errorf("failed to stat %s demo source object: %w", spec.LogName, err)
 		}
-		if archiveMatchesObjectInfo(archive, info) {
+		if source.Matches != nil && source.Matches(info) {
 			return false, nil
 		}
 	}
 
-	reader := bytes.NewReader(archive)
-	if err := store.Upload(ctx, objectKey, reader, int64(len(archive)), "application/zip"); err != nil {
+	reader, err := source.Open()
+	if err != nil {
+		return false, fmt.Errorf("failed to open %s demo source object: %w", spec.LogName, err)
+	}
+	defer reader.Close()
+	if err := store.Upload(ctx, objectKey, reader, source.Size, "application/zip"); err != nil {
 		return false, fmt.Errorf("failed to upload %s demo source object: %w", spec.LogName, err)
 	}
 	return true, nil
@@ -236,13 +290,70 @@ func archiveMatchesObjectInfo(archive []byte, info *s3.ObjectInfo) bool {
 	return etag == md5Hex(archive)
 }
 
+func archiveFileMatchesObjectInfo(size int64, md5 string, info *s3.ObjectInfo) bool {
+	if info == nil || info.Size != size {
+		return false
+	}
+	etag := strings.ToLower(strings.Trim(strings.TrimSpace(info.ETag), `"`))
+	if len(etag) != 32 || strings.Contains(etag, "-") {
+		return true
+	}
+	return etag == strings.ToLower(strings.TrimSpace(md5))
+}
+
 func md5Hex(data []byte) string {
 	sum := md5.Sum(data)
 	return hex.EncodeToString(sum[:])
 }
 
-func zipDirectoryArchive(root string) ([]byte, string, error) {
+func zipDirectoryArchiveFile(root string, maxBytes int64) (seedArchiveFile, error) {
 	root = filepath.Clean(root)
+	files, err := seedArchiveFiles(root)
+	if err != nil {
+		return seedArchiveFile{}, err
+	}
+
+	tmp, err := os.CreateTemp("", "code-scalpel-seed-assets-*.zip")
+	if err != nil {
+		return seedArchiveFile{}, fmt.Errorf("create seed repo archive temp file: %w", err)
+	}
+	archive := seedArchiveFile{Path: tmp.Name()}
+	cleanupOnError := true
+	defer func() {
+		_ = tmp.Close()
+		if cleanupOnError {
+			_ = os.Remove(archive.Path)
+		}
+	}()
+
+	sha := sha256.New()
+	md5Hash := md5.New()
+	limited := &limitedCountingWriter{
+		w:   io.MultiWriter(tmp, sha, md5Hash),
+		max: maxBytes,
+	}
+	zw := zip.NewWriter(limited)
+	for _, path := range files {
+		if err := addSeedArchiveFile(zw, root, path); err != nil {
+			_ = zw.Close()
+			return seedArchiveFile{}, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return seedArchiveFile{}, fmt.Errorf("close seed repo archive: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return seedArchiveFile{}, fmt.Errorf("flush seed repo archive: %w", err)
+	}
+
+	archive.Size = limited.n
+	archive.SHA256 = hex.EncodeToString(sha.Sum(nil))
+	archive.MD5 = hex.EncodeToString(md5Hash.Sum(nil))
+	cleanupOnError = false
+	return archive, nil
+}
+
+func seedArchiveFiles(root string) ([]string, error) {
 	var files []string
 	if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -271,34 +382,13 @@ func zipDirectoryArchive(root string) ([]byte, string, error) {
 		files = append(files, path)
 		return nil
 	}); err != nil {
-		return nil, "", fmt.Errorf("walk seed repo %s: %w", root, err)
+		return nil, fmt.Errorf("walk seed repo %s: %w", root, err)
 	}
 	if len(files) == 0 {
-		return nil, "", fmt.Errorf("seed repo %s has no regular files", root)
+		return nil, fmt.Errorf("seed repo %s has no regular files", root)
 	}
 	sort.Strings(files)
-
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for _, path := range files {
-		if err := addSeedArchiveFile(zw, root, path); err != nil {
-			_ = zw.Close()
-			return nil, "", err
-		}
-		if buf.Len() > maxRemoteDemoArchiveBytes {
-			_ = zw.Close()
-			return nil, "", fmt.Errorf("seed repo archive %s exceeds %d bytes", root, maxRemoteDemoArchiveBytes)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		return nil, "", fmt.Errorf("close seed repo archive: %w", err)
-	}
-	archive := buf.Bytes()
-	if len(archive) > maxRemoteDemoArchiveBytes {
-		return nil, "", fmt.Errorf("seed repo archive %s exceeds %d bytes", root, maxRemoteDemoArchiveBytes)
-	}
-	sum := sha256.Sum256(archive)
-	return archive, hex.EncodeToString(sum[:]), nil
+	return files, nil
 }
 
 func addSeedArchiveFile(zw *zip.Writer, root, path string) error {
@@ -339,6 +429,21 @@ func shouldSkipSeedArchiveDir(name string) bool {
 	default:
 		return false
 	}
+}
+
+type limitedCountingWriter struct {
+	w   io.Writer
+	n   int64
+	max int64
+}
+
+func (w *limitedCountingWriter) Write(p []byte) (int, error) {
+	if w.max > 0 && w.n+int64(len(p)) > w.max {
+		return 0, fmt.Errorf("seed repo archive exceeds %d bytes", w.max)
+	}
+	n, err := w.w.Write(p)
+	w.n += int64(n)
+	return n, err
 }
 
 func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec) (bool, error) {

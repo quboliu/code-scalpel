@@ -136,22 +136,23 @@ func ensureSeedAssetCodeset(ctx context.Context, db *gorm.DB, store ginDemoObjec
 		return nil, fmt.Errorf("seed assets codeset %q path %s is not a directory", item.Name, repoPath)
 	}
 
-	archive, sha, err := zipDirectoryArchive(repoPath)
+	archive, err := zipDirectoryArchiveFile(repoPath, maxSeedAssetArchiveBytes)
 	if err != nil {
 		return nil, fmt.Errorf("pack seed assets codeset %q: %w", item.Name, err)
 	}
+	defer os.Remove(archive.Path)
 
 	sourcePath := filepath.ToSlash(filepath.Clean(item.Path))
 	spec := demoCodesetSpec{
 		ProjectName: strings.TrimSpace(item.Name),
 		Description: strings.TrimSpace(item.Description),
 		Language:    strings.ToLower(strings.TrimSpace(item.Language)),
-		SourceURL:   fmt.Sprintf("seed-assets://%s?sha256=%s", sourcePath, sha),
-		SourceRef:   "sha256:" + sha,
+		SourceURL:   fmt.Sprintf("seed-assets://%s?sha256=%s", sourcePath, archive.SHA256),
+		SourceRef:   "sha256:" + archive.SHA256,
 		ArchiveFile: sourcePath,
 		LogName:     "seed-assets/" + strings.ToLower(strings.TrimSpace(item.Language)),
 	}
-	return ensureDemoCodesetFromArchiveBytes(ctx, db, store, ownerEmail, spec, archive)
+	return ensureDemoCodesetFromArchiveFile(ctx, db, store, ownerEmail, spec, archive)
 }
 
 func seedAssetChildPath(root, child string) (string, error) {

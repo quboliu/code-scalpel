@@ -63,6 +63,50 @@ func TestEnsureDemoAccountSeedAssetsPacksRepoDirectory(t *testing.T) {
 	}
 }
 
+func TestZipDirectoryArchiveFileCreatesReadableZipAndHonorsLimit(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+		t.Fatalf("write source: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatalf("mkdir .git: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "config"), []byte("[core]\n"), 0o644); err != nil {
+		t.Fatalf("write git config: %v", err)
+	}
+
+	archive, err := zipDirectoryArchiveFile(repo, maxSeedAssetArchiveBytes)
+	if err != nil {
+		t.Fatalf("zipDirectoryArchiveFile returned error: %v", err)
+	}
+	defer os.Remove(archive.Path)
+	if archive.Size <= 0 {
+		t.Fatalf("archive size = %d, want positive", archive.Size)
+	}
+	if len(archive.SHA256) != 64 {
+		t.Fatalf("archive sha256 = %q, want hex sha256", archive.SHA256)
+	}
+	if len(archive.MD5) != 32 {
+		t.Fatalf("archive md5 = %q, want hex md5", archive.MD5)
+	}
+
+	data, err := os.ReadFile(archive.Path)
+	if err != nil {
+		t.Fatalf("read archive: %v", err)
+	}
+	entries := zipEntryNames(t, data)
+	if !entries["main.go"] {
+		t.Fatalf("zip entries missing source file: %+v", entries)
+	}
+	if entries[".git/config"] {
+		t.Fatalf("zip entries should not include .git/config: %+v", entries)
+	}
+
+	if _, err := zipDirectoryArchiveFile(repo, 1); err == nil {
+		t.Fatalf("zipDirectoryArchiveFile with tiny limit returned nil error")
+	}
+}
+
 func zipEntryNames(t *testing.T, data []byte) map[string]bool {
 	t.Helper()
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
