@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import type { AbstractIntlMessages } from 'next-intl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ProjectsPage from '@/app/(dashboard)/codesets/page'
+import { CODESETS_ANALYSIS_POLL_INTERVAL_MS, shouldPollCodesetsList } from '@/lib/codesets-list-refresh'
 import { I18nProvider } from '@/lib/i18n'
 import { api } from '@/lib/api'
 import zhMessages from '../../../messages/zh.json'
@@ -52,6 +53,23 @@ function renderPage() {
 }
 
 describe('codesets list i18n', () => {
+    it('polls project metadata while any analysis is still running', () => {
+        expect(shouldPollCodesetsList({
+            projects: [
+                { analysis_status: 'failed' },
+                { analysis_status: 'analyzing' },
+            ],
+        })).toBe(true)
+        expect(shouldPollCodesetsList({
+            projects: [
+                { analysis_status: 'failed' },
+                { analysis_status: 'analyzed' },
+                { analysis_status: 'none' },
+            ],
+        })).toBe(false)
+        expect(CODESETS_ANALYSIS_POLL_INTERVAL_MS).toBe(5000)
+    })
+
     it('localizes the filter surface and card metadata in Chinese', async () => {
         vi.mocked(api.projects.listAll).mockResolvedValue({
             total: 1,

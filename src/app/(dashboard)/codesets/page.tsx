@@ -15,6 +15,7 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
+import { CODESETS_ANALYSIS_POLL_INTERVAL_MS, shouldPollCodesetsList } from '@/lib/codesets-list-refresh'
 import { useI18n } from '@/lib/i18n'
 import { langColor } from '@/lib/lang-color'
 import { useEnumLabel } from '@/lib/useEnumLabel'
@@ -82,6 +83,11 @@ export default function ProjectsPage() {
     const { data, isLoading, error } = useQuery({
         queryKey: ['projects'],
         queryFn: () => api.projects.listAll({ page_size: 100 }),
+        refetchInterval: (query) => (
+            shouldPollCodesetsList(query.state.data)
+                ? CODESETS_ANALYSIS_POLL_INTERVAL_MS
+                : false
+        ),
     })
 
     const projects = useMemo(() => (data?.projects || []).map(enrichProject), [data?.projects])
