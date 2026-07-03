@@ -183,6 +183,7 @@ export function TopNavbar() {
     const isEditor = pathname.startsWith('/codesets/') && pathname !== '/codesets'
     const inContainer = !(isEditor && expandedEditor)
     const navLinkClass = 'group flex items-center px-2 py-0.5 hover:text-indigo-700 dark:hover:text-gray-400'
+    const brandHref = isAuthenticated ? '/codesets' : '/'
     const codyState: CodyState =
         codyStream.status === 'connecting' || codyStream.status === 'streaming'
             ? 'thinking'
@@ -332,7 +333,7 @@ export function TopNavbar() {
             <header className="flex-none border-b border-gray-100 dark:border-gray-800">
                 <div className={inContainer ? 'container mx-auto flex h-16 items-center px-4' : 'flex h-16 w-full items-center px-4'}>
                     <div className="flex flex-1 items-center">
-                        <Link href="/" className="mr-5 flex flex-none items-center lg:mr-6">
+                        <Link href={brandHref} className="mr-5 flex flex-none items-center lg:mr-6">
                             <Logo className="w-7 md:mr-2" />
                             <span className="hidden whitespace-nowrap text-lg font-bold md:block">
                                 Code Scalpel
