@@ -19,7 +19,7 @@ func TestEnsureDemoAccountSeedAssetsPacksRepoDirectory(t *testing.T) {
 	store := newFakeGinDemoStore()
 
 	root := t.TempDir()
-	repo := filepath.Join(root, "codesets", "mini-go", "repo")
+	repo := filepath.Join(root, "codesets", "mini-go")
 	if err := os.MkdirAll(filepath.Join(repo, "cmd", "app"), 0o755); err != nil {
 		t.Fatalf("mkdir repo: %v", err)
 	}
@@ -33,17 +33,6 @@ func TestEnsureDemoAccountSeedAssetsPacksRepoDirectory(t *testing.T) {
 		t.Fatalf("write git config: %v", err)
 	}
 
-	manifest := `
-owner_email: admin@codescalpel.local
-codesets:
-  - name: Mini Go Seed
-    description: Small repo folder packed at bootstrap
-    language: go
-    path: codesets/mini-go/repo
-`
-	if err := os.WriteFile(filepath.Join(root, "manifest.yaml"), []byte(manifest), 0o644); err != nil {
-		t.Fatalf("write manifest: %v", err)
-	}
 	t.Setenv("CS_SEED_ASSETS_DIR", root)
 
 	result, err := EnsureDemoAccountSeedAssets(context.Background(), db, store, demoSeedConfig())
@@ -58,10 +47,10 @@ codesets:
 	}
 
 	var project models.Project
-	if err := db.Where("owner_id = ? AND name = ?", owner.ID, "Mini Go Seed").First(&project).Error; err != nil {
+	if err := db.Where("owner_id = ? AND name = ?", owner.ID, "mini-go").First(&project).Error; err != nil {
 		t.Fatalf("find seeded project: %v", err)
 	}
-	if !strings.HasPrefix(project.SourceURL, "seed-assets://codesets/mini-go/repo?sha256=") {
+	if !strings.HasPrefix(project.SourceURL, "seed-assets://codesets/mini-go?sha256=") {
 		t.Fatalf("source url = %q, want seed-assets sha url", project.SourceURL)
 	}
 

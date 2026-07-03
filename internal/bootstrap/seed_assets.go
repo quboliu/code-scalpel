@@ -4,18 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 )
 
-const defaultSeedAssetsDir = "/app/seed-assets/demo-account"
+const defaultSeedAssetsDir = "/app/seed-assets"
 
 type SeedAssetsResult struct {
 	Root          string
@@ -26,37 +24,24 @@ type SeedAssetsResult struct {
 	SkippedReason string
 }
 
-type seedAssetsManifest struct {
-	OwnerEmail     string                   `yaml:"owner_email"`
-	Codesets       []seedAssetCodeset       `yaml:"codesets"`
-	DocCollections []seedAssetDocCollection `yaml:"doc_collections"`
-	DiagramSets    []seedAssetDiagramSet    `yaml:"diagram_sets"`
-}
-
 type seedAssetCodeset struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
-	Language    string `yaml:"language"`
-	Path        string `yaml:"path"`
-	SourceURL   string `yaml:"source_url"`
-	SourceRef   string `yaml:"source_ref"`
-	Disabled    bool   `yaml:"disabled"`
+	Name        string
+	Description string
+	Language    string
+	Path        string
 }
 
-type seedAssetDocCollection struct {
-	Name     string `yaml:"name"`
-	Disabled bool   `yaml:"disabled"`
-}
-
-type seedAssetDiagramSet struct {
-	Name     string `yaml:"name"`
-	Disabled bool   `yaml:"disabled"`
-}
-
-// EnsureDemoAccountSeedAssets seeds owner-scoped demo/test assets described by
-// seed-assets/demo-account/manifest.yaml. It is intentionally manifest-driven:
-// files sitting in the directory are ignored until listed, so scratch material
-// never leaks into a user's account accidentally.
+// EnsureDemoAccountSeedAssets seeds owner-scoped demo/test assets from a simple
+// directory convention:
+//
+//	seed-assets/
+//	  codesets/<repo-folder>/...
+//	  articles/<article-folder>/...
+//	  diagrams/<diagram-files>
+//	  skills/...
+//
+// The first implemented slice is codesets: each direct child directory under
+// codesets/ is packed into a deterministic zip and uploaded as one project.
 func EnsureDemoAccountSeedAssets(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, cfg config.DemoUserConfig) (*SeedAssetsResult, error) {
 	result := &SeedAssetsResult{}
 	if !seedAssetsEnabled() {
@@ -66,36 +51,40 @@ func EnsureDemoAccountSeedAssets(ctx context.Context, db *gorm.DB, store ginDemo
 	root := seedAssetsDir()
 	result.Root = root
 
-	manifestPath, err := findSeedAssetsManifest(root)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			result.SkippedReason = "seed assets manifest not found"
-			return result, nil
-		}
-		return nil, err
-	}
-
-	manifest, err := readSeedAssetsManifest(manifestPath)
-	if err != nil {
-		return nil, err
-	}
-	ownerEmail := strings.TrimSpace(strings.ToLower(manifest.OwnerEmail))
-	if ownerEmail == "" {
-		ownerEmail = strings.TrimSpace(strings.ToLower(cfg.Email))
-	}
+	ownerEmail := strings.TrimSpace(strings.ToLower(cfg.Email))
 	result.OwnerEmail = ownerEmail
 	if ownerEmail == "" {
 		result.SkippedReason = "owner email is empty"
 		return result, nil
 	}
-	if len(manifest.DocCollections) > 0 || len(manifest.DiagramSets) > 0 {
-		slog.Info("Seed assets manifest includes doc_collections/diagram_sets sections; codeset seeding is active, document/diagram file import will be added in a later slice",
-			"doc_collections", len(manifest.DocCollections), "diagram_sets", len(manifest.DiagramSets))
+
+	codesetsDir := filepath.Join(root, "codesets")
+	entries, err := os.ReadDir(codesetsDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			result.SkippedReason = "seed assets codesets directory not found"
+			return result, nil
+		}
+		return nil, fmt.Errorf("read seed assets codesets dir %s: %w", codesetsDir, err)
 	}
 
-	for _, item := range manifest.Codesets {
-		if item.Disabled {
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
+		}
+		repoPath := filepath.Join("codesets", entry.Name())
+		language, err := inferSeedAssetLanguage(filepath.Join(root, repoPath))
+		if err != nil {
+			return nil, fmt.Errorf("infer seed assets codeset %q language: %w", entry.Name(), err)
+		}
+		if language == "" {
+			return nil, fmt.Errorf("infer seed assets codeset %q language: no supported source files found", entry.Name())
+		}
+		item := seedAssetCodeset{
+			Name:        entry.Name(),
+			Description: "Seed asset codeset: " + entry.Name(),
+			Language:    language,
+			Path:        repoPath,
 		}
 		seeded, err := ensureSeedAssetCodeset(ctx, db, store, ownerEmail, root, item)
 		if err != nil {
@@ -122,28 +111,6 @@ func seedAssetsDir() string {
 		return dir
 	}
 	return defaultSeedAssetsDir
-}
-
-func findSeedAssetsManifest(root string) (string, error) {
-	for _, name := range []string{"manifest.yaml", "manifest.yml"} {
-		path := filepath.Join(root, name)
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
-			return path, nil
-		}
-	}
-	return "", os.ErrNotExist
-}
-
-func readSeedAssetsManifest(path string) (*seedAssetsManifest, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read seed assets manifest %s: %w", path, err)
-	}
-	var manifest seedAssetsManifest
-	if err := yaml.Unmarshal(raw, &manifest); err != nil {
-		return nil, fmt.Errorf("parse seed assets manifest %s: %w", path, err)
-	}
-	return &manifest, nil
 }
 
 func ensureSeedAssetCodeset(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, ownerEmail, root string, item seedAssetCodeset) (*DemoCodesetSeedResult, error) {
@@ -174,22 +141,14 @@ func ensureSeedAssetCodeset(ctx context.Context, db *gorm.DB, store ginDemoObjec
 		return nil, fmt.Errorf("pack seed assets codeset %q: %w", item.Name, err)
 	}
 
-	sourceURL := strings.TrimSpace(item.SourceURL)
-	if sourceURL == "" {
-		sourceURL = fmt.Sprintf("seed-assets://%s?sha256=%s", filepath.ToSlash(filepath.Clean(item.Path)), sha)
-	}
-	sourceRef := strings.TrimSpace(item.SourceRef)
-	if sourceRef == "" {
-		sourceRef = "sha256:" + sha
-	}
-
+	sourcePath := filepath.ToSlash(filepath.Clean(item.Path))
 	spec := demoCodesetSpec{
 		ProjectName: strings.TrimSpace(item.Name),
 		Description: strings.TrimSpace(item.Description),
 		Language:    strings.ToLower(strings.TrimSpace(item.Language)),
-		SourceURL:   sourceURL,
-		SourceRef:   sourceRef,
-		ArchiveFile: filepath.ToSlash(filepath.Clean(item.Path)),
+		SourceURL:   fmt.Sprintf("seed-assets://%s?sha256=%s", sourcePath, sha),
+		SourceRef:   "sha256:" + sha,
+		ArchiveFile: sourcePath,
 		LogName:     "seed-assets/" + strings.ToLower(strings.TrimSpace(item.Language)),
 	}
 	return ensureDemoCodesetFromArchiveBytes(ctx, db, store, ownerEmail, spec, archive)
@@ -216,4 +175,58 @@ func seedAssetChildPath(root, child string) (string, error) {
 		return "", fmt.Errorf("path escapes seed assets root: %s", child)
 	}
 	return fullAbs, nil
+}
+
+func inferSeedAssetLanguage(root string) (string, error) {
+	score := map[string]int{}
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == root {
+			return nil
+		}
+		name := entry.Name()
+		if entry.IsDir() {
+			if shouldSkipSeedArchiveDir(name) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(name))
+		base := strings.ToLower(name)
+		switch {
+		case base == "go.mod" || ext == ".go":
+			score["go"] += 5
+		case base == "cargo.toml" || ext == ".rs":
+			score["rust"] += 5
+		case base == "pom.xml" || base == "build.gradle" || base == "build.gradle.kts" || ext == ".java":
+			score["java"] += 5
+		case base == "pyproject.toml" || base == "requirements.txt" || base == "setup.py" || ext == ".py":
+			score["python"] += 5
+		case base == "tsconfig.json" || ext == ".ts" || ext == ".tsx":
+			score["typescript"] += 5
+		case ext == ".cpp" || ext == ".cc" || ext == ".cxx" || ext == ".hpp" || ext == ".hh" || ext == ".hxx":
+			score["cpp"] += 5
+		case ext == ".c" || ext == ".h":
+			score["c"] += 3
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	order := []string{"go", "typescript", "python", "java", "rust", "cpp", "c"}
+	best := ""
+	bestScore := 0
+	for _, lang := range order {
+		if score[lang] > bestScore {
+			best = lang
+			bestScore = score[lang]
+		}
+	}
+	return best, nil
 }

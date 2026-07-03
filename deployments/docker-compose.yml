@@ -193,7 +193,7 @@ services:
       # 7 默认样例 zip 预置在仓库根 example/，只读挂进来；bootstrap seed 从这里
       # 读取上传（不再 go:embed、不再 github 下载）。每次数据目录清空重部署自动重跑。
       - ../example:/app/example:ro
-      # 测试账号专属 seed 素材。仓库以普通文件夹保存，server 启动时按 manifest 打包上传。
+      # 测试账号专属 seed 素材。codesets/* 以普通文件夹保存，server 启动时逐个打包上传。
       - ../seed-assets:/app/seed-assets:ro
     depends_on:
       postgres:
