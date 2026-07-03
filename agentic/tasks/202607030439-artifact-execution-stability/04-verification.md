@@ -33,3 +33,12 @@
 当前 artifact worker 正在消费队列前部任务，观察到 2 个 enrich 与 2 个 lexicon 同时处于 processing，说明新 worker pool 生效。目标项目还在等待队列前面的依赖任务完成。
 
 补强历史脏状态收敛后，真实库中 `profile` pending/running 且 enrich/lexicon 已 failed 的数量从 1 降为 0。generation-worker 日志显示 `artifact stale recovery reconciled jobs count=1`，对应 profile run/job 被标记为 failed。
+
+目标项目 `seed-batch-20260703T062116Z-tidb-operator` 恢复一致状态后仍未开始，是因为前方仍有 78 条可 claim artifact backlog。已把该项目四条 artifact job 的 `priority` 提升为 0，并将 `generation-worker` 的 `ARTIFACT_WORKER_CONCURRENCY` 默认值显式配置为 8，以提升 artifact backlog 消化速度。
+
+最终复核：目标项目四个 track 均已成功：
+
+- enrich：succeeded / success
+- lexicon：succeeded / success
+- profile：succeeded / success
+- diagram：succeeded / success

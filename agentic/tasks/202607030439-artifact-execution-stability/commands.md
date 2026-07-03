@@ -29,3 +29,9 @@
 | 25 | `docker compose -f deployments/docker-compose.yml build worker generation-worker` | 重新构建包含最新 reconciler 的主 worker 镜像 | 成功 |
 | 26 | `docker compose -f deployments/docker-compose.yml up -d --force-recreate --no-deps worker generation-worker` | 重新部署主 worker 与 generation-worker | 成功 |
 | 27 | `docker exec codescalpel-postgres psql ... pending_profiles_with_failed_dependency ...` | 验证真实库历史 pending profile 收敛 | 成功，数量从 1 变 0 |
+| 28 | `docker exec codescalpel-postgres psql ... claimable_pending_before_target ...` | 查询目标项目前方 artifact backlog | 成功，目标前方有 78 条可 claim pending |
+| 29 | `docker exec codescalpel-postgres psql ... UPDATE jobs SET priority=0 ... target project ...` | 将用户正在查看的目标项目 artifact job 提升到队首 | 成功，更新 4 条 |
+| 30 | `docker compose -f deployments/docker-compose.yml config generation-worker >/dev/null` | 验证 generation-worker 并发配置 | 通过 |
+| 31 | `docker compose -f deployments/docker-compose.yml up -d --force-recreate --no-deps generation-worker` | 以 `ARTIFACT_WORKER_CONCURRENCY=8` 重启 generation-worker | 成功 |
+| 32 | `docker exec codescalpel-generation-worker printenv ARTIFACT_WORKER_CONCURRENCY WORKER_MODE` | 验证运行容器配置 | 成功，输出 8 / generation |
+| 33 | `docker exec codescalpel-postgres psql ... target project artifact status ...` | 验证目标项目最终 artifact 状态 | 成功，四个 track 均 succeeded/success |

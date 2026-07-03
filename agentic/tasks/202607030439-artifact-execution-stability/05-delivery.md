@@ -10,10 +10,13 @@
 6. 增加队列 ownership、artifact dependency gating、timeout/retry 一致性、run/job reconciler、worker pool 避免队头阻塞等回归测试。
 7. 部署核心 worker 与 generation worker，目标项目脏状态已恢复为一致 pending。
 8. 增强 Joern worker 构建缓存：支持本地预置 zip + 固定 BuildKit cache id + 预下载脚本。
+9. 为 generation-worker 显式配置 `ARTIFACT_WORKER_CONCURRENCY=8`，避免 38 个 seed 仓库的 artifact backlog 长时间阻塞用户当前查看项目。
 
 ## 暂未完成
 
 Joern worker 镜像未完成重建。原因是本机从 GitHub 下载 `joern-cli-v4.0.548.zip` 速度约 0.7MB/s，剩余约 40 分钟；已中断并改造缓存链路。后续可先执行 `scripts/prefetch-joern-cli.sh`，再重建 Joern runtime worker。
+
+目标项目已被运维重排到 artifact 队首，并完成 enrich、lexicon、profile、diagram 四个 track。`profile` 已生成成功。
 
 ## 注意项
 
