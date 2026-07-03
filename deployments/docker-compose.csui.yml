@@ -175,6 +175,9 @@ services:
       - ../example:/app/example:ro
       - "${CS_SEED_ASSETS_HOST_DIR:-../seed-assets}:/app/seed-assets:ro"
       - "${CS_SEED_CODESETS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/codesets}:/app/seed-assets/codesets:ro"
+      - "${CS_SEED_ARTICLES_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/articles}:/app/seed-assets/articles:ro"
+      - "${CS_SEED_DIAGRAMS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/diagrams}:/app/seed-assets/diagrams:ro"
+      - "${CS_SEED_SKILLS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/skills}:/app/seed-assets/skills:ro"
     depends_on:
       postgres:
         condition: service_healthy

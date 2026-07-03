@@ -34,17 +34,22 @@ type seedAssetCodeset struct {
 	Path        string
 }
 
-// EnsureDemoAccountSeedAssets seeds owner-scoped demo/test assets from a simple
-// directory convention:
+// EnsureDemoAccountSeedAssets seeds owner-scoped demo/test assets from the
+// seed-assets manifest + mounted directory convention:
 //
 //	seed-assets/
+//	  codesets.manifest
+//	  articles.manifest
+//	  diagrams.manifest
+//	  skills.manifest
 //	  codesets/<repo-folder>/...
 //	  articles/<article-folder>/...
 //	  diagrams/<diagram-files>
 //	  skills/...
 //
-// The first implemented slice is codesets: each direct child directory under
-// codesets/ is packed into a deterministic zip and uploaded as one project.
+// The first implemented slice is codesets: each manifest-listed direct child
+// directory under codesets/ is packed into a deterministic zip and uploaded as
+// one project.
 func EnsureDemoAccountSeedAssets(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, cfg config.DemoUserConfig) (*SeedAssetsResult, error) {
 	result := &SeedAssetsResult{}
 	if !seedAssetsEnabled() {
