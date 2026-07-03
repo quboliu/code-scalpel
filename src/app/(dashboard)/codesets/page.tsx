@@ -303,7 +303,7 @@ export default function ProjectsPage() {
     ]
 
     const newProjectButton = (
-        <Link href="/codesets/new" className="shrink-0">
+        <Link href="/codesets/new" className="ml-auto shrink-0">
             <Button size="sm" className="h-9 gap-1.5 rounded-full px-3.5">
                 <Plus className="h-4 w-4" />
                 {t('layout.newProject')}
