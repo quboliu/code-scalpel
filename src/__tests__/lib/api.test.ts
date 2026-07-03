@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest'
-import { resolveApiBase, ApiError } from '@/lib/api'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { resolveApiBase, ApiError, api } from '@/lib/api'
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
 
 describe('resolveApiBase', () => {
     it('appends /api/v1 when not present', () => {
@@ -30,5 +34,27 @@ describe('ApiError', () => {
     it('is an instance of Error', () => {
         const err = new ApiError(500, 'Internal')
         expect(err).toBeInstanceOf(Error)
+    })
+})
+
+describe('api.projects.listAll', () => {
+    it('fetches subsequent pages until the backend total is reached', async () => {
+        const fetchMock = vi.fn((url: string | URL | Request) => {
+            const href = String(url)
+            const page = href.includes('page=2') ? 2 : 1
+            const body = page === 1
+                ? { projects: [{ id: 'p1' }, { id: 'p2' }], total: 3, page: 1, page_size: 2 }
+                : { projects: [{ id: 'p3' }], total: 3, page: 2, page_size: 2 }
+
+            return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+        })
+        vi.stubGlobal('fetch', fetchMock)
+
+        const result = await api.projects.listAll({ page_size: 2 })
+
+        expect(result.projects.map((project) => project.id)).toEqual(['p1', 'p2', 'p3'])
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+        expect(String(fetchMock.mock.calls[0][0])).toContain('/projects?page=1&page_size=2')
+        expect(String(fetchMock.mock.calls[1][0])).toContain('/projects?page=2&page_size=2')
     })
 })

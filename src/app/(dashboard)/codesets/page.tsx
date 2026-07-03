@@ -79,7 +79,7 @@ export default function ProjectsPage() {
 
     const { data, isLoading, error } = useQuery({
         queryKey: ['projects'],
-        queryFn: () => api.projects.list({ page_size: 100 }),
+        queryFn: () => api.projects.listAll({ page_size: 100 }),
     })
 
     const projects = useMemo(() => (data?.projects || []).map(enrichProject), [data?.projects])
