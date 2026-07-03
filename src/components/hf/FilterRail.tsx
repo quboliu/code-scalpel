@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export interface FilterRailItem {
@@ -23,6 +24,9 @@ export interface FilterRailSection {
     badge?: ReactNode
     content?: ReactNode
     searchable?: boolean
+    searchPlaceholder?: string
+    showLessLabel?: ReactNode
+    showMoreLabel?: (count: number) => ReactNode
     defaultOpen?: boolean
 }
 
@@ -81,6 +85,7 @@ export function FilterRail({
 }
 
 function FilterRailFacet({ section, showCounts, facetButtonClassName }: { section: FilterRailSection; showCounts: boolean; facetButtonClassName: string }) {
+    const { t } = useI18n()
     const [open, setOpen] = useState(section.defaultOpen ?? true)
     const [query, setQuery] = useState('')
     const [showAll, setShowAll] = useState(false)
@@ -112,6 +117,7 @@ function FilterRailFacet({ section, showCounts, facetButtonClassName }: { sectio
         : liveItems
     const limit = 12
     const visibleItems = showAll ? filteredItems : filteredItems.slice(0, limit)
+    const titleText = typeof section.title === 'string' ? section.title : ''
 
     return (
         <section className="border-b border-gray-100 py-3 dark:border-gray-800">
@@ -138,7 +144,7 @@ function FilterRailFacet({ section, showCounts, facetButtonClassName }: { sectio
                         <input
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
-                            placeholder={`Filter ${section.title} by name`}
+                            placeholder={section.searchPlaceholder ?? t('workbench.picker.filterFacetByName', { title: titleText })}
                             className="mb-2 h-7 w-full rounded-full border border-gray-200/70 bg-white pl-3 pr-3 text-sm placeholder-gray-400 outline-none dark:border-gray-700 dark:bg-gray-950"
                         />
                     ) : null}
@@ -167,7 +173,9 @@ function FilterRailFacet({ section, showCounts, facetButtonClassName }: { sectio
                         ))}
                         {filteredItems.length > limit ? (
                             <button type="button" onClick={() => setShowAll((value) => !value)} className="tag tag-white text-blue-600 dark:text-blue-400">
-                                {showAll ? 'Show less' : `+ ${filteredItems.length - limit}`}
+                                {showAll
+                                    ? (section.showLessLabel ?? t('workbench.picker.showLess'))
+                                    : (section.showMoreLabel?.(filteredItems.length - limit) ?? `+ ${filteredItems.length - limit}`)}
                             </button>
                         ) : null}
                     </div>

@@ -2100,6 +2100,7 @@
       "offlineSampleHint": "A bundled gin-like Go repo — no backend needed.",
       "openSample": "Open offline sample",
       "previous": "Previous",
+      "removeFilter": "Remove filter",
       "showLess": "Show less",
       "size": "Size",
       "sizeEntities": "Size (entities)",

@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { useI18n } from '@/lib/i18n'
 import { langColor } from '@/lib/lang-color'
+import { useEnumLabel } from '@/lib/useEnumLabel'
 import { cn } from '@/lib/utils'
 
 type SortKey = 'updated' | 'size' | 'name' | 'language'
@@ -64,6 +65,7 @@ const VIS_TEXT: Record<string, string> = {
 
 export default function ProjectsPage() {
     const { t } = useI18n()
+    const enumLabel = useEnumLabel()
     const [query, setQuery] = useState('')
     const [selectedKinds, setSelectedKinds] = useState<Set<string>>(new Set())
     const [selectedFrameworks, setSelectedFrameworks] = useState<Set<string>>(new Set())
@@ -171,11 +173,19 @@ export default function ProjectsPage() {
         setSelectedSource(new Set())
         setSizeRange([sizeMin, sizeMax])
     }
+    const picker = (key: string, vars?: Record<string, string | number>) => t(`workbench.picker.${key}`, vars)
+    const facetTitle = (id: string, fallback: string) => enumLabel('facetTitle', id, fallback)
+    const statusLabel = (status: string) => enumLabel('status', status, STATUS_TEXT[status] || status)
+    const propLabel = (prop: string) => enumLabel('props', prop, PROP_TEXT[prop] || prop)
+    const sourceLabel = (source: string) => enumLabel('source', source, SOURCE_TEXT[source] || source)
+    const visibilityLabel = (visibility: string) => enumLabel('visibility', visibility, VIS_TEXT[visibility] || visibility)
+    const facetSearchPlaceholder = (title: string) => picker('filterFacetByName', { title })
+    const showMoreLabel = (count: number) => `+ ${count}`
 
     const filterSections: FilterRailSection[] = [
         {
             id: 'kind',
-            title: 'Type',
+            title: facetTitle('kind', 'Type'),
             defaultOpen: true,
             items: kindFacets.map((f) => ({
                 id: f.value,
@@ -187,8 +197,11 @@ export default function ProjectsPage() {
         },
         {
             id: 'framework',
-            title: 'Libraries',
+            title: facetTitle('framework', 'Libraries'),
             searchable: true,
+            searchPlaceholder: facetSearchPlaceholder(facetTitle('framework', 'Libraries')),
+            showLessLabel: picker('showLess'),
+            showMoreLabel,
             defaultOpen: true,
             items: frameworkFacets.map((f) => ({
                 id: f.value,
@@ -201,8 +214,11 @@ export default function ProjectsPage() {
         },
         {
             id: 'language',
-            title: 'Languages',
+            title: facetTitle('language', 'Languages'),
             searchable: true,
+            searchPlaceholder: facetSearchPlaceholder(facetTitle('language', 'Languages')),
+            showLessLabel: picker('showLess'),
+            showMoreLabel,
             defaultOpen: true,
             items: langFacets.map((f) => ({
                 id: f.value,
@@ -216,7 +232,7 @@ export default function ProjectsPage() {
         },
         {
             id: 'size',
-            title: 'Size (entities)',
+            title: picker('sizeEntities'),
             badge: sizeActive ? `${formatCompactCount(sizeRange[0])}–${formatCompactCount(sizeRange[1])}` : undefined,
             items: [],
             content: sizeMax > sizeMin ? (
@@ -225,11 +241,11 @@ export default function ProjectsPage() {
         },
         {
             id: 'status',
-            title: 'Analysis',
+            title: facetTitle('status', 'Analysis'),
             defaultOpen: false,
             items: statusFacets.map((f) => ({
                 id: f.value,
-                label: STATUS_TEXT[f.value] || f.value,
+                label: statusLabel(f.value),
                 selected: selectedStatus.has(f.value),
                 onToggle: () => toggleSet(setSelectedStatus, f.value),
                 count: f.count,
@@ -238,7 +254,7 @@ export default function ProjectsPage() {
         },
         {
             id: 'license',
-            title: 'License',
+            title: facetTitle('license', 'License'),
             defaultOpen: false,
             items: licenseFacets.map((f) => ({
                 id: f.value,
@@ -250,11 +266,11 @@ export default function ProjectsPage() {
         },
         {
             id: 'props',
-            title: 'Properties',
+            title: facetTitle('props', 'Properties'),
             defaultOpen: false,
             items: propFacets.map((f) => ({
                 id: f.value,
-                label: PROP_TEXT[f.value] || f.value,
+                label: propLabel(f.value),
                 selected: selectedProps.has(f.value),
                 onToggle: () => toggleSet(setSelectedProps, f.value),
                 count: f.count,
@@ -262,11 +278,11 @@ export default function ProjectsPage() {
         },
         {
             id: 'source',
-            title: 'Source',
+            title: facetTitle('source', 'Source'),
             defaultOpen: false,
             items: sourceFacets.map((f) => ({
                 id: f.value,
-                label: SOURCE_TEXT[f.value] || f.value,
+                label: sourceLabel(f.value),
                 selected: selectedSource.has(f.value),
                 onToggle: () => toggleSet(setSelectedSource, f.value),
                 count: f.count,
@@ -274,11 +290,11 @@ export default function ProjectsPage() {
         },
         {
             id: 'visibility',
-            title: 'Visibility',
+            title: facetTitle('visibility', 'Visibility'),
             defaultOpen: false,
             items: visFacets.map((f) => ({
                 id: f.value,
-                label: VIS_TEXT[f.value] || f.value,
+                label: visibilityLabel(f.value),
                 selected: selectedVis.has(f.value),
                 onToggle: () => toggleSet(setSelectedVis, f.value),
                 count: f.count,
@@ -340,10 +356,10 @@ export default function ProjectsPage() {
         <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
             {hasProjects ? (
                 <FilterRail
-                    title="Filters"
+                    title={picker('filters')}
                     activeCount={activeFilterCount}
                     sections={filterSections}
-                    clearLabel="Clear"
+                    clearLabel={picker('clearN', { count: activeFilterCount })}
                     onClear={clearAll}
                     showCounts={false}
                     facetButtonClassName="leading-[24px]"
@@ -354,7 +370,7 @@ export default function ProjectsPage() {
             <main className={cn('min-w-0', hasProjects ? 'lg:col-span-9' : 'lg:col-span-12')}>
                 <div className="mb-3 flex flex-wrap items-center gap-3">
                     <div className="flex items-baseline gap-2 text-lg">
-                        <h1 className="font-semibold leading-7">Codesets</h1>
+                        <h1 className="font-semibold leading-7">{picker('codesets')}</h1>
                         <span className="text-sm font-normal text-gray-400">
                             {filtered.length}
                             {projects.length !== filtered.length ? <span className="text-gray-300"> / {projects.length}</span> : null}
@@ -368,14 +384,14 @@ export default function ProjectsPage() {
                                 <input
                                     type="search"
                                     className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
-                                    placeholder="Filter by name..."
+                                    placeholder={picker('filterByName')}
                                     value={query}
                                     onChange={(e) => setQuery(e.target.value)}
                                 />
                             </div>
 
                             <button type="button" onClick={() => setFiltersOpen((v) => !v)} className="btn rounded-full lg:hidden">
-                                Filters
+                                {picker('filters')}
                                 {activeFilterCount > 0 && (
                                     <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
                                         {activeFilterCount}
@@ -384,16 +400,16 @@ export default function ProjectsPage() {
                             </button>
 
                             <label className="flex items-center gap-1.5 text-sm text-gray-500">
-                                <span className="hidden sm:inline">Sort</span>
+                                <span className="hidden sm:inline">{picker('sort')}</span>
                                 <select
                                     value={sort}
                                     onChange={(e) => setSort(e.target.value as SortKey)}
                                     className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
                                 >
-                                    <option value="updated">Recently updated</option>
-                                    <option value="size">Size (entities)</option>
-                                    <option value="name">Name A-Z</option>
-                                    <option value="language">Language</option>
+                                    <option value="updated">{picker('sortRecent')}</option>
+                                    <option value="size">{picker('sizeEntities')}</option>
+                                    <option value="name">{picker('sortName')}</option>
+                                    <option value="language">{picker('sortLanguage')}</option>
                                 </select>
                             </label>
                         </>
@@ -407,10 +423,10 @@ export default function ProjectsPage() {
                 {hasProjects && filtersOpen && (
                     <div className="mb-4 rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
                         <FilterRail
-                            title="Filters"
+                            title={picker('filters')}
                             activeCount={activeFilterCount}
                             sections={filterSections}
-                            clearLabel="Clear"
+                            clearLabel={picker('clearN', { count: activeFilterCount })}
                             onClear={clearAll}
                             showCounts={false}
                             facetButtonClassName="leading-[24px]"
@@ -421,61 +437,61 @@ export default function ProjectsPage() {
                 {hasProjects && activeFilterCount > 0 && (
                     <div className="mb-3 flex flex-wrap items-center gap-1.5">
                         {Array.from(selectedKinds).map((v) => (
-                            <FilterChip key={`k-${v}`} onRemove={() => toggleSet(setSelectedKinds, v)} removeLabel="Remove filter">
-                                <span className="text-gray-400">Type:</span>
+                            <FilterChip key={`k-${v}`} onRemove={() => toggleSet(setSelectedKinds, v)} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{facetTitle('kind', 'Type')}:</span>
                                 {v}
                             </FilterChip>
                         ))}
                         {Array.from(selectedFrameworks).map((v) => (
-                            <FilterChip key={`f-${v}`} onRemove={() => toggleSet(setSelectedFrameworks, v)} removeLabel="Remove filter">
-                                <span className="text-gray-400">Libraries:</span>
+                            <FilterChip key={`f-${v}`} onRemove={() => toggleSet(setSelectedFrameworks, v)} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{facetTitle('framework', 'Libraries')}:</span>
                                 {v}
                             </FilterChip>
                         ))}
                         {Array.from(selectedLangs).map((v) => (
-                            <FilterChip key={`l-${v}`} onRemove={() => toggleSet(setSelectedLangs, v)} removeLabel="Remove filter">
-                                <span className="text-gray-400">Languages:</span>
+                            <FilterChip key={`l-${v}`} onRemove={() => toggleSet(setSelectedLangs, v)} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{facetTitle('language', 'Languages')}:</span>
                                 {v}
                             </FilterChip>
                         ))}
                         {Array.from(selectedStatus).map((v) => (
-                            <FilterChip key={`st-${v}`} onRemove={() => toggleSet(setSelectedStatus, v)} removeLabel="Remove filter">
-                                <span className="text-gray-400">Analysis:</span>
-                                {STATUS_TEXT[v] || v}
+                            <FilterChip key={`st-${v}`} onRemove={() => toggleSet(setSelectedStatus, v)} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{facetTitle('status', 'Analysis')}:</span>
+                                {statusLabel(v)}
                             </FilterChip>
                         ))}
                         {Array.from(selectedLicenses).map((v) => (
-                            <FilterChip key={`li-${v}`} onRemove={() => toggleSet(setSelectedLicenses, v)} removeLabel="Remove filter">
-                                <span className="text-gray-400">License:</span>
+                            <FilterChip key={`li-${v}`} onRemove={() => toggleSet(setSelectedLicenses, v)} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{facetTitle('license', 'License')}:</span>
                                 {v}
                             </FilterChip>
                         ))}
                         {Array.from(selectedProps).map((v) => (
-                            <FilterChip key={`pr-${v}`} onRemove={() => toggleSet(setSelectedProps, v)} removeLabel="Remove filter">
-                                <span className="text-gray-400">Properties:</span>
-                                {PROP_TEXT[v] || v}
+                            <FilterChip key={`pr-${v}`} onRemove={() => toggleSet(setSelectedProps, v)} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{facetTitle('props', 'Properties')}:</span>
+                                {propLabel(v)}
                             </FilterChip>
                         ))}
                         {Array.from(selectedSource).map((v) => (
-                            <FilterChip key={`s-${v}`} onRemove={() => toggleSet(setSelectedSource, v)} removeLabel="Remove filter">
-                                <span className="text-gray-400">Source:</span>
-                                {SOURCE_TEXT[v] || v}
+                            <FilterChip key={`s-${v}`} onRemove={() => toggleSet(setSelectedSource, v)} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{facetTitle('source', 'Source')}:</span>
+                                {sourceLabel(v)}
                             </FilterChip>
                         ))}
                         {Array.from(selectedVis).map((v) => (
-                            <FilterChip key={`v-${v}`} onRemove={() => toggleSet(setSelectedVis, v)} removeLabel="Remove filter">
-                                <span className="text-gray-400">Visibility:</span>
-                                {VIS_TEXT[v] || v}
+                            <FilterChip key={`v-${v}`} onRemove={() => toggleSet(setSelectedVis, v)} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{facetTitle('visibility', 'Visibility')}:</span>
+                                {visibilityLabel(v)}
                             </FilterChip>
                         ))}
                         {sizeActive ? (
-                            <FilterChip key="size" onRemove={() => setSizeRange([sizeMin, sizeMax])} removeLabel="Remove filter">
-                                <span className="text-gray-400">Size:</span>
+                            <FilterChip key="size" onRemove={() => setSizeRange([sizeMin, sizeMax])} removeLabel={picker('removeFilter')}>
+                                <span className="text-gray-400">{picker('size')}:</span>
                                 {formatCompactCount(sizeRange[0])}–{formatCompactCount(sizeRange[1])}
                             </FilterChip>
                         ) : null}
                         <button type="button" onClick={clearAll} className="px-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
-                            Clear all
+                            {picker('clearAll')}
                         </button>
                     </div>
                 )}
@@ -730,6 +746,7 @@ function entitiesOf(project: CodesetProject) {
 type IconMeta = { src: string; invertDark: boolean }
 
 const LANG_ICON: Record<string, string> = {
+    polyglot: 'polyglot',
     go: 'go',
     python: 'python',
     c: 'c',
@@ -819,10 +836,13 @@ function filesOf(project: CodesetProject) {
 }
 
 function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: string }) {
+    const { t } = useI18n()
+    const enumLabel = useEnumLabel()
     const status = project.analysis_status || 'none'
     const frameworks = (project.frameworks || []).slice(0, 2)
     const language = project.language || 'Unknown'
     const languageIcon = langIcon(project.language)
+    const statusText = enumLabel('status', status, STATUS_TEXT[status] || STATUS_TEXT.none)
 
     return (
         <Link href={`/codesets/${project.id}`} className="overview-card-wrapper group block p-3" aria-label={project.name}>
@@ -838,7 +858,7 @@ function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: str
                 </h3>
                 <span className="flex flex-none items-center gap-1 text-[10px]">
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: statusColor(status) }} />
-                    <span className="text-gray-400">{STATUS_TEXT[status] || STATUS_TEXT.none}</span>
+                    <span className="text-gray-400">{statusText}</span>
                 </span>
             </div>
             <p className="mt-1 line-clamp-2 text-xs text-gray-500">
@@ -848,9 +868,9 @@ function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: str
                 <span className="uppercase tracking-wide">{language}</span>
                 <span className="text-gray-300">•</span>
                 <span className="font-medium text-gray-500 dark:text-gray-400">{formatCompactCount(entitiesOf(project))}</span>
-                <span>entities</span>
+                <span>{t('workbench.picker.entities')}</span>
                 <span className="text-gray-300">•</span>
-                <span>{formatCompactCount(filesOf(project))} files</span>
+                <span>{formatCompactCount(filesOf(project))} {t('workbench.picker.files')}</span>
                 <span className="text-gray-300">•</span>
                 <span className="truncate">{project.kind}</span>
             </div>
@@ -870,7 +890,7 @@ function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: str
                 {project.license && project.license !== 'Unknown' ? (
                     <span className="tag tag-gray">{project.license}</span>
                 ) : null}
-                {project.has_tests ? <span className="tag tag-green">tested</span> : null}
+                {project.has_tests ? <span className="tag tag-green">{t('workbench.picker.tested')}</span> : null}
             </div>
         </Link>
     )

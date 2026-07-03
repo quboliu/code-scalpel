@@ -7,6 +7,7 @@
 export const LANG_FALLBACK_COLOR = '#94a3b8'
 
 export const LANG_COLORS: Record<string, string> = {
+    polyglot: '#64748b',
     typescript: '#3178c6',
     javascript: '#f1e05a',
     go: '#00ADD8',

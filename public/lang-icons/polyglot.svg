@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Polyglot">
+  <rect x="3" y="3" width="11" height="11" rx="3" fill="#60a5fa"/>
+  <rect x="18" y="3" width="11" height="11" rx="3" fill="#34d399"/>
+  <rect x="3" y="18" width="11" height="11" rx="3" fill="#f59e0b"/>
+  <rect x="18" y="18" width="11" height="11" rx="3" fill="#a78bfa"/>
+  <path d="M12.1 11.5 8.7 16l3.4 4.5M19.9 11.5l3.4 4.5-3.4 4.5M17.2 10.5l-2.4 11" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

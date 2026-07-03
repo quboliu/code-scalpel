@@ -6,6 +6,7 @@ describe('langColor', () => {
         expect(langColor('TypeScript')).toBe('#3178c6')
         expect(langColor('go')).toBe('#00ADD8')
         expect(langColor('Python')).toBe('#3572A5')
+        expect(langColor('polyglot')).toBe('#64748b')
     })
 
     it('is case-insensitive', () => {

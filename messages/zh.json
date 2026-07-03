@@ -2100,6 +2100,7 @@
       "offlineSampleHint": "内置的类 gin Go 仓库——无需后端。",
       "openSample": "打开离线示例",
       "previous": "上一页",
+      "removeFilter": "移除筛选",
       "showLess": "收起",
       "size": "规模",
       "sizeEntities": "规模（实体数）",
