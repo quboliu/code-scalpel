@@ -86,3 +86,29 @@ func TestProjectResponseIncludesFacetShape(t *testing.T) {
 		t.Fatalf("response metadata = %#v, want analyzed github.com", got)
 	}
 }
+
+func TestProjectResponseDoesNotExposeRuntimeLanguageLabels(t *testing.T) {
+	now := time.Date(2026, 7, 3, 8, 39, 0, 0, time.UTC)
+	project := &models.Project{
+		ID:         uuid.New(),
+		OwnerID:    uuid.New(),
+		Name:       "seed-batch",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeZipUpload,
+		Language:   "polyglot",
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}
+
+	resp := ToResponseWithMetadata(project, ProjectListMetadata{
+		Languages: map[string]int{"python": 2, "go": 5},
+	})
+	if resp.Language != "go" {
+		t.Fatalf("language = %q, want dominant source language go", resp.Language)
+	}
+
+	resp = ToResponseWithMetadata(project, ProjectListMetadata{})
+	if resp.Language != "" {
+		t.Fatalf("language = %q, want empty when only runtime label is present", resp.Language)
+	}
+}

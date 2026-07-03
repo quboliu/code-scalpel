@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	analyzerpkg "github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/sandbox"
@@ -250,10 +251,14 @@ func (w *Worker) runAnalyzerForRun(ctx context.Context, sourceDir string, job *m
 	var result *irv1.AnalysisResult
 	err := w.sandbox.Execute(ctx, func() error {
 		var analyzeErr error
-		if optAz, ok := w.analyzer.(OptionsAnalyzer); ok && job.Options != "" {
+		selectedAnalyzer := w.analyzerForJob()
+		if selectedAnalyzer == nil {
+			return fmt.Errorf("analyzer not configured")
+		}
+		if optAz, ok := selectedAnalyzer.(OptionsAnalyzer); ok && job.Options != "" {
 			result, analyzeErr = optAz.AnalyzeWithOptions(ctx, sourceDir, json.RawMessage(job.Options))
 		} else {
-			result, analyzeErr = w.analyzer.Analyze(ctx, sourceDir)
+			result, analyzeErr = selectedAnalyzer.Analyze(ctx, sourceDir)
 		}
 		return analyzeErr
 	})
@@ -279,9 +284,9 @@ func (w *Worker) computeFingerprintsForIR(ctx context.Context, sourceDir string,
 		return result, nil
 	}
 
-	language := ir.GetLanguage()
-	if language == "" {
-		language = w.language
+	globalLanguage := ir.GetLanguage()
+	if globalLanguage == "" {
+		globalLanguage = w.language
 	}
 
 	for _, node := range ir.GetNodes() {
@@ -299,6 +304,10 @@ func (w *Worker) computeFingerprintsForIR(ctx context.Context, sourceDir string,
 		if _, ok := result[relPath]; ok {
 			continue
 		}
+		language := fingerprintLanguage(globalLanguage, relPath)
+		if language == "" {
+			continue
+		}
 		content, err := os.ReadFile(absPath)
 		if err != nil {
 			return nil, fmt.Errorf("read source file %s: %w", relPath, err)
@@ -312,6 +321,43 @@ func (w *Worker) computeFingerprintsForIR(ctx context.Context, sourceDir string,
 	}
 
 	return result, nil
+}
+
+func fingerprintLanguage(globalLanguage, relPath string) string {
+	switch strings.ToLower(strings.TrimSpace(globalLanguage)) {
+	case analyzerpkg.LanguageGo,
+		analyzerpkg.LanguageJava,
+		analyzerpkg.LanguagePython,
+		analyzerpkg.LanguageC,
+		analyzerpkg.LanguageCpp,
+		analyzerpkg.LanguageRust,
+		analyzerpkg.LanguageTypescript:
+		return strings.ToLower(strings.TrimSpace(globalLanguage))
+	}
+	return inferSourceLanguageFromPath(relPath)
+}
+
+func inferSourceLanguageFromPath(path string) string {
+	base := strings.ToLower(filepath.Base(path))
+	ext := strings.ToLower(filepath.Ext(base))
+	switch {
+	case base == "go.mod" || ext == ".go":
+		return analyzerpkg.LanguageGo
+	case base == "pom.xml" || base == "build.gradle" || base == "build.gradle.kts" || ext == ".java":
+		return analyzerpkg.LanguageJava
+	case base == "pyproject.toml" || base == "requirements.txt" || base == "setup.py" || ext == ".py":
+		return analyzerpkg.LanguagePython
+	case base == "cargo.toml" || ext == ".rs":
+		return analyzerpkg.LanguageRust
+	case base == "tsconfig.json" || ext == ".ts" || ext == ".tsx":
+		return analyzerpkg.LanguageTypescript
+	case ext == ".cpp" || ext == ".cc" || ext == ".cxx" || ext == ".hpp" || ext == ".hh" || ext == ".hxx":
+		return analyzerpkg.LanguageCpp
+	case ext == ".c" || ext == ".h":
+		return analyzerpkg.LanguageC
+	default:
+		return ""
+	}
 }
 
 func safeSourcePath(sourceDir, filePath string) (string, string, error) {

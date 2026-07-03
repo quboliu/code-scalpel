@@ -4,7 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	analyzerpkg "github.com/quboliu/code-scalpel/backend/pkg/analyzer"
+	"github.com/quboliu/code-scalpel/backend/pkg/sandbox"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
 
@@ -106,5 +108,27 @@ func TestAnalyzerForJobResolvesEngineFlags(t *testing.T) {
 				t.Fatalf("analyzerForJob().Language() = %q, want %q", languageAnalyzer.Language(), tt.wantLanguage)
 			}
 		})
+	}
+}
+
+func TestRunAnalyzerForRunUsesResolvedAnalyzer(t *testing.T) {
+	registry := analyzerpkg.NewRegistry()
+	registry.Register(routerTestAnalyzer{language: analyzerpkg.LanguageJava})
+	registry.Register(routerTestAnalyzer{language: "java-sootup"})
+
+	w := &Worker{
+		analyzer:    routerTestAnalyzer{language: analyzerpkg.LanguageJava},
+		engineFlags: analyzerpkg.EngineFlags{JavaEngineSoot: true},
+		registry:    registry,
+		language:    analyzerpkg.LanguageJava,
+		sandbox:     &sandbox.NoopSandbox{},
+	}
+
+	got, err := w.runAnalyzerForRun(context.Background(), t.TempDir(), &models.Job{Language: analyzerpkg.LanguageJava})
+	if err != nil {
+		t.Fatalf("runAnalyzerForRun returned error: %v", err)
+	}
+	if got.GetLanguage() != "java-sootup" {
+		t.Fatalf("runAnalyzerForRun language = %q, want resolved java-sootup", got.GetLanguage())
 	}
 }

@@ -53,6 +53,13 @@ func TestEnsureDemoAccountSeedAssetsPacksRepoDirectory(t *testing.T) {
 	if !strings.HasPrefix(project.SourceURL, "seed-assets://codesets/mini-go?sha256=") {
 		t.Fatalf("source url = %q, want seed-assets sha url", project.SourceURL)
 	}
+	if project.Language != "go" {
+		t.Fatalf("project language = %q, want go", project.Language)
+	}
+	var job models.Job
+	if err := db.Where("project_id = ? AND language = ?", project.ID, "go").First(&job).Error; err != nil {
+		t.Fatalf("find seeded go job: %v", err)
+	}
 
 	entries := zipEntryNames(t, store.objects[s3.GenerateProjectSourcePath(project.ID.String())])
 	if !entries["cmd/app/main.go"] {
@@ -60,6 +67,33 @@ func TestEnsureDemoAccountSeedAssetsPacksRepoDirectory(t *testing.T) {
 	}
 	if entries[".git/config"] {
 		t.Fatalf("zip entries should not include .git/config: %+v", entries)
+	}
+}
+
+func TestInferSeedAssetLanguageSkipsRuntimeDirsAndChoosesDominantSource(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, "cmd"), 0o755); err != nil {
+		t.Fatalf("mkdir cmd: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.com/app\n"), 0o644); err != nil {
+		t.Fatalf("write go.mod: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "cmd", "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatalf("write main.go: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, "node_modules", "pkg"), 0o755); err != nil {
+		t.Fatalf("mkdir node_modules: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "node_modules", "pkg", "index.ts"), []byte("export {}\n"), 0o644); err != nil {
+		t.Fatalf("write node_modules file: %v", err)
+	}
+
+	got, err := inferSeedAssetLanguage(repo)
+	if err != nil {
+		t.Fatalf("inferSeedAssetLanguage returned error: %v", err)
+	}
+	if got != "go" {
+		t.Fatalf("language = %q, want go", got)
 	}
 }
 

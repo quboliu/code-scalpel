@@ -48,6 +48,29 @@ docker images | grep '<none>'    # 看 dangling，应该 < 5 个
 df -h /                          # 系统盘剩余
 ```
 
+## 构建基础镜像预热
+
+`docker compose build` 不会无条件重新下载基础镜像；如果本地已有对应
+tag/digest，BuildKit 会直接复用本地 layer。构建时突然下载
+`eclipse-temurin:21-jre`、`golang:*`、`node:*` 等基础层，说明本机当前
+Docker image/content store 里缺这个基础镜像，通常是首次构建、cache 被 prune、
+或 Dockerfile 的 base tag/digest 发生变化。
+
+在新机器、清理 cache 后、或准备构建 Joern worker 前，先跑：
+
+```bash
+scripts/prefetch-docker-base-images.sh
+```
+
+该脚本默认只拉本地缺失的基础镜像；如需主动刷新 tag，使用：
+
+```bash
+CS_PREFETCH_REFRESH=1 scripts/prefetch-docker-base-images.sh
+```
+
+Joern CLI 本身另走 `scripts/prefetch-joern-cli.sh` / `deployments/joern-cache`
+缓存，避免每次从 GitHub 重新下载约 2GB 的 `joern-cli.zip`。
+
 如果 `docker system df` 总占用突破 100 GB，立即跑：
 
 ```bash

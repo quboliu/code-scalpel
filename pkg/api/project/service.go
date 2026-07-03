@@ -373,7 +373,7 @@ func analysisStatusFromJob(status models.JobStatus) string {
 
 func projectMatchesListFilter(project models.Project, meta ProjectListMetadata, filter ListProjectsQuery) bool {
 	if values := parseCSVSet(filter.Language); len(values) > 0 {
-		primary := strings.ToLower(strings.TrimSpace(project.Language))
+		primary := projectResponseLanguage(project.Language, meta.Languages)
 		if !stringInSet(primary, values) && !languageMapIntersects(meta.Languages, values) {
 			return false
 		}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 	"time"
@@ -313,6 +314,40 @@ func TestWriteIRIncrementalForRunStoresLayoutChangeStats(t *testing.T) {
 	}
 	if got.(*neo4jclient.IncrementalWriteStats).AddedNodeIDs[0] != "n1" {
 		t.Fatalf("stored stats mismatch: %#v", got)
+	}
+}
+
+func TestComputeFingerprintsForIRInfersPerFileLanguageWhenGlobalIsRuntimeLabel(t *testing.T) {
+	sourceDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(sourceDir, "cmd"), 0o755); err != nil {
+		t.Fatalf("mkdir cmd: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(sourceDir, "scripts"), 0o755); err != nil {
+		t.Fatalf("mkdir scripts: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(sourceDir, "cmd", "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatalf("write go file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(sourceDir, "scripts", "task.py"), []byte("print('ok')\n"), 0o644); err != nil {
+		t.Fatalf("write python file: %v", err)
+	}
+
+	w := &Worker{language: "polyglot"}
+	got, err := w.computeFingerprintsForIR(context.Background(), sourceDir, &irv1.AnalysisResult{
+		Language: "polyglot",
+		Nodes: []*irv1.Node{
+			{Id: "go:file", Location: &irv1.Location{FilePath: "cmd/main.go"}},
+			{Id: "py:file", Location: &irv1.Location{FilePath: "scripts/task.py"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("computeFingerprintsForIR returned error: %v", err)
+	}
+	if got["cmd/main.go"].Language != "go" {
+		t.Fatalf("cmd/main.go language = %q, want go", got["cmd/main.go"].Language)
+	}
+	if got["scripts/task.py"].Language != "python" {
+		t.Fatalf("scripts/task.py language = %q, want python", got["scripts/task.py"].Language)
 	}
 }
 

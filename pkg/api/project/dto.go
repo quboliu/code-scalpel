@@ -133,7 +133,7 @@ func ToResponseWithMetadata(p *models.Project, meta ProjectListMetadata) Project
 		Visibility:     string(p.Visibility),
 		SourceType:     string(p.SourceType),
 		SourceURL:      p.SourceURL,
-		Language:       p.Language,
+		Language:       projectResponseLanguage(p.Language, meta.Languages),
 		CreatedAt:      p.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:      p.UpdatedAt.Format("2006-01-02T15:04:05Z"),
 		AnalysisStatus: meta.AnalysisStatus,
