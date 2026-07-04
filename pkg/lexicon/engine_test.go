@@ -3,6 +3,7 @@ package lexicon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -835,7 +836,7 @@ func TestNormalizerFallsBackToDeterministicTermsWhenProviderTimesOut(t *testing.
 }
 
 func TestProjectNormalizerFallbackKeepsStructuralEvidenceBoundary(t *testing.T) {
-	provider := &fakeCompletionProvider{err: errors.New("provider unavailable")}
+	provider := &fakeCompletionProvider{content: "not json"}
 	candidates := append(
 		topologyCandidates(ProjectTopology{Packages: []PackageTopology{{ScopeRef: "pkg/artifact", NodeID: "package:pkg/artifact", NodeCount: 5, FileCount: 2, SymbolCount: 3}}}),
 		Candidate{
@@ -846,6 +847,15 @@ func TestProjectNormalizerFallbackKeepsStructuralEvidenceBoundary(t *testing.T) 
 			DomainHint: "project",
 			Frequency:  1,
 			Evidence:   []Evidence{{Source: "source_readme", File: "README.md", Anchor: "ReadmeOnly"}},
+		},
+		Candidate{
+			Term:       "SourceOnlyTopology",
+			Scope:      models.LexiconScopeProject,
+			ScopeRef:   "project",
+			Kind:       "project_topology_package",
+			DomainHint: "architecture",
+			Frequency:  1,
+			Evidence:   []Evidence{{Source: "graph_topology"}},
 		},
 	)
 
@@ -858,8 +868,23 @@ func TestProjectNormalizerFallbackKeepsStructuralEvidenceBoundary(t *testing.T) 
 	require.Equal(t, "project", terms[0].ScopeRef)
 	require.Equal(t, models.LexiconCategoryPattern, terms[0].Category)
 	require.Equal(t, 1, quality.FallbackBucketCount)
-	require.Equal(t, 1, quality.FallbackReasons["llm_call_failed"])
-	require.Equal(t, 1, quality.DroppedTermReasons["missing_project_structural_evidence"])
+	require.Equal(t, 1, quality.FallbackReasons["llm_parse_non_json"])
+	require.Equal(t, 2, quality.DroppedTermReasons["missing_project_structural_evidence"])
+}
+
+func TestNormalizerDoesNotFallbackOnProviderFailure(t *testing.T) {
+	_, buckets, quality, err := NewNormalizer(&fakeCompletionProvider{err: errors.New("401 unauthorized")}, "fake-model").Normalize(context.Background(), []Candidate{
+		{Term: "ArtifactRun", Scope: models.LexiconScopeProject, ScopeRef: "project", Kind: "class", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n1", Anchor: "ArtifactRun"}}},
+	})
+
+	if err == nil {
+		t.Fatal("expected provider failure to remain an error")
+	}
+	require.Equal(t, 1, buckets)
+	require.Equal(t, 0, quality.FallbackBucketCount)
+	if !strings.Contains(err.Error(), "401 unauthorized") {
+		t.Fatalf("expected provider error to be preserved, got %v", err)
+	}
 }
 
 func TestNormalizerFallsBackWhenProviderIsNotConfigured(t *testing.T) {
@@ -872,6 +897,42 @@ func TestNormalizerFallsBackWhenProviderIsNotConfigured(t *testing.T) {
 	require.Len(t, terms, 1)
 	require.Equal(t, 1, quality.FallbackBucketCount)
 	require.Equal(t, 1, quality.FallbackReasons["provider_unavailable"])
+}
+
+func TestNormalizerDoesNotFallbackWhenParentContextIsCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, _, _, err := NewNormalizer(nil, "fake-model").Normalize(ctx, []Candidate{
+		{Term: "ArtifactRun", Scope: models.LexiconScopeProject, ScopeRef: "project", Kind: "class", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n1", Anchor: "ArtifactRun"}}},
+	})
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected parent cancellation, got %v", err)
+	}
+}
+
+func TestNormalizerLimitsDeterministicFallbackTerms(t *testing.T) {
+	candidates := make([]Candidate, 0, moduleFallbackTermLimit+5)
+	for i := 0; i < moduleFallbackTermLimit+5; i++ {
+		term := fmt.Sprintf("Candidate%d", i)
+		candidates = append(candidates, Candidate{
+			Term:      term,
+			Scope:     models.LexiconScopeProject,
+			ScopeRef:  "project",
+			Kind:      "class",
+			Frequency: 1,
+			Evidence:  []Evidence{{Source: "graph", NodeID: fmt.Sprintf("n%d", i), Anchor: term}},
+		})
+	}
+
+	normalizer := NewNormalizer(nil, "fake-model")
+	normalizer.bucketLimit = len(candidates)
+	terms, _, quality, err := normalizer.Normalize(context.Background(), candidates)
+
+	require.NoError(t, err)
+	require.Len(t, terms, moduleFallbackTermLimit)
+	require.Equal(t, 5, quality.DroppedTermReasons["deterministic_fallback_term_limit"])
 }
 
 type fakeGraphReader struct {

@@ -25,6 +25,8 @@ const (
 	normalizationBaseOutputTokens         = 800
 	normalizationPerCandidateOutputTokens = 160
 	defaultNormalizationBucketTimeout     = 90 * time.Second
+	moduleFallbackTermLimit               = 240
+	projectFallbackTermLimit              = 80
 )
 
 type lexiconParseErrorKind string
@@ -53,6 +55,25 @@ func (e *lexiconParseError) Unwrap() error {
 	return e.err
 }
 
+type lexiconFallbackError struct {
+	reason string
+	err    error
+}
+
+func (e *lexiconFallbackError) Error() string {
+	if e == nil || e.err == nil {
+		return "lexicon normalization fallback"
+	}
+	return e.err.Error()
+}
+
+func (e *lexiconFallbackError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.err
+}
+
 type Normalizer struct {
 	provider      CompletionProvider
 	model         string
@@ -61,7 +82,8 @@ type Normalizer struct {
 }
 
 type normalizeOptions struct {
-	projectLevel bool
+	projectLevel      bool
+	fallbackTermLimit int
 }
 
 func NewNormalizer(provider CompletionProvider, model string) *Normalizer {
@@ -76,11 +98,11 @@ func (n *Normalizer) ProviderName() string {
 }
 
 func (n *Normalizer) Normalize(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, QualityStats, error) {
-	return n.normalize(ctx, candidates, normalizeOptions{})
+	return n.normalize(ctx, candidates, normalizeOptions{fallbackTermLimit: moduleFallbackTermLimit})
 }
 
 func (n *Normalizer) NormalizeProject(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, QualityStats, error) {
-	return n.normalize(ctx, candidates, normalizeOptions{projectLevel: true})
+	return n.normalize(ctx, candidates, normalizeOptions{projectLevel: true, fallbackTermLimit: projectFallbackTermLimit})
 }
 
 func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, int, QualityStats, error) {
@@ -91,12 +113,20 @@ func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, opti
 	if n != nil {
 		bucketLimit = n.bucketLimit
 	}
+	fallbackBudget := options.fallbackTermLimit
+	if fallbackBudget <= 0 {
+		if options.projectLevel {
+			fallbackBudget = projectFallbackTermLimit
+		} else {
+			fallbackBudget = moduleFallbackTermLimit
+		}
+	}
 	buckets := bucketCandidates(candidates, safeBucketLimit(bucketLimit))
 	terms := make([]NormalizedTerm, 0, len(candidates))
 	bucketCount := 0
 	var quality QualityStats
 	for _, bucket := range buckets {
-		normalized, processed, stats, err := n.normalizeBucketWithSplit(ctx, bucket, options)
+		normalized, processed, stats, err := n.normalizeBucketWithSplit(ctx, bucket, options, &fallbackBudget)
 		bucketCount += processed
 		if err != nil {
 			return nil, bucketCount, quality, err
@@ -116,9 +146,12 @@ func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, opti
 	return terms, bucketCount, quality, nil
 }
 
-func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, int, QualityStats, error) {
+func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate, options normalizeOptions, fallbackBudget *int) ([]NormalizedTerm, int, QualityStats, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 1, QualityStats{}, err
+	}
 	if !n.providerAvailable() {
-		terms, stats := deterministicNormalizedTerms(candidates, options)
+		terms, stats := deterministicNormalizedTerms(candidates, options, fallbackBudget)
 		stats.AddFallback("provider_unavailable", len(terms))
 		return terms, 1, stats, nil
 	}
@@ -131,11 +164,11 @@ func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []
 	}
 	if isTruncatedLexiconParseError(err) && len(candidates) > 1 {
 		mid := len(candidates) / 2
-		left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid], options)
+		left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid], options, fallbackBudget)
 		if leftErr != nil {
 			return nil, 1 + leftCount, leftStats, leftErr
 		}
-		right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:], options)
+		right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:], options, fallbackBudget)
 		if rightErr != nil {
 			leftStats.Merge(rightStats)
 			return nil, 1 + leftCount + rightCount, leftStats, rightErr
@@ -144,7 +177,7 @@ func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []
 		return append(left, right...), 1 + leftCount + rightCount, leftStats, nil
 	}
 	if shouldFallbackLexiconNormalizationError(err) {
-		terms, stats := deterministicNormalizedTerms(candidates, options)
+		terms, stats := deterministicNormalizedTerms(candidates, options, fallbackBudget)
 		stats.AddFallback(lexiconFallbackReason(err), len(terms))
 		return terms, 1, stats, nil
 	}
@@ -173,6 +206,9 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 		MaxTokens:    estimateNormalizationMaxTokens(len(candidates)),
 	})
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) && callCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+			return nil, QualityStats{}, &lexiconFallbackError{reason: "llm_timeout", err: fmt.Errorf("lexicon normalization LLM bucket timed out: %w", err)}
+		}
 		return nil, QualityStats{}, fmt.Errorf("lexicon normalization LLM call failed: %w", err)
 	}
 	if result == nil {
@@ -257,7 +293,7 @@ func (n *Normalizer) providerAvailable() bool {
 	return n != nil && n.provider != nil && n.provider.Available()
 }
 
-func deterministicNormalizedTerms(candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, QualityStats) {
+func deterministicNormalizedTerms(candidates []Candidate, options normalizeOptions, fallbackBudget *int) ([]NormalizedTerm, QualityStats) {
 	candidateByTerm := map[string]Candidate{}
 	for _, candidate := range candidates {
 		term := normalizeTerm(candidate.Term)
@@ -270,6 +306,7 @@ func deterministicNormalizedTerms(candidates []Candidate, options normalizeOptio
 	termsByKey := map[string]*NormalizedTerm{}
 	order := []string{}
 	var quality QualityStats
+	structuralAnchors := newProjectStructuralEvidenceIndex(candidates)
 	for _, candidate := range candidates {
 		term := normalizeTerm(candidate.Term)
 		if !validTerm(term) {
@@ -281,7 +318,7 @@ func deterministicNormalizedTerms(candidates []Candidate, options normalizeOptio
 			quality.AddDrop("deterministic_empty_evidence")
 			continue
 		}
-		if options.projectLevel && !hasProjectStructuralEvidence(evidence) {
+		if options.projectLevel && !structuralAnchors.matchesAnyWithSource(evidence) {
 			quality.AddDrop("missing_project_structural_evidence")
 			continue
 		}
@@ -318,8 +355,18 @@ func deterministicNormalizedTerms(candidates []Candidate, options normalizeOptio
 	}
 
 	sort.Strings(order)
-	out := make([]NormalizedTerm, 0, len(order))
-	for _, key := range order {
+	limit := len(order)
+	if fallbackBudget != nil {
+		if *fallbackBudget < limit {
+			limit = max(0, *fallbackBudget)
+			for i := limit; i < len(order); i++ {
+				quality.AddDrop("deterministic_fallback_term_limit")
+			}
+		}
+		*fallbackBudget -= limit
+	}
+	out := make([]NormalizedTerm, 0, limit)
+	for _, key := range order[:limit] {
 		out = append(out, *termsByKey[key])
 	}
 	return out, quality
@@ -412,15 +459,6 @@ func firstEvidenceAnchor(evidence []Evidence) string {
 	return ""
 }
 
-func hasProjectStructuralEvidence(evidence []Evidence) bool {
-	for _, ev := range evidence {
-		if ev.Source == "graph_topology" || ev.Source == "module_concept" {
-			return true
-		}
-	}
-	return false
-}
-
 func mergeEvidence(left, right []Evidence) []Evidence {
 	seen := map[string]bool{}
 	out := make([]Evidence, 0, len(left)+len(right))
@@ -445,13 +483,18 @@ func shouldFallbackLexiconNormalizationError(err error) bool {
 	if errors.As(err, &parseErr) {
 		return true
 	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+	var fallbackErr *lexiconFallbackError
+	if errors.As(err, &fallbackErr) {
 		return true
 	}
-	return strings.Contains(err.Error(), "lexicon normalization LLM call failed")
+	return false
 }
 
 func lexiconFallbackReason(err error) string {
+	var fallbackErr *lexiconFallbackError
+	if errors.As(err, &fallbackErr) && fallbackErr.reason != "" {
+		return fallbackErr.reason
+	}
 	var parseErr *lexiconParseError
 	if errors.As(err, &parseErr) {
 		switch parseErr.kind {
@@ -463,16 +506,7 @@ func lexiconFallbackReason(err error) string {
 			return "llm_parse_truncated"
 		}
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "llm_timeout"
-	}
-	if errors.Is(err, context.Canceled) {
-		return "llm_canceled"
-	}
-	if strings.Contains(err.Error(), "empty result") {
-		return "llm_empty_result"
-	}
-	return "llm_call_failed"
+	return "unknown"
 }
 
 type candidateEvidenceIndex struct {
