@@ -246,8 +246,11 @@ func (h *LexiconHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 				"truncation_notice": result.SymbolTruncationNotice,
 			},
 			"lexicon_quality": map[string]any{
-				"dropped_term_count":   result.DroppedTermCount,
-				"dropped_term_reasons": result.DroppedTermReasons,
+				"dropped_term_count":    result.DroppedTermCount,
+				"dropped_term_reasons":  result.DroppedTermReasons,
+				"fallback_bucket_count": result.FallbackBucketCount,
+				"fallback_term_count":   result.FallbackTermCount,
+				"fallback_reasons":      result.FallbackReasons,
 			},
 			"files": map[string]any{
 				"markdown": map[string]any{

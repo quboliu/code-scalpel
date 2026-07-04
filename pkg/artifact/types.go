@@ -360,6 +360,9 @@ type LexiconBuildResult struct {
 	Provider               string
 	DroppedTermCount       int
 	DroppedTermReasons     map[string]int
+	FallbackBucketCount    int
+	FallbackTermCount      int
+	FallbackReasons        map[string]int
 	ConceptTermCount       int
 	SymbolTermCount        int
 	SymbolCandidateCount   int

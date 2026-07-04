@@ -8,6 +8,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	_ "embed"
 
@@ -23,6 +24,7 @@ const (
 	normalizationMaxOutputTokens          = 12000
 	normalizationBaseOutputTokens         = 800
 	normalizationPerCandidateOutputTokens = 160
+	defaultNormalizationBucketTimeout     = 90 * time.Second
 )
 
 type lexiconParseErrorKind string
@@ -52,9 +54,10 @@ func (e *lexiconParseError) Unwrap() error {
 }
 
 type Normalizer struct {
-	provider    CompletionProvider
-	model       string
-	bucketLimit int
+	provider      CompletionProvider
+	model         string
+	bucketLimit   int
+	bucketTimeout time.Duration
 }
 
 type normalizeOptions struct {
@@ -62,7 +65,7 @@ type normalizeOptions struct {
 }
 
 func NewNormalizer(provider CompletionProvider, model string) *Normalizer {
-	return &Normalizer{provider: provider, model: model, bucketLimit: DefaultBucketLimit}
+	return &Normalizer{provider: provider, model: model, bucketLimit: DefaultBucketLimit, bucketTimeout: defaultNormalizationBucketTimeout}
 }
 
 func (n *Normalizer) ProviderName() string {
@@ -84,10 +87,11 @@ func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, opti
 	if len(candidates) == 0 {
 		return nil, 0, QualityStats{}, nil
 	}
-	if n == nil || n.provider == nil || !n.provider.Available() {
-		return nil, 0, QualityStats{}, fmt.Errorf("lexicon LLM provider is not configured")
+	bucketLimit := DefaultBucketLimit
+	if n != nil {
+		bucketLimit = n.bucketLimit
 	}
-	buckets := bucketCandidates(candidates, safeBucketLimit(n.bucketLimit))
+	buckets := bucketCandidates(candidates, safeBucketLimit(bucketLimit))
 	terms := make([]NormalizedTerm, 0, len(candidates))
 	bucketCount := 0
 	var quality QualityStats
@@ -113,25 +117,38 @@ func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, opti
 }
 
 func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, int, QualityStats, error) {
+	if !n.providerAvailable() {
+		terms, stats := deterministicNormalizedTerms(candidates, options)
+		stats.AddFallback("provider_unavailable", len(terms))
+		return terms, 1, stats, nil
+	}
 	terms, stats, err := n.normalizeBucket(ctx, candidates, options)
 	if err == nil {
 		return terms, 1, stats, nil
 	}
-	if len(candidates) <= 1 || !isTruncatedLexiconParseError(err) {
+	if ctx.Err() != nil {
 		return nil, 1, QualityStats{}, err
 	}
-	mid := len(candidates) / 2
-	left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid], options)
-	if leftErr != nil {
-		return nil, 1 + leftCount, leftStats, leftErr
-	}
-	right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:], options)
-	if rightErr != nil {
+	if isTruncatedLexiconParseError(err) && len(candidates) > 1 {
+		mid := len(candidates) / 2
+		left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid], options)
+		if leftErr != nil {
+			return nil, 1 + leftCount, leftStats, leftErr
+		}
+		right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:], options)
+		if rightErr != nil {
+			leftStats.Merge(rightStats)
+			return nil, 1 + leftCount + rightCount, leftStats, rightErr
+		}
 		leftStats.Merge(rightStats)
-		return nil, 1 + leftCount + rightCount, leftStats, rightErr
+		return append(left, right...), 1 + leftCount + rightCount, leftStats, nil
 	}
-	leftStats.Merge(rightStats)
-	return append(left, right...), 1 + leftCount + rightCount, leftStats, nil
+	if shouldFallbackLexiconNormalizationError(err) {
+		terms, stats := deterministicNormalizedTerms(candidates, options)
+		stats.AddFallback(lexiconFallbackReason(err), len(terms))
+		return terms, 1, stats, nil
+	}
+	return nil, 1, QualityStats{}, err
 }
 
 func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, QualityStats, error) {
@@ -143,7 +160,13 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 	if options.projectLevel {
 		userPrompt = "请归一以下项目级术语候选，只返回 JSON。输入由三类材料组成：graph_topology 为包级拓扑事实，module_concept 为本轮已蒸馏模块级概念，source_readme 仅为补充背景。项目级词条必须从结构事实归纳架构风格、贯穿性方法论、核心领域概念；禁止引用输入之外的路径或实体。\n\n" + string(payload)
 	}
-	result, err := n.provider.Complete(ctx, generation.CompletionRequest{
+	callCtx := ctx
+	cancel := func() {}
+	if n != nil && n.bucketTimeout > 0 {
+		callCtx, cancel = context.WithTimeout(ctx, n.bucketTimeout)
+	}
+	defer cancel()
+	result, err := n.provider.Complete(callCtx, generation.CompletionRequest{
 		Model:        n.model,
 		SystemPrompt: normalizePromptTemplate,
 		UserPrompt:   userPrompt,
@@ -228,6 +251,228 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 		out = append(out, term)
 	}
 	return out, quality, nil
+}
+
+func (n *Normalizer) providerAvailable() bool {
+	return n != nil && n.provider != nil && n.provider.Available()
+}
+
+func deterministicNormalizedTerms(candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, QualityStats) {
+	candidateByTerm := map[string]Candidate{}
+	for _, candidate := range candidates {
+		term := normalizeTerm(candidate.Term)
+		if term == "" {
+			continue
+		}
+		candidateByTerm[strings.ToLower(term)] = candidate
+	}
+
+	termsByKey := map[string]*NormalizedTerm{}
+	order := []string{}
+	var quality QualityStats
+	for _, candidate := range candidates {
+		term := normalizeTerm(candidate.Term)
+		if !validTerm(term) {
+			quality.AddDrop("deterministic_invalid_term")
+			continue
+		}
+		evidence := normalizeTermEvidence(candidate.Evidence)
+		if len(evidence) == 0 {
+			quality.AddDrop("deterministic_empty_evidence")
+			continue
+		}
+		if options.projectLevel && !hasProjectStructuralEvidence(evidence) {
+			quality.AddDrop("missing_project_structural_evidence")
+			continue
+		}
+
+		scope, scopeRef := deterministicTermScope(candidate, evidence, options)
+		category := deterministicCategory(candidate)
+		definition := strings.TrimSpace(candidate.Definition)
+		if definition == "" {
+			definition = deterministicDefinition(term, candidate, scopeRef)
+		}
+		usage := strings.TrimSpace(candidate.Usage)
+		if usage == "" {
+			usage = deterministicUsage(term, category, scope, scopeRef, evidence)
+		}
+		key := scope + "\x00" + scopeRef + "\x00" + strings.ToLower(term)
+		if existing := termsByKey[key]; existing != nil {
+			existing.CandidateCount += max(1, candidate.Frequency)
+			existing.Evidence = mergeEvidence(existing.Evidence, evidence)
+			continue
+		}
+		normalized := &NormalizedTerm{
+			Term:           term,
+			Scope:          scope,
+			ScopeRef:       scopeRef,
+			Category:       category,
+			Definition:     definition,
+			Usage:          usage,
+			Domain:         normalizeDomain(candidate.DomainHint, term, candidateByTerm),
+			Evidence:       evidence,
+			CandidateCount: max(1, candidate.Frequency),
+		}
+		termsByKey[key] = normalized
+		order = append(order, key)
+	}
+
+	sort.Strings(order)
+	out := make([]NormalizedTerm, 0, len(order))
+	for _, key := range order {
+		out = append(out, *termsByKey[key])
+	}
+	return out, quality
+}
+
+func deterministicTermScope(candidate Candidate, evidence []Evidence, options normalizeOptions) (string, string) {
+	if options.projectLevel {
+		return models.LexiconScopeProject, "project"
+	}
+	scope := strings.TrimSpace(candidate.Scope)
+	switch scope {
+	case models.LexiconScopeProject, models.LexiconScopeModule, models.LexiconScopeFile:
+	default:
+		scope = models.LexiconScopeProject
+	}
+	scopeRef := normalizeScopeRef(candidate.ScopeRef)
+	if scope == models.LexiconScopeFile && (scopeRef == "" || scopeRef == "project") {
+		if file := firstProjectEvidenceFile(evidence); file != "" {
+			scopeRef = file
+		}
+	}
+	if scope == models.LexiconScopeModule {
+		if file := firstProjectEvidenceFile(evidence); file != "" {
+			dir := path.Dir(file)
+			if dir == "." || dir == "/" {
+				dir = "project"
+			}
+			scopeRef = dir
+		}
+	}
+	if scopeRef == "" || scopeRef == "." || scopeRef == "/" {
+		scopeRef = "project"
+	}
+	return scope, scopeRef
+}
+
+func deterministicCategory(candidate Candidate) string {
+	if category, ok := normalizeCategory(candidate.Category); ok {
+		return category
+	}
+	kind := strings.ToLower(strings.TrimSpace(candidate.Kind))
+	switch {
+	case strings.Contains(kind, "topology"), strings.Contains(kind, "dependency"), strings.Contains(kind, "edge"), strings.Contains(kind, "pattern"):
+		return models.LexiconCategoryPattern
+	case strings.Contains(kind, "methodology"):
+		return models.LexiconCategoryMethodology
+	case strings.Contains(kind, "function"), strings.Contains(kind, "method"), strings.Contains(kind, "procedure"), strings.Contains(kind, "operation"):
+		return models.LexiconCategoryMethod
+	case strings.Contains(kind, "state"), strings.Contains(kind, "status"):
+		return models.LexiconCategoryState
+	default:
+		return models.LexiconCategoryConcept
+	}
+}
+
+func deterministicDefinition(term string, candidate Candidate, scopeRef string) string {
+	kind := strings.TrimSpace(candidate.Kind)
+	if kind == "" {
+		kind = "concept"
+	}
+	if scopeRef == "" {
+		scopeRef = "project"
+	}
+	return fmt.Sprintf("%s is a %s term extracted from project evidence in %s.", term, kind, scopeRef)
+}
+
+func deterministicUsage(term, category, scope, scopeRef string, evidence []Evidence) string {
+	anchor := firstEvidenceAnchor(evidence)
+	if anchor == "" {
+		anchor = scopeRef
+	}
+	return fmt.Sprintf("Use %s as a graph-grounded %s term when navigating %s scope %s; primary evidence: %s.", term, category, scope, scopeRef, anchor)
+}
+
+func firstEvidenceAnchor(evidence []Evidence) string {
+	for _, ev := range evidence {
+		if ev.NodeID != "" {
+			return ev.NodeID
+		}
+		if ev.File != "" && ev.Anchor != "" {
+			return ev.File + "#" + ev.Anchor
+		}
+		if ev.File != "" {
+			return ev.File
+		}
+		if ev.Anchor != "" {
+			return ev.Anchor
+		}
+	}
+	return ""
+}
+
+func hasProjectStructuralEvidence(evidence []Evidence) bool {
+	for _, ev := range evidence {
+		if ev.Source == "graph_topology" || ev.Source == "module_concept" {
+			return true
+		}
+	}
+	return false
+}
+
+func mergeEvidence(left, right []Evidence) []Evidence {
+	seen := map[string]bool{}
+	out := make([]Evidence, 0, len(left)+len(right))
+	for _, evidence := range [][]Evidence{left, right} {
+		for _, ev := range evidence {
+			key := fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%d\x00%s", ev.Source, ev.NodeID, ev.File, ev.StartLine, ev.EndLine, ev.Anchor)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+func shouldFallbackLexiconNormalizationError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var parseErr *lexiconParseError
+	if errors.As(err, &parseErr) {
+		return true
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	return strings.Contains(err.Error(), "lexicon normalization LLM call failed")
+}
+
+func lexiconFallbackReason(err error) string {
+	var parseErr *lexiconParseError
+	if errors.As(err, &parseErr) {
+		switch parseErr.kind {
+		case lexiconParseEmpty:
+			return "llm_parse_empty"
+		case lexiconParseNonJSON:
+			return "llm_parse_non_json"
+		case lexiconParseTruncated:
+			return "llm_parse_truncated"
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "llm_timeout"
+	}
+	if errors.Is(err, context.Canceled) {
+		return "llm_canceled"
+	}
+	if strings.Contains(err.Error(), "empty result") {
+		return "llm_empty_result"
+	}
+	return "llm_call_failed"
 }
 
 type candidateEvidenceIndex struct {

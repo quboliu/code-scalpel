@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
@@ -804,6 +805,75 @@ func TestNormalizerRejectsTermsWithoutCategoryOrUsage(t *testing.T) {
 	require.Equal(t, 1, quality.DroppedTermReasons["missing_usage"])
 }
 
+func TestNormalizerFallsBackToDeterministicTermsWhenProviderTimesOut(t *testing.T) {
+	provider := &fakeCompletionProvider{waitForContext: true}
+	normalizer := NewNormalizer(provider, "fake-model")
+	normalizer.bucketTimeout = time.Millisecond
+
+	terms, buckets, quality, err := normalizer.Normalize(context.Background(), []Candidate{
+		{
+			Term:      "BuildProfile",
+			Scope:     models.LexiconScopeModule,
+			ScopeRef:  "pkg/artifact",
+			Kind:      "function",
+			Frequency: 2,
+			Evidence:  []Evidence{{Source: "graph", NodeID: "n1", File: "pkg/artifact/profile.go", Anchor: "BuildProfile"}},
+		},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, 1, buckets)
+	require.Len(t, terms, 1)
+	require.Equal(t, "BuildProfile", terms[0].Term)
+	require.Equal(t, models.LexiconCategoryMethod, terms[0].Category)
+	require.Equal(t, models.LexiconScopeModule, terms[0].Scope)
+	require.Equal(t, "pkg/artifact", terms[0].ScopeRef)
+	require.Equal(t, 1, quality.FallbackBucketCount)
+	require.Equal(t, 1, quality.FallbackTermCount)
+	require.Equal(t, 1, quality.FallbackReasons["llm_timeout"])
+	require.Len(t, provider.requests, 1)
+}
+
+func TestProjectNormalizerFallbackKeepsStructuralEvidenceBoundary(t *testing.T) {
+	provider := &fakeCompletionProvider{err: errors.New("provider unavailable")}
+	candidates := append(
+		topologyCandidates(ProjectTopology{Packages: []PackageTopology{{ScopeRef: "pkg/artifact", NodeID: "package:pkg/artifact", NodeCount: 5, FileCount: 2, SymbolCount: 3}}}),
+		Candidate{
+			Term:       "ReadmeOnly",
+			Scope:      models.LexiconScopeProject,
+			ScopeRef:   "project",
+			Kind:       "source_readme_background",
+			DomainHint: "project",
+			Frequency:  1,
+			Evidence:   []Evidence{{Source: "source_readme", File: "README.md", Anchor: "ReadmeOnly"}},
+		},
+	)
+
+	terms, buckets, quality, err := NewNormalizer(provider, "fake-model").NormalizeProject(context.Background(), candidates)
+
+	require.NoError(t, err)
+	require.Equal(t, 1, buckets)
+	require.Len(t, terms, 1)
+	require.Equal(t, models.LexiconScopeProject, terms[0].Scope)
+	require.Equal(t, "project", terms[0].ScopeRef)
+	require.Equal(t, models.LexiconCategoryPattern, terms[0].Category)
+	require.Equal(t, 1, quality.FallbackBucketCount)
+	require.Equal(t, 1, quality.FallbackReasons["llm_call_failed"])
+	require.Equal(t, 1, quality.DroppedTermReasons["missing_project_structural_evidence"])
+}
+
+func TestNormalizerFallsBackWhenProviderIsNotConfigured(t *testing.T) {
+	terms, buckets, quality, err := NewNormalizer(nil, "fake-model").Normalize(context.Background(), []Candidate{
+		{Term: "ArtifactRun", Scope: models.LexiconScopeProject, ScopeRef: "project", Kind: "class", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n1", Anchor: "ArtifactRun"}}},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, 1, buckets)
+	require.Len(t, terms, 1)
+	require.Equal(t, 1, quality.FallbackBucketCount)
+	require.Equal(t, 1, quality.FallbackReasons["provider_unavailable"])
+}
+
 type fakeGraphReader struct {
 	candidates  []Candidate
 	nodeCount   int
@@ -889,15 +959,25 @@ func (f *fakeSourceFileProvider) GetContentByProjectID(ctx context.Context, proj
 }
 
 type fakeCompletionProvider struct {
-	content  string
-	contents []string
-	requests []generation.CompletionRequest
+	content        string
+	contents       []string
+	requests       []generation.CompletionRequest
+	err            error
+	waitForContext bool
+	unavailable    bool
 }
 
 func (f *fakeCompletionProvider) Name() string    { return "fake-llm" }
-func (f *fakeCompletionProvider) Available() bool { return true }
+func (f *fakeCompletionProvider) Available() bool { return !f.unavailable }
 func (f *fakeCompletionProvider) Complete(ctx context.Context, req generation.CompletionRequest) (*generation.CompletionResult, error) {
 	f.requests = append(f.requests, req)
+	if f.waitForContext {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
 	content := f.content
 	if len(f.contents) > 0 {
 		content = f.contents[0]

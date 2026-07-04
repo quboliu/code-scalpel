@@ -97,6 +97,9 @@ type BuildResult struct {
 	Provider               string
 	DroppedTermCount       int
 	DroppedTermReasons     map[string]int
+	FallbackBucketCount    int
+	FallbackTermCount      int
+	FallbackReasons        map[string]int
 	ConceptTermCount       int
 	SymbolTermCount        int
 	SymbolCandidateCount   int
@@ -107,8 +110,11 @@ type BuildResult struct {
 }
 
 type QualityStats struct {
-	DroppedTermCount   int
-	DroppedTermReasons map[string]int
+	DroppedTermCount    int
+	DroppedTermReasons  map[string]int
+	FallbackBucketCount int
+	FallbackTermCount   int
+	FallbackReasons     map[string]int
 }
 
 func (s *QualityStats) AddDrop(reason string) {
@@ -125,14 +131,36 @@ func (s *QualityStats) AddDrop(reason string) {
 func (s *QualityStats) Merge(other QualityStats) {
 	s.DroppedTermCount += other.DroppedTermCount
 	if len(other.DroppedTermReasons) == 0 {
-		return
+	} else {
+		if s.DroppedTermReasons == nil {
+			s.DroppedTermReasons = map[string]int{}
+		}
+		for reason, count := range other.DroppedTermReasons {
+			s.DroppedTermReasons[reason] += count
+		}
 	}
-	if s.DroppedTermReasons == nil {
-		s.DroppedTermReasons = map[string]int{}
+	s.FallbackBucketCount += other.FallbackBucketCount
+	s.FallbackTermCount += other.FallbackTermCount
+	if len(other.FallbackReasons) > 0 {
+		if s.FallbackReasons == nil {
+			s.FallbackReasons = map[string]int{}
+		}
+		for reason, count := range other.FallbackReasons {
+			s.FallbackReasons[reason] += count
+		}
 	}
-	for reason, count := range other.DroppedTermReasons {
-		s.DroppedTermReasons[reason] += count
+}
+
+func (s *QualityStats) AddFallback(reason string, termCount int) {
+	if reason == "" {
+		reason = "unknown"
 	}
+	s.FallbackBucketCount++
+	s.FallbackTermCount += termCount
+	if s.FallbackReasons == nil {
+		s.FallbackReasons = map[string]int{}
+	}
+	s.FallbackReasons[reason]++
 }
 
 type CompletionProvider = generation.CompletionProvider
