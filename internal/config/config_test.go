@@ -77,6 +77,8 @@ func TestWorkerEngineFlagsEnvTrue(t *testing.T) {
 func TestWorkerArtifactTimeoutDefaultsAreBounded(t *testing.T) {
 	for _, key := range []string{
 		"ARTIFACT_ENRICH_TIMEOUT",
+		"ARTIFACT_ENRICH_MAX_CANDIDATES",
+		"ARTIFACT_ENRICH_DEADLINE_HEADROOM",
 		"ARTIFACT_LEXICON_TIMEOUT",
 		"ARTIFACT_PROFILE_TIMEOUT",
 		"ARTIFACT_DIAGRAM_TIMEOUT",
@@ -91,6 +93,12 @@ func TestWorkerArtifactTimeoutDefaultsAreBounded(t *testing.T) {
 	}
 	if cfg.Worker.ArtifactEnrichTimeout != 5*time.Minute {
 		t.Fatalf("ArtifactEnrichTimeout = %s, want 5m", cfg.Worker.ArtifactEnrichTimeout)
+	}
+	if cfg.Worker.ArtifactEnrichMaxCandidates != 5000 {
+		t.Fatalf("ArtifactEnrichMaxCandidates = %d, want 5000", cfg.Worker.ArtifactEnrichMaxCandidates)
+	}
+	if cfg.Worker.ArtifactEnrichDeadlineHeadroom != 15*time.Second {
+		t.Fatalf("ArtifactEnrichDeadlineHeadroom = %s, want 15s", cfg.Worker.ArtifactEnrichDeadlineHeadroom)
 	}
 	if cfg.Worker.ArtifactLexiconTimeout != 8*time.Minute {
 		t.Fatalf("ArtifactLexiconTimeout = %s, want 8m", cfg.Worker.ArtifactLexiconTimeout)

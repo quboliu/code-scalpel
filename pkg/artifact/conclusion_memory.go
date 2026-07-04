@@ -130,10 +130,17 @@ func keyCountsForTrack(track models.ArtifactTrack, run models.ArtifactRun, meta 
 			fmt.Sprintf("symbol_count=%d", intFromMeta(meta, "symbol_count", 0)),
 		}
 	case models.ArtifactTrackEnrich:
-		return []string{
+		counts := []string{
 			fmt.Sprintf("embedded_count=%d", intFromMeta(meta, "embedded_count", 0)),
 			fmt.Sprintf("page_count=%d", intFromMeta(meta, "page_count", 0)),
 		}
+		if fidelity := stringFromMeta(meta, "fidelity"); fidelity != "" {
+			counts = append(counts, "fidelity="+fidelity)
+		}
+		if partial, ok := boolFromMeta(meta, "partial"); ok {
+			counts = append(counts, fmt.Sprintf("partial=%t", partial))
+		}
+		return counts
 	case models.ArtifactTrackProfile, models.ArtifactTrackDiagram:
 		if run.SpaceItemID != nil {
 			return []string{"space_item_id=" + run.SpaceItemID.String()}
@@ -164,6 +171,20 @@ func intFromMeta(meta map[string]any, key string, fallback int) int {
 	default:
 		return fallback
 	}
+}
+
+func stringFromMeta(meta map[string]any, key string) string {
+	if v, ok := meta[key].(string); ok {
+		return v
+	}
+	return ""
+}
+
+func boolFromMeta(meta map[string]any, key string) (bool, bool) {
+	if v, ok := meta[key].(bool); ok {
+		return v, true
+	}
+	return false, false
 }
 
 func artifactConclusionKey(projectID uuid.UUID, analysisVersion string) string {

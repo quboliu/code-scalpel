@@ -200,7 +200,6 @@ func (p *Processor) claimNextJob(ctx context.Context) (models.Job, bool, error) 
 			Where("(jobs.available_at IS NULL OR jobs.available_at <= ?)", now).
 			Where(profileDependencyReadySQL(),
 				models.JobTypeArtifactProfile,
-				models.ArtifactTrackEnrich, models.ArtifactRunStatusSucceeded,
 				models.ArtifactTrackLexicon, models.ArtifactRunStatusSucceeded,
 			).
 			Order("CASE WHEN jobs.queue_lane = '" + string(models.JobQueueLaneInteractive) + "' THEN 0 ELSE 1 END ASC").
@@ -535,7 +534,7 @@ func (p *Processor) markJobFailed(ctx context.Context, job models.Job, runErr er
 }
 
 func (p *Processor) failDependentProfiles(ctx context.Context, dependency models.ArtifactRun, cause error) error {
-	if dependency.Track != models.ArtifactTrackEnrich && dependency.Track != models.ArtifactTrackLexicon {
+	if dependency.Track != models.ArtifactTrackLexicon {
 		return nil
 	}
 	msg := truncateError(fmt.Errorf("required artifact dependency %s failed: %w", dependency.Track, cause))
@@ -716,13 +715,6 @@ func profileDependencyReadySQL() string {
 			  AND dep.track = ?
 			  AND dep.status = ?
 		)
-		AND EXISTS (
-			SELECT 1 FROM artifact_runs dep
-			WHERE dep.project_id = ar.project_id
-			  AND dep.analysis_version = ar.analysis_version
-			  AND dep.track = ?
-			  AND dep.status = ?
-		)
 	)`
 }
 
@@ -799,9 +791,9 @@ func failProfilesWithFailedDependenciesTx(tx *gorm.DB, now time.Time) (int, erro
 			SELECT 1 FROM artifact_runs dep
 			WHERE dep.project_id = artifact_runs.project_id
 			  AND dep.analysis_version = artifact_runs.analysis_version
-			  AND dep.track IN ?
+			  AND dep.track = ?
 			  AND dep.status = ?
-		)`, []models.ArtifactTrack{models.ArtifactTrackEnrich, models.ArtifactTrackLexicon}, models.ArtifactRunStatusFailed).
+		)`, models.ArtifactTrackLexicon, models.ArtifactRunStatusFailed).
 		Find(&profiles).Error; err != nil {
 		return 0, err
 	}
@@ -813,7 +805,7 @@ func failProfilesWithFailedDependenciesTx(tx *gorm.DB, now time.Time) (int, erro
 			Where("project_id = ? AND analysis_version = ? AND track IN ? AND status = ?",
 				profile.ProjectID,
 				profile.AnalysisVersion,
-				[]models.ArtifactTrack{models.ArtifactTrackEnrich, models.ArtifactTrackLexicon},
+				[]models.ArtifactTrack{models.ArtifactTrackLexicon},
 				models.ArtifactRunStatusFailed,
 			).
 			Order("updated_at ASC").

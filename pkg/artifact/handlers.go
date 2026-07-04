@@ -17,24 +17,46 @@ import (
 )
 
 type EnrichmentHandler struct {
-	graph      EmbeddingGraph
-	provider   EmbeddingProvider
-	pageSize   int
-	embedBatch int
-	semaphore  chan struct{}
+	graph            EmbeddingGraph
+	provider         EmbeddingProvider
+	pageSize         int
+	embedBatch       int
+	maxCandidates    int
+	deadlineHeadroom time.Duration
+	semaphore        chan struct{}
 }
+
+const (
+	defaultEnrichMaxCandidates    = 5000
+	defaultEnrichDeadlineHeadroom = 15 * time.Second
+)
 
 func NewEnrichmentHandler(graph EmbeddingGraph, provider EmbeddingProvider, maxProviderConcurrency int) *EnrichmentHandler {
 	if maxProviderConcurrency < 1 {
 		maxProviderConcurrency = 1
 	}
 	return &EnrichmentHandler{
-		graph:      graph,
-		provider:   provider,
-		pageSize:   defaultLimit,
-		embedBatch: 100,
-		semaphore:  make(chan struct{}, maxProviderConcurrency),
+		graph:            graph,
+		provider:         provider,
+		pageSize:         defaultLimit,
+		embedBatch:       100,
+		maxCandidates:    defaultEnrichMaxCandidates,
+		deadlineHeadroom: defaultEnrichDeadlineHeadroom,
+		semaphore:        make(chan struct{}, maxProviderConcurrency),
 	}
+}
+
+func (h *EnrichmentHandler) WithBudget(maxCandidates int, deadlineHeadroom time.Duration) *EnrichmentHandler {
+	if h == nil {
+		return h
+	}
+	if maxCandidates > 0 {
+		h.maxCandidates = maxCandidates
+	}
+	if deadlineHeadroom > 0 {
+		h.deadlineHeadroom = deadlineHeadroom
+	}
+	return h
 }
 
 func (h *EnrichmentHandler) Handle(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
@@ -45,7 +67,19 @@ func (h *EnrichmentHandler) Handle(ctx context.Context, run models.ArtifactRun) 
 		return HandlerResult{}, fmt.Errorf("embedding graph is not configured")
 	}
 	if h.provider == nil || !h.provider.Available() {
-		return HandlerResult{}, fmt.Errorf("embedding provider is not configured")
+		return HandlerResult{
+			Status: models.ArtifactRunStatusSucceeded,
+			Meta: map[string]any{
+				"embedded_count":     0,
+				"page_count":         0,
+				"provider":           embeddingProviderName(h.provider),
+				"provider_available": false,
+				"partial":            true,
+				"degraded":           true,
+				"fidelity":           "deep_unavailable",
+				"reason":             "embedding_provider_unavailable",
+			},
+		}, nil
 	}
 	if err := h.graph.EnsureVectorIndex(ctx, h.provider.Dimensions()); err != nil {
 		return HandlerResult{}, fmt.Errorf("ensure vector index: %w", err)
@@ -55,8 +89,27 @@ func (h *EnrichmentHandler) Handle(ctx context.Context, run models.ArtifactRun) 
 	afterID := ""
 	total := 0
 	pages := 0
+	partialReason := ""
 	for {
-		candidates, err := h.graph.ListEmbeddingCandidates(ctx, projectID, afterID, h.pageSize)
+		if err := ctx.Err(); err != nil {
+			return HandlerResult{}, err
+		}
+		if reason := h.enrichmentBudgetReason(ctx, total); reason != "" {
+			partialReason = reason
+			break
+		}
+		limit := h.pageSize
+		if h.maxCandidates > 0 {
+			remaining := h.maxCandidates - total
+			if remaining <= 0 {
+				partialReason = "candidate_budget_exhausted"
+				break
+			}
+			if remaining < limit {
+				limit = remaining
+			}
+		}
+		candidates, err := h.graph.ListEmbeddingCandidates(ctx, projectID, afterID, limit)
 		if err != nil {
 			return HandlerResult{}, fmt.Errorf("list embedding candidates: %w", err)
 		}
@@ -66,6 +119,13 @@ func (h *EnrichmentHandler) Handle(ctx context.Context, run models.ArtifactRun) 
 		pages++
 		afterID = candidates[len(candidates)-1].ID
 		for start := 0; start < len(candidates); start += h.embedBatch {
+			if err := ctx.Err(); err != nil {
+				return HandlerResult{}, err
+			}
+			if reason := h.enrichmentBudgetReason(ctx, total); reason != "" {
+				partialReason = reason
+				break
+			}
 			end := start + h.embedBatch
 			if end > len(candidates) {
 				end = len(candidates)
@@ -76,16 +136,53 @@ func (h *EnrichmentHandler) Handle(ctx context.Context, run models.ArtifactRun) 
 			}
 			total += written
 		}
+		if partialReason != "" {
+			break
+		}
 	}
 
+	fidelity := "deep"
+	degraded := false
+	if partialReason != "" {
+		fidelity = "deep_partial"
+		degraded = true
+	}
 	return HandlerResult{
 		Status: models.ArtifactRunStatusSucceeded,
 		Meta: map[string]any{
-			"embedded_count": total,
-			"page_count":     pages,
-			"provider":       h.provider.Name(),
+			"embedded_count":    total,
+			"page_count":        pages,
+			"provider":          h.provider.Name(),
+			"partial":           partialReason != "",
+			"degraded":          degraded,
+			"fidelity":          fidelity,
+			"reason":            partialReason,
+			"max_candidates":    h.maxCandidates,
+			"deadline_headroom": h.deadlineHeadroom.String(),
 		},
 	}, nil
+}
+
+func (h *EnrichmentHandler) enrichmentBudgetReason(ctx context.Context, embedded int) string {
+	if h == nil {
+		return ""
+	}
+	if h.maxCandidates > 0 && embedded >= h.maxCandidates {
+		return "candidate_budget_exhausted"
+	}
+	if h.deadlineHeadroom > 0 {
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= h.deadlineHeadroom {
+			return "deadline_headroom_exhausted"
+		}
+	}
+	return ""
+}
+
+func embeddingProviderName(provider EmbeddingProvider) string {
+	if provider == nil {
+		return ""
+	}
+	return provider.Name()
 }
 
 func (h *EnrichmentHandler) embedAndWrite(ctx context.Context, projectID string, candidates []EmbeddingCandidate) (int, error) {

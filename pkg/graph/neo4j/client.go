@@ -239,9 +239,23 @@ func (c *Client) EnsureVectorIndex(ctx context.Context, dimensions int) error {
 		return nil, err
 	})
 	if err != nil {
+		if isEquivalentVectorIndexAlreadyExists(err) {
+			slog.Info("Vector index already exists with equivalent schema", "error", err)
+			return nil
+		}
 		slog.Warn("Failed to create vector index", "error", err)
 	}
 	return err
+}
+
+func isEquivalentVectorIndexAlreadyExists(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "EquivalentSchemaRuleAlreadyExists") ||
+		strings.Contains(msg, "equivalent index already exists") ||
+		strings.Contains(msg, "An equivalent index already exists")
 }
 
 // EnsureFulltextIndex creates a fulltext index on Entity nodes for keyword search.

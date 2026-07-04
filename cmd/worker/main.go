@@ -862,7 +862,8 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, runtimeStore *runtim
 	}
 
 	return map[models.ArtifactTrack]artifact.Handler{
-		models.ArtifactTrackEnrich:  artifact.NewEnrichmentHandler(embeddingGraph, artifact.AdaptGenerationEmbeddingProvider(embeddingProvider), 2),
+		models.ArtifactTrackEnrich: artifact.NewEnrichmentHandler(embeddingGraph, artifact.AdaptGenerationEmbeddingProvider(embeddingProvider), 2).
+			WithBudget(cfg.Worker.ArtifactEnrichMaxCandidates, cfg.Worker.ArtifactEnrichDeadlineHeadroom),
 		models.ArtifactTrackLexicon: artifact.NewLexiconHandler(lexiconEngineAdapter{engine: lexiconEngine}).WithExports(lexiconStore, spacePublisher),
 		models.ArtifactTrackProfile: artifact.NewProfileHandler(projectLoader, textProvider, lexiconModel, spacePublisher).
 			WithProjectEvidence(projectEvidence).

@@ -173,30 +173,32 @@ type DemoUserConfig struct {
 
 // WorkerConfig holds worker configuration.
 type WorkerConfig struct {
-	Mode                       string        `env:"WORKER_MODE" envDefault:"analysis"`
-	Language                   string        `env:"LANGUAGE" envDefault:"go"`
-	MetricsPort                int           `env:"WORKER_METRICS_PORT" envDefault:"9091"`
-	PoolMinWorkers             int           `env:"WORKER_POOL_MIN_WORKERS" envDefault:"1"`
-	PoolMaxWorkers             int           `env:"WORKER_POOL_MAX_WORKERS" envDefault:"4"`
-	PoolScaleInterval          time.Duration `env:"WORKER_POOL_SCALE_INTERVAL" envDefault:"5s"`
-	GraphWriteMaxConcurrency   int           `env:"GRAPH_WRITE_MAX_CONCURRENCY" envDefault:"1"`
-	GraphWriteLockNamespace    int64         `env:"GRAPH_WRITE_LOCK_NAMESPACE" envDefault:"42042"`
-	GraphWriteLockPollInterval time.Duration `env:"GRAPH_WRITE_LOCK_POLL_INTERVAL" envDefault:"1s"`
-	IncrementalEnabled         bool          `env:"CS_INCREMENTAL_ENABLED" envDefault:"false" mapstructure:"incremental_enabled"`
-	JavaEngine                 bool          `env:"CS_JAVA_ENGINE" envDefault:"false"`
-	JavaEngineSoot             bool          `env:"CS_JAVA_ENGINE_SOOT" envDefault:"false"`
-	RustEngine                 bool          `env:"CS_RUST_ENGINE" envDefault:"false"`
-	TypescriptEngine           bool          `env:"CS_TYPESCRIPT_ENGINE" envDefault:"false"`
-	JoernEngine                bool          `env:"CS_JOERN_ENGINE" envDefault:"false"`
-	LexiconSymbolFileLimit     int           `env:"LEXICON_SYMBOL_FILE_LIMIT" envDefault:"400"`
-	LexiconSymbolTermLimit     int           `env:"LEXICON_SYMBOL_TERM_LIMIT" envDefault:"1200"`
-	ArtifactWorkerConcurrency  int           `env:"ARTIFACT_WORKER_CONCURRENCY" envDefault:"4"`
-	ArtifactHeartbeatInterval  time.Duration `env:"ARTIFACT_HEARTBEAT_INTERVAL" envDefault:"30s"`
-	ArtifactRecoveryInterval   time.Duration `env:"ARTIFACT_RECOVERY_INTERVAL" envDefault:"1m"`
-	ArtifactEnrichTimeout      time.Duration `env:"ARTIFACT_ENRICH_TIMEOUT" envDefault:"5m"`
-	ArtifactLexiconTimeout     time.Duration `env:"ARTIFACT_LEXICON_TIMEOUT" envDefault:"8m"`
-	ArtifactProfileTimeout     time.Duration `env:"ARTIFACT_PROFILE_TIMEOUT" envDefault:"8m"`
-	ArtifactDiagramTimeout     time.Duration `env:"ARTIFACT_DIAGRAM_TIMEOUT" envDefault:"5m"`
+	Mode                           string        `env:"WORKER_MODE" envDefault:"analysis"`
+	Language                       string        `env:"LANGUAGE" envDefault:"go"`
+	MetricsPort                    int           `env:"WORKER_METRICS_PORT" envDefault:"9091"`
+	PoolMinWorkers                 int           `env:"WORKER_POOL_MIN_WORKERS" envDefault:"1"`
+	PoolMaxWorkers                 int           `env:"WORKER_POOL_MAX_WORKERS" envDefault:"4"`
+	PoolScaleInterval              time.Duration `env:"WORKER_POOL_SCALE_INTERVAL" envDefault:"5s"`
+	GraphWriteMaxConcurrency       int           `env:"GRAPH_WRITE_MAX_CONCURRENCY" envDefault:"1"`
+	GraphWriteLockNamespace        int64         `env:"GRAPH_WRITE_LOCK_NAMESPACE" envDefault:"42042"`
+	GraphWriteLockPollInterval     time.Duration `env:"GRAPH_WRITE_LOCK_POLL_INTERVAL" envDefault:"1s"`
+	IncrementalEnabled             bool          `env:"CS_INCREMENTAL_ENABLED" envDefault:"false" mapstructure:"incremental_enabled"`
+	JavaEngine                     bool          `env:"CS_JAVA_ENGINE" envDefault:"false"`
+	JavaEngineSoot                 bool          `env:"CS_JAVA_ENGINE_SOOT" envDefault:"false"`
+	RustEngine                     bool          `env:"CS_RUST_ENGINE" envDefault:"false"`
+	TypescriptEngine               bool          `env:"CS_TYPESCRIPT_ENGINE" envDefault:"false"`
+	JoernEngine                    bool          `env:"CS_JOERN_ENGINE" envDefault:"false"`
+	LexiconSymbolFileLimit         int           `env:"LEXICON_SYMBOL_FILE_LIMIT" envDefault:"400"`
+	LexiconSymbolTermLimit         int           `env:"LEXICON_SYMBOL_TERM_LIMIT" envDefault:"1200"`
+	ArtifactWorkerConcurrency      int           `env:"ARTIFACT_WORKER_CONCURRENCY" envDefault:"4"`
+	ArtifactHeartbeatInterval      time.Duration `env:"ARTIFACT_HEARTBEAT_INTERVAL" envDefault:"30s"`
+	ArtifactRecoveryInterval       time.Duration `env:"ARTIFACT_RECOVERY_INTERVAL" envDefault:"1m"`
+	ArtifactEnrichTimeout          time.Duration `env:"ARTIFACT_ENRICH_TIMEOUT" envDefault:"5m"`
+	ArtifactEnrichMaxCandidates    int           `env:"ARTIFACT_ENRICH_MAX_CANDIDATES" envDefault:"5000"`
+	ArtifactEnrichDeadlineHeadroom time.Duration `env:"ARTIFACT_ENRICH_DEADLINE_HEADROOM" envDefault:"15s"`
+	ArtifactLexiconTimeout         time.Duration `env:"ARTIFACT_LEXICON_TIMEOUT" envDefault:"8m"`
+	ArtifactProfileTimeout         time.Duration `env:"ARTIFACT_PROFILE_TIMEOUT" envDefault:"8m"`
+	ArtifactDiagramTimeout         time.Duration `env:"ARTIFACT_DIAGRAM_TIMEOUT" envDefault:"5m"`
 }
 
 // ServerConfig holds HTTP server configuration.

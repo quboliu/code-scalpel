@@ -259,7 +259,7 @@ func TestProcessorClaimsInteractiveBeforeOlderBatch(t *testing.T) {
 	require.Equal(t, models.JobQueueLaneInteractive, job.QueueLane)
 }
 
-func TestProcessorDefersProfileUntilDependenciesSucceeded(t *testing.T) {
+func TestProcessorDefersProfileUntilLexiconSucceeded(t *testing.T) {
 	db := testArtifactDB(t)
 	ctx := context.Background()
 	projectID := uuid.New()
@@ -289,24 +289,60 @@ func TestProcessorDefersProfileUntilDependenciesSucceeded(t *testing.T) {
 	processor.processAvailable(ctx)
 
 	profileIndex := -1
-	enrichIndex := -1
 	lexiconIndex := -1
 	for i, call := range calls {
 		switch call {
 		case models.ArtifactTrackProfile:
 			profileIndex = i
-		case models.ArtifactTrackEnrich:
-			enrichIndex = i
 		case models.ArtifactTrackLexicon:
 			lexiconIndex = i
 		}
 	}
-	if profileIndex < 0 || enrichIndex < 0 || lexiconIndex < 0 {
+	if profileIndex < 0 || lexiconIndex < 0 {
 		t.Fatalf("missing expected calls: %#v", calls)
 	}
-	if profileIndex < enrichIndex || profileIndex < lexiconIndex {
-		t.Fatalf("profile ran before dependencies: %#v", calls)
+	if profileIndex < lexiconIndex {
+		t.Fatalf("profile ran before lexicon: %#v", calls)
 	}
+}
+
+func TestProcessorAllowsProfileWhenEnrichFailedButLexiconSucceeded(t *testing.T) {
+	db := testArtifactDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	_, err := NewOrchestrator(db, nil).Dispatch(ctx, projectID, "analysis-enrich-failed")
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&models.ArtifactRun{}).
+		Where("track = ?", models.ArtifactTrackEnrich).
+		Updates(map[string]any{
+			"status":        models.ArtifactRunStatusFailed,
+			"error_message": "embedding provider timed out",
+		}).Error)
+	require.NoError(t, db.Model(&models.Job{}).
+		Where("job_type = ?", models.JobTypeArtifactEnrich).
+		Updates(map[string]any{
+			"status":        models.JobStatusFailed,
+			"error_message": "embedding provider timed out",
+		}).Error)
+
+	processor := NewProcessor(db, map[models.ArtifactTrack]Handler{
+		models.ArtifactTrackLexicon: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			return HandlerResult{Status: models.ArtifactRunStatusSucceeded}, nil
+		}),
+		models.ArtifactTrackProfile: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			return HandlerResult{Status: models.ArtifactRunStatusSucceeded}, nil
+		}),
+		models.ArtifactTrackDiagram: StubHandler(models.ArtifactTrackDiagram),
+	})
+	processor.processAvailable(ctx)
+
+	var profile models.ArtifactRun
+	require.NoError(t, db.First(&profile, "track = ?", models.ArtifactTrackProfile).Error)
+	require.Equal(t, models.ArtifactRunStatusSucceeded, profile.Status)
+	require.Equal(t, "", profile.ErrorMessage)
+	var enrich models.ArtifactRun
+	require.NoError(t, db.First(&enrich, "track = ?", models.ArtifactTrackEnrich).Error)
+	require.Equal(t, models.ArtifactRunStatusFailed, enrich.Status)
 }
 
 func TestProcessorTimeoutRequeuesRunAndJobWithBackoff(t *testing.T) {
@@ -555,6 +591,60 @@ func TestEnrichmentHandlerBatchesEmbeddingsAndWrites(t *testing.T) {
 	require.Equal(t, 2, provider.calls)
 	require.Len(t, graph.writes, 2)
 	require.Equal(t, 3, graph.totalWritten())
+}
+
+func TestEnrichmentHandlerSucceedsPartialWhenCandidateBudgetExhausted(t *testing.T) {
+	graph := &fakeEmbeddingGraph{
+		pages: [][]EmbeddingCandidate{
+			{
+				{ID: "a", Text: "Function A"},
+				{ID: "b", Text: "Function B"},
+				{ID: "c", Text: "Function C"},
+				{ID: "d", Text: "Function D"},
+				{ID: "e", Text: "Function E"},
+			},
+		},
+	}
+	provider := &fakeEmbeddingProvider{}
+	handler := NewEnrichmentHandler(graph, provider, 1)
+	handler.embedBatch = 2
+	handler.pageSize = 5
+	handler.maxCandidates = 3
+
+	result, err := handler.Handle(context.Background(), models.ArtifactRun{
+		ProjectID:       uuid.New(),
+		AnalysisVersion: "analysis-budget",
+		Track:           models.ArtifactTrackEnrich,
+		Status:          models.ArtifactRunStatusPending,
+	})
+	require.NoError(t, err)
+	require.Equal(t, models.ArtifactRunStatusSucceeded, result.Status)
+	require.Equal(t, 2, provider.calls)
+	require.Equal(t, 3, graph.totalWritten())
+	require.Equal(t, true, result.Meta["partial"])
+	require.Equal(t, true, result.Meta["degraded"])
+	require.Equal(t, "deep_partial", result.Meta["fidelity"])
+	require.Equal(t, "candidate_budget_exhausted", result.Meta["reason"])
+}
+
+func TestEnrichmentHandlerDegradesWhenProviderUnavailable(t *testing.T) {
+	graph := &fakeEmbeddingGraph{}
+	provider := &fakeEmbeddingProvider{unavailable: true}
+	handler := NewEnrichmentHandler(graph, provider, 1)
+
+	result, err := handler.Handle(context.Background(), models.ArtifactRun{
+		ProjectID:       uuid.New(),
+		AnalysisVersion: "analysis-no-provider",
+		Track:           models.ArtifactTrackEnrich,
+		Status:          models.ArtifactRunStatusPending,
+	})
+	require.NoError(t, err)
+	require.Equal(t, models.ArtifactRunStatusSucceeded, result.Status)
+	require.Equal(t, false, graph.ensureCalled)
+	require.Equal(t, 0, provider.calls)
+	require.Equal(t, true, result.Meta["degraded"])
+	require.Equal(t, "deep_unavailable", result.Meta["fidelity"])
+	require.Equal(t, "embedding_provider_unavailable", result.Meta["reason"])
 }
 
 func TestLexiconHandlerPublishesConceptAndSymbolExports(t *testing.T) {
@@ -874,7 +964,12 @@ func (g *fakeEmbeddingGraph) ListEmbeddingCandidates(ctx context.Context, projec
 		return nil, nil
 	}
 	page := g.pages[0]
-	g.pages = g.pages[1:]
+	if limit > 0 && len(page) > limit {
+		g.pages[0] = page[limit:]
+		page = page[:limit]
+	} else {
+		g.pages = g.pages[1:]
+	}
 	return page, nil
 }
 
@@ -896,11 +991,12 @@ func (g *fakeEmbeddingGraph) totalWritten() int {
 }
 
 type fakeEmbeddingProvider struct {
-	calls int
+	calls       int
+	unavailable bool
 }
 
 func (p *fakeEmbeddingProvider) Name() string    { return "fake" }
-func (p *fakeEmbeddingProvider) Available() bool { return true }
+func (p *fakeEmbeddingProvider) Available() bool { return !p.unavailable }
 func (p *fakeEmbeddingProvider) Dimensions() int { return 3 }
 
 func (p *fakeEmbeddingProvider) Embed(ctx context.Context, texts []string) ([][]float32, error) {
