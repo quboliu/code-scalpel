@@ -123,6 +123,75 @@ func TestCAnalyzerScopedIDsDoNotMergeSameNamedTypedefs(t *testing.T) {
 	}
 }
 
+func TestCppAnalyzerScopedIDsDoNotMergeSameNamedNamespaces(t *testing.T) {
+	root := t.TempDir()
+	writeSourceFile(t, root, "src/a.cpp", "namespace demo { class A {}; }\n")
+	writeSourceFile(t, root, "src/b.cpp", "namespace demo { class B {}; }\n")
+
+	result, err := NewCppAnalyzer().Analyze(context.Background(), root)
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+
+	namespaceIDs := map[string]bool{}
+	for _, node := range result.GetNodes() {
+		if node.GetType() != irv1.NodeType_NODE_TYPE_PACKAGE || node.GetName() != "demo" {
+			continue
+		}
+		if namespaceIDs[node.GetId()] {
+			t.Fatalf("duplicate namespace node id %q", node.GetId())
+		}
+		namespaceIDs[node.GetId()] = true
+	}
+	if len(namespaceIDs) != 2 {
+		t.Fatalf("namespace nodes = %d, want 2", len(namespaceIDs))
+	}
+}
+
+func TestCppAnalyzerClassMethodsUseDefines(t *testing.T) {
+	root := t.TempDir()
+	writeSourceFile(t, root, "src/service.cpp", "class Service { void run() {} };\n")
+
+	result, err := NewCppAnalyzer().Analyze(context.Background(), root)
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+
+	classID := findNodeIDByTypeAndName(result.GetNodes(), irv1.NodeType_NODE_TYPE_CLASS, "Service")
+	methodID := findNodeIDByTypeAndName(result.GetNodes(), irv1.NodeType_NODE_TYPE_METHOD, "run")
+	if classID == "" || methodID == "" {
+		t.Fatalf("classID=%q methodID=%q, want both present", classID, methodID)
+	}
+	if !hasEdge(result.GetEdges(), classID, methodID, irv1.EdgeType_EDGE_TYPE_DEFINES) {
+		t.Fatalf("class -> method DEFINES edge not found")
+	}
+	if hasEdge(result.GetEdges(), classID, methodID, irv1.EdgeType_EDGE_TYPE_CONTAINS) {
+		t.Fatalf("class -> method must not use CONTAINS")
+	}
+}
+
+func TestPythonAnalyzerClassMethodsUseDefines(t *testing.T) {
+	root := t.TempDir()
+	writeSourceFile(t, root, "service.py", "class Service:\n    def run(self):\n        pass\n")
+
+	result, err := NewPythonAnalyzer().Analyze(context.Background(), root)
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+
+	classID := findNodeIDByTypeAndName(result.GetNodes(), irv1.NodeType_NODE_TYPE_CLASS, "Service")
+	methodID := findNodeIDByTypeAndName(result.GetNodes(), irv1.NodeType_NODE_TYPE_METHOD, "run")
+	if classID == "" || methodID == "" {
+		t.Fatalf("classID=%q methodID=%q, want both present", classID, methodID)
+	}
+	if !hasEdge(result.GetEdges(), classID, methodID, irv1.EdgeType_EDGE_TYPE_DEFINES) {
+		t.Fatalf("class -> method DEFINES edge not found")
+	}
+	if hasEdge(result.GetEdges(), classID, methodID, irv1.EdgeType_EDGE_TYPE_CONTAINS) {
+		t.Fatalf("class -> method must not use CONTAINS")
+	}
+}
+
 func writeSourceFile(t *testing.T, root, relPath, source string) {
 	t.Helper()
 	path := filepath.Join(root, relPath)
@@ -143,6 +212,15 @@ func findFirstNodeIDByType(nodes []*irv1.Node, typ irv1.NodeType) string {
 	return ""
 }
 
+func findNodeIDByTypeAndName(nodes []*irv1.Node, typ irv1.NodeType, name string) string {
+	for _, node := range nodes {
+		if node.GetType() == typ && node.GetName() == name {
+			return node.GetId()
+		}
+	}
+	return ""
+}
+
 func findEdgeFrom(edges []*irv1.Edge, sourceID string, typ irv1.EdgeType) *irv1.Edge {
 	for _, edge := range edges {
 		if edge.GetSourceId() == sourceID && edge.GetType() == typ {
@@ -150,4 +228,13 @@ func findEdgeFrom(edges []*irv1.Edge, sourceID string, typ irv1.EdgeType) *irv1.
 		}
 	}
 	return nil
+}
+
+func hasEdge(edges []*irv1.Edge, sourceID, targetID string, typ irv1.EdgeType) bool {
+	for _, edge := range edges {
+		if edge.GetSourceId() == sourceID && edge.GetTargetId() == targetID && edge.GetType() == typ {
+			return true
+		}
+	}
+	return false
 }

@@ -93,7 +93,7 @@ func (a *CppAnalyzer) extractNamespace(node *sitter.Node, content []byte, file s
 		qualifiedName = fmt.Sprintf("%s::%s", parentNS, name)
 	}
 
-	id := generateID("namespace", qualifiedName)
+	id := generateScopedID("namespace", file, qualifiedName, node)
 	startLine := int32(node.StartPosition().Row + 1)
 	endLine := int32(node.EndPosition().Row + 1)
 
@@ -222,7 +222,7 @@ func (a *CppAnalyzer) extractMethods(body *sitter.Node, content []byte, file, cl
 			methodNode := CreateNode(irv1.NodeType_NODE_TYPE_METHOD, id, name, qualifiedName, file, startLine, endLine)
 			result.Nodes = append(result.Nodes, methodNode)
 
-			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, classID, id)
+			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, classID, id)
 			result.Edges = append(result.Edges, edge)
 		}
 	}

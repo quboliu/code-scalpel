@@ -230,7 +230,7 @@ func (a *GoAnalyzer) extractFieldDecl(node *sitter.Node, content []byte, file, p
 			fieldNode := CreateNode(irv1.NodeType_NODE_TYPE_FIELD, fieldID, name, qualifiedName, file, startLine, endLine)
 			result.Nodes = append(result.Nodes, fieldNode)
 
-			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, structNodeID, fieldID)
+			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, structNodeID, fieldID)
 			result.Edges = append(result.Edges, edge)
 		}
 	} else {
@@ -257,7 +257,7 @@ func (a *GoAnalyzer) extractFieldDecl(node *sitter.Node, content []byte, file, p
 		fieldNode.Properties["embedded"] = "true"
 		result.Nodes = append(result.Nodes, fieldNode)
 
-		edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, structNodeID, fieldID)
+		edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, structNodeID, fieldID)
 		result.Edges = append(result.Edges, edge)
 	}
 }
