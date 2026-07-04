@@ -589,6 +589,48 @@ func TestStoreUpsertTermsReplacesByEntryKind(t *testing.T) {
 	require.Equal(t, "analysis-1", symbol.AnalysisVersion)
 }
 
+func TestStoreUpsertTermsDeduplicatesBatchConflictKeys(t *testing.T) {
+	db := testLexiconDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	store := NewStore(db)
+
+	written, err := store.UpsertConceptTerms(ctx, projectID, "analysis-1", []NormalizedTerm{
+		{
+			Term:           "Redis event loop",
+			Scope:          models.LexiconScopeProject,
+			ScopeRef:       "project",
+			Category:       models.LexiconCategoryPattern,
+			Definition:     "first definition",
+			Usage:          "first usage",
+			Domain:         "redis",
+			Evidence:       []Evidence{{Source: "graph", NodeID: "first", File: "src/server.c"}},
+			CandidateCount: 1,
+		},
+		{
+			Term:           "Redis event loop",
+			Scope:          models.LexiconScopeProject,
+			ScopeRef:       "project",
+			Category:       models.LexiconCategoryPattern,
+			Definition:     "second definition",
+			Usage:          "second usage",
+			Domain:         "redis",
+			Evidence:       []Evidence{{Source: "graph", NodeID: "second", File: "src/networking.c"}},
+			CandidateCount: 2,
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, written)
+
+	var rows []models.LexiconTerm
+	require.NoError(t, db.Where("project_id = ?", projectID).Find(&rows).Error)
+	require.Len(t, rows, 1)
+	require.Equal(t, 3, rows[0].CandidateCount)
+	if !strings.Contains(rows[0].Evidence, "first") || !strings.Contains(rows[0].Evidence, "second") {
+		t.Fatalf("merged evidence = %s, want both evidence anchors", rows[0].Evidence)
+	}
+}
+
 func TestStoreUpsertTermsRejectsEmptyEvidence(t *testing.T) {
 	db := testLexiconDB(t)
 	ctx := context.Background()

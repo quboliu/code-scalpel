@@ -140,6 +140,7 @@ func (s *Store) upsertTermsByKind(ctx context.Context, projectID uuid.UUID, anal
 
 	now := time.Now().UTC()
 	rows := make([]models.LexiconTerm, 0, len(terms))
+	rowIndex := make(map[string]int, len(terms))
 	for _, term := range terms {
 		term.EntryKind = entryKind
 		term.Evidence = normalizeTermEvidence(term.Evidence)
@@ -177,7 +178,7 @@ func (s *Store) upsertTermsByKind(ctx context.Context, projectID uuid.UUID, anal
 		if err != nil {
 			return 0, err
 		}
-		rows = append(rows, models.LexiconTerm{
+		row := models.LexiconTerm{
 			ID:               uuid.New(),
 			ProjectID:        projectID,
 			AnalysisVersion:  analysisVersion,
@@ -196,7 +197,14 @@ func (s *Store) upsertTermsByKind(ctx context.Context, projectID uuid.UUID, anal
 			LastSeenVersion:  analysisVersion,
 			CreatedAt:        now,
 			UpdatedAt:        now,
-		})
+		}
+		key := lexiconTermStableKey(row.EntryKind, row.Scope, row.ScopeRef, row.Term)
+		if existing, ok := rowIndex[key]; ok {
+			rows[existing] = mergeLexiconTermRows(rows[existing], row, now)
+			continue
+		}
+		rowIndex[key] = len(rows)
+		rows = append(rows, row)
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("project_id = ? AND entry_kind = ? AND analysis_version = ?", projectID, entryKind, analysisVersion).Delete(&models.LexiconTerm{}).Error; err != nil {
@@ -233,6 +241,69 @@ func (s *Store) upsertTermsByKind(ctx context.Context, projectID uuid.UUID, anal
 		return 0, err
 	}
 	return len(rows), nil
+}
+
+func lexiconTermStableKey(entryKind, scope, scopeRef, term string) string {
+	return strings.Join([]string{
+		strings.TrimSpace(entryKind),
+		strings.TrimSpace(scope),
+		strings.TrimSpace(scopeRef),
+		strings.TrimSpace(term),
+	}, "\x00")
+}
+
+func mergeLexiconTermRows(existing, incoming models.LexiconTerm, now time.Time) models.LexiconTerm {
+	existing.AnalysisVersion = incoming.AnalysisVersion
+	existing.Category = firstNonBlank(incoming.Category, existing.Category)
+	existing.Definition = firstNonBlank(incoming.Definition, existing.Definition)
+	existing.Usage = firstNonBlank(incoming.Usage, existing.Usage)
+	existing.Aliases = mergeJSONArrayStrings(existing.Aliases, incoming.Aliases)
+	existing.Domain = firstNonBlank(incoming.Domain, existing.Domain)
+	existing.Evidence = mergeJSONArrayStrings(existing.Evidence, incoming.Evidence)
+	existing.CandidateCount += incoming.CandidateCount
+	existing.LastSeenVersion = incoming.LastSeenVersion
+	existing.UpdatedAt = now
+	return existing
+}
+
+func firstNonBlank(preferred, fallback string) string {
+	if strings.TrimSpace(preferred) != "" {
+		return preferred
+	}
+	return fallback
+}
+
+func mergeJSONArrayStrings(left, right string) string {
+	var out []any
+	seen := map[string]struct{}{}
+	appendRaw := func(raw string) {
+		var values []any
+		if err := json.Unmarshal([]byte(raw), &values); err != nil {
+			return
+		}
+		for _, value := range values {
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				continue
+			}
+			key := string(encoded)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			out = append(out, value)
+		}
+	}
+	appendRaw(left)
+	appendRaw(right)
+	if len(out) == 0 {
+		return "[]"
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		return left
+	}
+	return string(encoded)
 }
 
 func normalizeEntryKind(kind string) string {
