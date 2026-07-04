@@ -725,10 +725,14 @@ services:
       dockerfile: deployments/docker/Dockerfile.worker
     image: code-scalpel-worker:latest
     container_name: codescalpel-generation-worker
+    cpus: "1.0"
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 256
     environment:
       - WORKER_MODE=generation
       - WORKER_METRICS_PORT=9094
-      - ARTIFACT_WORKER_CONCURRENCY=${ARTIFACT_WORKER_CONCURRENCY:-8}
+      - ARTIFACT_WORKER_CONCURRENCY=${ARTIFACT_WORKER_CONCURRENCY:-2}
       - NEO4J_URI=bolt://neo4j:7687
       - NEO4J_USERNAME=neo4j
       - NEO4J_PASSWORD=Admin123456!
