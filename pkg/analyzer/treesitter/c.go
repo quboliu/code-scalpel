@@ -93,7 +93,7 @@ func (a *CAnalyzer) extractFunction(node *sitter.Node, content []byte, file stri
 	}
 
 	name := GetNodeText(nameNode, content)
-	id := generateID("func", name)
+	id := generateScopedID("func", file, name, node)
 
 	startLine := int32(node.StartPosition().Row + 1)
 	endLine := int32(node.EndPosition().Row + 1)
@@ -110,7 +110,7 @@ func (a *CAnalyzer) extractStruct(node *sitter.Node, content []byte, file string
 	}
 
 	name := GetNodeText(nameNode, content)
-	id := generateID("struct", name)
+	id := generateScopedID("struct", file, name, node)
 
 	startLine := int32(node.StartPosition().Row + 1)
 	endLine := int32(node.EndPosition().Row + 1)
@@ -127,7 +127,7 @@ func (a *CAnalyzer) extractEnum(node *sitter.Node, content []byte, file string, 
 	}
 
 	name := GetNodeText(nameNode, content)
-	id := generateID("enum", name)
+	id := generateScopedID("enum", file, name, node)
 
 	startLine := int32(node.StartPosition().Row + 1)
 	endLine := int32(node.EndPosition().Row + 1)
@@ -144,7 +144,7 @@ func (a *CAnalyzer) extractTypedef(node *sitter.Node, content []byte, file strin
 	}
 
 	name := GetNodeText(declarator, content)
-	id := generateID("typedef", name)
+	id := generateScopedID("typedef", file, name, node)
 
 	startLine := int32(node.StartPosition().Row + 1)
 	endLine := int32(node.EndPosition().Row + 1)

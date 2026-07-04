@@ -119,7 +119,7 @@ func (a *CppAnalyzer) extractClass(node *sitter.Node, content []byte, file strin
 		qualifiedName = fmt.Sprintf("%s::%s", namespace, name)
 	}
 
-	id := generateID("class", qualifiedName)
+	id := generateScopedID("class", file, qualifiedName, node)
 	startLine := int32(node.StartPosition().Row + 1)
 	endLine := int32(node.EndPosition().Row + 1)
 
@@ -146,7 +146,7 @@ func (a *CppAnalyzer) extractStruct(node *sitter.Node, content []byte, file stri
 		qualifiedName = fmt.Sprintf("%s::%s", namespace, name)
 	}
 
-	id := generateID("struct", qualifiedName)
+	id := generateScopedID("struct", file, qualifiedName, node)
 	startLine := int32(node.StartPosition().Row + 1)
 	endLine := int32(node.EndPosition().Row + 1)
 
@@ -182,7 +182,7 @@ func (a *CppAnalyzer) extractFunction(node *sitter.Node, content []byte, file st
 		qualifiedName = fmt.Sprintf("%s::%s", namespace, name)
 	}
 
-	id := generateID("func", qualifiedName)
+	id := generateScopedID("func", file, qualifiedName, node)
 	startLine := int32(node.StartPosition().Row + 1)
 	endLine := int32(node.EndPosition().Row + 1)
 
@@ -214,7 +214,7 @@ func (a *CppAnalyzer) extractMethods(body *sitter.Node, content []byte, file, cl
 
 			name := GetNodeText(nameNode, content)
 			qualifiedName := fmt.Sprintf("%s::%s", className, name)
-			id := generateID("method", qualifiedName)
+			id := generateScopedID("method", file, qualifiedName, child)
 
 			startLine := int32(child.StartPosition().Row + 1)
 			endLine := int32(child.EndPosition().Row + 1)

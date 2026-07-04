@@ -112,6 +112,20 @@ func generateID(prefix, name string) string {
 	return fmt.Sprintf("%s_%s", prefix, hex.EncodeToString(hash[:8]))
 }
 
+func generateScopedID(prefix, file, name string, node *sitter.Node) string {
+	identity := strings.Join([]string{file, name, nodeRangeKey(node)}, "\x00")
+	return generateID(prefix, identity)
+}
+
+func nodeRangeKey(node *sitter.Node) string {
+	if node == nil {
+		return ""
+	}
+	start := node.StartPosition()
+	end := node.EndPosition()
+	return fmt.Sprintf("%d:%d-%d:%d", start.Row, start.Column, end.Row, end.Column)
+}
+
 func defaultEdgeProperties() map[string]string {
 	props := make(map[string]string, 5)
 	ensureEdgeProperties(props)

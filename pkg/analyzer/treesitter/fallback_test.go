@@ -96,6 +96,33 @@ def make():
 	}
 }
 
+func TestCAnalyzerScopedIDsDoNotMergeSameNamedTypedefs(t *testing.T) {
+	root := t.TempDir()
+	writeSourceFile(t, root, "src/a.h", "typedef int status_t;\n")
+	writeSourceFile(t, root, "include/b.h", "typedef unsigned status_t;\n")
+
+	result, err := NewCAnalyzer().Analyze(context.Background(), root)
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+
+	var typedefIDs []string
+	seen := map[string]bool{}
+	for _, node := range result.GetNodes() {
+		if node.GetType() != irv1.NodeType_NODE_TYPE_TYPE_ALIAS {
+			continue
+		}
+		typedefIDs = append(typedefIDs, node.GetId())
+		if seen[node.GetId()] {
+			t.Fatalf("duplicate typedef node id %q", node.GetId())
+		}
+		seen[node.GetId()] = true
+	}
+	if len(typedefIDs) != 2 {
+		t.Fatalf("typedef nodes = %d, want 2; ids=%v", len(typedefIDs), typedefIDs)
+	}
+}
+
 func writeSourceFile(t *testing.T, root, relPath, source string) {
 	t.Helper()
 	path := filepath.Join(root, relPath)
