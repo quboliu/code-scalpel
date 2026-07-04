@@ -280,18 +280,22 @@ services:
       dockerfile: deployments/docker/Dockerfile.worker
     image: code-scalpel-worker:latest
     container_name: codescalpel-worker
+    cpus: "1.5"
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 256
     environment:
       - LANGUAGE=go
       - WORKER_METRICS_PORT=9091
-      - WORKER_POOL_MIN_WORKERS=2
-      - WORKER_POOL_MAX_WORKERS=4
+      - WORKER_POOL_MIN_WORKERS=1
+      - WORKER_POOL_MAX_WORKERS=2
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=1
       # 控制 go/packages 解析并行度 + 给 Go GC 一个软上限，配合 loader.go 的
       # FreeNonRootSyntax 把云监控级项目（prometheus 等含 414+ module 依赖图）
       # 的 VmRSS 峰值从 17.8 GB 压到 4-6 GB。详见 ADR-0004 v1.1.1 + forum-verdict.md C3。
-      - GOMAXPROCS=4
-      - GOMEMLIMIT=12GiB
+      - GOMAXPROCS=2
+      - GOMEMLIMIT=3GiB
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -337,6 +341,10 @@ services:
       dockerfile: deployments/docker/worker-java-soot/Dockerfile
     image: code-scalpel-worker-java-soot:latest
     container_name: codescalpel-worker-java
+    cpus: "2.0"
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 384
     environment:
       - LANGUAGE=java
       - CS_JAVA_ENGINE=false
@@ -615,6 +623,10 @@ services:
       dockerfile: deployments/docker/worker-ts/Dockerfile
     image: code-scalpel-worker-ts:latest
     container_name: codescalpel-worker-ts
+    cpus: "1.0"
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 256
     environment:
       - LANGUAGE=typescript
       - CS_TYPESCRIPT_ENGINE=true
