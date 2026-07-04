@@ -2,30 +2,24 @@
 
 ## 变更说明
 
-已完成 `03-design.md` 切片 1、2、3，新增六个只读 GET 端点并挂到 `/api/v1/projects/:id/graph` 前缀：
+新增六个只读 GET 端点（`/api/v1/projects/:id/graph` 前缀）：`schema`、`statistics`、`search`、`neighbors`、`subgraph`、`analysis/all-paths`；`POST /graph/query` 裸 Cypher 逃生舱挂按用户限流（`graph_query` scope，1 rps / burst 3，超限 429）。零写操作、零既有端点改动、零 DB / Neo4j schema 变更。
 
-- `GET /graph/schema`
-- `GET /graph/statistics`
-- `GET /graph/search`
-- `GET /graph/neighbors`
-- `GET /graph/subgraph`
-- `GET /graph/analysis/all-paths`
+## 关键决策（含对 codex 初版的两处否决）
 
-实现方式遵循既有 graph handler / Service / query seam 架构：handler 负责认证上下文、参数校验与错误响应；Service 负责项目可读性校验、参数硬钳位、DTO 映射与只读 seam 透传。没有新增写操作，没有修改既有端点路径与既有 DTO 字段，没有改 Neo4j schema 或 migration。
-
-## 关键决策
-
-- `neighbors` 保持 `SearchReader.Neighbors` 接口签名不变：Service 先取邻居 ID，再用 `GraphBrowseReader.SubgraphByEntityIDs` 补节点边详情，并在 Service 层执行方向、边类型和 `limit_per_node` 过滤。
-- `SearchReader.Neighbors` 的 Neo4j 查询改为兼容旧 `n.id` 与公开 `elementId(n)` 入参，并按入参命名空间返回邻居 ID，避免探索器从 `/graph/search` 拿到 `element_id` 后无法展开，同时保留 RAG 使用旧 `n.id` 的兼容性。
-- `schema` seam 当前返回文本；API 层仅解析既有文本输出，不扩展查询。
-- `statistics` 的类型分布使用 `type/count`，schema 的 label / relationship 分布使用 `name/count`。
+1. **探索器 API 统一 elementId 命名空间**。catalog / search / subgraph 本就返回 elementId；codex 初版为兼容双命名空间改了 RAG 共享的 `GetNeighborEntities` Cypher（`n.id = eid OR elementId(n) = eid`），会破坏索引命中且污染热路径——**已否决还原**。正解：`GraphBrowseReader`（本就说 elementId 话的 seam）增补 `NeighborsByElementID` 与 `ResolveElementIDs`（elementId seek，不退化全标签扫描）。
+2. **all-paths 增加解析桥**。`TraversalReader.FindAllPaths` 只认 property id / qualified_name；codex 初版直传 elementId 会静默返回空（单测 fake 不区分 ID 空间所以全绿——「代码能跑 ≠ 症状级正确」的又一例证）。正解：service 层先 `ResolveElementIDs`，未解析项透传原值（Console / 模板用户可用 qualified_name）。
+3. **探索器响应瘦身**：explorer 专用节点映射剥离 `embedding`（RAG 层资产，不进画布 payload）；空边集恒为 `[]` 不为 `null`。
+4. **SearchEntities kind 根因修**（live 实证 9006 节点 0 个有 `kind` 属性）：kind 字段与过滤改走 label coalesce，agent 工具同受益。
+5. schema seam 现返回文本，API 层仅解析不扩查询；statistics 派生 density / avg_degree。
 
 ## 验证结果
 
-- `GOCACHE=/tmp/code-scalpel-go-build go test ./pkg/api/graph/... ./pkg/graph/...`：通过。
-- `GOCACHE=/tmp/code-scalpel-go-build go build ./...`：通过。
-- 首次不带 `GOCACHE` 的测试失败原因是沙箱禁止写 `/home/.../.cache/go-build`，已在 `commands.md` 记录。
+见 `04-verification.md`：单测全绿 + live 部署后六端点真实数据验证 + 限流并发复验 + 回归抽查，全部通过。
+
+## 分工记录
+
+codex 实施切片 1-3 初版（handler/DTO/单测样板）；Claude review 后否决其两处关键设计并亲自重写（命名空间统一、解析桥、瘦身、共享 Cypher 根因修）、亲自实施切片 4（限流）与部署验证。
 
 ## 闭环结论
 
-本轮切片 1、2、3 已闭环，满足六个只读端点、Service seam 透传、服务端钳位、memstore fake 单测与本地构建/测试验证要求。切片 4 `/graph/query` 限流未做，按设计留给后续处理。
+**已闭环**。六端点 + 限流已部署在 live 栈（feat/studio-nodes 部署线）并通过症状级验证；前端对接说明：探索器一律使用 element_id；statistics 的 nodes_by_type 需前端过滤基类 `Entity`；observability 之外 graph 路由仍无全局限流（QA / explain / map-insight 后续视情况补）。
