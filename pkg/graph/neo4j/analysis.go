@@ -1385,9 +1385,11 @@ func (c *Client) SearchEntities(ctx context.Context, projectID, keyword, kind st
 	if limit <= 0 {
 		limit = 20
 	}
+	// 图节点没有 kind 属性（live 实测 9006/9006 节点 n.kind 为空），类型信息在
+	// label 里；kind 过滤与返回都以 label 为准，保留 n.kind 仅为向后兼容。
 	kindClause := ""
 	if kind != "" {
-		kindClause = "AND n.kind = $kind"
+		kindClause = "AND (n.kind = $kind OR $kind IN labels(n))"
 	}
 	query := fmt.Sprintf(`
 		MATCH (n)
@@ -1395,7 +1397,8 @@ func (c *Client) SearchEntities(ctx context.Context, projectID, keyword, kind st
 		  AND NOT n:Deleted
 		  AND (toLower(n.name) CONTAINS toLower($keyword) OR toLower(n.qualified_name) CONTAINS toLower($keyword))
 		  %s
-		RETURN elementId(n) AS id, n.name AS name, n.kind AS kind,
+		RETURN elementId(n) AS id, n.name AS name,
+		       coalesce(n.kind, head([l IN labels(n) WHERE NOT l IN ['Entity', 'Deleted']])) AS kind,
 		       n.qualified_name AS qualified_name, n.file AS file,
 		       n.start_line AS start_line, n.exported AS exported,
 		       n.signature AS signature

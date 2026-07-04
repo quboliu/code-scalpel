@@ -150,7 +150,7 @@ func (s *Service) GetGraphSubgraph(ctx context.Context, projectID, userID uuid.U
 		graphData = &query.GraphData{}
 	}
 	return &GraphSubgraphResponse{
-		Nodes: graphNodesFromQuery(graphData.Nodes),
+		Nodes: explorerNodesFromQuery(graphData.Nodes),
 		Edges: graphEdgesFromQuery(graphData.Edges),
 	}, nil
 }
@@ -316,6 +316,35 @@ func graphPathFromQuery(path query.GraphPath) GraphPath {
 	return GraphPath{Nodes: nodes, EdgeTypes: path.EdgeTypes, Depth: path.Depth}
 }
 
+// explorerHeavyProps are node properties stripped from explorer responses — the
+// embedding vector alone is hundreds of floats per node and belongs to the RAG
+// layer, not an interactive canvas payload.
+var explorerHeavyProps = []string{"embedding"}
+
+func explorerNodeFromQuery(n query.GraphNode) GraphNode {
+	node := graphNodeFromQuery(n)
+	if node.Properties == nil {
+		return node
+	}
+	props := make(map[string]any, len(node.Properties))
+	for k, v := range node.Properties {
+		props[k] = v
+	}
+	for _, key := range explorerHeavyProps {
+		delete(props, key)
+	}
+	node.Properties = props
+	return node
+}
+
+func explorerNodesFromQuery(nodes []query.GraphNode) []GraphNode {
+	out := make([]GraphNode, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, explorerNodeFromQuery(n))
+	}
+	return out
+}
+
 func filterNeighborGraph(graphData *query.GraphData, sourceIDs []string, neighbors map[string][]string, direction string, types []string, limitPerNode int) ([]GraphNode, []GraphEdge, bool) {
 	sourceSet := stringSet(sourceIDs)
 	neighborSets := make(map[string]map[string]bool, len(neighbors))
@@ -341,7 +370,7 @@ func filterNeighborGraph(graphData *query.GraphData, sourceIDs []string, neighbo
 
 	counts := make(map[string]int)
 	seenEdges := make(map[string]bool)
-	var filteredEdges []GraphEdge
+	filteredEdges := make([]GraphEdge, 0)
 	truncated := false
 	for _, edge := range graphData.Edges {
 		if len(allowedTypes) > 0 && !allowedTypes[edge.Type] {
@@ -374,7 +403,7 @@ func filterNeighborGraph(graphData *query.GraphData, sourceIDs []string, neighbo
 	nodes := make([]GraphNode, 0, len(includedNodeIDs))
 	for _, id := range sortedKeys(includedNodeIDs) {
 		if node, ok := nodeByID[id]; ok {
-			nodes = append(nodes, graphNodeFromQuery(node))
+			nodes = append(nodes, explorerNodeFromQuery(node))
 		}
 	}
 	return nodes, filteredEdges, truncated

@@ -158,7 +158,7 @@ func TestGraphExplorerNeighborsHandlerFiltersAndClamps(t *testing.T) {
 	}, SubgraphsByEntityIDs: map[string]*query.GraphData{
 		memstore.SubgraphByEntityIDsKey(projectID.String(), subgraphIDs): {
 			Nodes: []query.GraphNode{
-				{ID: "s00", Type: "Function", Name: "Serve"},
+				{ID: "s00", Type: "Function", Name: "Serve", Properties: map[string]any{"embedding": []any{0.1, 0.2}, "file": "serve.go"}},
 				{ID: "m1", Type: "Function", Name: "Call"},
 				{ID: "m2", Type: "Function", Name: "Caller"},
 				{ID: "m3", Type: "Package", Name: "pkg"},
@@ -191,6 +191,17 @@ func TestGraphExplorerNeighborsHandlerFiltersAndClamps(t *testing.T) {
 	}
 	if len(resp.Edges) != 1 || resp.Edges[0].Source != "s00" || resp.Edges[0].Target != "m1" || resp.Edges[0].Type != "CALLS" {
 		t.Fatalf("neighbors edges = %#v, want outgoing CALLS only", resp.Edges)
+	}
+	for _, node := range resp.Nodes {
+		if node.ID != "s00" {
+			continue
+		}
+		if _, has := node.Properties["embedding"]; has {
+			t.Fatalf("node s00 properties = %#v, want embedding stripped from explorer payload", node.Properties)
+		}
+		if node.Properties["file"] != "serve.go" {
+			t.Fatalf("node s00 properties = %#v, want lightweight props kept", node.Properties)
+		}
 	}
 
 	rec = performGraphExplorerRequest(router, http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/neighbors?direction=sideways")

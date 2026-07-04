@@ -18,3 +18,7 @@
 | 14 | Claude 亲自实施：client.go 新增 `GetNeighborEntitiesByElementID` / `ResolveEntityElementIDs`（elementId seek）；`GraphBrowseReader` seam 增补 `NeighborsByElementID` / `ResolveElementIDs` + adapter + memstore fake；explorer_service 邻居改走 browse seam、all-paths 增加 elementId→traversal key 解析；移除 Service/ReadModel 的 searchReader 注入 | 探索器统一 elementId 命名空间，RAG 热路径零改动 | 成功 |
 | 15 | 切片 4（Claude 亲自）：`Handler.WithQueryRateLimit` + router.go `graph_query` 限流器（1 rps / burst 3，RateLimitByUserOrIP）挂 `POST /graph/query`；新增 429 单测 | 裸 Cypher 逃生舱限流 | 成功 |
 | 16 | `gofmt -w <本轮改动文件>`; `go build ./...`; `go test ./pkg/api/... ./pkg/graph/...` | 重写后全量构建与测试 | 全部通过 |
+| 17 | `git merge --ff-only feat/graph-explorer-api`（主 checkout）; `docker compose -f deployments/docker-compose.yml build server && up -d server` | 合并部署线并重建 server 容器 | 成功，~20s 后 /health 200 |
+| 18 | live 验证脚本（demo JWT + 六端点 curl + 限流连发 + 回归抽查） | 首轮症状级验证 | 发现 4 个问题：neighbors 带全量 embedding、空边集序列化为 null、search type 全空、限流串行打不出 429 |
+| 19 | live Cypher `MATCH (n {project_id:$projectId}) WHERE n.kind IS NOT NULL RETURN count(n)` | 假设变证据：9006 节点 0 个有 kind 属性 | 证实 SearchEntities 的 kind 字段/过滤从未生效（seam 出生即死） |
+| 20 | 修复：explorer 专用节点映射剥 embedding（+单测断言）；filterNeighborGraph 空边集改 `make([]GraphEdge,0)`；SearchEntities Cypher kind 走 label coalesce（共享根因修）；`go build && go test` | 三项修复 | 全部通过 |
