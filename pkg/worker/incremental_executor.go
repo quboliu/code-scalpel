@@ -89,8 +89,15 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 	}
 	defer cleanup()
 
+	if err := w.reconcileJobLanguageWithSource(ctx, job, sourceDir); err != nil {
+		return err
+	}
+
 	ir, runMeta, err := w.runAnalyzerForRun(ctx, sourceDir, job)
 	if err != nil {
+		return err
+	}
+	if err := validateAnalysisResult(job, ir); err != nil {
 		return err
 	}
 	applyAnalysisRunMetadata(run, runMeta)

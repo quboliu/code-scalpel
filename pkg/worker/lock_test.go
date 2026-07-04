@@ -30,14 +30,14 @@ func TestProjectLockAcquireRelease(t *testing.T) {
 	defer conn.Close()
 
 	projectID := uuid.New()
-	hi, lo := projectAdvisoryLockKeys(projectID)
+	key := projectAdvisoryLockKey(projectID)
 	w := &Worker{}
 
-	mock.ExpectExec(`SELECT pg_advisory_lock\(\$1, \$2\)`).
-		WithArgs(hi, lo).
+	mock.ExpectExec(`SELECT pg_advisory_lock\(\$1\)`).
+		WithArgs(key).
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectQuery(`SELECT pg_advisory_unlock\(\$1, \$2\)`).
-		WithArgs(hi, lo).
+	mock.ExpectQuery(`SELECT pg_advisory_unlock\(\$1\)`).
+		WithArgs(key).
 		WillReturnRows(sqlmock.NewRows([]string{"pg_advisory_unlock"}).AddRow(true))
 
 	if err := w.acquireProjectLock(context.Background(), conn, projectID); err != nil {
@@ -57,11 +57,11 @@ func TestReleaseProjectLockFalseFails(t *testing.T) {
 	defer conn.Close()
 
 	projectID := uuid.New()
-	hi, lo := projectAdvisoryLockKeys(projectID)
+	key := projectAdvisoryLockKey(projectID)
 	w := &Worker{}
 
-	mock.ExpectQuery(`SELECT pg_advisory_unlock\(\$1, \$2\)`).
-		WithArgs(hi, lo).
+	mock.ExpectQuery(`SELECT pg_advisory_unlock\(\$1\)`).
+		WithArgs(key).
 		WillReturnRows(sqlmock.NewRows([]string{"pg_advisory_unlock"}).AddRow(false))
 
 	if err := w.releaseProjectLock(context.Background(), conn, projectID); err == nil {

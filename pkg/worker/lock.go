@@ -3,8 +3,8 @@ package worker
 import (
 	"context"
 	"database/sql"
-	"encoding/binary"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
 	"time"
 
@@ -13,25 +13,24 @@ import (
 
 var lockHeartbeatInterval = 60 * time.Second
 
-func projectAdvisoryLockKeys(projectID uuid.UUID) (int64, int64) {
-	raw := projectID[:]
-	hi := int64(binary.BigEndian.Uint64(raw[0:8]))
-	lo := int64(binary.BigEndian.Uint64(raw[8:16]))
-	return hi, lo
+func projectAdvisoryLockKey(projectID uuid.UUID) int64 {
+	h := fnv.New64a()
+	_, _ = h.Write(projectID[:])
+	return int64(h.Sum64())
 }
 
 func (w *Worker) acquireProjectLock(ctx context.Context, conn *sql.Conn, projectID uuid.UUID) error {
-	hi, lo := projectAdvisoryLockKeys(projectID)
-	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1, $2)", hi, lo); err != nil {
+	key := projectAdvisoryLockKey(projectID)
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", key); err != nil {
 		return fmt.Errorf("acquire project advisory lock: %w", err)
 	}
 	return nil
 }
 
 func (w *Worker) releaseProjectLock(ctx context.Context, conn *sql.Conn, projectID uuid.UUID) error {
-	hi, lo := projectAdvisoryLockKeys(projectID)
+	key := projectAdvisoryLockKey(projectID)
 	var ok bool
-	if err := conn.QueryRowContext(ctx, "SELECT pg_advisory_unlock($1, $2)", hi, lo).Scan(&ok); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT pg_advisory_unlock($1)", key).Scan(&ok); err != nil {
 		return fmt.Errorf("release project advisory lock: %w", err)
 	}
 	if !ok {

@@ -22,6 +22,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	analyzerpkg "github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/graded"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/inventory"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
@@ -920,6 +921,60 @@ func (w *Worker) analyzerForJob(job *models.Job) Analyzer {
 	return w.analyzer
 }
 
+func (w *Worker) reconcileJobLanguageWithSource(ctx context.Context, job *models.Job, sourceDir string) error {
+	if w == nil || job == nil || !isPrimaryCodeAnalysisJob(job) {
+		return nil
+	}
+	current := strings.ToLower(strings.TrimSpace(job.Language))
+	if current == "" || current == analyzerpkg.LanguagePolyglot {
+		return nil
+	}
+	detected, err := detectPrimarySourceLanguage(sourceDir)
+	if err != nil {
+		return fmt.Errorf("detect source language: %w", err)
+	}
+	if detected == "" || detected == current {
+		return nil
+	}
+	if analyzerpkg.Resolve(w.registry, detected, w.engineFlagsForJob(job)) == nil {
+		w.logger.Warn("detected source language has no analyzer; keeping queued language",
+			"job_id", job.ID,
+			"project_id", job.ProjectID,
+			"queued_language", current,
+			"detected_language", detected)
+		return nil
+	}
+
+	w.logger.Info("reconciled analysis language from source inventory",
+		"job_id", job.ID,
+		"project_id", job.ProjectID,
+		"queued_language", current,
+		"detected_language", detected)
+	job.Language = detected
+	if w.db == nil {
+		return nil
+	}
+	if err := w.db.WithContext(ctx).Model(&models.Job{}).
+		Where("id = ?", job.ID).
+		Update("language", detected).Error; err != nil {
+		return fmt.Errorf("update job language: %w", err)
+	}
+	if err := w.db.WithContext(ctx).Model(&models.Project{}).
+		Where("id = ?", job.ProjectID).
+		Update("language", detected).Error; err != nil {
+		return fmt.Errorf("update project language: %w", err)
+	}
+	return nil
+}
+
+func detectPrimarySourceLanguage(sourceDir string) (string, error) {
+	inv, err := inventory.Scan(sourceDir)
+	if err != nil {
+		return "", err
+	}
+	return strings.ToLower(strings.TrimSpace(inv.PrimaryLanguage)), nil
+}
+
 func (w *Worker) engineFlagsForJob(job *models.Job) analyzerpkg.EngineFlags {
 	if w == nil {
 		return analyzerpkg.EngineFlags{}
@@ -1116,6 +1171,10 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 	}
 	defer cleanup()
 
+	if err := w.reconcileJobLanguageWithSource(ctx, job, tempDir); err != nil {
+		return err
+	}
+
 	if err := w.queue.UpdateProgress(ctx, job.ID.String(), 30); err != nil {
 		return fmt.Errorf("failed to update progress: %w", err)
 	}
@@ -1142,6 +1201,9 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 			return fmt.Errorf("analysis timed out")
 		}
 		return fmt.Errorf("analysis failed: %w", err)
+	}
+	if err := validateAnalysisResult(job, result); err != nil {
+		return err
 	}
 
 	if err := w.queue.UpdateProgress(ctx, job.ID.String(), 70); err != nil {
@@ -1227,6 +1289,42 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 	}
 
 	return nil
+}
+
+func validateAnalysisResult(job *models.Job, result *irv1.AnalysisResult) error {
+	if !isPrimaryCodeAnalysisJob(job) {
+		return nil
+	}
+	if result == nil {
+		return fmt.Errorf("analysis produced nil result")
+	}
+	if semanticEntityCount(result) == 0 {
+		return fmt.Errorf("analysis produced no semantic graph entities for language %q (files=%d, nodes=%d, edges=%d); refusing to mark code_analysis successful",
+			result.GetLanguage(),
+			result.GetMetrics().GetTotalFiles(),
+			len(result.GetNodes()),
+			len(result.GetEdges()))
+	}
+	return nil
+}
+
+func semanticEntityCount(result *irv1.AnalysisResult) int {
+	if result == nil {
+		return 0
+	}
+	count := 0
+	for _, node := range result.GetNodes() {
+		if node == nil {
+			continue
+		}
+		switch node.GetType() {
+		case irv1.NodeType_NODE_TYPE_UNSPECIFIED, irv1.NodeType_NODE_TYPE_FILE:
+			continue
+		default:
+			count++
+		}
+	}
+	return count
 }
 
 func graphStageProgress(progress neo4jclient.WriteProgress) int {

@@ -2,8 +2,14 @@ package worker
 
 import (
 	"context"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	analyzerpkg "github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	"github.com/quboliu/code-scalpel/backend/pkg/sandbox"
@@ -150,5 +156,88 @@ func TestRunAnalyzerForRunUsesResolvedAnalyzer(t *testing.T) {
 	}
 	if got.GetLanguage() != "java-sootup" {
 		t.Fatalf("runAnalyzerForRun language = %q, want resolved java-sootup", got.GetLanguage())
+	}
+}
+
+func TestReconcileJobLanguageWithSourceUsesDetectedCLanguage(t *testing.T) {
+	sourceDir := t.TempDir()
+	writeRouterTestFile(t, sourceDir, "doom.c", "int D_DoomMain(void) { return 0; }\n")
+	writeRouterTestFile(t, sourceDir, "doomdef.h", "#define DOOM 1\n")
+
+	registry := analyzerpkg.NewRegistry()
+	registry.Register(routerTestAnalyzer{language: analyzerpkg.LanguageC})
+	registry.Register(routerTestAnalyzer{language: analyzerpkg.LanguageCpp})
+	w := &Worker{
+		analyzer: routerTestAnalyzer{language: analyzerpkg.LanguageCpp},
+		registry: registry,
+		language: analyzerpkg.LanguageCpp,
+		logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	job := &models.Job{
+		ID:        uuid.New(),
+		ProjectID: uuid.New(),
+		JobType:   models.JobTypeCodeAnalysis,
+		Language:  analyzerpkg.LanguageCpp,
+	}
+
+	if err := w.reconcileJobLanguageWithSource(context.Background(), job, sourceDir); err != nil {
+		t.Fatalf("reconcileJobLanguageWithSource returned error: %v", err)
+	}
+	if job.Language != analyzerpkg.LanguageC {
+		t.Fatalf("job.Language = %q, want %q", job.Language, analyzerpkg.LanguageC)
+	}
+}
+
+func TestReconcileJobLanguageKeepsPolyglot(t *testing.T) {
+	sourceDir := t.TempDir()
+	writeRouterTestFile(t, sourceDir, "main.go", "package main\n")
+	w := &Worker{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	job := &models.Job{JobType: models.JobTypeCodeAnalysis, Language: analyzerpkg.LanguagePolyglot}
+
+	if err := w.reconcileJobLanguageWithSource(context.Background(), job, sourceDir); err != nil {
+		t.Fatalf("reconcileJobLanguageWithSource returned error: %v", err)
+	}
+	if job.Language != analyzerpkg.LanguagePolyglot {
+		t.Fatalf("job.Language = %q, want polyglot", job.Language)
+	}
+}
+
+func TestValidateAnalysisResultRejectsFileOnlyGraph(t *testing.T) {
+	err := validateAnalysisResult(&models.Job{JobType: models.JobTypeCodeAnalysis}, &irv1.AnalysisResult{
+		Language: analyzerpkg.LanguageCpp,
+		Nodes: []*irv1.Node{
+			{Id: "file:doomdef.h", Type: irv1.NodeType_NODE_TYPE_FILE},
+		},
+		Metrics: &irv1.AnalysisMetrics{TotalFiles: 1, TotalNodes: 1},
+	})
+	if err == nil {
+		t.Fatal("validateAnalysisResult error = nil, want file-only graph rejection")
+	}
+	if !strings.Contains(err.Error(), "no semantic graph entities") {
+		t.Fatalf("validateAnalysisResult error = %q, want semantic graph message", err)
+	}
+}
+
+func TestValidateAnalysisResultAcceptsSemanticNode(t *testing.T) {
+	err := validateAnalysisResult(&models.Job{JobType: models.JobTypeCodeAnalysis}, &irv1.AnalysisResult{
+		Language: analyzerpkg.LanguageC,
+		Nodes: []*irv1.Node{
+			{Id: "file:doom.c", Type: irv1.NodeType_NODE_TYPE_FILE},
+			{Id: "func:doom.c:D_DoomMain", Type: irv1.NodeType_NODE_TYPE_FUNCTION},
+		},
+	})
+	if err != nil {
+		t.Fatalf("validateAnalysisResult returned error: %v", err)
+	}
+}
+
+func writeRouterTestFile(t *testing.T, root, rel, content string) {
+	t.Helper()
+	path := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
 	}
 }
