@@ -658,6 +658,65 @@ services:
       - codescalpel
     restart: unless-stopped
 
+  worker-polyglot-runtime:
+    # Polyglot baseline worker: runs the structural orchestrator in the current
+    # backend image. Keep it in the main compose file so mixed-language projects
+    # are not picked up by stale worktree/orphan containers.
+    build:
+      context: ..
+      dockerfile: deployments/docker/Dockerfile.worker
+    image: code-scalpel-worker:latest
+    container_name: codescalpel-worker-polyglot
+    cpus: "1.0"
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 256
+    environment:
+      - LANGUAGE=polyglot
+      - CS_JAVA_ENGINE=false
+      - CS_JAVA_ENGINE_SOOT=false
+      - CS_RUST_ENGINE=false
+      - CS_TYPESCRIPT_ENGINE=false
+      - CS_JOERN_ENGINE=false
+      - WORKER_METRICS_PORT=9091
+      - WORKER_POOL_MIN_WORKERS=1
+      - WORKER_POOL_MAX_WORKERS=1
+      - WORKER_POOL_SCALE_INTERVAL=5s
+      - GRAPH_WRITE_MAX_CONCURRENCY=1
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=codescalpel
+      - DB_SSLMODE=disable
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USERNAME=neo4j
+      - NEO4J_PASSWORD=Admin123456!
+      - NEO4J_DATABASE=neo4j
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=admin
+      - MINIO_SECRET_KEY=Admin123456!
+      - MINIO_BUCKET=codescalpel
+      - MINIO_USE_SSL=false
+      - SANDBOX_MODE=container
+      - SANDBOX_TIMEOUT=15m
+      - SANDBOX_CPU_LIMIT=300
+      - SANDBOX_MEMORY_LIMIT=2147483648
+    ports:
+      - "9099:9091"
+    security_opt:
+      - seccomp=./seccomp/worker-seccomp.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - codescalpel
+    restart: unless-stopped
+
   generation-worker:
     # 复用 worker service 构建的镜像；在干净机器上也显式声明 build，
     # 避免 compose 尝试从 registry 拉取本地镜像名。
