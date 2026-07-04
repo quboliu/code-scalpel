@@ -135,10 +135,29 @@ func stringValue(value any) string {
 }
 
 func ensureProjectEvidence(e ProjectEvidence, track models.ArtifactTrack) error {
-	if len(e.Packages) == 0 {
-		return fmt.Errorf("%s artifact has zero graph evidence: ListPackages returned no packages", track)
+	if !hasProjectEvidence(e) {
+		return fmt.Errorf("%s artifact has zero graph evidence: no packages, hotspots, flows, complexity, or type/interface evidence", track)
 	}
 	return nil
+}
+
+func hasProjectEvidence(e ProjectEvidence) bool {
+	return len(e.Packages) > 0 ||
+		len(e.PackageRelations) > 0 ||
+		len(e.HotPackages) > 0 ||
+		len(e.HotFunctions) > 0 ||
+		len(e.CrossPackageCalls) > 0 ||
+		len(e.Coupling) > 0 ||
+		len(e.Complexity) > 0 ||
+		len(e.KeyFlows) > 0 ||
+		len(e.TypeRelations.Types) > 0 ||
+		len(e.TypeRelations.Relations) > 0 ||
+		len(e.InterfaceBoundary.Interfaces) > 0 ||
+		len(e.InterfaceBoundary.EntryFuncs) > 0 ||
+		e.Summary.Functions > 0 ||
+		e.Summary.Methods > 0 ||
+		e.Summary.Calls > 0 ||
+		e.Summary.References > 0
 }
 
 func evidenceFromStructure(structure ProjectStructure) ProjectEvidence {
@@ -376,6 +395,27 @@ func evidenceMeta(e ProjectEvidence) map[string]any {
 		"summary_method_count":       e.Summary.Methods,
 		"summary_call_count":         e.Summary.Calls,
 		"summary_reference_count":    e.Summary.References,
-		"grounding_primary_fact_api": "ListPackages",
+		"grounding_primary_fact_api": evidencePrimaryGrounding(e),
+	}
+}
+
+func evidencePrimaryGrounding(e ProjectEvidence) string {
+	switch {
+	case len(e.Packages) > 0:
+		return "ListPackages"
+	case len(e.PackageRelations) > 0 || len(e.CrossPackageCalls) > 0 || len(e.HotPackages) > 0 || len(e.HotFunctions) > 0:
+		return "GetProjectInsights"
+	case len(e.Coupling) > 0:
+		return "GetCouplingReport"
+	case len(e.Complexity) > 0:
+		return "GetComplexityReport"
+	case len(e.KeyFlows) > 0:
+		return "GetKeyFlows"
+	case len(e.TypeRelations.Types) > 0 || len(e.TypeRelations.Relations) > 0:
+		return "GetTypeRelations"
+	case len(e.InterfaceBoundary.Interfaces) > 0 || len(e.InterfaceBoundary.EntryFuncs) > 0:
+		return "GetInterfaceSurface"
+	default:
+		return "GetProjectInsights.Summary"
 	}
 }

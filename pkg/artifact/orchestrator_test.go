@@ -805,6 +805,51 @@ func TestDiagramHandlerInjectsEvidenceAndSpecifiedParadigm(t *testing.T) {
 	require.Equal(t, paradigmID, paradigm["id"])
 }
 
+func TestDiagramHandlerAllowsNonPackageGraphEvidence(t *testing.T) {
+	projectID := uuid.New()
+	provider := &fakeTextGenerationProvider{content: "flowchart TD\n  A[doom_main] --> B[render_loop]"}
+	handler := NewDiagramHandler(
+		fakeProjectInfoLoader{project: ProjectInfo{
+			ID:       projectID,
+			Name:     "id-Software/DOOM",
+			Language: "cpp",
+		}},
+		provider,
+		"fake-model",
+		&fakeSpacePublisher{},
+		&fakeDiagramPublisher{},
+	).WithProjectEvidence(fakeProjectEvidenceLoader{evidence: ProjectEvidence{
+		Summary: GraphEvidenceSummary{Functions: 128, Methods: 0},
+		HotFunctions: []HotspotEvidence{
+			{Name: "D_DoomMain", QualifiedName: "D_DoomMain", File: "linuxdoom-1.10/d_main.c", OutgoingCalls: 12},
+		},
+		Complexity: []ComplexityEvidence{
+			{Name: "G_Ticker", File: "linuxdoom-1.10/g_game.c", StartLine: 719, Complexity: 18},
+		},
+	}})
+
+	result, err := handler.Handle(context.Background(), models.ArtifactRun{
+		ID:              uuid.New(),
+		ProjectID:       projectID,
+		AnalysisVersion: "analysis-doom",
+		Track:           models.ArtifactTrackDiagram,
+		Status:          models.ArtifactRunStatusPending,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, models.ArtifactRunStatusSucceeded, result.Status)
+	require.Len(t, provider.requests, 1)
+	prompt := provider.requests[0].UserPrompt
+	for _, want := range []string{"functions=128", "D_DoomMain", "G_Ticker"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("diagram prompt missing %q:\n%s", want, prompt)
+		}
+	}
+	meta := result.Meta["evidence"].(map[string]any)
+	require.Equal(t, 0, meta["package_count"])
+	require.Equal(t, "GetProjectInsights", meta["grounding_primary_fact_api"])
+}
+
 type fakeEmbeddingGraph struct {
 	pages        [][]EmbeddingCandidate
 	ensureCalled bool
