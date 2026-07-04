@@ -35,6 +35,14 @@ func (testRequire) Equal(t *testing.T, want, got any) {
 	}
 }
 
+func TestProcessorDefaultTrackTimeoutsAreBounded(t *testing.T) {
+	p := NewProcessor(nil, nil)
+	require.Equal(t, 5*time.Minute, p.timeoutForTrack(models.ArtifactTrackEnrich))
+	require.Equal(t, 8*time.Minute, p.timeoutForTrack(models.ArtifactTrackLexicon))
+	require.Equal(t, 8*time.Minute, p.timeoutForTrack(models.ArtifactTrackProfile))
+	require.Equal(t, 5*time.Minute, p.timeoutForTrack(models.ArtifactTrackDiagram))
+}
+
 func (testRequire) Len(t *testing.T, value any, want int) {
 	t.Helper()
 	got := reflect.ValueOf(value).Len()

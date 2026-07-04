@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"testing"
+	"time"
 )
 
 func TestWorkerIncrementalEnabledDefaultFalse(t *testing.T) {
@@ -70,6 +71,35 @@ func TestWorkerEngineFlagsEnvTrue(t *testing.T) {
 	}
 	if !cfg.Worker.TypescriptEngine {
 		t.Fatal("Worker.TypescriptEngine = false, want true")
+	}
+}
+
+func TestWorkerArtifactTimeoutDefaultsAreBounded(t *testing.T) {
+	for _, key := range []string{
+		"ARTIFACT_ENRICH_TIMEOUT",
+		"ARTIFACT_LEXICON_TIMEOUT",
+		"ARTIFACT_PROFILE_TIMEOUT",
+		"ARTIFACT_DIAGRAM_TIMEOUT",
+	} {
+		restoreEnv(t, key)
+		os.Unsetenv(key)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Worker.ArtifactEnrichTimeout != 5*time.Minute {
+		t.Fatalf("ArtifactEnrichTimeout = %s, want 5m", cfg.Worker.ArtifactEnrichTimeout)
+	}
+	if cfg.Worker.ArtifactLexiconTimeout != 8*time.Minute {
+		t.Fatalf("ArtifactLexiconTimeout = %s, want 8m", cfg.Worker.ArtifactLexiconTimeout)
+	}
+	if cfg.Worker.ArtifactProfileTimeout != 8*time.Minute {
+		t.Fatalf("ArtifactProfileTimeout = %s, want 8m", cfg.Worker.ArtifactProfileTimeout)
+	}
+	if cfg.Worker.ArtifactDiagramTimeout != 5*time.Minute {
+		t.Fatalf("ArtifactDiagramTimeout = %s, want 5m", cfg.Worker.ArtifactDiagramTimeout)
 	}
 }
 

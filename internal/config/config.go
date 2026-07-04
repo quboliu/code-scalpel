@@ -193,10 +193,10 @@ type WorkerConfig struct {
 	ArtifactWorkerConcurrency  int           `env:"ARTIFACT_WORKER_CONCURRENCY" envDefault:"4"`
 	ArtifactHeartbeatInterval  time.Duration `env:"ARTIFACT_HEARTBEAT_INTERVAL" envDefault:"30s"`
 	ArtifactRecoveryInterval   time.Duration `env:"ARTIFACT_RECOVERY_INTERVAL" envDefault:"1m"`
-	ArtifactEnrichTimeout      time.Duration `env:"ARTIFACT_ENRICH_TIMEOUT" envDefault:"30m"`
-	ArtifactLexiconTimeout     time.Duration `env:"ARTIFACT_LEXICON_TIMEOUT" envDefault:"30m"`
-	ArtifactProfileTimeout     time.Duration `env:"ARTIFACT_PROFILE_TIMEOUT" envDefault:"15m"`
-	ArtifactDiagramTimeout     time.Duration `env:"ARTIFACT_DIAGRAM_TIMEOUT" envDefault:"10m"`
+	ArtifactEnrichTimeout      time.Duration `env:"ARTIFACT_ENRICH_TIMEOUT" envDefault:"5m"`
+	ArtifactLexiconTimeout     time.Duration `env:"ARTIFACT_LEXICON_TIMEOUT" envDefault:"8m"`
+	ArtifactProfileTimeout     time.Duration `env:"ARTIFACT_PROFILE_TIMEOUT" envDefault:"8m"`
+	ArtifactDiagramTimeout     time.Duration `env:"ARTIFACT_DIAGRAM_TIMEOUT" envDefault:"5m"`
 }
 
 // ServerConfig holds HTTP server configuration.

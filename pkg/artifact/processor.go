@@ -32,10 +32,10 @@ const (
 )
 
 var defaultTrackTimeouts = map[models.ArtifactTrack]time.Duration{
-	models.ArtifactTrackEnrich:  30 * time.Minute,
-	models.ArtifactTrackLexicon: 30 * time.Minute,
-	models.ArtifactTrackProfile: 15 * time.Minute,
-	models.ArtifactTrackDiagram: 10 * time.Minute,
+	models.ArtifactTrackEnrich:  5 * time.Minute,
+	models.ArtifactTrackLexicon: 8 * time.Minute,
+	models.ArtifactTrackProfile: 8 * time.Minute,
+	models.ArtifactTrackDiagram: 5 * time.Minute,
 }
 
 type Processor struct {
