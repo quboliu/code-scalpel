@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -20,6 +21,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	analyzerpkg "github.com/quboliu/code-scalpel/backend/pkg/analyzer"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/graded"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
@@ -85,6 +87,10 @@ type graphClient interface {
 	CreateSnapshot(ctx context.Context, snap *neo4jclient.Snapshot) error
 }
 
+type scopedGraphClient interface {
+	WriteIRIncrementalScoped(ctx context.Context, projectID string, result *irv1.AnalysisResult, scope neo4jclient.WriteScope, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error)
+}
+
 // Worker processes analysis jobs from the task queue.
 type Worker struct {
 	cfg                    config.WorkerConfig
@@ -129,6 +135,7 @@ type Worker struct {
 	closeProjectConnFunc         func(*sql.Conn) error
 	downloadSourceFunc           func(context.Context, *models.Job) (string, func(), error)
 	runAnalyzerFunc              func(context.Context, string, *models.Job) (*irv1.AnalysisResult, error)
+	runAnalyzerWithMetadataFunc  func(context.Context, string, *models.Job) (*irv1.AnalysisResult, analyzerpkg.RunMetadata, error)
 	computeFingerprintsForIRFunc func(context.Context, string, *irv1.AnalysisResult) (map[string]*models.ProjectFileFingerprint, error)
 }
 
@@ -789,9 +796,70 @@ func (w *Worker) analyzerForJob() Analyzer {
 		}
 	}
 	if resolved := analyzerpkg.Resolve(w.registry, lang, w.engineFlags); resolved != nil {
-		return resolved
+		return graded.Wrap(resolved, lang)
+	}
+	if az, ok := w.analyzer.(analyzerpkg.Analyzer); ok {
+		return graded.Wrap(az, lang)
 	}
 	return w.analyzer
+}
+
+func (w *Worker) writeIRIncrementalForJob(ctx context.Context, job *models.Job, result *irv1.AnalysisResult, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error) {
+	if w == nil || w.neo4j == nil {
+		return nil, fmt.Errorf("neo4j client is nil")
+	}
+	if job == nil {
+		return nil, fmt.Errorf("job is nil")
+	}
+	scope, scopedWrite := graphWriteScope(job, result)
+	if scopedWrite {
+		if scoped, ok := w.neo4j.(scopedGraphClient); ok {
+			return scoped.WriteIRIncrementalScoped(ctx, job.ProjectID.String(), result, scope, report)
+		}
+	}
+	return w.neo4j.WriteIRIncremental(ctx, job.ProjectID.String(), result, report)
+}
+
+func graphWriteScope(job *models.Job, result *irv1.AnalysisResult) (neo4jclient.WriteScope, bool) {
+	language := ""
+	if result != nil {
+		language = strings.ToLower(strings.TrimSpace(result.GetLanguage()))
+	}
+	if language == "" && job != nil {
+		language = strings.ToLower(strings.TrimSpace(job.Language))
+	}
+	if language == "" || language == analyzerpkg.LanguagePolyglot || !hasExplicitAnalysisScope(result, language) {
+		return neo4jclient.WriteScope{}, false
+	}
+	return neo4jclient.WriteScope{Language: language}, true
+}
+
+func hasExplicitAnalysisScope(result *irv1.AnalysisResult, language string) bool {
+	if result == nil {
+		return false
+	}
+	for _, node := range result.GetNodes() {
+		if scopedProperties(node.GetProperties(), language) {
+			return true
+		}
+	}
+	for _, edge := range result.GetEdges() {
+		if scopedProperties(edge.GetProperties(), language) {
+			return true
+		}
+	}
+	return false
+}
+
+func scopedProperties(props map[string]string, language string) bool {
+	if strings.TrimSpace(props["analysis_scope"]) == "" {
+		return false
+	}
+	if language == "" {
+		return true
+	}
+	propLanguage := strings.ToLower(strings.TrimSpace(props["language"]))
+	return propLanguage == "" || propLanguage == language
 }
 
 // runHeartbeat sends periodic heartbeats to prevent job timeout.
@@ -990,10 +1058,9 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 	projectIDStr := job.ProjectID.String()
 
 	// Use incremental write to preserve history and enable version diffing.
-	writeStats, err := w.neo4j.WriteIRIncremental(ctx, projectIDStr, result, func(progress neo4jclient.WriteProgress) {
-		if err := w.queue.UpdateProgress(ctx, job.ID.String(), graphStageProgress(progress)); err != nil {
-			w.logger.Warn("failed to update graph write progress", "job_id", job.ID, "error", err)
-		}
+	graphProgressReporter := newJobProgressReporter(w.queue, job.ID.String(), w.logger, 70)
+	writeStats, err := w.writeIRIncrementalForJob(ctx, job, result, func(progress neo4jclient.WriteProgress) {
+		graphProgressReporter.report(ctx, graphStageProgress(progress))
 	})
 	if err != nil {
 		return fmt.Errorf("failed to write to Neo4j: %w", err)

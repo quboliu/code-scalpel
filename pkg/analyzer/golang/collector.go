@@ -103,13 +103,17 @@ type ParamInfo struct {
 
 // FunctionInfo contains information about a function
 type FunctionInfo struct {
-	Name      string
-	Signature string
-	Position  string
-	Receiver  string // For methods
-	Params    []ParamInfo
-	Results   []ParamInfo
-	Variadic  bool
+	Name                 string
+	Signature            string
+	Position             string
+	Receiver             string // For methods
+	Params               []ParamInfo
+	Results              []ParamInfo
+	Variadic             bool
+	Promoted             bool
+	PromotedFrom         string
+	PromotedFromID       string
+	PromotedFromPosition string
 }
 
 // CallGraphInfo contains call graph information
@@ -288,12 +292,7 @@ func (c *Collector) collectPackageInfo(pkg *packages.Package) *PackageInfo {
 					UnderlyingKind: underlyingKind(underlying),
 					UnderlyingType: underlying.String(),
 				}
-				// Collect methods on named type
-				if named != nil {
-					for i := 0; i < named.NumMethods(); i++ {
-						info.Methods = append(info.Methods, c.collectFunctionInfo(named.Method(i)))
-					}
-				}
+				info.Methods = c.collectTypeMethods(named, obj.Pkg().Path(), obj.Name())
 				pkgInfo.NamedTypes = append(pkgInfo.NamedTypes, info)
 			}
 		case *types.Func:
@@ -363,14 +362,7 @@ func (c *Collector) collectTypeInfo(obj *types.TypeName, named *types.Named) Typ
 		Fields:   make([]FieldInfo, 0),
 	}
 
-	// Collect methods when available (aliases may not have a named type)
-	if named != nil {
-		for i := 0; i < named.NumMethods(); i++ {
-			method := named.Method(i)
-			methodInfo := c.collectFunctionInfo(method)
-			typeInfo.Methods = append(typeInfo.Methods, methodInfo)
-		}
-	}
+	typeInfo.Methods = c.collectTypeMethods(named, obj.Pkg().Path(), obj.Name())
 
 	// Collect struct fields
 	if named != nil {
@@ -394,6 +386,60 @@ func (c *Collector) collectTypeInfo(obj *types.TypeName, named *types.Named) Typ
 	}
 
 	return typeInfo
+}
+
+// collectTypeMethods returns the effective methods of a named type, including
+// promoted methods made available through embedded fields. The local receiver
+// is always the owner type, so downstream METHOD ids and CFG ids stay aligned.
+func (c *Collector) collectTypeMethods(named *types.Named, ownerPkgPath, ownerReceiver string) []FunctionInfo {
+	if named == nil || c == nil || c.prog == nil {
+		return nil
+	}
+
+	seen := make(map[string]bool)
+	methods := make([]FunctionInfo, 0, named.NumMethods())
+	for _, recvType := range []types.Type{named, types.NewPointer(named)} {
+		mset := c.prog.MethodSets.MethodSet(recvType)
+		for i := 0; i < mset.Len(); i++ {
+			sel := mset.At(i)
+			fn, ok := sel.Obj().(*types.Func)
+			if !ok || fn == nil {
+				continue
+			}
+			id := methodNodeID(ownerPkgPath, ownerReceiver, fn.Name())
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			methods = append(methods, c.collectSelectedMethodInfo(sel, ownerPkgPath, ownerReceiver))
+		}
+	}
+	return methods
+}
+
+func (c *Collector) collectSelectedMethodInfo(sel *types.Selection, ownerPkgPath, ownerReceiver string) FunctionInfo {
+	fn, ok := sel.Obj().(*types.Func)
+	if !ok || fn == nil {
+		return FunctionInfo{}
+	}
+	info := c.collectFunctionInfo(fn)
+	info.Receiver = ownerReceiver
+	if !isPromotedSelection(sel) {
+		return info
+	}
+
+	info.Promoted = true
+	info.PromotedFromPosition = info.Position
+	info.Position = ""
+	info.PromotedFrom = promotedFromQualifiedName(fn)
+	info.PromotedFromID = promotedFromMethodID(fn)
+	if info.PromotedFrom == "" {
+		info.PromotedFrom = methodQualifiedName(ownerPkgPath, ownerReceiver, info.Name)
+	}
+	if info.PromotedFromID == "" {
+		info.PromotedFromID = methodNodeID(ownerPkgPath, ownerReceiver, info.Name)
+	}
+	return info
 }
 
 // collectFunctionInfo collects information about a function

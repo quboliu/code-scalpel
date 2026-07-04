@@ -67,7 +67,7 @@ func extractDataFlow(prog *ssa.Program, pkgs []*packages.Package) *DataFlowInfo 
 		for _, member := range pkg.Members {
 			switch m := member.(type) {
 			case *ssa.Function:
-				funcID := fmt.Sprintf("func:%s.%s", pkgPath, m.Name())
+				funcID := functionNodeID(pkgPath, m.Name())
 				extractFuncDataFlow(m, funcID, addEdge)
 
 			case *ssa.Type:
@@ -80,8 +80,10 @@ func extractDataFlow(prog *ssa.Program, pkgs []*packages.Package) *DataFlowInfo 
 						if fn == nil || fn.Blocks == nil {
 							continue
 						}
-						recv := baseTypeName(sel.Recv().String())
-						funcID := fmt.Sprintf("method:%s.%s.%s", pkgPath, recv, fn.Name())
+						funcID, _, _ := methodIdentityFromSelection(pkgPath, sel)
+						if funcID == "" {
+							continue
+						}
 						extractFuncDataFlow(fn, funcID, addEdge)
 					}
 				}
@@ -184,7 +186,7 @@ func resolveGlobalID(g *ssa.Global) string {
 	if g.Pkg == nil || g.Pkg.Pkg == nil {
 		return ""
 	}
-	return fmt.Sprintf("var:%s.%s", g.Pkg.Pkg.Path(), g.Name())
+	return variableNodeID(g.Pkg.Pkg.Path(), g.Name())
 }
 
 // isStoredTo checks whether the FieldAddr result is used as the address of a Store.

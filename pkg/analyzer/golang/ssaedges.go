@@ -52,7 +52,7 @@ func extractSSAEdges(prog *ssa.Program, pkgs []*packages.Package) []SSAEdgeInfo 
 		for _, member := range pkg.Members {
 			switch m := member.(type) {
 			case *ssa.Function:
-				funcID := fmt.Sprintf("func:%s.%s", pkgPath, m.Name())
+				funcID := functionNodeID(pkgPath, m.Name())
 				scanSSAEdges(m, funcID, pkgPath, add)
 			case *ssa.Type:
 				named := m.Object().Type()
@@ -63,8 +63,10 @@ func extractSSAEdges(prog *ssa.Program, pkgs []*packages.Package) []SSAEdgeInfo 
 						if fn == nil || fn.Blocks == nil {
 							continue
 						}
-						recv := baseTypeName(mset.At(i).Recv().String())
-						funcID := fmt.Sprintf("method:%s.%s.%s", pkgPath, recv, fn.Name())
+						funcID, _, _ := methodIdentityFromSelection(pkgPath, mset.At(i))
+						if funcID == "" {
+							continue
+						}
 						scanSSAEdges(fn, funcID, pkgPath, add)
 					}
 				}
@@ -90,7 +92,7 @@ func scanSSAEdges(fn *ssa.Function, funcID, pkgPath string, add func(string, str
 		}
 		// For closures, the captured variable name is the FreeVar name.
 		// We can try to resolve it as a package-level variable.
-		varID := fmt.Sprintf("var:%s.%s", pkgPath, fv.Name())
+		varID := variableNodeID(pkgPath, fv.Name())
 		add(funcID, varID, irv1.EdgeType_EDGE_TYPE_CAPTURES)
 	}
 

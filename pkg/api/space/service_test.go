@@ -62,6 +62,36 @@ func TestCleanSpacePath(t *testing.T) {
 	}
 }
 
+func TestProfileGroupFromArtifactRunPreservesQueuedAndRunningStates(t *testing.T) {
+	projectID := uuid.New()
+	runID := uuid.New()
+	cases := []struct {
+		name      string
+		runStatus models.ArtifactRunStatus
+		want      string
+	}{
+		{"pending is queued", models.ArtifactRunStatusPending, models.SpaceProfileStatusQueued},
+		{"running is generating", models.ArtifactRunStatusRunning, models.SpaceProfileStatusGenerating},
+		{"failed is failed", models.ArtifactRunStatusFailed, models.SpaceProfileStatusFailed},
+		{"succeeded is ready", models.ArtifactRunStatusSucceeded, models.SpaceProfileStatusReady},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			group := profileGroupFromArtifactRun(projectID, models.ArtifactRun{
+				ID:              runID,
+				ProjectID:       projectID,
+				AnalysisVersion: "analysis",
+				Track:           models.ArtifactTrackProfile,
+				Status:          tc.runStatus,
+				ArtifactMeta:    "{}",
+			}, nil, nil)
+			if group.Status != tc.want {
+				t.Fatalf("status = %s, want %s", group.Status, tc.want)
+			}
+		})
+	}
+}
+
 func TestIsSubPath(t *testing.T) {
 	cases := []struct {
 		base, candidate string

@@ -71,6 +71,11 @@ func testArtifactDB(t *testing.T) *gorm.DB {
 			status text NOT NULL,
 			job_type text NOT NULL,
 			priority integer NOT NULL DEFAULT 5,
+			queue_lane text NOT NULL DEFAULT 'interactive',
+			available_at datetime,
+			max_attempts integer NOT NULL DEFAULT 0,
+			error_class text NOT NULL DEFAULT 'unknown',
+			worker_id text,
 			language text NOT NULL,
 			commit_hash text,
 			analyzer_version text,
@@ -132,6 +137,35 @@ func TestOrchestratorDispatchIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestOrchestratorDispatchInheritsBatchLaneFromSourceJob(t *testing.T) {
+	db := testArtifactDB(t)
+	orchestrator := NewOrchestrator(db, nil)
+	ctx := context.Background()
+	projectID := uuid.New()
+	sourceJobID := uuid.New()
+	require.NoError(t, db.Create(&models.Job{
+		ID:        sourceJobID,
+		ProjectID: projectID,
+		Status:    models.JobStatusSuccess,
+		JobType:   models.JobTypeCodeAnalysis,
+		Priority:  models.PriorityDefault,
+		QueueLane: models.JobQueueLaneBatch,
+		Language:  "go",
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}).Error)
+
+	_, err := orchestrator.Dispatch(ctx, projectID, sourceJobID.String())
+	require.NoError(t, err)
+
+	var jobs []models.Job
+	require.NoError(t, db.Where("job_type IN ?", artifactJobTypes()).Find(&jobs).Error)
+	require.Len(t, jobs, 4)
+	for _, job := range jobs {
+		require.Equal(t, models.JobQueueLaneBatch, job.QueueLane)
+	}
+}
+
 func TestProcessorIsolatesTrackFailure(t *testing.T) {
 	db := testArtifactDB(t)
 	ctx := context.Background()
@@ -158,10 +192,63 @@ func TestProcessorIsolatesTrackFailure(t *testing.T) {
 		runs[run.Track] = run
 	}
 	require.Equal(t, models.ArtifactRunStatusSucceeded, runs[models.ArtifactTrackEnrich].Status)
-	require.Equal(t, models.ArtifactRunStatusFailed, runs[models.ArtifactTrackLexicon].Status)
-	require.Equal(t, models.ArtifactRunStatusFailed, runs[models.ArtifactTrackProfile].Status)
+	require.Equal(t, models.ArtifactRunStatusPending, runs[models.ArtifactTrackLexicon].Status)
+	require.Equal(t, models.ArtifactRunStatusPending, runs[models.ArtifactTrackProfile].Status)
 	require.Equal(t, models.ArtifactRunStatusSkipped, runs[models.ArtifactTrackDiagram].Status)
-	require.Equal(t, 3, runs[models.ArtifactTrackLexicon].Attempt)
+	require.Equal(t, 1, runs[models.ArtifactTrackLexicon].Attempt)
+	var lexiconJob models.Job
+	require.NoError(t, db.First(&lexiconJob, "id = ?", *runs[models.ArtifactTrackLexicon].JobID).Error)
+	require.Equal(t, models.JobStatusPending, lexiconJob.Status)
+	require.Equal(t, models.JobErrorClassRetryable, lexiconJob.ErrorClass)
+	if lexiconJob.AvailableAt == nil || !lexiconJob.AvailableAt.After(time.Now().UTC()) {
+		t.Fatalf("lexicon retry available_at = %v, want future timestamp", lexiconJob.AvailableAt)
+	}
+}
+
+func TestProcessorFailsTerminalOrExhaustedJobWithoutHotLoop(t *testing.T) {
+	db := testArtifactDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	_, _, err := NewOrchestrator(db, nil).DispatchTrack(ctx, projectID, "analysis-terminal", models.ArtifactTrackEnrich)
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&models.Job{}).
+		Where("job_type = ?", models.JobTypeArtifactEnrich).
+		Update("max_attempts", 1).Error)
+
+	processor := NewProcessor(db, map[models.ArtifactTrack]Handler{
+		models.ArtifactTrackEnrich: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+			return HandlerResult{}, errors.New("temporary provider down")
+		}),
+	})
+	processor.processAvailable(ctx)
+
+	var run models.ArtifactRun
+	require.NoError(t, db.First(&run, "track = ?", models.ArtifactTrackEnrich).Error)
+	require.Equal(t, models.ArtifactRunStatusFailed, run.Status)
+	var job models.Job
+	require.NoError(t, db.First(&job, "id = ?", *run.JobID).Error)
+	require.Equal(t, models.JobStatusFailed, job.Status)
+	require.Equal(t, models.JobErrorClassRetryable, job.ErrorClass)
+}
+
+func TestProcessorClaimsInteractiveBeforeOlderBatch(t *testing.T) {
+	db := testArtifactDB(t)
+	ctx := context.Background()
+	batchProject := uuid.New()
+	interactiveProject := uuid.New()
+	_, _, err := NewOrchestrator(db, nil).DispatchTrackWithLane(ctx, batchProject, "analysis-batch", models.ArtifactTrackEnrich, models.JobQueueLaneBatch)
+	require.NoError(t, err)
+	_, _, err = NewOrchestrator(db, nil).DispatchTrackWithLane(ctx, interactiveProject, "analysis-interactive", models.ArtifactTrackEnrich, models.JobQueueLaneInteractive)
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&models.Job{}).
+		Where("project_id = ?", batchProject).
+		Update("created_at", time.Now().UTC().Add(-time.Hour)).Error)
+
+	job, ok, err := NewProcessor(db, nil).claimNextJob(ctx)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, interactiveProject, job.ProjectID)
+	require.Equal(t, models.JobQueueLaneInteractive, job.QueueLane)
 }
 
 func TestProcessorDefersProfileUntilDependenciesSucceeded(t *testing.T) {
@@ -214,7 +301,7 @@ func TestProcessorDefersProfileUntilDependenciesSucceeded(t *testing.T) {
 	}
 }
 
-func TestProcessorTimeoutRequeuesRunAndJobConsistently(t *testing.T) {
+func TestProcessorTimeoutRequeuesRunAndJobWithBackoff(t *testing.T) {
 	db := testArtifactDB(t)
 	ctx := context.Background()
 	projectID := uuid.New()
@@ -233,12 +320,18 @@ func TestProcessorTimeoutRequeuesRunAndJobConsistently(t *testing.T) {
 
 	var run models.ArtifactRun
 	require.NoError(t, db.First(&run, "track = ?", models.ArtifactTrackEnrich).Error)
-	require.Equal(t, models.ArtifactRunStatusFailed, run.Status)
-	require.Equal(t, 3, run.Attempt)
+	require.Equal(t, models.ArtifactRunStatusPending, run.Status)
+	require.Equal(t, 1, run.Attempt)
 	var job models.Job
 	require.NoError(t, db.First(&job, "id = ?", *run.JobID).Error)
-	require.Equal(t, models.JobStatusFailed, job.Status)
-	require.Equal(t, 3, job.Attempts)
+	require.Equal(t, models.JobStatusPending, job.Status)
+	require.Equal(t, 1, job.Attempts)
+	if job.AvailableAt == nil || !job.AvailableAt.After(time.Now().UTC()) {
+		t.Fatalf("retry available_at = %v, want future timestamp", job.AvailableAt)
+	}
+	_, ok, err := processor.claimNextJob(ctx)
+	require.NoError(t, err)
+	require.False(t, ok)
 }
 
 func TestProcessorReconcilesRunningRunWithPendingJob(t *testing.T) {

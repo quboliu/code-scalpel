@@ -18,11 +18,12 @@ const (
 	LanguageRust       = "rust"
 	LanguageTypescript = "typescript"
 	LanguageJavascript = "javascript"
+	LanguagePolyglot   = "polyglot"
 )
 
 // SupportedLanguages returns all supported language identifiers.
 func SupportedLanguages() []string {
-	return []string{LanguageGo, LanguageJava, LanguagePython, LanguageC, LanguageCpp, LanguageRust, LanguageTypescript, LanguageJavascript}
+	return []string{LanguageGo, LanguageJava, LanguagePython, LanguageC, LanguageCpp, LanguageRust, LanguageTypescript, LanguageJavascript, LanguagePolyglot}
 }
 
 // Analyzer defines the interface for language-specific code analyzers.

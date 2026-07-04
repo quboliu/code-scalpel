@@ -19,9 +19,11 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/graded"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javajdt"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javasoot"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/joern"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/polyglot"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/rustanalyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/typescript"
@@ -116,6 +118,10 @@ func run() int {
 		TypescriptEngine: cfg.Worker.TypescriptEngine,
 		JoernEngine:      cfg.Worker.JoernEngine,
 	}
+	analyzer.DefaultRegistry.Register(polyglot.New(polyglot.Config{
+		Registry: analyzer.DefaultRegistry,
+		Flags:    engineFlags,
+	}))
 
 	// Get analyzer for language
 	az := analyzer.Resolve(analyzer.DefaultRegistry, lang, engineFlags)
@@ -126,6 +132,7 @@ func run() int {
 		logger.Info("supported languages", "languages", supported)
 		return 1
 	}
+	az = graded.Wrap(az, lang)
 
 	// Connect to PostgreSQL
 	db, err := database.Connect(cfg.Database)

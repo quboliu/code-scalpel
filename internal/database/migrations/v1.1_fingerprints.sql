@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS analysis_runs (
     source_version        VARCHAR(128) NOT NULL,
     update_decision       VARCHAR(16) NOT NULL DEFAULT 'pending',
     graph_write_status    VARCHAR(16) NOT NULL DEFAULT 'pending',
+    fidelity_tier         VARCHAR(32) NOT NULL DEFAULT 'unknown',
+    analyzer_key          VARCHAR(96),
+    analysis_stage        VARCHAR(64) NOT NULL DEFAULT 'pending',
+    failure_class         VARCHAR(64),
+    failure_stage         VARCHAR(64),
+    capability_manifest   JSONB NOT NULL DEFAULT '{}'::jsonb,
+    diagnostics_json      JSONB NOT NULL DEFAULT '[]'::jsonb,
     started_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at          TIMESTAMPTZ,
     fingerprints_saved_at TIMESTAMPTZ,
@@ -45,6 +52,12 @@ CREATE TABLE IF NOT EXISTS analysis_runs (
         graph_write_status IN ('pending', 'in_progress', 'completed', 'failed')
     ),
 
+    -- Fidelity tier is deliberately coarse-grained: UI/API can distinguish
+    -- structural results from semantic/deep results without knowing analyzer internals.
+    CONSTRAINT chk_fidelity_tier CHECK (
+        fidelity_tier IN ('unknown', 'structural', 'semantic', 'compiled')
+    ),
+
     -- 关键纪律：fingerprints 必须先于 completion 保存（避坑 UA #153）
     -- DB 层 CHECK 物理保证，应用层别动顺序
     CONSTRAINT chk_fingerprints_before_completion CHECK (
@@ -57,6 +70,9 @@ CREATE TABLE IF NOT EXISTS analysis_runs (
 CREATE INDEX IF NOT EXISTS idx_analysis_runs_project_id ON analysis_runs(project_id);
 CREATE INDEX IF NOT EXISTS idx_analysis_runs_job_id     ON analysis_runs(job_id);
 CREATE INDEX IF NOT EXISTS idx_analysis_runs_status     ON analysis_runs(graph_write_status);
+CREATE INDEX IF NOT EXISTS idx_analysis_runs_fidelity   ON analysis_runs(fidelity_tier);
+CREATE INDEX IF NOT EXISTS idx_analysis_runs_stage      ON analysis_runs(analysis_stage);
+CREATE INDEX IF NOT EXISTS idx_analysis_runs_failure_class ON analysis_runs(failure_class);
 
 -- ============================================================================
 -- 2. project_file_fingerprints —— 文件级 content_hash 基线

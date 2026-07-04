@@ -46,6 +46,9 @@ func TestCreateZipUploadJobStoresCurrentSourceFingerprint(t *testing.T) {
 	if job.Status != models.JobStatusPending {
 		t.Fatalf("job.Status = %q, want pending", job.Status)
 	}
+	if job.QueueLane != models.JobQueueLaneInteractive {
+		t.Fatalf("job.QueueLane = %q, want interactive", job.QueueLane)
+	}
 
 	var persisted models.Job
 	if err := db.First(&persisted, "id = ?", job.ID.String()).Error; err != nil {
@@ -53,6 +56,9 @@ func TestCreateZipUploadJobStoresCurrentSourceFingerprint(t *testing.T) {
 	}
 	if persisted.CommitHash != "etag-1:42" {
 		t.Fatalf("persisted CommitHash = %q, want source fingerprint", persisted.CommitHash)
+	}
+	if persisted.QueueLane != models.JobQueueLaneInteractive {
+		t.Fatalf("persisted QueueLane = %q, want interactive", persisted.QueueLane)
 	}
 }
 
@@ -139,6 +145,11 @@ func newJobServiceTestDB(t *testing.T) *gorm.DB {
 		status text not null,
 		job_type text not null,
 		priority integer,
+		queue_lane text not null default 'interactive',
+		available_at datetime,
+		max_attempts integer not null default 0,
+		error_class text not null default 'unknown',
+		worker_id text,
 		language text not null,
 		commit_hash text,
 		analyzer_version text,

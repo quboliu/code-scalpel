@@ -68,6 +68,9 @@ func TestEnsureDemoCodesetFromLocalArchiveCreatesProjectSourceAndJob(t *testing.
 	if job.Status != models.JobStatusPending {
 		t.Fatalf("job status = %s, want %s", job.Status, models.JobStatusPending)
 	}
+	if job.QueueLane != models.JobQueueLaneBatch {
+		t.Fatalf("job queue lane = %s, want %s", job.QueueLane, models.JobQueueLaneBatch)
+	}
 	if job.CommitHash == "" {
 		t.Fatalf("expected source fingerprint in commit hash")
 	}

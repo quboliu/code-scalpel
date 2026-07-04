@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 	sitter "github.com/tree-sitter/go-tree-sitter"
@@ -17,6 +18,8 @@ import (
 type Parser struct {
 	parser *sitter.Parser
 	lang   *sitter.Language
+	mu     sync.Mutex
+	closed bool
 }
 
 // NewParser creates a new tree-sitter parser for the given language.
@@ -31,6 +34,34 @@ func NewParser(lang *sitter.Language) *Parser {
 	}
 }
 
+// Clone returns a fresh parser for the same grammar. Tree-sitter parser
+// instances carry mutable native state and must not be shared across
+// concurrent analysis jobs.
+func (p *Parser) Clone() *Parser {
+	if p == nil {
+		return nil
+	}
+	return NewParser(p.lang)
+}
+
+// Close releases the underlying native tree-sitter parser. It is safe to call
+// multiple times.
+func (p *Parser) Close() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	p.closed = true
+	if p.parser != nil {
+		p.parser.Close()
+		p.parser = nil
+	}
+}
+
 // ParseFile parses a single file and returns its AST.
 func (p *Parser) ParseFile(ctx context.Context, filePath string) (*sitter.Tree, []byte, error) {
 	content, err := os.ReadFile(filePath)
@@ -38,6 +69,11 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*sitter.Tree, 
 		return nil, nil, fmt.Errorf("failed to read file: %w", err)
 	}
 
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || p.parser == nil {
+		return nil, nil, fmt.Errorf("parser is closed")
+	}
 	tree := p.parser.Parse(content, nil)
 	if tree == nil {
 		return nil, nil, fmt.Errorf("failed to parse file")
@@ -103,9 +139,11 @@ func CreateNode(nodeType irv1.NodeType, id, name, qualifiedName, filePath string
 		Name:          name,
 		QualifiedName: qualifiedName,
 		Location: &irv1.Location{
-			FilePath:  filePath,
-			StartLine: startLine,
-			EndLine:   endLine,
+			FilePath:    filePath,
+			StartLine:   startLine,
+			StartColumn: 1,
+			EndLine:     endLine,
+			EndColumn:   1,
 		},
 		Properties: make(map[string]string),
 	}
@@ -114,9 +152,10 @@ func CreateNode(nodeType irv1.NodeType, id, name, qualifiedName, filePath string
 // CreateEdge creates an IR edge.
 func CreateEdge(edgeType irv1.EdgeType, sourceID, targetID string) *irv1.Edge {
 	return &irv1.Edge{
-		SourceId: sourceID,
-		TargetId: targetID,
-		Type:     edgeType,
+		SourceId:   sourceID,
+		TargetId:   targetID,
+		Type:       edgeType,
+		Properties: defaultEdgeProperties(),
 	}
 }
 

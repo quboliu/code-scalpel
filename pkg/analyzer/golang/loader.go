@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -29,7 +31,9 @@ type LoadConfig struct {
 //   - Sets GOTOOLCHAIN=local to prevent automatic toolchain downloads when
 //     the project's go.mod declares a newer Go version than what's installed.
 //     This ensures analysis works even on Go master branch or future versions.
-//   - Sets GOFLAGS=-mod=mod to allow go.sum modifications if needed.
+//   - Runs package loading offline: no module proxy, checksum DB, direct VCS
+//     fetches, or go.sum rewrites. Missing external dependencies should fail
+//     fast instead of turning repository analysis into a network operation.
 //   - Tolerates per-package errors (e.g. cgo, assembly, missing tools) and
 //     returns all successfully loaded packages. Only returns an error if
 //     zero packages could be loaded.
@@ -47,14 +51,14 @@ func LoadPackages(cfg LoadConfig) ([]*packages.Package, error) {
 	// Build environment:
 	// - GOTOOLCHAIN=local prevents downloading unavailable toolchains
 	//   (e.g. when analyzing Go master branch with go 1.27 on Go 1.26)
-	// - GOFLAGS=-mod=mod allows modifying go.sum if necessary
-	// - GOWORK=off disables workspace mode（与 -mod=mod 冲突会导致
-	//   "go: -mod may only be set to readonly or vendor when in workspace mode" 错误，
-	//   实测 prometheus 等带 go.work 的项目分析失败）。
-	env := append(os.Environ(), cfg.Env...)
-	env = appendEnvIfMissing(env, "GOTOOLCHAIN", "local")
-	env = appendEnvIfMissing(env, "GOFLAGS", "-mod=mod")
-	env = appendEnvIfMissing(env, "GOWORK", "off")
+	// - GOFLAGS uses local vendor/ when present, otherwise -mod=readonly to
+	//   prevent extracted uploads from being mutated.
+	// - GOPROXY/GOSUMDB/GOVCS disable module network access. In polyglot
+	//   analysis, callers can fall back to TreeSitter when precise SSA loading
+	//   is impossible with local module state.
+	// - GOWORK=off disables workspace mode so package loading observes the
+	//   selected module root instead of an enclosing workspace from the archive.
+	env := offlineGoEnv(cfg.Dir, cfg.Env)
 
 	pkgConfig := &packages.Config{
 		Mode:    mode,
@@ -110,15 +114,47 @@ func LoadPackages(cfg LoadConfig) ([]*packages.Package, error) {
 	return valid, nil
 }
 
-// appendEnvIfMissing appends key=value to env only if key is not already set.
-func appendEnvIfMissing(env []string, key, value string) []string {
+func offlineGoEnv(dir string, extra []string) []string {
+	env := mergeEnv(os.Environ(), extra)
+	env = setEnv(env, "GOTOOLCHAIN", "local")
+	env = setEnv(env, "GOFLAGS", offlineGoFlags(dir))
+	env = setEnv(env, "GOWORK", "off")
+	env = setEnv(env, "GOPROXY", "off")
+	env = setEnv(env, "GOSUMDB", "off")
+	env = setEnv(env, "GOVCS", "*:off")
+	return env
+}
+
+func mergeEnv(base, extra []string) []string {
+	env := append([]string(nil), base...)
+	for _, entry := range extra {
+		key, value, ok := strings.Cut(entry, "=")
+		if !ok || key == "" {
+			env = append(env, entry)
+			continue
+		}
+		env = setEnv(env, key, value)
+	}
+	return env
+}
+
+func setEnv(env []string, key, value string) []string {
 	prefix := key + "="
+	next := env[:0]
 	for _, e := range env {
 		if len(e) >= len(prefix) && e[:len(prefix)] == prefix {
-			return env // already set
+			continue
 		}
+		next = append(next, e)
 	}
-	return append(env, prefix+value)
+	return append(next, prefix+value)
+}
+
+func offlineGoFlags(dir string) string {
+	if _, err := os.Stat(filepath.Join(dir, "vendor", "modules.txt")); err == nil {
+		return "-mod=vendor"
+	}
+	return "-mod=readonly"
 }
 
 // FreeNonRootSyntax 释放非 root 包（transitive deps）的 AST 与 TypesInfo 内存。

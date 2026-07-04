@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	tree_sitter_python "github.com/tree-sitter/tree-sitter-python/bindings/go"
@@ -31,39 +32,44 @@ func NewPythonAnalyzer() *PythonAnalyzer {
 
 // Analyze performs Python code analysis.
 func (a *PythonAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
+	startedAt := time.Now()
 	files, err := WalkFiles(rootDir, a.extensions)
 	if err != nil {
 		return nil, fmt.Errorf("failed to walk files: %w", err)
 	}
+	parser := a.parser.Clone()
+	defer parser.Close()
 
-	result := &irv1.AnalysisResult{
-		Language: a.language,
-		Nodes:    make([]*irv1.Node, 0),
-		Edges:    make([]*irv1.Edge, 0),
-	}
+	result := NewAnalysisResult(a.language)
+	analyzedFiles := int64(0)
 
 	for _, file := range files {
-		tree, content, err := a.parser.ParseFile(ctx, file)
+		tree, content, err := parser.ParseFile(ctx, file)
 		if err != nil {
 			continue
 		}
 
 		relPath, _ := filepath.Rel(rootDir, file)
 		moduleName := getModuleName(relPath)
+		root := tree.RootNode()
+
+		fileNode := NewFileNode(a.language, relPath, root)
+		result.Nodes = append(result.Nodes, fileNode)
+		analyzedFiles++
 
 		// Create module node
 		moduleID := generateID("module", moduleName)
-		moduleNode := CreateNode(irv1.NodeType_NODE_TYPE_PACKAGE, moduleID, moduleName, moduleName, relPath, 1, int32(tree.RootNode().EndPosition().Row+1))
+		moduleNode := CreateNode(irv1.NodeType_NODE_TYPE_PACKAGE, moduleID, moduleName, moduleName, relPath, 1, int32(root.EndPosition().Row+1))
 		result.Nodes = append(result.Nodes, moduleNode)
 
-		a.extractNodes(tree.RootNode(), content, relPath, moduleName, moduleID, result)
+		a.extractNodes(root, content, relPath, fileNode, moduleName, moduleID, result)
 		tree.Close()
 	}
 
-	return result, nil
+	return FinalizeResult(result, analyzedFiles, startedAt), nil
 }
 
-func (a *PythonAnalyzer) extractNodes(root *sitter.Node, content []byte, file, moduleName, moduleID string, result *irv1.AnalysisResult) {
+func (a *PythonAnalyzer) extractNodes(root *sitter.Node, content []byte, file string, fileNode *irv1.Node, moduleName, moduleID string, result *irv1.AnalysisResult) {
 	for i := uint(0); i < root.ChildCount(); i++ {
 		child := root.Child(i)
 		if child == nil {
@@ -72,14 +78,14 @@ func (a *PythonAnalyzer) extractNodes(root *sitter.Node, content []byte, file, m
 
 		switch child.Kind() {
 		case "function_definition":
-			a.extractFunction(child, content, file, moduleName, moduleID, result)
+			a.extractFunction(child, content, file, fileNode, moduleName, moduleID, result)
 		case "class_definition":
-			a.extractClass(child, content, file, moduleName, moduleID, result)
+			a.extractClass(child, content, file, fileNode, moduleName, moduleID, result)
 		}
 	}
 }
 
-func (a *PythonAnalyzer) extractFunction(node *sitter.Node, content []byte, file, moduleName, moduleID string, result *irv1.AnalysisResult) {
+func (a *PythonAnalyzer) extractFunction(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, moduleName, moduleID string, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "identifier")
 	if nameNode == nil {
 		return
@@ -94,12 +100,13 @@ func (a *PythonAnalyzer) extractFunction(node *sitter.Node, content []byte, file
 
 	funcNode := CreateNode(irv1.NodeType_NODE_TYPE_FUNCTION, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, funcNode)
+	AddDeclaresEdge(result, fileNode.GetId(), funcNode)
 
 	edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, moduleID, id)
 	result.Edges = append(result.Edges, edge)
 }
 
-func (a *PythonAnalyzer) extractClass(node *sitter.Node, content []byte, file, moduleName, moduleID string, result *irv1.AnalysisResult) {
+func (a *PythonAnalyzer) extractClass(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, moduleName, moduleID string, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "identifier")
 	if nameNode == nil {
 		return
@@ -114,6 +121,7 @@ func (a *PythonAnalyzer) extractClass(node *sitter.Node, content []byte, file, m
 
 	classNode := CreateNode(irv1.NodeType_NODE_TYPE_CLASS, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, classNode)
+	AddDeclaresEdge(result, fileNode.GetId(), classNode)
 
 	edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, moduleID, id)
 	result.Edges = append(result.Edges, edge)

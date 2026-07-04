@@ -1,7 +1,6 @@
 package golang
 
 import (
-	"fmt"
 	"go/types"
 
 	"golang.org/x/tools/go/packages"
@@ -53,7 +52,7 @@ func extractConcurrency(prog *ssa.Program, pkgs []*packages.Package) []Concurren
 		for _, member := range pkg.Members {
 			switch m := member.(type) {
 			case *ssa.Function:
-				funcID := fmt.Sprintf("func:%s.%s", pkgPath, m.Name())
+				funcID := functionNodeID(pkgPath, m.Name())
 				scanConcurrency(m, funcID, add)
 			case *ssa.Type:
 				named := m.Object().Type()
@@ -64,8 +63,10 @@ func extractConcurrency(prog *ssa.Program, pkgs []*packages.Package) []Concurren
 						if fn == nil || fn.Blocks == nil {
 							continue
 						}
-						recv := baseTypeName(mset.At(i).Recv().String())
-						funcID := fmt.Sprintf("method:%s.%s.%s", pkgPath, recv, fn.Name())
+						funcID, _, _ := methodIdentityFromSelection(pkgPath, mset.At(i))
+						if funcID == "" {
+							continue
+						}
 						scanConcurrency(fn, funcID, add)
 					}
 				}
@@ -107,10 +108,10 @@ func resolveCallTarget(call ssa.CallCommon) string {
 	}
 	pkgPath := callee.Pkg.Pkg.Path()
 	if callee.Signature.Recv() != nil {
-		recv := baseTypeName(callee.Signature.Recv().Type().String())
-		return fmt.Sprintf("method:%s.%s.%s", pkgPath, recv, callee.Name())
+		_, recv := receiverTypeIdentity(callee.Signature.Recv().Type())
+		return methodNodeID(pkgPath, recv, callee.Name())
 	}
-	return fmt.Sprintf("func:%s.%s", pkgPath, callee.Name())
+	return functionNodeID(pkgPath, callee.Name())
 }
 
 // appendConcurrencyToIR adds LAUNCHES and DEFERS edges to the IR result.

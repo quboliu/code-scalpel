@@ -14,7 +14,7 @@ type CreateProjectRequest struct {
 	Visibility  string `json:"visibility" binding:"required,oneof=public private"`
 	SourceType  string `json:"source_type" binding:"required,oneof=git_url zip_upload"`
 	SourceURL   string `json:"source_url" binding:"omitempty,url"`
-	Language    string `json:"language" binding:"omitempty,oneof=go java python c cpp rust typescript"`
+	Language    string `json:"language" binding:"omitempty,oneof=go java python c cpp rust typescript polyglot"`
 }
 
 // UpdateProjectRequest represents a request to update a project.

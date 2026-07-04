@@ -43,6 +43,19 @@ type WriteProgress struct {
 	Total     int
 }
 
+// WriteScope constrains an incremental graph write to one language/scope slice.
+// Empty scope preserves the historical project-wide WriteIRIncremental behavior.
+type WriteScope struct {
+	Language string
+	Name     string
+}
+
+type normalizedWriteScope struct {
+	Language string
+	Name     string
+	Scoped   bool
+}
+
 // WriteIR writes the analysis result to Neo4j as a graph.
 func (c *Client) WriteIR(ctx context.Context, projectID string, result *irv1.AnalysisResult) error {
 	return c.WriteIRWithProgress(ctx, projectID, result, nil)
@@ -80,9 +93,17 @@ func (c *Client) WriteIRWithProgress(ctx context.Context, projectID string, resu
 //
 // It returns a summary of changes (added, modified, removed counts).
 func (c *Client) WriteIRIncremental(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) (*IncrementalWriteStats, error) {
+	return c.WriteIRIncrementalScoped(ctx, projectID, result, WriteScope{}, report)
+}
+
+// WriteIRIncrementalScoped performs an incremental write scoped to one language
+// or analysis slice. A zero-value scope is project-wide and keeps the old
+// WriteIRIncremental semantics for legacy callers.
+func (c *Client) WriteIRIncrementalScoped(ctx context.Context, projectID string, result *irv1.AnalysisResult, scope WriteScope, report func(WriteProgress)) (*IncrementalWriteStats, error) {
 	processTime := time.Now()
 	processTimeStr := processTime.Format(time.RFC3339)
 	stats := &IncrementalWriteStats{}
+	writeScope := normalizeWriteScope(scope)
 
 	// 单一 fail-closed 校验入口（与全量 WriteIR 路径共用），在三阶段写入前调用。
 	if err := validateIR(result); err != nil {
@@ -90,22 +111,22 @@ func (c *Client) WriteIRIncremental(ctx context.Context, projectID string, resul
 	}
 
 	// Phase 1: Upsert nodes with temporal properties
-	slog.Info("incremental write: phase 1 — upsert nodes", "project_id", projectID, "node_count", len(result.GetNodes()))
-	if err := c.upsertNodes(ctx, projectID, result, processTimeStr, stats, report); err != nil {
+	slog.Info("incremental write: phase 1 — upsert nodes", "project_id", projectID, "node_count", len(result.GetNodes()), "scope", writeScope.Name, "language", writeScope.Language)
+	if err := c.upsertNodes(ctx, projectID, result, processTimeStr, writeScope, stats, report); err != nil {
 		return stats, fmt.Errorf("phase 1 upsert nodes: %w", err)
 	}
 
 	// Phase 2: Recreate edges — delete all active edges then create new ones
 	// Edge-level MERGE is impractical (composite key on src+tgt+type is expensive),
 	// so we delete existing active edges and recreate from the new IR.
-	slog.Info("incremental write: phase 2 — recreate edges", "project_id", projectID, "edge_count", len(result.GetEdges()))
-	if err := c.recreateEdges(ctx, projectID, result, processTimeStr, report); err != nil {
+	slog.Info("incremental write: phase 2 — recreate edges", "project_id", projectID, "edge_count", len(result.GetEdges()), "scope", writeScope.Name, "language", writeScope.Language)
+	if err := c.recreateEdges(ctx, projectID, result, processTimeStr, writeScope, report); err != nil {
 		return stats, fmt.Errorf("phase 2 recreate edges: %w", err)
 	}
 
 	// Phase 3: Detect deletions — mark nodes not touched in this run
-	slog.Info("incremental write: phase 3 — detect deletions", "project_id", projectID)
-	removedIDs, err := c.detectDeletions(ctx, projectID, processTimeStr)
+	slog.Info("incremental write: phase 3 — detect deletions", "project_id", projectID, "scope", writeScope.Name, "language", writeScope.Language)
+	removedIDs, err := c.detectDeletions(ctx, projectID, processTimeStr, writeScope)
 	if err != nil {
 		return stats, fmt.Errorf("phase 3 detect deletions: %w", err)
 	}
@@ -127,8 +148,151 @@ type IncrementalWriteStats struct {
 	RemovedNodeIDs  []string
 }
 
+func normalizeWriteScope(scope WriteScope) normalizedWriteScope {
+	language := strings.ToLower(strings.TrimSpace(scope.Language))
+	name := strings.TrimSpace(scope.Name)
+	if name == "" {
+		name = language
+	}
+	return normalizedWriteScope{
+		Language: language,
+		Name:     name,
+		Scoped:   name != "",
+	}
+}
+
+func applyScopeProperties(props map[string]any, scope normalizedWriteScope, resultLanguage string) {
+	if props == nil || !scope.Scoped {
+		return
+	}
+	props["analysis_scope"] = scope.Name
+	if scope.Language != "" {
+		props["language"] = scope.Language
+		return
+	}
+	if current, ok := props["language"].(string); ok && strings.TrimSpace(current) != "" {
+		return
+	}
+	if resultLanguage = strings.TrimSpace(resultLanguage); resultLanguage != "" {
+		props["language"] = resultLanguage
+	}
+}
+
+func scopeParams(scope normalizedWriteScope) map[string]any {
+	params := make(map[string]any)
+	addScopeParams(params, scope)
+	return params
+}
+
+func addScopeParams(params map[string]any, scope normalizedWriteScope) {
+	if params == nil || !scope.Scoped {
+		return
+	}
+	params["scopeName"] = scope.Name
+	if scope.Language != "" {
+		params["scopeLanguage"] = scope.Language
+	}
+}
+
+func nodeScopePredicate(alias string, scope normalizedWriteScope) string {
+	if !scope.Scoped {
+		return ""
+	}
+	predicate := fmt.Sprintf(" AND %s.analysis_scope = $scopeName", alias)
+	if scope.Language != "" {
+		predicate += fmt.Sprintf(" AND %s.language = $scopeLanguage", alias)
+	}
+	return predicate
+}
+
+func relationshipScopePredicate(alias string, scope normalizedWriteScope) string {
+	if !scope.Scoped {
+		return ""
+	}
+	predicate := fmt.Sprintf(" AND %s.analysis_scope = $scopeName", alias)
+	if scope.Language != "" {
+		predicate += fmt.Sprintf(" AND %s.language = $scopeLanguage", alias)
+	}
+	return predicate
+}
+
+func buildUpsertNodesQuery(label string, scope normalizedWriteScope) string {
+	mergeKey := "id: row.id, project_id: row.project_id"
+	if scope.Scoped {
+		mergeKey += ", analysis_scope: row.analysis_scope"
+	}
+	return fmt.Sprintf(`
+			UNWIND $rows AS row
+			MERGE (n:Entity:%s {%s})
+			ON CREATE SET
+				n = row,
+				n.valid_from = datetime($processTime),
+				n.last_updated = datetime($processTime),
+				n._created = true
+			ON MATCH SET
+				n.last_updated = datetime($processTime),
+				n._modified = (n.content_hash <> row.content_hash),
+				n += row
+			REMOVE n:Deleted
+			SET n.valid_to = null
+		`, label, mergeKey)
+}
+
+func buildCreateEdgesQuery(relType string, scope normalizedWriteScope) string {
+	return fmt.Sprintf(`
+			UNWIND $rows AS row
+			MATCH (source:Entity {id: row.source_id, project_id: row.project_id})
+			MATCH (target:Entity {id: row.target_id, project_id: row.project_id})
+			WHERE NOT source:Deleted AND NOT target:Deleted%s%s
+			CREATE (source)-[r:%s]->(target)
+			SET r = row.props
+		`, nodeScopePredicate("source", scope), nodeScopePredicate("target", scope), relType)
+}
+
+func buildDeleteEdgesQuery(scope normalizedWriteScope) string {
+	return fmt.Sprintf(`
+			MATCH (a:Entity {project_id: $projectId})-[r]->(b:Entity {project_id: $projectId})
+			WHERE NOT a:Deleted AND NOT b:Deleted
+			  AND type(r) <> 'Snapshot'%s
+			WITH r LIMIT $limit
+			DELETE r
+			RETURN count(*) AS deleted
+		`, relationshipScopePredicate("r", scope))
+}
+
+func buildDetectDeletionsQuery(scope normalizedWriteScope) string {
+	return fmt.Sprintf(`
+			MATCH (n:Entity {project_id: $projectId})
+			WHERE NOT n:Deleted
+			  AND n.last_updated <> datetime($processTime)%s
+			WITH n LIMIT $limit
+			SET n.valid_to = datetime($processTime), n:Deleted
+			RETURN n.id AS id
+			ORDER BY id
+		`, nodeScopePredicate("n", scope))
+}
+
+func buildCollectUpsertStatsQuery(scope normalizedWriteScope) string {
+	return fmt.Sprintf(`
+			MATCH (n:Entity {project_id: $projectId})
+			WHERE (n._created = true OR n._modified = true)%s
+			RETURN n.id AS id, n._created AS created, n._modified AS modified
+			ORDER BY id
+		`, nodeScopePredicate("n", scope))
+}
+
+func buildCleanupUpsertMarkersQuery(scope normalizedWriteScope) string {
+	return fmt.Sprintf(`
+			MATCH (n:Entity {project_id: $projectId})
+			WHERE (n._created IS NOT NULL OR n._modified IS NOT NULL)%s
+			WITH n LIMIT $limit
+			REMOVE n._created, n._modified
+			RETURN count(n) AS cleaned
+		`, nodeScopePredicate("n", scope))
+}
+
 // upsertNodes merges nodes into the graph with temporal properties.
-func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1.AnalysisResult, processTime string, stats *IncrementalWriteStats, report func(WriteProgress)) error {
+func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1.AnalysisResult, processTime string, scope normalizedWriteScope, stats *IncrementalWriteStats, report func(WriteProgress)) error {
 	grouped := make(map[string][]map[string]any)
 	for _, node := range result.GetNodes() {
 		// node-type 白名单与 label 映射的 fail-closed 校验已由 validateIR 在写入前
@@ -160,6 +324,7 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 		for k, v := range node.GetProperties() {
 			props[k] = v
 		}
+		applyScopeProperties(props, scope, result.GetLanguage())
 		coerceProperties(props)
 		grouped[label] = append(grouped[label], props)
 	}
@@ -179,21 +344,7 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 	for _, label := range labels {
 		// MERGE on (id, project_id). On create, set valid_from. Always update last_updated.
 		// If content_hash changed, the SET clause updates all properties.
-		query := fmt.Sprintf(`
-			UNWIND $rows AS row
-			MERGE (n:Entity:%s {id: row.id, project_id: row.project_id})
-			ON CREATE SET
-				n = row,
-				n.valid_from = datetime($processTime),
-				n.last_updated = datetime($processTime),
-				n._created = true
-			ON MATCH SET
-				n.last_updated = datetime($processTime),
-				n._modified = (n.content_hash <> row.content_hash),
-				n += row
-			REMOVE n:Deleted
-			SET n.valid_to = null
-		`, label)
+		query := buildUpsertNodesQuery(label, scope)
 
 		if err := c.writeBatches(ctx, query, grouped[label], nodeBatchSize, func(done int, rows int) {
 			completedBatches += done
@@ -209,7 +360,7 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 	}
 
 	// Count created and modified nodes
-	created, modified, addedIDs, modifiedIDs, err := c.collectUpsertStats(ctx, projectID)
+	created, modified, addedIDs, modifiedIDs, err := c.collectUpsertStats(ctx, projectID, scope)
 	if err != nil {
 		slog.Warn("failed to count upsert stats", "error", err)
 	} else {
@@ -220,7 +371,7 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 	}
 
 	// Clean up temporary markers
-	if err := c.cleanupUpsertMarkers(ctx, projectID); err != nil {
+	if err := c.cleanupUpsertMarkers(ctx, projectID, scope); err != nil {
 		slog.Warn("failed to cleanup upsert markers", "error", err)
 	}
 
@@ -228,7 +379,7 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 }
 
 // recreateEdges deletes all active edges for the project, then creates new ones.
-func (c *Client) recreateEdges(ctx context.Context, projectID string, result *irv1.AnalysisResult, processTime string, report func(WriteProgress)) error {
+func (c *Client) recreateEdges(ctx context.Context, projectID string, result *irv1.AnalysisResult, processTime string, scope normalizedWriteScope, report func(WriteProgress)) error {
 	if err := validateEdgeVocabulary(result); err != nil {
 		return fmt.Errorf("writer: vocab validation failed: %w", err)
 	}
@@ -239,7 +390,7 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 	// projects (e.g. redis ~2.15M edges → MemoryPoolOutOfMemoryError). Loop
 	// LIMIT-bounded deletes in separate transactions to keep memory bounded.
 	for {
-		deleted, err := c.deleteEdgesBatch(ctx, projectID, bulkMutationBatchSize)
+		deleted, err := c.deleteEdgesBatch(ctx, projectID, scope, bulkMutationBatchSize)
 		if err != nil {
 			return fmt.Errorf("failed to delete old edges: %w", err)
 		}
@@ -256,6 +407,7 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 		for k, v := range edge.GetProperties() {
 			props[k] = v
 		}
+		applyScopeProperties(props, scope, result.GetLanguage())
 		setDefaultEdgeProps(props)
 		grouped[relType] = append(grouped[relType], map[string]any{
 			"source_id":  edge.GetSourceId(),
@@ -278,14 +430,7 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 	completedBatches := 0
 
 	for _, relType := range relTypes {
-		query := fmt.Sprintf(`
-			UNWIND $rows AS row
-			MATCH (source:Entity {id: row.source_id, project_id: row.project_id})
-			MATCH (target:Entity {id: row.target_id, project_id: row.project_id})
-			WHERE NOT source:Deleted AND NOT target:Deleted
-			CREATE (source)-[r:%s]->(target)
-			SET r = row.props
-		`, relType)
+		query := buildCreateEdgesQuery(relType, scope)
 		if err := c.writeBatches(ctx, query, grouped[relType], edgeBatchSize, func(done int, rows int) {
 			completedBatches += done
 			metrics.GraphEdgesWritten.WithLabelValues(relType).Add(float64(rows))
@@ -294,7 +439,7 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 				Completed: completedBatches,
 				Total:     totalBatches,
 			})
-		}, nil); err != nil {
+		}, scopeParams(scope)); err != nil {
 			return fmt.Errorf("failed to write %s edges: %w", relType, err)
 		}
 	}
@@ -307,10 +452,10 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 // single transaction can blow past Neo4j's dbms.memory.transaction.total.max.
 // Each batch shrinks the match set (newly :Deleted nodes drop out), so it
 // converges to 0.
-func (c *Client) detectDeletions(ctx context.Context, projectID, processTime string) ([]string, error) {
+func (c *Client) detectDeletions(ctx context.Context, projectID, processTime string, scope normalizedWriteScope) ([]string, error) {
 	var ids []string
 	for {
-		marked, err := c.detectDeletionsBatch(ctx, projectID, processTime, bulkMutationBatchSize)
+		marked, err := c.detectDeletionsBatch(ctx, projectID, processTime, scope, bulkMutationBatchSize)
 		if err != nil {
 			return ids, err
 		}
@@ -323,21 +468,15 @@ func (c *Client) detectDeletions(ctx context.Context, projectID, processTime str
 	return ids, nil
 }
 
-func (c *Client) detectDeletionsBatch(ctx context.Context, projectID, processTime string, limit int) ([]string, error) {
+func (c *Client) detectDeletionsBatch(ctx context.Context, projectID, processTime string, scope normalizedWriteScope, limit int) ([]string, error) {
 	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		cursor, err := tx.Run(ctx, `
-			MATCH (n:Entity {project_id: $projectId})
-			WHERE NOT n:Deleted
-			  AND n.last_updated <> datetime($processTime)
-			WITH n LIMIT $limit
-			SET n.valid_to = datetime($processTime), n:Deleted
-			RETURN n.id AS id
-			ORDER BY id
-		`, map[string]any{
+		params := map[string]any{
 			"projectId":   projectID,
 			"processTime": processTime,
 			"limit":       limit,
-		})
+		}
+		addScopeParams(params, scope)
+		cursor, err := tx.Run(ctx, buildDetectDeletionsQuery(scope), params)
 		if err != nil {
 			return nil, err
 		}
@@ -357,14 +496,11 @@ func (c *Client) detectDeletionsBatch(ctx context.Context, projectID, processTim
 }
 
 // collectUpsertStats counts and lists created/modified nodes from upsert markers.
-func (c *Client) collectUpsertStats(ctx context.Context, projectID string) (int64, int64, []string, []string, error) {
+func (c *Client) collectUpsertStats(ctx context.Context, projectID string, scope normalizedWriteScope) (int64, int64, []string, []string, error) {
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		cursor, err := tx.Run(ctx, `
-			MATCH (n:Entity {project_id: $projectId})
-			WHERE n._created = true OR n._modified = true
-			RETURN n.id AS id, n._created AS created, n._modified AS modified
-			ORDER BY id
-		`, map[string]any{"projectId": projectID})
+		params := map[string]any{"projectId": projectID}
+		addScopeParams(params, scope)
+		cursor, err := tx.Run(ctx, buildCollectUpsertStatsQuery(scope), params)
 		if err != nil {
 			return nil, err
 		}
@@ -407,9 +543,9 @@ type upsertStatsResult struct {
 // LIMIT-bounded transactions: a full incremental write touches every existing
 // project node, so removing markers in one transaction can OOM on large
 // projects. Each batch shrinks the match set (cleared nodes drop out).
-func (c *Client) cleanupUpsertMarkers(ctx context.Context, projectID string) error {
+func (c *Client) cleanupUpsertMarkers(ctx context.Context, projectID string, scope normalizedWriteScope) error {
 	for {
-		cleaned, err := c.cleanupUpsertMarkersBatch(ctx, projectID, bulkMutationBatchSize)
+		cleaned, err := c.cleanupUpsertMarkersBatch(ctx, projectID, scope, bulkMutationBatchSize)
 		if err != nil {
 			return err
 		}
@@ -420,15 +556,11 @@ func (c *Client) cleanupUpsertMarkers(ctx context.Context, projectID string) err
 	return nil
 }
 
-func (c *Client) cleanupUpsertMarkersBatch(ctx context.Context, projectID string, limit int) (int, error) {
+func (c *Client) cleanupUpsertMarkersBatch(ctx context.Context, projectID string, scope normalizedWriteScope, limit int) (int, error) {
 	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		cursor, err := tx.Run(ctx, `
-			MATCH (n:Entity {project_id: $projectId})
-			WHERE n._created IS NOT NULL OR n._modified IS NOT NULL
-			WITH n LIMIT $limit
-			REMOVE n._created, n._modified
-			RETURN count(n) AS cleaned
-		`, map[string]any{"projectId": projectID, "limit": limit})
+		params := map[string]any{"projectId": projectID, "limit": limit}
+		addScopeParams(params, scope)
+		cursor, err := tx.Run(ctx, buildCleanupUpsertMarkersQuery(scope), params)
 		if err != nil {
 			return nil, err
 		}
@@ -708,13 +840,16 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 
 	kept := make([]*irv1.Edge, 0, len(result.GetEdges()))
 	var orphanSrc, orphanDst, strongSelfLoop int
+	droppedSamples := make([]map[string]string, 0, 12)
 	for _, edge := range result.GetEdges() {
 		if _, ok := nodeIDToType[edge.GetSourceId()]; !ok {
 			orphanSrc++
+			droppedSamples = appendDroppedEdgeSample(droppedSamples, "orphan_source", edge)
 			continue
 		}
 		if _, ok := nodeIDToType[edge.GetTargetId()]; !ok {
 			orphanDst++
+			droppedSamples = appendDroppedEdgeSample(droppedSamples, "orphan_target", edge)
 			continue
 		}
 		// Strong-edge self-loops 也是数据完整性问题（生成端 regex / heuristic 误命中，
@@ -723,6 +858,7 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 		// 自环作 loop back-edge）已经从 strong-edge 类移除。
 		if ircontract.IsStrongEdge(edge.GetType()) && edge.GetSourceId() == edge.GetTargetId() {
 			strongSelfLoop++
+			droppedSamples = appendDroppedEdgeSample(droppedSamples, "strong_self_loop", edge)
 			continue
 		}
 		kept = append(kept, edge)
@@ -734,7 +870,8 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 			"strong_self_loop", strongSelfLoop,
 			"dropped", dropped,
 			"original", len(result.GetEdges()),
-			"kept", len(kept))
+			"kept", len(kept),
+			"samples", droppedSamples)
 	}
 	result.Edges = kept
 
@@ -818,6 +955,27 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 	result.Edges = validated
 
 	return nil
+}
+
+func appendDroppedEdgeSample(samples []map[string]string, reason string, edge *irv1.Edge) []map[string]string {
+	const limit = 12
+	if len(samples) >= limit || edge == nil {
+		return samples
+	}
+	sample := map[string]string{
+		"reason":    reason,
+		"type":      edge.GetType().String(),
+		"source_id": edge.GetSourceId(),
+		"target_id": edge.GetTargetId(),
+	}
+	if props := edge.GetProperties(); len(props) > 0 {
+		for _, key := range []string{"language", "analysis_scope", "analyzer", "provenance", "position", "file"} {
+			if value := props[key]; value != "" {
+				sample[key] = value
+			}
+		}
+	}
+	return append(samples, sample)
 }
 
 // pickStubTargetType 决定为缺失的 orphan target 创建什么类型的 stub 节点。
@@ -1038,19 +1196,14 @@ func (c *Client) deleteProjectBatch(ctx context.Context, projectID string, limit
 // deleteEdgesBatch deletes up to limit active (non-deleted, non-Snapshot) edges
 // for the project in a single transaction and returns how many were deleted.
 // Callers loop until it returns 0 so each transaction stays memory-bounded.
-func (c *Client) deleteEdgesBatch(ctx context.Context, projectID string, limit int) (int, error) {
+func (c *Client) deleteEdgesBatch(ctx context.Context, projectID string, scope normalizedWriteScope, limit int) (int, error) {
 	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		cursor, err := tx.Run(ctx, `
-			MATCH (a:Entity {project_id: $projectId})-[r]->(b:Entity {project_id: $projectId})
-			WHERE NOT a:Deleted AND NOT b:Deleted
-			  AND type(r) <> 'Snapshot'
-			WITH r LIMIT $limit
-			DELETE r
-			RETURN count(*) AS deleted
-		`, map[string]any{
+		params := map[string]any{
 			"projectId": projectID,
 			"limit":     limit,
-		})
+		}
+		addScopeParams(params, scope)
+		cursor, err := tx.Run(ctx, buildDeleteEdgesQuery(scope), params)
 		if err != nil {
 			return nil, err
 		}

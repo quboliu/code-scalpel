@@ -37,6 +37,23 @@ CREATE TABLE jobs (
 	id text PRIMARY KEY,
 	project_id text NOT NULL,
 	status text NOT NULL,
+	job_type text NOT NULL DEFAULT 'code_analysis',
+	priority integer NOT NULL DEFAULT 5,
+	queue_lane text NOT NULL DEFAULT 'interactive',
+	available_at datetime,
+	max_attempts integer NOT NULL DEFAULT 0,
+	error_class text NOT NULL DEFAULT 'unknown',
+	worker_id text,
+	language text,
+	commit_hash text,
+	analyzer_version text,
+	progress integer,
+	options text,
+	error_message text,
+	attempts integer,
+	locked_at datetime,
+	started_at datetime,
+	completed_at datetime,
 	created_at datetime
 )`)
 	return db

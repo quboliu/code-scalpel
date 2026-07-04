@@ -489,6 +489,7 @@ func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store 
 		Status:     models.JobStatusPending,
 		JobType:    models.JobTypeCodeAnalysis,
 		Priority:   models.PriorityDefault,
+		QueueLane:  models.JobQueueLaneBatch,
 		Language:   spec.Language,
 		CommitHash: sourceFingerprint,
 	}

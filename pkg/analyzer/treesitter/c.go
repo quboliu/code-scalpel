@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	tree_sitter_c "github.com/tree-sitter/tree-sitter-c/bindings/go"
@@ -31,32 +32,36 @@ func NewCAnalyzer() *CAnalyzer {
 
 // Analyze performs C code analysis.
 func (a *CAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
+	startedAt := time.Now()
 	files, err := WalkFiles(rootDir, a.extensions)
 	if err != nil {
 		return nil, fmt.Errorf("failed to walk files: %w", err)
 	}
+	parser := a.parser.Clone()
+	defer parser.Close()
 
-	result := &irv1.AnalysisResult{
-		Language: a.language,
-		Nodes:    make([]*irv1.Node, 0),
-		Edges:    make([]*irv1.Edge, 0),
-	}
+	result := NewAnalysisResult(a.language)
+	analyzedFiles := int64(0)
 
 	for _, file := range files {
-		tree, content, err := a.parser.ParseFile(ctx, file)
+		tree, content, err := parser.ParseFile(ctx, file)
 		if err != nil {
 			continue
 		}
 
 		relPath, _ := filepath.Rel(rootDir, file)
-		a.extractNodes(tree.RootNode(), content, relPath, result)
+		root := tree.RootNode()
+		fileNode := NewFileNode(a.language, relPath, root)
+		result.Nodes = append(result.Nodes, fileNode)
+		analyzedFiles++
+		a.extractNodes(root, content, relPath, fileNode, result)
 		tree.Close()
 	}
 
-	return result, nil
+	return FinalizeResult(result, analyzedFiles, startedAt), nil
 }
 
-func (a *CAnalyzer) extractNodes(root *sitter.Node, content []byte, file string, result *irv1.AnalysisResult) {
+func (a *CAnalyzer) extractNodes(root *sitter.Node, content []byte, file string, fileNode *irv1.Node, result *irv1.AnalysisResult) {
 	for i := uint(0); i < root.ChildCount(); i++ {
 		child := root.Child(i)
 		if child == nil {
@@ -65,18 +70,18 @@ func (a *CAnalyzer) extractNodes(root *sitter.Node, content []byte, file string,
 
 		switch child.Kind() {
 		case "function_definition":
-			a.extractFunction(child, content, file, result)
+			a.extractFunction(child, content, file, fileNode, result)
 		case "struct_specifier":
-			a.extractStruct(child, content, file, result)
+			a.extractStruct(child, content, file, fileNode, result)
 		case "enum_specifier":
-			a.extractEnum(child, content, file, result)
+			a.extractEnum(child, content, file, fileNode, result)
 		case "type_definition":
-			a.extractTypedef(child, content, file, result)
+			a.extractTypedef(child, content, file, fileNode, result)
 		}
 	}
 }
 
-func (a *CAnalyzer) extractFunction(node *sitter.Node, content []byte, file string, result *irv1.AnalysisResult) {
+func (a *CAnalyzer) extractFunction(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, result *irv1.AnalysisResult) {
 	declarator := FindChildByType(node, "function_declarator")
 	if declarator == nil {
 		return
@@ -95,9 +100,10 @@ func (a *CAnalyzer) extractFunction(node *sitter.Node, content []byte, file stri
 
 	funcNode := CreateNode(irv1.NodeType_NODE_TYPE_FUNCTION, id, name, name, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, funcNode)
+	AddDeclaresEdge(result, fileNode.GetId(), funcNode)
 }
 
-func (a *CAnalyzer) extractStruct(node *sitter.Node, content []byte, file string, result *irv1.AnalysisResult) {
+func (a *CAnalyzer) extractStruct(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "type_identifier")
 	if nameNode == nil {
 		return
@@ -111,9 +117,10 @@ func (a *CAnalyzer) extractStruct(node *sitter.Node, content []byte, file string
 
 	structNode := CreateNode(irv1.NodeType_NODE_TYPE_STRUCT, id, name, name, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, structNode)
+	AddDeclaresEdge(result, fileNode.GetId(), structNode)
 }
 
-func (a *CAnalyzer) extractEnum(node *sitter.Node, content []byte, file string, result *irv1.AnalysisResult) {
+func (a *CAnalyzer) extractEnum(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "type_identifier")
 	if nameNode == nil {
 		return
@@ -127,9 +134,10 @@ func (a *CAnalyzer) extractEnum(node *sitter.Node, content []byte, file string, 
 
 	enumNode := CreateNode(irv1.NodeType_NODE_TYPE_ENUM, id, name, name, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, enumNode)
+	AddDeclaresEdge(result, fileNode.GetId(), enumNode)
 }
 
-func (a *CAnalyzer) extractTypedef(node *sitter.Node, content []byte, file string, result *irv1.AnalysisResult) {
+func (a *CAnalyzer) extractTypedef(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, result *irv1.AnalysisResult) {
 	declarator := FindChildByType(node, "type_identifier")
 	if declarator == nil {
 		return
@@ -143,6 +151,7 @@ func (a *CAnalyzer) extractTypedef(node *sitter.Node, content []byte, file strin
 
 	typedefNode := CreateNode(irv1.NodeType_NODE_TYPE_TYPE_ALIAS, id, name, name, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, typedefNode)
+	AddDeclaresEdge(result, fileNode.GetId(), typedefNode)
 }
 
 func init() {

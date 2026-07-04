@@ -107,6 +107,9 @@ func TestEnsureGinDemoCodesetCreatesProjectSourceAndJob(t *testing.T) {
 	if job.Status != models.JobStatusPending {
 		t.Fatalf("job status = %s, want %s", job.Status, models.JobStatusPending)
 	}
+	if job.QueueLane != models.JobQueueLaneBatch {
+		t.Fatalf("job queue lane = %s, want %s", job.QueueLane, models.JobQueueLaneBatch)
+	}
 	if job.CommitHash == "" {
 		t.Fatalf("expected source fingerprint in commit hash")
 	}
@@ -224,6 +227,11 @@ func newGinDemoTestDB(t *testing.T) *gorm.DB {
 			status text NOT NULL,
 			job_type text NOT NULL,
 			priority integer NOT NULL,
+			queue_lane text NOT NULL DEFAULT 'interactive',
+			available_at datetime,
+			max_attempts integer NOT NULL DEFAULT 0,
+			error_class text NOT NULL DEFAULT 'unknown',
+			worker_id text,
 			language text NOT NULL,
 			commit_hash text,
 			analyzer_version text,

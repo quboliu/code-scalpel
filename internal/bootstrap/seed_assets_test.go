@@ -60,6 +60,9 @@ func TestEnsureDemoAccountSeedAssetsPacksRepoDirectory(t *testing.T) {
 	if err := db.Where("project_id = ? AND language = ?", project.ID, "go").First(&job).Error; err != nil {
 		t.Fatalf("find seeded go job: %v", err)
 	}
+	if job.QueueLane != models.JobQueueLaneBatch {
+		t.Fatalf("job queue lane = %s, want %s", job.QueueLane, models.JobQueueLaneBatch)
+	}
 
 	entries := zipEntryNames(t, store.objects[s3.GenerateProjectSourcePath(project.ID.String())])
 	if !entries["cmd/app/main.go"] {

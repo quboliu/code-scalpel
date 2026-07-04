@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -26,6 +27,8 @@ const (
 	defaultMaxWorkers        = 4
 	defaultHeartbeatInterval = 30 * time.Second
 	defaultRecoveryInterval  = time.Minute
+	defaultRetryBaseDelay    = 30 * time.Second
+	defaultRetryMaxDelay     = 10 * time.Minute
 )
 
 var defaultTrackTimeouts = map[models.ArtifactTrack]time.Duration{
@@ -42,9 +45,12 @@ type Processor struct {
 	maxWorkers        int
 	heartbeatInterval time.Duration
 	recoveryInterval  time.Duration
+	retryBaseDelay    time.Duration
+	retryMaxDelay     time.Duration
 	trackTimeouts     map[models.ArtifactTrack]time.Duration
 	publisher         events.Publisher
 	conclusions       *ConclusionMemoryWriter
+	workerID          string
 }
 
 type ProcessorOptions struct {
@@ -52,7 +58,10 @@ type ProcessorOptions struct {
 	PollInterval      time.Duration
 	HeartbeatInterval time.Duration
 	RecoveryInterval  time.Duration
+	RetryBaseDelay    time.Duration
+	RetryMaxDelay     time.Duration
 	TrackTimeouts     map[models.ArtifactTrack]time.Duration
+	WorkerID          string
 }
 
 func NewProcessor(db *gorm.DB, handlers map[models.ArtifactTrack]Handler) *Processor {
@@ -63,7 +72,10 @@ func NewProcessor(db *gorm.DB, handlers map[models.ArtifactTrack]Handler) *Proce
 		maxWorkers:        defaultMaxWorkers,
 		heartbeatInterval: defaultHeartbeatInterval,
 		recoveryInterval:  defaultRecoveryInterval,
+		retryBaseDelay:    defaultRetryBaseDelay,
+		retryMaxDelay:     defaultRetryMaxDelay,
 		trackTimeouts:     copyTrackTimeouts(defaultTrackTimeouts),
+		workerID:          defaultWorkerID(),
 	}
 }
 
@@ -79,6 +91,15 @@ func (p *Processor) WithOptions(options ProcessorOptions) *Processor {
 	}
 	if options.RecoveryInterval > 0 {
 		p.recoveryInterval = options.RecoveryInterval
+	}
+	if options.RetryBaseDelay > 0 {
+		p.retryBaseDelay = options.RetryBaseDelay
+	}
+	if options.RetryMaxDelay > 0 {
+		p.retryMaxDelay = options.RetryMaxDelay
+	}
+	if strings.TrimSpace(options.WorkerID) != "" {
+		p.workerID = strings.TrimSpace(options.WorkerID)
 	}
 	if len(options.TrackTimeouts) > 0 {
 		if p.trackTimeouts == nil {
@@ -171,14 +192,18 @@ func (p *Processor) claimNextJob(ctx context.Context) (models.Job, bool, error) 
 	var claimed models.Job
 	err := p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var job models.Job
+		now := time.Now().UTC()
 		err := tx.Model(&models.Job{}).
 			Joins("JOIN artifact_runs ar ON ar.job_id = jobs.id").
-			Where("jobs.status = ? AND jobs.job_type IN ? AND jobs.attempts < ?", models.JobStatusPending, artifactJobTypes(), queue.MaxAttempts).
+			Where("jobs.status = ? AND jobs.job_type IN ?", models.JobStatusPending, artifactJobTypes()).
+			Where("jobs.attempts < COALESCE(NULLIF(jobs.max_attempts, 0), ?)", queue.MaxAttempts).
+			Where("(jobs.available_at IS NULL OR jobs.available_at <= ?)", now).
 			Where(profileDependencyReadySQL(),
 				models.JobTypeArtifactProfile,
 				models.ArtifactTrackEnrich, models.ArtifactRunStatusSucceeded,
 				models.ArtifactTrackLexicon, models.ArtifactRunStatusSucceeded,
 			).
+			Order("CASE WHEN jobs.queue_lane = '" + string(models.JobQueueLaneInteractive) + "' THEN 0 ELSE 1 END ASC").
 			Order("jobs.priority ASC, jobs.created_at ASC").
 			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			First(&job).Error
@@ -189,7 +214,6 @@ func (p *Processor) claimNextJob(ctx context.Context) (models.Job, bool, error) 
 			return err
 		}
 
-		now := time.Now().UTC()
 		if err := tx.Model(&models.Job{}).
 			Where("id = ? AND status = ?", job.ID, models.JobStatusPending).
 			Updates(map[string]any{
@@ -197,6 +221,7 @@ func (p *Processor) claimNextJob(ctx context.Context) (models.Job, bool, error) 
 				"locked_at":  &now,
 				"started_at": &now,
 				"attempts":   gorm.Expr("attempts + 1"),
+				"worker_id":  p.workerID,
 			}).Error; err != nil {
 			return err
 		}
@@ -421,16 +446,17 @@ func (p *Processor) markRunFailed(ctx context.Context, runID uuid.UUID, attempt 
 }
 
 func (p *Processor) retryOrFailRunAndJob(ctx context.Context, run models.ArtifactRun, job models.Job, runErr error) error {
-	if job.Attempts >= queue.MaxAttempts {
-		if err := p.markRunAndJobFailed(ctx, run.ID, job.ID, job.Attempts, runErr); err != nil {
+	errorClass := classifyArtifactError(runErr)
+	if errorClass == models.JobErrorClassTerminal || job.Attempts >= maxAttemptsForJob(job) {
+		if err := p.markRunAndJobFailed(ctx, run.ID, job.ID, job.Attempts, runErr, errorClass); err != nil {
 			return err
 		}
 		return p.failDependentProfiles(ctx, run, runErr)
 	}
-	return p.markRunAndJobPending(ctx, run.ID, job.ID, job.Attempts, runErr)
+	return p.markRunAndJobPending(ctx, run.ID, job.ID, job.Attempts, runErr, errorClass, p.nextRetryAt(job, time.Now().UTC()))
 }
 
-func (p *Processor) markRunAndJobPending(ctx context.Context, runID uuid.UUID, jobID uuid.UUID, attempt int, runErr error) error {
+func (p *Processor) markRunAndJobPending(ctx context.Context, runID uuid.UUID, jobID uuid.UUID, attempt int, runErr error, errorClass models.JobErrorClass, availableAt time.Time) error {
 	msg := truncateError(runErr)
 	return p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&models.ArtifactRun{}).
@@ -448,12 +474,14 @@ func (p *Processor) markRunAndJobPending(ctx context.Context, runID uuid.UUID, j
 			Updates(map[string]any{
 				"status":        models.JobStatusPending,
 				"locked_at":     nil,
+				"available_at":  &availableAt,
 				"error_message": msg,
+				"error_class":   errorClass,
 			}).Error
 	})
 }
 
-func (p *Processor) markRunAndJobFailed(ctx context.Context, runID uuid.UUID, jobID uuid.UUID, attempt int, runErr error) error {
+func (p *Processor) markRunAndJobFailed(ctx context.Context, runID uuid.UUID, jobID uuid.UUID, attempt int, runErr error, errorClass models.JobErrorClass) error {
 	now := time.Now().UTC()
 	msg := truncateError(runErr)
 	return p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -472,8 +500,10 @@ func (p *Processor) markRunAndJobFailed(ctx context.Context, runID uuid.UUID, jo
 			Updates(map[string]any{
 				"status":        models.JobStatusFailed,
 				"locked_at":     nil,
+				"available_at":  nil,
 				"completed_at":  &now,
 				"error_message": msg,
+				"error_class":   errorClass,
 			}).Error
 	})
 }
@@ -485,6 +515,7 @@ func (p *Processor) markJobSuccess(ctx context.Context, job models.Job) error {
 		Updates(map[string]any{
 			"status":       models.JobStatusSuccess,
 			"locked_at":    nil,
+			"available_at": nil,
 			"completed_at": &now,
 		}).Error
 }
@@ -496,8 +527,10 @@ func (p *Processor) markJobFailed(ctx context.Context, job models.Job, runErr er
 		Updates(map[string]any{
 			"status":        models.JobStatusFailed,
 			"locked_at":     nil,
+			"available_at":  nil,
 			"completed_at":  &now,
 			"error_message": truncateError(runErr),
+			"error_class":   classifyArtifactError(runErr),
 		}).Error
 }
 
@@ -536,8 +569,10 @@ func (p *Processor) failDependentProfiles(ctx context.Context, dependency models
 			Updates(map[string]any{
 				"status":        models.JobStatusFailed,
 				"locked_at":     nil,
+				"available_at":  nil,
 				"completed_at":  &now,
 				"error_message": msg,
+				"error_class":   models.JobErrorClassTerminal,
 			}).Error
 	})
 }
@@ -571,12 +606,13 @@ func (p *Processor) RecoverStale(ctx context.Context) (int, error) {
 				continue
 			}
 			msg := "artifact job lease expired; worker likely crashed or stopped heartbeating"
-			if job.Attempts >= queue.MaxAttempts {
-				if err := markRunAndJobFailedTx(tx, payload.ArtifactRunID, job.ID, job.Attempts, msg, now); err != nil {
+			if job.Attempts >= maxAttemptsForJob(job) {
+				if err := markRunAndJobFailedTx(tx, payload.ArtifactRunID, job.ID, job.Attempts, msg, now, models.JobErrorClassRetryable); err != nil {
 					return err
 				}
 			} else {
-				if err := markRunAndJobPendingTx(tx, payload.ArtifactRunID, job.ID, job.Attempts, msg); err != nil {
+				availableAt := p.nextRetryAt(job, now)
+				if err := markRunAndJobPendingTx(tx, payload.ArtifactRunID, job.ID, job.Attempts, msg, availableAt, models.JobErrorClassRetryable); err != nil {
 					return err
 				}
 			}
@@ -707,7 +743,7 @@ func copyTrackTimeouts(in map[models.ArtifactTrack]time.Duration) map[models.Art
 	return out
 }
 
-func markRunAndJobPendingTx(tx *gorm.DB, runID uuid.UUID, jobID uuid.UUID, attempt int, msg string) error {
+func markRunAndJobPendingTx(tx *gorm.DB, runID uuid.UUID, jobID uuid.UUID, attempt int, msg string, availableAt time.Time, errorClass models.JobErrorClass) error {
 	if err := tx.Model(&models.ArtifactRun{}).
 		Where("id = ?", runID).
 		Updates(map[string]any{
@@ -723,11 +759,13 @@ func markRunAndJobPendingTx(tx *gorm.DB, runID uuid.UUID, jobID uuid.UUID, attem
 		Updates(map[string]any{
 			"status":        models.JobStatusPending,
 			"locked_at":     nil,
+			"available_at":  &availableAt,
 			"error_message": msg,
+			"error_class":   errorClass,
 		}).Error
 }
 
-func markRunAndJobFailedTx(tx *gorm.DB, runID uuid.UUID, jobID uuid.UUID, attempt int, msg string, now time.Time) error {
+func markRunAndJobFailedTx(tx *gorm.DB, runID uuid.UUID, jobID uuid.UUID, attempt int, msg string, now time.Time, errorClass models.JobErrorClass) error {
 	if err := tx.Model(&models.ArtifactRun{}).
 		Where("id = ?", runID).
 		Updates(map[string]any{
@@ -743,8 +781,10 @@ func markRunAndJobFailedTx(tx *gorm.DB, runID uuid.UUID, jobID uuid.UUID, attemp
 		Updates(map[string]any{
 			"status":        models.JobStatusFailed,
 			"locked_at":     nil,
+			"available_at":  nil,
 			"completed_at":  &now,
 			"error_message": msg,
+			"error_class":   errorClass,
 		}).Error
 }
 
@@ -798,8 +838,10 @@ func failProfilesWithFailedDependenciesTx(tx *gorm.DB, now time.Time) (int, erro
 				Updates(map[string]any{
 					"status":        models.JobStatusFailed,
 					"locked_at":     nil,
+					"available_at":  nil,
 					"completed_at":  &now,
 					"error_message": msg,
+					"error_class":   models.JobErrorClassTerminal,
 				}).Error; err != nil {
 				return failed, err
 			}
@@ -807,6 +849,74 @@ func failProfilesWithFailedDependenciesTx(tx *gorm.DB, now time.Time) (int, erro
 		failed++
 	}
 	return failed, nil
+}
+
+func maxAttemptsForJob(job models.Job) int {
+	if job.MaxAttempts > 0 {
+		return job.MaxAttempts
+	}
+	return queue.MaxAttempts
+}
+
+func (p *Processor) nextRetryAt(job models.Job, now time.Time) time.Time {
+	base := p.retryBaseDelay
+	if base <= 0 {
+		base = defaultRetryBaseDelay
+	}
+	maxDelay := p.retryMaxDelay
+	if maxDelay <= 0 {
+		maxDelay = defaultRetryMaxDelay
+	}
+	attempt := job.Attempts
+	if attempt < 1 {
+		attempt = 1
+	}
+	delay := base
+	for i := 1; i < attempt; i++ {
+		delay *= 2
+		if delay >= maxDelay {
+			delay = maxDelay
+			break
+		}
+	}
+	if delay > maxDelay {
+		delay = maxDelay
+	}
+	jitter := time.Duration(job.ID.ID()%1000) * time.Millisecond
+	return now.Add(delay + jitter)
+}
+
+func classifyArtifactError(err error) models.JobErrorClass {
+	if err == nil {
+		return models.JobErrorClassUnknown
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return models.JobErrorClassRetryable
+	}
+	msg := strings.ToLower(err.Error())
+	terminalNeedles := []string{
+		"artifact job options are empty",
+		"artifact_run_id is required",
+		"parse artifact job payload",
+		"artifact handler is not registered",
+		"unsupported artifact",
+		"invalid artifact",
+		"handler returned non-terminal success status",
+	}
+	for _, needle := range terminalNeedles {
+		if strings.Contains(msg, needle) {
+			return models.JobErrorClassTerminal
+		}
+	}
+	return models.JobErrorClassRetryable
+}
+
+func defaultWorkerID() string {
+	host, err := os.Hostname()
+	if err != nil || strings.TrimSpace(host) == "" {
+		host = "unknown-host"
+	}
+	return fmt.Sprintf("%s:%d", host, os.Getpid())
 }
 
 func artifactJobTypes() []models.JobType {

@@ -59,13 +59,17 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 	defer hbCancel()
 
 	run := &models.AnalysisRun{
-		ID:               uuid.New(),
-		ProjectID:        job.ProjectID,
-		JobID:            job.ID,
-		SourceVersion:    sourceVersionForJob(job),
-		UpdateDecision:   models.AnalysisRunUpdateDecisionPending,
-		GraphWriteStatus: models.AnalysisRunGraphWriteStatusPending,
-		StartedAt:        time.Now(),
+		ID:                 uuid.New(),
+		ProjectID:          job.ProjectID,
+		JobID:              job.ID,
+		SourceVersion:      sourceVersionForJob(job),
+		UpdateDecision:     models.AnalysisRunUpdateDecisionPending,
+		GraphWriteStatus:   models.AnalysisRunGraphWriteStatusPending,
+		FidelityTier:       models.AnalysisRunFidelityUnknown,
+		AnalysisStage:      string(analyzerpkg.StagePending),
+		CapabilityManifest: "{}",
+		DiagnosticsJSON:    "[]",
+		StartedAt:          time.Now(),
 	}
 	if err := w.db.WithContext(ctx).Create(run).Error; err != nil {
 		return fmt.Errorf("create analysis_run: %w", err)
@@ -78,17 +82,20 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 		}
 	}()
 
+	run.AnalysisStage = string(analyzerpkg.StageSourceDownload)
 	sourceDir, cleanup, err := w.downloadSourceForRun(ctx, job)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
 
-	ir, err := w.runAnalyzerForRun(ctx, sourceDir, job)
+	ir, runMeta, err := w.runAnalyzerForRun(ctx, sourceDir, job)
 	if err != nil {
 		return err
 	}
+	applyAnalysisRunMetadata(run, runMeta)
 
+	run.AnalysisStage = string(analyzerpkg.StageFingerprint)
 	newFps, err := w.computeFingerprintsForRun(ctx, sourceDir, ir)
 	if err != nil {
 		return fmt.Errorf("compute fingerprints: %w", err)
@@ -110,11 +117,13 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 				return err
 			}
 			run.GraphWriteStatus = models.AnalysisRunGraphWriteStatusCompleted
+			run.AnalysisStage = string(analyzerpkg.StageCompleted)
 			run.CompletedAt = &now
 			run.FingerprintsSavedAt = &now
 
 		case UpdateDecisionFull:
 			run.GraphWriteStatus = models.AnalysisRunGraphWriteStatusInProgress
+			run.AnalysisStage = string(analyzerpkg.StageGraphWrite)
 			if err := tx.WithContext(ctx).Save(run).Error; err != nil {
 				return fmt.Errorf("mark analysis_run in_progress: %w", err)
 			}
@@ -122,6 +131,10 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 			if err := w.writeIRIncrementalForRun(ctx, job, ir); err != nil {
 				run.GraphWriteStatus = models.AnalysisRunGraphWriteStatusFailed
 				run.ErrorMessage = err.Error()
+				diagnostic := analyzerpkg.ClassifyAnalysisError(w.language, analyzerpkg.StageGraphWrite, err)
+				run.FailureClass = string(diagnostic.Class)
+				run.FailureStage = string(diagnostic.Stage)
+				run.DiagnosticsJSON = analyzerpkg.MarshalDiagnostics(append(runMeta.Diagnostics, diagnostic))
 				_ = tx.WithContext(ctx).Save(run).Error
 				return err
 			}
@@ -132,6 +145,7 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 
 			now := time.Now()
 			run.GraphWriteStatus = models.AnalysisRunGraphWriteStatusCompleted
+			run.AnalysisStage = string(analyzerpkg.StageCompleted)
 			run.CompletedAt = &now
 			run.FingerprintsSavedAt = &now
 
@@ -225,15 +239,45 @@ func (w *Worker) markAnalysisRunFailed(ctx context.Context, run *models.Analysis
 	if run == nil || run.ID == uuid.Nil || w.db == nil || runErr == nil {
 		return nil
 	}
+	stage := analyzerpkg.AnalysisStage(run.AnalysisStage)
+	if stage == "" {
+		stage = analyzerpkg.StageDetect
+	}
+	diagnostic := analyzerpkg.ClassifyAnalysisError(w.language, stage, runErr)
 	run.GraphWriteStatus = models.AnalysisRunGraphWriteStatusFailed
 	run.ErrorMessage = runErr.Error()
+	run.FailureClass = string(diagnostic.Class)
+	run.FailureStage = string(diagnostic.Stage)
+	run.DiagnosticsJSON = analyzerpkg.MarshalDiagnostics([]analyzerpkg.Diagnostic{diagnostic})
 	updates := map[string]any{
 		"update_decision":    run.UpdateDecision,
 		"graph_write_status": models.AnalysisRunGraphWriteStatusFailed,
 		"error_message":      runErr.Error(),
+		"analysis_stage":     run.AnalysisStage,
+		"failure_class":      run.FailureClass,
+		"failure_stage":      run.FailureStage,
+		"diagnostics_json":   run.DiagnosticsJSON,
 		"updated_at":         time.Now(),
 	}
 	return w.db.WithContext(ctx).Model(run).Updates(updates).Error
+}
+
+func applyAnalysisRunMetadata(run *models.AnalysisRun, meta analyzerpkg.RunMetadata) {
+	if run == nil {
+		return
+	}
+	if meta.Tier == "" {
+		meta.Tier = analyzerpkg.FidelityUnknown
+	}
+	run.FidelityTier = models.AnalysisRunFidelityTier(meta.Tier)
+	if meta.Analyzer != "" {
+		run.AnalyzerKey = meta.Analyzer
+	}
+	if meta.Stage != "" {
+		run.AnalysisStage = string(meta.Stage)
+	}
+	run.CapabilityManifest = analyzerpkg.MarshalCapabilities(meta.Capabilities)
+	run.DiagnosticsJSON = analyzerpkg.MarshalDiagnostics(meta.Diagnostics)
 }
 
 func (w *Worker) downloadSourceForRun(ctx context.Context, job *models.Job) (string, func(), error) {
@@ -243,32 +287,60 @@ func (w *Worker) downloadSourceForRun(ctx context.Context, job *models.Job) (str
 	return w.downloadSource(ctx, job)
 }
 
-func (w *Worker) runAnalyzerForRun(ctx context.Context, sourceDir string, job *models.Job) (*irv1.AnalysisResult, error) {
+func (w *Worker) runAnalyzerForRun(ctx context.Context, sourceDir string, job *models.Job) (*irv1.AnalysisResult, analyzerpkg.RunMetadata, error) {
+	language := w.language
+	if job != nil && strings.TrimSpace(job.Language) != "" {
+		language = strings.TrimSpace(job.Language)
+	}
 	if w.runAnalyzerFunc != nil {
-		return w.runAnalyzerFunc(ctx, sourceDir, job)
+		result, err := w.runAnalyzerFunc(ctx, sourceDir, job)
+		meta := analyzerpkg.FinalizeRunMetadata(analyzerpkg.DefaultRunMetadata(language, w.analyzerForJob()), result, language, w.analyzerForJob())
+		if err != nil {
+			meta = analyzerpkg.AppendDiagnostic(meta, analyzerpkg.ClassifyAnalysisError(language, meta.Stage, err))
+		}
+		return result, meta, err
+	}
+	if w.runAnalyzerWithMetadataFunc != nil {
+		result, meta, err := w.runAnalyzerWithMetadataFunc(ctx, sourceDir, job)
+		meta = analyzerpkg.FinalizeRunMetadata(meta, result, language, w.analyzerForJob())
+		if err != nil {
+			meta = analyzerpkg.AppendDiagnostic(meta, analyzerpkg.ClassifyAnalysisError(language, meta.Stage, err))
+		}
+		return result, meta, err
 	}
 
 	var result *irv1.AnalysisResult
+	var meta analyzerpkg.RunMetadata
+	selectedAnalyzer := w.analyzerForJob()
+	meta = analyzerpkg.DefaultRunMetadata(language, selectedAnalyzer)
 	err := w.sandbox.Execute(ctx, func() error {
 		var analyzeErr error
-		selectedAnalyzer := w.analyzerForJob()
 		if selectedAnalyzer == nil {
 			return fmt.Errorf("analyzer not configured")
 		}
-		if optAz, ok := selectedAnalyzer.(OptionsAnalyzer); ok && job.Options != "" {
+		if optAz, ok := selectedAnalyzer.(analyzerpkg.OptionsMetadataAnalyzer); ok && job.Options != "" {
+			result, meta, analyzeErr = optAz.AnalyzeWithOptionsAndMetadata(ctx, sourceDir, json.RawMessage(job.Options))
+		} else if metaAz, ok := selectedAnalyzer.(analyzerpkg.MetadataAnalyzer); ok && (job == nil || job.Options == "") {
+			result, meta, analyzeErr = metaAz.AnalyzeWithMetadata(ctx, sourceDir)
+		} else if optAz, ok := selectedAnalyzer.(OptionsAnalyzer); ok && job.Options != "" {
 			result, analyzeErr = optAz.AnalyzeWithOptions(ctx, sourceDir, json.RawMessage(job.Options))
 		} else {
 			result, analyzeErr = selectedAnalyzer.Analyze(ctx, sourceDir)
 		}
 		return analyzeErr
 	})
+	meta = analyzerpkg.FinalizeRunMetadata(meta, result, language, selectedAnalyzer)
 	if err != nil {
 		if err == sandbox.ErrTimeout {
-			return nil, fmt.Errorf("analysis timed out")
+			runErr := fmt.Errorf("analysis timed out")
+			meta = analyzerpkg.AppendDiagnostic(meta, analyzerpkg.ClassifyAnalysisError(language, meta.Stage, runErr))
+			return nil, meta, runErr
 		}
-		return nil, fmt.Errorf("analysis failed: %w", err)
+		runErr := fmt.Errorf("analysis failed: %w", err)
+		meta = analyzerpkg.AppendDiagnostic(meta, analyzerpkg.ClassifyAnalysisError(language, meta.Stage, runErr))
+		return nil, meta, runErr
 	}
-	return result, nil
+	return result, meta, nil
 }
 
 func (w *Worker) computeFingerprintsForRun(ctx context.Context, sourceDir string, ir *irv1.AnalysisResult) (map[string]*models.ProjectFileFingerprint, error) {
@@ -397,7 +469,7 @@ func (w *Worker) writeIRIncrementalForRun(ctx context.Context, job *models.Job, 
 		}()
 	}
 
-	stats, err := w.neo4j.WriteIRIncremental(ctx, job.ProjectID.String(), ir, nil)
+	stats, err := w.writeIRIncrementalForJob(ctx, job, ir, nil)
 	if err != nil {
 		return fmt.Errorf("failed to write to Neo4j: %w", err)
 	}

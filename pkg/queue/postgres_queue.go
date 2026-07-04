@@ -23,7 +23,9 @@ const (
 	// MaxAttempts is the maximum number of retry attempts for a job
 	MaxAttempts = 3
 	// LockTimeout is the duration after which a locked job is considered stale
-	LockTimeout = 10 * time.Minute
+	LockTimeout    = 10 * time.Minute
+	retryBaseDelay = 30 * time.Second
+	retryMaxDelay  = 10 * time.Minute
 )
 
 // Queue provides a PostgreSQL-based task queue using SKIP LOCKED.
@@ -54,13 +56,15 @@ func (q *Queue) Dequeue(ctx context.Context, language string) (*models.Job, erro
 			SELECT * FROM jobs
 			WHERE status = 'pending'
 			AND language = ?
-			AND attempts < ?
+			AND attempts < COALESCE(NULLIF(max_attempts, 0), ?)
+			AND (available_at IS NULL OR available_at <= ?)
 			ORDER BY created_at ASC
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED
 		`
 
-		if err := tx.Raw(query, language, MaxAttempts).Scan(&job).Error; err != nil {
+		now := time.Now().UTC()
+		if err := tx.Raw(query, language, MaxAttempts, now).Scan(&job).Error; err != nil {
 			return err
 		}
 
@@ -69,7 +73,6 @@ func (q *Queue) Dequeue(ctx context.Context, language string) (*models.Job, erro
 		}
 
 		// Lock the job
-		now := time.Now()
 		updates := map[string]interface{}{
 			"status":     models.JobStatusProcessing,
 			"locked_at":  now,
@@ -103,8 +106,18 @@ func (q *Queue) UpdateStatus(ctx context.Context, jobID string, status models.Jo
 	}
 
 	if status == models.JobStatusSuccess || status == models.JobStatusFailed {
-		now := time.Now()
+		now := time.Now().UTC()
 		updates["completed_at"] = now
+		updates["available_at"] = nil
+	}
+	if status == models.JobStatusPending && errorMsg != "" {
+		attempts, err := q.jobAttempts(ctx, jobID)
+		if err != nil {
+			return err
+		}
+		availableAt := nextRetryAvailableAt(jobID, attempts, time.Now().UTC())
+		updates["available_at"] = &availableAt
+		updates["error_class"] = models.JobErrorClassRetryable
 	}
 
 	if errorMsg != "" {
@@ -124,6 +137,14 @@ func (q *Queue) UpdateStatus(ctx context.Context, jobID string, status models.Jo
 	}
 
 	return nil
+}
+
+func (q *Queue) jobAttempts(ctx context.Context, jobID string) (int, error) {
+	var job models.Job
+	if err := q.db.WithContext(ctx).Select("attempts").First(&job, "id = ?", jobID).Error; err != nil {
+		return 0, fmt.Errorf("failed to load job attempts: %w", err)
+	}
+	return job.Attempts, nil
 }
 
 // UpdateProgress updates the progress percentage of a job.
@@ -164,10 +185,12 @@ func (q *Queue) RecoverStaleJobs(ctx context.Context, opts RecoverStaleJobsOptio
 	staleTime := time.Now().UTC().Add(-LockTimeout)
 
 	requeue := q.staleJobsQuery(ctx, staleTime, opts).
-		Where("attempts < ?", MaxAttempts).
+		Where("attempts < COALESCE(NULLIF(max_attempts, 0), ?)", MaxAttempts).
 		Updates(map[string]interface{}{
-			"status":    models.JobStatusPending,
-			"locked_at": nil,
+			"status":       models.JobStatusPending,
+			"locked_at":    nil,
+			"available_at": time.Now().UTC().Add(retryBaseDelay),
+			"error_class":  models.JobErrorClassRetryable,
 		})
 	if requeue.Error != nil {
 		return 0, 0, fmt.Errorf("failed to requeue stale jobs: %w", requeue.Error)
@@ -175,10 +198,11 @@ func (q *Queue) RecoverStaleJobs(ctx context.Context, opts RecoverStaleJobsOptio
 
 	now := time.Now().UTC()
 	fail := q.staleJobsQuery(ctx, staleTime, opts).
-		Where("attempts >= ?", MaxAttempts).
+		Where("attempts >= COALESCE(NULLIF(max_attempts, 0), ?)", MaxAttempts).
 		Updates(map[string]interface{}{
 			"status":        models.JobStatusFailed,
 			"locked_at":     nil,
+			"available_at":  nil,
 			"completed_at":  now,
 			"error_message": "lock timeout reached after max attempts; worker likely crashed mid-job",
 		})
@@ -212,7 +236,8 @@ func (q *Queue) PendingCount(ctx context.Context, language string) (int, error) 
 	result := q.db.WithContext(ctx).Model(&models.Job{}).
 		Where("status = ?", models.JobStatusPending).
 		Where("language = ?", language).
-		Where("attempts < ?", MaxAttempts).
+		Where("attempts < COALESCE(NULLIF(max_attempts, 0), ?)", MaxAttempts).
+		Where("(available_at IS NULL OR available_at <= ?)", time.Now().UTC()).
 		Count(&count)
 	if result.Error != nil {
 		return 0, fmt.Errorf("failed to count pending jobs: %w", result.Error)
@@ -228,6 +253,28 @@ func (q *Queue) MarkFailed(ctx context.Context, jobID string, errorMsg string) e
 // MarkSuccess marks a job as successfully completed.
 func (q *Queue) MarkSuccess(ctx context.Context, jobID string) error {
 	return q.UpdateStatus(ctx, jobID, models.JobStatusSuccess, "")
+}
+
+func nextRetryAvailableAt(jobID string, attempts int, now time.Time) time.Time {
+	if attempts < 1 {
+		attempts = 1
+	}
+	delay := retryBaseDelay
+	for i := 1; i < attempts; i++ {
+		delay *= 2
+		if delay >= retryMaxDelay {
+			delay = retryMaxDelay
+			break
+		}
+	}
+	if delay > retryMaxDelay {
+		delay = retryMaxDelay
+	}
+	var sum int
+	for i := 0; i < len(jobID); i++ {
+		sum += int(jobID[i])
+	}
+	return now.Add(delay + time.Duration(sum%1000)*time.Millisecond)
 }
 
 // JobReadyChannel returns the LISTEN channel name for a given language.

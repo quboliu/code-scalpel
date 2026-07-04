@@ -2,6 +2,7 @@ package artifact
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -22,6 +23,18 @@ func NewOrchestrator(db *gorm.DB, notifier DispatchNotifier) *Orchestrator {
 }
 
 func (o *Orchestrator) Dispatch(ctx context.Context, projectID uuid.UUID, analysisVersion string) (DispatchResult, error) {
+	lane, err := o.laneForAnalysisVersion(ctx, projectID, analysisVersion)
+	if err != nil {
+		return DispatchResult{}, err
+	}
+	return o.dispatchWithLane(ctx, projectID, analysisVersion, lane)
+}
+
+func (o *Orchestrator) DispatchWithLane(ctx context.Context, projectID uuid.UUID, analysisVersion string, lane models.JobQueueLane) (DispatchResult, error) {
+	return o.dispatchWithLane(ctx, projectID, analysisVersion, normalizeJobQueueLane(lane))
+}
+
+func (o *Orchestrator) dispatchWithLane(ctx context.Context, projectID uuid.UUID, analysisVersion string, lane models.JobQueueLane) (DispatchResult, error) {
 	if err := ensureDB(o.db); err != nil {
 		return DispatchResult{}, err
 	}
@@ -39,7 +52,7 @@ func (o *Orchestrator) Dispatch(ctx context.Context, projectID uuid.UUID, analys
 
 	err := o.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, track := range AllTracks {
-			run, dispatched, err := o.dispatchTrack(ctx, tx, projectID, analysisVersion, track)
+			run, dispatched, err := o.dispatchTrack(ctx, tx, projectID, analysisVersion, track, lane)
 			if err != nil {
 				return err
 			}
@@ -59,6 +72,18 @@ func (o *Orchestrator) Dispatch(ctx context.Context, projectID uuid.UUID, analys
 }
 
 func (o *Orchestrator) DispatchTrack(ctx context.Context, projectID uuid.UUID, analysisVersion string, track models.ArtifactTrack) (models.ArtifactRun, bool, error) {
+	lane, err := o.laneForAnalysisVersion(ctx, projectID, analysisVersion)
+	if err != nil {
+		return models.ArtifactRun{}, false, err
+	}
+	return o.dispatchTrackWithLane(ctx, projectID, analysisVersion, track, lane)
+}
+
+func (o *Orchestrator) DispatchTrackWithLane(ctx context.Context, projectID uuid.UUID, analysisVersion string, track models.ArtifactTrack, lane models.JobQueueLane) (models.ArtifactRun, bool, error) {
+	return o.dispatchTrackWithLane(ctx, projectID, analysisVersion, track, normalizeJobQueueLane(lane))
+}
+
+func (o *Orchestrator) dispatchTrackWithLane(ctx context.Context, projectID uuid.UUID, analysisVersion string, track models.ArtifactTrack, lane models.JobQueueLane) (models.ArtifactRun, bool, error) {
 	if err := ensureDB(o.db); err != nil {
 		return models.ArtifactRun{}, false, err
 	}
@@ -72,7 +97,7 @@ func (o *Orchestrator) DispatchTrack(ctx context.Context, projectID uuid.UUID, a
 	var dispatched bool
 	err := o.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var err error
-		run, dispatched, err = o.dispatchTrack(ctx, tx, projectID, analysisVersion, track)
+		run, dispatched, err = o.dispatchTrack(ctx, tx, projectID, analysisVersion, track, lane)
 		return err
 	})
 	if err != nil {
@@ -106,7 +131,7 @@ func (o *Orchestrator) RerunTrack(ctx context.Context, projectID uuid.UUID, anal
 			if err == gorm.ErrRecordNotFound {
 				var dispatched bool
 				var dispatchErr error
-				run, dispatched, dispatchErr = o.dispatchTrack(ctx, tx, projectID, analysisVersion, track)
+				run, dispatched, dispatchErr = o.dispatchTrack(ctx, tx, projectID, analysisVersion, track, models.JobQueueLaneInteractive)
 				_ = dispatched
 				return dispatchErr
 			}
@@ -132,6 +157,7 @@ func (o *Orchestrator) RerunTrack(ctx context.Context, projectID uuid.UUID, anal
 			Status:    models.JobStatusPending,
 			JobType:   jobType,
 			Priority:  models.PriorityArtifact,
+			QueueLane: models.JobQueueLaneInteractive,
 			Language:  WorkerLanguage,
 			Options:   options,
 		}
@@ -165,7 +191,7 @@ func (o *Orchestrator) RerunTrack(ctx context.Context, projectID uuid.UUID, anal
 	return run, true, nil
 }
 
-func (o *Orchestrator) dispatchTrack(ctx context.Context, tx *gorm.DB, projectID uuid.UUID, analysisVersion string, track models.ArtifactTrack) (models.ArtifactRun, bool, error) {
+func (o *Orchestrator) dispatchTrack(ctx context.Context, tx *gorm.DB, projectID uuid.UUID, analysisVersion string, track models.ArtifactTrack, lane models.JobQueueLane) (models.ArtifactRun, bool, error) {
 	if _, err := jobTypeForTrack(track); err != nil {
 		return models.ArtifactRun{}, false, err
 	}
@@ -216,6 +242,7 @@ func (o *Orchestrator) dispatchTrack(ctx context.Context, tx *gorm.DB, projectID
 		Status:    models.JobStatusPending,
 		JobType:   jobType,
 		Priority:  models.PriorityArtifact,
+		QueueLane: normalizeJobQueueLane(lane),
 		Language:  WorkerLanguage,
 		Options:   options,
 	}
@@ -230,4 +257,32 @@ func (o *Orchestrator) dispatchTrack(ctx context.Context, tx *gorm.DB, projectID
 
 	run.JobID = &job.ID
 	return run, true, nil
+}
+
+func (o *Orchestrator) laneForAnalysisVersion(ctx context.Context, projectID uuid.UUID, analysisVersion string) (models.JobQueueLane, error) {
+	sourceJobID, err := uuid.Parse(analysisVersion)
+	if err != nil {
+		return models.JobQueueLaneInteractive, nil
+	}
+	var sourceJob models.Job
+	err = o.db.WithContext(ctx).
+		Select("queue_lane").
+		Where("id = ? AND project_id = ?", sourceJobID, projectID).
+		First(&sourceJob).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.JobQueueLaneInteractive, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("load source job lane: %w", err)
+	}
+	return normalizeJobQueueLane(sourceJob.QueueLane), nil
+}
+
+func normalizeJobQueueLane(lane models.JobQueueLane) models.JobQueueLane {
+	switch lane {
+	case models.JobQueueLaneBatch:
+		return models.JobQueueLaneBatch
+	default:
+		return models.JobQueueLaneInteractive
+	}
 }

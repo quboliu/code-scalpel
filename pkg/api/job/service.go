@@ -129,6 +129,9 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 	job := models.Job{
 		ProjectID:  projectID,
 		Status:     models.JobStatusPending,
+		JobType:    models.JobTypeCodeAnalysis,
+		Priority:   models.PriorityDefault,
+		QueueLane:  models.JobQueueLaneInteractive,
 		Language:   req.Language,
 		CommitHash: sourceFingerprint,
 		Options:    optionsJSON,

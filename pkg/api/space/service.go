@@ -1138,7 +1138,9 @@ func (s *Service) latestProfileArtifact(ctx context.Context, projectID uuid.UUID
 func profileGroupFromArtifactRun(projectID uuid.UUID, run models.ArtifactRun, item *models.ProjectSpaceItem, rev *models.ProjectSpaceRevision) models.ProjectSpaceProfileGroup {
 	status := models.SpaceProfileStatusMissing
 	switch run.Status {
-	case models.ArtifactRunStatusPending, models.ArtifactRunStatusRunning:
+	case models.ArtifactRunStatusPending:
+		status = models.SpaceProfileStatusQueued
+	case models.ArtifactRunStatusRunning:
 		status = models.SpaceProfileStatusGenerating
 	case models.ArtifactRunStatusSucceeded:
 		status = models.SpaceProfileStatusReady

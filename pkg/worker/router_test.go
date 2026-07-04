@@ -124,7 +124,7 @@ func TestRunAnalyzerForRunUsesResolvedAnalyzer(t *testing.T) {
 		sandbox:     &sandbox.NoopSandbox{},
 	}
 
-	got, err := w.runAnalyzerForRun(context.Background(), t.TempDir(), &models.Job{Language: analyzerpkg.LanguageJava})
+	got, _, err := w.runAnalyzerForRun(context.Background(), t.TempDir(), &models.Job{Language: analyzerpkg.LanguageJava})
 	if err != nil {
 		t.Fatalf("runAnalyzerForRun returned error: %v", err)
 	}

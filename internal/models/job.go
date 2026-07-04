@@ -17,6 +17,21 @@ const (
 	JobStatusTimeout    JobStatus = "timeout"
 )
 
+type JobQueueLane string
+
+const (
+	JobQueueLaneInteractive JobQueueLane = "interactive"
+	JobQueueLaneBatch       JobQueueLane = "batch"
+)
+
+type JobErrorClass string
+
+const (
+	JobErrorClassUnknown   JobErrorClass = "unknown"
+	JobErrorClassRetryable JobErrorClass = "retryable"
+	JobErrorClassTerminal  JobErrorClass = "terminal"
+)
+
 // JobType distinguishes which background processor should pick up a job. The
 // existing code-analysis pipeline keeps the default so unmigrated rows continue
 // to flow through `pkg/worker`; new domains (diagram indexing, etc.) get their
@@ -64,24 +79,29 @@ const (
 
 // Job represents an analysis job for a project.
 type Job struct {
-	ID              uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	ProjectID       uuid.UUID  `gorm:"type:uuid;not null;index" json:"project_id"`
-	Project         Project    `gorm:"foreignKey:ProjectID" json:"-"`
-	Status          JobStatus  `gorm:"not null;size:20;default:'pending';index" json:"status"`
-	JobType         JobType    `gorm:"not null;size:32;default:'code_analysis';index:idx_jobs_type_status_priority,priority:1" json:"job_type"`
-	Priority        int        `gorm:"not null;default:5;index:idx_jobs_type_status_priority,priority:3" json:"priority"`
-	Language        string     `gorm:"not null;size:20" json:"language"`
-	CommitHash      string     `gorm:"size:64" json:"commit_hash,omitempty"`
-	AnalyzerVersion string     `gorm:"size:32" json:"analyzer_version,omitempty"`
-	Progress        int        `gorm:"default:0" json:"progress"`
-	Options         string     `gorm:"type:text" json:"options,omitempty"`
-	ErrorMessage    string     `gorm:"type:text" json:"error_message,omitempty"`
-	Attempts        int        `gorm:"default:0" json:"attempts"`
-	LockedAt        *time.Time `gorm:"index" json:"-"`
-	StartedAt       *time.Time `json:"started_at,omitempty"`
-	CompletedAt     *time.Time `json:"completed_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID              uuid.UUID     `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	ProjectID       uuid.UUID     `gorm:"type:uuid;not null;index" json:"project_id"`
+	Project         Project       `gorm:"foreignKey:ProjectID" json:"-"`
+	Status          JobStatus     `gorm:"not null;size:20;default:'pending';index" json:"status"`
+	JobType         JobType       `gorm:"not null;size:32;default:'code_analysis';index:idx_jobs_type_status_priority,priority:1" json:"job_type"`
+	Priority        int           `gorm:"not null;default:5;index:idx_jobs_type_status_priority,priority:3" json:"priority"`
+	QueueLane       JobQueueLane  `gorm:"not null;size:32;default:'interactive';index" json:"queue_lane"`
+	AvailableAt     *time.Time    `gorm:"index" json:"available_at,omitempty"`
+	MaxAttempts     int           `gorm:"not null;default:0" json:"max_attempts,omitempty"`
+	ErrorClass      JobErrorClass `gorm:"not null;size:32;default:'unknown'" json:"error_class,omitempty"`
+	WorkerID        string        `gorm:"size:128;index" json:"worker_id,omitempty"`
+	Language        string        `gorm:"not null;size:20" json:"language"`
+	CommitHash      string        `gorm:"size:64" json:"commit_hash,omitempty"`
+	AnalyzerVersion string        `gorm:"size:32" json:"analyzer_version,omitempty"`
+	Progress        int           `gorm:"default:0" json:"progress"`
+	Options         string        `gorm:"type:text" json:"options,omitempty"`
+	ErrorMessage    string        `gorm:"type:text" json:"error_message,omitempty"`
+	Attempts        int           `gorm:"default:0" json:"attempts"`
+	LockedAt        *time.Time    `gorm:"index" json:"-"`
+	StartedAt       *time.Time    `json:"started_at,omitempty"`
+	CompletedAt     *time.Time    `json:"completed_at,omitempty"`
+	CreatedAt       time.Time     `json:"created_at"`
+	UpdatedAt       time.Time     `json:"updated_at"`
 }
 
 // TableName returns the table name for Job model.

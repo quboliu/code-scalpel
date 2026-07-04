@@ -176,7 +176,7 @@ func extractAllCFGs(prog *ssa.Program, pkgs []*packages.Package, result *Analysi
 		for _, member := range pkg.Members {
 			switch m := member.(type) {
 			case *ssa.Function:
-				funcID := fmt.Sprintf("func:%s.%s", pkgPath, m.Name())
+				funcID := functionNodeID(pkgPath, m.Name())
 				if cfg := ExtractCFG(m, funcID); cfg != nil {
 					cfgs = append(cfgs, cfg)
 				}
@@ -191,8 +191,10 @@ func extractAllCFGs(prog *ssa.Program, pkgs []*packages.Package, result *Analysi
 						if fn == nil || fn.Blocks == nil {
 							continue
 						}
-						recv := baseTypeName(sel.Recv().String())
-						funcID := fmt.Sprintf("method:%s.%s.%s", pkgPath, recv, fn.Name())
+						funcID, _, _ := methodIdentityFromSelection(pkgPath, sel)
+						if funcID == "" {
+							continue
+						}
 						if cfg := ExtractCFG(fn, funcID); cfg != nil {
 							cfgs = append(cfgs, cfg)
 						}

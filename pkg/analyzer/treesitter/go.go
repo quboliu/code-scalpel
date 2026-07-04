@@ -2,10 +2,9 @@ package treesitter
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
@@ -33,34 +32,37 @@ func NewGoAnalyzer() *GoAnalyzer {
 
 // Analyze performs Go code analysis.
 func (a *GoAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
+	startedAt := time.Now()
 	files, err := WalkFiles(rootDir, a.extensions)
 	if err != nil {
 		return nil, fmt.Errorf("failed to walk files: %w", err)
 	}
+	parser := a.parser.Clone()
+	defer parser.Close()
 
-	result := &irv1.AnalysisResult{
-		Language: a.language,
-		Nodes:    make([]*irv1.Node, 0),
-		Edges:    make([]*irv1.Edge, 0),
-	}
-
+	result := NewAnalysisResult(a.language)
 	packages := make(map[string]*irv1.Node)
+	analyzedFiles := int64(0)
 
 	for _, file := range files {
-		tree, content, err := a.parser.ParseFile(ctx, file)
+		tree, content, err := parser.ParseFile(ctx, file)
 		if err != nil {
 			continue
 		}
 
 		relPath, _ := filepath.Rel(rootDir, file)
-		a.extractNodes(tree.RootNode(), content, relPath, result, packages)
+		root := tree.RootNode()
+		fileNode := NewFileNode(a.language, relPath, root)
+		result.Nodes = append(result.Nodes, fileNode)
+		analyzedFiles++
+		a.extractNodes(root, content, relPath, fileNode, result, packages)
 		tree.Close()
 	}
 
-	return result, nil
+	return FinalizeResult(result, analyzedFiles, startedAt), nil
 }
 
-func (a *GoAnalyzer) extractNodes(root *sitter.Node, content []byte, file string, result *irv1.AnalysisResult, packages map[string]*irv1.Node) {
+func (a *GoAnalyzer) extractNodes(root *sitter.Node, content []byte, file string, fileNode *irv1.Node, result *irv1.AnalysisResult, packages map[string]*irv1.Node) {
 	// Extract package
 	pkgClause := FindChildByType(root, "package_clause")
 	var pkgName string
@@ -91,10 +93,10 @@ func (a *GoAnalyzer) extractNodes(root *sitter.Node, content []byte, file string
 	if pkgName != "" {
 		pkgKey = fmt.Sprintf("%s@%s", pkgName, pkgDir)
 	}
-	a.extractDeclarations(root, content, file, pkgKey, pkgNode, result)
+	a.extractDeclarations(root, content, file, fileNode, pkgKey, pkgNode, result)
 }
 
-func (a *GoAnalyzer) extractDeclarations(node *sitter.Node, content []byte, file, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {
+func (a *GoAnalyzer) extractDeclarations(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {
 	for i := uint(0); i < node.ChildCount(); i++ {
 		child := node.Child(i)
 		if child == nil {
@@ -104,16 +106,16 @@ func (a *GoAnalyzer) extractDeclarations(node *sitter.Node, content []byte, file
 		kind := child.Kind()
 		switch kind {
 		case "function_declaration":
-			a.extractFunction(child, content, file, pkgName, pkgNode, result)
+			a.extractFunction(child, content, file, fileNode, pkgName, pkgNode, result)
 		case "method_declaration":
-			a.extractMethod(child, content, file, pkgName, pkgNode, result)
+			a.extractMethod(child, content, file, fileNode, pkgName, pkgNode, result)
 		case "type_declaration":
-			a.extractTypeDecl(child, content, file, pkgName, pkgNode, result)
+			a.extractTypeDecl(child, content, file, fileNode, pkgName, pkgNode, result)
 		}
 	}
 }
 
-func (a *GoAnalyzer) extractFunction(node *sitter.Node, content []byte, file, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {
+func (a *GoAnalyzer) extractFunction(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "identifier")
 	if nameNode == nil {
 		return
@@ -128,6 +130,7 @@ func (a *GoAnalyzer) extractFunction(node *sitter.Node, content []byte, file, pk
 
 	funcNode := CreateNode(irv1.NodeType_NODE_TYPE_FUNCTION, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, funcNode)
+	AddDeclaresEdge(result, fileNode.GetId(), funcNode)
 
 	if pkgNode != nil {
 		edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, pkgNode.Id, id)
@@ -135,7 +138,7 @@ func (a *GoAnalyzer) extractFunction(node *sitter.Node, content []byte, file, pk
 	}
 }
 
-func (a *GoAnalyzer) extractMethod(node *sitter.Node, content []byte, file, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {
+func (a *GoAnalyzer) extractMethod(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "field_identifier")
 	if nameNode == nil {
 		return
@@ -161,9 +164,10 @@ func (a *GoAnalyzer) extractMethod(node *sitter.Node, content []byte, file, pkgN
 
 	methodNode := CreateNode(irv1.NodeType_NODE_TYPE_METHOD, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, methodNode)
+	AddDeclaresEdge(result, fileNode.GetId(), methodNode)
 }
 
-func (a *GoAnalyzer) extractTypeDecl(node *sitter.Node, content []byte, file, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {
+func (a *GoAnalyzer) extractTypeDecl(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {
 	specs := FindChildrenByType(node, "type_spec")
 	for _, spec := range specs {
 		nameNode := FindChildByType(spec, "type_identifier")
@@ -186,6 +190,7 @@ func (a *GoAnalyzer) extractTypeDecl(node *sitter.Node, content []byte, file, pk
 
 		typeNode := CreateNode(nodeType, id, name, qualifiedName, file, startLine, endLine)
 		result.Nodes = append(result.Nodes, typeNode)
+		AddDeclaresEdge(result, fileNode.GetId(), typeNode)
 
 		if pkgNode != nil {
 			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, pkgNode.Id, id)
@@ -257,11 +262,8 @@ func (a *GoAnalyzer) extractFieldDecl(node *sitter.Node, content []byte, file, p
 	}
 }
 
-func generateID(prefix, name string) string {
-	hash := sha256.Sum256([]byte(name))
-	return fmt.Sprintf("%s_%s", prefix, hex.EncodeToString(hash[:8]))
-}
-
 func init() {
-	analyzer.Register(NewGoAnalyzer())
+	// Go's default registry key is owned by the SSA analyzer. The Tree-sitter
+	// Go analyzer is constructed explicitly by graded fallback adapters so it
+	// cannot accidentally replace the high-fidelity analyzer during init order.
 }

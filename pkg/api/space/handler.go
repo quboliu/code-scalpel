@@ -583,6 +583,9 @@ func profileStatusResponse(projectID uuid.UUID, group *models.ProjectSpaceProfil
 		LatestCommitHash:  group.LatestCommitHash,
 		ErrorMessage:      group.ErrorMessage,
 		GeneratedAt:       generatedAt,
+		CanRetry:          group.Status == models.SpaceProfileStatusFailed,
+		LastPhase:         group.Status,
+		LastError:         group.ErrorMessage,
 	}
 }
 

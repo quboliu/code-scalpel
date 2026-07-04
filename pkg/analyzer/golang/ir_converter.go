@@ -80,13 +80,17 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 		// Convert structs
 		for _, s := range pkg.Structs {
 			structNodeID := fmt.Sprintf("struct:%s.%s", pkg.PkgPath, s.Name)
+			structProps := map[string]string{"method_count": fmt.Sprintf("%d", len(s.Methods))}
+			if promotedCount := countPromotedMethods(s.Methods); promotedCount > 0 {
+				structProps["promoted_method_count"] = fmt.Sprintf("%d", promotedCount)
+			}
 			addNode(&irv1.Node{
 				Id:            structNodeID,
 				Type:          irv1.NodeType_NODE_TYPE_STRUCT,
 				Name:          s.Name,
 				QualifiedName: fmt.Sprintf("%s.%s", pkg.PkgPath, s.Name),
 				Location:      parseLocation(s.Position),
-				Properties:    map[string]string{"method_count": fmt.Sprintf("%d", len(s.Methods))},
+				Properties:    structProps,
 			}, "STRUCT")
 
 			addEdge(&irv1.Edge{
@@ -96,20 +100,20 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 			}, "CONTAINS")
 
 			for _, m := range s.Methods {
-				methodNodeID := fmt.Sprintf("method:%s.%s.%s", pkg.PkgPath, s.Name, m.Name)
+				methodID := methodNodeID(pkg.PkgPath, s.Name, m.Name)
 				addNode(&irv1.Node{
-					Id:            methodNodeID,
+					Id:            methodID,
 					Type:          irv1.NodeType_NODE_TYPE_METHOD,
 					Name:          m.Name,
 					QualifiedName: methodQualifiedName(pkg.PkgPath, s.Name, m.Name),
 					Location:      parseLocation(m.Position),
-					Properties:    map[string]string{"signature": m.Signature},
+					Properties:    methodNodeProperties(s.Name, m),
 				}, "METHOD")
-				funcNodeByKey[funcKey(pkg.PkgPath, s.Name, m.Name)] = methodNodeID
+				funcNodeByKey[funcKey(pkg.PkgPath, s.Name, m.Name)] = methodID
 
 				addEdge(&irv1.Edge{
 					SourceId: structNodeID,
-					TargetId: methodNodeID,
+					TargetId: methodID,
 					Type:     irv1.EdgeType_EDGE_TYPE_DEFINES,
 				}, "DEFINES")
 			}
@@ -189,7 +193,7 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 
 		// Convert functions
 		for _, f := range pkg.Functions {
-			funcNodeID := fmt.Sprintf("func:%s.%s", pkg.PkgPath, f.Name)
+			funcNodeID := functionNodeID(pkg.PkgPath, f.Name)
 			addNode(&irv1.Node{
 				Id:            funcNodeID,
 				Type:          irv1.NodeType_NODE_TYPE_FUNCTION,
@@ -209,7 +213,7 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 
 		// Convert variables
 		for _, v := range pkg.Variables {
-			varNodeID := fmt.Sprintf("var:%s.%s", pkg.PkgPath, v.Name)
+			varNodeID := variableNodeID(pkg.PkgPath, v.Name)
 			addNode(&irv1.Node{
 				Id:            varNodeID,
 				Type:          irv1.NodeType_NODE_TYPE_VARIABLE,
@@ -253,18 +257,22 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 		// Convert named types (non-struct, non-interface)
 		for _, nt := range pkg.NamedTypes {
 			ntNodeID := fmt.Sprintf("type:%s.%s", pkg.PkgPath, nt.Name)
+			typeProps := map[string]string{
+				"exported":        fmt.Sprintf("%t", nt.Exported),
+				"underlying_kind": nt.UnderlyingKind,
+				"underlying_type": nt.UnderlyingType,
+				"method_count":    fmt.Sprintf("%d", len(nt.Methods)),
+			}
+			if promotedCount := countPromotedMethods(nt.Methods); promotedCount > 0 {
+				typeProps["promoted_method_count"] = fmt.Sprintf("%d", promotedCount)
+			}
 			addNode(&irv1.Node{
 				Id:            ntNodeID,
 				Type:          irv1.NodeType_NODE_TYPE_NAMED_TYPE,
 				Name:          nt.Name,
 				QualifiedName: fmt.Sprintf("%s.%s", pkg.PkgPath, nt.Name),
 				Location:      parseLocation(nt.Position),
-				Properties: map[string]string{
-					"exported":        fmt.Sprintf("%t", nt.Exported),
-					"underlying_kind": nt.UnderlyingKind,
-					"underlying_type": nt.UnderlyingType,
-					"method_count":    fmt.Sprintf("%d", len(nt.Methods)),
-				},
+				Properties:    typeProps,
 			}, "NAMED_TYPE")
 
 			addEdge(&irv1.Edge{
@@ -275,20 +283,20 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 
 			// DEFINES edges for methods
 			for _, m := range nt.Methods {
-				methodNodeID := fmt.Sprintf("method:%s.%s.%s", pkg.PkgPath, nt.Name, m.Name)
+				methodID := methodNodeID(pkg.PkgPath, nt.Name, m.Name)
 				addNode(&irv1.Node{
-					Id:            methodNodeID,
+					Id:            methodID,
 					Type:          irv1.NodeType_NODE_TYPE_METHOD,
 					Name:          m.Name,
 					QualifiedName: methodQualifiedName(pkg.PkgPath, nt.Name, m.Name),
 					Location:      parseLocation(m.Position),
-					Properties:    map[string]string{"signature": m.Signature},
+					Properties:    methodNodeProperties(nt.Name, m),
 				}, "METHOD")
-				funcNodeByKey[funcKey(pkg.PkgPath, nt.Name, m.Name)] = methodNodeID
+				funcNodeByKey[funcKey(pkg.PkgPath, nt.Name, m.Name)] = methodID
 
 				addEdge(&irv1.Edge{
 					SourceId: ntNodeID,
-					TargetId: methodNodeID,
+					TargetId: methodID,
 					Type:     irv1.EdgeType_EDGE_TYPE_DEFINES,
 				}, "DEFINES")
 			}
@@ -376,7 +384,7 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 			targetID, ok := funcNodeByKey[key]
 			if !ok {
 				if recv != "" {
-					targetID = fmt.Sprintf("method:%s.%s.%s", pkgPath, recv, node.Name)
+					targetID = methodNodeID(pkgPath, recv, node.Name)
 					addNode(&irv1.Node{
 						Id:            targetID,
 						Type:          irv1.NodeType_NODE_TYPE_METHOD,
@@ -385,7 +393,7 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 						Properties:    map[string]string{"receiver": recv},
 					}, "METHOD")
 				} else {
-					targetID = fmt.Sprintf("func:%s.%s", pkgPath, node.Name)
+					targetID = functionNodeID(pkgPath, node.Name)
 					addNode(&irv1.Node{
 						Id:            targetID,
 						Type:          irv1.NodeType_NODE_TYPE_FUNCTION,
@@ -476,6 +484,36 @@ func parseLocation(pos string) *irv1.Location {
 
 func funcKey(pkgPath, receiver, name string) string {
 	return fmt.Sprintf("%s|%s|%s", pkgPath, receiver, name)
+}
+
+func methodNodeProperties(receiver string, method FunctionInfo) map[string]string {
+	props := map[string]string{
+		"signature": method.Signature,
+		"receiver":  receiver,
+	}
+	if method.Promoted {
+		props["promoted"] = "true"
+		if method.PromotedFrom != "" {
+			props["promoted_from"] = method.PromotedFrom
+		}
+		if method.PromotedFromID != "" {
+			props["promoted_from_id"] = method.PromotedFromID
+		}
+		if method.PromotedFromPosition != "" {
+			props["promoted_from_position"] = method.PromotedFromPosition
+		}
+	}
+	return props
+}
+
+func countPromotedMethods(methods []FunctionInfo) int {
+	count := 0
+	for _, method := range methods {
+		if method.Promoted {
+			count++
+		}
+	}
+	return count
 }
 
 // relativizeNodeFilePaths 把所有节点的 Location.FilePath 相对化到源根（A7，task 202606220657）：

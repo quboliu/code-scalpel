@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	tree_sitter_rust "github.com/tree-sitter/tree-sitter-rust/bindings/go"
@@ -31,32 +32,36 @@ func NewRustAnalyzer() *RustAnalyzer {
 
 // Analyze performs Rust code analysis.
 func (a *RustAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
+	startedAt := time.Now()
 	files, err := WalkFiles(rootDir, a.extensions)
 	if err != nil {
 		return nil, fmt.Errorf("failed to walk files: %w", err)
 	}
+	parser := a.parser.Clone()
+	defer parser.Close()
 
-	result := &irv1.AnalysisResult{
-		Language: a.language,
-		Nodes:    make([]*irv1.Node, 0),
-		Edges:    make([]*irv1.Edge, 0),
-	}
+	result := NewAnalysisResult(a.language)
+	analyzedFiles := int64(0)
 
 	for _, file := range files {
-		tree, content, err := a.parser.ParseFile(ctx, file)
+		tree, content, err := parser.ParseFile(ctx, file)
 		if err != nil {
 			continue
 		}
 
 		relPath, _ := filepath.Rel(rootDir, file)
-		a.extractNodes(tree.RootNode(), content, relPath, "", result)
+		root := tree.RootNode()
+		fileNode := NewFileNode(a.language, relPath, root)
+		result.Nodes = append(result.Nodes, fileNode)
+		analyzedFiles++
+		a.extractNodes(root, content, relPath, fileNode, "", true, result)
 		tree.Close()
 	}
 
-	return result, nil
+	return FinalizeResult(result, analyzedFiles, startedAt), nil
 }
 
-func (a *RustAnalyzer) extractNodes(node *sitter.Node, content []byte, file, modPath string, result *irv1.AnalysisResult) {
+func (a *RustAnalyzer) extractNodes(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, modPath string, declareTopLevel bool, result *irv1.AnalysisResult) {
 	for i := uint(0); i < node.ChildCount(); i++ {
 		child := node.Child(i)
 		if child == nil {
@@ -65,22 +70,22 @@ func (a *RustAnalyzer) extractNodes(node *sitter.Node, content []byte, file, mod
 
 		switch child.Kind() {
 		case "mod_item":
-			a.extractModule(child, content, file, modPath, result)
+			a.extractModule(child, content, file, fileNode, modPath, result)
 		case "function_item":
-			a.extractFunction(child, content, file, modPath, result)
+			a.extractFunction(child, content, file, fileNode, modPath, declareTopLevel, result)
 		case "struct_item":
-			a.extractStruct(child, content, file, modPath, result)
+			a.extractStruct(child, content, file, fileNode, modPath, declareTopLevel, result)
 		case "enum_item":
-			a.extractEnum(child, content, file, modPath, result)
+			a.extractEnum(child, content, file, fileNode, modPath, declareTopLevel, result)
 		case "trait_item":
-			a.extractTrait(child, content, file, modPath, result)
+			a.extractTrait(child, content, file, fileNode, modPath, declareTopLevel, result)
 		case "impl_item":
 			a.extractImpl(child, content, file, modPath, result)
 		}
 	}
 }
 
-func (a *RustAnalyzer) extractModule(node *sitter.Node, content []byte, file, modPath string, result *irv1.AnalysisResult) {
+func (a *RustAnalyzer) extractModule(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, modPath string, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "identifier")
 	if nameNode == nil {
 		return
@@ -102,11 +107,11 @@ func (a *RustAnalyzer) extractModule(node *sitter.Node, content []byte, file, mo
 	// Extract nested declarations
 	body := FindChildByType(node, "declaration_list")
 	if body != nil {
-		a.extractNodes(body, content, file, qualifiedName, result)
+		a.extractNodes(body, content, file, fileNode, qualifiedName, false, result)
 	}
 }
 
-func (a *RustAnalyzer) extractFunction(node *sitter.Node, content []byte, file, modPath string, result *irv1.AnalysisResult) {
+func (a *RustAnalyzer) extractFunction(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, modPath string, declareTopLevel bool, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "identifier")
 	if nameNode == nil {
 		return
@@ -124,9 +129,12 @@ func (a *RustAnalyzer) extractFunction(node *sitter.Node, content []byte, file, 
 
 	funcNode := CreateNode(irv1.NodeType_NODE_TYPE_FUNCTION, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, funcNode)
+	if declareTopLevel {
+		AddDeclaresEdge(result, fileNode.GetId(), funcNode)
+	}
 }
 
-func (a *RustAnalyzer) extractStruct(node *sitter.Node, content []byte, file, modPath string, result *irv1.AnalysisResult) {
+func (a *RustAnalyzer) extractStruct(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, modPath string, declareTopLevel bool, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "type_identifier")
 	if nameNode == nil {
 		return
@@ -144,9 +152,12 @@ func (a *RustAnalyzer) extractStruct(node *sitter.Node, content []byte, file, mo
 
 	structNode := CreateNode(irv1.NodeType_NODE_TYPE_STRUCT, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, structNode)
+	if declareTopLevel {
+		AddDeclaresEdge(result, fileNode.GetId(), structNode)
+	}
 }
 
-func (a *RustAnalyzer) extractEnum(node *sitter.Node, content []byte, file, modPath string, result *irv1.AnalysisResult) {
+func (a *RustAnalyzer) extractEnum(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, modPath string, declareTopLevel bool, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "type_identifier")
 	if nameNode == nil {
 		return
@@ -164,9 +175,12 @@ func (a *RustAnalyzer) extractEnum(node *sitter.Node, content []byte, file, modP
 
 	enumNode := CreateNode(irv1.NodeType_NODE_TYPE_ENUM, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, enumNode)
+	if declareTopLevel {
+		AddDeclaresEdge(result, fileNode.GetId(), enumNode)
+	}
 }
 
-func (a *RustAnalyzer) extractTrait(node *sitter.Node, content []byte, file, modPath string, result *irv1.AnalysisResult) {
+func (a *RustAnalyzer) extractTrait(node *sitter.Node, content []byte, file string, fileNode *irv1.Node, modPath string, declareTopLevel bool, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "type_identifier")
 	if nameNode == nil {
 		return
@@ -184,6 +198,9 @@ func (a *RustAnalyzer) extractTrait(node *sitter.Node, content []byte, file, mod
 
 	traitNode := CreateNode(irv1.NodeType_NODE_TYPE_INTERFACE, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, traitNode)
+	if declareTopLevel {
+		AddDeclaresEdge(result, fileNode.GetId(), traitNode)
+	}
 }
 
 func (a *RustAnalyzer) extractImpl(node *sitter.Node, content []byte, file, modPath string, result *irv1.AnalysisResult) {
