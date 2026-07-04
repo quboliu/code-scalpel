@@ -4,11 +4,12 @@
 //
 // Prerequisites:
 //   - All services running via docker compose
-//   - gin-v1.10.0.zip available at example/gin-v1.10.0.zip
+//   - external seed assets available at /home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets
 //
 // Environment variables:
 //   - TEST_API_BASE: API base URL (default: http://localhost:8080/api/v1)
-//   - TEST_SAMPLE_ZIP: path to sample ZIP (default: ../../example/gin-v1.10.0.zip)
+//   - TEST_SAMPLE_ZIP: optional prebuilt sample ZIP
+//   - TEST_SAMPLE_CODESET_DIR: optional source directory to zip for upload
 package e2e
 
 import (
@@ -86,7 +87,7 @@ func TestFullFlowGinZIP(t *testing.T) {
 	// Step 3: Upload ZIP to MinIO
 	var uploadOK bool
 	t.Run("UploadZIP", func(t *testing.T) {
-		zipPath := testutil.SampleZIPPath()
+		zipPath := testutil.SampleZIPPath(t)
 		if _, err := os.Stat(zipPath); os.IsNotExist(err) {
 			t.Skipf("sample ZIP not found at %s", zipPath)
 		}

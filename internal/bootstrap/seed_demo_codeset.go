@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"archive/zip"
-	"bytes"
 	"context"
 	"crypto/md5"
 	"crypto/sha256"
@@ -21,22 +20,21 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 const (
-	maxExampleDemoArchiveBytes int64 = 100 << 20
-	maxSeedAssetArchiveBytes   int64 = 5 << 30
+	maxSeedAssetArchiveBytes int64 = 5 << 30
 )
 
-// defaultExampleDir is where the 7 默认样例 zip 预置在本地（compose 把仓库根
-// example/ 只读挂到这里）。可用 CS_EXAMPLE_DIR 覆盖。所有 seed 都从这里读源码
-// archive，不再 //go:embed、不再运行时从 github 下载——每次 .data 清空重部署都
-// 从 example/ 自动上传。
-const defaultExampleDir = "/app/example"
+// seedObjectStore is the object storage contract shared by seed-asset codeset imports.
+type seedObjectStore interface {
+	ObjectExists(ctx context.Context, objectKey string) (bool, error)
+	StatObject(ctx context.Context, objectKey string) (*s3.ObjectInfo, error)
+	Upload(ctx context.Context, objectKey string, reader io.Reader, size int64, contentType string) error
+}
 
 type demoCodesetSpec struct {
 	ProjectName string
@@ -44,40 +42,9 @@ type demoCodesetSpec struct {
 	Language    string
 	SourceURL   string
 	SourceRef   string
-	// ArchiveFile 是 example 目录下的 zip 文件名（如 redis-7.4.9.zip）。
+	// ArchiveFile is the stable source path recorded in project metadata.
 	ArchiveFile string
 	LogName     string
-}
-
-// exampleDir returns the local directory holding sample archives.
-func exampleDir() string {
-	if dir := strings.TrimSpace(os.Getenv("CS_EXAMPLE_DIR")); dir != "" {
-		return dir
-	}
-	return defaultExampleDir
-}
-
-// readExampleArchive reads a sample archive zip from the local example dir.
-func readExampleArchive(filename string) ([]byte, error) {
-	if strings.TrimSpace(filename) == "" {
-		return nil, errors.New("example archive filename is empty")
-	}
-	path := filepath.Join(exampleDir(), filename)
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to stat example archive %s: %w", path, err)
-	}
-	if info.Size() > maxExampleDemoArchiveBytes {
-		return nil, fmt.Errorf("example archive %s exceeds %d bytes", path, maxExampleDemoArchiveBytes)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read example archive %s: %w", path, err)
-	}
-	if len(data) == 0 {
-		return nil, fmt.Errorf("example archive %s is empty", path)
-	}
-	return data, nil
 }
 
 // DemoCodesetSeedResult summarizes what the deployment bootstrap changed.
@@ -102,41 +69,7 @@ type seedArchiveFile struct {
 	MD5    string
 }
 
-func ensureDemoCodesetFromLocalArchive(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, cfg config.DemoUserConfig, spec demoCodesetSpec) (*DemoCodesetSeedResult, error) {
-	if !cfg.Enabled {
-		return &DemoCodesetSeedResult{SkippedReason: "demo user disabled"}, nil
-	}
-	if store == nil {
-		return nil, fmt.Errorf("%s demo seed requires S3 object store", spec.LogName)
-	}
-	if strings.TrimSpace(spec.ArchiveFile) == "" {
-		return nil, fmt.Errorf("%s demo archive file is empty", spec.LogName)
-	}
-
-	archive, err := readExampleArchive(spec.ArchiveFile)
-	if err != nil {
-		return nil, err
-	}
-	return ensureDemoCodesetFromArchiveBytes(ctx, db, store, cfg.Email, spec, archive)
-}
-
-func ensureDemoCodesetFromArchiveBytes(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, ownerEmail string, spec demoCodesetSpec, archive []byte) (*DemoCodesetSeedResult, error) {
-	if len(archive) > int(maxExampleDemoArchiveBytes) {
-		return nil, fmt.Errorf("%s demo archive exceeds %d bytes", spec.LogName, maxExampleDemoArchiveBytes)
-	}
-	source := demoArchiveSource{
-		Size: int64(len(archive)),
-		Open: func() (io.ReadCloser, error) {
-			return io.NopCloser(bytes.NewReader(archive)), nil
-		},
-		Matches: func(info *s3.ObjectInfo) bool {
-			return archiveMatchesObjectInfo(archive, info)
-		},
-	}
-	return ensureDemoCodesetFromArchiveSource(ctx, db, store, ownerEmail, spec, source)
-}
-
-func ensureDemoCodesetFromArchiveFile(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, ownerEmail string, spec demoCodesetSpec, archive seedArchiveFile) (*DemoCodesetSeedResult, error) {
+func ensureDemoCodesetFromArchiveFile(ctx context.Context, db *gorm.DB, store seedObjectStore, ownerEmail string, spec demoCodesetSpec, archive seedArchiveFile) (*DemoCodesetSeedResult, error) {
 	source := demoArchiveSource{
 		Size: archive.Size,
 		Open: func() (io.ReadCloser, error) {
@@ -149,7 +82,7 @@ func ensureDemoCodesetFromArchiveFile(ctx context.Context, db *gorm.DB, store gi
 	return ensureDemoCodesetFromArchiveSource(ctx, db, store, ownerEmail, spec, source)
 }
 
-func ensureDemoCodesetFromArchiveSource(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, ownerEmail string, spec demoCodesetSpec, source demoArchiveSource) (*DemoCodesetSeedResult, error) {
+func ensureDemoCodesetFromArchiveSource(ctx context.Context, db *gorm.DB, store seedObjectStore, ownerEmail string, spec demoCodesetSpec, source demoArchiveSource) (*DemoCodesetSeedResult, error) {
 	if store == nil {
 		return nil, fmt.Errorf("%s demo seed requires S3 object store", spec.LogName)
 	}
@@ -253,7 +186,7 @@ func ensureDemoProject(db *gorm.DB, ownerID uuid.UUID, spec demoCodesetSpec) (*m
 	return &project, true, true, nil
 }
 
-func ensureLocalDemoSource(ctx context.Context, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec, source demoArchiveSource, forceUpload bool) (bool, error) {
+func ensureLocalDemoSource(ctx context.Context, store seedObjectStore, objectKey string, spec demoCodesetSpec, source demoArchiveSource, forceUpload bool) (bool, error) {
 	exists, err := store.ObjectExists(ctx, objectKey)
 	if err != nil {
 		return false, fmt.Errorf("failed to check %s demo source object: %w", spec.LogName, err)
@@ -279,17 +212,6 @@ func ensureLocalDemoSource(ctx context.Context, store ginDemoObjectStore, object
 	return true, nil
 }
 
-func archiveMatchesObjectInfo(archive []byte, info *s3.ObjectInfo) bool {
-	if info == nil || info.Size != int64(len(archive)) {
-		return false
-	}
-	etag := strings.ToLower(strings.Trim(strings.TrimSpace(info.ETag), `"`))
-	if len(etag) != 32 || strings.Contains(etag, "-") {
-		return true
-	}
-	return etag == md5Hex(archive)
-}
-
 func archiveFileMatchesObjectInfo(size int64, md5 string, info *s3.ObjectInfo) bool {
 	if info == nil || info.Size != size {
 		return false
@@ -299,11 +221,6 @@ func archiveFileMatchesObjectInfo(size int64, md5 string, info *s3.ObjectInfo) b
 		return true
 	}
 	return etag == strings.ToLower(strings.TrimSpace(md5))
-}
-
-func md5Hex(data []byte) string {
-	sum := md5.Sum(data)
-	return hex.EncodeToString(sum[:])
 }
 
 func zipDirectoryArchiveFile(root string, maxBytes int64) (seedArchiveFile, error) {
@@ -446,7 +363,7 @@ func (w *limitedCountingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec) (bool, error) {
+func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store seedObjectStore, objectKey string, spec demoCodesetSpec) (bool, error) {
 	var active models.Job
 	err := db.
 		Where("project_id = ? AND language = ? AND job_type = ? AND status IN ?", projectID, spec.Language, models.JobTypeCodeAnalysis, []models.JobStatus{

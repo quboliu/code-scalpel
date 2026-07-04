@@ -2,12 +2,16 @@
 package testutil
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,6 +25,9 @@ const DefaultEmail = "admin@codescalpel.local"
 // DefaultPassword is the default admin password.
 const DefaultPassword = "Admin123456!"
 
+// DefaultSeedAssetsRoot is the canonical external seed asset root used by dev compose.
+const DefaultSeedAssetsRoot = "/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets"
+
 // APIBase returns the API base URL, preferring the TEST_API_BASE env var.
 func APIBase() string {
 	if v := os.Getenv("TEST_API_BASE"); v != "" {
@@ -29,12 +36,87 @@ func APIBase() string {
 	return DefaultAPIBase
 }
 
-// SampleZIPPath returns the path to the gin.zip sample, preferring TEST_SAMPLE_ZIP env var.
-func SampleZIPPath() string {
+// SampleZIPPath returns a source zip for E2E upload tests. It prefers an
+// explicit TEST_SAMPLE_ZIP, otherwise it packs an external seed codeset
+// directory into a temporary zip so tests do not depend on repo-local seed zips.
+func SampleZIPPath(t *testing.T) string {
+	t.Helper()
 	if v := os.Getenv("TEST_SAMPLE_ZIP"); v != "" {
 		return v
 	}
-	return "../../example/gin-v1.10.0.zip"
+	sourceDir := os.Getenv("TEST_SAMPLE_CODESET_DIR")
+	if sourceDir == "" {
+		sourceDir = filepath.Join(DefaultSeedAssetsRoot, "codesets", "pd")
+	}
+	if info, err := os.Stat(sourceDir); err != nil || !info.IsDir() {
+		t.Skipf("sample codeset dir not found at %s; set TEST_SAMPLE_CODESET_DIR or TEST_SAMPLE_ZIP", sourceDir)
+	}
+	zipPath := filepath.Join(t.TempDir(), "sample-codeset.zip")
+	if err := zipDirectoryForTest(sourceDir, zipPath); err != nil {
+		t.Fatalf("pack sample codeset %s: %v", sourceDir, err)
+	}
+	return zipPath
+}
+
+func zipDirectoryForTest(root, dest string) error {
+	out, err := os.Create(dest)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+
+	zw := zip.NewWriter(out)
+	defer zw.Close()
+
+	root = filepath.Clean(root)
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == root {
+			return nil
+		}
+		name := entry.Name()
+		if entry.IsDir() {
+			if shouldSkipSampleZipDir(name) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		header := &zip.FileHeader{Name: filepath.ToSlash(rel), Method: zip.Deflate}
+		header.SetMode(info.Mode().Perm())
+		writer, err := zw.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+		in, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		_, err = io.Copy(writer, in)
+		return err
+	})
+}
+
+func shouldSkipSampleZipDir(name string) bool {
+	switch strings.ToLower(name) {
+	case ".git", ".hg", ".svn", "node_modules", ".next", "dist", "build", "target", ".cache", "coverage":
+		return true
+	default:
+		return false
+	}
 }
 
 // Client wraps an http.Client with a JWT token and base URL.

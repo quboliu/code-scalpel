@@ -1,4 +1,4 @@
-# UI 重设计 5 路探索 —— 隔离共用后端（Go-only seed）
+# UI 重设计 5 路探索 —— 隔离共用后端
 # ---------------------------------------------------------------------------
 # 核心不变量：绝不碰主站（codescalpel-* 容器 / 主栈卷 / 主栈端口）。
 #   - 独立 project 名 csui（顶层 name: csui）
@@ -7,7 +7,6 @@
 #   - 端口全部偏移，避开主栈 (8080/3000/5433/7474/7687/9000/9001/6379/8180/3003/1234)
 #   - 独立 network csui / csui-render-internal
 #   - server 镜像独立 tag code-scalpel-server:csui，不覆盖主栈 :latest
-#   - CS_DEMO_SEED_LANGS=gin → 只 seed 一份 Go(gin) codeset，不解析其余 6 语言
 #
 # 5 份前端（csui-frontend-*，端口 3010-3014）各自 docker run，浏览器直连
 # http://localhost:8081/api/v1（本 server 发布端口），与本后端共用。
@@ -142,8 +141,6 @@ services:
       - MINIO_CONSOLE_PORT=9007
       - GENERATION_WORKER_URL=http://generation-worker:9094
       - GENERATION_WORKER_PUBLIC_PORT=9194
-      # Go-only seed：只 seed gin(Go) 一份 codeset
-      - CS_DEMO_SEED_LANGS=gin
       - DEMO_USER_ENABLED=true
       - DEMO_USER_EMAIL=admin@codescalpel.local
       - DEMO_USER_PASSWORD=Admin123456!
@@ -172,12 +169,7 @@ services:
         bind:
           create_host_path: false
       - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/server-memories:/app/.code-scalpel/memories"
-      - ../example:/app/example:ro
-      - "${CS_SEED_ASSETS_HOST_DIR:-../seed-assets}:/app/seed-assets:ro"
-      - "${CS_SEED_CODESETS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/codesets}:/app/seed-assets/codesets:ro"
-      - "${CS_SEED_ARTICLES_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/articles}:/app/seed-assets/articles:ro"
-      - "${CS_SEED_DIAGRAMS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/diagrams}:/app/seed-assets/diagrams:ro"
-      - "${CS_SEED_SKILLS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/skills}:/app/seed-assets/skills:ro"
+      - "${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}:/app/seed-assets:ro"
     depends_on:
       postgres:
         condition: service_healthy

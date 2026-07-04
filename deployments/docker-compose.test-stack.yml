@@ -55,13 +55,7 @@ services:
       - DEEPSEEK_API_KEY=test-dummy-key-route-registration-only
       - DEEPSEEK_BASE_URL=http://127.0.0.1:1
     volumes:
-      # 7 默认样例 zip：bootstrap seed 从这里读取上传（与主栈一致）。
-      - ../example:/app/example:ro
-      - "${CS_SEED_ASSETS_HOST_DIR:-../seed-assets}:/app/seed-assets:ro"
-      - "${CS_SEED_CODESETS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/codesets}:/app/seed-assets/codesets:ro"
-      - "${CS_SEED_ARTICLES_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/articles}:/app/seed-assets/articles:ro"
-      - "${CS_SEED_DIAGRAMS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/diagrams}:/app/seed-assets/diagrams:ro"
-      - "${CS_SEED_SKILLS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/skills}:/app/seed-assets/skills:ro"
+      - "${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}:/app/seed-assets:ro"
     tmpfs:
       - /app/.code-scalpel/memories
     depends_on:

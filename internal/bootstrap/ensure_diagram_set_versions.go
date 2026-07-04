@@ -11,12 +11,9 @@ import (
 )
 
 // EnsureBuiltinDiagramSetVersions backfills a v1 row in diagram_set_versions
-// for every existing DiagramSet that doesn't have one yet. This is the bridge
-// for the templates → diagram-sets fusion (task 202605182307): legacy
-// builtin DiagramSets predate the version table, and new builtins seeded by
-// EnsureBuiltinDiagramSetsFromTemplates / EnsureSystemDiagrams also need a
-// matching v1 so the UI's version timeline and "save checkpoint" flow work
-// out of the box.
+// for every existing DiagramSet that doesn't have one yet. Legacy diagram rows
+// predate the version table; seed-assets imports create v1 directly, but this
+// bridge keeps old rows usable in the UI version timeline.
 //
 // Idempotent: skips any (diagram_set_id, version_no=1) that already exists.
 func EnsureBuiltinDiagramSetVersions(db *gorm.DB) error {

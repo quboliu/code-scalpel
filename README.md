@@ -41,7 +41,8 @@ curl http://localhost:8080/health
 
 # 4. 体验 Code 模块
 # 浏览器：/codesets/new 创建 codeset → 概览页弹出的上传弹窗里选
-# example/gin-v1.10.0.zip → 点 "Run Analysis"
+# /home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets/codesets/ 下的样例仓库打包 ZIP
+# → 点 "Run Analysis"
 # 完成后看 /codesets/[id]/graph 出图谱
 
 # 5. 体验 Space 模块

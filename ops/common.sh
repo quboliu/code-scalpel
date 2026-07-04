@@ -16,7 +16,7 @@ REPO_ROOT="$(cd "$OPS_DIR/.." && pwd)"
 COMPOSE_DIR="$REPO_ROOT/deployments"
 WORKSPACE_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
 DATA_DIR="${CS_DATA_DIR:-$WORKSPACE_ROOT/data/code-scalpel}"
-EXAMPLE_DIR="$REPO_ROOT/example"
+SEED_ASSETS_ROOT="${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}"
 
 # ---- 容器名（docker-compose 里写死的 container_name）-------------------------
 PG_CONTAINER="codescalpel-postgres"
@@ -37,7 +37,7 @@ FRONTEND_BASE="${CS_FRONTEND_BASE:-http://localhost:3000}"
 DEMO_EMAIL="${CS_DEMO_EMAIL:-admin@codescalpel.local}"
 DEMO_PASSWORD="${CS_DEMO_PASSWORD:-Admin123456!}"
 
-# ---- 7 个默认样例的 language 列表 --------------------------------------------
+# ---- 常用样例 language 列表 ---------------------------------------------------
 SAMPLE_LANGUAGES=(go java rust c cpp python typescript)
 
 # ---- 工具函数 ----------------------------------------------------------------

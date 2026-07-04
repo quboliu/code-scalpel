@@ -19,7 +19,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -388,44 +387,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Seed builtin diagram sets + markdown documents from the embedded
-	// internal/bootstrap/templates/ content. Idempotent; non-fatal on error.
-	if cfg.DemoUser.Email != "" {
-		var demoUser models.User
-		if err := db.Where("email = ?", cfg.DemoUser.Email).First(&demoUser).Error; err != nil {
-			slog.Warn("Skipping builtin content seeding: demo user lookup failed",
-				"email", cfg.DemoUser.Email, "error", err)
-		} else {
-			// task 202605181126 修正：图源进 diagram_sets，markdown 仍进 documents
-			// （上个任务 202605181059 把图源 fenced 进 documents 是需求理解错误）
-			if err := bootstrap.EnsureBuiltinDiagramSetsFromTemplates(db); err != nil {
-				slog.Warn("Failed to seed builtin diagram sets from templates", "error", err)
-			}
-			// task 202605201028：先合并历史「框架/示例」配对文档，再跑（已修正为
-			// 每主题单篇的）markdown 种子，避免种子又建出第三篇。
-			if err := bootstrap.MergeDocFrameworkExample(db); err != nil {
-				slog.Warn("Failed to merge framework/example documents", "error", err)
-			}
-			if err := bootstrap.MigrateMarkdownTemplatesToCollections(db, demoUser.ID); err != nil {
-				slog.Warn("Failed to migrate markdown templates to collections", "error", err)
-			}
-		}
-	}
-
-	if err := bootstrap.BackfillDocumentFrameworks(db); err != nil {
-		slog.Warn("Backfill document frameworks failed", "error", err)
-	}
-
 	if err := bootstrap.EnsureSystemSkills(db); err != nil {
 		slog.Warn("Failed to seed system skills", "error", err)
 	}
 
 	if err := bootstrap.EnsureSystemDocumentTemplates(db); err != nil {
 		slog.Warn("Failed to seed system document templates", "error", err)
-	}
-
-	if err := bootstrap.EnsureSystemDiagrams(db); err != nil {
-		slog.Warn("Failed to seed system diagram sets", "error", err)
 	}
 
 	// templates → diagram-sets fusion (task 202605182307): every DiagramSet
@@ -463,87 +430,18 @@ func main() {
 			slog.Warn("Failed to ensure S3 bucket", "error", err)
 		} else {
 			slog.Info("Connected to MinIO", "endpoint", cfg.MinIO.Endpoint, "bucket", cfg.MinIO.Bucket)
-			// task: UI 重设计 5 路探索隔离栈 —— Go-only seed 开关。
-			// CS_DEMO_SEED_LANGS（逗号分隔，如 "gin"）限定只 seed 指定语言的
-			// demo codeset；留空（默认）= seed 全部，保持主栈/生产行为不变。
-			// 别名：go == gin。
-			seedLangs := func() map[string]bool {
-				raw := strings.TrimSpace(os.Getenv("CS_DEMO_SEED_LANGS"))
-				if raw == "" {
-					return nil // nil = seed 全部
-				}
-				set := map[string]bool{}
-				for _, p := range strings.Split(raw, ",") {
-					p = strings.ToLower(strings.TrimSpace(p))
-					if p == "go" {
-						p = "gin"
-					}
-					if p != "" {
-						set[p] = true
-					}
-				}
-				return set
-			}()
-			shouldSeed := func(lang string) bool { return seedLangs == nil || seedLangs[lang] }
-
-			if shouldSeed("gin") {
-				if result, err := bootstrap.EnsureGinDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
-					slog.Warn("Failed to seed gin demo codeset", "error", err)
-				} else if result.SkippedReason != "" {
-					slog.Info("Skipped gin demo codeset bootstrap", "reason", result.SkippedReason)
-				}
-			}
-			if shouldSeed("java") {
-				if result, err := bootstrap.EnsureJavaDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
-					slog.Warn("Failed to seed java demo codeset", "error", err)
-				} else if result.SkippedReason != "" {
-					slog.Info("Skipped java demo codeset bootstrap", "reason", result.SkippedReason)
-				}
-			}
-			if shouldSeed("rust") {
-				if result, err := bootstrap.EnsureRustDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
-					slog.Warn("Failed to seed rust demo codeset", "error", err)
-				} else if result.SkippedReason != "" {
-					slog.Info("Skipped rust demo codeset bootstrap", "reason", result.SkippedReason)
-				}
-			}
-			if shouldSeed("c") {
-				if result, err := bootstrap.EnsureCDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
-					slog.Warn("Failed to seed c demo codeset", "error", err)
-				} else if result.SkippedReason != "" {
-					slog.Info("Skipped c demo codeset bootstrap", "reason", result.SkippedReason)
-				}
-			}
-			if shouldSeed("cpp") {
-				if result, err := bootstrap.EnsureCppDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
-					slog.Warn("Failed to seed cpp demo codeset", "error", err)
-				} else if result.SkippedReason != "" {
-					slog.Info("Skipped cpp demo codeset bootstrap", "reason", result.SkippedReason)
-				}
-			}
-			if shouldSeed("python") {
-				if result, err := bootstrap.EnsurePythonDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
-					slog.Warn("Failed to seed python demo codeset", "error", err)
-				} else if result.SkippedReason != "" {
-					slog.Info("Skipped python demo codeset bootstrap", "reason", result.SkippedReason)
-				}
-			}
-			if shouldSeed("typescript") {
-				if result, err := bootstrap.EnsureTypescriptDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
-					slog.Warn("Failed to seed typescript demo codeset", "error", err)
-				} else if result.SkippedReason != "" {
-					slog.Info("Skipped typescript demo codeset bootstrap", "reason", result.SkippedReason)
-				}
-			}
 			if result, err := bootstrap.EnsureDemoAccountSeedAssets(ctx, db, s3Client, cfg.DemoUser); err != nil {
 				slog.Warn("Failed to seed demo account assets", "error", err)
 			} else if result.SkippedReason != "" {
 				slog.Info("Skipped demo account assets bootstrap", "reason", result.SkippedReason, "root", result.Root)
-			} else if result.Codesets > 0 || result.Uploaded > 0 || result.JobsCreated > 0 {
+			} else if result.Codesets > 0 || result.Articles > 0 || result.Diagrams > 0 || result.LegacyDiagramsRehomed > 0 || result.Uploaded > 0 || result.JobsCreated > 0 {
 				slog.Info("Demo account assets bootstrap completed",
 					"root", result.Root,
 					"owner_email", result.OwnerEmail,
 					"codesets", result.Codesets,
+					"articles", result.Articles,
+					"diagrams", result.Diagrams,
+					"legacy_diagrams_rehomed", result.LegacyDiagramsRehomed,
 					"source_uploaded", result.Uploaded,
 					"jobs_created", result.JobsCreated)
 			}

@@ -27,16 +27,16 @@ func TestWriterGinAnalyzerVocabularyE2E(t *testing.T) {
 	client := newLocalNeo4jClientOrSkip(t)
 	defer client.Close(context.Background())
 
-	zipPath := findGinZipOrSkip(t)
-	ginRoot := extractGinZip(t, zipPath)
+	zipPath := findGoSampleZipOrSkip(t)
+	sampleRoot := extractGoSampleZip(t, zipPath)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
 	analyzer := goanalyzer.NewSSAAnalyzer()
-	result, err := analyzer.Analyze(ctx, ginRoot)
+	result, err := analyzer.Analyze(ctx, sampleRoot)
 	if err != nil {
-		t.Fatalf("analyze gin demo: %v", err)
+		t.Fatalf("analyze sample Go codeset: %v", err)
 	}
 	if len(result.GetNodes()) == 0 || len(result.GetEdges()) == 0 {
 		t.Fatalf("analyze gin demo produced empty graph: nodes=%d edges=%d", len(result.GetNodes()), len(result.GetEdges()))
@@ -84,40 +84,93 @@ func newLocalNeo4jClientOrSkip(t *testing.T) *Client {
 	return client
 }
 
-func findGinZipOrSkip(t *testing.T) string {
+func findGoSampleZipOrSkip(t *testing.T) string {
 	t.Helper()
 
-	candidates := []string{}
 	if path := os.Getenv("TEST_GIN_ZIP"); path != "" {
-		candidates = append(candidates, path)
-	}
-	candidates = append(candidates,
-		"../../../example/gin-v1.10.0.zip",
-		"../../../internal/bootstrap/assets/gin-v1.10.0.zip",
-	)
-
-	for _, candidate := range candidates {
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
+		if _, err := os.Stat(path); err == nil {
+			return path
 		}
 	}
-	t.Skip("requires bundled gin demo zip; set TEST_GIN_ZIP or keep example/gin-v1.10.0.zip")
-	return ""
+	sourceDir := os.Getenv("TEST_GO_CODESET_DIR")
+	if sourceDir == "" {
+		sourceDir = "/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets/codesets/pd"
+	}
+	if info, err := os.Stat(sourceDir); err != nil || !info.IsDir() {
+		t.Skip("requires external Go seed codeset; set TEST_GO_CODESET_DIR or TEST_GIN_ZIP")
+	}
+	zipPath := filepath.Join(t.TempDir(), "go-sample.zip")
+	if err := zipGoSampleDir(sourceDir, zipPath); err != nil {
+		t.Fatalf("zip Go sample dir: %v", err)
+	}
+	return zipPath
 }
 
-func extractGinZip(t *testing.T, zipPath string) string {
+func extractGoSampleZip(t *testing.T, zipPath string) string {
 	t.Helper()
 
 	dest := t.TempDir()
 	if err := unzipToDir(zipPath, dest); err != nil {
-		t.Fatalf("extract gin zip: %v", err)
+		t.Fatalf("extract Go sample zip: %v", err)
 	}
 
 	root, err := findGoModuleRoot(dest)
 	if err != nil {
-		t.Fatalf("find gin module root: %v", err)
+		t.Fatalf("find Go module root: %v", err)
 	}
 	return root
+}
+
+func zipGoSampleDir(root, dest string) error {
+	out, err := os.Create(dest)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	zw := zip.NewWriter(out)
+	defer zw.Close()
+
+	root = filepath.Clean(root)
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == root {
+			return nil
+		}
+		if entry.IsDir() {
+			switch entry.Name() {
+			case ".git", ".hg", ".svn", "node_modules", "dist", "build", "target", ".cache", "coverage":
+				return filepath.SkipDir
+			default:
+				return nil
+			}
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		header := &zip.FileHeader{Name: filepath.ToSlash(rel), Method: zip.Deflate}
+		header.SetMode(info.Mode().Perm())
+		writer, err := zw.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+		in, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		_, err = io.Copy(writer, in)
+		return err
+	})
 }
 
 func unzipToDir(zipPath, dest string) error {

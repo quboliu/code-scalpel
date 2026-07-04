@@ -596,7 +596,7 @@ test_create_drawio_empty() {
 
 test_create_d2() {
   local path="$ACCEPTANCE_ROOT/schema.d2"
-  local template="internal/bootstrap/templates/d2/node-edge.d2"
+  local template="${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}/diagrams/node-edge.d2"
   local payload
   local encoded
 

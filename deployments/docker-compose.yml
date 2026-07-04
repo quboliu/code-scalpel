@@ -196,15 +196,8 @@ services:
       - DECOMPILER_URL=http://decompiler:8090
     volumes:
       - "${CS_DATA_DIR:-../../data/code-scalpel}/server-memories:/app/.code-scalpel/memories"
-      # 7 默认样例 zip 预置在仓库根 example/，只读挂进来；bootstrap seed 从这里
-      # 读取上传（不再 go:embed、不再 github 下载）。每次数据目录清空重部署自动重跑。
-      - ../example:/app/example:ro
-      # 测试账号专属 seed 素材。codesets/* 以普通文件夹保存，server 启动时逐个打包上传。
-      - "${CS_SEED_ASSETS_HOST_DIR:-../seed-assets}:/app/seed-assets:ro"
-      - "${CS_SEED_CODESETS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/codesets}:/app/seed-assets/codesets:ro"
-      - "${CS_SEED_ARTICLES_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/articles}:/app/seed-assets/articles:ro"
-      - "${CS_SEED_DIAGRAMS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/diagrams}:/app/seed-assets/diagrams:ro"
-      - "${CS_SEED_SKILLS_HOST_DIR:-../../../../Data/code-scalpel-seed-assets/skills}:/app/seed-assets/skills:ro"
+      # 测试账号专属 seed 素材。仓库内不保存 payload；server 只读外部绝对路径。
+      - "${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}:/app/seed-assets:ro"
     depends_on:
       postgres:
         condition: service_healthy

@@ -13,7 +13,7 @@ import (
 func TestAnalyzeGin(t *testing.T) {
 	rootDir := "/tmp/gin-test/gin-1.10.0"
 	if _, err := os.Stat(rootDir + "/go.mod"); err != nil {
-		t.Skipf("Gin source not available at %s — run: unzip example/gin-v1.10.0.zip -d /tmp/gin-test/", rootDir)
+		t.Skipf("Gin source not available at %s; set up a local gin checkout before running this optional production-code analyzer test", rootDir)
 	}
 
 	analyzer := NewSSAAnalyzer()
