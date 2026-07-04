@@ -24,7 +24,8 @@ const (
 	normalizationMaxOutputTokens          = 12000
 	normalizationBaseOutputTokens         = 800
 	normalizationPerCandidateOutputTokens = 160
-	defaultNormalizationBucketTimeout     = 90 * time.Second
+	defaultNormalizationBucketTimeout     = 30 * time.Second
+	defaultNormalizationLLMBucketLimit    = 4
 	moduleFallbackTermLimit               = 240
 	projectFallbackTermLimit              = 80
 )
@@ -75,10 +76,11 @@ func (e *lexiconFallbackError) Unwrap() error {
 }
 
 type Normalizer struct {
-	provider      CompletionProvider
-	model         string
-	bucketLimit   int
-	bucketTimeout time.Duration
+	provider       CompletionProvider
+	model          string
+	bucketLimit    int
+	bucketTimeout  time.Duration
+	llmBucketLimit int
 }
 
 type normalizeOptions struct {
@@ -87,7 +89,13 @@ type normalizeOptions struct {
 }
 
 func NewNormalizer(provider CompletionProvider, model string) *Normalizer {
-	return &Normalizer{provider: provider, model: model, bucketLimit: DefaultBucketLimit, bucketTimeout: defaultNormalizationBucketTimeout}
+	return &Normalizer{
+		provider:       provider,
+		model:          model,
+		bucketLimit:    DefaultBucketLimit,
+		bucketTimeout:  defaultNormalizationBucketTimeout,
+		llmBucketLimit: defaultNormalizationLLMBucketLimit,
+	}
 }
 
 func (n *Normalizer) ProviderName() string {
@@ -110,8 +118,12 @@ func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, opti
 		return nil, 0, QualityStats{}, nil
 	}
 	bucketLimit := DefaultBucketLimit
+	llmBucketBudget := defaultNormalizationLLMBucketLimit
 	if n != nil {
 		bucketLimit = n.bucketLimit
+		if n.llmBucketLimit > 0 {
+			llmBucketBudget = n.llmBucketLimit
+		}
 	}
 	fallbackBudget := options.fallbackTermLimit
 	if fallbackBudget <= 0 {
@@ -126,7 +138,7 @@ func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, opti
 	bucketCount := 0
 	var quality QualityStats
 	for _, bucket := range buckets {
-		normalized, processed, stats, err := n.normalizeBucketWithSplit(ctx, bucket, options, &fallbackBudget)
+		normalized, processed, stats, err := n.normalizeBucketWithSplit(ctx, bucket, options, &fallbackBudget, &llmBucketBudget)
 		bucketCount += processed
 		if err != nil {
 			return nil, bucketCount, quality, err
@@ -146,7 +158,7 @@ func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, opti
 	return terms, bucketCount, quality, nil
 }
 
-func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate, options normalizeOptions, fallbackBudget *int) ([]NormalizedTerm, int, QualityStats, error) {
+func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate, options normalizeOptions, fallbackBudget *int, llmBucketBudget *int) ([]NormalizedTerm, int, QualityStats, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 1, QualityStats{}, err
 	}
@@ -154,6 +166,14 @@ func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []
 		terms, stats := deterministicNormalizedTerms(candidates, options, fallbackBudget)
 		stats.AddFallback("provider_unavailable", len(terms))
 		return terms, 1, stats, nil
+	}
+	if llmBucketBudget != nil {
+		if *llmBucketBudget <= 0 {
+			terms, stats := deterministicNormalizedTerms(candidates, options, fallbackBudget)
+			stats.AddFallback("llm_bucket_budget_exhausted", len(terms))
+			return terms, 1, stats, nil
+		}
+		*llmBucketBudget--
 	}
 	terms, stats, err := n.normalizeBucket(ctx, candidates, options)
 	if err == nil {
@@ -164,11 +184,11 @@ func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []
 	}
 	if isTruncatedLexiconParseError(err) && len(candidates) > 1 {
 		mid := len(candidates) / 2
-		left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid], options, fallbackBudget)
+		left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid], options, fallbackBudget, llmBucketBudget)
 		if leftErr != nil {
 			return nil, 1 + leftCount, leftStats, leftErr
 		}
-		right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:], options, fallbackBudget)
+		right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:], options, fallbackBudget, llmBucketBudget)
 		if rightErr != nil {
 			leftStats.Merge(rightStats)
 			return nil, 1 + leftCount + rightCount, leftStats, rightErr

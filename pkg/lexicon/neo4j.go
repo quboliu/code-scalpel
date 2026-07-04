@@ -30,7 +30,7 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 		return nil, fmt.Errorf("neo4j client is not configured")
 	}
 	result, err := r.client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
-		query := `
+		query := fmt.Sprintf(`
 			MATCH (n:Entity {project_id: $projectId})
 			WHERE NOT n:Deleted
 			  AND any(l IN labels(n) WHERE l IN [
@@ -39,12 +39,17 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 				'Class', 'Struct', 'Interface',
 				'Enum', 'NamedType', 'TypeAlias'
 			  ])
+			WITH n, coalesce(n.file, n.path, '') AS source_ref
+			WITH n, source_ref, toLower(trim(source_ref)) AS source_ref_lc
+			WHERE source_ref_lc <> ''
+			  AND %s
 			RETURN n.id AS id, n.name AS name, n.qualified_name AS qname,
-			       n.file AS file, n.start_line AS start_line, n.end_line AS end_line,
+			       n.file AS file, n.path AS path,
+			       n.start_line AS start_line, n.end_line AS end_line,
 			       n.exported AS exported,
 			       [l IN labels(n) WHERE l <> 'Entity' AND l <> 'Deleted' | l][0] AS kind
-			ORDER BY kind, qname, name, id
-		`
+			ORDER BY source_ref_lc, kind, qname, name, id
+		`, localSourceRefCypherPredicate("source_ref_lc"))
 		params := map[string]any{
 			"projectId": projectID.String(),
 		}
@@ -66,8 +71,10 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 			if !validTerm(term) {
 				continue
 			}
-			file := recordString(record, "file")
-			file = normalizeProjectPath(file)
+			file := localProjectSourceRef(recordString(record, "file"), recordString(record, "path"))
+			if file == "" {
+				continue
+			}
 			qname := recordString(record, "qname")
 			scope, scopeRef := symbolScope(file, qname)
 			kind := strings.ToLower(recordString(record, "kind"))
@@ -109,11 +116,15 @@ func (r *Neo4jGraphReader) CountProjectNodes(ctx context.Context, projectID uuid
 		return 0, fmt.Errorf("neo4j client is not configured")
 	}
 	result, err := r.client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
-		cursor, err := tx.Run(ctx, `
+		cursor, err := tx.Run(ctx, fmt.Sprintf(`
 			MATCH (n:Entity {project_id: $projectId})
 			WHERE NOT n:Deleted
+			WITH n, coalesce(n.file, n.path, '') AS source_ref
+			WITH n, source_ref, toLower(trim(source_ref)) AS source_ref_lc
+			WHERE source_ref_lc <> ''
+			  AND %s
 			RETURN count(n) AS count
-		`, map[string]any{
+		`, localSourceRefCypherPredicate("source_ref_lc")), map[string]any{
 			"projectId": projectID.String(),
 		})
 		if err != nil {
@@ -152,32 +163,27 @@ func (r *Neo4jGraphReader) ProjectTopology(ctx context.Context, projectID uuid.U
 }
 
 func readPackageTopology(ctx context.Context, tx neo4jdriver.ManagedTransaction, projectID uuid.UUID) ([]PackageTopology, error) {
-	cursor, err := tx.Run(ctx, `
+	cursor, err := tx.Run(ctx, fmt.Sprintf(`
 		MATCH (n:Entity {project_id: $projectId})
 		WHERE NOT n:Deleted
+		WITH n, coalesce(n.file, n.path, '') AS source_ref
+		WITH n, source_ref, toLower(trim(source_ref)) AS source_ref_lc
+		WHERE source_ref_lc <> ''
+		  AND %s
 		RETURN n.id AS id,
 		       n.name AS name,
 		       n.qualified_name AS qname,
 		       n.file AS file,
 		       n.path AS path,
 		       labels(n) AS labels
-	`, map[string]any{"projectId": projectID.String()})
+	`, localSourceRefCypherPredicate("source_ref_lc")), map[string]any{"projectId": projectID.String()})
 	if err != nil {
 		return nil, err
 	}
 	byScope := map[string]*PackageTopology{}
 	for cursor.Next(ctx) {
 		record := cursor.Record()
-		scopeRef := topPackageScope(recordString(record, "file"))
-		if scopeRef == "" {
-			scopeRef = topPackageScope(recordString(record, "path"))
-		}
-		if scopeRef == "" {
-			scopeRef = topPackageScope(recordString(record, "qname"))
-		}
-		if scopeRef == "" {
-			scopeRef = topPackageScope(recordString(record, "name"))
-		}
+		scopeRef := topPackageScope(localProjectSourceRef(recordString(record, "file"), recordString(record, "path")))
 		if scopeRef == "" || scopeRef == "project" {
 			continue
 		}
@@ -214,15 +220,25 @@ func readPackageTopology(ctx context.Context, tx neo4jdriver.ManagedTransaction,
 }
 
 func readPackageDependencies(ctx context.Context, tx neo4jdriver.ManagedTransaction, projectID uuid.UUID) ([]PackageDependency, error) {
-	cursor, err := tx.Run(ctx, `
+	cursor, err := tx.Run(ctx, fmt.Sprintf(`
 		MATCH (a:Entity {project_id: $projectId})-[r]->(b:Entity {project_id: $projectId})
 		WHERE NOT a:Deleted AND NOT b:Deleted
-		RETURN coalesce(a.file, a.path, a.qualified_name, a.name, a.id) AS from_ref,
-		       coalesce(b.file, b.path, b.qualified_name, b.name, b.id) AS to_ref,
+		WITH a, b, r,
+		     coalesce(a.file, a.path, '') AS from_ref,
+		     coalesce(b.file, b.path, '') AS to_ref
+		WITH r, from_ref, to_ref,
+		     toLower(trim(from_ref)) AS from_ref_lc,
+		     toLower(trim(to_ref)) AS to_ref_lc
+		WHERE from_ref_lc <> ''
+		  AND to_ref_lc <> ''
+		  AND %s
+		  AND %s
+		RETURN from_ref AS from_ref,
+		       to_ref AS to_ref,
 		       type(r) AS kind,
 		       count(r) AS count
 		LIMIT 5000
-	`, map[string]any{"projectId": projectID.String()})
+	`, localSourceRefCypherPredicate("from_ref_lc"), localSourceRefCypherPredicate("to_ref_lc")), map[string]any{"projectId": projectID.String()})
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +282,32 @@ func readPackageDependencies(ctx context.Context, tx neo4jdriver.ManagedTransact
 		edges = edges[:120]
 	}
 	return edges, nil
+}
+
+func localSourceRefCypherPredicate(ref string) string {
+	return fmt.Sprintf(`(
+		%[1]s CONTAINS '/source/' OR (
+			NOT %[1]s STARTS WITH '/'
+			AND NOT %[1]s STARTS WITH 'usr/local/go/'
+			AND NOT %[1]s STARTS WITH 'usr/lib/go/'
+			AND NOT %[1]s STARTS WITH 'goroot/'
+			AND NOT %[1]s STARTS WITH 'go/pkg/mod/'
+			AND NOT %[1]s STARTS WITH 'tmp/'
+			AND NOT %[1]s STARTS WITH 'var/tmp/'
+			AND NOT %[1]s STARTS WITH 'home/'
+			AND NOT %[1]s CONTAINS '/pkg/mod/'
+		)
+	)`, ref)
+}
+
+func localProjectSourceRef(refs ...string) string {
+	for _, ref := range refs {
+		normalized := normalizeProjectPath(ref)
+		if isProjectRelativeFile(normalized) {
+			return normalized
+		}
+	}
+	return ""
 }
 
 func symbolScope(file string, qname string) (string, string) {

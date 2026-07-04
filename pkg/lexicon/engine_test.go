@@ -935,6 +935,46 @@ func TestNormalizerLimitsDeterministicFallbackTerms(t *testing.T) {
 	require.Equal(t, 5, quality.DroppedTermReasons["deterministic_fallback_term_limit"])
 }
 
+func TestNormalizerFallsBackAfterLLMBucketBudgetIsExhausted(t *testing.T) {
+	provider := &fakeCompletionProvider{content: `{"terms":[{"term":"CandidateOne","scope":"project","scope_ref":"project","category":"concept","definition":"一号候选","usage":"一号候选由图谱证据支撑","domain":"project","candidate_count":1,"evidence":[{"source":"graph","node_id":"n1"}]}]}`}
+	normalizer := NewNormalizer(provider, "fake-model")
+	normalizer.bucketLimit = 1
+	normalizer.llmBucketLimit = 1
+
+	terms, buckets, quality, err := normalizer.Normalize(context.Background(), []Candidate{
+		{Term: "CandidateOne", Scope: models.LexiconScopeProject, ScopeRef: "project", Kind: "class", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n1", Anchor: "CandidateOne"}}},
+		{Term: "CandidateThree", Scope: models.LexiconScopeProject, ScopeRef: "project", Kind: "class", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n3", Anchor: "CandidateThree"}}},
+		{Term: "CandidateTwo", Scope: models.LexiconScopeProject, ScopeRef: "project", Kind: "class", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n2", Anchor: "CandidateTwo"}}},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, 3, buckets)
+	require.Len(t, terms, 3)
+	require.Len(t, provider.requests, 1)
+	require.Equal(t, 2, quality.FallbackBucketCount)
+	require.Equal(t, 2, quality.FallbackReasons["llm_bucket_budget_exhausted"])
+}
+
+func TestLocalProjectSourceRefRejectsExternalRuntimeAndModuleCache(t *testing.T) {
+	tests := []struct {
+		name string
+		ref  string
+		want string
+	}{
+		{name: "relative project file", ref: "pkg/artifact/handlers.go", want: "pkg/artifact/handlers.go"},
+		{name: "absolute extracted source file", ref: "/work/jobs/123/source/cmd/scalpel/main.go", want: "cmd/scalpel/main.go"},
+		{name: "goroot file", ref: "/usr/local/go/src/bytes/bytes.go", want: ""},
+		{name: "module cache file", ref: "/home/dev/go/pkg/mod/github.com/acme/lib@v1.2.3/lib.go", want: ""},
+		{name: "relative tmp file", ref: "tmp/build/generated.go", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, localProjectSourceRef(tt.ref))
+		})
+	}
+}
+
 type fakeGraphReader struct {
 	candidates  []Candidate
 	nodeCount   int
