@@ -76,6 +76,34 @@ func TestExecuteJobFlagOnDispatchesIncremental(t *testing.T) {
 	}
 }
 
+func TestExecuteJobDispatchesDeepEnrichmentBeforePrimaryAnalysis(t *testing.T) {
+	calledDeep := false
+	calledLegacy := false
+	w := &Worker{
+		cfg: config.WorkerConfig{IncrementalEnabled: true},
+		executeDeepEnrichmentFunc: func(context.Context, *models.Job) error {
+			calledDeep = true
+			return nil
+		},
+		executeJobLegacyFunc: func(context.Context, *models.Job) error {
+			calledLegacy = true
+			return nil
+		},
+	}
+
+	job := testJob()
+	job.JobType = models.JobTypeCodeAnalysisDeepEnrich
+	if err := w.executeJob(context.Background(), job); err != nil {
+		t.Fatalf("executeJob() error = %v", err)
+	}
+	if !calledDeep {
+		t.Fatal("executeJob() did not dispatch deep enrichment job")
+	}
+	if calledLegacy {
+		t.Fatal("executeJob() called legacy path for deep enrichment job")
+	}
+}
+
 func sqlmockResult(rowsAffected int64) driverResult {
 	return driverResult{rowsAffected: rowsAffected}
 }

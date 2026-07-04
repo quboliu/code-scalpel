@@ -41,13 +41,14 @@ const (
 type JobType string
 
 const (
-	JobTypeCodeAnalysis    JobType = "code_analysis"
-	JobTypeDiagramSetIndex JobType = "diagramset_index"
-	JobTypeArtifactEnrich  JobType = "artifact.enrich"
-	JobTypeArtifactLexicon JobType = "artifact.lexicon"
-	JobTypeArtifactProfile JobType = "artifact.profile"
-	JobTypeArtifactDiagram JobType = "artifact.diagram"
-	JobTypeHookExecute     JobType = "hook.execute"
+	JobTypeCodeAnalysis           JobType = "code_analysis"
+	JobTypeCodeAnalysisDeepEnrich JobType = "code_analysis.deep_enrich"
+	JobTypeDiagramSetIndex        JobType = "diagramset_index"
+	JobTypeArtifactEnrich         JobType = "artifact.enrich"
+	JobTypeArtifactLexicon        JobType = "artifact.lexicon"
+	JobTypeArtifactProfile        JobType = "artifact.profile"
+	JobTypeArtifactDiagram        JobType = "artifact.diagram"
+	JobTypeHookExecute            JobType = "hook.execute"
 	// JobTypeLayoutRebuild 由 API server 收到手动「重建布局」请求后入队，交给
 	// 持有 layoutPrecomputer 的 language worker 执行（server 跑 distroless 镜像，
 	// 无法起 ELK 的 node 子进程，故只入队不进程内计算，见 ADR 0023 修订 R 方案二）。
@@ -73,6 +74,7 @@ type LayoutRebuildOptions struct {
 const (
 	PriorityDefault         = 5
 	PriorityDiagramSetIndex = 9
+	PriorityDeepEnrichment  = 10
 	PriorityArtifact        = 8
 	PriorityHookExecute     = 7
 )

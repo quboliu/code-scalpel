@@ -21,6 +21,7 @@ type JobResponse struct {
 	ID              string  `json:"id"`
 	ProjectID       string  `json:"project_id"`
 	Status          string  `json:"status"`
+	JobType         string  `json:"job_type"`
 	Language        string  `json:"language"`
 	CommitHash      string  `json:"commit_hash,omitempty"`
 	AnalyzerVersion string  `json:"analyzer_version,omitempty"`
@@ -61,6 +62,7 @@ func ToResponse(j *models.Job) JobResponse {
 		ID:              j.ID.String(),
 		ProjectID:       j.ProjectID.String(),
 		Status:          string(j.Status),
+		JobType:         string(j.JobType),
 		Language:        j.Language,
 		CommitHash:      j.CommitHash,
 		AnalyzerVersion: j.AnalyzerVersion,

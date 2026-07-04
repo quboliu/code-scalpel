@@ -129,6 +129,7 @@ type Worker struct {
 	wg                     sync.WaitGroup
 
 	executeJobLegacyFunc         func(context.Context, *models.Job) error
+	executeDeepEnrichmentFunc    func(context.Context, *models.Job) error
 	acquireProjectLockFunc       func(context.Context, *sql.Conn, uuid.UUID) error
 	releaseProjectLockFunc       func(context.Context, *sql.Conn, uuid.UUID) error
 	startLockHeartbeatFunc       func(context.Context, *sql.Conn, uuid.UUID) context.CancelFunc
@@ -359,6 +360,7 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	w.logger.Info("processing job",
 		"job_id", job.ID,
 		"project_id", job.ProjectID,
+		"job_type", job.JobType,
 		"attempt", job.Attempts)
 
 	// Start heartbeat goroutine
@@ -408,6 +410,7 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	// 通知 API Server 失效对应项目缓存
 	w.queue.NotifyJobCompleted(ctx, job.ProjectID.String())
 	w.publishAnalysisCompleted(completedJob)
+	w.triggerDeepEnrichment(completedJob)
 	w.triggerInsightsPrebuild(completedJob)
 	w.triggerLayoutPrecompute(completedJob)
 	w.triggerArtifactDispatch(completedJob)
@@ -422,7 +425,7 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 }
 
 func (w *Worker) publishAnalysisCompleted(job *models.Job) {
-	if job == nil || job.JobType == models.JobTypeLayoutRebuild {
+	if !isPrimaryCodeAnalysisJob(job) {
 		return
 	}
 	payload := map[string]any{
@@ -442,7 +445,7 @@ func (w *Worker) publishAnalysisCompleted(job *models.Job) {
 
 func (w *Worker) triggerInsightsPrebuild(job *models.Job) {
 	// layout_rebuild job 本身只是重算布局、不是分析，跳过所有分析后置钩子。
-	if job.JobType == models.JobTypeLayoutRebuild {
+	if !isPrimaryCodeAnalysisJob(job) {
 		return
 	}
 	if !w.insightsBuildOnSuccess || w.insightsPrebuilder == nil {
@@ -486,7 +489,7 @@ func (w *Worker) triggerInsightsPrebuild(job *models.Job) {
 
 func (w *Worker) triggerLayoutPrecompute(job *models.Job) {
 	// layout_rebuild job 已经完成布局，绝不二次触发布局（否则自我循环）。
-	if job.JobType == models.JobTypeLayoutRebuild {
+	if !isPrimaryCodeAnalysisJob(job) {
 		return
 	}
 	if !w.layoutBuildOnSuccess || w.layoutPrecomputer == nil {
@@ -562,7 +565,7 @@ func jobAnalysisVersion(job *models.Job) string {
 }
 
 func (w *Worker) triggerArtifactDispatch(job *models.Job) {
-	if job.JobType == models.JobTypeLayoutRebuild {
+	if !isPrimaryCodeAnalysisJob(job) {
 		return
 	}
 	if w.artifactDispatcher == nil {
@@ -588,8 +591,104 @@ func (w *Worker) triggerArtifactDispatch(job *models.Job) {
 	}(job.ID, job.ProjectID)
 }
 
+func (w *Worker) triggerDeepEnrichment(job *models.Job) {
+	if !w.shouldEnqueueDeepEnrichment(job) {
+		return
+	}
+	if err := w.enqueueDeepEnrichmentJob(context.Background(), job); err != nil {
+		w.logger.Warn("deep enrichment enqueue failed",
+			"job_id", job.ID,
+			"project_id", job.ProjectID,
+			"language", job.Language,
+			"error", err)
+		return
+	}
+	w.logger.Info("deep enrichment queued",
+		"baseline_job_id", job.ID,
+		"project_id", job.ProjectID,
+		"language", job.Language)
+}
+
+func (w *Worker) shouldEnqueueDeepEnrichment(job *models.Job) bool {
+	if w == nil || w.db == nil || job == nil {
+		return false
+	}
+	if !isPrimaryCodeAnalysisJob(job) || !w.engineFlags.JoernEngine {
+		return false
+	}
+	return supportsDeepEnrichmentLanguage(job.Language)
+}
+
+func supportsDeepEnrichmentLanguage(language string) bool {
+	switch strings.ToLower(strings.TrimSpace(language)) {
+	case analyzerpkg.LanguageC, analyzerpkg.LanguageCpp, analyzerpkg.LanguageRust, analyzerpkg.LanguagePython:
+		return true
+	default:
+		return false
+	}
+}
+
+func (w *Worker) enqueueDeepEnrichmentJob(ctx context.Context, baseline *models.Job) error {
+	if baseline == nil {
+		return fmt.Errorf("baseline job is nil")
+	}
+	language := strings.ToLower(strings.TrimSpace(baseline.Language))
+	if language == "" {
+		return fmt.Errorf("baseline job language is empty")
+	}
+
+	duplicateQuery := w.db.WithContext(ctx).
+		Where("project_id = ? AND language = ? AND job_type = ?",
+			baseline.ProjectID, language, models.JobTypeCodeAnalysisDeepEnrich)
+	if strings.TrimSpace(baseline.CommitHash) != "" {
+		duplicateQuery = duplicateQuery.Where("commit_hash = ?", baseline.CommitHash)
+	}
+	duplicateQuery = duplicateQuery.Where("status IN ?", []models.JobStatus{
+		models.JobStatusPending,
+		models.JobStatusProcessing,
+		models.JobStatusSuccess,
+	})
+
+	var duplicate models.Job
+	err := duplicateQuery.Order("created_at DESC").First(&duplicate).Error
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+
+	options, err := json.Marshal(map[string]string{
+		"mode":            "deep_enrichment",
+		"baseline_job_id": baseline.ID.String(),
+	})
+	if err != nil {
+		return err
+	}
+
+	deepJob := models.Job{
+		ID:          uuid.New(),
+		ProjectID:   baseline.ProjectID,
+		Status:      models.JobStatusPending,
+		JobType:     models.JobTypeCodeAnalysisDeepEnrich,
+		Priority:    models.PriorityDeepEnrichment,
+		QueueLane:   models.JobQueueLaneBatch,
+		MaxAttempts: 1,
+		Language:    language,
+		CommitHash:  baseline.CommitHash,
+		Options:     string(options),
+	}
+	if err := w.db.WithContext(ctx).Create(&deepJob).Error; err != nil {
+		return err
+	}
+	if w.queue != nil {
+		w.queue.NotifyJobReady(ctx, language)
+	}
+	return nil
+}
+
 func (w *Worker) triggerEmbeddingGeneration(job *models.Job) {
-	if job.JobType == models.JobTypeLayoutRebuild {
+	if !isPrimaryCodeAnalysisJob(job) {
 		return
 	}
 	if w.embeddingGenerator == nil {
@@ -615,6 +714,14 @@ func (w *Worker) triggerEmbeddingGeneration(job *models.Job) {
 				"entities_embedded", count)
 		}
 	}(job.ID, job.ProjectID)
+}
+
+func isPrimaryCodeAnalysisJob(job *models.Job) bool {
+	return job != nil && job.JobType == models.JobTypeCodeAnalysis
+}
+
+func isDeepEnrichmentJob(job *models.Job) bool {
+	return job != nil && job.JobType == models.JobTypeCodeAnalysisDeepEnrich
 }
 
 func (w *Worker) runAutoScaleLoop(ctx context.Context) {
@@ -785,23 +892,43 @@ func (w *Worker) adjustBusyWorkers(delta int64) {
 	metrics.WorkerPoolBusy.WithLabelValues(w.language).Set(float64(current))
 }
 
-func (w *Worker) analyzerForJob() Analyzer {
+func (w *Worker) analyzerForJob(job *models.Job) Analyzer {
 	if w == nil || w.analyzer == nil {
 		return nil
 	}
 	lang := w.language
+	if job != nil && strings.TrimSpace(job.Language) != "" {
+		lang = strings.TrimSpace(job.Language)
+	}
 	if lang == "" {
 		if languageAnalyzer, ok := w.analyzer.(interface{ Language() string }); ok {
 			lang = languageAnalyzer.Language()
 		}
 	}
-	if resolved := analyzerpkg.Resolve(w.registry, lang, w.engineFlags); resolved != nil {
+	if resolved := analyzerpkg.Resolve(w.registry, lang, w.engineFlagsForJob(job)); resolved != nil {
+		if isDeepEnrichmentJob(job) {
+			return resolved
+		}
 		return graded.Wrap(resolved, lang)
 	}
 	if az, ok := w.analyzer.(analyzerpkg.Analyzer); ok {
+		if isDeepEnrichmentJob(job) {
+			return az
+		}
 		return graded.Wrap(az, lang)
 	}
 	return w.analyzer
+}
+
+func (w *Worker) engineFlagsForJob(job *models.Job) analyzerpkg.EngineFlags {
+	if w == nil {
+		return analyzerpkg.EngineFlags{}
+	}
+	flags := w.engineFlags
+	if !isDeepEnrichmentJob(job) {
+		flags.JoernEngine = false
+	}
+	return flags
 }
 
 func (w *Worker) writeIRIncrementalForJob(ctx context.Context, job *models.Job, result *irv1.AnalysisResult, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error) {
@@ -885,6 +1012,12 @@ func (w *Worker) executeJob(ctx context.Context, job *models.Job) error {
 	// 按 analysis 版本重算布局（方案二，server 入队 → worker 执行）。
 	if job.JobType == models.JobTypeLayoutRebuild {
 		return w.executeLayoutRebuild(ctx, job)
+	}
+	if isDeepEnrichmentJob(job) {
+		if w.executeDeepEnrichmentFunc != nil {
+			return w.executeDeepEnrichmentFunc(ctx, job)
+		}
+		return w.AnalyzeDeepEnrichment(ctx, job)
 	}
 	if w.cfg.IncrementalEnabled {
 		return w.AnalyzeWithFingerprint(ctx, job)
@@ -991,7 +1124,7 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 	var result *irv1.AnalysisResult
 	err = w.sandbox.Execute(ctx, func() error {
 		var analyzeErr error
-		selectedAnalyzer := w.analyzerForJob()
+		selectedAnalyzer := w.analyzerForJob(job)
 		if selectedAnalyzer == nil {
 			return fmt.Errorf("analyzer not configured")
 		}

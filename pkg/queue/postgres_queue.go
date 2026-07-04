@@ -58,7 +58,7 @@ func (q *Queue) Dequeue(ctx context.Context, language string) (*models.Job, erro
 			AND language = ?
 			AND attempts < COALESCE(NULLIF(max_attempts, 0), ?)
 			AND (available_at IS NULL OR available_at <= ?)
-			ORDER BY created_at ASC
+			ORDER BY priority ASC, created_at ASC
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED
 		`

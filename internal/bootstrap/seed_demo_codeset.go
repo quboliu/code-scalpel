@@ -449,7 +449,7 @@ func (w *limitedCountingWriter) Write(p []byte) (int, error) {
 func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec) (bool, error) {
 	var active models.Job
 	err := db.
-		Where("project_id = ? AND language = ? AND status IN ?", projectID, spec.Language, []models.JobStatus{
+		Where("project_id = ? AND language = ? AND job_type = ? AND status IN ?", projectID, spec.Language, models.JobTypeCodeAnalysis, []models.JobStatus{
 			models.JobStatusPending,
 			models.JobStatusProcessing,
 		}).
@@ -473,7 +473,8 @@ func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store 
 
 	var successful models.Job
 	err = db.
-		Where("project_id = ? AND language = ? AND status = ? AND commit_hash = ?", projectID, spec.Language, models.JobStatusSuccess, sourceFingerprint).
+		Where("project_id = ? AND language = ? AND job_type = ? AND status = ? AND commit_hash = ?",
+			projectID, spec.Language, models.JobTypeCodeAnalysis, models.JobStatusSuccess, sourceFingerprint).
 		Order("completed_at DESC NULLS LAST").
 		First(&successful).Error
 	if err == nil {

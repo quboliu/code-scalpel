@@ -165,6 +165,106 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 	return nil
 }
 
+func (w *Worker) AnalyzeDeepEnrichment(ctx context.Context, job *models.Job) (rerr error) {
+	if w.sqlDB == nil {
+		return fmt.Errorf("worker postgres sql DB is nil")
+	}
+	if w.db == nil {
+		return fmt.Errorf("worker gorm DB is nil")
+	}
+
+	conn, err := w.sqlDB.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("pin postgres conn: %w", err)
+	}
+	defer func() {
+		if cerr := w.closeProjectConn(conn); cerr != nil {
+			w.logger.Error("close project lock connection failed", "err", cerr, "project_id", job.ProjectID)
+			if rerr == nil {
+				rerr = cerr
+			}
+		}
+	}()
+
+	if err := w.acquireProjectLockForRun(ctx, conn, job.ProjectID); err != nil {
+		return err
+	}
+	defer func() {
+		if uerr := w.releaseProjectLockForRun(context.Background(), conn, job.ProjectID); uerr != nil {
+			w.logger.Error("release project lock failed", "err", uerr, "project_id", job.ProjectID)
+			if rerr == nil {
+				rerr = uerr
+			}
+		}
+	}()
+
+	hbCancel := w.startLockHeartbeatForRun(ctx, conn, job.ProjectID)
+	defer hbCancel()
+
+	run := &models.AnalysisRun{
+		ID:                 uuid.New(),
+		ProjectID:          job.ProjectID,
+		JobID:              job.ID,
+		SourceVersion:      sourceVersionForJob(job),
+		UpdateDecision:     models.AnalysisRunUpdateDecisionFull,
+		GraphWriteStatus:   models.AnalysisRunGraphWriteStatusPending,
+		FidelityTier:       models.AnalysisRunFidelityUnknown,
+		AnalysisStage:      string(analyzerpkg.StagePending),
+		CapabilityManifest: "{}",
+		DiagnosticsJSON:    "[]",
+		StartedAt:          time.Now(),
+	}
+	if err := w.db.WithContext(ctx).Create(run).Error; err != nil {
+		return fmt.Errorf("create analysis_run: %w", err)
+	}
+	defer func() {
+		if rerr != nil {
+			if err := w.markAnalysisRunFailed(context.Background(), run, rerr); err != nil {
+				w.logger.Error("mark analysis run failed", "err", err, "run_id", run.ID, "project_id", run.ProjectID)
+			}
+		}
+	}()
+
+	run.AnalysisStage = string(analyzerpkg.StageSourceDownload)
+	sourceDir, cleanup, err := w.downloadSourceForRun(ctx, job)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+
+	ir, runMeta, err := w.runAnalyzerForRun(ctx, sourceDir, job)
+	if err != nil {
+		return err
+	}
+	applyAnalysisRunMetadata(run, runMeta)
+
+	run.GraphWriteStatus = models.AnalysisRunGraphWriteStatusInProgress
+	run.AnalysisStage = string(analyzerpkg.StageGraphWrite)
+	if err := w.db.WithContext(ctx).Save(run).Error; err != nil {
+		return fmt.Errorf("mark deep analysis_run in_progress: %w", err)
+	}
+
+	if err := w.writeIRIncrementalForRun(ctx, job, ir); err != nil {
+		run.GraphWriteStatus = models.AnalysisRunGraphWriteStatusFailed
+		run.ErrorMessage = err.Error()
+		diagnostic := analyzerpkg.ClassifyAnalysisError(w.language, analyzerpkg.StageGraphWrite, err)
+		run.FailureClass = string(diagnostic.Class)
+		run.FailureStage = string(diagnostic.Stage)
+		run.DiagnosticsJSON = analyzerpkg.MarshalDiagnostics(append(runMeta.Diagnostics, diagnostic))
+		_ = w.db.WithContext(ctx).Save(run).Error
+		return err
+	}
+
+	now := time.Now()
+	run.GraphWriteStatus = models.AnalysisRunGraphWriteStatusCompleted
+	run.AnalysisStage = string(analyzerpkg.StageCompleted)
+	run.CompletedAt = &now
+	if err := w.db.WithContext(ctx).Save(run).Error; err != nil {
+		return fmt.Errorf("save deep analysis_run: %w", err)
+	}
+	return nil
+}
+
 func sourceVersionForJob(job *models.Job) string {
 	if job == nil {
 		return "unknown"
@@ -294,7 +394,8 @@ func (w *Worker) runAnalyzerForRun(ctx context.Context, sourceDir string, job *m
 	}
 	if w.runAnalyzerFunc != nil {
 		result, err := w.runAnalyzerFunc(ctx, sourceDir, job)
-		meta := analyzerpkg.FinalizeRunMetadata(analyzerpkg.DefaultRunMetadata(language, w.analyzerForJob()), result, language, w.analyzerForJob())
+		selectedAnalyzer := w.analyzerForJob(job)
+		meta := analyzerpkg.FinalizeRunMetadata(analyzerpkg.DefaultRunMetadata(language, selectedAnalyzer), result, language, selectedAnalyzer)
 		if err != nil {
 			meta = analyzerpkg.AppendDiagnostic(meta, analyzerpkg.ClassifyAnalysisError(language, meta.Stage, err))
 		}
@@ -302,7 +403,7 @@ func (w *Worker) runAnalyzerForRun(ctx context.Context, sourceDir string, job *m
 	}
 	if w.runAnalyzerWithMetadataFunc != nil {
 		result, meta, err := w.runAnalyzerWithMetadataFunc(ctx, sourceDir, job)
-		meta = analyzerpkg.FinalizeRunMetadata(meta, result, language, w.analyzerForJob())
+		meta = analyzerpkg.FinalizeRunMetadata(meta, result, language, w.analyzerForJob(job))
 		if err != nil {
 			meta = analyzerpkg.AppendDiagnostic(meta, analyzerpkg.ClassifyAnalysisError(language, meta.Stage, err))
 		}
@@ -311,7 +412,7 @@ func (w *Worker) runAnalyzerForRun(ctx context.Context, sourceDir string, job *m
 
 	var result *irv1.AnalysisResult
 	var meta analyzerpkg.RunMetadata
-	selectedAnalyzer := w.analyzerForJob()
+	selectedAnalyzer := w.analyzerForJob(job)
 	meta = analyzerpkg.DefaultRunMetadata(language, selectedAnalyzer)
 	err := w.sandbox.Execute(ctx, func() error {
 		var analyzeErr error

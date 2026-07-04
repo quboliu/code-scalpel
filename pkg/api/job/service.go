@@ -83,7 +83,7 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 
 	var existingJob models.Job
 	err := s.db.
-		Where("project_id = ? AND language = ? AND status IN ?", projectID, req.Language, []models.JobStatus{
+		Where("project_id = ? AND language = ? AND job_type = ? AND status IN ?", projectID, req.Language, models.JobTypeCodeAnalysis, []models.JobStatus{
 			models.JobStatusPending,
 			models.JobStatusProcessing,
 		}).
@@ -151,7 +151,8 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 func (s *Service) latestSuccessfulJob(projectID uuid.UUID, language string) (*models.Job, error) {
 	var job models.Job
 	err := s.db.
-		Where("project_id = ? AND language = ? AND status = ? AND commit_hash <> ''", projectID, language, models.JobStatusSuccess).
+		Where("project_id = ? AND language = ? AND job_type = ? AND status = ? AND commit_hash <> ''",
+			projectID, language, models.JobTypeCodeAnalysis, models.JobStatusSuccess).
 		Order("completed_at DESC NULLS LAST").
 		First(&job).Error
 	if err != nil {

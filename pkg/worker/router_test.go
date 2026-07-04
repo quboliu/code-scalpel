@@ -35,12 +35,14 @@ func TestAnalyzerForJobResolvesEngineFlags(t *testing.T) {
 	registry.Register(routerTestAnalyzer{language: "java-jdt"})
 	registry.Register(routerTestAnalyzer{language: "java-sootup"})
 	registry.Register(routerTestAnalyzer{language: "rust-analyzer"})
+	registry.Register(routerTestAnalyzer{language: "joern-rust"})
 	registry.Register(routerTestAnalyzer{language: "typescript-tsc"})
 
 	tests := []struct {
 		name             string
 		baselineLanguage string
 		flags            analyzerpkg.EngineFlags
+		jobType          models.JobType
 		wantLanguage     string
 	}{
 		{
@@ -74,6 +76,20 @@ func TestAnalyzerForJobResolvesEngineFlags(t *testing.T) {
 			wantLanguage:     analyzerpkg.LanguageRust,
 		},
 		{
+			name:             "baseline code analysis disables joern even when worker has joern enabled",
+			baselineLanguage: analyzerpkg.LanguageRust,
+			flags:            analyzerpkg.EngineFlags{JoernEngine: true},
+			jobType:          models.JobTypeCodeAnalysis,
+			wantLanguage:     analyzerpkg.LanguageRust,
+		},
+		{
+			name:             "deep enrichment uses joern analyzer",
+			baselineLanguage: analyzerpkg.LanguageRust,
+			flags:            analyzerpkg.EngineFlags{JoernEngine: true},
+			jobType:          models.JobTypeCodeAnalysisDeepEnrich,
+			wantLanguage:     "joern-rust",
+		},
+		{
 			name:             "typescript engine on resolves tsc analyzer",
 			baselineLanguage: analyzerpkg.LanguageTypescript,
 			flags:            analyzerpkg.EngineFlags{TypescriptEngine: true},
@@ -95,8 +111,12 @@ func TestAnalyzerForJobResolvesEngineFlags(t *testing.T) {
 				registry:    registry,
 				language:    tt.baselineLanguage,
 			}
+			job := &models.Job{Language: tt.baselineLanguage, JobType: models.JobTypeCodeAnalysis}
+			if tt.jobType != "" {
+				job.JobType = tt.jobType
+			}
 
-			got := w.analyzerForJob()
+			got := w.analyzerForJob(job)
 			if got == nil {
 				t.Fatal("analyzerForJob() = nil")
 			}
@@ -124,7 +144,7 @@ func TestRunAnalyzerForRunUsesResolvedAnalyzer(t *testing.T) {
 		sandbox:     &sandbox.NoopSandbox{},
 	}
 
-	got, _, err := w.runAnalyzerForRun(context.Background(), t.TempDir(), &models.Job{Language: analyzerpkg.LanguageJava})
+	got, _, err := w.runAnalyzerForRun(context.Background(), t.TempDir(), &models.Job{Language: analyzerpkg.LanguageJava, JobType: models.JobTypeCodeAnalysis})
 	if err != nil {
 		t.Fatalf("runAnalyzerForRun returned error: %v", err)
 	}

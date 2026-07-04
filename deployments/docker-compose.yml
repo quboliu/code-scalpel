@@ -31,10 +31,16 @@ services:
   neo4j:
     image: neo4j:5-community
     container_name: codescalpel-neo4j
+    cpus: "2.0"
+    mem_limit: 4g
+    memswap_limit: 4g
     environment:
       NEO4J_AUTH: neo4j/Admin123456!
       NEO4J_PLUGINS: '["apoc"]'
       NEO4J_dbms_security_procedures_unrestricted: apoc.*
+      NEO4J_server_memory_heap_initial__size: 1G
+      NEO4J_server_memory_heap_max__size: 2G
+      NEO4J_server_memory_pagecache_size: 1G
     ports:
       - "7474:7474"  # HTTP Browser
       - "7687:7687"  # Bolt Protocol
@@ -387,13 +393,17 @@ services:
         joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-rust
+    cpus: "1.0"
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 256
     environment:
       - LANGUAGE=rust
       - CS_RUST_ENGINE=false
       - CS_JOERN_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
-      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=1
       - DB_HOST=postgres
@@ -440,12 +450,16 @@ services:
         joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-c
+    cpus: "1.0"
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 256
     environment:
       - LANGUAGE=c
       - CS_JOERN_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
-      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=1
       - DB_HOST=postgres
@@ -491,12 +505,16 @@ services:
         joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-cpp
+    cpus: "1.0"
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 256
     environment:
       - LANGUAGE=cpp
       - CS_JOERN_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
-      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=1
       - DB_HOST=postgres
@@ -542,12 +560,16 @@ services:
         joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-python
+    cpus: "1.0"
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 256
     environment:
       - LANGUAGE=python
       - CS_JOERN_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
-      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=1
       - DB_HOST=postgres

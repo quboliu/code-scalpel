@@ -108,6 +108,44 @@ func TestCreateForceAllowsUnchangedSourceArchive(t *testing.T) {
 	}
 }
 
+func TestCreateIgnoresActiveDeepEnrichmentJobConflict(t *testing.T) {
+	db := newJobServiceTestDB(t)
+	projectID := uuid.New()
+	ownerID := uuid.New()
+	insertJobServiceProject(t, db, projectID, ownerID, models.SourceTypeGitURL)
+	insertJobServiceTypedJob(t, db, projectID, models.JobStatusProcessing, models.JobTypeCodeAnalysisDeepEnrich, "rust", "")
+	svc := NewService(db, nil)
+
+	job, err := svc.Create(projectID, ownerID, CreateJobRequest{Language: "rust"})
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+	if job.JobType != models.JobTypeCodeAnalysis {
+		t.Fatalf("job type = %s, want %s", job.JobType, models.JobTypeCodeAnalysis)
+	}
+	if count := countJobServiceJobs(t, db, projectID); count != 2 {
+		t.Fatalf("job count = %d, want deep job plus new baseline", count)
+	}
+}
+
+func TestCreateSourceUnchangedIgnoresDeepEnrichmentSuccess(t *testing.T) {
+	db := newJobServiceTestDB(t)
+	projectID := uuid.New()
+	ownerID := uuid.New()
+	insertJobServiceProject(t, db, projectID, ownerID, models.SourceTypeZipUpload)
+	insertJobServiceTypedJob(t, db, projectID, models.JobStatusSuccess, models.JobTypeCodeAnalysisDeepEnrich, "python", "etag-1:42")
+	source := &fakeSourceArchive{fingerprint: "etag-1:42"}
+	svc := NewService(db, source)
+
+	job, err := svc.Create(projectID, ownerID, CreateJobRequest{Language: "python"})
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+	if job.CommitHash != "etag-1:42" {
+		t.Fatalf("job.CommitHash = %q, want source fingerprint", job.CommitHash)
+	}
+}
+
 func newJobServiceTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
@@ -176,6 +214,10 @@ func insertJobServiceProject(t *testing.T, db *gorm.DB, projectID, ownerID uuid.
 }
 
 func insertJobServiceJob(t *testing.T, db *gorm.DB, projectID uuid.UUID, status models.JobStatus, language, commitHash string) uuid.UUID {
+	return insertJobServiceTypedJob(t, db, projectID, status, models.JobTypeCodeAnalysis, language, commitHash)
+}
+
+func insertJobServiceTypedJob(t *testing.T, db *gorm.DB, projectID uuid.UUID, status models.JobStatus, jobType models.JobType, language, commitHash string) uuid.UUID {
 	t.Helper()
 	now := time.Now().UTC()
 	jobID := uuid.New()
@@ -183,7 +225,7 @@ func insertJobServiceJob(t *testing.T, db *gorm.DB, projectID uuid.UUID, status 
 	mustExecJobService(t, db,
 		`INSERT INTO jobs (id, project_id, status, job_type, priority, language, commit_hash, completed_at, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		jobID.String(), projectID.String(), string(status), string(models.JobTypeCodeAnalysis), models.PriorityDefault, language, commitHash, completedAt, now, now)
+		jobID.String(), projectID.String(), string(status), string(jobType), models.PriorityDefault, language, commitHash, completedAt, now, now)
 	return jobID
 }
 
