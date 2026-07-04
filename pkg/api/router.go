@@ -126,6 +126,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	publicAuthRateLimit := middleware.NewRateLimiter("auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
 	overviewRateLimit := middleware.NewRateLimiter("observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()
 	publicCodyRateLimit := middleware.NewRateLimiter("cody_public", 0.2, 3, middleware.RateLimitByIP).Middleware()
+	// 裸 Cypher 逃生舱按用户限流：交互式 Console 足够（1 rps / burst 3），脚本滥用被挡。
+	graphQueryRateLimit := middleware.NewRateLimiter("graph_query", 1, 3, middleware.RateLimitByUserOrIP).Middleware()
 
 	// Create services
 	authService := auth.NewService(r.db, r.cfg.JWT)
@@ -290,7 +292,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	jobHandler.RegisterProjectRoutes(rg, authMiddleware)
 	observabilityHandler.RegisterRoutes(rg, authMiddleware, overviewRateLimit)
 	uploadHandler.RegisterRoutes(rg, authMiddleware)
-	graphHandler.RegisterRoutes(rg, authMiddleware)
+	graphHandler.WithQueryRateLimit(graphQueryRateLimit).RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
 	diagramSetHandler.RegisterRoutes(rg, authMiddleware, optionalAuthMiddleware)
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2 路由

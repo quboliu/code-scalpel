@@ -211,6 +211,87 @@ type EntityRelation struct {
 	TargetFile          string `json:"target_file"`
 }
 
+// --- Graph Explorer DTOs ---
+
+// GraphNeighborsResponse returns a filtered 1-hop expansion around one or more nodes.
+type GraphNeighborsResponse struct {
+	Nodes     []GraphNode `json:"nodes"`
+	Edges     []GraphEdge `json:"edges"`
+	Truncated bool        `json:"truncated"`
+}
+
+// GraphSubgraphResponse returns the induced subgraph for a bounded node set.
+type GraphSubgraphResponse struct {
+	Nodes []GraphNode `json:"nodes"`
+	Edges []GraphEdge `json:"edges"`
+}
+
+// GraphAllPathsResponse returns bounded paths between two entities.
+type GraphAllPathsResponse struct {
+	Paths     []GraphPath `json:"paths"`
+	Truncated bool        `json:"truncated"`
+}
+
+// GraphPath is one path through the graph explorer API.
+type GraphPath struct {
+	Nodes     []GraphPathNode `json:"nodes"`
+	EdgeTypes []string        `json:"edge_types"`
+	Depth     int             `json:"depth"`
+}
+
+// GraphPathNode is a lightweight node inside a path response.
+type GraphPathNode struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	QualifiedName string `json:"qualified_name"`
+}
+
+// GraphSchemaResponse is the public shape for graph schema introspection.
+type GraphSchemaResponse struct {
+	Labels            []GraphSchemaCount `json:"labels"`
+	RelationshipTypes []GraphSchemaCount `json:"relationship_types"`
+	PropertyKeys      []string           `json:"property_keys"`
+}
+
+// GraphSchemaCount is a name/count pair for labels and relationship types.
+type GraphSchemaCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+// GraphStatisticsResponse returns project-wide graph counts plus derived metrics.
+type GraphStatisticsResponse struct {
+	TotalNodes  int              `json:"total_nodes"`
+	TotalEdges  int              `json:"total_edges"`
+	NodesByType []GraphTypeCount `json:"nodes_by_type"`
+	EdgesByType []GraphTypeCount `json:"edges_by_type"`
+	Density     float64          `json:"density"`
+	AvgDegree   float64          `json:"avg_degree"`
+}
+
+// GraphTypeCount is a type/count pair for graph statistics distributions.
+type GraphTypeCount struct {
+	Type  string `json:"type"`
+	Count int    `json:"count"`
+}
+
+// GraphSearchResponse returns entity search hits in a catalog-like shape.
+type GraphSearchResponse struct {
+	Items []GraphSearchItem `json:"items"`
+	Total int               `json:"total"`
+}
+
+// GraphSearchItem is one graph explorer search result.
+type GraphSearchItem struct {
+	ElementID     string `json:"element_id"`
+	Name          string `json:"name"`
+	QualifiedName string `json:"qualified_name"`
+	Type          string `json:"type"`
+	File          string `json:"file"`
+	StartLine     int    `json:"start_line"`
+}
+
 // --- Query & QA DTOs ---
 
 // CypherQueryRequest is the request body for executing a Cypher query.

@@ -30,6 +30,14 @@ type GraphBrowseFake struct {
 	SubgraphsByNames      map[string]*query.GraphData
 	SubgraphNameErrs      map[string]error
 	SubgraphByNameCalls   []SubgraphByNamesCall
+	// NeighborsByEID[projectID][elementID] = 1-hop neighbor element IDs.
+	NeighborsByEID      map[string]map[string][]string
+	NeighborsByEIDErrs  map[string]error
+	NeighborsByEIDCalls []NeighborsByElementIDCall
+	// ResolvedElementIDs[projectID][elementID] = traversal key (property id / qname).
+	ResolvedElementIDs map[string]map[string]string
+	ResolveErrs        map[string]error
+	ResolveCalls       []ResolveElementIDsCall
 }
 
 var _ query.GraphBrowseReader = (*GraphBrowseFake)(nil)
@@ -42,6 +50,16 @@ type SubgraphByEntityIDsCall struct {
 type SubgraphByNamesCall struct {
 	ProjectID string
 	Names     []string
+}
+
+type NeighborsByElementIDCall struct {
+	ProjectID  string
+	ElementIDs []string
+}
+
+type ResolveElementIDsCall struct {
+	ProjectID  string
+	ElementIDs []string
 }
 
 func (f *GraphBrowseFake) ProjectGraph(_ context.Context, projectID string, maxNodes int) (*query.GraphData, error) {
@@ -110,6 +128,44 @@ func (f *GraphBrowseFake) SubgraphByNames(_ context.Context, projectID string, n
 		return nil, err
 	}
 	return f.SubgraphsByNames[key], nil
+}
+
+func (f *GraphBrowseFake) NeighborsByElementID(_ context.Context, projectID string, elementIDs []string) (map[string][]string, error) {
+	if f == nil {
+		return nil, nil
+	}
+	copied := append([]string(nil), elementIDs...)
+	f.NeighborsByEIDCalls = append(f.NeighborsByEIDCalls, NeighborsByElementIDCall{ProjectID: projectID, ElementIDs: copied})
+	if err := f.NeighborsByEIDErrs[projectID]; err != nil {
+		return nil, err
+	}
+	adj := f.NeighborsByEID[projectID]
+	out := make(map[string][]string)
+	for _, id := range elementIDs {
+		if neighbors, ok := adj[id]; ok {
+			out[id] = append([]string(nil), neighbors...)
+		}
+	}
+	return out, nil
+}
+
+func (f *GraphBrowseFake) ResolveElementIDs(_ context.Context, projectID string, elementIDs []string) (map[string]string, error) {
+	if f == nil {
+		return nil, nil
+	}
+	copied := append([]string(nil), elementIDs...)
+	f.ResolveCalls = append(f.ResolveCalls, ResolveElementIDsCall{ProjectID: projectID, ElementIDs: copied})
+	if err := f.ResolveErrs[projectID]; err != nil {
+		return nil, err
+	}
+	resolved := f.ResolvedElementIDs[projectID]
+	out := make(map[string]string)
+	for _, id := range elementIDs {
+		if key, ok := resolved[id]; ok && key != "" {
+			out[id] = key
+		}
+	}
+	return out, nil
 }
 
 func PackageStructureKey(projectID, packageName string) string {

@@ -606,6 +606,103 @@ func (c *Client) GetNeighborEntities(ctx context.Context, projectID string, enti
 	return result.(map[string][]string), nil
 }
 
+// GetNeighborEntitiesByElementID retrieves 1-hop neighbor element IDs for entities
+// addressed by Neo4j elementId. It is the explorer-facing sibling of
+// GetNeighborEntities: the REST explorer speaks the elementId namespace (catalog /
+// search / subgraph all return elementIds), while GetNeighborEntities stays on the
+// property `id` namespace for the RAG retriever. elementId lookups seek directly by
+// node identity, so this never falls back to a label scan.
+func (c *Client) GetNeighborEntitiesByElementID(ctx context.Context, projectID string, elementIDs []string) (map[string][]string, error) {
+	if len(elementIDs) == 0 {
+		return nil, nil
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			UNWIND $ids AS eid
+			MATCH (n)
+			WHERE elementId(n) = eid AND n.project_id = $projectId AND NOT n:Deleted
+			MATCH (n)-[r]-(neighbor)
+			WHERE neighbor.project_id = $projectId AND NOT neighbor:Deleted
+			RETURN eid, collect(DISTINCT elementId(neighbor)) AS neighbors
+		`, map[string]any{
+			"ids":       elementIDs,
+			"projectId": projectID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		neighbors := make(map[string][]string)
+		for cursor.Next(ctx) {
+			record := cursor.Record()
+			eid, _ := record.Get("eid")
+			nbs, _ := record.Get("neighbors")
+			eidStr, _ := eid.(string)
+			if eidStr == "" {
+				continue
+			}
+			if nbList, ok := nbs.([]any); ok {
+				for _, nb := range nbList {
+					if nbStr, ok := nb.(string); ok {
+						neighbors[eidStr] = append(neighbors[eidStr], nbStr)
+					}
+				}
+			}
+		}
+		return neighbors, cursor.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(map[string][]string), nil
+}
+
+// ResolveEntityElementIDs maps Neo4j element IDs to each entity's traversal key —
+// the stable property `id` when present, else qualified_name. It bridges explorer
+// inputs (elementId namespace) into seams that speak the property namespace, such
+// as path traversal. Unknown element IDs are absent from the result map.
+func (c *Client) ResolveEntityElementIDs(ctx context.Context, projectID string, elementIDs []string) (map[string]string, error) {
+	if len(elementIDs) == 0 {
+		return map[string]string{}, nil
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			UNWIND $ids AS eid
+			MATCH (n)
+			WHERE elementId(n) = eid AND n.project_id = $projectId
+			RETURN eid, coalesce(n.id, '') AS id, coalesce(n.qualified_name, '') AS qname
+		`, map[string]any{
+			"ids":       elementIDs,
+			"projectId": projectID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		resolved := make(map[string]string)
+		for cursor.Next(ctx) {
+			record := cursor.Record()
+			eid, _ := record.Get("eid")
+			id, _ := record.Get("id")
+			qname, _ := record.Get("qname")
+			eidStr, _ := eid.(string)
+			if eidStr == "" {
+				continue
+			}
+			if idStr, _ := id.(string); idStr != "" {
+				resolved[eidStr] = idStr
+				continue
+			}
+			if qnameStr, _ := qname.(string); qnameStr != "" {
+				resolved[eidStr] = qnameStr
+			}
+		}
+		return resolved, cursor.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(map[string]string), nil
+}
+
 func getStringProp(props map[string]any, key string) string {
 	if v, ok := props[key]; ok {
 		if s, ok := v.(string); ok {

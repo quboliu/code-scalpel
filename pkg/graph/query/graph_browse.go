@@ -13,6 +13,14 @@ type GraphBrowseReader interface {
 	PackageStructure(ctx context.Context, projectID, packageName string) (*PackageStructureData, error)
 	SubgraphByEntityIDs(ctx context.Context, projectID string, entityIDs []string) (*GraphData, error)
 	SubgraphByNames(ctx context.Context, projectID string, names []string) (*GraphData, error)
+	// NeighborsByElementID expands 1-hop neighbors keyed by Neo4j elementId — the
+	// namespace this seam already speaks (SubgraphByEntityIDs). It exists for the
+	// REST explorer; the property-id sibling lives on SearchReader for RAG.
+	NeighborsByElementID(ctx context.Context, projectID string, elementIDs []string) (map[string][]string, error)
+	// ResolveElementIDs maps elementIds to each entity's traversal key (property
+	// `id`, else qualified_name) for bridging into property-namespace seams such
+	// as TraversalReader.FindAllPaths. Unknown elementIds are absent from the map.
+	ResolveElementIDs(ctx context.Context, projectID string, elementIDs []string) (map[string]string, error)
 }
 
 type PackageGraphData struct {

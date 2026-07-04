@@ -11,26 +11,29 @@ import (
 )
 
 type serviceTestReadModel struct {
-	raw        query.RawReader
-	insights   query.InsightReader
-	cfg        query.CFGReader
-	code       query.CodeDisplayReader
-	mapGeo     query.MapGeoReader
-	knowledge  query.KnowledgeReader
-	catalog    query.CatalogReader
-	fileGraph  query.FileGraphReader
-	browse     query.GraphBrowseReader
-	schema     query.GraphSchemaReader
-	snapshot   query.SnapshotReader
-	navigation query.NavigationReader
-	dependency query.DependencyReader
-	callGraph  query.CallGraphReader
-	relations  query.EntityRelationReader
-	quality    query.QualityReader
+	raw          query.RawReader
+	insights     query.InsightReader
+	traversal    query.TraversalReader
+	cfg          query.CFGReader
+	code         query.CodeDisplayReader
+	mapGeo       query.MapGeoReader
+	knowledge    query.KnowledgeReader
+	catalog      query.CatalogReader
+	fileGraph    query.FileGraphReader
+	browse       query.GraphBrowseReader
+	schema       query.GraphSchemaReader
+	snapshot     query.SnapshotReader
+	navigation   query.NavigationReader
+	dependency   query.DependencyReader
+	callGraph    query.CallGraphReader
+	relations    query.EntityRelationReader
+	quality      query.QualityReader
+	entitySearch query.EntitySearchReader
 }
 
 func (m serviceTestReadModel) RawReader() query.RawReader                 { return m.raw }
 func (m serviceTestReadModel) InsightReader() query.InsightReader         { return m.insights }
+func (m serviceTestReadModel) TraversalReader() query.TraversalReader     { return m.traversal }
 func (m serviceTestReadModel) CFGReader() query.CFGReader                 { return m.cfg }
 func (m serviceTestReadModel) CodeDisplayReader() query.CodeDisplayReader { return m.code }
 func (m serviceTestReadModel) MapGeoReader() query.MapGeoReader           { return m.mapGeo }
@@ -47,6 +50,9 @@ func (m serviceTestReadModel) EntityRelationReader() query.EntityRelationReader 
 	return m.relations
 }
 func (m serviceTestReadModel) QualityReader() query.QualityReader { return m.quality }
+func (m serviceTestReadModel) EntitySearchReader() query.EntitySearchReader {
+	return m.entitySearch
+}
 
 func TestServiceWithReadModelUsesInjectedReaders(t *testing.T) {
 	cfg := &memstore.CFGFake{

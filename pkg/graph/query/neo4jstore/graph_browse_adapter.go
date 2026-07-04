@@ -65,3 +65,11 @@ func (a *GraphBrowseAdapter) SubgraphByNames(ctx context.Context, projectID stri
 	}
 	return mapGraphData(result), nil
 }
+
+func (a *GraphBrowseAdapter) NeighborsByElementID(ctx context.Context, projectID string, elementIDs []string) (map[string][]string, error) {
+	return a.client.GetNeighborEntitiesByElementID(ctx, projectID, elementIDs)
+}
+
+func (a *GraphBrowseAdapter) ResolveElementIDs(ctx context.Context, projectID string, elementIDs []string) (map[string]string, error) {
+	return a.client.ResolveEntityElementIDs(ctx, projectID, elementIDs)
+}

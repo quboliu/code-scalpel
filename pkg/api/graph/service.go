@@ -44,6 +44,7 @@ type Service struct {
 	db                   *gorm.DB
 	rawReader            query.RawReader
 	insightReader        query.InsightReader
+	traversalReader      query.TraversalReader
 	cfgReader            query.CFGReader
 	codeReader           query.CodeDisplayReader
 	mapGeoReader         query.MapGeoReader
@@ -58,6 +59,7 @@ type Service struct {
 	callGraphReader      query.CallGraphReader
 	entityRelationReader query.EntityRelationReader
 	qualityReader        query.QualityReader
+	entitySearchReader   query.EntitySearchReader
 	llmProvider          generation.CompletionProvider
 	llmModel             string
 	ragPipeline          *rag.Pipeline
@@ -97,6 +99,7 @@ type Service struct {
 type ReadModel interface {
 	RawReader() query.RawReader
 	InsightReader() query.InsightReader
+	TraversalReader() query.TraversalReader
 	CFGReader() query.CFGReader
 	CodeDisplayReader() query.CodeDisplayReader
 	MapGeoReader() query.MapGeoReader
@@ -111,6 +114,7 @@ type ReadModel interface {
 	CallGraphReader() query.CallGraphReader
 	EntityRelationReader() query.EntityRelationReader
 	QualityReader() query.QualityReader
+	EntitySearchReader() query.EntitySearchReader
 }
 
 type mapGeoEntry struct {
@@ -195,6 +199,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	}
 	s.rawReader = readModel.RawReader()
 	s.insightReader = readModel.InsightReader()
+	s.traversalReader = readModel.TraversalReader()
 	s.cfgReader = readModel.CFGReader()
 	s.codeReader = readModel.CodeDisplayReader()
 	s.mapGeoReader = readModel.MapGeoReader()
@@ -209,6 +214,7 @@ func (s *Service) WithReadModel(readModel ReadModel) *Service {
 	s.callGraphReader = readModel.CallGraphReader()
 	s.entityRelationReader = readModel.EntityRelationReader()
 	s.qualityReader = readModel.QualityReader()
+	s.entitySearchReader = readModel.EntitySearchReader()
 	return s
 }
 

@@ -21,12 +21,22 @@ import (
 
 // Handler handles graph HTTP requests.
 type Handler struct {
-	service *Service
+	service        *Service
+	queryRateLimit gin.HandlerFunc
 }
 
 // NewHandler creates a new graph handler.
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
+}
+
+// WithQueryRateLimit installs a rate-limit middleware on POST /graph/query. The
+// raw-Cypher escape hatch hits Neo4j directly with a fragile read-only validator,
+// so it is the one graph route that must not be scriptable at full speed. Nil
+// (the default, and what tests use) registers the route without a limiter.
+func (h *Handler) WithQueryRateLimit(mw gin.HandlerFunc) *Handler {
+	h.queryRateLimit = mw
+	return h
 }
 
 // GetProjectGraph handles retrieving graph data for a project.
@@ -705,9 +715,18 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	{
 		projects.GET("/:id/graph/packages/:packageName/structure", h.GetPackageStructure)
 		projects.GET("/:id/graph/packages", h.GetPackageGraph)
-		projects.POST("/:id/graph/query", h.ExecuteQuery)
+		if h.queryRateLimit != nil {
+			projects.POST("/:id/graph/query", h.queryRateLimit, h.ExecuteQuery)
+		} else {
+			projects.POST("/:id/graph/query", h.ExecuteQuery)
+		}
 		projects.POST("/:id/graph/qa", h.AskQuestion)
 		projects.POST("/:id/graph/explain", h.ExplainGraph)
+		projects.GET("/:id/graph/schema", h.GetGraphSchema)
+		projects.GET("/:id/graph/statistics", h.GetGraphStatistics)
+		projects.GET("/:id/graph/search", h.SearchGraph)
+		projects.GET("/:id/graph/neighbors", h.GetGraphNeighbors)
+		projects.GET("/:id/graph/subgraph", h.GetGraphSubgraph)
 		projects.GET("/:id/graph/cfg", h.GetFunctionCFG)
 		projects.GET("/:id/graph/file", h.GetFileGraph)
 		projects.GET("/:id/graph/catalog/summary", h.GetCatalogSummary)
@@ -746,6 +765,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 			analysis.GET("/callers", h.GetCallers)
 			analysis.GET("/callees", h.GetCallees)
 			analysis.GET("/call-path", h.GetCallPath)
+			analysis.GET("/all-paths", h.GetGraphAllPaths)
 			analysis.GET("/call-hotspots", h.GetCallHotspots)
 
 			// Impact

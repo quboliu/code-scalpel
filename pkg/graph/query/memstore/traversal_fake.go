@@ -13,13 +13,31 @@ type TraversalFake struct {
 	// Paths[projectID][from+"\x00"+to] = candidate paths (shortest first is the
 	// test's responsibility to seed; the fake still re-caps to limit).
 	Paths map[string]map[string][]query.GraphPath
+	// Errors[projectID] = error returned by FindAllPaths.
+	Errors map[string]error
+	Calls  []FindAllPathsCall
 }
 
 var _ query.TraversalReader = (*TraversalFake)(nil)
 
+type FindAllPathsCall struct {
+	ProjectID string
+	From      string
+	To        string
+	MaxDepth  int
+	Limit     int
+}
+
 func pathKey(from, to string) string { return from + "\x00" + to }
 
 func (f *TraversalFake) FindAllPaths(_ context.Context, projectID, from, to string, maxDepth, limit int) ([]query.GraphPath, error) {
+	if f == nil {
+		return nil, nil
+	}
+	f.Calls = append(f.Calls, FindAllPathsCall{ProjectID: projectID, From: from, To: to, MaxDepth: maxDepth, Limit: limit})
+	if err := f.Errors[projectID]; err != nil {
+		return nil, err
+	}
 	byKey := f.Paths[projectID]
 	if byKey == nil {
 		return nil, nil
