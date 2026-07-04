@@ -89,6 +89,60 @@ func TestScanSkipsGeneratedAndDependencyDirs(t *testing.T) {
 	}
 }
 
+func TestScanHeaderOnlyCppByContent(t *testing.T) {
+	root := t.TempDir()
+	writeInventoryFile(t, root, "ThreadPool.h", `#pragma once
+#include <future>
+#include <mutex>
+#include <queue>
+#include <thread>
+#include <vector>
+
+class ThreadPool {
+public:
+    template<class F>
+    auto enqueue(F&& f) -> std::future<int>;
+};
+`)
+
+	report, err := Scan(root)
+	if err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	if report.PrimaryLanguage != "cpp" {
+		t.Fatalf("PrimaryLanguage = %q, want cpp", report.PrimaryLanguage)
+	}
+	if report.Languages["c"] != nil {
+		t.Fatalf("C stats should not receive C++ header: %+v", report.Languages["c"])
+	}
+}
+
+func TestScanCHeaderStaysC(t *testing.T) {
+	root := t.TempDir()
+	writeInventoryFile(t, root, "include/status.h", `#ifndef STATUS_H
+#define STATUS_H
+typedef struct status {
+    int code;
+} status_t;
+int status_code(status_t *status);
+#endif
+`)
+	writeInventoryFile(t, root, "src/status.c", `#include "status.h"
+int status_code(status_t *status) { return status->code; }
+`)
+
+	report, err := Scan(root)
+	if err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	if report.PrimaryLanguage != "c" {
+		t.Fatalf("PrimaryLanguage = %q, want c", report.PrimaryLanguage)
+	}
+	if report.Languages["cpp"] != nil {
+		t.Fatalf("C++ stats should not receive C header: %+v", report.Languages["cpp"])
+	}
+}
+
 func TestScanUnsupportedPrimaryIsNotMisclassifiedAsSupported(t *testing.T) {
 	root := t.TempDir()
 	writeInventoryFile(t, root, "Gemfile", "source 'https://rubygems.org'\n")

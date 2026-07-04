@@ -15,6 +15,7 @@ import (
 const (
 	fileSignalWeight    int64 = 10
 	shebangSignalWeight int64 = 12
+	headerProbeBytes    int64 = 64 * 1024
 )
 
 // Result is the language inventory for a repository tree.
@@ -74,7 +75,6 @@ var extensionLanguages = map[string]string{
 	".py":    "python",
 	".pyw":   "python",
 	".c":     "c",
-	".h":     "c",
 	".cc":    "cpp",
 	".cpp":   "cpp",
 	".cxx":   "cpp",
@@ -108,6 +108,36 @@ var extensionLanguages = map[string]string{
 	".hrl":   "erlang",
 	".ex":    "elixir",
 	".exs":   "elixir",
+}
+
+var cppHeaderIncludes = []string{
+	"#include <algorithm>",
+	"#include <array>",
+	"#include <condition_variable>",
+	"#include <deque>",
+	"#include <exception>",
+	"#include <functional>",
+	"#include <future>",
+	"#include <iostream>",
+	"#include <memory>",
+	"#include <mutex>",
+	"#include <optional>",
+	"#include <queue>",
+	"#include <stdexcept>",
+	"#include <string>",
+	"#include <thread>",
+	"#include <type_traits>",
+	"#include <unordered_map>",
+	"#include <vector>",
+}
+
+var cppHeaderTokens = []string{
+	"class",
+	"constexpr",
+	"namespace",
+	"noexcept",
+	"template",
+	"typename",
 }
 
 var manifestRules = []manifestRule{
@@ -218,7 +248,10 @@ func Scan(root string) (*Result, error) {
 		}
 
 		ext := strings.ToLower(filepath.Ext(name))
-		language := extensionLanguages[ext]
+		language, err := languageForFile(path, ext)
+		if err != nil {
+			return err
+		}
 		score := fileSignalWeight
 		if language == "" {
 			if shebang, err := detectShebangLanguage(path); err != nil {
@@ -328,6 +361,70 @@ func languagePriority(language string) int {
 		return priority
 	}
 	return 1000
+}
+
+func languageForFile(path, ext string) (string, error) {
+	if ext == ".h" {
+		return detectCHeaderLanguage(path)
+	}
+	return extensionLanguages[ext], nil
+}
+
+func detectCHeaderLanguage(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+
+	buf := make([]byte, headerProbeBytes)
+	n, err := file.Read(buf)
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+	text := strings.ToLower(string(buf[:n]))
+	score := 0
+	for _, include := range cppHeaderIncludes {
+		if strings.Contains(text, include) {
+			score += 2
+		}
+	}
+	for _, token := range cppHeaderTokens {
+		if containsWord(text, token) {
+			score += 3
+		}
+	}
+	for _, token := range []string{"std::", "public:", "private:", "protected:", "operator()", "operator=", "&&"} {
+		if strings.Contains(text, token) {
+			score += 3
+		}
+	}
+	if score >= 3 {
+		return "cpp", nil
+	}
+	return "c", nil
+}
+
+func containsWord(text, word string) bool {
+	start := 0
+	for {
+		idx := strings.Index(text[start:], word)
+		if idx < 0 {
+			return false
+		}
+		pos := start + idx
+		beforeOK := pos == 0 || !isIdentifierChar(text[pos-1])
+		after := pos + len(word)
+		afterOK := after >= len(text) || !isIdentifierChar(text[after])
+		if beforeOK && afterOK {
+			return true
+		}
+		start = after
+	}
+}
+
+func isIdentifierChar(ch byte) bool {
+	return ch == '_' || ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z'
 }
 
 func matchingManifestRules(name string) []manifestRule {

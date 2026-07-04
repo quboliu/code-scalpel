@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/inventory"
 )
 
 const (
@@ -267,55 +268,35 @@ func seedAssetChildPath(root, child string) (string, error) {
 }
 
 func inferSeedAssetLanguage(root string) (string, error) {
-	score := map[string]int{}
-	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if path == root {
-			return nil
-		}
-		name := entry.Name()
-		if entry.IsDir() {
-			if shouldSkipSeedArchiveDir(name) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			return nil
-		}
-		ext := strings.ToLower(filepath.Ext(name))
-		base := strings.ToLower(name)
-		switch {
-		case base == "go.mod" || ext == ".go":
-			score["go"] += 5
-		case base == "cargo.toml" || ext == ".rs":
-			score["rust"] += 5
-		case base == "pom.xml" || base == "build.gradle" || base == "build.gradle.kts" || ext == ".java":
-			score["java"] += 5
-		case base == "pyproject.toml" || base == "requirements.txt" || base == "setup.py" || ext == ".py":
-			score["python"] += 5
-		case base == "tsconfig.json" || ext == ".ts" || ext == ".tsx":
-			score["typescript"] += 5
-		case ext == ".cpp" || ext == ".cc" || ext == ".cxx" || ext == ".hpp" || ext == ".hh" || ext == ".hxx":
-			score["cpp"] += 5
-		case ext == ".c" || ext == ".h":
-			score["c"] += 3
-		}
-		return nil
-	})
+	report, err := inventory.Scan(root)
 	if err != nil {
 		return "", err
 	}
 	order := []string{"go", "typescript", "python", "java", "rust", "cpp", "c"}
 	best := ""
-	bestScore := 0
+	var bestStats *inventory.LanguageStats
 	for _, lang := range order {
-		if score[lang] > bestScore {
+		stats := report.Languages[lang]
+		if stats == nil {
+			continue
+		}
+		if bestStats == nil || seedLanguageStatsLess(bestStats, stats) {
 			best = lang
-			bestScore = score[lang]
+			bestStats = stats
 		}
 	}
 	return best, nil
+}
+
+func seedLanguageStatsLess(a, b *inventory.LanguageStats) bool {
+	if a.Score != b.Score {
+		return a.Score < b.Score
+	}
+	if a.Files != b.Files {
+		return a.Files < b.Files
+	}
+	if a.LOC != b.LOC {
+		return a.LOC < b.LOC
+	}
+	return a.Bytes < b.Bytes
 }

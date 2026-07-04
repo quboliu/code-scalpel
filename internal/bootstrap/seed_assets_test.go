@@ -100,6 +100,30 @@ func TestInferSeedAssetLanguageSkipsRuntimeDirsAndChoosesDominantSource(t *testi
 	}
 }
 
+func TestInferSeedAssetLanguageDetectsHeaderOnlyCpp(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "ThreadPool.h"), []byte(`#pragma once
+#include <future>
+#include <thread>
+#include <vector>
+class ThreadPool {
+public:
+    template<class F>
+    auto enqueue(F&& f) -> std::future<int>;
+};
+`), 0o644); err != nil {
+		t.Fatalf("write source: %v", err)
+	}
+
+	got, err := inferSeedAssetLanguage(repo)
+	if err != nil {
+		t.Fatalf("inferSeedAssetLanguage returned error: %v", err)
+	}
+	if got != "cpp" {
+		t.Fatalf("language = %q, want cpp", got)
+	}
+}
+
 func TestEnsureDemoAccountSeedAssetsUsesManifestWhenPresent(t *testing.T) {
 	db := newGinDemoTestDB(t)
 	owner := seedGinDemoUser(t, db)
