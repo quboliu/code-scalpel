@@ -36,27 +36,6 @@ jobs:
       - name: Run govulncheck
         run: govulncheck ./...
 
-  frontend-security:
-    name: Frontend Security
-    runs-on: [self-hosted, linux, arm64]
-    defaults:
-      run:
-        working-directory: web/app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Audit dependencies
-        run: npm audit --omit=dev || true
-        # npm audit exits non-zero on any vulnerability; use || true
-        # to avoid failing the workflow on low-severity issues.
-        # Review the output and fix critical/high vulnerabilities.
-
   docker-security:
     name: Docker Image Scan
     runs-on: [self-hosted, linux, arm64]

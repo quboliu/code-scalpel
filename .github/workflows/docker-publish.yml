@@ -26,9 +26,6 @@ jobs:
           - image: code-scalpel-worker
             dockerfile: deployments/docker/Dockerfile.worker
             context: .
-          - image: code-scalpel
-            dockerfile: web/app/Dockerfile
-            context: web/app
     steps:
       - uses: actions/checkout@v4
 

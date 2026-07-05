@@ -102,31 +102,6 @@ jobs:
       - name: Build CLI
         run: go build -o /dev/null ./cmd/cli
 
-  frontend-check:
-    name: Frontend Check
-    runs-on: [self-hosted, linux, arm64]
-    defaults:
-      run:
-        working-directory: web/app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          # 自托管 runner 本机 npm 缓存持久化，GitHub 缓存服务多余（账单封顶时还会挂 post 步）。
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm test
-
-      - name: Build
-        run: npm run build
-
   integration-deps:
     name: Integration (dependency-backed)
     runs-on: [self-hosted, linux, arm64]

@@ -25,9 +25,6 @@ jobs:
           - image: code-scalpel-worker
             dockerfile: deployments/docker/Dockerfile.worker
             context: .
-          - image: code-scalpel
-            dockerfile: web/app/Dockerfile
-            context: web/app
     steps:
       - uses: actions/checkout@v4
 
@@ -102,5 +99,4 @@ jobs:
           \`\`\`bash
           docker pull ghcr.io/${{ env.OWNER }}/code-scalpel-server:${{ github.ref_name }}
           docker pull ghcr.io/${{ env.OWNER }}/code-scalpel-worker:${{ github.ref_name }}
-          docker pull ghcr.io/${{ env.OWNER }}/code-scalpel:${{ github.ref_name }}
           \`\`\`"
