@@ -194,6 +194,7 @@ export interface GraphSubgraphResponse {
 
 export interface GraphPathNode {
     id: string;
+    element_id: string;
     name: string;
     type: string;
     qualified_name: string;
@@ -2493,6 +2494,8 @@ export const api = {
         },
         subgraph: (projectId: string, ids: string[]) =>
             fetchApi<GraphSubgraphResponse>(`/projects/${projectId}/graph/subgraph?ids=${encodeURIComponent(ids.join(','))}`),
+        communityMembers: (projectId: string, communityId: string, limit?: number) =>
+            fetchApi<GraphSubgraphResponse>(`/projects/${projectId}/graph/communities/${encodeURIComponent(communityId)}/members${limit ? `?limit=${limit}` : ''}`),
         allPaths: (projectId: string, params: { from: string; to: string; maxDepth?: number; limit?: number }) => {
             const search = new URLSearchParams({ from: params.from, to: params.to });
             if (params.maxDepth) search.set('max_depth', String(params.maxDepth));
