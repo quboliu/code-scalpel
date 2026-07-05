@@ -82,17 +82,30 @@ export default function TackSkillsPage() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [categoryFilters, setCategoryFilters] = useState<Set<string>>(new Set())
     const [namespaceFilters, setNamespaceFilters] = useState<Set<SkillNamespace>>(new Set())
+    // Skills 与 Workflows 已合并为一个一级 tab；执行模式成为纵向筛选维度（?mode= 深链接）。
+    const [mode, setMode] = useState<'all' | 'freeform' | 'strategy'>(() => {
+        if (typeof window === 'undefined') return 'all'
+        const initial = new URLSearchParams(window.location.search).get('mode')
+        return initial === 'strategy' || initial === 'freeform' ? initial : 'all'
+    })
 
     const { data, isLoading } = useQuery({
         queryKey: ['tack-skills'],
         queryFn: () => api.agent.listSkills(),
     })
 
-    // Freeform skills carry a role prompt and decide their own tool calls.
     const freeformSkills = useMemo(
-        () => (data?.skills ?? []).filter((skill) => skill.execution_mode === 'freeform'),
-        [data?.skills],
+        () => (data?.skills ?? []).filter((skill) => (mode === 'all' ? true : skill.execution_mode === mode)),
+        [data?.skills, mode],
     )
+    const modeCounts = useMemo(() => {
+        const all = data?.skills ?? []
+        return {
+            all: all.length,
+            freeform: all.filter((skill) => skill.execution_mode === 'freeform').length,
+            strategy: all.filter((skill) => skill.execution_mode === 'strategy').length,
+        }
+    }, [data?.skills])
 
     const namespaceCounts = useMemo(() => {
         const counts = NAMESPACE_OPTIONS.reduce<Record<SkillNamespace, number>>((acc, namespace) => {
@@ -173,9 +186,9 @@ export default function TackSkillsPage() {
                 }
             />
 
-            <main className="min-w-0 space-y-4">
-                <div className="mb-4 space-y-2 border-b border-gray-100 pb-4 dark:border-gray-800">
-                    <div className="relative max-w-xs">
+            <main className="min-w-0 lg:grid lg:grid-cols-[230px_minmax(0,1fr)] lg:items-start lg:gap-6">
+                <aside className="mb-4 space-y-4 lg:sticky lg:top-6 lg:mb-0 lg:self-start">
+                    <div className="relative">
                         <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                         <input
                             type="search"
@@ -186,37 +199,46 @@ export default function TackSkillsPage() {
                             className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
                         />
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {orderedCategories.map((category) => (
-                            <Pill
-                                key={category}
-                                active={categoryFilters.has(category)}
-                                count={categoryCounts.get(category) || 0}
-                                dot={categoryDot(category)}
-                                onClick={() => toggleCategory(category)}
-                            >
-                                {categoryLabel(category, zh)}
-                            </Pill>
-                        ))}
-                        {orderedNamespaces.length > 0 && <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />}
-                        {orderedNamespaces.map((namespace) => (
-                            <Pill
-                                key={namespace}
-                                active={namespaceFilters.has(namespace)}
-                                count={namespaceCounts[namespace]}
-                                onClick={() => toggleNamespace(namespace)}
-                            >
-                                {namespaceLabel(namespace, zh)}
-                            </Pill>
-                        ))}
-                        {activeFilterCount > 0 && (
-                            <button type="button" onClick={clearFilters} className="ml-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
-                                {zh ? `清除 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
-                            </button>
-                        )}
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '执行模式' : 'Execution mode'}</p>
+                        <div className="flex flex-col items-start gap-1.5">
+                            {([['all', zh ? '全部' : 'All', modeCounts.all], ['freeform', zh ? '自主式技能' : 'Freeform', modeCounts.freeform], ['strategy', zh ? '策略工作流' : 'Strategy', modeCounts.strategy]] as Array<['all' | 'freeform' | 'strategy', string, number]>).map(([value, label, count]) => (
+                                <Pill key={value} active={mode === value} count={count} onClick={() => setMode(value)}>
+                                    {label}
+                                </Pill>
+                            ))}
+                        </div>
                     </div>
-                </div>
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '分类' : 'Category'}</p>
+                        <div className="flex flex-col items-start gap-1.5">
+                            {orderedCategories.map((category) => (
+                                <Pill key={category} active={categoryFilters.has(category)} count={categoryCounts.get(category) || 0} dot={categoryDot(category)} onClick={() => toggleCategory(category)}>
+                                    {categoryLabel(category, zh)}
+                                </Pill>
+                            ))}
+                        </div>
+                    </div>
+                    {orderedNamespaces.length > 0 && (
+                        <div>
+                            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Namespace</p>
+                            <div className="flex flex-col items-start gap-1.5">
+                                {orderedNamespaces.map((namespace) => (
+                                    <Pill key={namespace} active={namespaceFilters.has(namespace)} count={namespaceCounts[namespace]} onClick={() => toggleNamespace(namespace)}>
+                                        {namespaceLabel(namespace, zh)}
+                                    </Pill>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    {activeFilterCount > 0 && (
+                        <button type="button" onClick={clearFilters} className="text-xs text-blue-600 hover:underline dark:text-blue-400">
+                            {zh ? `清除筛选 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
+                        </button>
+                    )}
+                </aside>
 
+                <div className="min-w-0">
                 {isLoading ? (
                     <AssetGrid>
                         {Array.from({ length: 6 }).map((_, index) => (
@@ -252,6 +274,7 @@ export default function TackSkillsPage() {
                         ))}
                     </AssetGrid>
                 )}
+                </div>
             </main>
         </div>
     )
@@ -283,7 +306,7 @@ function SkillCard({
                 title={skill.name}
                 titleText={skill.name}
                 description={skill.description || skill.slug}
-                typeLabel={zh ? '自主式技能' : 'Freeform skill'}
+                typeLabel={skill.execution_mode === 'strategy' ? (zh ? '策略工作流' : 'Strategy workflow') : (zh ? '自主式技能' : 'Freeform skill')}
                 typeIcon={<Zap className="h-3.5 w-3.5" />}
                 typeIconClassName={namespaceIconClass(namespace)}
                 updatedLabel={skill.slug}
@@ -325,6 +348,20 @@ function SkillCard({
                             <p className="text-[12px] text-neutral-500">{zh ? '未限定工具，可调用全部工具。' : 'No allow-list is set; all tools are available.'}</p>
                         )}
                     </section>
+
+                    {skill.execution_mode === 'strategy' && parseList(skill.steps).length > 0 && (
+                        <section>
+                            <h4 className="mb-2 text-[12px] font-semibold text-neutral-900">{zh ? '步骤序列' : 'Steps'}</h4>
+                            <ol className="space-y-1">
+                                {parseList(skill.steps).map((step, index) => (
+                                    <li key={index} className="flex gap-2 text-[12px] text-neutral-600">
+                                        <span className="shrink-0 font-mono text-neutral-400">{index + 1}.</span>
+                                        <span className="min-w-0 break-words">{typeof step === 'string' ? step : JSON.stringify(step)}</span>
+                                    </li>
+                                ))}
+                            </ol>
+                        </section>
+                    )}
 
                     {skill.prompt && (
                         <section>
