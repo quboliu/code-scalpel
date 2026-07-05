@@ -268,7 +268,7 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			// 同包其它岛稍暗）。点任意岛即得 packageId + islandId。
 			for ii, ring := range rings {
 				islandID := pkg + "#" + strconv.Itoa(ii)
-				smoothed := chaikinRing(ring, 2)
+				smoothed := smoothRing(ring)
 				coords := make([][]float64, 0, len(smoothed)+1)
 				for _, p := range smoothed {
 					coords = append(coords, proj.pt(p[0], p[1]))
@@ -1586,7 +1586,7 @@ func biggestRing(rings [][][2]float64) [][2]float64 {
 func ringsToMultiPolygon(rings [][][2]float64, proj projection) [][][][]float64 {
 	mp := make([][][][]float64, 0, len(rings))
 	for _, ring := range rings {
-		smoothed := chaikinRing(ring, 2)
+		smoothed := smoothRing(ring)
 		coords := make([][]float64, 0, len(smoothed)+1)
 		for _, p := range smoothed {
 			coords = append(coords, proj.pt(p[0], p[1]))
@@ -1640,7 +1640,10 @@ func rdpClosedRing(ring [][2]float64, eps float64) [][2]float64 {
 		return ring
 	}
 	first := rdpOpen(ring[:far+1], eps)
-	second := rdpOpen(append(ring[far:], ring[0]), eps)
+	tail := make([][2]float64, 0, len(ring)-far+1)
+	tail = append(tail, ring[far:]...)
+	tail = append(tail, ring[0])
+	second := rdpOpen(tail, eps)
 	out := make([][2]float64, 0, len(first)+len(second))
 	out = append(out, first...)
 	if len(second) > 2 {
@@ -1666,7 +1669,10 @@ func rdpOpen(points [][2]float64, eps float64) [][2]float64 {
 	}
 	left := rdpOpen(points[:index+1], eps)
 	right := rdpOpen(points[index:], eps)
-	return append(left[:len(left)-1], right...)
+	out := make([][2]float64, 0, len(left)+len(right)-1)
+	out = append(out, left[:len(left)-1]...)
+	out = append(out, right...)
+	return out
 }
 
 func perpDist(p, a, b [2]float64) float64 {
