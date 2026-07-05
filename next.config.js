@@ -23,13 +23,22 @@ const nextConfig = {
         return config
     },
 
-    // Environment variables
-    env: {
-        NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080',
-    },
-
     // Disable x-powered-by header
     poweredByHeader: false,
+
+    async headers() {
+        return [
+            {
+                source: '/__cs-config.js',
+                headers: [
+                    {
+                        key: 'Cache-Control',
+                        value: 'no-store',
+                    },
+                ],
+            },
+        ]
+    },
 
     // Route redirects for backward compatibility
     async redirects() {

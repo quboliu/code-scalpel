@@ -45,6 +45,10 @@ export default async function RootLayout({
             data-markdown-theme={markdownTheme}
             suppressHydrationWarning
         >
+            <head>
+                {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+                <script src="/__cs-config.js"></script>
+            </head>
             <body className="bg-white text-black dark:bg-gray-950 dark:text-gray-100" style={{ fontSize: 16 }}>
                 <NextIntlClientProvider locale={locale} messages={messages}>
                     <Providers>

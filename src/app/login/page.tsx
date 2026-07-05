@@ -9,16 +9,13 @@ import { ApiError } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
 
-const defaultEmail = process.env.NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL || 'admin@codescalpel.local'
-const defaultPassword = process.env.NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD || 'Admin123456!'
-
 function LoginForm() {
     const { t } = useI18n()
     const searchParams = useSearchParams()
     const redirect = searchParams.get('redirect') || '/codesets'
     const { login, isLoading } = useAuthStore()
-    const [email, setEmail] = useState(defaultEmail)
-    const [password, setPassword] = useState(defaultPassword)
+    const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
     const [error, setError] = useState('')
 
     const handleSubmit = async (event: React.FormEvent) => {

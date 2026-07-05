@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { resolveApiBase } from '@/lib/api'
+import { getRuntimeConfig } from '@/lib/runtime-config'
 
 export type HocuspocusProvider = {
     awareness?: any
@@ -142,7 +143,7 @@ export function useSpaceCollab(opts: {
                 if (!active) return
 
                 currentProvider = createHocuspocusProvider({
-                    url: process.env.NEXT_PUBLIC_HOCUSPOCUS_URL || 'ws://localhost:1234',
+                    url: getRuntimeConfig().hocuspocusUrl ?? 'ws://localhost:1234',
                     name: itemId,
                     token,
                 })

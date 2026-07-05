@@ -1,8 +1,8 @@
 // type-only import：共享 Composer 的结构化 @ 引用 / / 命令负载（ADR 0015）。
 // 仅类型，编译期抹除，不引入运行时依赖（types.ts 无运行时副作用，无循环）。
 import type { ComposerReference, ComposerCommand } from '@/components/composer/types';
+import { getRuntimeConfig } from '@/lib/runtime-config';
 
-const RAW_API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 export type AssetVisibility = 'private' | 'public';
 
 function normalizeApiBase(input: string) {
@@ -10,34 +10,8 @@ function normalizeApiBase(input: string) {
     return trimmed.endsWith('/api/v1') ? trimmed : `${trimmed}/api/v1`;
 }
 
-function isLoopbackHost(hostname: string) {
-    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
-}
-
 export function resolveApiBase() {
-    const normalized = normalizeApiBase(RAW_API_BASE);
-
-    if (typeof window === 'undefined') {
-        return normalized;
-    }
-
-    try {
-        const configured = new URL(normalized);
-        const current = new URL(window.location.origin);
-
-        if (!isLoopbackHost(configured.hostname)) {
-            return normalized;
-        }
-
-        if (isLoopbackHost(current.hostname)) {
-            return normalized;
-        }
-
-        configured.hostname = current.hostname;
-        return configured.toString().replace(/\/+$/, '');
-    } catch {
-        return normalized;
-    }
+    return normalizeApiBase(getRuntimeConfig().apiUrl ?? 'http://localhost:8080');
 }
 
 // Types
