@@ -1,8 +1,21 @@
 # ADR-0007：Rust analyzer 引擎选型 — rust-analyzer
 
-- **状态**：accepted（用户已同意 2026-05-26）
-- **日期**：2026-05-26
+- **状态**：superseded（2026-07-05 回填：v1.3 起生产默认 Rust 引擎已切换为 Joern v4 rust2cpg，本 ADR 的 rust-analyzer/LSP 路线降级为回退开关，见「后记」）
+- **日期**：2026-05-26（superseded 回填 2026-07-05）
 - **决策范围**：v1.2 sprint Rust analyzer 换语义引擎
+
+---
+
+## 后记（2026-07-05 回填：本决策已被部署事实取代）
+
+本 ADR 选定的 rust-analyzer LSP 路线落地后，**v1.3 Step 5 已把生产默认 Rust 引擎切换为 Joern v4 rust2cpg**（Go worker fork Joern subprocess：先 rust2cpg 产 CPG，再 `cpg-to-ir.sc` 转 IR proto）：
+
+- **部署事实源**：`deployments/docker-compose.yml` 的 `worker-rust-runtime` 服务——build `deployments/docker/worker-joern/Dockerfile`，镜像 `code-scalpel-worker-joern`（与 c/cpp/python worker 共用）；
+- **代码**：`pkg/analyzer/joern`（生产默认）；`pkg/analyzer/rustanalyzer`（本 ADR 路线，保留为回退，开关 `CS_RUST_ENGINE=true` + `CS_JOERN_ENGINE=false`）；
+- **早期对比证据**：`agentic/tasks/202605270615-w1-joern-benchmark/`；
+- v1.3 切换决策发生在仓库拆分（2026-06-25）之前的原单体仓库，当时未单独立 ADR，也未回填本 ADR——此为本次回填的直接原因（2026-07-05 架构评审 D13）。
+
+本 ADR 的候选评估矩阵与 LSP 集成方案仍具参考价值（回退路线仍在维护），但「Rust 默认引擎 = rust-analyzer」不再是现行决策。
 
 ---
 

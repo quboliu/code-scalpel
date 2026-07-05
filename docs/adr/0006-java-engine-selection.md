@@ -1,9 +1,22 @@
 # ADR-0006：Java analyzer 引擎选型 — Eclipse JDT
 
-- **状态**：accepted（用户已同意 2026-05-26）
-- **日期**：2026-05-26
+- **状态**：superseded（2026-07-05 回填：v1.3 起生产默认 Java 引擎已切换为 SootUp，本 ADR 的 JDT/LSP 路线降级为回退开关，见「后记」）
+- **日期**：2026-05-26（superseded 回填 2026-07-05）
 - **决策范围**：v1.2 sprint Java analyzer 换语义引擎
 - **依赖**：ADR-0001 词表 / ADR-0002 演进 / ADR-0003 矩阵（v0.3.0）/ ADR-0004 SHACL
+
+---
+
+## 后记（2026-07-05 回填：本决策已被部署事实取代）
+
+本 ADR 选定的 JDT (jdt.ls) LSP 路线落地后，**v1.3 Step 3 已把生产默认 Java 引擎切换为 SootUp**（fat jar subprocess，向 stdout 写 IR proto bytes，Go worker 仍负责 PG queue / S3 / Neo4j）：
+
+- **部署事实源**：`deployments/docker-compose.yml` 的 `worker-java-runtime` 服务——build `deployments/docker/worker-java-soot/Dockerfile`，镜像 `code-scalpel-worker-java-soot`；
+- **代码**：`pkg/analyzer/javasoot`（生产默认）；`pkg/analyzer/javajdt`（本 ADR 路线，保留为回退，开关 `CS_JAVA_ENGINE_SOOT=false` + `CS_JAVA_ENGINE=true`）；
+- **早期对比证据**：`agentic/tasks/202605270615-w1-sootup-poc/`；
+- v1.3 切换决策发生在仓库拆分（2026-06-25）之前的原单体仓库，当时未单独立 ADR，也未回填本 ADR——此为本次回填的直接原因（2026-07-05 架构评审 D13）。
+
+本 ADR 的候选评估矩阵与 LSP 集成方案仍具参考价值（回退路线仍在维护），但「Java 默认引擎 = JDT」不再是现行决策。
 
 ---
 
