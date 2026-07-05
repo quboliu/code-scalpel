@@ -268,8 +268,9 @@ func buildMapGeoJSON(result *layout.Result, version string, symbolsByFile map[st
 			// 同包其它岛稍暗）。点任意岛即得 packageId + islandId。
 			for ii, ring := range rings {
 				islandID := pkg + "#" + strconv.Itoa(ii)
-				coords := make([][]float64, 0, len(ring)+1)
-				for _, p := range ring {
+				smoothed := chaikinRing(ring, 2)
+				coords := make([][]float64, 0, len(smoothed)+1)
+				for _, p := range smoothed {
 					coords = append(coords, proj.pt(p[0], p[1]))
 				}
 				if len(coords) > 0 {
@@ -1581,11 +1582,13 @@ func biggestRing(rings [][][2]float64) [][2]float64 {
 }
 
 // ringsToMultiPolygon 把世界坐标环组投影为 GeoJSON MultiPolygon coordinates（每环闭合）。
+// 环先经 Chaikin 平滑：网格并集的阶梯边缘磨圆（清爽几何风，task 202607042257-map-redesign）。
 func ringsToMultiPolygon(rings [][][2]float64, proj projection) [][][][]float64 {
 	mp := make([][][][]float64, 0, len(rings))
 	for _, ring := range rings {
-		coords := make([][]float64, 0, len(ring)+1)
-		for _, p := range ring {
+		smoothed := chaikinRing(ring, 2)
+		coords := make([][]float64, 0, len(smoothed)+1)
+		for _, p := range smoothed {
 			coords = append(coords, proj.pt(p[0], p[1]))
 		}
 		if len(coords) > 0 {
@@ -1594,6 +1597,27 @@ func ringsToMultiPolygon(rings [][][2]float64, proj projection) [][][][]float64 
 		mp = append(mp, [][][]float64{coords})
 	}
 	return mp
+}
+
+// chaikinRing 对闭合环做 Chaikin 切角平滑（iterations 次）。输入输出均为未闭合环
+// （闭合点由调用方追加）；点数不足时原样返回。每次迭代点数翻倍，调用方控制次数。
+func chaikinRing(ring [][2]float64, iterations int) [][2]float64 {
+	for iter := 0; iter < iterations; iter++ {
+		if len(ring) < 4 {
+			return ring
+		}
+		out := make([][2]float64, 0, len(ring)*2)
+		for i := range ring {
+			p := ring[i]
+			q := ring[(i+1)%len(ring)]
+			out = append(out,
+				[2]float64{p[0]*0.75 + q[0]*0.25, p[1]*0.75 + q[1]*0.25},
+				[2]float64{p[0]*0.25 + q[0]*0.75, p[1]*0.25 + q[1]*0.75},
+			)
+		}
+		ring = out
+	}
+	return ring
 }
 
 // ringsBBoxRect 取环组世界 bbox 矩形（容器区作关系边端点 / 路由用）。
