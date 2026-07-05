@@ -36,3 +36,9 @@ Server/Worker config 新增 `TracingEnabled`、`OTLPEndpoint`、`OTLPInsecure`�
 ## 闭环结论
 
 代码实施完成，默认关闭零副作用、context 传播、slog 桥接和 stream span 生命周期均按设计落地。当前未能完全闭环全仓 build，需在可写 module cache 或已有 `oauth2 v0.36.0` 源码缓存的环境中重跑 `GOCACHE=/tmp/codex-gocache go build ./...`。
+
+
+## 部署终态（2026-07-05 实测）
+
+- 默认（不设 tracing env）主栈重建部署 server：`/health` 200、登录 200；`docker logs` grep `trace_id|otlp|tracing|dial 4317` 零命中——no-op 生效，行为与现状一致，零副作用得证。
+- 遗留：OTLPInsecure 默认 true（仅开启 tracing 时生效），生产开启前须关注（sonnet 二审记录）。
