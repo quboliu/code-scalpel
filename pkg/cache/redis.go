@@ -79,6 +79,22 @@ func (c *Client) Ping(ctx context.Context) error {
 	return nil
 }
 
+// RunScript 执行缓存过 SHA 的 Redis 脚本，只暴露限流等调用方需要的窄能力。
+func (c *Client) RunScript(ctx context.Context, script *redis.Script, keys []string, args ...any) (any, error) {
+	if c == nil || c.noop || c.client == nil {
+		return nil, ErrNoopClient
+	}
+	if script == nil {
+		return nil, errors.New("redis script is nil")
+	}
+	result, err := script.Run(ctx, c.client, keys, args...).Result()
+	if err != nil {
+		metrics.CacheErrors.WithLabelValues("script").Inc()
+		return nil, fmt.Errorf("redis script: %w", err)
+	}
+	return result, nil
+}
+
 // Get returns a string value. Redis miss is normalized to "" and nil.
 func (c *Client) Get(ctx context.Context, key string) (string, error) {
 	if c == nil || c.noop || c.client == nil {

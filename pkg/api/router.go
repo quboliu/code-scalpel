@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -48,6 +49,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
+	"github.com/quboliu/code-scalpel/backend/pkg/ratelimit"
 	"github.com/quboliu/code-scalpel/backend/pkg/routine"
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 	"github.com/quboliu/code-scalpel/backend/pkg/scripts"
@@ -125,11 +127,12 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// Auth middleware
 	authMiddleware := middleware.Auth(r.cfg.JWT)
 	optionalAuthMiddleware := middleware.OptionalAuth(r.cfg.JWT)
-	publicAuthRateLimit := middleware.NewRateLimiter("auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
-	overviewRateLimit := middleware.NewRateLimiter("observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()
-	publicCodyRateLimit := middleware.NewRateLimiter("cody_public", 0.2, 3, middleware.RateLimitByIP).Middleware()
+	rateLimitStore := r.rateLimitStore()
+	publicAuthRateLimit := middleware.NewRateLimiter(rateLimitStore, "auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
+	overviewRateLimit := middleware.NewRateLimiter(rateLimitStore, "observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()
+	publicCodyRateLimit := middleware.NewRateLimiter(rateLimitStore, "cody_public", 0.2, 3, middleware.RateLimitByIP).Middleware()
 	// 裸 Cypher 逃生舱按用户限流：交互式 Console 足够（1 rps / burst 3），脚本滥用被挡。
-	graphQueryRateLimit := middleware.NewRateLimiter("graph_query", 1, 3, middleware.RateLimitByUserOrIP).Middleware()
+	graphQueryRateLimit := middleware.NewRateLimiter(rateLimitStore, "graph_query", 1, 3, middleware.RateLimitByUserOrIP).Middleware()
 
 	// Create services
 	authService := auth.NewService(r.db, r.cfg.JWT)
@@ -377,6 +380,32 @@ func (r *Router) healthCheck(c *gin.Context) {
 		"status":  "healthy",
 		"service": "code-scalpel-api",
 	})
+}
+
+func (r *Router) rateLimitStore() ratelimit.Store {
+	memory := ratelimit.NewInProcessStore()
+	backend := "auto"
+	if r != nil && r.cfg != nil {
+		backend = strings.ToLower(strings.TrimSpace(r.cfg.Server.RateLimitBackend))
+	}
+
+	switch backend {
+	case "", "auto":
+		if r != nil && r.cacheClient != nil && !r.cacheClient.IsNoop() {
+			return ratelimit.NewRedisStore(r.cacheClient, memory)
+		}
+		return memory
+	case "memory":
+		return memory
+	case "redis":
+		if r == nil {
+			return ratelimit.NewRedisStore(nil, memory)
+		}
+		return ratelimit.NewRedisStore(r.cacheClient, memory)
+	default:
+		slog.Warn("invalid RATE_LIMIT_BACKEND; falling back to memory", "backend", backend)
+		return memory
+	}
 }
 
 // readinessCheck returns the readiness status including database connectivity.

@@ -1,37 +1,25 @@
 package middleware
 
 import (
-	"math"
 	"net/http"
-	"sync"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	"github.com/quboliu/code-scalpel/backend/pkg/ratelimit"
 )
 
 type RateLimitKeyFunc func(*gin.Context) string
 
-type rateLimiterEntry struct {
-	tokens     float64
-	lastSeenAt time.Time
-	lastRefill time.Time
-}
-
 type RateLimiter struct {
-	mu              sync.Mutex
-	entries         map[string]*rateLimiterEntry
-	rps             float64
-	burst           int
-	scope           string
-	keyFunc         RateLimitKeyFunc
-	cleanupInterval time.Duration
-	entryTTL        time.Duration
-	lastCleanupAt   time.Time
+	store   ratelimit.Store
+	rps     float64
+	burst   int
+	scope   string
+	keyFunc RateLimitKeyFunc
 }
 
-func NewRateLimiter(scope string, rps float64, burst int, keyFunc RateLimitKeyFunc) *RateLimiter {
+func NewRateLimiter(store ratelimit.Store, scope string, rps float64, burst int, keyFunc RateLimitKeyFunc) *RateLimiter {
 	if rps <= 0 {
 		rps = 1
 	}
@@ -41,14 +29,15 @@ func NewRateLimiter(scope string, rps float64, burst int, keyFunc RateLimitKeyFu
 	if keyFunc == nil {
 		keyFunc = func(c *gin.Context) string { return c.ClientIP() }
 	}
+	if store == nil {
+		store = ratelimit.NewInProcessStore()
+	}
 	return &RateLimiter{
-		entries:         make(map[string]*rateLimiterEntry),
-		rps:             rps,
-		burst:           burst,
-		scope:           scope,
-		keyFunc:         keyFunc,
-		cleanupInterval: 5 * time.Minute,
-		entryTTL:        15 * time.Minute,
+		store:   store,
+		rps:     rps,
+		burst:   burst,
+		scope:   scope,
+		keyFunc: keyFunc,
 	}
 }
 
@@ -59,7 +48,11 @@ func (r *RateLimiter) Middleware() gin.HandlerFunc {
 			key = c.ClientIP()
 		}
 
-		if !r.allow(key) {
+		decision := r.store.Allow(c.Request.Context(), r.scope, key, r.rps, r.burst)
+		if decision.FailOpen {
+			metrics.HTTPRateLimitFailOpenTotal.WithLabelValues(r.scope).Inc()
+		}
+		if !decision.Allowed {
 			metrics.HTTPRateLimitedTotal.WithLabelValues(r.scope).Inc()
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error": "Rate limit exceeded",
@@ -80,41 +73,4 @@ func RateLimitByUserOrIP(c *gin.Context) string {
 		return userID.String()
 	}
 	return c.ClientIP()
-}
-
-func (r *RateLimiter) allow(key string) bool {
-	now := time.Now()
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if now.Sub(r.lastCleanupAt) >= r.cleanupInterval {
-		for k, entry := range r.entries {
-			if now.Sub(entry.lastSeenAt) > r.entryTTL {
-				delete(r.entries, k)
-			}
-		}
-		r.lastCleanupAt = now
-	}
-
-	entry, ok := r.entries[key]
-	if !ok {
-		entry = &rateLimiterEntry{
-			tokens:     float64(r.burst),
-			lastRefill: now,
-		}
-		r.entries[key] = entry
-	}
-
-	elapsed := now.Sub(entry.lastRefill).Seconds()
-	if elapsed > 0 {
-		entry.tokens = math.Min(float64(r.burst), entry.tokens+elapsed*r.rps)
-		entry.lastRefill = now
-	}
-	entry.lastSeenAt = now
-	if entry.tokens < 1 {
-		return false
-	}
-	entry.tokens -= 1
-	return true
 }

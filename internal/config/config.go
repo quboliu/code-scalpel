@@ -220,6 +220,7 @@ type ServerConfig struct {
 	Port               int      `env:"SERVER_PORT" envDefault:"8080"`
 	Environment        string   `env:"ENVIRONMENT" envDefault:"development"`
 	CORSAllowedOrigins []string `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000"`
+	RateLimitBackend   string   `env:"RATE_LIMIT_BACKEND" envDefault:"auto"`
 }
 
 // DatabaseConfig holds PostgreSQL connection configuration.

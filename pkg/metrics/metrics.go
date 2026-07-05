@@ -56,6 +56,17 @@ var (
 		},
 		[]string{"scope"},
 	)
+
+	// HTTPRateLimitFailOpenTotal 记录限流后端故障时的 fail-open 放行次数。
+	HTTPRateLimitFailOpenTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "http",
+			Name:      "rate_limit_fail_open_total",
+			Help:      "Total number of HTTP requests allowed because rate limit backend failed open",
+		},
+		[]string{"scope"},
+	)
 )
 
 // Worker Metrics

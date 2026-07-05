@@ -2,11 +2,14 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 )
@@ -197,6 +200,10 @@ func TestNoopClient(t *testing.T) {
 	ch := client.Subscribe(ctx, "presence:events")
 	if _, ok := <-ch; ok {
 		t.Fatal("Subscribe(noop) channel is open, want closed")
+	}
+
+	if _, err := client.RunScript(ctx, redis.NewScript("return 1"), []string{"key"}); !errors.Is(err, ErrNoopClient) {
+		t.Fatalf("RunScript(noop) error = %v, want ErrNoopClient", err)
 	}
 }
 

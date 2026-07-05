@@ -18,6 +18,13 @@ func TestHTTPSizeMetrics(t *testing.T) {
 			collector: HTTPRequestSizeBytes,
 			touch:     func() { HTTPRequestSizeBytes.WithLabelValues("POST", "/api/v1/projects").Observe(1024) },
 		},
+		{
+			name:      "codescalpel_http_rate_limit_fail_open_total",
+			prefix:    "codescalpel_http_",
+			labels:    []string{"scope"},
+			collector: HTTPRateLimitFailOpenTotal,
+			touch:     func() { HTTPRateLimitFailOpenTotal.WithLabelValues("auth_public").Inc() },
+		},
 	}
 
 	for _, tt := range tests {
