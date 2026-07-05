@@ -12,9 +12,12 @@
 5. `RATE_LIMIT_BACKEND=auto|memory|redis`（默认 auto：Redis 可用即分布式）；router 四调用点共享一个 store；
 6. test-only 依赖 miniredis v2.38。
 
-## 部署与症状级验证终态
+## 部署与症状级验证终态（2026-07-05 实测回填）
 
-（合入后回填）
+- auto 模式健康路径：8 连发 login → 5×401 + 3×429，判定 key `rl:auth_public:172.18.0.1` 落 Redis（分布式路径生效）；
+- 故障演练第一轮暴露真问题：go-redis 对死 Redis 拨号重试把 ~1.7s 延迟叠进每个请求，且串行请求被该延迟隔开后补充率跟得上消耗——限流语义正确但时延退化。**修复 `fa2bd1c`：判定加 150ms 上下文超时**；
+- 修复后故障演练：10 连发 → burst 后正确出现 429（偶发放行为 0.5rps 合法补充），总耗时 4s（修复前 ~17s）；Redis 恢复后自动回分布式路径；
+- `HTTPRateLimitFailOpenTotal` 在故障期精确计数，观测面可区分降级。
 
 ## 遗留交接
 
