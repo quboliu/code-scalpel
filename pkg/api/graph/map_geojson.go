@@ -1599,6 +1599,85 @@ func ringsToMultiPolygon(rings [][][2]float64, proj projection) [][][][]float64 
 	return mp
 }
 
+// smoothRing 把网格并集环变成干净色块：先 RDP 简化消掉细密台阶（≈975 点的
+// 高频锯齿，单靠 Chaikin 切角宏观仍是毛边——live 截图实证），再 Chaikin 圆角。
+// epsilon 自适应：平均边长 ×3（吃掉 1-2 个 cell 的台阶），上限 bbox 短边 5%（防小岛失形）。
+func smoothRing(ring [][2]float64) [][2]float64 {
+	if len(ring) < 8 {
+		return chaikinRing(ring, 2)
+	}
+	perimeter := 0.0
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	for i, p := range ring {
+		q := ring[(i+1)%len(ring)]
+		perimeter += math.Hypot(q[0]-p[0], q[1]-p[1])
+		minX, maxX = math.Min(minX, p[0]), math.Max(maxX, p[0])
+		minY, maxY = math.Min(minY, p[1]), math.Max(maxY, p[1])
+	}
+	eps := perimeter / float64(len(ring)) * 3
+	if cap := math.Min(maxX-minX, maxY-minY) * 0.05; cap > 0 && eps > cap {
+		eps = cap
+	}
+	simplified := rdpClosedRing(ring, eps)
+	if len(simplified) < 4 {
+		simplified = ring
+	}
+	return chaikinRing(simplified, 2)
+}
+
+// rdpClosedRing 对闭合环做 Douglas-Peucker：以「点 0 与离它最远的点」为锚拆成
+// 两条开折线分别简化再拼回（闭环 RDP 的标准做法）。
+func rdpClosedRing(ring [][2]float64, eps float64) [][2]float64 {
+	far, farDist := 0, -1.0
+	for i, p := range ring {
+		d := math.Hypot(p[0]-ring[0][0], p[1]-ring[0][1])
+		if d > farDist {
+			farDist, far = d, i
+		}
+	}
+	if far == 0 {
+		return ring
+	}
+	first := rdpOpen(ring[:far+1], eps)
+	second := rdpOpen(append(ring[far:], ring[0]), eps)
+	out := make([][2]float64, 0, len(first)+len(second))
+	out = append(out, first...)
+	if len(second) > 2 {
+		out = append(out, second[1:len(second)-1]...)
+	}
+	return out
+}
+
+func rdpOpen(points [][2]float64, eps float64) [][2]float64 {
+	if len(points) < 3 {
+		return points
+	}
+	a, b := points[0], points[len(points)-1]
+	maxDist, index := -1.0, 0
+	for i := 1; i < len(points)-1; i++ {
+		d := perpDist(points[i], a, b)
+		if d > maxDist {
+			maxDist, index = d, i
+		}
+	}
+	if maxDist <= eps {
+		return [][2]float64{a, b}
+	}
+	left := rdpOpen(points[:index+1], eps)
+	right := rdpOpen(points[index:], eps)
+	return append(left[:len(left)-1], right...)
+}
+
+func perpDist(p, a, b [2]float64) float64 {
+	dx, dy := b[0]-a[0], b[1]-a[1]
+	length := math.Hypot(dx, dy)
+	if length == 0 {
+		return math.Hypot(p[0]-a[0], p[1]-a[1])
+	}
+	return math.Abs(dx*(a[1]-p[1])-(a[0]-p[0])*dy) / length
+}
+
 // chaikinRing 对闭合环做 Chaikin 切角平滑（iterations 次）。输入输出均为未闭合环
 // （闭合点由调用方追加）；点数不足时原样返回。每次迭代点数翻倍，调用方控制次数。
 func chaikinRing(ring [][2]float64, iterations int) [][2]float64 {
