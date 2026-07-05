@@ -328,7 +328,21 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     useEffect(() => {
         if (urlApplied.current) return
         urlApplied.current = true
-        const urlState = parseExplorerURL(new URLSearchParams(window.location.search))
+        const params = new URLSearchParams(window.location.search)
+        const urlState = parseExplorerURL(params)
+        // seedq：按名字搜索并以首个命中为种子（地图右键「在探索器中打开」入口）。
+        const seedQuery = params.get('seedq')
+        if (!urlState.seed && seedQuery) {
+            api.graph
+                .searchEntities(projectId, { q: seedQuery, limit: 1 })
+                .then((data) => {
+                    const first = data.items[0]
+                    if (first) seedEntity(seedNodeFromSearch(first))
+                    else setNotice(`没有找到「${seedQuery}」。`)
+                })
+                .catch(() => setNotice('seedq 搜索失败。'))
+            return
+        }
         if (!urlState.seed) return
         const seedId = urlState.seed
         api.graph

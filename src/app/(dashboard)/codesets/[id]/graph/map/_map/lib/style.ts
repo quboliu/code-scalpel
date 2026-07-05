@@ -256,8 +256,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
     const zStreet = wz + 1
     const zLocal = wz + 2
     const zBuilding = wz + 2
-    const zLabel = wz + 3
-    const zRoom = wz + 5 // 关系线（bundle）层：深景才显（噪声大、留深，下一轮再收拾）
+    const zLabel = wz + 2 // 文件名提前一档（可读性重做：标签密度上调）
+    const zRoom = wz + 3 // 关系线（bundle）层：全图仅 ~3k 边、噪声可控，提前到中景即显（可读性重做）
     const zSym = wz + 3 // 符号图标徽章：拉进一两档就显（文件省铺满 → 不用钻很深就看到符号点）
     const eColor = edgeColor()
     // 区色直接取后端算好的包 hex（顶层目录色系）。filter/opacity 的高亮逻辑不变，只换填充/描边色源。
@@ -670,7 +670,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
             filter: [
                 'all',
                 ['==', ['get', 'kind'], 'districtLabel'],
-                ['>=', ['zoom'], ['coalesce', ['get', 'minLabelZoom'], 0]],
+                // 放宽一档：岛稍窄也显名（原阈值下全图只剩 2 个标签，可读性差的主因之一）。
+                ['>=', ['zoom'], ['-', ['coalesce', ['get', 'minLabelZoom'], 0], 1]],
             ] as unknown as ExpressionSpecification,
             // 包名只服务远/中景定位；进入符号 LOD 后退场，避免和 symbol 徽章争同一个锚点。
             maxzoom: zSym,

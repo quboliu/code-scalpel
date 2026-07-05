@@ -57,6 +57,10 @@ export default function MapLibreView({ projectId }: Props) {
     const [menu, setMenu] = useState<MenuVM | null>(null) // 右键符号上下文菜单（自选显示哪类关系边）
     const clearAllRef = useRef<(() => void) | null>(null)
     const fitAllRef = useRef<(() => void) | null>(null)
+    // hover tooltip：悬停即读，不必点开大面板（可读性重做，task 202607042257-map-redesign）。
+    const [tooltip, setTooltip] = useState<{ x: number; y: number; title: string; sub: string } | null>(null)
+    // 地图内搜索索引：从 GeoJSON 本地建（包/文件/符号 → 中心点），选中即飞行定位。
+    const searchIndexRef = useRef<MapSearchItem[]>([])
 
     useEffect(() => {
         if (!containerRef.current) return
@@ -99,6 +103,52 @@ export default function MapLibreView({ projectId }: Props) {
                     focusApiRef.current = api
                     clearAllRef.current = api.clearAll
                     map.on('moveend', () => updateCrumb(map, setCrumb)) // 面包屑：视口中心所在 包/文件/类
+
+                    // hover tooltip：三层皆挂 mousemove（symbol 优先级最高，靠图层顺序天然实现）。
+                    const tooltipFor = (kind: 'symbol' | 'building' | 'district') => (e: { point: { x: number; y: number }; features?: Array<{ properties?: Record<string, unknown> }> }) => {
+                        const props = e.features?.[0]?.properties
+                        if (!props) return
+                        if (kind === 'symbol') {
+                            setTooltip({ x: e.point.x, y: e.point.y, title: String(props.name ?? ''), sub: String(props.kindLabel ?? props.symbolKind ?? props.kind ?? '') })
+                        } else if (kind === 'building') {
+                            setTooltip({ x: e.point.x, y: e.point.y, title: String(props.name ?? ''), sub: String(props.packageId ?? '') })
+                        } else {
+                            setTooltip({ x: e.point.x, y: e.point.y, title: String(props.label ?? ''), sub: `${props.fileCount ?? '?'} 文件` })
+                        }
+                    }
+                    map.on('mousemove', 'symbol-core', tooltipFor('symbol'))
+                    map.on('mousemove', 'building-fill', tooltipFor('building'))
+                    map.on('mousemove', 'district-fill', tooltipFor('district'))
+                    for (const layerId of ['symbol-core', 'building-fill', 'district-fill']) {
+                        map.on('mouseleave', layerId, () => setTooltip(null))
+                    }
+
+                    // 本地搜索索引：districtLabel/buildingLabel/symbol 三类要素的名称与锚点。
+                    const index: MapSearchItem[] = []
+                    for (const feature of data.features) {
+                        const props = (feature.properties ?? {}) as Record<string, unknown>
+                        const kind = String(props.kind ?? '')
+                        const geometry = feature.geometry as { type?: string; coordinates?: unknown }
+                        if (geometry?.type !== 'Point' || !Array.isArray(geometry.coordinates)) continue
+                        const center = geometry.coordinates as [number, number]
+                        if (kind === 'districtLabel') {
+                            index.push({ kind: '包', label: String(props.label ?? ''), sub: String(props.packageId ?? ''), center, zoom: 3 })
+                        } else if (kind === 'buildingLabel') {
+                            index.push({ kind: '文件', label: String(props.name ?? ''), sub: String(props.fileId ?? ''), center, zoom: 6 })
+                        } else if (kind === 'symbol') {
+                            index.push({ kind: '符号', label: String(props.name ?? ''), sub: String(props.file ?? props.fileId ?? ''), center, zoom: 9, symbolId: typeof props.id === 'string' ? props.id : undefined })
+                        }
+                    }
+                    searchIndexRef.current = index
+
+                    // 探索器 → 地图深链接：?focus=<filePath> 飞到对应文件。
+                    const focusParam = new URLSearchParams(window.location.search).get('focus')
+                    if (focusParam) {
+                        const hit = index.find((item) => item.sub === focusParam) || index.find((item) => item.label === focusParam)
+                        if (hit) {
+                            window.setTimeout(() => map.easeTo({ center: hit.center, zoom: hit.zoom + 1, duration: 900 }), 600)
+                        }
+                    }
 
                     // MapLibre 常坑：容器在 init 时高度可能为 0（flex 布局未结算），
                     // 地图会建成 0 高（canvas 退化默认 300）且不自动 resize，cameraForBounds
@@ -186,6 +236,25 @@ export default function MapLibreView({ projectId }: Props) {
             )}
             {status === 'ready' && <Legend />}
             {status === 'ready' && crumb && <Breadcrumb crumb={crumb} />}
+            {status === 'ready' && (
+                <MapSearch
+                    indexRef={searchIndexRef}
+                    onPick={(item) => {
+                        mapRef.current?.easeTo({ center: item.center, zoom: item.zoom + 1, duration: 800 })
+                        if (item.symbolId) window.setTimeout(() => focusApiRef.current?.selectSymbol(item.symbolId!), 900)
+                    }}
+                />
+            )}
+            {tooltip && (
+                <div
+                    className="pointer-events-none absolute z-30 rounded-lg border border-gray-200 bg-white/95 px-2.5 py-1.5 shadow-md"
+                    style={{ left: tooltip.x + 12, top: tooltip.y + 12 }}
+                    data-testid="map-tooltip"
+                >
+                    <p className="max-w-[260px] truncate text-xs font-semibold text-gray-950">{tooltip.title}</p>
+                    {tooltip.sub ? <p className="max-w-[260px] truncate text-[10px] text-gray-500">{tooltip.sub}</p> : null}
+                </div>
+            )}
             {infoEntity && (
                 <GraphInfoPanel
                     projectId={projectId}
@@ -194,7 +263,7 @@ export default function MapLibreView({ projectId }: Props) {
                     onPickSymbol={(id) => focusApiRef.current?.selectSymbol(id)}
                 />
             )}
-            {menu && <ContextMenu vm={menu} />}
+            {menu && <ContextMenu vm={menu} projectId={projectId} />}
             {focus && (
                 <FocusSubgraph
                     graph={focus}
@@ -233,7 +302,7 @@ function Overlay({ children }: { children: React.ReactNode }) {
 
 // ContextMenu：右键符号弹出的关系选择菜单（在符号上自选显示哪类一跳关系边）。勾选可叠加，✓=已显示。
 // 点空白 / ESC / 右键空白都关闭。位置 = 光标处（地图容器内绝对定位）。
-function ContextMenu({ vm }: { vm: MenuVM }) {
+function ContextMenu({ vm, projectId }: { vm: MenuVM; projectId: string }) {
     useEffect(() => {
         const onKey = (ev: KeyboardEvent) => {
             if (ev.key === 'Escape') vm.onClose()
@@ -257,6 +326,13 @@ function ContextMenu({ vm }: { vm: MenuVM }) {
             >
                 <div className="truncate px-2 pt-1 text-[11px] font-semibold text-slate-700">{vm.name}</div>
                 <div className="mb-1 px-2 pb-1 text-[10px] text-slate-400">{vm.kind} · 选要显示的关系边</div>
+                <a
+                    href={`/codesets/${projectId}/graph?seedq=${encodeURIComponent(vm.name)}`}
+                    className="mb-1 flex w-full items-center gap-1.5 rounded border border-slate-200 px-2 py-1 text-left text-slate-600 hover:bg-slate-50"
+                    data-testid="map-open-in-explorer"
+                >
+                    ↗ 在探索器中打开
+                </a>
                 {vm.options.map((o) => (
                     <button
                         key={o.key}
@@ -1189,4 +1265,55 @@ function gatherSubgraph(index: GraphIndex, symId: string): FocusGraph | null {
         incoming: (index.inAdj.get(symId) ?? []).map(toN).sort(sortN),
         outgoing: (index.outAdj.get(symId) ?? []).map(toN).sort(sortN),
     }
+}
+
+
+// ── 地图内搜索（task 202607042257-map-redesign）────────────────────────────
+interface MapSearchItem {
+    kind: string
+    label: string
+    sub: string
+    center: [number, number]
+    zoom: number
+    symbolId?: string
+}
+
+// 左上角搜索框：本地索引（包/文件/符号），选中飞行定位；符号命中顺带高亮。
+function MapSearch({ indexRef, onPick }: { indexRef: { current: MapSearchItem[] }; onPick: (item: MapSearchItem) => void }) {
+    const [query, setQuery] = useState('')
+    const [open, setOpen] = useState(false)
+    const trimmed = query.trim().toLowerCase()
+    const hits = trimmed.length >= 2
+        ? indexRef.current.filter((item) => item.label.toLowerCase().includes(trimmed) || item.sub.toLowerCase().includes(trimmed)).slice(0, 8)
+        : []
+    return (
+        <div className="absolute left-4 top-4 z-20 w-[260px]">
+            <input
+                value={query}
+                onChange={(event) => { setQuery(event.target.value); setOpen(true) }}
+                onFocus={() => setOpen(true)}
+                placeholder="搜索包 / 文件 / 符号…"
+                className="h-8 w-full rounded-lg border border-slate-200 bg-white/95 px-3 text-xs shadow-sm outline-none placeholder:text-slate-400 focus:border-slate-400"
+                data-testid="map-search-input"
+            />
+            {open && hits.length > 0 && (
+                <div className="mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+                    {hits.map((item, index) => (
+                        <button
+                            key={`${item.kind}-${item.label}-${index}`}
+                            type="button"
+                            onClick={() => { onPick(item); setOpen(false); setQuery('') }}
+                            className="flex w-full items-center gap-2 border-b border-slate-100 px-2.5 py-1.5 text-left text-xs last:border-0 hover:bg-slate-50"
+                        >
+                            <span className="shrink-0 rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-500">{item.kind}</span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate font-medium text-slate-800">{item.label}</span>
+                                {item.sub ? <span className="block truncate text-[10px] text-slate-400">{item.sub}</span> : null}
+                            </span>
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    )
 }
