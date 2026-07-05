@@ -107,8 +107,13 @@ func (s *Service) loadCardsUaProfileDocument(ctx context.Context, projectID uuid
 func (s *Service) loadCardsUaSpaceDocumentRows(ctx context.Context, projectID uuid.UUID, version string, limit int) ([]cardsUaSpaceDocumentRow, error) {
 	query := s.spaceDocumentQuery(ctx, projectID).
 		Where("(psi.profile_role IS NULL OR psi.profile_role <> ?)", models.SpaceProfileRoleProject).
+		// 旧嵌套形状（artifacts/<job UUID>/<kind>/）与新平铺形状
+		// （task 202607050629：artifacts/lexicon*.md 等，含 .v<N> 归档）双排除。
 		Where("psi.path NOT LIKE ?", "artifacts/%/lexicon/%").
 		Where("psi.path NOT LIKE ?", "artifacts/%/profile/%").
+		Where("psi.path NOT LIKE ?", "artifacts/lexicon%").
+		Where("psi.path NOT LIKE ?", "artifacts/symbols%").
+		Where("psi.path NOT LIKE ?", "artifacts/project-profile%").
 		Order("CASE WHEN lower(psi.path) LIKE '%readme%' THEN 0 WHEN psi.source_kind = 'generated' THEN 1 ELSE 2 END").
 		Order("psi.updated_at DESC").
 		Limit(limit)

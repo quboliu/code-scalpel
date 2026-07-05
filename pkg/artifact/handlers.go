@@ -282,7 +282,9 @@ func (h *LexiconHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("render symbols csv: %w", err)
 	}
-	baseDir := path.Join("artifacts", run.AnalysisVersion, "lexicon")
+	// task 202607050629: 产物路径平铺——不再按 <job UUID>/<kind> 嵌套目录，
+	// canonical 干净名恒指最新版，重跑归档由 SpacePublisher 侧负责（.v<N> 后缀）。
+	baseDir := "artifacts"
 	mdFile, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join(baseDir, "lexicon.md"), md, map[string]any{
 		"artifact_run_id":  run.ID.String(),
 		"analysis_version": run.AnalysisVersion,
@@ -519,7 +521,7 @@ func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("compose profile: %w", err)
 	}
-	file, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join("artifacts", run.AnalysisVersion, "profile", "project-profile.md"), content, map[string]any{
+	file, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join("artifacts", "project-profile.md"), content, map[string]any{
 		"artifact_run_id":  run.ID.String(),
 		"analysis_version": run.AnalysisVersion,
 		"track":            string(run.Track),
@@ -745,7 +747,7 @@ func (h *DiagramHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("publish diagram asset: %w", err)
 	}
-	file, err := h.publisher.UploadFile(ctx, run.ProjectID, path.Join("artifacts", run.AnalysisVersion, "diagram", "architecture-overview.mmd"), []byte(source), "text/vnd.mermaid; charset=utf-8", map[string]any{
+	file, err := h.publisher.UploadFile(ctx, run.ProjectID, path.Join("artifacts", "architecture-overview.mmd"), []byte(source), "text/vnd.mermaid; charset=utf-8", map[string]any{
 		"artifact_run_id":  run.ID.String(),
 		"analysis_version": run.AnalysisVersion,
 		"track":            string(run.Track),

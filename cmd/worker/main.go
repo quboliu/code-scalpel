@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
+	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -487,10 +492,78 @@ func (p artifactSpacePublisher) projectOwner(ctx context.Context, projectID uuid
 	return project.OwnerID, nil
 }
 
+// rotateExisting 实现「canonical 干净名恒指最新版」的产物归档轮替
+// （task 202607050629）：若 canonical 路径已有同名产物——
+//   - 内容 sha256 与本次相同 → 幂等跳过（skip=true，返回既有 item）；
+//   - 内容不同 → 把旧文件改名为 <stem>.v<N>.<ext>（N 递增，v1 最旧，
+//     RenameItem 仅改 path 不动内容与 item id），canonical 让位给新版。
+//
+// 旧版本由用户在 Space 页手动删除，系统不自动清理。
+func (p artifactSpacePublisher) rotateExisting(ctx context.Context, projectID, userID uuid.UUID, filePath string, newContent []byte) (bool, *models.ProjectSpaceItem, error) {
+	var item models.ProjectSpaceItem
+	err := p.db.WithContext(ctx).
+		Where("project_id = ? AND path = ? AND item_type = ? AND deleted_at IS NULL",
+			projectID, filePath, models.SpaceItemTypeFile).
+		First(&item).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil, nil
+		}
+		return false, nil, err
+	}
+	if item.CurrentRevisionID != nil {
+		var rev models.ProjectSpaceRevision
+		if p.db.WithContext(ctx).First(&rev, "id = ?", *item.CurrentRevisionID).Error == nil && rev.ChecksumSHA256 != "" {
+			sum := sha256.Sum256(newContent)
+			if rev.ChecksumSHA256 == hex.EncodeToString(sum[:]) {
+				return true, &item, nil
+			}
+		}
+	}
+	archivePath, err := p.nextArchivePath(ctx, projectID, filePath)
+	if err != nil {
+		return false, nil, err
+	}
+	if _, _, err := p.space.RenameItem(ctx, projectID, userID, spaceapi.RenameItemRequest{
+		FromPath: filePath,
+		ToPath:   archivePath,
+	}); err != nil {
+		return false, nil, fmt.Errorf("archive %s -> %s: %w", filePath, archivePath, err)
+	}
+	return false, nil, nil
+}
+
+var artifactArchiveSuffixRe = regexp.MustCompile(`\.v(\d+)(\.[^./]+)$`)
+
+func (p artifactSpacePublisher) nextArchivePath(ctx context.Context, projectID uuid.UUID, filePath string) (string, error) {
+	ext := path.Ext(filePath)
+	stem := strings.TrimSuffix(filePath, ext)
+	var paths []string
+	if err := p.db.WithContext(ctx).Model(&models.ProjectSpaceItem{}).
+		Where("project_id = ? AND deleted_at IS NULL AND path LIKE ?", projectID, stem+".v%"+ext).
+		Pluck("path", &paths).Error; err != nil {
+		return "", err
+	}
+	maxN := 0
+	for _, existingPath := range paths {
+		if m := artifactArchiveSuffixRe.FindStringSubmatch(existingPath); m != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > maxN {
+				maxN = n
+			}
+		}
+	}
+	return fmt.Sprintf("%s.v%d%s", stem, maxN+1, ext), nil
+}
+
 func (p artifactSpacePublisher) PublishMarkdown(ctx context.Context, projectID uuid.UUID, filePath string, content string, metadata map[string]any) (artifact.PublishedFile, error) {
 	userID, err := p.projectOwner(ctx, projectID)
 	if err != nil {
 		return artifact.PublishedFile{}, err
+	}
+	if skip, existing, err := p.rotateExisting(ctx, projectID, userID, filePath, []byte(content)); err != nil {
+		return artifact.PublishedFile{}, err
+	} else if skip {
+		return artifact.PublishedFile{ID: existing.ID, Path: existing.Path, MimeType: existing.MimeType, Size: int64(len([]byte(content)))}, nil
 	}
 	item, _, err := p.space.PublishGeneratedMarkdown(ctx, projectID, userID, spaceapi.PublishGeneratedMarkdownRequest{
 		Path:          filePath,
@@ -510,6 +583,11 @@ func (p artifactSpacePublisher) UploadFile(ctx context.Context, projectID uuid.U
 	userID, err := p.projectOwner(ctx, projectID)
 	if err != nil {
 		return artifact.PublishedFile{}, err
+	}
+	if skip, existing, err := p.rotateExisting(ctx, projectID, userID, filePath, data); err != nil {
+		return artifact.PublishedFile{}, err
+	} else if skip {
+		return artifact.PublishedFile{ID: existing.ID, Path: existing.Path, MimeType: existing.MimeType, Size: int64(len(data))}, nil
 	}
 	item, _, err := p.space.UploadFile(ctx, projectID, userID, filePath, data, mimeType, models.SpaceVisibilityProject)
 	if err != nil {

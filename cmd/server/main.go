@@ -333,6 +333,11 @@ func main() {
 		slog.Error("Failed to migrate space blob state partial index", "error", err)
 		os.Exit(1)
 	}
+	// task 202607050629: 历史默认产物从 UUID 嵌套路径迁到平铺可读路径。
+	if err := bootstrap.MigrateSpaceArtifactFlatten(db); err != nil {
+		slog.Error("Failed to flatten legacy space artifact paths", "error", err)
+		os.Exit(1)
+	}
 
 	// task 202605192312 (M7): physically drop the retired templates tables.
 	// Runs after AutoMigrate so the (now removed) models cannot recreate them.

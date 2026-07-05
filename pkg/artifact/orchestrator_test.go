@@ -710,10 +710,10 @@ func TestLexiconHandlerPublishesConceptAndSymbolExports(t *testing.T) {
 	require.Equal(t, 2, result.LexiconTermCount)
 	require.Len(t, publisher.paths, 4)
 	wantPaths := map[string]bool{
-		"artifacts/analysis-lexicon/lexicon/lexicon.md":  true,
-		"artifacts/analysis-lexicon/lexicon/lexicon.csv": true,
-		"artifacts/analysis-lexicon/lexicon/symbols.md":  true,
-		"artifacts/analysis-lexicon/lexicon/symbols.csv": true,
+		"artifacts/lexicon.md":  true,
+		"artifacts/lexicon.csv": true,
+		"artifacts/symbols.md":  true,
+		"artifacts/symbols.csv": true,
 	}
 	for _, got := range publisher.paths {
 		if !wantPaths[got] {
