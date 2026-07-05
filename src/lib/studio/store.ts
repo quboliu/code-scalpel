@@ -51,19 +51,19 @@ export function familyOf(t: FileType): EditorFamily {
 }
 
 /** Mode toggles per editor family (the prototype's 源码/Live/阅读 vs 编辑/预览). */
-export const MODES: Record<EditorFamily, { id: string; label: string }[]> = {
+export const MODES: Record<EditorFamily, { id: string; label: string; zh: string }[]> = {
   markdown: [
-    { id: 'source', label: 'Source' },
-    { id: 'live', label: 'Live' },
-    { id: 'reading', label: 'Reading' },
+    { id: 'source', label: 'Source', zh: '源码' },
+    { id: 'live', label: 'Live', zh: 'Live' },
+    { id: 'reading', label: 'Reading', zh: '阅读' },
   ],
   dsl: [
-    { id: 'source', label: 'Source' },
-    { id: 'preview', label: 'Preview' },
+    { id: 'source', label: 'Source', zh: '源码' },
+    { id: 'preview', label: 'Preview', zh: '预览' },
   ],
   visual: [
-    { id: 'edit', label: 'Edit' },
-    { id: 'preview', label: 'Preview' },
+    { id: 'edit', label: 'Edit', zh: '编辑' },
+    { id: 'preview', label: 'Preview', zh: '预览' },
   ],
 }
 

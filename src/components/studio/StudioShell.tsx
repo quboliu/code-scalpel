@@ -13,6 +13,7 @@ import type { CanvasAnnotation } from '@/lib/studio/annotations'
 import { fetchStudioVisionCapability, type StudioVisionCapability } from '@/lib/studio/capabilities'
 import type { VisualImageExporter } from '@/lib/studio/annotatedImage'
 import type { ContentCommitMeta, ContentOrigin, SaveState } from '@/lib/studio/contentCommit'
+import { useI18n } from '@/lib/i18n'
 import FileTree from './FileTree'
 import CanvasPane from './CanvasPane'
 import AiPanel, { type ChatReference } from './AiPanel'
@@ -60,6 +61,8 @@ export default function StudioShell({
 }: StudioShellProps = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const { locale } = useI18n()
+  const zh = locale === 'zh'
 
   const [scope, setScope] = useState<StudioScope>(() => {
     if (initialScope) return initialScope
@@ -329,7 +332,7 @@ export default function StudioShell({
 
   const onCreateDraft = useCallback(
     async (parentId: string | null, type: FileType) => {
-      const def = type === 'markdown' ? 'Untitled document' : `Untitled ${type}`
+      const def = type === 'markdown' ? (zh ? '未命名文档' : 'Untitled document') : zh ? `未命名 ${type}` : `Untitled ${type}`
       const n = await store.createDraft(parentId, type, uniqueSiblingName(nodes, parentId, def))
       await refresh()
       setSelectedId(n.id)
@@ -340,7 +343,7 @@ export default function StudioShell({
 
   const onCreateFolder = useCallback(
     async (parentId: string | null) => {
-      const n = await store.createFolder(parentId, uniqueSiblingName(nodes, parentId, 'New folder'))
+      const n = await store.createFolder(parentId, uniqueSiblingName(nodes, parentId, zh ? '新建文件夹' : 'New folder'))
       await refresh()
       return n
     },
@@ -403,7 +406,7 @@ export default function StudioShell({
             <button
               onClick={() => setAssetsCollapsed(false)}
               className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title="Expand assets"
+              title={zh ? '展开资产栏' : 'Expand assets'}
             >
               <ChevronsRight size={16} />
             </button>
@@ -450,7 +453,7 @@ export default function StudioShell({
               <button
                 onClick={() => setAiCollapsed(false)}
                 className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-                title="Expand AI assistant"
+                title={zh ? '展开 AI 助手' : 'Expand AI assistant'}
               >
                 <ChevronsLeft size={16} />
               </button>

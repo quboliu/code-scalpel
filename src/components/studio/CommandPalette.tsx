@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useI18n } from '@/lib/i18n'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Search } from 'lucide-react'
 
@@ -20,6 +21,8 @@ export default function CommandPalette({
   nodes: StudioNode[]
   onSelect: (id: string) => void
 }) {
+  const { locale } = useI18n()
+  const zh = locale === 'zh'
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
 
@@ -66,14 +69,14 @@ export default function CommandPalette({
               autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Jump to file..."
+              placeholder={zh ? '跳转到文件...' : 'Jump to file...'}
               className="w-full bg-transparent text-sm outline-none"
             />
             <span className="font-mono text-[10px] text-gray-400">⌘K</span>
           </div>
           <div className="max-h-[50vh] overflow-y-auto py-1">
             {matches.length === 0 ? (
-              <div className="px-4 py-6 text-center text-sm text-gray-400">No matching files</div>
+              <div className="px-4 py-6 text-center text-sm text-gray-400">{zh ? '没有匹配的文件' : 'No matching files'}</div>
             ) : (
               matches.map((f, i) => {
                 const ft = fileTypeOf(f)

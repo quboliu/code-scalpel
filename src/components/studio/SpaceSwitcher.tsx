@@ -1,20 +1,18 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronsUpDown, Search, User } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowUpRight, Check, ChevronsUpDown, Search, User } from 'lucide-react'
 
 import { api, type Project } from '@/lib/api'
 import { PERSONAL_SCOPE, sameScope, type StudioScope } from '@/lib/studio/scope'
 import { useI18n } from '@/lib/i18n'
 
-/* Studio 左树顶部的空间切换器（task 202607050629 需求②；202607052110 重设计）。
-   设计语言：工作区上下文头，不是表单下拉——
-   - 彩色空间徽章承载身份：我的空间 = 黑色圆角方块 + User 图标（黑只上组件）；
-     项目空间 = 项目名确定性渐变 + 仓库名首字母。
-   - 行本体是幽灵按钮（无边框，hover 才显底），名字 13px 半粗单行，
-     类型徽标以小字点缀而非第二行大标签。
-   - 下拉是 elevated 菜单（shadow-xl + ring），「我的空间 / 项目空间」分组，
-     项目多于 6 个时带内联搜索。 */
+/* Studio 左树顶部的空间切换器（task 202607050629 需求②；v3 对标 Notion 工作区切换）。
+   入口 = 单行紧凑：20px 方徽章 + 空间名 + 折叠符，幽灵 hover，不占第二行。
+   下拉 = 当前空间头块（大徽章 + 名字 + 元信息 + 动作）→ 分隔 → 空间列表
+   （我的空间置顶，项目空间带小徽章 + 语言角标 + 选中勾，>6 个出内联搜索）。
+   徽章身份系统：我的空间 = 黑色方块 + User；项目 = 名字哈希确定性渐变 + 首字母。 */
 
 const AVATAR_GRADIENTS = [
     'from-blue-500 to-indigo-500',
@@ -36,21 +34,24 @@ function projectInitial(name: string): string {
     return (tail.trim()[0] || '?').toUpperCase()
 }
 
-function ProjectAvatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' }) {
-    const gradient = AVATAR_GRADIENTS[hashCode(name) % AVATAR_GRADIENTS.length]
-    const box = size === 'md' ? 'h-7 w-7 rounded-lg text-[12px]' : 'h-5 w-5 rounded-md text-[10px]'
-    return (
-        <span className={`flex flex-none items-center justify-center bg-gradient-to-br font-semibold text-white ${gradient} ${box}`}>
-            {projectInitial(name)}
-        </span>
-    )
-}
+const AVATAR_SIZES = {
+    xs: 'h-5 w-5 rounded-[5px] text-[10px]',
+    sm: 'h-[22px] w-[22px] rounded-md text-[11px]',
+    lg: 'h-9 w-9 rounded-lg text-[15px]',
+} as const
 
-function PersonalAvatar({ size = 'md' }: { size?: 'sm' | 'md' }) {
-    const box = size === 'md' ? 'h-7 w-7 rounded-lg' : 'h-5 w-5 rounded-md'
+function SpaceAvatar({ scopeName, personal, size }: { scopeName: string; personal: boolean; size: keyof typeof AVATAR_SIZES }) {
+    if (personal) {
+        return (
+            <span className={`flex flex-none items-center justify-center bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 ${AVATAR_SIZES[size]}`}>
+                <User size={size === 'lg' ? 17 : 12} strokeWidth={2.2} />
+            </span>
+        )
+    }
+    const gradient = AVATAR_GRADIENTS[hashCode(scopeName) % AVATAR_GRADIENTS.length]
     return (
-        <span className={`flex flex-none items-center justify-center bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 ${box}`}>
-            <User size={size === 'md' ? 14 : 11} strokeWidth={2.2} />
+        <span className={`flex flex-none items-center justify-center bg-gradient-to-br font-semibold text-white ${gradient} ${AVATAR_SIZES[size]}`}>
+            {projectInitial(scopeName)}
         </span>
     )
 }
@@ -106,10 +107,16 @@ export default function SpaceSwitcher({
         }
     }, [open])
 
-    const currentName = useMemo(() => {
-        if (scope.kind === 'personal') return zh ? '我的空间' : 'My space'
-        return scope.projectName || projects.find((p) => p.id === scope.projectId)?.name || scope.projectId.slice(0, 8)
-    }, [scope, projects, zh])
+    const personal = scope.kind === 'personal'
+    const currentProject = useMemo(
+        () => (scope.kind === 'codeset' ? projects.find((p) => p.id === scope.projectId) : undefined),
+        [scope, projects],
+    )
+    const currentName = personal
+        ? zh
+            ? '我的空间'
+            : 'My space'
+        : (scope.kind === 'codeset' && (scope.projectName || currentProject?.name)) || (scope.kind === 'codeset' ? scope.projectId.slice(0, 8) : '')
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase()
@@ -123,46 +130,72 @@ export default function SpaceSwitcher({
     }
 
     return (
-        <div ref={rootRef} className="relative px-2 pb-1.5">
+        <div ref={rootRef} className="relative px-2 pb-1">
             <button
                 onClick={() => setOpen((v) => !v)}
                 data-testid="space-switcher"
-                className="group flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
+                className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
                 title={currentName}
             >
-                {scope.kind === 'personal' ? <PersonalAvatar /> : <ProjectAvatar name={currentName} />}
-                <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                        <span className="truncate text-[13px] font-semibold text-gray-900 dark:text-gray-100">{currentName}</span>
-                    </span>
-                    <span className="block text-[11px] leading-tight text-gray-400">
-                        {scope.kind === 'personal' ? (zh ? '个人创作区' : 'Personal drafts') : (zh ? '项目空间' : 'Project space')}
-                    </span>
-                </span>
-                <ChevronsUpDown size={14} className="flex-none text-gray-300 transition-colors group-hover:text-gray-500" />
+                <SpaceAvatar scopeName={currentName} personal={personal} size="xs" />
+                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-gray-900 dark:text-gray-100">{currentName}</span>
+                <ChevronsUpDown size={13} className="flex-none text-gray-300 transition-colors group-hover:text-gray-500" />
             </button>
 
             {open && (
                 <div className="absolute left-2 right-2 z-30 mt-1 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-black/[0.08] dark:bg-gray-900 dark:ring-white/10">
+                    {/* 当前空间头块 */}
+                    <div className="px-3.5 pb-3 pt-3.5">
+                        <div className="flex items-start gap-2.5">
+                            <SpaceAvatar scopeName={currentName} personal={personal} size="lg" />
+                            <div className="min-w-0 flex-1 pt-px">
+                                <div className="truncate text-[13.5px] font-semibold leading-tight text-gray-900 dark:text-gray-100">{currentName}</div>
+                                <div className="mt-0.5 text-[11px] text-gray-400">
+                                    {personal
+                                        ? zh
+                                            ? '个人创作区 · 草稿不绑项目'
+                                            : 'Personal drafts · unbound'
+                                        : `${zh ? '项目空间' : 'Project space'}${currentProject?.language ? ` · ${currentProject.language}` : ''}`}
+                                </div>
+                            </div>
+                        </div>
+                        {!personal && scope.kind === 'codeset' && (
+                            <div className="mt-2.5 flex gap-1.5">
+                                <Link
+                                    href={`/codesets/${scope.projectId}`}
+                                    className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-[11.5px] font-medium text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:text-gray-300"
+                                >
+                                    <ArrowUpRight size={12} /> {zh ? '进入项目' : 'Open project'}
+                                </Link>
+                                <Link
+                                    href={`/codesets/${scope.projectId}/space`}
+                                    className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-[11.5px] font-medium text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:text-gray-300"
+                                >
+                                    {zh ? 'Space 页' : 'Space view'}
+                                </Link>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="border-t border-gray-100 dark:border-gray-800" />
+
+                    {/* 空间列表 */}
                     <button
                         onClick={() => pick(PERSONAL_SCOPE)}
-                        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
+                        className="flex w-full items-center gap-2 px-3.5 py-[7px] text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
                     >
-                        <PersonalAvatar size="sm" />
-                        <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[12.5px] font-medium text-gray-900 dark:text-gray-100">
-                                {zh ? '我的空间' : 'My space'}
-                            </span>
-                            <span className="block text-[10.5px] text-gray-400">{zh ? '个人草稿 · 不绑项目' : 'Personal drafts'}</span>
+                        <SpaceAvatar scopeName="" personal size="xs" />
+                        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-gray-800 dark:text-gray-200">
+                            {zh ? '我的空间' : 'My space'}
                         </span>
-                        {scope.kind === 'personal' && <Check size={14} className="flex-none text-gray-900 dark:text-gray-100" />}
+                        {personal && <Check size={13} className="flex-none text-gray-900 dark:text-gray-100" strokeWidth={2.5} />}
                     </button>
 
-                    <div className="border-t border-gray-100 px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:border-gray-800">
+                    <div className="px-3.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                         {zh ? '项目空间' : 'Project spaces'}
                     </div>
                     {projects.length > 6 && (
-                        <div className="mx-2.5 mb-1.5 flex items-center gap-1.5 rounded-md bg-gray-50 px-2 py-1 dark:bg-gray-800">
+                        <div className="mx-2.5 my-1 flex items-center gap-1.5 rounded-md bg-gray-50 px-2 py-1 dark:bg-gray-800">
                             <Search size={12} className="flex-none text-gray-400" />
                             <input
                                 value={query}
@@ -172,11 +205,11 @@ export default function SpaceSwitcher({
                             />
                         </div>
                     )}
-                    <div className="max-h-[280px] overflow-y-auto pb-1">
+                    <div className="max-h-[264px] overflow-y-auto pb-1.5">
                         {loading ? (
-                            <div className="px-3 py-2.5 text-[12px] text-gray-400">{zh ? '加载项目...' : 'Loading projects...'}</div>
+                            <div className="px-3.5 py-2 text-[12px] text-gray-400">{zh ? '加载项目...' : 'Loading projects...'}</div>
                         ) : filtered.length === 0 ? (
-                            <div className="px-3 py-2.5 text-[12px] text-gray-400">
+                            <div className="px-3.5 py-2 text-[12px] text-gray-400">
                                 {query ? (zh ? '没有匹配的项目' : 'No matching projects') : zh ? '暂无项目' : 'No projects yet'}
                             </div>
                         ) : (
@@ -186,16 +219,16 @@ export default function SpaceSwitcher({
                                     <button
                                         key={project.id}
                                         onClick={() => pick({ kind: 'codeset', projectId: project.id, projectName: project.name })}
-                                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
+                                        className="flex w-full items-center gap-2 px-3.5 py-[7px] text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
                                     >
-                                        <ProjectAvatar name={project.name} size="sm" />
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block truncate text-[12.5px] font-medium text-gray-900 dark:text-gray-100">{project.name}</span>
-                                            {project.language ? (
-                                                <span className="block text-[10.5px] text-gray-400">{project.language}</span>
-                                            ) : null}
+                                        <SpaceAvatar scopeName={project.name} personal={false} size="xs" />
+                                        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-gray-800 dark:text-gray-200">
+                                            {project.name}
                                         </span>
-                                        {active && <Check size={14} className="flex-none text-gray-900 dark:text-gray-100" />}
+                                        {project.language ? (
+                                            <span className="flex-none font-mono text-[10px] text-gray-300">{project.language}</span>
+                                        ) : null}
+                                        {active && <Check size={13} className="flex-none text-gray-900 dark:text-gray-100" strokeWidth={2.5} />}
                                     </button>
                                 )
                             })

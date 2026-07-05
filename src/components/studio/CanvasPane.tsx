@@ -28,6 +28,7 @@ import DrawioBoard from './editors/DrawioBoard'
 import AnnotationOverlay from './AnnotationOverlay'
 import type { AnnotationMark, AnnotationTool, CanvasAnnotation } from '@/lib/studio/annotations'
 import { type StudioNode, fileTypeOf, familyOf, MODES, ENGINE_LABEL, ENGINE_COLOR } from '@/lib/studio/store'
+import { useI18n } from '@/lib/i18n'
 import { CsvEditor } from '@/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor'
 import { ImageViewer } from '@/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer'
 import { composeAnnotatedPng, type VisualBoardExport, type VisualImageExporter } from '@/lib/studio/annotatedImage'
@@ -40,11 +41,11 @@ import type { ContentCommitMeta, SaveState } from '@/lib/studio/contentCommit'
    overlay (光标/框选/画笔/评论). Content is controlled by StudioShell (single source of truth
    so the AI Capture bundle sees live source). */
 
-const TOOLS: { id: AnnotationTool; label: string }[] = [
-  { id: 'cursor', label: 'Cursor' },
-  { id: 'marquee', label: 'Marquee' },
-  { id: 'pen', label: 'Pen' },
-  { id: 'comment', label: 'Comment' },
+const TOOLS: { id: AnnotationTool; label: string; zh: string }[] = [
+  { id: 'cursor', label: 'Cursor', zh: '指针' },
+  { id: 'marquee', label: 'Marquee', zh: '框选' },
+  { id: 'pen', label: 'Pen', zh: '画笔' },
+  { id: 'comment', label: 'Comment', zh: '评论' },
 ]
 
 /* Shared id prefix so the outline (extractMarkdownHeadings on the source) and the reading
@@ -77,8 +78,8 @@ function markViewportRect(mark: AnnotationMark, overlay: HTMLElement): { left: n
 const SPACE_KIND_LABEL: Record<string, string> = { csv: 'CSV', image: 'Image', svg: 'SVG', unknown: 'File' }
 const SPACE_KIND_COLOR: Record<string, string> = { csv: '#0d9488', image: '#db2777', svg: '#db2777', unknown: '#6b7280' }
 const CSV_MODES = [
-  { id: 'grid', label: 'Grid' },
-  { id: 'text', label: 'Text' },
+  { id: 'grid', label: 'Grid', zh: '表格' },
+  { id: 'text', label: 'Text', zh: '文本' },
 ]
 
 export default function CanvasPane({
@@ -108,6 +109,8 @@ export default function CanvasPane({
   readOnly?: boolean
   onRequestEdit?: () => void
 }) {
+  const { locale } = useI18n()
+  const zh = locale === 'zh'
   const [mode, setMode] = useState('source')
   const [tool, setTool] = useState<AnnotationTool>('cursor')
 
@@ -299,7 +302,7 @@ export default function CanvasPane({
   if (!node || (!t && !spaceKind)) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-gray-400">
-        Select a file on the left, or create a new draft.
+        {zh ? '从左侧选择文件，或新建一个草稿。' : 'Select a file on the left, or create a new draft.'}
       </div>
     )
   }
@@ -321,13 +324,13 @@ export default function CanvasPane({
                   saveState === 'saved' ? 'bg-emerald-500' : saveState === 'saving' ? 'bg-amber-400' : saveState === 'error' ? 'bg-rose-500' : 'bg-gray-300'
                 }`}
               />
-              {saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Save failed. Changes may not be synced.' : 'No changes'}
+              {saveState === 'saving' ? (zh ? '保存中...' : 'Saving...') : saveState === 'saved' ? (zh ? '已保存' : 'Saved') : saveState === 'error' ? (zh ? '保存失败，改动可能未同步' : 'Save failed. Changes may not be synced.') : zh ? '无改动' : 'No changes'}
             </span>
             <button
               onClick={onSaveNow}
               className="rounded-lg border border-gray-200 px-2.5 py-1 text-[12px] text-gray-600 hover:border-blue-300 hover:text-blue-600 dark:border-gray-700 dark:text-gray-300"
             >
-              {saveState === 'error' ? 'Retry' : 'Save'}
+              {saveState === 'error' ? (zh ? '重试' : 'Retry') : zh ? '保存' : 'Save'}
             </button>
           </>
         )}
@@ -337,7 +340,7 @@ export default function CanvasPane({
             data-testid="space-edit-in-studio"
             className="rounded-lg bg-gray-900 px-3 py-1 text-[12px] font-medium text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900"
           >
-            编辑
+            {zh ? '编辑' : 'Edit'}
           </button>
         )}
         {modeOptions.length > 1 && (
@@ -352,7 +355,7 @@ export default function CanvasPane({
                     : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                 }`}
               >
-                {m.label}
+                {zh ? m.zh : m.label}
               </button>
             ))}
           </div>
@@ -363,14 +366,14 @@ export default function CanvasPane({
               <button
                 key={x.id}
                 onClick={() => setTool(x.id)}
-                title={x.label}
+                title={zh ? x.zh : x.label}
                 className={`rounded-md px-2 py-1 text-[12px] transition ${
                   tool === x.id
                     ? 'bg-emerald-500 text-white'
                     : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
                 }`}
               >
-                {x.label}
+                {zh ? x.zh : x.label}
               </button>
             ))}
           </div>
@@ -393,11 +396,11 @@ export default function CanvasPane({
             <aside className="hidden min-h-0 w-[248px] flex-none flex-col border-r border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950 lg:flex">
               <div className="flex h-10 flex-none items-center justify-between border-b border-gray-100 px-3 dark:border-gray-800">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                  <ListTree size={13} /> Outline
+                  <ListTree size={13} /> {zh ? '大纲' : 'Outline'}
                 </span>
                 <button
                   onClick={() => setPrefs((p) => ({ ...p, outlineOpen: false }))}
-                  title="Collapse outline"
+                  title={zh ? '折叠大纲' : 'Collapse outline'}
                   className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
                 >
                   <ChevronsLeft size={14} />
@@ -418,7 +421,7 @@ export default function CanvasPane({
             <div className="hidden w-9 flex-none flex-col items-center border-r border-gray-100 py-3 dark:border-gray-800 lg:flex">
               <button
                 onClick={() => setPrefs((p) => ({ ...p, outlineOpen: true }))}
-                title="Expand outline"
+                title={zh ? '展开大纲' : 'Expand outline'}
                 className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
               >
                 <ChevronsRight size={16} />

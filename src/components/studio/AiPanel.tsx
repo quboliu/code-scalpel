@@ -7,6 +7,7 @@ import { createUuidV4 } from '@/lib/clientId'
 import { markKindLabel, type CanvasAnnotation } from '@/lib/studio/annotations'
 import { buildCaptureBundle, type BundledAnnotation } from '@/lib/studio/captureBundle'
 import { NO_VISION_NOTICE } from '@/lib/studio/capabilities'
+import { useI18n } from '@/lib/i18n'
 import { fetchStudioCapabilities, requestStudioEdit } from '@/lib/studio/studioEdit'
 import {
   streamDrawAgent,
@@ -36,7 +37,13 @@ export type ChatReference = { id: string; name: string; content: string }
    an echo when the backend edit endpoint isn't deployed yet. Reminds the user when no
    vision model is configured (images can't be parsed/used). */
 
-const QUICK = ['Polish', 'Expand', 'Diagram', 'Fix syntax', 'Summarize']
+const QUICK = [
+  { en: 'Polish', zh: '润色' },
+  { en: 'Expand', zh: '扩写' },
+  { en: 'Diagram', zh: '转图表' },
+  { en: 'Fix syntax', zh: '修语法' },
+  { en: 'Summarize', zh: '总结' },
+]
 
 type Msg = {
   role: 'user' | 'assistant'
@@ -85,6 +92,8 @@ export default function AiPanel({
   onBusyChange?: (busy: boolean) => void
   onCollapse?: () => void
 }) {
+  const { locale } = useI18n()
+  const zh = locale === 'zh'
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Msg[]>([])
   const [busy, setBusy] = useState(false)
@@ -402,12 +411,12 @@ export default function AiPanel({
       <section className="flex h-full min-h-0 w-[360px] flex-none flex-col border-l border-gray-100 dark:border-gray-800">
         <div className="flex flex-none items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
           <span className="text-emerald-500">✦</span>
-          <span className="text-[13px] font-semibold">AI Assistant</span>
+          <span className="text-[13px] font-semibold">{zh ? 'AI 助手' : 'AI Assistant'}</span>
           {onCollapse && (
             <button
               onClick={onCollapse}
               className="ml-auto rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title="Collapse AI assistant"
+              title={zh ? '折叠 AI 助手' : 'Collapse AI assistant'}
             >
               <ChevronsRight size={14} />
             </button>
@@ -415,9 +424,11 @@ export default function AiPanel({
         </div>
         <div className="px-4 py-4">
           <div className="rounded-xl bg-gray-50 p-3 text-[13px] leading-relaxed text-gray-600 dark:bg-gray-900 dark:text-gray-300" data-testid="ai-space-notice">
-            当前打开的是<strong>项目空间</strong>文件，可直接手动编辑并自动保存回该项目的 Space。
-            AI 创作改写链路（文档规划 / 画图 Agent）目前仅支持「我的空间」的文档与图表；
-            如需 AI 协作，可在项目 Space 页把文件 promote 到我的空间后再操作。
+            {zh ? (
+                <>当前打开的是<strong>项目空间</strong>文件，可直接手动编辑并自动保存回该项目的 Space。AI 创作改写链路（文档规划 / 画图 Agent）目前仅支持「我的空间」的文档与图表；如需 AI 协作，可在项目 Space 页把文件 promote 到我的空间后再操作。</>
+            ) : (
+                <>This is a <strong>project space</strong> file — edit it directly and changes save back to the project. AI co-creation (doc planning / draw agent) currently supports My-space documents and diagrams only; promote the file to My space first if you need AI help.</>
+            )}
           </div>
         </div>
       </section>
@@ -428,25 +439,25 @@ export default function AiPanel({
     <section className="flex h-full min-h-0 w-[360px] flex-none flex-col border-l border-gray-100 dark:border-gray-800">
       <div className="flex flex-none items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
         <span className="text-emerald-500">✦</span>
-        <span className="text-[13px] font-semibold">AI Assistant</span>
+        <span className="text-[13px] font-semibold">{zh ? 'AI 助手' : 'AI Assistant'}</span>
         <span className="ml-auto flex items-center gap-2 text-[11px]">
           {showNoVisionNotice && (
             <span
               className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
               title={NO_VISION_NOTICE}
             >
-              Vision off
+              {zh ? '视觉未开' : 'Vision off'}
             </span>
           )}
           <span className="flex items-center gap-1.5 text-gray-400">
             <span className={`h-1.5 w-1.5 rounded-full ${backendUp ? 'bg-emerald-500' : 'bg-gray-300'}`} />
-            {backendUp ? 'Online' : 'Offline'}
+            {backendUp ? (zh ? '在线' : 'Online') : zh ? '离线' : 'Offline'}
           </span>
           {onCollapse && (
             <button
               onClick={onCollapse}
               className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title="Collapse AI assistant"
+              title={zh ? '折叠 AI 助手' : 'Collapse AI assistant'}
             >
               <ChevronsRight size={14} />
             </button>
@@ -457,7 +468,7 @@ export default function AiPanel({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-[13px]">
         {messages.length === 0 && (
           <div className="rounded-xl bg-gray-50 p-3 leading-relaxed text-gray-600 dark:bg-gray-900 dark:text-gray-300">
-            Hi, I am your creative assistant. Select an element, mark a region on the canvas, or attach context, and I will help make a focused edit.
+            {zh ? '你好，我是你的创作助手。选中元素、在画布上圈选区域或附加上下文，我来帮你做聚焦修改。' : 'Hi, I am your creative assistant. Select an element, mark a region on the canvas, or attach context, and I will help make a focused edit.'}
           </div>
         )}
         {messages.map((m, i) => (
@@ -469,10 +480,10 @@ export default function AiPanel({
                   : 'max-w-[95%] whitespace-pre-wrap rounded-xl bg-gray-50 px-3 py-2 leading-relaxed text-gray-600 dark:bg-gray-900 dark:text-gray-300'
               }
             >
-              {m.text || (m.streaming ? 'Working...' : '')}
+              {m.text || (m.streaming ? (zh ? '处理中...' : 'Working...') : '')}
               {m.role === 'user' && m.attached && m.attached.length > 0 && (
                 <div className="mt-1 text-[10px] text-blue-100">
-                  Attached {m.attached.length} selections · {m.sourceChars ?? 0} source characters
+                  {zh ? `已附 ${m.attached.length} 个圈选 · ${m.sourceChars ?? 0} 字符源码` : `Attached ${m.attached.length} selections · ${m.sourceChars ?? 0} source characters`}
                 </div>
               )}
             </div>
@@ -486,7 +497,7 @@ export default function AiPanel({
               </div>
             )}
             {m.role === 'assistant' && m.appliedDiagram && (
-              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">Updated canvas</div>
+              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">{zh ? '已更新画布' : 'Updated canvas'}</div>
             )}
             {m.role === 'assistant' && m.editedSource != null && !m.applied && (
               <div className="mt-1.5 w-full max-w-[95%] space-y-1.5">
@@ -497,28 +508,28 @@ export default function AiPanel({
                     disabled={busy}
                     className="rounded-lg bg-gray-900 px-3 py-1 text-[12px] text-white disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900"
                   >
-                    Apply
+                    {zh ? '应用' : 'Apply'}
                   </button>
                   <button
                     onClick={() => ignore(i, m)}
                     className="rounded-lg px-3 py-1 text-[12px] text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
                   >
-                    Ignore
+                    {zh ? '忽略' : 'Ignore'}
                   </button>
                 </div>
               </div>
             )}
             {m.role === 'assistant' && m.applied && (
-              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">Applied to canvas</div>
+              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">{zh ? '已应用到画布' : 'Applied to canvas'}</div>
             )}
           </div>
         ))}
-        {busy && <div className="text-[12px] text-gray-400">Thinking...</div>}
+        {busy && <div className="text-[12px] text-gray-400">{zh ? '思考中...' : 'Thinking...'}</div>}
       </div>
 
       {references.length > 0 && (
         <div className="flex-none space-y-1.5 border-t border-gray-100 px-4 py-2 dark:border-gray-800">
-          <div className="text-[11px] font-medium text-gray-400">Context references · {references.length}</div>
+          <div className="text-[11px] font-medium text-gray-400">{zh ? '上下文引用' : 'Context references'} · {references.length}</div>
           {references.map((r) => (
             <div
               key={r.id}
@@ -540,7 +551,7 @@ export default function AiPanel({
 
       {annotations.length > 0 && (
         <div className="flex-none space-y-1.5 border-t border-gray-100 px-4 py-2 dark:border-gray-800">
-          <div className="text-[11px] font-medium text-gray-400">Attached selections · {annotations.length}</div>
+          <div className="text-[11px] font-medium text-gray-400">{zh ? '已附圈选' : 'Attached selections'} · {annotations.length}</div>
           {annotations.map((a) => (
             <div
               key={a.id}
@@ -550,7 +561,7 @@ export default function AiPanel({
                 {markKindLabel(a.mark)}
               </span>
               <span className="flex-1 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
-                {a.comment || '(No comment)'}
+                {a.comment || (zh ? '（无备注）' : '(No comment)')}
               </span>
               <button
                 onClick={() => onRemoveAnnotation(a.id)}
@@ -568,12 +579,12 @@ export default function AiPanel({
         <div className="mb-2 flex flex-wrap gap-1.5">
           {QUICK.map((q) => (
             <button
-              key={q}
-              onClick={() => (q === 'Diagram' ? convertToDiagram() : send(q))}
+              key={q.en}
+              onClick={() => (q.en === 'Diagram' ? convertToDiagram() : send(zh ? q.zh : q.en))}
               disabled={!node || busy}
               className="rounded-full border border-gray-200 px-2.5 py-1 text-[11px] text-gray-600 hover:border-blue-300 hover:text-blue-600 disabled:opacity-40 dark:border-gray-700 dark:text-gray-300"
             >
-              {q}
+              {zh ? q.zh : q.en}
             </button>
           ))}
         </div>
@@ -588,14 +599,14 @@ export default function AiPanel({
               }
             }}
             rows={2}
-            placeholder={node ? 'Describe the edit you want...' : 'Select a file to start creating...'}
+            placeholder={node ? (zh ? '描述你想要的修改...' : 'Describe the edit you want...') : zh ? '先选择一个文件再开始创作...' : 'Select a file to start creating...'}
             className="w-full resize-none bg-transparent text-[13px] outline-none"
           />
           <button
             onClick={() => send(input)}
             disabled={!node || busy}
             className="flex-none rounded-lg bg-blue-600 px-2.5 py-1.5 text-white disabled:opacity-40"
-            title="Send"
+            title={zh ? '发送' : 'Send'}
           >
             ↑
           </button>
