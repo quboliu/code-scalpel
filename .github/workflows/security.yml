@@ -16,5 +16,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # 暂保持非阻断（与后端现状对齐）；转阻断属 A5 安全基线任务
-      - run: npm audit --omit=dev || true
+      # A5 安全基线：high 及以上漏洞阻断（低危不断），与后端 Trivy 阻断策略对齐
+      - run: npm audit --omit=dev --audit-level=high
