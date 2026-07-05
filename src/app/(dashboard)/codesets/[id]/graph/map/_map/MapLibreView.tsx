@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Map as MapLibreMap, NavigationControl, type ExpressionSpecification, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
+import { api } from '@/lib/api'
 import { fetchMapGeoJSON, MapNotReadyError, type MapGeoJSON } from './lib/geojsonApi'
 import {
     baseStyle,
@@ -61,6 +62,16 @@ export default function MapLibreView({ projectId }: Props) {
     const [tooltip, setTooltip] = useState<{ x: number; y: number; title: string; sub: string } | null>(null)
     // 地图内搜索索引：从 GeoJSON 本地建（包/文件/符号 → 中心点），选中即飞行定位。
     const searchIndexRef = useRef<MapSearchItem[]>([])
+    // 连线增强：关系类型计数（动态图例）/ 类型开关 / 流量阈值 / 热力模式 / 两点导航。
+    const [relCounts, setRelCounts] = useState<Array<{ rel: string; count: number }>>([])
+    const [disabledRels, setDisabledRels] = useState<Set<string>>(new Set())
+    const [flowMin, setFlowMin] = useState(1)
+    const [heatMode, setHeatMode] = useState(false)
+    const [pathNav, setPathNav] = useState<{ a?: { id: string; name: string }; b?: { id: string; name: string }; hops?: Array<{ name: string; center: [number, number] | null }>; running?: boolean; error?: string } | null>(null)
+    const symCenterByName = useRef<Map<string, [number, number]>>(new Map())
+    const symNameById = useRef<Map<string, string>>(new Map())
+    const baseFiltersRef = useRef<Map<string, unknown>>(new Map())
+    const basePaintRef = useRef<Map<string, unknown>>(new Map())
 
     useEffect(() => {
         if (!containerRef.current) return
@@ -140,6 +151,52 @@ export default function MapLibreView({ projectId }: Props) {
                         }
                     }
                     searchIndexRef.current = index
+                    for (const feature of data.features) {
+                        const props = (feature.properties ?? {}) as Record<string, unknown>
+                        if (String(props.kind ?? '') !== 'symbol') continue
+                        const geometry = feature.geometry as { type?: string; coordinates?: unknown }
+                        if (geometry?.type !== 'Point' || !Array.isArray(geometry.coordinates)) continue
+                        const center = geometry.coordinates as [number, number]
+                        const symbolName = String(props.name ?? '')
+                        const symbolId = String(props.symbolId ?? '')
+                        if (symbolName && !symCenterByName.current.has(symbolName)) symCenterByName.current.set(symbolName, center)
+                        if (symbolId) symNameById.current.set(symbolId, symbolName)
+                    }
+                    // 动态图例：走廊按 domRel、明细边按 semanticClass 计数。
+                    const relCounter = new Map<string, number>()
+                    for (const feature of data.features) {
+                        const props = (feature.properties ?? {}) as Record<string, unknown>
+                        const kind = String(props.kind ?? '')
+                        const rel = kind === 'bundle' ? String(props.domRel ?? '') : kind === 'edge' ? String(props.semanticClass ?? '') : ''
+                        if (rel) relCounter.set(rel, (relCounter.get(rel) ?? 0) + (Number(props.flow ?? props.weight ?? 1) || 1))
+                    }
+                    setRelCounts(Array.from(relCounter.entries()).map(([rel, count]) => ({ rel, count })).sort((a, b) => b.count - a.count))
+
+                    // 走廊/明细边 hover tooltip（连线信息即读）。
+                    const DIR_LABEL: Record<string, string> = { '1': '→ 顺向', '-1': '← 逆向', '0': '双向' }
+                    map.on('mousemove', 'road-bundle-intra', (e) => {
+                        const props = e.features?.[0]?.properties as Record<string, unknown> | undefined
+                        if (!props) return
+                        setTooltip({ x: e.point.x, y: e.point.y, title: `${props.domRel ?? ''} ×${props.flow ?? '?'}`, sub: `包内走廊 · ${DIR_LABEL[String(props.dir ?? '0')] ?? ''}` })
+                    })
+                    map.on('mousemove', 'road-bundle-cross', (e) => {
+                        const props = e.features?.[0]?.properties as Record<string, unknown> | undefined
+                        if (!props) return
+                        setTooltip({ x: e.point.x, y: e.point.y, title: `${props.domRel ?? ''} ×${props.flow ?? '?'}`, sub: `跨包走廊 · ${DIR_LABEL[String(props.dir ?? '0')] ?? ''}` })
+                    })
+                    for (const edgeLayer of ['road-highway', 'road-street', 'road-local']) {
+                        map.on('mousemove', edgeLayer, (e) => {
+                            const props = e.features?.[0]?.properties as Record<string, unknown> | undefined
+                            if (!props || String(props.kind ?? '') !== 'edge') return
+                            const src = symNameById.current.get(String(props.source ?? '')) || String(props.source ?? '')
+                            const dst = symNameById.current.get(String(props.target ?? '')) || String(props.target ?? '')
+                            setTooltip({ x: e.point.x, y: e.point.y, title: `${src} → ${dst}`, sub: `${props.semanticClass ?? ''} ×${props.weight ?? 1}${props.crossCommunity ? ' · 跨社区' : ''}` })
+                        })
+                        map.on('mouseleave', edgeLayer, () => setTooltip(null))
+                    }
+                    for (const bundleLayer of ['road-bundle-intra', 'road-bundle-cross']) {
+                        map.on('mouseleave', bundleLayer, () => setTooltip(null))
+                    }
 
                     // 探索器 → 地图深链接：?focus=<filePath> 飞到对应文件。
                     const focusParam = new URLSearchParams(window.location.search).get('focus')
@@ -181,6 +238,12 @@ export default function MapLibreView({ projectId }: Props) {
                         for (const layer of buildLayers(Math.round(fitZoom))) {
                             map.addLayer(layer)
                         }
+                        for (const layerId of ['road-bundle-intra', 'road-bundle-cross', 'road-bundle-intra-arrow', 'road-bundle-cross-arrow']) {
+                            if (map.getLayer(layerId)) baseFiltersRef.current.set(layerId, map.getFilter(layerId))
+                        }
+                        for (const layerId of ['road-bundle-intra', 'road-bundle-cross']) {
+                            if (map.getLayer(layerId)) basePaintRef.current.set(layerId, map.getPaintProperty(layerId, 'line-color'))
+                        }
                         fitted = true
                         setStatus('ready')
                     }
@@ -213,6 +276,97 @@ export default function MapLibreView({ projectId }: Props) {
         }
     }, [projectId])
 
+    // 连线过滤（类型开关 + 流量阈值）应用到走廊与箭头图层。
+    useEffect(() => {
+        const map = mapRef.current
+        if (!map || status !== 'ready') return
+        for (const [layerId, base] of baseFiltersRef.current.entries()) {
+            if (!map.getLayer(layerId)) continue
+            const conds: unknown[] = ['all']
+            if (base) conds.push(base)
+            if (flowMin > 1) conds.push(['>=', ['coalesce', ['get', 'flow'], 1], flowMin])
+            if (disabledRels.size > 0) conds.push(['!', ['in', ['get', 'domRel'], ['literal', Array.from(disabledRels)]]])
+            map.setFilter(layerId, (conds.length > 1 ? conds : base ?? null) as never)
+        }
+    }, [disabledRels, flowMin, status])
+
+    // 热力模式：走廊按 flow 黄→红，一眼看最热干道；关闭恢复语义色。
+    useEffect(() => {
+        const map = mapRef.current
+        if (!map || status !== 'ready') return
+        for (const layerId of ['road-bundle-intra', 'road-bundle-cross']) {
+            if (!map.getLayer(layerId)) continue
+            if (heatMode) {
+                map.setPaintProperty(layerId, 'line-color', ['interpolate', ['linear'], ['coalesce', ['get', 'flow'], 1], 1, '#fde047', 4, '#f97316', 12, '#dc2626'] as never)
+            } else {
+                const original = basePaintRef.current.get(layerId)
+                if (original) map.setPaintProperty(layerId, 'line-color', original as never)
+            }
+        }
+    }, [heatMode, status])
+
+    // 蚂蚁线：符号选中时高亮走廊 dash 流动（方向感），120ms 步进循环。
+    useEffect(() => {
+        const map = mapRef.current
+        if (!map || status !== 'ready' || selKind !== 'symbol') return
+        if (!map.getLayer('road-bundle-highlight')) return
+        const frames = [[0, 4, 3], [1, 4, 2], [2, 4, 1], [3, 4, 0]]
+        let frame = 0
+        const timer = window.setInterval(() => {
+            frame = (frame + 1) % frames.length
+            if (mapRef.current?.getLayer('road-bundle-highlight')) {
+                mapRef.current.setPaintProperty('road-bundle-highlight', 'line-dasharray', frames[frame] as never)
+            }
+        }, 120)
+        return () => {
+            window.clearInterval(timer)
+            if (mapRef.current?.getLayer('road-bundle-highlight')) {
+                mapRef.current.setPaintProperty('road-bundle-highlight', 'line-dasharray', [1, 0] as never)
+            }
+        }
+    }, [selKind, status])
+
+    // 两点调用链导航：all-paths（elementId/property-id 双空间后端自适配）→ 首条（最短）
+    // 沿符号锚点在 FOCUS_SOURCE 画发光链 + 逐跳列表飞行。
+    const runPathNav = (a: { id: string; name: string }, b: { id: string; name: string }) => {
+        setPathNav({ a, b, running: true })
+        api.graph
+            .allPaths(projectId, { from: a.id, to: b.id, maxDepth: 8, limit: 5 })
+            .then((resp) => {
+                const best = resp.paths[0]
+                if (!best) {
+                    setPathNav({ a, b, hops: [], error: '两点间该深度内无调用路径。' })
+                    return
+                }
+                const hops = best.nodes.map((node) => ({ name: node.name, center: symCenterByName.current.get(node.name) ?? null }))
+                const map = mapRef.current
+                const source = map?.getSource(FOCUS_SOURCE) as { setData?: (d: unknown) => void } | undefined
+                const located = hops.filter((hop) => hop.center)
+                if (source?.setData && located.length >= 2) {
+                    const features = [] as unknown[]
+                    for (let i = 0; i + 1 < located.length; i++) {
+                        features.push({
+                            type: 'Feature',
+                            geometry: { type: 'LineString', coordinates: [located[i].center, located[i + 1].center] },
+                            properties: { color: '#f59e0b', dir: 1 },
+                        })
+                    }
+                    source.setData({ type: 'FeatureCollection', features })
+                    const lngs = located.map((hop) => hop.center![0])
+                    const lats = located.map((hop) => hop.center![1])
+                    map!.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 120, duration: 900 })
+                }
+                setPathNav({ a, b, hops })
+            })
+            .catch((error: unknown) => setPathNav({ a, b, hops: [], error: error instanceof Error ? error.message : '路径查询失败' }))
+    }
+
+    const setPathEndpoint = (slot: 'a' | 'b', endpoint: { id: string; name: string }) => {
+        const next = { ...(pathNav ?? {}), [slot]: endpoint, hops: undefined, error: undefined }
+        setPathNav(next)
+        if (next.a && next.b) runPathNav(next.a, next.b)
+    }
+
     // ESC 清除选中（方案 B）：统一清除入口的键盘快捷键，任何缩放都够得着。
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -234,7 +388,7 @@ export default function MapLibreView({ projectId }: Props) {
                     />
                 </div>
             )}
-            {status === 'ready' && <Legend />}
+            {status === 'ready' && <EdgeLegend relCounts={relCounts} disabled={disabledRels} onToggle={(rel) => setDisabledRels((prev) => { const next = new Set(prev); if (next.has(rel)) next.delete(rel); else next.add(rel); return next })} flowMin={flowMin} onFlowMin={setFlowMin} heatMode={heatMode} onHeatMode={setHeatMode} />}
             {status === 'ready' && crumb && <Breadcrumb crumb={crumb} />}
             {status === 'ready' && (
                 <MapSearch
@@ -263,7 +417,35 @@ export default function MapLibreView({ projectId }: Props) {
                     onPickSymbol={(id) => focusApiRef.current?.selectSymbol(id)}
                 />
             )}
-            {menu && <ContextMenu vm={menu} projectId={projectId} />}
+            {menu && <ContextMenu vm={menu} projectId={projectId} onSetPath={(slot) => { setPathEndpoint(slot, { id: menu.symbolId, name: menu.name }); setMenu(null) }} />}
+            {pathNav && (pathNav.a || pathNav.b) && (
+                <div className="absolute left-1/2 top-4 z-20 w-[340px] -translate-x-1/2 rounded-lg border border-slate-200 bg-white/95 p-2.5 text-xs shadow-lg backdrop-blur-sm" data-testid="map-path-panel">
+                    <div className="flex items-center justify-between">
+                        <span className="font-semibold text-slate-700">调用链导航</span>
+                        <button type="button" className="text-slate-400 hover:text-slate-700" onClick={() => { setPathNav(null); clearAllRef.current?.() }}>×</button>
+                    </div>
+                    <p className="mt-1 truncate text-[11px] text-slate-500">
+                        {pathNav.a?.name ?? '右键符号设起点'} → {pathNav.b?.name ?? '右键符号设终点'}
+                        {pathNav.running ? ' · 查询中…' : ''}
+                    </p>
+                    {pathNav.error ? <p className="mt-1 rounded bg-red-50 px-1.5 py-1 text-[11px] text-red-700">{pathNav.error}</p> : null}
+                    {pathNav.hops && pathNav.hops.length > 0 ? (
+                        <div className="mt-1.5 flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+                            {pathNav.hops.map((hop, index) => (
+                                <button
+                                    key={`${hop.name}-${index}`}
+                                    type="button"
+                                    disabled={!hop.center}
+                                    onClick={() => hop.center && mapRef.current?.easeTo({ center: hop.center, zoom: Math.max(mapRef.current.getZoom(), 9), duration: 700 })}
+                                    className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-800 hover:bg-amber-100 disabled:opacity-40"
+                                >
+                                    {index + 1}. {hop.name}
+                                </button>
+                            ))}
+                        </div>
+                    ) : null}
+                </div>
+            )}
             {focus && (
                 <FocusSubgraph
                     graph={focus}
@@ -302,7 +484,7 @@ function Overlay({ children }: { children: React.ReactNode }) {
 
 // ContextMenu：右键符号弹出的关系选择菜单（在符号上自选显示哪类一跳关系边）。勾选可叠加，✓=已显示。
 // 点空白 / ESC / 右键空白都关闭。位置 = 光标处（地图容器内绝对定位）。
-function ContextMenu({ vm, projectId }: { vm: MenuVM; projectId: string }) {
+function ContextMenu({ vm, projectId, onSetPath }: { vm: MenuVM; projectId: string; onSetPath: (slot: 'a' | 'b') => void }) {
     useEffect(() => {
         const onKey = (ev: KeyboardEvent) => {
             if (ev.key === 'Escape') vm.onClose()
@@ -326,6 +508,14 @@ function ContextMenu({ vm, projectId }: { vm: MenuVM; projectId: string }) {
             >
                 <div className="truncate px-2 pt-1 text-[11px] font-semibold text-slate-700">{vm.name}</div>
                 <div className="mb-1 px-2 pb-1 text-[10px] text-slate-400">{vm.kind} · 选要显示的关系边</div>
+                <div className="mb-1 flex gap-1">
+                    <button type="button" onClick={() => onSetPath('a')} className="flex-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-1 text-[11px] text-amber-800 hover:bg-amber-100" data-testid="map-path-from">
+                        设为路径起点
+                    </button>
+                    <button type="button" onClick={() => onSetPath('b')} className="flex-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-1 text-[11px] text-amber-800 hover:bg-amber-100" data-testid="map-path-to">
+                        设为路径终点
+                    </button>
+                </div>
                 <a
                     href={`/codesets/${projectId}/graph?seedq=${encodeURIComponent(vm.name)}`}
                     className="mb-1 flex w-full items-center gap-1.5 rounded border border-slate-200 px-2 py-1 text-left text-slate-600 hover:bg-slate-50"
@@ -350,49 +540,7 @@ function ContextMenu({ vm, projectId }: { vm: MenuVM; projectId: string }) {
     )
 }
 
-// Legend：读懂地图色编码——关系边色（捆绑走廊）+ 节点类型描边色（卡片）。右下角浮层、亮色清爽、
-// 默认 pointer-events-none 不挡交互；可折叠（默认展开）。
-function Legend() {
-    const [open, setOpen] = useState(true)
-    return (
-        <div className="pointer-events-auto absolute bottom-4 right-4 z-10 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[11px] text-slate-600 shadow-sm backdrop-blur-sm">
-            <button
-                className="flex w-full items-center justify-between gap-3 font-semibold text-slate-700"
-                onClick={() => setOpen((v) => !v)}
-            >
-                <span>图例</span>
-                <span className="text-slate-400">{open ? '–' : '+'}</span>
-            </button>
-            {open && (
-                <div className="mt-2 space-y-2">
-                    <div>
-                        <div className="mb-1 text-[10px] uppercase text-slate-400">关系走廊</div>
-                        {BUNDLE_LEGEND.map((it) => (
-                            <div key={it.label} className="flex items-center gap-2 py-0.5">
-                                <span className="h-[3px] w-5 rounded-full" style={{ background: it.color }} />
-                                <span>{it.label}</span>
-                            </div>
-                        ))}
-                    </div>
-                    <div>
-                        <div className="mb-1 text-[10px] uppercase text-slate-400">节点类型</div>
-                        {KIND_LEGEND.map((it) => (
-                            <div key={it.label} className="flex items-center gap-2 py-0.5">
-                                <span
-                                    className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full text-[9px] font-bold leading-none text-white"
-                                    style={{ background: it.color }}
-                                >
-                                    {it.letter}
-                                </span>
-                                <span>{it.label}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-        </div>
-    )
-}
+// （旧静态 Legend 已被 EdgeLegend 动态图例替换）
 
 // TopControls：右上角控制簇。"清除高亮"(方案 A，仅有选中态时显，与缩放无关永远够得着)+
 // "适应全图"(镜头回默认全景，与清除解耦)。统一清除入口的可见落点，配合 ESC/点背景/再点取消。
@@ -596,6 +744,7 @@ type MenuVM = {
     y: number
     name: string
     kind: string
+    symbolId: string
     options: MenuOption[]
     onToggle: (key: string) => void
     onClose: () => void
@@ -953,6 +1102,7 @@ function wireInteractions(
             y: e.point.y,
             name,
             kind,
+            symbolId: symId,
             options: baseOpts.map((o) => ({ ...o, active: active.has(o.key) })),
             onToggle: (key: string) => {
                 if (active.has(key)) active.delete(key)
@@ -1312,6 +1462,67 @@ function MapSearch({ indexRef, onPick }: { indexRef: { current: MapSearchItem[] 
                             </span>
                         </button>
                     ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
+
+// ── 动态连线图例（task 202607042257-map-redesign 批2/3）────────────────────
+// 只列当前数据真实存在的关系 + 加权计数；点击 = 图层开关；含流量阈值与热力模式。
+function EdgeLegend({ relCounts, disabled, onToggle, flowMin, onFlowMin, heatMode, onHeatMode }: {
+    relCounts: Array<{ rel: string; count: number }>
+    disabled: Set<string>
+    onToggle: (rel: string) => void
+    flowMin: number
+    onFlowMin: (value: number) => void
+    heatMode: boolean
+    onHeatMode: (value: boolean) => void
+}) {
+    const [open, setOpen] = useState(true)
+    return (
+        <div className="pointer-events-auto absolute bottom-4 right-4 z-10 w-[210px] rounded-lg border border-slate-200 bg-white/92 px-3 py-2 text-[11px] text-slate-600 shadow-sm backdrop-blur-sm" data-testid="map-edge-legend">
+            <button className="flex w-full items-center justify-between gap-3 font-semibold text-slate-700" onClick={() => setOpen((value) => !value)}>
+                <span>图例 · 关系走廊</span>
+                <span>{open ? '−' : '+'}</span>
+            </button>
+            {open && (
+                <div className="mt-1.5 space-y-1">
+                    {relCounts.length === 0 ? <p className="text-slate-400">当前无关系数据</p> : null}
+                    {relCounts.map(({ rel, count }) => (
+                        <button
+                            key={rel}
+                            type="button"
+                            onClick={() => onToggle(rel)}
+                            className={`flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-slate-50 ${disabled.has(rel) ? 'opacity-40' : ''}`}
+                            title="点击开关该类走廊"
+                        >
+                            <span className="h-[3px] w-5 rounded-full" style={{ background: focusEdgeColor(rel, true) }} />
+                            <span className="flex-1 truncate">{rel}</span>
+                            <span className="font-mono text-[10px] text-slate-400">{count}</span>
+                        </button>
+                    ))}
+                    <div className="flex items-center gap-1.5 border-t border-slate-100 pt-1.5">
+                        <span className="shrink-0 text-[10px] text-slate-400">流量 ≥ {flowMin}</span>
+                        <input type="range" min={1} max={10} value={flowMin} onChange={(event) => onFlowMin(Number(event.target.value))} className="h-1 min-w-0 flex-1 accent-slate-700" />
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => onHeatMode(!heatMode)}
+                        className={`w-full rounded border px-1.5 py-1 text-[11px] ${heatMode ? 'border-orange-300 bg-orange-50 text-orange-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                        data-testid="map-heat-toggle"
+                    >
+                        {heatMode ? '热力模式：开（flow 黄→红）' : '热力模式：关'}
+                    </button>
+                    <div className="border-t border-slate-100 pt-1.5">
+                        {KIND_LEGEND.map((item) => (
+                            <span key={item.label} className="mr-2 inline-flex items-center gap-1">
+                                <span className="inline-block h-2 w-2 rounded-full" style={{ background: item.color }} />
+                                <span className="text-[10px]">{item.label}</span>
+                            </span>
+                        ))}
+                    </div>
                 </div>
             )}
         </div>

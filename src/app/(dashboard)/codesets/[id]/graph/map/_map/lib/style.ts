@@ -443,6 +443,19 @@ export function buildLayers(wz: number): LayerSpecification[] {
         // LOD：M3 文件路（street/local）在 zRoom 前淡出后，cross bundle 接管房间层的跨楼连接（近楼发散、走廊汇聚）。
         // 画在 intra 之下：深缩放时楼内街道在上（局部细节），跨楼走廊作全局上下文。
         {
+            id: 'road-bundle-cross-casing',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: bundleFilter('cross'),
+            minzoom: zRoom,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': '#ffffff',
+                'line-width': ['+', bundleLineWidth(zRoom), 2.2] as unknown as ExpressionSpecification,
+                'line-opacity': 0.55,
+            },
+        },
+        {
             id: 'road-bundle-cross',
             type: 'line',
             source: SOURCE_ID,
@@ -450,6 +463,8 @@ export function buildLayers(wz: number): LayerSpecification[] {
             minzoom: wz + 4,
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
+                // 跨包走廊 = 架构耦合信号：虚线 + 语义色更醒目。
+                'line-dasharray': [2.4, 1.6],
                 'line-color': bundleColor(),
                 'line-width': bundleLineWidth(zRoom), // cross 段 stub=false → 全按 flow（fan 腿细/gate 走廊粗）
                 'line-opacity': interpZoom(wz + 4, 0.0, zRoom + 0.5, 0.62),
@@ -486,6 +501,20 @@ export function buildLayers(wz: number): LayerSpecification[] {
         // 楼内边捆绑（scope=intra）：文件街道网格路由 + 流量累加的合并走廊（map_router.go）。取代
         // 「每两点一条独立直线」作楼内常显路网——共享段越粗、按主导关系分色，深缩放(zRoom)才显（LOD）。
         // road-call(每边 intra 直线)已降为 focus-only（下方）：常显由 bundle 承担、click-to-trace 仍用 relEdge。
+        {
+            // 白色 casing：提对比让语义色走廊从底图浮出（连线可读性五件套）。
+            id: 'road-bundle-intra-casing',
+            type: 'line',
+            source: SOURCE_ID,
+            filter: bundleFilter('intra'),
+            minzoom: zRoom,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+                'line-color': '#ffffff',
+                'line-width': ['+', bundleLineWidth(zRoom), 2.2] as unknown as ExpressionSpecification,
+                'line-opacity': 0.55,
+            },
+        },
         {
             id: 'road-bundle-intra',
             type: 'line',
