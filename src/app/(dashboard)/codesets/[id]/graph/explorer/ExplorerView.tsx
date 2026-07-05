@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { Boxes, Camera, Download, ExternalLink, Filter, Layers, Link2, Loader2, Maximize2, RotateCcw, RotateCw, Route, ScanSearch, Search, TerminalSquare, Trash2, Waypoints } from 'lucide-react'
+import { Boxes, Camera, Download, ExternalLink, Filter, Layers, LayoutGrid, Link2, Loader2, Maximize2, RotateCcw, RotateCw, Route, ScanSearch, Search, TerminalSquare, Trash2, Waypoints } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,7 +21,7 @@ import { detectAnomalies } from './lib/graphAlgos'
 import { OVERLAY_LABELS, fetchOverlayData } from './lib/overlays'
 import { deleteSnapshot, downloadDataURL, exportCanvasCSV, exportSnapshotJSON, listSnapshots, parseSnapshotJSON, saveSnapshot, type ExplorerSnapshot } from './lib/snapshots'
 import { parseExplorerURL, writeExplorerURL } from './lib/urlState'
-import { useExplorerStore, type ExplorerOverlayKind } from './lib/explorerStore'
+import { useExplorerStore, type ExplorerLayoutMode, type ExplorerOverlayKind, type ExplorerPropFilter } from './lib/explorerStore'
 
 const PAGE_SIZE = 20
 
@@ -78,7 +78,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     const [pathOpen, setPathOpen] = useState(false)
     const [pathFrom, setPathFrom] = useState<PathSlot | null>(null)
     const [pathTo, setPathTo] = useState<PathSlot | null>(null)
-    const [panelOpen, setPanelOpen] = useState<'filter' | 'overlay' | 'snapshot' | 'export' | null>(null)
+    const [panelOpen, setPanelOpen] = useState<'filter' | 'overlay' | 'snapshot' | 'export' | 'layout' | null>(null)
     const [consoleOpen, setConsoleOpen] = useState(false)
     const [snapshots, setSnapshots] = useState<ExplorerSnapshot[]>([])
     const canvasApi = useRef<ExplorerCanvasAPI | null>(null)
@@ -91,6 +91,10 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     const setFilterMode = useExplorerStore((state) => state.setFilterMode)
     const setOverlay = useExplorerStore((state) => state.setOverlay)
     const removeNodes = useExplorerStore((state) => state.removeNodes)
+    const layoutMode = useExplorerStore((state) => state.layoutMode)
+    const setLayoutMode = useExplorerStore((state) => state.setLayoutMode)
+    const propFilters = useExplorerStore((state) => state.propFilters)
+    const setPropFilters = useExplorerStore((state) => state.setPropFilters)
 
     const communitiesQuery = useQuery({
         queryKey: ['explorer-communities', projectId],
@@ -201,6 +205,18 @@ export function ExplorerView({ projectId }: { projectId: string }) {
             })
             .catch((error: unknown) => setNotice(error instanceof Error ? error.message : '补边失败'))
             .finally(() => setExpanding(false))
+    }
+
+    // QA/text2graph：LLM 生成 Cypher 抽取的子图直接合并上图（节点已是 elementId 空间）。
+    const mergeGraphData = (graphNodes: GraphNode[], graphEdges: import('@/lib/api').GraphEdge[]) => {
+        if (graphNodes.length === 0) return
+        const state = useExplorerStore.getState()
+        if (state.mode === 'overview') state.clear()
+        useExplorerStore.getState().addEntities(
+            graphNodes.map((node) => ({ ...node, layout_x: node.layout_x ?? jitter(320), layout_y: node.layout_y ?? jitter(320) })),
+            graphEdges,
+        )
+        requestFit()
     }
 
     // 路径合并上图：all-paths 结果节点带 element_id，经 subgraph 取全详情。
@@ -447,6 +463,9 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                         <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={requestFit} title={t('toolbarFit')}>
                             <Maximize2 className="h-3.5 w-3.5" />
                         </Button>
+                        <Button type="button" size="sm" variant={panelOpen === 'layout' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'layout' ? null : 'layout')} title="布局切换" data-testid="explorer-layout-btn">
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                        </Button>
                         <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={undo} title={t('toolbarUndo')}>
                             <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
@@ -486,6 +505,21 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                         {expanding ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin text-gray-400" /> : null}
                     </div>
 
+                    {panelOpen === 'layout' ? (
+                        <div className="absolute left-3 top-14 z-20 w-[170px] rounded-xl border border-gray-200 bg-white p-2 shadow-lg" data-testid="explorer-layout-panel">
+                            {([['preset', '预设（固化坐标）'], ['force', '力导向 Force'], ['dagre', '层级 Dagre'], ['circular', '环形 Circular'], ['radial', '辐射 Radial'], ['grid', '网格 Grid']] as Array<[ExplorerLayoutMode, string]>).map(([modeKey, label]) => (
+                                <button
+                                    key={modeKey}
+                                    type="button"
+                                    onClick={() => { setLayoutMode(modeKey); setPanelOpen(null) }}
+                                    className={cn('block w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-gray-100', layoutMode === modeKey ? 'bg-gray-950 text-white hover:bg-gray-950' : 'text-gray-700')}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    ) : null}
+
                     {panelOpen === 'filter' ? (
                         <div className="absolute left-3 top-14 z-20 w-[260px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg" data-testid="explorer-filter-panel">
                             <div className="mb-2 flex items-center justify-between">
@@ -521,7 +555,8 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                                         </button>
                                     ))}
                             </div>
-                            <p className="mt-2 text-[10px] text-gray-400">置灰保留上下文，隐藏彻底移出画布（含关联边）。</p>
+                            <PropFilterEditor filters={propFilters} onChange={setPropFilters} />
+                            <p className="mt-2 text-[10px] text-gray-400">置灰保留上下文，隐藏彻底移出画布（含关联边）；属性条件为 AND 组合。</p>
                         </div>
                     ) : null}
 
@@ -583,7 +618,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                     ) : null}
 
                     {consoleOpen ? (
-                        <ConsoleDrawer projectId={projectId} onClose={() => setConsoleOpen(false)} onMergeElements={mergePath} />
+                        <ConsoleDrawer projectId={projectId} onClose={() => setConsoleOpen(false)} onMergeElements={mergePath} onMergeGraph={mergeGraphData} />
                     ) : null}
 
                     {notice ? (
@@ -880,5 +915,38 @@ function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: strin
                 )}
             </div>
         </aside>
+    )
+}
+
+
+// 属性条件过滤编辑器：字段 × 操作符 × 值 的 AND 管道（Nebula Vertex Filter 范式）。
+function PropFilterEditor({ filters, onChange }: { filters: ExplorerPropFilter[]; onChange: (filters: ExplorerPropFilter[]) => void }) {
+    const [draft, setDraft] = useState<ExplorerPropFilter>({ field: 'complexity', op: '>', value: '' })
+    return (
+        <div className="mt-2 border-t border-gray-100 pt-2" data-testid="explorer-prop-filter">
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">属性条件</p>
+            {filters.map((filter, index) => (
+                <div key={index} className="mb-1 flex items-center gap-1 text-[11px] text-gray-700">
+                    <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono">{filter.field} {filter.op} {filter.value}</span>
+                    <button type="button" className="text-gray-400 hover:text-red-600" onClick={() => onChange(filters.filter((_, filterIndex) => filterIndex !== index))}>×</button>
+                </div>
+            ))}
+            <div className="flex items-center gap-1">
+                <select value={draft.field} onChange={(event) => setDraft({ ...draft, field: event.target.value as ExplorerPropFilter['field'] })} className="h-6 rounded border border-gray-200 bg-gray-50 px-1 text-[11px]">
+                    {['complexity', 'line_count', 'name', 'file', 'qualified_name'].map((field) => <option key={field} value={field}>{field}</option>)}
+                </select>
+                <select value={draft.op} onChange={(event) => setDraft({ ...draft, op: event.target.value as ExplorerPropFilter['op'] })} className="h-6 rounded border border-gray-200 bg-gray-50 px-1 text-[11px]">
+                    {['>', '>=', '<', '<=', '=', 'contains'].map((op) => <option key={op} value={op}>{op}</option>)}
+                </select>
+                <input value={draft.value} onChange={(event) => setDraft({ ...draft, value: event.target.value })} placeholder="值" className="h-6 w-16 rounded border border-gray-200 bg-white px-1.5 text-[11px]" />
+                <button
+                    type="button"
+                    className="h-6 rounded border border-gray-200 px-1.5 text-[11px] text-gray-600 hover:bg-gray-100"
+                    onClick={() => { if (draft.value.trim()) { onChange([...filters, { ...draft, value: draft.value.trim() }]); setDraft({ ...draft, value: '' }) } }}
+                >
+                    加
+                </button>
+            </div>
+        </div>
     )
 }

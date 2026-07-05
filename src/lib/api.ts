@@ -211,6 +211,16 @@ export interface GraphAllPathsResponse {
     truncated: boolean;
 }
 
+export interface GraphQAResponse {
+    answer: string;
+    cypher: string;
+    columns?: string[];
+    rows?: unknown[][];
+    total_rows: number;
+    error?: string;
+    graph?: { nodes: GraphNode[]; edges: GraphEdge[] } | null;
+}
+
 export interface CFGBlock {
     id: string;
     index: number;
@@ -2494,6 +2504,11 @@ export const api = {
         },
         subgraph: (projectId: string, ids: string[]) =>
             fetchApi<GraphSubgraphResponse>(`/projects/${projectId}/graph/subgraph?ids=${encodeURIComponent(ids.join(','))}`),
+        qa: (projectId: string, question: string) =>
+            fetchApi<GraphQAResponse>(`/projects/${projectId}/graph/qa`, {
+                method: 'POST',
+                body: JSON.stringify({ question }),
+            }),
         communityMembers: (projectId: string, communityId: string, limit?: number) =>
             fetchApi<GraphSubgraphResponse>(`/projects/${projectId}/graph/communities/${encodeURIComponent(communityId)}/members${limit ? `?limit=${limit}` : ''}`),
         allPaths: (projectId: string, params: { from: string; to: string; maxDepth?: number; limit?: number }) => {

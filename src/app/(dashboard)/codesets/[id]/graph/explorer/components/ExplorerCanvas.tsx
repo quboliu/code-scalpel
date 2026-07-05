@@ -3,7 +3,16 @@
 import { useEffect, useRef } from 'react'
 import { Graph } from '@antv/g6'
 
-import { useExplorerStore } from '../lib/explorerStore'
+import { nodeMatchesPropFilters, useExplorerStore, type ExplorerLayoutMode } from '../lib/explorerStore'
+
+// G6 v5 内建布局注册表；preset = 直接用数据坐标（后端固化布局/抖动），不跑算法。
+const LAYOUT_SPECS: Record<Exclude<ExplorerLayoutMode, 'preset'>, Record<string, unknown>> = {
+    force: { type: 'force', preventOverlap: true, linkDistance: 120 },
+    dagre: { type: 'dagre', rankdir: 'TB', nodesep: 24, ranksep: 48 },
+    circular: { type: 'circular' },
+    radial: { type: 'radial', unitRadius: 140, preventOverlap: true },
+    grid: { type: 'grid' },
+}
 
 export interface ExplorerCanvasAPI {
     toDataURL: () => Promise<string>
@@ -44,6 +53,9 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }:
     const filterMode = useExplorerStore((state) => state.filterMode)
     const overlayKind = useExplorerStore((state) => state.overlayKind)
     const overlayData = useExplorerStore((state) => state.overlayData)
+    const layoutMode = useExplorerStore((state) => state.layoutMode)
+    const propFilters = useExplorerStore((state) => state.propFilters)
+    const prevLayoutRef = useRef<ExplorerLayoutMode>('preset')
 
     useEffect(() => {
         if (!containerRef.current) return
@@ -129,14 +141,15 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }:
         const hidden = new Set<string>()
         const g6Nodes = Object.values(nodes)
             .filter((node) => {
-                if (node.kind === 'entity' && typeOff[node.type] && filterMode === 'hide') {
+                const off = node.kind === 'entity' && (typeOff[node.type] || !nodeMatchesPropFilters(node, propFilters))
+                if (off && filterMode === 'hide') {
                     hidden.add(node.id)
                     return false
                 }
                 return true
             })
             .map((node) => {
-                const dimmed = node.kind === 'entity' && typeOff[node.type] && filterMode === 'dim'
+                const dimmed = node.kind === 'entity' && filterMode === 'dim' && (typeOff[node.type] || !nodeMatchesPropFilters(node, propFilters))
                 const style: Record<string, unknown> = {
                     x: node.x ?? 0,
                     y: node.y ?? 0,
@@ -172,11 +185,22 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }:
                 data: { type: edge.type },
                 style: { lineWidth: edge.width ?? 1 },
             }))
+        // 布局：preset 用数据坐标；其余交给 G6 布局算法（render 时应用）。
+        const layoutChanged = prevLayoutRef.current !== layoutMode
+        prevLayoutRef.current = layoutMode
+        if (layoutMode === 'preset') {
+            graph.setLayout(undefined as never)
+        } else {
+            graph.setLayout(LAYOUT_SPECS[layoutMode] as never)
+        }
         graph.setData({ nodes: g6Nodes, edges: g6Edges })
         void graph
             .render()
             .then(() => {
                 if (graph.destroyed) return
+                if (layoutChanged) {
+                    void graph.fitView()
+                }
                 // fit 必须在异步 render 完成后执行，否则用旧场景视口（种子上图后
                 // 画布看似空白的根因）。render 后消费最新的 fitSignal。
                 const wanted = useExplorerStore.getState().fitSignal
@@ -189,7 +213,7 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }:
             .catch(() => {
                 // render 竞态（快速卸载）时静默；正常路径不会走到这里。
             })
-    }, [nodes, edges, typeOff, filterMode, overlayKind, overlayData])
+    }, [nodes, edges, typeOff, filterMode, overlayKind, overlayData, layoutMode, propFilters])
 
     useEffect(() => {
         const graph = graphRef.current

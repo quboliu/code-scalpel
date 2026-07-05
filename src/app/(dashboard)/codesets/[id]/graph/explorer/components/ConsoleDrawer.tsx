@@ -7,7 +7,7 @@ import { cypher } from '@codemirror/legacy-modes/mode/cypher'
 import { Loader2, Play, TerminalSquare, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { api, ApiError, type CypherQueryResponse } from '@/lib/api'
+import { api, ApiError, type CypherQueryResponse, type GraphEdge, type GraphNode, type GraphQAResponse } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 import { CYPHER_TEMPLATES, renderTemplate, type CypherTemplate } from '../lib/cypherTemplates'
@@ -27,10 +27,11 @@ interface ConsoleDrawerProps {
     projectId: string
     onClose: () => void
     onMergeElements: (elementIds: string[]) => void
+    onMergeGraph: (nodes: GraphNode[], edges: GraphEdge[]) => void
 }
 
 // Cypher Console：专家逃生舱（后端只读校验 + 限流 1rps/burst3 + 200 行上限）。
-export function ConsoleDrawer({ projectId, onClose, onMergeElements }: ConsoleDrawerProps) {
+export function ConsoleDrawer({ projectId, onClose, onMergeElements, onMergeGraph }: ConsoleDrawerProps) {
     const [source, setSource] = useState('MATCH (n:Function {project_id: $projectId})\nRETURN n.name AS name, n.complexity AS complexity\nORDER BY n.complexity DESC LIMIT 10')
     const [template, setTemplate] = useState<CypherTemplate | null>(null)
     const [paramValues, setParamValues] = useState<Record<string, string>>({})
@@ -38,6 +39,28 @@ export function ConsoleDrawer({ projectId, onClose, onMergeElements }: ConsoleDr
     const [error, setError] = useState<string | null>(null)
     const [result, setResult] = useState<CypherQueryResponse | null>(null)
     const [history, setHistory] = useState<string[]>(readHistory)
+    // text2graph：自然语言 → 后端 /graph/qa（LLM 生成 Cypher + 子图抽取）→ 图上画布 + 展示 Cypher。
+    const [question, setQuestion] = useState('')
+    const [asking, setAsking] = useState(false)
+    const [qaResult, setQaResult] = useState<GraphQAResponse | null>(null)
+    const [qaError, setQaError] = useState<string | null>(null)
+
+    const ask = () => {
+        const trimmed = question.trim()
+        if (!trimmed || asking) return
+        setAsking(true)
+        setQaError(null)
+        setQaResult(null)
+        api.graph
+            .qa(projectId, trimmed)
+            .then((data) => {
+                setQaResult(data)
+                if (data.cypher) setSource(data.cypher)
+                if (data.graph && data.graph.nodes.length > 0) onMergeGraph(data.graph.nodes, data.graph.edges)
+            })
+            .catch((err: unknown) => setQaError(err instanceof Error ? err.message : '问图失败'))
+            .finally(() => setAsking(false))
+    }
 
     const extensions = useMemo(() => [StreamLanguage.define(cypher)], [])
 
@@ -127,6 +150,36 @@ export function ConsoleDrawer({ projectId, onClose, onMergeElements }: ConsoleDr
                 </span>
             </div>
 
+            <div className="flex items-center gap-1.5 border-b border-gray-100 bg-gray-50/60 px-3 py-2">
+                <span className="shrink-0 text-[11px] font-medium text-gray-500">问图</span>
+                <input
+                    value={question}
+                    onChange={(event) => setQuestion(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === 'Enter') ask() }}
+                    placeholder="自然语言描述需求，如：谁调用了 Scan？哪些函数复杂度最高？"
+                    className="h-7 min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 text-xs outline-none focus:border-gray-400"
+                    data-testid="console-ask-input"
+                />
+                <Button type="button" size="sm" className="h-7 gap-1 px-2.5 text-xs" disabled={asking || !question.trim()} onClick={ask} data-testid="console-ask-btn">
+                    {asking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '生成图'}
+                </Button>
+                {asking ? <span className="shrink-0 text-[10px] text-gray-400">LLM 生成中…</span> : null}
+            </div>
+            {qaError ? <p className="border-b border-red-100 bg-red-50 px-3 py-1.5 text-[11px] text-red-700">{qaError}</p> : null}
+            {qaResult ? (
+                <div className="border-b border-gray-100 bg-white px-3 py-2 text-[11px]" data-testid="console-qa-result">
+                    <div className="flex items-center justify-between">
+                        <span className="font-semibold text-gray-700">生成的 Cypher（已填入编辑器）</span>
+                        <span className="text-gray-400">
+                            {qaResult.graph && qaResult.graph.nodes.length > 0
+                                ? `子图 ${qaResult.graph.nodes.length} 节点 / ${qaResult.graph.edges.length} 边，已上画布`
+                                : `${qaResult.total_rows} 行结果，无子图`}
+                        </span>
+                    </div>
+                    <pre className="mt-1 max-h-20 overflow-auto rounded bg-gray-50 p-1.5 font-mono text-[10px] leading-4 text-gray-700">{qaResult.cypher || '（后端未返回 Cypher）'}</pre>
+                    {qaResult.answer ? <p className="mt-1 max-h-16 overflow-auto leading-4 text-gray-600">{qaResult.answer}</p> : null}
+                </div>
+            ) : null}
             {template ? (
                 <div className="flex flex-wrap items-end gap-2 border-b border-gray-100 bg-gray-50 px-3 py-2">
                     <span className="text-[11px] font-medium text-gray-600">{template.label}</span>

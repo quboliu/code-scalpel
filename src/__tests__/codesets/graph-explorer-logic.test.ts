@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { CYPHER_TEMPLATES, renderTemplate } from '@/app/(dashboard)/codesets/[id]/graph/explorer/lib/cypherTemplates'
 import { detectAnomalies } from '@/app/(dashboard)/codesets/[id]/graph/explorer/lib/graphAlgos'
-import { edgeId, entityNodeFromApi, useExplorerStore } from '@/app/(dashboard)/codesets/[id]/graph/explorer/lib/explorerStore'
+import { edgeId, entityNodeFromApi, nodeMatchesPropFilters, useExplorerStore } from '@/app/(dashboard)/codesets/[id]/graph/explorer/lib/explorerStore'
 import { parseExplorerURL } from '@/app/(dashboard)/codesets/[id]/graph/explorer/lib/urlState'
 
 function node(id: string) {
@@ -83,5 +83,23 @@ describe('parseExplorerURL', () => {
         expect(state).toEqual({ seed: '4:x:1', depth: 2, overlay: 'complexity' })
         const bad = parseExplorerURL(new URLSearchParams('depth=99&overlay=hack'))
         expect(bad).toEqual({})
+    })
+})
+
+describe('nodeMatchesPropFilters', () => {
+    const complexNode = entityNodeFromApi({ id: 'x', type: 'Function', name: 'Handle', properties: { complexity: 12, file: 'pkg/api/handler.go' } })
+    it('数值比较与文本 contains（AND 组合）', () => {
+        expect(nodeMatchesPropFilters(complexNode, [{ field: 'complexity', op: '>', value: '10' }])).toBe(true)
+        expect(nodeMatchesPropFilters(complexNode, [{ field: 'complexity', op: '<', value: '10' }])).toBe(false)
+        expect(nodeMatchesPropFilters(complexNode, [
+            { field: 'complexity', op: '>=', value: '12' },
+            { field: 'file', op: 'contains', value: 'api' },
+        ])).toBe(true)
+        expect(nodeMatchesPropFilters(complexNode, [{ field: 'name', op: 'contains', value: 'handle' }])).toBe(true)
+        expect(nodeMatchesPropFilters(complexNode, [{ field: 'name', op: 'contains', value: 'zzz' }])).toBe(false)
+    })
+    it('缺字段的数值比较不命中', () => {
+        const bare = entityNodeFromApi({ id: 'y', type: 'Function', name: 'y' })
+        expect(nodeMatchesPropFilters(bare, [{ field: 'complexity', op: '>', value: '1' }])).toBe(false)
     })
 })
