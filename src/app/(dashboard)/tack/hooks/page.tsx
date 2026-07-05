@@ -110,10 +110,10 @@ function HookRow({ hook, pending, onToggle, zh }: { hook: Hook; pending: boolean
             <span className={hook.enabled ? 'h-1.5 w-1.5 flex-none rounded-full bg-emerald-500' : 'h-1.5 w-1.5 flex-none rounded-full bg-gray-300'} />
             <div className="min-w-0 flex-1">
                 <p className="truncate font-mono text-[13px] text-gray-900 dark:text-gray-100">{hook.event_type}</p>
-                <p className="truncate text-xs text-gray-400">
+                <p className="truncate text-xs text-gray-600 dark:text-gray-300">
                     → {hook.target} {hook.target_id?.slice(0, 8)}
                 </p>
-                <p className="truncate text-xs text-gray-400">
+                <p className="truncate text-xs text-gray-500 dark:text-gray-400">
                     {zh ? '上次' : 'last'}: {hook.last_triggered_at ? hook.last_triggered_at.slice(0, 19) : zh ? '从未' : 'never'}
                     {hook.filter && <span> · filter {hook.filter}</span>}
                 </p>

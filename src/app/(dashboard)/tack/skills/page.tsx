@@ -366,7 +366,7 @@ function SkillCard({
                     {skill.prompt && (
                         <section>
                             <h4 className="mb-2 text-[12px] font-semibold text-neutral-900">{zh ? '角色定义' : 'Role prompt'}</h4>
-                            <pre className="max-h-[300px] overflow-auto whitespace-pre-wrap rounded-lg border border-black/[0.06] bg-neutral-50 p-3 text-[11px] leading-5 text-neutral-600">
+                            <pre className="max-h-[300px] overflow-auto whitespace-pre-wrap rounded-lg border border-black/[0.06] bg-neutral-50 p-3 text-xs leading-5 text-neutral-700">
                                 {skill.prompt}
                             </pre>
                         </section>

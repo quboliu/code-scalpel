@@ -328,7 +328,7 @@ export default function ModelsPage() {
                                                             </div>
                                                             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
                                                                 {fn.params.map((param) => (
-                                                                    <label key={param} className="flex items-center gap-1.5 text-[11px] font-medium text-gray-600">
+                                                                    <label key={param} className="flex items-center gap-1.5 text-xs font-medium text-gray-700">
                                                                         {zh ? PARAM_DEFS[param].zh : PARAM_DEFS[param].en}
                                                                         <input
                                                                             value={binding.params[param] ?? ''}

@@ -309,7 +309,7 @@ function MemoryRow({
                     </span>
                 </div>
                 <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{memory.title || (zh ? '(未命名)' : '(untitled)')}</p>
-                <p className="mt-0.5 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">{memory.content}</p>
+                <p className="mt-0.5 line-clamp-2 text-[13px] text-gray-600 dark:text-gray-300">{memory.content}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
                     {memory.project_id && <span className="font-mono">proj {memory.project_id.slice(0, 8)}</span>}
                     <span>· {memory.use_count} {zh ? '次使用' : 'uses'}</span>

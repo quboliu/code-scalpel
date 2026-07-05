@@ -217,9 +217,9 @@ export default function TasksAgentPage() {
                     <EmptyInline>{t('agent.obs.noSessions')}</EmptyInline>
                 ) : (
                     <div className="overflow-x-auto" data-testid="agent-sessions-table">
-                        <table className="w-full text-left text-[12px]">
+                        <table className="w-full text-left text-[13px]">
                             <thead>
-                                <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wide text-gray-400">
+                                <tr className="border-b border-gray-200 text-[11px] uppercase tracking-wide text-gray-500">
                                     <th className="py-1.5 pr-3 font-semibold">{zh ? '状态' : 'Status'}</th>
                                     <th className="py-1.5 pr-3 font-semibold">{zh ? '项目' : 'Project'}</th>
                                     <th className="py-1.5 pr-3 font-semibold">{zh ? '类型/策略' : 'Type / strategy'}</th>
