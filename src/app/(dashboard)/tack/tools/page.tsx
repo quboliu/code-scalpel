@@ -211,6 +211,7 @@ export default function ToolsPage() {
                             const stats = toolStats.get(tool.name)
                             const isOpen = expanded.has(tool.name)
                             const errRate = stats && stats.call_count > 0 ? stats.error_rate : 0
+                            const params = tool.parameters ?? []
                             return (
                                 <div key={tool.name} className="border-b border-gray-50 last:border-0">
                                     <button type="button" onClick={() => toggle(tool.name)} className="grid w-full grid-cols-[minmax(0,2.2fr)_90px_70px_70px_70px_60px] items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-gray-50">
@@ -229,11 +230,11 @@ export default function ToolsPage() {
                                         <span className={`text-right font-mono text-[11px] tabular-nums ${errRate > 0.2 ? 'font-semibold text-red-600' : errRate > 0 ? 'text-amber-600' : 'text-gray-400'}`}>
                                             {stats && stats.call_count > 0 ? `${Math.round(errRate * 100)}%` : '—'}
                                         </span>
-                                        <span className="text-right text-[10px] text-gray-400">{tool.parameters.length} {zh ? '参数' : 'args'}</span>
+                                        <span className="text-right text-[10px] text-gray-400">{params.length} {zh ? '参数' : 'args'}</span>
                                     </button>
                                     {isOpen ? (
                                         <div className="border-t border-gray-100 bg-gray-50/50 px-4 py-2.5">
-                                            {tool.parameters.length === 0 ? (
+                                            {params.length === 0 ? (
                                                 <p className="text-[11px] text-gray-400">{zh ? '无参数' : 'No parameters'}</p>
                                             ) : (
                                                 <table className="w-full text-left text-[11px]">
@@ -246,7 +247,7 @@ export default function ToolsPage() {
                                                         </tr>
                                                     </thead>
                                                     <tbody>
-                                                        {tool.parameters.map((param) => (
+                                                        {params.map((param) => (
                                                             <tr key={param.name} className="border-t border-gray-100">
                                                                 <td className="py-1 pr-3 font-mono text-gray-800">{param.name}</td>
                                                                 <td className="py-1 pr-3 font-mono text-gray-500">{param.type}</td>
