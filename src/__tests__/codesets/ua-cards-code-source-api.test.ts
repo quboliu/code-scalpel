@@ -25,7 +25,7 @@ describe('Cards UA code source API', () => {
 
     it('loads and adapts a native UA code graph from the first available endpoint', async () => {
         window.localStorage.setItem('token', 'test-token')
-        const fetchMock = vi.fn(async () => new Response(JSON.stringify({ codeGraph: codeGraphFixture() }), {
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ codeGraph: codeGraphFixture() }), {
             status: 200,
             headers: { 'content-type': 'application/json' },
         }))
@@ -43,7 +43,7 @@ describe('Cards UA code source API', () => {
     })
 
     it('falls through missing endpoints and keeps the page on GeoJSON fallback', async () => {
-        const fetchMock = vi.fn(async () => new Response('', { status: 404 }))
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response('', { status: 404 }))
         vi.stubGlobal('fetch', fetchMock)
 
         const result = await fetchOptionalCardsUaCodeGraph('project-1')

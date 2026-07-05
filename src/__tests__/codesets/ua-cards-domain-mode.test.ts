@@ -63,10 +63,8 @@ describe('Cards domain mode foundation', () => {
         const locale = getCardsLocale('zh')
         const overview = buildCardsDomainOverview(model, locale)
 
-        const packageOff = {
-            ...createInitialFilterState(model),
-            nodeKinds: { package: false, file: true, symbol: true },
-        }
+        const packageOff = createInitialFilterState(model)
+        packageOff.nodeKinds = { ...packageOff.nodeKinds, package: false, file: true, symbol: true }
         expect(filterCardsDomainSlice(overview, packageOff, model).nodes).toHaveLength(0)
 
         const layerOnly = createInitialFilterState(model)
@@ -82,10 +80,8 @@ describe('Cards domain mode foundation', () => {
         expect(filterCardsDomainSlice(overview, edgeOff, model).edges).toHaveLength(0)
 
         const detail = buildCardsDomainDetail(model.layers[0], locale)
-        const fileOff = {
-            ...createInitialFilterState(model),
-            nodeKinds: { package: true, file: false, symbol: true },
-        }
+        const fileOff = createInitialFilterState(model)
+        fileOff.nodeKinds = { ...fileOff.nodeKinds, package: true, file: false, symbol: true }
         const detailFiltered = filterCardsDomainSlice(detail, fileOff, model)
         expect(detailFiltered.nodes.map((node) => node.data.kind)).toEqual(['flow'])
         expect(detailFiltered.edges).toHaveLength(0)

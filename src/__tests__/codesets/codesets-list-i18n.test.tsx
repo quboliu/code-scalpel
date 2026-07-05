@@ -6,8 +6,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import ProjectsPage from '@/app/(dashboard)/codesets/page'
 import { CODESETS_ANALYSIS_POLL_INTERVAL_MS, shouldPollCodesetsList } from '@/lib/codesets-list-refresh'
 import { I18nProvider } from '@/lib/i18n'
-import { api } from '@/lib/api'
+import { api, type Project } from '@/lib/api'
 import zhMessages from '../../../messages/zh.json'
+
+type CodesetProjectFixture = Project & {
+    analysis_status?: 'failed' | 'analyzing' | 'analyzed' | 'none'
+    stats?: {
+        entities_total?: number
+        files?: number
+    }
+    file_count?: number
+    languages?: Record<string, number>
+    frameworks?: { name: string; entity_count?: number }[]
+    has_tests?: boolean
+    license?: string
+}
 
 vi.mock('@/lib/api', () => ({
     api: {
@@ -71,28 +84,30 @@ describe('codesets list i18n', () => {
     })
 
     it('localizes the filter surface and card metadata in Chinese', async () => {
+        const project: CodesetProjectFixture = {
+            id: 'polyglot-1',
+            owner_id: 'u1',
+            name: 'polyglot-repo',
+            description: 'Fixture project',
+            visibility: 'private',
+            source_type: 'zip_upload',
+            language: 'polyglot',
+            created_at: '2026-07-03T00:00:00Z',
+            updated_at: '2026-07-03T00:00:00Z',
+            analysis_status: 'analyzed',
+            stats: { entities_total: 1200, files: 3 },
+            file_count: 3,
+            languages: {},
+            frameworks: [],
+            has_tests: true,
+            license: 'MIT',
+        }
+
         vi.mocked(api.projects.listAll).mockResolvedValue({
             total: 1,
-            projects: [
-                {
-                    id: 'polyglot-1',
-                    owner_id: 'u1',
-                    name: 'polyglot-repo',
-                    description: 'Fixture project',
-                    visibility: 'private',
-                    source_type: 'zip_upload',
-                    language: 'polyglot',
-                    created_at: '2026-07-03T00:00:00Z',
-                    updated_at: '2026-07-03T00:00:00Z',
-                    analysis_status: 'analyzed',
-                    stats: { entities_total: 1200, files: 3 },
-                    file_count: 3,
-                    languages: {},
-                    frameworks: [],
-                    has_tests: true,
-                    license: 'MIT',
-                },
-            ],
+            page: 1,
+            page_size: 100,
+            projects: [project],
         })
 
         const { container } = renderPage()

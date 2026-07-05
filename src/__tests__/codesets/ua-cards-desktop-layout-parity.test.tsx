@@ -45,7 +45,6 @@ describe('Cards desktop layout parity', () => {
                 activePreset={preset}
                 activeAccent={accent}
                 themePresets={[preset]}
-                viewSwitch={<button type="button">map</button>}
                 activeLayer={activeLayer}
                 activePackage={activePackage}
                 graphViewMode="structural"

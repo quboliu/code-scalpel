@@ -67,7 +67,7 @@ function renderControls(overrides?: {
                 personaMode="overview"
                 tourActive={false}
                 filters={{
-                    nodeKinds: { package: true, file: true, symbol: true },
+                    nodeKinds: { container: true, package: true, file: true, symbol: true, portal: true },
                     complexities: { simple: true, moderate: true, complex: true },
                     layerIds: new Set(['Runtime']),
                     edgeCategories: {

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
+import type { AbstractIntlMessages } from 'next-intl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import TasksServicesPage from '@/app/(dashboard)/tasks/services/page'
 import { I18nProvider } from '@/lib/i18n'
@@ -119,8 +120,9 @@ function renderPage(locale: 'en' | 'zh') {
         },
     })
 
+    // __items 是自建 i18n wrapper 的数组约定，next-intl 类型需在 Provider 边界转换。
     return render(
-        <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
+        <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale] as unknown as AbstractIntlMessages}>
             <I18nProvider>
                 <QueryClientProvider client={queryClient}>
                     <TasksServicesPage />

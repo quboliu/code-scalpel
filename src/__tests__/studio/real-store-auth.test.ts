@@ -12,7 +12,7 @@ describe('realStore auth forwarding', () => {
 
     it('sends the current localStorage token to the /api/cs proxy', async () => {
         window.localStorage.setItem('token', 'current-user-token')
-        const fetchMock = vi.fn(async () => new Response(JSON.stringify({ nodes: [] }), {
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ nodes: [] }), {
             headers: { 'content-type': 'application/json' },
         }))
         vi.stubGlobal('fetch', fetchMock)

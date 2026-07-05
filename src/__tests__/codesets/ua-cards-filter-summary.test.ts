@@ -66,15 +66,42 @@ describe('ua cards filter summary', () => {
 })
 
 function modelWithLayers(count: number): CardsGraphModel {
+    const layers: CardsGraphModel['layers'] = Array.from({ length: count }, (_, index) => ({
+        id: `layer-${index + 1}`,
+        nodeId: `node:layer-${index + 1}`,
+        title: `Layer ${index + 1}`,
+        color: '#d4a574',
+        packages: [],
+        packageCount: 0,
+        fileCount: 0,
+        symbolCount: 0,
+    }))
+
     return {
-        layers: Array.from({ length: count }, (_, index) => ({
-            id: `layer-${index + 1}`,
-            title: `Layer ${index + 1}`,
-            color: '#d4a574',
-            packages: [],
-            packageCount: 0,
-            fileCount: 0,
-            symbolCount: 0,
-        })),
-    } as CardsGraphModel
+        nodes: [],
+        edges: [],
+        overviewNodes: [],
+        overviewEdges: [],
+        packageOverviewByLayer: new Map(),
+        layerByPackage: new Map(),
+        detailByPackage: new Map(),
+        layers,
+        packages: [],
+        files: [],
+        symbols: [],
+        relations: [],
+        nodeToSelection: new Map(),
+        neighborsByNode: new Map(),
+        edgeIdsByNode: new Map(),
+        stats: {
+            packages: 0,
+            files: 0,
+            symbols: 0,
+            renderedSymbols: 0,
+            hiddenSymbols: 0,
+            relations: 0,
+            renderedRelations: 0,
+        },
+        issues: [],
+    }
 }
