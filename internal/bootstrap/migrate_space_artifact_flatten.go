@@ -284,9 +284,10 @@ func rewriteArtifactMetaPaths(ctx context.Context, db *gorm.DB) error {
 		ArtifactMeta string
 	}
 	var rows []metaRow
+	// artifact_meta 是 jsonb，PG 没有 jsonb 的 LIKE 操作符——CAST 成 TEXT 再筛。
 	if err := db.WithContext(ctx).Model(&models.ArtifactRun{}).
 		Select("id", "artifact_meta").
-		Where("artifact_meta LIKE ?", "%artifacts/%").
+		Where("CAST(artifact_meta AS TEXT) LIKE ?", "%artifacts/%").
 		Find(&rows).Error; err != nil {
 		return err
 	}
