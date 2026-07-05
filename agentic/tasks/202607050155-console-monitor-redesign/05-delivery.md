@@ -17,3 +17,7 @@
 - tasks/routines：每条例程加近期运行 StatusStrip 色带（hover 状态/耗时/时间）
 - memory：筛选转纵向 rail（范围/类型/来源）；models：池条目加 provider 可用性状态点
 - 查漏已补 3 项（tokens_by_phase / 运行色带 / provider 可用性）；建议后续监控点：例程下次运行倒计时列、Profile 卡观测专区（getProfileCards 数据已有）、队列深度趋势入时序端点
+
+## 追加交付（色彩语义系统，2026-07-05 晚）
+
+用户点名 models 页黑灰白难辨、字淡且小。落地色彩语义系统：7 模块固定色相（分节头 tinted 徽章 + 行左色条 + 左栏色点）、8 能力语义色 chip（池条目/行内标签/筛选一致），参数标签 10px·gray-400 → 11px·gray-600 加粗、输入框加宽加深。live 复验：7 分节渲染、console error 0，截图 r9-models-colored.png 对比用户红框截图质变。该色彩 token 体系（模块色/能力色）已注册表化，后续页面复用同一语义。
