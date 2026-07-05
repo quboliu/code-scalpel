@@ -2,11 +2,13 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestWorkerIncrementalEnabledDefaultFalse(t *testing.T) {
+	setSecurityLoadEnv(t)
 	restoreEnv(t, "CS_INCREMENTAL_ENABLED")
 	os.Unsetenv("CS_INCREMENTAL_ENABLED")
 
@@ -20,6 +22,7 @@ func TestWorkerIncrementalEnabledDefaultFalse(t *testing.T) {
 }
 
 func TestWorkerIncrementalEnabledEnvTrue(t *testing.T) {
+	setSecurityLoadEnv(t)
 	t.Setenv("CS_INCREMENTAL_ENABLED", "true")
 
 	cfg, err := Load()
@@ -32,6 +35,7 @@ func TestWorkerIncrementalEnabledEnvTrue(t *testing.T) {
 }
 
 func TestWorkerEngineFlagsDefaultFalse(t *testing.T) {
+	setSecurityLoadEnv(t)
 	restoreEnv(t, "CS_JAVA_ENGINE")
 	restoreEnv(t, "CS_RUST_ENGINE")
 	restoreEnv(t, "CS_TYPESCRIPT_ENGINE")
@@ -55,6 +59,7 @@ func TestWorkerEngineFlagsDefaultFalse(t *testing.T) {
 }
 
 func TestWorkerEngineFlagsEnvTrue(t *testing.T) {
+	setSecurityLoadEnv(t)
 	t.Setenv("CS_JAVA_ENGINE", "true")
 	t.Setenv("CS_RUST_ENGINE", "true")
 	t.Setenv("CS_TYPESCRIPT_ENGINE", "true")
@@ -75,6 +80,7 @@ func TestWorkerEngineFlagsEnvTrue(t *testing.T) {
 }
 
 func TestWorkerArtifactTimeoutDefaultsAreBounded(t *testing.T) {
+	setSecurityLoadEnv(t)
 	for _, key := range []string{
 		"ARTIFACT_ENRICH_TIMEOUT",
 		"ARTIFACT_ENRICH_MAX_CANDIDATES",
@@ -109,6 +115,141 @@ func TestWorkerArtifactTimeoutDefaultsAreBounded(t *testing.T) {
 	if cfg.Worker.ArtifactDiagramTimeout != 5*time.Minute {
 		t.Fatalf("ArtifactDiagramTimeout = %s, want 5m", cfg.Worker.ArtifactDiagramTimeout)
 	}
+}
+
+func TestValidateSecurity(t *testing.T) {
+	strongSecret := strings.Repeat("s", 32)
+
+	tests := []struct {
+		name          string
+		cfg           Config
+		wantErr       bool
+		wantGenerated bool
+	}{
+		{
+			name: "weak jwt rejected in development",
+			cfg: Config{
+				Server: ServerConfig{Environment: "development"},
+				JWT:    JWTConfig{Secret: "your-secret-key-change-in-production"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "development empty jwt generates temporary secret",
+			cfg: Config{
+				Server: ServerConfig{Environment: "development"},
+			},
+			wantGenerated: true,
+		},
+		{
+			name: "weak hocuspocus secret rejected in development",
+			cfg: Config{
+				Server: ServerConfig{Environment: "development"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				Collab: CollabConfig{JWTSecret: "dev-secret-change-me"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production empty jwt rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production short jwt rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: "short"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production weak hocuspocus secret rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				Collab: CollabConfig{JWTSecret: "dev-secret-change-me"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production short hocuspocus secret rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				Collab: CollabConfig{JWTSecret: "short"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "weak internal token rejected in development",
+			cfg: Config{
+				Server: ServerConfig{Environment: "development"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				Collab: CollabConfig{InternalToken: "internal-dev-secret-change-me"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production short internal token rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				Collab: CollabConfig{InternalToken: "short"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production wildcard cors rejected",
+			cfg: Config{
+				Server: ServerConfig{
+					Environment:        "production",
+					CORSAllowedOrigins: []string{"https://app.example.com", "*"},
+				},
+				JWT: JWTConfig{Secret: strongSecret},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production strong config accepted",
+			cfg: Config{
+				Server: ServerConfig{
+					Environment:        "production",
+					CORSAllowedOrigins: []string{"https://app.example.com"},
+				},
+				JWT:    JWTConfig{Secret: strongSecret},
+				Collab: CollabConfig{JWTSecret: strings.Repeat("h", 32)},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.cfg.ValidateSecurity()
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("ValidateSecurity() error = nil, want error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ValidateSecurity() error = %v", err)
+			}
+			if tt.wantGenerated && len(tt.cfg.JWT.Secret) != 64 {
+				t.Fatalf("generated JWT secret length = %d, want 64", len(tt.cfg.JWT.Secret))
+			}
+		})
+	}
+}
+
+func setSecurityLoadEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("ENVIRONMENT", "development")
+	t.Setenv("JWT_SECRET", "config-test-jwt-secret-32-bytes-minimum")
+	t.Setenv("HOCUSPOCUS_JWT_SECRET", "")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
 }
 
 func restoreEnv(t *testing.T, key string) {

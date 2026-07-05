@@ -1373,9 +1373,14 @@ func (w *Worker) downloadSource(ctx context.Context, job *models.Job) (string, f
 		return "", nil, fmt.Errorf("failed to download from S3: %w", err)
 	}
 
-	// Extract the zip file
+	// 解压上限来自配置，避免声明值作假的归档绕过单文件或总量限制。
 	extractDir := fmt.Sprintf("%s/source", tempDir)
-	if err := extractZip(zipPath, extractDir); err != nil {
+	if err := extractZip(zipPath, extractDir, ZipLimits{
+		MaxTotalBytes: w.cfg.ZipMaxTotalBytes,
+		MaxFiles:      w.cfg.ZipMaxFiles,
+		MaxFileBytes:  w.cfg.ZipMaxFileBytes,
+		MaxRatio:      w.cfg.ZipMaxRatio,
+	}); err != nil {
 		cleanup()
 		return "", nil, fmt.Errorf("failed to extract zip: %w", err)
 	}

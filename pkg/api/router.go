@@ -99,7 +99,9 @@ func (r *Router) Setup() *gin.Engine {
 	engine.Use(gin.Recovery())
 	engine.Use(middleware.Logger())
 	engine.Use(middleware.Metrics()) // Prometheus metrics
-	engine.Use(middleware.CORS(middleware.DefaultCORSConfig()))
+	corsConfig := middleware.DefaultCORSConfig()
+	corsConfig.AllowOrigins = r.cfg.Server.CORSAllowedOrigins
+	engine.Use(middleware.CORS(corsConfig))
 
 	// Set build info metric
 	metrics.SetBuildInfo("1.0.0", "api-server")

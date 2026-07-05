@@ -1,0 +1,31 @@
+{
+	email ops@example.com
+}
+
+code-scalpel.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# /metrics 刻意不进公网反代——观测端点只应内网可达（Prometheus 直抓 8080）。
+	@api path /api/* /health /ready
+	reverse_proxy @api 127.0.0.1:8080
+
+	reverse_proxy 127.0.0.1:3000
+}
+
+collab.code-scalpel.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	reverse_proxy 127.0.0.1:1234
+}

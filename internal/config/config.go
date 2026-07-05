@@ -2,7 +2,10 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -10,6 +13,13 @@ import (
 
 	"github.com/caarlos0/env/v10"
 )
+
+var weakSecretLiterals = []string{
+	"your-secret-key-change-in-production",
+	"your-development-secret-key-change-in-production",
+	"dev-secret-change-me",
+	"internal-dev-secret-change-me",
+}
 
 // Config holds all application configuration.
 type Config struct {
@@ -176,6 +186,10 @@ type WorkerConfig struct {
 	Mode                           string        `env:"WORKER_MODE" envDefault:"analysis"`
 	Language                       string        `env:"LANGUAGE" envDefault:"go"`
 	MetricsPort                    int           `env:"WORKER_METRICS_PORT" envDefault:"9091"`
+	ZipMaxTotalBytes               int64         `env:"WORKER_ZIP_MAX_TOTAL_BYTES" envDefault:"2147483648"`
+	ZipMaxFiles                    int           `env:"WORKER_ZIP_MAX_FILES" envDefault:"100000"`
+	ZipMaxFileBytes                int64         `env:"WORKER_ZIP_MAX_FILE_BYTES" envDefault:"524288000"`
+	ZipMaxRatio                    int64         `env:"WORKER_ZIP_MAX_RATIO" envDefault:"200"`
 	PoolMinWorkers                 int           `env:"WORKER_POOL_MIN_WORKERS" envDefault:"1"`
 	PoolMaxWorkers                 int           `env:"WORKER_POOL_MAX_WORKERS" envDefault:"4"`
 	PoolScaleInterval              time.Duration `env:"WORKER_POOL_SCALE_INTERVAL" envDefault:"5s"`
@@ -203,8 +217,9 @@ type WorkerConfig struct {
 
 // ServerConfig holds HTTP server configuration.
 type ServerConfig struct {
-	Port        int    `env:"SERVER_PORT" envDefault:"8080"`
-	Environment string `env:"ENVIRONMENT" envDefault:"development"`
+	Port               int      `env:"SERVER_PORT" envDefault:"8080"`
+	Environment        string   `env:"ENVIRONMENT" envDefault:"development"`
+	CORSAllowedOrigins []string `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000"`
 }
 
 // DatabaseConfig holds PostgreSQL connection configuration.
@@ -299,7 +314,7 @@ type S3Config struct {
 
 // JWTConfig holds JWT authentication configuration.
 type JWTConfig struct {
-	Secret     string        `env:"JWT_SECRET" envDefault:"your-secret-key-change-in-production"`
+	Secret     string        `env:"JWT_SECRET" envDefault:""`
 	Expiration time.Duration `env:"JWT_EXPIRATION" envDefault:"24h"`
 	Issuer     string        `env:"JWT_ISSUER" envDefault:"code-scalpel"`
 }
@@ -340,7 +355,94 @@ func Load() (*Config, error) {
 	if err := cfg.Embedding.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid embedding config: %w", err)
 	}
+	if err := cfg.ValidateSecurity(); err != nil {
+		return nil, fmt.Errorf("invalid security config: %w", err)
+	}
 	return cfg, nil
+}
+
+// ValidateSecurity 对安全敏感默认值做 fail-closed 启动校验。
+func (c *Config) ValidateSecurity() error {
+	environment := normalizedEnvironment(c.Server.Environment)
+	jwtSecret := strings.TrimSpace(c.JWT.Secret)
+	hocuspocusSecret := strings.TrimSpace(c.Collab.JWTSecret)
+	internalToken := strings.TrimSpace(c.Collab.InternalToken)
+
+	if isWeakSecretLiteral(jwtSecret) {
+		return fmt.Errorf("JWT_SECRET uses a known weak default literal")
+	}
+	if hocuspocusSecret != "" && isWeakSecretLiteral(hocuspocusSecret) {
+		return fmt.Errorf("HOCUSPOCUS_JWT_SECRET uses a known weak default literal")
+	}
+	if internalToken != "" && isWeakSecretLiteral(internalToken) {
+		return fmt.Errorf("INTERNAL_TOKEN uses a known weak default literal")
+	}
+
+	if environment == "development" {
+		if jwtSecret == "" {
+			generated, err := generateDevelopmentJWTSecret()
+			if err != nil {
+				return fmt.Errorf("generate development JWT_SECRET: %w", err)
+			}
+			c.JWT.Secret = generated
+			slog.Warn("JWT_SECRET is empty in development; generated a temporary random secret, existing tokens will expire after restart and production must set JWT_SECRET explicitly")
+		}
+		return nil
+	}
+
+	if environment == "test" {
+		return nil
+	}
+
+	if jwtSecret == "" {
+		return fmt.Errorf("JWT_SECRET is required when ENVIRONMENT=%s", environment)
+	}
+	if len(jwtSecret) < 32 {
+		return fmt.Errorf("JWT_SECRET must be at least 32 bytes when ENVIRONMENT=%s", environment)
+	}
+
+	if hocuspocusSecret != "" {
+		if len(hocuspocusSecret) < 32 {
+			return fmt.Errorf("HOCUSPOCUS_JWT_SECRET must be at least 32 bytes when ENVIRONMENT=%s", environment)
+		}
+	}
+	if internalToken != "" && len(internalToken) < 32 {
+		return fmt.Errorf("INTERNAL_TOKEN must be at least 32 bytes when ENVIRONMENT=%s", environment)
+	}
+
+	for _, origin := range c.Server.CORSAllowedOrigins {
+		if strings.TrimSpace(origin) == "*" {
+			return fmt.Errorf("CORS_ALLOWED_ORIGINS must not contain * when ENVIRONMENT=%s", environment)
+		}
+	}
+
+	return nil
+}
+
+func normalizedEnvironment(environment string) string {
+	normalized := strings.ToLower(strings.TrimSpace(environment))
+	if normalized == "" {
+		return "development"
+	}
+	return normalized
+}
+
+func isWeakSecretLiteral(secret string) bool {
+	secret = strings.TrimSpace(secret)
+	for _, weak := range weakSecretLiterals {
+		if secret == weak {
+			return true
+		}
+	}
+	return false
+}
+
+func generateDevelopmentJWTSecret() (string, error) {
+	buf := make([]byte, 48)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(buf), nil
 }
 
 // MustLoad loads configuration and panics on error.
