@@ -38,6 +38,10 @@ function capLabel(key: CapabilityKey, zh: boolean): string {
     return def ? (zh ? def.zh : def.en) : key
 }
 
+function capChip(key: CapabilityKey): string {
+    return CAPABILITIES.find((cap) => cap.key === key)?.chip ?? 'border-gray-200 bg-gray-50 text-gray-600'
+}
+
 export default function ModelsPage() {
     const { locale } = useI18n()
     const zh = locale === 'zh'
@@ -89,7 +93,7 @@ export default function ModelsPage() {
     }, [pool])
 
     const modules = useMemo(() => {
-        const seen = new Map<string, { zh: string; en: string; count: number }>()
+        const seen = new Map<string, { zh: string; en: string; badge: string; accent: string; dot: string; count: number }>()
         for (const fn of FUNCTION_POINTS) {
             const entry = seen.get(fn.module.en) ?? { ...fn.module, count: 0 }
             entry.count += 1
@@ -167,7 +171,7 @@ export default function ModelsPage() {
                         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '按能力筛模型池' : 'Pool by capability'}</p>
                         <div className="flex flex-col items-start gap-1.5">
                             {CAPABILITIES.map((cap) => (
-                                <Pill key={cap.key} active={capFilter === cap.key} count={capCounts.get(cap.key) ?? 0} onClick={() => setCapFilter(capFilter === cap.key ? null : cap.key)}>
+                                <Pill key={cap.key} active={capFilter === cap.key} count={capCounts.get(cap.key) ?? 0} dot={cap.dot} onClick={() => setCapFilter(capFilter === cap.key ? null : cap.key)}>
                                     {zh ? cap.zh : cap.en}
                                 </Pill>
                             ))}
@@ -177,7 +181,7 @@ export default function ModelsPage() {
                         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '按模块筛功能点' : 'Features by module'}</p>
                         <div className="flex flex-col items-start gap-1.5">
                             {modules.map((module) => (
-                                <Pill key={module.en} active={moduleFilter === module.en} count={module.count} onClick={() => setModuleFilter(moduleFilter === module.en ? null : module.en)}>
+                                <Pill key={module.en} active={moduleFilter === module.en} count={module.count} dot={module.dot} onClick={() => setModuleFilter(moduleFilter === module.en ? null : module.en)}>
                                     {zh ? module.zh : module.en}
                                 </Pill>
                             ))}
@@ -258,8 +262,9 @@ export default function ModelsPage() {
                                                     onClick={() => setDefault(cap, entry.id)}
                                                     title={zh ? `设为「${capLabel(cap, zh)}」默认` : `Set as ${capLabel(cap, zh)} default`}
                                                     className={cn(
-                                                        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]',
-                                                        isDefault ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-400',
+                                                        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-shadow',
+                                                        capChip(cap),
+                                                        isDefault ? 'font-semibold shadow-[inset_0_0_0_1px_currentColor]' : 'opacity-80 hover:opacity-100',
                                                     )}
                                                 >
                                                     {capLabel(cap, zh)}
@@ -281,47 +286,64 @@ export default function ModelsPage() {
                             {zh ? '功能点模型绑定' : 'Per-feature bindings'}
                             <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-normal text-gray-600">{visibleFns.length}</span>
                         </h2>
-                        <div className="space-y-2">
-                            {visibleFns.map((fn) => {
-                                const candidates = pool.filter((entry) => fn.caps.every((cap) => entry.caps.includes(cap)))
-                                const binding = bindings[fn.key] ?? { params: {} }
-                                const fallbackDefault = candidates.find((entry) => fn.caps.some((cap) => capDefaults[cap] === entry.id))
-                                return (
-                                    <div key={fn.key} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5" data-testid={`fn-${fn.key}`}>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">{zh ? fn.module.zh : fn.module.en}</span>
-                                            <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-950">{zh ? fn.zh : fn.en}</span>
-                                            {fn.caps.map((cap) => (
-                                                <span key={cap} className="rounded-full bg-gray-50 px-1.5 py-0.5 text-[10px] text-gray-400">{capLabel(cap, zh)}</span>
-                                            ))}
-                                            <select
-                                                value={binding.modelId ?? ''}
-                                                onChange={(event) => updateBinding(fn.key, { modelId: event.target.value || undefined })}
-                                                className="h-7 max-w-[240px] rounded-lg border border-gray-200 bg-gray-50 px-1.5 font-mono text-[11px] text-gray-700"
-                                            >
-                                                <option value="">{fallbackDefault ? `${zh ? '默认' : 'default'} · ${fallbackDefault.provider}/${fallbackDefault.model}` : (zh ? '未绑定（跟随默认）' : 'unbound (follow default)')}</option>
-                                                {candidates.map((entry) => (
-                                                    <option key={entry.id} value={entry.id}>{entry.provider} / {entry.model}</option>
-                                                ))}
-                                            </select>
+                        <div className="space-y-5">
+                            {modules
+                                .filter((module) => !moduleFilter || module.en === moduleFilter)
+                                .map((module) => {
+                                    const fns = FUNCTION_POINTS.filter((fn) => fn.module.en === module.en)
+                                    return (
+                                        <div key={module.en} data-testid={`fn-module-${module.en}`}>
+                                            <div className="mb-2 flex items-center gap-2">
+                                                <span className={cn('inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold', module.badge)}>
+                                                    {zh ? module.zh : module.en}
+                                                </span>
+                                                <span className="text-[11px] text-gray-400">{fns.length} {zh ? '个功能点' : 'features'}</span>
+                                                <span className="h-px flex-1 bg-gray-100" />
+                                            </div>
+                                            <div className="space-y-2">
+                                                {fns.map((fn) => {
+                                                    const candidates = pool.filter((entry) => fn.caps.every((cap) => entry.caps.includes(cap)))
+                                                    const binding = bindings[fn.key] ?? { params: {} }
+                                                    const fallbackDefault = candidates.find((entry) => fn.caps.some((cap) => capDefaults[cap] === entry.id))
+                                                    return (
+                                                        <div key={fn.key} className={cn('rounded-xl border border-gray-200 border-l-[3px] bg-white px-3.5 py-3', fn.module.accent)} data-testid={`fn-${fn.key}`}>
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-950">{zh ? fn.zh : fn.en}</span>
+                                                                {fn.caps.map((cap) => (
+                                                                    <span key={cap} className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', capChip(cap))}>{capLabel(cap, zh)}</span>
+                                                                ))}
+                                                                <select
+                                                                    value={binding.modelId ?? ''}
+                                                                    onChange={(event) => updateBinding(fn.key, { modelId: event.target.value || undefined })}
+                                                                    className="h-8 max-w-[260px] rounded-lg border border-gray-300 bg-white px-2 font-mono text-xs font-medium text-gray-900 shadow-sm"
+                                                                >
+                                                                    <option value="">{fallbackDefault ? `${zh ? '默认' : 'default'} · ${fallbackDefault.provider}/${fallbackDefault.model}` : (zh ? '未绑定（跟随默认）' : 'unbound (follow default)')}</option>
+                                                                    {candidates.map((entry) => (
+                                                                        <option key={entry.id} value={entry.id}>{entry.provider} / {entry.model}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                                                                {fn.params.map((param) => (
+                                                                    <label key={param} className="flex items-center gap-1.5 text-[11px] font-medium text-gray-600">
+                                                                        {zh ? PARAM_DEFS[param].zh : PARAM_DEFS[param].en}
+                                                                        <input
+                                                                            value={binding.params[param] ?? ''}
+                                                                            onChange={(event) => updateBinding(fn.key, { params: { [param]: event.target.value } })}
+                                                                            placeholder={PARAM_DEFS[param].placeholder}
+                                                                            className="h-7 w-20 rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-900 shadow-sm placeholder:text-gray-300"
+                                                                        />
+                                                                    </label>
+                                                                ))}
+                                                                <span className="ml-auto rounded bg-gray-50 px-1.5 py-0.5 font-mono text-[10px] text-gray-400" title={fn.source}>{fn.key}</span>
+                                                            </div>
+                                                        </div>
+                                                    )
+                                                })}
+                                            </div>
                                         </div>
-                                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                            {fn.params.map((param) => (
-                                                <label key={param} className="flex items-center gap-1 text-[10px] text-gray-400">
-                                                    {zh ? PARAM_DEFS[param].zh : PARAM_DEFS[param].en}
-                                                    <input
-                                                        value={binding.params[param] ?? ''}
-                                                        onChange={(event) => updateBinding(fn.key, { params: { [param]: event.target.value } })}
-                                                        placeholder={PARAM_DEFS[param].placeholder}
-                                                        className="h-6 w-16 rounded border border-gray-200 bg-white px-1.5 text-[10px] text-gray-700"
-                                                    />
-                                                </label>
-                                            ))}
-                                            <span className="ml-auto font-mono text-[9px] text-gray-300" title={fn.source}>{fn.key}</span>
-                                        </div>
-                                    </div>
-                                )
-                            })}
+                                    )
+                                })}
                         </div>
                     </section>
                 </div>

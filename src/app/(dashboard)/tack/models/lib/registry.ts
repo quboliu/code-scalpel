@@ -4,15 +4,16 @@
 
 export type CapabilityKey = 'chat' | 'embedding' | 'vision' | 'image-gen' | 'stt' | 'tts' | 'tool-use' | 'structured'
 
-export const CAPABILITIES: Array<{ key: CapabilityKey; zh: string; en: string }> = [
-    { key: 'chat', zh: '对话生成', en: 'Chat' },
-    { key: 'embedding', zh: 'Embedding', en: 'Embedding' },
-    { key: 'vision', zh: '视觉理解', en: 'Vision' },
-    { key: 'image-gen', zh: '图像生成', en: 'Image gen' },
-    { key: 'stt', zh: '语音识别', en: 'Speech-to-text' },
-    { key: 'tts', zh: '语音合成', en: 'Text-to-speech' },
-    { key: 'tool-use', zh: '工具调用', en: 'Tool use' },
-    { key: 'structured', zh: '结构化输出', en: 'Structured' },
+// 能力色相（chip=淡底深字；dot=左栏筛选色点）——全站语义一致。
+export const CAPABILITIES: Array<{ key: CapabilityKey; zh: string; en: string; chip: string; dot: string }> = [
+    { key: 'chat', zh: '对话生成', en: 'Chat', chip: 'border-blue-100 bg-blue-50 text-blue-700', dot: '#2563eb' },
+    { key: 'embedding', zh: 'Embedding', en: 'Embedding', chip: 'border-cyan-100 bg-cyan-50 text-cyan-700', dot: '#0891b2' },
+    { key: 'vision', zh: '视觉理解', en: 'Vision', chip: 'border-fuchsia-100 bg-fuchsia-50 text-fuchsia-700', dot: '#c026d3' },
+    { key: 'image-gen', zh: '图像生成', en: 'Image gen', chip: 'border-pink-100 bg-pink-50 text-pink-700', dot: '#db2777' },
+    { key: 'stt', zh: '语音识别', en: 'Speech-to-text', chip: 'border-amber-100 bg-amber-50 text-amber-700', dot: '#d97706' },
+    { key: 'tts', zh: '语音合成', en: 'Text-to-speech', chip: 'border-orange-100 bg-orange-50 text-orange-700', dot: '#ea580c' },
+    { key: 'tool-use', zh: '工具调用', en: 'Tool use', chip: 'border-emerald-100 bg-emerald-50 text-emerald-700', dot: '#059669' },
+    { key: 'structured', zh: '结构化输出', en: 'Structured', chip: 'border-violet-100 bg-violet-50 text-violet-700', dot: '#7c3aed' },
 ]
 
 export type ParamKey = 'max_timeout' | 'max_parallel' | 'max_tokens' | 'temperature' | 'context_window' | 'retries'
@@ -30,21 +31,22 @@ export interface FunctionPoint {
     key: string
     zh: string
     en: string
-    module: { zh: string; en: string }
+    module: { zh: string; en: string; badge: string; accent: string; dot: string }
     caps: CapabilityKey[]
     params: ParamKey[]
     /** 后端调用点（backend-requests 对账用） */
     source: string
 }
 
+// 模块色系统：badge=分节头图标签底色；accent=行左侧色条；dot=左栏色点。
 const M = {
-    graph: { zh: '图谱', en: 'Graph' },
-    draw: { zh: '绘图', en: 'Draw' },
-    docs: { zh: '文档', en: 'Docs' },
-    profile: { zh: 'Profile', en: 'Profile' },
-    agent: { zh: 'Agent', en: 'Agent' },
-    governance: { zh: '治理', en: 'Governance' },
-    retrieval: { zh: '检索', en: 'Retrieval' },
+    graph: { zh: '图谱', en: 'Graph', badge: 'border-blue-100 bg-blue-50 text-blue-700', accent: 'border-l-blue-400', dot: '#2563eb' },
+    draw: { zh: '绘图', en: 'Draw', badge: 'border-fuchsia-100 bg-fuchsia-50 text-fuchsia-700', accent: 'border-l-fuchsia-400', dot: '#c026d3' },
+    docs: { zh: '文档', en: 'Docs', badge: 'border-sky-100 bg-sky-50 text-sky-700', accent: 'border-l-sky-400', dot: '#0284c7' },
+    profile: { zh: 'Profile', en: 'Profile', badge: 'border-violet-100 bg-violet-50 text-violet-700', accent: 'border-l-violet-400', dot: '#7c3aed' },
+    agent: { zh: 'Agent', en: 'Agent', badge: 'border-emerald-100 bg-emerald-50 text-emerald-700', accent: 'border-l-emerald-400', dot: '#059669' },
+    governance: { zh: '治理', en: 'Governance', badge: 'border-amber-100 bg-amber-50 text-amber-700', accent: 'border-l-amber-400', dot: '#d97706' },
+    retrieval: { zh: '检索', en: 'Retrieval', badge: 'border-cyan-100 bg-cyan-50 text-cyan-700', accent: 'border-l-cyan-400', dot: '#0891b2' },
 } as const
 
 export const FUNCTION_POINTS: FunctionPoint[] = [
