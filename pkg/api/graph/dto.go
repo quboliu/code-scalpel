@@ -242,6 +242,7 @@ type GraphPath struct {
 // GraphPathNode is a lightweight node inside a path response.
 type GraphPathNode struct {
 	ID            string `json:"id"`
+	ElementID     string `json:"element_id"`
 	Name          string `json:"name"`
 	Type          string `json:"type"`
 	QualifiedName string `json:"qualified_name"`

@@ -8,6 +8,9 @@ type PathNode struct {
 	Name          string
 	Type          string
 	QualifiedName string
+	// ElementID bridges path results back into the explorer's elementId
+	// namespace（画布合并/子图导出用）；property-id 消费方（agent 工具）可忽略。
+	ElementID string
 }
 
 // GraphPath is a single path between two entities: its ordered nodes, the edge

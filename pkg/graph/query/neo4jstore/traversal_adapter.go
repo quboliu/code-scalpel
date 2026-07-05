@@ -52,7 +52,7 @@ func (a *TraversalAdapter) FindAllPaths(ctx context.Context, projectID, from, to
 			 WHERE (from.id = $from OR from.qualified_name = $from)
 			   AND (to.id = $to OR to.qualified_name = $to)
 			 MATCH path = (from)-[*1..%d]->(to)
-			 RETURN [n IN nodes(path) | {id: n.id, name: n.name, type: labels(n)[0], qualified_name: n.qualified_name}] AS nodes,
+			 RETURN [n IN nodes(path) | {id: n.id, element_id: elementId(n), name: n.name, type: labels(n)[0], qualified_name: n.qualified_name}] AS nodes,
 			        [r IN relationships(path) | type(r)] AS edge_types,
 			        length(path) AS depth
 			 ORDER BY depth ASC
@@ -97,6 +97,7 @@ func decodePathNodes(v any) []query.PathNode {
 		}
 		out = append(out, query.PathNode{
 			ID:            asString(m["id"]),
+			ElementID:     asString(m["element_id"]),
 			Name:          asString(m["name"]),
 			Type:          asString(m["type"]),
 			QualifiedName: asString(m["qualified_name"]),

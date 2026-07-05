@@ -332,6 +332,7 @@ func graphPathFromQuery(path query.GraphPath) GraphPath {
 	for _, node := range path.Nodes {
 		nodes = append(nodes, GraphPathNode{
 			ID:            node.ID,
+			ElementID:     node.ElementID,
 			Name:          node.Name,
 			Type:          node.Type,
 			QualifiedName: node.QualifiedName,
