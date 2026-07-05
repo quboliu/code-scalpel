@@ -1,6 +1,9 @@
 'use client'
 
 import { StatTile } from '@/components/viz/StatTile'
+import { Donut } from '@/components/viz/Donut'
+import { seriesColor } from '@/components/viz/theme'
+import { Coins } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Bot, GitBranch, RefreshCw, Wrench, Zap, type LucideIcon } from 'lucide-react'
@@ -197,40 +200,64 @@ export default function TasksAgentPage() {
                 </Panel>
             </div>
 
+            {Object.keys(data.tokens_by_phase ?? {}).length > 0 ? (
+                <Panel>
+                    <SectionTitle icon={Coins} title={zh ? 'Token 按阶段分布' : 'Tokens by phase'} />
+                    <Donut
+                        data={Object.entries(data.tokens_by_phase).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([phase, value], index) => ({ label: phase, value, color: seriesColor(index) }))}
+                        centerLabel="tokens"
+                        size={104}
+                    />
+                </Panel>
+            ) : null}
+
             <Panel>
                 <SectionTitle icon={Bot} title={t('agent.obs.recentSessions')} />
                 {data.recent.length === 0 ? (
                     <EmptyInline>{t('agent.obs.noSessions')}</EmptyInline>
                 ) : (
-                    <AssetGrid className="sm:grid-cols-2 xl:grid-cols-3">
-                        {data.recent.map((session) => (
-                            <AssetCard
-                                key={session.id}
-                                href={`/codesets/${session.project_id}`}
-                                title={session.project_name || session.project_id}
-                                titleText={session.project_name || session.project_id}
-                                description={session.error_message || `${session.id.slice(0, 8)} · ${formatDate(session.created_at, locale)}`}
-                                typeLabel={t('agent.obs.recentSessions')}
-                                typeIcon={<Bot className="h-3.5 w-3.5" />}
-                                typeIconClassName="border-cyan-100 bg-cyan-50 text-cyan-700"
-                                updatedLabel={formatDate(session.created_at, locale)}
-                                updatedTitle={session.created_at}
-                                tags={sessionTags(session, t)}
-                                footer={
-                                    <>
-                                        <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold', statusTone(normalizeStatus(session.status)))}>
-                                            {session.status}
-                                        </span>
-                                        <span className="ml-auto inline-flex items-center gap-1 text-neutral-500">
-                                            <Bot className="h-3 w-3" />
-                                            {session.id.slice(0, 8)}
-                                        </span>
-                                    </>
-                                }
-                                ariaLabel={session.project_name || session.project_id}
-                            />
-                        ))}
-                    </AssetGrid>
+                    <div className="overflow-x-auto" data-testid="agent-sessions-table">
+                        <table className="w-full text-left text-[12px]">
+                            <thead>
+                                <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wide text-gray-400">
+                                    <th className="py-1.5 pr-3 font-semibold">{zh ? '状态' : 'Status'}</th>
+                                    <th className="py-1.5 pr-3 font-semibold">{zh ? '项目' : 'Project'}</th>
+                                    <th className="py-1.5 pr-3 font-semibold">{zh ? '类型/策略' : 'Type / strategy'}</th>
+                                    <th className="py-1.5 pr-3 text-right font-semibold">{zh ? '耗时' : 'Duration'}</th>
+                                    <th className="py-1.5 pr-3 text-right font-semibold">{zh ? '步数' : 'Steps'}</th>
+                                    <th className="py-1.5 pr-3 text-right font-semibold">{zh ? '工具' : 'Tools'}</th>
+                                    <th className="py-1.5 pr-3 text-right font-semibold">Tokens</th>
+                                    <th className="py-1.5 font-semibold">{zh ? '时间' : 'When'}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {data.recent.map((session) => {
+                                    const failed = normalizeStatus(session.status) === 'failed'
+                                    return (
+                                        <tr key={session.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/60" title={session.error_message || session.id}>
+                                            <td className="py-1.5 pr-3">
+                                                <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold', statusTone(normalizeStatus(session.status)))}>
+                                                    {session.status}
+                                                </span>
+                                            </td>
+                                            <td className="max-w-[180px] truncate py-1.5 pr-3 font-medium text-gray-900">
+                                                <a href={`/codesets/${session.project_id}`} className="hover:underline">{session.project_name || session.project_id.slice(0, 8)}</a>
+                                            </td>
+                                            <td className="max-w-[150px] truncate py-1.5 pr-3 text-gray-500">{session.task_type}{session.strategy ? ` · ${session.strategy}` : ''}</td>
+                                            <td className="py-1.5 pr-3 text-right font-mono tabular-nums text-gray-700">{session.total_duration_ms ? `${(session.total_duration_ms / 1000).toFixed(1)}s` : '—'}</td>
+                                            <td className="py-1.5 pr-3 text-right font-mono tabular-nums text-gray-700">{session.step_count}</td>
+                                            <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                <span className="text-gray-700">{session.total_tool_calls}</span>
+                                                {session.total_tool_errors > 0 ? <span className="ml-1 text-red-600">({session.total_tool_errors}✗)</span> : null}
+                                            </td>
+                                            <td className="py-1.5 pr-3 text-right font-mono tabular-nums text-gray-700">{((session.total_prompt_tokens + session.total_completion_tokens) / 1000).toFixed(1)}k</td>
+                                            <td className={cn('whitespace-nowrap py-1.5 text-[11px]', failed ? 'text-red-500' : 'text-gray-400')}>{formatDate(session.created_at, locale)}</td>
+                                        </tr>
+                                    )
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
             </Panel>
         </div>

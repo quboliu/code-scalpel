@@ -150,9 +150,9 @@ export default function ToolsPage() {
                 }
             />
 
-            <main className="min-w-0 space-y-4">
-                <div className="mb-4 space-y-2 border-b border-gray-100 pb-4 dark:border-gray-800">
-                    <div className="relative max-w-xs">
+            <main className="min-w-0 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-6">
+                <aside className="mb-4 space-y-4 lg:sticky lg:top-6 lg:mb-0 lg:self-start">
+                    <div className="relative">
                         <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                         <input
                             type="search"
@@ -163,30 +163,28 @@ export default function ToolsPage() {
                             className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
                         />
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {availableCategories.map((cat) => (
-                            <Pill
-                                key={cat}
-                                active={categoryFilters.has(cat)}
-                                count={categoryCounts.get(cat) || 0}
-                                dot={toolCategoryDot(cat)}
-                                onClick={() => toggleCategory(cat)}
-                            >
-                                {categoryLabel(cat, zh)}
-                            </Pill>
-                        ))}
-                        <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />
-                        <Pill active={readOnlyOnly} onClick={() => setReadOnlyOnly((value) => !value)}>
-                            read-only
-                        </Pill>
-                        {activeFilterCount > 0 && (
-                            <button type="button" onClick={clearFilters} className="ml-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
-                                {zh ? '清除' : 'Clear'}
-                            </button>
-                        )}
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '分类' : 'Category'}</p>
+                        <div className="flex flex-col items-start gap-1.5">
+                            {availableCategories.map((cat) => (
+                                <Pill key={cat} active={categoryFilters.has(cat)} count={categoryCounts.get(cat) || 0} dot={toolCategoryDot(cat)} onClick={() => toggleCategory(cat)}>
+                                    {categoryLabel(cat, zh)}
+                                </Pill>
+                            ))}
+                        </div>
                     </div>
-                </div>
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '属性' : 'Traits'}</p>
+                        <Pill active={readOnlyOnly} onClick={() => setReadOnlyOnly((value) => !value)}>read-only</Pill>
+                    </div>
+                    {activeFilterCount > 0 && (
+                        <button type="button" onClick={clearFilters} className="text-xs text-blue-600 hover:underline dark:text-blue-400">
+                            {zh ? '清除筛选' : 'Clear'}
+                        </button>
+                    )}
+                </aside>
 
+                <div className="min-w-0">
                 {isLoading ? (
                     <AssetGrid>
                         {Array.from({ length: 6 }).map((_, index) => (
@@ -200,20 +198,73 @@ export default function ToolsPage() {
                         description={zh ? '尝试调整分类或搜索关键词。' : 'Try another category or search term.'}
                     />
                 ) : (
-                    <AssetGrid>
-                        {filtered.map((tool) => (
-                            <ToolCard
-                                key={tool.name}
-                                tool={tool}
-                                stats={toolStats.get(tool.name)}
-                                expanded={expanded.has(tool.name)}
-                                onToggle={() => toggle(tool.name)}
-                                zh={zh}
-                                t={t}
-                            />
-                        ))}
-                    </AssetGrid>
+                    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white" data-testid="tools-table">
+                        <div className="grid grid-cols-[minmax(0,2.2fr)_90px_70px_70px_70px_60px] items-center gap-2 border-b border-gray-200 bg-gray-50/80 px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                            <span>{zh ? '工具' : 'Tool'}</span>
+                            <span>{zh ? '分类' : 'Category'}</span>
+                            <span className="text-right">{zh ? '调用' : 'Calls'}</span>
+                            <span className="text-right">{zh ? '均耗时' : 'Avg'}</span>
+                            <span className="text-right">{zh ? '错误率' : 'Err%'}</span>
+                            <span />
+                        </div>
+                        {filtered.map((tool) => {
+                            const stats = toolStats.get(tool.name)
+                            const isOpen = expanded.has(tool.name)
+                            const errRate = stats && stats.call_count > 0 ? stats.error_rate : 0
+                            return (
+                                <div key={tool.name} className="border-b border-gray-50 last:border-0">
+                                    <button type="button" onClick={() => toggle(tool.name)} className="grid w-full grid-cols-[minmax(0,2.2fr)_90px_70px_70px_70px_60px] items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-gray-50">
+                                        <span className="min-w-0">
+                                            <span className="flex items-center gap-1.5">
+                                                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: toolCategoryDot(tool.category) }} />
+                                                <span className="truncate font-mono text-xs font-medium text-gray-950">{tool.name}</span>
+                                                {tool.is_read_only ? <span className="rounded bg-emerald-50 px-1 py-px text-[9px] text-emerald-700">RO</span> : null}
+                                                {tool.is_concurrency_safe ? <span className="rounded bg-sky-50 px-1 py-px text-[9px] text-sky-700">∥</span> : null}
+                                            </span>
+                                            <span className="mt-0.5 block truncate text-[11px] text-gray-400">{tool.description}</span>
+                                        </span>
+                                        <span className="truncate text-[11px] text-gray-500">{categoryLabel(tool.category, zh)}</span>
+                                        <span className="text-right font-mono text-[11px] tabular-nums text-gray-700">{stats ? stats.call_count : '—'}</span>
+                                        <span className="text-right font-mono text-[11px] tabular-nums text-gray-700">{stats ? `${Math.round(stats.avg_duration_ms)}ms` : '—'}</span>
+                                        <span className={`text-right font-mono text-[11px] tabular-nums ${errRate > 0.2 ? 'font-semibold text-red-600' : errRate > 0 ? 'text-amber-600' : 'text-gray-400'}`}>
+                                            {stats && stats.call_count > 0 ? `${Math.round(errRate * 100)}%` : '—'}
+                                        </span>
+                                        <span className="text-right text-[10px] text-gray-400">{tool.parameters.length} {zh ? '参数' : 'args'}</span>
+                                    </button>
+                                    {isOpen ? (
+                                        <div className="border-t border-gray-100 bg-gray-50/50 px-4 py-2.5">
+                                            {tool.parameters.length === 0 ? (
+                                                <p className="text-[11px] text-gray-400">{zh ? '无参数' : 'No parameters'}</p>
+                                            ) : (
+                                                <table className="w-full text-left text-[11px]">
+                                                    <thead>
+                                                        <tr className="text-[10px] uppercase tracking-wide text-gray-400">
+                                                            <th className="py-1 pr-3 font-semibold">{zh ? '参数' : 'Param'}</th>
+                                                            <th className="py-1 pr-3 font-semibold">{zh ? '类型' : 'Type'}</th>
+                                                            <th className="py-1 pr-3 font-semibold">{zh ? '必填' : 'Req'}</th>
+                                                            <th className="py-1 font-semibold">{zh ? '说明' : 'Description'}</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {tool.parameters.map((param) => (
+                                                            <tr key={param.name} className="border-t border-gray-100">
+                                                                <td className="py-1 pr-3 font-mono text-gray-800">{param.name}</td>
+                                                                <td className="py-1 pr-3 font-mono text-gray-500">{param.type}</td>
+                                                                <td className="py-1 pr-3">{param.required ? <span className="text-red-500">*</span> : <span className="text-gray-300">—</span>}</td>
+                                                                <td className="py-1 text-gray-600">{param.description}</td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            )}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            )
+                        })}
+                    </div>
                 )}
+                </div>
             </main>
         </div>
     )

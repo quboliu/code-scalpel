@@ -44,6 +44,7 @@ import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { cn, formatDate } from '@/lib/utils'
+import { StatusStrip, type StatusCell } from '@/components/viz/StatusStrip'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -84,6 +85,22 @@ export default function RoutinesPage() {
         queryFn: () => api.routines.list(),
         refetchInterval: 15000,
     })
+    const recentRunsQuery = useQuery({
+        queryKey: ['routine-recent-runs'],
+        queryFn: () => api.routines.recentRuns(50),
+        staleTime: 15000,
+    })
+    // 每条例程的近期运行成败色带（StatusStrip），扫一眼即知节律。
+    const runCellsByRoutine = useMemo(() => {
+        const map = new Map<string, StatusCell[]>()
+        for (const run of recentRunsQuery.data?.runs ?? []) {
+            const cells = map.get(run.routine_id) ?? []
+            const status: StatusCell['status'] = run.status === 'success' ? 'success' : run.status === 'failed' || run.status === 'timeout' ? 'failed' : run.status === 'running' ? 'running' : run.status === 'pending' ? 'pending' : 'other'
+            cells.push({ key: run.id, status, title: `${run.status}${run.duration_ms ? ` · ${Math.round(run.duration_ms / 1000)}s` : ''} · ${run.created_at}` })
+            map.set(run.routine_id, cells)
+        }
+        return map
+    }, [recentRunsQuery.data?.runs])
     const routines = data?.routines ?? []
     const active = routines.filter((r) => r.state === 'enabled').length
     const failing = routines.filter((r) => r.consecutive_failures > 0).length
@@ -376,6 +393,7 @@ export default function RoutinesPage() {
                                 <RoutineRow
                                     key={routine.id}
                                     routine={routine}
+                                    runCells={runCellsByRoutine.get(routine.id) ?? []}
                                     locale={locale}
                                     currentUserId={currentUserId}
                                     onFork={() => fork.mutate(routine)}
@@ -415,6 +433,7 @@ function RoutineRow({
     statePending,
     onDelete,
     deletePending,
+    runCells,
 }: {
     routine: Routine
     locale: Locale
@@ -426,6 +445,7 @@ function RoutineRow({
     statePending: boolean
     onDelete: () => void
     deletePending: boolean
+    runCells: StatusCell[]
 }) {
     const { t } = useI18n()
     const canFork = routine.visibility === 'public' && currentUserId && routine.owner_id !== currentUserId
@@ -440,6 +460,7 @@ function RoutineRow({
                     <Link href={`/tasks/routines/${routine.id}`} className="truncate text-[15px] font-semibold text-neutral-950 hover:text-primary">
                         {routine.name}
                     </Link>
+                    {runCells.length > 0 ? <StatusStrip cells={runCells} max={20} /> : null}
                     <Badge className={originTone(routine.origin)}>{routineOriginLabel(routine.origin, t)}</Badge>
                     <Badge className="bg-neutral-100 text-neutral-600">{routineKindLabel(routine.kind, t)}</Badge>
                     <Badge className={stateTone(routine.state)}>{routineStateLabel(routine.state, t)}</Badge>

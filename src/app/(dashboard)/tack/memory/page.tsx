@@ -187,9 +187,9 @@ export default function MemoryPage() {
                 }
             />
 
-            <main className="min-w-0 space-y-4">
-                <div className="mb-4 space-y-2 border-b border-gray-100 pb-4 dark:border-gray-800">
-                    <div className="relative max-w-xs">
+            <main className="min-w-0 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-6">
+                <aside className="mb-4 space-y-4 lg:sticky lg:top-6 lg:mb-0 lg:self-start">
+                    <div className="relative">
                         <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                         <input
                             type="search"
@@ -200,32 +200,44 @@ export default function MemoryPage() {
                             className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
                         />
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {SCOPES.map((scope) => (
-                            <Pill key={scope} active={scopeFilters.has(scope)} count={counts.scopes[scope]} onClick={() => toggleScope(scope)}>
-                                {scopeLabel(scope, zh)}
-                            </Pill>
-                        ))}
-                        <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />
-                        {KINDS.map((kind) => (
-                            <Pill key={kind} active={kindFilters.has(kind)} count={counts.kinds[kind]} dot={kindDot(kind)} onClick={() => toggleKind(kind)}>
-                                {kindLabel(kind, zh)}
-                            </Pill>
-                        ))}
-                        <span className="mx-1 h-4 w-px bg-gray-200 dark:bg-gray-700" />
-                        {SOURCES.map((source) => (
-                            <Pill key={source} active={sourceFilters.has(source)} count={counts.sources[source]} onClick={() => toggleSource(source)}>
-                                {sourceLabel(source, zh)}
-                            </Pill>
-                        ))}
-                        {activeFilterCount > 0 && (
-                            <button type="button" onClick={clearFilters} className="ml-1 text-xs text-blue-600 hover:underline dark:text-blue-400">
-                                {zh ? `清除 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
-                            </button>
-                        )}
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '范围' : 'Scope'}</p>
+                        <div className="flex flex-col items-start gap-1.5">
+                            {SCOPES.map((scope) => (
+                                <Pill key={scope} active={scopeFilters.has(scope)} count={counts.scopes[scope]} onClick={() => toggleScope(scope)}>
+                                    {scopeLabel(scope, zh)}
+                                </Pill>
+                            ))}
+                        </div>
                     </div>
-                </div>
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '类型' : 'Kind'}</p>
+                        <div className="flex flex-col items-start gap-1.5">
+                            {KINDS.map((kind) => (
+                                <Pill key={kind} active={kindFilters.has(kind)} count={counts.kinds[kind]} dot={kindDot(kind)} onClick={() => toggleKind(kind)}>
+                                    {kindLabel(kind, zh)}
+                                </Pill>
+                            ))}
+                        </div>
+                    </div>
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '来源' : 'Source'}</p>
+                        <div className="flex flex-col items-start gap-1.5">
+                            {SOURCES.map((source) => (
+                                <Pill key={source} active={sourceFilters.has(source)} count={counts.sources[source]} onClick={() => toggleSource(source)}>
+                                    {sourceLabel(source, zh)}
+                                </Pill>
+                            ))}
+                        </div>
+                    </div>
+                    {activeFilterCount > 0 && (
+                        <button type="button" onClick={clearFilters} className="text-xs text-blue-600 hover:underline dark:text-blue-400">
+                            {zh ? `清除 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
+                        </button>
+                    )}
+                </aside>
 
+                <div className="min-w-0">
                 {isLoading ? (
                     <div className="space-y-2">
                         {Array.from({ length: 6 }).map((_, index) => (
@@ -251,6 +263,7 @@ export default function MemoryPage() {
                         ))}
                     </div>
                 )}
+                </div>
             </main>
         </div>
     )

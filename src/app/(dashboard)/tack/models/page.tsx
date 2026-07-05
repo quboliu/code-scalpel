@@ -226,6 +226,17 @@ export default function ModelsPage() {
                             {filteredPool.map((entry) => (
                                 <div key={entry.id} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5" data-testid={`pool-entry-${entry.id}`}>
                                     <div className="flex items-center gap-2">
+                                        {(() => {
+                                            const providerInfo = config?.providers?.find((info) => info.name === entry.provider)
+                                            return providerInfo ? (
+                                                <span
+                                                    className={providerInfo.available ? 'h-2 w-2 shrink-0 rounded-full bg-emerald-500' : 'h-2 w-2 shrink-0 rounded-full bg-red-400'}
+                                                    title={providerInfo.available ? (zh ? 'provider 可用' : 'provider available') : (zh ? 'provider 不可用' : 'provider unavailable')}
+                                                />
+                                            ) : (
+                                                <span className="h-2 w-2 shrink-0 rounded-full bg-gray-200" title={zh ? '未知可用性' : 'availability unknown'} />
+                                            )
+                                        })()}
                                         <span className="truncate font-mono text-sm text-gray-950">{entry.provider} / {entry.model}</span>
                                         <span className={cn('rounded-full px-1.5 py-0.5 text-[10px]', entry.origin === 'backend' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
                                             {entry.origin === 'backend' ? (zh ? '后端已存' : 'backend') : (zh ? '本地暂存 · 待后端' : 'local · pending backend')}
