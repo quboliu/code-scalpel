@@ -9,3 +9,11 @@
 - 「模型」页（/tack/models，LLM Config 更名）上线：模型池（能力多标签，多模态一条多签；点标签设该能力默认）+ 19 个真实功能点绑定（清单来自后端调用点逐包扫描，含 source 对账路径；下拉仅列具备所需能力条目；参数按功能点注册）。generation/embedding 接后端真实配置；其余蓝图模式本地暂存并页首明示；后端接入需求四条已登记 docs/backend-requests.md。
 - live 验证：19 功能点/2 池条目渲染、纵向 rail 3 组、Monitor 顶部五 tab、console error 0（截图 r7-*.png）。
 - 剩余收尾（下一批）：tools/memory 两页筛选转纵向 rail（同 skills 模式）；routines/all 页顶部原有横向 chips 酌情并入左栏。
+
+## 追加交付（工业级密度与色彩批次，2026-07-05）
+
+- tools：卡片→高密度表格（分类色点/RO·并发徽标/调用·均耗时·错误率真实观测列/参数行内展开），筛选纵向 rail；live 曾暴露 parameters=null 白屏，已兜底修复并复验（55 行渲染、console error 0）
+- tasks/agent：会话卡片→八列工业级表格；补前端从未消费的 tokens_by_phase 环形图
+- tasks/routines：每条例程加近期运行 StatusStrip 色带（hover 状态/耗时/时间）
+- memory：筛选转纵向 rail（范围/类型/来源）；models：池条目加 provider 可用性状态点
+- 查漏已补 3 项（tokens_by_phase / 运行色带 / provider 可用性）；建议后续监控点：例程下次运行倒计时列、Profile 卡观测专区（getProfileCards 数据已有）、队列深度趋势入时序端点
