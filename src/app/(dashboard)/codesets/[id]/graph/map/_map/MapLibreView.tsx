@@ -71,6 +71,7 @@ export default function MapLibreView({ projectId }: Props) {
     const symCenterByName = useRef<Map<string, [number, number]>>(new Map())
     const symNameById = useRef<Map<string, string>>(new Map())
     const baseFiltersRef = useRef<Map<string, unknown>>(new Map())
+    const symCountByFile = useRef<Map<string, number>>(new Map())
     const basePaintRef = useRef<Map<string, unknown>>(new Map())
 
     useEffect(() => {
@@ -122,7 +123,8 @@ export default function MapLibreView({ projectId }: Props) {
                         if (kind === 'symbol') {
                             setTooltip({ x: e.point.x, y: e.point.y, title: String(props.name ?? ''), sub: String(props.kindLabel ?? props.symbolKind ?? props.kind ?? '') })
                         } else if (kind === 'building') {
-                            setTooltip({ x: e.point.x, y: e.point.y, title: String(props.name ?? ''), sub: String(props.packageId ?? '') })
+                            const count = symCountByFile.current.get(String(props.fileId ?? '')) ?? 0
+                            setTooltip({ x: e.point.x, y: e.point.y, title: String(props.name ?? ''), sub: `${props.packageId ?? ''} · ${count > 0 ? `${count} 个符号` : '纯导入 · 无顶层声明'}` })
                         } else {
                             setTooltip({ x: e.point.x, y: e.point.y, title: String(props.label ?? ''), sub: `${props.fileCount ?? '?'} 文件` })
                         }
@@ -161,6 +163,21 @@ export default function MapLibreView({ projectId }: Props) {
                         const symbolId = String(props.symbolId ?? '')
                         if (symbolName && !symCenterByName.current.has(symbolName)) symCenterByName.current.set(symbolName, center)
                         if (symbolId) symNameById.current.set(symbolId, symbolName)
+                        const fileId = String(props.fileId ?? '')
+                        if (fileId) symCountByFile.current.set(fileId, (symCountByFile.current.get(fileId) ?? 0) + 1)
+                    }
+                    // 空楼（纯导入文件）：深景给一条灰字提示，免得用户以为丢数据。
+                    const emptyHints = [] as unknown[]
+                    for (const feature of data.features) {
+                        const props = (feature.properties ?? {}) as Record<string, unknown>
+                        if (String(props.kind ?? '') !== 'buildingLabel') continue
+                        const fileId = String(props.fileId ?? '')
+                        if (fileId && !symCountByFile.current.get(fileId)) {
+                            emptyHints.push({ type: 'Feature', geometry: feature.geometry, properties: { name: String(props.name ?? '') } })
+                        }
+                    }
+                    if (emptyHints.length > 0 && !map.getSource('empty-buildings')) {
+                        map.addSource('empty-buildings', { type: 'geojson', data: { type: 'FeatureCollection', features: emptyHints } as GeoJSON.FeatureCollection })
                     }
                     // 动态图例：走廊按 domRel、明细边按 semanticClass 计数。
                     const relCounter = new Map<string, number>()
@@ -243,6 +260,16 @@ export default function MapLibreView({ projectId }: Props) {
                         }
                         for (const layerId of ['road-bundle-intra', 'road-bundle-cross']) {
                             if (map.getLayer(layerId)) basePaintRef.current.set(layerId, map.getPaintProperty(layerId, 'line-color'))
+                        }
+                        if (map.getSource('empty-buildings') && !map.getLayer('empty-building-hint')) {
+                            map.addLayer({
+                                id: 'empty-building-hint',
+                                type: 'symbol',
+                                source: 'empty-buildings',
+                                minzoom: Math.round(fitZoom) + 3,
+                                layout: { 'text-field': '纯导入文件 · 无符号', 'text-size': 11, 'text-offset': [0, 1.6], 'text-allow-overlap': false },
+                                paint: { 'text-color': '#94a3b8', 'text-halo-color': '#ffffff', 'text-halo-width': 1.2 },
+                            })
                         }
                         fitted = true
                         setStatus('ready')

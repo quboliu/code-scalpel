@@ -162,12 +162,15 @@ function bundleFilter(scope: string): ExpressionSpecification {
     ] as unknown as ExpressionSpecification
 }
 
-export function symbolRevealFilter(): ExpressionSpecification {
-    return [
-        'all',
-        ['>=', ['zoom'], ['coalesce', ['get', 'minSymbolZoom'], SYMBOL_SAFETY_MIN_ZOOM]],
-        ['>=', ['zoom'], ['coalesce', ['get', 'revealZoom'], SYMBOL_SAFETY_MIN_ZOOM]],
-    ] as unknown as ExpressionSpecification
+export function symbolRevealFilter(capZoom?: number): ExpressionSpecification {
+    // capZoom：显隐门槛钳制上限。后端 revealZoom 按邻距算（p90 可达 18+，fit≈4-5 时
+    // 要滚十几档才见符号——「楼里空/稀疏」主因）。钳制后高 rank 仍提前渐显，
+    // 全量符号最迟 capZoom 出现。
+    const gate = (prop: string) => {
+        const base = ['coalesce', ['get', prop], SYMBOL_SAFETY_MIN_ZOOM]
+        return ['>=', ['zoom'], capZoom !== undefined ? ['min', base, capZoom] : base]
+    }
+    return ['all', gate('minSymbolZoom'), gate('revealZoom')] as unknown as ExpressionSpecification
 }
 
 export function symbolSafetyFilter(): ExpressionSpecification {
@@ -654,11 +657,11 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: SYMBOL_CORE_LAYER_ID,
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['all', ['==', ['get', 'kind'], 'symbol'], symbolRevealFilter()] as unknown as ExpressionSpecification,
+            filter: ['all', ['==', ['get', 'kind'], 'symbol'], symbolRevealFilter(zSym + 2)] as unknown as ExpressionSpecification,
             minzoom: zSym,
             layout: {
                 'icon-image': kindIconImage(),
-                'icon-size': glyphSize(zSym, 0.8, 2.4),
+                'icon-size': glyphSize(zSym, 1.1, 2.8),
                 'icon-anchor': 'center',
                 'icon-allow-overlap': true,
                 'icon-ignore-placement': true,
@@ -671,7 +674,7 @@ export function buildLayers(wz: number): LayerSpecification[] {
             id: SYMBOL_LABEL_LAYER_ID,
             type: 'symbol',
             source: SOURCE_ID,
-            filter: ['all', ['==', ['get', 'kind'], 'symbol'], symbolRevealFilter()] as unknown as ExpressionSpecification,
+            filter: ['all', ['==', ['get', 'kind'], 'symbol'], symbolRevealFilter(zSym + 2)] as unknown as ExpressionSpecification,
             minzoom: zSym + 1,
             layout: {
                 'text-field': ['get', 'name'] as unknown as ExpressionSpecification,
