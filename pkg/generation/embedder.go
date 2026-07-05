@@ -4,19 +4,23 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
+
+type embeddingStore interface {
+	EnsureVectorIndex(ctx context.Context, dimensions int) error
+	GetEntityTextsForEmbedding(ctx context.Context, projectID string) (map[string]string, error)
+	WriteEmbeddings(ctx context.Context, projectID string, embeddings map[string][]float32) error
+}
 
 // AutoEmbedder generates embeddings for entities that don't have them yet
 // and writes them to the Neo4j graph database.
 type AutoEmbedder struct {
-	neo4j    *neo4jclient.Client
+	neo4j    embeddingStore
 	provider EmbeddingProvider
 }
 
 // NewAutoEmbedder creates an embedding generator backed by the given providers.
-func NewAutoEmbedder(neo4j *neo4jclient.Client, provider EmbeddingProvider) *AutoEmbedder {
+func NewAutoEmbedder(neo4j embeddingStore, provider EmbeddingProvider) *AutoEmbedder {
 	if provider == nil || !provider.Available() {
 		return nil
 	}

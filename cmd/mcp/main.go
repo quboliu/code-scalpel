@@ -23,6 +23,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/readmodel"
 	"github.com/quboliu/code-scalpel/backend/pkg/mcp"
 )
 
@@ -66,7 +67,7 @@ func run() int {
 		return 1
 	}
 
-	server := mcp.NewServer(client)
+	server := mcp.NewServer(readmodel.NewNeo4j(client))
 
 	fmt.Fprintln(os.Stderr, "code-scalpel MCP server starting on stdio...")
 	if err := server.Run(ctx, &mcplib.StdioTransport{}); err != nil {

@@ -74,7 +74,11 @@ func TestGraphLayer_Integration(t *testing.T) {
 	})
 }
 
-func cleanupProject(client *neo4jclient.Client, pid string) {
+type writeTransactor interface {
+	ExecuteWrite(ctx context.Context, work func(tx neo4jdriver.ManagedTransaction) (any, error)) (any, error)
+}
+
+func cleanupProject(client writeTransactor, pid string) {
 	_, _ = client.ExecuteWrite(context.Background(), func(tx neo4jdriver.ManagedTransaction) (any, error) {
 		_, err := tx.Run(context.Background(),
 			`MATCH (n:Entity {project_id: $pid}) DETACH DELETE n`, map[string]any{"pid": pid})

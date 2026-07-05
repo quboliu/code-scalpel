@@ -8,14 +8,31 @@ import (
 	"github.com/google/uuid"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	neo4jgraph "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
-type Neo4jEmbeddingGraph struct {
-	client *neo4jclient.Client
+type embeddingGraphStore interface {
+	EnsureVectorIndex(ctx context.Context, dimensions int) error
+	WriteEmbeddings(ctx context.Context, projectID string, embeddings map[string][]float32) error
+	ExecuteRead(ctx context.Context, work func(tx neo4jdriver.ManagedTransaction) (any, error)) (any, error)
 }
 
-func NewNeo4jEmbeddingGraph(client *neo4jclient.Client) *Neo4jEmbeddingGraph {
+type projectStructureStore interface {
+	ListPackages(ctx context.Context, projectID, filter string) ([]neo4jgraph.PackageSummary, error)
+	GetProjectInsights(ctx context.Context, projectID string, limit int) (*neo4jgraph.GraphInsights, error)
+	GetPackageGraph(ctx context.Context, projectID string) (*neo4jgraph.PackageGraphData, error)
+	GetCouplingReport(ctx context.Context, projectID string) ([]neo4jgraph.CouplingInfo, error)
+	GetComplexityReport(ctx context.Context, projectID string, minComplexity, limit int) ([]neo4jgraph.HotspotEntry, error)
+	GetKeyFlows(ctx context.Context, projectID string, numFlows, maxDepth, maxEdges int) ([]neo4jgraph.KeyFlowData, error)
+	GetTypeRelations(ctx context.Context, projectID string, maxTypes, maxMethods int) (neo4jgraph.TypeRelations, error)
+	GetInterfaceSurface(ctx context.Context, projectID string, maxIfaces, maxFuncs int) (neo4jgraph.InterfaceSurface, error)
+}
+
+type Neo4jEmbeddingGraph struct {
+	client embeddingGraphStore
+}
+
+func NewNeo4jEmbeddingGraph(client embeddingGraphStore) *Neo4jEmbeddingGraph {
 	if client == nil {
 		return nil
 	}
@@ -23,11 +40,11 @@ func NewNeo4jEmbeddingGraph(client *neo4jclient.Client) *Neo4jEmbeddingGraph {
 }
 
 type Neo4jProjectStructureLoader struct {
-	client *neo4jclient.Client
+	client projectStructureStore
 	limit  int
 }
 
-func NewNeo4jProjectStructureLoader(client *neo4jclient.Client) *Neo4jProjectStructureLoader {
+func NewNeo4jProjectStructureLoader(client projectStructureStore) *Neo4jProjectStructureLoader {
 	if client == nil {
 		return nil
 	}

@@ -42,6 +42,8 @@ type Readers struct {
 	Relations    query.EntityRelationReader
 	Quality      query.QualityReader
 	EntitySearch query.EntitySearchReader
+	Flow         query.FlowReader
+	TypeSurface  query.TypeSurfaceReader
 }
 
 // New creates a read-model facade from already-built query Interfaces. Tests and
@@ -81,6 +83,8 @@ func NewNeo4j(client *neo4jclient.Client) *Model {
 		Relations:    neo4jstore.NewEntityRelationAdapter(client),
 		Quality:      neo4jstore.NewQualityAdapter(client),
 		EntitySearch: neo4jstore.NewEntitySearchAdapter(client),
+		Flow:         neo4jstore.NewFlowAdapter(client),
+		TypeSurface:  neo4jstore.NewTypeSurfaceAdapter(client),
 	})
 }
 
@@ -242,4 +246,20 @@ func (m *Model) EntitySearchReader() query.EntitySearchReader {
 		return nil
 	}
 	return m.readers.EntitySearch
+}
+
+// FlowReader 返回结构画像限定使用的关键执行流读取面。
+func (m *Model) FlowReader() query.FlowReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.Flow
+}
+
+// TypeSurfaceReader 返回结构画像限定使用的类型关系与接口表面读取面。
+func (m *Model) TypeSurfaceReader() query.TypeSurfaceReader {
+	if m == nil {
+		return nil
+	}
+	return m.readers.TypeSurface
 }

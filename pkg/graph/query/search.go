@@ -7,7 +7,7 @@
 // the seam is real and fusion/retrieval logic is unit-testable without a live Neo4j.
 //
 // Design: task 202606081408-graph-query-snapshot-module (03-design §3, hybrid).
-// This file is slice S-1: the SearchReader seam that frees pkg/rag from *neo4j.Client.
+// 本文件保留 SearchReader seam，pkg/rag 不得依赖具体图客户端。
 package query
 
 import "context"

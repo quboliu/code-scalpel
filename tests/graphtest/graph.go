@@ -7,7 +7,6 @@ import (
 	"sort"
 	"testing"
 
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -18,6 +17,10 @@ import (
 // identifier 限定可拼入 Cypher 的 label / 关系类型必须是安全标识符（Cypher 无法参数化结构名）。
 var identifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+type readTransactor interface {
+	ExecuteRead(ctx context.Context, work func(tx neo4jdriver.ManagedTransaction) (any, error)) (any, error)
+}
+
 func mustIdent(kind, v string) string {
 	if !identifier.MatchString(v) {
 		panic(fmt.Sprintf("graphtest: unsafe %s %q (must match %s)", kind, v, identifier.String()))
@@ -26,13 +29,13 @@ func mustIdent(kind, v string) string {
 }
 
 // CountNodesByLabel 返回某项目下带 :Entity:<label> 标签的节点数。
-func CountNodesByLabel(ctx context.Context, client *neo4jclient.Client, projectID, label string) (int64, error) {
+func CountNodesByLabel(ctx context.Context, client readTransactor, projectID, label string) (int64, error) {
 	cypher := fmt.Sprintf(`MATCH (n:Entity:%s) WHERE n.project_id = $pid RETURN count(n) AS c`, mustIdent("label", label))
 	return scalarInt64(ctx, client, cypher, map[string]any{"pid": projectID})
 }
 
 // CountEdgesByType 返回某项目下某关系类型的边数（两端均属该项目）。
-func CountEdgesByType(ctx context.Context, client *neo4jclient.Client, projectID, relType string) (int64, error) {
+func CountEdgesByType(ctx context.Context, client readTransactor, projectID, relType string) (int64, error) {
 	cypher := fmt.Sprintf(
 		`MATCH (a:Entity {project_id: $pid})-[r:%s]->(b:Entity {project_id: $pid}) RETURN count(r) AS c`,
 		mustIdent("relType", relType),
@@ -41,7 +44,7 @@ func CountEdgesByType(ctx context.Context, client *neo4jclient.Client, projectID
 }
 
 // DistinctRelationTypes 返回某项目图谱中实际出现的去重关系类型。
-func DistinctRelationTypes(ctx context.Context, client *neo4jclient.Client, projectID string) ([]string, error) {
+func DistinctRelationTypes(ctx context.Context, client readTransactor, projectID string) ([]string, error) {
 	res, err := client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
 		cur, err := tx.Run(ctx,
 			`MATCH (a:Entity {project_id: $pid})-[r]->(b:Entity {project_id: $pid}) RETURN DISTINCT type(r) AS t`,
@@ -65,7 +68,7 @@ func DistinctRelationTypes(ctx context.Context, client *neo4jclient.Client, proj
 }
 
 // AssertRelationsCanonical 断言图谱中出现的所有关系类型都属于 canonical 集合（无野生关系名）。
-func AssertRelationsCanonical(t testing.TB, ctx context.Context, client *neo4jclient.Client, projectID string) {
+func AssertRelationsCanonical(t testing.TB, ctx context.Context, client readTransactor, projectID string) {
 	t.Helper()
 	rels, err := DistinctRelationTypes(ctx, client, projectID)
 	if err != nil {
@@ -84,7 +87,7 @@ func AssertRelationsCanonical(t testing.TB, ctx context.Context, client *neo4jcl
 }
 
 // AssertNodeCountAtLeast 断言某 label 节点数达到下界（counts 烟测）。
-func AssertNodeCountAtLeast(t testing.TB, ctx context.Context, client *neo4jclient.Client, projectID, label string, min int64) {
+func AssertNodeCountAtLeast(t testing.TB, ctx context.Context, client readTransactor, projectID, label string, min int64) {
 	t.Helper()
 	got, err := CountNodesByLabel(ctx, client, projectID, label)
 	if err != nil {
@@ -96,7 +99,7 @@ func AssertNodeCountAtLeast(t testing.TB, ctx context.Context, client *neo4jclie
 }
 
 // AssertEdgeCountAtLeast 断言某关系类型边数达到下界（counts 烟测）。
-func AssertEdgeCountAtLeast(t testing.TB, ctx context.Context, client *neo4jclient.Client, projectID, relType string, min int64) {
+func AssertEdgeCountAtLeast(t testing.TB, ctx context.Context, client readTransactor, projectID, relType string, min int64) {
 	t.Helper()
 	got, err := CountEdgesByType(ctx, client, projectID, relType)
 	if err != nil {
@@ -107,7 +110,7 @@ func AssertEdgeCountAtLeast(t testing.TB, ctx context.Context, client *neo4jclie
 	}
 }
 
-func scalarInt64(ctx context.Context, client *neo4jclient.Client, cypher string, params map[string]any) (int64, error) {
+func scalarInt64(ctx context.Context, client readTransactor, cypher string, params map[string]any) (int64, error) {
 	res, err := client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
 		cur, err := tx.Run(ctx, cypher, params)
 		if err != nil {

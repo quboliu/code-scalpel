@@ -1,10 +1,28 @@
 package readmodel
 
 import (
+	"context"
 	"testing"
 
+	neo4jgraph "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
+
+type fakeFlowReader struct{}
+
+func (fakeFlowReader) KeyFlows(context.Context, string, int, int, int) ([]neo4jgraph.KeyFlowData, error) {
+	return nil, nil
+}
+
+type fakeTypeSurfaceReader struct{}
+
+func (fakeTypeSurfaceReader) TypeRelations(context.Context, string, int, int) (neo4jgraph.TypeRelations, error) {
+	return neo4jgraph.TypeRelations{}, nil
+}
+
+func (fakeTypeSurfaceReader) InterfaceSurface(context.Context, string, int, int) (neo4jgraph.InterfaceSurface, error) {
+	return neo4jgraph.InterfaceSurface{}, nil
+}
 
 func TestModelReturnsConfiguredSearchReader(t *testing.T) {
 	search := &memstore.SearchFake{}
@@ -36,6 +54,8 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	relations := &memstore.EntityRelationFake{}
 	quality := &memstore.QualityFake{}
 	entitySearch := &memstore.EntitySearchFake{}
+	flow := fakeFlowReader{}
+	typeSurface := fakeTypeSurfaceReader{}
 	model := NewWithReaders(Readers{
 		Search:       search,
 		Insights:     insights,
@@ -57,6 +77,8 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 		Relations:    relations,
 		Quality:      quality,
 		EntitySearch: entitySearch,
+		Flow:         flow,
+		TypeSurface:  typeSurface,
 	})
 
 	if got := model.SearchReader(); got != search {
@@ -118,6 +140,12 @@ func TestModelReturnsConfiguredTypedReaders(t *testing.T) {
 	}
 	if got := model.EntitySearchReader(); got != entitySearch {
 		t.Fatalf("EntitySearchReader() returned %T, want configured reader", got)
+	}
+	if got := model.FlowReader(); got != flow {
+		t.Fatalf("FlowReader() returned %T, want configured reader", got)
+	}
+	if got := model.TypeSurfaceReader(); got != typeSurface {
+		t.Fatalf("TypeSurfaceReader() returned %T, want configured reader", got)
 	}
 }
 
@@ -183,5 +211,11 @@ func TestNilModelHasNoSearchReader(t *testing.T) {
 	}
 	if got := model.EntitySearchReader(); got != nil {
 		t.Fatalf("EntitySearchReader() = %T, want nil", got)
+	}
+	if got := model.FlowReader(); got != nil {
+		t.Fatalf("FlowReader() = %T, want nil", got)
+	}
+	if got := model.TypeSurfaceReader(); got != nil {
+		t.Fatalf("TypeSurfaceReader() = %T, want nil", got)
 	}
 }

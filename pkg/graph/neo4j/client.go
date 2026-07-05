@@ -1,4 +1,5 @@
 // Package neo4j provides Neo4j graph database client.
+// 跨包消费者必须走接口，composition root 与同包实现可持具体 Client。
 package neo4j
 
 import (

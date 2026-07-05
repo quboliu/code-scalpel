@@ -11,14 +11,17 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
-type Neo4jGraphReader struct {
-	client *neo4jclient.Client
+type readTransactor interface {
+	ExecuteRead(ctx context.Context, work func(tx neo4jdriver.ManagedTransaction) (any, error)) (any, error)
 }
 
-func NewNeo4jGraphReader(client *neo4jclient.Client) *Neo4jGraphReader {
+type Neo4jGraphReader struct {
+	client readTransactor
+}
+
+func NewNeo4jGraphReader(client readTransactor) *Neo4jGraphReader {
 	if client == nil {
 		return nil
 	}

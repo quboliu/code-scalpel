@@ -16,6 +16,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
+	"github.com/quboliu/code-scalpel/backend/pkg/ratelimit"
 )
 
 func TestGraphExplorerSchemaAndStatisticsHandlersUseInjectedReaders(t *testing.T) {
@@ -402,7 +403,7 @@ func TestGraphQueryRateLimitReturns429(t *testing.T) {
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
 	handler := NewHandler(NewService(db, config.GraphConfig{})).
-		WithQueryRateLimit(middleware.NewRateLimiter("graph_query_test", 0.001, 1, middleware.RateLimitByUserOrIP).Middleware())
+		WithQueryRateLimit(middleware.NewRateLimiter(ratelimit.NewInProcessStore(), "graph_query_test", 0.001, 1, middleware.RateLimitByUserOrIP).Middleware())
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))
 

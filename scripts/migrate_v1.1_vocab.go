@@ -31,6 +31,19 @@ var legacyRelationNames = map[string]string{
 	"CFG_FALSE_BRANCH": "CFG_FALSE",
 }
 
+type readTransactor interface {
+	ExecuteRead(ctx context.Context, work func(tx driverneo4j.ManagedTransaction) (any, error)) (any, error)
+}
+
+type writeTransactor interface {
+	ExecuteWrite(ctx context.Context, work func(tx driverneo4j.ManagedTransaction) (any, error)) (any, error)
+}
+
+type transactor interface {
+	readTransactor
+	writeTransactor
+}
+
 const defaultReportFile = "migrate_v1.1_report.jsonl"
 const rewriteBatchSize = 5000
 
@@ -232,7 +245,7 @@ type rewriteReport struct {
 	RunningTotal int64  `json:"running_total"`
 }
 
-func preflightCheck(ctx context.Context, c *neo4j.Client, projectID string, mapping map[string]string) error {
+func preflightCheck(ctx context.Context, c readTransactor, projectID string, mapping map[string]string) error {
 	if _, err := c.ExecuteRead(ctx, func(tx driverneo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, "RETURN 1 AS ok", nil)
 		if err != nil {
@@ -287,7 +300,7 @@ func promptYesNo(prompt string) error {
 	return nil
 }
 
-func estimateRelationCount(ctx context.Context, c *neo4j.Client, projectID, relType string) (int64, error) {
+func estimateRelationCount(ctx context.Context, c readTransactor, projectID, relType string) (int64, error) {
 	whereClause := ""
 	params := make(map[string]any)
 	if projectID != "" {
@@ -326,7 +339,7 @@ func reverseRewriteSuggestion(mapping map[string]string) string {
 	return strings.Join(pairs, ",")
 }
 
-func executeRewrite(ctx context.Context, c *neo4j.Client, projectID string, mapping map[string]string) (int64, error) {
+func executeRewrite(ctx context.Context, c transactor, projectID string, mapping map[string]string) (int64, error) {
 	if err := preflightCheck(ctx, c, projectID, mapping); err != nil {
 		return 0, err
 	}
@@ -367,7 +380,7 @@ func executeRewrite(ctx context.Context, c *neo4j.Client, projectID string, mapp
 	return total, nil
 }
 
-func rewriteRelation(ctx context.Context, c *neo4j.Client, reportHandle io.Writer, projectID, fromType, toType string) (int64, error) {
+func rewriteRelation(ctx context.Context, c writeTransactor, reportHandle io.Writer, projectID, fromType, toType string) (int64, error) {
 	var total int64
 	for {
 		updated, err := rewriteOneBatch(ctx, c, projectID, fromType, toType, rewriteBatchSize)
@@ -386,7 +399,7 @@ func rewriteRelation(ctx context.Context, c *neo4j.Client, reportHandle io.Write
 	return total, nil
 }
 
-func rewriteOneBatch(ctx context.Context, c *neo4j.Client, projectID, fromType, toType string, batchSize int) (int64, error) {
+func rewriteOneBatch(ctx context.Context, c writeTransactor, projectID, fromType, toType string, batchSize int) (int64, error) {
 	whereClause := ""
 	if projectID != "" {
 		whereClause = " WHERE source.project_id = $projectID AND target.project_id = $projectID"
@@ -443,7 +456,7 @@ func appendRewriteReport(reportHandle io.Writer, fromType, toType string, batchU
 	return nil
 }
 
-func scanRelationTypes(ctx context.Context, c *neo4j.Client, projectID string) ([]relationCount, error) {
+func scanRelationTypes(ctx context.Context, c readTransactor, projectID string) ([]relationCount, error) {
 	query := "MATCH ()-[r]->() RETURN type(r) AS rel_type, count(r) AS total"
 	params := make(map[string]any)
 	if projectID != "" {

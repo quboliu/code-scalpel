@@ -32,6 +32,10 @@ type fingerprintRow struct {
 	LastSeenAt time.Time `gorm:"column:last_seen_at"`
 }
 
+type mvpGateGraphReader interface {
+	ExecuteRead(ctx context.Context, work func(tx neo4jdriver.ManagedTransaction) (any, error)) (any, error)
+}
+
 func skipIfNoMvpGateInfra(t *testing.T) {
 	t.Helper()
 	if os.Getenv("INTEGRATION") == "" {
@@ -100,7 +104,7 @@ func mustOpenMvpGatePostgres(t *testing.T) *gorm.DB {
 	return db
 }
 
-func mustOpenMvpGateNeo4jClient(t *testing.T) *neo4jclient.Client {
+func mustOpenMvpGateNeo4jClient(t *testing.T) mvpGateGraphReader {
 	t.Helper()
 	cfg := config.Neo4jConfig{
 		URI:      envOrDefault("NEO4J_URI", "bolt://localhost:7687"),
@@ -212,7 +216,7 @@ func queryProjectFingerprintRows(db *gorm.DB, projectID string) (map[string]time
 	return result, nil
 }
 
-func queryPackageNodeCount(ctx context.Context, client *neo4jclient.Client, projectID string) (int64, error) {
+func queryPackageNodeCount(ctx context.Context, client mvpGateGraphReader, projectID string) (int64, error) {
 	result, err := client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
 			MATCH (n:Entity:Package)
@@ -235,7 +239,7 @@ func queryPackageNodeCount(ctx context.Context, client *neo4jclient.Client, proj
 	return result.(int64), nil
 }
 
-func queryCallsEdgeCount(ctx context.Context, client *neo4jclient.Client, projectID string) (int64, error) {
+func queryCallsEdgeCount(ctx context.Context, client mvpGateGraphReader, projectID string) (int64, error) {
 	result, err := client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
 			MATCH (a:Entity {project_id: $projectId})-[r:CALLS]->(b:Entity {project_id: $projectId})
@@ -257,7 +261,7 @@ func queryCallsEdgeCount(ctx context.Context, client *neo4jclient.Client, projec
 	return result.(int64), nil
 }
 
-func queryRelationTypes(ctx context.Context, client *neo4jclient.Client, projectID string) ([]string, error) {
+func queryRelationTypes(ctx context.Context, client mvpGateGraphReader, projectID string) ([]string, error) {
 	result, err := client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
 			MATCH (a:Entity {project_id: $projectId})-[r]->(b:Entity {project_id: $projectId})
