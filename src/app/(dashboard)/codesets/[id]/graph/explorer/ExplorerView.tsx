@@ -381,6 +381,10 @@ export function ExplorerView({ projectId }: { projectId: string }) {
         if (pathFrom && pathFrom.id !== nodeId) {
             items.push({ key: 'common', label: `与「${pathFrom.label}」查共同邻居`, onClick: () => commonNeighbors(pathFrom.id, nodeId) })
         }
+        const nodeFile = typeof node.raw?.properties?.file === 'string' ? node.raw.properties.file : ''
+        if (nodeFile) {
+            items.push({ key: 'map', label: '在地图上查看', onClick: () => { window.location.href = `/codesets/${projectId}/graph?view=map&focus=${encodeURIComponent(nodeFile)}` } })
+        }
         items.push({ key: 'hide', label: '隐藏该节点', danger: true, onClick: () => removeNodes([nodeId]) })
         return items
     }
