@@ -16,9 +16,12 @@
 
 - codex 按 03-design 函数级 spec 实施；Claude 逐行 review 修正 3 处（zip ErrFormat 误标超限 → 三态语义、Caddy/nginx 示例暴露 `/metrics`、补 INTERNAL_TOKEN 同类弱默认）；opus subagent 独立安全二审（结论：无高危绕过；1 中危文档缺口 + 2 低危加固，全部已修，接受项记录在 04）。
 
-## 部署与症状级验证终态
+## 部署与症状级验证终态（2026-07-05 实测回填）
 
-（合入后由组长在主栈执行，结果回填于此）
+- 主栈重建部署 server + 全部 worker（含 joern/soot/ts/polyglot/generation，zip 加固覆盖每个分析容器），全部 Started/Healthy；
+- `/health` 200；启动日志无「临时 secret」告警 = `.env` 强 secret 透传生效；
+- CORS 三用例 curl 实测：`http://localhost:3000` 与 `http://192.168.67.3:3000` 均返回正确 `Access-Control-Allow-Origin`，`http://evil.example` 仅 `Vary: Origin` 无跨域头；
+- 端到端登录：POST /api/v1/auth/login（带 Origin）200 + token 签发成功——新 secret 签发链路完整。
 
 ## 风险与回滚（P 级）
 
