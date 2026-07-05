@@ -19,17 +19,6 @@ updates:
     commit-message:
       prefix: "chore(deps):"
 
-  - package-ecosystem: npm
-    directory: /web/app
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 0 # 仅安全更新
-    labels:
-      - dependencies
-      - frontend
-    commit-message:
-      prefix: "chore(deps):"
-
   - package-ecosystem: docker
     directory: /deployments/docker
     schedule:
