@@ -5,8 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/observability/tracing"
 )
 
 // Compile-time interface assertions.
@@ -55,9 +59,19 @@ func (a agentLLMAdapter) SupportsToolUse() bool {
 // ChatComplete bridges agent.ChatCompletionRequest to generation.ChatCompletionRequest
 // and converts the response back. Falls back to error if provider doesn't support FC.
 func (a agentLLMAdapter) ChatComplete(ctx context.Context, req agent.ChatCompletionRequest) (*agent.ChatCompletionResult, error) {
+	ctx, span := tracing.Tracer("github.com/quboliu/code-scalpel/backend/pkg/api").Start(ctx, "llm.chat_complete")
+	defer span.End()
+	span.SetAttributes(
+		attribute.String("llm.provider", a.inner.Name()),
+		attribute.String("llm.model", req.Model),
+	)
+
 	fcProvider, ok := a.inner.(generationruntime.FunctionCallingProvider)
 	if !ok {
-		return nil, fmt.Errorf("provider %s does not support function calling", a.inner.Name())
+		err := fmt.Errorf("provider %s does not support function calling", a.inner.Name())
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
 	}
 
 	// Convert agent.Message -> generation.ChatMessage.
@@ -111,8 +125,11 @@ func (a agentLLMAdapter) ChatComplete(ctx context.Context, req agent.ChatComplet
 
 	genResult, err := fcProvider.CompleteChat(ctx, genReq)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
+	span.SetAttributes(llmTokenAttrs(genResult.Usage)...)
 
 	content := genMsgToAgentBlocks(genResult.Message)
 
@@ -239,9 +256,19 @@ func (a agentLLMAdapter) SupportsStreaming() bool {
 // ChatCompleteStream starts a streaming chat completion and returns a channel
 // of agent.StreamEvent. Implements agent.StreamingChatCompletionProvider.
 func (a agentLLMAdapter) ChatCompleteStream(ctx context.Context, req agent.ChatCompletionRequest) (<-chan agent.StreamEvent, error) {
+	ctx, span := tracing.Tracer("github.com/quboliu/code-scalpel/backend/pkg/api").Start(ctx, "llm.chat_complete")
+	span.SetAttributes(
+		attribute.String("llm.provider", a.inner.Name()),
+		attribute.String("llm.model", req.Model),
+	)
+
 	sfcProvider, ok := a.inner.(generationruntime.StreamingFunctionCallingProvider)
 	if !ok {
-		return nil, fmt.Errorf("provider %s does not support streaming function calling", a.inner.Name())
+		err := fmt.Errorf("provider %s does not support streaming function calling", a.inner.Name())
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		span.End()
+		return nil, err
 	}
 
 	genMsgs := make([]generationruntime.ChatMessage, 0, len(req.Messages)+1)
@@ -293,6 +320,9 @@ func (a agentLLMAdapter) ChatCompleteStream(ctx context.Context, req agent.ChatC
 
 	genEventCh, err := sfcProvider.CompleteChatStreamEvents(ctx, genReq)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		span.End()
 		return nil, err
 	}
 
@@ -300,6 +330,7 @@ func (a agentLLMAdapter) ChatCompleteStream(ctx context.Context, req agent.ChatC
 	toolIDByIndex := make(map[int]string)
 
 	go func() {
+		defer span.End()
 		defer close(agentCh)
 
 		agentCh <- agent.StreamEvent{Type: "message_start"}
@@ -334,6 +365,7 @@ func (a agentLLMAdapter) ChatCompleteStream(ctx context.Context, req agent.ChatC
 				}
 
 			case "finish":
+				span.SetAttributes(llmTokenAttrs(genEvent.Usage)...)
 				var stopReason agent.StopReason
 				switch genEvent.FinishReason {
 				case "tool_calls":
@@ -357,6 +389,10 @@ func (a agentLLMAdapter) ChatCompleteStream(ctx context.Context, req agent.ChatC
 				}
 
 			case "error":
+				if genEvent.Error != nil {
+					span.RecordError(genEvent.Error)
+					span.SetStatus(codes.Error, genEvent.Error.Error())
+				}
 				agentCh <- agent.StreamEvent{
 					Type:  "error",
 					Error: genEvent.Error,
@@ -366,4 +402,16 @@ func (a agentLLMAdapter) ChatCompleteStream(ctx context.Context, req agent.ChatC
 	}()
 
 	return agentCh, nil
+}
+
+func llmTokenAttrs(usage generationruntime.TokenUsage) []attribute.KeyValue {
+	total := usage.TotalTokens
+	if total == 0 {
+		total = usage.PromptTokens + usage.CompletionTokens
+	}
+	return []attribute.KeyValue{
+		attribute.Int("llm.tokens.prompt", usage.PromptTokens),
+		attribute.Int("llm.tokens.completion", usage.CompletionTokens),
+		attribute.Int("llm.tokens.total", total),
+	}
 }

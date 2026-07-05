@@ -9,9 +9,12 @@ import (
 	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	"github.com/quboliu/code-scalpel/backend/pkg/observability/tracing"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
 
@@ -93,13 +96,36 @@ func (c *Client) WriteIRWithProgress(ctx context.Context, projectID string, resu
 //
 // It returns a summary of changes (added, modified, removed counts).
 func (c *Client) WriteIRIncremental(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) (*IncrementalWriteStats, error) {
-	return c.WriteIRIncrementalScoped(ctx, projectID, result, WriteScope{}, report)
+	return c.writeIRIncrementalTraced(ctx, projectID, result, WriteScope{}, report)
 }
 
 // WriteIRIncrementalScoped performs an incremental write scoped to one language
 // or analysis slice. A zero-value scope is project-wide and keeps the old
 // WriteIRIncremental semantics for legacy callers.
 func (c *Client) WriteIRIncrementalScoped(ctx context.Context, projectID string, result *irv1.AnalysisResult, scope WriteScope, report func(WriteProgress)) (*IncrementalWriteStats, error) {
+	return c.writeIRIncrementalTraced(ctx, projectID, result, scope, report)
+}
+
+func (c *Client) writeIRIncrementalTraced(ctx context.Context, projectID string, result *irv1.AnalysisResult, scope WriteScope, report func(WriteProgress)) (*IncrementalWriteStats, error) {
+	ctx, span := tracing.Tracer("github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j").Start(ctx, "graph.write_incremental")
+	defer span.End()
+	span.SetAttributes(attribute.String("project.id", projectID))
+
+	stats, err := c.writeIRIncrementalScoped(ctx, projectID, result, scope, report)
+	if stats != nil {
+		span.SetAttributes(
+			attribute.Int64("nodes.written", stats.NodesAdded+stats.NodesModified+stats.NodesRemoved),
+			attribute.Int64("edges.written", int64(len(result.GetEdges()))),
+		)
+	}
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return stats, err
+}
+
+func (c *Client) writeIRIncrementalScoped(ctx context.Context, projectID string, result *irv1.AnalysisResult, scope WriteScope, report func(WriteProgress)) (*IncrementalWriteStats, error) {
 	processTime := time.Now()
 	processTimeStr := processTime.Format(time.RFC3339)
 	stats := &IncrementalWriteStats{}

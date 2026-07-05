@@ -100,6 +100,7 @@ func (r *Router) Setup() *gin.Engine {
 	// Global middleware
 	engine.Use(gin.Recovery())
 	engine.Use(middleware.Logger())
+	engine.Use(middleware.Tracing())
 	engine.Use(middleware.Metrics()) // Prometheus metrics
 	corsConfig := middleware.DefaultCORSConfig()
 	corsConfig.AllowOrigins = r.cfg.Server.CORSAllowedOrigins

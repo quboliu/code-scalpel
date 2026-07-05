@@ -186,6 +186,9 @@ type WorkerConfig struct {
 	Mode                           string        `env:"WORKER_MODE" envDefault:"analysis"`
 	Language                       string        `env:"LANGUAGE" envDefault:"go"`
 	MetricsPort                    int           `env:"WORKER_METRICS_PORT" envDefault:"9091"`
+	TracingEnabled                 bool          `env:"CS_TRACING_ENABLED" envDefault:"false"`
+	OTLPEndpoint                   string        `env:"OTEL_EXPORTER_OTLP_ENDPOINT" envDefault:""`
+	OTLPInsecure                   bool          `env:"OTEL_EXPORTER_OTLP_INSECURE" envDefault:"true"`
 	ZipMaxTotalBytes               int64         `env:"WORKER_ZIP_MAX_TOTAL_BYTES" envDefault:"2147483648"`
 	ZipMaxFiles                    int           `env:"WORKER_ZIP_MAX_FILES" envDefault:"100000"`
 	ZipMaxFileBytes                int64         `env:"WORKER_ZIP_MAX_FILE_BYTES" envDefault:"524288000"`
@@ -221,6 +224,9 @@ type ServerConfig struct {
 	Environment        string   `env:"ENVIRONMENT" envDefault:"development"`
 	CORSAllowedOrigins []string `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000"`
 	RateLimitBackend   string   `env:"RATE_LIMIT_BACKEND" envDefault:"auto"`
+	TracingEnabled     bool     `env:"CS_TRACING_ENABLED" envDefault:"false"`
+	OTLPEndpoint       string   `env:"OTEL_EXPORTER_OTLP_ENDPOINT" envDefault:""`
+	OTLPInsecure       bool     `env:"OTEL_EXPORTER_OTLP_INSECURE" envDefault:"true"`
 }
 
 // DatabaseConfig holds PostgreSQL connection configuration.

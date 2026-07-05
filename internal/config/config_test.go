@@ -117,6 +117,53 @@ func TestWorkerArtifactTimeoutDefaultsAreBounded(t *testing.T) {
 	}
 }
 
+func TestTracingConfigDefaults(t *testing.T) {
+	setSecurityLoadEnv(t)
+	for _, key := range []string{
+		"CS_TRACING_ENABLED",
+		"OTEL_EXPORTER_OTLP_ENDPOINT",
+		"OTEL_EXPORTER_OTLP_INSECURE",
+	} {
+		restoreEnv(t, key)
+		os.Unsetenv(key)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Server.TracingEnabled || cfg.Worker.TracingEnabled {
+		t.Fatal("TracingEnabled default = true, want false")
+	}
+	if cfg.Server.OTLPEndpoint != "" || cfg.Worker.OTLPEndpoint != "" {
+		t.Fatalf("OTLPEndpoint default = (%q, %q), want empty", cfg.Server.OTLPEndpoint, cfg.Worker.OTLPEndpoint)
+	}
+	if !cfg.Server.OTLPInsecure || !cfg.Worker.OTLPInsecure {
+		t.Fatal("OTLPInsecure default = false, want true")
+	}
+}
+
+func TestTracingConfigEnv(t *testing.T) {
+	setSecurityLoadEnv(t)
+	t.Setenv("CS_TRACING_ENABLED", "true")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:4317")
+	t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "false")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !cfg.Server.TracingEnabled || !cfg.Worker.TracingEnabled {
+		t.Fatal("TracingEnabled env = false, want true")
+	}
+	if cfg.Server.OTLPEndpoint != "localhost:4317" || cfg.Worker.OTLPEndpoint != "localhost:4317" {
+		t.Fatalf("OTLPEndpoint env = (%q, %q), want localhost:4317", cfg.Server.OTLPEndpoint, cfg.Worker.OTLPEndpoint)
+	}
+	if cfg.Server.OTLPInsecure || cfg.Worker.OTLPInsecure {
+		t.Fatal("OTLPInsecure env = true, want false")
+	}
+}
+
 func TestValidateSecurity(t *testing.T) {
 	strongSecret := strings.Repeat("s", 32)
 

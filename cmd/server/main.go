@@ -33,6 +33,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
+	"github.com/quboliu/code-scalpel/backend/pkg/observability/tracing"
 	"github.com/quboliu/code-scalpel/backend/pkg/routine"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 
@@ -41,9 +42,9 @@ import (
 
 func main() {
 	// Initialize structured logging
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	slog.SetDefault(slog.New(tracing.NewSlogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
-	})))
+	}))))
 
 	slog.Info("Starting Code Scalpel API Server")
 
@@ -58,6 +59,24 @@ func main() {
 		"environment", cfg.Server.Environment,
 		"port", cfg.Server.Port,
 	)
+
+	tracingShutdown, err := tracing.Init(context.Background(), tracing.Config{
+		Enabled:     cfg.Server.TracingEnabled,
+		ServiceName: "code-scalpel-api",
+		Endpoint:    cfg.Server.OTLPEndpoint,
+		Insecure:    cfg.Server.OTLPInsecure,
+	})
+	if err != nil {
+		slog.Error("Failed to initialize tracing", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := tracingShutdown(shutdownCtx); err != nil {
+			slog.Warn("Failed to shutdown tracing", "error", err)
+		}
+	}()
 
 	// Connect to PostgreSQL
 	db, err := database.Connect(cfg.Database)

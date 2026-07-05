@@ -9,9 +9,12 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/observability/tracing"
 )
 
 var (
@@ -47,6 +50,10 @@ func New(db *gorm.DB) *Queue {
 // Dequeue attempts to claim a pending job for the specified language.
 // It uses SELECT ... FOR UPDATE SKIP LOCKED to safely claim jobs in concurrent environments.
 func (q *Queue) Dequeue(ctx context.Context, language string) (*models.Job, error) {
+	ctx, span := tracing.Tracer("github.com/quboliu/code-scalpel/backend/pkg/queue").Start(ctx, "queue.dequeue")
+	defer span.End()
+	span.SetAttributes(attribute.String("job.language", language))
+
 	var job models.Job
 
 	err := q.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -92,8 +99,17 @@ func (q *Queue) Dequeue(ctx context.Context, language string) (*models.Job, erro
 		if errors.Is(err, ErrNoJobsAvailable) {
 			return nil, nil // No jobs available is not an error condition
 		}
-		return nil, fmt.Errorf("failed to dequeue job: %w", err)
+		wrappedErr := fmt.Errorf("failed to dequeue job: %w", err)
+		span.RecordError(wrappedErr)
+		span.SetStatus(codes.Error, wrappedErr.Error())
+		return nil, wrappedErr
 	}
+
+	span.SetAttributes(
+		attribute.String("job.id", job.ID.String()),
+		attribute.String("job.type", string(job.JobType)),
+		attribute.String("job.language", job.Language),
+	)
 
 	return &job, nil
 }

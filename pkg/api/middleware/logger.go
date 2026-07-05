@@ -40,11 +40,11 @@ func Logger() gin.HandlerFunc {
 
 		switch {
 		case status >= 500:
-			slog.Error("Server error", attrs...)
+			slog.ErrorContext(c.Request.Context(), "Server error", attrs...)
 		case status >= 400:
-			slog.Warn("Client error", attrs...)
+			slog.WarnContext(c.Request.Context(), "Client error", attrs...)
 		default:
-			slog.Info("Request", attrs...)
+			slog.InfoContext(c.Request.Context(), "Request", attrs...)
 		}
 	}
 }

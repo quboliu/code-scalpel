@@ -49,6 +49,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/lexicon"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	"github.com/quboliu/code-scalpel/backend/pkg/observability/tracing"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
@@ -74,9 +75,9 @@ func main() {
 
 func run() int {
 	// Setup structured logging
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	logger := slog.New(tracing.NewSlogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
-	}))
+	})))
 	slog.SetDefault(logger)
 
 	// Load configuration
@@ -85,6 +86,24 @@ func run() int {
 		logger.Error("failed to load configuration", "error", err)
 		return 1
 	}
+
+	tracingShutdown, err := tracing.Init(context.Background(), tracing.Config{
+		Enabled:     cfg.Worker.TracingEnabled,
+		ServiceName: "code-scalpel-worker",
+		Endpoint:    cfg.Worker.OTLPEndpoint,
+		Insecure:    cfg.Worker.OTLPInsecure,
+	})
+	if err != nil {
+		logger.Error("failed to initialize tracing", "error", err)
+		return 1
+	}
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := tracingShutdown(shutdownCtx); err != nil {
+			logger.Warn("failed to shutdown tracing", "error", err)
+		}
+	}()
 
 	mode := cfg.Worker.NormalizedMode()
 	if mode == "generation" {
