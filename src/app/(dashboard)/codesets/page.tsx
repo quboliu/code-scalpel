@@ -18,6 +18,7 @@ import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { CODESETS_ANALYSIS_POLL_INTERVAL_MS, shouldPollCodesetsList } from '@/lib/codesets-list-refresh'
 import { useI18n } from '@/lib/i18n'
 import { langColor } from '@/lib/lang-color'
+import { langIcon, type IconMeta } from '@/lib/lang-icon'
 import { useEnumLabel } from '@/lib/useEnumLabel'
 import { cn } from '@/lib/utils'
 
@@ -749,26 +750,7 @@ function entitiesOf(project: CodesetProject) {
     return project.stats?.entities_total ?? 0
 }
 
-type IconMeta = { src: string; invertDark: boolean }
-
-const LANG_ICON: Record<string, string> = {
-    polyglot: 'polyglot',
-    go: 'go',
-    python: 'python',
-    c: 'c',
-    cpp: 'cpp',
-    'c++': 'cpp',
-    java: 'java',
-    rust: 'rust',
-    typescript: 'typescript',
-    javascript: 'javascript',
-    php: 'php',
-}
-
-function langIcon(language: string | undefined): IconMeta | null {
-    const slug = LANG_ICON[(language || '').toLowerCase()]
-    return slug ? { src: `/lang-icons/${slug}.svg`, invertDark: slug === 'rust' } : null
-}
+// langIcon/IconMeta 已抽到 @/lib/lang-icon（Studio 空间切换器等复用）。
 
 const FW_DARK = new Set(['express', 'threejs', 'nextjs'])
 const FW_ALIAS: Record<string, string> = {

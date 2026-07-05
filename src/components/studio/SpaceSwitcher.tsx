@@ -10,6 +10,7 @@ import { useI18n } from '@/lib/i18n'
 import { Avatar } from '@/components/Avatar'
 import { AVATAR_CHANGED_EVENT, DEFAULT_AVATAR_STYLE, getAvatarStyle, type AvatarStyle } from '@/lib/avatar'
 import { langColor } from '@/lib/lang-color'
+import { langIcon } from '@/lib/lang-icon'
 import { useAuthStore } from '@/stores/useAuthStore'
 
 /* Studio 左树顶部的空间切换器（task 202607050629 需求②；v3 对标 Notion 工作区切换）。
@@ -94,6 +95,23 @@ function SpaceAvatar({
         )
     }
     if (language) {
+        // 优先语言官方 logo（与 codesets 筛选栏同源资产）；未收录语言回退
+        // linguist 色 + 缩写 tile。
+        const icon = langIcon(language)
+        if (icon) {
+            return (
+                <span className={`flex flex-none items-center justify-center bg-white ring-1 ring-black/[0.08] dark:bg-gray-800 dark:ring-white/10 ${TILE_CLS[size]}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                        src={icon.src}
+                        alt={language}
+                        width={size === 'lg' ? 22 : 13}
+                        height={size === 'lg' ? 22 : 13}
+                        className={icon.invertDark ? 'dark:invert' : undefined}
+                    />
+                </span>
+            )
+        }
         const bg = langColor(language)
         return (
             <span
