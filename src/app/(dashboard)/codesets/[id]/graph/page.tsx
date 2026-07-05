@@ -4,21 +4,25 @@
 //
 // 2026-06-24 R2：旧 engine 逃生口已删除，graph route 只保留正式
 // Graph View Variant：
-//   - view=graph/default：实体图谱
+//   - view=graph/default：图探索器（融合 Nebula Explorer / Neo4j Browser，
+//     task 202607042205-graph-explorer-fusion；旧实体列表收编为其左栏）
 //   - view=map：MapLibre 真地图
 //   - view=cards：Understand Anything 风格 Cards graph
 import dynamic from 'next/dynamic'
 import { useParams, useSearchParams } from 'next/navigation'
-import { GraphEntityView } from './_components/GraphEntityView'
 
 type PublicGraphTarget = 'graph' | 'map' | 'cards'
 
-// dynamic import：各自打包、按需加载、ssr:false（MapLibre/React Flow 均依赖 window/WebGL）。
+// dynamic import：各自打包、按需加载、ssr:false（MapLibre/React Flow/G6 均依赖 window/WebGL）。
 const MapLibreView = dynamic(() => import('./map/_map/MapLibreView'), {
     ssr: false,
     loading: () => <GraphPageLoading />,
 })
 const CardsGraphPage = dynamic(() => import('./cards/CardsGraphPage'), {
+    ssr: false,
+    loading: () => <GraphPageLoading />,
+})
+const ExplorerView = dynamic(() => import('./explorer/ExplorerView').then((mod) => mod.ExplorerView), {
     ssr: false,
     loading: () => <GraphPageLoading />,
 })
@@ -41,6 +45,6 @@ export default function GraphPage() {
     if (!id) return null
 
     if (target === 'cards') return <CardsGraphPage projectId={id} />
-    if (target === 'graph') return <GraphEntityView projectId={id} />
+    if (target === 'graph') return <ExplorerView projectId={id} />
     return <MapLibreView projectId={id} />
 }

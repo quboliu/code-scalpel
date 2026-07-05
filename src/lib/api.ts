@@ -139,6 +139,77 @@ export interface GraphLayoutRebuildResponse {
     status: 'started' | 'already_running' | string;
 }
 
+// --- Graph Explorer（六件套，后端 task 202607041311-graph-explorer-api）---
+// 探索器一律使用 elementId 命名空间（catalog / search / subgraph / neighbors 一致）。
+
+export interface GraphSchemaCount {
+    name: string;
+    count: number;
+}
+
+export interface GraphSchemaResponse {
+    labels: GraphSchemaCount[];
+    relationship_types: GraphSchemaCount[];
+    property_keys: string[];
+}
+
+export interface GraphTypeCount {
+    type: string;
+    count: number;
+}
+
+export interface GraphStatisticsResponse {
+    total_nodes: number;
+    total_edges: number;
+    nodes_by_type: GraphTypeCount[];
+    edges_by_type: GraphTypeCount[];
+    density: number;
+    avg_degree: number;
+}
+
+export interface GraphSearchItem {
+    element_id: string;
+    name: string;
+    qualified_name: string;
+    type: string;
+    file: string;
+    start_line: number;
+}
+
+export interface GraphSearchResponse {
+    items: GraphSearchItem[];
+    total: number;
+}
+
+export interface GraphNeighborsResponse {
+    nodes: GraphNode[];
+    edges: GraphEdge[];
+    truncated: boolean;
+}
+
+export interface GraphSubgraphResponse {
+    nodes: GraphNode[];
+    edges: GraphEdge[];
+}
+
+export interface GraphPathNode {
+    id: string;
+    name: string;
+    type: string;
+    qualified_name: string;
+}
+
+export interface GraphExplorerPath {
+    nodes: GraphPathNode[];
+    edge_types: string[];
+    depth: number;
+}
+
+export interface GraphAllPathsResponse {
+    paths: GraphExplorerPath[];
+    truncated: boolean;
+}
+
 export interface CFGBlock {
     id: string;
     index: number;
@@ -2401,6 +2472,33 @@ export const api = {
         },
         entityRelations: (projectId: string, elementId: string) =>
             fetchApi<EntityRelationsResponse>(`/projects/${projectId}/graph/catalog/entity/${encodeURIComponent(elementId)}/relations`),
+
+        // --- Graph Explorer 六件套（elementId 命名空间）---
+        schema: (projectId: string) =>
+            fetchApi<GraphSchemaResponse>(`/projects/${projectId}/graph/schema`),
+        statistics: (projectId: string) =>
+            fetchApi<GraphStatisticsResponse>(`/projects/${projectId}/graph/statistics`),
+        searchEntities: (projectId: string, params: { q: string; kind?: string; limit?: number }) => {
+            const search = new URLSearchParams({ q: params.q });
+            if (params.kind) search.set('kind', params.kind);
+            if (params.limit) search.set('limit', String(params.limit));
+            return fetchApi<GraphSearchResponse>(`/projects/${projectId}/graph/search?${search.toString()}`);
+        },
+        neighbors: (projectId: string, params: { ids: string[]; direction?: 'both' | 'in' | 'out'; types?: string[]; limitPerNode?: number }) => {
+            const search = new URLSearchParams({ ids: params.ids.join(',') });
+            if (params.direction) search.set('direction', params.direction);
+            if (params.types?.length) search.set('types', params.types.join(','));
+            if (params.limitPerNode) search.set('limit_per_node', String(params.limitPerNode));
+            return fetchApi<GraphNeighborsResponse>(`/projects/${projectId}/graph/neighbors?${search.toString()}`);
+        },
+        subgraph: (projectId: string, ids: string[]) =>
+            fetchApi<GraphSubgraphResponse>(`/projects/${projectId}/graph/subgraph?ids=${encodeURIComponent(ids.join(','))}`),
+        allPaths: (projectId: string, params: { from: string; to: string; maxDepth?: number; limit?: number }) => {
+            const search = new URLSearchParams({ from: params.from, to: params.to });
+            if (params.maxDepth) search.set('max_depth', String(params.maxDepth));
+            if (params.limit) search.set('limit', String(params.limit));
+            return fetchApi<GraphAllPathsResponse>(`/projects/${projectId}/graph/analysis/all-paths?${search.toString()}`);
+        },
         fileGraph: (projectId: string, filePath: string) =>
             fetchApi<FileGraphResponse>(`/projects/${projectId}/graph/file?path=${encodeURIComponent(filePath)}`),
         mapInsight: (projectId: string, data: GraphMapInsightRequest) =>
