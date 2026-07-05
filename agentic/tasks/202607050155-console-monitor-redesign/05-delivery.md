@@ -23,3 +23,8 @@
 用户点名 models 页黑灰白难辨、字淡且小。落地色彩语义系统：7 模块固定色相（分节头 tinted 徽章 + 行左色条 + 左栏色点）、8 能力语义色 chip（池条目/行内标签/筛选一致），参数标签 10px·gray-400 → 11px·gray-600 加粗、输入框加宽加深。live 复验：7 分节渲染、console error 0，截图 r9-models-colored.png 对比用户红框截图质变。该色彩 token 体系（模块色/能力色）已注册表化，后续页面复用同一语义。
 
 ## 追加（2026-07-05 晚二）：按用户反馈去彩虹左边条 → 19 个功能点专属彩色图标（模块色 tinted 芯片承载）+ 卡片边线加深（gray-300/80）。live 复验 7 分节 / console error 0。
+
+## 追加（2026-07-05 晚三）：工具目录双语化 + 字号普升
+- 新增 `tack/tools/lib/toolI18n.ts`：54 工具 + 148 参数的人话中英文案覆盖表（后端 description 是 Agent 契约原文、中英混排，不再直排目录页）；未覆盖条目回退原文；展开面板保留「Agent 契约原文」折叠。
+- 工具表字号：名称 12→14 semibold、描述/分类/指标 11→13 且加深、参数表 11→13；同修 skills 角色定义 pre、memory 内容行、models 参数标签、agent 会话表、hooks 行。
+- live 复验（zh cookie）：list_files/generate_with_template 等英文源工具描述与参数说明均已中文显示、无英文泄漏，「Agent 契约原文」可展开，console error 0；en locale 亦为人话英文版。
