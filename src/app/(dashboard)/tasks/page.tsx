@@ -1,409 +1,283 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
+// Monitor Overview —— 运行仪表盘（task 202607050155-console-monitor-redesign）。
+// 设计原则：KPI 用指标注册表驱动（新增指标 = 追加一条 metric 定义）；趋势/分布/
+// 利用率/热点四张图卡全部来自既有端点 + 新时序端点；导航交给侧栏，页面只放信息。
+import { useMemo } from 'react'
 import Link from 'next/link'
-import {
-    Activity,
-    AlertTriangle,
-    ArrowUpRight,
-    CheckCircle2,
-    Loader2,
-    RefreshCw,
-    XCircle,
-    type LucideIcon,
-} from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Activity, AlertTriangle, ArrowUpRight, CheckCircle2, Clock3, Coins, ListChecks, RefreshCw, XCircle } from 'lucide-react'
+
 import { Button } from '@/components/ui/button'
-import { cn, formatDate } from '@/lib/utils'
-import { useI18n } from '@/lib/i18n'
-import { useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
-import { type TaskKind } from '@/lib/tasks/types'
-import {
-    getTaskKindCardMetas,
-    getTaskKindMeta,
-    getVisibleTaskKindMetas,
-    taskKindDescription,
-    taskKindLabel,
-} from '@/lib/tasks/task-kind-registry'
-import { TaskRow } from '@/components/tasks/task-row'
-import { AssetCard } from '@/components/hf/AssetCard'
-import { AssetGrid } from '@/components/hf/AssetGrid'
-import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
-import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
+import { PageHeader } from '@/components/hf/PageHeader'
+import { TaskRow } from '@/components/tasks/task-row'
+import { BarRow } from '@/components/viz/BarRow'
+import { ColumnTrend, type TrendSeries } from '@/components/viz/ColumnTrend'
+import { Donut } from '@/components/viz/Donut'
+import { StatTile, type StatTileProps } from '@/components/viz/StatTile'
+import { UtilBar } from '@/components/viz/UtilBar'
+import { STATUS_COLORS, formatDurationMs, formatNumber, seriesColor } from '@/components/viz/theme'
+import { api, type AgentObservabilityResponse, type ObservabilityOverview, type ObservabilityTimeseries } from '@/lib/api'
+import { useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
+import { useI18n } from '@/lib/i18n'
+
+const STATUS_DONUT_COLORS: Record<string, string> = {
+    success: STATUS_COLORS.good,
+    completed: STATUS_COLORS.good,
+    failed: STATUS_COLORS.critical,
+    error: STATUS_COLORS.critical,
+    processing: '#2a78d6',
+    running: '#2a78d6',
+    pending: '#d1d5db',
+    queued: '#d1d5db',
+    stalled: STATUS_COLORS.warning,
+}
 
 export default function TasksOverviewPage() {
-    const { t, locale } = useI18n()
+    const { locale } = useI18n()
     const zh = locale === 'zh'
-    const { running, tasks, counts, isLoading, isFetching, error, generatedAt, refetch, stopTask } =
-        useUnifiedTasks({ liveInterval: 3000 })
-    const taskKindMetas = getVisibleTaskKindMetas()
-    const taskKindCardMetas = getTaskKindCardMetas()
 
-    const [kindFilter, setKindFilter] = useState<Set<TaskKind>>(new Set())
-    const [filtersOpen, setFiltersOpen] = useState(false)
+    const unified = useUnifiedTasks({ liveInterval: 3000 })
+    // 与 useUnifiedTasks 共享缓存（同 queryKey），不额外打限流端点。
+    const overviewQuery = useQuery<ObservabilityOverview>({ queryKey: ['observability-overview'], queryFn: () => api.observability.get(), staleTime: 15000 })
+    const agentQuery = useQuery<AgentObservabilityResponse>({ queryKey: ['observability-agent'], queryFn: () => api.observability.getAgent(), staleTime: 15000 })
+    // 时序：趋势不需要实时——挂载取一次，5 分钟内复用（观测限流预算内）。
+    const timeseriesQuery = useQuery<ObservabilityTimeseries>({
+        queryKey: ['observability-timeseries'],
+        queryFn: () => api.observability.timeseries(14),
+        staleTime: 5 * 60 * 1000,
+        refetchOnWindowFocus: false,
+    })
 
-    const filteredRunning = useMemo(
-        () => (kindFilter.size === 0 ? running : running.filter((task) => kindFilter.has(task.kind))),
-        [running, kindFilter],
-    )
+    const overview = overviewQuery.data
+    const agent = agentQuery.data
+    const timeseries = timeseriesQuery.data
 
-    const stalled = useMemo(() => tasks.filter((task) => task.status === 'stalled'), [tasks])
+    const seriesByKey = useMemo(() => {
+        const map = new Map<string, number[]>()
+        for (const series of timeseries?.series ?? []) map.set(series.key, series.points)
+        return map
+    }, [timeseries])
 
-    const toggleKind = (kind: TaskKind) => {
-        setKindFilter((prev) => {
-            const next = new Set(prev)
-            if (next.has(kind)) next.delete(kind)
-            else next.add(kind)
-            return next
-        })
-    }
+    // ── KPI 指标注册表：新增指标 = 追加一条定义 ──────────────────────────────
+    const metrics = useMemo<StatTileProps[]>(() => {
+        const spark = (key: string) => seriesByKey.get(key)
+        const sumLast = (key: string, lastN = 1) => {
+            const points = seriesByKey.get(key)
+            if (!points) return undefined
+            return points.slice(-lastN).reduce((sum, v) => sum + v, 0)
+        }
+        const failedToday = (sumLast('jobs.failed') ?? 0) + (sumLast('sessions.failed') ?? 0) + (sumLast('routine_runs.failed') ?? 0)
+        const tokens14d = (seriesByKey.get('tokens.total') ?? []).reduce((sum, v) => sum + v, 0)
+        return [
+            {
+                label: zh ? '运行中' : 'Running',
+                value: String(unified.running.length),
+                icon: Activity,
+                hint: zh ? '实时（3s 轮询）' : 'Live (3s poll)',
+                spark: spark('sessions.total'),
+                sparkColor: '#2a78d6',
+                testId: 'kpi-running',
+            },
+            {
+                label: zh ? '停滞' : 'Stalled',
+                value: String(unified.counts.stalled ?? 0),
+                icon: AlertTriangle,
+                tone: (unified.counts.stalled ?? 0) > 0 ? 'warning' : 'default',
+                hint: zh ? '超 15 分钟无心跳' : 'No heartbeat > 15 min',
+                href: '/tasks/all?status=stalled',
+                testId: 'kpi-stalled',
+            },
+            {
+                label: zh ? '今日失败' : 'Failed today',
+                value: String(failedToday),
+                icon: XCircle,
+                tone: failedToday > 0 ? 'critical' : 'default',
+                spark: spark('jobs.failed'),
+                sparkColor: STATUS_COLORS.critical,
+                href: '/tasks/all?status=failed',
+                testId: 'kpi-failed',
+            },
+            {
+                label: zh ? '会话成功率' : 'Session success',
+                value: agent ? `${Math.round((agent.summary.success_rate ?? 0) * 100)}%` : '—',
+                icon: CheckCircle2,
+                tone: agent && agent.summary.success_rate >= 0.9 ? 'good' : agent && agent.summary.success_rate < 0.6 ? 'warning' : 'default',
+                hint: agent ? `${agent.summary.sessions_success}/${agent.summary.sessions_total}` : undefined,
+                href: '/tasks/agent',
+            },
+            {
+                label: zh ? '平均会话耗时' : 'Avg session',
+                value: agent ? formatDurationMs(agent.summary.avg_duration_ms) : '—',
+                icon: Clock3,
+                hint: agent ? (zh ? `平均 ${Math.round(agent.summary.avg_step_count)} 步` : `avg ${Math.round(agent.summary.avg_step_count)} steps`) : undefined,
+                href: '/tasks/agent',
+            },
+            {
+                label: zh ? 'Token（14 天）' : 'Tokens (14d)',
+                value: formatNumber(tokens14d),
+                icon: Coins,
+                spark: spark('tokens.total'),
+                sparkColor: '#4a3aa7',
+                href: '/tack/llm',
+            },
+        ]
+    }, [agent, seriesByKey, unified.counts.stalled, unified.running.length, zh])
 
-    const clearKindFilters = () => setKindFilter(new Set())
-    const activeFilterCount = kindFilter.size
+    // ── 趋势堆叠系列（注册式：加一种任务类型 = 追加一条） ─────────────────────
+    const trendSeries = useMemo<TrendSeries[]>(() => {
+        const defs: Array<{ key: string; label: string }> = [
+            { key: 'jobs.total', label: zh ? '分析' : 'Analysis' },
+            { key: 'sessions.total', label: 'Agent' },
+            { key: 'routine_runs.total', label: zh ? '例程' : 'Routines' },
+            { key: 'generation.total', label: zh ? '生成' : 'Generation' },
+        ]
+        return defs
+            .map((def, index) => ({ key: def.key, label: def.label, color: seriesColor(index), points: seriesByKey.get(def.key) ?? [] }))
+            .filter((series) => series.points.length > 0)
+    }, [seriesByKey, zh])
 
-    const filterSections: FilterRailSection[] = [
-        {
-            id: 'kind',
-            title: zh ? '任务类型' : 'Task kind',
-            items: [
-                {
-                    id: 'all',
-                    label: zh ? '全部运行中' : 'All running',
-                    selected: kindFilter.size === 0,
-                    onToggle: clearKindFilters,
-                    count: running.length,
-                    icon: <span className="h-2.5 w-2.5 rounded-full bg-neutral-300" />,
-                },
-                ...taskKindMetas.map((meta) => ({
-                    id: meta.kind,
-                    label: taskKindLabel(meta.kind, t),
-                    selected: kindFilter.has(meta.kind),
-                    onToggle: () => toggleKind(meta.kind),
-                    count: counts.runningByKind[meta.kind],
-                    icon: <span className={cn('h-2.5 w-2.5 rounded-full', meta.dotClassName)} />,
-                })),
-            ],
-        },
-    ]
+    const statusDonut = (overview?.jobs.by_status ?? [])
+        .filter((item) => item.count > 0)
+        .map((item) => ({ label: item.key, value: item.count, color: STATUS_DONUT_COLORS[item.key] ?? '#94a3b8' }))
+    const languageBars = (overview?.jobs.by_language ?? [])
+        .filter((item) => item.count > 0)
+        .map((item, index) => ({ label: item.key || 'unknown', value: item.count, color: seriesColor(index) }))
+    const toolBars = (agent?.tool_stats ?? [])
+        .slice()
+        .sort((a, b) => b.call_count - a.call_count)
+        .map((tool, index) => ({
+            label: tool.tool_name,
+            value: tool.call_count,
+            color: tool.error_rate > 0.2 ? STATUS_COLORS.serious : seriesColor(index % 2),
+            note: tool.error_count > 0 ? `${Math.round(tool.error_rate * 100)}% err` : undefined,
+        }))
 
-    const pageHeader = (
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-                <div className="flex items-baseline gap-2 text-lg">
-                    <h1 className="font-semibold">{t('layout.tasksOverview')}</h1>
-                    <span className="text-sm font-normal text-gray-400">
-                        {counts.total} {zh ? '个任务' : counts.total === 1 ? 'task' : 'tasks'}
-                    </span>
-                </div>
-                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t('tasks.subtitle')}</p>
+    const stalledTasks = unified.tasks.filter((task) => task.status === 'stalled')
+
+    return (
+        <div className="space-y-5">
+            <PageHeader
+                title={zh ? '运行总览' : 'Overview'}
+                count={`${unified.tasks.length} ${zh ? '任务' : 'tasks'}`}
+                description={zh ? '分析、生成、Agent 会话与例程的实时运行仪表盘。' : 'Live dashboard across analysis jobs, generation, agent sessions and routines.'}
+                action={
+                    <div className="flex items-center gap-2">
+                        {unified.generatedAt ? (
+                            <span className="hidden text-[11px] text-gray-400 sm:inline">
+                                {zh ? '更新于' : 'Updated'} {new Date(unified.generatedAt).toLocaleTimeString()}
+                            </span>
+                        ) : null}
+                        <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => unified.refetch()} disabled={unified.isFetching}>
+                            <RefreshCw className={unified.isFetching ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} />
+                            {zh ? '刷新' : 'Refresh'}
+                        </Button>
+                    </div>
+                }
+            />
+
+            {/* KPI 行（注册表渲染） */}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="monitor-kpis">
+                {metrics.map((metric) => (
+                    <StatTile key={metric.label} {...metric} />
+                ))}
             </div>
-            <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching} className="gap-1.5 rounded-full px-3.5">
-                <RefreshCw className="h-3.5 w-3.5" />
-                {t('observability.refresh')}
-            </Button>
-        </div>
-    )
 
-    if (isLoading) {
-        return (
-            <div>
-                {pageHeader}
-                <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
-                    {Array.from({ length: 4 }).map((_, index) => (
-                        <CardSkeleton key={index} />
-                    ))}
-                </AssetGrid>
-                <div className="mt-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
-                    <div className="hidden space-y-2 lg:col-span-3 lg:block">
-                        {Array.from({ length: 6 }).map((_, index) => (
-                            <div key={index} className="h-7 animate-pulse rounded-md bg-neutral-100" />
+            {/* 趋势 + 分布 */}
+            <div className="grid gap-4 xl:grid-cols-3">
+                <section className="rounded-xl border border-gray-200 bg-white p-4 xl:col-span-2" data-testid="monitor-trend">
+                    <header className="mb-3 flex items-center justify-between">
+                        <h2 className="text-sm font-semibold text-gray-950">{zh ? '近 14 天吞吐' : 'Throughput · 14 days'}</h2>
+                        <span className="text-[11px] text-gray-400">{zh ? '按天 · 按任务类型堆叠' : 'daily · stacked by kind'}</span>
+                    </header>
+                    {timeseriesQuery.isLoading ? (
+                        <div className="h-[160px] animate-pulse rounded-lg bg-gray-50" />
+                    ) : trendSeries.length > 0 ? (
+                        <ColumnTrend days={timeseries?.days ?? []} series={trendSeries} height={160} />
+                    ) : (
+                        <p className="py-10 text-center text-xs text-gray-400">{zh ? '暂无趋势数据' : 'No trend data yet'}</p>
+                    )}
+                </section>
+                <section className="space-y-4">
+                    <div className="rounded-xl border border-gray-200 bg-white p-4" data-testid="monitor-status-donut">
+                        <h2 className="mb-3 text-sm font-semibold text-gray-950">{zh ? '分析任务状态' : 'Job status'}</h2>
+                        <Donut data={statusDonut} centerLabel={zh ? '任务' : 'jobs'} size={110} />
+                    </div>
+                    <div className="rounded-xl border border-gray-200 bg-white p-4">
+                        <h2 className="mb-3 text-sm font-semibold text-gray-950">{zh ? '语言分布' : 'By language'}</h2>
+                        <BarRow data={languageBars} maxItems={6} />
+                    </div>
+                </section>
+            </div>
+
+            {/* 资源利用 + 工具热点 */}
+            <div className="grid gap-4 xl:grid-cols-2">
+                <section className="rounded-xl border border-gray-200 bg-white p-4" data-testid="monitor-pools">
+                    <header className="mb-3 flex items-center justify-between">
+                        <h2 className="text-sm font-semibold text-gray-950">{zh ? 'Worker 池利用率' : 'Worker pools'}</h2>
+                        <Link href="/tasks/services" className="flex items-center gap-0.5 text-[11px] text-gray-400 hover:text-gray-700">
+                            {zh ? '服务健康' : 'Services'} <ArrowUpRight className="h-3 w-3" />
+                        </Link>
+                    </header>
+                    <div className="space-y-2">
+                        {(overview?.worker_pools ?? []).map((pool) => (
+                            <UtilBar key={pool.language} label={pool.language} busy={pool.busy} size={pool.pool_size} queueDepth={pool.queue_depth} available={pool.available} />
+                        ))}
+                        {!overview?.worker_pools?.length ? <p className="py-4 text-center text-xs text-gray-400">—</p> : null}
+                    </div>
+                </section>
+                <section className="rounded-xl border border-gray-200 bg-white p-4" data-testid="monitor-tools">
+                    <header className="mb-3 flex items-center justify-between">
+                        <h2 className="text-sm font-semibold text-gray-950">{zh ? '工具调用热点 Top 8' : 'Tool hotspots · top 8'}</h2>
+                        <Link href="/tasks/agent" className="flex items-center gap-0.5 text-[11px] text-gray-400 hover:text-gray-700">
+                            Agent <ArrowUpRight className="h-3 w-3" />
+                        </Link>
+                    </header>
+                    <BarRow data={toolBars} maxItems={8} />
+                </section>
+            </div>
+
+            {/* 运行中 + 停滞 */}
+            <section data-testid="monitor-running">
+                <header className="mb-2 flex items-center justify-between">
+                    <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-950">
+                        <Activity className="h-4 w-4 text-blue-600" /> {zh ? '运行中' : 'In progress'}
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">{unified.running.length}</span>
+                    </h2>
+                    <Link href="/tasks/all" className="flex items-center gap-0.5 text-[11px] text-gray-400 hover:text-gray-700">
+                        {zh ? '全部任务' : 'All tasks'} <ArrowUpRight className="h-3 w-3" />
+                    </Link>
+                </header>
+                {unified.running.length === 0 ? (
+                    <EmptyState
+                        icon={<ListChecks className="h-8 w-8" />}
+                        title={zh ? '当前没有运行中的任务' : 'Nothing running'}
+                        description={zh ? '新任务启动后会实时出现在这里。' : 'New tasks appear here the moment they start.'}
+                        className="py-8"
+                    />
+                ) : (
+                    <div className="space-y-2">
+                        {unified.running.map((task) => (
+                            <TaskRow key={`${task.kind}-${task.id}`} task={task} onStop={task.canStop ? unified.stopTask : undefined} showLive />
                         ))}
                     </div>
-                    <CardSkeleton className="h-64 lg:col-span-9" />
-                </div>
-            </div>
-        )
-    }
+                )}
+            </section>
 
-    if (error) {
-        return (
-            <div>
-                {pageHeader}
-                <EmptyState
-                    icon={<AlertTriangle className="h-10 w-10" />}
-                    title={t('observability.loadError')}
-                    description={error instanceof Error ? error.message : String(error)}
-                    action={
-                        <Button size="sm" onClick={() => refetch()} isLoading={isFetching} className="gap-1.5 rounded-full px-3.5">
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            {t('observability.refresh')}
-                        </Button>
-                    }
-                />
-            </div>
-        )
-    }
-
-    return (
-        <div>
-            {pageHeader}
-
-            <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
-                <MetricCard
-                    label={t('tasks.kpi.running')}
-                    value={counts.running}
-                    icon={Activity}
-                    iconClassName="border-cyan-100 bg-cyan-50 text-cyan-700"
-                    updatedLabel={zh ? '实时' : 'Live'}
-                    tone={counts.running > 0 ? 'text-cyan-700' : 'text-neutral-950'}
-                    zh={zh}
-                />
-                <MetricCard
-                    label={t('tasks.kpi.stalled')}
-                    value={counts.stalled}
-                    icon={AlertTriangle}
-                    iconClassName="border-rose-100 bg-rose-50 text-rose-700"
-                    updatedLabel={zh ? '观察' : 'Watch'}
-                    tone={counts.stalled > 0 ? 'text-rose-700' : 'text-neutral-950'}
-                    zh={zh}
-                />
-                <MetricCard
-                    label={t('tasks.kpi.failed')}
-                    value={counts.failed}
-                    icon={XCircle}
-                    iconClassName="border-red-100 bg-red-50 text-red-700"
-                    updatedLabel={zh ? '错误' : 'Failed'}
-                    tone={counts.failed > 0 ? 'text-red-700' : 'text-neutral-950'}
-                    zh={zh}
-                />
-                <MetricCard
-                    label={t('tasks.kpi.total')}
-                    value={counts.total}
-                    icon={CheckCircle2}
-                    iconClassName="border-emerald-100 bg-emerald-50 text-emerald-700"
-                    updatedLabel={zh ? '总览' : 'Total'}
-                    zh={zh}
-                />
-            </AssetGrid>
-
-            <div className="mt-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
-                <FilterRail
-                    title={zh ? '筛选' : 'Filters'}
-                    activeCount={activeFilterCount}
-                    sections={filterSections}
-                    clearLabel={zh ? '清除' : 'Clear'}
-                    onClear={clearKindFilters}
-                    className="no-scrollbar hidden lg:col-span-3 lg:block lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
-                />
-
-                <main className="min-w-0 space-y-5 lg:col-span-9">
-                    <section className="space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <SectionTitle
-                                icon={<Loader2 className={cn('h-4 w-4 text-cyan-600', counts.running > 0 && 'animate-spin')} />}
-                                title={t('tasks.running.title')}
-                                count={filteredRunning.length}
-                            />
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-                                {generatedAt && (
-                                    <span className="hidden sm:inline">
-                                        {t('observability.lastUpdated', { date: formatDate(generatedAt, locale) })}
-                                    </span>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => setFiltersOpen((value) => !value)}
-                                    className={cn(
-                                        'btn rounded-full lg:hidden',
-                                        filtersOpen || activeFilterCount > 0
-                                            ? 'border-gray-900 text-gray-950 dark:border-gray-100 dark:text-gray-100'
-                                            : '',
-                                    )}
-                                >
-                                    {zh ? '筛选' : 'Filters'}
-                                    {activeFilterCount > 0 && (
-                                        <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
-                                            {activeFilterCount}
-                                        </span>
-                                    )}
-                                </button>
-                            </div>
-                        </div>
-
-                        {filtersOpen && (
-                            <div className="rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
-                                <FilterRail
-                                    title={zh ? '筛选' : 'Filters'}
-                                    activeCount={activeFilterCount}
-                                    sections={filterSections}
-                                    clearLabel={zh ? '清除' : 'Clear'}
-                                    onClear={clearKindFilters}
-                                />
-                            </div>
-                        )}
-
-                        {activeFilterCount > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {Array.from(kindFilter).map((kind) => (
-                                    <FilterChip key={kind} onRemove={() => toggleKind(kind)} removeLabel={zh ? '移除筛选' : 'Remove filter'}>
-                                        <span className={cn('h-2 w-2 rounded-full', getTaskKindMeta(kind).dotClassName)} />
-                                        {taskKindLabel(kind, t)}
-                                    </FilterChip>
-                                ))}
-                                <button
-                                    type="button"
-                                    onClick={clearKindFilters}
-                                    className="px-1 text-xs text-blue-600 hover:underline dark:text-blue-400"
-                                >
-                                    {zh ? '清除全部' : 'Clear all'}
-                                </button>
-                            </div>
-                        )}
-
-                        {filteredRunning.length === 0 ? (
-                            <EmptyState
-                                icon={<CheckCircle2 className="h-10 w-10" />}
-                                title={t('tasks.running.emptyTitle')}
-                                description={t('tasks.running.emptyDesc')}
-                            />
-                        ) : (
-                            <div className="space-y-3">
-                                {filteredRunning.map((task) => (
-                                    <TaskRow key={`${task.kind}-${task.id}`} task={task} onStop={stopTask} showLive />
-                                ))}
-                            </div>
-                        )}
-                    </section>
-
-                    <section className="space-y-3">
-                        <SectionTitle title={zh ? '任务类型' : 'Task types'} count={taskKindCardMetas.length} />
-                        <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
-                            {taskKindCardMetas.map((meta) => {
-                                const kind = meta.kind
-                                const Icon = meta.icon
-                                const runningCount = counts.runningByKind[kind]
-                                const label = taskKindLabel(kind, t)
-                                return (
-                                    <AssetCard
-                                        key={kind}
-                                        href={`/tasks/all?kind=${kind}`}
-                                        title={label}
-                                        titleText={label}
-                                        description={taskKindDescription(kind, t)}
-                                        typeLabel={zh ? '任务类型' : 'Task kind'}
-                                        typeIcon={<Icon className="h-3.5 w-3.5" />}
-                                        typeIconClassName={meta.cardIconClassName}
-                                        updatedLabel={`${counts.byKind[kind]} ${zh ? '最近' : 'recent'}`}
-                                        tags={[
-                                            { key: 'total', label: `${counts.byKind[kind]} ${t('tasks.summary.recent')}`, variant: 'neutral' },
-                                            ...(runningCount > 0
-                                                ? [
-                                                      {
-                                                          key: 'running',
-                                                          label: `${runningCount} ${t('tasks.summary.running')}`,
-                                                          variant: 'category' as const,
-                                                          value: kind,
-                                                      },
-                                                  ]
-                                                : []),
-                                        ]}
-                                        footerItems={[
-                                            {
-                                                key: 'open',
-                                                icon: <ArrowUpRight className="h-3 w-3" />,
-                                                label: zh ? '打开明细' : 'Open details',
-                                            },
-                                        ]}
-                                        ariaLabel={label}
-                                    />
-                                )
-                            })}
-                        </AssetGrid>
-                    </section>
-
-                    {stalled.length > 0 && (
-                        <section className="space-y-3">
-                            <SectionTitle
-                                icon={<AlertTriangle className="h-4 w-4 text-rose-600" />}
-                                title={t('tasks.stalled.title')}
-                                count={stalled.length}
-                            />
-                            <div className="space-y-3">
-                                {stalled.map((task) => (
-                                    <TaskRow key={`${task.kind}-${task.id}`} task={task} onStop={stopTask} />
-                                ))}
-                            </div>
-                        </section>
-                    )}
-                </main>
-            </div>
+            {stalledTasks.length > 0 ? (
+                <section data-testid="monitor-stalled">
+                    <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-700">
+                        <AlertTriangle className="h-4 w-4" /> {zh ? '停滞任务' : 'Stalled'}
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">{stalledTasks.length}</span>
+                    </h2>
+                    <div className="space-y-2">
+                        {stalledTasks.slice(0, 8).map((task) => (
+                            <TaskRow key={`${task.kind}-${task.id}`} task={task} />
+                        ))}
+                    </div>
+                </section>
+            ) : null}
         </div>
-    )
-}
-
-function MetricCard({
-    label,
-    value,
-    icon: Icon,
-    iconClassName,
-    updatedLabel,
-    tone = 'text-neutral-950',
-    zh,
-}: {
-    label: string
-    value: string | number
-    icon: LucideIcon
-    iconClassName: string
-    updatedLabel: string
-    tone?: string
-    zh: boolean
-}) {
-    return (
-        <AssetCard
-            title={<span className={cn('text-2xl font-bold tabular-nums', tone)}>{value}</span>}
-            titleText={String(value)}
-            description={label}
-            typeLabel={zh ? '指标' : 'Metric'}
-            typeIcon={<Icon className="h-3.5 w-3.5" />}
-            typeIconClassName={iconClassName}
-            updatedLabel={updatedLabel}
-            tags={[{ key: 'label', label, variant: 'neutral' }]}
-        />
-    )
-}
-
-function SectionTitle({ icon, title, count }: { icon?: ReactNode; title: ReactNode; count?: number }) {
-    return (
-        <div className="flex items-center gap-2">
-            {icon}
-            <h2 className="text-sm font-semibold text-neutral-900">{title}</h2>
-            {count !== undefined && (
-                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] text-neutral-500">{count}</span>
-            )}
-        </div>
-    )
-}
-
-function FilterChip({
-    children,
-    onRemove,
-    removeLabel,
-}: {
-    children: ReactNode
-    onRemove: () => void
-    removeLabel: string
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onRemove}
-            aria-label={removeLabel}
-            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-700 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-300"
-        >
-            {children}
-            <svg width="9" height="9" viewBox="0 0 10 10" className="text-gray-400" aria-hidden="true">
-                <path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
-        </button>
     )
 }

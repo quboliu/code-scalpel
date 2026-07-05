@@ -1,5 +1,6 @@
 'use client'
 
+import { StatTile } from '@/components/viz/StatTile'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, AlertTriangle, ArrowUpRight, Cpu, Gauge, RefreshCw, Server, type LucideIcon } from 'lucide-react'
@@ -329,10 +330,5 @@ function Availability({ available, t }: { available: boolean; t: Translate }) {
 }
 
 function PoolMetric({ label, value }: { label: string; value: string }) {
-    return (
-        <div className="rounded-lg border border-black/[0.06] bg-neutral-50/70 p-3">
-            <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-neutral-500" title={label}>{label}</p>
-            <p className="mt-1 text-xl font-bold tabular-nums text-neutral-950">{value}</p>
-        </div>
-    )
+    return <StatTile label={label} value={value} />
 }

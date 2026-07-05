@@ -1,5 +1,6 @@
 'use client'
 
+import { StatTile } from '@/components/viz/StatTile'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Bot, GitBranch, RefreshCw, Wrench, Zap, type LucideIcon } from 'lucide-react'
@@ -240,8 +241,8 @@ function MetricCard({
     label,
     value,
     icon: Icon,
-    iconClassName = 'border-black/[0.06] bg-neutral-50 text-neutral-600',
-    zh,
+    iconClassName: _iconClassName,
+    zh: _zh,
 }: {
     label: string
     value: string | number
@@ -249,18 +250,7 @@ function MetricCard({
     iconClassName?: string
     zh: boolean
 }) {
-    return (
-        <AssetCard
-            title={<span className="text-2xl font-bold tabular-nums text-neutral-950">{value}</span>}
-            titleText={String(value)}
-            description={label}
-            typeLabel={zh ? '指标' : 'Metric'}
-            typeIcon={Icon ? <Icon className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5" />}
-            typeIconClassName={iconClassName}
-            updatedLabel={zh ? '实时' : 'Live'}
-            tags={[{ key: 'label', label, variant: 'neutral' }]}
-        />
-    )
+    return <StatTile label={label} value={String(value)} icon={Icon} />
 }
 
 function Panel({ children }: { children: ReactNode }) {

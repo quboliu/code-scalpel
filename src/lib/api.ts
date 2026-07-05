@@ -1958,6 +1958,19 @@ export interface ObservedProfileCardJob {
     age_seconds: number;
 }
 
+export interface ObservabilityTimeseriesSeries {
+    key: string;
+    label: string;
+    unit?: string;
+    points: number[];
+}
+
+export interface ObservabilityTimeseries {
+    generated_at: string;
+    days: string[];
+    series: ObservabilityTimeseriesSeries[];
+}
+
 export interface ProfileCardObservabilityResponse {
     generated_at: string;
     summary: {
@@ -2850,6 +2863,8 @@ export const api = {
         get: () => fetchApi<ObservabilityOverview>('/observability/overview'),
         getSummary: () => fetchApi<ObservabilitySummaryResponse>('/observability/summary'),
         getAgent: () => fetchApi<AgentObservabilityResponse>('/observability/agent'),
+        timeseries: (days?: number) =>
+            fetchApi<ObservabilityTimeseries>(`/observability/timeseries${days ? `?days=${days}` : ''}`),
         getProfileCards: (params?: { limit?: number; offset?: number; status?: string; stale?: boolean }) => {
             const search = new URLSearchParams()
             if (params?.limit) search.set('limit', String(params.limit))
