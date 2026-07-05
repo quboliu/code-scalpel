@@ -107,6 +107,26 @@ func (h *Handler) GetGraphSubgraph(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// GetGraphCommunityMembers handles community drill-down for the explorer.
+func (h *Handler) GetGraphCommunityMembers(c *gin.Context) {
+	projectID, userID, ok := h.resolveGraphExplorerProject(c)
+	if !ok {
+		return
+	}
+	communityID := strings.TrimSpace(c.Param("communityID"))
+	if communityID == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "communityID path parameter required"})
+		return
+	}
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", strconv.Itoa(graphExplorerDefaultMemberLimit)))
+	resp, err := h.service.GetGraphCommunityMembers(c.Request.Context(), projectID, userID, communityID, limit)
+	if err != nil {
+		writeGraphExplorerError(c, err, "Failed to get community members")
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 // GetGraphAllPaths handles bounded all-paths traversal.
 func (h *Handler) GetGraphAllPaths(c *gin.Context) {
 	projectID, userID, ok := h.resolveGraphExplorerProject(c)

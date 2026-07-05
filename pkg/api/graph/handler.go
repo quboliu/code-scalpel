@@ -727,6 +727,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/search", h.SearchGraph)
 		projects.GET("/:id/graph/neighbors", h.GetGraphNeighbors)
 		projects.GET("/:id/graph/subgraph", h.GetGraphSubgraph)
+		projects.GET("/:id/graph/communities/:communityID/members", h.GetGraphCommunityMembers)
 		projects.GET("/:id/graph/cfg", h.GetFunctionCFG)
 		projects.GET("/:id/graph/file", h.GetFileGraph)
 		projects.GET("/:id/graph/catalog/summary", h.GetCatalogSummary)

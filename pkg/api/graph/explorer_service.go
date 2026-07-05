@@ -23,6 +23,8 @@ const (
 	graphExplorerMaxPathLimit         = 50
 	graphExplorerDefaultSearchLimit   = 20
 	graphExplorerMaxSearchLimit       = 50
+	graphExplorerDefaultMemberLimit   = 60
+	graphExplorerMaxMemberLimit       = 200
 )
 
 var (
@@ -143,6 +145,28 @@ func (s *Service) GetGraphSubgraph(ctx context.Context, projectID, userID uuid.U
 	}
 	effectiveIDs, _ := clampStringList(cleanStringList(ids), graphExplorerMaxSubgraphIDs)
 	graphData, err := s.browseReader.SubgraphByEntityIDs(ctx, projectID.String(), effectiveIDs)
+	if err != nil {
+		return nil, err
+	}
+	if graphData == nil {
+		graphData = &query.GraphData{}
+	}
+	return &GraphSubgraphResponse{
+		Nodes: explorerNodesFromQuery(graphData.Nodes),
+		Edges: graphEdgesFromQuery(graphData.Edges),
+	}, nil
+}
+
+// GetGraphCommunityMembers returns a community's top-degree members subgraph.
+func (s *Service) GetGraphCommunityMembers(ctx context.Context, projectID, userID uuid.UUID, communityID string, limit int) (*GraphSubgraphResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+	if s.browseReader == nil {
+		return nil, ErrGraphReadModelNotConfigured
+	}
+	effectiveLimit, _ := clampExplorerInt(limit, graphExplorerDefaultMemberLimit, graphExplorerMaxMemberLimit)
+	graphData, err := s.browseReader.CommunityMembers(ctx, projectID.String(), communityID, effectiveLimit)
 	if err != nil {
 		return nil, err
 	}

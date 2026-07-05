@@ -351,6 +351,48 @@ func TestGraphExplorerHandlersReturnUnavailableWhenReaderMissing(t *testing.T) {
 	}
 }
 
+func TestGraphExplorerCommunityMembersHandlerClampsLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	db := newLayoutRebuildTestDB(t)
+	projectID := uuid.New()
+	ownerID := uuid.New()
+	insertLayoutRebuildProject(t, db, projectID, ownerID)
+
+	browse := &memstore.GraphBrowseFake{CommunityMemberGraphs: map[string]map[string]*query.GraphData{
+		projectID.String(): {
+			"c0001": {
+				Nodes: []query.GraphNode{
+					{ID: "e1", Type: "Function", Name: "Serve", Properties: map[string]any{"embedding": []any{0.1}}},
+					{ID: "e2", Type: "Method", Name: "Handle"},
+				},
+				Edges: []query.GraphEdge{{Source: "e1", Target: "e2", Type: "CALLS"}},
+			},
+		},
+	}}
+	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{browse: browse}), ownerID)
+
+	rec := performGraphExplorerRequest(router, http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/communities/c0001/members?limit=9999")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if len(browse.CommunityMemberCalls) != 1 || browse.CommunityMemberCalls[0].Limit != graphExplorerMaxMemberLimit || browse.CommunityMemberCalls[0].CommunityID != "c0001" {
+		t.Fatalf("member calls = %#v, want limit clamped to %d", browse.CommunityMemberCalls, graphExplorerMaxMemberLimit)
+	}
+	var resp GraphSubgraphResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal members response: %v", err)
+	}
+	if len(resp.Nodes) != 2 || len(resp.Edges) != 1 {
+		t.Fatalf("members response = %#v, want injected subgraph", resp)
+	}
+	for _, node := range resp.Nodes {
+		if _, has := node.Properties["embedding"]; has {
+			t.Fatalf("members node %s keeps embedding, want stripped", node.ID)
+		}
+	}
+}
+
 func TestGraphQueryRateLimitReturns429(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

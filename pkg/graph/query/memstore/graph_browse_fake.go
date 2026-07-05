@@ -38,6 +38,10 @@ type GraphBrowseFake struct {
 	ResolvedElementIDs map[string]map[string]string
 	ResolveErrs        map[string]error
 	ResolveCalls       []ResolveElementIDsCall
+	// CommunityMemberGraphs[projectID][communityID] = drill-down subgraph.
+	CommunityMemberGraphs map[string]map[string]*query.GraphData
+	CommunityMemberErrs   map[string]error
+	CommunityMemberCalls  []CommunityMembersCall
 }
 
 var _ query.GraphBrowseReader = (*GraphBrowseFake)(nil)
@@ -60,6 +64,12 @@ type NeighborsByElementIDCall struct {
 type ResolveElementIDsCall struct {
 	ProjectID  string
 	ElementIDs []string
+}
+
+type CommunityMembersCall struct {
+	ProjectID   string
+	CommunityID string
+	Limit       int
 }
 
 func (f *GraphBrowseFake) ProjectGraph(_ context.Context, projectID string, maxNodes int) (*query.GraphData, error) {
@@ -166,6 +176,24 @@ func (f *GraphBrowseFake) ResolveElementIDs(_ context.Context, projectID string,
 		}
 	}
 	return out, nil
+}
+
+func (f *GraphBrowseFake) CommunityMembers(_ context.Context, projectID, communityID string, limit int) (*query.GraphData, error) {
+	if f == nil {
+		return nil, nil
+	}
+	f.CommunityMemberCalls = append(f.CommunityMemberCalls, CommunityMembersCall{ProjectID: projectID, CommunityID: communityID, Limit: limit})
+	if err := f.CommunityMemberErrs[projectID]; err != nil {
+		return nil, err
+	}
+	byCommunity := f.CommunityMemberGraphs[projectID]
+	if byCommunity == nil {
+		return &query.GraphData{}, nil
+	}
+	if data := byCommunity[communityID]; data != nil {
+		return data, nil
+	}
+	return &query.GraphData{}, nil
 }
 
 func PackageStructureKey(projectID, packageName string) string {

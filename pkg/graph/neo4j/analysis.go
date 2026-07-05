@@ -1385,6 +1385,11 @@ func (c *Client) SearchEntities(ctx context.Context, projectID, keyword, kind st
 	if limit <= 0 {
 		limit = 20
 	}
+	// 优先走 entity_fulltext 全文索引（毫秒级）；下面的 CONTAINS 全扫在 9k 节点
+	// 项目上实测 ~1.5s，仅作为索引缺失 / 词中缀查询的兜底。
+	if hits, err := c.searchEntitiesFulltext(ctx, projectID, keyword, kind, limit); err == nil && len(hits) > 0 {
+		return hits, nil
+	}
 	// 图节点没有 kind 属性（live 实测 9006/9006 节点 n.kind 为空），类型信息在
 	// label 里；kind 过滤与返回都以 label 为准，保留 n.kind 仅为向后兼容。
 	kindClause := ""
@@ -1414,6 +1419,59 @@ func (c *Client) SearchEntities(ctx context.Context, projectID, keyword, kind st
 		params["kind"] = kind
 	}
 	return c.queryEntitySummaries(ctx, query, params)
+}
+
+// searchEntitiesFulltext queries the entity_fulltext index (name / qualified_name /
+// signature)。末词加前缀通配以支持边输入边搜；命中按相关度排序。
+func (c *Client) searchEntitiesFulltext(ctx context.Context, projectID, keyword, kind string, limit int) ([]EntitySummary, error) {
+	terms := strings.Fields(keyword)
+	if len(terms) == 0 {
+		return nil, nil
+	}
+	escaped := make([]string, 0, len(terms))
+	for _, term := range terms {
+		escaped = append(escaped, luceneEscape(term))
+	}
+	escaped[len(escaped)-1] += "*"
+	kindClause := ""
+	if kind != "" {
+		kindClause = "AND (n.kind = $kind OR $kind IN labels(n))"
+	}
+	query := fmt.Sprintf(`
+		CALL db.index.fulltext.queryNodes('entity_fulltext', $ftQuery)
+		YIELD node AS n, score
+		WHERE n.project_id = $projectId AND NOT n:Deleted
+		  %s
+		RETURN elementId(n) AS id, n.name AS name,
+		       coalesce(n.kind, head([l IN labels(n) WHERE NOT l IN ['Entity', 'Deleted']])) AS kind,
+		       n.qualified_name AS qualified_name, n.file AS file,
+		       n.start_line AS start_line, n.exported AS exported,
+		       n.signature AS signature
+		ORDER BY score DESC
+		LIMIT $limit
+	`, kindClause)
+	params := map[string]any{
+		"ftQuery":   strings.Join(escaped, " "),
+		"projectId": projectID,
+		"limit":     limit,
+	}
+	if kind != "" {
+		params["kind"] = kind
+	}
+	return c.queryEntitySummaries(ctx, query, params)
+}
+
+// luceneEscape escapes Lucene query syntax special characters in a single term.
+func luceneEscape(term string) string {
+	var b strings.Builder
+	for _, r := range term {
+		switch r {
+		case '+', '-', '&', '|', '!', '(', ')', '{', '}', '[', ']', '^', '"', '~', '*', '?', ':', '\\', '/':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // ──────────────────────────────────────────────

@@ -73,3 +73,11 @@ func (a *GraphBrowseAdapter) NeighborsByElementID(ctx context.Context, projectID
 func (a *GraphBrowseAdapter) ResolveElementIDs(ctx context.Context, projectID string, elementIDs []string) (map[string]string, error) {
 	return a.client.ResolveEntityElementIDs(ctx, projectID, elementIDs)
 }
+
+func (a *GraphBrowseAdapter) CommunityMembers(ctx context.Context, projectID, communityID string, limit int) (*query.GraphData, error) {
+	result, err := a.client.GetCommunityMembers(ctx, projectID, communityID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return mapGraphData(result), nil
+}

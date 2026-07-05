@@ -21,6 +21,10 @@ type GraphBrowseReader interface {
 	// `id`, else qualified_name) for bridging into property-namespace seams such
 	// as TraversalReader.FindAllPaths. Unknown elementIds are absent from the map.
 	ResolveElementIDs(ctx context.Context, projectID string, elementIDs []string) (map[string]string, error)
+	// CommunityMembers returns the top-degree members of a layout community plus
+	// the edges among them (elementId namespace) — explorer drill-down from the
+	// community overview.
+	CommunityMembers(ctx context.Context, projectID, communityID string, limit int) (*GraphData, error)
 }
 
 type PackageGraphData struct {

@@ -703,6 +703,53 @@ func (c *Client) ResolveEntityElementIDs(ctx context.Context, projectID string, 
 	return result.(map[string]string), nil
 }
 
+// GetCommunityMembers returns the top-degree members of a layout community as a
+// subgraph (nodes + edges among them), in the elementId namespace. Selection is
+// bounded by limit; drill-down from the explorer's community overview.
+func (c *Client) GetCommunityMembers(ctx context.Context, projectID, communityID string, limit int) (*GraphData, error) {
+	if communityID == "" {
+		return &GraphData{}, nil
+	}
+	if limit <= 0 {
+		limit = 60
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (n:Entity)
+			WHERE n.project_id = $projectId AND n.community_id = $cid AND NOT n:Deleted
+			WITH n, COUNT { (n)--() } AS degree
+			ORDER BY degree DESC
+			LIMIT $limit
+			RETURN elementId(n) AS id
+		`, map[string]any{
+			"projectId": projectID,
+			"cid":       communityID,
+			"limit":     limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+		var ids []string
+		for cursor.Next(ctx) {
+			record := cursor.Record()
+			id, _ := record.Get("id")
+			if idStr, ok := id.(string); ok && idStr != "" {
+				ids = append(ids, idStr)
+			}
+		}
+		return ids, cursor.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	ids := result.([]string)
+	if len(ids) == 0 {
+		return &GraphData{}, nil
+	}
+	// 复用既有子图查询补节点详情与成员间全部边（同一 elementId 空间）。
+	return c.GetSubgraphByEntityIDs(ctx, projectID, ids)
+}
+
 func getStringProp(props map[string]any, key string) string {
 	if v, ok := props[key]; ok {
 		if s, ok := v.(string); ok {
