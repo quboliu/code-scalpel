@@ -18,3 +18,9 @@
 
 已知 gap（记录非隐瞒）：Studio 对 space 文件的 AI 创作待后端 doc-creation /
 draw-agent 提供 space 入口；storage 底栏仍是 studio 静态占位。
+
+## 追加（2026-07-06 晨）
+- CSV Grid 固定列宽（140–360 钳制、编辑不回流）+ 自动换行行高自增；live 断言 tableLayout=fixed、40 wrap 单元格。
+- 空间切换器 v3（对标用户参考图 Notion 式）：单行紧凑入口 + 当前空间头块下拉（大徽章/元信息/进入项目/Space 页动作）+ 空间列表（语言角标/选中勾/内联搜索）。
+- Studio 三栏壳全量双语化（~66 处，zh 三元）；live 复验中文态零英文泄漏、console error 0。
+- 全站 i18n 审计完成（约 340+ 处硬编码，分档清单见对话记录），后续批次：graph explorer 子件+notices → map → draw 子件 → landing → strays；space 旧壳组件属死代码走删除而非翻译。
