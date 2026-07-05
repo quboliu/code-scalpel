@@ -5,9 +5,14 @@ import { Graph } from '@antv/g6'
 
 import { useExplorerStore } from '../lib/explorerStore'
 
+export interface ExplorerCanvasAPI {
+    toDataURL: () => Promise<string>
+}
+
 interface ExplorerCanvasProps {
     onNodeDoubleClick?: (id: string) => void
     onNodeContextMenu?: (id: string, clientX: number, clientY: number) => void
+    apiRef?: React.MutableRefObject<ExplorerCanvasAPI | null>
 }
 
 // 复杂度着色：绿(#16a34a)→红(#dc2626) 线性插值。
@@ -21,7 +26,7 @@ function lerpColor(t: number): string {
 
 // G6 v5 画布封装。数据单向流：store → setData/render；G6 事件 → store action / 回调。
 // 组件外不得直接触碰 Graph 实例。
-export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu }: ExplorerCanvasProps) {
+export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }: ExplorerCanvasProps) {
     const containerRef = useRef<HTMLDivElement | null>(null)
     const graphRef = useRef<Graph | null>(null)
     const readyRef = useRef(false)
@@ -103,7 +108,14 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu }: Explore
             }
         })
 
+        if (apiRef) {
+            apiRef.current = {
+                toDataURL: () => graph.toDataURL({ mode: 'overall', type: 'image/png' }),
+            }
+        }
+
         return () => {
+            if (apiRef) apiRef.current = null
             graphRef.current = null
             graph.destroy()
         }

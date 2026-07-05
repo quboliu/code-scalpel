@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, ExternalLink, Filter, Layers, Link2, Loader2, Maximize2, RotateCcw, RotateCw, Route, Search, Trash2, Waypoints } from 'lucide-react'
+import { useTranslations } from 'next-intl'
+import { Boxes, Camera, Download, ExternalLink, Filter, Layers, Link2, Loader2, Maximize2, RotateCcw, RotateCw, Route, ScanSearch, Search, TerminalSquare, Trash2, Waypoints } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,11 +12,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { api, type CatalogEntity, type GraphNode, type GraphSearchItem } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
+import { ConsoleDrawer } from './components/ConsoleDrawer'
 import { ContextMenu, type ContextMenuItem } from './components/ContextMenu'
-import { ExplorerCanvas } from './components/ExplorerCanvas'
+import { ExplorerCanvas, type ExplorerCanvasAPI } from './components/ExplorerCanvas'
 import { PathFinderDialog, type PathSlot } from './components/PathFinderDialog'
 import { colorForType } from './lib/g6Config'
+import { detectAnomalies } from './lib/graphAlgos'
 import { OVERLAY_LABELS, fetchOverlayData } from './lib/overlays'
+import { deleteSnapshot, downloadDataURL, exportCanvasCSV, exportSnapshotJSON, listSnapshots, parseSnapshotJSON, saveSnapshot, type ExplorerSnapshot } from './lib/snapshots'
+import { parseExplorerURL, writeExplorerURL } from './lib/urlState'
 import { useExplorerStore, type ExplorerOverlayKind } from './lib/explorerStore'
 
 const PAGE_SIZE = 20
@@ -55,6 +60,7 @@ function seedNodeFromCatalog(entity: CatalogEntity, type: string): GraphNode {
 }
 
 export function ExplorerView({ projectId }: { projectId: string }) {
+    const t = useTranslations('graph')
     const mode = useExplorerStore((state) => state.mode)
     const nodes = useExplorerStore((state) => state.nodes)
     const edges = useExplorerStore((state) => state.edges)
@@ -72,7 +78,11 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     const [pathOpen, setPathOpen] = useState(false)
     const [pathFrom, setPathFrom] = useState<PathSlot | null>(null)
     const [pathTo, setPathTo] = useState<PathSlot | null>(null)
-    const [panelOpen, setPanelOpen] = useState<'filter' | 'overlay' | null>(null)
+    const [panelOpen, setPanelOpen] = useState<'filter' | 'overlay' | 'snapshot' | 'export' | null>(null)
+    const [consoleOpen, setConsoleOpen] = useState(false)
+    const [snapshots, setSnapshots] = useState<ExplorerSnapshot[]>([])
+    const canvasApi = useRef<ExplorerCanvasAPI | null>(null)
+    const urlApplied = useRef(false)
 
     const typeOff = useExplorerStore((state) => state.typeOff)
     const filterMode = useExplorerStore((state) => state.filterMode)
@@ -98,13 +108,14 @@ export function ExplorerView({ projectId }: { projectId: string }) {
         }
     }, [communitiesQuery.data, setOverview])
 
-    // 种子上图：总览模式先清空，再放种子。
+    // 种子上图：总览模式先清空，再放种子；同步写 URL 深链接。
     const seedEntity = (node: GraphNode) => {
         const state = useExplorerStore.getState()
         if (state.mode === 'overview') state.clear()
         addEntities([{ ...node, layout_x: jitter(), layout_y: jitter() }], [])
         useExplorerStore.getState().select(node.id)
         requestFit()
+        writeExplorerURL({ seed: node.id })
     }
 
     // 社区钻取：布局社区是文件级聚类（community_id 只在 File 节点上），钻取先取
@@ -257,6 +268,84 @@ export function ExplorerView({ projectId }: { projectId: string }) {
             .finally(() => setExpanding(false))
     }
 
+    // 异常探测：画布内孤立点 + 有向环（Tarjan），复用 cycles 叠加的红描边视觉。
+    const runAnomalyDetection = () => {
+        const state = useExplorerStore.getState()
+        const { isolated, cyclic } = detectAnomalies(state.nodes, state.edges)
+        const data: Record<string, number> = {}
+        for (const id of isolated) data[id] = 1
+        for (const id of cyclic) data[id] = 1
+        setOverlay('cycles', data)
+        setNotice(`孤立点 ${isolated.length} 个 · 环上节点 ${cyclic.length} 个（红描边标记）。`)
+    }
+
+    // 快照。
+    const refreshSnapshots = () => setSnapshots(listSnapshots(projectId))
+    const handleSaveSnapshot = () => {
+        const state = useExplorerStore.getState()
+        if (Object.keys(state.nodes).length === 0) {
+            setNotice('画布为空，无可保存内容。')
+            return
+        }
+        const name = window.prompt('快照名称：', `探索现场 ${new Date().toLocaleTimeString()}`)
+        if (name === null) return
+        saveSnapshot(projectId, name, state.nodes, state.edges)
+        refreshSnapshots()
+        setNotice('快照已保存（localStorage）。')
+    }
+    const restoreSnapshot = (snapshot: ExplorerSnapshot) => {
+        useExplorerStore.setState({ nodes: snapshot.nodes, edges: snapshot.edges, mode: 'explore', selectedId: null, past: [], future: [] })
+        requestFit()
+        setPanelOpen(null)
+    }
+    const importSnapshotFile = (file: File) => {
+        void file.text().then((text) => {
+            const parsed = parseSnapshotJSON(text)
+            if (!parsed) {
+                setNotice('JSON 解析失败，不是有效的快照文件。')
+                return
+            }
+            restoreSnapshot(parsed)
+            setNotice(`已导入快照「${parsed.name}」。`)
+        })
+    }
+
+    // 导出。
+    const exportPNG = () => {
+        setPanelOpen(null)
+        void canvasApi.current
+            ?.toDataURL()
+            .then((dataURL) => downloadDataURL('explorer.png', dataURL))
+            .catch(() => setNotice('PNG 导出失败。'))
+    }
+    const exportCSV = () => {
+        setPanelOpen(null)
+        const state = useExplorerStore.getState()
+        exportCanvasCSV(state.nodes, state.edges)
+    }
+
+    // URL 深链接：进页重放 seed/overlay 指令（一次性）。
+    useEffect(() => {
+        if (urlApplied.current) return
+        urlApplied.current = true
+        const urlState = parseExplorerURL(new URLSearchParams(window.location.search))
+        if (!urlState.seed) return
+        const seedId = urlState.seed
+        api.graph
+            .subgraph(projectId, [seedId])
+            .then((data) => {
+                if (data.nodes.length === 0) return
+                const state = useExplorerStore.getState()
+                state.clear()
+                state.addEntities(normalizePositions(data.nodes), data.edges)
+                requestFit()
+                if (urlState.depth) expandDirected(seedId, 'both')
+                if (urlState.overlay) applyOverlay(urlState.overlay)
+            })
+            .catch(() => setNotice('深链接种子加载失败。'))
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [projectId])
+
     // 右键菜单项按节点种类组装。
     const buildMenuItems = (nodeId: string): ContextMenuItem[] => {
         const node = useExplorerStore.getState().nodes[nodeId]
@@ -318,14 +407,14 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
                         <Boxes className="h-4 w-4 text-gray-700" />
-                        <h1 className="truncate text-sm font-semibold text-gray-950">Graph Explorer</h1>
+                        <h1 className="truncate text-sm font-semibold text-gray-950">{t('title')}</h1>
                         {statisticsQuery.data ? (
                             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
-                                {statisticsQuery.data.total_nodes.toLocaleString()} nodes · {statisticsQuery.data.total_edges.toLocaleString()} edges
+                                {t('statsBadge', { nodes: statisticsQuery.data.total_nodes.toLocaleString(), edges: statisticsQuery.data.total_edges.toLocaleString() })}
                             </span>
                         ) : null}
                     </div>
-                    <p className="mt-1 text-xs text-gray-500">从社区总览或搜索种子出发，逐步拓展探索项目图谱。</p>
+                    <p className="mt-1 text-xs text-gray-500">{t('subtitle')}</p>
                 </div>
             </div>
 
@@ -335,34 +424,46 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                 <section className="relative min-h-0 min-w-0 overflow-hidden bg-white">
                     <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-lg border border-gray-200 bg-white/95 p-1 shadow-sm">
                         <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs" onClick={backToOverview} data-testid="explorer-overview-btn">
-                            <Waypoints className="h-3.5 w-3.5" /> 总览
+                            <Waypoints className="h-3.5 w-3.5" /> {t('toolbarOverview')}
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={requestFit} title="适应画布">
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={requestFit} title={t('toolbarFit')}>
                             <Maximize2 className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={undo} title="撤销">
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={undo} title={t('toolbarUndo')}>
                             <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={redo} title="重做">
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={redo} title={t('toolbarRedo')}>
                             <RotateCw className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={completeEdges} title="补全一度边">
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={completeEdges} title={t('toolbarCompleteEdges')}>
                             <Link2 className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant={panelOpen === 'filter' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'filter' ? null : 'filter')} title="类型过滤" data-testid="explorer-filter-btn">
+                        <Button type="button" size="sm" variant={panelOpen === 'filter' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'filter' ? null : 'filter')} title={t('toolbarFilter')} data-testid="explorer-filter-btn">
                             <Filter className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant={panelOpen === 'overlay' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'overlay' ? null : 'overlay')} title="洞察叠加" data-testid="explorer-overlay-btn">
+                        <Button type="button" size="sm" variant={panelOpen === 'overlay' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'overlay' ? null : 'overlay')} title={t('toolbarOverlay')} data-testid="explorer-overlay-btn">
                             <Layers className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant={pathOpen ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPathOpen(!pathOpen)} title="路径查找" data-testid="explorer-path-btn">
+                        <Button type="button" size="sm" variant={pathOpen ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPathOpen(!pathOpen)} title={t('toolbarPath')} data-testid="explorer-path-btn">
                             <Route className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-red-600 hover:text-red-700" onClick={clear} title="清空画布">
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={runAnomalyDetection} title={t('toolbarAnomaly')} data-testid="explorer-anomaly-btn">
+                            <ScanSearch className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button type="button" size="sm" variant={panelOpen === 'snapshot' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => { refreshSnapshots(); setPanelOpen(panelOpen === 'snapshot' ? null : 'snapshot') }} title={t('toolbarSnapshot')} data-testid="explorer-snapshot-btn">
+                            <Camera className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button type="button" size="sm" variant={panelOpen === 'export' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'export' ? null : 'export')} title={t('toolbarExport')}>
+                            <Download className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button type="button" size="sm" variant={consoleOpen ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setConsoleOpen(!consoleOpen)} title={t('toolbarConsole')} data-testid="explorer-console-btn">
+                            <TerminalSquare className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-red-600 hover:text-red-700" onClick={clear} title={t('toolbarClear')}>
                             <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                         <span className="ml-1 border-l border-gray-200 pl-2 text-[11px] text-gray-500">
-                            {mode === 'overview' ? '社区总览' : '探索'} · {nodeCount}N/{edgeCount}E
+                            {mode === 'overview' ? t('modeOverview') : t('modeExplore')} · {nodeCount}N/{edgeCount}E
                         </span>
                         {expanding ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin text-gray-400" /> : null}
                     </div>
@@ -424,8 +525,47 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                         </div>
                     ) : null}
 
+                    {panelOpen === 'snapshot' ? (
+                        <div className="absolute left-3 top-14 z-20 w-[280px] rounded-xl border border-gray-200 bg-white p-2 shadow-lg" data-testid="explorer-snapshot-panel">
+                            <div className="flex items-center gap-1.5 border-b border-gray-100 pb-2">
+                                <Button type="button" size="sm" className="h-7 flex-1 text-xs" onClick={handleSaveSnapshot}>保存当前画布</Button>
+                                <label className="flex h-7 cursor-pointer items-center rounded-md border border-gray-200 px-2 text-[11px] text-gray-600 hover:bg-gray-100">
+                                    导入 JSON
+                                    <input type="file" accept="application/json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) importSnapshotFile(file); event.target.value = '' }} />
+                                </label>
+                            </div>
+                            <div className="max-h-[240px] overflow-y-auto pt-1.5">
+                                {snapshots.length === 0 ? (
+                                    <p className="px-2 py-4 text-center text-[11px] text-gray-400">暂无快照。</p>
+                                ) : (
+                                    snapshots.map((snapshot) => (
+                                        <div key={snapshot.id} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] hover:bg-gray-50">
+                                            <button type="button" className="min-w-0 flex-1 truncate text-left text-gray-700 hover:text-gray-950" onClick={() => restoreSnapshot(snapshot)} title="恢复到画布">
+                                                {snapshot.name}
+                                                <span className="ml-1 text-[10px] text-gray-400">{Object.keys(snapshot.nodes).length}N</span>
+                                            </button>
+                                            <button type="button" className="text-gray-400 hover:text-gray-700" onClick={() => exportSnapshotJSON(snapshot)} title="导出 JSON">↓</button>
+                                            <button type="button" className="text-gray-400 hover:text-red-600" onClick={() => { deleteSnapshot(snapshot.id); refreshSnapshots() }} title="删除">×</button>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    ) : null}
+
+                    {panelOpen === 'export' ? (
+                        <div className="absolute left-3 top-14 z-20 w-[160px] rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
+                            <button type="button" onClick={exportPNG} className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-100">导出 PNG</button>
+                            <button type="button" onClick={exportCSV} className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-100">导出 CSV（点/边）</button>
+                        </div>
+                    ) : null}
+
                     {pathOpen ? (
                         <PathFinderDialog projectId={projectId} from={pathFrom} to={pathTo} onClose={() => setPathOpen(false)} onMergePath={mergePath} />
+                    ) : null}
+
+                    {consoleOpen ? (
+                        <ConsoleDrawer projectId={projectId} onClose={() => setConsoleOpen(false)} onMergeElements={mergePath} />
                     ) : null}
 
                     {notice ? (
@@ -437,11 +577,11 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                     {communitiesQuery.isLoading && nodeCount === 0 ? (
                         <div className="flex h-full items-center justify-center">
                             <div className="flex items-center gap-2 text-sm text-gray-500">
-                                <Loader2 className="h-4 w-4 animate-spin" /> 加载社区总览…
+                                <Loader2 className="h-4 w-4 animate-spin" /> {t('loadingOverview')}
                             </div>
                         </div>
                     ) : (
-                        <ExplorerCanvas onNodeDoubleClick={handleNodeDoubleClick} onNodeContextMenu={(id, x, y) => setMenu({ nodeId: id, x, y })} />
+                        <ExplorerCanvas apiRef={canvasApi} onNodeDoubleClick={handleNodeDoubleClick} onNodeContextMenu={(id, x, y) => setMenu({ nodeId: id, x, y })} />
                     )}
 
                     {menu ? <ContextMenu x={menu.x} y={menu.y} items={buildMenuItems(menu.nodeId)} onClose={() => setMenu(null)} /> : null}
@@ -454,6 +594,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
 }
 
 function LeftRail({ projectId, onSeed }: { projectId: string; onSeed: (node: GraphNode) => void }) {
+    const t = useTranslations('graph')
     const [selectedType, setSelectedType] = useState('')
     const [page, setPage] = useState(1)
     const [search, setSearch] = useState('')
@@ -546,7 +687,7 @@ function LeftRail({ projectId, onSeed }: { projectId: string; onSeed: (node: Gra
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         className="h-8 rounded-lg border-gray-200 bg-gray-50 pl-8 text-xs"
-                        placeholder="全文搜索实体（≥2 字符）"
+                        placeholder={t('searchPlaceholder')}
                         data-testid="explorer-search-input"
                     />
                 </div>
@@ -557,7 +698,7 @@ function LeftRail({ projectId, onSeed }: { projectId: string; onSeed: (node: Gra
                     searchQuery.isLoading ? (
                         <RailSkeleton />
                     ) : (searchQuery.data?.items || []).length === 0 ? (
-                        <p className="px-4 py-8 text-center text-xs text-gray-500">没有匹配的实体。</p>
+                        <p className="px-4 py-8 text-center text-xs text-gray-500">{t('noMatches')}</p>
                     ) : (
                         (searchQuery.data?.items || []).map((item) => (
                             <RailRow
@@ -589,10 +730,10 @@ function LeftRail({ projectId, onSeed }: { projectId: string; onSeed: (node: Gra
                                 </span>
                                 <span className="flex gap-1">
                                     <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
-                                        上一页
+                                        {t('prevPage')}
                                     </Button>
                                     <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>
-                                        下一页
+                                        {t('nextPage')}
                                     </Button>
                                 </span>
                             </div>
@@ -615,12 +756,13 @@ function RailSkeleton() {
 }
 
 function RailRow({ name, sub, type, onSeed }: { name: string; sub?: string; type: string; onSeed: () => void }) {
+    const hint = useTranslations('graph')('seedHint')
     return (
         <button
             type="button"
             onClick={onSeed}
             className="flex w-full items-center gap-2 border-b border-gray-100 bg-white px-3 py-2 text-left transition-colors hover:bg-gray-50"
-            title="点击上图为种子"
+            title={hint}
         >
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorForType(type) }} />
             <span className="min-w-0 flex-1">
@@ -633,6 +775,7 @@ function RailRow({ name, sub, type, onSeed }: { name: string; sub?: string; type
 }
 
 function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: string; selectedNode: ReturnType<typeof useExplorerStore.getState>['nodes'][string] | null; onDrill: (id: string) => void }) {
+    const t = useTranslations('graph')
     const isEntity = selectedNode?.kind === 'entity'
     const relationsQuery = useQuery({
         queryKey: ['explorer-relations', projectId, selectedNode?.id],
@@ -648,8 +791,8 @@ function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: strin
     return (
         <aside className="hidden min-h-0 shrink-0 flex-col border-l border-gray-200 bg-gray-50/80 xl:flex">
             <div className="border-b border-gray-200 bg-white px-4 py-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Inspector</p>
-                <h3 className="mt-1 truncate text-sm font-semibold text-gray-950">{selectedNode?.label || '未选中节点'}</h3>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t('inspectorHeading')}</p>
+                <h3 className="mt-1 truncate text-sm font-semibold text-gray-950">{selectedNode?.label || t('inspectorEmptyTitle')}</h3>
                 {selectedNode ? (
                     <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600">
                         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: selectedNode.color }} />
@@ -660,16 +803,16 @@ function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: strin
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
                 {!selectedNode ? (
                     <div className="rounded-lg border border-dashed border-gray-200 bg-white px-4 py-10 text-center text-xs leading-5 text-gray-500">
-                        点击画布节点查看属性与关系；双击节点拓展邻居。
+                        {t('inspectorEmptyBody')}
                     </div>
                 ) : selectedNode.kind === 'community' ? (
                     <div className="rounded-lg border border-gray-200 bg-white p-3 text-xs text-gray-600">
                         <p>社区 {selectedNode.label}</p>
-                        <p className="mt-1">规模权重：{selectedNode.nodeCount?.toLocaleString() ?? '—'}</p>
+                        <p className="mt-1">{t('communityWeight', { count: selectedNode.nodeCount?.toLocaleString() ?? '—' })}</p>
                         <Button type="button" size="sm" className="mt-3 h-7 w-full text-xs" onClick={() => onDrill(selectedNode.id)} data-testid="inspector-drill-btn">
-                            展开成员（top-degree）
+                            {t('communityDrill')}
                         </Button>
-                        <p className="mt-2 text-[11px] text-gray-400">或直接双击画布上的社区节点。</p>
+                        <p className="mt-2 text-[11px] text-gray-400">{t('communityDrillHint')}</p>
                     </div>
                 ) : (
                     <div className="space-y-3">
@@ -692,7 +835,7 @@ function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: strin
                             </Link>
                         ) : null}
                         <div>
-                            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-gray-400">Relations</p>
+                            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-gray-400">{t('inspectorRelations')}</p>
                             {relationsQuery.isLoading ? (
                                 <div className="space-y-2">
                                     {Array.from({ length: 5 }).map((_, index) => (
@@ -700,7 +843,7 @@ function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: strin
                                     ))}
                                 </div>
                             ) : (relationsQuery.data?.relations || []).length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-gray-200 bg-white px-3 py-6 text-center text-xs text-gray-500">暂无关系数据。</p>
+                                <p className="rounded-lg border border-dashed border-gray-200 bg-white px-3 py-6 text-center text-xs text-gray-500">{t('inspectorNoRelations')}</p>
                             ) : (
                                 <div className="space-y-2">
                                     {(relationsQuery.data?.relations || []).map((relation) => (
