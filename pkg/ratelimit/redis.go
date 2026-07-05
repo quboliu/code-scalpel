@@ -66,6 +66,11 @@ func NewRedisStore(scripter Scripter, fallback Store) *RedisStore {
 	}
 }
 
+// redisDecisionTimeout 限定单次分布式判定耗时：Redis 故障时 go-redis 拨号
+// 重试可拖 1-2s，会把这段延迟叠加到被限流端点的每个请求上（登录 +1.7s 实测）。
+// 超时即快速降级进程内判定，故障期时延上界 = 本值。
+const redisDecisionTimeout = 150 * time.Millisecond
+
 func (s *RedisStore) Allow(ctx context.Context, scope, key string, rps float64, burst int) Decision {
 	if s == nil || s.scripter == nil {
 		return s.failOpen(ctx, scope, key, rps, burst)
@@ -74,7 +79,9 @@ func (s *RedisStore) Allow(ctx context.Context, scope, key string, rps float64, 
 	nowMS := s.now().UnixNano() / int64(time.Millisecond)
 	ttlMS := redisBucketTTLMS(rps, burst)
 
-	result, err := s.scripter.RunScript(ctx, redisTokenBucketScript, []string{redisKey(scope, key)}, nowMS, rps, burst, ttlMS)
+	scriptCtx, cancel := context.WithTimeout(ctx, redisDecisionTimeout)
+	defer cancel()
+	result, err := s.scripter.RunScript(scriptCtx, redisTokenBucketScript, []string{redisKey(scope, key)}, nowMS, rps, burst, ttlMS)
 	if err != nil {
 		return s.failOpen(ctx, scope, key, rps, burst)
 	}
