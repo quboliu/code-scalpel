@@ -99,4 +99,5 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	group.GET("/summary", overviewRateLimit, h.GetSummary)
 	group.GET("/agent", overviewRateLimit, h.GetAgent)
 	group.GET("/profile-cards", overviewRateLimit, h.GetProfileCards)
+	group.GET("/timeseries", overviewRateLimit, h.GetTimeseries)
 }
