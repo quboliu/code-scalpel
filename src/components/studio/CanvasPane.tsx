@@ -28,6 +28,8 @@ import DrawioBoard from './editors/DrawioBoard'
 import AnnotationOverlay from './AnnotationOverlay'
 import type { AnnotationMark, AnnotationTool, CanvasAnnotation } from '@/lib/studio/annotations'
 import { type StudioNode, fileTypeOf, familyOf, MODES, ENGINE_LABEL, ENGINE_COLOR } from '@/lib/studio/store'
+import { CsvEditor } from '@/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor'
+import { ImageViewer } from '@/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer'
 import { composeAnnotatedPng, type VisualBoardExport, type VisualImageExporter } from '@/lib/studio/annotatedImage'
 import type { DrawioGraphHitter } from '@/lib/studio/drawioGraphHit'
 import type { ExcalidrawHitter } from '@/lib/studio/excalidrawHit'
@@ -70,6 +72,15 @@ function markViewportRect(mark: AnnotationMark, overlay: HTMLElement): { left: n
   }
 }
 
+/* task 202607050629：codeset space 专属 file_kind（csv/image/svg/unknown）不走
+   引擎家族分发，挂专用查看/编辑器；readOnly 模式（Space 页）只留阅读/预览。 */
+const SPACE_KIND_LABEL: Record<string, string> = { csv: 'CSV', image: 'Image', svg: 'SVG', unknown: 'File' }
+const SPACE_KIND_COLOR: Record<string, string> = { csv: '#0d9488', image: '#db2777', svg: '#db2777', unknown: '#6b7280' }
+const CSV_MODES = [
+  { id: 'grid', label: 'Grid' },
+  { id: 'text', label: 'Text' },
+]
+
 export default function CanvasPane({
   node,
   value,
@@ -81,6 +92,8 @@ export default function CanvasPane({
   saveState,
   onSaveNow,
   onVisualExporterChange,
+  readOnly = false,
+  onRequestEdit,
 }: {
   node: StudioNode | null
   value: string
@@ -92,12 +105,25 @@ export default function CanvasPane({
   saveState: SaveState
   onSaveNow: () => void
   onVisualExporterChange?: (exporter: VisualImageExporter | null) => void
+  readOnly?: boolean
+  onRequestEdit?: () => void
 }) {
   const [mode, setMode] = useState('source')
   const [tool, setTool] = useState<AnnotationTool>('cursor')
 
-  const t = node ? fileTypeOf(node) : null
+  const spaceKind = node?.spaceFileKind && SPACE_KIND_LABEL[node.spaceFileKind] ? node.spaceFileKind : null
+  const t = node && !spaceKind ? fileTypeOf(node) : null
   const family = t ? familyOf(t) : 'markdown'
+
+  // readOnly 下各家族只留纯查看模式。
+  const modeOptions = useMemo(() => {
+    if (spaceKind === 'csv') return CSV_MODES
+    if (spaceKind) return []
+    if (!t) return []
+    if (!readOnly) return MODES[family]
+    if (family === 'markdown') return MODES.markdown.filter((m) => m.id === 'reading')
+    return MODES[family].filter((m) => m.id === 'preview')
+  }, [spaceKind, t, family, readOnly])
 
   // Resolve a geometric mark → the text/labels under it (the no-vision floor).
   const mdViewRef = useRef<EditorView | null>(null)
@@ -159,9 +185,21 @@ export default function CanvasPane({
 
   useEffect(() => {
     if (!node) return
+    if (node.spaceFileKind === 'csv') {
+      setMode('grid')
+      return
+    }
+    if (node.spaceFileKind && SPACE_KIND_LABEL[node.spaceFileKind]) {
+      setMode('view')
+      return
+    }
     const nextType = fileTypeOf(node)
+    if (readOnly) {
+      setMode(familyOf(nextType) === 'markdown' ? 'reading' : 'preview')
+      return
+    }
     setMode(nextType === 'drawio' ? 'preview' : MODES[familyOf(nextType)][0].id)
-  }, [node])
+  }, [node, readOnly])
 
   useEffect(() => {
     if (!onVisualExporterChange) return
@@ -188,7 +226,7 @@ export default function CanvasPane({
 
   // Reading experience: reader preferences (persisted) + outline + scroll-sync,
   // ported from code-scalpel's Codesets Profile reader.
-  const isMarkdown = family === 'markdown'
+  const isMarkdown = !!t && family === 'markdown'
   const [prefs, setPrefs] = useState<StudioReaderPreferences>(() => readReaderPreferences())
   const [activeHeadingId, setActiveHeadingId] = useState('')
   useEffect(() => {
@@ -258,7 +296,7 @@ export default function CanvasPane({
     [headings, mode],
   )
 
-  if (!node || !t) {
+  if (!node || (!t && !spaceKind)) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-gray-400">
         Select a file on the left, or create a new draft.
@@ -270,56 +308,73 @@ export default function CanvasPane({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-none items-center gap-3 border-b border-gray-100 px-4 py-2 dark:border-gray-800">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: ENGINE_COLOR[t] }} />
+          <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: spaceKind ? SPACE_KIND_COLOR[spaceKind] : ENGINE_COLOR[t!] }} />
           <span className="text-[13px] font-medium">{node.name}</span>
-          <span className="font-mono text-[10px] text-gray-400">{ENGINE_LABEL[t]}</span>
+          <span className="font-mono text-[10px] text-gray-400">{spaceKind ? SPACE_KIND_LABEL[spaceKind] : ENGINE_LABEL[t!]}</span>
         </div>
         <div className="flex-1" />
-        <span className="flex items-center gap-1.5 text-[11px] text-gray-400">
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              saveState === 'saved' ? 'bg-emerald-500' : saveState === 'saving' ? 'bg-amber-400' : saveState === 'error' ? 'bg-rose-500' : 'bg-gray-300'
-            }`}
-          />
-          {saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Save failed. Changes may not be synced.' : 'No changes'}
-        </span>
-        <button
-          onClick={onSaveNow}
-          className="rounded-lg border border-gray-200 px-2.5 py-1 text-[12px] text-gray-600 hover:border-blue-300 hover:text-blue-600 dark:border-gray-700 dark:text-gray-300"
-        >
-          {saveState === 'error' ? 'Retry' : 'Save'}
-        </button>
-        <div className="flex items-center rounded-lg bg-gray-100 p-0.5 text-[12px] dark:bg-gray-800">
-          {MODES[family].map((m) => (
+        {!readOnly && (
+          <>
+            <span className="flex items-center gap-1.5 text-[11px] text-gray-400">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  saveState === 'saved' ? 'bg-emerald-500' : saveState === 'saving' ? 'bg-amber-400' : saveState === 'error' ? 'bg-rose-500' : 'bg-gray-300'
+                }`}
+              />
+              {saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Save failed. Changes may not be synced.' : 'No changes'}
+            </span>
             <button
-              key={m.id}
-              onClick={() => setMode(m.id)}
-              className={`rounded-md px-2.5 py-1 transition ${
-                mode === m.id
-                  ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-950 dark:text-gray-100'
-                  : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-              }`}
+              onClick={onSaveNow}
+              className="rounded-lg border border-gray-200 px-2.5 py-1 text-[12px] text-gray-600 hover:border-blue-300 hover:text-blue-600 dark:border-gray-700 dark:text-gray-300"
             >
-              {m.label}
+              {saveState === 'error' ? 'Retry' : 'Save'}
             </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-0.5 rounded-lg border border-gray-200 p-0.5 dark:border-gray-800">
-          {TOOLS.map((x) => (
-            <button
-              key={x.id}
-              onClick={() => setTool(x.id)}
-              title={x.label}
-              className={`rounded-md px-2 py-1 text-[12px] transition ${
-                tool === x.id
-                  ? 'bg-emerald-500 text-white'
-                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
-              }`}
-            >
-              {x.label}
-            </button>
-          ))}
-        </div>
+          </>
+        )}
+        {readOnly && onRequestEdit && (
+          <button
+            onClick={onRequestEdit}
+            data-testid="space-edit-in-studio"
+            className="rounded-lg bg-gray-900 px-3 py-1 text-[12px] font-medium text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900"
+          >
+            编辑
+          </button>
+        )}
+        {modeOptions.length > 1 && (
+          <div className="flex items-center rounded-lg bg-gray-100 p-0.5 text-[12px] dark:bg-gray-800">
+            {modeOptions.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setMode(m.id)}
+                className={`rounded-md px-2.5 py-1 transition ${
+                  mode === m.id
+                    ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-950 dark:text-gray-100'
+                    : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {!readOnly && !spaceKind && (
+          <div className="flex items-center gap-0.5 rounded-lg border border-gray-200 p-0.5 dark:border-gray-800">
+            {TOOLS.map((x) => (
+              <button
+                key={x.id}
+                onClick={() => setTool(x.id)}
+                title={x.label}
+                className={`rounded-md px-2 py-1 text-[12px] transition ${
+                  tool === x.id
+                    ? 'bg-emerald-500 text-white'
+                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                {x.label}
+              </button>
+            ))}
+          </div>
+        )}
         {isMarkdown && (
           <MarkdownStyleMenu
             preferences={prefs}
@@ -372,7 +427,27 @@ export default function CanvasPane({
           ))}
 
         <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-hidden bg-gray-50/40 dark:bg-gray-950">
-        {family === 'visual' ? (
+        {spaceKind ? (
+          <div className="h-full w-full">
+            {spaceKind === 'csv' && (
+              <CsvEditor draft={value} setDraft={onChange} mode={mode === 'text' ? 'text' : 'grid'} readOnly={readOnly} />
+            )}
+            {(spaceKind === 'image' || spaceKind === 'svg') && (
+              <ImageViewer
+                fileKind={spaceKind}
+                content={value}
+                name={node.name}
+                mimeType={undefined}
+                extension={node.name.split('.').pop()}
+              />
+            )}
+            {spaceKind === 'unknown' && (
+              <pre className="h-full overflow-auto whitespace-pre-wrap px-6 py-6 font-mono text-[13px] leading-relaxed text-gray-700 dark:text-gray-300">
+                {value}
+              </pre>
+            )}
+          </div>
+        ) : family === 'visual' ? (
           <div className="h-full w-full">
             {t === 'excalidraw' && (
               <ExcalidrawBoard
@@ -425,15 +500,17 @@ export default function CanvasPane({
             {family === 'dsl' && mode !== 'source' && t === 'markmap' && <MarkmapPreview key={node.id} source={value} />}
           </div>
         )}
-        <AnnotationOverlay
-          tool={tool}
-          nodeId={node.id}
-          annotations={annotations}
-          annotationsProcessing={annotationsProcessing}
-          onCommit={onCommitAnnotation}
-          onDone={() => setTool('cursor')}
-          resolve={resolveSelection}
-        />
+        {!readOnly && !spaceKind && (
+          <AnnotationOverlay
+            tool={tool}
+            nodeId={node.id}
+            annotations={annotations}
+            annotationsProcessing={annotationsProcessing}
+            onCommit={onCommitAnnotation}
+            onDone={() => setTool('cursor')}
+            resolve={resolveSelection}
+          />
+        )}
         </div>
       </div>
     </div>

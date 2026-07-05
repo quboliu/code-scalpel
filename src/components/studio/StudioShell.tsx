@@ -1,9 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { ChevronsLeft, ChevronsRight } from 'lucide-react'
 
 import { getStudioStore } from '@/lib/studio/getStore'
+import { PERSONAL_SCOPE, scopeKey, type StudioScope } from '@/lib/studio/scope'
+import { SpaceStudioStore } from '@/lib/studio/spaceStore'
 import type { StudioNode, FileType } from '@/lib/studio/store'
 import { uniqueSiblingName } from '@/lib/studio/tree'
 import type { CanvasAnnotation } from '@/lib/studio/annotations'
@@ -14,15 +17,61 @@ import FileTree from './FileTree'
 import CanvasPane from './CanvasPane'
 import AiPanel, { type ChatReference } from './AiPanel'
 import CommandPalette from './CommandPalette'
+import SpaceSwitcher from './SpaceSwitcher'
 
-/* The Studio shell (route /studio): the 3-pane creation workbench — Workspace tree │
-   type-aware Canvas │ AI panel. Owns the selected file's content (single source of truth,
-   so the AI Capture bundle sees live source) and the chat references ("add to chat").
-   Talks only to the StudioStore adapter; no system dialogs (rename/create are inline). */
+/* The Studio shell: the 3-pane creation workbench — Workspace tree │ type-aware Canvas │
+   AI panel. Owns the selected file's content (single source of truth, so the AI Capture
+   bundle sees live source) and the chat references ("add to chat").
+   task 202607050629：壳层升级为「统一壳」——通过 scope 在「我的空间」与任意 codeset
+   的「项目空间」之间切换（getStudioStore(scope) 工厂选实现）；/studio 路由支持
+   ?space=<projectId>&path=<path> / ?doc=<nodeId> 深链；readOnly 模式供 codeset Space
+   页复用同一壳（查看 + 上传/删除，创作修改路由回 Studio）。 */
 
-const store = getStudioStore()
+export type StudioShellProps = {
+  /** 初始 scope（默认个人空间）。 */
+  initialScope?: StudioScope
+  /** 钉死 scope：隐藏切换器（codeset Space 页用）。 */
+  lockScope?: boolean
+  /** 只读模式：树上无新建/重命名/移动，画布只可查看。 */
+  readOnly?: boolean
+  /** 只读模式下的例外能力（Space 页：上传/删除仍开放）。 */
+  allowDelete?: boolean
+  allowUpload?: boolean
+  /** 只读模式下点「编辑」（Space 页跳 Studio）。 */
+  onRequestEdit?: (node: StudioNode, scope: StudioScope) => void
+  /** 隐藏右侧 AI 面板（Space 页有 Cody 侧栏，创作 AI 归 Studio）。 */
+  hideAi?: boolean
+  /** /studio 路由启用 URL 深链读写。 */
+  enableDeepLink?: boolean
+  /** 选中叶子变化回调（Space 页借此向 Cody 注入 space_file 页面上下文）。 */
+  onSelectedNodeChange?: (node: StudioNode | null) => void
+}
 
-export default function StudioShell() {
+export default function StudioShell({
+  initialScope,
+  lockScope = false,
+  readOnly = false,
+  allowDelete,
+  allowUpload = false,
+  onRequestEdit,
+  hideAi = false,
+  enableDeepLink = false,
+  onSelectedNodeChange,
+}: StudioShellProps = {}) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+
+  const [scope, setScope] = useState<StudioScope>(() => {
+    if (initialScope) return initialScope
+    if (enableDeepLink) {
+      const space = searchParams.get('space')
+      if (space) return { kind: 'codeset', projectId: space }
+    }
+    return PERSONAL_SCOPE
+  })
+  const currentScopeKey = scopeKey(scope)
+  const store = useMemo(() => getStudioStore(scope), [currentScopeKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const [nodes, setNodes] = useState<StudioNode[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -42,16 +91,59 @@ export default function StudioShell() {
   const selectedLeafRef = useRef<StudioNode | null>(null)
   const contentRef = useRef('')
   const visualExporterRef = useRef<VisualImageExporter | null>(null)
+  // 深链中的待定位目标（树加载完成后消费一次）。
+  const pendingSelectRef = useRef<string | null>(
+    enableDeepLink ? searchParams.get('path') || searchParams.get('doc') : null,
+  )
 
   const refresh = useCallback(async () => {
     const t = await store.tree()
     setNodes(t)
     return t
-  }, [])
+  }, [store])
 
+  // scope 切换（含首载）：清态 → 重拉树 → 消费深链定位。
   useEffect(() => {
-    refresh().finally(() => setLoading(false))
-  }, [refresh])
+    let alive = true
+    setNodes([])
+    setSelectedId(null)
+    setReferences([])
+    setAnnotations([])
+    setLoading(true)
+    refresh()
+      .then((t) => {
+        if (!alive) return
+        const pending = pendingSelectRef.current
+        if (pending && t.some((n) => n.id === pending)) {
+          setSelectedId(pending)
+        }
+        pendingSelectRef.current = null
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentScopeKey])
+
+  // 深链写回：scope / 选中文件同步进 URL（仅 /studio 路由）。
+  useEffect(() => {
+    if (!enableDeepLink) return
+    const params = new URLSearchParams()
+    if (scope.kind === 'codeset') {
+      params.set('space', scope.projectId)
+      if (selectedId) params.set('path', selectedId)
+    } else if (selectedId) {
+      params.set('doc', selectedId)
+    }
+    const next = params.toString()
+    const current = searchParams.toString()
+    if (next !== current) {
+      router.replace(next ? `/studio?${next}` : '/studio', { scroll: false })
+    }
+  }, [enableDeepLink, scope, selectedId, router, searchParams])
 
   useEffect(() => {
     let alive = true
@@ -73,6 +165,10 @@ export default function StudioShell() {
   selectedLeafRef.current = selectedLeaf
   contentRef.current = content
 
+  useEffect(() => {
+    onSelectedNodeChange?.(selectedLeaf)
+  }, [selectedLeaf, onSelectedNodeChange])
+
   const clearSaveTimer = useCallback(() => {
     if (!saveTimer.current) return
     clearTimeout(saveTimer.current)
@@ -85,20 +181,23 @@ export default function StudioShell() {
     streamSaveTimer.current = null
   }, [])
 
-  const persistContent = useCallback(async (leaf: StudioNode, nextContent: string) => {
-    setSaveState('saving')
-    try {
-      await store.saveContent(leaf, nextContent)
-      if (selectedLeafRef.current?.id === leaf.id && contentRef.current === nextContent) {
-        setSaveState('saved')
+  const persistContent = useCallback(
+    async (leaf: StudioNode, nextContent: string) => {
+      setSaveState('saving')
+      try {
+        await store.saveContent(leaf, nextContent)
+        if (selectedLeafRef.current?.id === leaf.id && contentRef.current === nextContent) {
+          setSaveState('saved')
+        }
+      } catch (error) {
+        if (selectedLeafRef.current?.id === leaf.id && contentRef.current === nextContent) {
+          setSaveState('error')
+        }
+        throw error
       }
-    } catch (error) {
-      if (selectedLeafRef.current?.id === leaf.id && contentRef.current === nextContent) {
-        setSaveState('error')
-      }
-      throw error
-    }
-  }, [])
+    },
+    [store],
+  )
 
   const commit = useCallback(
     (nextContent: string, origin: ContentOrigin) => {
@@ -108,7 +207,7 @@ export default function StudioShell() {
       setContentMeta({ origin, revision: commitRevision.current })
 
       const leaf = selectedLeafRef.current
-      if (!leaf || origin === 'external') {
+      if (!leaf || origin === 'external' || readOnly) {
         clearStreamSaveTimer()
         return
       }
@@ -138,7 +237,7 @@ export default function StudioShell() {
 
       persistContent(leaf, nextContent).catch(() => {})
     },
-    [clearSaveTimer, clearStreamSaveTimer, persistContent],
+    [clearSaveTimer, clearStreamSaveTimer, persistContent, readOnly],
   )
 
   // Load the selected file's content — the edit target shared with the AI Capture bundle.
@@ -156,7 +255,7 @@ export default function StudioShell() {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leafId])
+  }, [leafId, store])
 
   const onContentChange = useCallback((v: string) => commit(v, 'user'), [commit])
   const onStreamSource = useCallback((v: string) => commit(v, 'ai-stream'), [commit])
@@ -164,7 +263,7 @@ export default function StudioShell() {
 
   function saveNow() {
     const leaf = selectedLeafRef.current
-    if (!leaf) return
+    if (!leaf || readOnly) return
     clearSaveTimer()
     clearStreamSaveTimer()
     persistContent(leaf, contentRef.current).catch(() => {})
@@ -173,7 +272,7 @@ export default function StudioShell() {
   // Await a flush of the current content (used before an AI plan so the backend sees it).
   async function flushSave() {
     const leaf = selectedLeafRef.current
-    if (!leaf) return
+    if (!leaf || readOnly) return
     clearSaveTimer()
     clearStreamSaveTimer()
     await persistContent(leaf, contentRef.current)
@@ -201,13 +300,16 @@ export default function StudioShell() {
   }, [])
 
   // "Add to chat": snapshot a file's content as a reference the AI uses as context.
-  const addReference = useCallback(async (node: StudioNode) => {
-    if (node.kind === 'folder') return
-    const refContent = await store.getContent(node)
-    setReferences((cur) =>
-      cur.some((r) => r.id === node.id) ? cur : [...cur, { id: node.id, name: node.name, content: refContent }],
-    )
-  }, [])
+  const addReference = useCallback(
+    async (node: StudioNode) => {
+      if (node.kind === 'folder') return
+      const refContent = await store.getContent(node)
+      setReferences((cur) =>
+        cur.some((r) => r.id === node.id) ? cur : [...cur, { id: node.id, name: node.name, content: refContent }],
+      )
+    },
+    [store],
+  )
   const removeReference = useCallback((id: string) => setReferences((s) => s.filter((r) => r.id !== id)), [])
 
   // ⌘L / Ctrl+L → add the current file to the chat context (mirrors the prototype).
@@ -216,14 +318,14 @@ export default function StudioShell() {
       if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
         e.preventDefault()
         setPaletteOpen((o) => !o)
-      } else if ((e.metaKey || e.ctrlKey) && (e.key === 'l' || e.key === 'L') && selectedLeaf) {
+      } else if ((e.metaKey || e.ctrlKey) && (e.key === 'l' || e.key === 'L') && selectedLeaf && !hideAi) {
         e.preventDefault()
         addReference(selectedLeaf)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedLeaf, addReference])
+  }, [selectedLeaf, addReference, hideAi])
 
   const onCreateDraft = useCallback(
     async (parentId: string | null, type: FileType) => {
@@ -233,7 +335,7 @@ export default function StudioShell() {
       setSelectedId(n.id)
       return n
     },
-    [nodes, refresh],
+    [nodes, refresh, store],
   )
 
   const onCreateFolder = useCallback(
@@ -242,17 +344,19 @@ export default function StudioShell() {
       await refresh()
       return n
     },
-    [nodes, refresh],
+    [nodes, refresh, store],
   )
 
   const onRename = useCallback(
     async (id: string, name: string) => {
       const nm = name.trim()
       if (!nm) return
-      await store.rename(id, nm)
+      const updated = await store.rename(id, nm)
+      // space 模式下 id=路径，改名即改 id → 跟随更新选中态。
+      if (updated && updated.id !== id && selectedId === id) setSelectedId(updated.id)
       await refresh()
     },
-    [refresh],
+    [refresh, selectedId, store],
   )
 
   const onDelete = useCallback(
@@ -262,7 +366,7 @@ export default function StudioShell() {
       setReferences((s) => s.filter((r) => r.id !== id))
       await refresh()
     },
-    [refresh, selectedId],
+    [refresh, selectedId, store],
   )
 
   const onMove = useCallback(
@@ -270,8 +374,26 @@ export default function StudioShell() {
       await store.move(id, newParentId)
       await refresh()
     },
-    [refresh],
+    [refresh, store],
   )
+
+  const onUpload = useCallback(
+    async (parentId: string | null, file: File) => {
+      if (store instanceof SpaceStudioStore) {
+        await store.uploadFile(file, parentId)
+        await refresh()
+      }
+    },
+    [refresh, store],
+  )
+
+  const requestEdit = useCallback(() => {
+    const leaf = selectedLeafRef.current
+    if (leaf && onRequestEdit) onRequestEdit(leaf, scope)
+  }, [onRequestEdit, scope])
+
+  const showAi = !hideAi
+  const canDelete = readOnly ? allowDelete === true : true
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -299,6 +421,11 @@ export default function StudioShell() {
             onMove={onMove}
             onAddReference={addReference}
             onCollapse={() => setAssetsCollapsed(true)}
+            header={lockScope ? undefined : <SpaceSwitcher scope={scope} onChange={setScope} />}
+            readOnly={readOnly}
+            allowDelete={canDelete}
+            onUpload={allowUpload ? onUpload : undefined}
+            showReference={showAi}
           />
         )}
       </div>
@@ -313,38 +440,42 @@ export default function StudioShell() {
         saveState={saveState}
         onSaveNow={saveNow}
         onVisualExporterChange={setVisualExporter}
+        readOnly={readOnly}
+        onRequestEdit={onRequestEdit ? requestEdit : undefined}
       />
-      <div className={`min-h-0 flex-none overflow-hidden transition-[width] duration-150 ${aiCollapsed ? 'w-9' : 'w-[360px]'}`}>
-        {aiCollapsed ? (
-          <section className="flex h-full min-h-0 flex-col items-center border-l border-gray-100 py-3 dark:border-gray-800">
-            <button
-              onClick={() => setAiCollapsed(false)}
-              className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title="Expand AI assistant"
-            >
-              <ChevronsLeft size={16} />
-            </button>
-          </section>
-        ) : (
-          <AiPanel
-            node={selectedLeaf}
-            annotations={annForNode}
-            onRemoveAnnotation={removeAnnotation}
-            references={references}
-            onRemoveReference={removeReference}
-            source={content}
-            onClearAnnotations={clearAnnotations}
-            onApplyEdit={applyEdit}
-            onSpawnDiagram={spawnDiagram}
-            onStreamSource={onStreamSource}
-            onFlushSave={flushSave}
-            visionAvailable={visionCapability.available}
-            exportAnnotatedImage={exportAnnotatedImage}
-            onBusyChange={setAiBusy}
-            onCollapse={() => setAiCollapsed(true)}
-          />
-        )}
-      </div>
+      {showAi && (
+        <div className={`min-h-0 flex-none overflow-hidden transition-[width] duration-150 ${aiCollapsed ? 'w-9' : 'w-[360px]'}`}>
+          {aiCollapsed ? (
+            <section className="flex h-full min-h-0 flex-col items-center border-l border-gray-100 py-3 dark:border-gray-800">
+              <button
+                onClick={() => setAiCollapsed(false)}
+                className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                title="Expand AI assistant"
+              >
+                <ChevronsLeft size={16} />
+              </button>
+            </section>
+          ) : (
+            <AiPanel
+              node={selectedLeaf}
+              annotations={annForNode}
+              onRemoveAnnotation={removeAnnotation}
+              references={references}
+              onRemoveReference={removeReference}
+              source={content}
+              onClearAnnotations={clearAnnotations}
+              onApplyEdit={applyEdit}
+              onSpawnDiagram={spawnDiagram}
+              onStreamSource={onStreamSource}
+              onFlushSave={flushSave}
+              visionAvailable={visionCapability.available}
+              exportAnnotatedImage={exportAnnotatedImage}
+              onBusyChange={setAiBusy}
+              onCollapse={() => setAiCollapsed(true)}
+            />
+          )}
+        </div>
+      )}
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
     </div>
   )

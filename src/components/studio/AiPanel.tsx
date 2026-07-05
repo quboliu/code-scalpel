@@ -395,6 +395,35 @@ export default function AiPanel({
   const currentFamily = node ? familyOf(fileTypeOf(node)) : 'markdown'
   const showNoVisionNotice = currentFamily === 'visual' && annotations.length > 0 && !visionAvailable
 
+  // task 202607050629：项目空间文件无 document/diagram_set id，doc-creation 与
+  // draw-agent 两条创作链路都挂不上——面板降级为说明，不给可发送的假入口。
+  if (node?.spacePath) {
+    return (
+      <section className="flex h-full min-h-0 w-[360px] flex-none flex-col border-l border-gray-100 dark:border-gray-800">
+        <div className="flex flex-none items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+          <span className="text-emerald-500">✦</span>
+          <span className="text-[13px] font-semibold">AI Assistant</span>
+          {onCollapse && (
+            <button
+              onClick={onCollapse}
+              className="ml-auto rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+              title="Collapse AI assistant"
+            >
+              <ChevronsRight size={14} />
+            </button>
+          )}
+        </div>
+        <div className="px-4 py-4">
+          <div className="rounded-xl bg-gray-50 p-3 text-[13px] leading-relaxed text-gray-600 dark:bg-gray-900 dark:text-gray-300" data-testid="ai-space-notice">
+            当前打开的是<strong>项目空间</strong>文件，可直接手动编辑并自动保存回该项目的 Space。
+            AI 创作改写链路（文档规划 / 画图 Agent）目前仅支持「我的空间」的文档与图表；
+            如需 AI 协作，可在项目 Space 页把文件 promote 到我的空间后再操作。
+          </div>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="flex h-full min-h-0 w-[360px] flex-none flex-col border-l border-gray-100 dark:border-gray-800">
       <div className="flex flex-none items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">

@@ -27,6 +27,10 @@ export type StudioNode = {
   visibility?: 'private' | 'public'
   updatedAt: string
   sortOrder: number
+  /** codeset space 模式（task 202607050629）：节点对应的 space 路径（同时即 id）。 */
+  spacePath?: string
+  /** codeset space 模式：后端 file_kind；csv / image / svg / unknown 驱动专用查看器。 */
+  spaceFileKind?: string
 }
 
 /** The concrete file type of a leaf node (drives which editor the Canvas mounts). */

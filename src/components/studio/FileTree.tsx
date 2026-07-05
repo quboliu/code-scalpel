@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type DragEvent, type JSX } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type JSX, type ReactNode } from 'react'
 import {
   Folder,
   FolderOpen,
@@ -13,6 +13,10 @@ import {
   Check,
   AtSign,
   ChevronsLeft,
+  FileQuestion,
+  Image as ImageIcon,
+  Table2,
+  Upload,
 } from 'lucide-react'
 
 import { type StudioNode, type FileType, fileTypeOf, ENGINE_EXT } from '@/lib/studio/store'
@@ -36,6 +40,16 @@ type Props = {
   onMove: (id: string, newParentId: string | null) => void
   onAddReference: (node: StudioNode) => void
   onCollapse?: () => void
+  /** task 202607050629：树顶插槽（Space 切换器）。 */
+  header?: ReactNode
+  /** 只读模式：无新建/重命名/移动/拖拽（Space 页）。 */
+  readOnly?: boolean
+  /** 只读模式下是否仍允许删除（Space 页开）。 */
+  allowDelete?: boolean
+  /** 提供时显示上传按钮（codeset space）。 */
+  onUpload?: (parentId: string | null, file: File) => Promise<void>
+  /** 是否显示「加入 AI 对话」入口（Space 页隐藏 AI 面板时关掉）。 */
+  showReference?: boolean
 }
 
 type TreeContextMenu = {
@@ -58,8 +72,16 @@ const NEW_TYPES: { type: FileType; label: string }[] = [
 
 const ROOT_DROP_TARGET = '__studio-root-drop__'
 
+function spaceKindIcon(kind: string | undefined) {
+  if (kind === 'csv') return <Table2 size={14} className="flex-none text-teal-600" />
+  if (kind === 'image' || kind === 'svg') return <ImageIcon size={14} className="flex-none text-pink-500" />
+  if (kind === 'unknown') return <FileQuestion size={14} className="flex-none text-gray-400" />
+  return null
+}
+
 export default function FileTree(props: Props) {
-  const { nodes } = props
+  const { nodes, readOnly = false, allowDelete = true, showReference = true } = props
+  const uploadInputRef = useRef<HTMLInputElement | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [menuOpen, setMenuOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -183,7 +205,7 @@ export default function FileTree(props: Props) {
       const row = (
         <div
           key={node.id}
-          draggable={!editing}
+          draggable={!editing && !readOnly}
           title={pathForNode(nodes, node.id).join(' / ')}
           onClick={() => {
             if (editing) return
@@ -264,7 +286,7 @@ export default function FileTree(props: Props) {
           ) : (
             <>
               <span className="w-[13px] flex-none" />
-              <FileTypeIcon type={t!} className="flex-none" />
+              {spaceKindIcon(node.spaceFileKind) ?? <FileTypeIcon type={t!} className="flex-none" />}
             </>
           )}
 
@@ -284,7 +306,7 @@ export default function FileTree(props: Props) {
           ) : (
             <span className="flex-1 truncate">
               {node.name}
-              {t && <span className="text-gray-400 dark:text-gray-500">.{ENGINE_EXT[t]}</span>}
+              {t && !node.spacePath && <span className="text-gray-400 dark:text-gray-500">.{ENGINE_EXT[t]}</span>}
             </span>
           )}
 
@@ -316,7 +338,7 @@ export default function FileTree(props: Props) {
 
           {!editing && !confirming && (
             <span className="hidden flex-none items-center gap-0.5 group-hover:flex">
-              {!isFolder && (
+              {!isFolder && showReference && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation()
@@ -328,26 +350,30 @@ export default function FileTree(props: Props) {
                   <AtSign size={12} />
                 </button>
               )}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  startEdit(node)
-                }}
-                className="rounded p-0.5 text-gray-400 hover:text-blue-600"
-                title="Rename"
-              >
-                <Pencil size={12} />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setConfirmDeleteId(node.id)
-                }}
-                className="rounded p-0.5 text-gray-400 hover:text-rose-500"
-                title="Delete"
-              >
-                <Trash2 size={12} />
-              </button>
+              {!readOnly && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    startEdit(node)
+                  }}
+                  className="rounded p-0.5 text-gray-400 hover:text-blue-600"
+                  title="Rename"
+                >
+                  <Pencil size={12} />
+                </button>
+              )}
+              {allowDelete && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setConfirmDeleteId(node.id)
+                  }}
+                  className="rounded p-0.5 text-gray-400 hover:text-rose-500"
+                  title="Delete"
+                >
+                  <Trash2 size={12} />
+                </button>
+              )}
             </span>
           )}
         </div>
@@ -389,6 +415,8 @@ export default function FileTree(props: Props) {
         )}
       </div>
 
+      {props.header}
+
       {selectedPath && (
         <div className="-mt-1 truncate px-3.5 pb-2 text-[11px] text-gray-400" title={selectedPath}>
           {selectedPath}
@@ -407,7 +435,28 @@ export default function FileTree(props: Props) {
         </div>
       </div>
 
-      <div className="relative px-3.5 pb-2">
+      {props.onUpload && (
+        <div className="px-3.5 pb-2">
+          <input
+            ref={uploadInputRef}
+            type="file"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) await props.onUpload!(null, file)
+            }}
+          />
+          <button
+            onClick={() => uploadInputRef.current?.click()}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 py-1.5 text-[12px] text-gray-500 hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700"
+          >
+            <Upload size={13} /> 上传文件
+          </button>
+        </div>
+      )}
+
+      <div className={`relative px-3.5 pb-2 ${readOnly ? 'hidden' : ''}`}>
         <button
           onClick={() => setMenuOpen((v) => !v)}
           className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 py-1.5 text-[12px] text-gray-500 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
@@ -461,7 +510,7 @@ export default function FileTree(props: Props) {
           {contextMenu.view === 'actions' ? (
             <>
               <div className="truncate px-3 py-1.5 text-[11px] font-medium text-gray-400">{contextNode.name}</div>
-              {contextNode.kind !== 'folder' && (
+              {contextNode.kind !== 'folder' && showReference && (
                 <button
                   onClick={() => {
                     props.onAddReference(contextNode)
@@ -472,7 +521,7 @@ export default function FileTree(props: Props) {
                   <AtSign size={13} className="text-blue-500" /> Add to AI chat
                 </button>
               )}
-              {contextNode.kind === 'folder' && (
+              {contextNode.kind === 'folder' && !readOnly && (
                 <>
                   <button
                     onClick={() => createAndEdit(contextNode.id, () => props.onCreateFolder(contextNode.id))}
@@ -488,29 +537,35 @@ export default function FileTree(props: Props) {
                   </button>
                 </>
               )}
-              <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
-              <button
-                onClick={() => setContextMenu((cur) => (cur ? { ...cur, view: 'move' } : cur))}
-                className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
-              >
-                <span>Move to...</span>
-                <ChevronRight size={13} className="text-gray-400" />
-              </button>
-              <button
-                onClick={() => startEdit(contextNode)}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
-              >
-                <Pencil size={13} className="text-gray-400" /> Rename
-              </button>
-              <button
-                onClick={() => {
-                  setConfirmDeleteId(contextNode.id)
-                  setContextMenu(null)
-                }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-              >
-                <Trash2 size={13} /> Delete
-              </button>
+              {(!readOnly || allowDelete) && <div className="my-1 border-t border-gray-100 dark:border-gray-800" />}
+              {!readOnly && (
+                <>
+                  <button
+                    onClick={() => setContextMenu((cur) => (cur ? { ...cur, view: 'move' } : cur))}
+                    className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                  >
+                    <span>Move to...</span>
+                    <ChevronRight size={13} className="text-gray-400" />
+                  </button>
+                  <button
+                    onClick={() => startEdit(contextNode)}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                  >
+                    <Pencil size={13} className="text-gray-400" /> Rename
+                  </button>
+                </>
+              )}
+              {allowDelete && (
+                <button
+                  onClick={() => {
+                    setConfirmDeleteId(contextNode.id)
+                    setContextMenu(null)
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                >
+                  <Trash2 size={13} /> Delete
+                </button>
+              )}
             </>
           ) : (
             <>
