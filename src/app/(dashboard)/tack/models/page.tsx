@@ -93,7 +93,7 @@ export default function ModelsPage() {
     }, [pool])
 
     const modules = useMemo(() => {
-        const seen = new Map<string, { zh: string; en: string; badge: string; accent: string; dot: string; count: number }>()
+        const seen = new Map<string, { zh: string; en: string; badge: string; dot: string; count: number }>()
         for (const fn of FUNCTION_POINTS) {
             const entry = seen.get(fn.module.en) ?? { ...fn.module, count: 0 }
             entry.count += 1
@@ -228,7 +228,7 @@ export default function ModelsPage() {
 
                         <div className="space-y-2">
                             {filteredPool.map((entry) => (
-                                <div key={entry.id} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5" data-testid={`pool-entry-${entry.id}`}>
+                                <div key={entry.id} className="rounded-xl border border-gray-300/80 bg-white px-3 py-2.5" data-testid={`pool-entry-${entry.id}`}>
                                     <div className="flex items-center gap-2">
                                         {(() => {
                                             const providerInfo = config?.providers?.find((info) => info.name === entry.provider)
@@ -306,8 +306,11 @@ export default function ModelsPage() {
                                                     const binding = bindings[fn.key] ?? { params: {} }
                                                     const fallbackDefault = candidates.find((entry) => fn.caps.some((cap) => capDefaults[cap] === entry.id))
                                                     return (
-                                                        <div key={fn.key} className={cn('rounded-xl border border-gray-200 border-l-[3px] bg-white px-3.5 py-3', fn.module.accent)} data-testid={`fn-${fn.key}`}>
-                                                            <div className="flex flex-wrap items-center gap-2">
+                                                        <div key={fn.key} className="rounded-xl border border-gray-300/80 bg-white px-3.5 py-3" data-testid={`fn-${fn.key}`}>
+                                                            <div className="flex flex-wrap items-center gap-2.5">
+                                                                <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border', fn.module.badge)}>
+                                                                    <fn.icon className="h-4 w-4" strokeWidth={1.9} />
+                                                                </span>
                                                                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-950">{zh ? fn.zh : fn.en}</span>
                                                                 {fn.caps.map((cap) => (
                                                                     <span key={cap} className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', capChip(cap))}>{capLabel(cap, zh)}</span>
