@@ -245,6 +245,25 @@ export function CsvGrid({ draft, setDraft, readOnly = false }: Props) {
 
     const data = useMemo(() => state.rows.slice(1), [state.rows])
 
+    // task 202607052110：固定列宽。按「列数变化时」的内容采样一次性计算，
+    // 之后编辑单元格不再回流列宽（视觉稳定）；长内容靠 wrap 撑行高。
+    // CJK 字符按 1.9 倍宽估算，钳制在 [140, 360] px。
+    const colWidths = useMemo(() => {
+        const sample = state.rows.slice(0, 80)
+        return Array.from({ length: cols }, (_v, c) => {
+            let maxUnits = 6
+            for (const row of sample) {
+                const cell = row[c] ?? ''
+                let units = 0
+                for (const ch of cell) units += ch.charCodeAt(0) > 0x7f ? 1.9 : 1
+                if (units > maxUnits) maxUnits = units
+            }
+            return Math.round(Math.min(360, Math.max(140, maxUnits * 7.6 + 26)))
+        })
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cols])
+    const tableWidth = useMemo(() => colWidths.reduce((a, b) => a + b, 0), [colWidths])
+
     const renderCell = (r: number, c: number, isHeader = false) => {
         const cellValue = state.rows[r]?.[c] ?? ''
         const isFocused = focus?.r === r && focus?.c === c
@@ -252,7 +271,7 @@ export function CsvGrid({ draft, setDraft, readOnly = false }: Props) {
         const Cell = isHeader ? 'th' : 'td'
         const baseClass = isHeader
             ? 'sticky top-0 z-10 bg-muted border-b border-r border-border px-3 py-2 text-left font-medium'
-            : 'border-b border-r border-border px-3 py-2'
+            : 'border-b border-r border-border px-3 py-2 align-top'
         const focusedClass = isFocused && !isEditing ? 'outline outline-2 outline-primary -outline-offset-2' : ''
         return (
             <Cell
@@ -370,8 +389,19 @@ export function CsvGrid({ draft, setDraft, readOnly = false }: Props) {
                     itemContent={itemContent}
                     computeItemKey={(index) => state.rowIds[index + 1] ?? `i-${index}`}
                     components={{
-                        Table: (props) => (
-                            <table className="min-w-full border-collapse text-sm" {...props} />
+                        Table: ({ children, style, ...rest }) => (
+                            <table
+                                className="border-collapse text-sm"
+                                style={{ ...style, width: tableWidth, tableLayout: 'fixed' }}
+                                {...rest}
+                            >
+                                <colgroup>
+                                    {colWidths.map((w, i) => (
+                                        <col key={i} style={{ width: w }} />
+                                    ))}
+                                </colgroup>
+                                {children}
+                            </table>
                         ),
                         TableRow: ({ item: _item, ...props }) => <tr {...props} />,
                     }}
