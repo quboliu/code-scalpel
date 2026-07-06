@@ -58,7 +58,7 @@ func (c *Client) ExecuteRead(ctx context.Context, work func(tx neo4j.ManagedTran
 	return session.ExecuteRead(ctx, work)
 }
 
-// ExecuteWrite executes a write transaction.
+// ExecuteWrite executes a write transaction (one-shot: creates and closes a session).
 func (c *Client) ExecuteWrite(ctx context.Context, work func(tx neo4j.ManagedTransaction) (any, error)) (any, error) {
 	session := c.driver.NewSession(ctx, neo4j.SessionConfig{
 		DatabaseName: c.database,
@@ -67,6 +67,15 @@ func (c *Client) ExecuteWrite(ctx context.Context, work func(tx neo4j.ManagedTra
 	defer session.Close(ctx)
 
 	return session.ExecuteWrite(ctx, work)
+}
+
+// WriteSession returns a long-lived write session for batch pipelines that
+// issue many sequential transactions. The caller MUST close the session.
+func (c *Client) WriteSession(ctx context.Context) neo4j.SessionWithContext {
+	return c.driver.NewSession(ctx, neo4j.SessionConfig{
+		DatabaseName: c.database,
+		AccessMode:   neo4j.AccessModeWrite,
+	})
 }
 
 // GetProjectGraph retrieves the graph data for a project.

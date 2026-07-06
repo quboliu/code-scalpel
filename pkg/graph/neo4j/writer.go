@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	nodeBatchSize  = 500
-	edgeBatchSize  = 1000
+	nodeBatchSize  = 2000
+	edgeBatchSize  = 5000
 	clearBatchSize = 1000
 	// bulkMutationBatchSize bounds lightweight per-row mutations (delete edge,
 	// SET :Deleted, REMOVE markers) that touch every matched row but allocate
@@ -131,26 +131,30 @@ func (c *Client) writeIRIncrementalScoped(ctx context.Context, projectID string,
 	stats := &IncrementalWriteStats{}
 	writeScope := normalizeWriteScope(scope)
 
-	// 单一 fail-closed 校验入口（与全量 WriteIR 路径共用），在三阶段写入前调用。
 	if err := validateIR(result); err != nil {
 		return stats, fmt.Errorf("ir validation failed: %w", err)
 	}
 
-	// Phase 1: Upsert nodes with temporal properties
+	// Phase 1: Upsert nodes
+	phase1Start := time.Now()
 	slog.Info("incremental write: phase 1 — upsert nodes", "project_id", projectID, "node_count", len(result.GetNodes()), "scope", writeScope.Name, "language", writeScope.Language)
 	if err := c.upsertNodes(ctx, projectID, result, processTimeStr, writeScope, stats, report); err != nil {
 		return stats, fmt.Errorf("phase 1 upsert nodes: %w", err)
 	}
+	phase1Dur := time.Since(phase1Start)
+	metrics.GraphWritePhase.WithLabelValues("upsert_nodes").Observe(phase1Dur.Seconds())
 
-	// Phase 2: Recreate edges — delete all active edges then create new ones
-	// Edge-level MERGE is impractical (composite key on src+tgt+type is expensive),
-	// so we delete existing active edges and recreate from the new IR.
+	// Phase 2: Recreate edges
+	phase2Start := time.Now()
 	slog.Info("incremental write: phase 2 — recreate edges", "project_id", projectID, "edge_count", len(result.GetEdges()), "scope", writeScope.Name, "language", writeScope.Language)
 	if err := c.recreateEdges(ctx, projectID, result, processTimeStr, writeScope, report); err != nil {
 		return stats, fmt.Errorf("phase 2 recreate edges: %w", err)
 	}
+	phase2Dur := time.Since(phase2Start)
+	metrics.GraphWritePhase.WithLabelValues("recreate_edges").Observe(phase2Dur.Seconds())
 
-	// Phase 3: Detect deletions — mark nodes not touched in this run
+	// Phase 3: Detect deletions
+	phase3Start := time.Now()
 	slog.Info("incremental write: phase 3 — detect deletions", "project_id", projectID, "scope", writeScope.Name, "language", writeScope.Language)
 	removedIDs, err := c.detectDeletions(ctx, projectID, processTimeStr, writeScope)
 	if err != nil {
@@ -158,7 +162,12 @@ func (c *Client) writeIRIncrementalScoped(ctx context.Context, projectID string,
 	}
 	stats.RemovedNodeIDs = removedIDs
 	stats.NodesRemoved = int64(len(removedIDs))
+	phase3Dur := time.Since(phase3Start)
+	metrics.GraphWritePhase.WithLabelValues("detect_deletions").Observe(phase3Dur.Seconds())
 
+	slog.Info("incremental write: complete", "project_id", projectID,
+		"phase1_ms", phase1Dur.Milliseconds(), "phase2_ms", phase2Dur.Milliseconds(), "phase3_ms", phase3Dur.Milliseconds(),
+		"nodes", len(result.GetNodes()), "edges", len(result.GetEdges()))
 	emitWriteProgress(report, WriteProgress{Stage: WriteStageDetect, Completed: 1, Total: 1})
 
 	return stats, nil
@@ -1073,7 +1082,15 @@ func stubNodeName(id string) string {
 	return last
 }
 
+type writeBatchOpts struct {
+	session neo4j.SessionWithContext
+}
+
 func (c *Client) writeBatches(ctx context.Context, query string, rows []map[string]any, batchSize int, onBatch func(int, int), extraParams ...map[string]any) error {
+	return c.writeBatchesWithOpts(ctx, query, rows, batchSize, onBatch, writeBatchOpts{}, extraParams...)
+}
+
+func (c *Client) writeBatchesWithOpts(ctx context.Context, query string, rows []map[string]any, batchSize int, onBatch func(int, int), opts writeBatchOpts, extraParams ...map[string]any) error {
 	for start := 0; start < len(rows); start += batchSize {
 		end := min(start+batchSize, len(rows))
 		batch := rows[start:end]
@@ -1085,14 +1102,21 @@ func (c *Client) writeBatches(ctx context.Context, query string, rows []map[stri
 			}
 		}
 
-		_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		work := func(tx neo4j.ManagedTransaction) (any, error) {
 			result, err := tx.Run(ctx, query, params)
 			if err != nil {
 				return nil, err
 			}
 			_, err = result.Consume(ctx)
 			return nil, err
-		})
+		}
+
+		var err error
+		if opts.session != nil {
+			_, err = opts.session.ExecuteWrite(ctx, work)
+		} else {
+			_, err = c.ExecuteWrite(ctx, work)
+		}
 		if err != nil {
 			return err
 		}

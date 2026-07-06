@@ -311,6 +311,19 @@ var (
 		[]string{"language"},
 	)
 
+	// GraphWritePhase measures per-phase latency of the incremental graph write pipeline
+	// (upsert_nodes / recreate_edges / detect_deletions).
+	GraphWritePhase = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "write_phase_duration_seconds",
+			Help:      "Duration of each phase of the incremental graph write pipeline",
+			Buckets:   []float64{0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120},
+		},
+		[]string{"phase"},
+	)
+
 	// GraphInsightsBuildDuration measures graph insight snapshot build latency.
 	GraphInsightsBuildDuration = promauto.NewHistogramVec(
 		prometheus.HistogramOpts{
