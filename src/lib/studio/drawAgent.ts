@@ -45,15 +45,9 @@ export function diagramSetIdForDrawAgent(node: StudioNode | null): string | unde
   return node.refId || undefined
 }
 
-function dispatch(event: string, data: string, ev: DrawAgentEvents) {
-  let d: Record<string, unknown> | null = null
-  if (data) {
-    try {
-      d = JSON.parse(data)
-    } catch {
-      d = null
-    }
-  }
+function dispatch(event: string, data: unknown, ev: DrawAgentEvents) {
+  const d: Record<string, unknown> | null =
+    data != null && typeof data === 'object' ? (data as Record<string, unknown>) : null
   switch (event) {
     case 'chat.delta':
       ev.onChatDelta?.(String(d?.text ?? ''))

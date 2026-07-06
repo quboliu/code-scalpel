@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { resolveApiBase } from '@/lib/api'
+import { parseSseStream } from '@/lib/sse'
 import type { RegisteredEngineId } from '../lib/engines/registry'
 import {
     loadDrawChatConversations,
@@ -171,26 +172,11 @@ export function useDrawAgentChat(opts: Options) {
                     throw new Error(`chat HTTP ${res.status}`)
                 }
 
-                const reader = res.body.getReader()
-                const decoder = new TextDecoder()
-                let buffer = ''
-
-                while (true) {
-                    const { value, done } = await reader.read()
-                    if (done) break
-                    buffer += decoder.decode(value, { stream: true })
-
-                    // SSE frames terminate with \n\n; parse complete frames out of buffer.
-                    let frameEnd: number
-                    while ((frameEnd = buffer.indexOf('\n\n')) >= 0) {
-                        const frame = buffer.slice(0, frameEnd)
-                        buffer = buffer.slice(frameEnd + 2)
-                        const parsed = parseSSEFrame(frame)
-                        if (!parsed) continue
-                        applyEvent(parsed, asstId, setMessages, onSourceDelta)
-                        if (parsed.type === 'done' || parsed.type === 'error') {
-                            return // server-driven termination
-                        }
+                for await (const ev of parseSseStream(res.body)) {
+                    const parsed: ParsedSSE = { type: ev.event, data: ev.data }
+                    applyEvent(parsed, asstId, setMessages, onSourceDelta)
+                    if (parsed.type === 'done' || parsed.type === 'error') {
+                        return
                     }
                 }
             } catch (err) {
@@ -230,32 +216,7 @@ export function useDrawAgentChat(opts: Options) {
     }
 }
 
-// --- SSE parsing helpers ---
-
 type ParsedSSE = { type: string; data: unknown }
-
-function parseSSEFrame(frame: string): ParsedSSE | null {
-    // A frame is a sequence of "event: X" and "data: Y" lines.
-    let eventType = ''
-    let dataLines: string[] = []
-    for (const line of frame.split('\n')) {
-        if (line.startsWith('event:')) {
-            eventType = line.slice(6).trim()
-        } else if (line.startsWith('data:')) {
-            dataLines.push(line.slice(5).trim())
-        }
-    }
-    if (!eventType) return null
-    let data: unknown = null
-    if (dataLines.length > 0) {
-        try {
-            data = JSON.parse(dataLines.join('\n'))
-        } catch {
-            data = dataLines.join('\n')
-        }
-    }
-    return { type: eventType, data }
-}
 
 function applyEvent(
     parsed: ParsedSSE,

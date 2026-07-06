@@ -28,13 +28,13 @@ export async function fetchStudioCapabilities(): Promise<StudioCapabilities | nu
   }
 }
 
-function parseJson(data: string): Record<string, unknown> | null {
-  if (!data || data === 'null') return null
-  try {
-    return JSON.parse(data) as Record<string, unknown>
-  } catch {
-    return null
+function asRecord(data: unknown): Record<string, unknown> | null {
+  if (data == null) return null
+  if (typeof data === 'object') return data as Record<string, unknown>
+  if (typeof data === 'string') {
+    try { return JSON.parse(data) as Record<string, unknown> } catch { return null }
   }
+  return null
 }
 
 function resultFromPayload(payload: Record<string, unknown> | null): StudioEditResult {
@@ -88,7 +88,7 @@ export async function requestStudioEdit(
   let streamError: Error | null = null
 
   await readSseStream(res.body, ({ event, data }) => {
-    const payload = parseJson(data)
+    const payload = asRecord(data)
     if (event === 'done') return
     if (event === 'agent.thought') {
       events.onThought?.(String(payload?.text ?? ''))

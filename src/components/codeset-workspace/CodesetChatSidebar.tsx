@@ -161,7 +161,7 @@ export function CodesetChatSidebar({
             const streamGen = authed ? api.cody.stream(sessionId) : api.cody.publicStream(sessionId)
             for await (const event of streamGen) {
                 if (runIdRef.current !== runId) break
-                const { data } = event
+                const data = (event.data ?? {}) as Record<string, any>
                 switch (event.event) {
                     case 'text_delta': {
                         const delta = typeof data === 'object' ? (data.text ?? data.delta ?? '') : String(data)

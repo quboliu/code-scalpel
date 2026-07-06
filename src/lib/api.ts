@@ -2,6 +2,7 @@
 // 仅类型，编译期抹除，不引入运行时依赖（types.ts 无运行时副作用，无循环）。
 import type { ComposerReference, ComposerCommand } from '@/components/composer/types';
 import { getRuntimeConfig } from '@/lib/runtime-config';
+import { parseSseStream } from '@/lib/sse';
 // A2：API 契约类型的单一真源 = 后端 api/openapi.yaml（副本在 openapi/openapi.yaml）。
 // 由 `npm run gen:api` 生成，CI 漂移门守同步。核心类型逐步从手写迁移为生成别名。
 import type { components } from '@/lib/api-types.gen';
@@ -2552,31 +2553,8 @@ export const api = {
                 const error = await response.json().catch(() => ({ error: 'Unknown error' }));
                 throw new ApiError(response.status, error.error || 'Request failed', error);
             }
-            const reader = response.body?.getReader();
-            if (!reader) return;
-            const decoder = new TextDecoder();
-            let buffer = '';
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-                let currentEvent = '';
-                for (const line of lines) {
-                    if (line.startsWith('event: ')) {
-                        currentEvent = line.slice(7).trim();
-                    } else if (line.startsWith('data: ')) {
-                        const data = line.slice(6);
-                        try {
-                            yield { event: currentEvent, data: JSON.parse(data) };
-                        } catch {
-                            yield { event: currentEvent, data };
-                        }
-                        currentEvent = '';
-                    }
-                }
-            }
+            if (!response.body) return;
+            yield* parseSseStream(response.body);
         },
 
         cfg: (projectId: string, functionId: string) =>
@@ -3799,31 +3777,8 @@ export const api = {
                 const error = await response.json().catch(() => ({ error: 'Unknown error' }));
                 throw new ApiError(response.status, error.error || 'Stream failed', error);
             }
-            const reader = response.body?.getReader();
-            if (!reader) return;
-            const decoder = new TextDecoder();
-            let buffer = '';
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-                let currentEvent = '';
-                for (const line of lines) {
-                    if (line.startsWith('event: ')) {
-                        currentEvent = line.slice(7).trim();
-                    } else if (line.startsWith('data: ')) {
-                        const data = line.slice(6);
-                        try {
-                            yield { event: currentEvent, data: JSON.parse(data) };
-                        } catch {
-                            yield { event: currentEvent, data };
-                        }
-                        currentEvent = '';
-                    }
-                }
-            }
+            if (!response.body) return;
+            yield* parseSseStream(response.body);
         },
     },
 
@@ -3862,30 +3817,7 @@ export const api = {
                 headers: token ? { Authorization: `Bearer ${token}` } : {},
             });
             if (!resp.ok || !resp.body) return;
-            const reader = resp.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            let currentEvent = '';
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-                for (const line of lines) {
-                    if (line.startsWith('event: ')) {
-                        currentEvent = line.slice(7).trim();
-                    } else if (line.startsWith('data: ') && currentEvent) {
-                        const data = line.slice(6);
-                        try {
-                            yield { event: currentEvent, data: JSON.parse(data) };
-                        } catch {
-                            yield { event: currentEvent, data };
-                        }
-                        currentEvent = '';
-                    }
-                }
-            }
+            yield* parseSseStream(resp.body);
         },
 
         // —— 公共/匿名链路（未登录"公共客服"，后端 /cody/public/*，无需鉴权）——
@@ -3904,30 +3836,7 @@ export const api = {
             const base = resolveApiBase();
             const resp = await fetch(`${base}/cody/public/stream/${sessionId}`, {});
             if (!resp.ok || !resp.body) return;
-            const reader = resp.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            let currentEvent = '';
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-                for (const line of lines) {
-                    if (line.startsWith('event: ')) {
-                        currentEvent = line.slice(7).trim();
-                    } else if (line.startsWith('data: ') && currentEvent) {
-                        const data = line.slice(6);
-                        try {
-                            yield { event: currentEvent, data: JSON.parse(data) };
-                        } catch {
-                            yield { event: currentEvent, data };
-                        }
-                        currentEvent = '';
-                    }
-                }
-            }
+            yield* parseSseStream(resp.body);
         },
     },
 
