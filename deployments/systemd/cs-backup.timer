@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Code Scalpel backup daily at 03:00
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=cs-backup.service
+
+[Install]
+WantedBy=timers.target

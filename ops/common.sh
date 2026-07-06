@@ -31,6 +31,14 @@ PG_DB="codescalpel"
 NEO4J_USER="neo4j"
 NEO4J_PASSWORD="Admin123456!"
 
+# ---- MinIO（与 docker-compose.yml / 应用默认配置一致）------------------------
+# 这些变量供备份/恢复脚本统一引用；脚本不得重复硬编码凭证或输出凭证。
+MINIO_ALIAS="${MINIO_ALIAS:-loc}"
+MINIO_ENDPOINT="${MINIO_ENDPOINT:-http://127.0.0.1:9000}"
+MINIO_ACCESS_KEY="${MINIO_ACCESS_KEY:-admin}"
+MINIO_SECRET_KEY="${MINIO_SECRET_KEY:-Admin123456!}"
+MINIO_BUCKET="${MINIO_BUCKET:-codescalpel}"
+
 # ---- API / 前端 / demo 账号 --------------------------------------------------
 API_BASE="${CS_API_BASE:-http://localhost:8080/api/v1}"
 FRONTEND_BASE="${CS_FRONTEND_BASE:-http://localhost:3000}"

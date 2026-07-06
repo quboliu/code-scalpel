@@ -33,8 +33,106 @@ docker / psql / cypher / curl 操作沉淀成一组一致、可组合的命令�
 | `rebuild.sh` | 重建并热替换单个服务镜像（含 worker-joern 的 buildx 特殊处理） | `ops/rebuild.sh server` · `... worker-joern` |
 | `docker-gc.sh` | Docker 磁盘巡检与**安全**回收（绝不 prune --volumes） | `ops/docker-gc.sh` · `--prune` |
 | `backup.sh` | 备份 Postgres 元数据（pg_dump 在线一致快照） | `ops/backup.sh` |
+| `backup-minio.sh` | 备份 MinIO `codescalpel` 桶源码归档（只读 mirror + tar.gz） | `ops/backup-minio.sh` |
+| `backup-all.sh` | 统一备份恢复地板：PG 元数据 + MinIO 源码归档 + manifest | `ops/backup-all.sh` |
+| `verify-restore.sh` | 用一次性 `postgres:16 --rm` 容器验证 PG dump，并只读对账 MinIO 对象数 | `ops/verify-restore.sh <pg> <minio>` |
 | `restore.sh` | 从 backup 快照恢复 Postgres | `ops/restore.sh <file> [--yes]` |
 | `reset-redeploy.sh` | **一键完全重置 + 从零重部署**（删容器/自建镜像 + wipe DB + 从 example/ 重 seed 重分析） | `ops/reset-redeploy.sh [--yes]` |
+
+## 备份与恢复
+
+恢复地板只包含两个不可替代输入：Postgres 元数据与 MinIO 源码归档。Neo4j 图谱不做日常备份，
+恢复后通过 `ops/reanalyze.sh all` 从 PG + MinIO 重建。
+
+### 手动备份
+
+```bash
+# 一次性备份 PG + MinIO，并写 manifest
+ops/backup-all.sh
+
+# 调整滚动保留份数，默认 BACKUP_KEEP=7
+BACKUP_KEEP=14 ops/backup-all.sh
+
+# 单独备份 PG 或 MinIO
+ops/backup.sh
+ops/backup-minio.sh
+```
+
+产物默认写入 `ops/backups/`：
+
+- `pg-<时间戳>.sql.gz`：Postgres `pg_dump`；
+- `minio-<时间戳>.tar.gz`：MinIO `codescalpel` 桶源码归档；
+- `backup-<时间戳>.manifest` 与 `minio-<时间戳>.manifest`：对象数、校验和与参考快照。
+
+保留策略只删除自身命名的备份文件：`pg-*.sql.gz` 与 `minio-*.tar.gz`。不会通配删除
+manifest 或其它文件。
+
+### 恢复验证
+
+```bash
+# 默认验证最新一组备份
+ops/verify-restore.sh
+
+# 显式指定备份
+ops/verify-restore.sh ops/backups/pg-YYYYmmdd-HHMMSS.sql.gz ops/backups/minio-YYYYmmdd-HHMMSS.tar.gz
+```
+
+`verify-restore.sh` 会起一次性 `postgres:16` 容器，使用 `--rm`、随机高端口与独立容器名。
+脚本只从主栈读取关键表行数用于对账，不会恢复或覆盖 `codescalpel-postgres`。MinIO 验证只读
+源桶对象数，并与 tar 包内对象数对账。
+
+### 灾难恢复 runbook
+
+1. 启动干净的 Code Scalpel 栈，确认 `codescalpel-postgres` 与 `codescalpel-minio` 正常运行。
+2. 恢复 PG 元数据：
+
+   ```bash
+   ops/restore.sh ops/backups/pg-YYYYmmdd-HHMMSS.sql.gz --yes
+   ```
+
+3. 恢复 MinIO 源码归档到新的空桶或灾后桶：
+
+   ```bash
+   source ops/common.sh
+   restore_dir="$(mktemp -d)"
+   tar -xzf ops/backups/minio-YYYYmmdd-HHMMSS.tar.gz -C "$restore_dir"
+   docker cp "$restore_dir/$MINIO_BUCKET" "$MINIO_CONTAINER:/tmp/cs-minio-restore-$MINIO_BUCKET"
+   docker exec "$MINIO_CONTAINER" mc alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" >/dev/null
+   docker exec "$MINIO_CONTAINER" mc mirror --overwrite "/tmp/cs-minio-restore-$MINIO_BUCKET" "$MINIO_ALIAS/$MINIO_BUCKET"
+   ```
+
+4. 重建 Neo4j 派生图谱：
+
+   ```bash
+   ops/reanalyze.sh all
+   ops/jobs.sh --watch
+   ```
+
+5. 跑恢复验证或业务冒烟，确认 PG 关键表、MinIO 对象数与分析任务状态符合预期。
+
+### 定时备份（opt-in）
+
+仓库只提供 systemd unit，不自动安装。安装前先编辑 `deployments/systemd/cs-backup.service`
+中的 `CS_REPO_ROOT`，指向当前仓库绝对路径；也可在 drop-in 里覆盖 `BACKUP_KEEP`。
+
+用户级安装：
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp deployments/systemd/cs-backup.service deployments/systemd/cs-backup.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now cs-backup.timer
+systemctl --user list-timers cs-backup.timer
+```
+
+系统级安装：
+
+```bash
+sudo cp deployments/systemd/cs-backup.service deployments/systemd/cs-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cs-backup.timer
+sudo systemctl list-timers cs-backup.timer
+```
 
 ## 典型场景
 
@@ -56,6 +154,9 @@ ops/db-shell.sh pg "select language,status from jobs;"
 
 # 磁盘紧张时安全回收
 ops/docker-gc.sh --prune
+
+# 备份恢复地板
+ops/backup-all.sh
 
 # 彻底推倒重来（从 example/ 从零部署）
 ops/reset-redeploy.sh
