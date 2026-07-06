@@ -12,7 +12,10 @@ code-scalpel.example.com {
 	}
 
 	# /metrics 刻意不进公网反代——观测端点只应内网可达（Prometheus 直抓 8080）。
-	@api path /api/* /health /ready
+	# 只匹配 /api/v1/*（后端业务）：/api/cs/*、/api/draw/* 是【前端】Next Route Handler，
+	# 必须落到下面的默认 reverse_proxy → 前端，绝不能打到后端（用 /api/* 会打断这两条前端代理）。
+	# Caddy 默认不缓冲（SSE 直接流）、默认无请求体上限（100MB 上传免配），故无需额外指令。
+	@api path /api/v1/* /health /ready
 	reverse_proxy @api 127.0.0.1:8080
 
 	reverse_proxy 127.0.0.1:3000

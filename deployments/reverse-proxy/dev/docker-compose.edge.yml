@@ -1,0 +1,17 @@
+# Dev 同源边缘反代：独立 compose，经 host.docker.internal 够到已发布的
+# 前端(3000) / 后端(8080) / hocuspocus(1234)，不侵入任一现有栈的网络拓扑（最小爆炸半径）。
+#
+# 启动: docker compose -f deployments/reverse-proxy/dev/docker-compose.edge.yml up -d
+# 访问: 本机 http://localhost:8000 / 局域网 http://<宿主 IP>:8000（统一入口，前后端同源）
+# 说明: :3000 / :8080 仍直连暴露，仅供调试；正式访问走 :8000。
+services:
+  edge:
+    image: caddy:2-alpine
+    container_name: codescalpel-edge
+    ports:
+      - "${EDGE_PORT:-8000}:8000"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

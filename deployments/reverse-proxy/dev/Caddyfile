@@ -1,0 +1,44 @@
+# Dev 同源边缘反代（Caddy）：把前端 / 后端 / 协同 WS 收敛到单一 origin :8000。
+# 浏览器只认 http://<host>:8000，全部相对路径由此路由，消灭 apiUrl / hocuspocusUrl 的
+# per-host 绝对地址硬编码，并天然免除 CORS。生产等价物是 k8s ingress / L7 LB。
+#
+# Caddy 天然优势（对比 nginx 免调参）：
+#  - reverse_proxy 默认不缓冲 → SSE（GET+POST）直接流式透传。
+#  - 默认无请求体上限 → 100MB 文件上传免配（后端自身 MaxBytesReader 兜 100MB）。
+#  - 自动识别 Connection: Upgrade → WebSocket 免额外指令。
+#
+# 关键路由纪律：
+#  - 只把 /api/v1/*（后端业务）路由到后端；/api/cs/*、/api/draw/* 是【前端】Next Route
+#    Handler，绝不能打到后端（示例里的 /api/* 会打断 Stack B，本文件刻意用 /api/v1/*）。
+#  - /metrics 刻意不路由（观测端点不对外，落到前端 404）。
+#  - /collab/* → hocuspocus（Phase 2 前端 hocuspocusUrl 指向 /collab 后启用；handle_path
+#    剥掉 /collab 前缀，保持后端看到的文档路径与直连 :1234 一致——上线前以运行时抓包核对）。
+
+{
+	# admin API 仅容器内 localhost:2019（未发布），保留以支持零停机 `caddy reload`。
+	auto_https off
+}
+
+:8000 {
+	encode zstd gzip
+
+	# 后端业务 + 健康探针。
+	@backend path /api/v1/* /health /ready
+	handle @backend {
+		reverse_proxy host.docker.internal:8080
+	}
+
+	# 协同 WebSocket（Caddy 自动识别 Connection: Upgrade）。
+	# @hocuspocus/provider 2.15 直连 url 原样（new WebSocket(this.url)），文档名走【协议内
+	# 多路复用】而非 URL 路径；实测 hocuspocus 路径无关（根 / 与 /collab 均 101）。故按
+	# /collab 精确匹配（含子路径）后原样转发，无需剥前缀。
+	@collab path /collab /collab/*
+	handle @collab {
+		reverse_proxy host.docker.internal:1234
+	}
+
+	# 其余（前端页面、/_next、/api/cs、/api/draw、/__cs-config.js 等）→ 前端。
+	handle {
+		reverse_proxy host.docker.internal:3000
+	}
+}

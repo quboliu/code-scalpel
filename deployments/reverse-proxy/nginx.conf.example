@@ -35,14 +35,24 @@ http {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
+        # 文件上传上限：后端 space upload 允许 100MB（MaxBytesReader），nginx 默认仅 1MB
+        # 会 413，必须放开到 100MB 以上。
+        client_max_body_size 110m;
+
         # /metrics 刻意不进公网反代——观测端点只应内网可达（Prometheus 直抓 8080）。
-        location ~ ^/(api/|health$|ready$) {
+        # 只匹配 /api/v1/（后端业务）：/api/cs/*、/api/draw/* 是【前端】Next Route Handler，
+        # 必须落到下面的 location / → 前端，绝不能打到后端（用 /api/ 会打断这两条前端代理）。
+        location ~ ^/(api/v1/|health$|ready$) {
             proxy_pass http://code_scalpel_api;
             proxy_http_version 1.1;
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $scheme;
+            # SSE（agent/cody 的 GET 流式）与大文件上传：关缓冲，避免整流被吞成一次性。
+            proxy_buffering off;
+            proxy_request_buffering off;
+            proxy_read_timeout 3600s;
         }
 
         location / {
