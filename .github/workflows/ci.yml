@@ -15,6 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  openapi-lint:
+    name: OpenAPI Contract Lint
+    runs-on: [self-hosted, linux, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      # api/openapi.yaml 是 API 契约单一真源（A2 / 架构评审 D6）。校验其为合法
+      # OpenAPI 3；前端类型从它生成、CI 漂移门在前端仓守同步（见 docs/api/README.md）。
+      - name: Validate OpenAPI spec
+        run: |
+          python3 -m pip install --quiet openapi-spec-validator
+          python3 -m openapi_spec_validator api/openapi.yaml
+
   go-lint:
     name: Go Lint
     runs-on: [self-hosted, linux, arm64]
