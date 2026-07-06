@@ -1,7 +1,7 @@
 # 05 交付总结
 
 - **task-id**：202607052214-per-project-graph-write-lock
-- **闭环状态**：代码实现与非集成验证已闭环；真实 PG integration 并发验证已落测试但本轮未实跑。
+- **闭环状态**：已闭环。锁协议 Claude 定死设计、逐行 review；实现/测试 codex；**真实 PG + -race 并发 4 用例组长亲验全绿**；主栈全 worker 重建部署。
 
 ## 变更说明
 
@@ -19,7 +19,7 @@
 - `GOCACHE=/tmp/codex-gocache go build ./...`：通过。
 - `GOCACHE=/tmp/codex-gocache go vet ./pkg/coordination ./pkg/worker ./cmd/worker`：通过。
 - `GOCACHE=/tmp/codex-gocache go test ./pkg/coordination`：通过（无非集成测试文件）。
-- `GOCACHE=/tmp/codex-gocache go test -tags=integration ./pkg/coordination -run TestGraphWriteLimiter -count=1`：按预期被 `CS_TEST_STACK=1` 护栏拒跑；未连接真实 PG。
+- **组长补跑真实 PG（一次性 pgvector + CS_TEST_STACK 护栏 + DSN）**：`go test -tags=integration -race` 4 用例全绿——同项目串行（maxSlots=2 隔离，证串行来自 per-project 锁）/跨项目并行/全局上限/无残留锁。详见 04。
 
 ## 风险与回滚
 
@@ -28,4 +28,6 @@
 
 ## 交付说明
 
-本轮未 commit、未 push、未启动 Docker、未触碰运行中服务。真实 PG integration 验证需在隔离栈可用时用 `CS_TEST_STACK=1` 和 `CS_GRAPH_WRITE_LIMITER_DSN` 补跑。
+**部署终态（2026-07-06）**：合入 feat/studio-nodes（a7209a5），全部 worker（go/polyglot/generation + java-soot/joern×4/ts）重建到新代码 + GRAPH_WRITE_MAX_CONCURRENCY=4；go worker listener 已连、无锁错误。
+
+**为何必须全 worker 重建**：compose env 已改 =4，若语言 worker 停在旧代码却被 =4 重建会不安全（旧代码无 per-project 锁 + 4 并发槽 → legacy 路径同项目并发写风险）；新代码的 per-project 锁使 =4 安全。同一 project 只由其语言对应的单一 worker 写入，跨语言 worker 不会写同一 project。
