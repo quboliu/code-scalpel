@@ -34,6 +34,18 @@ type CollabTokenResponse =
         token?: string
     }
 
+// 同源默认:hocuspocusUrl 未配置时,按当前页面 origin 推导 ws(s)://<host>/collab,
+// 经边缘反代(Caddy :8000 的 /collab)路由到 hocuspocus。消灭 ws://localhost:1234 的
+// per-host 硬编码——远程访问时协同随页面 origin 自动跟随。仅在不经边缘的直连调试场景
+// 才需显式设 CS_HOCUSPOCUS_URL。
+function defaultHocuspocusUrl(): string {
+    if (typeof window !== 'undefined') {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+        return `${proto}//${window.location.host}/collab`
+    }
+    return 'ws://localhost:1234'
+}
+
 function createHocuspocusProvider(options: {
     url: string
     name: string
@@ -143,7 +155,7 @@ export function useSpaceCollab(opts: {
                 if (!active) return
 
                 currentProvider = createHocuspocusProvider({
-                    url: getRuntimeConfig().hocuspocusUrl ?? 'ws://localhost:1234',
+                    url: getRuntimeConfig().hocuspocusUrl ?? defaultHocuspocusUrl(),
                     name: itemId,
                     token,
                 })

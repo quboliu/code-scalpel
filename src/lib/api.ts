@@ -14,7 +14,18 @@ function normalizeApiBase(input: string) {
 }
 
 export function resolveApiBase() {
-    return normalizeApiBase(getRuntimeConfig().apiUrl ?? 'http://localhost:8080');
+    const configured = getRuntimeConfig().apiUrl;
+    // 显式配置绝对地址 → 直连/独立后端 override（直连 :3000 调试、独立后端等场景）。
+    if (configured) {
+        return normalizeApiBase(configured);
+    }
+    // 浏览器默认：同源相对 base，经边缘反代（Caddy :8000）路由到后端。
+    // 消灭 per-host 的 apiUrl 绝对地址硬编码，并天然免除 CORS 预检。
+    if (typeof window !== 'undefined') {
+        return '/api/v1';
+    }
+    // SSR 兜底：相对地址服务端无法 fetch，回退容器内视角的后端地址。
+    return normalizeApiBase(process.env.CS_BACKEND_URL ?? 'http://localhost:8080');
 }
 
 // Types
