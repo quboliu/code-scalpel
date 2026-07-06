@@ -24,9 +24,15 @@
 
 真实 Postgres 双场景回放全过（全新 37 应用 / 现有吸收无损）；主栈部署终态见下。
 
-## 部署与症状级验证终态
+## 部署与症状级验证终态（2026-07-06 实测，真实主栈 DB）
 
-（合入后回填：DB 先 ops/backup.sh 快照 → 重建 server → /health + 登录 + codesets 冒烟 → schema_migrations 行数确认）
+部署前 `ops/backup.sh` 快照（pg-20260705-211319.sql.gz，28M）。重建 server 对**现有主栈 DB（71 张表、真实数据）**首次跑新 runner：
+
+- `schema_migrations` 创建并填 37 行；表数 71 → 72（仅加 ledger，**零业务表丢失**）；
+- 迁移日志：`chain complete total=37 applied=37 skipped=0`（全部幂等吸收现状）；`/health` 200、登录 200；
+- **二次启动幂等**：`chain complete total=37 applied=0 skipped=37`，ledger 不变。
+
+四场景全部运行产物级通过：隔离栈全新 DB 回放（37 应用）、隔离栈现有 DB 吸收、**真实主栈 DB 吸收无损**、二次启动全跳。
 
 ## 风险与回滚（P 级）
 
