@@ -1,0 +1,89 @@
+# Production override for deployments/docker-compose.yml.
+# Use with:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+#
+# Keep this file narrow: only production deltas belong here. Environment values
+# are written as maps so Docker Compose merges them by key with the base file.
+
+services:
+  neo4j:
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+
+  minio:
+    environment:
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?prod 必须显式设置 MinIO root 密码}
+
+  minio-init:
+    entrypoint:
+      - /bin/sh
+      - -c
+      - mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" || true
+    environment:
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?prod 必须显式设置 MinIO root 密码}
+
+  server:
+    environment:
+      ENVIRONMENT: production
+      DEMO_USER_ENABLED: "false"
+      DEMO_USER_PASSWORD: ""
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?prod 必须显式设置真实 HTTPS origin}
+      JWT_SECRET: ${JWT_SECRET:?prod 必须显式设置 JWT secret}
+      HOCUSPOCUS_JWT_SECRET: ${HOCUSPOCUS_JWT_SECRET:?prod 必须显式设置 Hocuspocus JWT secret}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?prod 必须显式设置内部服务 token}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  hocuspocus:
+    environment:
+      HOCUSPOCUS_JWT_SECRET: ${HOCUSPOCUS_JWT_SECRET:?prod 必须显式设置 Hocuspocus JWT secret}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?prod 必须显式设置内部服务 token}
+
+  worker:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  worker-java-runtime:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  worker-rust-runtime:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  worker-c-runtime:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  worker-cpp-runtime:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  worker-python-runtime:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  worker-ts-runtime:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  worker-polyglot-runtime:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  generation-worker:
+    environment:
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?prod 必须显式设置 Neo4j 强口令}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?prod 必须显式设置 MinIO secret key}
+
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?prod 必须显式设置 Grafana 管理员密码}

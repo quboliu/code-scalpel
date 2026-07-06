@@ -12,6 +12,7 @@ callgraph_split/
 .env.*
 !.env.example
 !*.env.example
+!deployments/.env.prod.example
 设计参照/
 
 # Build artifacts
