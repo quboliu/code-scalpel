@@ -285,6 +285,7 @@ services:
       - WORKER_POOL_MAX_WORKERS=2
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=4
+      - CS_INCREMENTAL_ENABLED=true
       # 控制 go/packages 解析并行度 + 给 Go GC 一个软上限，配合 loader.go 的
       # FreeNonRootSyntax 把云监控级项目（prometheus 等含 414+ module 依赖图）
       # 的 VmRSS 峰值从 17.8 GB 压到 4-6 GB。详见 ADR-0004 v1.1.1 + forum-verdict.md C3。
@@ -348,6 +349,7 @@ services:
       - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=4
+      - CS_INCREMENTAL_ENABLED=true
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -408,6 +410,7 @@ services:
       - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=4
+      - CS_INCREMENTAL_ENABLED=true
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -464,6 +467,7 @@ services:
       - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=4
+      - CS_INCREMENTAL_ENABLED=true
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -519,6 +523,7 @@ services:
       - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=4
+      - CS_INCREMENTAL_ENABLED=true
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -574,6 +579,7 @@ services:
       - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=4
+      - CS_INCREMENTAL_ENABLED=true
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -629,6 +635,7 @@ services:
       - WORKER_POOL_MAX_WORKERS=2
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=4
+      - CS_INCREMENTAL_ENABLED=true
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -689,6 +696,7 @@ services:
       - WORKER_POOL_MAX_WORKERS=1
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=4
+      - CS_INCREMENTAL_ENABLED=true
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres

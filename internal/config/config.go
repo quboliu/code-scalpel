@@ -200,7 +200,10 @@ type WorkerConfig struct {
 	GraphWriteLockNamespace        int64         `env:"GRAPH_WRITE_LOCK_NAMESPACE" envDefault:"42042"`
 	GraphWriteProjectLockNamespace int64         `env:"GRAPH_WRITE_PROJECT_LOCK_NAMESPACE" envDefault:"42043"`
 	GraphWriteLockPollInterval     time.Duration `env:"GRAPH_WRITE_LOCK_POLL_INTERVAL" envDefault:"1s"`
-	IncrementalEnabled             bool          `env:"CS_INCREMENTAL_ENABLED" envDefault:"false" mapstructure:"incremental_enabled"`
+	// 增量分析默认开启（P0-1 / GOAL.md 质量基线）：内容零变化的重分析短路为 Skip
+	// （只 bump last_seen），任意变化走 Full（与旧行为等价）。PARTIAL 子图增量待 v1.2。
+	// 设 CS_INCREMENTAL_ENABLED=false 可退回每次全量重建的旧行为。
+	IncrementalEnabled             bool          `env:"CS_INCREMENTAL_ENABLED" envDefault:"true" mapstructure:"incremental_enabled"`
 	JavaEngine                     bool          `env:"CS_JAVA_ENGINE" envDefault:"false"`
 	JavaEngineSoot                 bool          `env:"CS_JAVA_ENGINE_SOOT" envDefault:"false"`
 	RustEngine                     bool          `env:"CS_RUST_ENGINE" envDefault:"false"`

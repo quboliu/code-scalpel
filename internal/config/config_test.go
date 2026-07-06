@@ -7,7 +7,8 @@ import (
 	"time"
 )
 
-func TestWorkerIncrementalEnabledDefaultFalse(t *testing.T) {
+// P0-1：增量分析默认开启（GOAL.md 质量基线；旧默认 false 已翻转为 true）。
+func TestWorkerIncrementalEnabledDefaultTrue(t *testing.T) {
 	setSecurityLoadEnv(t)
 	restoreEnv(t, "CS_INCREMENTAL_ENABLED")
 	os.Unsetenv("CS_INCREMENTAL_ENABLED")
@@ -16,8 +17,22 @@ func TestWorkerIncrementalEnabledDefaultFalse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
+	if !cfg.Worker.IncrementalEnabled {
+		t.Fatal("Worker.IncrementalEnabled = false, want default true (P0-1)")
+	}
+}
+
+// 退回旧全量重建行为：CS_INCREMENTAL_ENABLED=false。
+func TestWorkerIncrementalEnabledEnvFalse(t *testing.T) {
+	setSecurityLoadEnv(t)
+	t.Setenv("CS_INCREMENTAL_ENABLED", "false")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
 	if cfg.Worker.IncrementalEnabled {
-		t.Fatal("Worker.IncrementalEnabled = true, want default false")
+		t.Fatal("Worker.IncrementalEnabled = true, want false when env=false")
 	}
 }
 
