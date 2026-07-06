@@ -17,6 +17,8 @@
 - **binding_service.go:297 资源间一致性检查**（`t.OwnerID != d.OwnerID`）确认未误转；
 - 残留用户授权裸比较（`!= userID` / `== userID`）grep 清零。
 
-## 部署与 live IDOR 探针（症状级）
+## 部署与 live IDOR 探针（症状级，真实部署端点实测）
 
-见 05 终态回填。
+- 非所有者 B 访问 A 的 `GET /api/v1/projects/{A的project}/graph`（graph/service.go:920 收敛点）→ **403**；
+- 所有者 A 同路径 → **200**。
+- 收敛后 authz.Can 在生产端点正确判定 owner 授权，越权被拒、所有者放行。
