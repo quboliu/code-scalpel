@@ -33,9 +33,6 @@ WORKDIR /app
 COPY --from=builder /server /app/server
 COPY --from=builder /healthcheck /app/healthcheck
 
-# Copy migrations (optional, for container-based migrations)
-COPY --from=builder /app/scripts/migrations /app/migrations
-
 # Copy built-in skill definitions
 COPY --from=builder /app/skills /app/skills
 

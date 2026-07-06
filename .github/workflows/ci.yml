@@ -127,6 +127,15 @@ jobs:
           eval "$(scripts/test-stack.sh env)"
           go test -tags=integration -count=1 -run 'Canary|GraphLayer|Migration' -v ./tests/integration/... ./tests/graphtest/...
 
+      - name: 迁移从零回放校验
+        run: |
+          # TODO(202607051745-versioned-migrations):
+          # 在隔离栈全新 DB 上启动 server，随后断言：
+          #   SELECT count(*) FROM schema_migrations
+          # 等于 internal/migrate 注册表返回的迁移数量。
+          # 当前 workflow 先定义门禁位置；全栈 server 启动脚本接入后替换此占位。
+          echo "TODO: verify schema_migrations count equals registered migration count on a fresh isolated DB"
+
       - name: Tear down test-deps stack
         if: always()
         run: scripts/test-stack.sh down
