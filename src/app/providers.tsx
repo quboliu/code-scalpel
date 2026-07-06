@@ -17,7 +17,8 @@ import { useAuthStore } from '@/stores/useAuthStore'
 // 登出置 isAuthenticated=false，DashboardLayout 订阅该状态会重渲染并 router.push('/login')，
 // 复用现有跳转逻辑。只认 401（会话失效）——403（已登录但无权）不应登出。
 // 修复点：此前仅挂载时 checkAuth 处理 401，会话中途过期的 401 无全局拦截 → 页面悬挂。
-function handleSessionExpiry(error: unknown) {
+// 导出仅为单测（会话失效分支覆盖）；运行时行为不变。
+export function handleSessionExpiry(error: unknown) {
     if (error instanceof ApiError && error.status === 401) {
         // 已登出则不重复触发（避免登录页探测请求反复 logout）。
         if (useAuthStore.getState().isAuthenticated) {
