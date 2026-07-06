@@ -125,6 +125,74 @@ func (r *Router) Setup() *gin.Engine {
 
 // registerV1Routes registers all v1 API routes.
 func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
+	infra := r.buildInfra()
+	svc := r.buildServices(infra)
+	r.wireBackReferences(svc)
+	r.registerCodesetRoutes(rg, infra, svc)
+	r.registerAuthoringRoutes(rg, infra, svc)
+	r.registerAssetRoutes(rg, infra, svc)
+	r.registerSpaceRoutes(rg, infra, svc)
+
+	r.registerAgentRuntime(rg, agentRuntimeDeps{
+		authMiddleware:      infra.authMiddleware,
+		publicCodyRateLimit: infra.publicCodyRateLimit,
+		filesService:        svc.filesService,
+		diagramSetService:   svc.diagramSetService,
+		drawChatService:     svc.drawChatService,
+		docCreationService:  svc.docCreationService,
+		graphService:        svc.graphService,
+		graphReadModel:      infra.graphReadModel,
+		graphSearch:         infra.graphReadModel.SearchReader(),
+		memoryStore:         svc.memoryStore,
+	})
+
+	r.registerRenderProxyRoutes(rg, infra.authMiddleware)
+}
+
+type apiInfra struct {
+	authMiddleware         gin.HandlerFunc
+	optionalAuthMiddleware gin.HandlerFunc
+	publicAuthRateLimit    gin.HandlerFunc
+	overviewRateLimit      gin.HandlerFunc
+	publicCodyRateLimit    gin.HandlerFunc
+	graphQueryRateLimit    gin.HandlerFunc
+	graphReadModel         *readmodel.Model
+	runtimeSnapshot        runtimeconfig.Snapshot
+	llmProvider            *runtimeconfig.DynamicCompletionProvider
+	embeddingProvider      *runtimeconfig.DynamicEmbeddingProvider
+}
+
+type apiServices struct {
+	authService            *auth.Service
+	projectService         *project.Service
+	jobService             *job.Service
+	observabilityService   *observability.Service
+	graphService           *graph.Service
+	filesService           *files.Service
+	uploadService          *upload.Service
+	diagramSetService      *diagramset.Service
+	memoryStore            *memorycore.Store
+	docCollectionService   *doccollectionapi.Service
+	docCreationService     *doccreationapi.Service
+	diagramParadigmService *diagramparadigmapi.Service
+	labelService           *labelapi.Service
+	studioService          *studioapi.Service
+	studioNodeService      *studioapi.NodeService
+	studioEditService      *studioapi.EditService
+	generationService      *generation.Service
+	profileService         *profile.Service
+	codeAnnotationService  *codeannotationapi.Service
+	artifactService        *artifactapi.Service
+	scriptService          *scripts.Service
+	hookService            *hooks.Service
+	spaceService           *spaceapi.Service
+	spaceCollabService     *spaceapi.CollabService
+	workspaceService       *workspace.Service
+	marketService          *marketapi.Service
+	drawChatService        *drawchat.Service
+}
+
+func (r *Router) buildInfra() apiInfra {
 	// Auth middleware
 	authMiddleware := middleware.Auth(r.cfg.JWT)
 	optionalAuthMiddleware := middleware.OptionalAuth(r.cfg.JWT)
@@ -135,14 +203,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// 裸 Cypher 逃生舱按用户限流：交互式 Console 足够（1 rps / burst 3），脚本滥用被挡。
 	graphQueryRateLimit := middleware.NewRateLimiter(rateLimitStore, "graph_query", 1, 3, middleware.RateLimitByUserOrIP).Middleware()
 
-	// Create services
-	authService := auth.NewService(r.db, r.cfg.JWT)
-	projectService := project.NewService(r.db, project.NewGitHubSourceImporter(r.s3Client))
-	jobService := job.NewService(r.db, job.NewS3SourceArchiveFingerprinter(r.s3Client))
-	observabilityService := observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
-	// 布局重建已改为「server 入队 layout_rebuild job → worker 执行」（方案二）。
-	// API server 跑 distroless 镜像、起不了 ELK 的 node 子进程，故此处不再注入
-	// 进程内 precomputer；布局计算统一由持有 layoutPrecomputer 的 worker 完成。
 	graphReadModel := readmodel.NewNeo4j(r.neo4jClient)
 	runtimeSnapshot, err := r.runtimeConfig.Effective(context.Background())
 	if err != nil {
@@ -152,50 +212,93 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	llmProvider := runtimeconfig.NewDynamicCompletionProvider(r.runtimeConfig)
 	embeddingProvider := runtimeconfig.NewDynamicEmbeddingProvider(r.runtimeConfig)
 
-	graphService := graph.NewService(r.db, r.cfg.Graph).WithReadModel(graphReadModel)
-	if llmProvider.Available() {
-		graphService.WithLLM(llmProvider, runtimeSnapshot.Generation.Model)
+	return apiInfra{
+		authMiddleware:         authMiddleware,
+		optionalAuthMiddleware: optionalAuthMiddleware,
+		publicAuthRateLimit:    publicAuthRateLimit,
+		overviewRateLimit:      overviewRateLimit,
+		publicCodyRateLimit:    publicCodyRateLimit,
+		graphQueryRateLimit:    graphQueryRateLimit,
+		graphReadModel:         graphReadModel,
+		runtimeSnapshot:        runtimeSnapshot,
+		llmProvider:            llmProvider,
+		embeddingProvider:      embeddingProvider,
+	}
+}
+
+func (r *Router) buildServices(infra apiInfra) *apiServices {
+	svc := &apiServices{}
+	r.buildCoreServices(svc)
+	r.buildGraphFilesServices(infra, svc)
+	r.buildDiagramServices(infra, svc)
+	r.buildDocStudioServices(infra, svc)
+	r.buildAssetServices(svc)
+	r.buildSpaceServices(infra, svc)
+	r.buildPlatformServices(svc)
+	return svc
+}
+
+func (r *Router) buildCoreServices(svc *apiServices) {
+	// Create services
+	svc.authService = auth.NewService(r.db, r.cfg.JWT)
+	svc.projectService = project.NewService(r.db, project.NewGitHubSourceImporter(r.s3Client))
+	svc.jobService = job.NewService(r.db, job.NewS3SourceArchiveFingerprinter(r.s3Client))
+	svc.observabilityService = observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
+	// 布局重建已改为「server 入队 layout_rebuild job → worker 执行」（方案二）。
+	// API server 跑 distroless 镜像、起不了 ELK 的 node 子进程，故此处不再注入
+	// 进程内 precomputer；布局计算统一由持有 layoutPrecomputer 的 worker 完成。
+}
+
+func (r *Router) buildGraphFilesServices(infra apiInfra, svc *apiServices) {
+	graphService := graph.NewService(r.db, r.cfg.Graph).WithReadModel(infra.graphReadModel)
+	if infra.llmProvider.Available() {
+		graphService.WithLLM(infra.llmProvider, infra.runtimeSnapshot.Generation.Model)
 	}
 	r.graphSvc = graphService
+	svc.graphService = graphService
 	filesService := files.NewService(r.db, r.s3Client)
+	svc.filesService = filesService
 
 	// Wire up RAG pipeline if embedding credentials are configured
-	if embeddingProvider.Available() && llmProvider.Available() {
+	if infra.embeddingProvider.Available() && infra.llmProvider.Available() {
 		ragPipeline := rag.NewPipeline(
-			graphReadModel.SearchReader(),
-			graphReadModel.GraphSchemaReader(),
-			graphReadModel.ParentEntityReader(),
-			embeddingProvider,
-			llmProvider,
-			runtimeSnapshot.Generation.Model,
+			infra.graphReadModel.SearchReader(),
+			infra.graphReadModel.GraphSchemaReader(),
+			infra.graphReadModel.ParentEntityReader(),
+			infra.embeddingProvider,
+			infra.llmProvider,
+			infra.runtimeSnapshot.Generation.Model,
 			filesService,
 		)
 		graphService.SetRAGPipeline(ragPipeline)
 	}
-	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
+	svc.uploadService = upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
+}
 
+func (r *Router) buildDiagramServices(infra apiInfra, svc *apiServices) {
 	// Draw V3: Diagram Sets domain — wire indexer queue (always on) and embedder
 	// (only when credentials configured). The runner is started later from
 	// StartBackgroundTasks so its lifetime tracks the API server's ctx.
 	diagramQueue := diagramsets.NewQueue(r.db)
 	var diagramEmbedder diagramsets.EmbedProvider
-	diagramEmbModel := runtimeSnapshot.Embedding.Model
+	diagramEmbModel := infra.runtimeSnapshot.Embedding.Model
 	if diagramEmbModel == "" {
 		diagramEmbModel = "BAAI/bge-m3"
 	}
-	if embeddingProvider.Available() {
-		diagramEmbedder = embeddingProvider
+	if infra.embeddingProvider.Available() {
+		diagramEmbedder = infra.embeddingProvider
 	}
 	diagramSetService := diagramset.NewService(r.db).WithIndexer(diagramQueue)
 	if diagramEmbedder != nil {
 		diagramSetService = diagramSetService.WithEmbedder(diagramEmbedder, diagramEmbModel)
 	}
+	svc.diagramSetService = diagramSetService
 	diagramIndexer := diagramsets.NewIndexer(r.db, diagramEmbedder, diagramEmbModel)
 	r.diagramRunner = diagramsets.NewRunner(diagramsets.RunnerConfig{
 		Queue:   diagramQueue,
 		Indexer: diagramIndexer,
 	})
-	memoryStore := memorycore.NewStore(r.db, embeddingProvider)
+	svc.memoryStore = memorycore.NewStore(r.db, infra.embeddingProvider)
 
 	// Draw V3: diagram thumbnail pre-render pipeline (task 202605210841).
 	// The reconciler renders /diagram-sets card previews server-side so the
@@ -204,6 +307,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// cards keep client-side rendering.
 	if r.s3Client != nil {
 		diagramSetService = diagramSetService.WithThumbnailStore(diagramset.NewS3ThumbnailObjectStore(r.s3Client))
+		svc.diagramSetService = diagramSetService
 		thumbnailRenderer := diagramsets.NewThumbnailRenderer(diagramsets.ThumbnailRendererConfig{})
 		r.thumbnailRunner = diagramsets.NewThumbnailRunner(diagramsets.ThumbnailRunnerConfig{
 			DB:       r.db,
@@ -211,146 +315,162 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			Store:    r.s3Client,
 		})
 	}
+}
 
+func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 	docCollectionService := doccollectionapi.NewService(r.db)
+	svc.docCollectionService = docCollectionService
 	docCreationService := doccreationapi.NewService(r.db)
+	svc.docCreationService = docCreationService
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
-	diagramParadigmService := diagramparadigmapi.NewService(r.db)
+	svc.diagramParadigmService = diagramparadigmapi.NewService(r.db)
 	labelService := labelapi.NewService(r.db)
-	studioService := studioapi.NewService(
-		studioapi.NewDiagramSetAssetLister(diagramSetService),
+	svc.labelService = labelService
+	svc.studioService = studioapi.NewService(
+		studioapi.NewDiagramSetAssetLister(svc.diagramSetService),
 		studioapi.NewDocumentAssetLister(docCollectionService),
 		studioapi.NewLabelAssetIndex(labelService),
 	)
 	// Studio workspace tree (ADR-0005)：per-user 文件夹树，draft 创建复用
 	// doccollection / diagramset 服务（不重复建表/建文档 SQL）。
-	studioNodeService := studioapi.NewNodeService(
+	svc.studioNodeService = studioapi.NewNodeService(
 		r.db,
 		studioapi.NewDocumentDrafter(docCollectionService),
-		studioapi.NewDiagramDrafter(diagramSetService),
+		studioapi.NewDiagramDrafter(svc.diagramSetService),
 	)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
 	// produce real LLM output instead of placeholder stubs.
-	if llmProvider.Available() {
-		docExtractionModel := runtimeSnapshot.Generation.Model
-		docCollectionService.WithLLM(llmProvider, docExtractionModel)
-		docCreationService.WithLLM(doccreationapi.NewDocumentCompletionProvider(llmProvider), docExtractionModel)
-		docCreationService.WithDLPScanner(doccreationapi.NewDocumentDLPScanner(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: llmProvider}, docExtractionModel)))))
-		diagramParadigmService.WithLLM(llmProvider, docExtractionModel)
+	if infra.llmProvider.Available() {
+		docExtractionModel := infra.runtimeSnapshot.Generation.Model
+		docCollectionService.WithLLM(infra.llmProvider, docExtractionModel)
+		docCreationService.WithLLM(doccreationapi.NewDocumentCompletionProvider(infra.llmProvider), docExtractionModel)
+		docCreationService.WithDLPScanner(doccreationapi.NewDocumentDLPScanner(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: infra.llmProvider}, docExtractionModel)))))
+		svc.diagramParadigmService.WithLLM(infra.llmProvider, docExtractionModel)
 	}
-	generationService := generation.NewService(r.db, r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
-	profileService := profile.NewService(r.db)
-	codeAnnotationService := codeannotationapi.NewService(r.db)
-	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
-	artifactService := artifactapi.NewService(r.db, artifactapi.NewGenerationRevisionRunCreator(generationService), artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
-		WithOrchestrator(artifactOrchestrator).
-		WithGraphLayoutStatusProvider(graphService)
-	scriptService := scripts.NewService(r.db)
-	hookService := hooks.NewService(r.db)
-	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
-	// payloads to MinIO instead of cramming them into project_space_revisions.
-	// task 202605241104-FU1: pass cache for tree/content read-through.
-	spaceService := spaceapi.NewService(r.db, r.s3Client, r.cacheClient).WithDocPromoter(docCollectionService)
-	// task 202606051346: 反向注入，启用「Document 保存 → 回写 codeset 原文件」双向绑定。
-	docCollectionService.WithSpaceWriteBacker(spaceService)
-	docCreationService.WithSpacePublisher(doccreationapi.NewSpaceGeneratedMarkdownPublisher(spaceService))
-	docCreationService.WithDiagramAssetPublisher(doccreationapi.NewDiagramSetAssetPublisher(diagramSetService))
-	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
-	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —
-	// endpoints respond 503 in that case so dev environments without the
-	// sidecar stay functional.
-	spaceCollabService := spaceapi.NewCollabService(r.db, r.cfg.Collab)
-	r.generationProcessor = generationruntime.NewProcessorWithRuntime(r.db, r.cfg.Generation, llmProvider, r.runtimeConfig, r.s3Client)
-
-	// Create handlers
-	authHandler := auth.NewHandler(authService)
-	projectHandler := project.NewHandler(projectService)
-	jobHandler := job.NewHandler(jobService)
-	observabilityHandler := observability.NewHandler(observabilityService)
-	uploadHandler := upload.NewHandler(uploadService)
-	graphHandler := graph.NewHandler(graphService)
-	filesHandler := files.NewHandler(filesService)
-	diagramSetHandler := diagramset.NewHandler(diagramSetService)
-	diagramParadigmHandler := diagramparadigmapi.NewHandler(diagramParadigmService)
-	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
-	docCreationHandler := doccreationapi.NewHandler(docCreationService)
 	// Studio AI-edit (ADR-0005/0006): single-shot annotation-driven edit against
 	// the runtime LLM (same resolution doc-creation uses) + vision capability
 	// reporting. EditService is always wired so /studio/capabilities can report
 	// vision=false when no model is configured; /studio/edit returns 503 then.
-	studioEditService := studioapi.NewEditService(llmProvider, r.runtimeConfig)
-	studioHandler := studioapi.NewHandler(studioService).WithEditService(studioEditService)
-	studioNodeHandler := studioapi.NewNodeHandler(studioNodeService)
-	labelHandler := labelapi.NewHandler(labelService)
-	generationHandler := generation.NewHandler(generationService)
-	profileHandler := profile.NewHandler(profileService)
-	codeAnnotationHandler := codeannotationapi.NewHandler(codeAnnotationService)
-	artifactHandler := artifactapi.NewHandler(artifactService)
-	scriptHandler := scriptassetapi.NewHandler(scriptService)
-	hookHandler := hookapi.NewHandler(hookService)
-	spaceHandler := spaceapi.NewHandler(spaceService).WithCollab(spaceCollabService)
+	svc.studioEditService = studioapi.NewEditService(infra.llmProvider, r.runtimeConfig)
+}
 
-	// Register routes
-	authHandler.RegisterRoutes(rg, authMiddleware, publicAuthRateLimit)
-	projectHandler.RegisterRoutes(rg, authMiddleware)
-	jobHandler.RegisterRoutes(rg, authMiddleware)
-	jobHandler.RegisterProjectRoutes(rg, authMiddleware)
-	observabilityHandler.RegisterRoutes(rg, authMiddleware, overviewRateLimit)
-	uploadHandler.RegisterRoutes(rg, authMiddleware)
-	graphHandler.WithQueryRateLimit(graphQueryRateLimit).RegisterRoutes(rg, authMiddleware)
-	filesHandler.RegisterRoutes(rg, authMiddleware)
-	diagramSetHandler.RegisterRoutes(rg, authMiddleware, optionalAuthMiddleware)
-	// task 202606012100-phase-c-aggregation: 图范式 Slice 2 路由
-	// TODO(diagram-paradigm S2b/S3): 绑定/消费端点在后续切片补充
-	diagramParadigmHandler.RegisterRoutes(rg, authMiddleware)
-	studioHandler.RegisterRoutes(rg, authMiddleware)
-	studioNodeHandler.RegisterRoutes(rg, authMiddleware)
+func (r *Router) buildAssetServices(svc *apiServices) {
+	generationService := generation.NewService(r.db, r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
+	svc.generationService = generationService
+	svc.profileService = profile.NewService(r.db)
+	svc.codeAnnotationService = codeannotationapi.NewService(r.db)
+	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
+	svc.artifactService = artifactapi.NewService(r.db, artifactapi.NewGenerationRevisionRunCreator(generationService), artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
+		WithOrchestrator(artifactOrchestrator).
+		WithGraphLayoutStatusProvider(svc.graphService)
+	svc.scriptService = scripts.NewService(r.db)
+	svc.hookService = hooks.NewService(r.db)
+}
+
+func (r *Router) buildSpaceServices(infra apiInfra, svc *apiServices) {
+	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
+	// payloads to MinIO instead of cramming them into project_space_revisions.
+	// task 202605241104-FU1: pass cache for tree/content read-through.
+	spaceService := spaceapi.NewService(r.db, r.s3Client, r.cacheClient).WithDocPromoter(svc.docCollectionService)
+	svc.spaceService = spaceService
+	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
+	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —
+	// endpoints respond 503 in that case so dev environments without the
+	// sidecar stay functional.
+	svc.spaceCollabService = spaceapi.NewCollabService(r.db, r.cfg.Collab)
+	r.generationProcessor = generationruntime.NewProcessorWithRuntime(r.db, r.cfg.Generation, infra.llmProvider, r.runtimeConfig, r.s3Client)
+}
+
+func (r *Router) buildPlatformServices(svc *apiServices) {
 	// Market（社区）：聚合全体用户已发布的 public 资产（codeset/diagram/doc/skill）。
 	// TODO(market): fork/reference + paradigm 类型 待 Phase A 合并后补
-	marketService := marketapi.NewService(r.db)
-	marketHandler := marketapi.NewHandler(marketService)
-	marketHandler.RegisterRoutes(rg, authMiddleware)
-	labelHandler.RegisterRoutes(rg, authMiddleware)
+	svc.marketService = marketapi.NewService(r.db)
 
 	// Draw V3 chat endpoint. Single-POST SSE; the unified Agent Harness loop is the
 	// sole execution path (ADR 0016 Step 5, bespoke provider.Complete path retired).
 	// The engine is wired below via WithAgentEngine.
-	drawChatService := drawchat.NewService(diagramSetService).
+	svc.drawChatService = drawchat.NewService(svc.diagramSetService).
 		WithDB(r.db). // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
 		WithRuntimeConfig(r.runtimeConfig).
-		WithParadigmService(diagramParadigmService) // ADR 0014 §三：图范式消费（Slice 3）
-	drawChatHandler := drawchat.NewHandler(drawChatService)
-	drawChatHandler.RegisterRoutes(rg, authMiddleware)
-	docCollectionHandler.RegisterRoutes(rg, authMiddleware)
-	docCreationHandler.RegisterRoutes(rg, authMiddleware)
-	generationHandler.RegisterRoutes(rg, authMiddleware)
-	profileHandler.RegisterRoutes(rg, authMiddleware)
-	codeAnnotationHandler.RegisterRoutes(rg, authMiddleware)
-	artifactHandler.RegisterRoutes(rg, authMiddleware)
-	scriptHandler.RegisterRoutes(rg, authMiddleware)
-	hookHandler.RegisterRoutes(rg, authMiddleware)
-	spaceHandler.RegisterRoutes(rg, authMiddleware)
+		WithParadigmService(svc.diagramParadigmService) // ADR 0014 §三：图范式消费（Slice 3）
 
 	// Workspace (codeset-template bindings)
-	workspaceService := workspace.NewService(r.db)
-	workspaceHandler := workspace.NewHandler(workspaceService)
-	workspaceHandler.RegisterRoutes(rg, authMiddleware)
+	svc.workspaceService = workspace.NewService(r.db)
+}
 
-	r.registerAgentRuntime(rg, agentRuntimeDeps{
-		authMiddleware:      authMiddleware,
-		publicCodyRateLimit: publicCodyRateLimit,
-		filesService:        filesService,
-		diagramSetService:   diagramSetService,
-		drawChatService:     drawChatService,
-		docCreationService:  docCreationService,
-		graphService:        graphService,
-		graphReadModel:      graphReadModel,
-		graphSearch:         graphReadModel.SearchReader(),
-		memoryStore:         memoryStore,
-	})
+func (r *Router) wireBackReferences(svc *apiServices) {
+	// task 202606051346: 反向注入，启用「Document 保存 → 回写 codeset 原文件」双向绑定。
+	svc.docCollectionService.WithSpaceWriteBacker(svc.spaceService)
+	svc.docCreationService.WithSpacePublisher(doccreationapi.NewSpaceGeneratedMarkdownPublisher(svc.spaceService))
+	svc.docCreationService.WithDiagramAssetPublisher(doccreationapi.NewDiagramSetAssetPublisher(svc.diagramSetService))
+}
 
-	r.registerRenderProxyRoutes(rg, authMiddleware)
+func (r *Router) registerCodesetRoutes(rg *gin.RouterGroup, infra apiInfra, svc *apiServices) {
+	authHandler := auth.NewHandler(svc.authService)
+	projectHandler := project.NewHandler(svc.projectService)
+	jobHandler := job.NewHandler(svc.jobService)
+	observabilityHandler := observability.NewHandler(svc.observabilityService)
+	uploadHandler := upload.NewHandler(svc.uploadService)
+	graphHandler := graph.NewHandler(svc.graphService)
+	filesHandler := files.NewHandler(svc.filesService)
+	workspaceHandler := workspace.NewHandler(svc.workspaceService)
+	codeAnnotationHandler := codeannotationapi.NewHandler(svc.codeAnnotationService)
+
+	authHandler.RegisterRoutes(rg, infra.authMiddleware, infra.publicAuthRateLimit)
+	projectHandler.RegisterRoutes(rg, infra.authMiddleware)
+	jobHandler.RegisterRoutes(rg, infra.authMiddleware)
+	jobHandler.RegisterProjectRoutes(rg, infra.authMiddleware)
+	observabilityHandler.RegisterRoutes(rg, infra.authMiddleware, infra.overviewRateLimit)
+	uploadHandler.RegisterRoutes(rg, infra.authMiddleware)
+	graphHandler.WithQueryRateLimit(infra.graphQueryRateLimit).RegisterRoutes(rg, infra.authMiddleware)
+	filesHandler.RegisterRoutes(rg, infra.authMiddleware)
+	workspaceHandler.RegisterRoutes(rg, infra.authMiddleware)
+	codeAnnotationHandler.RegisterRoutes(rg, infra.authMiddleware)
+}
+
+func (r *Router) registerAuthoringRoutes(rg *gin.RouterGroup, infra apiInfra, svc *apiServices) {
+	diagramSetHandler := diagramset.NewHandler(svc.diagramSetService)
+	diagramParadigmHandler := diagramparadigmapi.NewHandler(svc.diagramParadigmService)
+	studioHandler := studioapi.NewHandler(svc.studioService).WithEditService(svc.studioEditService)
+	studioNodeHandler := studioapi.NewNodeHandler(svc.studioNodeService)
+	marketHandler := marketapi.NewHandler(svc.marketService)
+	labelHandler := labelapi.NewHandler(svc.labelService)
+	drawChatHandler := drawchat.NewHandler(svc.drawChatService)
+	docCollectionHandler := doccollectionapi.NewHandler(svc.docCollectionService)
+	docCreationHandler := doccreationapi.NewHandler(svc.docCreationService)
+
+	diagramSetHandler.RegisterRoutes(rg, infra.authMiddleware, infra.optionalAuthMiddleware)
+	// task 202606012100-phase-c-aggregation: 图范式 Slice 2 路由
+	// TODO(diagram-paradigm S2b/S3): 绑定/消费端点在后续切片补充
+	diagramParadigmHandler.RegisterRoutes(rg, infra.authMiddleware)
+	studioHandler.RegisterRoutes(rg, infra.authMiddleware)
+	studioNodeHandler.RegisterRoutes(rg, infra.authMiddleware)
+	marketHandler.RegisterRoutes(rg, infra.authMiddleware)
+	labelHandler.RegisterRoutes(rg, infra.authMiddleware)
+	drawChatHandler.RegisterRoutes(rg, infra.authMiddleware)
+	docCollectionHandler.RegisterRoutes(rg, infra.authMiddleware)
+	docCreationHandler.RegisterRoutes(rg, infra.authMiddleware)
+}
+
+func (r *Router) registerAssetRoutes(rg *gin.RouterGroup, infra apiInfra, svc *apiServices) {
+	generationHandler := generation.NewHandler(svc.generationService)
+	profileHandler := profile.NewHandler(svc.profileService)
+	artifactHandler := artifactapi.NewHandler(svc.artifactService)
+	scriptHandler := scriptassetapi.NewHandler(svc.scriptService)
+	hookHandler := hookapi.NewHandler(svc.hookService)
+
+	generationHandler.RegisterRoutes(rg, infra.authMiddleware)
+	profileHandler.RegisterRoutes(rg, infra.authMiddleware)
+	artifactHandler.RegisterRoutes(rg, infra.authMiddleware)
+	scriptHandler.RegisterRoutes(rg, infra.authMiddleware)
+	hookHandler.RegisterRoutes(rg, infra.authMiddleware)
+}
+
+func (r *Router) registerSpaceRoutes(rg *gin.RouterGroup, infra apiInfra, svc *apiServices) {
+	spaceHandler := spaceapi.NewHandler(svc.spaceService).WithCollab(svc.spaceCollabService)
+
+	spaceHandler.RegisterRoutes(rg, infra.authMiddleware)
 }
 
 // StartBackgroundTasks starts long-running API side background tasks.
