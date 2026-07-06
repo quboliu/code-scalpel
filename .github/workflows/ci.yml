@@ -24,5 +24,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      # A2 契约漂移门：api-types.gen.ts 必须与 openapi/openapi.yaml 同步。
+      # 后端改契约后前端忘 gen:api → 这里 git diff 非空即红（消灭前后端契约人肉同步）。
+      - name: OpenAPI type drift gate
+        run: |
+          npm run gen:api
+          git diff --exit-code src/lib/api-types.gen.ts
       - run: npm run test
       - run: npm run build

@@ -1,0 +1,218 @@
+openapi: 3.0.3
+info:
+  title: Code Scalpel API
+  version: "1.0.0"
+  description: >
+    Code Scalpel 平台 HTTP API 的契约单一真源（single source of truth）。
+
+    范围说明（A2 地基）：本 spec 当前覆盖 **auth + codeset/project 核心**，作为
+    「契约优先」管线的端到端范式。其余端点（共约 304 个路由方法）为机械尾，按
+    docs/api/README.md 的迁移路径逐个纳入——新增端点先改本 spec，前端 `npm run
+    gen:api` 重新生成类型，CI 漂移门守住同步。
+
+    字段形状证据驱动：本 spec 的 schema 对齐真实运行端点的响应（采集自部署实例）。
+servers:
+  - url: /api/v1
+    description: API base（前端经 NEXT*PUBLIC*/运行时配置解析，见 code-scalpel）
+paths:
+  /auth/login:
+    post:
+      operationId: login
+      summary: 登录换取 JWT
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /auth/register:
+    post:
+      operationId: register
+      summary: 注册新用户并换取 JWT
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "200":
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      summary: 获取当前登录用户
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /projects:
+    get:
+      operationId: listProjects
+      summary: 列出当前用户的 codeset（后端历史名 project）
+      tags: [codeset]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: 分页 codeset 列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /projects/{id}:
+    get:
+      operationId: getProject
+      summary: 获取单个 codeset 详情
+      tags: [codeset]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: codeset 详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: 请求体不合法
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Unauthorized:
+      description: 未认证或 token 失效
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Forbidden:
+      description: 已认证但无权访问该资源（authz.Can 拒绝）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        details: { type: string }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    RegisterRequest:
+      type: object
+      required: [email, password, display_name]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+        display_name: { type: string }
+    User:
+      type: object
+      required: [id, email, display_name]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        display_name: { type: string }
+    AuthResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token: { type: string }
+        user: { $ref: "#/components/schemas/User" }
+    Project:
+      type: object
+      description: codeset（用户界面称 codeset，后端历史名 project）
+      required: [id, owner_id, name, visibility, source_type, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        visibility: { type: string, enum: [private, public] }
+        source_type: { type: string }
+        source_url: { type: string }
+        language: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        analysis_status: { type: string }
+        analyzed_at: { type: string, nullable: true }
+        stats: { type: object, additionalProperties: true }
+        file_count: { type: integer }
+        languages: { type: object, additionalProperties: true }
+        frameworks: { type: array, items: { type: object, additionalProperties: true } }
+        has_tests: { type: boolean }
+        test_file_count: { type: integer }
+        host: { type: string }
+        architecture: { type: object, additionalProperties: true }
+    ProjectList:
+      type: object
+      required: [projects, total, page, page_size]
+      properties:
+        projects:
+          type: array
+          items: { $ref: "#/components/schemas/Project" }
+        total: { type: integer }
+        page: { type: integer }
+        page_size: { type: integer }

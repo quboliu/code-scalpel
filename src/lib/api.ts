@@ -2,6 +2,9 @@
 // 仅类型，编译期抹除，不引入运行时依赖（types.ts 无运行时副作用，无循环）。
 import type { ComposerReference, ComposerCommand } from '@/components/composer/types';
 import { getRuntimeConfig } from '@/lib/runtime-config';
+// A2：API 契约类型的单一真源 = 后端 api/openapi.yaml（副本在 openapi/openapi.yaml）。
+// 由 `npm run gen:api` 生成，CI 漂移门守同步。核心类型逐步从手写迁移为生成别名。
+import type { components } from '@/lib/api-types.gen';
 
 export type AssetVisibility = 'private' | 'public';
 
@@ -15,17 +18,13 @@ export function resolveApiBase() {
 }
 
 // Types
-export interface User {
-    id: string;
-    email: string;
-    display_name: string;
-}
+// A2：User / AuthResponse 已迁移为 OpenAPI 生成类型别名（spec 与手写逐字一致）。
+export type User = components['schemas']['User'];
+export type AuthResponse = components['schemas']['AuthResponse'];
 
-export interface AuthResponse {
-    token: string;
-    user: User;
-}
-
+// A2：spec 已覆盖 Project（api/openapi.yaml 的 schemas/Project），但前端此处对
+// source_type 等用了更窄的联合类型且被大量调用点消费；迁移为生成别名前需先在
+// spec 用 enum 收窄，避免生成的宽类型级联 tsc 报错（见 docs/api/README.md 尾部路径）。
 export interface Project {
     id: string;
     owner_id: string;
