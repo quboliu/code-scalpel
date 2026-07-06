@@ -1218,7 +1218,7 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 			"project_id", job.ProjectID,
 			"language", w.language)
 
-		permit, err := w.graphWriteLimiter.Acquire(ctx)
+		permit, err := w.graphWriteLimiter.Acquire(ctx, job.ProjectID)
 		if err != nil {
 			return fmt.Errorf("failed to acquire graph write permit: %w", err)
 		}

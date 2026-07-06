@@ -211,6 +211,7 @@ func run() int {
 	graphWriteLimiter := coordination.NewGraphWriteLimiter(
 		sqlDB,
 		cfg.Worker.GraphWriteLockNamespace,
+		cfg.Worker.GraphWriteProjectLockNamespace,
 		cfg.Worker.GraphWriteMaxConcurrency,
 		cfg.Worker.GraphWriteLockPollInterval,
 	)

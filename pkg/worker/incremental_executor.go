@@ -557,7 +557,7 @@ func (w *Worker) writeIRIncrementalForRun(ctx context.Context, job *models.Job, 
 	var err error
 	if w.graphWriteLimiter != nil {
 		waitStarted := time.Now()
-		permit, err = w.graphWriteLimiter.Acquire(ctx)
+		permit, err = w.graphWriteLimiter.Acquire(ctx, job.ProjectID)
 		if err != nil {
 			return fmt.Errorf("failed to acquire graph write permit: %w", err)
 		}

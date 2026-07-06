@@ -196,8 +196,9 @@ type WorkerConfig struct {
 	PoolMinWorkers                 int           `env:"WORKER_POOL_MIN_WORKERS" envDefault:"1"`
 	PoolMaxWorkers                 int           `env:"WORKER_POOL_MAX_WORKERS" envDefault:"4"`
 	PoolScaleInterval              time.Duration `env:"WORKER_POOL_SCALE_INTERVAL" envDefault:"5s"`
-	GraphWriteMaxConcurrency       int           `env:"GRAPH_WRITE_MAX_CONCURRENCY" envDefault:"1"`
+	GraphWriteMaxConcurrency       int           `env:"GRAPH_WRITE_MAX_CONCURRENCY" envDefault:"4"`
 	GraphWriteLockNamespace        int64         `env:"GRAPH_WRITE_LOCK_NAMESPACE" envDefault:"42042"`
+	GraphWriteProjectLockNamespace int64         `env:"GRAPH_WRITE_PROJECT_LOCK_NAMESPACE" envDefault:"42043"`
 	GraphWriteLockPollInterval     time.Duration `env:"GRAPH_WRITE_LOCK_POLL_INTERVAL" envDefault:"1s"`
 	IncrementalEnabled             bool          `env:"CS_INCREMENTAL_ENABLED" envDefault:"false" mapstructure:"incremental_enabled"`
 	JavaEngine                     bool          `env:"CS_JAVA_ENGINE" envDefault:"false"`
