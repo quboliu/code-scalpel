@@ -71,6 +71,11 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 		DiagnosticsJSON:    "[]",
 		StartedAt:          time.Now(),
 	}
+	// job 重试时上次失败尝试已建 run，uq_analysis_runs_job_id 唯一约束会让重建撞车；
+	// 项目锁内先清掉旧 run 使 create 幂等。
+	if err := w.db.WithContext(ctx).Where("job_id = ?", job.ID).Delete(&models.AnalysisRun{}).Error; err != nil {
+		return fmt.Errorf("clear stale analysis_run for job retry: %w", err)
+	}
 	if err := w.db.WithContext(ctx).Create(run).Error; err != nil {
 		return fmt.Errorf("create analysis_run: %w", err)
 	}

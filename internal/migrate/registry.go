@@ -87,6 +87,8 @@ func AllMigrations(opts RegistryOptions) []Migration {
 			}
 			return nil
 		}},
+		{ID: "0129_project_latest_run_id_column", Run: execSQL("ALTER TABLE projects ADD COLUMN IF NOT EXISTS latest_successful_run_id uuid")},
+		{ID: "0130_project_latest_completed_at_column", Run: execSQL("ALTER TABLE projects ADD COLUMN IF NOT EXISTS latest_successful_completed_at timestamptz")},
 	}
 }
 

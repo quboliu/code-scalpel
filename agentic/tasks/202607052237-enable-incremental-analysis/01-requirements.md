@@ -35,3 +35,12 @@
 1. config 默认 true，退回 env=false 生效（单测）；worker 包测试绿；
 2. 部署后真实 codeset：第 1 轮分析 → `analysis_runs.update_decision='full'` + 存指纹；第 2 轮（源不变）→ `update_decision='skip'` + 明显更快 + 图节点/边计数不变；
 3. 修改源（重传变化的 zip）→ 第 3 轮回 `full`（可选，时间允许）。
+
+## 增补需求：增量路径预存 bug 止血
+
+真实工作负载启用时揭出两个被默认关闭掩盖的预存 bug，均影响数据/分析正确性，按 P 级处理：
+
+- **Bug A**：`updateLatestSuccessfulRunCAS` 引用 `projects.latest_successful_run_id` 与 `projects.latest_successful_completed_at`，但运行迁移链没有创建这两列，真实 Postgres 报 42703。
+- **Bug B**：job 重试时 `analysis_runs.job_id` 唯一约束与无条件 `Create(run)` 冲突，上一次失败尝试留下的 run 会让重试撞 23505。
+
+本增补只执行组长在 `03-design.md`「实施中重大发现」定版的修法：补 Project 模型字段和末尾迁移；在 `AnalyzeWithFingerprint` 已持项目锁后、`Create(run)` 前清理同 job 的旧 `analysis_runs`。不改 CAS SQL 语义，不改清理位置，不触碰 Docker、运行中服务、commit 或 push。

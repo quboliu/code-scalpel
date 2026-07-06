@@ -111,8 +111,14 @@ func testJob() *models.Job {
 }
 
 func expectAnalysisRunCreate(mock sqlmock.Sqlmock) {
+	expectAnalysisRunRetryCleanup(mock)
 	mock.ExpectQuery(`INSERT INTO "analysis_runs"`).
 		WillReturnRows(sqlmock.NewRows([]string{"created_at", "updated_at"}).AddRow(time.Now(), time.Now()))
+}
+
+func expectAnalysisRunRetryCleanup(mock sqlmock.Sqlmock) {
+	mock.ExpectExec(`DELETE FROM "analysis_runs" WHERE job_id = \$1`).
+		WillReturnResult(sqlmock.NewResult(0, 0))
 }
 
 func expectAnalysisRunUpdate(mock sqlmock.Sqlmock) {
@@ -391,6 +397,7 @@ func TestAnalyzeWithFingerprintDeferLIFOHeartbeatReleaseClose(t *testing.T) {
 		return conn.Close()
 	}
 
+	expectAnalysisRunRetryCleanup(mock)
 	mock.ExpectQuery(`INSERT INTO "analysis_runs"`).
 		WillReturnError(errors.New("insert failed"))
 

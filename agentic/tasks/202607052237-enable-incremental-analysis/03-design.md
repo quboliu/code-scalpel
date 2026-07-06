@@ -29,3 +29,24 @@
 3. 真实 codeset（prometheus/go sample）两轮重分析：
    - 轮1 → `SELECT update_decision, ... FROM analysis_runs` 应含 full + 指纹表有行；
    - 轮2（源不变）→ update_decision=skip + 耗时骤降 + Neo4j 该 project 节点/边计数不变（图未被 Skip 破坏）。
+
+---
+
+## 实施中重大发现（2026-07-06）：启用揭出 2 个预存 bug
+
+真实工作负载验证（prometheus/go 首轮分析）**失败**，暴露增量路径两个被「默认关闭」掩盖的 bug（单测用 mock/sqlite 未覆盖真实 CAS SQL 与 job 重试路径）：
+
+- **Bug A（schema/query 不符）**：`incremental_executor.go:327 updateLatestSuccessfulRunCAS` 对 `projects` 表 CAS 更新 `latest_successful_run_id` + `latest_successful_completed_at`，但**这两列在 Project 模型未声明、DB 中不存在**（42703）。CAS 逻辑本身正确（单调更新防旧 run 覆盖新），只缺列。
+- **Bug B（重试不幂等）**：`analysis_runs.job_id` 有 `uniqueIndex uq_analysis_runs_job_id`；`AnalyzeWithFingerprint` 无条件 `Create(run)`，job 重试（attempt 2/3）时撞唯一约束（23505）→ 重试必败、耗尽。
+
+### 修复设计（组长诊断，codex 实施，组长 review）
+
+**Bug A**：
+1. `internal/models/project.go` Project 加 `LatestSuccessfulRunID *uuid.UUID gorm:"column:latest_successful_run_id;type:uuid"` + `LatestSuccessfulCompletedAt *time.Time gorm:"column:latest_successful_completed_at"`；
+2. **新增迁移** `internal/migrate/registry.go` 末尾 `0129_project_latest_successful_run`：`ALTER TABLE projects ADD COLUMN IF NOT EXISTS latest_successful_run_id uuid; ADD COLUMN IF NOT EXISTS latest_successful_completed_at timestamptz`（因 0100 AutoMigrate 已在 ledger 不重跑，加列必须走新编号迁移——契约优先纪律）。
+
+**Bug B**：`AnalyzeWithFingerprint` 在 `Create(run)` 之前（项目锁内、串行安全）删除该 job_id 的既有 run：`w.db.WithContext(ctx).Where("job_id = ?", job.ID).Delete(&models.AnalysisRun{})`——重试时清掉上一次失败尝试的 run 行，使 create 幂等。加注释说明原因。
+
+### 止血
+
+发现即停 go worker（go job 转 pending 不失败）；blast radius 仅 go worker（语言 worker 仍 P0-2 旧二进制+无 env，默认 false 走 legacy 未受影响）。修复+验证通过后再恢复。
