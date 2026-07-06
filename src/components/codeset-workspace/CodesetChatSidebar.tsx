@@ -1,11 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, MessageSquare, Plus, Send, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import { Composer } from '@/components/composer'
+import type { ComposerCommand, ComposerReference } from '@/components/composer'
+import { buildCodyRegistry } from '@/components/cody/codyRegistry'
 import { ChatMessage } from '@/components/cody/chat-message'
 import { StreamingMessage } from '@/components/cody/streaming-message'
 import { api, type CodyMessage } from '@/lib/api'
@@ -54,6 +56,8 @@ export function CodesetChatSidebar({
     const [messages, setMessages] = useState<CodyMessage[]>([])
     const [stream, setStream] = useState<CodesetChatStreamState>(initialStream)
     const [input, setInput] = useState('')
+    const [composerRefs, setComposerRefs] = useState<ComposerReference[]>([])
+    const [composerCommand, setComposerCommand] = useState<ComposerCommand | null>(null)
     const [lastPrompt, setLastPrompt] = useState<string | null>(null)
     const [copiedId, setCopiedId] = useState<string | null>(null)
     const runIdRef = useRef(0)
@@ -72,8 +76,8 @@ export function CodesetChatSidebar({
         return current || snapshot.description || projectName || projectId
     }, [projectId, projectName, resources, snapshot.description])
 
-    const references = useMemo(() => {
-        const refs: Array<{ kind: string; id: string; label?: string }> = [
+    const defaultReferences = useMemo((): ComposerReference[] => {
+        const refs: ComposerReference[] = [
             { kind: 'codeset', id: projectId, label: projectName || projectId },
         ]
         for (const resource of resources) {
@@ -85,6 +89,10 @@ export function CodesetChatSidebar({
         }
         return refs
     }, [projectId, projectName, resources])
+
+    useEffect(() => {
+        setComposerRefs(defaultReferences)
+    }, [defaultReferences])
 
     const buildPageContext = useCallback(() => {
         let currentSnapshot: unknown
@@ -117,7 +125,7 @@ export function CodesetChatSidebar({
                     role: 'user',
                     content: normalized,
                     metadata: JSON.stringify({
-                        references: references.map((ref) => ({ kind: ref.kind, label: ref.label || ref.id })),
+                        references: composerRefs.map((ref) => ({ kind: ref.kind, label: ref.label || ref.id })),
                         surface: 'codeset-chat',
                     }),
                     created_at: new Date().toISOString(),
@@ -134,7 +142,7 @@ export function CodesetChatSidebar({
                     message: normalized,
                     conversation_id: conversationId || undefined,
                     page_context: buildPageContext(),
-                    references,
+                    references: composerRefs,
                 })
                 sessionId = response.session_id
                 nextConversationId = response.conversation_id
@@ -142,7 +150,7 @@ export function CodesetChatSidebar({
                 const response = await api.cody.publicChat({
                     message: normalized,
                     page_context: buildPageContext(),
-                    references,
+                    references: composerRefs,
                 })
                 sessionId = response.session_id
             }
@@ -229,7 +237,7 @@ export function CodesetChatSidebar({
                 error: error instanceof Error ? error.message : (zh ? 'Cody 响应失败' : 'Cody response failed'),
             })
         }
-    }, [authed, buildPageContext, busy, conversationId, references, requestPageAction, zh])
+    }, [authed, buildPageContext, busy, composerRefs, conversationId, requestPageAction, zh])
 
     useEffect(() => {
         const node = listRef.current
@@ -243,18 +251,12 @@ export function CodesetChatSidebar({
         }
     }, [])
 
-    const submit = () => {
+    const submit = useCallback(() => {
         const prompt = input
         setInput('')
+        setComposerCommand(null)
         void sendPrompt(prompt)
-    }
-
-    const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key === 'Enter' && !event.shiftKey) {
-            event.preventDefault()
-            submit()
-        }
-    }
+    }, [input, sendPrompt])
 
     const handleCopy = async (text: string, id?: string) => {
         try {
@@ -266,13 +268,38 @@ export function CodesetChatSidebar({
         }
     }
 
-    const startNew = () => {
+    const startNewConversation = useCallback(() => {
         runIdRef.current += 1
         setConversationId(null)
         setMessages([])
         setStream(initialStream)
         setLastPrompt(null)
-    }
+        setInput('')
+        setComposerCommand(null)
+        setComposerRefs(defaultReferences)
+    }, [defaultReferences])
+
+    const handleComposerClear = useCallback((): boolean => {
+        startNewConversation()
+        return true
+    }, [startNewConversation])
+
+    const codesetChatRegistry = useMemo(
+        () =>
+            buildCodyRegistry({
+                labels: {
+                    codeset: zh ? '代码集' : 'Codeset',
+                    diagramSet: zh ? '图集' : 'Diagram set',
+                    document: zh ? '文档' : 'Document',
+                    writingParadigm: zh ? '写作范式' : 'Writing paradigm',
+                    diagramParadigm: zh ? '图范式' : 'Diagram paradigm',
+                    file: zh ? '文件' : 'File',
+                    cmdClear: zh ? '清空对话' : 'Clear conversation',
+                },
+                onClear: handleComposerClear,
+            }),
+        [zh, handleComposerClear],
+    )
 
     const starters = useMemo(() => {
         if (snapshot.module === 'codeset-files') {
@@ -315,7 +342,7 @@ export function CodesetChatSidebar({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    onClick={startNew}
+                    onClick={() => startNewConversation()}
                     disabled={busy && messages.length === 0}
                     className="h-7 w-7 shrink-0 text-gray-400 hover:bg-gray-100 hover:text-gray-800"
                     title={zh ? '新对话' : 'New chat'}
@@ -370,13 +397,18 @@ export function CodesetChatSidebar({
 
             <div className="shrink-0 border-t border-gray-100 p-3">
                 <div className="rounded-xl border border-gray-200 bg-white p-2 shadow-sm focus-within:border-gray-300 focus-within:ring-2 focus-within:ring-gray-100">
-                    <Textarea
+                    <Composer
+                        registry={codesetChatRegistry}
                         value={input}
-                        onChange={(event) => setInput(event.target.value)}
-                        onKeyDown={handleKeyDown}
+                        references={composerRefs}
+                        command={composerCommand}
+                        onChange={setInput}
+                        onReferencesChange={setComposerRefs}
+                        onCommandChange={setComposerCommand}
+                        onSubmit={submit}
                         disabled={busy}
-                        placeholder={zh ? '问当前页面...' : 'Ask about this page...'}
-                        className="min-h-[72px] resize-none border-0 px-1 py-1 text-sm shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+                        placeholder={zh ? '问当前页面... 输入 @ 引用资源 / 调用命令' : 'Ask about this page... Type @ to reference, / for commands'}
+                        variant="compact"
                     />
                     <div className="mt-1 flex items-center justify-between gap-2">
                         <span className="truncate text-[10px] text-gray-400">{contextSummary}</span>
