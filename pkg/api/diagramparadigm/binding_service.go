@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 )
 
 var (
@@ -85,7 +86,7 @@ func (s *Service) findOwnedDiagramSet(diagramSetID, userID uuid.UUID) (*models.D
 	if d.SourceKind == models.DiagramSourceBuiltin {
 		return nil, ErrDiagramSetNotOwned
 	}
-	if d.OwnerID != userID {
+	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(d.OwnerID)) {
 		return nil, ErrDiagramSetNotOwned
 	}
 	return &d, nil

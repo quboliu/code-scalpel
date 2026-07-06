@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -176,7 +177,7 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 		queryErr := tx.Where("project_id = ? AND path = ?", projectID, cleanPath).First(&item).Error
 		switch {
 		case queryErr == nil:
-			if item.OwnerID != userID {
+			if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(item.OwnerID)) {
 				return ErrNotAuthorized
 			}
 			if item.ItemType != models.SpaceItemTypeFile {

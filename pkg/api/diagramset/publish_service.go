@@ -9,6 +9,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 )
 
 // Publish exposes the caller's current DiagramSet source through
@@ -27,7 +28,7 @@ func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.
 		if locked.SourceKind == models.DiagramSourceBuiltin {
 			return ErrBuiltinReadOnly
 		}
-		if locked.OwnerID != userID {
+		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(locked.OwnerID)) {
 			return ErrNotFound
 		}
 		if locked.LatestVersionNo != expectedVersionNo {
@@ -76,7 +77,7 @@ func (s *Service) Unpublish(userID, id uuid.UUID) (*models.DiagramSet, error) {
 		if locked.SourceKind == models.DiagramSourceBuiltin {
 			return ErrBuiltinReadOnly
 		}
-		if locked.OwnerID != userID {
+		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(locked.OwnerID)) {
 			return ErrNotFound
 		}
 		res := tx.Model(&models.DiagramSet{}).

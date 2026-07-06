@@ -13,6 +13,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 )
 
@@ -111,7 +112,7 @@ func (s *Service) WithLogger(l *slog.Logger) *Service {
 }
 
 func isDiagramOwner(row *models.DiagramSet, userID uuid.UUID) bool {
-	return row.OwnerID == userID
+	return authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(row.OwnerID))
 }
 
 func canReadAllDiagramVersions(row *models.DiagramSet, userID uuid.UUID) bool {
@@ -138,7 +139,7 @@ func (s *Service) getMutableDiagramSet(userID, id uuid.UUID, op string) (*models
 		s.logger.Warn("attempted to mutate builtin diagram", "op", op, "id", id)
 		return nil, ErrBuiltinReadOnly
 	}
-	if row.OwnerID != userID {
+	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(row.OwnerID)) {
 		return nil, ErrNotFound
 	}
 	return &row, nil

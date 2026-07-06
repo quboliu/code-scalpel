@@ -13,6 +13,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
@@ -387,7 +388,7 @@ func (s *Service) findProjectForWrite(projectID, userID uuid.UUID) (*models.Proj
 		}
 		return nil, err
 	}
-	if project.OwnerID != userID {
+	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrGenerationNotAuthorized
 	}
 	return &project, nil
@@ -424,7 +425,7 @@ func (s *Service) findVisibleDiagramSet(diagramSetID, userID uuid.UUID) (*models
 	if ds.SourceKind == models.DiagramSourceBuiltin {
 		return &ds, nil
 	}
-	if ds.OwnerID == userID {
+	if authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(ds.OwnerID)) {
 		return &ds, nil
 	}
 	return nil, ErrGenerationDiagramSetNotFound

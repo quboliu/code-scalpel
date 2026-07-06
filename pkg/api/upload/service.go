@@ -10,6 +10,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -54,7 +55,7 @@ func (s *Service) GetUploadURL(ctx context.Context, projectID, userID uuid.UUID)
 	}
 
 	// Only owner can upload
-	if project.OwnerID != userID {
+	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrNotAuthorized
 	}
 
@@ -86,7 +87,7 @@ func (s *Service) ConfirmUpload(ctx context.Context, projectID, userID uuid.UUID
 	}
 
 	// Only owner can confirm upload
-	if project.OwnerID != userID {
+	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrNotAuthorized
 	}
 

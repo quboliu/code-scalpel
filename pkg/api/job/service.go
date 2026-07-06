@@ -10,6 +10,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 )
 
@@ -77,7 +78,7 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 	}
 
 	// Only owner can create jobs
-	if project.OwnerID != userID {
+	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrNotAuthorized
 	}
 

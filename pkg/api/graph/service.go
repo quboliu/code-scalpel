@@ -21,6 +21,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
@@ -917,7 +918,7 @@ func (s *Service) loadOwnedProject(ctx context.Context, projectID, userID uuid.U
 		}
 		return nil, err
 	}
-	if project.OwnerID != userID {
+	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrNotAuthorized
 	}
 	return &project, nil

@@ -16,6 +16,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 )
 
 var (
@@ -1191,7 +1192,7 @@ func (s *Service) findProjectForWrite(projectID, userID uuid.UUID) (*models.Proj
 		}
 		return nil, err
 	}
-	if project.OwnerID != userID {
+	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrArtifactNotAuthorized
 	}
 	return &project, nil

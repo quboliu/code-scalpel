@@ -23,6 +23,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/cache"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
@@ -581,7 +582,7 @@ func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, f
 		err := tx.Where("project_id = ? AND path = ?", projectID, cleanPath).First(&row).Error
 		switch {
 		case err == nil:
-			if row.OwnerID != userID {
+			if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(row.OwnerID)) {
 				return ErrNotAuthorized
 			}
 			if row.ItemType != models.SpaceItemTypeFile {
@@ -738,7 +739,7 @@ func (s *Service) UpdateContent(ctx context.Context, projectID, userID uuid.UUID
 			}
 			return err
 		}
-		if row.OwnerID != userID {
+		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(row.OwnerID)) {
 			return ErrNotAuthorized
 		}
 		if row.ItemType != models.SpaceItemTypeFile {
@@ -790,7 +791,7 @@ func (s *Service) DeleteItem(ctx context.Context, projectID, userID uuid.UUID, i
 			}
 			return err
 		}
-		if rootItem.OwnerID != userID {
+		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(rootItem.OwnerID)) {
 			return ErrNotAuthorized
 		}
 		if expectedRevisionID != nil {
@@ -881,7 +882,7 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 			}
 			return err
 		}
-		if fromItem.OwnerID != userID {
+		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(fromItem.OwnerID)) {
 			return ErrNotAuthorized
 		}
 		if req.ExpectedRevisionID != nil && fromItem.ItemType == models.SpaceItemTypeFile {
@@ -1255,7 +1256,7 @@ func (s *Service) authorizeProject(ctx context.Context, projectID, userID uuid.U
 		return nil, err
 	}
 	if write {
-		if project.OwnerID != userID {
+		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 			return nil, ErrNotAuthorized
 		}
 		return &project, nil
@@ -1400,7 +1401,7 @@ func (s *Service) findItemByPath(ctx context.Context, projectID, userID uuid.UUI
 		}
 		return nil, err
 	}
-	if write && item.OwnerID != userID {
+	if write && !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(item.OwnerID)) {
 		return nil, ErrNotAuthorized
 	}
 	return &item, nil

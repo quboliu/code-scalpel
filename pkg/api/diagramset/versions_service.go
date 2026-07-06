@@ -11,6 +11,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 )
 
 // ErrInvalidJSONPayload signals that a JSON field could not be normalized.
@@ -120,7 +121,7 @@ func (s *Service) CreateVersion(
 		if locked.SourceKind == models.DiagramSourceBuiltin {
 			return ErrBuiltinReadOnly
 		}
-		if locked.OwnerID != userID {
+		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(locked.OwnerID)) {
 			return ErrNotFound
 		}
 

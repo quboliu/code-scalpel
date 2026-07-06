@@ -8,6 +8,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
@@ -56,7 +57,7 @@ func (s *Service) defaultParadigmVersion(template *models.DocumentTemplate) (*mo
 }
 
 func documentTemplateOwnedBy(userID uuid.UUID, template *models.DocumentTemplate) bool {
-	return template != nil && template.OwnerID == userID
+	return template != nil && authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(template.OwnerID))
 }
 
 func (s *Service) publishedParadigmVersion(template *models.DocumentTemplate) (*models.DocumentTemplateVersion, error) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
@@ -80,7 +81,7 @@ func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.Dia
 }
 
 func diagramTemplateOwnedBy(userID uuid.UUID, t *models.DiagramTemplate) bool {
-	return t != nil && t.OwnerID == userID
+	return t != nil && authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(t.OwnerID))
 }
 
 // findMutableTemplate 查询用户可变更的图范式（owner_id 匹配，且 status=active）。
