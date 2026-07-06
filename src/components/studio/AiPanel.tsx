@@ -1,7 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { Composer } from '@/components/composer'
+import type { ComposerCommand, ComposerReference } from '@/components/composer'
+import { buildDrawRegistry } from '@/app/(dashboard)/workbench/draw/components/chat/drawRegistry'
 import { fileTypeOf, familyOf, type StudioNode, type FileType } from '@/lib/studio/store'
 import { createUuidV4 } from '@/lib/clientId'
 import { markKindLabel, type CanvasAnnotation } from '@/lib/studio/annotations'
@@ -95,10 +98,43 @@ export default function AiPanel({
   const { locale } = useI18n()
   const zh = locale === 'zh'
   const [input, setInput] = useState('')
+  const [composerRefs, setComposerRefs] = useState<ComposerReference[]>([])
+  const [composerCommand, setComposerCommand] = useState<ComposerCommand | null>(null)
   const [messages, setMessages] = useState<Msg[]>([])
   const [busy, setBusy] = useState(false)
   const [backendUp, setBackendUp] = useState(false)
   const [convId, setConvId] = useState(() => createUuidV4())
+
+  const handleComposerClear = useCallback((): boolean => {
+    setConvId(createUuidV4())
+    setMessages([])
+    setInput('')
+    setComposerCommand(null)
+    setComposerRefs([])
+    return true
+  }, [])
+
+  const engine = node ? fileTypeOf(node) : 'mermaid'
+  const studioRegistry = useMemo(
+    () =>
+      buildDrawRegistry({
+        engine,
+        labels: {
+          codeset: zh ? '代码集' : 'Codeset',
+          diagramSet: zh ? '图集' : 'Diagram set',
+          diagramParadigm: zh ? '图范式' : 'Diagram paradigm',
+          cmdClear: zh ? '清空对话' : 'Clear conversation',
+          cmdWeb: zh ? '联网搜索' : 'Web search',
+          cmdFullscreen: zh ? '全屏' : 'Fullscreen',
+        },
+        onClear: handleComposerClear,
+      }),
+    [engine, zh, handleComposerClear],
+  )
+
+  const handleComposerSubmit = useCallback(() => {
+    send(input)
+  }, [input, node, busy])
 
   useEffect(() => {
     let alive = true
@@ -588,28 +624,30 @@ export default function AiPanel({
             </button>
           ))}
         </div>
-        <div className="flex items-end gap-2 rounded-xl border border-gray-200 p-2 dark:border-gray-800">
-          <textarea
+        <div className="rounded-xl border border-gray-200 p-2 dark:border-gray-800">
+          <Composer
+            registry={studioRegistry}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                send(input)
-              }
-            }}
-            rows={2}
-            placeholder={node ? (zh ? '描述你想要的修改...' : 'Describe the edit you want...') : zh ? '先选择一个文件再开始创作...' : 'Select a file to start creating...'}
-            className="w-full resize-none bg-transparent text-[13px] outline-none"
-          />
-          <button
-            onClick={() => send(input)}
+            references={composerRefs}
+            command={composerCommand}
+            onChange={setInput}
+            onReferencesChange={setComposerRefs}
+            onCommandChange={setComposerCommand}
+            onSubmit={handleComposerSubmit}
             disabled={!node || busy}
-            className="flex-none rounded-lg bg-blue-600 px-2.5 py-1.5 text-white disabled:opacity-40"
-            title={zh ? '发送' : 'Send'}
-          >
-            ↑
-          </button>
+            placeholder={node ? (zh ? '描述你想要的修改... 输入 @ 引用资源 / 调用命令' : 'Describe the edit... Type @ to reference, / for commands') : zh ? '先选择一个文件再开始创作...' : 'Select a file to start creating...'}
+            variant="compact"
+          />
+          <div className="mt-1 flex justify-end">
+            <button
+              onClick={handleComposerSubmit}
+              disabled={!node || busy}
+              className="flex-none rounded-lg bg-blue-600 px-2.5 py-1.5 text-white disabled:opacity-40"
+              title={zh ? '发送' : 'Send'}
+            >
+              ↑
+            </button>
+          </div>
         </div>
       </div>
     </section>
