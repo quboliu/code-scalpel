@@ -577,3 +577,8 @@
 - command: git diff --cached --name-only（Reveal coordination staged 文件列表）
 - command: git commit -m "refactor(cards): extract reveal coordination" -m "将 Cards structural、knowledge、domain、search、tour reveal ordering 收进 useCardsRevealCoordinator，GraphView 不再持有 inline reveal 分支。验证覆盖 typecheck、reveal 聚焦测试、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Reveal coordination 切片）
 - command: git push（推送 Reveal coordination 切片）
+- tool: apply_patch（预记 Reveal coordination 完成 plan 与命令日志收尾提交）
+- tool: update_plan（Reveal coordination 提交并推送完成）
+- command: git add commands.md（stage Reveal coordination 收尾命令日志）
+- command: git commit -m "docs(commands): record reveal completion" -m "补记 Reveal coordination 切片完成后的 plan 更新与命令日志收尾提交。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Reveal coordination 收尾命令日志）
+- command: git push（推送 Reveal coordination 收尾命令日志）
