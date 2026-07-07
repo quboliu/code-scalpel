@@ -47,7 +47,7 @@ func newLabelTestDB(t *testing.T) *gorm.DB {
 
 func TestLabelOwnerScopeAndConflict(t *testing.T) {
 	db := newLabelTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	a, b := uuid.New(), uuid.New()
 
 	la, err := svc.CreateLabel(a, "Roadmap", "#f00")
@@ -78,7 +78,7 @@ func TestLabelOwnerScopeAndConflict(t *testing.T) {
 
 func TestLabelAttachOwnerConsistency(t *testing.T) {
 	db := newLabelTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	a, b := uuid.New(), uuid.New()
 
 	// A owns a diagram + a doc (in A's collection).

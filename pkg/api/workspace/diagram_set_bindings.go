@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -21,33 +22,24 @@ var (
 // ListDiagramSetBindings returns every diagram-set bound to a codeset
 // workspace for the current user. Preloads DiagramSet + Version.
 func (s *Service) ListDiagramSetBindings(projectID, userID uuid.UUID) ([]models.CodesetDiagramSet, error) {
-	var bindings []models.CodesetDiagramSet
-	err := s.db.
-		Preload("DiagramSet").
-		Preload("Version").
-		Where("project_id = ? AND user_id = ?", projectID, userID).
-		Order("created_at DESC").
-		Find(&bindings).Error
-	return bindings, err
+	return s.repo.ListBindings(context.Background(), projectID, userID)
 }
 
 // BindDiagramSet attaches a DiagramSet to a codeset workspace. Auto-selects
 // the diagram's default version (or nil if none). Returns ErrDiagramAlreadyBound
 // when the (project_id, diagram_set_id) pair already exists.
 func (s *Service) BindDiagramSet(projectID, diagramSetID, userID uuid.UUID) (*models.CodesetDiagramSet, error) {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	ctx := context.Background()
+
+	if _, err := s.repo.FindProjectByID(ctx, projectID); err != nil {
 		return nil, ErrProjectNotFound
 	}
 
-	var ds models.DiagramSet
-	if err := s.db.First(&ds, "id = ?", diagramSetID).Error; err != nil {
+	if _, err := s.repo.FindDiagramSetByID(ctx, diagramSetID); err != nil {
 		return nil, ErrDiagramSetNotFound
 	}
 
-	var existing models.CodesetDiagramSet
-	err := s.db.Where("project_id = ? AND diagram_set_id = ? AND user_id = ?",
-		projectID, diagramSetID, userID).First(&existing).Error
+	_, err := s.repo.FindBinding(ctx, projectID, diagramSetID, userID)
 	if err == nil {
 		return nil, ErrDiagramAlreadyBound
 	}
@@ -55,10 +47,8 @@ func (s *Service) BindDiagramSet(projectID, diagramSetID, userID uuid.UUID) (*mo
 		return nil, err
 	}
 
-	var defaultVersion models.DiagramSetVersion
 	var versionID *uuid.UUID
-	err = s.db.Where("diagram_set_id = ? AND is_default = ?", diagramSetID, true).
-		First(&defaultVersion).Error
+	defaultVersion, err := s.repo.FindDefaultVersion(ctx, diagramSetID)
 	switch {
 	case err == nil:
 		versionID = &defaultVersion.ID
@@ -75,22 +65,21 @@ func (s *Service) BindDiagramSet(projectID, diagramSetID, userID uuid.UUID) (*mo
 		VersionID:    versionID,
 		UserID:       userID,
 	}
-	if err := s.db.Create(&binding).Error; err != nil {
+	if err := s.repo.CreateBinding(ctx, &binding); err != nil {
 		return nil, err
 	}
 
-	s.db.Preload("DiagramSet").Preload("Version").First(&binding, "id = ?", binding.ID)
+	s.repo.LoadBindingWithRelations(ctx, &binding)
 	return &binding, nil
 }
 
 // UnbindDiagramSet deletes one diagram-set binding (scoped to the calling user).
 func (s *Service) UnbindDiagramSet(bindingID, userID uuid.UUID) error {
-	result := s.db.Where("id = ? AND user_id = ?", bindingID, userID).
-		Delete(&models.CodesetDiagramSet{})
-	if result.Error != nil {
-		return result.Error
+	rowsAffected, err := s.repo.DeleteBinding(context.Background(), bindingID, userID)
+	if err != nil {
+		return err
 	}
-	if result.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		return ErrBindingNotFound
 	}
 	return nil

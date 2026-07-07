@@ -39,14 +39,14 @@ var (
 
 // Service handles generation run business logic.
 type Service struct {
-	db            *gorm.DB
+	repo          Repository
 	cfg           config.GenerationConfig
 	runtimeConfig *runtimeconfig.Store
 }
 
 // NewService creates a new generation service.
-func NewService(db *gorm.DB, cfg config.GenerationConfig) *Service {
-	return &Service{db: db, cfg: cfg}
+func NewService(repo Repository, cfg config.GenerationConfig) *Service {
+	return &Service{repo: repo, cfg: cfg}
 }
 
 // WithRuntimeConfig makes new generation runs default to the active runtime config.
@@ -57,7 +57,9 @@ func (s *Service) WithRuntimeConfig(store *runtimeconfig.Store) *Service {
 
 // CreateRun creates a new generation run.
 func (s *Service) CreateRun(projectID, userID uuid.UUID, req CreateGenerationRunRequest) (*models.GenerationRun, error) {
-	project, err := s.findProjectForWrite(projectID, userID)
+	ctx := context.Background()
+
+	project, err := s.findProjectForWrite(ctx, projectID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +68,7 @@ func (s *Service) CreateRun(projectID, userID uuid.UUID, req CreateGenerationRun
 	if err != nil {
 		return nil, ErrGenerationDiagramSetNotFound
 	}
-	diagramSet, err := s.findVisibleDiagramSet(diagramSetID, userID)
+	diagramSet, err := s.findVisibleDiagramSet(ctx, diagramSetID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +77,7 @@ func (s *Service) CreateRun(projectID, userID uuid.UUID, req CreateGenerationRun
 	if err != nil {
 		return nil, ErrGenerationDiagramSetVersionNotFound
 	}
-	version, err := s.findDiagramSetVersion(versionID)
+	version, err := s.findDiagramSetVersion(ctx, versionID)
 	if err != nil {
 		return nil, err
 	}
@@ -84,12 +86,12 @@ func (s *Service) CreateRun(projectID, userID uuid.UUID, req CreateGenerationRun
 	}
 
 	// D3 reference documents (0~5)
-	refDocIDsJSON, err := s.validateAndSerializeReferenceDocumentIDs(req.ReferenceDocumentIDs)
+	refDocIDsJSON, err := s.validateAndSerializeReferenceDocumentIDs(ctx, req.ReferenceDocumentIDs)
 	if err != nil {
 		return nil, err
 	}
 
-	sourceJob, err := s.resolveSourceJob(project.ID, req.SourceJobID)
+	sourceJob, err := s.resolveSourceJob(ctx, project.ID, req.SourceJobID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,28 +127,24 @@ func (s *Service) CreateRun(projectID, userID uuid.UUID, req CreateGenerationRun
 		ContextPlan:          "{}",
 	}
 
-	if err := s.db.Create(&run).Error; err != nil {
+	if err := s.repo.CreateRun(ctx, &run); err != nil {
 		return nil, err
 	}
 
-	return s.getRunWithRelations(run.ID)
+	return s.getRunWithRelations(ctx, run.ID)
 }
 
 // ListRuns lists generation runs for a project.
 func (s *Service) ListRuns(projectID, userID uuid.UUID) ([]models.GenerationRun, error) {
-	project, err := s.findProjectForRead(projectID, userID)
+	ctx := context.Background()
+
+	project, err := s.findProjectForRead(ctx, projectID, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	var runs []models.GenerationRun
-	if err := s.db.
-		Preload("DiagramSet").
-		Preload("DiagramSetVersion").
-		Preload("SourceJob").
-		Where("project_id = ?", project.ID).
-		Order("created_at DESC").
-		Find(&runs).Error; err != nil {
+	runs, err := s.repo.ListRunsByProject(ctx, project.ID)
+	if err != nil {
 		return nil, err
 	}
 
@@ -155,12 +153,14 @@ func (s *Service) ListRuns(projectID, userID uuid.UUID) ([]models.GenerationRun,
 
 // GetRun retrieves one generation run by ID.
 func (s *Service) GetRun(runID, userID uuid.UUID) (*models.GenerationRun, error) {
-	run, err := s.getRunWithRelations(runID)
+	ctx := context.Background()
+
+	run, err := s.getRunWithRelations(ctx, runID)
 	if err != nil {
 		return nil, err
 	}
 
-	project, err := s.findProjectForRead(run.ProjectID, userID)
+	project, err := s.findProjectForRead(ctx, run.ProjectID, userID)
 	if err != nil {
 		if errors.Is(err, ErrGenerationProjectNotFound) {
 			return nil, ErrGenerationRunNotFound
@@ -176,12 +176,14 @@ func (s *Service) GetRun(runID, userID uuid.UUID) (*models.GenerationRun, error)
 
 // CancelRun cancels a pending or running generation run owned by the caller.
 func (s *Service) CancelRun(runID, userID uuid.UUID) (*models.GenerationRun, error) {
-	run, err := s.getRunWithRelations(runID)
+	ctx := context.Background()
+
+	run, err := s.getRunWithRelations(ctx, runID)
 	if err != nil {
 		return nil, err
 	}
 
-	if _, err := s.findProjectForWrite(run.ProjectID, userID); err != nil {
+	if _, err := s.findProjectForWrite(ctx, run.ProjectID, userID); err != nil {
 		if errors.Is(err, ErrGenerationProjectNotFound) {
 			return nil, ErrGenerationRunNotFound
 		}
@@ -193,31 +195,27 @@ func (s *Service) CancelRun(runID, userID uuid.UUID) (*models.GenerationRun, err
 	}
 
 	now := nowUTC()
-	result := s.db.Model(&models.GenerationRun{}).
-		Where("id = ? AND status IN ?", run.ID, []string{"pending", "running"}).
-		Updates(map[string]any{
-			"status":        "canceled",
-			"completed_at":  &now,
-			"error_message": "",
-		})
-	if result.Error != nil {
-		return nil, result.Error
+	rowsAffected, err := s.repo.CancelRun(ctx, run.ID, now)
+	if err != nil {
+		return nil, err
 	}
-	if result.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		return nil, ErrGenerationRunNotCancellable
 	}
 
-	return s.getRunWithRelations(run.ID)
+	return s.getRunWithRelations(ctx, run.ID)
 }
 
 // RetryRun clones a completed generation run into a fresh pending run.
 func (s *Service) RetryRun(runID, userID uuid.UUID) (*models.GenerationRun, error) {
-	run, err := s.getRunWithRelations(runID)
+	ctx := context.Background()
+
+	run, err := s.getRunWithRelations(ctx, runID)
 	if err != nil {
 		return nil, err
 	}
 
-	project, err := s.findProjectForWrite(run.ProjectID, userID)
+	project, err := s.findProjectForWrite(ctx, run.ProjectID, userID)
 	if err != nil {
 		if errors.Is(err, ErrGenerationProjectNotFound) {
 			return nil, ErrGenerationRunNotFound
@@ -231,12 +229,12 @@ func (s *Service) RetryRun(runID, userID uuid.UUID) (*models.GenerationRun, erro
 		return nil, ErrGenerationRunNotRetryable
 	}
 
-	diagramSet, err := s.findVisibleDiagramSet(run.DiagramSetID, userID)
+	diagramSet, err := s.findVisibleDiagramSet(ctx, run.DiagramSetID, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	version, err := s.findDiagramSetVersion(run.DiagramSetVersionID)
+	version, err := s.findDiagramSetVersion(ctx, run.DiagramSetVersionID)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +246,7 @@ func (s *Service) RetryRun(runID, userID uuid.UUID) (*models.GenerationRun, erro
 		return nil, ErrGenerationSourceJobRequired
 	}
 	sourceJobID := run.SourceJobID.String()
-	sourceJob, err := s.resolveSourceJob(project.ID, &sourceJobID)
+	sourceJob, err := s.resolveSourceJob(ctx, project.ID, &sourceJobID)
 	if err != nil {
 		return nil, err
 	}
@@ -275,24 +273,26 @@ func (s *Service) RetryRun(runID, userID uuid.UUID) (*models.GenerationRun, erro
 		ErrorMessage:         "",
 	}
 
-	if err := s.db.Create(&cloned).Error; err != nil {
+	if err := s.repo.CreateRun(ctx, &cloned); err != nil {
 		return nil, err
 	}
 
-	return s.getRunWithRelations(cloned.ID)
+	return s.getRunWithRelations(ctx, cloned.ID)
 }
 
 // CreateRevisionRunFromArtifact clones an artifact's source run into a new pending revision run.
 func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, comment string) (*models.GenerationRun, error) {
-	var artifact models.GenerationArtifact
-	if err := s.db.First(&artifact, "id = ?", artifactID).Error; err != nil {
+	ctx := context.Background()
+
+	artifact, err := s.repo.FindArtifactByID(ctx, artifactID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrGenerationArtifactNotFound
 		}
 		return nil, err
 	}
 
-	project, err := s.findProjectForWrite(artifact.ProjectID, userID)
+	project, err := s.findProjectForWrite(ctx, artifact.ProjectID, userID)
 	if err != nil {
 		if errors.Is(err, ErrGenerationProjectNotFound) {
 			return nil, ErrGenerationArtifactNotFound
@@ -300,7 +300,7 @@ func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, co
 		return nil, err
 	}
 
-	run, err := s.getRunWithRelations(artifact.GenerationRunID)
+	run, err := s.getRunWithRelations(ctx, artifact.GenerationRunID)
 	if err != nil {
 		if errors.Is(err, ErrGenerationRunNotFound) {
 			return nil, ErrGenerationArtifactNotFound
@@ -308,12 +308,12 @@ func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, co
 		return nil, err
 	}
 
-	diagramSet, err := s.findVisibleDiagramSet(run.DiagramSetID, userID)
+	diagramSet, err := s.findVisibleDiagramSet(ctx, run.DiagramSetID, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	version, err := s.findDiagramSetVersion(run.DiagramSetVersionID)
+	version, err := s.findDiagramSetVersion(ctx, run.DiagramSetVersionID)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +325,7 @@ func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, co
 		return nil, ErrGenerationSourceJobRequired
 	}
 	sourceJobID := run.SourceJobID.String()
-	sourceJob, err := s.resolveSourceJob(project.ID, &sourceJobID)
+	sourceJob, err := s.resolveSourceJob(ctx, project.ID, &sourceJobID)
 	if err != nil {
 		return nil, err
 	}
@@ -357,32 +357,28 @@ func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, co
 		ErrorMessage:         "",
 	}
 
-	if err := s.db.Create(&cloned).Error; err != nil {
+	if err := s.repo.CreateRun(ctx, &cloned); err != nil {
 		return nil, err
 	}
 
-	return s.getRunWithRelations(cloned.ID)
+	return s.getRunWithRelations(ctx, cloned.ID)
 }
 
-func (s *Service) getRunWithRelations(runID uuid.UUID) (*models.GenerationRun, error) {
-	var run models.GenerationRun
-	if err := s.db.
-		Preload("DiagramSet").
-		Preload("DiagramSetVersion").
-		Preload("SourceJob").
-		First(&run, "id = ?", runID).Error; err != nil {
+func (s *Service) getRunWithRelations(ctx context.Context, runID uuid.UUID) (*models.GenerationRun, error) {
+	run, err := s.repo.GetRunWithRelations(ctx, runID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrGenerationRunNotFound
 		}
 		return nil, err
 	}
 
-	return &run, nil
+	return run, nil
 }
 
-func (s *Service) findProjectForWrite(projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+func (s *Service) findProjectForWrite(ctx context.Context, projectID, userID uuid.UUID) (*models.Project, error) {
+	project, err := s.repo.FindProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrGenerationProjectNotFound
 		}
@@ -391,12 +387,12 @@ func (s *Service) findProjectForWrite(projectID, userID uuid.UUID) (*models.Proj
 	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrGenerationNotAuthorized
 	}
-	return &project, nil
+	return project, nil
 }
 
-func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+func (s *Service) findProjectForRead(ctx context.Context, projectID, userID uuid.UUID) (*models.Project, error) {
+	project, err := s.repo.FindProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrGenerationProjectNotFound
 		}
@@ -405,7 +401,7 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrGenerationNotAuthorized
 	}
-	return &project, nil
+	return project, nil
 }
 
 // findVisibleDiagramSet returns a DiagramSet visible to the given user. Builtin
@@ -414,39 +410,39 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 // task 202605191058: replaces findVisibleTemplate. DiagramSet has no
 // "visibility" column (legacy templates did) — visibility is derived from
 // SourceKind (builtin = visible to all) + OwnerID.
-func (s *Service) findVisibleDiagramSet(diagramSetID, userID uuid.UUID) (*models.DiagramSet, error) {
-	var ds models.DiagramSet
-	if err := s.db.First(&ds, "id = ?", diagramSetID).Error; err != nil {
+func (s *Service) findVisibleDiagramSet(ctx context.Context, diagramSetID, userID uuid.UUID) (*models.DiagramSet, error) {
+	ds, err := s.repo.FindDiagramSetByID(ctx, diagramSetID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrGenerationDiagramSetNotFound
 		}
 		return nil, err
 	}
 	if ds.SourceKind == models.DiagramSourceBuiltin {
-		return &ds, nil
+		return ds, nil
 	}
 	if authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(ds.OwnerID)) {
-		return &ds, nil
+		return ds, nil
 	}
 	return nil, ErrGenerationDiagramSetNotFound
 }
 
-func (s *Service) findDiagramSetVersion(versionID uuid.UUID) (*models.DiagramSetVersion, error) {
-	var version models.DiagramSetVersion
-	if err := s.db.First(&version, "id = ?", versionID).Error; err != nil {
+func (s *Service) findDiagramSetVersion(ctx context.Context, versionID uuid.UUID) (*models.DiagramSetVersion, error) {
+	version, err := s.repo.FindDiagramSetVersionByID(ctx, versionID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrGenerationDiagramSetVersionNotFound
 		}
 		return nil, err
 	}
-	return &version, nil
+	return version, nil
 }
 
 // validateAndSerializeReferenceDocumentIDs verifies each id exists and returns
 // a jsonb-ready string array. Returns "[]" for empty input.
 //
 // task 202605191058 D3: documents are attached as supplementary prompt context.
-func (s *Service) validateAndSerializeReferenceDocumentIDs(rawIDs []string) (string, error) {
+func (s *Service) validateAndSerializeReferenceDocumentIDs(ctx context.Context, rawIDs []string) (string, error) {
 	if len(rawIDs) == 0 {
 		return "[]", nil
 	}
@@ -458,8 +454,8 @@ func (s *Service) validateAndSerializeReferenceDocumentIDs(rawIDs []string) (str
 		}
 		parsed = append(parsed, id)
 	}
-	var count int64
-	if err := s.db.Model(&models.Document{}).Where("id IN ?", parsed).Count(&count).Error; err != nil {
+	count, err := s.repo.CountDocumentsByIDs(ctx, parsed)
+	if err != nil {
 		return "", err
 	}
 	if int(count) != len(parsed) {
@@ -472,15 +468,15 @@ func (s *Service) validateAndSerializeReferenceDocumentIDs(rawIDs []string) (str
 	return string(encoded), nil
 }
 
-func (s *Service) resolveSourceJob(projectID uuid.UUID, rawSourceJobID *string) (*models.Job, error) {
+func (s *Service) resolveSourceJob(ctx context.Context, projectID uuid.UUID, rawSourceJobID *string) (*models.Job, error) {
 	if rawSourceJobID != nil && strings.TrimSpace(*rawSourceJobID) != "" {
 		sourceJobID, err := uuid.Parse(strings.TrimSpace(*rawSourceJobID))
 		if err != nil {
 			return nil, ErrGenerationSourceJobNotFound
 		}
 
-		var job models.Job
-		if err := s.db.First(&job, "id = ? AND project_id = ?", sourceJobID, projectID).Error; err != nil {
+		job, err := s.repo.FindJobByIDAndProject(ctx, sourceJobID, projectID)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, ErrGenerationSourceJobNotFound
 			}
@@ -489,20 +485,17 @@ func (s *Service) resolveSourceJob(projectID uuid.UUID, rawSourceJobID *string) 
 		if job.Status != models.JobStatusSuccess {
 			return nil, ErrGenerationSourceJobNotSuccessful
 		}
-		return &job, nil
+		return job, nil
 	}
 
-	var latestSuccess models.Job
-	if err := s.db.
-		Where("project_id = ? AND status = ?", projectID, models.JobStatusSuccess).
-		Order("completed_at DESC NULLS LAST, created_at DESC").
-		First(&latestSuccess).Error; err != nil {
+	latestSuccess, err := s.repo.FindLatestSuccessfulJobForProject(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrGenerationSourceJobRequired
 		}
 		return nil, err
 	}
-	return &latestSuccess, nil
+	return latestSuccess, nil
 }
 
 func normalizeJSON(raw json.RawMessage, fallback string) (string, error) {

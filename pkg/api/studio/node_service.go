@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -54,24 +55,22 @@ type DiagramDrafter interface {
 // NodeService owns the Studio workspace tree (studio_nodes) and orchestrates
 // draft creation/deletion through the document/diagram services.
 type NodeService struct {
-	db        *gorm.DB
+	repo      Repository
 	documents DocumentDrafter
 	diagrams  DiagramDrafter
 }
 
 // NewNodeService builds the Studio tree service.
-func NewNodeService(db *gorm.DB, documents DocumentDrafter, diagrams DiagramDrafter) *NodeService {
-	return &NodeService{db: db, documents: documents, diagrams: diagrams}
+func NewNodeService(repo Repository, documents DocumentDrafter, diagrams DiagramDrafter) *NodeService {
+	return &NodeService{repo: repo, documents: documents, diagrams: diagrams}
 }
 
 // ListNodes returns every node owned by the caller as a flat list; the client
 // rebuilds the tree from parent_id.
 func (s *NodeService) ListNodes(userID uuid.UUID) ([]models.StudioNode, error) {
-	var nodes []models.StudioNode
-	if err := s.db.
-		Where("owner_id = ?", userID).
-		Order("sort_order ASC, created_at ASC").
-		Find(&nodes).Error; err != nil {
+	ctx := context.Background()
+	nodes, err := s.repo.ListNodesByOwner(ctx, userID)
+	if err != nil {
 		return nil, err
 	}
 	return nodes, nil
@@ -79,7 +78,9 @@ func (s *NodeService) ListNodes(userID uuid.UUID) ([]models.StudioNode, error) {
 
 // CreateFolder creates a folder node, optionally under an owned parent folder.
 func (s *NodeService) CreateFolder(userID uuid.UUID, req CreateFolderRequest) (*models.StudioNode, error) {
-	parentID, err := s.resolveParentRef(userID, req.ParentID)
+	ctx := context.Background()
+
+	parentID, err := s.resolveParentRef(ctx, userID, req.ParentID)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func (s *NodeService) CreateFolder(userID uuid.UUID, req CreateFolderRequest) (*
 		Kind:     models.StudioNodeKindFolder,
 		Name:     strings.TrimSpace(req.Name),
 	}
-	if err := s.db.Create(&node).Error; err != nil {
+	if err := s.repo.CreateNode(ctx, &node); err != nil {
 		return nil, err
 	}
 	return &node, nil
@@ -100,7 +101,9 @@ func (s *NodeService) CreateFolder(userID uuid.UUID, req CreateFolderRequest) (*
 // node. The two are kept consistent: if node creation fails after the draft is
 // created, the draft is compensated (deleted) so no orphan remains.
 func (s *NodeService) CreateDraft(userID uuid.UUID, req CreateDraftRequest) (*models.StudioNode, error) {
-	parentID, err := s.resolveParentRef(userID, req.ParentID)
+	ctx := context.Background()
+
+	parentID, err := s.resolveParentRef(ctx, userID, req.ParentID)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +127,7 @@ func (s *NodeService) CreateDraft(userID uuid.UUID, req CreateDraftRequest) (*mo
 		}
 		node.Kind = models.StudioNodeKindDocument
 		node.RefID = &refID
-		if err := s.db.Create(&node).Error; err != nil {
+		if err := s.repo.CreateNode(ctx, &node); err != nil {
 			// Compensate: the draft document is orphaned without its node.
 			_ = s.documents.DeleteDocument(userID, refID)
 			return nil, err
@@ -141,7 +144,7 @@ func (s *NodeService) CreateDraft(userID uuid.UUID, req CreateDraftRequest) (*mo
 		node.Kind = models.StudioNodeKindDiagram
 		node.RefID = &refID
 		node.Engine = engine
-		if err := s.db.Create(&node).Error; err != nil {
+		if err := s.repo.CreateNode(ctx, &node); err != nil {
 			_ = s.diagrams.DeleteDiagram(userID, refID)
 			return nil, err
 		}
@@ -154,7 +157,9 @@ func (s *NodeService) CreateDraft(userID uuid.UUID, req CreateDraftRequest) (*mo
 
 // UpdateNode renames and/or reparents an owned node.
 func (s *NodeService) UpdateNode(userID, nodeID uuid.UUID, req UpdateNodeRequest) (*models.StudioNode, error) {
-	node, err := s.findOwnedNode(userID, nodeID)
+	ctx := context.Background()
+
+	node, err := s.findOwnedNode(ctx, userID, nodeID)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +175,7 @@ func (s *NodeService) UpdateNode(userID, nodeID uuid.UUID, req UpdateNodeRequest
 			return nil, perr
 		}
 		if newParent != nil {
-			if err := s.validateReparent(userID, node.ID, *newParent); err != nil {
+			if err := s.validateReparent(ctx, userID, node.ID, *newParent); err != nil {
 				return nil, err
 			}
 		}
@@ -178,30 +183,28 @@ func (s *NodeService) UpdateNode(userID, nodeID uuid.UUID, req UpdateNodeRequest
 	}
 
 	if len(updates) > 0 {
-		if err := s.db.Model(&models.StudioNode{}).
-			Where("id = ? AND owner_id = ?", node.ID, userID).
-			Updates(updates).Error; err != nil {
+		if err := s.repo.UpdateNodeFields(ctx, node.ID, userID, updates); err != nil {
 			return nil, err
 		}
 	}
 
-	return s.findOwnedNode(userID, node.ID)
+	return s.findOwnedNode(ctx, userID, node.ID)
 }
 
 // DeleteNode removes a node. Folders must be empty (409 otherwise). When
 // deleteRef is true and the node references a draft, the underlying
 // Document/DiagramSet is deleted too.
 func (s *NodeService) DeleteNode(userID, nodeID uuid.UUID, deleteRef bool) error {
-	node, err := s.findOwnedNode(userID, nodeID)
+	ctx := context.Background()
+
+	node, err := s.findOwnedNode(ctx, userID, nodeID)
 	if err != nil {
 		return err
 	}
 
 	if node.Kind == models.StudioNodeKindFolder {
-		var childCount int64
-		if err := s.db.Model(&models.StudioNode{}).
-			Where("owner_id = ? AND parent_id = ?", userID, node.ID).
-			Count(&childCount).Error; err != nil {
+		childCount, err := s.repo.CountChildren(ctx, userID, node.ID)
+		if err != nil {
 			return err
 		}
 		if childCount > 0 {
@@ -222,11 +225,11 @@ func (s *NodeService) DeleteNode(userID, nodeID uuid.UUID, deleteRef bool) error
 		}
 	}
 
-	res := s.db.Where("id = ? AND owner_id = ?", node.ID, userID).Delete(&models.StudioNode{})
-	if res.Error != nil {
-		return res.Error
+	rowsAffected, err := s.repo.DeleteNodeForOwner(ctx, node.ID, userID)
+	if err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		return ErrNodeNotFound
 	}
 	return nil
@@ -234,7 +237,7 @@ func (s *NodeService) DeleteNode(userID, nodeID uuid.UUID, deleteRef bool) error
 
 // resolveParentRef validates an optional parent id from a create request and
 // returns the parsed pointer (nil = root).
-func (s *NodeService) resolveParentRef(userID uuid.UUID, raw *string) (*uuid.UUID, error) {
+func (s *NodeService) resolveParentRef(ctx context.Context, userID uuid.UUID, raw *string) (*uuid.UUID, error) {
 	if raw == nil || strings.TrimSpace(*raw) == "" {
 		return nil, nil
 	}
@@ -242,7 +245,7 @@ func (s *NodeService) resolveParentRef(userID uuid.UUID, raw *string) (*uuid.UUI
 	if err != nil {
 		return nil, ErrInvalidParent
 	}
-	if err := s.requireOwnedFolder(userID, parsed); err != nil {
+	if err := s.requireOwnedFolder(ctx, userID, parsed); err != nil {
 		return nil, err
 	}
 	return &parsed, nil
@@ -267,11 +270,11 @@ func (s *NodeService) parseReparentTarget(raw json.RawMessage) (*uuid.UUID, erro
 
 // validateReparent ensures the target is an owned folder and that moving nodeID
 // under it would not create a cycle.
-func (s *NodeService) validateReparent(userID, nodeID, target uuid.UUID) error {
+func (s *NodeService) validateReparent(ctx context.Context, userID, nodeID, target uuid.UUID) error {
 	if target == nodeID {
 		return ErrCycle
 	}
-	if err := s.requireOwnedFolder(userID, target); err != nil {
+	if err := s.requireOwnedFolder(ctx, userID, target); err != nil {
 		return err
 	}
 	// Walk up from target to the root; if nodeID appears in the chain, target is
@@ -281,24 +284,22 @@ func (s *NodeService) validateReparent(userID, nodeID, target uuid.UUID) error {
 		if *current == nodeID {
 			return ErrCycle
 		}
-		var parent models.StudioNode
-		if err := s.db.Select("parent_id").
-			Where("id = ? AND owner_id = ?", *current, userID).
-			First(&parent).Error; err != nil {
+		parentID, err := s.repo.FindNodeParentByID(ctx, *current, userID)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil
 			}
 			return err
 		}
-		current = parent.ParentID
+		current = parentID
 	}
 	return nil
 }
 
 // requireOwnedFolder validates that id is a folder owned by userID.
-func (s *NodeService) requireOwnedFolder(userID, id uuid.UUID) error {
-	var parent models.StudioNode
-	if err := s.db.Where("id = ? AND owner_id = ?", id, userID).First(&parent).Error; err != nil {
+func (s *NodeService) requireOwnedFolder(ctx context.Context, userID, id uuid.UUID) error {
+	parent, err := s.repo.FindNodeByIDForOwner(ctx, id, userID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrInvalidParent
 		}
@@ -310,13 +311,13 @@ func (s *NodeService) requireOwnedFolder(userID, id uuid.UUID) error {
 	return nil
 }
 
-func (s *NodeService) findOwnedNode(userID, nodeID uuid.UUID) (*models.StudioNode, error) {
-	var node models.StudioNode
-	if err := s.db.Where("id = ? AND owner_id = ?", nodeID, userID).First(&node).Error; err != nil {
+func (s *NodeService) findOwnedNode(ctx context.Context, userID, nodeID uuid.UUID) (*models.StudioNode, error) {
+	node, err := s.repo.FindNodeByIDForOwner(ctx, nodeID, userID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrNodeNotFound
 		}
 		return nil, err
 	}
-	return &node, nil
+	return node, nil
 }

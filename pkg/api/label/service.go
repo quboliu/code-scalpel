@@ -7,6 +7,7 @@
 package label
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -33,14 +34,15 @@ var (
 	ErrAssetNotOwned = errors.New("asset not found or not owned by caller")
 )
 
-// Service holds the DB-coupled label CRUD + membership logic.
+// Service holds the label CRUD + membership logic, decoupled from the
+// concrete storage engine behind Repository.
 type Service struct {
-	db *gorm.DB
+	repo Repository
 }
 
-// NewService returns a label service bound to the given DB handle.
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+// NewService returns a label service bound to the given Repository.
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
 }
 
 // LabelWithCount is a label plus its total member count across asset types.
@@ -51,27 +53,15 @@ type LabelWithCount struct {
 
 // ListLabels returns the caller's labels with member counts, name-ordered.
 func (s *Service) ListLabels(ownerID uuid.UUID) ([]LabelWithCount, error) {
-	var labels []models.StudioLabel
-	if err := s.db.Where("owner_id = ?", ownerID).
-		Order("name ASC").Find(&labels).Error; err != nil {
+	ctx := context.Background()
+	labels, err := s.repo.ListByOwner(ctx, ownerID)
+	if err != nil {
 		return nil, err
 	}
 
-	counts := make(map[uuid.UUID]int64, len(labels))
-	type row struct {
-		LabelID uuid.UUID
-		N       int64
-	}
-	for _, table := range []string{"label_diagram_sets", "label_documents"} {
-		var rows []row
-		if err := s.db.Table(table).
-			Select("label_id, COUNT(*) AS n").
-			Group("label_id").Scan(&rows).Error; err != nil {
-			return nil, err
-		}
-		for _, r := range rows {
-			counts[r.LabelID] += r.N
-		}
+	counts, err := s.repo.MemberCounts(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	out := make([]LabelWithCount, len(labels))
@@ -83,15 +73,16 @@ func (s *Service) ListLabels(ownerID uuid.UUID) ([]LabelWithCount, error) {
 
 // CreateLabel creates a new owner-scoped label. Duplicate (owner, name) → ErrLabelConflict.
 func (s *Service) CreateLabel(ownerID uuid.UUID, name, color string) (*models.StudioLabel, error) {
+	ctx := context.Background()
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, ErrInvalidName
 	}
-	if s.labelNameExists(ownerID, name, uuid.Nil) {
+	if s.labelNameExists(ctx, ownerID, name, uuid.Nil) {
 		return nil, ErrLabelConflict
 	}
 	label := models.StudioLabel{OwnerID: ownerID, Name: name, Color: strings.TrimSpace(color)}
-	if err := s.db.Create(&label).Error; err != nil {
+	if err := s.repo.Create(ctx, &label); err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrLabelConflict
 		}
@@ -102,7 +93,8 @@ func (s *Service) CreateLabel(ownerID uuid.UUID, name, color string) (*models.St
 
 // UpdateLabel renames / recolors a label the caller owns.
 func (s *Service) UpdateLabel(ownerID, labelID uuid.UUID, name, color *string) (*models.StudioLabel, error) {
-	label, err := s.findOwnedLabel(ownerID, labelID)
+	ctx := context.Background()
+	label, err := s.findOwnedLabel(ctx, ownerID, labelID)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +104,7 @@ func (s *Service) UpdateLabel(ownerID, labelID uuid.UUID, name, color *string) (
 		if trimmed == "" {
 			return nil, ErrInvalidName
 		}
-		if trimmed != label.Name && s.labelNameExists(ownerID, trimmed, labelID) {
+		if trimmed != label.Name && s.labelNameExists(ctx, ownerID, trimmed, labelID) {
 			return nil, ErrLabelConflict
 		}
 		updates["name"] = trimmed
@@ -123,24 +115,23 @@ func (s *Service) UpdateLabel(ownerID, labelID uuid.UUID, name, color *string) (
 	if len(updates) == 0 {
 		return label, nil
 	}
-	if err := s.db.Model(&models.StudioLabel{}).
-		Where("id = ? AND owner_id = ?", labelID, ownerID).
-		Updates(updates).Error; err != nil {
+	if err := s.repo.UpdateFields(ctx, labelID, ownerID, updates); err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrLabelConflict
 		}
 		return nil, err
 	}
-	return s.findOwnedLabel(ownerID, labelID)
+	return s.findOwnedLabel(ctx, ownerID, labelID)
 }
 
 // DeleteLabel removes a label the caller owns. Memberships cascade via FK.
 func (s *Service) DeleteLabel(ownerID, labelID uuid.UUID) error {
-	res := s.db.Where("id = ? AND owner_id = ?", labelID, ownerID).Delete(&models.StudioLabel{})
-	if res.Error != nil {
-		return res.Error
+	ctx := context.Background()
+	rowsAffected, err := s.repo.DeleteOwned(ctx, labelID, ownerID)
+	if err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		return ErrLabelNotFound
 	}
 	return nil
@@ -148,19 +139,18 @@ func (s *Service) DeleteLabel(ownerID, labelID uuid.UUID) error {
 
 // Attach attaches an asset to a label, enforcing owner consistency.
 func (s *Service) Attach(ownerID, labelID uuid.UUID, assetType string, assetID uuid.UUID) error {
-	if _, err := s.findOwnedLabel(ownerID, labelID); err != nil {
+	ctx := context.Background()
+	if _, err := s.findOwnedLabel(ctx, ownerID, labelID); err != nil {
 		return err
 	}
-	if err := s.assertAssetOwned(ownerID, assetType, assetID); err != nil {
+	if err := s.assertAssetOwned(ctx, ownerID, assetType, assetID); err != nil {
 		return err
 	}
 	switch assetType {
 	case AssetTypeDiagram:
-		row := models.LabelDiagramSet{LabelID: labelID, DiagramSetID: assetID}
-		return s.db.Where(row).FirstOrCreate(&row).Error
+		return s.repo.AttachDiagram(ctx, labelID, assetID)
 	case AssetTypeDoc:
-		row := models.LabelDocument{LabelID: labelID, DocumentID: assetID}
-		return s.db.Where(row).FirstOrCreate(&row).Error
+		return s.repo.AttachDocument(ctx, labelID, assetID)
 	default:
 		return ErrInvalidAsset
 	}
@@ -168,16 +158,15 @@ func (s *Service) Attach(ownerID, labelID uuid.UUID, assetType string, assetID u
 
 // Detach removes an asset from a label (idempotent; no-op if absent).
 func (s *Service) Detach(ownerID, labelID uuid.UUID, assetType string, assetID uuid.UUID) error {
-	if _, err := s.findOwnedLabel(ownerID, labelID); err != nil {
+	ctx := context.Background()
+	if _, err := s.findOwnedLabel(ctx, ownerID, labelID); err != nil {
 		return err
 	}
 	switch assetType {
 	case AssetTypeDiagram:
-		return s.db.Where("label_id = ? AND diagram_set_id = ?", labelID, assetID).
-			Delete(&models.LabelDiagramSet{}).Error
+		return s.repo.DetachDiagram(ctx, labelID, assetID)
 	case AssetTypeDoc:
-		return s.db.Where("label_id = ? AND document_id = ?", labelID, assetID).
-			Delete(&models.LabelDocument{}).Error
+		return s.repo.DetachDocument(ctx, labelID, assetID)
 	default:
 		return ErrInvalidAsset
 	}
@@ -187,17 +176,16 @@ func (s *Service) Detach(ownerID, labelID uuid.UUID, assetType string, assetID u
 // scoped to the caller's ownership of that label. Used by the Studio aggregate
 // to filter assets by label. A non-owned / missing label yields ErrLabelNotFound.
 func (s *Service) AssetIDsForLabel(ownerID, labelID uuid.UUID) (diagramIDs, docIDs []uuid.UUID, err error) {
-	if _, err = s.findOwnedLabel(ownerID, labelID); err != nil {
+	ctx := context.Background()
+	if _, err = s.findOwnedLabel(ctx, ownerID, labelID); err != nil {
 		return nil, nil, err
 	}
-	if err := s.db.Model(&models.LabelDiagramSet{}).
-		Where("label_id = ?", labelID).
-		Pluck("diagram_set_id", &diagramIDs).Error; err != nil {
+	diagramIDs, err = s.repo.DiagramIDsForLabel(ctx, labelID)
+	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.db.Model(&models.LabelDocument{}).
-		Where("label_id = ?", labelID).
-		Pluck("document_id", &docIDs).Error; err != nil {
+	docIDs, err = s.repo.DocumentIDsForLabel(ctx, labelID)
+	if err != nil {
 		return nil, nil, err
 	}
 	return diagramIDs, docIDs, nil
@@ -210,28 +198,19 @@ func (s *Service) LabelsForAssets(ownerID uuid.UUID, assetType string, assetIDs 
 	if len(assetIDs) == 0 {
 		return out, nil
 	}
-	type row struct {
-		AssetID uuid.UUID
-		LabelID uuid.UUID
-	}
-	var rows []row
+	ctx := context.Background()
+	var rows []AssetLabelRow
+	var err error
 	switch assetType {
 	case AssetTypeDiagram:
-		if err := s.db.Table("label_diagram_sets AS m").
-			Select("m.diagram_set_id AS asset_id, m.label_id AS label_id").
-			Joins("JOIN studio_labels l ON l.id = m.label_id AND l.owner_id = ?", ownerID).
-			Where("m.diagram_set_id IN ?", assetIDs).Scan(&rows).Error; err != nil {
-			return nil, err
-		}
+		rows, err = s.repo.LabelsForDiagramAssets(ctx, ownerID, assetIDs)
 	case AssetTypeDoc:
-		if err := s.db.Table("label_documents AS m").
-			Select("m.document_id AS asset_id, m.label_id AS label_id").
-			Joins("JOIN studio_labels l ON l.id = m.label_id AND l.owner_id = ?", ownerID).
-			Where("m.document_id IN ?", assetIDs).Scan(&rows).Error; err != nil {
-			return nil, err
-		}
+		rows, err = s.repo.LabelsForDocumentAssets(ctx, ownerID, assetIDs)
 	default:
 		return nil, ErrInvalidAsset
+	}
+	if err != nil {
+		return nil, err
 	}
 	for _, r := range rows {
 		out[r.AssetID] = append(out[r.AssetID], r.LabelID)
@@ -241,24 +220,20 @@ func (s *Service) LabelsForAssets(ownerID uuid.UUID, assetType string, assetIDs 
 
 // --- internal helpers ---
 
-func (s *Service) findOwnedLabel(ownerID, labelID uuid.UUID) (*models.StudioLabel, error) {
-	var label models.StudioLabel
-	if err := s.db.First(&label, "id = ? AND owner_id = ?", labelID, ownerID).Error; err != nil {
+func (s *Service) findOwnedLabel(ctx context.Context, ownerID, labelID uuid.UUID) (*models.StudioLabel, error) {
+	label, err := s.repo.FindOwned(ctx, labelID, ownerID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrLabelNotFound
 		}
 		return nil, err
 	}
-	return &label, nil
+	return label, nil
 }
 
-func (s *Service) labelNameExists(ownerID uuid.UUID, name string, excludeID uuid.UUID) bool {
-	q := s.db.Model(&models.StudioLabel{}).Where("owner_id = ? AND name = ?", ownerID, name)
-	if excludeID != uuid.Nil {
-		q = q.Where("id <> ?", excludeID)
-	}
-	var count int64
-	if err := q.Count(&count).Error; err != nil {
+func (s *Service) labelNameExists(ctx context.Context, ownerID uuid.UUID, name string, excludeID uuid.UUID) bool {
+	count, err := s.repo.CountByOwnerAndName(ctx, ownerID, name, excludeID)
+	if err != nil {
 		return false
 	}
 	return count > 0
@@ -267,24 +242,19 @@ func (s *Service) labelNameExists(ownerID uuid.UUID, name string, excludeID uuid
 // assertAssetOwned confirms the asset exists and belongs to the caller. Diagram
 // ownership = diagram_sets.owner_id; document ownership = created_by + parent
 // collection.owner_id (mirrors doccollection.findOwnedDocument).
-func (s *Service) assertAssetOwned(ownerID uuid.UUID, assetType string, assetID uuid.UUID) error {
+func (s *Service) assertAssetOwned(ctx context.Context, ownerID uuid.UUID, assetType string, assetID uuid.UUID) error {
 	var count int64
+	var err error
 	switch assetType {
 	case AssetTypeDiagram:
-		if err := s.db.Model(&models.DiagramSet{}).
-			Where("id = ? AND owner_id = ?", assetID, ownerID).
-			Count(&count).Error; err != nil {
-			return err
-		}
+		count, err = s.repo.CountOwnedDiagram(ctx, ownerID, assetID)
 	case AssetTypeDoc:
-		if err := s.db.Table("documents d").
-			Joins("JOIN document_collections dc ON dc.id = d.collection_id").
-			Where("d.id = ? AND d.created_by = ? AND dc.owner_id = ?", assetID, ownerID, ownerID).
-			Count(&count).Error; err != nil {
-			return err
-		}
+		count, err = s.repo.CountOwnedDocument(ctx, ownerID, assetID)
 	default:
 		return ErrInvalidAsset
+	}
+	if err != nil {
+		return err
 	}
 	if count == 0 {
 		return ErrAssetNotOwned

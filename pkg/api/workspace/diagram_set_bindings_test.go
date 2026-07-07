@@ -37,7 +37,7 @@ func newMockedService(t *testing.T) (*Service, sqlmock.Sqlmock, *sql.DB) {
 	if err != nil {
 		t.Fatalf("gorm open: %v", err)
 	}
-	return NewService(gormDB), mock, sqlDB
+	return NewService(NewGormRepository(gormDB)), mock, sqlDB
 }
 
 // expectProjectFound + expectDiagramFound + expectNoExistingBinding script

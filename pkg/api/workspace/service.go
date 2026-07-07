@@ -3,8 +3,6 @@ package workspace
 
 import (
 	"errors"
-
-	"gorm.io/gorm"
 )
 
 var (
@@ -12,12 +10,13 @@ var (
 	ErrProjectNotFound = errors.New("project not found")
 )
 
-// Service backs the codeset workspace diagram-set binding API.
+// Service backs the codeset workspace diagram-set binding API, decoupled
+// from the concrete storage engine behind Repository.
 type Service struct {
-	db *gorm.DB
+	repo Repository
 }
 
-// NewService constructs a workspace Service.
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+// NewService constructs a workspace Service backed by the given Repository.
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
 }

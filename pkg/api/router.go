@@ -324,7 +324,7 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 	svc.docCreationService = docCreationService
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
 	svc.diagramParadigmService = diagramparadigmapi.NewService(r.db)
-	labelService := labelapi.NewService(r.db)
+	labelService := labelapi.NewService(labelapi.NewGormRepository(r.db))
 	svc.labelService = labelService
 	svc.studioService = studioapi.NewService(
 		studioapi.NewDiagramSetAssetLister(svc.diagramSetService),
@@ -334,7 +334,7 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 	// Studio workspace tree (ADR-0005)：per-user 文件夹树，draft 创建复用
 	// doccollection / diagramset 服务（不重复建表/建文档 SQL）。
 	svc.studioNodeService = studioapi.NewNodeService(
-		r.db,
+		studioapi.NewGormRepository(r.db),
 		studioapi.NewDocumentDrafter(docCollectionService),
 		studioapi.NewDiagramDrafter(svc.diagramSetService),
 	)
@@ -356,7 +356,7 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 }
 
 func (r *Router) buildAssetServices(svc *apiServices) {
-	generationService := generation.NewService(r.db, r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
+	generationService := generation.NewService(generation.NewGormRepository(r.db), r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
 	svc.generationService = generationService
 	svc.profileService = profile.NewService(r.db)
 	svc.codeAnnotationService = codeannotationapi.NewService(codeannotationapi.NewGormRepository(r.db))
@@ -396,7 +396,7 @@ func (r *Router) buildPlatformServices(svc *apiServices) {
 		WithParadigmService(svc.diagramParadigmService) // ADR 0014 §三：图范式消费（Slice 3）
 
 	// Workspace (codeset-template bindings)
-	svc.workspaceService = workspace.NewService(r.db)
+	svc.workspaceService = workspace.NewService(workspace.NewGormRepository(r.db))
 }
 
 func (r *Router) wireBackReferences(svc *apiServices) {

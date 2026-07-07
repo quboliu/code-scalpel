@@ -31,7 +31,7 @@ func TestListAssetsHandlerOwnerScopeFiltersSearchAndPagination(t *testing.T) {
 	handler := NewHandler(NewService(
 		NewDiagramSetAssetLister(diagramset.NewService(db)),
 		NewDocumentAssetLister(doccollection.NewService(db)),
-		NewLabelAssetIndex(label.NewService(db)),
+		NewLabelAssetIndex(label.NewService(label.NewGormRepository(db))),
 	))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), studioTestAuth(userA))
