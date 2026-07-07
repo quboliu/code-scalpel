@@ -1,13 +1,9 @@
-'use client'
-
 import { Code2 } from 'lucide-react'
 
-import { useI18n } from '@/lib/i18n'
+import type { HomeLandingCopy } from '@/components/home/copy'
 import { Blob, BulletList, FONT_DISPLAY, IconBlock, ScreenshotFrame } from '@/components/home/shared'
 
-export function CapabilitiesSection() {
-    const { t } = useI18n()
-
+export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilities'] }) {
     return (
         <section
             id="capabilities"
@@ -18,23 +14,23 @@ export function CapabilitiesSection() {
             <div className="mb-3.5 flex items-center gap-3.5">
                 <IconBlock color="#3B82F6" Icon={Code2} size={36} iconSize={19} />
                 <h2 className={`${FONT_DISPLAY} text-[40px] font-bold tracking-[-0.025em] max-[900px]:text-[34px]`}>
-                    {t('home.landing.capTitle')}
+                    {copy.title}
                 </h2>
             </div>
-            <p className="mb-16 max-w-[620px] text-[17px] text-[#5B6169]">{t('home.landing.capSub')}</p>
+            <p className="mb-16 max-w-[620px] text-[17px] text-[#5B6169]">{copy.subtitle}</p>
 
             <div className="mb-[104px] grid grid-cols-[0.9fr_1.1fr] items-center gap-16 max-[900px]:grid-cols-1">
                 <div>
                     <div className="mb-4 text-sm font-bold tracking-[0.08em] text-[#3B82F6]">
-                        {t('home.landing.cap1Kicker')}
+                        {copy.sections[0].kicker}
                     </div>
                     <h3 className={`${FONT_DISPLAY} text-[34px] font-bold leading-[1.18] tracking-[-0.02em]`}>
-                        {t('home.landing.cap1Title')}
+                        {copy.sections[0].title}
                     </h3>
-                    <p className="mt-[18px] text-[17.5px] leading-[1.62] text-[#5B6169]">{t('home.landing.cap1Desc')}</p>
+                    <p className="mt-[18px] text-[17.5px] leading-[1.62] text-[#5B6169]">{copy.sections[0].description}</p>
                     <BulletList
                         color="#3B82F6"
-                        items={[t('home.landing.cap1F1'), t('home.landing.cap1F2'), t('home.landing.cap1F3')]}
+                        items={copy.sections[0].features}
                     />
                 </div>
                 <div className="relative">
@@ -70,15 +66,15 @@ export function CapabilitiesSection() {
                 </div>
                 <div className="order-2 max-[900px]:order-none">
                     <div className="mb-4 text-sm font-bold tracking-[0.08em] text-[#22B8FF]">
-                        {t('home.landing.cap2Kicker')}
+                        {copy.sections[1].kicker}
                     </div>
                     <h3 className={`${FONT_DISPLAY} text-[34px] font-bold leading-[1.18] tracking-[-0.02em]`}>
-                        {t('home.landing.cap2Title')}
+                        {copy.sections[1].title}
                     </h3>
-                    <p className="mt-[18px] text-[17.5px] leading-[1.62] text-[#5B6169]">{t('home.landing.cap2Desc')}</p>
+                    <p className="mt-[18px] text-[17.5px] leading-[1.62] text-[#5B6169]">{copy.sections[1].description}</p>
                     <BulletList
                         color="#22B8FF"
-                        items={[t('home.landing.cap2F1'), t('home.landing.cap2F2'), t('home.landing.cap2F3')]}
+                        items={copy.sections[1].features}
                     />
                 </div>
             </div>
@@ -86,15 +82,15 @@ export function CapabilitiesSection() {
             <div className="grid grid-cols-[0.9fr_1.1fr] items-center gap-16 max-[900px]:grid-cols-1">
                 <div>
                     <div className="mb-4 text-sm font-bold tracking-[0.08em] text-[#34C759]">
-                        {t('home.landing.cap3Kicker')}
+                        {copy.sections[2].kicker}
                     </div>
                     <h3 className={`${FONT_DISPLAY} text-[34px] font-bold leading-[1.18] tracking-[-0.02em]`}>
-                        {t('home.landing.cap3Title')}
+                        {copy.sections[2].title}
                     </h3>
-                    <p className="mt-[18px] text-[17.5px] leading-[1.62] text-[#5B6169]">{t('home.landing.cap3Desc')}</p>
+                    <p className="mt-[18px] text-[17.5px] leading-[1.62] text-[#5B6169]">{copy.sections[2].description}</p>
                     <BulletList
                         color="#34C759"
-                        items={[t('home.landing.cap3F1'), t('home.landing.cap3F2'), t('home.landing.cap3F3')]}
+                        items={copy.sections[2].features}
                     />
                 </div>
                 <div className="relative">

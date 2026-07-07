@@ -1,15 +1,11 @@
-'use client'
-
 import { Network } from 'lucide-react'
 
-import { useI18n } from '@/lib/i18n'
+import type { HomeLandingCopy } from '@/components/home/copy'
 import { Blob, FONT_DISPLAY, IconBlock, ScreenshotFrame } from '@/components/home/shared'
 
 const DIAGRAM_ENGINES = ['Mermaid', 'PlantUML', 'D2', 'Graphviz', 'Markmap', 'Excalidraw', 'draw.io'] as const
 
-export function DiagramsSection() {
-    const { t } = useI18n()
-
+export function DiagramsSection({ copy }: { copy: HomeLandingCopy['diagrams'] }) {
     return (
         <section id="diagrams" className="mt-24 border-y border-[#EDEFF2] bg-[#F7F8F9]">
             <div
@@ -36,7 +32,7 @@ export function DiagramsSection() {
                         <IconBlock color="#8B5CF6" Icon={Network} size={34} iconSize={17} />
                         <h2 className={`${FONT_DISPLAY} text-[32px] font-bold tracking-[-0.02em]`}>Diagrams</h2>
                     </div>
-                    <p className="mb-[26px] text-[17.5px] leading-[1.62] text-[#5B6169]">{t('home.landing.diaDesc')}</p>
+                    <p className="mb-[26px] text-[17.5px] leading-[1.62] text-[#5B6169]">{copy.description}</p>
                     <div className="flex flex-wrap gap-2.5">
                         {DIAGRAM_ENGINES.map((engine) => (
                             <span

@@ -1,22 +1,9 @@
-'use client'
-
 import { Zap } from 'lucide-react'
 
-import { useI18n } from '@/lib/i18n'
+import type { HomeLandingCopy } from '@/components/home/copy'
 import { Blob, FONT_DISPLAY, IconBlock, ScreenshotFrame } from '@/components/home/shared'
 
-export function TackSection() {
-    const { t } = useI18n()
-
-    const cards = [
-        ['Skills', t('home.landing.tackSkills')],
-        ['Tools', t('home.landing.tackTools')],
-        ['Workflows', t('home.landing.tackWorkflows')],
-        ['Memory', t('home.landing.tackMemory')],
-        ['Hooks', t('home.landing.tackHooks')],
-        ['LLM Config', t('home.landing.tackLlm')],
-    ] as const
-
+export function TackSection({ copy }: { copy: HomeLandingCopy['tack'] }) {
     return (
         <section
             id="tack"
@@ -27,14 +14,14 @@ export function TackSection() {
             <div>
                 <div className="mb-4 flex items-center gap-3">
                     <IconBlock color="#F43F5E" Icon={Zap} size={34} iconSize={17} />
-                    <h2 className={`${FONT_DISPLAY} text-[32px] font-bold tracking-[-0.02em]`}>{t('home.landing.tackTitle')}</h2>
+                    <h2 className={`${FONT_DISPLAY} text-[32px] font-bold tracking-[-0.02em]`}>{copy.title}</h2>
                 </div>
-                <p className="mb-7 text-[17.5px] leading-[1.62] text-[#5B6169]">{t('home.landing.tackDesc')}</p>
+                <p className="mb-7 text-[17.5px] leading-[1.62] text-[#5B6169]">{copy.description}</p>
                 <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
-                    {cards.map(([title, description]) => (
-                        <div key={title} className="rounded-xl border border-[#E7E9EC] px-[18px] py-4">
-                            <div className="text-base font-bold">{title}</div>
-                            <div className="mt-1 text-[13.5px] text-[#8A9099]">{description}</div>
+                    {copy.cards.map((card) => (
+                        <div key={card.title} className="rounded-xl border border-[#E7E9EC] px-[18px] py-4">
+                            <div className="text-base font-bold">{card.title}</div>
+                            <div className="mt-1 text-[13.5px] text-[#8A9099]">{card.description}</div>
                         </div>
                     ))}
                 </div>

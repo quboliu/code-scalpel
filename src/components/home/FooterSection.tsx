@@ -1,11 +1,7 @@
-'use client'
-
-import { useI18n } from '@/lib/i18n'
+import type { HomeLandingCopy } from '@/components/home/copy'
 import { FONT_DISPLAY, FooterColumn, LogoMark } from '@/components/home/shared'
 
-export function FooterSection() {
-    const { t } = useI18n()
-
+export function FooterSection({ copy }: { copy: HomeLandingCopy['footer'] }) {
     return (
         <footer className="border-t border-[#EDEFF2] bg-white">
             <div
@@ -19,11 +15,11 @@ export function FooterSection() {
                         <span className={`${FONT_DISPLAY} text-[17px] font-bold`}>Code Scalpel</span>
                     </div>
                     <p className="max-w-[300px] text-[14.5px] leading-[1.6] text-[#8A9099]">
-                        {t('home.landing.footTagline')}
+                        {copy.tagline}
                     </p>
                 </div>
                 <FooterColumn
-                    title={t('home.landing.footProduct')}
+                    title={copy.productTitle}
                     links={[
                         ['Code', '#capabilities'],
                         ['Diagrams', '#diagrams'],
@@ -32,19 +28,19 @@ export function FooterSection() {
                     ]}
                 />
                 <FooterColumn
-                    title={t('home.landing.footHuman')}
+                    title={copy.humanTitle}
                     links={[
-                        [t('home.landing.footHuman1'), '#capabilities'],
-                        [t('home.landing.footHuman2'), '#capabilities'],
-                        [t('home.landing.footHuman3'), '#capabilities'],
+                        [copy.humanLinks[0], '#capabilities'],
+                        [copy.humanLinks[1], '#capabilities'],
+                        [copy.humanLinks[2], '#capabilities'],
                     ]}
                 />
                 <FooterColumn
-                    title={t('home.landing.footAgent')}
+                    title={copy.agentTitle}
                     links={[
-                        [t('home.landing.footAgent1'), '#capabilities'],
-                        [t('home.landing.footAgent2'), '#capabilities'],
-                        [t('home.landing.footAgent3'), '#capabilities'],
+                        [copy.agentLinks[0], '#capabilities'],
+                        [copy.agentLinks[1], '#capabilities'],
+                        [copy.agentLinks[2], '#capabilities'],
                     ]}
                 />
             </div>
@@ -54,7 +50,7 @@ export function FooterSection() {
                     max-[640px]:!items-start max-[640px]:!px-[18px] max-[640px]:flex-col"
             >
                 <span className="text-[13.5px] text-[#9AA0A8]">© 2026 Code Scalpel</span>
-                <span className="text-[13.5px] text-[#9AA0A8]">{t('home.landing.footMotto')}</span>
+                <span className="text-[13.5px] text-[#9AA0A8]">{copy.motto}</span>
             </div>
         </footer>
     )

@@ -1,14 +1,11 @@
-'use client'
+import { Activity, ArrowRight, Code2, FileText, LayoutGrid, Network, PenTool, Zap } from 'lucide-react'
 
-import { Activity, ArrowRight, Code2, FileText, Globe2, LayoutGrid, Network, PenTool, Zap } from 'lucide-react'
-
-import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import type { HomeLandingCopy } from '@/components/home/copy'
+import { LanguageToggle } from '@/components/home/LanguageToggle'
 import { FONT_DISPLAY, HeroIllustration, HOVER_TRANSITION, IconBlock, LogoMark, NavLink } from '@/components/home/shared'
 
-export function HeroSection() {
-    const { t, locale, setLocale } = useI18n()
-
+export function HeroSection({ copy }: { copy: HomeLandingCopy['hero'] }) {
     return (
         <>
             <header className="sticky top-0 z-50 border-b border-[#EDEFF2] bg-[rgba(255,255,255,0.88)] backdrop-blur-[12px]">
@@ -38,19 +35,9 @@ export function HeroSection() {
                     </nav>
 
                     <div className="flex shrink-0 items-center gap-[13px] max-[1120px]:gap-2 max-[640px]:w-full max-[640px]:justify-between">
-                        <button
-                            type="button"
-                            onClick={() => setLocale(locale === 'zh' ? 'en' : 'zh')}
-                            className={cn(
-                                'inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E7E9EC] bg-transparent px-[13px] py-[7px] text-[13px] font-semibold text-[#16171A] hover:border-[#16171A]',
-                                HOVER_TRANSITION
-                            )}
-                        >
-                            <Globe2 size={14} strokeWidth={1.5} />
-                            {locale === 'zh' ? 'EN' : t('common.chinese')}
-                        </button>
+                        <LanguageToggle />
                         <a href="#top" className="text-[14.5px] font-medium text-[#5B6169] no-underline max-[640px]:hidden">
-                            {t('home.landing.navDocs')}
+                            {copy.navDocs}
                         </a>
                         <a
                             href="/login?redirect=/codesets"
@@ -59,7 +46,7 @@ export function HeroSection() {
                                 HOVER_TRANSITION
                             )}
                         >
-                            {t('home.landing.navOpen')}
+                            {copy.navOpen}
                             <ArrowRight size={13} strokeWidth={1.9} />
                         </a>
                     </div>
@@ -75,22 +62,22 @@ export function HeroSection() {
                 <div>
                     <div className="mb-[26px] inline-flex items-center gap-[9px] rounded-full bg-[#F4F5F7] px-3.5 py-[7px] text-[13px] font-semibold text-[#5B6169]">
                         <span className="h-[7px] w-[7px] rounded-full bg-[#E85F2A]" />
-                        {t('home.landing.heroBadge')}
+                        {copy.badge}
                     </div>
                     <h1
                         className={`${FONT_DISPLAY} text-[54px] font-bold leading-[1.12] tracking-[-0.02em] text-[#16171A]
                             max-[900px]:text-[40px] max-[640px]:!text-[34px]`}
                     >
-                        <span className="whitespace-nowrap max-[640px]:whitespace-normal">{t('home.landing.heroTitleA')}</span>
+                        <span className="whitespace-nowrap max-[640px]:whitespace-normal">{copy.titleA}</span>
                         <br />
-                        {t('home.landing.heroTitleB')}
+                        {copy.titleB}
                     </h1>
                     <p className="mt-[26px] max-w-[520px] text-[18.5px] leading-[1.62] text-[#5B6169]">
-                        {t('home.landing.heroSub1')}
-                        <b className="font-bold text-[#16171A]">{t('home.landing.heroBoldHuman')}</b>
-                        {t('home.landing.heroSub2')}
-                        <b className="font-bold text-[#16171A]">{t('home.landing.heroBoldAgent')}</b>
-                        {t('home.landing.heroSub3')}
+                        {copy.sub1}
+                        <b className="font-bold text-[#16171A]">{copy.boldHuman}</b>
+                        {copy.sub2}
+                        <b className="font-bold text-[#16171A]">{copy.boldAgent}</b>
+                        {copy.sub3}
                     </p>
                     <div className="mt-[34px] flex flex-wrap items-center gap-[22px]">
                         <a
@@ -98,7 +85,7 @@ export function HeroSection() {
                             className="inline-flex items-center gap-[9px] rounded-full bg-[#16171A] px-[26px] py-[15px] text-base font-semibold text-white no-underline shadow-[0_6px_18px_rgba(22,23,26,0.18)] [transition:transform_180ms_ease,box-shadow_180ms_ease] hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(22,23,26,0.25)]"
                         >
                             <IconBlock color="#3B82F6" Icon={Code2} size={20} iconSize={12} />
-                            {t('home.landing.heroCta1')}
+                            {copy.cta1}
                         </a>
                         <a
                             href="/codesets"
@@ -107,7 +94,7 @@ export function HeroSection() {
                                 HOVER_TRANSITION
                             )}
                         >
-                            {t('home.landing.heroCta2')}
+                            {copy.cta2}
                             <ArrowRight size={15} strokeWidth={1.9} />
                         </a>
                     </div>
