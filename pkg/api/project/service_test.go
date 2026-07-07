@@ -33,7 +33,7 @@ func TestCreateGitURLProjectImportsSourceArchive(t *testing.T) {
 	db := newProjectServiceTestDB(t)
 	ownerID := uuid.New()
 	importer := &fakeSourceImporter{}
-	svc := NewService(db, importer)
+	svc := NewService(NewGormRepository(db), importer)
 
 	project, err := svc.CreateWithContext(context.Background(), ownerID, CreateProjectRequest{
 		Name:       "gin",
@@ -65,7 +65,7 @@ func TestCreateGitURLProjectImportsSourceArchive(t *testing.T) {
 
 func TestCreateGitURLProjectRequiresSourceURL(t *testing.T) {
 	db := newProjectServiceTestDB(t)
-	svc := NewService(db, &fakeSourceImporter{})
+	svc := NewService(NewGormRepository(db), &fakeSourceImporter{})
 
 	_, err := svc.CreateWithContext(context.Background(), uuid.New(), CreateProjectRequest{
 		Name:       "missing-source",
@@ -81,7 +81,7 @@ func TestCreateGitURLProjectRequiresSourceURL(t *testing.T) {
 func TestCreateGitURLProjectDeletesVisibleRowWhenImportFails(t *testing.T) {
 	db := newProjectServiceTestDB(t)
 	importer := &fakeSourceImporter{err: errors.New("download failed")}
-	svc := NewService(db, importer)
+	svc := NewService(NewGormRepository(db), importer)
 
 	_, err := svc.CreateWithContext(context.Background(), uuid.New(), CreateProjectRequest{
 		Name:       "bad-source",
@@ -136,7 +136,7 @@ func TestListWithFilterReturnsFacetMetadataAndSorts(t *testing.T) {
 		"hot_libraries": []map[string]any{{"name": "fiber", "entity_count": 10}},
 	})
 
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	items, total, err := svc.ListWithFilter(ownerID, ListProjectsQuery{
 		Page:        1,
 		PageSize:    10,
@@ -218,6 +218,8 @@ func newProjectServiceTestDB(t *testing.T) *gorm.DB {
 		source_type text not null,
 		source_url text,
 		language text,
+		latest_successful_run_id text,
+		latest_successful_completed_at datetime,
 		created_at datetime,
 		updated_at datetime,
 		deleted_at datetime

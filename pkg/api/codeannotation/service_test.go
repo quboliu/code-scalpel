@@ -16,7 +16,7 @@ import (
 
 func TestCodeAnnotationCRUDOwnerScoped(t *testing.T) {
 	db := newCodeAnnotationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	ctx := context.Background()
 	ownerID := uuid.New()
 	projectID := uuid.New()
@@ -74,7 +74,7 @@ func TestCodeAnnotationCRUDOwnerScoped(t *testing.T) {
 
 func TestCodeAnnotationRejectsNonOwnerEvenForPublicProject(t *testing.T) {
 	db := newCodeAnnotationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	projectID := uuid.New()
 	ownerID := uuid.New()
 	otherID := uuid.New()
@@ -97,7 +97,7 @@ func TestCodeAnnotationRejectsNonOwnerEvenForPublicProject(t *testing.T) {
 
 func TestCodeAnnotationValidation(t *testing.T) {
 	db := newCodeAnnotationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	projectID := uuid.New()
 	ownerID := uuid.New()
 	insertCodeAnnotationProject(t, db, projectID, ownerID, models.VisibilityPrivate)

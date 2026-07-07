@@ -26,11 +26,11 @@ var (
 )
 
 type Service struct {
-	db *gorm.DB
+	repo Repository
 }
 
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
 }
 
 func (s *Service) List(ctx context.Context, projectID, userID uuid.UUID, filePath string) ([]models.CodeAnnotation, error) {
@@ -38,22 +38,16 @@ func (s *Service) List(ctx context.Context, projectID, userID uuid.UUID, filePat
 		return nil, err
 	}
 
-	query := s.db.WithContext(ctx).
-		Where("project_id = ?", projectID).
-		Order("file_path ASC, start_line ASC, created_at ASC")
+	clean := ""
 	if strings.TrimSpace(filePath) != "" {
-		clean, err := cleanCodePath(filePath)
+		c, err := cleanCodePath(filePath)
 		if err != nil {
 			return nil, err
 		}
-		query = query.Where("file_path = ?", clean)
+		clean = c
 	}
 
-	var items []models.CodeAnnotation
-	if err := query.Find(&items).Error; err != nil {
-		return nil, err
-	}
-	return items, nil
+	return s.repo.ListByProject(ctx, projectID, clean)
 }
 
 func (s *Service) Create(ctx context.Context, projectID, userID uuid.UUID, req CreateRequest) (*models.CodeAnnotation, error) {
@@ -84,7 +78,7 @@ func (s *Service) Create(ctx context.Context, projectID, userID uuid.UUID, req C
 		CreatedBy:        userID,
 		UpdatedBy:        userID,
 	}
-	if err := s.db.WithContext(ctx).Create(&annotation).Error; err != nil {
+	if err := s.repo.Create(ctx, &annotation); err != nil {
 		return nil, err
 	}
 	return &annotation, nil
@@ -95,10 +89,8 @@ func (s *Service) Update(ctx context.Context, projectID, userID, annotationID uu
 		return nil, err
 	}
 
-	var annotation models.CodeAnnotation
-	if err := s.db.WithContext(ctx).
-		Where("id = ? AND project_id = ?", annotationID, projectID).
-		First(&annotation).Error; err != nil {
+	annotation, err := s.repo.FindByIDForProject(ctx, annotationID, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrAnnotationNotFound
 		}
@@ -149,31 +141,29 @@ func (s *Service) Update(ctx context.Context, projectID, userID, annotationID uu
 	}
 	annotation.UpdatedBy = userID
 
-	if err := s.db.WithContext(ctx).Save(&annotation).Error; err != nil {
+	if err := s.repo.Save(ctx, annotation); err != nil {
 		return nil, err
 	}
-	return &annotation, nil
+	return annotation, nil
 }
 
 func (s *Service) Delete(ctx context.Context, projectID, userID, annotationID uuid.UUID) error {
 	if _, err := s.loadOwnedProject(ctx, projectID, userID); err != nil {
 		return err
 	}
-	res := s.db.WithContext(ctx).
-		Where("id = ? AND project_id = ?", annotationID, projectID).
-		Delete(&models.CodeAnnotation{})
-	if res.Error != nil {
-		return res.Error
+	rows, err := s.repo.DeleteByIDForProject(ctx, annotationID, projectID)
+	if err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
+	if rows == 0 {
 		return ErrAnnotationNotFound
 	}
 	return nil
 }
 
 func (s *Service) loadOwnedProject(ctx context.Context, projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.FindProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -182,7 +172,7 @@ func (s *Service) loadOwnedProject(ctx context.Context, projectID, userID uuid.U
 	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrNotAuthorized
 	}
-	return &project, nil
+	return project, nil
 }
 
 type normalizedAnchor struct {

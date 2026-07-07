@@ -241,8 +241,8 @@ func (r *Router) buildServices(infra apiInfra) *apiServices {
 func (r *Router) buildCoreServices(svc *apiServices) {
 	// Create services
 	svc.authService = auth.NewService(r.db, r.cfg.JWT)
-	svc.projectService = project.NewService(r.db, project.NewGitHubSourceImporter(r.s3Client))
-	svc.jobService = job.NewService(r.db, job.NewS3SourceArchiveFingerprinter(r.s3Client))
+	svc.projectService = project.NewService(project.NewGormRepository(r.db), project.NewGitHubSourceImporter(r.s3Client))
+	svc.jobService = job.NewService(job.NewGormRepository(r.db), job.NewS3SourceArchiveFingerprinter(r.s3Client))
 	svc.observabilityService = observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
 	// 布局重建已改为「server 入队 layout_rebuild job → worker 执行」（方案二）。
 	// API server 跑 distroless 镜像、起不了 ELK 的 node 子进程，故此处不再注入
@@ -359,7 +359,7 @@ func (r *Router) buildAssetServices(svc *apiServices) {
 	generationService := generation.NewService(r.db, r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
 	svc.generationService = generationService
 	svc.profileService = profile.NewService(r.db)
-	svc.codeAnnotationService = codeannotationapi.NewService(r.db)
+	svc.codeAnnotationService = codeannotationapi.NewService(codeannotationapi.NewGormRepository(r.db))
 	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
 	svc.artifactService = artifactapi.NewService(r.db, artifactapi.NewGenerationRevisionRunCreator(generationService), artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
 		WithOrchestrator(artifactOrchestrator).

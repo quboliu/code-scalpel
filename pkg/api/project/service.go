@@ -25,7 +25,7 @@ var (
 
 // Service handles project business logic.
 type Service struct {
-	db             *gorm.DB
+	repo           Repository
 	sourceImporter SourceImporter
 }
 
@@ -47,12 +47,12 @@ type ListProjectsQuery struct {
 }
 
 // NewService creates a new project service.
-func NewService(db *gorm.DB, importers ...SourceImporter) *Service {
+func NewService(repo Repository, importers ...SourceImporter) *Service {
 	var importer SourceImporter
 	if len(importers) > 0 {
 		importer = importers[0]
 	}
-	return &Service{db: db, sourceImporter: importer}
+	return &Service{repo: repo, sourceImporter: importer}
 }
 
 // SourceImportError wraps failures that happen after the project row has been
@@ -96,17 +96,17 @@ func (s *Service) CreateWithContext(ctx context.Context, ownerID uuid.UUID, req 
 		Language:    req.Language,
 	}
 
-	if err := s.db.Create(&project).Error; err != nil {
+	if err := s.repo.Create(ctx, &project); err != nil {
 		return nil, err
 	}
 
 	if project.SourceType == models.SourceTypeGitURL {
 		if s.sourceImporter == nil {
-			_ = s.db.Delete(&project).Error
+			_ = s.repo.Delete(ctx, project.ID)
 			return nil, ErrSourceImportUnavailable
 		}
 		if err := s.sourceImporter.ImportSource(ctx, project.ID, project.SourceURL); err != nil {
-			_ = s.db.Delete(&project).Error
+			_ = s.repo.Delete(ctx, project.ID)
 			return nil, &SourceImportError{Err: err}
 		}
 	}
@@ -116,8 +116,8 @@ func (s *Service) CreateWithContext(ctx context.Context, ownerID uuid.UUID, req 
 
 // GetByID retrieves a project by ID.
 func (s *Service) GetByID(projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.FindByID(context.Background(), projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -129,7 +129,7 @@ func (s *Service) GetByID(projectID, userID uuid.UUID) (*models.Project, error) 
 		return nil, ErrNotAuthorized
 	}
 
-	return &project, nil
+	return project, nil
 }
 
 // List retrieves projects for a user. Backward-compatible wrapper over
@@ -159,34 +159,20 @@ func (s *Service) ListWithQuery(userID uuid.UUID, page, pageSize int, includePub
 }
 
 func (s *Service) ListWithFilter(userID uuid.UUID, filter ListProjectsQuery) ([]ProjectListItem, int64, error) {
-	var projects []models.Project
+	ctx := context.Background()
 
-	query := s.db.Model(&models.Project{})
-
-	// Owner-scoped visibility (Fork-first): own assets, plus public ones when asked.
-	if filter.IncludePublic {
-		clause, args := assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Clause()
-		query = query.Where(clause, args...)
-	} else {
-		clause, args := assets.Scope("").Own(userID).Clause()
-		query = query.Where(clause, args...)
-	}
-
-	if q := strings.TrimSpace(filter.Q); q != "" {
-		query = query.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(q)+"%")
-	}
-	if values := parseCSVSet(filter.Visibility); len(values) > 0 {
-		query = query.Where("visibility IN ?", values)
-	}
-	if values := parseCSVSet(filter.SourceType); len(values) > 0 {
-		query = query.Where("source_type IN ?", values)
-	}
-
-	if err := query.Find(&projects).Error; err != nil {
+	projects, err := s.repo.FindForOwner(ctx, ProjectQueryFilter{
+		OwnerID:       userID,
+		IncludePublic: filter.IncludePublic,
+		Q:             filter.Q,
+		Visibilities:  parseCSVSet(filter.Visibility),
+		SourceTypes:   parseCSVSet(filter.SourceType),
+	})
+	if err != nil {
 		return nil, 0, err
 	}
 
-	metadata, err := s.loadProjectListMetadata(projects)
+	metadata, err := s.loadProjectListMetadata(ctx, projects)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -226,7 +212,7 @@ func (s *Service) ListWithFilter(userID uuid.UUID, filter ListProjectsQuery) ([]
 	return items[start:end], total, nil
 }
 
-func (s *Service) loadProjectListMetadata(projects []models.Project) (map[uuid.UUID]ProjectListMetadata, error) {
+func (s *Service) loadProjectListMetadata(ctx context.Context, projects []models.Project) (map[uuid.UUID]ProjectListMetadata, error) {
 	result := make(map[uuid.UUID]ProjectListMetadata, len(projects))
 	if len(projects) == 0 {
 		return result, nil
@@ -241,13 +227,13 @@ func (s *Service) loadProjectListMetadata(projects []models.Project) (map[uuid.U
 			Host:           hostFromSourceURL(project.SourceURL),
 		}
 	}
-	if err := s.addJobMetadata(result, ids); err != nil {
+	if err := s.addJobMetadata(ctx, result, ids); err != nil {
 		return nil, err
 	}
-	if err := s.addFingerprintMetadata(result, ids); err != nil {
+	if err := s.addFingerprintMetadata(ctx, result, ids); err != nil {
 		return nil, err
 	}
-	if err := s.addInsightMetadata(result, ids); err != nil {
+	if err := s.addInsightMetadata(ctx, result, ids); err != nil {
 		return nil, err
 	}
 	for id, meta := range result {
@@ -262,12 +248,8 @@ func (s *Service) loadProjectListMetadata(projects []models.Project) (map[uuid.U
 	return result, nil
 }
 
-func (s *Service) addJobMetadata(result map[uuid.UUID]ProjectListMetadata, ids []uuid.UUID) error {
-	var jobs []models.Job
-	err := s.db.
-		Where("project_id IN ? AND job_type = ?", ids, models.JobTypeCodeAnalysis).
-		Order("project_id ASC, created_at DESC, updated_at DESC").
-		Find(&jobs).Error
+func (s *Service) addJobMetadata(ctx context.Context, result map[uuid.UUID]ProjectListMetadata, ids []uuid.UUID) error {
+	jobs, err := s.repo.FindJobsByProjectIDs(ctx, ids, models.JobTypeCodeAnalysis)
 	if err != nil {
 		if isOptionalListMetadataError(err) {
 			return nil
@@ -291,12 +273,8 @@ func (s *Service) addJobMetadata(result map[uuid.UUID]ProjectListMetadata, ids [
 	return nil
 }
 
-func (s *Service) addFingerprintMetadata(result map[uuid.UUID]ProjectListMetadata, ids []uuid.UUID) error {
-	var rows []models.ProjectFileFingerprint
-	err := s.db.
-		Select("project_id", "file_path", "language").
-		Where("project_id IN ?", ids).
-		Find(&rows).Error
+func (s *Service) addFingerprintMetadata(ctx context.Context, result map[uuid.UUID]ProjectListMetadata, ids []uuid.UUID) error {
+	rows, err := s.repo.FindFingerprintsByProjectIDs(ctx, ids)
 	if err != nil {
 		if isOptionalListMetadataError(err) {
 			return nil
@@ -322,12 +300,8 @@ func (s *Service) addFingerprintMetadata(result map[uuid.UUID]ProjectListMetadat
 	return nil
 }
 
-func (s *Service) addInsightMetadata(result map[uuid.UUID]ProjectListMetadata, ids []uuid.UUID) error {
-	var snapshots []models.GraphInsightSnapshot
-	err := s.db.
-		Where("project_id IN ?", ids).
-		Order("project_id ASC, built_at DESC, updated_at DESC").
-		Find(&snapshots).Error
+func (s *Service) addInsightMetadata(ctx context.Context, result map[uuid.UUID]ProjectListMetadata, ids []uuid.UUID) error {
+	snapshots, err := s.repo.FindInsightSnapshotsByProjectIDs(ctx, ids)
 	if err != nil {
 		if isOptionalListMetadataError(err) {
 			return nil
@@ -624,8 +598,10 @@ func isOptionalListMetadataError(err error) bool {
 
 // Update updates a project.
 func (s *Service) Update(projectID, userID uuid.UUID, req UpdateProjectRequest) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	ctx := context.Background()
+
+	project, err := s.repo.FindByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -650,23 +626,26 @@ func (s *Service) Update(projectID, userID uuid.UUID, req UpdateProjectRequest) 
 	}
 
 	if len(updates) > 0 {
-		if err := s.db.Model(&project).Updates(updates).Error; err != nil {
+		if err := s.repo.UpdateFields(ctx, projectID, updates); err != nil {
 			return nil, err
 		}
 	}
 
 	// Reload project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	reloaded, err := s.repo.FindByID(ctx, projectID)
+	if err != nil {
 		return nil, err
 	}
 
-	return &project, nil
+	return reloaded, nil
 }
 
 // Delete soft-deletes a project.
 func (s *Service) Delete(projectID, userID uuid.UUID) error {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	ctx := context.Background()
+
+	project, err := s.repo.FindByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrProjectNotFound
 		}
@@ -678,5 +657,5 @@ func (s *Service) Delete(projectID, userID uuid.UUID) error {
 		return ErrNotAuthorized
 	}
 
-	return s.db.Delete(&project).Error
+	return s.repo.Delete(ctx, projectID)
 }

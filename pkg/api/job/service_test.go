@@ -31,7 +31,7 @@ func TestCreateZipUploadJobStoresCurrentSourceFingerprint(t *testing.T) {
 	ownerID := uuid.New()
 	insertJobServiceProject(t, db, projectID, ownerID, models.SourceTypeZipUpload)
 	source := &fakeSourceArchive{fingerprint: "etag-1:42"}
-	svc := NewService(db, source)
+	svc := NewService(NewGormRepository(db), source)
 
 	job, err := svc.Create(projectID, ownerID, CreateJobRequest{Language: "go"})
 	if err != nil {
@@ -69,7 +69,7 @@ func TestCreateRejectsUnchangedSourceArchive(t *testing.T) {
 	insertJobServiceProject(t, db, projectID, ownerID, models.SourceTypeZipUpload)
 	lastSuccessfulID := insertJobServiceJob(t, db, projectID, models.JobStatusSuccess, "go", "etag-1:42")
 	source := &fakeSourceArchive{fingerprint: "etag-1:42"}
-	svc := NewService(db, source)
+	svc := NewService(NewGormRepository(db), source)
 
 	_, err := svc.Create(projectID, ownerID, CreateJobRequest{Language: "go"})
 	var unchanged *SourceUnchangedError
@@ -94,7 +94,7 @@ func TestCreateForceAllowsUnchangedSourceArchive(t *testing.T) {
 	insertJobServiceProject(t, db, projectID, ownerID, models.SourceTypeZipUpload)
 	insertJobServiceJob(t, db, projectID, models.JobStatusSuccess, "go", "etag-1:42")
 	source := &fakeSourceArchive{fingerprint: "etag-1:42"}
-	svc := NewService(db, source)
+	svc := NewService(NewGormRepository(db), source)
 
 	job, err := svc.Create(projectID, ownerID, CreateJobRequest{Language: "go", Force: true})
 	if err != nil {
@@ -114,7 +114,7 @@ func TestCreateIgnoresActiveDeepEnrichmentJobConflict(t *testing.T) {
 	ownerID := uuid.New()
 	insertJobServiceProject(t, db, projectID, ownerID, models.SourceTypeGitURL)
 	insertJobServiceTypedJob(t, db, projectID, models.JobStatusProcessing, models.JobTypeCodeAnalysisDeepEnrich, "rust", "")
-	svc := NewService(db, nil)
+	svc := NewService(NewGormRepository(db), nil)
 
 	job, err := svc.Create(projectID, ownerID, CreateJobRequest{Language: "rust"})
 	if err != nil {
@@ -135,7 +135,7 @@ func TestCreateSourceUnchangedIgnoresDeepEnrichmentSuccess(t *testing.T) {
 	insertJobServiceProject(t, db, projectID, ownerID, models.SourceTypeZipUpload)
 	insertJobServiceTypedJob(t, db, projectID, models.JobStatusSuccess, models.JobTypeCodeAnalysisDeepEnrich, "python", "etag-1:42")
 	source := &fakeSourceArchive{fingerprint: "etag-1:42"}
-	svc := NewService(db, source)
+	svc := NewService(NewGormRepository(db), source)
 
 	job, err := svc.Create(projectID, ownerID, CreateJobRequest{Language: "python"})
 	if err != nil {
