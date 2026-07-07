@@ -1,0 +1,197 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { RefreshCcw } from 'lucide-react'
+import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import type { DiagramSetRow } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+import {
+    RENDERABLE_ENGINES,
+    TAG_NOISE,
+    colsFor,
+    diagramThumbUrl,
+    engineDot,
+    engineLabel,
+    sourceLabel,
+    tagColorForDiagram,
+} from './diagram-sets-model'
+
+export function DiagramSkeletonMasonry({ count = 9 }: { count?: number }) {
+    const items = Array.from({ length: count }, (_, index) => ({
+        id: `skel-${index}`,
+        height: 140 + ((index * 53) % 180),
+    }))
+    return (
+        <div className="flex items-start gap-4">
+            {[0, 1, 2].map((column) => (
+                <div key={column} className="flex min-w-0 flex-1 flex-col gap-4">
+                    {items.filter((_, index) => index % 3 === column).map((item) => (
+                        <div key={item.id} className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900" style={{ height: item.height }}>
+                            <div className="h-full w-full animate-pulse bg-gray-100 dark:bg-gray-900" />
+                        </div>
+                    ))}
+                </div>
+            ))}
+        </div>
+    )
+}
+
+export function DiagramMasonry({
+    items,
+    onOpen,
+    onReindex,
+}: {
+    items: DiagramSetRow[]
+    onOpen: (diagram: DiagramSetRow) => void
+    onReindex: (diagram: DiagramSetRow) => void
+}) {
+    const ref = useRef<HTMLDivElement>(null)
+    const [cols, setCols] = useState(3)
+
+    useEffect(() => {
+        const el = ref.current
+        if (!el) return
+        const measure = () => {
+            const width = el.clientWidth
+            if (width) setCols(colsFor(width))
+        }
+        measure()
+        const observer = new ResizeObserver(measure)
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [])
+
+    const columns: DiagramSetRow[][] = Array.from({ length: cols }, () => [])
+    items.forEach((diagram, index) => columns[index % cols].push(diagram))
+
+    return (
+        <div ref={ref} className="flex items-start gap-4">
+            {columns.map((column, index) => (
+                <div key={index} className="flex min-w-0 flex-1 flex-col gap-4">
+                    {column.map((diagram) => (
+                        <DiagramTile
+                            key={diagram.id}
+                            diagram={diagram}
+                            onOpen={() => onOpen(diagram)}
+                            onReindex={() => onReindex(diagram)}
+                        />
+                    ))}
+                </div>
+            ))}
+        </div>
+    )
+}
+
+function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; onOpen: () => void; onReindex: () => void }) {
+    const thumbnail = diagramThumbUrl(diagram)
+    const renderable = RENDERABLE_ENGINES.has((diagram.engine || '').toLowerCase())
+    const [mode, setMode] = useState<'img' | 'render' | 'placeholder'>(thumbnail ? 'img' : renderable ? 'render' : 'placeholder')
+    const [thumbnailSrc, setThumbnailSrc] = useState<string | null>(null)
+    const visual = mode === 'img' || mode === 'render'
+
+    useEffect(() => {
+        if (!thumbnail) {
+            setThumbnailSrc(null)
+            setMode(renderable ? 'render' : 'placeholder')
+            return
+        }
+
+        let active = true
+        let objectUrl: string | null = null
+        setMode('img')
+        setThumbnailSrc(null)
+
+        const token = typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
+        fetch(thumbnail, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+            .then((response) => {
+                if (!response.ok) throw new Error(`thumbnail ${response.status}`)
+                return response.blob()
+            })
+            .then((blob) => {
+                if (!active) return
+                objectUrl = URL.createObjectURL(blob)
+                setThumbnailSrc(objectUrl)
+            })
+            .catch(() => {
+                if (active) setMode(renderable ? 'render' : 'placeholder')
+            })
+
+        return () => {
+            active = false
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+        }
+    }, [renderable, thumbnail])
+
+    return (
+        <button
+            type="button"
+            onClick={onOpen}
+            className="group block w-full overflow-hidden rounded-xl border border-gray-200 bg-white text-left shadow-sm transition hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
+        >
+            <div className="relative max-h-[460px] overflow-hidden">
+                {mode === 'img' && thumbnailSrc ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={thumbnailSrc} alt={diagram.name} loading="lazy" onError={() => setMode(renderable ? 'render' : 'placeholder')} className="block w-full bg-white" />
+                ) : null}
+                {mode === 'render' ? (
+                    <GraphRenderer
+                        engine={diagram.engine as GraphEngine}
+                        source={diagram.source}
+                        interactionMode="static"
+                        errorMode="summary"
+                        className="cdg block w-full rounded-none border-0 bg-white p-1.5"
+                    />
+                ) : null}
+                {mode === 'placeholder' ? <DiagramPlaceholder diagram={diagram} /> : null}
+
+                {visual ? <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent transition-opacity group-hover:opacity-0 dark:from-gray-900" /> : null}
+                <button
+                    type="button"
+                    onClick={(event) => {
+                        event.stopPropagation()
+                        onReindex()
+                    }}
+                    className="absolute right-2 top-2 z-10 rounded-md bg-white/85 p-1.5 text-gray-400 opacity-0 shadow-sm backdrop-blur transition hover:bg-white hover:text-gray-900 group-hover:opacity-100 dark:bg-gray-950/80 dark:hover:bg-gray-900 dark:hover:text-gray-100"
+                    aria-label="Re-index"
+                    title="Re-index"
+                >
+                    <RefreshCcw className="h-3.5 w-3.5" />
+                </button>
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/25 to-transparent px-3 pb-2 pt-8 opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="truncate text-[13px] font-medium text-white">{diagram.name}</div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-white/80">
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: engineDot(diagram.engine) }} />
+                        {engineLabel(diagram.engine)}
+                        <span className="text-white/40">·</span>
+                        {sourceLabel(diagram.source_kind)}
+                    </div>
+                </div>
+            </div>
+        </button>
+    )
+}
+
+function DiagramPlaceholder({ diagram }: { diagram: DiagramSetRow }) {
+    const tags = diagram.tags.map((tag) => tag.tag).filter((tag) => !TAG_NOISE.has(tag.toLowerCase())).slice(0, 4)
+    return (
+        <div className="flex min-h-[150px] flex-col gap-2 bg-gradient-to-b from-gray-50 to-white p-4 dark:from-gray-900 dark:to-gray-950">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-gray-400">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: engineDot(diagram.engine) }} />
+                {engineLabel(diagram.engine)}
+            </div>
+            <div className="line-clamp-3 text-[15px] font-semibold text-gray-800 dark:text-gray-100">{diagram.name}</div>
+            {diagram.description ? <p className="line-clamp-2 text-xs text-gray-500">{diagram.description}</p> : null}
+            {tags.length > 0 ? (
+                <div className="mt-auto flex flex-wrap gap-1">
+                    {tags.map((tag) => {
+                        const color = tagColorForDiagram(tag)
+                        return (
+                            <span key={tag} className="rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: color.bg, color: color.fg }}>
+                                {tag}
+                            </span>
+                        )
+                    })}
+                </div>
+            ) : null}
+        </div>
+    )
+}
