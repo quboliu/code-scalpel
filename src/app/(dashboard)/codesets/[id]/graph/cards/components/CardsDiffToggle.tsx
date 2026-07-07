@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FilePlus2, GitCompare } from 'lucide-react'
 
 import styles from '../cards.module.css'
+import { buildCardsDiffToggleState } from '../lib/cardsDiffOverlay'
 import type { CardsLocale } from '../lib/locales'
 
 export function CardsDiffToggle({
@@ -26,7 +27,7 @@ export function CardsDiffToggle({
     const [sourceOpen, setSourceOpen] = useState(false)
     const [draft, setDraft] = useState('')
     const rootRef = useRef<HTMLDivElement | null>(null)
-    const hasDiff = changedCount > 0
+    const diffState = buildCardsDiffToggleState({ diffMode, changedCount, affectedCount })
 
     useEffect(() => {
         if (sourceOpen) setDraft(changedFiles.join('\n'))
@@ -63,15 +64,15 @@ export function CardsDiffToggle({
         <div className={styles.diffToggle} ref={rootRef}>
             <button
                 type="button"
-                className={diffMode && hasDiff ? styles.diffButtonActive : styles.diffButton}
+                className={diffState.overlayActive ? styles.diffButtonActive : styles.diffButton}
                 onClick={onToggle}
-                disabled={!hasDiff}
-                title={hasDiff ? (diffMode ? locale.diffToggle.hideOverlay : locale.diffToggle.showOverlay) : locale.diffToggle.noData}
+                disabled={!diffState.hasDiff}
+                title={diffState.hasDiff ? (diffState.overlayActive ? locale.diffToggle.hideOverlay : locale.diffToggle.showOverlay) : locale.diffToggle.noData}
                 data-testid="ua-cards-diff-toggle"
             >
                 <GitCompare />
                 <span>{locale.common.diff}</span>
-                <em>{diffMode && hasDiff ? 'ON' : 'OFF'}</em>
+                <em>{diffState.overlayActive ? 'ON' : 'OFF'}</em>
             </button>
             <button
                 type="button"
@@ -85,15 +86,15 @@ export function CardsDiffToggle({
                 <span>{locale.diffSource.source}</span>
                 <em>{changedFiles.length}</em>
             </button>
-            {diffMode && hasDiff && (
+            {diffState.overlayActive && (
                 <div className={styles.diffLegend} data-testid="ua-cards-diff-legend">
                     <span>
                         <i data-diff="changed" />
-                        {locale.diffToggle.changed} ({changedCount})
+                        {locale.diffToggle.changed} ({diffState.changedCount})
                     </span>
                     <span>
                         <i data-diff="affected" />
-                        {locale.diffToggle.affected} ({affectedCount})
+                        {locale.diffToggle.affected} ({diffState.affectedCount})
                     </span>
                 </div>
             )}

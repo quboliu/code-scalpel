@@ -167,6 +167,73 @@ export function CardsExportMenu({
         updateOpen(false)
     }, [model, updateOpen])
 
+    const exportItems = [
+        {
+            id: 'graph-png',
+            testId: 'ua-cards-export-graph-png',
+            icon: <FileImage />,
+            title: locale.exportMenu.graphPng,
+            description: locale.exportMenu.graphPngDescription,
+            onClick: exportGraphPng,
+        },
+        {
+            id: 'graph-svg',
+            testId: 'ua-cards-export-graph-svg',
+            icon: <FileText />,
+            title: locale.exportMenu.graphSvg,
+            description: locale.exportMenu.graphSvgDescription,
+            onClick: exportGraphSvg,
+        },
+        {
+            id: 'graph-json',
+            testId: 'ua-cards-export-graph-json',
+            icon: <FileJson />,
+            title: locale.exportMenu.graphJson,
+            description: locale.exportMenu.graphJsonDescription,
+            onClick: exportGraphJson,
+        },
+        {
+            id: 'overview-json',
+            testId: 'ua-cards-export-overview-json',
+            icon: <FileJson />,
+            title: locale.exportMenu.overviewJson,
+            description: locale.exportMenu.overviewDescription,
+            onClick: exportOverview,
+        },
+        {
+            id: 'onboarding-md',
+            testId: 'ua-cards-export-onboarding-md',
+            icon: <FileText />,
+            title: locale.exportMenu.onboardingMarkdown,
+            description: locale.exportMenu.onboardingDescription,
+            onClick: exportOnboardingGuide,
+        },
+        ...(diffOverlay && diffOverlay.changedNodeIds.size > 0 ? [{
+            id: 'diff-md',
+            testId: 'ua-cards-export-diff-md',
+            icon: <FileText />,
+            title: locale.exportMenu.diffMarkdown,
+            description: locale.exportMenu.diffDescription,
+            onClick: exportDiffAnalysis,
+        }] : []),
+        {
+            id: 'nodes-csv',
+            testId: 'ua-cards-export-nodes-csv',
+            icon: <Table2 />,
+            title: locale.exportMenu.nodesCsv,
+            description: locale.exportMenu.nodesDescription,
+            onClick: exportNodes,
+        },
+        {
+            id: 'edges-csv',
+            testId: 'ua-cards-export-edges-csv',
+            icon: <Table2 />,
+            title: locale.exportMenu.edgesCsv,
+            description: locale.exportMenu.edgesDescription,
+            onClick: exportEdges,
+        },
+    ]
+
     return (
         <div className={styles.exportMenuRoot} ref={rootRef}>
             <button
@@ -181,64 +248,15 @@ export function CardsExportMenu({
             </button>
             {open && (
                 <div className={styles.exportMenu} data-testid="ua-cards-export-menu">
-                    <button type="button" className={styles.exportMenuItem} onClick={exportGraphPng} data-testid="ua-cards-export-graph-png">
-                        <FileImage />
-                        <span>
-                            <strong>{locale.exportMenu.graphPng}</strong>
-                            <em>{locale.exportMenu.graphPngDescription}</em>
-                        </span>
-                    </button>
-                    <button type="button" className={styles.exportMenuItem} onClick={exportGraphSvg} data-testid="ua-cards-export-graph-svg">
-                        <FileText />
-                        <span>
-                            <strong>{locale.exportMenu.graphSvg}</strong>
-                            <em>{locale.exportMenu.graphSvgDescription}</em>
-                        </span>
-                    </button>
-                    <button type="button" className={styles.exportMenuItem} onClick={exportGraphJson} data-testid="ua-cards-export-graph-json">
-                        <FileJson />
-                        <span>
-                            <strong>{locale.exportMenu.graphJson}</strong>
-                            <em>{locale.exportMenu.graphJsonDescription}</em>
-                        </span>
-                    </button>
-                    <button type="button" className={styles.exportMenuItem} onClick={exportOverview} data-testid="ua-cards-export-overview-json">
-                        <FileJson />
-                        <span>
-                            <strong>{locale.exportMenu.overviewJson}</strong>
-                            <em>{locale.exportMenu.overviewDescription}</em>
-                        </span>
-                    </button>
-                    <button type="button" className={styles.exportMenuItem} onClick={exportOnboardingGuide} data-testid="ua-cards-export-onboarding-md">
-                        <FileText />
-                        <span>
-                            <strong>{locale.exportMenu.onboardingMarkdown}</strong>
-                            <em>{locale.exportMenu.onboardingDescription}</em>
-                        </span>
-                    </button>
-                    {diffOverlay && diffOverlay.changedNodeIds.size > 0 && (
-                        <button type="button" className={styles.exportMenuItem} onClick={exportDiffAnalysis} data-testid="ua-cards-export-diff-md">
-                            <FileText />
+                    {exportItems.map((item) => (
+                        <button key={item.id} type="button" className={styles.exportMenuItem} onClick={item.onClick} data-testid={item.testId}>
+                            {item.icon}
                             <span>
-                                <strong>{locale.exportMenu.diffMarkdown}</strong>
-                                <em>{locale.exportMenu.diffDescription}</em>
+                                <strong>{item.title}</strong>
+                                <em>{item.description}</em>
                             </span>
                         </button>
-                    )}
-                    <button type="button" className={styles.exportMenuItem} onClick={exportNodes} data-testid="ua-cards-export-nodes-csv">
-                        <Table2 />
-                        <span>
-                            <strong>{locale.exportMenu.nodesCsv}</strong>
-                            <em>{locale.exportMenu.nodesDescription}</em>
-                        </span>
-                    </button>
-                    <button type="button" className={styles.exportMenuItem} onClick={exportEdges} data-testid="ua-cards-export-edges-csv">
-                        <Table2 />
-                        <span>
-                            <strong>{locale.exportMenu.edgesCsv}</strong>
-                            <em>{locale.exportMenu.edgesDescription}</em>
-                        </span>
-                    </button>
+                    ))}
                 </div>
             )}
         </div>

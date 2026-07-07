@@ -2,7 +2,7 @@ import type {
     CardsAccentSwatch,
     CardsHeadingFont,
     CardsThemePreset,
-} from '../components/hooks/useCardsTheme'
+} from './cardsThemeRegistry'
 
 type CardsThemeVariables = Record<`--${string}`, string>
 

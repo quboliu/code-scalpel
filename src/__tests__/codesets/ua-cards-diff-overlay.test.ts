@@ -13,6 +13,7 @@ import type {
 import {
     buildCardsDiffAnalysisMarkdown,
     buildCardsDiffOverlay,
+    buildCardsDiffToggleState,
     parseCardsDiffFilesFromSearch,
     parseCardsDiffFilesText,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
@@ -38,6 +39,29 @@ describe('ua cards diff overlay', () => {
             ./pkg/rag/context.go
             pkg/api/server.go; /pkg/rag/context.go, pkg/agent/tool.go
         `)).toEqual(['pkg/rag/context.go', 'pkg/api/server.go', 'pkg/agent/tool.go'])
+    })
+
+    it('builds stable diff toggle state from counts', () => {
+        expect(buildCardsDiffToggleState({
+            diffMode: true,
+            changedCount: 0,
+            affectedCount: 5,
+        })).toEqual({
+            hasDiff: false,
+            overlayActive: false,
+            changedCount: 0,
+            affectedCount: 5,
+        })
+        expect(buildCardsDiffToggleState({
+            diffMode: true,
+            changedCount: 2,
+            affectedCount: 5,
+        })).toEqual({
+            hasDiff: true,
+            overlayActive: true,
+            changedCount: 2,
+            affectedCount: 5,
+        })
     })
 
     it('marks changed files, visible symbols, ancestors, and one-hop affected endpoints', () => {

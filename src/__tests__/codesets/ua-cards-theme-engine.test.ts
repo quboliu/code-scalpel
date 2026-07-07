@@ -8,6 +8,10 @@ import {
     getCardsAccent,
     getCardsThemePreset,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme'
+import {
+    defaultThemeConfig,
+    readStoredThemeConfig,
+} from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeRegistry'
 
 describe('Cards theme engine UA parity', () => {
     it('exports UA color variables, derived accent variables, and Cards aliases', () => {
@@ -42,5 +46,32 @@ describe('Cards theme engine UA parity', () => {
 
     it('normalizes shorthand hex colors for derived variables', () => {
         expect(hexToRgb('#abc')).toBe('170, 187, 204')
+    })
+
+    it('normalizes stored theme config from legacy and structured values', () => {
+        expect(readStoredThemeConfig('light')).toEqual({
+            presetId: 'light-minimal',
+            accentId: 'indigo',
+            headingFont: 'serif',
+        })
+        expect(readStoredThemeConfig(JSON.stringify({
+            presetId: 'dark-ocean',
+            accentId: 'teal',
+            headingFont: 'mono',
+        }))).toEqual({
+            presetId: 'dark-ocean',
+            accentId: 'teal',
+            headingFont: 'mono',
+        })
+        expect(readStoredThemeConfig(JSON.stringify({
+            presetId: 'dark-ocean',
+            accentId: 'missing',
+            headingFont: 'bad',
+        }))).toEqual({
+            presetId: 'dark-ocean',
+            accentId: 'ocean',
+            headingFont: 'serif',
+        })
+        expect(readStoredThemeConfig('{bad')).toEqual(defaultThemeConfig())
     })
 })

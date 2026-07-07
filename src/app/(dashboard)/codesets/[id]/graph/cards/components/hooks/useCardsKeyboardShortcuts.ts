@@ -1,9 +1,8 @@
 import { useEffect } from 'react'
 
 import {
-    cardsShortcutById,
-    cardsShortcutMatches,
-    isCardsTextEntryTarget,
+    resolveCardsShortcut,
+    type CardsShortcutId,
 } from '../../lib/cardsShortcutRegistry'
 
 export function useCardsKeyboardShortcuts({
@@ -69,20 +68,22 @@ export function useCardsKeyboardShortcuts({
 }) {
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
-            const textEntry = isCardsTextEntryTarget(event.target)
-            if (matchesShortcut(event, 'commandPalette', textEntry)) {
+            const shortcutId = resolveCardsShortcut(event)
+            if (!shortcutId) return
+
+            if (shortcutId === 'commandPalette') {
                 event.preventDefault()
                 event.stopPropagation()
                 openCommandPalette()
                 return
             }
-            if (matchesShortcut(event, 'search', textEntry)) {
+            if (shortcutId === 'search') {
                 event.preventDefault()
                 event.stopPropagation()
                 openSearch()
                 return
             }
-            if (matchesShortcut(event, 'escape', textEntry)) {
+            if (shortcutId === 'escape') {
                 const consume = () => {
                     event.preventDefault()
                     event.stopPropagation()
@@ -118,47 +119,35 @@ export function useCardsKeyboardShortcuts({
                 closeSearch()
                 return
             }
-            if (matchesShortcut(event, 'help', textEntry)) {
+            if (shortcutId === 'help') {
                 event.preventDefault()
                 event.stopPropagation()
                 if (helpOpen) closeHelp()
                 else openHelp()
                 return
             }
-            if (matchesShortcut(event, 'tourNext', textEntry)) {
+            if (shortcutId === 'tourNext') {
                 event.preventDefault()
                 event.stopPropagation()
                 if (tourActive) onTourNext()
                 return
             }
-            if (matchesShortcut(event, 'tourPrevious', textEntry)) {
+            if (shortcutId === 'tourPrevious') {
                 event.preventDefault()
                 event.stopPropagation()
                 if (tourActive) onTourPrevious()
                 return
             }
-            if (matchesShortcut(event, 'toggleDiff', textEntry)) {
+            const handler = toolShortcutHandlers({
+                toggleDiffMode,
+                toggleFilterPanel,
+                toggleExportMenu,
+                openPathFinder,
+            })[shortcutId]
+            if (handler) {
                 event.preventDefault()
                 event.stopPropagation()
-                toggleDiffMode()
-                return
-            }
-            if (matchesShortcut(event, 'toggleFilter', textEntry)) {
-                event.preventDefault()
-                event.stopPropagation()
-                toggleFilterPanel()
-                return
-            }
-            if (matchesShortcut(event, 'toggleExport', textEntry)) {
-                event.preventDefault()
-                event.stopPropagation()
-                toggleExportMenu()
-                return
-            }
-            if (matchesShortcut(event, 'openPathFinder', textEntry)) {
-                event.preventDefault()
-                event.stopPropagation()
-                openPathFinder()
+                handler()
             }
         }
         document.addEventListener('keydown', onKey, true)
@@ -196,8 +185,21 @@ export function useCardsKeyboardShortcuts({
     ])
 }
 
-function matchesShortcut(event: KeyboardEvent, shortcutId: keyof typeof cardsShortcutById, textEntry: boolean): boolean {
-    const shortcut = cardsShortcutById[shortcutId]
-    if (textEntry && !shortcut.allowInTextEntry) return false
-    return cardsShortcutMatches(event, shortcut)
+function toolShortcutHandlers({
+    toggleDiffMode,
+    toggleFilterPanel,
+    toggleExportMenu,
+    openPathFinder,
+}: {
+    toggleDiffMode: () => void
+    toggleFilterPanel: () => void
+    toggleExportMenu: () => void
+    openPathFinder: () => void
+}): Partial<Record<CardsShortcutId, () => void>> {
+    return {
+        toggleDiff: toggleDiffMode,
+        toggleFilter: toggleFilterPanel,
+        toggleExport: toggleExportMenu,
+        openPathFinder,
+    }
 }

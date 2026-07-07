@@ -30,6 +30,10 @@ export interface CardsHelpShortcut {
     category: CardsShortcutCategory
 }
 
+export type CardsShortcutEvent = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'> & {
+    target?: EventTarget | null
+}
+
 export const CARDS_SHORTCUTS: CardsShortcutDefinition[] = [
     {
         id: 'escape',
@@ -117,6 +121,18 @@ export function cardsShortcutMatches(event: Pick<KeyboardEvent, 'key' | 'ctrlKey
         return false
     }
     return !event.altKey
+}
+
+export function resolveCardsShortcut(
+    event: CardsShortcutEvent,
+    textEntry = isCardsTextEntryTarget(event.target ?? null),
+    shortcuts: CardsShortcutDefinition[] = CARDS_SHORTCUTS,
+): CardsShortcutId | null {
+    const match = shortcuts.find((shortcut) => {
+        if (textEntry && !shortcut.allowInTextEntry) return false
+        return cardsShortcutMatches(event, shortcut)
+    })
+    return match?.id ?? null
 }
 
 function shortcutKeyMatches(event: Pick<KeyboardEvent, 'key' | 'shiftKey'>, shortcut: CardsShortcutDefinition): boolean {

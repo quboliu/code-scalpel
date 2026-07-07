@@ -200,3 +200,54 @@
 - command: git diff --cached --stat（Relationship staged diff 统计）
 - command: git commit -m "refactor(cards): extract relationship info"（提交 Relationship 切片）
 - command: git push（推送 Relationship 切片）
+- tool: update_plan（成功：Relationship 切片完成并推送，进入 Theme/Keyboard/Export/Diff）
+- command: git status --short --branch（Relationship 推送后状态，准备下一切片）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme.ts（读取主题 hook）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeEngine.ts（读取主题 engine）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsKeyboardShortcuts.ts（读取快捷键 hook）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsShortcutRegistry.ts（读取快捷键 registry）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsExportMenu.tsx（读取导出 UI）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExportPayloads.ts（读取导出 payload）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDiffToggle.tsx（读取 diff UI）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsDiffOverlay.ts（读取 diff hook）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay.ts（读取 diff model）
+- command: sed -n "260,620p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme.ts（读取主题 hook 剩余实现）
+- command: sed -n "300,760p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExportPayloads.ts（读取导出 payload 剩余实现）
+- command: rg -n "useCardsTheme|useCardsKeyboardShortcuts|CardsExportMenu|CardsDiffToggle|diffMode|exportMenu|themeConfig|toggleDiff|toggleExport|toggleFilter" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components src/app/(dashboard)/codesets/[id]/graph/cards/lib src/__tests__/codesets（查找工具整合点与测试）
+- command: sed -n "1,140p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsDashboardChrome.ts（读取 Cards chrome 状态 hook）
+- command: sed -n "360,440p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取工具快捷键整合点）
+- command: sed -n "1,150p" src/__tests__/codesets/ua-cards-keyboard-shortcuts.test.tsx（读取快捷键测试）
+- command: sed -n "1,140p" src/__tests__/codesets/ua-cards-shortcut-registry.test.tsx（读取 registry 测试）
+- command: sed -n "1,180p" src/__tests__/codesets/ua-cards-export-menu.test.ts（读取 export payload 测试）
+- command: sed -n "1,180p" src/__tests__/codesets/ua-cards-diff-overlay.test.ts（读取 diff overlay 测试）
+- command: sed -n "1,130p" src/__tests__/codesets/ua-cards-diff-source-toggle.test.tsx（读取 diff toggle 测试）
+- command: sed -n "1,220p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsCommandRegistry.tsx（读取 command registry 与工具 shortcut 重复点）
+- command: sed -n "1,360p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsCommandPalette.tsx（读取 command palette）
+- command: sed -n "200,330p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsHeader.tsx（读取 header 工具渲染）
+- tool: apply_patch（创建 Theme/Keyboard/Export/Diff 任务文档）
+- tool: apply_patch（新增 cardsThemeRegistry 并瘦身 useCardsTheme / cardsThemeEngine import）
+- tool: apply_patch（新增 resolveCardsShortcut 并改 useCardsKeyboardShortcuts 调度）
+- tool: apply_patch（新增 buildCardsDiffToggleState 并接入 CardsDiffToggle）
+- tool: apply_patch（CardsExportMenu 改用 item registry 渲染）
+- command: sed -n "1,220p" src/__tests__/codesets/ua-cards-theme-engine.test.ts（读取主题测试以追加 registry 断言）
+- tool: apply_patch（新增 theme registry / shortcut resolver / diff toggle state 测试）
+- tool: apply_patch（修正 shortcut resolver 测试事件对象）
+- command: npm run typecheck（Tooling 切片类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-theme-engine.test.ts src/__tests__/codesets/ua-cards-shortcut-registry.test.tsx src/__tests__/codesets/ua-cards-keyboard-shortcuts.test.tsx src/__tests__/codesets/ua-cards-export-menu.test.ts src/__tests__/codesets/ua-cards-diff-overlay.test.ts src/__tests__/codesets/ua-cards-diff-source-toggle.test.tsx（Tooling 重点测试）
+- command: git status --short（Tooling 切片状态复核）
+- command: git diff --stat（Tooling 切片 diff 统计）
+- command: git diff -- src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeRegistry.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsShortcutRegistry.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsKeyboardShortcuts.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsExportMenu.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDiffToggle.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay.ts（查看 Tooling 核心 diff）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Tooling 切片 Cards 子集回归）
+- command: npm run typecheck（Tooling 切片最终类型检查）
+- command: npm run test（Tooling 切片全量单元测试）
+- command: npm run lint（Tooling 切片 lint）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Tooling 切片生产构建）
+- tool: write_stdin（成功：等待 build session 79310 完成，build 退出码 0）
+- tool: apply_patch（新增 Tooling 切片验证与交付文档）
+- command: git status --short（Tooling 提交前状态）
+- command: git diff --stat（Tooling 提交前 diff 统计）
+- command: git add commands.md src/__tests__/codesets/ua-cards-diff-overlay.test.ts src/__tests__/codesets/ua-cards-shortcut-registry.test.tsx src/__tests__/codesets/ua-cards-theme-engine.test.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDiffToggle.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsExportMenu.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsKeyboardShortcuts.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsShortcutRegistry.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeEngine.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeRegistry.ts agentic/tasks/202607071740-cards-tooling-registry（stage Tooling 切片文件）
+- command: git status --short（Tooling stage 后状态）
+- command: git diff --cached --stat（Tooling staged diff 统计）
+- command: git commit -m "refactor(cards): consolidate tooling registries"（提交 Tooling 切片）
+- command: git push（推送 Tooling 切片）

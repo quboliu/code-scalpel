@@ -13,10 +13,35 @@ export type CardsDiffOverlay = {
     impactedRelationIds: Set<string>
 }
 
+export type CardsDiffToggleState = {
+    hasDiff: boolean
+    overlayActive: boolean
+    changedCount: number
+    affectedCount: number
+}
+
 type CardsDiffIndexes = {
     fileById: Map<string, CardsFile>
     packageById: Map<string, CardsPackage>
     symbolById: Map<string, CardsSymbol>
+}
+
+export function buildCardsDiffToggleState({
+    diffMode,
+    changedCount,
+    affectedCount,
+}: {
+    diffMode: boolean
+    changedCount: number
+    affectedCount: number
+}): CardsDiffToggleState {
+    const hasDiff = changedCount > 0
+    return {
+        hasDiff,
+        overlayActive: hasDiff && diffMode,
+        changedCount,
+        affectedCount,
+    }
 }
 
 export function parseCardsDiffFilesFromSearch(search: string, storageValue?: string | null): string[] {

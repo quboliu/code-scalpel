@@ -8,6 +8,7 @@ import {
     cardsShortcutMatches,
     formatCardsShortcut,
     isCardsTextEntryTarget,
+    resolveCardsShortcut,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsShortcutRegistry'
 import { getCardsLocale } from './helpers/cardsLocale'
 
@@ -31,6 +32,14 @@ describe('cardsShortcutRegistry', () => {
         expect(cardsShortcutMatches(keyEvent('D', { shiftKey: true }), cardsShortcutById.toggleDiff)).toBe(false)
         expect(cardsShortcutMatches(keyEvent('ArrowRight'), cardsShortcutById.tourNext)).toBe(true)
         expect(cardsShortcutMatches(keyEvent('ArrowLeft'), cardsShortcutById.tourPrevious)).toBe(true)
+    })
+
+    it('resolves shortcut ids with text-entry guards', () => {
+        const input = document.createElement('input')
+
+        expect(resolveCardsShortcut(shortcutEvent('f'))).toBe('toggleFilter')
+        expect(resolveCardsShortcut(shortcutEvent('f', { target: input }))).toBeNull()
+        expect(resolveCardsShortcut(shortcutEvent('Escape', { target: input }))).toBe('escape')
     })
 
     it('detects text entry targets for shortcut guards', () => {
@@ -86,4 +95,15 @@ describe('CardsHelpOverlay shortcuts', () => {
 
 function keyEvent(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
     return new KeyboardEvent('keydown', { key, ...init })
+}
+
+function shortcutEvent(key: string, init: Partial<KeyboardEvent> & { target?: EventTarget | null } = {}) {
+    return {
+        key,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        ...init,
+    }
 }
