@@ -893,6 +893,8 @@
       "incoming": "入力エッジ",
       "outgoing": "出力エッジ",
       "packageCohesion": "凝集度",
+      "coupling": "結合度",
+      "internal": "内部",
       "spread": "分散度",
       "islandCount": "孤立ノード",
       "fileCount": "ファイル",

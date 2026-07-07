@@ -893,6 +893,8 @@
       "incoming": "들어오는 엣지",
       "outgoing": "나가는 엣지",
       "packageCohesion": "응집도",
+      "coupling": "결합도",
+      "internal": "내부",
       "spread": "분산도",
       "islandCount": "아일랜드",
       "fileCount": "파일",

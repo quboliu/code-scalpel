@@ -893,6 +893,8 @@
       "incoming": "Incoming",
       "outgoing": "Outgoing",
       "packageCohesion": "Cohesion",
+      "coupling": "Coupling",
+      "internal": "Internal",
       "spread": "Spread",
       "islandCount": "Islands",
       "fileCount": "Files",

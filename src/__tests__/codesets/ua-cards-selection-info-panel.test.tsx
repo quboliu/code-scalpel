@@ -53,7 +53,7 @@ describe('Cards InfoPanel UA node info parity', () => {
         fireEvent.click(screen.getByText('打开代码'))
         expect(onOpenCode).toHaveBeenCalledWith(model.fileSelection)
 
-        fireEvent.click(screen.getByText('Analyze'))
+        fireEvent.click(screen.getByTestId('ua-cards-child-nodes').querySelector('button')!)
         expect(onPick).toHaveBeenCalledWith('symbol:Analyze')
     })
 

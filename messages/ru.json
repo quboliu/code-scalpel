@@ -893,6 +893,8 @@
       "incoming": "Входящие",
       "outgoing": "Исходящие",
       "packageCohesion": "Связность",
+      "coupling": "Зацепление",
+      "internal": "Внутренние",
       "spread": "Разброс",
       "islandCount": "Острова",
       "fileCount": "Файлы",

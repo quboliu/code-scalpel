@@ -135,3 +135,68 @@
 - command: `git add commands.md`
 - command: `git commit -m "refactor(cards): extract search projection" -m "把 Cards 结构图、知识图和领域图的搜索派生集中到 cardsSearchProjection module，CardsGraphView 只消费统一投影结果。" -m "新增 projection interface 回归测试，保持现有搜索排序、高亮和模式切换行为不变。" -m "验证：npm run typecheck；Cards 搜索聚焦测试；Cards 子集测试；npm run test；npm run lint；NEXT_TELEMETRY_DISABLED=1 npm run build。" -m "Co-Authored-By: Codex <codex@openai.com>"`
 - command: `git push`
+
+## 2026-07-07 前端重构续作（三）
+- command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md`（读取 improve-codebase-architecture 技能说明）
+- command: 初始化本轮 commands.md 记录
+- command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md`
+- command: `sed -n '1,240p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/CONTEXT.md`
+- command: `sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/docs/adr/0024-unified-graph-road-network.md && sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/docs/adr/0027-graph-view-variants-same-route.md && sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/docs/adr/0028-codeset-visual-replaces-graph-route.md`
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel status --short --branch`
+- tool: update_plan（成功：设置四步计划）
+- command: git status --short --branch（复核当前工作区状态）
+- command: rg --files src/app/(dashboard)/codesets/[id]/graph/cards src/__tests__/codesets | rg "cards|ua-cards"（定位 Cards 前端与测试文件）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsRelationshipPanel.tsx（读取关系面板现状）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsSelectionInfoPanel.tsx（读取选择信息面板现状）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 Cards 模型结构）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExplainContext.ts（读取解释上下文）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsChatContext.ts（读取 chat 上下文）
+- command: sed -n "1,260p" src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx（读取选择面板测试）
+- command: sed -n "1,260p" src/__tests__/codesets/ua-cards-domain-info-panel.test.tsx（读取领域信息面板测试）
+- command: sed -n "260,620p" src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsSelectionInfoPanel.tsx（读取选择面板剩余实现）
+- command: sed -n "300,760p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取模型关系构建实现）
+- command: rg -n "relationship|oneHop|pathExplanation|entityPath|cohesion|coupling|panel:" src/app/(dashboard)/codesets/[id]/graph/cards src/messages src/__tests__/codesets（查找关系面板样式与文案）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts（读取 Cards 文案类型与现有关系文案）
+- command: sed -n "5540,5720p" src/app/(dashboard)/codesets/[id]/graph/cards/cards.module.css（读取关系面板样式）
+- command: sed -n "1,180p" src/__tests__/codesets/ua-cards-explain-context.test.ts（读取解释上下文关系测试）
+- command: sed -n "1,170p" src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（读取 Cards parity 测试关系断言）
+- command: jq .cards.panel messages/en.json（读取英文 Cards panel 文案）
+- command: jq .cards.panel messages/zh.json（读取中文 Cards panel 文案）
+- command: ls agentic/tasks（查看任务文档目录，避免 task-id 冲突）
+- tool: update_plan（成功：Relationship 调研完成，进入实现）
+- tool: apply_patch（创建 Relationship Info Panel 任务文档）
+- command: rg -n "export function selectionLabel|function selectionLabel|packageCohesion" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（查找可复用 label 与内聚 helper）
+- command: sed -n "1,130p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 selectionLabel 与复杂度 helper）
+- command: rg -n "export function packageCohesion" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（确认 packageCohesion 导出）
+- command: sed -n "760,830p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 selectionLabel 实现）
+- command: sed -n "1518,1545p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 packageCohesion 实现）
+- command: rg -n "function aggregate|id:.*rel|sourceEntity|dependency" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（查看边 id 与聚合边数据）
+- command: sed -n "930,1035p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取关系聚合边构建）
+- command: sed -n "1108,1370p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 dependency/portal/detail 边构建）
+- command: ls messages（查看所有全局文案文件）
+- command: sed -n "1,160p" src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsPanelPrimitives.tsx（读取 MetricGrid 接口）
+- tool: apply_patch（新增 cardsRelationshipInfo builder、改面板消费 builder、补 locale 文案）
+- tool: apply_patch（新增 cardsRelationshipInfo 单测）
+- command: npm run typecheck（Relationship 切片类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-relationship-info.test.ts src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx（Relationship 重点测试）
+- tool: apply_patch（收敛 Relationship metrics 并更新受新关系行影响的测试查询）
+- tool: apply_patch（移除 cardsRelationshipInfo 未使用导入）
+- command: npm run typecheck（Relationship 修正后类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-relationship-info.test.ts src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx（Relationship 修正后重点测试）
+- command: git diff -- src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsRelationshipInfo.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsRelationshipPanel.tsx src/__tests__/codesets/ua-cards-relationship-info.test.ts src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx messages/en.json messages/zh.json messages/ja.json messages/ko.json messages/ru.json messages/zh-TW.json（查看 Relationship 切片 diff）
+- command: git status --short（查看 Relationship 切片工作区状态）
+- tool: apply_patch（修正 messages panel 新增键缩进）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Relationship 切片 Cards 子集回归）
+- command: npm run typecheck（Relationship 切片最终类型检查）
+- command: npm run test（Relationship 切片全量单元测试）
+- command: npm run lint（Relationship 切片 lint）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Relationship 切片生产构建）
+- tool: write_stdin（成功：等待 build session 9358 完成，build 退出码 0）
+- tool: apply_patch（新增 Relationship 切片验证与交付文档）
+- command: git status --short（Relationship 切片提交前状态）
+- command: git diff --stat（Relationship 切片提交前 diff 统计）
+- command: git add commands.md messages/en.json messages/ja.json messages/ko.json messages/ru.json messages/zh-TW.json messages/zh.json src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx src/__tests__/codesets/ua-cards-relationship-info.test.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsRelationshipPanel.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsRelationshipInfo.ts agentic/tasks/202607071620-cards-relationship-info-panel（stage Relationship 切片文件）
+- command: git status --short（Relationship stage 后状态）
+- command: git diff --cached --stat（Relationship staged diff 统计）
+- command: git commit -m "refactor(cards): extract relationship info"（提交 Relationship 切片）
+- command: git push（推送 Relationship 切片）

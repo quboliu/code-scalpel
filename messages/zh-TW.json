@@ -893,6 +893,8 @@
       "incoming": "入邊",
       "outgoing": "出邊",
       "packageCohesion": "內聚性",
+      "coupling": "耦合性",
+      "internal": "內部",
       "spread": "分散度",
       "islandCount": "孤島",
       "fileCount": "檔案",
