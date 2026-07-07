@@ -26,7 +26,7 @@ func TestGetCardsUaCodeGraphReturnsNoContentWhenProducerIsNotReady(t *testing.T)
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	handler := NewHandler(NewService(db, config.GraphConfig{}))
+	handler := NewHandler(NewService(NewGormRepository(db), config.GraphConfig{}))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))
 
@@ -51,7 +51,7 @@ func TestGetCardsUaCodeGraphKeepsProjectAuthorization(t *testing.T) {
 	otherID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	handler := NewHandler(NewService(db, config.GraphConfig{}))
+	handler := NewHandler(NewService(NewGormRepository(db), config.GraphConfig{}))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(otherID))
 
@@ -79,7 +79,7 @@ func TestGetCardsUaCodeGraphUsesInjectedCodeDisplayReader(t *testing.T) {
 		RoleTotals: map[string]query.CodeProjectionCount{"file": {Available: 1, Returned: 1}},
 		EdgeTotals: map[string]query.CodeProjectionCount{},
 	}
-	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
+	svc := NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		code: &memstore.CodeDisplayFake{
 			Projections: map[string]*query.CodeDisplayProjection{projectID.String(): projection},
 		},

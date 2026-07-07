@@ -67,7 +67,7 @@ func TestEngineCheatsheetForRun_DBHit(t *testing.T) {
 				nil, nil, nil, nil, // diagram_set_id, diagram_set_version_id, owner_id, project_id
 			))
 
-	svc := &Service{db: db}
+	svc := &Service{db: db, repo: NewGormRepository(db)}
 	got := svc.engineCheatsheetForRun("mermaid")
 	if got != wantPrompt {
 		t.Errorf("表优先：want %q, got %q", wantPrompt, got)
@@ -86,7 +86,7 @@ func TestEngineCheatsheetForRun_DBMiss(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
 		WillReturnRows(sqlmock.NewRows(nil))
 
-	svc := &Service{db: db}
+	svc := &Service{db: db, repo: NewGormRepository(db)}
 	got := svc.engineCheatsheetForRun("mermaid")
 	want := drawtools.EngineCheatsheet("mermaid")
 	if got != want {
@@ -116,7 +116,7 @@ func TestEngineCheatsheetForRun_UnknownEngine(t *testing.T) {
 	_ = svc.engineCheatsheetForRun("nonexistent-engine")
 }
 
-// TestWithDB 验证 WithDB 方法正确设置 db 字段。
+// TestWithDB 验证 WithDB 方法正确设置 db 与 repo 字段。
 func TestWithDB(t *testing.T) {
 	db, _, sqlDB := newMockedDB(t)
 	defer sqlDB.Close()
@@ -125,9 +125,15 @@ func TestWithDB(t *testing.T) {
 	if svc.db != nil {
 		t.Error("初始 db 应为 nil")
 	}
+	if svc.repo != nil {
+		t.Error("初始 repo 应为 nil")
+	}
 	svc2 := svc.WithDB(db)
 	if svc2.db == nil {
 		t.Error("WithDB 后 db 不应为 nil")
+	}
+	if svc2.repo == nil {
+		t.Error("WithDB 后 repo 不应为 nil")
 	}
 	if svc2 != svc {
 		t.Error("WithDB 应返回同一指针（链式调用）")

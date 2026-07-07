@@ -48,7 +48,7 @@ func TestGetProjectInsightsBuildsSnapshotWithInjectedInsightReader(t *testing.T)
 		},
 		ProjectLimits: map[string]int{},
 	}
-	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{insights: reader})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{insights: reader})
 
 	got, err := svc.GetProjectInsights(context.Background(), projectID, ownerID)
 	if err != nil {
@@ -90,7 +90,7 @@ func TestGetInsightDrilldownUsesInjectedInsightReader(t *testing.T) {
 		},
 		DrilldownLimits: map[string]int{},
 	}
-	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{insights: reader})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{insights: reader})
 
 	got, err := svc.GetInsightDrilldown(context.Background(), projectID, ownerID, selector)
 	if err != nil {

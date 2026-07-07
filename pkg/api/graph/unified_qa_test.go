@@ -128,7 +128,7 @@ func TestAskQuestionUnifiedJSONPreservesEnglishDeltaSpaces(t *testing.T) {
 	db := newLayoutRebuildTestDB(t)
 	insertLayoutRebuildProject(t, db, projectID, userID)
 	svc := &Service{
-		db: db,
+		repo: NewGormRepository(db),
 		unifiedQARunner: scriptedRunner{
 			sessionID: sessionID,
 			events: []agent.Event{

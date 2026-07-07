@@ -436,13 +436,7 @@ type mapProjectAnalysisMeta struct {
 }
 
 func (s *Service) latestMapProjectAnalysisMeta(ctx context.Context, projectID uuid.UUID) (mapProjectAnalysisMeta, error) {
-	var job models.Job
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND job_type = ? AND status = ?",
-			projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess).
-		Order("completed_at DESC NULLS LAST, created_at DESC").
-		Limit(1).
-		First(&job).Error
+	job, err := s.repo.FindLatestSuccessfulCodeAnalysisJobTiebreak(ctx, projectID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return mapProjectAnalysisMeta{}, nil
 	}

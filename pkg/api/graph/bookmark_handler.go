@@ -88,14 +88,7 @@ func (s *Service) ListBookmarks(ctx context.Context, projectID, userID uuid.UUID
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
-	var items []models.GraphBookmark
-	if err := s.db.WithContext(ctx).
-		Where("user_id = ? AND project_id = ?", userID, projectID).
-		Order("updated_at DESC").
-		Find(&items).Error; err != nil {
-		return nil, err
-	}
-	return items, nil
+	return s.repo.ListBookmarksByProject(ctx, userID, projectID)
 }
 
 // CreateBookmark 新建或 upsert 一条书签（按 user/project/node_qname 唯一约束）。
@@ -114,23 +107,20 @@ func (s *Service) CreateBookmark(ctx context.Context, projectID, userID uuid.UUI
 		return nil, errors.New("node_qname required")
 	}
 	// 已存在则更新（避免 unique 冲突 → 504/409）
-	var existing models.GraphBookmark
-	err := s.db.WithContext(ctx).
-		Where("user_id = ? AND project_id = ? AND node_qname = ?", userID, projectID, bm.NodeQName).
-		First(&existing).Error
+	existing, err := s.repo.FindBookmarkByNodeQName(ctx, userID, projectID, bm.NodeQName)
 	if err == nil {
 		existing.Label = bm.Label
 		existing.Tags = bm.Tags
 		existing.Notes = bm.Notes
-		if err := s.db.WithContext(ctx).Save(&existing).Error; err != nil {
+		if err := s.repo.SaveBookmark(ctx, existing); err != nil {
 			return nil, err
 		}
-		return &existing, nil
+		return existing, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	if err := s.db.WithContext(ctx).Create(&bm).Error; err != nil {
+	if err := s.repo.InsertBookmark(ctx, &bm); err != nil {
 		return nil, err
 	}
 	return &bm, nil
@@ -141,10 +131,8 @@ func (s *Service) UpdateBookmark(ctx context.Context, projectID, userID, bookmar
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
-	var bm models.GraphBookmark
-	if err := s.db.WithContext(ctx).
-		Where("id = ? AND user_id = ? AND project_id = ?", bookmarkID, userID, projectID).
-		First(&bm).Error; err != nil {
+	bm, err := s.repo.FindBookmarkByID(ctx, bookmarkID, userID, projectID)
+	if err != nil {
 		return nil, err
 	}
 	if req.Label != nil {
@@ -156,10 +144,10 @@ func (s *Service) UpdateBookmark(ctx context.Context, projectID, userID, bookmar
 	if req.Notes != nil {
 		bm.Notes = strings.TrimSpace(*req.Notes)
 	}
-	if err := s.db.WithContext(ctx).Save(&bm).Error; err != nil {
+	if err := s.repo.SaveBookmark(ctx, bm); err != nil {
 		return nil, err
 	}
-	return &bm, nil
+	return bm, nil
 }
 
 // DeleteBookmark 删除指定书签。
@@ -167,13 +155,11 @@ func (s *Service) DeleteBookmark(ctx context.Context, projectID, userID, bookmar
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return err
 	}
-	res := s.db.WithContext(ctx).
-		Where("id = ? AND user_id = ? AND project_id = ?", bookmarkID, userID, projectID).
-		Delete(&models.GraphBookmark{})
-	if res.Error != nil {
-		return res.Error
+	rowsAffected, err := s.repo.DeleteBookmarkByID(ctx, bookmarkID, userID, projectID)
+	if err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
 	return nil

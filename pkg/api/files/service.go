@@ -47,24 +47,24 @@ var (
 )
 
 type Service struct {
-	db *gorm.DB
-	s3 *s3Client.Client
+	repo Repository
+	s3   *s3Client.Client
 
 	mu            sync.Mutex
 	projectCache  map[uuid.UUID]*projectArchiveCache
 	lastCleanupAt time.Time
 }
 
-func NewService(db *gorm.DB, s3 *s3Client.Client) *Service {
+func NewService(repo Repository, s3 *s3Client.Client) *Service {
 	return &Service{
-		db:           db,
+		repo:         repo,
 		s3:           s3,
 		projectCache: make(map[uuid.UUID]*projectArchiveCache),
 	}
 }
 
 func (s *Service) GetTree(ctx context.Context, projectID, userID uuid.UUID) (*FileTreeResponse, error) {
-	project, err := s.authorizeProject(projectID, userID)
+	project, err := s.authorizeProject(ctx, projectID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ func (s *Service) GetTree(ctx context.Context, projectID, userID uuid.UUID) (*Fi
 }
 
 func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, filePath string) (*FileContentResponse, error) {
-	project, err := s.authorizeProject(projectID, userID)
+	project, err := s.authorizeProject(ctx, projectID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -322,9 +322,9 @@ func (s *Service) InvalidateProject(projectID uuid.UUID) {
 	}
 }
 
-func (s *Service) authorizeProject(projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+func (s *Service) authorizeProject(ctx context.Context, projectID, userID uuid.UUID) (*models.Project, error) {
+	project, err := s.repo.FindProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -335,7 +335,7 @@ func (s *Service) authorizeProject(projectID, userID uuid.UUID) (*models.Project
 		return nil, ErrNotAuthorized
 	}
 
-	return &project, nil
+	return project, nil
 }
 
 func supportsSourceArchive(sourceType models.SourceType) bool {

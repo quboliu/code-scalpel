@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -22,23 +23,24 @@ var (
 
 // Service handles authentication business logic.
 type Service struct {
-	db        *gorm.DB
+	repo      Repository
 	jwtConfig config.JWTConfig
 }
 
 // NewService creates a new authentication service.
-func NewService(db *gorm.DB, jwtConfig config.JWTConfig) *Service {
+func NewService(repo Repository, jwtConfig config.JWTConfig) *Service {
 	return &Service{
-		db:        db,
+		repo:      repo,
 		jwtConfig: jwtConfig,
 	}
 }
 
 // Register creates a new user account.
 func (s *Service) Register(req RegisterRequest) (*AuthResponse, error) {
+	ctx := context.Background()
+
 	// Check if email already exists
-	var existing models.User
-	if err := s.db.Where("email = ?", req.Email).First(&existing).Error; err == nil {
+	if _, err := s.repo.FindUserByEmail(ctx, req.Email); err == nil {
 		return nil, ErrEmailAlreadyExists
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
@@ -57,7 +59,7 @@ func (s *Service) Register(req RegisterRequest) (*AuthResponse, error) {
 		DisplayName:  req.DisplayName,
 	}
 
-	if err := s.db.Create(&user).Error; err != nil {
+	if err := s.repo.CreateUser(ctx, &user); err != nil {
 		return nil, err
 	}
 
@@ -79,8 +81,10 @@ func (s *Service) Register(req RegisterRequest) (*AuthResponse, error) {
 
 // Login authenticates a user and returns a JWT token.
 func (s *Service) Login(req LoginRequest) (*AuthResponse, error) {
-	var user models.User
-	if err := s.db.Where("email = ?", req.Email).First(&user).Error; err != nil {
+	ctx := context.Background()
+
+	user, err := s.repo.FindUserByEmail(ctx, req.Email)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrInvalidCredentials
 		}
@@ -93,7 +97,7 @@ func (s *Service) Login(req LoginRequest) (*AuthResponse, error) {
 	}
 
 	// Generate JWT token
-	token, err := s.generateToken(user)
+	token, err := s.generateToken(*user)
 	if err != nil {
 		return nil, err
 	}
@@ -110,8 +114,10 @@ func (s *Service) Login(req LoginRequest) (*AuthResponse, error) {
 
 // GetCurrentUser returns the current user by ID.
 func (s *Service) GetCurrentUser(userID uuid.UUID) (*UserInfo, error) {
-	var user models.User
-	if err := s.db.First(&user, "id = ?", userID).Error; err != nil {
+	ctx := context.Background()
+
+	user, err := s.repo.FindUserByID(ctx, userID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrUserNotFound
 		}

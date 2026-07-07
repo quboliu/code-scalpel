@@ -216,7 +216,7 @@ func run() int {
 		cfg.Worker.GraphWriteLockPollInterval,
 	)
 	graphReadModel := readmodel.NewNeo4j(neo4j)
-	insightsPrebuilder := graphapi.NewService(db, cfg.Graph).WithReadModel(graphReadModel)
+	insightsPrebuilder := graphapi.NewService(graphapi.NewGormRepository(db), cfg.Graph).WithReadModel(graphReadModel)
 	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB,
 		neo4jclient.WithLayoutOptions(graphlayout.Options{
 			StructuralPackageThreshold: cfg.Graph.LayoutStructuralPackageThreshold,
@@ -932,7 +932,7 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, runtimeStore *runtim
 			TermLimit: cfg.Worker.LexiconSymbolTermLimit,
 		})
 	if s3 != nil {
-		lexiconEngine.WithSourceFileProvider(lexiconSourceFileProvider{svc: filesapi.NewService(db, s3)})
+		lexiconEngine.WithSourceFileProvider(lexiconSourceFileProvider{svc: filesapi.NewService(filesapi.NewGormRepository(db), s3)})
 	}
 	lexiconStore := lexicon.NewStore(db)
 	spacePublisher := artifactSpacePublisher{
@@ -953,7 +953,7 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, runtimeStore *runtim
 		graphReadModel := readmodel.NewNeo4j(neo4jClient)
 		codeContext = ragCodeContextProvider{
 			retriever: rag.NewHybridRetriever(graphReadModel.SearchReader(), embeddingProvider),
-			assembler: rag.NewContextAssembler(filesapi.NewService(db, s3), graphReadModel.ParentEntityReader(), 12000),
+			assembler: rag.NewContextAssembler(filesapi.NewService(filesapi.NewGormRepository(db), s3), graphReadModel.ParentEntityReader(), 12000),
 			topK:      6,
 			maxTotal:  24,
 		}

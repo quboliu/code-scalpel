@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
@@ -58,9 +57,12 @@ type Service struct {
 	// paradigmService 用于加载绑定/选中的图范式 BodyMarkdown（ADR 0014 §三）。
 	// 可为 nil（nil 时不注入图范式，行为与 S2 相同）。
 	paradigmService *diagramparadigm.Service
-	// db 用于按引擎查询引擎 skill（target_type=draw）。
-	// 可为 nil（nil 时自动 fallback 到 drawtools.EngineCheatsheet 硬编码）。
+	// db 用于 @ 引用解析（composerctx.NewResolver），与 repo 共享同一句柄但用途不同。
+	// 可为 nil（nil 时 project/file/symbol 引用解析维持 stub）。
 	db *gorm.DB
+	// repo 用于按引擎查询引擎 skill（target_type=draw），是 db 的窄接口封装。
+	// 可为 nil（nil 时自动 fallback 到 drawtools.EngineCheatsheet 硬编码）。
+	repo Repository
 	// engine 是统一 Agent Harness 引擎（ADR 0016）。Run 一律走 runUnified 统一循环：
 	// 带真 UUID conversation_id 时为 store-backed 跨轮会话（工具化 ReAct + 跨轮记忆）；
 	// conversation_id 缺失/非 UUID 时以 nil convID 跑单轮（同一循环，工具可用）。
@@ -82,10 +84,15 @@ func NewService(diagramService *diagramset.Service) *Service {
 }
 
 // WithDB attaches a database handle so the service can load engine skills from
-// the skills table (target_type=draw). Without a DB, it falls back to the
-// hardcoded EngineCheatsheet from drawtools/prompts.go.
+// the skills table (target_type=draw) via Repository, and resolve @ mention
+// context (project/file/symbol) via composerctx.NewResolver. Without a DB,
+// engine skill lookups fall back to the hardcoded EngineCheatsheet from
+// drawtools/prompts.go.
 func (s *Service) WithDB(db *gorm.DB) *Service {
 	s.db = db
+	if db != nil {
+		s.repo = NewGormRepository(db)
+	}
 	return s
 }
 
@@ -150,19 +157,12 @@ func (s *Service) loadParadigmBody(engine, paradigmVersionID, diagramSetID strin
 
 // loadEngineSkillPrompt 优先从 skills 表按引擎名加载引擎 skill 的 prompt 字段。
 // 查询条件：target_type=draw AND config->>'engine'=engineName AND status=active AND visibility=system。
-// 若 db 为 nil、查无结果或 prompt 为空，返回空串（调用方应 fallback 到硬编码）。
+// 若 repo 为 nil、查无结果或 prompt 为空，返回空串（调用方应 fallback 到硬编码）。
 func (s *Service) loadEngineSkillPrompt(engineName string) string {
-	if s.db == nil || engineName == "" {
+	if s.repo == nil || engineName == "" {
 		return ""
 	}
-	var sk models.Skill
-	err := s.db.
-		Where("target_type = ? AND config->>'engine' = ? AND status = ? AND visibility = ?",
-			models.SkillTargetDraw,
-			strings.ToLower(strings.TrimSpace(engineName)),
-			models.SkillStatusActive,
-			models.SkillVisibilityPublic).
-		First(&sk).Error
+	sk, err := s.repo.FindEngineSkill(context.Background(), strings.ToLower(strings.TrimSpace(engineName)))
 	if err != nil {
 		return ""
 	}

@@ -18,7 +18,7 @@ func TestGetMapGeoJSONUsesInjectedMapGeoReader(t *testing.T) {
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
+	svc := NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		mapGeo: &memstore.MapGeoFake{
 			Versions: map[string]string{projectID.String(): "layout-v1"},
 			Facts: map[string]query.MapGeoFacts{

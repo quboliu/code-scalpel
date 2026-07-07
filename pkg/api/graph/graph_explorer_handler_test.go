@@ -56,7 +56,7 @@ func TestGraphExplorerSchemaAndStatisticsHandlersUseInjectedReaders(t *testing.T
 			EdgesByType: []query.TypeCount{{Type: "CALLS", Count: 6}},
 		},
 	}}
-	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
+	router := newGraphExplorerTestRouter(NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		schema:   schema,
 		insights: insights,
 	}), ownerID)
@@ -118,7 +118,7 @@ func TestGraphExplorerSearchHandlerClampsLimitAndValidatesQuery(t *testing.T) {
 			}}, nil
 		},
 	}
-	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{entitySearch: search}), ownerID)
+	router := newGraphExplorerTestRouter(NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{entitySearch: search}), ownerID)
 
 	rec := performGraphExplorerRequest(router, http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/search?q=Serve&kind=Function&limit=999")
 	if rec.Code != http.StatusOK {
@@ -171,7 +171,7 @@ func TestGraphExplorerNeighborsHandlerFiltersAndClamps(t *testing.T) {
 			},
 		},
 	}}
-	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{
+	router := newGraphExplorerTestRouter(NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{
 		browse: browse,
 	}), ownerID)
 
@@ -227,7 +227,7 @@ func TestGraphExplorerSubgraphHandlerClampsIDs(t *testing.T) {
 			Edges: []query.GraphEdge{{Source: "n00", Target: "n01", Type: "CALLS"}},
 		},
 	}}
-	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{browse: browse}), ownerID)
+	router := newGraphExplorerTestRouter(NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{browse: browse}), ownerID)
 
 	rec := performGraphExplorerRequest(router, http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/subgraph?ids="+strings.Join(ids, ","))
 	if rec.Code != http.StatusOK {
@@ -282,7 +282,7 @@ func TestGraphExplorerAllPathsHandlerClampsAndReturnsPaths(t *testing.T) {
 			"4:eid:2": "to",
 		},
 	}}
-	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{traversal: traversal, browse: browse}), ownerID)
+	router := newGraphExplorerTestRouter(NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{traversal: traversal, browse: browse}), ownerID)
 
 	rec := performGraphExplorerRequest(router, http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/analysis/all-paths?from=4:eid:1&to=4:eid:2&max_depth=99&limit=999")
 	if rec.Code != http.StatusOK {
@@ -319,7 +319,7 @@ func TestGraphExplorerHandlersRequireAccessibleProject(t *testing.T) {
 	ownerID := uuid.New()
 	otherID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
-	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}), otherID)
+	router := newGraphExplorerTestRouter(NewService(NewGormRepository(db), config.GraphConfig{}), otherID)
 
 	tests := []string{
 		"/api/v1/projects/" + projectID.String() + "/graph/schema",
@@ -344,7 +344,7 @@ func TestGraphExplorerHandlersReturnUnavailableWhenReaderMissing(t *testing.T) {
 	projectID := uuid.New()
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
-	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}), ownerID)
+	router := newGraphExplorerTestRouter(NewService(NewGormRepository(db), config.GraphConfig{}), ownerID)
 
 	rec := performGraphExplorerRequest(router, http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/schema")
 	if rec.Code != http.StatusServiceUnavailable {
@@ -371,7 +371,7 @@ func TestGraphExplorerCommunityMembersHandlerClampsLimit(t *testing.T) {
 			},
 		},
 	}}
-	router := newGraphExplorerTestRouter(NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{browse: browse}), ownerID)
+	router := newGraphExplorerTestRouter(NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{browse: browse}), ownerID)
 
 	rec := performGraphExplorerRequest(router, http.MethodGet, "/api/v1/projects/"+projectID.String()+"/graph/communities/c0001/members?limit=9999")
 	if rec.Code != http.StatusOK {
@@ -402,7 +402,7 @@ func TestGraphQueryRateLimitReturns429(t *testing.T) {
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	handler := NewHandler(NewService(db, config.GraphConfig{})).
+	handler := NewHandler(NewService(NewGormRepository(db), config.GraphConfig{})).
 		WithQueryRateLimit(middleware.NewRateLimiter(ratelimit.NewInProcessStore(), "graph_query_test", 0.001, 1, middleware.RateLimitByUserOrIP).Middleware())
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))

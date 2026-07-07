@@ -43,6 +43,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/readmodel"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
@@ -241,7 +242,7 @@ func (r *Router) buildServices(infra apiInfra) *apiServices {
 
 func (r *Router) buildCoreServices(svc *apiServices) {
 	// Create services
-	svc.authService = auth.NewService(r.db, r.cfg.JWT)
+	svc.authService = auth.NewService(auth.NewGormRepository(r.db), r.cfg.JWT)
 	svc.projectService = project.NewService(project.NewGormRepository(r.db), project.NewGitHubSourceImporter(r.s3Client))
 	svc.jobService = job.NewService(job.NewGormRepository(r.db), job.NewS3SourceArchiveFingerprinter(r.s3Client))
 	svc.observabilityService = observability.NewService(observability.NewGormRepository(r.db), r.cfg.Observability, r.neo4jClient, r.s3Client)
@@ -251,13 +252,15 @@ func (r *Router) buildCoreServices(svc *apiServices) {
 }
 
 func (r *Router) buildGraphFilesServices(infra apiInfra, svc *apiServices) {
-	graphService := graph.NewService(r.db, r.cfg.Graph).WithReadModel(infra.graphReadModel)
+	graphService := graph.NewService(graph.NewGormRepository(r.db), r.cfg.Graph).
+		WithReadModel(infra.graphReadModel).
+		WithMapTileStore(maptile.NewStore(r.db))
 	if infra.llmProvider.Available() {
 		graphService.WithLLM(infra.llmProvider, infra.runtimeSnapshot.Generation.Model)
 	}
 	r.graphSvc = graphService
 	svc.graphService = graphService
-	filesService := files.NewService(r.db, r.s3Client)
+	filesService := files.NewService(files.NewGormRepository(r.db), r.s3Client)
 	svc.filesService = filesService
 
 	// Wire up RAG pipeline if embedding credentials are configured
@@ -273,7 +276,7 @@ func (r *Router) buildGraphFilesServices(infra apiInfra, svc *apiServices) {
 		)
 		graphService.SetRAGPipeline(ragPipeline)
 	}
-	svc.uploadService = upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
+	svc.uploadService = upload.NewService(upload.NewGormRepository(r.db), r.s3Client, r.cfg.MinIO, filesService)
 }
 
 func (r *Router) buildDiagramServices(infra apiInfra, svc *apiServices) {
@@ -360,7 +363,7 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 func (r *Router) buildAssetServices(svc *apiServices) {
 	generationService := generation.NewService(generation.NewGormRepository(r.db), r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
 	svc.generationService = generationService
-	svc.profileService = profile.NewService(r.db)
+	svc.profileService = profile.NewService(profile.NewGormRepository(r.db))
 	svc.codeAnnotationService = codeannotationapi.NewService(codeannotationapi.NewGormRepository(r.db))
 	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
 	svc.artifactService = artifactapi.NewService(artifactapi.NewGormRepository(r.db), artifactapi.NewGenerationRevisionRunCreator(generationService), artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
@@ -387,7 +390,7 @@ func (r *Router) buildSpaceServices(infra apiInfra, svc *apiServices) {
 func (r *Router) buildPlatformServices(svc *apiServices) {
 	// Market（社区）：聚合全体用户已发布的 public 资产（codeset/diagram/doc/skill）。
 	// TODO(market): fork/reference + paradigm 类型 待 Phase A 合并后补
-	svc.marketService = marketapi.NewService(r.db)
+	svc.marketService = marketapi.NewService(marketapi.NewGormRepository(r.db))
 
 	// Draw V3 chat endpoint. Single-POST SSE; the unified Agent Harness loop is the
 	// sole execution path (ADR 0016 Step 5, bespoke provider.Complete path retired).

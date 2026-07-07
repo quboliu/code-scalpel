@@ -21,7 +21,7 @@ func TestGetCardsUaDomainGraphReturnsNoContentWhenProducerIsNotReady(t *testing.
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	handler := NewHandler(NewService(db, config.GraphConfig{}))
+	handler := NewHandler(NewService(NewGormRepository(db), config.GraphConfig{}))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))
 
@@ -46,7 +46,7 @@ func TestGetCardsUaDomainGraphKeepsProjectAuthorization(t *testing.T) {
 	otherID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	handler := NewHandler(NewService(db, config.GraphConfig{}))
+	handler := NewHandler(NewService(NewGormRepository(db), config.GraphConfig{}))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(otherID))
 

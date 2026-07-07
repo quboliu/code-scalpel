@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,19 +9,18 @@ import (
 	"strings"
 
 	pprofprofile "github.com/google/pprof/profile"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 // Service provides profile upload and query operations.
 type Service struct {
-	db *gorm.DB
+	repo Repository
 }
 
 // NewService creates a new profile service.
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
 }
 
 // ParseAndStore parses a pprof file and stores the results.
@@ -108,7 +108,7 @@ func (s *Service) ParseAndStore(projectID, name string, r io.Reader) (*models.Pr
 		Hotspots:  string(hotspotsJSON),
 	}
 
-	if err := s.db.Create(record).Error; err != nil {
+	if err := s.repo.CreateProfile(context.Background(), record); err != nil {
 		return nil, fmt.Errorf("failed to store profile: %w", err)
 	}
 
@@ -117,10 +117,8 @@ func (s *Service) ParseAndStore(projectID, name string, r io.Reader) (*models.Pr
 
 // ListProfiles returns all profiles for a project.
 func (s *Service) ListProfiles(projectID string) ([]ProfileSummary, error) {
-	var records []models.ProfileUpload
-	if err := s.db.Where("project_id = ?", projectID).
-		Order("created_at DESC").
-		Find(&records).Error; err != nil {
+	records, err := s.repo.ListProfilesByProject(context.Background(), projectID)
+	if err != nil {
 		return nil, err
 	}
 
@@ -141,9 +139,8 @@ func (s *Service) ListProfiles(projectID string) ([]ProfileSummary, error) {
 
 // GetHotspots returns the parsed hotspot data for a profile.
 func (s *Service) GetHotspots(projectID, profileID string) (*HotspotsResponse, error) {
-	var record models.ProfileUpload
-	if err := s.db.Where("id = ? AND project_id = ?", profileID, projectID).
-		First(&record).Error; err != nil {
+	record, err := s.repo.FindProfile(context.Background(), profileID, projectID)
+	if err != nil {
 		return nil, err
 	}
 

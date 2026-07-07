@@ -49,7 +49,7 @@ func TestUnifiedQAFallsBackToCypherOnlyWhenLoopUnavailable(t *testing.T) {
 	db := newLayoutRebuildTestDB(t)
 	insertLayoutRebuildProject(t, db, projectID, userID)
 	svc := &Service{
-		db:              db,
+		repo:            NewGormRepository(db),
 		unifiedQARunner: failingRunner{},
 		qaConvStore:     stubConvResolver{id: convID},
 		// llmProvider intentionally nil → askQuestionCypherOnly returns

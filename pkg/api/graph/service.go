@@ -42,7 +42,7 @@ var (
 
 // Service handles graph query business logic.
 type Service struct {
-	db                   *gorm.DB
+	repo                 Repository
 	rawReader            query.RawReader
 	insightReader        query.InsightReader
 	traversalReader      query.TraversalReader
@@ -130,7 +130,7 @@ type codeGraphEntry struct {
 }
 
 // NewService creates a new graph service.
-func NewService(db *gorm.DB, cfg config.GraphConfig, genCfg ...config.GenerationConfig) *Service {
+func NewService(repo Repository, cfg config.GraphConfig, genCfg ...config.GenerationConfig) *Service {
 	ttl := cfg.InsightsCacheTTL
 	if ttl <= 0 {
 		ttl = 10 * time.Minute
@@ -144,7 +144,7 @@ func NewService(db *gorm.DB, cfg config.GraphConfig, genCfg ...config.Generation
 		prewarmProjects = 3
 	}
 	svc := &Service{
-		db:                    db,
+		repo:                  repo,
 		graphCache:            make(map[string]graphCacheEntry),
 		cardsUaKnowledgeCache: make(map[string]cardsUaKnowledgeCacheEntry),
 		insightsCache:         make(map[string]insightsCacheEntry),
@@ -158,9 +158,6 @@ func NewService(db *gorm.DB, cfg config.GraphConfig, genCfg ...config.Generation
 		prewarmInterval:       prewarmInterval,
 		prewarmProjects:       prewarmProjects,
 	}
-	if db != nil {
-		svc.mapTileStore = maptile.NewStore(db)
-	}
 	if len(genCfg) > 0 {
 		ds := generation.NewDeepSeekClient(genCfg[0])
 		if ds != nil && ds.Available() {
@@ -172,6 +169,18 @@ func NewService(db *gorm.DB, cfg config.GraphConfig, genCfg ...config.Generation
 		}
 	}
 	return svc
+}
+
+// WithMapTileStore injects the map tile store after construction. The store
+// wraps pkg/graph/maptile's own *gorm.DB-backed persistence (distinct from
+// this package's Repository seam) and is constructed by the composition
+// root (router.go) from the same underlying db as NewGormRepository.
+func (s *Service) WithMapTileStore(store *maptile.Store) *Service {
+	if store == nil {
+		return s
+	}
+	s.mapTileStore = store
+	return s
 }
 
 // SetRAGPipeline injects the RAG pipeline after construction (avoids circular dependencies).
@@ -339,13 +348,10 @@ func (s *Service) RebuildProjectLayout(ctx context.Context, projectID, userID uu
 	// 计数 + 插入放在同一事务里，sqlite 天然串行；多副本 Postgres（READ COMMITTED）下
 	// 仍存在极窄竞态，但布局重建幂等（同版本重算结果一致），重复 job 仅浪费一次算力。
 	enqueued := false
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var inflight int64
-		if err := tx.Model(&models.Job{}).
-			Where("project_id = ? AND job_type = ? AND status IN ?",
-				projectID, models.JobTypeLayoutRebuild,
-				[]models.JobStatus{models.JobStatusPending, models.JobStatusProcessing}).
-			Count(&inflight).Error; err != nil {
+	if err := s.repo.WithinTx(ctx, func(tx Repository) error {
+		inflight, err := tx.CountInflightJobs(ctx, projectID, models.JobTypeLayoutRebuild,
+			[]models.JobStatus{models.JobStatusPending, models.JobStatusProcessing})
+		if err != nil {
 			return err
 		}
 		if inflight > 0 {
@@ -360,7 +366,7 @@ func (s *Service) RebuildProjectLayout(ctx context.Context, projectID, userID uu
 			Language:  models.LayoutRebuildWorkerLanguage,
 			Options:   string(options),
 		}
-		if err := tx.Create(&job).Error; err != nil {
+		if err := tx.CreateJob(ctx, &job); err != nil {
 			return err
 		}
 		enqueued = true
@@ -374,7 +380,7 @@ func (s *Service) RebuildProjectLayout(ctx context.Context, projectID, userID uu
 	}
 
 	// 唤醒对应 language worker（不依赖轮询 tick，提升响应）。
-	queue.New(s.db).NotifyJobReady(ctx, models.LayoutRebuildWorkerLanguage)
+	s.repo.NotifyJobReady(ctx, models.LayoutRebuildWorkerLanguage)
 	return LayoutRebuildStarted, nil
 }
 
@@ -647,12 +653,7 @@ type drilldownCacheEntry struct {
 }
 
 func (s *Service) buildProjectVersion(ctx context.Context, projectID uuid.UUID) (string, error) {
-	var latestSuccess models.Job
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND status = ?", projectID, models.JobStatusSuccess).
-		Order("completed_at DESC NULLS LAST").
-		Limit(1).
-		First(&latestSuccess).Error
+	latestSuccess, err := s.repo.FindLatestSuccessfulJob(ctx, projectID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", err
 	}
@@ -669,13 +670,7 @@ func (s *Service) buildProjectVersion(ctx context.Context, projectID uuid.UUID) 
 // （RFC3339Nano），无则返回空串。与 buildProjectVersion 不同处：按 code_analysis
 // 过滤，避免把后置 artifact/hook/layout_rebuild job 的完成时间误当作图谱版本。
 func (s *Service) latestCodeAnalysisVersion(ctx context.Context, projectID uuid.UUID) (string, error) {
-	var latest models.Job
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND job_type = ? AND status = ?",
-			projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess).
-		Order("completed_at DESC NULLS LAST").
-		Limit(1).
-		First(&latest).Error
+	latest, err := s.repo.FindLatestSuccessfulCodeAnalysisJob(ctx, projectID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", nil
 	}
@@ -897,8 +892,8 @@ func (s *Service) cleanupExpiredLocked(now time.Time) {
 }
 
 func (s *Service) loadAccessibleProject(ctx context.Context, projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.GetProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -907,12 +902,12 @@ func (s *Service) loadAccessibleProject(ctx context.Context, projectID, userID u
 	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
-	return &project, nil
+	return project, nil
 }
 
 func (s *Service) loadOwnedProject(ctx context.Context, projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.GetProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -921,14 +916,11 @@ func (s *Service) loadOwnedProject(ctx context.Context, projectID, userID uuid.U
 	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrNotAuthorized
 	}
-	return &project, nil
+	return project, nil
 }
 
 func (s *Service) loadInsightSnapshot(ctx context.Context, projectID uuid.UUID, version string) (GraphInsightsResponse, bool, error) {
-	var snapshot models.GraphInsightSnapshot
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND version = ?", projectID, version).
-		First(&snapshot).Error
+	snapshot, err := s.repo.FindInsightSnapshot(ctx, projectID, version)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return GraphInsightsResponse{}, false, nil
@@ -955,10 +947,7 @@ func (s *Service) saveInsightSnapshot(ctx context.Context, projectID uuid.UUID, 
 		BuiltAt:   time.Now().UTC(),
 	}
 
-	return s.db.WithContext(ctx).
-		Where("project_id = ? AND version = ?", projectID, version).
-		Assign(snapshot).
-		FirstOrCreate(&snapshot).Error
+	return s.repo.UpsertInsightSnapshot(ctx, projectID, version, &snapshot)
 }
 
 func (s *Service) persistInsightSnapshot(projectID uuid.UUID, version string, response GraphInsightsResponse) error {
@@ -1001,29 +990,7 @@ func (s *Service) prewarmRecentProjects(ctx context.Context) {
 }
 
 func (s *Service) listRecentSuccessfulProjects(ctx context.Context, limit int) ([]uuid.UUID, error) {
-	if limit <= 0 {
-		return nil, nil
-	}
-	type row struct {
-		ProjectID uuid.UUID
-	}
-	rows := make([]row, 0, limit)
-	err := s.db.WithContext(ctx).
-		Model(&models.Job{}).
-		Select("project_id").
-		Where("status = ?", models.JobStatusSuccess).
-		Group("project_id").
-		Order("max(completed_at) DESC").
-		Limit(limit).
-		Scan(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	result := make([]uuid.UUID, 0, len(rows))
-	for _, row := range rows {
-		result = append(result, row.ProjectID)
-	}
-	return result, nil
+	return s.repo.ListRecentSuccessfulProjectIDs(ctx, limit)
 }
 
 func (s *Service) buildInsightsSnapshot(ctx context.Context, projectID uuid.UUID, version string, cacheKey string) (GraphInsightsResponse, error) {
@@ -1381,13 +1348,10 @@ func (s *Service) GetMapEntityInsight(ctx context.Context, projectID, userID uui
 	sum := sha256.Sum256(contextJSON)
 	contextHash := fmt.Sprintf("%x", sum[:])
 
-	if !req.Refresh && s.db != nil {
-		var cached models.GraphMapEntityInsight
-		err := s.db.WithContext(ctx).
-			Where("project_id = ? AND entity_kind = ? AND entity_key = ? AND context_hash = ?", projectID, kind, key, contextHash).
-			First(&cached).Error
+	if !req.Refresh && s.repo != nil {
+		cached, err := s.repo.FindMapEntityInsight(ctx, projectID, kind, key, contextHash)
 		if err == nil {
-			return graphMapInsightResponse(cached, true), nil
+			return graphMapInsightResponse(*cached, true), nil
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
@@ -1414,7 +1378,7 @@ func (s *Service) GetMapEntityInsight(ctx context.Context, projectID, userID uui
 		ErrorMessage: errMsg,
 		GeneratedAt:  now,
 	}
-	if s.db != nil {
+	if s.repo != nil {
 		assign := models.GraphMapEntityInsight{
 			Title:        title,
 			ContextJSON:  string(contextJSON),
@@ -1424,10 +1388,7 @@ func (s *Service) GetMapEntityInsight(ctx context.Context, projectID, userID uui
 			ErrorMessage: errMsg,
 			GeneratedAt:  now,
 		}
-		if err := s.db.WithContext(ctx).
-			Where("project_id = ? AND entity_kind = ? AND entity_key = ? AND context_hash = ?", projectID, kind, key, contextHash).
-			Assign(assign).
-			FirstOrCreate(&rec).Error; err != nil {
+		if err := s.repo.UpsertMapEntityInsight(ctx, projectID, kind, key, contextHash, assign, &rec); err != nil {
 			return nil, err
 		}
 	}

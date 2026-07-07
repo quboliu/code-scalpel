@@ -70,7 +70,7 @@ func TestCatalogMethodsUseInjectedCatalogReader(t *testing.T) {
 		},
 		Limits: map[string]int{},
 	}
-	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{catalog: reader})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{catalog: reader})
 
 	summary, err := svc.GetCatalogSummary(context.Background(), projectID, ownerID)
 	if err != nil {
@@ -109,7 +109,7 @@ func TestCatalogEntitiesRejectsUnsupportedEntityType(t *testing.T) {
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	svc := NewService(db, config.GraphConfig{})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{})
 
 	_, err := svc.GetCatalogEntities(context.Background(), projectID, ownerID, "Entity", 1, 20, "")
 	if err == nil {

@@ -78,7 +78,7 @@ func TestGraphBrowseMethodsUseInjectedReader(t *testing.T) {
 			},
 		},
 	}
-	svc := NewService(db, config.GraphConfig{}).WithReadModel(serviceTestReadModel{browse: reader})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{}).WithReadModel(serviceTestReadModel{browse: reader})
 
 	graph, err := svc.GetProjectGraph(context.Background(), projectID, ownerID, 42)
 	if err != nil {

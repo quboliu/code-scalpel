@@ -157,7 +157,7 @@ func newFilesContentTestServiceWithSourceType(t *testing.T, classBytes []byte, s
 		t.Fatalf("close test zip: %v", err)
 	}
 
-	svc := NewService(db, nil)
+	svc := NewService(NewGormRepository(db), nil)
 	svc.projectCache[projectID] = &projectArchiveCache{
 		zipPath:      zipPath,
 		tempDir:      filepath.Dir(zipPath),
@@ -186,6 +186,8 @@ func newFilesContentTestDB(t *testing.T) *gorm.DB {
 		source_type text NOT NULL,
 		source_url text,
 		language text,
+		latest_successful_run_id uuid,
+		latest_successful_completed_at datetime,
 		created_at datetime,
 		updated_at datetime,
 		deleted_at datetime

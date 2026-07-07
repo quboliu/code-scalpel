@@ -9,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
-	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -22,7 +21,7 @@ var (
 
 // Service handles file upload business logic.
 type Service struct {
-	db          *gorm.DB
+	repo        Repository
 	s3Client    *s3.Client
 	cfg         config.MinIOConfig
 	invalidator ProjectCacheInvalidator
@@ -34,9 +33,9 @@ type ProjectCacheInvalidator interface {
 }
 
 // NewService creates a new upload service.
-func NewService(db *gorm.DB, s3Client *s3.Client, cfg config.MinIOConfig, invalidator ProjectCacheInvalidator) *Service {
+func NewService(repo Repository, s3Client *s3.Client, cfg config.MinIOConfig, invalidator ProjectCacheInvalidator) *Service {
 	return &Service{
-		db:          db,
+		repo:        repo,
 		s3Client:    s3Client,
 		cfg:         cfg,
 		invalidator: invalidator,
@@ -46,8 +45,8 @@ func NewService(db *gorm.DB, s3Client *s3.Client, cfg config.MinIOConfig, invali
 // GetUploadURL generates a presigned URL for uploading source code.
 func (s *Service) GetUploadURL(ctx context.Context, projectID, userID uuid.UUID) (*UploadURLResponse, error) {
 	// Verify project exists and user has access
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.FindProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -78,8 +77,8 @@ func (s *Service) GetUploadURL(ctx context.Context, projectID, userID uuid.UUID)
 // ConfirmUpload verifies that the upload was successful.
 func (s *Service) ConfirmUpload(ctx context.Context, projectID, userID uuid.UUID, objectKey string) (*UploadCompleteResponse, error) {
 	// Verify project exists and user has access
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.FindProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}

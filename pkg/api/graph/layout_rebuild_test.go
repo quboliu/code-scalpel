@@ -33,7 +33,7 @@ func TestRebuildProjectLayoutRequiresOwner(t *testing.T) {
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess,
 		time.Date(2026, 6, 12, 1, 2, 3, 456789000, time.UTC))
 
-	svc := NewService(db, config.GraphConfig{})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{})
 	handler := NewHandler(svc)
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(otherID))
@@ -58,7 +58,7 @@ func TestRebuildProjectLayoutEnqueuesJob(t *testing.T) {
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, completedAt)
 
-	svc := NewService(db, config.GraphConfig{})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{})
 
 	status, err := svc.RebuildProjectLayout(context.Background(), projectID, ownerID)
 	if err != nil {
@@ -101,7 +101,7 @@ func TestRebuildProjectLayoutUsesLatestSuccessfulCodeAnalysisVersion(t *testing.
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, latest)
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusFailed, failedLater)
 
-	svc := NewService(db, config.GraphConfig{})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{})
 
 	status, err := svc.RebuildProjectLayout(context.Background(), projectID, ownerID)
 	if err != nil {
@@ -135,7 +135,7 @@ func TestRebuildProjectLayoutReturnsAlreadyRunning(t *testing.T) {
 	// 已有一个 pending 的 layout_rebuild job → in-flight，应拒绝再入队。
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeLayoutRebuild, models.JobStatusPending, time.Time{})
 
-	svc := NewService(db, config.GraphConfig{})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{})
 
 	status, err := svc.RebuildProjectLayout(context.Background(), projectID, ownerID)
 	if err != nil {
@@ -158,7 +158,7 @@ func TestRebuildProjectLayoutRequiresSuccessfulAnalysis(t *testing.T) {
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusFailed,
 		time.Date(2026, 6, 12, 1, 2, 3, 0, time.UTC))
 
-	svc := NewService(db, config.GraphConfig{})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{})
 
 	_, err := svc.RebuildProjectLayout(context.Background(), projectID, ownerID)
 	if err != ErrNoSuccessfulAnalysisForLayout {
@@ -179,7 +179,7 @@ func TestRebuildProjectLayoutHandlerReturnsAccepted(t *testing.T) {
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 	insertLayoutRebuildJob(t, db, projectID, models.JobTypeCodeAnalysis, models.JobStatusSuccess, completedAt)
 
-	svc := NewService(db, config.GraphConfig{})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{})
 	handler := NewHandler(svc)
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))
@@ -211,7 +211,7 @@ func TestRebuildProjectLayoutHandlerConflictWithoutAnalysis(t *testing.T) {
 	ownerID := uuid.New()
 	insertLayoutRebuildProject(t, db, projectID, ownerID)
 
-	svc := NewService(db, config.GraphConfig{})
+	svc := NewService(NewGormRepository(db), config.GraphConfig{})
 	handler := NewHandler(svc)
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), layoutRebuildTestAuth(ownerID))

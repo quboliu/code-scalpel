@@ -65,22 +65,7 @@ func (s *Service) loadCardsUaSpaceDocuments(ctx context.Context, projectID uuid.
 }
 
 func (s *Service) loadCardsUaProfileDocument(ctx context.Context, projectID uuid.UUID) (CardsUaDocumentAsset, bool, error) {
-	var row cardsUaSpaceDocumentRow
-	err := s.db.WithContext(ctx).
-		Table("artifact_runs AS ar").
-		Select(spaceDocumentSelectList()).
-		Joins("JOIN project_space_items AS psi ON psi.id = ar.space_item_id AND psi.project_id = ar.project_id AND psi.deleted_at IS NULL").
-		Joins("JOIN project_space_revisions AS psr ON psr.id = psi.current_revision_id AND psr.project_id = ar.project_id AND psr.deleted_at IS NULL").
-		Joins("LEFT JOIN project_space_blobs AS psb ON psb.id = psr.blob_id AND psb.deleted_at IS NULL").
-		Where("ar.project_id = ? AND ar.track = ? AND ar.status = ?", projectID, models.ArtifactTrackProfile, models.ArtifactRunStatusSucceeded).
-		Where("ar.space_item_id IS NOT NULL").
-		Where("psi.visibility = ? AND psi.item_type = ? AND psi.file_kind = ?", models.SpaceVisibilityProject, models.SpaceItemTypeFile, models.SpaceFileKindMarkdown).
-		Where("COALESCE(NULLIF(psr.content_text, ''), convert_from(psb.inline_data, 'UTF8'), '') <> ''").
-		Order("ar.finished_at DESC NULLS LAST").
-		Order("ar.updated_at DESC").
-		Order("ar.created_at DESC").
-		Limit(1).
-		Scan(&row).Error
+	row, err := s.repo.FindProfileArtifactDocumentRow(ctx, projectID)
 	if err != nil {
 		return CardsUaDocumentAsset{}, false, err
 	}
@@ -88,13 +73,7 @@ func (s *Service) loadCardsUaProfileDocument(ctx context.Context, projectID uuid
 		return profileDocumentAsset(row), true, nil
 	}
 
-	row = cardsUaSpaceDocumentRow{}
-	err = s.spaceDocumentQuery(ctx, projectID).
-		Where("psi.profile_role = ?", models.SpaceProfileRoleProject).
-		Order("CASE WHEN psi.locale = 'zh' THEN 0 WHEN psi.path = 'profile-card.md' THEN 1 ELSE 2 END").
-		Order("psi.updated_at DESC").
-		Limit(1).
-		Scan(&row).Error
+	row, err = s.repo.FindProfileCardSpaceDocumentRow(ctx, projectID)
 	if err != nil {
 		return CardsUaDocumentAsset{}, false, err
 	}
@@ -105,49 +84,27 @@ func (s *Service) loadCardsUaProfileDocument(ctx context.Context, projectID uuid
 }
 
 func (s *Service) loadCardsUaSpaceDocumentRows(ctx context.Context, projectID uuid.UUID, version string, limit int) ([]cardsUaSpaceDocumentRow, error) {
-	query := s.spaceDocumentQuery(ctx, projectID).
-		Where("(psi.profile_role IS NULL OR psi.profile_role <> ?)", models.SpaceProfileRoleProject).
-		// 旧嵌套形状（artifacts/<job UUID>/<kind>/）与新平铺形状
-		// （task 202607050629：artifacts/lexicon*.md 等，含 .v<N> 归档）双排除。
-		Where("psi.path NOT LIKE ?", "artifacts/%/lexicon/%").
-		Where("psi.path NOT LIKE ?", "artifacts/%/profile/%").
-		Where("psi.path NOT LIKE ?", "artifacts/lexicon%").
-		Where("psi.path NOT LIKE ?", "artifacts/symbols%").
-		Where("psi.path NOT LIKE ?", "artifacts/project-profile%").
-		Order("CASE WHEN lower(psi.path) LIKE '%readme%' THEN 0 WHEN psi.source_kind = 'generated' THEN 1 ELSE 2 END").
-		Order("psi.updated_at DESC").
-		Limit(limit)
-
 	artifactVersion, ok, err := s.latestCardsUaProfileArtifactVersion(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	if ok {
-		query = query.Where("(psi.path NOT LIKE 'artifacts/%' OR psi.path LIKE ?)", "artifacts/"+artifactVersion+"/%")
-	} else {
+	excludeArtifactsPrefix := false
+	if !ok {
 		version = strings.TrimSpace(version)
 		if version != "" && version != "none" {
-			query = query.Where("psi.path NOT LIKE 'artifacts/%'")
+			excludeArtifactsPrefix = true
 		}
 	}
 
-	var rows []cardsUaSpaceDocumentRow
-	if err := query.Scan(&rows).Error; err != nil {
+	rows, err := s.repo.FindSpaceDocumentRows(ctx, projectID, limit, artifactVersion, excludeArtifactsPrefix)
+	if err != nil {
 		return nil, err
 	}
 	return rows, nil
 }
 
 func (s *Service) latestCardsUaProfileArtifactVersion(ctx context.Context, projectID uuid.UUID) (string, bool, error) {
-	var run models.ArtifactRun
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND track = ? AND status = ?", projectID, models.ArtifactTrackProfile, models.ArtifactRunStatusSucceeded).
-		Where("space_item_id IS NOT NULL").
-		Order("finished_at DESC NULLS LAST").
-		Order("updated_at DESC").
-		Order("created_at DESC").
-		Limit(1).
-		First(&run).Error
+	run, err := s.repo.FindLatestSucceededArtifactRunWithSpaceItem(ctx, projectID, models.ArtifactTrackProfile)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", false, nil
 	}
@@ -158,33 +115,6 @@ func (s *Service) latestCardsUaProfileArtifactVersion(ctx context.Context, proje
 		return "", false, nil
 	}
 	return run.AnalysisVersion, true, nil
-}
-
-func (s *Service) spaceDocumentQuery(ctx context.Context, projectID uuid.UUID) *gorm.DB {
-	return s.db.WithContext(ctx).
-		Table("project_space_items AS psi").
-		Select(spaceDocumentSelectList()).
-		Joins("JOIN project_space_revisions AS psr ON psr.id = psi.current_revision_id").
-		Joins("LEFT JOIN project_space_blobs AS psb ON psb.id = psr.blob_id AND psb.deleted_at IS NULL").
-		Where("psi.project_id = ? AND psi.deleted_at IS NULL AND psr.deleted_at IS NULL", projectID).
-		Where("psi.visibility = ? AND psi.item_type = ? AND psi.file_kind = ?", models.SpaceVisibilityProject, models.SpaceItemTypeFile, models.SpaceFileKindMarkdown).
-		Where("psi.current_revision_id IS NOT NULL").
-		Where("COALESCE(NULLIF(psr.content_text, ''), convert_from(psb.inline_data, 'UTF8'), '') <> ''")
-}
-
-func spaceDocumentSelectList() string {
-	return strings.Join([]string{
-		"psi.id AS item_id",
-		"psr.id AS revision_id",
-		"psi.path AS path",
-		"psi.name AS name",
-		"psi.file_kind AS file_kind",
-		"psi.source_kind AS source_kind",
-		"psi.locale AS locale",
-		"LEFT(COALESCE(NULLIF(psr.content_text, ''), convert_from(psb.inline_data, 'UTF8'), ''), 8192) AS content",
-		"psr.size_bytes AS size_bytes",
-		"psi.updated_at AS updated_at",
-	}, ", ")
 }
 
 func profileDocumentAsset(row cardsUaSpaceDocumentRow) CardsUaDocumentAsset {

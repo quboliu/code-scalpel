@@ -47,12 +47,7 @@ func (s *Service) loadCardsUaLexiconTerms(ctx context.Context, projectID uuid.UU
 	if lexiconVersion, ok, err := s.latestSucceededLexiconVersion(ctx, projectID); err != nil {
 		return nil, err
 	} else if ok {
-		var terms []models.LexiconTerm
-		err := s.db.WithContext(ctx).
-			Where("project_id = ? AND analysis_version = ?", projectID, lexiconVersion).
-			Order("entry_kind ASC, scope ASC, scope_ref ASC, term ASC").
-			Limit(limit).
-			Find(&terms).Error
+		terms, err := s.repo.FindLexiconTermsByVersion(ctx, projectID, lexiconVersion, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -61,22 +56,11 @@ func (s *Service) loadCardsUaLexiconTerms(ctx context.Context, projectID uuid.UU
 		}
 	}
 
-	var latest []models.LexiconTerm
-	err := s.db.WithContext(ctx).
-		Where("project_id = ?", projectID).
-		Order("updated_at DESC, entry_kind ASC, scope ASC, scope_ref ASC, term ASC").
-		Limit(limit).
-		Find(&latest).Error
-	return latest, err
+	return s.repo.FindLatestLexiconTerms(ctx, projectID, limit)
 }
 
 func (s *Service) latestSucceededLexiconVersion(ctx context.Context, projectID uuid.UUID) (string, bool, error) {
-	var run models.ArtifactRun
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND track = ? AND status = ?", projectID, models.ArtifactTrackLexicon, models.ArtifactRunStatusSucceeded).
-		Order("updated_at DESC").
-		Limit(1).
-		First(&run).Error
+	run, err := s.repo.FindLatestSucceededArtifactRunByTrack(ctx, projectID, models.ArtifactTrackLexicon)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", false, nil
 	}

@@ -358,7 +358,7 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 	userB := uuid.New()
 	f := seedMarketAssets(t, db, userA, userB)
 
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	handler := NewHandler(svc)
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), marketTestAuth(userA))
