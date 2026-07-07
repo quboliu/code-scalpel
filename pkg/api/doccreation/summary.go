@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -43,9 +42,8 @@ const docSummarizerPrompt = `你是文档摘要助手。请为给定文章生成
 // resolveDocSummarizerPrompt 优先读 DB doc_summarizer skill.Prompt（可后台编辑，单一真源），
 // 未 seed 或为空时回落内置常量。对齐 resolveParadigmDistillerPrompt 的范式。
 func (s *Service) resolveDocSummarizerPrompt() string {
-	var skill models.Skill
-	if err := s.db.Where("slug = ? AND target_type = ?",
-		"doc_summarizer", models.SkillTargetDocument).First(&skill).Error; err == nil {
+	skill, err := s.repo.FindSkillPrompt(context.Background(), "doc_summarizer", models.SkillTargetDocument)
+	if err == nil {
 		if p := strings.TrimSpace(skill.Prompt); p != "" {
 			return p
 		}
@@ -122,7 +120,7 @@ func (s *Service) maybeRefreshDocumentSummary(doc *models.Document) {
 
 // refreshDocumentSummaryAsync 后台生成并缓存文档 AI 摘要。
 func (s *Service) refreshDocumentSummaryAsync(documentID uuid.UUID) {
-	if s == nil || s.db == nil {
+	if s == nil || s.repo == nil {
 		return
 	}
 	// LLM 不可用直接不起 goroutine（降级态由 documentDisplaySummary 兜底）。
@@ -145,11 +143,12 @@ func (s *Service) refreshDocumentSummaryAsync(documentID uuid.UUID) {
 		defer cancel()
 
 		// 用 commit 后的最新 doc 重新读取，重检门控（防与并发保存竞态）。
-		var doc models.Document
-		if err := s.db.First(&doc, "id = ?", documentID).Error; err != nil {
+		found, err := s.repo.FindDocumentByID(context.Background(), documentID)
+		if err != nil {
 			log.Printf("doccreation summary reload failed: doc=%s err=%v", documentID, err)
 			return
 		}
+		doc := *found
 		if documentSummaryFresh(doc) {
 			return
 		}
@@ -182,8 +181,8 @@ func (s *Service) refreshDocumentSummaryAsync(documentID uuid.UUID) {
 //   - 评审 P0：用 Postgres jsonb `||` 做 key-level 原子合并，避免与 RunExtraction 等并发写 attachments
 //     的 read-modify-write 互相覆盖（见 ADR 0010）。只覆写 summary 两键，其余键由 DB 端保留。
 func (s *Service) writeDocumentSummary(documentID uuid.UUID, summary, genHash string) error {
-	var current models.Document
-	if err := s.db.Select("id", "title", "markdown").First(&current, "id = ?", documentID).Error; err != nil {
+	current, err := s.repo.FindDocumentTitleAndMarkdown(context.Background(), documentID)
+	if err != nil {
 		return err
 	}
 	if documentSummaryHash(current.Title, current.Markdown) != genHash {
@@ -196,6 +195,5 @@ func (s *Service) writeDocumentSummary(documentID uuid.UUID, summary, genHash st
 	if err != nil {
 		return err
 	}
-	return s.db.Model(&models.Document{}).Where("id = ?", documentID).
-		Update("attachments", gorm.Expr("COALESCE(attachments, '{}'::jsonb) || ?::jsonb", string(patch))).Error
+	return s.repo.PatchDocumentAttachments(context.Background(), documentID, string(patch))
 }

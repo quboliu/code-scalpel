@@ -45,7 +45,7 @@ func latestContent(t *testing.T, db *gorm.DB, itemID uuid.UUID) string {
 
 func TestWriteBackDocumentMarkdown(t *testing.T) {
 	db := newPromoteTestDB(t)
-	svc := &Service{db: db} // blobs=nil → 走 inline 回退
+	svc := &Service{repo: NewGormRepository(db)} // blobs=nil → 走 inline 回退
 	owner := uuid.New()
 	proj := uuid.New()
 	itemID := uuid.New()

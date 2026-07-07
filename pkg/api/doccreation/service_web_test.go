@@ -68,7 +68,7 @@ func TestRunPlanWebSearchRedactsQueryAndPersistsSnapshots(t *testing.T) {
 			Excerpt:       "Reference Title Body",
 		},
 	}}
-	svc := NewService(db).WithWebSearchAdapter(adapter).WithWebSnapshotFetcher(fetcher)
+	svc := NewService(NewGormRepository(db)).WithWebSearchAdapter(adapter).WithWebSnapshotFetcher(fetcher)
 	plan := models.DocCreationPlan{
 		ID:               planID,
 		UserID:           userID,
@@ -125,7 +125,7 @@ func TestRunPlanWebSearchRejectsOffPolicy(t *testing.T) {
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatalf("create plan: %v", err)
 	}
-	_, _, err := NewService(db).RunPlanWebSearch(context.Background(), userID, plan.ID, WebSearchPlanRequest{})
+	_, _, err := NewService(NewGormRepository(db)).RunPlanWebSearch(context.Background(), userID, plan.ID, WebSearchPlanRequest{})
 	if !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("RunPlanWebSearch err = %v, want ErrInvalidRequest", err)
 	}
@@ -133,7 +133,7 @@ func TestRunPlanWebSearchRejectsOffPolicy(t *testing.T) {
 
 func TestDiscoverPlanProjectsReturnsExplainableCandidates(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	planID := uuid.New()
 	authProject := models.Project{

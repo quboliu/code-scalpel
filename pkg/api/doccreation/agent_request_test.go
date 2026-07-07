@@ -214,7 +214,7 @@ func TestDocAgentInputKeepsReplaceRangePromptWhenTemplateProvided(t *testing.T) 
 
 func TestPrepareDocAgentRequestUsesBoundTemplateWhenPlanHasNoTemplate(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	collectionID := uuid.New()
 	docID := uuid.New()
@@ -298,7 +298,7 @@ func TestPrepareDocAgentRequestUsesBoundTemplateWhenPlanHasNoTemplate(t *testing
 
 func TestPrepareDocAgentRequestBuildsCreateContextWithoutTarget(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	projectID := uuid.New()
 	diagramSetID := uuid.New()

@@ -52,15 +52,10 @@ func (s *Service) InitUpload(ctx context.Context, projectID, userID uuid.UUID, r
 
 	// CAS dedup: a committed blob with the same sha256 means the client
 	// already uploaded these bytes once (anywhere in the system).
-	var existing models.ProjectSpaceBlob
-	if err := s.db.WithContext(ctx).
-		Where("sha256 = ? AND object_state = ?", req.SHA256, models.SpaceBlobStateCommitted).
-		First(&existing).Error; err == nil {
+	existing, err := s.repo.FindCommittedBlobBySHA256(ctx, req.SHA256)
+	if err == nil {
 		// Bump ref_count so the GC won't reap it.
-		if err := s.db.WithContext(ctx).
-			Model(&models.ProjectSpaceBlob{}).
-			Where("id = ?", existing.ID).
-			Update("ref_count", gorm.Expr("ref_count + 1")).Error; err != nil {
+		if err := s.repo.IncrementBlobRefCount(ctx, existing.ID); err != nil {
 			return nil, err
 		}
 		metrics.SpaceBlobUploadTotal.WithLabelValues("hit").Inc()
@@ -82,7 +77,7 @@ func (s *Service) InitUpload(ctx context.Context, projectID, userID uuid.UUID, r
 		RefCount:     0, // bumped by CompleteUpload once the bytes land
 		CreatedAt:    time.Now(),
 	}
-	if err := s.db.WithContext(ctx).Create(&blob).Error; err != nil {
+	if err := s.repo.CreateBlob(ctx, &blob); err != nil {
 		return nil, err
 	}
 	uploadURL, err := s.blobs.s3.GetPresignedUploadURL(ctx, objectKey)
@@ -128,9 +123,9 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 	}
 
 	var resp UploadCompleteResponse
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var blob models.ProjectSpaceBlob
-		if err := tx.Where("id = ?", blobUUID).First(&blob).Error; err != nil {
+	err = s.repo.WithinTx(ctx, func(tx Repository) error {
+		blob, err := tx.FindBlobByID(ctx, blobUUID)
+		if err != nil {
 			return err
 		}
 
@@ -148,14 +143,12 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 		// Phase 2: pending → committed.
 		now := time.Now()
 		if blob.ObjectState != models.SpaceBlobStateCommitted {
-			if err := tx.Model(&models.ProjectSpaceBlob{}).
-				Where("id = ?", blob.ID).
-				Updates(map[string]any{
-					"object_state": models.SpaceBlobStateCommitted,
-					"committed_at": now,
-					"object_etag":  info.ETag,
-					"size_bytes":   info.Size,
-				}).Error; err != nil {
+			if err := tx.UpdateBlobFields(ctx, blob, map[string]any{
+				"object_state": models.SpaceBlobStateCommitted,
+				"committed_at": now,
+				"object_etag":  info.ETag,
+				"size_bytes":   info.Size,
+			}); err != nil {
 				return err
 			}
 			blob.ObjectState = models.SpaceBlobStateCommitted
@@ -173,8 +166,7 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 		if err := s.ensureParentDirs(ctx, tx, project, userID, cleanPath, visibility); err != nil {
 			return err
 		}
-		var item models.ProjectSpaceItem
-		queryErr := tx.Where("project_id = ? AND path = ?", projectID, cleanPath).First(&item).Error
+		item, queryErr := tx.FindItemByProjectPath(ctx, projectID, cleanPath)
 		switch {
 		case queryErr == nil:
 			if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(item.OwnerID)) {
@@ -183,7 +175,7 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 			if item.ItemType != models.SpaceItemTypeFile {
 				return ErrInvalidPath
 			}
-			if err := tx.Model(&item).Updates(map[string]any{
+			if err := tx.UpdateItemFields(ctx, item, map[string]any{
 				"file_kind":       kind,
 				"mime_type":       mime,
 				"extension":       ext,
@@ -191,7 +183,7 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 				"source_kind":     models.SpaceSourceUpload,
 				"updated_by":      userID,
 				"updated_at":      now,
-			}).Error; err != nil {
+			}); err != nil {
 				return err
 			}
 		case errors.Is(queryErr, gorm.ErrRecordNotFound):
@@ -199,7 +191,7 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 			if perr != nil {
 				return perr
 			}
-			item = models.ProjectSpaceItem{
+			newItem := models.ProjectSpaceItem{
 				ProjectID:      projectID,
 				OwnerID:        project.OwnerID,
 				ParentID:       parentID,
@@ -218,12 +210,13 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 				CreatedAt:      now,
 				UpdatedAt:      now,
 			}
-			if err := tx.Create(&item).Error; err != nil {
+			if err := tx.CreateItem(ctx, &newItem); err != nil {
 				return err
 			}
-			if err := updateItemLtree(ctx, tx, &item); err != nil {
+			if err := updateItemLtree(ctx, tx, &newItem); err != nil {
 				return err
 			}
+			item = &newItem
 		default:
 			return queryErr
 		}
@@ -231,11 +224,8 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 		// Create the revision row pointing at the committed blob. The
 		// revision body is empty — readers go through loadBlobBytes /
 		// presigned download URL.
-		var maxVersion int
-		if err := tx.Model(&models.ProjectSpaceRevision{}).
-			Where("item_id = ?", item.ID).
-			Select("COALESCE(MAX(version_no), 0)").
-			Scan(&maxVersion).Error; err != nil {
+		maxVersion, err := tx.MaxRevisionVersionNo(ctx, item.ID)
+		if err != nil {
 			return err
 		}
 		blobID := blob.ID
@@ -256,27 +246,25 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 		if rev.ChangeSummary == "" {
 			rev.ChangeSummary = "上传 Space 大文件"
 		}
-		if err := tx.Create(&rev).Error; err != nil {
+		if err := tx.CreateRevision(ctx, &rev); err != nil {
 			return err
 		}
-		if err := tx.Model(&item).Updates(map[string]any{
+		if err := tx.UpdateItemFields(ctx, item, map[string]any{
 			"current_revision_id": rev.ID,
 			"updated_at":          now,
 			"updated_by":          userID,
 			"storage_backend":     models.SpaceStorageObject,
 			"subtree_version":     gorm.Expr("subtree_version + 1"),
-		}).Error; err != nil {
+		}); err != nil {
 			return err
 		}
 		// Bump blob refcount for the new revision row.
-		if err := tx.Model(&models.ProjectSpaceBlob{}).
-			Where("id = ?", blob.ID).
-			Update("ref_count", gorm.Expr("ref_count + 1")).Error; err != nil {
+		if err := tx.IncrementBlobRefCount(ctx, blob.ID); err != nil {
 			return err
 		}
 		item.CurrentRevisionID = &rev.ID
 		item.StorageBackend = models.SpaceStorageObject
-		resp.Item = ToItemResponse(&item)
+		resp.Item = ToItemResponse(item)
 		resp.Revision = ToRevisionResponse(&rev)
 		metrics.SpaceMultipartActive.Dec()
 		metrics.SpaceRevisionSizeBytes.WithLabelValues(kind).Observe(float64(blob.SizeBytes))

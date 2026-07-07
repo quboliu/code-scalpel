@@ -8,7 +8,7 @@ import (
 
 func TestRestoreDraftToRevisionKeepsParentRevisionSnapshot(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# 初始文档", "{}", "# Preview")
 
 	_, editedRevision, err := svc.UpdateDocument(fixture.UserID, fixture.DocumentID, UpdateDocumentRequest{Markdown: stringPtr("# 编辑后文档")})

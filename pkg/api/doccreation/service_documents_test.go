@@ -10,7 +10,7 @@ import (
 
 func TestCreateDocumentCreatesInitialRevision(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 
 	doc, revision, err := svc.CreateDocument(userID, CreateDocumentRequest{
@@ -50,7 +50,7 @@ func TestCreateDocumentCreatesInitialRevision(t *testing.T) {
 
 func TestUpdateDocumentKeepsParentRevisionSnapshot(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
 
 	doc, revision, err := svc.UpdateDocument(fixture.UserID, fixture.DocumentID, UpdateDocumentRequest{Markdown: stringPtr("# 新文档")})

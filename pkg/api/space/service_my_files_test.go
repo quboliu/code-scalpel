@@ -124,7 +124,7 @@ func insertSpaceFile(t *testing.T, db *gorm.DB, itemID, projectID, ownerID uuid.
 
 func TestListMyFiles_OwnerIsolation(t *testing.T) {
 	db := newMyFilesTestDB(t)
-	svc := &Service{db: db}
+	svc := &Service{repo: NewGormRepository(db)}
 
 	userA := uuid.New()
 	userB := uuid.New()
@@ -180,7 +180,7 @@ func TestListMyFiles_OwnerIsolation(t *testing.T) {
 
 func TestListMyFiles_KindFilter(t *testing.T) {
 	db := newMyFilesTestDB(t)
-	svc := &Service{db: db}
+	svc := &Service{repo: NewGormRepository(db)}
 
 	user := uuid.New()
 	proj := uuid.New()
@@ -239,7 +239,7 @@ func TestListMyFiles_KindFilter(t *testing.T) {
 
 func TestListMyFiles_CrossProject(t *testing.T) {
 	db := newMyFilesTestDB(t)
-	svc := &Service{db: db}
+	svc := &Service{repo: NewGormRepository(db)}
 
 	user := uuid.New()
 	proj1 := uuid.New()
@@ -289,7 +289,7 @@ func TestListMyFiles_CrossProject(t *testing.T) {
 
 func TestListMyFiles_SoftDeletedExcluded(t *testing.T) {
 	db := newMyFilesTestDB(t)
-	svc := &Service{db: db}
+	svc := &Service{repo: NewGormRepository(db)}
 
 	user := uuid.New()
 	proj := uuid.New()

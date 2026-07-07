@@ -192,7 +192,7 @@ func insertSpaceItemForPromote(t *testing.T, db *gorm.DB, id, projectID, ownerID
 func TestPromoteFile_Success(t *testing.T) {
 	db := newPromoteTestDB(t)
 	stub := &stubPromoter{}
-	svc := &Service{db: db, docPromoter: stub}
+	svc := &Service{repo: NewGormRepository(db), docPromoter: stub}
 
 	userA := uuid.New()
 	proj := uuid.New()
@@ -231,7 +231,7 @@ func TestPromoteFile_Success(t *testing.T) {
 func TestPromoteFile_OtherOwner(t *testing.T) {
 	db := newPromoteTestDB(t)
 	stub := &stubPromoter{}
-	svc := &Service{db: db, docPromoter: stub}
+	svc := &Service{repo: NewGormRepository(db), docPromoter: stub}
 
 	userA := uuid.New()
 	userB := uuid.New()
@@ -255,7 +255,7 @@ func TestPromoteFile_OtherOwner(t *testing.T) {
 func TestPromoteFile_NonMarkdown(t *testing.T) {
 	db := newPromoteTestDB(t)
 	stub := &stubPromoter{}
-	svc := &Service{db: db, docPromoter: stub}
+	svc := &Service{repo: NewGormRepository(db), docPromoter: stub}
 
 	userA := uuid.New()
 	proj := uuid.New()

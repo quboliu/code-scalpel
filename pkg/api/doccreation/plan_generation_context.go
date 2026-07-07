@@ -2,7 +2,6 @@ package doccreation
 
 import (
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -12,14 +11,14 @@ type planGenerationContext struct {
 	diagramRefs      []diagramReference
 }
 
-func (s *Service) preparePlanGenerationContextWithDB(tx *gorm.DB, userID uuid.UUID, plan *models.DocCreationPlan) (planGenerationContext, error) {
-	sourceProjectIDs, err := s.validateSourceProjectIDsWithDB(tx, userID, storedStringArray(plan.SourceProjectIDs))
+func (s *Service) preparePlanGenerationContextWithRepo(repo Repository, userID uuid.UUID, plan *models.DocCreationPlan) (planGenerationContext, error) {
+	sourceProjectIDs, err := s.validateSourceProjectIDsWithRepo(repo, userID, storedStringArray(plan.SourceProjectIDs))
 	if err != nil {
 		return planGenerationContext{}, err
 	}
 	plan.SourceProjectIDs = mustMarshalStrings(sourceProjectIDs)
 
-	diagramRefs, err := s.findDiagramReferencesWithDB(tx, userID, diagramSetIDsFromPlanJSON(plan.PlanJSON))
+	diagramRefs, err := s.findDiagramReferencesWithRepo(repo, userID, diagramSetIDsFromPlanJSON(plan.PlanJSON))
 	if err != nil {
 		return planGenerationContext{}, err
 	}

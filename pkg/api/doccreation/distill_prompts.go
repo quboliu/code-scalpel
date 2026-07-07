@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -63,9 +64,8 @@ func buildParadigmRefineUserPrompt(currentMarkdown, message string) string {
 // （单一真源，可经 /skills 管理后台编辑），未 seed 或为空时回落到内置常量。
 // 与 doccollection.RunExtraction 读 skill.Prompt 的范式保持一致。
 func (s *Service) resolveParadigmDistillerPrompt() string {
-	var skill models.Skill
-	if err := s.db.Where("slug = ? AND target_type = ?",
-		"doc_paradigm_distiller", models.SkillTargetDocument).First(&skill).Error; err == nil {
+	skill, err := s.repo.FindSkillPrompt(context.Background(), "doc_paradigm_distiller", models.SkillTargetDocument)
+	if err == nil {
 		if p := strings.TrimSpace(skill.Prompt); p != "" {
 			return forceParadigmMarkdownContract(skill.Prompt)
 		}

@@ -1,59 +1,51 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
 func (s *Service) findVisibleParadigmTemplate(userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
-	var template models.DocumentTemplate
-	err := s.db.Where("id = ? AND status <> ?", templateID, models.DocumentTemplateStatusArchived).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
-		First(&template).Error
+	template, err := s.repo.FindVisibleTemplate(context.Background(), templateID, userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentTemplateNotFound
 		}
 		return nil, err
 	}
-	return &template, nil
+	return template, nil
 }
 
 func (s *Service) paradigmTemplateVersions(templateID uuid.UUID) ([]models.DocumentTemplateVersion, error) {
-	var versions []models.DocumentTemplateVersion
-	err := s.db.Where("template_id = ?", templateID).Order("version_no DESC").Find(&versions).Error
-	return versions, err
+	return s.repo.ListTemplateVersionsByTemplate(context.Background(), templateID)
 }
 
 func (s *Service) defaultParadigmVersion(template *models.DocumentTemplate) (*models.DocumentTemplateVersion, error) {
-	var version models.DocumentTemplateVersion
 	if template.DefaultVersionID != nil {
-		err := s.db.First(&version, "id = ? AND template_id = ? AND status = ?", *template.DefaultVersionID, template.ID, models.DocumentTemplateStatusActive).Error
+		version, err := s.repo.FindActiveTemplateVersionByID(context.Background(), *template.DefaultVersionID, template.ID)
 		if err == nil {
-			return &version, nil
+			return version, nil
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
 	}
 
-	err := s.db.Where("template_id = ? AND status = ?", template.ID, models.DocumentTemplateStatusActive).
-		Order("version_no DESC").
-		First(&version).Error
+	version, err := s.repo.FindLatestActiveTemplateVersion(context.Background(), template.ID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return &version, nil
+	return version, nil
 }
 
 func documentTemplateOwnedBy(userID uuid.UUID, template *models.DocumentTemplate) bool {
@@ -64,15 +56,14 @@ func (s *Service) publishedParadigmVersion(template *models.DocumentTemplate) (*
 	if template.PublishedVersionID == nil {
 		return nil, ErrDocumentTemplatePublishMissing
 	}
-	var version models.DocumentTemplateVersion
-	err := s.db.First(&version, "id = ? AND template_id = ? AND status = ?", *template.PublishedVersionID, template.ID, models.DocumentTemplateStatusActive).Error
+	version, err := s.repo.FindActiveTemplateVersionByID(context.Background(), *template.PublishedVersionID, template.ID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentTemplatePublishMissing
 		}
 		return nil, err
 	}
-	return &version, nil
+	return version, nil
 }
 
 func (s *Service) visibleParadigmTemplateVersions(userID uuid.UUID, template *models.DocumentTemplate) ([]models.DocumentTemplateVersion, error) {
@@ -94,10 +85,8 @@ func (s *Service) paradigmListVersion(userID uuid.UUID, template *models.Documen
 }
 
 func (s *Service) toParadigmListItem(userID uuid.UUID, template *models.DocumentTemplate) (ParadigmListItemResponse, error) {
-	var versionCount int64
-	if err := s.db.Model(&models.DocumentTemplateVersion{}).
-		Where("template_id = ? AND status = ?", template.ID, models.DocumentTemplateStatusActive).
-		Count(&versionCount).Error; err != nil {
+	versionCount, err := s.repo.CountActiveTemplateVersionsByTemplate(context.Background(), template.ID)
+	if err != nil {
 		return ParadigmListItemResponse{}, err
 	}
 
@@ -139,13 +128,7 @@ func (s *Service) toParadigmListItem(userID uuid.UUID, template *models.Document
 }
 
 func (s *Service) countBoundParadigmDocuments(userID, templateID uuid.UUID) (int64, error) {
-	var total int64
-	err := s.db.Table("documents AS d").
-		Joins("JOIN document_template_versions AS v ON v.id = d.bound_template_version_id").
-		Where("v.template_id = ?", templateID).
-		Scopes(assets.Scope("d").Own(userID).Gorm()).
-		Count(&total).Error
-	return total, err
+	return s.repo.CountBoundParadigmDocuments(context.Background(), templateID, userID)
 }
 
 func toParadigmVersionResponse(version *models.DocumentTemplateVersion) (ParadigmVersionResponse, error) {

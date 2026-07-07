@@ -2,7 +2,6 @@ package doccreation
 
 import (
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -14,18 +13,18 @@ type planProposalDraft struct {
 	proposal        models.DocumentChangeProposal
 }
 
-func (s *Service) preparePlanProposalDraftWithDB(tx *gorm.DB, userID uuid.UUID, plan *models.DocCreationPlan, agentResult *DocAgentResult) (planProposalDraft, error) {
-	generationContext, err := s.preparePlanGenerationContextWithDB(tx, userID, plan)
+func (s *Service) preparePlanProposalDraftWithRepo(repo Repository, userID uuid.UUID, plan *models.DocCreationPlan, agentResult *DocAgentResult) (planProposalDraft, error) {
+	generationContext, err := s.preparePlanGenerationContextWithRepo(repo, userID, plan)
 	if err != nil {
 		return planProposalDraft{}, err
 	}
 
-	targetDocument, err := s.materializePlanTargetDocumentWithDB(tx, userID, plan)
+	targetDocument, err := s.materializePlanTargetDocumentWithRepo(repo, userID, plan)
 	if err != nil {
 		return planProposalDraft{}, err
 	}
 
-	template, err := s.resolvePlanWritingParadigmWithDB(tx, userID, plan, targetDocument.doc)
+	template, err := s.resolvePlanWritingParadigmWithRepo(repo, userID, plan, targetDocument.doc)
 	if err != nil {
 		return planProposalDraft{}, err
 	}

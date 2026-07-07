@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -24,20 +25,20 @@ func (s *Service) GetProposalTrace(userID, proposalID uuid.UUID) (*models.Docume
 
 	var session *models.AgentSession
 	if proposal.SessionID != nil {
-		var found models.AgentSession
-		err = s.db.Where("id = ? AND user_id = ?", *proposal.SessionID, userID).First(&found).Error
+		found, err := s.repo.FindAgentSessionForUser(context.Background(), *proposal.SessionID, userID)
 		if err != nil {
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, nil, nil, nil, nil, err
 			}
 		} else {
-			session = &found
+			session = found
 		}
 	}
 
 	var steps []models.AgentStep
 	if session != nil {
-		if err := s.db.Where("session_id = ?", session.ID).Order("step_number ASC").Find(&steps).Error; err != nil {
+		steps, err = s.repo.ListAgentStepsBySession(context.Background(), session.ID)
+		if err != nil {
 			return nil, nil, nil, nil, nil, err
 		}
 	}
@@ -50,21 +51,17 @@ func (s *Service) GetProposalTrace(userID, proposalID uuid.UUID) (*models.Docume
 }
 
 func (s *Service) traceGraphForProposal(userID uuid.UUID, proposal *models.DocumentChangeProposal, session *models.AgentSession, steps []models.AgentStep) ([]models.AgentTraceEvent, []models.AgentTraceEdge, error) {
-	var events []models.AgentTraceEvent
-	eventQuery := s.db.Where("user_id = ? AND proposal_id = ?", userID, proposal.ID)
+	var sessionID *uuid.UUID
 	if session != nil {
-		eventQuery = s.db.Where("user_id = ? AND (proposal_id = ? OR session_id = ?)", userID, proposal.ID, session.ID)
+		sessionID = &session.ID
 	}
-	if err := eventQuery.Order("sequence_no ASC, created_at ASC").Find(&events).Error; err != nil {
+	events, err := s.repo.ListTraceEventsByProposal(context.Background(), userID, proposal.ID, sessionID)
+	if err != nil {
 		return nil, nil, err
 	}
 	if len(events) > 0 {
-		var edges []models.AgentTraceEdge
-		edgeQuery := s.db.Where("user_id = ? AND proposal_id = ?", userID, proposal.ID)
-		if session != nil {
-			edgeQuery = s.db.Where("user_id = ? AND (proposal_id = ? OR session_id = ?)", userID, proposal.ID, session.ID)
-		}
-		if err := edgeQuery.Order("created_at ASC").Find(&edges).Error; err != nil {
+		edges, err := s.repo.ListTraceEdgesByProposal(context.Background(), userID, proposal.ID, sessionID)
+		if err != nil {
 			return nil, nil, err
 		}
 		return events, edges, nil
@@ -73,12 +70,12 @@ func (s *Service) traceGraphForProposal(userID uuid.UUID, proposal *models.Docum
 	return syntheticEvents, synthesizeTraceEdges(userID, proposal, session, syntheticEvents), nil
 }
 
-func (s *Service) persistTraceGraphForProposalWithDB(tx *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) error {
+func (s *Service) persistTraceGraphForProposalWithRepo(repo Repository, userID uuid.UUID, proposal *models.DocumentChangeProposal) error {
 	if proposal == nil {
 		return nil
 	}
-	var count int64
-	if err := tx.Model(&models.AgentTraceEvent{}).Where("proposal_id = ?", proposal.ID).Count(&count).Error; err != nil {
+	count, err := repo.CountTraceEventsByProposal(context.Background(), proposal.ID)
+	if err != nil {
 		return err
 	}
 	if count > 0 {
@@ -87,14 +84,14 @@ func (s *Service) persistTraceGraphForProposalWithDB(tx *gorm.DB, userID uuid.UU
 	var session *models.AgentSession
 	var steps []models.AgentStep
 	if proposal.SessionID != nil {
-		var found models.AgentSession
-		err := tx.Where("id = ? AND user_id = ?", *proposal.SessionID, userID).First(&found).Error
+		found, err := repo.FindAgentSessionForUser(context.Background(), *proposal.SessionID, userID)
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
 		if err == nil {
-			session = &found
-			if err := tx.Where("session_id = ?", found.ID).Order("step_number ASC").Find(&steps).Error; err != nil {
+			session = found
+			steps, err = repo.ListAgentStepsBySession(context.Background(), session.ID)
+			if err != nil {
 				return err
 			}
 		}
@@ -102,12 +99,12 @@ func (s *Service) persistTraceGraphForProposalWithDB(tx *gorm.DB, userID uuid.UU
 	events := synthesizeTraceGraph(userID, proposal, session, steps)
 	edges := synthesizeTraceEdges(userID, proposal, session, events)
 	for i := range events {
-		if err := tx.Create(&events[i]).Error; err != nil {
+		if err := repo.CreateTraceEvent(context.Background(), &events[i]); err != nil {
 			return err
 		}
 	}
 	for i := range edges {
-		if err := tx.Create(&edges[i]).Error; err != nil {
+		if err := repo.CreateTraceEdge(context.Background(), &edges[i]); err != nil {
 			return err
 		}
 	}

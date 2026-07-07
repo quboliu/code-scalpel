@@ -123,7 +123,7 @@ func TestCurrentRevisionDraftFromBodyBuildsRevisionAndDocumentUpdates(t *testing
 
 func TestCreateCurrentRevisionWithDBAdvancesCurrentRevision(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
 
 	var doc models.Document
@@ -138,9 +138,9 @@ func TestCreateCurrentRevisionWithDBAdvancesCurrentRevision(t *testing.T) {
 		CreatedBy:  fixture.UserID,
 	}, nil)
 	updates := draft.updates()
-	revision, err := svc.createCurrentRevisionWithDB(db, &doc, draft)
+	revision, err := svc.createCurrentRevisionWithRepo(NewGormRepository(db), &doc, draft)
 	if err != nil {
-		t.Fatalf("createCurrentRevisionWithDB: %v", err)
+		t.Fatalf("createCurrentRevisionWithRepo: %v", err)
 	}
 
 	if revision.DocumentID != doc.ID {
@@ -170,7 +170,7 @@ func TestCreateCurrentRevisionWithDBAdvancesCurrentRevision(t *testing.T) {
 
 func TestCreateCurrentRevisionWithDBKeepsExplicitParent(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
 
 	var doc models.Document
@@ -185,9 +185,9 @@ func TestCreateCurrentRevisionWithDBKeepsExplicitParent(t *testing.T) {
 		Summary:          "helper test",
 		CreatedBy:        fixture.UserID,
 	}, nil)
-	revision, err := svc.createCurrentRevisionWithDB(db, &doc, draft)
+	revision, err := svc.createCurrentRevisionWithRepo(NewGormRepository(db), &doc, draft)
 	if err != nil {
-		t.Fatalf("createCurrentRevisionWithDB: %v", err)
+		t.Fatalf("createCurrentRevisionWithRepo: %v", err)
 	}
 
 	if revision.ParentRevisionID == nil || *revision.ParentRevisionID != explicitParentID {

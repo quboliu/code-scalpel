@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
@@ -34,7 +33,10 @@ const objectUploadHardLimit = 100 * 1024 * 1024
 
 // blobStoreContext captures the runtime dependencies the blob router needs;
 // any of them may be nil — that signals "fall back to legacy inline path"
-// (useful for unit tests and dev environments without MinIO/Redis).
+// (useful for unit tests and dev environments without MinIO/Redis). It holds
+// no *gorm.DB itself — every DB call goes through the Repository the caller
+// hands to findOrCreateBlob, so blob persistence stays routed through the
+// same seam as the rest of the package.
 type blobStoreContext struct {
 	s3 *s3client.Client
 }
@@ -51,7 +53,7 @@ type blobStoreContext struct {
 // In wired-up production code, bsc.s3 is never nil after T2/T5 land.
 func (bsc *blobStoreContext) findOrCreateBlob(
 	ctx context.Context,
-	tx *gorm.DB,
+	repo Repository,
 	data []byte,
 	mimeType string,
 ) (*models.ProjectSpaceBlob, bool, error) {
@@ -59,21 +61,15 @@ func (bsc *blobStoreContext) findOrCreateBlob(
 	sha := hex.EncodeToString(sum[:])
 
 	// Dedup: an existing committed blob with the same sha256 is reusable.
-	var existing models.ProjectSpaceBlob
-	if err := tx.WithContext(ctx).
-		Where("sha256 = ? AND object_state IN ?", sha, []string{models.SpaceBlobStateCommitted}).
-		First(&existing).Error; err == nil {
+	existing, err := repo.FindCommittedBlobBySHA256(ctx, sha)
+	if err == nil {
 		// Bump ref_count atomically.
-		if err := tx.WithContext(ctx).
-			Model(&models.ProjectSpaceBlob{}).
-			Where("id = ?", existing.ID).
-			Clauses(clause.Locking{Strength: "UPDATE"}).
-			Update("ref_count", gorm.Expr("ref_count + 1")).Error; err != nil {
+		if err := repo.IncrementBlobRefCount(ctx, existing.ID); err != nil {
 			return nil, false, err
 		}
 		metrics.SpaceBlobUploadTotal.WithLabelValues("hit").Inc()
 		existing.RefCount++
-		return &existing, true, nil
+		return existing, true, nil
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, false, err
 	}
@@ -110,7 +106,7 @@ func (bsc *blobStoreContext) findOrCreateBlob(
 		blob.ObjectState = models.SpaceBlobStatePending
 	}
 
-	if err := tx.WithContext(ctx).Create(&blob).Error; err != nil {
+	if err := repo.CreateBlob(ctx, &blob); err != nil {
 		return nil, false, err
 	}
 
@@ -130,13 +126,10 @@ func (bsc *blobStoreContext) findOrCreateBlob(
 	// until commit, so this is safe).
 	if blob.ObjectState != models.SpaceBlobStateCommitted {
 		now := time.Now()
-		if err := tx.WithContext(ctx).
-			Model(&models.ProjectSpaceBlob{}).
-			Where("id = ?", blob.ID).
-			Updates(map[string]any{
-				"object_state": models.SpaceBlobStateCommitted,
-				"committed_at": now,
-			}).Error; err != nil {
+		if err := repo.UpdateBlobFields(ctx, &blob, map[string]any{
+			"object_state": models.SpaceBlobStateCommitted,
+			"committed_at": now,
+		}); err != nil {
 			return nil, false, err
 		}
 		blob.ObjectState = models.SpaceBlobStateCommitted

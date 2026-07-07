@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 
 	"github.com/google/uuid"
@@ -16,27 +17,24 @@ func (s *Service) ListProposals(userID, documentID uuid.UUID) ([]models.Document
 		return nil, 0, err
 	}
 
-	var proposals []models.DocumentChangeProposal
-	if err := s.db.Where("document_id = ?", doc.ID).Order("created_at DESC").Find(&proposals).Error; err != nil {
+	proposals, err := s.repo.ListProposalsByDocument(context.Background(), doc.ID)
+	if err != nil {
 		return nil, 0, err
 	}
 	return proposals, int64(len(proposals)), nil
 }
 
 func (s *Service) findOwnedProposal(userID, proposalID uuid.UUID) (*models.DocumentChangeProposal, error) {
-	return s.findOwnedProposalWithDB(s.db, userID, proposalID)
+	return s.findOwnedProposalWithRepo(s.repo, userID, proposalID)
 }
 
-func (s *Service) findOwnedProposalWithDB(db *gorm.DB, userID, proposalID uuid.UUID) (*models.DocumentChangeProposal, error) {
-	var proposal models.DocumentChangeProposal
-	err := db.Joins("JOIN documents d ON d.id = document_change_proposals.document_id").
-		Where("document_change_proposals.id = ? AND d.owner_id = ?", proposalID, userID).
-		First(&proposal).Error
+func (s *Service) findOwnedProposalWithRepo(repo Repository, userID, proposalID uuid.UUID) (*models.DocumentChangeProposal, error) {
+	proposal, err := repo.FindOwnedProposal(context.Background(), proposalID, userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProposalNotFound
 		}
 		return nil, err
 	}
-	return &proposal, nil
+	return proposal, nil
 }

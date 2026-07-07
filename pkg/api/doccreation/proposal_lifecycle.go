@@ -1,8 +1,9 @@
 package doccreation
 
 import (
+	"context"
+
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -22,7 +23,7 @@ func (s *Service) markOwnedProposalConflicted(userID, proposalID uuid.UUID) erro
 	if err != nil {
 		return err
 	}
-	return markProposalConflictedWithDB(s.db, proposal)
+	return markProposalConflictedWithRepo(s.repo, proposal)
 }
 
 type proposalFinalization struct {
@@ -50,14 +51,14 @@ func appliedProposalFinalization(revisionID uuid.UUID) proposalFinalization {
 	}
 }
 
-func (f proposalFinalization) applyWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal) error {
+func (f proposalFinalization) applyWithRepo(repo Repository, proposal *models.DocumentChangeProposal) error {
 	if proposal == nil {
 		return ErrProposalNotFound
 	}
 	if f.noopWhenCurrent && proposal.Status == f.status {
 		return nil
 	}
-	if err := db.Model(proposal).Updates(f.updates()).Error; err != nil {
+	if err := repo.UpdateProposalFields(context.Background(), proposal.ID, f.updates()); err != nil {
 		return err
 	}
 	f.applyInMemory(proposal)
@@ -80,14 +81,14 @@ func (f proposalFinalization) applyInMemory(proposal *models.DocumentChangePropo
 	}
 }
 
-func markProposalConflictedWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal) error {
-	return conflictedProposalFinalization().applyWithDB(db, proposal)
+func markProposalConflictedWithRepo(repo Repository, proposal *models.DocumentChangeProposal) error {
+	return conflictedProposalFinalization().applyWithRepo(repo, proposal)
 }
 
-func markProposalRejectedWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal) error {
-	return rejectedProposalFinalization().applyWithDB(db, proposal)
+func markProposalRejectedWithRepo(repo Repository, proposal *models.DocumentChangeProposal) error {
+	return rejectedProposalFinalization().applyWithRepo(repo, proposal)
 }
 
-func markProposalAppliedWithDB(db *gorm.DB, proposal *models.DocumentChangeProposal, revisionID uuid.UUID) error {
-	return appliedProposalFinalization(revisionID).applyWithDB(db, proposal)
+func markProposalAppliedWithRepo(repo Repository, proposal *models.DocumentChangeProposal, revisionID uuid.UUID) error {
+	return appliedProposalFinalization(revisionID).applyWithRepo(repo, proposal)
 }

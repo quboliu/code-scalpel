@@ -154,7 +154,7 @@ func TestDrawchat_ParadigmInjected_SameEngine(t *testing.T) {
 	body := "# Mermaid 范式\n## ① 画到什么程度\n核心流程\n## ④ 能力边界\n不支持 3D"
 	versionID := seedParadigmWithVersion(t, db, "mermaid", body, userID)
 
-	ps := diagramparadigm.NewService(db)
+	ps := diagramparadigm.NewService(diagramparadigm.NewGormRepository(db))
 	svc := NewService(nil).WithParadigmService(ps)
 
 	sp := svc.buildDrawSystemPrompt(userID, Request{
@@ -180,7 +180,7 @@ func TestDrawchat_ParadigmNotInjected_CrossEngine(t *testing.T) {
 	// 创建 graphviz 范式
 	versionID := seedParadigmWithVersion(t, db, "graphviz", "# Graphviz 范式内容", userID)
 
-	ps := diagramparadigm.NewService(db)
+	ps := diagramparadigm.NewService(diagramparadigm.NewGormRepository(db))
 	svc := NewService(nil).WithParadigmService(ps)
 
 	sp := svc.buildDrawSystemPrompt(userID, Request{

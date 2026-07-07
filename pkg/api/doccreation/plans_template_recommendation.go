@@ -32,7 +32,7 @@ func (s *Service) planJSONWithTemplateRecommendation(userID uuid.UUID, goal stri
 
 func (s *Service) templateRecommendation(userID uuid.UUID, goal string, templateVersionID *uuid.UUID) (map[string]any, error) {
 	if templateVersionID != nil {
-		template, err := s.findTemplateVersionWithDB(s.db, userID, *templateVersionID)
+		template, err := s.findTemplateVersionWithRepo(s.repo, userID, *templateVersionID)
 		if err != nil {
 			return nil, err
 		}

@@ -1,11 +1,11 @@
 package doccreation
 
 import (
+	"context"
 	"log"
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -35,29 +35,16 @@ func (s *Service) listSourceDocumentsRaw(userID uuid.UUID, limit int) ([]models.
 		return []models.Document{}, 0, false, nil
 	}
 
-	var total int64
-	if err := s.sourceDocumentsQuery(userID).
-		Select("COUNT(DISTINCT documents.id)").
-		Scan(&total).Error; err != nil {
+	total, err := s.repo.CountSourceDocuments(context.Background(), userID)
+	if err != nil {
 		return nil, 0, false, err
 	}
 
-	var docs []models.Document
-	err := s.sourceDocumentsQuery(userID).
-		Select("DISTINCT documents.*").
-		Order("documents.is_pinned DESC, documents.updated_at DESC, documents.created_at DESC").
-		Limit(limit).
-		Find(&docs).Error
+	docs, err := s.repo.ListSourceDocumentsRaw(context.Background(), userID, limit)
 	if err != nil {
 		return nil, 0, false, err
 	}
 	return docs, total, total > int64(limit), nil
-}
-
-func (s *Service) sourceDocumentsQuery(userID uuid.UUID) *gorm.DB {
-	return s.db.Table("documents").
-		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
-		Where("documents.is_archived = false AND (documents.owner_id = ? OR dco.user_id IS NOT NULL)", userID)
 }
 
 func toSourceDocumentResponse(doc models.Document) SourceDocumentResponse {

@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -13,8 +14,8 @@ import (
 )
 
 func (s *Service) ListPresets(userID uuid.UUID) ([]models.DocCreationPreset, int64, error) {
-	var presets []models.DocCreationPreset
-	if err := s.db.Where("user_id = ?", userID).Order("updated_at DESC").Find(&presets).Error; err != nil {
+	presets, err := s.repo.ListPresetsByUser(context.Background(), userID)
+	if err != nil {
 		return nil, 0, err
 	}
 	return presets, int64(len(presets)), nil
@@ -25,8 +26,8 @@ func (s *Service) CreatePreset(userID uuid.UUID, req CreatePresetRequest) (*mode
 	if name == "" {
 		return nil, ErrInvalidRequest
 	}
-	var count int64
-	if err := s.db.Model(&models.DocCreationPreset{}).Where("user_id = ? AND name = ?", userID, name).Count(&count).Error; err != nil {
+	count, err := s.repo.CountPresetsByName(context.Background(), userID, name)
+	if err != nil {
 		return nil, err
 	}
 	if count > 0 {
@@ -78,7 +79,7 @@ func (s *Service) CreatePreset(userID uuid.UUID, req CreatePresetRequest) (*mode
 		if err != nil {
 			return nil, ErrInvalidRequest
 		}
-		if _, err := s.validateDiagramSetIDsWithDB(s.db, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
+		if _, err := s.validateDiagramSetIDsWithRepo(s.repo, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
 			return nil, err
 		}
 		preset.Goal = goal
@@ -90,7 +91,7 @@ func (s *Service) CreatePreset(userID uuid.UUID, req CreatePresetRequest) (*mode
 		preset.OperationIntent = normalizeOperationIntent(req.OperationIntent)
 		preset.PlanJSON = planJSON
 	}
-	if err := s.db.Create(&preset).Error; err != nil {
+	if err := s.repo.CreatePreset(context.Background(), &preset); err != nil {
 		return nil, err
 	}
 	return &preset, nil
@@ -116,7 +117,7 @@ func (s *Service) UsePreset(userID, presetID uuid.UUID, req UsePresetRequest) (*
 		return nil, nil, err
 	}
 	now := time.Now().UTC()
-	if err := s.db.Model(preset).Updates(map[string]any{"last_used_at": now}).Error; err != nil {
+	if err := s.repo.UpdatePresetFields(context.Background(), preset.ID, map[string]any{"last_used_at": now}); err != nil {
 		return nil, nil, err
 	}
 	preset.LastUsedAt = &now
@@ -128,17 +129,16 @@ func (s *Service) DeletePreset(userID, presetID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	return s.db.Delete(preset).Error
+	return s.repo.DeletePresetByID(context.Background(), preset.ID)
 }
 
 func (s *Service) findOwnedPreset(userID, presetID uuid.UUID) (*models.DocCreationPreset, error) {
-	var preset models.DocCreationPreset
-	err := s.db.Where("id = ? AND user_id = ?", presetID, userID).First(&preset).Error
+	preset, err := s.repo.FindOwnedPreset(context.Background(), presetID, userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrPresetNotFound
 		}
 		return nil, err
 	}
-	return &preset, nil
+	return preset, nil
 }

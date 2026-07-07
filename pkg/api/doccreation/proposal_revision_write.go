@@ -1,8 +1,9 @@
 package doccreation
 
 import (
+	"context"
+
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 type appliedProposalRevisionWriteInput struct {
@@ -11,31 +12,33 @@ type appliedProposalRevisionWriteInput struct {
 	revisionMode appliedProposalRevisionMode
 }
 
-func (s *Service) writeAppliedProposalRevisionWithDB(
-	tx *gorm.DB,
+func (s *Service) writeAppliedProposalRevisionWithRepo(
+	repo Repository,
 	input appliedProposalRevisionWriteInput,
 ) (appliedProposalResult, error) {
 	proposal := input.application.proposal
 	doc := input.application.doc
 
-	revisionContext, err := s.proposalRevisionContextForProposalWithDB(tx, input.userID, proposal)
+	revisionContext, err := s.proposalRevisionContextForProposalWithRepo(repo, input.userID, proposal)
 	if err != nil {
 		return appliedProposalResult{}, err
 	}
 
 	revisionDraft := input.application.revisionDraft(input.userID)
 	currentDraft := revisionDraft.currentRevisionDraft(revisionContext, input.revisionMode)
-	revision, err := s.createCurrentRevisionWithDB(tx, doc, currentDraft)
+	revision, err := s.createCurrentRevisionWithRepo(repo, doc, currentDraft)
 	if err != nil {
 		return appliedProposalResult{}, err
 	}
-	if err := markProposalAppliedWithDB(tx, proposal, revision.ID); err != nil {
+	if err := markProposalAppliedWithRepo(repo, proposal, revision.ID); err != nil {
 		return appliedProposalResult{}, err
 	}
 
-	if err := tx.First(doc, "id = ?", doc.ID).Error; err != nil {
+	reloaded, err := repo.FindDocumentByID(context.Background(), doc.ID)
+	if err != nil {
 		return appliedProposalResult{}, err
 	}
+	*doc = *reloaded
 	return appliedProposalResult{
 		proposal: proposal,
 		revision: revision,

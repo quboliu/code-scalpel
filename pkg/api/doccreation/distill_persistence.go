@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
@@ -39,28 +40,25 @@ func (s *Service) persistDistilledParadigm(
 	result := &distilledParadigmPersistenceResult{
 		CreatedTemplate: targetTemplateID == nil,
 	}
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
 		if targetTemplateID != nil {
-			found, err := s.findMutableTemplate(tx, userID, *targetTemplateID)
+			found, err := s.findMutableTemplateWithRepo(tx, userID, *targetTemplateID)
 			if err != nil {
 				return err
 			}
 			result.Template = *found
-			var maxVersion int
-			if err := tx.Model(&models.DocumentTemplateVersion{}).
-				Where("template_id = ?", result.Template.ID).
-				Select("COALESCE(MAX(version_no), 0)").
-				Scan(&maxVersion).Error; err != nil {
+			maxVersion, err := tx.MaxTemplateVersionNo(context.Background(), result.Template.ID)
+			if err != nil {
 				return err
 			}
 			result.Version = distillTemplateVersion(result.Template.ID, maxVersion+1, candidate.Markdown, paradigmJSON, paradigm.SchemaVersionParadigmDoc, sampleContext, userID)
-			return tx.Create(&result.Version).Error
+			return tx.CreateTemplateVersion(context.Background(), &result.Version)
 		}
 
 		templateID := uuid.New()
 		versionID := uuid.New()
 		name := distillTemplateName(req, docs)
-		slug, err := s.uniqueTemplateSlugWithDB(tx, firstNonEmpty(name, "distilled-writing-paradigm"))
+		slug, err := s.uniqueTemplateSlugWithRepo(tx, firstNonEmpty(name, "distilled-writing-paradigm"))
 		if err != nil {
 			return err
 		}
@@ -75,15 +73,15 @@ func (s *Service) persistDistilledParadigm(
 			OwnerID:     userID,
 			Status:      models.DocumentTemplateStatusActive,
 		}
-		if err := tx.Create(&result.Template).Error; err != nil {
+		if err := tx.CreateTemplate(context.Background(), &result.Template); err != nil {
 			return err
 		}
 		result.Version = distillTemplateVersion(templateID, 1, candidate.Markdown, paradigmJSON, paradigm.SchemaVersionParadigmDoc, sampleContext, userID)
 		result.Version.ID = versionID
-		if err := tx.Create(&result.Version).Error; err != nil {
+		if err := tx.CreateTemplateVersion(context.Background(), &result.Version); err != nil {
 			return err
 		}
-		if err := tx.Model(&result.Template).Update("default_version_id", result.Version.ID).Error; err != nil {
+		if err := tx.UpdateTemplateFields(context.Background(), result.Template.ID, map[string]any{"default_version_id": result.Version.ID}); err != nil {
 			return err
 		}
 		result.Template.DefaultVersionID = &result.Version.ID
@@ -111,11 +109,8 @@ func distillTemplateVersion(templateID uuid.UUID, versionNo int, bodyMarkdown, p
 	}
 }
 
-func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
-	var template models.DocumentTemplate
-	err := db.Where("id = ? AND status = ?", templateID, models.DocumentTemplateStatusActive).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).Gorm()).
-		First(&template).Error
+func (s *Service) findMutableTemplateWithRepo(repo Repository, userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
+	template, err := repo.FindTemplateForMutation(context.Background(), templateID, userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentTemplateNotFound
@@ -127,7 +122,7 @@ func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID)
 	if !assets.CanMutate(userID, template.OwnerID) {
 		return nil, ErrForbidden
 	}
-	return &template, nil
+	return template, nil
 }
 
 func distillTemplateName(req DistillParadigmRequest, docs []*models.Document) string {

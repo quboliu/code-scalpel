@@ -62,7 +62,7 @@ func TestSaveProposalDiagramAssetUsesProposalDiagramBlock(t *testing.T) {
 	preview := "# Proposal\n\n## 图表草案\n\n### 服务调用流程\n\n<!-- workbench-doc-diagram: source-diagram -->\n```mermaid\nflowchart TD\nA-->B\n```\n"
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", preview)
 	publisher := &fakeDiagramAssetPublisher{}
-	svc := NewService(db).WithDiagramAssetPublisher(publisher)
+	svc := NewService(NewGormRepository(db)).WithDiagramAssetPublisher(publisher)
 
 	proposal, diagram, version, block, err := svc.SaveProposalDiagramAsset(fixture.UserID, fixture.ProposalID, SaveProposalDiagramAssetRequest{
 		DiagramIndex: 0,
@@ -112,7 +112,7 @@ func TestToDiagramSetTagsPreservesDocCreationTags(t *testing.T) {
 func TestSaveProposalDiagramAssetRequiresPublisher(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "```mermaid\nflowchart TD\nA-->B\n```")
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	_, _, _, _, err := svc.SaveProposalDiagramAsset(fixture.UserID, fixture.ProposalID, SaveProposalDiagramAssetRequest{})
 	if !errors.Is(err, ErrDiagramAssetUnavailable) {

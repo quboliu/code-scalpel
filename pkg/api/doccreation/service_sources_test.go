@@ -37,7 +37,7 @@ func TestListSourceDocumentsUsesAllReadableCollections(t *testing.T) {
 		t.Fatalf("create collaborator: %v", err)
 	}
 
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	docs, total, err := svc.ListSourceDocuments(userID)
 	if err != nil {
 		t.Fatalf("ListSourceDocuments: %v", err)

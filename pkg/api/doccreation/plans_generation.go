@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -15,7 +14,7 @@ import (
 // fallback remains explicit and session-less for local smoke environments.
 func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*models.DocCreationPlan, *models.Document, *models.DocumentRevision, *models.DocumentChangeProposal, error) {
 	var agentResult *DocAgentResult
-	var result generatePlanWithDBResult
+	var result generatePlanWithRepoResult
 
 	if s.docAgentRunner != nil {
 		req, err := s.prepareDocAgentRequest(userID, planID)
@@ -28,8 +27,8 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 		}
 	}
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		generated, err := s.generatePlanWithDB(tx, generatePlanWithDBInput{
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		generated, err := s.generatePlanWithRepo(tx, generatePlanWithRepoInput{
 			userID:      userID,
 			planID:      planID,
 			agentResult: agentResult,

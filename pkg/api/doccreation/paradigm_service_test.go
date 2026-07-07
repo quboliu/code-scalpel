@@ -17,7 +17,7 @@ func TestManualParadigmLifecycleAndBoundDocuments(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	userID := uuid.New()
 	otherUserID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	created, err := svc.CreateParadigm(userID, CreateParadigmRequest{
 		Name:        "Decision Brief",
@@ -157,7 +157,7 @@ func TestPublishThenDraftEditDoesNotChangePublicWritingParadigm(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	ownerID := uuid.New()
 	consumerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	created, err := svc.CreateParadigm(ownerID, CreateParadigmRequest{
 		Name:         "Decision Brief Stable",
@@ -216,7 +216,7 @@ func TestPublishThenDraftEditDoesNotChangePublicWritingParadigm(t *testing.T) {
 func TestPublishWritingParadigmWithoutVersionFails(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	tmpl := models.DocumentTemplate{
 		ID:         uuid.New(),
 		Slug:       "empty-" + uuid.NewString()[:6],

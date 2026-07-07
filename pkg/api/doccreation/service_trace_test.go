@@ -10,7 +10,7 @@ import (
 
 func TestGetProposalTraceReturnsOwnedSessionSteps(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
 	sessionID := uuid.New()
 	skillID := uuid.New()
@@ -90,7 +90,7 @@ func TestGetProposalTraceReturnsOwnedSessionSteps(t *testing.T) {
 
 func TestGetProposalTraceWithoutSessionReturnsEmptySteps(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
 
 	_, session, steps, events, edges, err := svc.GetProposalTrace(fixture.UserID, fixture.ProposalID)
@@ -113,7 +113,7 @@ func TestGetProposalTraceWithoutSessionReturnsEmptySteps(t *testing.T) {
 
 func TestGetProposalTraceReturnsPersistedGraphEvents(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
 	eventID := uuid.New()
 	event := models.AgentTraceEvent{

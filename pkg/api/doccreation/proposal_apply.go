@@ -1,11 +1,11 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 	"strings"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -16,8 +16,8 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 	var revision *models.DocumentRevision
 	var doc *models.Document
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		applied, err := s.applyPendingProposalWithTx(
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		applied, err := s.applyPendingProposalWithRepo(
 			tx,
 			userID,
 			proposalID,
@@ -156,27 +156,27 @@ func (m appliedProposalRevisionMode) withRevisionMode(revision models.DocumentRe
 	return revision
 }
 
-func (s *Service) applyPendingProposalWithTx(
-	tx *gorm.DB,
+func (s *Service) applyPendingProposalWithRepo(
+	repo Repository,
 	userID, proposalID uuid.UUID,
 	revisionMode appliedProposalRevisionMode,
 ) (appliedProposalResult, error) {
-	application, err := s.preparePendingProposalApplicationWithDB(tx, userID, proposalID)
+	application, err := s.preparePendingProposalApplicationWithRepo(repo, userID, proposalID)
 	if err != nil {
 		return appliedProposalResult{}, err
 	}
-	return s.writeAppliedProposalRevisionWithDB(tx, appliedProposalRevisionWriteInput{
+	return s.writeAppliedProposalRevisionWithRepo(repo, appliedProposalRevisionWriteInput{
 		userID:       userID,
 		application:  application,
 		revisionMode: revisionMode,
 	})
 }
 
-func (s *Service) preparePendingProposalApplicationWithDB(
-	tx *gorm.DB,
+func (s *Service) preparePendingProposalApplicationWithRepo(
+	repo Repository,
 	userID, proposalID uuid.UUID,
 ) (pendingProposalApplication, error) {
-	foundProposal, err := s.findOwnedProposalWithDB(tx, userID, proposalID)
+	foundProposal, err := s.findOwnedProposalWithRepo(repo, userID, proposalID)
 	if err != nil {
 		return pendingProposalApplication{}, err
 	}
@@ -184,7 +184,7 @@ func (s *Service) preparePendingProposalApplicationWithDB(
 		return pendingProposalApplication{}, err
 	}
 
-	doc, err := s.findOwnedDocumentWithDB(tx, userID, foundProposal.DocumentID)
+	doc, err := s.findOwnedDocumentWithRepo(repo, userID, foundProposal.DocumentID)
 	if err != nil {
 		return pendingProposalApplication{}, err
 	}
@@ -200,5 +200,5 @@ func (s *Service) RejectProposal(userID, proposalID uuid.UUID) (*models.Document
 	if err := ensurePendingProposal(proposal); err != nil {
 		return nil, err
 	}
-	return proposal, markProposalRejectedWithDB(s.db, proposal)
+	return proposal, markProposalRejectedWithRepo(s.repo, proposal)
 }

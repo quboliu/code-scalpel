@@ -1,20 +1,17 @@
 package doccreation
 
 import (
+	"context"
 	"strings"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
-
-	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 func (s *Service) validateSourceProjectIDs(userID uuid.UUID, raw []string) ([]string, error) {
-	return s.validateSourceProjectIDsWithDB(s.db, userID, raw)
+	return s.validateSourceProjectIDsWithRepo(s.repo, userID, raw)
 }
 
-func (s *Service) validateSourceProjectIDsWithDB(db *gorm.DB, userID uuid.UUID, raw []string) ([]string, error) {
+func (s *Service) validateSourceProjectIDsWithRepo(repo Repository, userID uuid.UUID, raw []string) ([]string, error) {
 	if len(raw) == 0 {
 		return []string{}, nil
 	}
@@ -31,11 +28,8 @@ func (s *Service) validateSourceProjectIDsWithDB(db *gorm.DB, userID uuid.UUID, 
 		}
 		seen[key] = struct{}{}
 
-		var count int64
-		if err := db.Model(&models.Project{}).
-			Where("id = ?", projectID).
-			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-			Count(&count).Error; err != nil {
+		count, err := repo.CountVisibleProject(context.Background(), projectID, userID)
+		if err != nil {
 			return nil, err
 		}
 		if count == 0 {

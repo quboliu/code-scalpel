@@ -72,7 +72,7 @@ func TestDistillParadigmCreatesPrivateTemplateWithoutChangingSourceBinding(t *te
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 A", sourceBoundID)
 	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmMarkdown, available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
 		SourceDocumentIDs: []string{source.ID.String()},
@@ -117,7 +117,7 @@ func TestDistillParadigmCreatesNextVersionWithoutChangingDefaultOrSourceBinding(
 	source := seedDistillSourceDocument(t, db, userID, "源文章 B", sourceBoundID)
 	template, defaultVersion := seedDistillTargetTemplate(t, db, userID)
 	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmMarkdown, available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 	targetID := template.ID.String()
 
 	result, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
@@ -161,7 +161,7 @@ func TestDistillParadigmRejectsEmptyMarkdownWithoutCreatingVersion(t *testing.T)
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 C", sourceBoundID)
 	provider := &fakeDistillCompletionProvider{content: "```markdown\n   \n```", available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 
 	_, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
 		SourceDocumentIDs: []string{source.ID.String()},
@@ -194,7 +194,7 @@ func TestParadigmTurnDistillsFromSelectedSourcesWithoutWriting(t *testing.T) {
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 Turn A", sourceBoundID)
 	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmMarkdown, available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.ParadigmTurn(context.Background(), userID, ParadigmTurnRequest{
 		SourceDocumentIDs: []string{source.ID.String()},
@@ -225,7 +225,7 @@ func TestParadigmTurnRefinesCurrentParadigm(t *testing.T) {
 	userID := uuid.New()
 	refinedMarkdown := strings.Replace(validDistilledParadigmMarkdown, "面向工程读者，用问题驱动方式拆出背景、取舍与可执行结论。", "面向工程读者，用更克制的语气拆出背景、取舍与可执行结论。", 1)
 	provider := &fakeDistillCompletionProvider{content: refinedMarkdown, available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.ParadigmTurn(context.Background(), userID, ParadigmTurnRequest{
 		CurrentMarkdown: validDistilledParadigmMarkdown,
@@ -257,7 +257,7 @@ func TestParadigmTurnAutoSelectsSourcesThenDistills(t *testing.T) {
 	sourceB := seedDistillSourceDocument(t, db, userID, "源文章 Auto B", uuid.New())
 	selectedJSON := `{"selected":[{"id":"` + sourceA.ID.String() + `","reason":"结构和主题相近"},{"id":"` + sourceB.ID.String() + `","reason":"论证方式相近"},{"id":"` + uuid.NewString() + `","reason":"非法 ID 应过滤"}]}`
 	provider := &fakeDistillCompletionProvider{contents: []string{selectedJSON, validDistilledParadigmMarkdown}, available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.ParadigmTurn(context.Background(), userID, ParadigmTurnRequest{
 		Message: "帮我从工程解释类文章中选材并蒸馏范式",
@@ -299,7 +299,7 @@ func TestParadigmTurnRejectsEmptyMarkdown(t *testing.T) {
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 Turn Bad JSON", sourceBoundID)
 	provider := &fakeDistillCompletionProvider{content: "```markdown\n\n```", available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 
 	_, err := svc.ParadigmTurn(context.Background(), userID, ParadigmTurnRequest{
 		SourceDocumentIDs: []string{source.ID.String()},

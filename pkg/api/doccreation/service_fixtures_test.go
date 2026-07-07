@@ -124,6 +124,8 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			source_type text not null,
 			source_url text,
 			language text,
+			latest_successful_run_id text,
+			latest_successful_completed_at datetime,
 			created_at datetime,
 			updated_at datetime,
 			deleted_at datetime

@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 
 	"github.com/google/uuid"
@@ -16,30 +17,29 @@ func (s *Service) ListRevisions(userID, documentID uuid.UUID) ([]models.Document
 		return nil, 0, err
 	}
 
-	var revisions []models.DocumentRevision
-	if err := s.db.Where("document_id = ?", doc.ID).Order("created_at DESC").Find(&revisions).Error; err != nil {
+	revisions, err := s.repo.ListRevisionsByDocument(context.Background(), doc.ID)
+	if err != nil {
 		return nil, 0, err
 	}
 	return revisions, int64(len(revisions)), nil
 }
 
 func (s *Service) findCurrentRevision(doc *models.Document) (*models.DocumentRevision, error) {
-	return s.findCurrentRevisionWithDB(s.db, doc)
+	return s.findCurrentRevisionWithRepo(s.repo, doc)
 }
 
-func (s *Service) findCurrentRevisionWithDB(db *gorm.DB, doc *models.Document) (*models.DocumentRevision, error) {
+func (s *Service) findCurrentRevisionWithRepo(repo Repository, doc *models.Document) (*models.DocumentRevision, error) {
 	if doc == nil || doc.CurrentRevisionID == nil {
 		return nil, nil
 	}
-	var revision models.DocumentRevision
-	err := db.Where("id = ? AND document_id = ?", *doc.CurrentRevisionID, doc.ID).First(&revision).Error
+	revision, err := repo.FindRevisionInDocument(context.Background(), *doc.CurrentRevisionID, doc.ID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return &revision, nil
+	return revision, nil
 }
 
 func currentRevisionIDSnapshot(doc *models.Document) *uuid.UUID {
@@ -130,12 +130,12 @@ func (d currentRevisionDraft) updates() map[string]any {
 	return d.documentUpdates
 }
 
-func (s *Service) createCurrentRevisionWithDB(
-	db *gorm.DB,
+func (s *Service) createCurrentRevisionWithRepo(
+	repo Repository,
 	doc *models.Document,
 	draft currentRevisionDraft,
 ) (*models.DocumentRevision, error) {
-	if db == nil || doc == nil {
+	if repo == nil || doc == nil {
 		return nil, ErrInvalidRequest
 	}
 	revision := draft.revisionInput()
@@ -148,11 +148,11 @@ func (s *Service) createCurrentRevisionWithDB(
 		revision.ParentRevisionID = currentRevisionIDSnapshot(doc)
 	}
 	revision = documentRevisionWithDefaults(revision)
-	if err := db.Create(&revision).Error; err != nil {
+	if err := repo.CreateRevision(context.Background(), &revision); err != nil {
 		return nil, err
 	}
 	updates := documentUpdatesWithCurrentRevision(draft.updates(), revision.ID)
-	if err := db.Model(doc).Updates(updates).Error; err != nil {
+	if err := repo.UpdateDocumentFields(context.Background(), doc.ID, updates); err != nil {
 		return nil, err
 	}
 	doc.CurrentRevisionID = &revision.ID
@@ -168,9 +168,8 @@ func documentUpdatesWithCurrentRevision(updates map[string]any, revisionID uuid.
 	return next
 }
 
-func (s *Service) findOwnedRevisionWithDB(db *gorm.DB, userID, revisionID uuid.UUID) (*models.DocumentRevision, *models.Document, error) {
-	var revision models.DocumentRevision
-	err := db.First(&revision, "id = ?", revisionID).Error
+func (s *Service) findOwnedRevisionWithRepo(repo Repository, userID, revisionID uuid.UUID) (*models.DocumentRevision, *models.Document, error) {
+	revision, err := repo.FindRevisionByID(context.Background(), revisionID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil, ErrRevisionNotFound
@@ -178,9 +177,9 @@ func (s *Service) findOwnedRevisionWithDB(db *gorm.DB, userID, revisionID uuid.U
 		return nil, nil, err
 	}
 
-	document, err := s.findOwnedDocumentWithDB(db, userID, revision.DocumentID)
+	document, err := s.findOwnedDocumentWithRepo(repo, userID, revision.DocumentID)
 	if err != nil {
 		return nil, nil, err
 	}
-	return &revision, document, nil
+	return revision, document, nil
 }

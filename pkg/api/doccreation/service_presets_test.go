@@ -11,7 +11,7 @@ import (
 
 func TestCreateAndUsePresetFromPlan(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	plan := models.DocCreationPlan{
 		ID:               uuid.New(),
@@ -63,7 +63,7 @@ func TestCreateAndUsePresetFromPlan(t *testing.T) {
 
 func TestPresetOwnerOnly(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	ownerID := uuid.New()
 	otherID := uuid.New()
 	preset := models.DocCreationPreset{

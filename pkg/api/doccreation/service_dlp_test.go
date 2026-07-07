@@ -10,7 +10,7 @@ import (
 
 func TestScanDraftDLPReturnsRedactedPreviewWithoutMutatingDraft(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	markdown := "# Draft\n\napi_key = sk-live-secret\n客户名：Acme Private Bank\n"
 	fixture := seedDocCreationProposalFixture(t, db, markdown, "{}", "# Preview")
 
@@ -48,7 +48,7 @@ func TestScanDraftDLPReturnsRedactedPreviewWithoutMutatingDraft(t *testing.T) {
 
 func TestRedactDraftDLPApplyCreatesRevision(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	markdown := "# Draft\n\npassword: topsecret123\n"
 	fixture := seedDocCreationProposalFixture(t, db, markdown, "{}", "# Preview")
 

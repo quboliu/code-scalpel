@@ -1,10 +1,10 @@
 package doccreation
 
 import (
+	"context"
 	"strings"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -14,8 +14,8 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 	var doc *models.Document
 	var restoredRevision *models.DocumentRevision
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		revision, targetDoc, err := s.findOwnedRevisionWithDB(tx, userID, revisionID)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		revision, targetDoc, err := s.findOwnedRevisionWithRepo(tx, userID, revisionID)
 		if err != nil {
 			return err
 		}
@@ -35,12 +35,17 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 			Summary:                   "恢复到历史版本",
 			CreatedBy:                 userID,
 		}, nil)
-		restoredRevision, err = s.createCurrentRevisionWithDB(tx, doc, revisionDraft)
+		restoredRevision, err = s.createCurrentRevisionWithRepo(tx, doc, revisionDraft)
 		if err != nil {
 			return err
 		}
 
-		return tx.First(doc, "id = ?", doc.ID).Error
+		reloaded, err := tx.FindDocumentByID(context.Background(), doc.ID)
+		if err != nil {
+			return err
+		}
+		*doc = *reloaded
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err
@@ -56,8 +61,8 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 	var doc models.Document
 	var revision *models.DocumentRevision
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		sourceRevision, sourceDoc, err := s.findOwnedRevisionWithDB(tx, userID, revisionID)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		sourceRevision, sourceDoc, err := s.findOwnedRevisionWithRepo(tx, userID, revisionID)
 		if err != nil {
 			return err
 		}
@@ -65,7 +70,7 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 			return ErrRevisionNotFound
 		}
 
-		collection, err := s.ensureCreationDraftsCollection(tx, userID)
+		collection, err := s.ensureCreationDraftsCollectionWithRepo(tx, userID)
 		if err != nil {
 			return err
 		}
@@ -88,7 +93,7 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 			WordCount:           computeWordCount(sourceRevision.MarkdownSnapshot),
 			CreatedBy:           userID,
 		}
-		if err := tx.Create(&doc).Error; err != nil {
+		if err := tx.CreateDocument(context.Background(), &doc); err != nil {
 			return err
 		}
 
@@ -103,7 +108,7 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 			Summary:                   "从历史版本创建草稿",
 			CreatedBy:                 userID,
 		}, nil)
-		initialRevision, err := s.createCurrentRevisionWithDB(tx, &doc, revisionDraft)
+		initialRevision, err := s.createCurrentRevisionWithRepo(tx, &doc, revisionDraft)
 		if err != nil {
 			return err
 		}

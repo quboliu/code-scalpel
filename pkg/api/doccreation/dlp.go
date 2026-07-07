@@ -54,8 +54,8 @@ func (s *Service) ScanDraftDLP(ctx context.Context, userID, documentID uuid.UUID
 	var run *models.DLPScanRun
 	var findings []models.DLPFinding
 	var redactedMarkdown string
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		doc, revision, markdown, err := s.draftMarkdownForDLPWithDB(tx, userID, documentID, req.RevisionID, false)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		doc, revision, markdown, err := s.draftMarkdownForDLPWithRepo(tx, userID, documentID, req.RevisionID, false)
 		if err != nil {
 			return err
 		}
@@ -79,8 +79,8 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 	var findings []models.DLPFinding
 	var redactedMarkdown string
 	var appliedRevision *models.DocumentRevision
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		doc, revision, markdown, err := s.draftMarkdownForDLPWithDB(tx, userID, documentID, req.RevisionID, true)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		doc, revision, markdown, err := s.draftMarkdownForDLPWithRepo(tx, userID, documentID, req.RevisionID, true)
 		if err != nil {
 			return err
 		}
@@ -113,7 +113,7 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 			Summary:    summary,
 			CreatedBy:  userID,
 		}, nil)
-		nextRevision, err := s.createCurrentRevisionWithDB(tx, doc, revisionDraft)
+		nextRevision, err := s.createCurrentRevisionWithRepo(tx, doc, revisionDraft)
 		if err != nil {
 			return err
 		}
@@ -126,13 +126,13 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 	return run, findings, redactedMarkdown, appliedRevision, nil
 }
 
-func (s *Service) draftMarkdownForDLPWithDB(tx *gorm.DB, userID, documentID uuid.UUID, revisionID *string, requireEditable bool) (*models.Document, *models.DocumentRevision, string, error) {
+func (s *Service) draftMarkdownForDLPWithRepo(repo Repository, userID, documentID uuid.UUID, revisionID *string, requireEditable bool) (*models.Document, *models.DocumentRevision, string, error) {
 	var doc *models.Document
 	var err error
 	if requireEditable {
-		doc, err = s.findEditableDocumentWithDB(tx, userID, documentID)
+		doc, err = s.findEditableDocumentWithRepo(repo, userID, documentID)
 	} else {
-		doc, err = s.findReadableDocumentWithDB(tx, userID, documentID)
+		doc, err = s.findReadableDocumentWithRepo(repo, userID, documentID)
 	}
 	if err != nil {
 		return nil, nil, "", err
@@ -143,18 +143,17 @@ func (s *Service) draftMarkdownForDLPWithDB(tx *gorm.DB, userID, documentID uuid
 		if err != nil {
 			return nil, nil, "", ErrInvalidRequest
 		}
-		var revision models.DocumentRevision
-		err = tx.Where("id = ? AND document_id = ?", parsedRevisionID, doc.ID).First(&revision).Error
+		revision, err := repo.FindRevisionInDocument(context.Background(), parsedRevisionID, doc.ID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, nil, "", ErrRevisionNotFound
 			}
 			return nil, nil, "", err
 		}
-		return doc, &revision, strings.TrimSpace(revision.MarkdownSnapshot), nil
+		return doc, revision, strings.TrimSpace(revision.MarkdownSnapshot), nil
 	}
 
-	revision, err := s.findCurrentRevisionWithDB(tx, doc)
+	revision, err := s.findCurrentRevisionWithRepo(repo, doc)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -166,7 +165,7 @@ func (s *Service) draftMarkdownForDLPWithDB(tx *gorm.DB, userID, documentID uuid
 
 func (s *Service) runAndPersistDLP(
 	ctx context.Context,
-	tx *gorm.DB,
+	repo Repository,
 	userID uuid.UUID,
 	documentID, revisionID, proposalID, planID *uuid.UUID,
 	scope, mode, markdown string,
@@ -207,7 +206,7 @@ func (s *Service) runAndPersistDLP(
 		PolicyJSON:    result.PolicyJSON,
 		MetadataJSON:  marshalTraceJSON(metadata),
 	}
-	if err := tx.Create(&run).Error; err != nil {
+	if err := repo.CreateDLPScanRun(context.Background(), &run); err != nil {
 		return nil, nil, "", err
 	}
 	findings := make([]models.DLPFinding, 0, len(result.Findings))
@@ -229,7 +228,7 @@ func (s *Service) runAndPersistDLP(
 			EvidenceHash:    finding.EvidenceHash,
 			MetadataJSON:    marshalTraceJSON(finding.Metadata),
 		}
-		if err := tx.Create(&record).Error; err != nil {
+		if err := repo.CreateDLPFinding(context.Background(), &record); err != nil {
 			return nil, nil, "", err
 		}
 		findings = append(findings, record)

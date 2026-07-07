@@ -48,7 +48,7 @@ func TestPublishDraftToSpaceUsesRevisionProvenance(t *testing.T) {
 		VersionNo: 1,
 	}
 	publisher := &fakeSpacePublisher{item: spaceItem, revision: spaceRevision}
-	svc := NewService(db).WithSpacePublisher(publisher)
+	svc := NewService(NewGormRepository(db)).WithSpacePublisher(publisher)
 	fixture := seedDocCreationProposalFixture(t, db, "# Published\n\nBody", "{}", "# Preview")
 	sessionID := uuid.New()
 	if err := db.Model(&models.DocumentChangeProposal{}).
@@ -108,7 +108,7 @@ func TestPublishDraftToSpaceUsesRevisionProvenance(t *testing.T) {
 
 func TestPublishDraftToSpaceRequiresPublisher(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# Published", "{}", "# Preview")
 
 	_, _, _, _, err := svc.PublishDraftToSpace(context.Background(), fixture.UserID, fixture.DocumentID, PublishDraftRequest{

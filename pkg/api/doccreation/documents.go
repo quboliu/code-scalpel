@@ -1,10 +1,10 @@
 package doccreation
 
 import (
+	"context"
 	"strings"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -14,8 +14,8 @@ func (s *Service) CreateDocument(userID uuid.UUID, req CreateDocumentRequest) (*
 	var doc *models.Document
 	var revision *models.DocumentRevision
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		created, initialRevision, err := s.createDocumentInTx(tx, userID, req)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		created, initialRevision, err := s.createDocumentWithRepo(tx, userID, req)
 		if err != nil {
 			return err
 		}
@@ -40,13 +40,8 @@ func (s *Service) ListDocuments(userID uuid.UUID) ([]models.Document, int64, err
 		return nil, 0, err
 	}
 
-	var docs []models.Document
-	if err := s.db.Table("documents").
-		Select("DISTINCT documents.*").
-		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
-		Where("documents.is_archived = false AND (documents.collection_id = ? OR dco.user_id IS NOT NULL)", collection.ID).
-		Order("is_pinned DESC, updated_at DESC, created_at DESC").
-		Find(&docs).Error; err != nil {
+	docs, err := s.repo.ListOwnedOrSharedDrafts(context.Background(), collection.ID, userID)
+	if err != nil {
 		return nil, 0, err
 	}
 	return docs, int64(len(docs)), nil
@@ -72,8 +67,8 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 	var doc *models.Document
 	var revision *models.DocumentRevision
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		found, err := s.findEditableDocumentWithDB(tx, userID, documentID)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		found, err := s.findEditableDocumentWithRepo(tx, userID, documentID)
 		if err != nil {
 			return err
 		}
@@ -105,7 +100,7 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 		updates := map[string]any{"title": nextTitle}
 
 		if !bodyChanged {
-			if err := tx.Model(doc).Updates(updates).Error; err != nil {
+			if err := tx.UpdateDocumentFields(context.Background(), doc.ID, updates); err != nil {
 				return err
 			}
 		} else {
@@ -120,14 +115,19 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 				Summary:    summary,
 				CreatedBy:  userID,
 			}, updates)
-			rev, err := s.createCurrentRevisionWithDB(tx, doc, revisionDraft)
+			rev, err := s.createCurrentRevisionWithRepo(tx, doc, revisionDraft)
 			if err != nil {
 				return err
 			}
 			revision = rev
 		}
 
-		return tx.First(doc, "id = ?", doc.ID).Error
+		reloaded, err := tx.FindDocumentByID(context.Background(), doc.ID)
+		if err != nil {
+			return err
+		}
+		*doc = *reloaded
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err
@@ -143,8 +143,8 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 	return doc, revision, nil
 }
 
-func (s *Service) createDocumentInTx(tx *gorm.DB, userID uuid.UUID, req CreateDocumentRequest) (*models.Document, *models.DocumentRevision, error) {
-	collection, err := s.ensureCreationDraftsCollection(tx, userID)
+func (s *Service) createDocumentWithRepo(repo Repository, userID uuid.UUID, req CreateDocumentRequest) (*models.Document, *models.DocumentRevision, error) {
+	collection, err := s.ensureCreationDraftsCollectionWithRepo(repo, userID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -169,7 +169,7 @@ func (s *Service) createDocumentInTx(tx *gorm.DB, userID uuid.UUID, req CreateDo
 		WordCount:    computeWordCount(req.Markdown),
 		CreatedBy:    userID,
 	}
-	if err := tx.Create(&doc).Error; err != nil {
+	if err := repo.CreateDocument(context.Background(), &doc); err != nil {
 		return nil, nil, err
 	}
 	revisionBody := documentRevisionBodyWithContent(doc.Markdown, doc.Content)
@@ -179,7 +179,7 @@ func (s *Service) createDocumentInTx(tx *gorm.DB, userID uuid.UUID, req CreateDo
 		Summary:    "创建文档",
 		CreatedBy:  userID,
 	}, nil)
-	revision, err := s.createCurrentRevisionWithDB(tx, &doc, revisionDraft)
+	revision, err := s.createCurrentRevisionWithRepo(repo, &doc, revisionDraft)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -2,43 +2,42 @@ package doccreation
 
 import (
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-type generatePlanWithDBInput struct {
+type generatePlanWithRepoInput struct {
 	userID      uuid.UUID
 	planID      uuid.UUID
 	agentResult *DocAgentResult
 }
 
-type generatePlanWithDBResult struct {
+type generatePlanWithRepoResult struct {
 	plan            *models.DocCreationPlan
 	doc             *models.Document
 	currentRevision *models.DocumentRevision
 	proposal        models.DocumentChangeProposal
 }
 
-func (s *Service) generatePlanWithDB(tx *gorm.DB, input generatePlanWithDBInput) (generatePlanWithDBResult, error) {
-	plan, err := s.findOwnedPlanWithDB(tx, input.userID, input.planID)
+func (s *Service) generatePlanWithRepo(repo Repository, input generatePlanWithRepoInput) (generatePlanWithRepoResult, error) {
+	plan, err := s.findOwnedPlanWithRepo(repo, input.userID, input.planID)
 	if err != nil {
-		return generatePlanWithDBResult{}, err
+		return generatePlanWithRepoResult{}, err
 	}
 
-	draft, err := s.preparePlanProposalDraftWithDB(tx, input.userID, plan, input.agentResult)
+	draft, err := s.preparePlanProposalDraftWithRepo(repo, input.userID, plan, input.agentResult)
 	if err != nil {
-		return generatePlanWithDBResult{}, err
+		return generatePlanWithRepoResult{}, err
 	}
 
-	execution, err := s.executeGeneratedProposalWithDB(tx, generatedProposalExecutionInput{
+	execution, err := s.executeGeneratedProposalWithRepo(repo, generatedProposalExecutionInput{
 		userID: input.userID,
 		draft:  draft,
 	})
 	if err != nil {
-		return generatePlanWithDBResult{}, err
+		return generatePlanWithRepoResult{}, err
 	}
-	return generatePlanWithDBResult{
+	return generatePlanWithRepoResult{
 		plan:            draft.plan,
 		doc:             execution.doc,
 		currentRevision: execution.currentRevision,

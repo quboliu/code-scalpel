@@ -1,8 +1,9 @@
 package doccreation
 
 import (
+	"context"
+
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -18,12 +19,12 @@ type generatedProposalExecutionResult struct {
 	currentRevision *models.DocumentRevision
 }
 
-func (s *Service) executeGeneratedProposalWithDB(tx *gorm.DB, input generatedProposalExecutionInput) (generatedProposalExecutionResult, error) {
+func (s *Service) executeGeneratedProposalWithRepo(repo Repository, input generatedProposalExecutionInput) (generatedProposalExecutionResult, error) {
 	proposal := input.draft.proposal
-	if err := tx.Create(&proposal).Error; err != nil {
+	if err := repo.CreateProposal(context.Background(), &proposal); err != nil {
 		return generatedProposalExecutionResult{}, err
 	}
-	if err := s.persistTraceGraphForProposalWithDB(tx, input.userID, &proposal); err != nil {
+	if err := s.persistTraceGraphForProposalWithRepo(repo, input.userID, &proposal); err != nil {
 		return generatedProposalExecutionResult{}, err
 	}
 
@@ -36,8 +37,8 @@ func (s *Service) executeGeneratedProposalWithDB(tx *gorm.DB, input generatedPro
 		return result, nil
 	}
 
-	applied, err := s.applyPendingProposalWithTx(
-		tx,
+	applied, err := s.applyPendingProposalWithRepo(
+		repo,
 		input.userID,
 		proposal.ID,
 		autoAppliedProposalRevisionMode(),

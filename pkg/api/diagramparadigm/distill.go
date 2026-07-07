@@ -89,7 +89,7 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 		if err != nil {
 			return nil, fmt.Errorf("%w: invalid target_template_id", ErrInvalidRequest)
 		}
-		if _, err := s.findMutableTemplate(s.db, userID, tid); err != nil {
+		if _, err := s.findMutableTemplate(s.repo, userID, tid); err != nil {
 			return nil, err
 		}
 		targetTemplateID = &tid
@@ -119,18 +119,15 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 	var ver models.DiagramTemplateVersion
 	createdTemplate := targetTemplateID == nil
 
-	err = s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.repo.WithinTx(context.Background(), func(tx Repository) error {
 		if targetTemplateID != nil {
 			found, err := s.findMutableTemplate(tx, userID, *targetTemplateID)
 			if err != nil {
 				return err
 			}
 			tmpl = *found
-			var maxVer int
-			if err := tx.Model(&models.DiagramTemplateVersion{}).
-				Where("template_id = ?", tmpl.ID).
-				Select("COALESCE(MAX(version_no), 0)").
-				Scan(&maxVer).Error; err != nil {
+			maxVer, err := tx.MaxTemplateVersionNo(context.Background(), tmpl.ID)
+			if err != nil {
 				return err
 			}
 			ver = models.DiagramTemplateVersion{
@@ -144,7 +141,7 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 				Status:        models.DiagramTemplateStatusActive,
 				CreatedBy:     &userID,
 			}
-			return tx.Create(&ver).Error
+			return tx.CreateTemplateVersion(context.Background(), &ver)
 		}
 
 		// 创建新 template + 版本 v1
@@ -165,7 +162,7 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 			Visibility:  models.DiagramTemplateVisibilityPrivate,
 			Status:      models.DiagramTemplateStatusActive,
 		}
-		if err := tx.Create(&tmpl).Error; err != nil {
+		if err := tx.CreateTemplate(context.Background(), &tmpl); err != nil {
 			return err
 		}
 		ver = models.DiagramTemplateVersion{
@@ -179,10 +176,10 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 			Status:        models.DiagramTemplateStatusActive,
 			CreatedBy:     &userID,
 		}
-		if err := tx.Create(&ver).Error; err != nil {
+		if err := tx.CreateTemplateVersion(context.Background(), &ver); err != nil {
 			return err
 		}
-		if err := tx.Model(&tmpl).Update("default_version_id", verID).Error; err != nil {
+		if err := tx.UpdateTemplateFields(context.Background(), &tmpl, map[string]any{"default_version_id": verID}); err != nil {
 			return err
 		}
 		tmpl.DefaultVersionID = &verID
@@ -227,8 +224,8 @@ func (s *Service) loadAndValidateSourceDiagrams(targetEngine string, rawIDs []st
 
 	diagrams := make([]models.DiagramSet, 0, len(ids))
 	for _, id := range ids {
-		var d models.DiagramSet
-		if err := s.db.First(&d, "id = ?", id).Error; err != nil {
+		d, err := s.repo.FindDiagramSetByID(context.Background(), id)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, nil, fmt.Errorf("%w: diagram %s", ErrDiagramSetNotFound, id)
 			}
@@ -239,7 +236,7 @@ func (s *Service) loadAndValidateSourceDiagrams(targetEngine string, rawIDs []st
 			return nil, nil, fmt.Errorf("%w: diagram %s has engine %q but target engine is %q",
 				ErrEngineMismatch, id, d.Engine, targetEngine)
 		}
-		diagrams = append(diagrams, d)
+		diagrams = append(diagrams, *d)
 	}
 	return ids, diagrams, nil
 }
@@ -282,20 +279,15 @@ func (s *Service) distillCandidateMarkdown(ctx context.Context, req DistillParad
 // 未找到时回落内置 prompt。引用该引擎的引擎 skill 作为边界依据（ADR 0014 §一.7）。
 func (s *Service) resolveDistillerPrompt(engine string) string {
 	// 尝试读取该引擎的 engine skill 能力 profile 作为边界框定依据
-	var engineSkill models.Skill
 	engineSkillPrompt := ""
-	if err := s.db.Where("target_type = ? AND config->>'engine' = ? AND status = ?",
-		"draw", engine, "active").
-		Order("visibility ASC").First(&engineSkill).Error; err == nil {
+	if engineSkill, err := s.repo.FindEngineSkill(context.Background(), engine); err == nil {
 		if p := strings.TrimSpace(engineSkill.Prompt); p != "" {
 			engineSkillPrompt = p
 		}
 	}
 
 	// 尝试读取 diagram_paradigm_distiller freeform skill
-	var distillerSkill models.Skill
-	if err := s.db.Where("slug = ? AND status = ?", "diagram_paradigm_distiller", "active").
-		First(&distillerSkill).Error; err == nil {
+	if distillerSkill, err := s.repo.FindDistillerSkill(context.Background()); err == nil {
 		if p := strings.TrimSpace(distillerSkill.Prompt); p != "" {
 			base := p
 			if engineSkillPrompt != "" {

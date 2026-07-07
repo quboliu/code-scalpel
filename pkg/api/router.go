@@ -39,6 +39,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
 	artifactcore "github.com/quboliu/code-scalpel/backend/pkg/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/cache"
+	"github.com/quboliu/code-scalpel/backend/pkg/composerctx"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
@@ -320,10 +321,11 @@ func (r *Router) buildDiagramServices(infra apiInfra, svc *apiServices) {
 func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 	docCollectionService := doccollectionapi.NewService(doccollectionapi.NewGormRepository(r.db))
 	svc.docCollectionService = docCollectionService
-	docCreationService := doccreationapi.NewService(r.db)
+	docCreationService := doccreationapi.NewService(doccreationapi.NewGormRepository(r.db))
+	docCreationService.WithComposerResolver(composerctx.NewResolver(r.db))
 	svc.docCreationService = docCreationService
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
-	svc.diagramParadigmService = diagramparadigmapi.NewService(r.db)
+	svc.diagramParadigmService = diagramparadigmapi.NewService(diagramparadigmapi.NewGormRepository(r.db))
 	labelService := labelapi.NewService(labelapi.NewGormRepository(r.db))
 	svc.labelService = labelService
 	svc.studioService = studioapi.NewService(
@@ -372,13 +374,13 @@ func (r *Router) buildSpaceServices(infra apiInfra, svc *apiServices) {
 	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
 	// payloads to MinIO instead of cramming them into project_space_revisions.
 	// task 202605241104-FU1: pass cache for tree/content read-through.
-	spaceService := spaceapi.NewService(r.db, r.s3Client, r.cacheClient).WithDocPromoter(svc.docCollectionService)
+	spaceService := spaceapi.NewService(spaceapi.NewGormRepository(r.db), r.s3Client, r.cacheClient).WithDocPromoter(svc.docCollectionService)
 	svc.spaceService = spaceService
 	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
 	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —
 	// endpoints respond 503 in that case so dev environments without the
 	// sidecar stay functional.
-	svc.spaceCollabService = spaceapi.NewCollabService(r.db, r.cfg.Collab)
+	svc.spaceCollabService = spaceapi.NewCollabService(spaceapi.NewGormRepository(r.db), r.cfg.Collab)
 	r.generationProcessor = generationruntime.NewProcessorWithRuntime(r.db, r.cfg.Generation, infra.llmProvider, r.runtimeConfig, r.s3Client)
 }
 

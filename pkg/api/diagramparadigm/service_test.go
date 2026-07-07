@@ -216,7 +216,7 @@ func TestParadigmCRUDLifecycle(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
 	otherUserID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	// 创建
 	created, err := svc.CreateParadigm(userID, CreateParadigmRequest{
@@ -301,7 +301,7 @@ func TestParadigmCRUDLifecycle(t *testing.T) {
 // TestCreateParadigmRequiresEngine 验证 engine 必填。
 func TestCreateParadigmRequiresEngine(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 
 	_, err := svc.CreateParadigm(userID, CreateParadigmRequest{
@@ -320,7 +320,7 @@ func TestDistillRejectsCrossEngineSource(t *testing.T) {
 	userID := uuid.New()
 	// 目标 engine = mermaid，源图 engine = graphviz → 应 400
 	srcGraphviz := seedDiagramSet(t, db, "graphviz", "digraph G { A -> B }", userID)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	_, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
 		Engine:           "mermaid",
@@ -337,7 +337,7 @@ func TestDistillRejectsMixedEngineSource(t *testing.T) {
 	userID := uuid.New()
 	srcMermaid := seedDiagramSet(t, db, "mermaid", "graph LR; A --> B", userID)
 	srcGraphviz := seedDiagramSet(t, db, "graphviz", "digraph G { A -> B }", userID)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	_, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
 		Engine:           "mermaid",
@@ -358,7 +358,7 @@ func TestDistillSameEngineCreatesNewTemplate(t *testing.T) {
 
 	candidateMarkdown := "# Mermaid 流程图范式\n## 画到什么程度（本引擎能力下）\n聚焦核心流程节点"
 	provider := &fakeLLM{content: candidateMarkdown, available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
 		Engine:           "mermaid",
@@ -417,7 +417,7 @@ func TestDistillAddsVersionToExistingTemplate(t *testing.T) {
 	tmpl, v1 := seedDiagramTemplate(t, db, "mermaid", userID)
 
 	provider := &fakeLLM{content: "# Mermaid v2\n## 画到什么程度（本引擎能力下）\n更新版", available: true}
-	svc := NewService(db).WithLLM(provider, "deepseek-test")
+	svc := NewService(NewGormRepository(db)).WithLLM(provider, "deepseek-test")
 	tid := tmpl.ID.String()
 
 	result, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
@@ -451,7 +451,7 @@ func TestDistillWithoutLLMUsesStub(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
 	src := seedDiagramSet(t, db, "d2", "x -> y", userID)
-	svc := NewService(db) // 不注入 LLM
+	svc := NewService(NewGormRepository(db)) // 不注入 LLM
 
 	result, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
 		Engine:           "d2",
@@ -469,7 +469,7 @@ func TestDistillWithoutLLMUsesStub(t *testing.T) {
 // TestDistillRequiresEngine 验证 engine 必填。
 func TestDistillRequiresEngine(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 
 	_, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
@@ -487,7 +487,7 @@ func TestDistillRequiresEngine(t *testing.T) {
 func TestListParadigmsEngineFilter(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	// seed: mermaid（私有）
 	_, err := svc.CreateParadigm(userID, CreateParadigmRequest{
@@ -630,7 +630,7 @@ func seedPublicTemplate(t *testing.T, db *gorm.DB, engine string) (models.Diagra
 func TestForkPublicParadigmSucceeds(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	src, srcVer := seedPublicTemplate(t, db, "mermaid")
 
@@ -676,7 +676,7 @@ func TestPublishThenDraftEditDoesNotChangePublicDiagramParadigm(t *testing.T) {
 	db := newTestDB(t)
 	ownerID := uuid.New()
 	consumerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	created, err := svc.CreateParadigm(ownerID, CreateParadigmRequest{
 		Name:         "Stable Mermaid",
@@ -734,7 +734,7 @@ func TestPublishThenDraftEditDoesNotChangePublicDiagramParadigm(t *testing.T) {
 func TestPublishDiagramParadigmWithoutVersionFails(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	tmpl := models.DiagramTemplate{
 		ID:         uuid.New(),
 		Slug:       "empty-" + uuid.NewString()[:6],
@@ -759,7 +759,7 @@ func TestForkPrivateParadigmReturns404(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
 	ownerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	// 创建另一用户的私有图范式
 	privateTmpl, _ := seedDiagramTemplate(t, db, "mermaid", ownerID)
@@ -774,7 +774,7 @@ func TestForkPrivateParadigmReturns404(t *testing.T) {
 func TestForkIdempotent(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	src, _ := seedPublicTemplate(t, db, "graphviz")
 
@@ -798,7 +798,7 @@ func TestForkIdempotent(t *testing.T) {
 func TestForkSystemParadigm(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	systemTmpl := models.DiagramTemplate{
 		ID:         uuid.New(),

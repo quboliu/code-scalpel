@@ -9,15 +9,16 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 // makeParadigmPublic 将图范式置为 public（模拟作者发布到 Market）。
-func makeParadigmPublic(t *testing.T, svc *Service, templateID string) {
+func makeParadigmPublic(t *testing.T, svc *Service, db *gorm.DB, templateID string) {
 	t.Helper()
 	var tmpl models.DiagramTemplate
-	if err := svc.db.First(&tmpl, "id = ?", templateID).Error; err != nil {
+	if err := db.First(&tmpl, "id = ?", templateID).Error; err != nil {
 		t.Fatalf("load template for publish: %v", err)
 	}
 	if _, err := svc.PublishParadigm(tmpl.OwnerID, tmpl.ID); err != nil {
@@ -26,10 +27,10 @@ func makeParadigmPublic(t *testing.T, svc *Service, templateID string) {
 }
 
 // withdrawParadigm 将图范式撤回为 private（模拟作者 unpublish）。
-func withdrawParadigm(t *testing.T, svc *Service, templateID string) {
+func withdrawParadigm(t *testing.T, svc *Service, db *gorm.DB, templateID string) {
 	t.Helper()
 	var tmpl models.DiagramTemplate
-	if err := svc.db.First(&tmpl, "id = ?", templateID).Error; err != nil {
+	if err := db.First(&tmpl, "id = ?", templateID).Error; err != nil {
 		t.Fatalf("load template for unpublish: %v", err)
 	}
 	if _, err := svc.UnpublishParadigm(tmpl.OwnerID, tmpl.ID); err != nil {
@@ -43,7 +44,7 @@ func withdrawParadigm(t *testing.T, svc *Service, templateID string) {
 func TestSetBinding_SameEngine_Success(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	// 创建一个 mermaid 图范式
 	paradigm, err := svc.CreateParadigm(userID, CreateParadigmRequest{
@@ -78,7 +79,7 @@ func TestSetBinding_SameEngine_Success(t *testing.T) {
 func TestSetBinding_CrossEngine_400(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	// graphviz 图范式
 	paradigm, err := svc.CreateParadigm(userID, CreateParadigmRequest{
@@ -107,7 +108,7 @@ func TestSetBinding_OtherUserDiagram_NotFound(t *testing.T) {
 	db := newTestDB(t)
 	ownerID := uuid.New()
 	attackerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	paradigm, err := svc.CreateParadigm(ownerID, CreateParadigmRequest{
 		Name:         "范式",
@@ -133,7 +134,7 @@ func TestSetBinding_OtherUserDiagram_NotFound(t *testing.T) {
 func TestSetBinding_Unbind(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	paradigm, err := svc.CreateParadigm(userID, CreateParadigmRequest{
 		Name:         "范式",
@@ -173,7 +174,7 @@ func TestSetBinding_BorrowOtherUserPublic_Success(t *testing.T) {
 	db := newTestDB(t)
 	authorID := uuid.New()
 	borrowerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	body := "# Mermaid 借用范式\n## ① 画到什么程度\n核心\n## ④ 能力边界\n无三维"
 	paradigm, err := svc.CreateParadigm(authorID, CreateParadigmRequest{
@@ -184,7 +185,7 @@ func TestSetBinding_BorrowOtherUserPublic_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateParadigm: %v", err)
 	}
-	makeParadigmPublic(t, svc, paradigm.Template.ID)
+	makeParadigmPublic(t, svc, db, paradigm.Template.ID)
 	versionID := paradigm.Versions[0].ID
 
 	// 借用者把作者的 public 范式绑到自己的同引擎图
@@ -217,7 +218,7 @@ func TestSetBinding_BorrowOtherUserPrivate_NotFound(t *testing.T) {
 	db := newTestDB(t)
 	authorID := uuid.New()
 	borrowerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	paradigm, err := svc.CreateParadigm(authorID, CreateParadigmRequest{
 		Name:         "作者私有范式",
@@ -245,7 +246,7 @@ func TestBinding_UpstreamWithdrawn_SnapshotFallback(t *testing.T) {
 	db := newTestDB(t)
 	authorID := uuid.New()
 	borrowerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	body := "# 借用范式\n## ① 画到什么程度\n核心\n## ④ 能力边界\n无"
 	paradigm, err := svc.CreateParadigm(authorID, CreateParadigmRequest{
@@ -256,7 +257,7 @@ func TestBinding_UpstreamWithdrawn_SnapshotFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateParadigm: %v", err)
 	}
-	makeParadigmPublic(t, svc, paradigm.Template.ID)
+	makeParadigmPublic(t, svc, db, paradigm.Template.ID)
 	versionID := paradigm.Versions[0].ID
 
 	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", borrowerID)
@@ -267,7 +268,7 @@ func TestBinding_UpstreamWithdrawn_SnapshotFallback(t *testing.T) {
 	}
 
 	// 撤回（作者 unpublish → private）
-	withdrawParadigm(t, svc, paradigm.Template.ID)
+	withdrawParadigm(t, svc, db, paradigm.Template.ID)
 
 	// GetBinding：借用者视角，live 不可见但有快照 → UpstreamWithdrawn
 	resp, err := svc.GetDiagramParadigmBinding(diagramSet.ID, borrowerID)
@@ -305,7 +306,7 @@ func TestBinding_UpstreamWithdrawn_SnapshotFallback(t *testing.T) {
 func TestLoadParadigmVersionBody_SameEngine(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	want := "# Mermaid 范式内容\n## ① 画到什么程度\n核心节点\n## ④ 能力边界\nmermaid 不支持三维图"
 	paradigm, err := svc.CreateParadigm(userID, CreateParadigmRequest{
@@ -334,7 +335,7 @@ func TestLoadParadigmVersionBody_SameEngine(t *testing.T) {
 func TestLoadParadigmVersionBody_CrossEngine(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	paradigm, err := svc.CreateParadigm(userID, CreateParadigmRequest{
 		Name:         "Graphviz 范式",

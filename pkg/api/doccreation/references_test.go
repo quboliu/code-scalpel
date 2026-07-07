@@ -13,11 +13,12 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/composerctx"
 )
 
 func TestApplyComposerContextToPlanReq(t *testing.T) {
 	db := setupDocComposerDB(t)
-	svc := &Service{db: db}
+	svc := &Service{repo: NewGormRepository(db), composerResolver: composerctx.NewResolver(db)}
 	userID := uuid.New()
 	p1 := uuid.New()
 	p2 := uuid.New()
@@ -70,7 +71,7 @@ func TestApplyComposerContextToPlanReq(t *testing.T) {
 
 func TestApplyComposerContextToPlanReq_CommandPrompt(t *testing.T) {
 	db := setupDocComposerDB(t)
-	svc := &Service{db: db}
+	svc := &Service{repo: NewGormRepository(db), composerResolver: composerctx.NewResolver(db)}
 	userID := uuid.New()
 	skillID := uuid.New()
 	wantPrompt := "你是蒸馏助手"
@@ -113,7 +114,7 @@ func TestDocComposerContextAdaptersPreservePayload(t *testing.T) {
 
 func TestApplyComposerContextToPlanReq_DroppedSupportedReferenceErrors(t *testing.T) {
 	db := setupDocComposerDB(t)
-	svc := &Service{db: db}
+	svc := &Service{repo: NewGormRepository(db), composerResolver: composerctx.NewResolver(db)}
 	userID := uuid.New()
 
 	req := CreatePlanRequest{

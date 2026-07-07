@@ -1,29 +1,24 @@
 package doccreation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
 func (s *Service) ListParadigms(userID uuid.UUID) ([]ParadigmListItemResponse, int64, error) {
-	var templates []models.DocumentTemplate
-	query := s.db.Model(&models.DocumentTemplate{}).
-		Where("status <> ?", models.DocumentTemplateStatusArchived).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm())
-
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
+	total, err := s.repo.CountVisibleTemplates(context.Background(), userID)
+	if err != nil {
 		return nil, 0, err
 	}
-	if err := query.Order("visibility ASC, category ASC, name ASC").Find(&templates).Error; err != nil {
+	templates, err := s.repo.ListVisibleTemplates(context.Background(), userID)
+	if err != nil {
 		return nil, 0, err
 	}
 
@@ -67,8 +62,8 @@ func (s *Service) ListBoundParadigmDocuments(userID, templateID uuid.UUID) ([]Bo
 		return nil, 0, err
 	}
 
-	var versions []models.DocumentTemplateVersion
-	if err := s.db.Where("template_id = ?", template.ID).Find(&versions).Error; err != nil {
+	versions, err := s.repo.ListTemplateVersionsByTemplate(context.Background(), template.ID)
+	if err != nil {
 		return nil, 0, err
 	}
 	if len(versions) == 0 {
@@ -79,29 +74,13 @@ func (s *Service) ListBoundParadigmDocuments(userID, templateID uuid.UUID) ([]Bo
 		versionIDs = append(versionIDs, versions[i].ID)
 	}
 
-	baseQuery := func() *gorm.DB {
-		return s.db.Table("documents AS d").
-			Joins("JOIN document_template_versions AS v ON v.id = d.bound_template_version_id").
-			Where("d.bound_template_version_id IN ?", versionIDs).
-			Scopes(assets.Scope("d").Own(userID).Gorm())
-	}
-
-	var total int64
-	if err := baseQuery().Count(&total).Error; err != nil {
+	total, err := s.repo.CountDocumentsBoundToVersions(context.Background(), versionIDs, userID)
+	if err != nil {
 		return nil, 0, err
 	}
 
-	type row struct {
-		ID                     uuid.UUID
-		Title                  string
-		BoundTemplateVersionID uuid.UUID
-		VersionNo              int
-	}
-	var rows []row
-	if err := baseQuery().
-		Select("d.id, d.title, d.bound_template_version_id, v.version_no").
-		Order("d.title ASC, d.id ASC").
-		Scan(&rows).Error; err != nil {
+	rows, err := s.repo.ListDocumentsBoundToVersions(context.Background(), versionIDs, userID)
+	if err != nil {
 		return nil, 0, err
 	}
 
@@ -137,8 +116,8 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 	}
 
 	var templateID uuid.UUID
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		slug, err := s.uniqueTemplateSlugWithDB(tx, firstNonEmpty(req.Slug, name))
+	err = s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		slug, err := s.uniqueTemplateSlugWithRepo(tx, firstNonEmpty(req.Slug, name))
 		if err != nil {
 			return err
 		}
@@ -153,7 +132,7 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 			OwnerID:     userID,
 			Status:      models.DocumentTemplateStatusActive,
 		}
-		if err := tx.Create(&template).Error; err != nil {
+		if err := tx.CreateTemplate(context.Background(), &template); err != nil {
 			return err
 		}
 		version := models.DocumentTemplateVersion{
@@ -169,10 +148,10 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 			Status:          models.DocumentTemplateStatusActive,
 			CreatedBy:       &userID,
 		}
-		if err := tx.Create(&version).Error; err != nil {
+		if err := tx.CreateTemplateVersion(context.Background(), &version); err != nil {
 			return err
 		}
-		if err := tx.Model(&template).Update("default_version_id", version.ID).Error; err != nil {
+		if err := tx.UpdateTemplateFields(context.Background(), template.ID, map[string]any{"default_version_id": version.ID}); err != nil {
 			return err
 		}
 		templateID = template.ID
@@ -185,7 +164,7 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 }
 
 func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req CreateParadigmVersionRequest) (*ParadigmDetailResponse, error) {
-	template, err := s.findMutableTemplate(s.db, userID, templateID)
+	template, err := s.findMutableTemplateWithRepo(s.repo, userID, templateID)
 	if err != nil {
 		return nil, err
 	}
@@ -198,12 +177,9 @@ func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req Create
 		return nil, err
 	}
 
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		var maxVersion int
-		if err := tx.Model(&models.DocumentTemplateVersion{}).
-			Where("template_id = ?", template.ID).
-			Select("COALESCE(MAX(version_no), 0)").
-			Scan(&maxVersion).Error; err != nil {
+	err = s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		maxVersion, err := tx.MaxTemplateVersionNo(context.Background(), template.ID)
+		if err != nil {
 			return err
 		}
 		version := models.DocumentTemplateVersion{
@@ -219,11 +195,11 @@ func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req Create
 			Status:          models.DocumentTemplateStatusActive,
 			CreatedBy:       &userID,
 		}
-		if err := tx.Create(&version).Error; err != nil {
+		if err := tx.CreateTemplateVersion(context.Background(), &version); err != nil {
 			return err
 		}
 		if req.SetDefault {
-			return tx.Model(template).Update("default_version_id", version.ID).Error
+			return tx.UpdateTemplateFields(context.Background(), template.ID, map[string]any{"default_version_id": version.ID})
 		}
 		return nil
 	})
@@ -234,31 +210,29 @@ func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req Create
 }
 
 func (s *Service) SetParadigmDefaultVersion(userID, templateID, versionID uuid.UUID) (*ParadigmDetailResponse, error) {
-	template, err := s.findMutableTemplate(s.db, userID, templateID)
+	template, err := s.findMutableTemplateWithRepo(s.repo, userID, templateID)
 	if err != nil {
 		return nil, err
 	}
-	var count int64
-	if err := s.db.Model(&models.DocumentTemplateVersion{}).
-		Where("id = ? AND template_id = ? AND status = ?", versionID, template.ID, models.DocumentTemplateStatusActive).
-		Count(&count).Error; err != nil {
+	count, err := s.repo.CountActiveTemplateVersion(context.Background(), versionID, template.ID)
+	if err != nil {
 		return nil, err
 	}
 	if count == 0 {
 		return nil, ErrDocumentTemplateNotFound
 	}
-	if err := s.db.Model(template).Update("default_version_id", versionID).Error; err != nil {
+	if err := s.repo.UpdateTemplateFields(context.Background(), template.ID, map[string]any{"default_version_id": versionID}); err != nil {
 		return nil, err
 	}
 	return s.GetParadigm(userID, templateID)
 }
 
 func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
-	template, err := s.findMutableTemplate(s.db, userID, templateID)
+	template, err := s.findMutableTemplateWithRepo(s.repo, userID, templateID)
 	if err != nil {
 		return err
 	}
-	return s.db.Model(template).Update("status", models.DocumentTemplateStatusArchived).Error
+	return s.repo.UpdateTemplateFields(context.Background(), template.ID, map[string]any{"status": models.DocumentTemplateStatusArchived})
 }
 
 func prepareParadigmForWrite(raw json.RawMessage) (string, error) {

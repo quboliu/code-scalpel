@@ -21,8 +21,8 @@ func (s *Service) RunPlanWebSearch(ctx context.Context, userID, planID uuid.UUID
 	var redactedQuery string
 	var dlpRun *models.DLPScanRun
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		foundPlan, err := s.findOwnedPlanWithDB(tx, userID, planID)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		foundPlan, err := s.findOwnedPlanWithRepo(tx, userID, planID)
 		if err != nil {
 			return err
 		}
@@ -64,7 +64,7 @@ func (s *Service) RunPlanWebSearch(ctx context.Context, userID, planID uuid.UUID
 				"max_results": maxResults,
 			}),
 		}
-		return tx.Create(&run).Error
+		return tx.CreateWebSearchRun(context.Background(), &run)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -72,10 +72,10 @@ func (s *Service) RunPlanWebSearch(ctx context.Context, userID, planID uuid.UUID
 
 	results, searchErr := s.webSearchResults(ctx, redactedQuery, req.URLs, maxResults)
 	if searchErr != nil {
-		_ = s.db.Model(&models.DocWebSearchRun{}).Where("id = ?", run.ID).Updates(map[string]any{
+		_ = s.repo.UpdateWebSearchRunFields(context.Background(), run.ID, map[string]any{
 			"status":        models.DocWebSearchStatusFailed,
 			"error_message": searchErr.Error(),
-		}).Error
+		})
 		run.Status = models.DocWebSearchStatusFailed
 		run.ErrorMessage = searchErr.Error()
 		return &run, nil, searchErr
@@ -115,20 +115,20 @@ func (s *Service) RunPlanWebSearch(ctx context.Context, userID, planID uuid.UUID
 		snapshots = append(snapshots, snapshot)
 	}
 
-	err = s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.repo.WithinTx(context.Background(), func(tx Repository) error {
 		for i := range snapshots {
-			if err := tx.Create(&snapshots[i]).Error; err != nil {
+			if err := tx.CreateWebSnapshot(context.Background(), &snapshots[i]); err != nil {
 				return err
 			}
 		}
 		if err := appendWebSearchRunToPlanJSON(tx, plan, run.ID, snapshots); err != nil {
 			return err
 		}
-		if err := tx.Model(&models.DocWebSearchRun{}).Where("id = ?", run.ID).Updates(map[string]any{
+		if err := tx.UpdateWebSearchRunFields(context.Background(), run.ID, map[string]any{
 			"status":          models.DocWebSearchStatusCompleted,
 			"results_count":   len(results),
 			"snapshots_count": len(snapshots),
-		}).Error; err != nil {
+		}); err != nil {
 			return err
 		}
 		run.Status = models.DocWebSearchStatusCompleted
@@ -143,15 +143,14 @@ func (s *Service) RunPlanWebSearch(ctx context.Context, userID, planID uuid.UUID
 }
 
 func (s *Service) GetWebSnapshot(userID, snapshotID uuid.UUID) (*models.DocWebSnapshot, error) {
-	var snapshot models.DocWebSnapshot
-	err := s.db.Where("id = ? AND user_id = ?", snapshotID, userID).First(&snapshot).Error
+	snapshot, err := s.repo.FindWebSnapshotForUser(context.Background(), snapshotID, userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrWebSnapshotNotFound
 		}
 		return nil, err
 	}
-	return &snapshot, nil
+	return snapshot, nil
 }
 
 func (s *Service) webSearchResults(ctx context.Context, query string, urls []string, maxResults int) ([]WebSearchResult, error) {
@@ -175,7 +174,7 @@ func (s *Service) webSearchResults(ctx context.Context, query string, urls []str
 	return s.webSearchAdapter.Search(ctx, WebSearchRequest{Query: query, MaxResults: maxResults})
 }
 
-func appendWebSearchRunToPlanJSON(tx *gorm.DB, plan *models.DocCreationPlan, runID uuid.UUID, snapshots []models.DocWebSnapshot) error {
+func appendWebSearchRunToPlanJSON(tx Repository, plan *models.DocCreationPlan, runID uuid.UUID, snapshots []models.DocWebSnapshot) error {
 	payload := map[string]any{}
 	if strings.TrimSpace(plan.PlanJSON) != "" {
 		if err := json.Unmarshal([]byte(plan.PlanJSON), &payload); err != nil {
@@ -195,5 +194,5 @@ func appendWebSearchRunToPlanJSON(tx *gorm.DB, plan *models.DocCreationPlan, run
 	payload["web_search_runs"] = existing
 	out := marshalTraceJSON(payload)
 	plan.PlanJSON = out
-	return tx.Model(plan).Update("plan_json", out).Error
+	return tx.UpdatePlanFields(context.Background(), plan.ID, map[string]any{"plan_json": out})
 }

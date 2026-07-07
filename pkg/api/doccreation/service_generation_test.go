@@ -25,7 +25,7 @@ func (f *fakeDocAgentRunner) RunDocCreation(_ context.Context, req DocAgentReque
 
 func TestGeneratePlanCreatesTargetDocumentWhenPlanHasNoTarget(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	planID := uuid.New()
 
@@ -82,7 +82,7 @@ func TestGeneratePlanCreatesTargetDocumentWhenPlanHasNoTarget(t *testing.T) {
 
 func TestGeneratePlanAutoAppliesGeneratedProposal(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	collectionID := uuid.New()
 	docID := uuid.New()
@@ -197,7 +197,7 @@ func TestGeneratePlanAutoAppliesGeneratedProposal(t *testing.T) {
 
 func TestGeneratePlanBuildsProposalWithPlanContext(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	projectID := uuid.New()
 	docID := uuid.New()
@@ -360,7 +360,7 @@ func TestGeneratePlanBuildsProposalWithPlanContext(t *testing.T) {
 
 func TestGeneratePlanUsesBoundTemplateWhenPlanHasNoTemplate(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	collectionID := uuid.New()
 	docID := uuid.New()
@@ -482,7 +482,7 @@ func TestGeneratePlanUsesBoundTemplateWhenPlanHasNoTemplate(t *testing.T) {
 
 func TestResolvePlanWritingParadigmPrefersPlanTemplate(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	planTemplateID := uuid.New()
 	planTemplateVersionID := uuid.New()
@@ -541,9 +541,9 @@ func TestResolvePlanWritingParadigmPrefersPlanTemplate(t *testing.T) {
 
 	plan := models.DocCreationPlan{DocumentTemplateVersionID: &planTemplateVersionID}
 	doc := models.Document{BoundTemplateVersionID: &boundTemplateVersionID}
-	resolved, err := svc.resolvePlanWritingParadigmWithDB(db, userID, &plan, &doc)
+	resolved, err := svc.resolvePlanWritingParadigmWithRepo(NewGormRepository(db), userID, &plan, &doc)
 	if err != nil {
-		t.Fatalf("resolvePlanWritingParadigmWithDB: %v", err)
+		t.Fatalf("resolvePlanWritingParadigmWithRepo: %v", err)
 	}
 	if resolved == nil || resolved.ID != planTemplateVersionID {
 		t.Fatalf("resolved template = %+v, want plan template %s", resolved, planTemplateVersionID)
@@ -559,7 +559,7 @@ func TestGeneratePlanUsesDocAgentRunnerResult(t *testing.T) {
 			PreviewMarkdown: "# Agent Preview\n\n由真实 Doc Agent 生成。",
 		},
 	}
-	svc := NewService(db).WithDocAgentRunner(runner)
+	svc := NewService(NewGormRepository(db)).WithDocAgentRunner(runner)
 	userID := uuid.New()
 	collectionID := uuid.New()
 	docID := uuid.New()
@@ -689,7 +689,7 @@ func TestGeneratePlanStripsDocAgentConversationalPreamble(t *testing.T) {
 			}, "\n"),
 		},
 	}
-	svc := NewService(db).WithDocAgentRunner(runner)
+	svc := NewService(NewGormRepository(db)).WithDocAgentRunner(runner)
 	userID := uuid.New()
 	collectionID := uuid.New()
 	docID := uuid.New()

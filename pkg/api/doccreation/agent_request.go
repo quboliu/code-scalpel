@@ -2,7 +2,6 @@ package doccreation
 
 import (
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -17,30 +16,30 @@ type docAgentRequestContext struct {
 }
 
 func (s *Service) prepareDocAgentRequest(userID, planID uuid.UUID) (*DocAgentRequest, error) {
-	requestContext, err := s.prepareDocAgentRequestContextWithDB(s.db, userID, planID)
+	requestContext, err := s.prepareDocAgentRequestContextWithRepo(s.repo, userID, planID)
 	if err != nil {
 		return nil, err
 	}
 	return docAgentRequestFromContext(userID, requestContext), nil
 }
 
-func (s *Service) prepareDocAgentRequestContextWithDB(db *gorm.DB, userID, planID uuid.UUID) (docAgentRequestContext, error) {
-	plan, err := s.findOwnedPlanWithDB(db, userID, planID)
+func (s *Service) prepareDocAgentRequestContextWithRepo(repo Repository, userID, planID uuid.UUID) (docAgentRequestContext, error) {
+	plan, err := s.findOwnedPlanWithRepo(repo, userID, planID)
 	if err != nil {
 		return docAgentRequestContext{}, err
 	}
 
-	generationContext, err := s.preparePlanGenerationContextWithDB(db, userID, plan)
+	generationContext, err := s.preparePlanGenerationContextWithRepo(repo, userID, plan)
 	if err != nil {
 		return docAgentRequestContext{}, err
 	}
 
-	targetDocument, err := s.previewPlanTargetDocumentWithDB(db, userID, plan)
+	targetDocument, err := s.previewPlanTargetDocumentWithRepo(repo, userID, plan)
 	if err != nil {
 		return docAgentRequestContext{}, err
 	}
 
-	template, err := s.resolvePlanWritingParadigmWithDB(db, userID, plan, targetDocument.doc)
+	template, err := s.resolvePlanWritingParadigmWithRepo(repo, userID, plan, targetDocument.doc)
 	if err != nil {
 		return docAgentRequestContext{}, err
 	}

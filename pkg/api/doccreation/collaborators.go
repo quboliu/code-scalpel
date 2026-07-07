@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -14,8 +15,8 @@ func (s *Service) ListCollaborators(userID, documentID uuid.UUID) ([]models.Docu
 	if _, err := s.findReadableDocument(userID, documentID); err != nil {
 		return nil, err
 	}
-	var collaborators []models.DocumentCollaborator
-	if err := s.db.Where("document_id = ?", documentID).Order("created_at ASC").Find(&collaborators).Error; err != nil {
+	collaborators, err := s.repo.ListCollaboratorsByDocument(context.Background(), documentID)
+	if err != nil {
 		return nil, err
 	}
 	return collaborators, nil
@@ -29,33 +30,25 @@ func (s *Service) AddCollaborator(userID, documentID uuid.UUID, req UpsertCollab
 	if err != nil || collaboratorUserID == userID {
 		return nil, ErrInvalidRequest
 	}
-	var user models.User
-	if err := s.db.First(&user, "id = ?", collaboratorUserID).Error; err != nil {
+	if _, err := s.repo.FindUserByID(context.Background(), collaboratorUserID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrInvalidRequest
 		}
 		return nil, err
 	}
 	role := normalizeCollaboratorRole(req.Role)
-	collaborator := models.DocumentCollaborator{
-		DocumentID: documentID,
-		UserID:     collaboratorUserID,
-		Role:       role,
-	}
-	err = s.db.Where("document_id = ? AND user_id = ?", documentID, collaboratorUserID).
-		Assign(models.DocumentCollaborator{Role: role}).
-		FirstOrCreate(&collaborator).Error
+	collaborator, err := s.repo.UpsertCollaborator(context.Background(), documentID, collaboratorUserID, role)
 	if err != nil {
 		return nil, err
 	}
-	return &collaborator, nil
+	return collaborator, nil
 }
 
 func (s *Service) RemoveCollaborator(userID, documentID, collaboratorUserID uuid.UUID) error {
 	if _, err := s.findOwnedDocument(userID, documentID); err != nil {
 		return err
 	}
-	return s.db.Where("document_id = ? AND user_id = ?", documentID, collaboratorUserID).Delete(&models.DocumentCollaborator{}).Error
+	return s.repo.DeleteCollaborator(context.Background(), documentID, collaboratorUserID)
 }
 
 func normalizeCollaboratorRole(value string) string {

@@ -7,10 +7,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 var (
@@ -22,21 +20,7 @@ var (
 // ListTemplates 列出对 userID 可见的写作范式版本（system + 自有）。
 // q 可选：非空时按范式名称模糊搜索（@writing_paradigm 候选浮层用，ADR 0015 §A.3）。
 func (s *Service) ListTemplates(userID uuid.UUID, q string) ([]templateVersionRecord, int64, error) {
-	var records []templateVersionRecord
-	query := s.db.Table("document_template_versions v").
-		Select(`v.id, v.template_id, t.slug AS template_slug, t.name AS template_name,
-			v.version_no, v.body_markdown, v.schema_version, v.paradigm_json,
-			v.variables_schema, v.diagram_slots,
-			v.sample_context, v.status, v.created_at, v.updated_at`).
-		Joins("JOIN document_templates t ON t.id = v.template_id").
-		Where("v.status = ? AND t.status = ?", models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "t", PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedPointerEquals("v.id").Gorm())
-	if q = strings.TrimSpace(q); q != "" {
-		query = query.Where("LOWER(t.name) LIKE ?", "%"+strings.ToLower(q)+"%")
-	}
-	err := query.
-		Order("t.category ASC, t.name ASC, v.version_no DESC").
-		Scan(&records).Error
+	records, err := s.repo.ListActiveTemplateVersionRecords(context.Background(), userID, strings.TrimSpace(q))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -53,8 +37,8 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 	var removedMarkers []string
 	var dlpRun *models.DLPScanRun
 	var dlpFindings []models.DLPFinding
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		doc, err := s.findOwnedDocumentWithDB(tx, userID, documentID)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		doc, err := s.findOwnedDocumentWithRepo(tx, userID, documentID)
 		if err != nil {
 			return err
 		}
@@ -65,7 +49,7 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 			if err != nil {
 				return ErrInvalidRequest
 			}
-			revision, revisionDoc, err := s.findOwnedRevisionWithDB(tx, userID, revisionID)
+			revision, revisionDoc, err := s.findOwnedRevisionWithRepo(tx, userID, revisionID)
 			if err != nil {
 				return err
 			}
@@ -75,7 +59,7 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 			markdown = strings.TrimSpace(revision.MarkdownSnapshot)
 			sourceRevisionID = &revision.ID
 		} else if doc.CurrentRevisionID != nil {
-			revision, err := s.findCurrentRevisionWithDB(tx, doc)
+			revision, err := s.findCurrentRevisionWithRepo(tx, doc)
 			if err != nil {
 				return err
 			}
@@ -106,7 +90,7 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 			}
 		}
 		baseSlug := slugifyTemplateSlug(firstNonEmpty(req.Slug, name))
-		slug, err := s.uniqueTemplateSlugWithDB(tx, baseSlug)
+		slug, err := s.uniqueTemplateSlugWithRepo(tx, baseSlug)
 		if err != nil {
 			return err
 		}
@@ -123,7 +107,7 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 			OwnerID:     userID,
 			Status:      models.DocumentTemplateStatusActive,
 		}
-		if err := tx.Create(&template).Error; err != nil {
+		if err := tx.CreateTemplate(context.Background(), &template); err != nil {
 			return err
 		}
 		version = models.DocumentTemplateVersion{
@@ -141,10 +125,10 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 			Status:    models.DocumentTemplateStatusActive,
 			CreatedBy: &userID,
 		}
-		if err := tx.Create(&version).Error; err != nil {
+		if err := tx.CreateTemplateVersion(context.Background(), &version); err != nil {
 			return err
 		}
-		if err := tx.Model(&template).Update("default_version_id", version.ID).Error; err != nil {
+		if err := tx.UpdateTemplateFields(context.Background(), template.ID, map[string]any{"default_version_id": version.ID}); err != nil {
 			return err
 		}
 		template.DefaultVersionID = &version.ID
@@ -172,15 +156,15 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 	return &template, record, req.Sanitize, removedMarkers, dlpRun, dlpFindings, nil
 }
 
-func (s *Service) uniqueTemplateSlugWithDB(db *gorm.DB, baseSlug string) (string, error) {
+func (s *Service) uniqueTemplateSlugWithRepo(repo Repository, baseSlug string) (string, error) {
 	baseSlug = slugifyTemplateSlug(baseSlug)
 	for index := 0; index < 100; index++ {
 		candidate := baseSlug
 		if index > 0 {
 			candidate = fmt.Sprintf("%s-%d", baseSlug, index+1)
 		}
-		var count int64
-		if err := db.Model(&models.DocumentTemplate{}).Where("slug = ?", candidate).Count(&count).Error; err != nil {
+		count, err := repo.CountTemplatesBySlug(context.Background(), candidate)
+		if err != nil {
 			return "", err
 		}
 		if count == 0 {

@@ -30,7 +30,7 @@ func (s *Service) PublishDraftToSpace(ctx context.Context, userID, documentID uu
 		if err != nil {
 			return nil, nil, nil, nil, ErrInvalidRequest
 		}
-		foundRevision, revisionDoc, err := s.findOwnedRevisionWithDB(s.db, userID, revisionID)
+		foundRevision, revisionDoc, err := s.findOwnedRevisionWithRepo(s.repo, userID, revisionID)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}

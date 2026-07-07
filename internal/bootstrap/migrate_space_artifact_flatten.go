@@ -163,7 +163,7 @@ func executeFlattenRenames(ctx context.Context, db *gorm.DB, candidates []flatte
 
 	plan := planFlattenRenames(candidates, canonicalTaken)
 
-	svc := spaceapi.NewService(db, nil, nil)
+	svc := spaceapi.NewService(spaceapi.NewGormRepository(db), nil, nil)
 	owners := make(map[uuid.UUID]uuid.UUID)
 	legacyDirs := make(map[uuid.UUID]map[string]bool)
 	renamed := 0

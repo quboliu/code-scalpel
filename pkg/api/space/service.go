@@ -17,7 +17,6 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"encoding/json"
 
@@ -68,7 +67,7 @@ type DocCollectionPromoter interface {
 }
 
 type Service struct {
-	db    *gorm.DB
+	repo  Repository
 	blobs *blobStoreContext
 	// task 202605241104-space-storage-followups (FU1): optional Redis
 	// cache. Nil-tolerant — service methods skip cache when nil so
@@ -102,9 +101,9 @@ type PublishGeneratedMarkdownRequest struct {
 // so the only nil case in practice is sqlmock tests).
 //
 // task 202605240923-m1-T3, FU1.
-func NewService(db *gorm.DB, s3Client *s3client.Client, cacheClient *cache.Client) *Service {
+func NewService(repo Repository, s3Client *s3client.Client, cacheClient *cache.Client) *Service {
 	return &Service{
-		db:    db,
+		repo:  repo,
 		blobs: &blobStoreContext{s3: s3Client},
 		cache: cacheClient,
 	}
@@ -133,10 +132,8 @@ func (s *Service) PromoteFile(ctx context.Context, itemID, callerID uuid.UUID) (
 	}
 
 	// 1. 查 SpaceItem，要求 owner_id == callerID（防越权，不暴露他人文件存在性）。
-	var item models.ProjectSpaceItem
-	if err := s.db.WithContext(ctx).
-		Where("id = ? AND owner_id = ?", itemID, callerID).
-		First(&item).Error; err != nil {
+	item, err := s.repo.FindOwnedItemByID(ctx, itemID, callerID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrItemNotFound
 		}
@@ -158,14 +155,12 @@ func (s *Service) PromoteFile(ctx context.Context, itemID, callerID uuid.UUID) (
 	// 3. 读当前内容（走内存 revision，不走 GetContent 以避免 project 鉴权重复）。
 	var markdown string
 	if item.CurrentRevisionID != nil {
-		var rev models.ProjectSpaceRevision
-		if err := s.db.WithContext(ctx).First(&rev, "id = ?", *item.CurrentRevisionID).Error; err == nil {
+		if rev, err := s.repo.FindRevisionByID(ctx, *item.CurrentRevisionID); err == nil {
 			markdown = rev.ContentText
 			// 若 revision 指向对象存储，尝试加载
 			if markdown == "" && rev.BlobID != nil && s.blobs != nil {
-				var blob models.ProjectSpaceBlob
-				if bErr := s.db.WithContext(ctx).First(&blob, "id = ?", *rev.BlobID).Error; bErr == nil {
-					data, _ := s.blobs.loadBlobBytes(ctx, &blob)
+				if blob, bErr := s.repo.FindBlobByID(ctx, *rev.BlobID); bErr == nil {
+					data, _ := s.blobs.loadBlobBytes(ctx, blob)
 					markdown = string(data)
 				}
 			}
@@ -187,9 +182,9 @@ func (s *Service) PromoteFile(ctx context.Context, itemID, callerID uuid.UUID) (
 func (s *Service) WriteBackDocumentMarkdown(ctx context.Context, spaceItemID, userID uuid.UUID, markdown, summary string) error {
 	var projectID uuid.UUID
 	var changed bool
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var row models.ProjectSpaceItem
-		if err := tx.Where("id = ? AND owner_id = ?", spaceItemID, userID).First(&row).Error; err != nil {
+	err := s.repo.WithinTx(ctx, func(tx Repository) error {
+		row, err := tx.FindOwnedItemByID(ctx, spaceItemID, userID)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil // 链接失效 / 无权 → 跳过
 			}
@@ -200,8 +195,7 @@ func (s *Service) WriteBackDocumentMarkdown(ctx context.Context, spaceItemID, us
 		}
 		// 内容未变（按 sha256 校验和比对，不内联 blob）→ 不建空 revision
 		if row.CurrentRevisionID != nil {
-			var cur models.ProjectSpaceRevision
-			if err := tx.First(&cur, "id = ?", *row.CurrentRevisionID).Error; err == nil {
+			if cur, err := tx.FindRevisionByID(ctx, *row.CurrentRevisionID); err == nil {
 				sum := sha256.Sum256([]byte(markdown))
 				if cur.ChecksumSHA256 == hex.EncodeToString(sum[:]) {
 					return nil
@@ -211,7 +205,7 @@ func (s *Service) WriteBackDocumentMarkdown(ctx context.Context, spaceItemID, us
 		if summary == "" {
 			summary = "来自 Document 编辑回写"
 		}
-		if _, err := s.createRevision(ctx, tx, &row, userID, markdown, summary); err != nil {
+		if _, err := s.createRevision(ctx, tx, row, userID, markdown, summary); err != nil {
 			return err
 		}
 		projectID = row.ProjectID
@@ -285,11 +279,8 @@ func (s *Service) fetchTreeRows(ctx context.Context, projectID, userID uuid.UUID
 	defer func() {
 		metrics.SpaceTreeQueryDuration.Observe(time.Since(start).Seconds())
 	}()
-	var items []models.ProjectSpaceItem
-	if err := s.db.WithContext(ctx).
-		Where("project_id = ? AND (visibility = ? OR owner_id = ?)", projectID, models.SpaceVisibilityProject, userID).
-		Order("path ASC").
-		Find(&items).Error; err != nil {
+	items, err := s.repo.ListVisibleItemsForTree(ctx, projectID, userID)
+	if err != nil {
 		return nil, err
 	}
 	return buildTree(items), nil
@@ -373,7 +364,7 @@ func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, r
 
 	var item models.ProjectSpaceItem
 	var rev *models.ProjectSpaceRevision
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.repo.WithinTx(ctx, func(tx Repository) error {
 		if err := s.ensureParentDirs(ctx, tx, project, userID, cleanPath, visibility); err != nil {
 			return err
 		}
@@ -381,8 +372,8 @@ func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, r
 		if err != nil {
 			return err
 		}
-		var duplicate int64
-		if err := tx.Model(&models.ProjectSpaceItem{}).Where("project_id = ? AND path = ?", projectID, cleanPath).Count(&duplicate).Error; err != nil {
+		duplicate, err := tx.CountItemsByPath(ctx, projectID, cleanPath)
+		if err != nil {
 			return err
 		}
 		if duplicate > 0 {
@@ -407,7 +398,7 @@ func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, r
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		}
-		if err := tx.Create(&item).Error; err != nil {
+		if err := tx.CreateItem(ctx, &item); err != nil {
 			return err
 		}
 		// task 202605240923-m1-T6: write path_ltree for the new item using
@@ -460,7 +451,7 @@ func (s *Service) PublishGeneratedMarkdown(ctx context.Context, projectID, userI
 
 	var item models.ProjectSpaceItem
 	var rev *models.ProjectSpaceRevision
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.repo.WithinTx(ctx, func(tx Repository) error {
 		if err := s.ensureParentDirs(ctx, tx, project, userID, cleanPath, visibility); err != nil {
 			return err
 		}
@@ -469,10 +460,7 @@ func (s *Service) PublishGeneratedMarkdown(ctx context.Context, projectID, userI
 			return err
 		}
 
-		var existing models.ProjectSpaceItem
-		findErr := tx.WithContext(ctx).
-			Where("project_id = ? AND path = ?", projectID, cleanPath).
-			First(&existing).Error
+		existing, findErr := tx.FindItemByProjectPath(ctx, projectID, cleanPath)
 		switch {
 		case findErr == nil:
 			if existing.ItemType != models.SpaceItemTypeFile {
@@ -481,21 +469,21 @@ func (s *Service) PublishGeneratedMarkdown(ctx context.Context, projectID, userI
 			if !req.Overwrite {
 				return ErrItemAlreadyExists
 			}
-			if err := tx.WithContext(ctx).Model(&existing).Updates(map[string]any{
+			if err := tx.UpdateItemFields(ctx, existing, map[string]any{
 				"source_kind":       models.SpaceSourceGenerated,
 				"source_session_id": req.SourceSessionID,
 				"metadata":          metadata,
 				"visibility":        visibility,
 				"updated_by":        userID,
 				"updated_at":        now,
-			}).Error; err != nil {
+			}); err != nil {
 				return err
 			}
 			existing.SourceKind = models.SpaceSourceGenerated
 			existing.SourceSessionID = req.SourceSessionID
 			existing.Metadata = metadata
 			existing.Visibility = visibility
-			item = existing
+			item = *existing
 		case errors.Is(findErr, gorm.ErrRecordNotFound):
 			item = models.ProjectSpaceItem{
 				ProjectID:       projectID,
@@ -517,7 +505,7 @@ func (s *Service) PublishGeneratedMarkdown(ctx context.Context, projectID, userI
 				CreatedAt:       now,
 				UpdatedAt:       now,
 			}
-			if err := tx.Create(&item).Error; err != nil {
+			if err := tx.CreateItem(ctx, &item); err != nil {
 				return err
 			}
 			if err := updateItemLtree(ctx, tx, &item); err != nil {
@@ -574,12 +562,11 @@ func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, f
 	var item models.ProjectSpaceItem
 	var rev *models.ProjectSpaceRevision
 	now := time.Now()
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.repo.WithinTx(ctx, func(tx Repository) error {
 		if err := s.ensureParentDirs(ctx, tx, project, userID, cleanPath, visibility); err != nil {
 			return err
 		}
-		var row models.ProjectSpaceItem
-		err := tx.Where("project_id = ? AND path = ?", projectID, cleanPath).First(&row).Error
+		row, err := tx.FindItemByProjectPath(ctx, projectID, cleanPath)
 		switch {
 		case err == nil:
 			if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(row.OwnerID)) {
@@ -588,7 +575,7 @@ func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, f
 			if row.ItemType != models.SpaceItemTypeFile {
 				return ErrInvalidPath
 			}
-			if err := tx.Model(&row).Updates(map[string]any{
+			if err := tx.UpdateItemFields(ctx, row, map[string]any{
 				"file_kind":       kind,
 				"mime_type":       mimeType,
 				"extension":       ext,
@@ -597,7 +584,7 @@ func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, f
 				"visibility":      visibility,
 				"updated_by":      userID,
 				"updated_at":      now,
-			}).Error; err != nil {
+			}); err != nil {
 				return err
 			}
 			row.FileKind = kind
@@ -608,7 +595,7 @@ func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, f
 			row.Visibility = visibility
 			row.UpdatedBy = userID
 			row.UpdatedAt = now
-			item = row
+			item = *row
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			parentID, err := s.findParentID(ctx, tx, projectID, cleanPath)
 			if err != nil {
@@ -633,7 +620,7 @@ func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, f
 				CreatedAt:      now,
 				UpdatedAt:      now,
 			}
-			if err := tx.Create(&item).Error; err != nil {
+			if err := tx.CreateItem(ctx, &item); err != nil {
 				return err
 			}
 			// task 202605240923-m1-T6: write path_ltree for uploaded file.
@@ -690,8 +677,8 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 			}
 		}
 	}
-	var rev models.ProjectSpaceRevision
-	if err := s.db.WithContext(ctx).First(&rev, "id = ?", revID).Error; err != nil {
+	rev, err := s.repo.FindRevisionByID(ctx, revID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return item, nil, nil
 		}
@@ -702,9 +689,8 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 	// blobs are already present as ContentText (dual-write) so they need
 	// no extra round-trip.
 	if rev.BlobID != nil && rev.ContentText == "" && s.blobs != nil {
-		var blob models.ProjectSpaceBlob
-		if err := s.db.WithContext(ctx).First(&blob, "id = ?", *rev.BlobID).Error; err == nil {
-			data, derr := s.blobs.loadBlobBytes(ctx, &blob)
+		if blob, err := s.repo.FindBlobByID(ctx, *rev.BlobID); err == nil {
+			data, derr := s.blobs.loadBlobBytes(ctx, blob)
 			if derr == nil && data != nil {
 				rev.ContentText = string(data)
 			}
@@ -714,11 +700,11 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 	// LRU pressure manageable while still serving the common
 	// "everyone opens the same profile-card.md at standup" pattern.
 	if s.cache != nil {
-		if payload, mErr := json.Marshal(&rev); mErr == nil {
+		if payload, mErr := json.Marshal(rev); mErr == nil {
 			_ = s.cache.SetEX(ctx, revisionCacheKey(revID), payload, 5*time.Minute)
 		}
 	}
-	return item, &rev, nil
+	return item, rev, nil
 }
 
 func (s *Service) UpdateContent(ctx context.Context, projectID, userID uuid.UUID, filePath string, req UpdateContentRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
@@ -731,9 +717,9 @@ func (s *Service) UpdateContent(ctx context.Context, projectID, userID uuid.UUID
 	}
 	var item *models.ProjectSpaceItem
 	var rev *models.ProjectSpaceRevision
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var row models.ProjectSpaceItem
-		if err := tx.Where("project_id = ? AND path = ?", projectID, cleanPath).First(&row).Error; err != nil {
+	err = s.repo.WithinTx(ctx, func(tx Repository) error {
+		row, err := tx.FindItemByProjectPath(ctx, projectID, cleanPath)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrItemNotFound
 			}
@@ -754,11 +740,11 @@ func (s *Service) UpdateContent(ctx context.Context, projectID, userID uuid.UUID
 				return ErrRevisionConflict
 			}
 		}
-		created, err := s.createRevision(ctx, tx, &row, userID, req.Content, req.ChangeSummary)
+		created, err := s.createRevision(ctx, tx, row, userID, req.Content, req.ChangeSummary)
 		if err != nil {
 			return err
 		}
-		item = &row
+		item = row
 		rev = created
 		return nil
 	})
@@ -781,11 +767,9 @@ func (s *Service) DeleteItem(ctx context.Context, projectID, userID uuid.UUID, i
 	}
 
 	var deletedItems int64
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var rootItem models.ProjectSpaceItem
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, cleanPath).
-			First(&rootItem).Error; err != nil {
+	if err := s.repo.WithinTx(ctx, func(tx Repository) error {
+		rootItem, err := tx.LockLiveItemByProjectPath(ctx, projectID, cleanPath)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrItemNotFound
 			}
@@ -815,13 +799,11 @@ func (s *Service) DeleteItem(ctx context.Context, projectID, userID uuid.UUID, i
 			return err
 		}
 
-		res := tx.WithContext(ctx).
-			Where("project_id = ? AND deleted_at IS NULL AND (path = ? OR path LIKE ? ESCAPE '\\')", projectID, cleanPath, likeSubtreePrefix(cleanPath)).
-			Delete(&models.ProjectSpaceItem{})
-		if res.Error != nil {
-			return res.Error
+		affected, err := tx.DeleteSubtree(ctx, projectID, cleanPath)
+		if err != nil {
+			return err
 		}
-		deletedItems = res.RowsAffected
+		deletedItems = affected
 
 		// Cascade soft-delete revisions for the subtree so revision history
 		// stops counting as live (matching design intent of "soft delete the
@@ -855,16 +837,14 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 		return nil, 0, err
 	}
 	if fromPath == toPath {
-		var unchanged models.ProjectSpaceItem
-		if err := s.db.WithContext(ctx).
-			Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, fromPath).
-			First(&unchanged).Error; err != nil {
+		unchanged, err := s.repo.FindLiveItemByProjectPath(ctx, projectID, fromPath)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, 0, ErrItemNotFound
 			}
 			return nil, 0, err
 		}
-		return &unchanged, 0, nil
+		return unchanged, 0, nil
 	}
 	if isSubPath(fromPath, toPath) {
 		return nil, 0, ErrInvalidPath
@@ -872,11 +852,9 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 
 	var updated models.ProjectSpaceItem
 	var changedItems int64
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var fromItem models.ProjectSpaceItem
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, fromPath).
-			First(&fromItem).Error; err != nil {
+	if err := s.repo.WithinTx(ctx, func(tx Repository) error {
+		fromItem, err := tx.LockLiveItemByProjectPath(ctx, projectID, fromPath)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrItemNotFound
 			}
@@ -909,9 +887,7 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 			if err := s.ensureNoSystemItems(overwriteItems); err != nil {
 				return err
 			}
-			if err := tx.WithContext(ctx).
-				Where("project_id = ? AND deleted_at IS NULL AND (path = ? OR path LIKE ? ESCAPE '\\')", projectID, toPath, likeSubtreePrefix(toPath)).
-				Delete(&models.ProjectSpaceItem{}).Error; err != nil {
+			if _, err := tx.DeleteSubtree(ctx, projectID, toPath); err != nil {
 				return err
 			}
 			// Cascade soft-delete revisions for the overwritten subtree.
@@ -931,7 +907,7 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 			return err
 		}
 		if req.DryRun {
-			updated = fromItem
+			updated = *fromItem
 			changedItems = int64(len(subtree))
 			return nil
 		}
@@ -965,9 +941,7 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 				"updated_by": userID,
 				"updated_at": now,
 			}
-			if err := tx.Model(&models.ProjectSpaceItem{}).
-				Where("id = ?", item.ID).
-				Updates(updates).Error; err != nil {
+			if err := tx.UpdateItemByID(ctx, item.ID, updates); err != nil {
 				return err
 			}
 			newPathToID[newPath] = item.ID
@@ -994,9 +968,7 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 					newParentID = &p
 				}
 			}
-			if err := tx.Model(&models.ProjectSpaceItem{}).
-				Where("id = ?", item.ID).
-				Updates(map[string]any{"parent_id": newParentID}).Error; err != nil {
+			if err := tx.UpdateItemByID(ctx, item.ID, map[string]any{"parent_id": newParentID}); err != nil {
 				return err
 			}
 		}
@@ -1009,11 +981,7 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 		if path.Dir(fromPath) != path.Dir(toPath) && fromItem.PathLtree != "" {
 			newParentLtree := ""
 			if newParentPath := path.Dir(toPath); newParentPath != "." && newParentPath != "/" {
-				var newParent models.ProjectSpaceItem
-				if err := tx.WithContext(ctx).
-					Select("path_ltree").
-					Where("project_id = ? AND path = ?", projectID, newParentPath).
-					First(&newParent).Error; err == nil {
+				if newParent, err := tx.FindItemPathLtreeByProjectPath(ctx, projectID, newParentPath); err == nil {
 					newParentLtree = newParent.PathLtree
 				}
 			}
@@ -1024,14 +992,16 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 				return err
 			}
 			newLtreeRoot := composeLtree(newParentLtree, fromItem.ID)
-			if err := rewriteSubtreeLtree(ctx, tx, projectID, fromItem.PathLtree, newLtreeRoot); err != nil {
+			if err := tx.RewriteSubtreeLtree(ctx, projectID, fromItem.PathLtree, newLtreeRoot); err != nil {
 				return err
 			}
 		}
 
-		if err := tx.Where("project_id = ? AND path = ?", projectID, toPath).First(&updated).Error; err != nil {
+		reloaded, err := tx.FindItemByProjectPath(ctx, projectID, toPath)
+		if err != nil {
 			return err
 		}
+		updated = *reloaded
 		changedItems = int64(len(subtree))
 		return nil
 	}); err != nil {
@@ -1046,18 +1016,14 @@ func (s *Service) ListRevisions(ctx context.Context, projectID, userID, itemID u
 	if _, err := s.authorizeProject(ctx, projectID, userID, false); err != nil {
 		return nil, err
 	}
-	var item models.ProjectSpaceItem
-	if err := s.db.WithContext(ctx).
-		Where("id = ? AND project_id = ? AND (visibility = ? OR owner_id = ?)", itemID, projectID, models.SpaceVisibilityProject, userID).
-		First(&item).Error; err != nil {
+	item, err := s.repo.FindVisibleItemByID(ctx, itemID, projectID, userID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrItemNotFound
 		}
 		return nil, err
 	}
-	var revs []models.ProjectSpaceRevision
-	err := s.db.WithContext(ctx).Where("item_id = ?", item.ID).Order("version_no DESC").Find(&revs).Error
-	return revs, err
+	return s.repo.ListRevisionsByItemID(ctx, item.ID)
 }
 
 func (s *Service) GetProfileStatus(ctx context.Context, projectID, userID uuid.UUID) (*models.ProjectSpaceProfileGroup, error) {
@@ -1098,11 +1064,7 @@ func (s *Service) GetProfileCard(ctx context.Context, projectID, userID uuid.UUI
 }
 
 func (s *Service) latestProfileArtifact(ctx context.Context, projectID uuid.UUID) (*models.ArtifactRun, *models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
-	var run models.ArtifactRun
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND track = ?", projectID, models.ArtifactTrackProfile).
-		Order("created_at DESC").
-		First(&run).Error
+	run, err := s.repo.FindLatestProfileArtifactRun(ctx, projectID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil, nil, nil
 	}
@@ -1110,30 +1072,26 @@ func (s *Service) latestProfileArtifact(ctx context.Context, projectID uuid.UUID
 		return nil, nil, nil, err
 	}
 	if run.SpaceItemID == nil {
-		return &run, nil, nil, nil
+		return run, nil, nil, nil
 	}
-	var item models.ProjectSpaceItem
-	if err := s.db.WithContext(ctx).
-		Where("id = ? AND project_id = ? AND deleted_at IS NULL", *run.SpaceItemID, projectID).
-		First(&item).Error; err != nil {
+	item, err := s.repo.FindLiveItemByIDAndProject(ctx, *run.SpaceItemID, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return &run, nil, nil, nil
+			return run, nil, nil, nil
 		}
 		return nil, nil, nil, err
 	}
 	if item.CurrentRevisionID == nil {
-		return &run, &item, nil, nil
+		return run, item, nil, nil
 	}
-	var rev models.ProjectSpaceRevision
-	if err := s.db.WithContext(ctx).
-		Where("id = ? AND project_id = ? AND deleted_at IS NULL", *item.CurrentRevisionID, projectID).
-		First(&rev).Error; err != nil {
+	rev, err := s.repo.FindLiveRevisionByIDAndProject(ctx, *item.CurrentRevisionID, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return &run, &item, nil, nil
+			return run, item, nil, nil
 		}
 		return nil, nil, nil, err
 	}
-	return &run, &item, &rev, nil
+	return run, item, rev, nil
 }
 
 func profileGroupFromArtifactRun(projectID uuid.UUID, run models.ArtifactRun, item *models.ProjectSpaceItem, rev *models.ProjectSpaceRevision) models.ProjectSpaceProfileGroup {
@@ -1168,26 +1126,12 @@ func profileGroupFromArtifactRun(projectID uuid.UUID, run models.ArtifactRun, it
 	return group
 }
 
-func (s *Service) findSubtreeItemsByPath(ctx context.Context, tx *gorm.DB, projectID uuid.UUID, dirPath string) ([]models.ProjectSpaceItem, error) {
-	var items []models.ProjectSpaceItem
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("project_id = ? AND deleted_at IS NULL AND (path = ? OR path LIKE ? ESCAPE '\\')", projectID, dirPath, likeSubtreePrefix(dirPath)).
-		Order("path ASC").
-		Find(&items).Error; err != nil {
-		return nil, err
-	}
-	return items, nil
+func (s *Service) findSubtreeItemsByPath(ctx context.Context, tx Repository, projectID uuid.UUID, dirPath string) ([]models.ProjectSpaceItem, error) {
+	return tx.ListSubtreeForUpdate(ctx, projectID, dirPath)
 }
 
-func (s *Service) findItemForPath(ctx context.Context, tx *gorm.DB, projectID uuid.UUID, itemPath string) (*models.ProjectSpaceItem, error) {
-	var item models.ProjectSpaceItem
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, itemPath).
-		First(&item).Error
-	if err != nil {
-		return nil, err
-	}
-	return &item, nil
+func (s *Service) findItemForPath(ctx context.Context, tx Repository, projectID uuid.UUID, itemPath string) (*models.ProjectSpaceItem, error) {
+	return tx.LockLiveItemByProjectPath(ctx, projectID, itemPath)
 }
 
 func (s *Service) ensureNoSystemItems(items []models.ProjectSpaceItem) error {
@@ -1204,7 +1148,7 @@ func (s *Service) ensureNoSystemItems(items []models.ProjectSpaceItem) error {
 // given items. Only file items are considered (directories have no
 // revisions). Caller is responsible for running this inside the same
 // transaction as the owning item delete so the cascade is atomic.
-func cascadeSoftDeleteRevisions(ctx context.Context, tx *gorm.DB, items []models.ProjectSpaceItem) error {
+func cascadeSoftDeleteRevisions(ctx context.Context, tx Repository, items []models.ProjectSpaceItem) error {
 	if len(items) == 0 {
 		return nil
 	}
@@ -1218,9 +1162,7 @@ func cascadeSoftDeleteRevisions(ctx context.Context, tx *gorm.DB, items []models
 	if len(ids) == 0 {
 		return nil
 	}
-	return tx.WithContext(ctx).
-		Where("item_id IN ? AND deleted_at IS NULL", ids).
-		Delete(&models.ProjectSpaceRevision{}).Error
+	return tx.SoftDeleteRevisionsByItemIDs(ctx, ids)
 }
 
 func isSystemItem(item models.ProjectSpaceItem) bool {
@@ -1237,19 +1179,9 @@ func isSubPath(base string, candidate string) bool {
 	return strings.HasPrefix(candidate, base+"/")
 }
 
-func likeSubtreePrefix(p string) string {
-	if p == "" {
-		return "%"
-	}
-	escaped := strings.ReplaceAll(p, "\\", "\\\\")
-	escaped = strings.ReplaceAll(escaped, "%", "\\%")
-	escaped = strings.ReplaceAll(escaped, "_", "\\_")
-	return fmt.Sprintf("%s/%%", escaped)
-}
-
 func (s *Service) authorizeProject(ctx context.Context, projectID, userID uuid.UUID, write bool) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.FindProjectByID(ctx, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -1259,19 +1191,19 @@ func (s *Service) authorizeProject(ctx context.Context, projectID, userID uuid.U
 		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 			return nil, ErrNotAuthorized
 		}
-		return &project, nil
+		return project, nil
 	}
 	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
-	return &project, nil
+	return project, nil
 }
 
-func (s *Service) createRevision(ctx context.Context, tx *gorm.DB, item *models.ProjectSpaceItem, userID uuid.UUID, content string, summary string) (*models.ProjectSpaceRevision, error) {
+func (s *Service) createRevision(ctx context.Context, tx Repository, item *models.ProjectSpaceItem, userID uuid.UUID, content string, summary string) (*models.ProjectSpaceRevision, error) {
 	return s.createRevisionData(ctx, tx, item, userID, content, summary, "utf-8", int64(len([]byte(content))))
 }
 
-func (s *Service) createRevisionData(ctx context.Context, tx *gorm.DB, item *models.ProjectSpaceItem, userID uuid.UUID, content string, summary string, encoding string, sizeBytes int64) (*models.ProjectSpaceRevision, error) {
+func (s *Service) createRevisionData(ctx context.Context, tx Repository, item *models.ProjectSpaceItem, userID uuid.UUID, content string, summary string, encoding string, sizeBytes int64) (*models.ProjectSpaceRevision, error) {
 	if encoding == "" {
 		encoding = "utf-8"
 	}
@@ -1292,11 +1224,8 @@ func (s *Service) createRevisionData(ctx context.Context, tx *gorm.DB, item *mod
 	if sizeBytes > maxSpaceUploadBytes {
 		return nil, ErrUploadTooLarge
 	}
-	var maxVersion int
-	if err := tx.WithContext(ctx).Model(&models.ProjectSpaceRevision{}).
-		Where("item_id = ?", item.ID).
-		Select("COALESCE(MAX(version_no), 0)").
-		Scan(&maxVersion).Error; err != nil {
+	maxVersion, err := tx.MaxRevisionVersionNo(ctx, item.ID)
+	if err != nil {
 		return nil, err
 	}
 	sum := sha256.Sum256([]byte(content))
@@ -1351,11 +1280,11 @@ func (s *Service) createRevisionData(ctx context.Context, tx *gorm.DB, item *mod
 	if rev.ChangeSummary == "" {
 		rev.ChangeSummary = "更新 Space 文件"
 	}
-	if err := tx.WithContext(ctx).Create(&rev).Error; err != nil {
+	if err := tx.CreateRevision(ctx, &rev); err != nil {
 		return nil, err
 	}
 	now := time.Now()
-	if err := tx.WithContext(ctx).Model(item).Updates(map[string]any{
+	if err := tx.UpdateItemFields(ctx, item, map[string]any{
 		"current_revision_id": rev.ID,
 		"updated_by":          userID,
 		"updated_at":          now,
@@ -1363,7 +1292,7 @@ func (s *Service) createRevisionData(ctx context.Context, tx *gorm.DB, item *mod
 		// task 202605240923-m1-T3: any direct content write bumps the subtree
 		// version so downstream tree caches invalidate the right key (T4).
 		"subtree_version": gorm.Expr("subtree_version + 1"),
-	}).Error; err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	item.CurrentRevisionID = &rev.ID
@@ -1390,12 +1319,14 @@ func uploadContentForKind(kind string, data []byte) (content string, encoding st
 }
 
 func (s *Service) findItemByPath(ctx context.Context, projectID, userID uuid.UUID, cleanPath string, write bool) (*models.ProjectSpaceItem, error) {
-	var item models.ProjectSpaceItem
-	query := s.db.WithContext(ctx).Where("project_id = ? AND path = ?", projectID, cleanPath)
-	if !write {
-		query = query.Where("visibility = ? OR owner_id = ?", models.SpaceVisibilityProject, userID)
+	var item *models.ProjectSpaceItem
+	var err error
+	if write {
+		item, err = s.repo.FindItemByProjectPath(ctx, projectID, cleanPath)
+	} else {
+		item, err = s.repo.FindVisibleItemByProjectPath(ctx, projectID, userID, cleanPath)
 	}
-	if err := query.First(&item).Error; err != nil {
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrItemNotFound
 		}
@@ -1404,10 +1335,10 @@ func (s *Service) findItemByPath(ctx context.Context, projectID, userID uuid.UUI
 	if write && !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(item.OwnerID)) {
 		return nil, ErrNotAuthorized
 	}
-	return &item, nil
+	return item, nil
 }
 
-func (s *Service) ensureParentDirs(ctx context.Context, tx *gorm.DB, project *models.Project, userID uuid.UUID, itemPath string, visibility string) error {
+func (s *Service) ensureParentDirs(ctx context.Context, tx Repository, project *models.Project, userID uuid.UUID, itemPath string, visibility string) error {
 	dir := path.Dir(itemPath)
 	if dir == "." || dir == "/" {
 		return nil
@@ -1423,8 +1354,7 @@ func (s *Service) ensureParentDirs(ctx context.Context, tx *gorm.DB, project *mo
 		} else {
 			current += "/" + part
 		}
-		var existing models.ProjectSpaceItem
-		err := tx.WithContext(ctx).Where("project_id = ? AND path = ?", project.ID, current).First(&existing).Error
+		existing, err := tx.FindItemByProjectPath(ctx, project.ID, current)
 		if err == nil {
 			if existing.ItemType != models.SpaceItemTypeDirectory {
 				return ErrInvalidPath
@@ -1453,7 +1383,7 @@ func (s *Service) ensureParentDirs(ctx context.Context, tx *gorm.DB, project *mo
 			CreatedBy:      userID,
 			UpdatedBy:      userID,
 		}
-		if err := tx.WithContext(ctx).Create(&dirItem).Error; err != nil {
+		if err := tx.CreateItem(ctx, &dirItem); err != nil {
 			return err
 		}
 		// task 202605240923-m1-T6: ancestor directory created on-the-fly also
@@ -1465,13 +1395,13 @@ func (s *Service) ensureParentDirs(ctx context.Context, tx *gorm.DB, project *mo
 	return nil
 }
 
-func (s *Service) findParentID(ctx context.Context, tx *gorm.DB, projectID uuid.UUID, itemPath string) (*uuid.UUID, error) {
+func (s *Service) findParentID(ctx context.Context, tx Repository, projectID uuid.UUID, itemPath string) (*uuid.UUID, error) {
 	dir := path.Dir(itemPath)
 	if dir == "." || dir == "/" {
 		return nil, nil
 	}
-	var parent models.ProjectSpaceItem
-	if err := tx.WithContext(ctx).Where("project_id = ? AND path = ?", projectID, dir).First(&parent).Error; err != nil {
+	parent, err := tx.FindItemByProjectPath(ctx, projectID, dir)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
@@ -1659,56 +1589,12 @@ func (s *Service) ListMyFiles(ctx context.Context, userID uuid.UUID, params List
 	}
 	offset := (page - 1) * pageSize
 
-	// 基础查询：owner=我 + item_type=file + deleted_at IS NULL
-	baseQ := s.db.WithContext(ctx).
-		Model(&models.ProjectSpaceItem{}).
-		Where("owner_id = ? AND item_type = ?", userID, models.SpaceItemTypeFile).
-		Where("name NOT IN ?", profileCardFileNames) // 画像卡不进聚合
-
-	// kind 过滤
-	if len(params.Kinds) > 0 {
-		baseQ = baseQ.Where("file_kind IN ?", params.Kinds)
-	}
-
-	// name 模糊搜索
-	if q := strings.TrimSpace(params.Q); q != "" {
-		baseQ = baseQ.Where("name ILIKE ?", "%"+q+"%")
-	}
-
-	// count
-	var total int64
-	if err := baseQ.Count(&total).Error; err != nil {
-		return nil, err
-	}
-
-	// 数据查询：JOIN projects 取 project name
-	type row struct {
-		ID          string    `gorm:"column:id"`
-		ProjectID   string    `gorm:"column:project_id"`
-		ProjectName string    `gorm:"column:project_name"`
-		Path        string    `gorm:"column:path"`
-		Name        string    `gorm:"column:name"`
-		FileKind    string    `gorm:"column:file_kind"`
-		UpdatedAt   time.Time `gorm:"column:updated_at"`
-	}
-	var rows []row
-	dataQ := s.db.WithContext(ctx).
-		Table("project_space_items psi").
-		Select("psi.id, psi.project_id, p.name AS project_name, psi.path, psi.name, psi.file_kind, psi.updated_at").
-		Joins("JOIN projects p ON p.id = psi.project_id AND p.deleted_at IS NULL").
-		Where("psi.owner_id = ? AND psi.item_type = ? AND psi.deleted_at IS NULL", userID, models.SpaceItemTypeFile).
-		Where("psi.name NOT IN ?", profileCardFileNames) // 画像卡不进聚合
-	if len(params.Kinds) > 0 {
-		dataQ = dataQ.Where("psi.file_kind IN ?", params.Kinds)
-	}
-	if q := strings.TrimSpace(params.Q); q != "" {
-		dataQ = dataQ.Where("psi.name ILIKE ?", "%"+q+"%")
-	}
-	err := dataQ.
-		Order("psi.updated_at DESC").
-		Limit(pageSize).
-		Offset(offset).
-		Scan(&rows).Error
+	rows, total, err := s.repo.ListMyFiles(ctx, userID, MyFilesFilter{
+		Kinds:    params.Kinds,
+		Query:    params.Q,
+		PageSize: pageSize,
+		Offset:   offset,
+	})
 	if err != nil {
 		return nil, err
 	}

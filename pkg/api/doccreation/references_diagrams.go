@@ -1,14 +1,12 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-
-	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 type diagramReference struct {
@@ -20,7 +18,7 @@ type diagramReference struct {
 	LatestVersionNo int
 }
 
-func (s *Service) validateDiagramSetIDsWithDB(db *gorm.DB, userID uuid.UUID, raw []string) ([]string, error) {
+func (s *Service) validateDiagramSetIDsWithRepo(repo Repository, userID uuid.UUID, raw []string) ([]string, error) {
 	if len(raw) == 0 {
 		return []string{}, nil
 	}
@@ -37,11 +35,7 @@ func (s *Service) validateDiagramSetIDsWithDB(db *gorm.DB, userID uuid.UUID, raw
 		}
 		seen[key] = struct{}{}
 
-		var count int64
-		err = db.Model(&models.DiagramSet{}).
-			Where("id = ?", diagramSetID).
-			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-			Count(&count).Error
+		count, err := repo.CountVisibleDiagramSet(context.Background(), diagramSetID, userID)
 		if err != nil {
 			return nil, err
 		}
@@ -53,8 +47,8 @@ func (s *Service) validateDiagramSetIDsWithDB(db *gorm.DB, userID uuid.UUID, raw
 	return out, nil
 }
 
-func (s *Service) findDiagramReferencesWithDB(db *gorm.DB, userID uuid.UUID, raw []string) ([]diagramReference, error) {
-	ids, err := s.validateDiagramSetIDsWithDB(db, userID, raw)
+func (s *Service) findDiagramReferencesWithRepo(repo Repository, userID uuid.UUID, raw []string) ([]diagramReference, error) {
+	ids, err := s.validateDiagramSetIDsWithRepo(repo, userID, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -64,11 +58,7 @@ func (s *Service) findDiagramReferencesWithDB(db *gorm.DB, userID uuid.UUID, raw
 		if err != nil {
 			return nil, ErrInvalidRequest
 		}
-		var row models.DiagramSet
-		err = db.Select("id", "name", "engine", "source", "source_kind", "latest_version_no").
-			Where("id = ?", diagramSetID).
-			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-			First(&row).Error
+		row, err := repo.FindVisibleDiagramSetSummary(context.Background(), diagramSetID, userID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, ErrDiagramSetNotFound

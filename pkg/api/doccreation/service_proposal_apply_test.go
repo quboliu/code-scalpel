@@ -12,7 +12,7 @@ import (
 
 func TestApplyProposalUsesStructuredAppendSectionPatch(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	patchJSON := mustMarshalMap(map[string]any{
 		"markdown_patch": markdownPatchDocument{
 			Format: markdownPatchFormatV1,
@@ -71,7 +71,7 @@ func TestProposalFinalizationPersistsAppliedRevisionState(t *testing.T) {
 		t.Fatalf("create proposal: %v", err)
 	}
 
-	if err := appliedProposalFinalization(revisionID).applyWithDB(db, &proposal); err != nil {
+	if err := appliedProposalFinalization(revisionID).applyWithRepo(NewGormRepository(db), &proposal); err != nil {
 		t.Fatalf("apply finalization: %v", err)
 	}
 	if proposal.Status != models.DocumentProposalStatusApplied {
@@ -288,7 +288,7 @@ func TestAppliedProposalRevisionDraftBuildsRevisionInputAndDocumentUpdates(t *te
 
 func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	patchJSON := mustMarshalMap(map[string]any{
 		"markdown_patch": markdownPatchDocument{
 			Format: markdownPatchFormatV1,
@@ -359,7 +359,7 @@ func TestApplyProposalPersistsAppliedRevisionState(t *testing.T) {
 
 func TestApplyProposalMarksStructuredReplaceSectionConflict(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	patchJSON := mustMarshalMap(map[string]any{
 		"markdown_patch": markdownPatchDocument{
 			Format: markdownPatchFormatV1,
@@ -395,7 +395,7 @@ func TestApplyProposalMarksStructuredReplaceSectionConflict(t *testing.T) {
 
 func TestApplyProposalMarksBaseRevisionConflictAfterTransactionRollback(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	patchJSON := mustMarshalMap(map[string]any{
 		"markdown_patch": markdownPatchDocument{
 			Format: markdownPatchFormatV1,
@@ -443,7 +443,7 @@ func TestApplyProposalMarksBaseRevisionConflictAfterTransactionRollback(t *testi
 
 func TestApplyProposalFallsBackToLegacyPreviewWithoutMarkdownPatch(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Legacy Preview\n\n旧 proposal 仍按 preview 应用。")
 
 	_, revision, doc, err := svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
@@ -462,7 +462,7 @@ func TestApplyProposalFallsBackToLegacyPreviewWithoutMarkdownPatch(t *testing.T)
 
 func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	projectID := uuid.New()
 	docID := uuid.New()
@@ -612,7 +612,7 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 
 func TestApplyProposalPrefersPatchContextOverPlanContext(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	planProjectID := uuid.New()
 	patchProjectID := uuid.New()

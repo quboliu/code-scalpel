@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"regexp"
@@ -9,10 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 type ProjectDiscoveryCandidate struct {
@@ -33,20 +32,20 @@ func (s *Service) DiscoverPlanProjects(userID, planID uuid.UUID, req DiscoverPro
 	}
 	var plan *models.DocCreationPlan
 	var candidates []ProjectDiscoveryCandidate
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		foundPlan, err := s.findOwnedPlanWithDB(tx, userID, planID)
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		foundPlan, err := s.findOwnedPlanWithRepo(tx, userID, planID)
 		if err != nil {
 			return err
 		}
 		plan = foundPlan
 		contextText := plan.Goal
 		if plan.TargetDocumentID != nil {
-			if doc, err := s.findReadableDocumentWithDB(tx, userID, *plan.TargetDocumentID); err == nil {
+			if doc, err := s.findReadableDocumentWithRepo(tx, userID, *plan.TargetDocumentID); err == nil {
 				contextText += "\n" + doc.Title + "\n" + doc.Markdown
 			}
 		}
 		keywords := discoveryKeywords(contextText)
-		projects, err := s.discoverableProjectsWithDB(tx, userID, req.IncludePublic)
+		projects, err := tx.ListOwnedOrPublicProjects(context.Background(), userID, req.IncludePublic)
 		if err != nil {
 			return err
 		}
@@ -55,7 +54,7 @@ func (s *Service) DiscoverPlanProjects(userID, planID uuid.UUID, req DiscoverPro
 		if err != nil {
 			return err
 		}
-		if err := tx.Model(plan).Update("plan_json", nextPlanJSON).Error; err != nil {
+		if err := tx.UpdatePlanFields(context.Background(), plan.ID, map[string]any{"plan_json": nextPlanJSON}); err != nil {
 			return err
 		}
 		plan.PlanJSON = nextPlanJSON
@@ -65,18 +64,6 @@ func (s *Service) DiscoverPlanProjects(userID, planID uuid.UUID, req DiscoverPro
 		return nil, nil, err
 	}
 	return plan, candidates, nil
-}
-
-func (s *Service) discoverableProjectsWithDB(tx *gorm.DB, userID uuid.UUID, includePublic bool) ([]models.Project, error) {
-	var projects []models.Project
-	query := tx.Model(&models.Project{}).Scopes(assets.Scope("").Own(userID).Gorm())
-	if includePublic {
-		query = tx.Model(&models.Project{}).Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm())
-	}
-	if err := query.Order("updated_at DESC, created_at DESC").Find(&projects).Error; err != nil {
-		return nil, err
-	}
-	return projects, nil
 }
 
 var keywordPattern = regexp.MustCompile(`[\p{Han}A-Za-z0-9_\-]+`)

@@ -6,6 +6,7 @@ package diagramparadigm
 // task 202606012100-phase-c-aggregation（Slice 3）
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -75,8 +76,8 @@ func withdrawnBindingResponse(d *models.DiagramSet) *DiagramParadigmBindingRespo
 
 // findOwnedDiagramSet 查询当前用户拥有的 DiagramSet（非 builtin + owner 匹配）。
 func (s *Service) findOwnedDiagramSet(diagramSetID, userID uuid.UUID) (*models.DiagramSet, error) {
-	var d models.DiagramSet
-	if err := s.db.First(&d, "id = ?", diagramSetID).Error; err != nil {
+	d, err := s.repo.FindDiagramSetByID(context.Background(), diagramSetID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDiagramSetNotFound
 		}
@@ -89,15 +90,15 @@ func (s *Service) findOwnedDiagramSet(diagramSetID, userID uuid.UUID) (*models.D
 	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(d.OwnerID)) {
 		return nil, ErrDiagramSetNotOwned
 	}
-	return &d, nil
+	return d, nil
 }
 
 // findVisibleTemplateVersionByID 查询绑定可见的图范式版本（含 template 头表）。
 // 可见条件经 bindVisibleTemplate：visibility = 'public' 或 owner=userID，
 // 且 status 未归档——即允许借用他人的 public 图范式（Reference 双轨）。
 func (s *Service) findVisibleTemplateVersionByID(userID, versionID uuid.UUID) (*models.DiagramTemplate, *models.DiagramTemplateVersion, error) {
-	var v models.DiagramTemplateVersion
-	if err := s.db.First(&v, "id = ? AND status = ?", versionID, models.DiagramTemplateStatusActive).Error; err != nil {
+	v, err := s.repo.FindActiveVersion(context.Background(), versionID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil, ErrDiagramTemplateNotFound
 		}
@@ -112,7 +113,7 @@ func (s *Service) findVisibleTemplateVersionByID(userID, versionID uuid.UUID) (*
 			return nil, nil, ErrDiagramTemplateNotFound
 		}
 	}
-	return t, &v, nil
+	return t, v, nil
 }
 
 // buildBindingResponse 构造绑定响应（可升级状态计算）。
@@ -193,7 +194,7 @@ func (s *Service) SetDiagramParadigmBinding(diagramSetID, userID uuid.UUID, req 
 
 	// 解绑
 	if req.ParadigmVersionID == nil || strings.TrimSpace(*req.ParadigmVersionID) == "" {
-		if err := s.db.Model(d).Updates(unbindClearUpdates()).Error; err != nil {
+		if err := s.repo.UpdateDiagramSetFields(context.Background(), d, unbindClearUpdates()); err != nil {
 			return nil, err
 		}
 		return unboundDiagramParadigmBindingResponse(), nil
@@ -215,7 +216,7 @@ func (s *Service) SetDiagramParadigmBinding(diagramSetID, userID uuid.UUID, req 
 	}
 
 	// 写绑定版本 + body 快照（借用兜底）
-	if err := s.db.Model(d).Updates(bindingSnapshotUpdates(t, v)).Error; err != nil {
+	if err := s.repo.UpdateDiagramSetFields(context.Background(), d, bindingSnapshotUpdates(t, v)); err != nil {
 		return nil, err
 	}
 	return s.GetDiagramParadigmBinding(diagramSetID, userID)
@@ -247,16 +248,15 @@ func (s *Service) UpgradeDiagramParadigmBinding(diagramSetID, userID uuid.UUID) 
 	}
 
 	// owner 升级到编辑态默认版本；借用 public 升级到发布帧。
-	var latestV models.DiagramTemplateVersion
-	if err := s.db.First(&latestV, "id = ? AND template_id = ? AND status = ?",
-		*targetVersionID, t.ID, models.DiagramTemplateStatusActive).Error; err != nil {
+	latestV, err := s.repo.FindActiveVersionInTemplate(context.Background(), *targetVersionID, t.ID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrBindingDefaultVersionMissing
 		}
 		return nil, err
 	}
 
-	if err := s.db.Model(d).Updates(bindingSnapshotUpdates(t, &latestV)).Error; err != nil {
+	if err := s.repo.UpdateDiagramSetFields(context.Background(), d, bindingSnapshotUpdates(t, latestV)); err != nil {
 		return nil, err
 	}
 	return s.GetDiagramParadigmBinding(diagramSetID, userID)
@@ -272,10 +272,8 @@ func (s *Service) UpgradeDiagramParadigmBinding(diagramSetID, userID uuid.UUID) 
 //   - engineOK 引擎一致则 true；false 时调用方不得注入（忽略图范式）
 //   - err      DB / 查询错误
 func (s *Service) LoadBoundParadigmBody(diagramSetID uuid.UUID, engine string) (body string, engineOK bool, err error) {
-	var d models.DiagramSet
-	if err := s.db.Select("id, owner_id, engine, bound_diagram_template_version_id, "+
-		"bound_paradigm_body_snapshot, bound_paradigm_snapshot_engine").
-		First(&d, "id = ?", diagramSetID).Error; err != nil {
+	d, err := s.repo.FindDiagramSetBindingColumns(context.Background(), diagramSetID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return "", false, nil // 图不存在，安静忽略
 		}
@@ -286,19 +284,17 @@ func (s *Service) LoadBoundParadigmBody(diagramSetID uuid.UUID, engine string) (
 	}
 
 	// live 路径：绑定版本 + 模板均可见时，引擎双校验后注入 live body。
-	var v models.DiagramTemplateVersion
-	if vErr := s.db.First(&v, "id = ? AND status = ?",
-		*d.BoundDiagramTemplateVersionID, models.DiagramTemplateStatusActive).Error; vErr == nil {
-		var t models.DiagramTemplate
-		if tErr := s.db.First(&t, "id = ? AND status <> ?",
-			v.TemplateID, models.DiagramTemplateStatusArchived).Error; tErr == nil {
+	v, vErr := s.repo.FindActiveVersion(context.Background(), *d.BoundDiagramTemplateVersionID)
+	if vErr == nil {
+		t, tErr := s.repo.FindNonArchivedTemplateByID(context.Background(), v.TemplateID)
+		if tErr == nil {
 			// 引擎一致性双重校验（DB 图引擎 + 请求引擎均须一致，防漂移）。
 			// 引擎漂移时既不注入也不走快照（快照引擎同源，仍会被拦）。
 			if t.OwnerID != d.OwnerID {
 				if t.Visibility != models.DiagramTemplateVisibilityPublic ||
 					t.PublishedVersionID == nil ||
 					*t.PublishedVersionID != v.ID {
-					return fallbackBoundParadigmSnapshot(&d, engine)
+					return fallbackBoundParadigmSnapshot(d, engine)
 				}
 			}
 			if !strings.EqualFold(strings.TrimSpace(d.Engine), strings.TrimSpace(t.Engine)) ||
@@ -340,15 +336,13 @@ func fallbackBoundParadigmSnapshot(d *models.DiagramSet, engine string) (string,
 // 并校验 engine 一致性（防漂移：跨引擎不注入）。
 // 供 drawchat.Service 消费（来自前端 @图范式 选中版本直接传 paradigm_version_id）。
 func (s *Service) LoadParadigmVersionBody(versionID uuid.UUID, engine string) (body string, engineOK bool, err error) {
-	var v models.DiagramTemplateVersion
-	if err := s.db.First(&v, "id = ? AND status = ?",
-		versionID, models.DiagramTemplateStatusActive).Error; err != nil {
+	v, err := s.repo.FindActiveVersion(context.Background(), versionID)
+	if err != nil {
 		return "", false, nil
 	}
 
-	var t models.DiagramTemplate
-	if err := s.db.First(&t, "id = ? AND status <> ?",
-		v.TemplateID, models.DiagramTemplateStatusArchived).Error; err != nil {
+	t, err := s.repo.FindNonArchivedTemplateByID(context.Background(), v.TemplateID)
+	if err != nil {
 		return "", false, nil
 	}
 	if t.Visibility == models.DiagramTemplateVisibilityPublic {

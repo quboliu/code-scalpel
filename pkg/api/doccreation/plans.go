@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -57,7 +58,7 @@ func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.D
 	if err != nil {
 		return nil, ErrInvalidRequest
 	}
-	if _, err := s.validateDiagramSetIDsWithDB(s.db, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
+	if _, err := s.validateDiagramSetIDsWithRepo(s.repo, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
 		return nil, err
 	}
 	planJSON, err = s.planJSONWithTemplateRecommendation(userID, goal, templateVersionID, planJSON)
@@ -78,7 +79,7 @@ func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.D
 		OperationIntent:           normalizeOperationIntent(req.OperationIntent),
 		PlanJSON:                  planJSON,
 	}
-	if err := s.db.Create(&plan).Error; err != nil {
+	if err := s.repo.CreatePlan(context.Background(), &plan); err != nil {
 		return nil, err
 	}
 	return &plan, nil
@@ -152,26 +153,28 @@ func (s *Service) UpdatePlan(userID, planID uuid.UUID, req UpdatePlanRequest) (*
 		if err != nil {
 			return nil, ErrInvalidRequest
 		}
-		if _, err := s.validateDiagramSetIDsWithDB(s.db, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
+		if _, err := s.validateDiagramSetIDsWithRepo(s.repo, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
 			return nil, err
 		}
 		updates["plan_json"] = planJSON
 	}
 
 	if len(updates) > 0 {
-		if err := s.db.Model(plan).Updates(updates).Error; err != nil {
+		if err := s.repo.UpdatePlanFields(context.Background(), plan.ID, updates); err != nil {
 			return nil, err
 		}
-		if err := s.db.First(plan, "id = ?", plan.ID).Error; err != nil {
+		reloaded, err := s.repo.FindPlanByID(context.Background(), plan.ID)
+		if err != nil {
 			return nil, err
 		}
+		*plan = *reloaded
 	}
 	refreshedPlanJSON, err := s.planJSONWithTemplateRecommendation(userID, plan.Goal, plan.DocumentTemplateVersionID, plan.PlanJSON)
 	if err != nil {
 		return nil, err
 	}
 	if refreshedPlanJSON != plan.PlanJSON {
-		if err := s.db.Model(plan).Update("plan_json", refreshedPlanJSON).Error; err != nil {
+		if err := s.repo.UpdatePlanFields(context.Background(), plan.ID, map[string]any{"plan_json": refreshedPlanJSON}); err != nil {
 			return nil, err
 		}
 		plan.PlanJSON = refreshedPlanJSON
@@ -185,7 +188,7 @@ func (s *Service) ConfirmPlan(userID, planID uuid.UUID) (*models.DocCreationPlan
 	if err != nil {
 		return nil, err
 	}
-	if err := s.db.Model(plan).Update("status", models.DocCreationPlanStatusConfirmed).Error; err != nil {
+	if err := s.repo.UpdatePlanFields(context.Background(), plan.ID, map[string]any{"status": models.DocCreationPlanStatusConfirmed}); err != nil {
 		return nil, err
 	}
 	plan.Status = models.DocCreationPlanStatusConfirmed
@@ -193,17 +196,16 @@ func (s *Service) ConfirmPlan(userID, planID uuid.UUID) (*models.DocCreationPlan
 }
 
 func (s *Service) findOwnedPlan(userID, planID uuid.UUID) (*models.DocCreationPlan, error) {
-	return s.findOwnedPlanWithDB(s.db, userID, planID)
+	return s.findOwnedPlanWithRepo(s.repo, userID, planID)
 }
 
-func (s *Service) findOwnedPlanWithDB(db *gorm.DB, userID, planID uuid.UUID) (*models.DocCreationPlan, error) {
-	var plan models.DocCreationPlan
-	err := db.Where("id = ? AND user_id = ?", planID, userID).First(&plan).Error
+func (s *Service) findOwnedPlanWithRepo(repo Repository, userID, planID uuid.UUID) (*models.DocCreationPlan, error) {
+	plan, err := repo.FindOwnedPlan(context.Background(), planID, userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrPlanNotFound
 		}
 		return nil, err
 	}
-	return &plan, nil
+	return plan, nil
 }

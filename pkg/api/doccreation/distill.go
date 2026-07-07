@@ -43,7 +43,7 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 		return nil, ErrInvalidRequest
 	}
 	if targetTemplateID != nil {
-		if _, err := s.findMutableTemplate(s.db, userID, *targetTemplateID); err != nil {
+		if _, err := s.findMutableTemplateWithRepo(s.repo, userID, *targetTemplateID); err != nil {
 			return nil, err
 		}
 	}

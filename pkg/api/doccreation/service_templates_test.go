@@ -24,7 +24,7 @@ func TestCreateTemplateFromDraftSanitizesWorkbenchProvenance(t *testing.T) {
 		"本文生成时使用以下系统证据：项目 [^wd-1]。\n\n" +
 		"[^wd-1]: 项目来源 " + projectID
 	fixture := seedDocCreationProposalFixture(t, db, markdown, "{}", "# Preview")
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	template, version, sanitized, removed, dlpRun, dlpFindings, err := svc.CreateTemplateFromDraft(context.Background(), fixture.UserID, fixture.DocumentID, CreateTemplateFromDraftRequest{
 		Name:        "泛化模板",
@@ -70,7 +70,7 @@ func TestCreateTemplateFromDraftSanitizesWorkbenchProvenance(t *testing.T) {
 
 func TestCreatePlanAddsTemplateRecommendation(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	template := models.DocumentTemplate{
 		ID:         uuid.New(),

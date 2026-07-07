@@ -38,12 +38,12 @@ type CollabClaims struct {
 // is empty the service operates in disabled mode — endpoints return
 // ErrCollabDisabled instead of forging tokens or accepting webhooks.
 type CollabService struct {
-	db  *gorm.DB
-	cfg config.CollabConfig
+	repo Repository
+	cfg  config.CollabConfig
 }
 
-func NewCollabService(db *gorm.DB, cfg config.CollabConfig) *CollabService {
-	return &CollabService{db: db, cfg: cfg}
+func NewCollabService(repo Repository, cfg config.CollabConfig) *CollabService {
+	return &CollabService{repo: repo, cfg: cfg}
 }
 
 // ErrCollabDisabled signals JWTSecret / InternalToken not configured.
@@ -100,8 +100,8 @@ func (s *CollabService) VerifyInternalToken(provided string) error {
 // encoded. Returns empty body if no snapshot exists yet — Hocuspocus
 // treats that as "fresh doc" and starts from a blank Yjs state.
 func (s *CollabService) FetchSnapshot(ctx context.Context, itemID uuid.UUID) (*CollabSnapshotResponse, error) {
-	var doc models.ProjectSpaceCollabDoc
-	if err := s.db.WithContext(ctx).Where("item_id = ?", itemID).First(&doc).Error; err != nil {
+	doc, err := s.repo.FindCollabDocByItemID(ctx, itemID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return &CollabSnapshotResponse{ItemID: itemID.String()}, nil
 		}
@@ -138,10 +138,10 @@ func (s *CollabService) StoreSnapshot(ctx context.Context, req CollabSnapshotReq
 	}
 
 	var resp CollabStoreResponse
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.repo.WithinTx(ctx, func(tx Repository) error {
 		// Look up the item to know its project_id (and that it exists).
-		var item models.ProjectSpaceItem
-		if err := tx.Where("id = ?", itemID).First(&item).Error; err != nil {
+		item, err := tx.FindItemByID(ctx, itemID)
+		if err != nil {
 			return err
 		}
 
@@ -154,7 +154,7 @@ func (s *CollabService) StoreSnapshot(ctx context.Context, req CollabSnapshotReq
 			UpdateCount:  req.UpdateCount,
 			UpdatedAt:    now,
 		}
-		if err := tx.Save(&doc).Error; err != nil {
+		if err := tx.SaveCollabDoc(ctx, &doc); err != nil {
 			return err
 		}
 
@@ -171,11 +171,8 @@ func (s *CollabService) StoreSnapshot(ctx context.Context, req CollabSnapshotReq
 			// hit ratio is dominated by the inline content itself, and
 			// running the full CAS path on every flush would push
 			// blob_id churn higher than necessary.
-			var maxVersion int
-			if err := tx.Model(&models.ProjectSpaceRevision{}).
-				Where("item_id = ?", itemID).
-				Select("COALESCE(MAX(version_no), 0)").
-				Scan(&maxVersion).Error; err != nil {
+			maxVersion, err := tx.MaxRevisionVersionNo(ctx, itemID)
+			if err != nil {
 				return err
 			}
 			rev := models.ProjectSpaceRevision{
@@ -191,20 +188,18 @@ func (s *CollabService) StoreSnapshot(ctx context.Context, req CollabSnapshotReq
 				CreatedBy:        item.UpdatedBy,
 				CreatedAt:        now,
 			}
-			if err := tx.Create(&rev).Error; err != nil {
+			if err := tx.CreateRevision(ctx, &rev); err != nil {
 				return err
 			}
-			if err := tx.Model(&item).Updates(map[string]any{
+			if err := tx.UpdateItemFields(ctx, item, map[string]any{
 				"current_revision_id": rev.ID,
 				"updated_at":          now,
 				"subtree_version":     gorm.Expr("subtree_version + 1"),
-			}).Error; err != nil {
+			}); err != nil {
 				return err
 			}
 			revID := rev.ID
-			if err := tx.Model(&models.ProjectSpaceCollabDoc{}).
-				Where("item_id = ?", itemID).
-				Update("snapshot_revision_id", revID).Error; err != nil {
+			if err := tx.UpdateCollabDocSnapshotRevision(ctx, itemID, revID); err != nil {
 				return err
 			}
 			resp.SnapshotRevisionID = revID.String()

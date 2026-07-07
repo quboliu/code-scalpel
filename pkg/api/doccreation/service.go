@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -67,7 +66,7 @@ type DocumentCompletionResult struct {
 
 // Service implements the Workbench Doc creation aggregate API.
 type Service struct {
-	db                    *gorm.DB
+	repo                  Repository
 	docAgentRunner        DocAgentRunner
 	spacePublisher        SpacePublisher
 	diagramAssetPublisher DiagramAssetPublisher
@@ -76,12 +75,13 @@ type Service struct {
 	webSnapshotFetcher    WebSnapshotFetcher
 	llm                   DocumentCompletionProvider
 	llmModel              string
+	composerResolver      ComposerResolver
 }
 
 // NewService creates a Doc Creation service.
-func NewService(db *gorm.DB) *Service {
+func NewService(repo Repository) *Service {
 	return &Service{
-		db:                 db,
+		repo:               repo,
 		dlpScanner:         newDefaultDocumentDLPScanner(),
 		webSearchAdapter:   NewDuckDuckGoWebSearchAdapter(nil),
 		webSnapshotFetcher: NewGuardedWebSnapshotFetcher(nil),
@@ -130,5 +130,12 @@ func (s *Service) WithWebSnapshotFetcher(fetcher WebSnapshotFetcher) *Service {
 	if fetcher != nil {
 		s.webSnapshotFetcher = fetcher
 	}
+	return s
+}
+
+// WithComposerResolver wires the shared @-reference/slash-command resolver
+// (see ComposerResolver). Production wiring passes composerctx.NewResolver(db).
+func (s *Service) WithComposerResolver(resolver ComposerResolver) *Service {
+	s.composerResolver = resolver
 	return s
 }

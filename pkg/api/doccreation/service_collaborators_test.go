@@ -12,7 +12,7 @@ import (
 
 func TestCommentThreadsRespectCommenterPermissions(t *testing.T) {
 	db := newDocCreationTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	fixture := seedDocCreationProposalFixture(t, db, "# Draft", "{}", "# Preview")
 	commenterID := uuid.New()
 	viewerID := uuid.New()
@@ -68,7 +68,7 @@ func TestCollaboratorReadAndEditRoles(t *testing.T) {
 			t.Fatalf("create user: %v", err)
 		}
 	}
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	if _, err := svc.AddCollaborator(fixture.UserID, fixture.DocumentID, UpsertCollaboratorRequest{UserID: viewerID.String(), Role: models.DocumentCollaboratorViewer}); err != nil {
 		t.Fatalf("AddCollaborator viewer: %v", err)
@@ -115,7 +115,7 @@ func TestCollaboratorManagementOwnerOnly(t *testing.T) {
 			t.Fatalf("create user: %v", err)
 		}
 	}
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	if _, err := svc.AddCollaborator(fixture.UserID, fixture.DocumentID, UpsertCollaboratorRequest{UserID: editorID.String(), Role: models.DocumentCollaboratorEditor}); err != nil {
 		t.Fatalf("AddCollaborator: %v", err)
 	}

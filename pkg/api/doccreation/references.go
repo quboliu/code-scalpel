@@ -27,6 +27,16 @@ const (
 	RefKindWritingParadigm = composerctx.RefKindWritingParadigm
 )
 
+// ComposerResolver resolves @codeset / @diagram_set / @writing_paradigm
+// references and slash-commands into plan effects. It is implemented by
+// *composerctx.Resolver; kept as a package-local interface (instead of a
+// direct *gorm.DB dependency) so Service does not need direct database
+// access just to construct it. Wired once at router assembly time via
+// WithComposerResolver, mirroring SpacePublisher/DiagramAssetPublisher.
+type ComposerResolver interface {
+	Resolve(userID uuid.UUID, refs []composerctx.Reference, command *composerctx.CommandInvocation) composerctx.Result
+}
+
 // applyComposerContextToPlanReq 是 Doc Workbench 的 Adapter：共享 Module 负责解析
 // @ / command，Doc 只把 PlanEffects 接回既有 CreatePlanRequest 字段。
 func (s *Service) applyComposerContextToPlanReq(userID uuid.UUID, req *CreatePlanRequest) (*resolvedDocCommand, error) {
@@ -39,7 +49,7 @@ func (s *Service) applyComposerContextToPlanReq(userID uuid.UUID, req *CreatePla
 		return nil, nil
 	}
 
-	result := composerctx.NewResolver(s.db).Resolve(userID, refs, toComposerCommandInvocation(req.Command))
+	result := s.composerResolver.Resolve(userID, refs, toComposerCommandInvocation(req.Command))
 	if err := docComposerDroppedError(result.DroppedReferences); err != nil {
 		return nil, err
 	}

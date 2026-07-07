@@ -1,6 +1,7 @@
 package doccreation
 
 import (
+	"context"
 	"errors"
 
 	"github.com/google/uuid"
@@ -26,7 +27,7 @@ func (c proposalRevisionContext) withRevisionMetadata(revision models.DocumentRe
 	return revision
 }
 
-func (s *Service) proposalRevisionContextForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) (proposalRevisionContext, error) {
+func (s *Service) proposalRevisionContextForProposalWithRepo(repo Repository, userID uuid.UUID, proposal *models.DocumentChangeProposal) (proposalRevisionContext, error) {
 	context := proposalRevisionContext{
 		sourceProjectIDs: []string{},
 		diagramUsages:    "[]",
@@ -44,7 +45,7 @@ func (s *Service) proposalRevisionContextForProposalWithDB(db *gorm.DB, userID u
 
 	var plan *models.DocCreationPlan
 	if proposal.PlanID != nil && (len(sourceProjectIDs) == 0 || templateVersionID == nil || len(diagramSetIDs) == 0) {
-		plan, err = s.proposalContextPlanWithDB(db, userID, *proposal.PlanID)
+		plan, err = s.proposalContextPlanWithRepo(repo, userID, *proposal.PlanID)
 		if err != nil {
 			return context, err
 		}
@@ -62,13 +63,13 @@ func (s *Service) proposalRevisionContextForProposalWithDB(db *gorm.DB, userID u
 	}
 
 	if len(sourceProjectIDs) > 0 {
-		context.sourceProjectIDs, err = s.validateSourceProjectIDsWithDB(db, userID, sourceProjectIDs)
+		context.sourceProjectIDs, err = s.validateSourceProjectIDsWithRepo(repo, userID, sourceProjectIDs)
 		if err != nil {
 			return context, err
 		}
 	}
 	if templateVersionID != nil {
-		found, err := s.findTemplateVersionWithDB(db, userID, *templateVersionID)
+		found, err := s.findTemplateVersionWithRepo(repo, userID, *templateVersionID)
 		if err != nil {
 			return context, err
 		}
@@ -76,7 +77,7 @@ func (s *Service) proposalRevisionContextForProposalWithDB(db *gorm.DB, userID u
 		context.documentTemplateVersionID = &id
 	}
 	if len(diagramSetIDs) > 0 {
-		diagramRefs, err := s.findDiagramReferencesWithDB(db, userID, diagramSetIDs)
+		diagramRefs, err := s.findDiagramReferencesWithRepo(repo, userID, diagramSetIDs)
 		if err != nil {
 			return context, err
 		}
@@ -85,14 +86,13 @@ func (s *Service) proposalRevisionContextForProposalWithDB(db *gorm.DB, userID u
 	return context, nil
 }
 
-func (s *Service) proposalContextPlanWithDB(db *gorm.DB, userID, planID uuid.UUID) (*models.DocCreationPlan, error) {
-	var plan models.DocCreationPlan
-	err := db.Where("id = ? AND user_id = ?", planID, userID).First(&plan).Error
+func (s *Service) proposalContextPlanWithRepo(repo Repository, userID, planID uuid.UUID) (*models.DocCreationPlan, error) {
+	plan, err := repo.FindOwnedPlan(context.Background(), planID, userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return &plan, nil
+	return plan, nil
 }

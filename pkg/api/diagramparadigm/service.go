@@ -3,9 +3,9 @@
 package diagramparadigm
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -32,14 +32,14 @@ var (
 
 // Service 提供图范式 CRUD + 蒸馏能力。
 type Service struct {
-	db       *gorm.DB
+	repo     Repository
 	llm      generationruntime.CompletionProvider
 	llmModel string
 }
 
 // NewService 创建 Service 实例。
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
 }
 
 // WithLLM 注入 LLM provider 用于蒸馏。
@@ -51,33 +51,27 @@ func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model s
 
 // findVisibleTemplate 查询用户可见的图范式（public 或 owner_id 匹配，且未归档）。
 func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
-	var t models.DiagramTemplate
-	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
-		First(&t).Error
+	t, err := s.repo.FindVisibleTemplate(context.Background(), userID, templateID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDiagramTemplateNotFound
 		}
 		return nil, err
 	}
-	return &t, nil
+	return t, nil
 }
 
 // bindVisibleTemplate 查询「绑定/借用可见」的图范式：owner 可读编辑态；
 // 他人的 public 范式必须已有 published_version_id（Reference 借用，ADR 0013 双轨）。
 func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
-	var t models.DiagramTemplate
-	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
-		First(&t).Error
+	t, err := s.repo.FindVisibleTemplate(context.Background(), userID, templateID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDiagramTemplateNotFound
 		}
 		return nil, err
 	}
-	return &t, nil
+	return t, nil
 }
 
 func diagramTemplateOwnedBy(userID uuid.UUID, t *models.DiagramTemplate) bool {
@@ -85,11 +79,8 @@ func diagramTemplateOwnedBy(userID uuid.UUID, t *models.DiagramTemplate) bool {
 }
 
 // findMutableTemplate 查询用户可变更的图范式（owner_id 匹配，且 status=active）。
-func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
-	var t models.DiagramTemplate
-	err := db.Where("id = ? AND status = ?", templateID, models.DiagramTemplateStatusActive).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).Gorm()).
-		First(&t).Error
+func (s *Service) findMutableTemplate(repo Repository, userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
+	t, err := repo.FindMutableTemplate(context.Background(), userID, templateID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDiagramTemplateNotFound
@@ -101,38 +92,33 @@ func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID)
 	if !assets.CanMutate(userID, t.OwnerID) {
 		return nil, ErrForbidden
 	}
-	return &t, nil
+	return t, nil
 }
 
 // templateVersions 查询图范式的所有版本，按版本号降序。
 func (s *Service) templateVersions(templateID uuid.UUID) ([]models.DiagramTemplateVersion, error) {
-	var vs []models.DiagramTemplateVersion
-	err := s.db.Where("template_id = ?", templateID).Order("version_no DESC").Find(&vs).Error
-	return vs, err
+	return s.repo.ListTemplateVersions(context.Background(), templateID)
 }
 
 // defaultTemplateVersion 查询默认版本（优先 DefaultVersionID，否则取最新活跃版本）。
 func (s *Service) defaultTemplateVersion(t *models.DiagramTemplate) (*models.DiagramTemplateVersion, error) {
-	var v models.DiagramTemplateVersion
 	if t.DefaultVersionID != nil {
-		err := s.db.First(&v, "id = ? AND template_id = ? AND status = ?",
-			*t.DefaultVersionID, t.ID, models.DiagramTemplateStatusActive).Error
+		v, err := s.repo.FindActiveVersionInTemplate(context.Background(), *t.DefaultVersionID, t.ID)
 		if err == nil {
-			return &v, nil
+			return v, nil
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
 	}
-	err := s.db.Where("template_id = ? AND status = ?", t.ID, models.DiagramTemplateStatusActive).
-		Order("version_no DESC").First(&v).Error
+	v, err := s.repo.FindLatestActiveVersion(context.Background(), t.ID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return &v, nil
+	return v, nil
 }
 
 // publishedTemplateVersion 查询公开消费版本。public 范式没有发布指针视为不可消费。
@@ -140,16 +126,14 @@ func (s *Service) publishedTemplateVersion(t *models.DiagramTemplate) (*models.D
 	if t.PublishedVersionID == nil {
 		return nil, ErrPublishedVersionMissing
 	}
-	var v models.DiagramTemplateVersion
-	err := s.db.First(&v, "id = ? AND template_id = ? AND status = ?",
-		*t.PublishedVersionID, t.ID, models.DiagramTemplateStatusActive).Error
+	v, err := s.repo.FindActiveVersionInTemplate(context.Background(), *t.PublishedVersionID, t.ID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrPublishedVersionMissing
 		}
 		return nil, err
 	}
-	return &v, nil
+	return v, nil
 }
 
 func (s *Service) visibleTemplateVersions(userID uuid.UUID, t *models.DiagramTemplate) ([]models.DiagramTemplateVersion, error) {
@@ -171,12 +155,12 @@ func (s *Service) listItemVersion(userID uuid.UUID, t *models.DiagramTemplate) (
 }
 
 // uniqueSlug 生成唯一 slug，避免冲突（最多尝试 10 次加数字后缀）。
-func (s *Service) uniqueSlug(db *gorm.DB, base string) (string, error) {
+func (s *Service) uniqueSlug(repo Repository, base string) (string, error) {
 	slug := slugify(base)
 	candidate := slug
 	for i := 1; i <= 10; i++ {
-		var count int64
-		if err := db.Model(&models.DiagramTemplate{}).Where("slug = ?", candidate).Count(&count).Error; err != nil {
+		count, err := repo.CountTemplatesBySlug(context.Background(), candidate)
+		if err != nil {
 			return "", err
 		}
 		if count == 0 {
@@ -193,23 +177,8 @@ func (s *Service) uniqueSlug(db *gorm.DB, base string) (string, error) {
 // engine 可选过滤：非空时只返回指定引擎的图范式（@图范式 选择器用）。
 // q 可选过滤：非空时按名称模糊搜索（@diagram_paradigm 候选浮层用，ADR 0015 §A.3）。
 func (s *Service) ListParadigms(userID uuid.UUID, engine, q string) ([]ParadigmListItemResponse, int64, error) {
-	var templates []models.DiagramTemplate
-	query := s.db.Model(&models.DiagramTemplate{}).
-		Where("status <> ?", models.DiagramTemplateStatusArchived).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm())
-
-	if engine != "" {
-		query = query.Where("engine = ?", engine)
-	}
-	if q = strings.TrimSpace(q); q != "" {
-		query = query.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(q)+"%")
-	}
-
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-	if err := query.Order("engine ASC, visibility ASC, name ASC").Find(&templates).Error; err != nil {
+	templates, total, err := s.repo.ListVisibleTemplates(context.Background(), userID, ParadigmListFilter{Engine: engine, Query: q})
+	if err != nil {
 		return nil, 0, err
 	}
 
@@ -251,7 +220,7 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 	}
 
 	var templateID uuid.UUID
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
 		slug, err := s.uniqueSlug(tx, firstNonEmpty(req.Slug, req.Name))
 		if err != nil {
 			return err
@@ -266,7 +235,7 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 			Visibility:  models.DiagramTemplateVisibilityPrivate,
 			Status:      models.DiagramTemplateStatusActive,
 		}
-		if err := tx.Create(&t).Error; err != nil {
+		if err := tx.CreateTemplate(context.Background(), &t); err != nil {
 			return err
 		}
 		v := models.DiagramTemplateVersion{
@@ -280,10 +249,10 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 			Status:        models.DiagramTemplateStatusActive,
 			CreatedBy:     &userID,
 		}
-		if err := tx.Create(&v).Error; err != nil {
+		if err := tx.CreateTemplateVersion(context.Background(), &v); err != nil {
 			return err
 		}
-		if err := tx.Model(&t).Update("default_version_id", v.ID).Error; err != nil {
+		if err := tx.UpdateTemplateFields(context.Background(), &t, map[string]any{"default_version_id": v.ID}); err != nil {
 			return err
 		}
 		templateID = t.ID
@@ -297,17 +266,14 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 
 // CreateParadigmVersion 新增一个版本到已有图范式。
 func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req CreateParadigmVersionRequest) (*ParadigmDetailResponse, error) {
-	t, err := s.findMutableTemplate(s.db, userID, templateID)
+	t, err := s.findMutableTemplate(s.repo, userID, templateID)
 	if err != nil {
 		return nil, err
 	}
 
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		var maxVer int
-		if err := tx.Model(&models.DiagramTemplateVersion{}).
-			Where("template_id = ?", t.ID).
-			Select("COALESCE(MAX(version_no), 0)").
-			Scan(&maxVer).Error; err != nil {
+	err = s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		maxVer, err := tx.MaxTemplateVersionNo(context.Background(), t.ID)
+		if err != nil {
 			return err
 		}
 		v := models.DiagramTemplateVersion{
@@ -321,11 +287,11 @@ func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req Create
 			Status:        models.DiagramTemplateStatusActive,
 			CreatedBy:     &userID,
 		}
-		if err := tx.Create(&v).Error; err != nil {
+		if err := tx.CreateTemplateVersion(context.Background(), &v); err != nil {
 			return err
 		}
 		if req.SetDefault {
-			return tx.Model(t).Update("default_version_id", v.ID).Error
+			return tx.UpdateTemplateFields(context.Background(), t, map[string]any{"default_version_id": v.ID})
 		}
 		return nil
 	})
@@ -337,20 +303,18 @@ func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req Create
 
 // SetParadigmDefaultVersion 设置图范式的默认版本。
 func (s *Service) SetParadigmDefaultVersion(userID, templateID, versionID uuid.UUID) (*ParadigmDetailResponse, error) {
-	t, err := s.findMutableTemplate(s.db, userID, templateID)
+	t, err := s.findMutableTemplate(s.repo, userID, templateID)
 	if err != nil {
 		return nil, err
 	}
-	var count int64
-	if err := s.db.Model(&models.DiagramTemplateVersion{}).
-		Where("id = ? AND template_id = ? AND status = ?", versionID, t.ID, models.DiagramTemplateStatusActive).
-		Count(&count).Error; err != nil {
+	count, err := s.repo.CountActiveVersionInTemplate(context.Background(), versionID, t.ID)
+	if err != nil {
 		return nil, err
 	}
 	if count == 0 {
 		return nil, ErrDiagramTemplateNotFound
 	}
-	if err := s.db.Model(t).Update("default_version_id", versionID).Error; err != nil {
+	if err := s.repo.UpdateTemplateFields(context.Background(), t, map[string]any{"default_version_id": versionID}); err != nil {
 		return nil, err
 	}
 	return s.GetParadigm(userID, templateID)
@@ -358,12 +322,12 @@ func (s *Service) SetParadigmDefaultVersion(userID, templateID, versionID uuid.U
 
 // PublishParadigm freezes the current default version as the public frame.
 func (s *Service) PublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetailResponse, error) {
-	t, err := s.findMutableTemplate(s.db, userID, templateID)
+	t, err := s.findMutableTemplate(s.repo, userID, templateID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.db.Transaction(func(tx *gorm.DB) error {
-		return assets.PublishPointer(tx, diagramTemplatePublishConfig(), userID, t.ID)
+	if err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		return tx.PublishTemplatePointer(context.Background(), userID, t.ID)
 	}); err != nil {
 		return nil, err
 	}
@@ -372,55 +336,25 @@ func (s *Service) PublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetail
 
 // UnpublishParadigm removes the public frame and makes the template private.
 func (s *Service) UnpublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetailResponse, error) {
-	t, err := s.findMutableTemplate(s.db, userID, templateID)
+	t, err := s.findMutableTemplate(s.repo, userID, templateID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.db.Transaction(func(tx *gorm.DB) error {
-		return assets.UnpublishPointer(tx, diagramTemplatePublishConfig(), userID, t.ID)
+	if err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		return tx.UnpublishTemplatePointer(context.Background(), userID, t.ID)
 	}); err != nil {
 		return nil, err
 	}
 	return s.GetParadigm(userID, templateID)
 }
 
-func diagramTemplatePublishConfig() assets.PublishPointerConfig[models.DiagramTemplate] {
-	return assets.PublishPointerConfig[models.DiagramTemplate]{
-		Model:        &models.DiagramTemplate{},
-		PublicValue:  models.DiagramTemplateVisibilityPublic,
-		PrivateValue: models.DiagramTemplateVisibilityPrivate,
-		NotFound:     ErrDiagramTemplateNotFound,
-		AssetID: func(row *models.DiagramTemplate) uuid.UUID {
-			return row.ID
-		},
-		OwnerID: func(row *models.DiagramTemplate) uuid.UUID {
-			return row.OwnerID
-		},
-		Freeze: func(tx *gorm.DB, row *models.DiagramTemplate) (uuid.UUID, map[string]any, error) {
-			if row.DefaultVersionID == nil {
-				return uuid.Nil, nil, ErrPublishedVersionMissing
-			}
-			var count int64
-			if err := tx.Model(&models.DiagramTemplateVersion{}).
-				Where("id = ? AND template_id = ? AND status = ?", *row.DefaultVersionID, row.ID, models.DiagramTemplateStatusActive).
-				Count(&count).Error; err != nil {
-				return uuid.Nil, nil, err
-			}
-			if count == 0 {
-				return uuid.Nil, nil, ErrPublishedVersionMissing
-			}
-			return *row.DefaultVersionID, nil, nil
-		},
-	}
-}
-
 // ArchiveParadigm 归档图范式（软删除）。
 func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
-	t, err := s.findMutableTemplate(s.db, userID, templateID)
+	t, err := s.findMutableTemplate(s.repo, userID, templateID)
 	if err != nil {
 		return err
 	}
-	return s.db.Model(t).Update("status", models.DiagramTemplateStatusArchived).Error
+	return s.repo.UpdateTemplateFields(context.Background(), t, map[string]any{"status": models.DiagramTemplateStatusArchived})
 }
 
 // ---------- Fork ----------
@@ -434,9 +368,7 @@ func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 //  4. ForkedFromID 记录血缘，写后不可更改。
 func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetailResponse, error) {
 	// 1. 查源图范式（必须是 public 或 system，且 active）
-	var src models.DiagramTemplate
-	err := s.db.Where("id = ? AND status = ?", srcTemplateID, models.DiagramTemplateStatusActive).
-		First(&src).Error
+	src, err := s.repo.FindActiveTemplateByID(context.Background(), srcTemplateID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDiagramTemplateNotFound
@@ -449,7 +381,7 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 	}
 
 	// 2. 幂等检查：当前用户是否已 fork 过此源
-	existingID, err := assets.ExistingActiveForkID(s.db, assets.ForkGuardOptions{
+	existingID, err := s.repo.FindActiveForkID(context.Background(), assets.ForkGuardOptions{
 		Table:          "diagram_templates",
 		StatusColumn:   "status",
 		InactiveStatus: models.DiagramTemplateStatusArchived,
@@ -462,7 +394,7 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 	}
 
 	// 3. 读取源图范式的发布版本 body（无发布帧则拒绝，防草稿泄漏）
-	srcDefV, err := s.publishedTemplateVersion(&src)
+	srcDefV, err := s.publishedTemplateVersion(src)
 	if err != nil {
 		return nil, err
 	}
@@ -473,7 +405,7 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 
 	// 4. 事务：创建新 DiagramTemplate + v1 版本 + 设置 default_version_id
 	var newTemplateID uuid.UUID
-	err = s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.repo.WithinTx(context.Background(), func(tx Repository) error {
 		forkName := src.Name + "（fork）"
 		slug, err := s.uniqueSlug(tx, forkName)
 		if err != nil {
@@ -490,7 +422,7 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 			Status:       models.DiagramTemplateStatusActive,
 			ForkedFromID: &srcTemplateID,
 		}
-		if err := tx.Create(&newT).Error; err != nil {
+		if err := tx.CreateTemplate(context.Background(), &newT); err != nil {
 			return err
 		}
 		v1 := models.DiagramTemplateVersion{
@@ -504,10 +436,10 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 			Status:        models.DiagramTemplateStatusActive,
 			CreatedBy:     &userID,
 		}
-		if err := tx.Create(&v1).Error; err != nil {
+		if err := tx.CreateTemplateVersion(context.Background(), &v1); err != nil {
 			return err
 		}
-		if err := tx.Model(&newT).Update("default_version_id", v1.ID).Error; err != nil {
+		if err := tx.UpdateTemplateFields(context.Background(), &newT, map[string]any{"default_version_id": v1.ID}); err != nil {
 			return err
 		}
 		newTemplateID = newT.ID
@@ -522,10 +454,8 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 // ---------- 辅助 DTO 转换 ----------
 
 func (s *Service) toListItem(userID uuid.UUID, t *models.DiagramTemplate) (ParadigmListItemResponse, error) {
-	var versionCount int64
-	if err := s.db.Model(&models.DiagramTemplateVersion{}).
-		Where("template_id = ? AND status = ?", t.ID, models.DiagramTemplateStatusActive).
-		Count(&versionCount).Error; err != nil {
+	versionCount, err := s.repo.CountActiveTemplateVersions(context.Background(), t.ID)
+	if err != nil {
 		return ParadigmListItemResponse{}, err
 	}
 	defV, err := s.listItemVersion(userID, t)

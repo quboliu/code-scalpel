@@ -937,7 +937,7 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, runtimeStore *runtim
 	lexiconStore := lexicon.NewStore(db)
 	spacePublisher := artifactSpacePublisher{
 		db:    db,
-		space: spaceapi.NewService(db, s3, nil),
+		space: spaceapi.NewService(spaceapi.NewGormRepository(db), s3, nil),
 	}
 	projectLoader := artifactProjectLoader{db: db}
 	projectEvidence := artifact.NewNeo4jProjectStructureLoader(neo4jClient)
