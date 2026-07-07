@@ -44,8 +44,6 @@ import {
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import {
     buildAdjacency,
-    buildSearchHits,
-    buildSearchResults,
     buildVisibleEdges,
     decorateEdge,
     expandedSymbolPosition,
@@ -61,8 +59,6 @@ import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
 import type { CardsDomainGraph } from '../lib/cardsDomainGraph'
-import { buildCardsKnowledgeSearchHits, buildCardsKnowledgeSearchResults } from '../lib/cardsKnowledgeSearch'
-import { buildCardsDomainSearchResults } from '../lib/cardsDomainSearch'
 import { buildCardsKnowledgeSourceBadge } from '../lib/cardsKnowledgeSourceBadge'
 import {
     buildCardsDomainTourSteps,
@@ -89,11 +85,8 @@ import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
 import { expandedFileIdsForCardsDetailLevel, isFunctionSymbolKind, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
 import { buildCardsLayerContainerSlice } from '../lib/cardsLayerContainers'
 import { cardsContainerIdsInViewport, type CardsViewportBounds } from '../lib/cardsContainerViewport'
-import {
-    findCardsContainerForChildNode,
-    packageNodeIdForCardsSelection,
-    propagateCardsContainerSearchHits,
-} from '../lib/cardsContainerSearch'
+import { findCardsContainerForChildNode } from '../lib/cardsContainerSearch'
+import { buildCardsSearchProjection } from '../lib/cardsSearchProjection'
 
 interface Props {
     projectId: string
@@ -475,60 +468,24 @@ function CardsGraphViewInner({
             onToggleContainer: toggleLayerContainer,
         })
     }, [activeExpandedLayerContainerIds, activeLayerId, activePackageId, graphSlice.edges, graphSlice.nodes, toggleLayerContainer])
-    const q = query.trim().toLowerCase()
-    const structuralSearchResultLimit = useMemo(() => (
-        Math.max(5, model.packages.length + model.files.length + model.symbols.length)
-    ), [model.files.length, model.packages.length, model.symbols.length])
-    const structuralSearchResults = useMemo(() => (
-        graphViewMode !== 'structural'
-            ? []
-            : buildSearchResults(model, q, locale, searchMode, structuralSearchResultLimit)
-    ), [graphViewMode, locale, model, q, searchMode, structuralSearchResultLimit])
-    const structuralSearchState = useMemo(() => {
-        if (graphViewMode !== 'structural') {
-            return {
-                hitIds: new Set<string>(),
-                containerHitCounts: new Map<string, number>(),
-            }
-        }
-        const visibleHits = buildSearchHits(model, q, visibleGraphSlice.nodes, searchMode)
-        if (!activeLayerId || activePackageId || q.length === 0) {
-            return {
-                hitIds: visibleHits,
-                containerHitCounts: new Map<string, number>(),
-            }
-        }
-        const rawHitIds = buildSearchHits(model, q, graphSlice.nodes, searchMode)
-        for (const result of structuralSearchResults) {
-            const packageNodeId = packageNodeIdForCardsSelection(result.selection)
-            if (packageNodeId) rawHitIds.add(packageNodeId)
-        }
-        return propagateCardsContainerSearchHits(visibleGraphSlice.nodes, visibleHits, rawHitIds)
-    }, [activeLayerId, activePackageId, graphSlice.nodes, graphViewMode, model, q, searchMode, structuralSearchResults, visibleGraphSlice.nodes])
-    const searchHits = structuralSearchState.hitIds
-    const containerSearchHitCounts = structuralSearchState.containerHitCounts
-    const knowledgeSearchHits = useMemo(() => (
-        graphViewMode === 'knowledge'
-            ? buildCardsKnowledgeSearchHits(knowledgeGraph, q, searchMode)
-            : new Set<string>()
-    ), [graphViewMode, knowledgeGraph, q, searchMode])
-    const domainSearchSource = useMemo(() => ({
-        graph: domainGraph,
+    const searchProjection = useMemo(() => buildCardsSearchProjection({
+        viewMode: graphViewMode,
         model,
         locale,
-    }), [domainGraph, locale, model])
-    const domainSearchResults = useMemo(() => (
-        graphViewMode === 'domain'
-            ? buildCardsDomainSearchResults(domainSearchSource, q, searchMode)
-            : []
-    ), [domainSearchSource, graphViewMode, q, searchMode])
-    const searchResults = useMemo(() => (
-        graphViewMode === 'knowledge'
-            ? buildCardsKnowledgeSearchResults(knowledgeGraph, q, locale, searchMode)
-            : graphViewMode === 'domain'
-                ? domainSearchResults
-                : structuralSearchResults.slice(0, 5)
-    ), [domainSearchResults, graphViewMode, knowledgeGraph, locale, q, searchMode, structuralSearchResults])
+        query,
+        searchMode,
+        activeLayerId,
+        activePackageId,
+        graphSliceNodes: graphSlice.nodes,
+        visibleNodes: visibleGraphSlice.nodes,
+        knowledgeGraph,
+        domainGraph,
+    }), [activeLayerId, activePackageId, domainGraph, graphSlice.nodes, graphViewMode, knowledgeGraph, locale, model, query, searchMode, visibleGraphSlice.nodes])
+    const q = searchProjection.normalizedQuery
+    const searchHits = searchProjection.structuralHitIds
+    const containerSearchHitCounts = searchProjection.containerHitCounts
+    const knowledgeSearchHits = searchProjection.knowledgeHitIds
+    const searchResults = searchProjection.results
     const graphNodeById = useMemo(() => new Map(visibleGraphSlice.nodes.map((node) => [node.id, node])), [visibleGraphSlice.nodes])
     const detailExpandedFileIds = useMemo(() => {
         return expandedFileIdsForCardsDetailLevel(detailLevel, activePackage, expandedFileIds)

@@ -83,3 +83,55 @@
 - command: `git add commands.md`
 - command: `git commit -m "refactor(cards): unify cards i18n" -m "将 Cards 独立 locale 模块收进全局 next-intl messages，移除生产路径里的测试 helper 与旧 localStorage 语言偏好。" -m "恢复英文与俄文计数复数行为，新增 Cards locale adapter 测试，并迁移 Cards 测试 fixture。" -m "验证：npm run lint；npm run typecheck；npm run test；NEXT_TELEMETRY_DISABLED=1 npm run build。" -m "Co-Authored-By: Codex <codex@openai.com>"`
 - command: `git push`
+
+## 2026-07-07 前端重构续作（二）
+- command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md`（读取 improve-codebase-architecture 技能说明）
+- command: 初始化本轮 commands.md 记录
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel status --short --branch`
+- command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md`
+- command: `sed -n '1,180p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606172304-ua-cards-architecture-refactor/06-ua-parity-matrix.md`
+- command: `sed -n '1,220p' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx'`
+- command: `wc -l 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsSidebar.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsRelationshipPanel.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsSelectionInfoPanel.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsCommandRegistry.tsx'`
+- command: `rg -n 'useState|useMemo|useCallback|useEffect|useCards|command|shortcut|Relationship|Path|Export|Diff|Search|Filter|CodeViewer' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx'`
+- command: `sed -n '430,535p' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx'`
+- command: `sed -n '1,220p' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsSearch.ts' && sed -n '1,140p' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsSearchBar.tsx'`
+- command: `find src/__tests__/codesets -maxdepth 1 -type f | sort | rg 'search|container|domain|knowledge'`
+- command: `sed -n '1,220p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes.ts'`
+- command: `sed -n '1,220p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainSearch.ts' && sed -n '1,140p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeSearch.ts'`
+- command: `sed -n '1,180p' 'src/__tests__/codesets/ua-cards-search-mode.test.ts' && sed -n '1,180p' 'src/__tests__/codesets/ua-cards-domain-search.test.ts'`
+- command: `mkdir -p agentic/tasks/202607071430-cards-search-projection`
+- tool: `apply_patch: 新增 202607071430-cards-search-projection 的 01/02/03 文档`（成功）
+- command: `sed -n '1,130p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph.ts' && sed -n '1,80p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph.ts'`
+- command: `npm run typecheck`
+- tool: `apply_patch: 新增 lib/cardsSearchProjection.ts`（成功，前一条 shell 重定向遗漏，补记）
+- tool: `apply_patch: CardsGraphView 接入 buildCardsSearchProjection 并删除直接搜索 adapter import`（成功，前一条 shell 重定向遗漏，补记）
+- result: `npm run typecheck`（失败：cardsSearchProjection 字段名 hitIds/structuralHitIds 漏改）
+- tool: `apply_patch: 修正 cardsSearchProjection structuralHitIds 字段名`（成功）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（成功）
+- tool: `apply_patch: 在 ua-cards-search-mode.test.ts 增加 buildCardsSearchProjection 直接测试`（成功）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-search-mode.test.ts src/__tests__/codesets/ua-cards-domain-search.test.ts src/__tests__/codesets/ua-cards-knowledge-search.test.ts src/__tests__/codesets/ua-cards-parity-smoke.test.tsx`
+- result: `npx vitest run ua-cards-search/domain/knowledge/parity`（成功：4 files / 13 tests）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`（成功：60 files / 285 tests）
+- tool: `apply_patch: 新增 04-verification.md 与 05-delivery.md`（成功）
+- command: `npm run test`
+- result: `npm run test`（成功：109 files / 542 tests）
+- command: `npm run lint`
+- result: `npm run lint`（成功；仅既有 warning）
+- command: `NEXT_TELEMETRY_DISABLED=1 npm run build`
+- result: `NEXT_TELEMETRY_DISABLED=1 npm run build`（成功；仅既有 lint warning）
+- tool: `apply_patch: 更新 04/05 文档最终验证结论`（成功）
+- command: `git diff --check`
+- command: `git status --short`
+- command: `git diff --stat -- 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsSearchProjection.ts' src/__tests__/codesets/ua-cards-search-mode.test.ts agentic/tasks/202607071430-cards-search-projection commands.md`
+- result: `git diff --check`（成功）
+- command: `git add commands.md agentic/tasks/202607071430-cards-search-projection 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsSearchProjection.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx' src/__tests__/codesets/ua-cards-search-mode.test.ts`
+- command: `git diff --cached --name-only`
+- command: `git status --short`
+- command: `git diff --cached --stat`
+- command: `git add commands.md`
+- command: `git commit -m "refactor(cards): extract search projection" -m "把 Cards 结构图、知识图和领域图的搜索派生集中到 cardsSearchProjection module，CardsGraphView 只消费统一投影结果。" -m "新增 projection interface 回归测试，保持现有搜索排序、高亮和模式切换行为不变。" -m "验证：npm run typecheck；Cards 搜索聚焦测试；Cards 子集测试；npm run test；npm run lint；NEXT_TELEMETRY_DISABLED=1 npm run build。" -m "Co-Authored-By: Codex <codex@openai.com>"`
+- command: `git push`

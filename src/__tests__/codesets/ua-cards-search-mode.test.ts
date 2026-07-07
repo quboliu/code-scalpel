@@ -14,6 +14,8 @@ import {
     buildSearchHits,
     buildSearchResults,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph'
+import { buildCardsSearchProjection } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsSearchProjection'
+import type { CardsKnowledgeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
 import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('ua cards search modes', () => {
@@ -67,7 +69,49 @@ describe('ua cards search modes', () => {
             detail: 'pkg/rag/analyzer.go · 聚合',
         })
     })
+
+    it('builds the structural search projection behind one interface', () => {
+        const model = modelFixture()
+        const locale = getCardsLocale('zh')
+        const detailSlice = model.detailByPackage.get('pkg/rag')!
+        const projection = buildCardsSearchProjection({
+            viewMode: 'structural',
+            model,
+            locale,
+            query: ' assembler ',
+            searchMode: 'semantic',
+            activeLayerId: null,
+            activePackageId: 'pkg/rag',
+            graphSliceNodes: detailSlice.nodes,
+            visibleNodes: detailSlice.nodes,
+            knowledgeGraph: emptyKnowledgeGraph(),
+            domainGraph: null,
+        })
+
+        expect(projection.normalizedQuery).toBe('assembler')
+        expect(projection.results.some((result) => result.label === 'Analyze')).toBe(true)
+        expect(projection.structuralHitIds.has('sym:sym:Analyze')).toBe(true)
+        expect(projection.knowledgeHitIds.size).toBe(0)
+        expect(projection.domainResults).toEqual([])
+    })
 })
+
+function emptyKnowledgeGraph(): CardsKnowledgeGraph {
+    return {
+        nodes: [],
+        edges: [],
+        nodeById: new Map(),
+        adjacencyByNode: new Map(),
+        edgeIdsByNode: new Map(),
+        communityIds: [],
+        tour: [],
+        stats: {
+            nodes: 0,
+            edges: 0,
+            communities: 0,
+        },
+    }
+}
 
 function modelFixture(): CardsGraphModel {
     const analyze = symbol('sym:Analyze', 'Analyze', 'Method', 'pkg/rag/analyzer.go', 6, true)
