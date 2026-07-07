@@ -1,13 +1,9 @@
-'use client'
-
 import { ArrowRight, BookOpen, FileText, GitBranch, LayoutGrid, Network } from 'lucide-react'
 
-import { useI18n } from '@/lib/i18n'
+import type { HomeLandingCopy } from '@/components/home/copy'
 import { FeatureRow, FONT_DISPLAY } from '@/components/home/shared'
 
-export function WhoReadsSection() {
-    const { t } = useI18n()
-
+export function WhoReadsSection({ copy }: { copy: HomeLandingCopy['whoReads'] }) {
     return (
         <section
             className="mx-auto max-w-[1240px] px-10 pb-5 pt-[88px]
@@ -15,9 +11,9 @@ export function WhoReadsSection() {
                 max-[640px]:!px-[18px]"
         >
             <h2 className={`${FONT_DISPLAY} mb-3.5 text-[40px] font-bold tracking-[-0.025em] max-[900px]:text-[34px]`}>
-                {t('home.landing.whoTitle')}
+                {copy.title}
             </h2>
-            <p className="mb-[52px] max-w-[620px] text-[17px] text-[#5B6169]">{t('home.landing.whoSub')}</p>
+            <p className="mb-[52px] max-w-[620px] text-[17px] text-[#5B6169]">{copy.subtitle}</p>
 
             <div className="grid grid-cols-2 gap-11 max-[900px]:grid-cols-1">
                 <div>
@@ -36,18 +32,18 @@ export function WhoReadsSection() {
                         </div>
                         <div>
                             <h3 className={`${FONT_DISPLAY} text-[26px] font-bold tracking-[-0.01em]`}>
-                                {t('home.landing.humanTitle')}
+                                {copy.humanTitle}
                             </h3>
-                            <p className="mt-2 text-base leading-[1.6] text-[#5B6169]">{t('home.landing.humanDesc')}</p>
+                            <p className="mt-2 text-base leading-[1.6] text-[#5B6169]">{copy.humanDescription}</p>
                         </div>
                     </div>
                     <div className="mb-4 text-xs font-bold uppercase tracking-[0.12em] text-[#9AA0A8]">
-                        {t('home.landing.keyCaps')}
+                        {copy.keyCapabilities}
                     </div>
                     <div className="flex flex-col gap-3.5">
-                        <FeatureRow icon={<BookOpen size={15} strokeWidth={1.6} />}>{t('home.landing.humanF1')}</FeatureRow>
-                        <FeatureRow icon={<GitBranch size={15} strokeWidth={1.6} />}>{t('home.landing.humanF2')}</FeatureRow>
-                        <FeatureRow icon={<FileText size={15} strokeWidth={1.6} />}>{t('home.landing.humanF3')}</FeatureRow>
+                        <FeatureRow icon={<BookOpen size={15} strokeWidth={1.6} />}>{copy.humanFeatures[0]}</FeatureRow>
+                        <FeatureRow icon={<GitBranch size={15} strokeWidth={1.6} />}>{copy.humanFeatures[1]}</FeatureRow>
+                        <FeatureRow icon={<FileText size={15} strokeWidth={1.6} />}>{copy.humanFeatures[2]}</FeatureRow>
                     </div>
                 </div>
 
@@ -68,21 +64,21 @@ export function WhoReadsSection() {
                         </div>
                         <div>
                             <h3 className={`${FONT_DISPLAY} text-[26px] font-bold tracking-[-0.01em]`}>LLM Agents</h3>
-                            <p className="mt-2 text-base leading-[1.6] text-[#5B6169]">{t('home.landing.agentDesc')}</p>
+                            <p className="mt-2 text-base leading-[1.6] text-[#5B6169]">{copy.agentDescription}</p>
                         </div>
                     </div>
                     <div className="mb-4 text-xs font-bold uppercase tracking-[0.12em] text-[#9AA0A8]">
-                        {t('home.landing.keyCaps')}
+                        {copy.keyCapabilities}
                     </div>
                     <div className="flex flex-col gap-3.5">
                         <FeatureRow accent="#0B7FC4" background="#EAF6FF" icon={<Network size={15} strokeWidth={1.6} />}>
-                            {t('home.landing.agentF1')}
+                            {copy.agentFeatures[0]}
                         </FeatureRow>
                         <FeatureRow accent="#0B7FC4" background="#EAF6FF" icon={<LayoutGrid size={15} strokeWidth={1.6} />}>
-                            {t('home.landing.agentF2')}
+                            {copy.agentFeatures[1]}
                         </FeatureRow>
                         <FeatureRow accent="#0B7FC4" background="#EAF6FF" icon={<ArrowRight size={15} strokeWidth={1.6} />}>
-                            {t('home.landing.agentF3')}
+                            {copy.agentFeatures[2]}
                         </FeatureRow>
                     </div>
                 </div>
