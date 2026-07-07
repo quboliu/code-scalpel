@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ReactFlowProvider, useReactFlow, type Node, type Viewport } from '@xyflow/react'
+import { ReactFlowProvider, useReactFlow, type Viewport } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
 import styles from '../cards.module.css'
@@ -35,27 +35,11 @@ import { useCardsSearch } from './hooks/useCardsSearch'
 import { useCardsTour } from './hooks/useCardsTour'
 import { useCardsWorkspaceState } from './hooks/useCardsWorkspaceState'
 import {
-    type CardsFlowEdge,
-    type CardsFlowNode,
     type CardsGraphIssue,
     type CardsGraphModel,
-    type CardsNodeData,
     type CardsSelection,
 } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
-import {
-    buildAdjacency,
-    buildVisibleEdges,
-    decorateEdge,
-    expandedSymbolPosition,
-    focusVisibleGraph,
-    isEdgeAllowedByFilters,
-    isNodeAllowedByFilters,
-    isNodeVisibleInPackageDetail,
-    localSelectedEdges,
-    localSelectedNodes,
-} from '../lib/cardsVisibleGraph'
-import { localizedNodeData } from '../lib/cardsNodeLocalization'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
 import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
 import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
@@ -82,10 +66,11 @@ import type { CardsUaDomainSourceStatus } from '../lib/cardsUaDomainApi'
 import type { CardsUaKnowledgeSourceStatus } from '../lib/cardsUaKnowledgeApi'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
-import { expandedFileIdsForCardsDetailLevel, isFunctionSymbolKind, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
+import { expandedFileIdsForCardsDetailLevel, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
 import { buildCardsLayerContainerSlice } from '../lib/cardsLayerContainers'
 import type { CardsViewportBounds } from '../lib/cardsContainerViewport'
 import { buildCardsSearchProjection } from '../lib/cardsSearchProjection'
+import { buildCardsStructuralBaseProjection, decorateCardsStructuralProjection } from '../lib/cardsStructuralProjection'
 
 interface Props {
     projectId: string
@@ -456,7 +441,6 @@ function CardsGraphViewInner({
     const containerSearchHitCounts = searchProjection.containerHitCounts
     const knowledgeSearchHits = searchProjection.knowledgeHitIds
     const searchResults = searchProjection.results
-    const graphNodeById = useMemo(() => new Map(visibleGraphSlice.nodes.map((node) => [node.id, node])), [visibleGraphSlice.nodes])
     const detailExpandedFileIds = useMemo(() => {
         return expandedFileIdsForCardsDetailLevel(detailLevel, activePackage, expandedFileIds)
     }, [activePackage, detailLevel, expandedFileIds])
@@ -515,48 +499,53 @@ function CardsGraphViewInner({
         }
     }, [domainGraph, focusProjectNode, graphViewMode, knowledgeGraph.nodeById, revealNodeWithDetail])
 
-    const baseNodes = useMemo(() => {
-        return visibleGraphSlice.nodes.map((node) => {
-            const kind = node.data.kind
-            const selection = model.nodeToSelection.get(node.id)
-            const visibleByFilter = isNodeAllowedByFilters(node, selection, filters, model)
-            const visibleByContainer = isNodeVisibleInPackageDetail(node, selection, !!activePackageId, detailExpandedFileIds)
-            const hiddenByFnToggle = !showFunctionsInSymbolView
-                && node.data.kind === 'symbol'
-                && selection?.kind === 'symbol'
-                && isFunctionSymbolKind(selection.symbol.kind)
-            const isExpandedFile = selection?.kind === 'file' && detailExpandedFileIds.has(selection.file.id)
-            const isExpanded = node.data.kind === 'container' ? Boolean(node.data.isExpanded) : isExpandedFile
-            const searchHitCount = containerSearchHitCounts.get(node.id) ?? 0
-            const position = selection?.kind === 'symbol' && selection.file && detailExpandedFileIds.has(selection.file.id)
-                ? expandedSymbolPosition(selection.symbol, selection.file, graphNodeById.get(selection.file.nodeId))
-                : node.position
-            const next: Node<CardsNodeData> = {
-                ...node,
-                position,
-                hidden: !visibleByFilter || !visibleByContainer || hiddenByFnToggle,
-                selected: false,
-                data: {
-                    ...localizedNodeData(node, selection, locale, {
-                        isExpanded,
-                        isPackageDetail: !!activePackageId,
-                    }),
-                    isExpanded,
-                    isSelected: false,
-                    isNeighbor: false,
-                    isSearchHit: false,
-                    isPathHit: false,
-                    isDiffChanged: false,
-                    isDiffAffected: false,
-                    isDimmed: false,
-                    searchHitCount,
-                },
-            }
-            return next
-        })
-    }, [activePackageId, containerSearchHitCounts, detailExpandedFileIds, filters, graphNodeById, locale, model, showFunctionsInSymbolView, visibleGraphSlice.nodes])
-
-    const visibleNodeIds = useMemo(() => new Set(baseNodes.filter((n) => !n.hidden).map((n) => n.id)), [baseNodes])
+    const structuralBaseProjection = useMemo(() => buildCardsStructuralBaseProjection({
+        model,
+        locale,
+        visibleNodes: visibleGraphSlice.nodes,
+        visibleEdges: visibleGraphSlice.edges,
+        filters,
+        activePackageId,
+        detailExpandedFileIds,
+        showFunctionsInSymbolView,
+        containerSearchHitCounts,
+        focusedNodeId,
+    }), [
+        activePackageId,
+        containerSearchHitCounts,
+        detailExpandedFileIds,
+        filters,
+        focusedNodeId,
+        locale,
+        model,
+        showFunctionsInSymbolView,
+        visibleGraphSlice.edges,
+        visibleGraphSlice.nodes,
+    ])
+    const structuralProjection = useMemo(() => decorateCardsStructuralProjection({
+        base: structuralBaseProjection,
+        selectedNodeId,
+        normalizedQuery: q,
+        searchHitIds: searchHits,
+        pathNodeIds: pathFinderNodeIds,
+        pathEdgeIds: pathFinderEdgeIds,
+        tourHighlightedNodeIds: new Set(tourHighlightedNodeIds),
+        diffMode,
+        changedNodeIds,
+        affectedNodeIds,
+    }), [
+        affectedNodeIds,
+        changedNodeIds,
+        diffMode,
+        pathFinderEdgeIds,
+        pathFinderNodeIds,
+        q,
+        searchHits,
+        selectedNodeId,
+        structuralBaseProjection,
+        tourHighlightedNodeIds,
+    ])
+    const visibleNodeIds = structuralBaseProjection.visibleNodeIds
     useEffect(() => {
         if (!selectedNodeId) return
         if (graphViewMode === 'knowledge') {
@@ -580,22 +569,12 @@ function CardsGraphViewInner({
     useEffect(() => {
         if (focusedNodeId && selectedNodeId && focusedNodeId !== selectedNodeId) clearFocusedNode()
     }, [clearFocusedNode, focusedNodeId, selectedNodeId])
-    const edgeFilteredGraphEdges = useMemo(() => {
-        return visibleGraphSlice.edges.filter((edge) => isEdgeAllowedByFilters(edge, filters))
-    }, [filters, visibleGraphSlice.edges])
-    const displayGraphEdges = useMemo(() => {
-        return buildVisibleEdges(edgeFilteredGraphEdges, model, detailExpandedFileIds, visibleNodeIds, !!activePackageId)
-    }, [activePackageId, detailExpandedFileIds, edgeFilteredGraphEdges, model, visibleNodeIds])
-    const focusedGraph = useMemo(() => focusVisibleGraph(baseNodes, displayGraphEdges, focusedNodeId), [baseNodes, displayGraphEdges, focusedNodeId])
     useEffect(() => {
-        if (focusedNodeId && !focusedGraph.focusedNodeVisible) clearFocusedNode()
-    }, [clearFocusedNode, focusedGraph.focusedNodeVisible, focusedNodeId])
-    const viewNodes = focusedGraph.nodes
-    const viewEdges = focusedGraph.edges
-    const localAdjacency = useMemo(() => buildAdjacency(viewEdges), [viewEdges])
-    const selectionNodes = useMemo(() => localSelectedNodes(localAdjacency.neighborsByNode, selectedNodeId), [localAdjacency.neighborsByNode, selectedNodeId])
-    const selectionEdges = useMemo(() => localSelectedEdges(localAdjacency.edgeIdsByNode, selectedNodeId), [localAdjacency.edgeIdsByNode, selectedNodeId])
-    const pathFinderCandidates = useMemo(() => viewNodes.filter((node) => !node.hidden), [viewNodes])
+        if (focusedNodeId && !structuralBaseProjection.focusedNodeVisible) clearFocusedNode()
+    }, [clearFocusedNode, focusedNodeId, structuralBaseProjection.focusedNodeVisible])
+    const viewNodes = structuralBaseProjection.viewNodes
+    const viewEdges = structuralBaseProjection.viewEdges
+    const pathFinderCandidates = structuralBaseProjection.pathFinderCandidates
     const pathFinderSource = useMemo<CardsPathSource>(() => {
         if (graphViewMode === 'knowledge') return buildKnowledgePathSource(knowledgeGraph, locale)
         if (graphViewMode === 'domain' && domainGraph) return buildDomainPathSource(domainGraph, locale)
@@ -612,45 +591,8 @@ function CardsGraphViewInner({
         () => resolveSelectedPathNodeId(pathFinderSource, selectedNodeId),
         [pathFinderSource, selectedNodeId],
     )
-    const tourHighlightedNodeSet = useMemo(() => new Set(tourHighlightedNodeIds), [tourHighlightedNodeIds])
-
-    const nodes = useMemo(() => {
-        const hasSelection = !!selectedNodeId
-        const hasSearch = q.length > 0
-        return viewNodes.map((node) => {
-            const kind = node.data.kind
-            const isSelected = node.id === selectedNodeId
-            const isNeighbor = !isSelected && selectionNodes.has(node.id)
-            const isSearchHit = hasSearch && searchHits.has(node.id)
-            const isPathHit = pathFinderNodeIds.has(node.id)
-            const isTourHit = tourHighlightedNodeSet.has(node.id)
-            const isDiffChanged = diffMode && changedNodeIds.has(node.id)
-            const isDiffAffected = diffMode && !isDiffChanged && affectedNodeIds.has(node.id)
-            const isSearchDimmed = hasSearch && !searchHits.has(node.id) && kind !== 'package'
-            const isSelectionDimmed = hasSelection && !selectionNodes.has(node.id)
-            const isDiffDimmed = diffMode && !isDiffChanged && !isDiffAffected
-            return {
-                ...node,
-                selected: isSelected,
-                data: {
-                    ...node.data,
-                    isSelected,
-                    isNeighbor,
-                    isSearchHit,
-                    isPathHit,
-                    isTourHit,
-                    isDiffChanged,
-                    isDiffAffected,
-                    isDimmed: isSearchDimmed || isSelectionDimmed || isDiffDimmed,
-                },
-            }
-        })
-    }, [affectedNodeIds, changedNodeIds, diffMode, pathFinderNodeIds, q.length, searchHits, selectedNodeId, selectionNodes, tourHighlightedNodeSet, viewNodes])
-
-    const edges = useMemo(() => {
-        const hasSelection = !!selectedNodeId
-        return viewEdges.map((edge) => decorateEdge(edge, hasSelection, selectionEdges.has(edge.id), pathFinderEdgeIds.has(edge.id)))
-    }, [pathFinderEdgeIds, selectedNodeId, selectionEdges, viewEdges])
+    const nodes = structuralProjection.nodes
+    const edges = structuralProjection.edges
 
     const onPaneClick = useCallback(() => clearSelection(), [clearSelection])
 
@@ -912,8 +854,8 @@ function CardsGraphViewInner({
         </section>
     ) : (
         <CardsGraphCanvas
-            nodes={nodes as CardsFlowNode[]}
-            edges={edges as CardsFlowEdge[]}
+            nodes={nodes}
+            edges={edges}
             locale={locale}
             layers={model.layers}
             activeLayer={activeLayer}
@@ -924,7 +866,7 @@ function CardsGraphViewInner({
             containerFocusNodeId={tourHighlightedNodeIds.length > 0 ? null : pendingContainerFocusId}
             tourHighlightedNodeIds={tourHighlightedNodeIds}
             viewLabel={viewLabel}
-            selectedEdgeCount={selectionEdges.size}
+            selectedEdgeCount={structuralProjection.selectedEdgeCount}
             displayEdgeCount={viewEdges.length}
             tourActive={tourActive}
             tourLayerTitle={model.layers[tourIndex]?.title}

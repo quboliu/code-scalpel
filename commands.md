@@ -404,3 +404,55 @@
 - command: git add commands.md（stage 预记 commit/push 命令）
 - command: git commit -m "refactor(cards): extract layer container expansion" -m "将 Cards layer container 的展开、pending focus、reveal 自动展开和 zoom 自动展开规则收进 useCardsLayerContainerExpansion，并从 workspace state 移除 container 杂项状态。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Layer container 切片）
 - command: git push（推送 Layer container 切片）
+- tool: update_plan（Layer container 完成，进入 structural visible projection 切片）
+- command: git status --short --branch（Structural projection 切片开始前状态）
+- command: sed -n '540,760p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView structural projection 段）
+- command: sed -n '1,220p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 visible graph helper 前段）
+- command: rg -n "focusVisibleGraph|buildVisibleEdges|decorateEdge|localSelectedNodes|localSelectedEdges|isNodeAllowedByFilters|isNodeVisibleInPackageDetail|expandedSymbolPosition|visibleNodeIds|baseNodes|displayGraphEdges" src/__tests__/codesets src/app/(dashboard)/codesets/[id]/graph/cards（查找 structural projection helper 与测试）
+- command: sed -n '500,660p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 inline projection 完整段）
+- command: sed -n '219,390p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 edge projection/focus/decorate helper）
+- command: sed -n '800,840p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 adjacency helper）
+- command: sed -n '1,160p' src/__tests__/codesets/ua-cards-focus-mode.test.ts（读取 focus mode 测试）
+- command: sed -n '1,220p' src/__tests__/codesets/ua-cards-edge-category-filters.test.ts（读取 edge filter 测试）
+- tool: apply_patch（新增 Structural projection 任务需求/现状/设计文档）
+- tool: apply_patch（新增 cardsStructuralProjection 纯函数 Module）
+- tool: apply_patch（GraphView 接入 buildCardsStructuralProjection 并清理 inline helper imports）
+- command: sed -n '1,110p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView imports）
+- command: sed -n '500,650p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 projection 接入段）
+- command: sed -n '1010,1065p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView 尾段）
+- command: rg -n "CardsFlowEdge|CardsFlowNode|CardsNodeData|buildAdjacency|buildVisibleEdges|decorateEdge|expandedSymbolPosition|focusVisibleGraph|isEdgeAllowedByFilters|isNodeAllowedByFilters|isNodeVisibleInPackageDetail|localSelectedEdges|localSelectedNodes|localizedNodeData|isFunctionSymbolKind|selectionEdges|baseNodes|focusedGraph|edgeFilteredGraphEdges|displayGraphEdges|tourHighlightedNodeSet" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsStructuralProjection.ts（检查 helper 残留）
+- command: sed -n '1,220p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsNodeLocalization.ts（读取 node localization 以设计测试 fixture）
+- tool: apply_patch（新增 structural projection 单测）
+- command: npm run typecheck（Structural projection 首次类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-structural-projection.test.ts src/__tests__/codesets/ua-cards-focus-mode.test.ts src/__tests__/codesets/ua-cards-edge-category-filters.test.ts src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（首次聚焦测试失败：PathFinder result 被 reset）
+- command: sed -n '90,145p' src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（读取失败路径断言）
+- command: sed -n '180,280p' src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（读取 smoke fixture）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsPathFinder.ts（读取 PathFinder source 构建）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsPathFinderModal.tsx（读取 Modal reset effect）
+- tool: apply_patch（将 cardsStructuralProjection 拆成 base projection 与 decoration projection）
+- command: sed -n '1,260p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsStructuralProjection.ts（复核拆分后的 projection Module）
+- tool: apply_patch（GraphView 改用 base projection + decoration projection 两段 memo）
+- command: npm run typecheck（Structural projection 修正后类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-structural-projection.test.ts src/__tests__/codesets/ua-cards-focus-mode.test.ts src/__tests__/codesets/ua-cards-edge-category-filters.test.ts src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（Structural projection 聚焦测试通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Structural projection Cards 子集回归通过）
+- command: npm run lint（Structural projection lint 通过，仅既有非 Cards warning）
+- command: npm run test（Structural projection 全量测试通过）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Structural projection 生产构建）
+- tool: write_stdin（等待 build session 88652 完成，build 退出码 0）
+- tool: apply_patch（新增 Structural projection 验证与交付文档）
+- command: git status --short（Structural projection 提交前状态复核）
+- command: git diff --stat -- 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsStructuralProjection.ts' src/__tests__/codesets/ua-cards-structural-projection.test.ts agentic/tasks/202607072030-cards-structural-projection commands.md（Structural projection diff 统计复核）
+- command: tail -80 commands.md（Structural projection 命令日志尾部复核）
+- tool: apply_patch（补记 Structural projection 提交前复核命令）
+- command: sed -n '1,280p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsStructuralProjection.ts（复核 Structural projection Module 最终内容）
+- command: sed -n '500,680p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 GraphView structural projection 接入段）
+- command: sed -n '1,280p' src/__tests__/codesets/ua-cards-structural-projection.test.ts（复核 Structural projection 测试最终内容）
+- command: find agentic/tasks/202607072030-cards-structural-projection -maxdepth 1 -type f -print | sort（复核 Structural projection 任务文档文件列表）
+- tool: apply_patch（补记 Structural projection 最终审阅命令）
+- tool: apply_patch（预记 Structural projection stage/commit/push 命令）
+- command: git add commands.md agentic/tasks/202607072030-cards-structural-projection src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsStructuralProjection.ts src/__tests__/codesets/ua-cards-structural-projection.test.ts（stage Structural projection 切片文件）
+- command: git status --short（Structural projection stage 后状态）
+- command: git diff --cached --stat（Structural projection staged diff 统计）
+- command: git diff --cached --name-only（Structural projection staged 文件列表）
+- command: git commit -m "refactor(cards): extract structural projection" -m "将 Cards structural graph 的 base projection 与 final decoration 收进 cardsStructuralProjection，GraphView 只消费 projection 输出，并保留 PathFinder source identity。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Structural projection 切片）
+- command: git push（推送 Structural projection 切片）
