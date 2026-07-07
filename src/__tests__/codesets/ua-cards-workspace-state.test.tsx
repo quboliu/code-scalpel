@@ -15,8 +15,6 @@ describe('useCardsWorkspaceState', () => {
         expect(result.current.showFunctionsInSymbolView).toBe(true)
         expect(result.current.pendingPathReveal).toBeNull()
         expect(result.current.runtimeIssues).toEqual([])
-        expect(result.current.expandedLayerContainerIdsByLayer).toEqual({})
-        expect(result.current.pendingContainerFocusId).toBeNull()
     })
 
     it('updates mobile chrome state through the exposed setters', () => {
@@ -90,22 +88,4 @@ describe('useCardsWorkspaceState', () => {
         expect(result.current.runtimeIssues).toEqual([fatalIssue, correctedIssue])
     })
 
-    it('tracks layer container expansion and clears pending container focus', () => {
-        const { result } = renderHook(() => useCardsWorkspaceState())
-
-        act(() => {
-            result.current.setExpandedLayerContainerIdsByLayer({
-                'layer:runtime': ['container:api', 'container:workers'],
-            })
-            result.current.setPendingContainerFocusId('container:api')
-        })
-
-        expect(result.current.expandedLayerContainerIdsByLayer).toEqual({
-            'layer:runtime': ['container:api', 'container:workers'],
-        })
-        expect(result.current.pendingContainerFocusId).toBe('container:api')
-
-        act(() => result.current.clearPendingContainerFocus())
-        expect(result.current.pendingContainerFocusId).toBeNull()
-    })
 })

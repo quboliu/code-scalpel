@@ -5,8 +5,6 @@ import type { CardsGraphIssue } from '../../lib/cardsModel'
 import { appendCardsRuntimeIssues } from '../../lib/cardsRuntimeIssues'
 import type { PathFinderRevealRequest } from '../../lib/cardsViewTypes'
 
-export type CardsLayerContainerExpansionState = Record<string, string[]>
-
 export function useCardsWorkspaceState() {
     const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
@@ -14,8 +12,6 @@ export function useCardsWorkspaceState() {
     const [showFunctionsInSymbolView, setShowFunctionsInSymbolView] = useState(true)
     const [pendingPathReveal, setPendingPathReveal] = useState<PathFinderRevealRequest | null>(null)
     const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
-    const [expandedLayerContainerIdsByLayer, setExpandedLayerContainerIdsByLayer] = useState<CardsLayerContainerExpansionState>({})
-    const [pendingContainerFocusId, setPendingContainerFocusId] = useState<string | null>(null)
 
     const toggleFocusedNode = useCallback((nodeId: string) => {
         setFocusedNodeId((current) => current === nodeId ? null : nodeId)
@@ -37,10 +33,6 @@ export function useCardsWorkspaceState() {
         setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
     }, [])
 
-    const clearPendingContainerFocus = useCallback(() => {
-        setPendingContainerFocusId(null)
-    }, [])
-
     return {
         mobileTab,
         setMobileTab,
@@ -56,10 +48,5 @@ export function useCardsWorkspaceState() {
         clearPendingPathReveal,
         runtimeIssues,
         appendRuntimeIssues,
-        expandedLayerContainerIdsByLayer,
-        setExpandedLayerContainerIdsByLayer,
-        pendingContainerFocusId,
-        setPendingContainerFocusId,
-        clearPendingContainerFocus,
     }
 }

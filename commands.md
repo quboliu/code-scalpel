@@ -335,3 +335,72 @@
 - command: git add commands.md（stage 预记 commit/push 命令）
 - command: git commit -m "refactor(cards): extract workspace state" -m "集中 CardsGraphView 的 workspace UI 状态到 useCardsWorkspaceState，并补 hook 级回归测试。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Workspace state 切片）
 - command: git push（推送 Workspace state 切片）
+- command: sed -n '1,220p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md（读取架构重构技能说明）
+- command: sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md（读取架构术语说明）
+- command: git status --short --branch（继续推进前检查 frontend 工作区状态）
+- command: rg -n "评审|review|矩阵|matrix|TODO|下一步|状态真源|Cards|front|frontend|重构|refactor|P[0-9]|S-[0-9]|A-[0-9]" agentic docs src/app/(dashboard)/codesets/[id]/graph/cards -g '*.md' -g '*.tsx' -g '*.ts'（失败：路径含括号未加引号）
+- command: find . -path './node_modules' -prune -o -path './.next' -prune -o -path './.git' -prune -o \( -iname '*review*' -o -iname '*评审*' -o -iname '*matrix*' -o -iname '*audit*' \) -print（查找评审/矩阵文件名）
+- command: find agentic -maxdepth 4 -type f -name '*.md' | sort | tail -n 80（查看近期任务文档）
+- command: rg -n "评审|review|矩阵|matrix|TODO|下一步|状态真源|Cards|frontend|重构|refactor|P[0-9]|S-[0-9]|A-[0-9]" agentic docs src/app/(dashboard)/codesets/[id]/graph/cards -g '*.md' -g '*.tsx' -g '*.ts'（重跑评审/任务检索，输出较长）
+- command: find agentic docs -maxdepth 5 -type f -name '*.md' | sort（列出 agentic/docs 文档）
+- command: rg -n "评审|review|矩阵|matrix|前端|frontend|Cards|状态真源|下一步|待办|剩余|优化" agentic docs -g '*.md'（查找剩余前端重构线索）
+- command: find src/app/(dashboard)/codesets/[id]/graph/cards -maxdepth 4 -type f | sort（列出 Cards 模块文件）
+- tool: update_plan（创建 Cards layer container expansion 切片计划）
+- command: wc -l src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsLayerContainers.ts（统计 GraphView 与相关 lib 行数）
+- command: sed -n '430,820p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取结构图投影与 container expansion 段）
+- command: sed -n '1,260p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsLayerContainers.ts（读取 container slice builder）
+- command: sed -n '1,320p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsContainerViewport.ts（读取 container viewport helper）
+- command: rg -n "LayerContainer|layer container|container focus|buildCardsLayerContainerSlice|cardsContainerIdsInViewport|findCardsContainerForChildNode|toggleLayerContainer|handleLayerContainerZoom" src/__tests__/codesets src/app/(dashboard)/codesets/[id]/graph/cards（查找 container expansion 调用点与测试）
+- command: find src/__tests__/codesets -maxdepth 3 -type f | sort | sed -n '1,200p'（查看 Cards 测试文件）
+- command: sed -n '1,180p' src/__tests__/codesets/ua-cards-layer-containers.test.ts（读取 layer container builder 测试）
+- command: sed -n '1,160p' src/__tests__/codesets/ua-cards-navigation-history.test.ts（读取 hook 测试与 model fixture 模式）
+- command: rg -n "build.*Model|CardsGraphModel|mock.*model|fixture|model: CardsGraphModel" src/__tests__/codesets -g '*.ts' -g '*.tsx'（查找 CardsGraphModel fixture）
+- command: sed -n '220,380p' src/__tests__/codesets/ua-cards-navigation-history.test.ts（读取 modelFixture 结构）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts（读取 workspace state 当前接口）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsContainerSearch.ts（读取 container search helper）
+- command: sed -n '1,140p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 Cards model 类型）
+- command: sed -n '1,220p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsContainers.ts（读取 container derive 规则）
+- command: sed -n '180,380p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsLayerContainers.ts（读取 container edge projection 后段）
+- tool: apply_patch（新增 Cards layer container expansion 任务需求/现状/设计文档）
+- tool: apply_patch（新增 useCardsLayerContainerExpansion hook）
+- tool: apply_patch（从 useCardsWorkspaceState 移除 container expansion state）
+- tool: apply_patch（CardsGraphView 接入 useCardsLayerContainerExpansion 并移除 container refs/callbacks）
+- command: sed -n '1,120p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView import）
+- command: sed -n '280,360p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 hooks 接入）
+- command: sed -n '430,570p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 visibleGraphSlice/reveal 接入）
+- command: sed -n '700,810p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 viewport move 接入）
+- command: rg -n "expandedLayerContainerIdsByLayer|setExpandedLayerContainerIdsByLayer|setPendingContainerFocusId|previousContainerZoomRef|containerZoomExpandTimeoutRef|autoExpandedLayerContainerIdsByLayerRef|manualCollapsedLayerContainerIdsByLayerRef|findCardsContainerForChildNode|cardsContainerIdsInViewport|handleLayerContainerZoom|useCardsWorkspaceState\(\)" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts（查找 GraphView 旧 container 逻辑残留）
+- tool: apply_patch（收紧 useCardsLayerContainerExpansion，不暴露 raw expansion state）
+- tool: apply_patch（调整 workspace state 测试边界，删除 container 断言）
+- command: rg -n "export type CardsGraphModel|type CardsGraphModel" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts && sed -n '130,230p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（确认 CardsGraphModel 完整字段）
+- tool: apply_patch（新增 useCardsLayerContainerExpansion hook 测试）
+- tool: apply_patch（删除 hook 测试未使用 edge helper）
+- command: rg -n "expandedLayerContainerIdsByLayer|setExpandedLayerContainerIdsByLayer|setPendingContainerFocusId|previousContainerZoomRef|containerZoomExpandTimeoutRef|autoExpandedLayerContainerIdsByLayerRef|manualCollapsedLayerContainerIdsByLayerRef|findCardsContainerForChildNode|cardsContainerIdsInViewport|handleLayerContainerZoom" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx（复核旧逻辑残留）
+- command: npm run typecheck（Layer container expansion 首次类型检查，失败：测试 activePackageId 推断为 null 窄类型）
+- command: npx vitest run src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-containers.test.ts src/__tests__/codesets/ua-cards-container-viewport.test.ts src/__tests__/codesets/ua-cards-container-search.test.ts（Layer container 聚焦测试，通过）
+- tool: apply_patch（修正 hook 测试 renderHook props 类型）
+- command: npm run typecheck（类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-containers.test.ts src/__tests__/codesets/ua-cards-container-viewport.test.ts src/__tests__/codesets/ua-cards-container-search.test.ts（Layer container 聚焦测试通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Cards 子集回归通过）
+- command: npm run lint（lint 通过，仅既有非 Cards warning）
+- command: npm run test（全量测试通过）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Layer container 生产构建）
+- tool: write_stdin（等待 build session 63552 完成，build 退出码 0）
+- tool: apply_patch（新增 Layer container expansion 验证与交付文档）
+- command: tail -n 80 commands.md（查看命令日志尾部）
+- command: git status --short（Layer container 提交前状态复核）
+- command: git diff --stat（Layer container 提交前 diff 统计）
+- command: git diff -- src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx（查看 Layer container 核心 diff）
+- command: git diff -- agentic/tasks/202607071940-cards-layer-container-expansion（查看 Layer container 文档 diff）
+- command: sed -n '1,240p' src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts（复核新 hook 最终内容）
+- command: sed -n '1,280p' src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx（复核新 hook 测试最终内容）
+- command: find agentic/tasks/202607071940-cards-layer-container-expansion -maxdepth 1 -type f -print | sort（复核任务文档文件列表）
+- tool: apply_patch（补记 Layer container 提交前复核命令）
+- command: git add commands.md agentic/tasks/202607071940-cards-layer-container-expansion src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx（stage Layer container 切片文件）
+- command: git status --short（Layer container stage 后状态）
+- command: git diff --cached --stat（Layer container staged diff 统计）
+- command: git diff --cached --name-only（Layer container staged 文件列表）
+- tool: apply_patch（预记 Layer container commit/push 命令）
+- command: git add commands.md（stage 预记 commit/push 命令）
+- command: git commit -m "refactor(cards): extract layer container expansion" -m "将 Cards layer container 的展开、pending focus、reveal 自动展开和 zoom 自动展开规则收进 useCardsLayerContainerExpansion，并从 workspace state 移除 container 杂项状态。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Layer container 切片）
+- command: git push（推送 Layer container 切片）
