@@ -165,7 +165,7 @@ func TestModifySourceToolParametersAllowDiagramSetIDWithoutCurrentSource(t *test
 
 func TestModifySourceToolDrawioCellPatchesPreferPersistedSource(t *testing.T) {
 	db := newDiagramTestDB(t)
-	service := diagramset.NewService(db)
+	service := diagramset.NewService(diagramset.NewGormRepository(db))
 	tool := &ModifySourceTool{DiagramService: service}
 
 	userID := uuid.New()

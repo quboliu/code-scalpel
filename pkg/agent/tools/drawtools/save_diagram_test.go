@@ -84,7 +84,7 @@ func newDiagramTestDB(t *testing.T) *gorm.DB {
 
 func TestSaveDiagramCreatesBucketDraft(t *testing.T) {
 	db := newDiagramTestDB(t)
-	svc := diagramset.NewService(db)
+	svc := diagramset.NewService(diagramset.NewGormRepository(db))
 	tool := &SaveDiagramTool{Service: svc}
 
 	userID := uuid.New()
@@ -154,7 +154,7 @@ func TestSaveDiagramCreatesBucketDraft(t *testing.T) {
 
 func TestSaveDiagramRejectsMissingActor(t *testing.T) {
 	db := newDiagramTestDB(t)
-	svc := diagramset.NewService(db)
+	svc := diagramset.NewService(diagramset.NewGormRepository(db))
 	tool := &SaveDiagramTool{Service: svc}
 
 	args := map[string]any{
