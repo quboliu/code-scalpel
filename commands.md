@@ -518,3 +518,8 @@
 - command: git diff --cached --name-only（PathFinder coordination staged 文件列表）
 - command: git commit -m "refactor(cards): extract pathfinder coordination" -m "将 Cards PathFinder source、selected path node、reset 时机和跨视图 reveal request 收进 useCardsPathFinderController，GraphView 不再持有 pending reveal state。验证覆盖 typecheck、PathFinder 聚焦测试、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 PathFinder coordination 切片）
 - command: git push（推送 PathFinder coordination 切片）
+- tool: apply_patch（预记 PathFinder coordination 完成 plan 与命令日志收尾提交）
+- tool: update_plan（PathFinder coordination 提交并推送完成）
+- command: git add commands.md（stage PathFinder coordination 收尾命令日志）
+- command: git commit -m "docs(commands): record pathfinder completion" -m "补记 PathFinder coordination 切片完成后的 plan 更新与命令日志收尾提交。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 PathFinder coordination 收尾命令日志）
+- command: git push（推送 PathFinder coordination 收尾命令日志）
