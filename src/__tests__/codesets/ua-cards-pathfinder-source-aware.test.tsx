@@ -5,7 +5,7 @@ import { CardsPathFinderModal } from '@/app/(dashboard)/codesets/[id]/graph/card
 import { useCardsPathFinder } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsPathFinder'
 import type { CardsPathSource } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsPathFinder'
 import type { CardsGraphViewMode, PathFinderResult } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('Cards PathFinder source-aware contract', () => {
     const locale = getCardsLocale('en')

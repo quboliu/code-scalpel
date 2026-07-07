@@ -14,7 +14,7 @@ import {
     buildSearchHits,
     buildSearchResults,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('ua cards search modes', () => {
     it('keeps fuzzy search on direct node text', () => {

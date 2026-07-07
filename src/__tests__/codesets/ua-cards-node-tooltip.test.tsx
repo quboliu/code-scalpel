@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { CardsNodeTooltip, type CardsNodeTooltipState } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsNodeTooltip'
 import type { CardsFlowNode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('CardsNodeTooltip', () => {
     it('does not render without a hovered node', () => {

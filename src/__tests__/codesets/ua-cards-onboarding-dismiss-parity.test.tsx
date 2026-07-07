@@ -8,7 +8,7 @@ import {
     CARDS_ONBOARDING_STEP_STORAGE_KEY,
     useCardsOnboarding,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsOnboarding'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('useCardsOnboarding UA dismiss parity', () => {
     beforeEach(() => {

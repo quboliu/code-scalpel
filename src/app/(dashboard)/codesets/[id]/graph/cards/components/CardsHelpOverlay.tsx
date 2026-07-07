@@ -60,7 +60,7 @@ export function CardsHelpOverlay({
                     <section className={styles.helpSection}>
                         <h3>{locale.helpPanel.workflowTitle}</h3>
                         <div className={styles.helpWorkflow}>
-                            {locale.helpPanel.workflow.map((item, index) => (
+                            {locale.helpPanel.workflow.map((item: { title: string; body: string }, index: number) => (
                                 <div key={item.title} className={styles.helpWorkflowItem}>
                                     <span>{index + 1}</span>
                                     <strong>{item.title}</strong>
@@ -92,7 +92,7 @@ export function CardsHelpOverlay({
                     <section className={styles.helpSection}>
                         <h3>{locale.helpPanel.featuresTitle}</h3>
                         <div className={styles.helpFeatureGrid}>
-                            {locale.helpPanel.features.map((feature, index) => {
+                            {locale.helpPanel.features.map((feature: { title: string; body: string }, index: number) => {
                                 const Icon = featureIcons[index % featureIcons.length]
                                 return (
                                     <div key={feature.title} className={styles.helpFeatureItem}>

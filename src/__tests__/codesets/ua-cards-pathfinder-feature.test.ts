@@ -13,7 +13,7 @@ import {
 import type { CardsFlowEdge, CardsFlowNode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { createCardsDomainGraph, type CardsDomainFlowEdge, type CardsDomainFlowNode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
 import { createCardsKnowledgeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('cardsPathFinder', () => {
     const locale = getCardsLocale('zh')

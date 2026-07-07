@@ -18,7 +18,7 @@ import {
     isCardsDomainNodeSelected,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
 import { createInitialFilterState } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('Cards domain mode foundation', () => {
     it('derives UA-style domain overview and detail slices from layers, packages, and files', () => {

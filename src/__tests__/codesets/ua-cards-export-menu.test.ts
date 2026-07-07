@@ -17,7 +17,7 @@ import {
 import type { CardsFlowEdge, CardsFlowNode, CardsGraphModel } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { createCardsDomainGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph'
 import { createCardsKnowledgeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('cardsExportPayloads', () => {
     it('escapes CSV values', () => {

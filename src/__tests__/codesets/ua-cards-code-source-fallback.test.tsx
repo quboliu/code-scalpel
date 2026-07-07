@@ -4,6 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CardsGraphPage from '@/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage'
 import type { CardsGraphModel } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 
+vi.mock('@/lib/i18n', () => ({
+    useI18n: () => ({
+        locale: 'zh',
+        setLocale: vi.fn(),
+        t: (key: string) => key,
+        list: () => [],
+    }),
+}))
+
+vi.mock('next-intl', async () => {
+    const messages = await import('../../../messages/zh.json')
+    return {
+        useMessages: () => messages.default,
+    }
+})
+
 // Replace the heavy React Flow view with a probe that surfaces which structural
 // model the page resolved (native CodeGraph vs Map GeoJSON fallback).
 vi.mock('@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView', () => ({

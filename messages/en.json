@@ -830,7 +830,7 @@
       "example": "Example: pkg/agent/tool.go, pkg/rag/context.go",
       "apply": "Apply",
       "clear": "Clear",
-      "filesCount": "{count} files"
+      "filesCount": "{count} file|{count} files"
     },
     "warningBanner": {
       "dashboardHit": "Cards rendering hit",
@@ -839,9 +839,9 @@
       "fatal": "Fatal",
       "dropped": "Dropped",
       "autoCorrected": "Auto-corrected",
-      "fatalCount": "{count} fatal issues",
-      "droppedCount": "{count} dropped items",
-      "autoCorrectedCount": "{count} auto-corrections",
+      "fatalCount": "{count} fatal issue|{count} fatal issues",
+      "droppedCount": "{count} dropped item|{count} dropped items",
+      "autoCorrectedCount": "{count} auto-correction|{count} auto-corrections",
       "copyIssues": "Copy Issues",
       "copied": "Copied",
       "copyFailed": "Copy failed",
@@ -857,7 +857,7 @@
       "visibleRelations": "Visible relation types"
     },
     "layerLegend": {
-      "layerCount": "{count} layers",
+      "layerCount": "{count} layer|{count} layers",
       "more": "+{count} more"
     },
     "filters": {

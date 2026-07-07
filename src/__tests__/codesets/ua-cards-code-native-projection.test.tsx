@@ -15,7 +15,7 @@ import type {
     CardsUaGraphNode,
     CardsUaProjectMeta,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaGraphTypes'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('UA cards native CodeGraph projection (S-2)', () => {
     it('parses additive dependencyEdges and diagnostics without breaking the legacy contract', () => {

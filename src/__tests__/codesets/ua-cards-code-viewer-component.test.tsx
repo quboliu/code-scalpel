@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CardsCodeViewer } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsCodeViewer'
 import type { CardsFile, CardsSymbol } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 const contentMock = vi.fn()
 

@@ -39,7 +39,7 @@ import {
     checkCardsGraphBudget,
     checkCardsSvgPixelBudget,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsPerformanceBudget'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('UA Cards performance budgets', () => {
     const locale = getCardsLocale('zh')

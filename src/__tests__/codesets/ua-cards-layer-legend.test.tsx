@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { CardsLayerLegend } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsLayerLegend'
 import type { CardsLayer } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('CardsLayerLegend', () => {
     const layers: CardsLayer[] = [

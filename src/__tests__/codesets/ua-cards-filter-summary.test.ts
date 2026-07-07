@@ -6,7 +6,7 @@ import {
     enableAllCardsFilterGroup,
     isCardsFilterGroupFullyEnabled,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsFilterSummary'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 import { createInitialFilterState } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph'
 
 describe('ua cards filter summary', () => {

@@ -9,7 +9,7 @@ import type {
     CardsSelection,
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('Cards FilesPanel UA file explorer parity', () => {
     afterEach(() => {

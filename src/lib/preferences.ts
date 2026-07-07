@@ -1,4 +1,4 @@
-export const LOCALES = ['en', 'zh'] as const
+export const LOCALES = ['en', 'zh', 'ja', 'ko', 'ru', 'zh-TW'] as const
 export type Locale = (typeof LOCALES)[number]
 export const DEFAULT_LOCALE: Locale = 'en'
 
@@ -14,7 +14,7 @@ export type MarkdownThemeId = 'hf-classic' | 'hf-paper' | 'hf-slate'
 export const DEFAULT_MARKDOWN_THEME: MarkdownThemeId = 'hf-classic'
 
 export function isLocale(value: string | null | undefined): value is Locale {
-    return value === 'en' || value === 'zh'
+    return LOCALES.includes(value as Locale)
 }
 
 export function resolveLocalePreference(value: string | null | undefined, _acceptLanguage?: string | null): Locale {

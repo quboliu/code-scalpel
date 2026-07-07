@@ -5,7 +5,7 @@ import { CardsLearnPanel } from '@/app/(dashboard)/codesets/[id]/graph/cards/com
 import type { CardsGraphModel, CardsLayer, CardsPackage } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { buildCardsTourSteps, type CardsTourStep } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsTour'
 import type { CardsGraphViewMode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('Cards LearnPanel UA parity', () => {
     it('derives ordered tour steps with referenced layer and package components', () => {

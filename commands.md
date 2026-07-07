@@ -1,0 +1,85 @@
+
+## 2026-07-07 前端重构续作
+- tool: multi_tool_use.parallel -> exec_command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md`（成功，读取 improve-codebase-architecture 技能说明）
+- tool: multi_tool_use.parallel -> exec_command: `sed -n '1,240p' /home/quboliu/.agents/skills/setup-matt-pocock-skills/SKILL.md`（成功，读取 setup-matt-pocock-skills 技能说明）
+- command: 初始化并补记本轮 commands.md 记录（成功）
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel status --short --branch`
+- command: `rg --files /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel | rg '(^|/)(AGENTS|CLAUDE|CONTEXT|CONTEXT-MAP)\.md$|docs/(adr|agents)/|评审|review|重构|refactor|architecture|架构'`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel -path '*/node_modules' -prune -o -path '*/.git' -prune -o -type f \( -iname '*review*' -o -iname '*评审*' -o -iname '*refactor*' -o -iname '*重构*' -o -iname '*architecture*' -o -iname '*架构*' \) -printf '%T@ %p\n' | sort -nr | head -40`
+- command: `sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/CLAUDE.md`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic -path '*/node_modules' -prune -o -path '*/.git' -prune -o -type f -printf '%T@ %p\n' | sort -nr | head -80`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel -maxdepth 4 -path '*/node_modules' -prune -o -path '*/.git' -prune -o -type f \( -iname '*review*' -o -iname '*评审*' -o -iname '*feedback*' -o -iname '*audit*' \) -printf '%T@ %p\n' | sort -nr | head -80`
+- command: `sed -n '1,260p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/components/studio/CONTEXT.md`
+- command: `sed -n '1,240p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/01-requirements.md && sed -n '1,260p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/02-current-state.md && sed -n '1,260p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/03-design.md && sed -n '1,240p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/05-delivery.md`
+- command: `rg -n '评审|review|Review|优化|重构|refactor|architecture|架构|TODO|follow|继续' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606211258-hf-list-pages-refactor /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606211333-hf-refactor-five-pages /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606211352-tasks-hf-refactor /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606172304-ua-cards-architecture-refactor | head -200`
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel diff --stat`
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel diff -- package.json src/lib/preferences.ts 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage.tsx'`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/app/\(dashboard\)/codesets/\[id\]/graph/cards -maxdepth 3 -type f | sort`
+- command: `sed -n '1,180p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606172304-ua-cards-architecture-refactor/06-ua-parity-matrix.md`
+- command: `sed -n '1,180p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606172304-ua-cards-architecture-refactor/05-delivery.md`
+- command: `sed -n '1,120p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/04-verification.md`
+- command: `npm run typecheck`
+- command: `sed -n '1,260p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/lib/i18n.tsx`
+- command: `sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/app/layout.tsx && sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/lib/preferences.ts && sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/i18n/request.ts`
+- command: `node - <<'NODE'\nconst fs=require('fs');\nfor (const f of fs.readdirSync('messages').filter(f=>f.endsWith('.json')).sort()) { const m=JSON.parse(fs.readFileSync('messages/'+f,'utf8')); console.log(f, 'topKeys=', Object.keys(m).length, 'cardsKeys=', m.cards ? Object.keys(m.cards).length : 0, 'cards.common=', !!m.cards?.common); }\nNODE`
+- command: `rg -n 'getCardsLocale|buildCardsLocale|resolveCardsLocaleCode|persistCardsLocaleCode|CARDS_LOCALE_STORAGE_KEY|useCardsI18n|CardsLocaleCode|CardsLocale' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/messages /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/*.config.*`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/__tests__ -type f | sort | rg 'cards|i18n|locale|preferences'`
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel diff -- 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsHelpOverlay.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsOnboardingOverlay.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts' vitest.config.ts CLAUDE.md openapi/openapi.yaml`
+- command: `sed -n '1,180p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/messages/en.json`
+- command: `sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/tsconfig.json`
+- command: `sed -n '1,140p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/__tests__/codesets/ua-cards-parity-smoke.test.tsx`
+- command: `mkdir -p agentic/tasks/202607071320-cards-i18n-unification`
+- tool: `apply_patch: 新增 202607071320-cards-i18n-unification 的 01/02/03 文档`（成功）
+- command: `sed -n '1,180p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts'`
+- tool: `apply_patch: 重构 Cards locale adapter，新增测试 helper 与 locale adapter 测试`（成功）
+- command: `perl -0pi -e "s#from '@/app/\(dashboard\)/codesets/\[id\]/graph/cards/lib/locales'#from './helpers/cardsLocale'#g" src/__tests__/codesets/*.ts src/__tests__/codesets/*.tsx`
+- command: `rg -n 'getCardsLocale|resolveCardsLocaleCode|persistCardsLocaleCode|CARDS_LOCALE_STORAGE_KEY|buildCardsLocale' src/app src/__tests__`
+- command: `sed -n '20,78p' 'src/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage.tsx' && sed -n '1,140p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts'`
+- tool: `apply_patch: 修正 CardsGraphPage messages 类型和 locale adapter 测试 import`（成功）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（失败：cardsVisibleGraph fallback locale 被完整 CardsLocale 类型约束）
+- command: `sed -n '50,110p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts' && sed -n '470,510p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts'`
+- tool: `apply_patch: 收窄 cardsVisibleGraph SearchLocale 并补 portal fallback`（成功）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-locale-adapter.test.ts`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-locale-adapter.test.ts`（失败：英文单数 file pluralization 回退）
+- command: `node - <<'NODE'\nconst fs=require('fs');\nfor (const f of fs.readdirSync('messages').filter(f=>f.endsWith('.json')).sort()) { const c=JSON.parse(fs.readFileSync('messages/'+f,'utf8')).cards; console.log(f, { filesCount:c.diffSource.filesCount, fatal:c.warningBanner.fatalCount, dropped:c.warningBanner.droppedCount, auto:c.warningBanner.autoCorrectedCount, layerCount:c.layerLegend.layerCount, more:c.layerLegend.more }); }\nNODE`
+- command: `git show HEAD:'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts' | rg -n 'filesCount|fatalCount|droppedCount|autoCorrectedCount|layerCount|more:' -C 1`
+- command: `for f in locales.ja.ts locales.ko.ts locales.ru.ts locales.zh-TW.ts; do echo ""; git show HEAD:"src/app/(dashboard)/codesets/[id]/graph/cards/lib/" | rg -n 'filesCount|fatalCount|droppedCount|autoCorrectedCount|layerCount|more:' -C 1; done`
+- command: `git show HEAD:'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ru.ts' | sed -n '588,646p'`
+- command: `rg -n '"filesCount"|"fatalCount"|"droppedCount"|"autoCorrectedCount"|"layerCount"|"more"' messages/en.json messages/ru.json`
+- command: `sed -n '2580,2660p' messages/en.json && sed -n '2580,2660p' messages/ru.json`
+- tool: `apply_patch: 恢复英文/俄文计数复数规则并补回归测试`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-locale-adapter.test.ts`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-locale-adapter.test.ts`（成功：3 tests）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`（失败：1 个测试文件缺 I18nProvider，59/60 files 通过）
+- command: `sed -n '1,140p' src/__tests__/codesets/ua-cards-code-source-fallback.test.tsx`
+- tool: `apply_patch: 为 ua-cards-code-source-fallback 测试补 i18n hooks mock`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-code-source-fallback.test.tsx`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-code-source-fallback.test.tsx`（成功：4 tests）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`（成功：60 files / 284 tests）
+- command: `npm run lint`
+- result: `npm run lint`（成功；仅既有 warning）
+- command: `npm run test`
+- result: `npm run test`（成功：109 files / 541 tests）
+- command: `NEXT_TELEMETRY_DISABLED=1 npm run build`
+- result: `NEXT_TELEMETRY_DISABLED=1 npm run build`（成功；仅既有 lint warning）
+- command: `git status --short --branch`
+- command: `rg -n 'require\(|CARDS_LOCALE_STORAGE_KEY|resolveCardsLocaleCode|persistCardsLocaleCode|locales\.(ja|ko|ru|zh-TW)|useCardsI18n' src/app src/__tests__ messages`
+- command: `git diff --stat`
+- tool: `apply_patch: 新增 04-verification.md 与 05-delivery.md`（成功）
+- command: `git diff -- 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts' messages/en.json messages/ru.json src/__tests__/codesets/ua-cards-locale-adapter.test.ts src/__tests__/codesets/helpers/cardsLocale.ts src/__tests__/codesets/ua-cards-code-source-fallback.test.tsx 'src/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts'`
+- command: `git diff --check`
+- result: `git diff --check`（成功）
+- command: `git add messages/en.json messages/ja.json messages/ko.json messages/ru.json messages/zh-TW.json src/lib/preferences.ts 'src/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsHelpOverlay.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsOnboardingOverlay.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ja.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ko.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ru.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.zh-TW.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/useCardsI18n.ts' src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx src/__tests__/codesets/helpers/cardsLocale.ts agentic/tasks/202607071320-cards-i18n-unification commands.md`
+- command: `git diff --cached --stat`
+- command: `git diff --cached --name-only`
+- command: `git status --short`
+- command: `git add commands.md`
+- command: `git commit -m "refactor(cards): unify cards i18n" -m "将 Cards 独立 locale 模块收进全局 next-intl messages，移除生产路径里的测试 helper 与旧 localStorage 语言偏好。" -m "恢复英文与俄文计数复数行为，新增 Cards locale adapter 测试，并迁移 Cards 测试 fixture。" -m "验证：npm run lint；npm run typecheck；npm run test；NEXT_TELEMETRY_DISABLED=1 npm run build。" -m "Co-Authored-By: Codex <codex@openai.com>"`
+- command: `git push`

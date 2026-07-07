@@ -15,7 +15,7 @@ import type {
     CardsLayer,
     CardsPackage,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('Cards domain search', () => {
     const locale = getCardsLocale('zh')

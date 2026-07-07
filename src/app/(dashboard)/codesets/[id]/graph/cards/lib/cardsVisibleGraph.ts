@@ -69,7 +69,7 @@ type SearchScore = {
 }
 
 type SearchLocale = {
-    nodeKinds: Pick<CardsLocale['nodeKinds'], 'layer' | 'package' | 'file' | 'symbol' | 'container'>
+    nodeKinds: Pick<CardsLocale['nodeKinds'], 'layer' | 'package' | 'file' | 'symbol' | 'container' | 'portal'>
     common: Pick<CardsLocale['common'], 'packages' | 'files'>
     panel: Pick<CardsLocale['panel'], 'aggregated'>
 }
@@ -495,6 +495,7 @@ const fallbackCardsLocale: SearchLocale = {
         file: 'file',
         symbol: 'symbol',
         container: 'container',
+        portal: 'portal',
     },
     common: {
         packages: 'packages',

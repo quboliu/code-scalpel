@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { CardsWarningBanner } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsWarningBanner'
 import type { CardsGraphIssue } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('CardsWarningBanner', () => {
     it('does not render when there are no issues', () => {

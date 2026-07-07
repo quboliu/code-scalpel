@@ -60,7 +60,7 @@ export function CardsOnboardingOverlay({
                     </blockquote>
                 )}
                 <div className={styles.onboardingProgress}>
-                    {steps.map((_, index) => (
+                    {steps.map((_: unknown, index: number) => (
                         <span key={index} className={index === safeStepIndex ? styles.onboardingProgressActive : ''} />
                     ))}
                 </div>

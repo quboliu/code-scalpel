@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { fetchMapGeoJSON, MapNotReadyError } from '../map/_map/lib/geojsonApi'
 import styles from './cards.module.css'
@@ -26,12 +26,13 @@ import {
     fetchOptionalCardsUaKnowledgeGraph,
     type CardsUaKnowledgeSourceStatus,
 } from './lib/cardsUaKnowledgeApi'
+import { useI18n } from '@/lib/i18n'
+import { useMessages } from 'next-intl'
 import {
-    getCardsLocale,
-    persistCardsLocaleCode,
-    resolveCardsLocaleCode,
+    buildCardsLocale,
     type CardsLocale,
     type CardsLocaleCode,
+    type CardsLocaleMessages,
 } from './lib/locales'
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
@@ -54,12 +55,16 @@ export default function CardsGraphPage({ projectId }: Props) {
     const [domainSourceStatus, setDomainSourceStatus] = useState<CardsUaDomainSourceStatus>('missing')
     const [domainSourceIssues, setDomainSourceIssues] = useState<CardsGraphIssue[]>([])
     const [errMsg, setErrMsg] = useState('')
-    const [localeCode, setLocaleCode] = useState<CardsLocaleCode>(() => resolveCardsLocaleCode())
-    const locale = getCardsLocale(localeCode)
+    const { locale: globalLocaleCode, setLocale: setGlobalLocale } = useI18n()
+    const messages = useMessages() as Record<string, unknown> & { cards: CardsLocaleMessages }
+    const localeCode = globalLocaleCode as CardsLocaleCode
+    const locale = useMemo(
+        () => buildCardsLocale(messages.cards),
+        [messages],
+    )
 
     const changeLocale = (nextCode: CardsLocaleCode) => {
-        setLocaleCode(nextCode)
-        persistCardsLocaleCode(nextCode)
+        setGlobalLocale(nextCode)
     }
 
     useEffect(() => {

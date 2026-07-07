@@ -11,7 +11,7 @@ import type {
     CardsSelection,
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('Cards InfoPanel UA node info parity', () => {
     it('renders the empty UA-style selection state with graph metrics', () => {

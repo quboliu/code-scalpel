@@ -11,7 +11,7 @@ import type {
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { buildCardsChatContext, buildCardsChatContextPrompt } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsChatContext'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('ua cards chat context', () => {
     it('builds query context from semantic search and one-hop relations', () => {

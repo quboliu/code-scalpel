@@ -22,7 +22,7 @@ import type {
     CardsUaKnowledgeGraph,
     CardsUaProjectMeta,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaGraphTypes'
-import { getCardsLocale, type CardsLocaleCode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale, type CardsLocaleCode } from './helpers/cardsLocale'
 
 vi.mock('@xyflow/react', () => ({
     Background: () => null,

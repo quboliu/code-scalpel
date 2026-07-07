@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CardsSearchBar } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsSearchBar'
 import type { CardsSearchResult } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
 import type { CardsPackage, CardsSelection } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('CardsSearchBar keyboard navigation', () => {
     it('moves the active result with arrow keys', () => {

@@ -8,7 +8,7 @@ import {
     buildCardsKnowledgeSearchHits,
     buildCardsKnowledgeSearchResults,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeSearch'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('Cards Knowledge search', () => {
     it('finds knowledge nodes by label, path, excerpt and tags', () => {

@@ -12,7 +12,7 @@ import {
     type CardsKnowledgeNode,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
 import { buildCardsKnowledgePanelRelations } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgePanelRelations'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('CardsKnowledgeInfoPanel', () => {
     it('renders native knowledge metadata for document nodes', () => {

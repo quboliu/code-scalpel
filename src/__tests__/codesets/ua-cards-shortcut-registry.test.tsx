@@ -9,7 +9,7 @@ import {
     formatCardsShortcut,
     isCardsTextEntryTarget,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsShortcutRegistry'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('cardsShortcutRegistry', () => {
     it('formats primary shortcuts by platform', () => {

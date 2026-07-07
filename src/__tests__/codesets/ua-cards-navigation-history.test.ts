@@ -13,7 +13,7 @@ import {
     type CardsNavigationContext,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsNavigationHistory'
 import type { CardsFile, CardsGraphModel, CardsLayer, CardsPackage, CardsSelection, CardsSymbol } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 import type { CardsGraphViewMode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
 
 describe('cardsNavigationHistory', () => {

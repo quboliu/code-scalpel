@@ -6,7 +6,7 @@ import { CardsHeader } from '@/app/(dashboard)/codesets/[id]/graph/cards/compone
 import { getCardsAccent, getCardsThemePreset } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme'
 import type { CardsDiffOverlay } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
 import type { CardsGraphModel, CardsLayer, CardsPackage } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 import {
     ALL_CARDS_EDGE_CATEGORIES,
     INITIAL_COMPLEXITY_FILTERS,

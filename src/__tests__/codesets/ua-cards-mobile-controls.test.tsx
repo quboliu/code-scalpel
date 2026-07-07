@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CardsMobileControls } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsMobileControls'
 import type { CardsGraphModel, CardsLayer } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import type { CardsDiffOverlay } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 import type { CardsGraphViewMode } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
 import { CARDS_THEME_PRESETS } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme'
 

@@ -10,7 +10,7 @@ import type {
     CardsSymbol,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import { buildCardsExplainPrompt } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExplainContext'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('buildCardsExplainPrompt', () => {
     it('builds a package deep-dive prompt with cohesion, children, and relationships', () => {

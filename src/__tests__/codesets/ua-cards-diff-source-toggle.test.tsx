@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { CardsDiffToggle } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDiffToggle'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('CardsDiffToggle source editor', () => {
     it('opens the editable diff source panel and applies changed file text', () => {

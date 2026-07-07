@@ -4,7 +4,7 @@ import {
     buildCardsCommandActions,
     type CardsCommandActionContext,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsCommandRegistry'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('cardsCommandRegistry', () => {
     it('builds the command palette actions in the existing order', () => {

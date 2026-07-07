@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createCardsKnowledgeGraph } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph'
 import { buildCardsKnowledgeSourceBadge } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeSourceBadge'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('buildCardsKnowledgeSourceBadge', () => {
     const locale = getCardsLocale('zh')

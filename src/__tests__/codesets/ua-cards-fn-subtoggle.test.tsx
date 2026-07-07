@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CardsDetailLevelToggle } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDetailLevelToggle'
 import { isFunctionSymbolKind } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDetailLevel'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 // ---------------------------------------------------------------------------
 // isFunctionSymbolKind

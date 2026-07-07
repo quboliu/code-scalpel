@@ -11,7 +11,7 @@ import type {
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
 import type { CardsDiffOverlay } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay'
 import { buildCardsTourSteps } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsTour'
-import { getCardsLocale } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/locales'
+import { getCardsLocale } from './helpers/cardsLocale'
 
 describe('Cards ProjectOverviewPanel diff summary', () => {
     it('renders real project metadata when the model provides UA project meta', () => {
