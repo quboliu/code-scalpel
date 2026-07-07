@@ -1,5 +1,7 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: generation
 
+// TODO: migrate to gen type when spec aligns —— gen 的 GenerationDiagramSetSummary 中
+// slug 为可选（手写为必填），且被下方 GenerationRun 依赖，先保留手写版本。
 export interface GenerationDiagramSetSummary {
     id: string;
     name: string;
@@ -10,6 +12,8 @@ export interface GenerationDiagramSetSummary {
     version_title?: string;
 }
 
+// TODO: migrate to gen type when spec aligns —— gen 的 status 为宽 string，手写窄化为具体状态
+// 联合类型且被下方 GenerationRun 依赖，先保留手写版本。
 export interface GenerationSourceJobSummary {
     id: string;
     status: 'pending' | 'processing' | 'success' | 'failed' | 'timeout';
@@ -18,6 +22,10 @@ export interface GenerationSourceJobSummary {
     completed_at?: string;
 }
 
+// TODO: migrate to gen type when spec aligns —— gen 的 GenerationRunResponse.status 为宽
+// string，而本类型的 status 联合类型被 _components.tsx 的 switch/比较窄化消费
+// （getGenerationStatusIcon / canCancelRun / canRetryRun）；且内嵌上方两个尚未迁移的
+// summary 类型，先保留手写版本。
 export interface GenerationRun {
     id: string;
     project_id: string;

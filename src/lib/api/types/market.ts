@@ -7,6 +7,9 @@ export type MarketAssetTypeFilter = 'all' | MarketAssetKind
 
 export type MarketAssetSort = 'updated_at' | 'created_at' | 'name'
 
+// TODO: migrate to gen type when spec aligns —— gen 的 MarketAssetResponse 缺失
+// published_version_id / forked_from_id / forked_from_version_id 三个字段（spec 尚未补齐），
+// 手写版本先保留（当前调用点未消费这三个字段，但避免静默丢字段，遵循零功能损失原则）。
 export interface MarketAsset {
     kind: MarketAssetKind
     id: string

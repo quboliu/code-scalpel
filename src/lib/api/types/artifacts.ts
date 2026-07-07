@@ -1,17 +1,12 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: artifacts
+import type { components } from '@/lib/api-types.gen';
 import type { GenerationRun } from './generation';
 
-export interface WorkflowStep {
-    key: string;
-    label: string;
-    status: 'running' | 'success' | 'failed' | 'skipped' | string;
-    started_at?: string;
-    completed_at?: string;
-    duration_ms: number;
-    error?: string;
-    meta?: Record<string, unknown>;
-}
+export type WorkflowStep = components['schemas']['ArtifactReportWorkflowStep'];
 
+// TODO(codegen): 对应 gen ArtifactRunSummary；gen status/mode 为 string，
+// 手写侧引用 GenerationRun['status']/['mode'] 窄化字面量联合，被
+// codesets/[id]/artifacts/[artifactId]/page.tsx 的 getTranslatedRunStatus 依赖，保留手写。
 export interface ArtifactRunSummary {
     id: string;
     status: GenerationRun['status'];
@@ -26,6 +21,8 @@ export interface ArtifactRunSummary {
     completed_at?: string;
 }
 
+// TODO(codegen): 对应 gen ArtifactResponse；因 run 依赖上方保留手写的 ArtifactRunSummary
+// （窄化 status/mode），保留手写。
 export interface Artifact {
     id: string;
     generation_run_id: string;
@@ -46,6 +43,8 @@ export interface Artifact {
     run?: ArtifactRunSummary;
 }
 
+// TODO(codegen): 对应 gen ArtifactLineageResponse；因 artifacts 依赖上方保留手写的 Artifact
+// （避免与 gen 内嵌 ArtifactResponse 的 run.status 宽化字符串产生同名不一致），保留手写。
 export interface ArtifactLineageResponse {
     selected_artifact_id: string;
     root_artifact_id: string;
@@ -53,13 +52,10 @@ export interface ArtifactLineageResponse {
     total: number;
 }
 
-export interface ArtifactContentResponse {
-    artifact_id: string;
-    storage: 'inline' | 's3';
-    inline_content?: string;
-    object_key?: string;
-}
+export type ArtifactContentResponse = components['schemas']['ArtifactContentResponse'];
 
+// TODO(codegen): 对应 gen ArtifactFeedbackResponse；gen feedback_type 为 string，手写侧窄化
+// 字面量联合被 artifacts/[artifactId]/page.tsx 的反馈表单 useState/<select> 依赖，保留手写。
 export interface ArtifactFeedback {
     id: string;
     generation_run_id: string;
@@ -72,96 +68,20 @@ export interface ArtifactFeedback {
     created_at: string;
 }
 
-export interface ArtifactReportDataSource {
-    key: string;
-    label: string;
-    description?: string;
-}
+export type ArtifactReportDataSource = components['schemas']['ArtifactReportDataSource'];
 
-export interface ArtifactReportContextItem {
-    source_type: string;
-    source_key: string;
-    title?: string;
-    score?: number;
-    order_no: number;
-}
+export type ArtifactReportContextItem = components['schemas']['ArtifactReportContextItem'];
 
-export interface ArtifactReportEvidenceFile {
-    file_path: string;
-    title?: string;
-    reason?: string;
-    start_line?: number;
-    end_line?: number;
-    score?: number;
-    source_kinds?: string[];
-    excerpt?: string;
-    is_truncated?: boolean;
-}
+export type ArtifactReportEvidenceFile = components['schemas']['ArtifactReportEvidenceFile'];
 
-export interface ArtifactReportEvidenceCoverage {
-    enabled: boolean;
-    candidate_hits: number;
-    snippet_count: number;
-    files: ArtifactReportEvidenceFile[];
-}
+export type ArtifactReportEvidenceCoverage = components['schemas']['ArtifactReportEvidenceCoverage'];
 
-export interface ArtifactReportResponse {
-    artifact_id: string;
-    generation_run_id: string;
-    filename: string;
-    markdown: string;
-    data_sources: ArtifactReportDataSource[];
-    context_items: ArtifactReportContextItem[];
-    evidence_coverage: ArtifactReportEvidenceCoverage;
-    workflow_steps: WorkflowStep[];
-    generated_at: string;
-    parent_artifact_id?: string;
-    version_no: number;
-}
+export type ArtifactReportResponse = components['schemas']['ArtifactReportResponse'];
 
-export interface ArtifactTrackRun {
-    id: string;
-    project_id: string;
-    analysis_version: string;
-    track: 'enrich' | 'lexicon' | 'profile' | 'diagram' | string;
-    status: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | string;
-    attempt: number;
-    error_message?: string;
-    space_item_id?: string;
-    lexicon_term_count?: number;
-    artifact_meta: Record<string, unknown>;
-    started_at?: string;
-    finished_at?: string;
-    updated_at: string;
-}
+export type ArtifactTrackRun = components['schemas']['ArtifactTrackRunResponse'];
 
-export interface ArtifactRunsResponse {
-    project_id: string;
-    analysis_version?: string;
-    overall_status: 'pending' | 'running' | 'succeeded' | 'failed' | 'partial' | string;
-    tracks: ArtifactTrackRun[];
-}
+export type ArtifactRunsResponse = components['schemas']['ArtifactRunsResponse'];
 
-export interface ArtifactProductStatusItem {
-    key: 'knowledge_graph' | 'profile' | 'lexicon' | 'diagram' | string;
-    label: string;
-    status: 'missing' | 'generating' | 'success' | 'failed' | string;
-    status_label: string;
-    detail?: string;
-    error_message?: string;
-    track?: string;
-    run_status?: string;
-    graph_version?: string;
-    layout_version?: string;
-    analysis_job_id?: string;
-    analysis_version?: string;
-    can_rerun: boolean;
-    updated_at?: string;
-    run?: ArtifactTrackRun;
-}
+export type ArtifactProductStatusItem = components['schemas']['ArtifactProductStatusItemResponse'];
 
-export interface ArtifactProductStatusResponse {
-    project_id: string;
-    items: ArtifactProductStatusItem[];
-    updated_at: string;
-}
+export type ArtifactProductStatusResponse = components['schemas']['ArtifactProductStatusResponse'];

@@ -1,52 +1,15 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: lexicon
+import type { components } from '@/lib/api-types.gen';
 
-export interface LexiconEvidence {
-    source: string;
-    node_id?: string;
-    file?: string;
-    start_line?: number;
-    end_line?: number;
-    anchor?: string;
-}
+// gen 命名为 LexiconEvidenceResponse，字段与手写逐字一致。
+export type LexiconEvidence = components['schemas']['LexiconEvidenceResponse'];
 
-export interface LexiconTerm {
-    id: string;
-    project_id: string;
-    analysis_version: string;
-    entry_kind: 'concept' | 'symbol' | string;
-    scope: 'project' | 'module' | 'file' | string;
-    scope_ref: string;
-    term: string;
-    category: 'concept' | 'method' | 'state' | 'methodology' | 'pattern' | string;
-    definition: string;
-    usage: string;
-    aliases: string[];
-    domain?: string;
-    evidence: LexiconEvidence[];
-    candidate_count: number;
-    updated_at: string;
-}
+// gen 命名为 LexiconTermResponse，字段与手写逐字一致（entry_kind/scope/category 收窄仅为
+// IDE 提示，本质等价于 string，调用点均为等值比较，兼容宽 string）。
+export type LexiconTerm = components['schemas']['LexiconTermResponse'];
 
-export interface LexiconExportFile {
-    space_item_id: string;
-    path: string;
-    mime_type?: string;
-    size?: number;
-}
+// gen 命名为 LexiconExportFileResponse，字段与手写逐字一致。
+export type LexiconExportFile = components['schemas']['LexiconExportFileResponse'];
 
-export interface LexiconListResponse {
-    terms: LexiconTerm[];
-    total: number;
-    page: number;
-    page_size: number;
-    facets: {
-        scopes: string[];
-        domains: string[];
-    };
-    exports: {
-        markdown?: LexiconExportFile;
-        csv?: LexiconExportFile;
-        symbols_markdown?: LexiconExportFile;
-        symbols_csv?: LexiconExportFile;
-    };
-}
+// spec 与手写逐字一致，迁移为生成别名。
+export type LexiconListResponse = components['schemas']['LexiconListResponse'];

@@ -1,21 +1,13 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: diagram-paradigms
+import type { components } from '@/lib/api-types.gen';
 
 // ---------- 图范式（Diagram Paradigm）类型 ----------
 // task 202606012100-phase-c-aggregation：Slice 2 后端 API 对应类型
 // TODO(diagram-paradigm S2b/S3): 绑定/消费 UI 组件留 S2b/S3 补充
-export interface DiagramParadigmVersion {
-    id: string;
-    template_id: string;
-    version_no: number;
-    body_markdown: string;
-    schema_version: number;
-    sample_context?: string;
-    status: string;
-    created_by?: string;
-    created_at: string;
-    updated_at: string;
-}
+export type DiagramParadigmVersion = components['schemas']['DiagramParadigmVersionResponse'];
 
+// TODO(codegen): 对应 gen DiagramParadigmTemplateResponse；gen 缺少 forked_from_id/
+// forked_from_version_id 字段，且 visibility/status 为 string（非窄化字面量），保留手写。
 export interface DiagramParadigmTemplate {
     id: string;
     slug: string;
@@ -34,6 +26,8 @@ export interface DiagramParadigmTemplate {
     updated_at: string;
 }
 
+// TODO(codegen): 对应 gen DiagramParadigmListItemResponse；gen 同样缺少 forked_from_id/
+// forked_from_version_id 字段，保留手写。
 export interface DiagramParadigmListItem {
     id: string;
     slug: string;
@@ -53,11 +47,15 @@ export interface DiagramParadigmListItem {
     updated_at: string;
 }
 
+// TODO(codegen): 对应 gen DiagramParadigmDetailResponse；因 template 依赖上方保留手写的
+// DiagramParadigmTemplate（gen 版本缺 forked_from_* 字段），保留手写。
 export interface DiagramParadigmDetail {
     template: DiagramParadigmTemplate;
     versions: DiagramParadigmVersion[];
 }
 
+// TODO(codegen): 对应 gen DiagramParadigmDistillRequest；gen target_template_id 允许
+// `| null`（手写侧仅 `| undefined`），保留手写以维持窄化写法。
 export interface DiagramParadigmDistillRequest {
     /** 目标引擎（必填，所有 source_diagram_ids 须同此引擎）*/
     engine: string;
@@ -67,6 +65,8 @@ export interface DiagramParadigmDistillRequest {
     name?: string;
 }
 
+// TODO(codegen): 对应 gen DiagramParadigmDistillResponse；template 依赖上方保留手写的
+// DiagramParadigmTemplate，保留手写。
 export interface DiagramParadigmDistillResponse {
     template: DiagramParadigmTemplate;
     version: DiagramParadigmVersion;
@@ -76,6 +76,7 @@ export interface DiagramParadigmDistillResponse {
 }
 
 /** DiagramSet↔图范式 绑定状态（ADR 0014 §一 §6，Slice 3）。 */
+// TODO(codegen): 未找到对应 gen schema（绑定态接口尚未纳入 openapi），保留手写。
 export interface DiagramParadigmBindingResponse {
     /** 是否已绑定 */
     bound: boolean;

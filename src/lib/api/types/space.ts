@@ -1,5 +1,8 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: space
+import type { components } from '@/lib/api-types.gen';
 
+// TODO(codegen): 对应 gen SpaceNode；gen 的 type/file_kind 为 string（非窄化字面量枚举），
+// 且多出 size 字段（本类型未消费），保留手写窄化枚举版本。
 export interface SpaceNode {
     id?: string;
     name: string;
@@ -14,6 +17,7 @@ export interface SpaceNode {
  * Phase C1（只读汇聚）：跨项目 Space 文件条目，来自 GET /space/my-files。
  * task 202606012100-phase-c-aggregation。
  */
+// TODO(codegen): 对应 gen SpaceMyFileItem（schema 名不同）；file_kind 保留窄化字面量联合，保留手写。
 export interface SpaceFileItem {
     id: string;
     project_id: string;
@@ -24,6 +28,7 @@ export interface SpaceFileItem {
     updated_at: string;
 }
 
+// TODO(codegen): 对应 gen SpaceListMyFilesResponse（schema 名不同）；items 依赖上方保留手写的 SpaceFileItem，保留手写。
 export interface SpaceMyFilesResult {
     items: SpaceFileItem[];
     total: number;
@@ -31,12 +36,17 @@ export interface SpaceMyFilesResult {
     page_size: number;
 }
 
+// TODO(codegen): 对应 gen SpaceTreeResponse；root 依赖上方保留手写的窄化 SpaceNode，保留手写。
 export interface SpaceTreeResponse {
     root: SpaceNode;
     total_files: number;
     total_dirs: number;
 }
 
+// TODO(codegen): 对应 gen SpaceItemResponse；gen file_kind/storage_backend/source_kind 为 string
+// （非窄化字面量），多处调用点（SpaceShell.tsx、spaceStore.ts）依赖窄化 file_kind 做字面量赋值，
+// 直接别名会触发 "string 不可赋给字面量联合" 编译错误；gen 还多出 parent_id/metadata/
+// source_session_id/source_job_id/source_commit_hash 字段，手写侧多出 size_bytes。保留手写。
 export interface SpaceItem {
     id: string;
     project_id: string;
@@ -58,18 +68,11 @@ export interface SpaceItem {
     updated_at: string;
 }
 
-export interface SpaceRevision {
-    id: string;
-    item_id: string;
-    version_no: number;
-    size_bytes: number;
-    checksum_sha256: string;
-    encoding: string;
-    change_summary?: string;
-    created_by: string;
-    created_at: string;
-}
+export type SpaceRevision = components['schemas']['SpaceRevisionResponse'];
 
+// TODO(codegen): 对应 gen SpaceContentResponse；gen 版本内嵌 gen SpaceItemResponse（file_kind 为
+// string），而 api/domains/space.ts 的 createItem/mkdir/upload 等调用点依赖窄化 SpaceItem，
+// 直接别名触发 use-space-file.ts / spaceStore.ts 处 "string 不可赋给字面量联合" 编译错误。保留手写。
 export interface SpaceContentResponse {
     item: SpaceItem;
     revision?: SpaceRevision;
@@ -80,33 +83,9 @@ export interface SpaceContentResponse {
     is_binary: boolean;
 }
 
-export interface SpaceProfileStatus {
-    project_id: string;
-    profile_group_id?: string;
-    status: 'missing' | 'queued' | 'generating' | 'ready' | 'failed' | string;
-    translation_status: 'missing' | 'stale' | 'fresh' | string;
-    zh_item_id?: string;
-    en_item_id?: string;
-    zh_revision_id?: string;
-    en_revision_id?: string;
-    latest_session_id?: string;
-    latest_source_job_id?: string;
-    latest_commit_hash?: string;
-    error_message?: string;
-    generated_at?: string;
-    updated_at?: string;
-    is_stale?: boolean;
-    can_retry?: boolean;
-    last_phase?: string;
-    last_error?: string;
-}
+export type SpaceProfileStatus = components['schemas']['SpaceProfileStatusResponse'];
 
-export interface SpaceProfileCardResponse {
-    status: SpaceProfileStatus;
-    found: boolean;
-    item?: SpaceItem;
-    content?: SpaceContentResponse;
-}
+export type SpaceProfileCardResponse = components['schemas']['SpaceProfileCardResponse'];
 
 export interface SpaceProfileTriggerResponse {
     status: SpaceProfileStatus;

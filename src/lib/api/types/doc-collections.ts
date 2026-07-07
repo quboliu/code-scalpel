@@ -1,5 +1,8 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: doc-collections
+import type { components } from '@/lib/api-types.gen';
 
+// TODO: migrate to gen type when spec aligns —— gen 的 DocCollectionResponse 缺失
+// visibility 字段（spec 尚未补齐该属性），手写版本先保留。
 export interface DocumentCollection {
     id: string;
     owner_id: string;
@@ -13,10 +16,5 @@ export interface DocumentCollection {
     updated_at: string;
 }
 
-export interface DocumentTagCount {
-    name: string;
-    count: number;
-    // Task 202605240500-doc-collections-pr2：来自 tag_metadata LEFT JOIN
-    namespace?: 'user' | 'auto';
-    color?: string; // 空表示前端 fallback tagColor() hash 配色
-}
+// gen 命名为 DocCollectionTagCount，字段与手写逐字一致。
+export type DocumentTagCount = components['schemas']['DocCollectionTagCount'];

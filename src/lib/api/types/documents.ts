@@ -1,7 +1,11 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: documents
+import type { components } from '@/lib/api-types.gen';
 import type { AssetVisibility } from './shared';
 import type { BoundParadigmSummary, ParadigmDoc } from './doc-creation';
 
+// TODO(codegen): 对应 gen DocCollectionDocumentResponse；gen 缺少 bound_template_version_id/
+// forked_from_id/forked_from_version_id 字段（手写侧多出），且 visibility 为 string
+// （非窄化字面量），保留手写。
 export interface DocumentItem {
     id: string;
     collection_id: string;
@@ -32,34 +36,14 @@ export interface DocumentItem {
     updated_at: string;
 }
 
-export interface DocumentPreviewImage {
-    index: number;
-    url: string;
-    alt?: string;
-    title?: string;
-    caption?: string;
-    description?: string;
-    description_source: 'caption' | 'alt' | 'nearby_text' | 'filename' | 'empty' | string;
-}
+export type DocumentPreviewImage = components['schemas']['DocCollectionPreviewImage'];
 
-export interface DocumentPreviewMetadata {
-    summary: string;
-    summary_source: 'llm' | 'attachment' | 'heuristic' | 'empty' | string;
-    images: DocumentPreviewImage[];
-}
+export type DocumentPreviewMetadata = components['schemas']['DocCollectionPreviewResponse'];
 
-export interface DocumentExtractionWorkflow {
-    slug: string;            // structure | format | reasoning
-    name: string;
-    description: string;
-    icon: string;
-    output_shape: string[];
-    system_prompt: string;
-    bound_to: string;        // "document"
-    llm_provider: string;
-    llm_model: string;
-}
+export type DocumentExtractionWorkflow = components['schemas']['DocCollectionExtractionWorkflowInfo'];
 
+// TODO(codegen): 对应 gen DocCollectionTemplateBindingResponse；gen 的 template/paradigm 字段
+// 分别丢失了 BoundParadigmSummary/ParadigmDoc 的具体形状（paradigm 退化为不透明 object），保留手写。
 export interface DocumentParadigmBinding {
     bound: boolean;
     bound_template_version_id?: string;
@@ -72,6 +56,7 @@ export interface DocumentParadigmBinding {
     latest_version_no?: number;
 }
 
+// TODO(codegen): 未找到对应 gen schema（发布态子集未拆出独立 schema），保留手写。
 export interface DocumentPublishState {
     id: string;
     visibility?: AssetVisibility;

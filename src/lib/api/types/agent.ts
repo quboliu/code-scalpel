@@ -1,4 +1,5 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: agent
+import type { components } from '@/lib/api-types.gen';
 
 export type MemoryScope = 'user' | 'project'
 
@@ -6,6 +7,9 @@ export type MemoryKind = 'preference' | 'insight' | 'correction' | 'conclusion' 
 
 export type MemorySource = 'auto' | 'confirmed'
 
+// TODO(codegen): 后端有两套并存的 memory DTO —— 旧版 `MemoryEntry`（type/last_used/无 scope）
+// 与 Postgres 版 `PgMemoryResponse`（kind/scope/source/last_used_at）。手写类型把两者字段拍平
+// 成全 optional 以兼容两种返回形状；gen 侧无法用单个 schema 别名表达，保留手写。
 export interface AgentMemoryEntry {
     id: string;
     type?: string;
@@ -25,33 +29,17 @@ export interface AgentMemoryEntry {
     use_count: number;
 }
 
-export interface ProviderInfo {
-    name: string;
-    model: string;
-    available: boolean;
-    supports_tool_use: boolean;
-    supports_streaming: boolean;
-    priority: number;
-    context_window_size?: number;
-}
+export type ProviderInfo = components['schemas']['ProviderInfo'];
 
-export interface ProviderTokenStats {
-    total_input: number;
-    total_output: number;
-    call_count: number;
-}
+export type ProviderTokenStats = components['schemas']['ProviderTokenStats'];
 
-export interface TokenStatsResponse {
-    total_input: number;
-    total_output: number;
-    by_provider: Record<string, ProviderTokenStats>;
-}
+export type TokenStatsResponse = components['schemas']['TokenStatsResponse'];
 
-export interface BindingDetail {
-    provider: string;
-    model: string;
-}
+export type BindingDetail = components['schemas']['BindingDetail'];
 
+// TODO(codegen): gen 对应 PublicGenerationSettings 多出必填 `vision` 字段（视觉模型开关），
+// 且 src/app/(dashboard)/tack/llm/page.tsx 的 DEFAULT_GENERATION 字面量尚未补上该字段，
+// 直接别名会导致该默认值编译失败；待补齐默认值后再切换。
 export interface RuntimeGenerationConfig {
     provider: string;
     model: string;
@@ -64,95 +52,30 @@ export interface RuntimeGenerationConfig {
     context_window_size: number;
 }
 
-export interface RuntimeEmbeddingConfig {
-    provider: string;
-    model: string;
-    base_url: string;
-    api_key_masked: string;
-    configured: boolean;
-    dimensions: number;
-    send_dimensions: boolean;
-}
+export type RuntimeEmbeddingConfig = components['schemas']['PublicEmbeddingSettings'];
 
-export type RuntimeGenerationConfigPatch = Partial<{
-    provider: string;
-    model: string;
-    base_url: string;
-    api_key: string;
-    max_tokens: number;
-    temperature: number;
-    timeout: string;
-    context_window_size: number;
-}>
+export type RuntimeGenerationConfigPatch = components['schemas']['GenerationPatch'];
 
-export type RuntimeEmbeddingConfigPatch = Partial<{
-    provider: string;
-    model: string;
-    base_url: string;
-    api_key: string;
-    dimensions: number;
-    send_dimensions: boolean;
-}>
+export type RuntimeEmbeddingConfigPatch = components['schemas']['EmbeddingPatch'];
 
-export interface AgentConfigResponse {
-    agent: {
-        max_steps: number;
-        step_timeout: string;
-        max_timeout: string;
-        token_budget: number;
-        max_parallel: number;
-        context_window_size: number;
-        reserved_output_tokens: number;
-        memory_enabled: boolean;
-        enable_evaluation: boolean;
-    };
-    generation: RuntimeGenerationConfig;
-    embedding?: RuntimeEmbeddingConfig;
-    config_source?: string;
-    config_updated_at?: string | null;
-    feature_flags: Record<string, unknown>;
-    providers?: ProviderInfo[];
-    bindings?: Record<string, BindingDetail>;
-    default_provider?: string;
-    token_stats?: TokenStatsResponse;
-}
+export type AgentConfigResponse = components['schemas']['AgentConfigResponse'];
 
-export interface ProvidersResponse {
-    providers: ProviderInfo[];
-    default: string;
-}
+export type ProvidersResponse = components['schemas']['ListProvidersResponse'];
 
-export interface ProviderBindingsResponse {
-    bindings: Record<string, BindingDetail>;
-    default_provider: string;
-}
+export type ProviderBindingsResponse = components['schemas']['ProviderBindingsResponse'];
 
-export interface ToolRoutesResponse {
-    routes: Record<string, BindingDetail>;
-    routable_tools: string[];
-}
+export type ToolRoutesResponse = components['schemas']['ToolRoutesResponse'];
 
-export interface AgentStrategyDetail {
-    name: string;
-    description: string;
-    steps: Array<{ tool_name: string; description: string; args_template: string }>;
-    prompt: string;
-}
+export type AgentStrategyDetail = components['schemas']['GetStrategyResponse'];
 
-export interface AgentToolMeta {
-    name: string;
-    description: string;
-    category: string;
-    parameters: Array<{ name: string; type: string; required: boolean; description: string; enum?: string[] }>;
-    is_read_only: boolean;
-    is_concurrency_safe: boolean;
-}
+export type AgentToolMeta = components['schemas']['ToolMeta'];
 
-export interface AgentSessionStart {
-    session_id: string;
-    status: string;
-}
+export type AgentSessionStart = components['schemas']['SessionAcceptedResponse'];
 
+// TODO(codegen): gen 对应 SessionResult 的 project_id 是 `string | null`（可为空），
+// 而本类型在 src/lib/tasks/useUnifiedTasks.ts 等消费点按非空 string 使用；
+// 且状态枚举拼写为 "canceled"（单 L）而非本项目统一使用的 "cancelled"（双 L）。
+// 两处均为真实契约差异，非可安全别名的情形，保留手写。
 export interface AgentSession {
     id: string;
     project_id: string;
@@ -171,49 +94,18 @@ export interface AgentSession {
     completed_at?: string;
 }
 
-export interface Skill {
-    id: string;
-    slug: string;
-    name: string;
-    description: string;
-    category: 'analysis' | 'generation' | 'exploration' | 'custom';
-    namespace?: 'doc' | 'common' | 'code' | 'draw' | 'system';
-    target_type: 'codeset' | 'document' | 'draw';
-    execution_mode: 'strategy' | 'freeform';
-    allowed_tools: string;
-    steps: string;
-    prompt: string;
-    config: string;
-    output_format: 'markdown_report' | 'artifact';
-    model_provider?: string;
-    model_name?: string;
-    icon?: string;
-    color?: string;
-    visibility: string;
-    owner_id?: string;
-    /** 复制到项目时绑定的代码集项目 ID；内置/全局技能为空。 */
-    project_id?: string;
-    status: string;
-    created_at: string;
-    updated_at: string;
-}
+export type Skill = components['schemas']['Skill'];
 
-export interface StrategyStep {
-    tool_name: string;
-    description: string;
-    args_template: string;
-}
+export type StrategyStep = components['schemas']['StrategyStepResponse'];
 
-export interface ToolInfo {
-    name: string;
-    description: string;
-    args: { name: string; type: string; required: boolean; description: string }[];
-    example?: string;
-}
+export type ToolInfo = components['schemas']['ToolInfo'];
 
 /**
  * Enhanced tool metadata — aligned with the refactored backend Tool interface.
  * Includes category, capability declarations, and typed parameters.
+ *
+ * NOTE: 与 `AgentToolMeta`（= gen `ToolMeta`，snake_case）不同——本类型是前端内部
+ * 使用的 camelCase 归一化形状（isReadOnly/isConcurrencySafe），无直接 gen 对应，保留手写。
  */
 export interface ToolMeta {
     name: string;
@@ -224,7 +116,7 @@ export interface ToolMeta {
     isConcurrencySafe?: boolean;
 }
 
-/** Node in the agent execution tree (sub-agent hierarchy). */
+/** Node in the agent execution tree (sub-agent hierarchy). 前端本地状态形状，无后端 schema 对应。 */
 export interface AgentNode {
     id: string;
     parentId: string | null;
@@ -235,13 +127,4 @@ export interface AgentNode {
     children: AgentNode[];
 }
 
-export interface AgentStep {
-    step_number: number;
-    step_type: string;
-    tool_name?: string;
-    tool_input?: string;
-    tool_output?: string;
-    reasoning?: string;
-    duration_ms: number;
-    status: string;
-}
+export type AgentStep = components['schemas']['StepResult'];

@@ -1,6 +1,8 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: diagram-sets
+import type { components } from '@/lib/api-types.gen';
 import type { AssetVisibility } from './shared';
 
+// TODO(codegen): 未找到对应 gen schema（DiagramSetResponse 未拆出发布态子集），保留手写。
 export interface DiagramSetPublishState {
     id: string;
     latest_version_no?: number;
@@ -10,6 +12,8 @@ export interface DiagramSetPublishState {
 }
 
 // templates → diagram-sets fusion M4 (task 202605182307)
+// TODO(codegen): 对应 gen DiagramSetResponse；gen 缺少 owner_id/summary/slug/status/
+// forked_from_version_id 字段（手写侧多出），保留手写。
 export interface DiagramSetDetail {
     id: string;
     owner_id: string;
@@ -37,23 +41,10 @@ export interface DiagramSetDetail {
     updated_at: string;
 }
 
-export interface DiagramSetVersion {
-    id: string;
-    diagram_set_id: string;
-    version_no: number;
-    title?: string;
-    system_prompt: string;
-    instruction_prompt: string;
-    content_schema: unknown;
-    template_body: string;
-    content_json?: unknown;
-    theme_config: unknown;
-    validation_rules: unknown;
-    is_default: boolean;
-    created_by?: string;
-    created_at: string;
-}
+export type DiagramSetVersion = components['schemas']['DiagramSetVersionResponse'];
 
+// TODO(codegen): 对应 gen DiagramSetBinding；gen 内嵌 DiagramSetBindingSummary.source_kind 为
+// string（非窄化字面量），保留手写窄化版本。
 export interface DiagramSetBinding {
     id: string;
     project_id: string;

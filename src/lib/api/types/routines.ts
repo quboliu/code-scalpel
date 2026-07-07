@@ -1,16 +1,21 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: routines
+import type { components } from '@/lib/api-types.gen';
 
 // 定时例程（Routine）类型 —— task 202606100327, ADR 0017
-export type RoutineKind = 'agentic' | 'handler'
+export type RoutineKind = components['schemas']['RoutineResponse']['kind']
 
-export type RoutineOrigin = 'system' | 'user' | 'cody'
+export type RoutineOrigin = components['schemas']['RoutineResponse']['origin']
 
-export type RoutineState = 'enabled' | 'paused' | 'completed'
+export type RoutineState = components['schemas']['RoutineResponse']['state']
 
-export type RoutineScheduleKind = 'cron' | 'interval' | 'once'
+export type RoutineScheduleKind = components['schemas']['RoutineResponse']['schedule_kind']
 
-export type RoutineRunStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'timeout'
+export type RoutineRunStatus = components['schemas']['RoutineRunResponse']['status']
 
+// TODO(codegen): gen RoutineResponse 的 next_run_at/last_run_at/project_id/repeat_times 等字段
+// 为 `T | null`（手写侧仅 `T | undefined`），直接别名会在多处调用点触发
+// "null 不可赋给 string | undefined" 编译错误（见 tasks/routines/[id]/page.tsx、routine-row.tsx）。
+// gen 还多出 enabled_toolsets 字段。保留手写。
 export interface Routine {
     id: string
     owner_id: string
@@ -39,60 +44,12 @@ export interface Routine {
     updated_at: string
 }
 
-export interface RoutineRun {
-    id: string
-    routine_id: string
-    user_id: string
-    trigger: 'scheduled' | 'manual'
-    status: RoutineRunStatus
-    session_id?: string
-    job_id?: string
-    started_at?: string
-    completed_at?: string
-    duration_ms: number
-    error_message?: string
-    output_summary?: string
-    created_at: string
-}
+export type RoutineRun = components['schemas']['RoutineRunResponse']
 
-export interface RecentRoutineRun extends RoutineRun {
-    routine_name: string
-    routine_origin: RoutineOrigin
-    routine_kind: RoutineKind
-}
+export type RecentRoutineRun = components['schemas']['RoutineRunWithRoutineResponse']
 
-export interface RoutineHandlerSpec {
-    key: string
-    title: string
-    description: string
-    params: { name: string; type: string; required: boolean; description: string; enum?: string[] }[]
-}
+export type RoutineHandlerSpec = components['schemas']['RoutineHandlerSpec']
 
-export interface RoutineCreateBody {
-    name: string
-    description?: string
-    kind: RoutineKind
-    prompt?: string
-    skills?: string[]
-    handler_key?: string
-    params?: Record<string, unknown>
-    enabled_toolsets?: string[]
-    project_id?: string
-    schedule_kind: RoutineScheduleKind
-    schedule_expr: string
-    timezone?: string
-    repeat_times?: number
-}
+export type RoutineCreateBody = components['schemas']['RoutineCreateRequest']
 
-export interface Hook {
-    id: string
-    owner_id: string
-    event_type: string
-    filter: string
-    target: 'script' | 'skill'
-    target_id: string
-    enabled: boolean
-    last_triggered_at?: string
-    created_at: string
-    updated_at: string
-}
+export type Hook = components['schemas']['Hook']

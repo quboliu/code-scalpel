@@ -1,4 +1,6 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: observability
+// TODO(codegen): openapi/openapi.yaml 当前 236 条路径里没有任何 /observability/* 端点
+// （后端未把这套只读监控面板纳入 OpenAPI 契约），gen 侧无对应 schema 可供别名，本文件全部保留手写。
 
 export interface ObservabilitySummary {
     projects_total: number;
