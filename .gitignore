@@ -10,8 +10,11 @@ callgraph_split/
 .api_key.*
 .env
 .env.*
+deployments/.env
 !.env.example
 !*.env.example
+!deployments/.env.example
+!deployments/.env.prod.example
 设计参照/
 
 # Build artifacts
