@@ -89,6 +89,4159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{id}/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trigger an analysis job for a project
+         * @description Creates a new analysis job. Fails with 409 if an active job already exists for the same project/language, or if the uploaded source archive is unchanged since the last successful analysis.
+         */
+        post: operations["createProjectJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a job by ID */
+        get: operations["getJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List jobs for a project */
+        get: operations["listProjectJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/files/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the file tree for a project */
+        get: operations["getProjectFileTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/files/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single file's content for a project */
+        get: operations["getProjectFileContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/code-annotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List code annotations for a project */
+        get: operations["listCodeAnnotations"];
+        put?: never;
+        /** Create a code annotation */
+        post: operations["createCodeAnnotation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/code-annotations/{annotationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a code annotation */
+        delete: operations["deleteCodeAnnotation"];
+        options?: never;
+        head?: never;
+        /** Update a code annotation */
+        patch: operations["updateCodeAnnotation"];
+        trace?: never;
+    };
+    "/hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List hooks owned by the current user */
+        get: operations["listHooks"];
+        put?: never;
+        /** Create a hook */
+        post: operations["createHook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a hook by ID */
+        get: operations["getHook"];
+        put?: never;
+        post?: never;
+        /** Delete a hook */
+        delete: operations["deleteHook"];
+        options?: never;
+        head?: never;
+        /** Update a hook */
+        patch: operations["updateHook"];
+        trace?: never;
+    };
+    "/projects/{id}/workspace/diagram-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List diagram-set bindings for a codeset workspace */
+        get: operations["listWorkspaceDiagramSetBindings"];
+        put?: never;
+        /** Bind a diagram set to a codeset workspace */
+        post: operations["bindWorkspaceDiagramSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/workspace/diagram-sets/{bindingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a diagram-set binding from a codeset workspace */
+        delete: operations["unbindWorkspaceDiagramSet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/lexicon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List lexicon terms for a project */
+        get: operations["listProjectLexicon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/market/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List community Market assets across all users
+         * @description Aggregates published/public assets across all users for all supported asset types (codeset, diagram, document, skill, diagram_paradigm).
+         */
+        get: operations["listMarketAssets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出当前用户的例程 */
+        get: operations["listRoutines"];
+        put?: never;
+        /** 手动建一条例程（origin=user） */
+        post: operations["createRoutine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routines/handlers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出可选的预制 handler 内核 */
+        get: operations["listRoutineHandlers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routines/runs/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出 owner 跨全部例程的最近运行（监控页 /tasks/all 第 6 源） */
+        get: operations["listRecentRoutineRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 取一条例程 */
+        get: operations["getRoutine"];
+        put?: never;
+        post?: never;
+        /** 删一条例程 */
+        delete: operations["deleteRoutine"];
+        options?: never;
+        head?: never;
+        /** 改一条例程；含 state 则启停 */
+        patch: operations["updateRoutine"];
+        trace?: never;
+    };
+    "/routines/{id}/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即手动触发一次 */
+        post: operations["triggerRoutine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routines/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复刻一条 public 预制例程为自己的私有副本 */
+        post: operations["forkRoutine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routines/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 返回一条例程的运行历史 */
+        get: operations["listRoutineRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 跨类型创意资产列表（diagram + doc） */
+        get: operations["listStudioAssets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** AI 辅助编辑（SSE 流式返回编辑建议） */
+        post: operations["studioEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 报告当前模型是否支持图像输入（用于前端切换图像捕获） */
+        get: operations["getStudioCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出 Studio 工作区树（扁平列表） */
+        get: operations["listStudioNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建 Studio 工作区文件夹 */
+        post: operations["createStudioFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建 Studio 草稿（Document/DiagramSet + 树节点） */
+        post: operations["createStudioDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/nodes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除 Studio 树节点（文件夹需 delete_ref 才级联删底层资产） */
+        delete: operations["deleteStudioNode"];
+        options?: never;
+        head?: never;
+        /** 重命名 / 移动 Studio 树节点 */
+        patch: operations["updateStudioNode"];
+        trace?: never;
+    };
+    "/diagrams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页列出 Diagram Set */
+        get: operations["listDiagramSets"];
+        put?: never;
+        /** 创建用户自建 Diagram Set */
+        post: operations["createDiagramSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagrams/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取一个 Diagram Set */
+        get: operations["getDiagramSet"];
+        put?: never;
+        post?: never;
+        /** 删除 Diagram Set */
+        delete: operations["deleteDiagramSet"];
+        options?: never;
+        head?: never;
+        /** 更新 Diagram Set 可变字段 */
+        patch: operations["updateDiagramSet"];
+        trace?: never;
+    };
+    "/diagrams/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布调用者当前最新版本 */
+        post: operations["publishDiagramSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagrams/{id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消发布 */
+        post: operations["unpublishDiagramSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagrams/{id}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 排队一次索引重建（LLM 自动打标 + embedding） */
+        post: operations["reindexDiagramSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagrams/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 对公开（builtin 或 published）Diagram Set 生成私有 fork 副本 */
+        post: operations["forkDiagramSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagrams/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 两路检索（引擎 / 标签 / 意图 LIKE，P1-γ 接入向量余弦） */
+        post: operations["searchDiagramSets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagrams/{id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 代理拉取预渲染缩略图（可选鉴权：匿名仅 builtin，登录按 owner 校验） */
+        get: operations["getDiagramSetThumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagrams/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出 Diagram Set 的历史版本（降序） */
+        get: operations["listDiagramSetVersions"];
+        put?: never;
+        /** 新增一个不可变版本 */
+        post: operations["createDiagramSetVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagrams/{id}/versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取一个具体版本 */
+        get: operations["getDiagramSetVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/document-collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出当前用户的文档集合 */
+        get: operations["listDocumentCollections"];
+        put?: never;
+        /** 创建文档集合 */
+        post: operations["createDocumentCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/document-collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取一个文档集合 */
+        get: operations["getDocumentCollection"];
+        put?: never;
+        post?: never;
+        /** 删除文档集合 */
+        delete: operations["deleteDocumentCollection"];
+        options?: never;
+        head?: never;
+        /** 更新文档集合 */
+        patch: operations["updateDocumentCollection"];
+        trace?: never;
+    };
+    "/document-collections/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出集合内的文档 */
+        get: operations["listCollectionDocuments"];
+        put?: never;
+        /** 在集合内创建文档 */
+        post: operations["createDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/document-collections/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 聚合列出集合内标签（含计数） */
+        get: operations["listCollectionTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/document-collections/{id}/tags/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除一个标签 */
+        delete: operations["deleteCollectionTag"];
+        options?: never;
+        head?: never;
+        /** 更新一个标签（改名 / 颜色 / 描述 / 命名空间） */
+        patch: operations["updateCollectionTag"];
+        trace?: never;
+    };
+    "/document-collections/{id}/tags/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 合并两个标签 */
+        post: operations["mergeCollectionTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 扁平 owner-scoped 文档列表（@document 候选浮层用） */
+        get: operations["listOwnedDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取一篇文档 */
+        get: operations["getDocument"];
+        put?: never;
+        post?: never;
+        /** 删除文档 */
+        delete: operations["deleteDocument"];
+        options?: never;
+        head?: never;
+        /** 部分更新文档 */
+        patch: operations["updateDocument"];
+        trace?: never;
+    };
+    "/documents/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取文档的紧凑阅读预览（摘要 + 图片列表） */
+        get: operations["getDocumentPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布文档当前正文 */
+        post: operations["publishDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消发布文档 */
+        post: operations["unpublishDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取文档的模板绑定状态 */
+        get: operations["getDocumentTemplateBinding"];
+        /** 设置 / 清除文档的模板绑定 */
+        put: operations["setDocumentTemplateBinding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/template/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 升级文档绑定到模板最新版本 */
+        post: operations["upgradeDocumentTemplateBinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 触发预定义文档分析工作流（structure/format/reasoning） */
+        post: operations["runDocumentExtraction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 置顶 / 取消置顶文档 */
+        post: operations["pinDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/auto-tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 调 LLM 抽取 3-5 个 auto 命名空间标签并合并 */
+        post: operations["runDocumentAutoTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 对公开已发布文档生成私有 fork 副本 */
+        post: operations["forkDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/document-extraction-workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 预定义文档分析 agent 清单（agent workbench 用） */
+        get: operations["listDocumentExtractionWorkflows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 公开 Articles 图库分页列表（免鉴权） */
+        get: operations["listPublicDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/generation/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出 codeset 下的生成运行 */
+        get: operations["listGenerationRuns"];
+        put?: never;
+        /** 为 codeset 创建一次生成运行 */
+        post: operations["createGenerationRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/generation/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取一次生成运行详情 */
+        get: operations["getGenerationRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/generation/runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消一次生成运行（仅 pending/running 可取消） */
+        post: operations["cancelGenerationRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/generation/runs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重试一次生成运行（须已到达终止态） */
+        post: operations["retryGenerationRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页列出 codeset 的生成产物；?view=runs 切换为产物轨运行视图 */
+        get: operations["listArtifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/artifacts/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取产物看板的产品级状态汇总 */
+        get: operations["getArtifactProductStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/artifacts/tracks/{track}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动重跑某一产物轨（enrich/lexicon/profile/diagram） */
+        post: operations["rerunArtifactTrack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取一个生成产物详情 */
+        get: operations["getArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取有序的产物血缘链 */
+        get: operations["getArtifactLineage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取产物正文内容（inline 或 s3 指针） */
+        get: operations["getArtifactContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载产物文件 */
+        get: operations["downloadArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取产物的溯源报告（合成 markdown + 证据） */
+        get: operations["getArtifactReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/report/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载产物的溯源报告文件 */
+        get: operations["downloadArtifactReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出对一个产物的反馈 */
+        get: operations["listArtifactFeedback"];
+        put?: never;
+        /** 提交对一个产物的反馈 */
+        post: operations["createArtifactFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 基于一个产物创建修订生成运行 */
+        post: operations["createArtifactRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/space/my-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 跨项目列出当前用户的 Space 文件（owner-scoped 只读汇聚） */
+        get: operations["listMySpaceFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/space/my-files/{itemId}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 将 Space markdown 文件按需提升为独立 Document */
+        post: operations["promoteSpaceFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取 codeset 的 Space 文件树 */
+        get: operations["getSpaceTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按路径读取一个 Space 文件的正文 */
+        get: operations["getSpaceContent"];
+        /** 更新一个 Space 文件的正文（乐观锁 base_revision_id） */
+        put: operations["updateSpaceContent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建一个 Space 文件 / 目录 */
+        post: operations["createSpaceItem"];
+        /** 删除一个 Space 文件 / 目录（含子树） */
+        delete: operations["deleteSpaceItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 直传上传一个 Space 文件（multipart/form-data） */
+        post: operations["uploadSpaceFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/upload/init": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 预上传握手（sha256 秒传去重 / 分配预签名 URL） */
+        post: operations["initSpaceUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/upload/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 完成预签名上传（校验对象存在 + 落 item/revision） */
+        post: operations["completeSpaceUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/items/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重命名 / 移动一个 Space 文件或目录（含子树） */
+        post: operations["renameSpaceItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/items/{itemId}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出一个 Space 条目的修订历史 */
+        get: operations["listSpaceItemRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/items/{itemId}/collab-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 签发短生命周期协作 JWT（供浏览器接入 Hocuspocus WS） */
+        get: operations["issueSpaceCollabToken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/profile-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取项目画像卡内容（zh/en） */
+        get: operations["getSpaceProfileCard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/space/profile-card/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取项目画像卡生成状态 */
+        get: operations["getSpaceProfileStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/space/collab/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 内部 webhook：Hocuspocus Database 扩展读取快照（X-Internal-Token 鉴权） */
+        get: operations["fetchSpaceCollabSnapshot"];
+        put?: never;
+        /** 内部 webhook：Hocuspocus Database 扩展写入快照（X-Internal-Token 鉴权） */
+        post: operations["storeSpaceCollabSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出图范式（可按引擎 / 名称模糊筛选） */
+        get: operations["listDiagramParadigms"];
+        put?: never;
+        /** 创建图范式 */
+        post: operations["createDiagramParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取图范式详情（含版本列表） */
+        get: operations["getDiagramParadigm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出图范式的版本 */
+        get: operations["listDiagramParadigmVersions"];
+        put?: never;
+        /** 新增图范式版本 */
+        post: operations["createDiagramParadigmVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms/{id}/default-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 设置图范式的默认版本 */
+        post: operations["setDiagramParadigmDefaultVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布图范式 */
+        post: operations["publishDiagramParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms/{id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消发布图范式 */
+        post: operations["unpublishDiagramParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 归档图范式 */
+        post: operations["archiveDiagramParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** fork 一个公开 / 系统图范式为私有副本 */
+        post: operations["forkDiagramParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diagram-paradigms/distill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 从既有 Diagram Set 蒸馏出图范式（新建或追加版本） */
+        post: operations["distillDiagramParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the full project graph
+         * @description Returns the project-wide node/edge graph (Neo4j-backed), bounded by max_nodes.
+         */
+        get: operations["getProjectGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the package-level graph for a project */
+        get: operations["getPackageGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/packages/{packageName}/structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the internal structure of a single package */
+        get: operations["getPackageStructure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Execute a raw Cypher query against the project graph
+         * @description Read-only escape hatch validated server-side. May be rate-limited (WithQueryRateLimit).
+         */
+        post: operations["executeGraphQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/qa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask an LLM question about the project graph
+         * @description Dual-mode endpoint. Default Accept returns a single JSON QAResponse. When the request sends `Accept: text/event-stream`, the response streams Server-Sent Events from the unified agent loop instead (event types include at least `tool`, `answer`, `panel`, `conversation`, and `error`; each event's `data` payload is a small JSON object specific to that event type).
+         */
+        post: operations["askGraphQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask an LLM to explain a subgraph
+         * @description Dual-mode endpoint. Default Accept returns a single JSON object with the explanation text. When the request sends `Accept: text/event-stream`, the response streams SSE token deltas instead (event types: `delta` with {content}, `done` with {}, `error` with {error}).
+         */
+        post: operations["explainGraph"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get graph schema introspection (labels, relationship types, property keys) */
+        get: operations["getGraphSchema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get graph-wide statistics (counts, density, average degree) */
+        get: operations["getGraphStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search graph entities (catalog-like search box) */
+        get: operations["searchGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/neighbors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a bounded one-hop expansion around one or more nodes */
+        get: operations["getGraphNeighbors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/subgraph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the induced subgraph for a bounded set of entity IDs */
+        get: operations["getGraphSubgraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/communities/{communityId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the top-degree members subgraph for a Louvain community */
+        get: operations["getGraphCommunityMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/cfg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the control-flow graph for a function */
+        get: operations["getFunctionCFG"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a file-scoped graph (declarations in one file plus their internal/external edges) */
+        get: operations["getFileGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/catalog/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get per-type entity counts for the project catalog */
+        get: operations["getCatalogSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/catalog/entity/{elementId}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single catalog entity and its relationships */
+        get: operations["getEntityRelations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List catalog entities of a given type, paginated */
+        get: operations["getCatalogEntities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/insights/drilldown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get click-through detail for a graph insight item */
+        get: operations["getGraphInsightDrilldown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get project-level graph hotspot insights */
+        get: operations["getGraphInsights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/layout/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger a rebuild of the project's deterministic map layout */
+        post: operations["rebuildGraphLayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/layout/communities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the L1 deterministic-map community view */
+        get: operations["getLayoutCommunities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the UA-shaped native CodeGraph read model for the Cards structural view
+         * @description Neo4j remains the single source of truth; this is an optional, budgeted projection. Supports conditional GET via ETag and transparent gzip when the client sends `Accept-Encoding: gzip`.
+         */
+        get: operations["getCardsUaCodeGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the UA-shaped native DomainGraph read model for the Cards domain view
+         * @description Neo4j remains the single source of truth; this is an optional derived read model.
+         */
+        get: operations["getCardsUaDomainGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/knowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the UA-shaped native KnowledgeGraph read model for the Cards knowledge view
+         * @description Neo4j remains the single source of truth; this is an optional derived read model.
+         */
+        get: operations["getCardsUaKnowledgeGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/map/insight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get or lazily generate an LLM explanation for a clicked map entity */
+        post: operations["getMapEntityInsight"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/map/geojson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the MapLibre GeoJSON render source for the city-map view
+         * @description Read-only projection of the already-baked layout (never recomputes layout). Supports conditional GET via ETag and transparent gzip when the client sends `Accept-Encoding: gzip`. Returns 404 when no layout has been built yet.
+         */
+        get: operations["getMapGeoJSON"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/map/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the active map version's tile manifest (protobuf)
+         * @description Dormant R2 tile-distribution path (frontend no longer consumes this; kept for forward compatibility). Body is a protobuf-serialized manifest, not JSON.
+         */
+        get: operations["getMapManifest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/map/tiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a batch of map tiles for given cells (protobuf)
+         * @description Dormant R2 tile-distribution path (frontend no longer consumes this; kept for forward compatibility). Body is a protobuf-serialized MapTileBatch, not JSON.
+         */
+        get: operations["getMapTiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List packages in a project (Agent graph navigation tool) */
+        get: operations["listGraphPackages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/package-contents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List declarations inside a package */
+        get: operations["listPackageContents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/entity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get comprehensive detail for a single entity */
+        get: operations["getEntityDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/file-declarations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all declarations in a file */
+        get: operations["getFileDeclarations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get import relationships for a package */
+        get: operations["getPackageImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/transitive-deps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get transitive dependencies of a package */
+        get: operations["getTransitiveDeps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/circular-deps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detect circular package dependencies */
+        get: operations["detectCircularDeps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/callers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get upstream callers of a function */
+        get: operations["getCallers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/callees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get downstream callees of a function */
+        get: operations["getCallees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/call-path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find the shortest call path between two functions */
+        get: operations["getCallPath"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/all-paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find all bounded paths between two entities
+         * @description Unlike its sibling analysis endpoints, this route is implemented through the graph explorer service (loadAccessibleProject-backed), so it additionally enforces project ownership and can return 403/404, unlike the other analysis/* endpoints which only check authentication.
+         */
+        get: operations["getGraphAllPaths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/call-hotspots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the most-called functions */
+        get: operations["getCallHotspots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluate the impact of modifying an entity */
+        get: operations["analyzeImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/implementations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get all types implementing an interface */
+        get: operations["getImplementations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/interfaces-of": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get all interfaces implemented by a type */
+        get: operations["getInterfacesOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/field-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get read/write access for a field or variable */
+        get: operations["getFieldAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/write-conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find fields written by multiple functions */
+        get: operations["detectWriteConflicts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/complexity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get functions ranked by cyclomatic complexity */
+        get: operations["getComplexityReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/dead-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find exported functions with no callers */
+        get: operations["detectDeadCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/coupling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get package coupling metrics (afferent/efferent coupling, instability) */
+        get: operations["getCouplingReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/goroutines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get goroutine launch points */
+        get: operations["getGoroutineLaunches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all analysis snapshots for a project */
+        get: operations["listSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/analysis/snapshots/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diff two analysis snapshots of the same project
+         * @description Snapshot IDs are resolved to their created_at timestamps via ListSnapshots, then delegated to the underlying time-window diff. If from equals to, an empty diff is returned without a snapshot lookup.
+         */
+        get: operations["getSnapshotDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the current user's bookmarks for a project */
+        get: operations["listGraphBookmarks"];
+        put?: never;
+        /**
+         * Create or upsert a bookmark
+         * @description Upserts by (user, project, node_qname); re-posting the same node_qname updates the existing row instead of erroring.
+         */
+        post: operations["createGraphBookmark"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/graph/bookmarks/{bookmarkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a bookmark */
+        delete: operations["deleteGraphBookmark"];
+        options?: never;
+        head?: never;
+        /** Update a bookmark */
+        patch: operations["updateGraphBookmark"];
+        trace?: never;
+    };
+    "/doc-creation/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List doc-creation drafts owned by or shared with the current user */
+        get: operations["listDocCreationDrafts"];
+        put?: never;
+        /** Create a new doc-creation draft */
+        post: operations["createDocCreationDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a doc-creation draft by ID */
+        get: operations["getDocCreationDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a doc-creation draft
+         * @description Only fields present in the request are applied. Setting markdown or content creates a new revision.
+         */
+        patch: operations["updateDocCreationDraft"];
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List revisions for a doc-creation draft */
+        get: operations["listDraftRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List change proposals for a doc-creation draft */
+        get: operations["listDraftProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a draft's current content to a prior revision */
+        post: operations["recoverDraftRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fork a new draft from a prior revision of a draft */
+        post: operations["forkDraftFromRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish a draft's current revision into a project Space */
+        post: operations["publishDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/dlp-scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a DLP (sensitive-data) scan against a draft */
+        post: operations["scanDraftDLP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/dlp-redact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan and optionally apply DLP redaction to a draft
+         * @description When apply=true, a new revision is created with the redacted markdown.
+         */
+        post: operations["redactDraftDLP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a reusable document template from a draft */
+        post: operations["createTemplateFromDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List collaborators on a draft */
+        get: operations["listDraftCollaborators"];
+        put?: never;
+        /** Add a collaborator to a draft */
+        post: operations["addDraftCollaborator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/collaborators/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a collaborator from a draft */
+        delete: operations["removeDraftCollaborator"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/drafts/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List comment threads on a draft */
+        get: operations["listDraftCommentThreads"];
+        put?: never;
+        /** Create a comment thread on a draft */
+        post: operations["createDraftCommentThread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List doc-creation documents (legacy alias for drafts)
+         * @description Compatibility alias kept for callers created before the draft API naming was separated from document-collection documents.
+         */
+        get: operations["listDocCreationDocuments"];
+        put?: never;
+        /** Create a doc-creation document (legacy alias for drafts) */
+        post: operations["createDocCreationDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/source-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List source documents readable by the current user
+         * @description Same readable document pool used by paradigm auto-select - non-archived documents owned by the user plus documents shared via collaborators.
+         */
+        get: operations["listDocCreationSourceDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a doc-creation document by ID (legacy alias for drafts) */
+        get: operations["getDocCreationDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a doc-creation document (legacy alias for drafts) */
+        patch: operations["updateDocCreationDocument"];
+        trace?: never;
+    };
+    "/doc-creation/documents/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List revisions for a document (legacy alias for drafts) */
+        get: operations["listDocCreationDocumentRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/documents/{id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List change proposals for a document (legacy alias for drafts) */
+        get: operations["listDocCreationDocumentProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a doc-creation generation plan
+         * @description Also accepts Composer @ references (codeset / diagram_set / writing_paradigm) and a slash-command invocation, folded into source_project_ids / document_template_version_id / plan_json.
+         */
+        post: operations["createDocCreationPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a doc-creation plan by ID */
+        get: operations["getDocCreationPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a doc-creation plan */
+        patch: operations["updateDocCreationPlan"];
+        trace?: never;
+    };
+    "/doc-creation/plans/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a doc-creation plan */
+        post: operations["confirmDocCreationPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/plans/{id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a document change proposal from a confirmed plan */
+        post: operations["generateDocCreationPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/plans/{id}/web-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a redacted web search (and optional snapshot) for a plan */
+        post: operations["runPlanWebSearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/plans/{id}/discover-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discover candidate source projects for a plan by keyword scoring */
+        post: operations["discoverPlanProjects"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List doc-creation presets owned by the current user */
+        get: operations["listDocCreationPresets"];
+        put?: never;
+        /**
+         * Create a doc-creation preset
+         * @description When from_plan_id is set, preset fields are copied from that owned plan; otherwise goal and the other plan-shaped fields are taken from the request.
+         */
+        post: operations["createDocCreationPreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/presets/{id}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Instantiate a new plan from a preset */
+        post: operations["useDocCreationPreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/presets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a doc-creation preset */
+        delete: operations["deleteDocCreationPreset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/proposals/{id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the full agent trace (session, steps, events, edges) behind a proposal */
+        get: operations["getProposalTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/proposals/{id}/diagrams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save one fenced diagram block from a proposal preview into the Diagram Sets asset library */
+        post: operations["saveProposalDiagramAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/proposals/{id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a document change proposal, creating a new document revision */
+        post: operations["applyProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/proposals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a document change proposal */
+        post: operations["rejectProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/web-snapshots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a web snapshot captured during plan web search */
+        get: operations["getWebSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List document templates visible to the current user
+         * @description q is optional and fuzzy-matches template/paradigm name (used by the @writing_paradigm reference picker).
+         */
+        get: operations["listDocCreationTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List writing paradigms (document templates) visible to the current user */
+        get: operations["listParadigms"];
+        put?: never;
+        /** Create a new writing paradigm (document template + initial version) */
+        post: operations["createParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a writing paradigm (document template) with its versions */
+        get: operations["getParadigm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigms/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List documents bound to a writing paradigm */
+        get: operations["listParadigmDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigms/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a new version of a writing paradigm */
+        post: operations["createParadigmVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigms/{id}/default-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the default version of a writing paradigm */
+        post: operations["setParadigmDefaultVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigms/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish a writing paradigm's default version */
+        post: operations["publishParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigms/{id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpublish a writing paradigm */
+        post: operations["unpublishParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigms/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive a writing paradigm */
+        post: operations["archiveParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/paradigm-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run one conversational turn of interactive paradigm authoring
+         * @description Auto-selects between distilling from source documents, auto-generating from scratch, or refining the current candidate markdown, depending on which fields are present. Nothing is persisted.
+         */
+        post: operations["paradigmTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/distill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Distill a writing paradigm (template + paradigm JSON) from source documents */
+        post: operations["distillParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/comments/{id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reply to a comment thread */
+        post: operations["replyCommentThread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doc-creation/comments/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve a comment thread */
+        post: operations["resolveCommentThread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/agent/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trigger a strategy-based agent analysis for a project
+         * @description Starts an asynchronous agent session that runs a named analysis strategy against the project. The session is created and returns immediately with status "pending"; progress must be polled via GET /agent/sessions/{sessionId} or streamed via GET /agent/sessions/{sessionId}/stream.
+         */
+        post: operations["analyzeProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/agent/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a free-form question against a project
+         * @description Starts an asynchronous agent session that answers a free-form question, optionally enriched with structured @ references and a / command invocation from the shared Composer (ADR 0015/0016). When conversation_id is a parseable UUID, the turn is persisted and reloaded as part of that cross-turn conversation; otherwise the ask is single-turn.
+         */
+        post: operations["askProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/agent/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a named skill against a project (unified skill-run endpoint)
+         * @description Unified endpoint for both analysis and generation skills. Looks up the skill by slug, builds a JSON input payload from the optional fields, and starts an asynchronous agent session.
+         */
+        post: operations["runProjectSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/agent/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recent agent sessions for a project
+         * @description Returns up to 20 most recent sessions owned by the current user for this project.
+         */
+        get: operations["listProjectAgentSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/agent/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List memory entries for a project
+         * @description Returns all legacy agent-facing memory entries recorded for this project and owner. Note the project id here is used as a raw path string and is not validated as a UUID at this layer.
+         */
+        get: operations["listProjectMemories"];
+        put?: never;
+        /**
+         * Create a project memory entry
+         * @description Saves a new legacy agent-facing memory entry (project_insight / analysis_pattern / entity_note) scoped to this project.
+         */
+        post: operations["createProjectMemory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/agent/memory/{memoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a project memory entry
+         * @description Deletes a legacy agent-facing memory entry by ID. Neither the project id nor memoryId is UUID-validated by this handler; both are passed through as opaque strings.
+         */
+        delete: operations["deleteProjectMemory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an agent session by ID
+         * @description Returns the current status, metrics, and (if finished) result text of a session owned by the current user.
+         */
+        get: operations["getAgentSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/sessions/{sessionId}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List execution steps of an agent session */
+        get: operations["listAgentSessionSteps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/sessions/{sessionId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream real-time agent session events over SSE
+         * @description Server-Sent Events stream. If the session is already terminal (status success/failed/ canceled), a single "session_done" event is written and the connection closes. Otherwise the handler subscribes to the session's live event channel and relays every event until a terminal event ("session_done" or "error") is emitted or the client disconnects. Event types observed in the implementation: step_start, step_complete, tool_use_start, tool_use, tool_result, text_delta, thinking_delta, tool_use_summary, context_compact, reactive_compact, max_tokens_continue, memory_recall, session_done, error. Each SSE frame is `event: <type>\ndata: <json>\n\n`; the JSON payload shape varies by event type (step_start/step_complete/session_done+error carry the typed StepStartData/ StepCompleteData/SessionDoneData payloads; the rest carry ad-hoc JSON objects) — payload shape per event type is not further formalized here.
+         */
+        get: operations["streamAgentSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/sessions/{sessionId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a running or pending agent session */
+        post: operations["cancelAgentSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/sessions/{sessionId}/save-as-deck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a finished session as a reusable skill
+         * @description Converts a completed session's plan/prompt into a new skill (deck) owned by the current user.
+         */
+        post: operations["saveAgentSessionAsSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/sessions/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active (pending/running) sessions across all projects
+         * @description Cross-project session list for the current user, used by the Task Center to show in-flight work.
+         */
+        get: operations["listActiveAgentSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List skills
+         * @description Returns skills. With no query parameters this returns the full unfiltered set (back-compat behavior). Any of target_type/engine/scope switches to the filtered path: scope values other than "all" (e.g. "available"/"mine"/"owner") restrict the result to system skills plus the caller's own skills.
+         */
+        get: operations["listSkills"];
+        put?: never;
+        /** Create a skill */
+        post: operations["createSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/skills/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a skill by slug */
+        get: operations["getSkillBySlug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/skills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update a skill
+         * @description Partial update. The request body is bound as an arbitrary JSON object; only the recognized keys documented in UpdateSkillRequest are applied (steps/allowed_tools/config are re-serialized to JSON strings before storage; namespace is normalized). Unrecognized keys are silently ignored.
+         */
+        put: operations["updateSkill"];
+        post?: never;
+        /** Delete (archive) a skill */
+        delete: operations["deleteSkill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/skills/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a skill
+         * @description Creates a copy of an existing skill owned by the current user. When project_id is set, the copy is bound to that codeset project as an editable, project-scoped skill.
+         */
+        post: operations["copySkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/skills/from-qa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a question/answer as a reusable freeform skill
+         * @description Creates a new freeform-execution-mode skill whose prompt is the given question, callable later like any other skill.
+         */
+        post: operations["saveQaAsSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List available agent tools
+         * @description Returns the enriched ToolMeta list when the executor exposes it (non-empty); otherwise falls back to the legacy ToolInfo list.
+         */
+        get: operations["listAgentTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/memory/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search memories by keyword across projects
+         * @description Searches legacy agent-facing memory entries for the current user. On any internal error this endpoint degrades to a 200 response with an empty memories list rather than an error status.
+         */
+        get: operations["searchAgentMemories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List memories across all projects
+         * @description When a Postgres memory store is configured (h.memory != nil), supports pagination/ filtering via limit/scope/kind/project_id/source and returns the richer PgMemoryResponse shape. When scope is omitted, kind/project_id/source are ignored and ListAll is used instead. When no Postgres memory store is configured, falls back to the legacy engine-based memory list (MemoryEntry shape), ignoring all query parameters, and degrades to an empty list on error instead of failing.
+         */
+        get: operations["listAllAgentMemories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/memory/{memoryId}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote a memory entry (e.g. from auto to confirmed)
+         * @description Requires the Postgres memory store to be configured.
+         */
+        post: operations["promoteAgentMemory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/memory/{memoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a memory entry (any project)
+         * @description Requires the Postgres memory store to be configured.
+         */
+        delete: operations["deleteAgentMemory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the current agent + AI runtime configuration
+         * @description Aggregates static agent execution settings, the effective (env-overridden-by-database) AI runtime snapshot, feature flags, and — when a multi-provider registry is configured — provider info, component bindings, default provider, and token usage stats.
+         */
+        get: operations["getAgentConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/config/generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update the generation (text LLM) runtime configuration
+         * @description Partial patch; only non-null fields are applied. Requires the runtime config store to be configured.
+         */
+        put: operations["updateAgentGenerationConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/config/embedding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update the embedding runtime configuration
+         * @description Partial patch; only non-null fields are applied. Requires the runtime config store to be configured.
+         */
+        put: operations["updateAgentEmbeddingConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/config/vision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update the vision (multimodal) runtime configuration
+         * @description Partial patch; only non-null fields are applied. Requires the runtime config store to be configured.
+         */
+        put: operations["updateAgentVisionConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/config/diagram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update the diagram runtime configuration
+         * @description Partial patch; only non-null fields are applied. Requires the runtime config store to be configured.
+         */
+        put: operations["updateAgentDiagramConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a single runtime feature flag */
+        put: operations["updateAgentFeatureFlag"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/strategies/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a named strategy's plan
+         * @description A strategy is the runtime form of a skill running in strategy mode (an ordered list of planned tool calls plus a synthesis prompt), derived on the fly from the matching Skill row.
+         */
+        get: operations["getAgentStrategy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List registered LLM providers
+         * @description Returns an empty list and empty default when no multi-provider registry is configured (does not error).
+         */
+        get: operations["listAgentProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/provider-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the current component to provider bindings
+         * @description Returns an empty map and empty default_provider when no multi-provider registry is configured (does not error). Bindable components are loop, synthesizer, evaluator, relay.
+         */
+        get: operations["getAgentProviderBindings"];
+        /**
+         * Update component to provider bindings
+         * @description Only affects new sessions; running sessions keep their current provider. Only bindings that fail are reported in the 400 response; bindings that succeed are still applied even when others fail.
+         */
+        put: operations["updateAgentProviderBindings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/tool-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Per-Tool LLM routing table
+         * @description Also returns the names of tools that implement LLMAwareTool (i.e. tools that are eligible to be routed). Returns empty results when no multi-provider registry is configured (does not error).
+         */
+        get: operations["getAgentToolRoutes"];
+        /**
+         * Update Per-Tool LLM routes
+         * @description A body value of "" (empty string) for a given tool removes that tool's route, falling back to the default provider. Bindings that succeed are still applied even when others fail (reported in the 400 response).
+         */
+        put: operations["updateAgentToolRoutes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cody/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message to Cody and start an agent session
+         * @description Starts (or continues, via conversation_id) an authenticated Cody conversation. Returns immediately with a session_id/conversation_id pair; the actual agent turn streams over GET /cody/stream/{sessionId}.
+         */
+        post: operations["codyChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cody/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recent Cody conversations for the current user
+         * @description Returns up to 50 most-recent conversations for the authenticated user's "cody" surface. An empty list is returned if the unified conversation store is unwired.
+         */
+        get: operations["listCodyConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cody/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a Cody conversation with its display messages */
+        get: operations["getCodyConversation"];
+        put?: never;
+        post?: never;
+        /** Delete a Cody conversation */
+        delete: operations["deleteCodyConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cody/stream/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream live events for an authenticated Cody session (SSE)
+         * @description Server-Sent Events stream for a Cody agent session. Only the session owner may subscribe (checked against the authenticated user ID); otherwise this reports 404 to avoid leaking session existence. If the session has already reached a terminal state, the final `session_done` event is written once and the connection closes. Otherwise, live events are relayed as they are emitted by the agent loop; the stream ends after a `session_done` or `error` event, or when the client disconnects.
+         */
+        get: operations["streamCodySession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cody/conversations/{id}/cancel/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a running Cody session
+         * @description Cancels an in-flight agent session owned by the current user. The conversation ID path segment is accepted for REST symmetry with the other conversation routes but is not consulted for authorization; only sessionId + the authenticated user ID are checked.
+         */
+        post: operations["cancelCodySession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cody/public/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message to the public (unauthenticated) Cody
+         * @description Unauthenticated Cody entry point, rate-limited per client IP. Runs under a fixed anonymous public-Cody user; no conversation history is exposed back to the caller (no conversation_id in the response, and there is no public equivalent of GET/DELETE /cody/conversations).
+         */
+        post: operations["publicCodyChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cody/public/stream/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream live events for a public Cody session (SSE)
+         * @description Server-Sent Events stream for a public (unauthenticated) Cody session, rate-limited per client IP. Streaming is only permitted for sessions owned by the fixed public Cody user; other sessions report 404. Same event/frame contract as the authenticated stream endpoint.
+         */
+        get: operations["streamPublicCodySession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -160,6 +4313,4167 @@ export interface components {
             total: number;
             page: number;
             page_size: number;
+        };
+        /** @description Optional analysis configuration for a job. */
+        AnalysisOptions: {
+            /**
+             * @description Call-graph construction algorithm.
+             * @enum {string}
+             */
+            algorithm?: "cha" | "rta" | "static" | "vta";
+            filter_stdlib?: boolean;
+        };
+        CreateJobRequest: {
+            /** @enum {string} */
+            language: "go" | "java" | "python" | "c" | "cpp" | "rust" | "typescript" | "polyglot";
+            /** @description Force re-analysis even if the source archive is unchanged. */
+            force?: boolean;
+            options?: components["schemas"]["AnalysisOptions"] | null;
+        };
+        JobResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            status: string;
+            job_type: string;
+            language: string;
+            commit_hash?: string;
+            analyzer_version?: string;
+            progress: number;
+            error_message?: string;
+            attempts: number;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        JobListResponse: {
+            jobs: components["schemas"]["JobResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description Returned when an active job already exists for the same project and language. */
+        ActiveJobConflictResponse: {
+            error: string;
+            existing_job: components["schemas"]["JobResponse"];
+        };
+        /** @description Returned when the uploaded source archive matches the last successful analysis input. */
+        SourceUnchangedConflictResponse: {
+            error: string;
+            /** @example source_unchanged */
+            error_code: string;
+            message: string;
+            current_source_id: string;
+            last_successful_job?: components["schemas"]["JobResponse"] | null;
+        };
+        FileNode: {
+            name: string;
+            path: string;
+            /** @enum {string} */
+            type: "file" | "dir";
+            /** Format: int64 */
+            size?: number;
+            children?: components["schemas"]["FileNode"][];
+        };
+        FileTreeResponse: {
+            root: components["schemas"]["FileNode"];
+            total_files: number;
+            total_dirs: number;
+        };
+        FileContentResponse: {
+            name: string;
+            extension: string;
+            path: string;
+            content: string;
+            /**
+             * @description Content encoding.
+             * @enum {string}
+             */
+            encoding: "utf-8" | "base64";
+            /** Format: int64 */
+            size: number;
+            line_count: number;
+            truncated: boolean;
+            is_binary: boolean;
+            decompiled: boolean;
+        };
+        CreateAnnotationRequest: {
+            file_path: string;
+            start_line: number;
+            end_line: number;
+            selected_text_hash?: string;
+            body_markdown: string;
+        };
+        /** @description All fields optional; only provided fields are updated. */
+        UpdateAnnotationRequest: {
+            file_path?: string | null;
+            start_line?: number | null;
+            end_line?: number | null;
+            selected_text_hash?: string | null;
+            body_markdown?: string | null;
+            status?: string | null;
+        };
+        CodeAnnotationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            file_path: string;
+            start_line: number;
+            end_line: number;
+            selected_text_hash?: string;
+            body_markdown: string;
+            status: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: uuid */
+            updated_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CodeAnnotationListResponse: {
+            items: components["schemas"]["CodeAnnotationResponse"][];
+            total: number;
+        };
+        Hook: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            event_type: string;
+            /** @description Canonicalized JSON filter, stored and returned as a JSON-encoded string (defaults to "{}"). */
+            filter: string;
+            /** @enum {string} */
+            target: "script" | "skill";
+            /** Format: uuid */
+            target_id: string;
+            enabled: boolean;
+            /** Format: date-time */
+            last_triggered_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CreateHookRequest: {
+            event_type: string;
+            /** @description Arbitrary JSON filter object; normalized server-side. Defaults to {} when omitted. */
+            filter?: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            target: "script" | "skill";
+            /** Format: uuid */
+            target_id: string;
+            /** @description Defaults to true when omitted. */
+            enabled?: boolean | null;
+        };
+        /** @description All fields optional; only provided fields are updated. */
+        UpdateHookRequest: {
+            event_type?: string | null;
+            filter?: {
+                [key: string]: unknown;
+            } | null;
+            /** @enum {string|null} */
+            target?: "script" | "skill" | null;
+            /** Format: uuid */
+            target_id?: string | null;
+            enabled?: boolean | null;
+        };
+        /** @description Compact diagram-set summary embedded in a binding list item. */
+        DiagramSetBindingSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            engine: string;
+            source_kind: string;
+        };
+        DiagramSetBinding: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            diagram_set_id: string;
+            /** Format: uuid */
+            version_id?: string;
+            /** Format: date-time */
+            created_at: string;
+            diagram_set?: components["schemas"]["DiagramSetBindingSummary"] | null;
+        };
+        BindDiagramSetRequest: {
+            /** Format: uuid */
+            diagram_set_id: string;
+        };
+        LexiconEvidenceResponse: {
+            source: string;
+            node_id?: string;
+            file?: string;
+            start_line?: number;
+            end_line?: number;
+            anchor?: string;
+        };
+        LexiconTermResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            analysis_version: string;
+            entry_kind: string;
+            scope: string;
+            scope_ref: string;
+            term: string;
+            category: string;
+            definition: string;
+            usage: string;
+            aliases: string[];
+            domain?: string;
+            evidence: components["schemas"]["LexiconEvidenceResponse"][];
+            candidate_count: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LexiconExportFileResponse: {
+            /** Format: uuid */
+            space_item_id: string;
+            path: string;
+            mime_type?: string;
+            /** Format: int64 */
+            size?: number;
+        };
+        LexiconExportsResponse: {
+            markdown?: components["schemas"]["LexiconExportFileResponse"] | null;
+            csv?: components["schemas"]["LexiconExportFileResponse"] | null;
+            symbols_markdown?: components["schemas"]["LexiconExportFileResponse"] | null;
+            symbols_csv?: components["schemas"]["LexiconExportFileResponse"] | null;
+        };
+        LexiconFacetResponse: {
+            scopes: string[];
+            domains: string[];
+        };
+        LexiconListResponse: {
+            terms: components["schemas"]["LexiconTermResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            page_size: number;
+            facets: components["schemas"]["LexiconFacetResponse"];
+            exports: components["schemas"]["LexiconExportsResponse"];
+        };
+        MarketAssetResponse: {
+            /** @enum {string} */
+            kind: "codeset" | "diagram" | "doc" | "skill" | "diagram_paradigm";
+            id: string;
+            title: string;
+            engine?: string;
+            /** Format: uuid */
+            owner_id: string;
+            description?: string;
+            summary?: string;
+            thumbnail?: string;
+            source?: string;
+            source_kind?: string;
+            tags?: string[];
+            visibility?: string;
+            icon?: string;
+            color?: string;
+            category?: string;
+            namespace?: string;
+            language?: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        MarketListAssetsResponse: {
+            items: components["schemas"]["MarketAssetResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        RoutineHandlerSpec: {
+            key: string;
+            title: string;
+            description: string;
+            params: components["schemas"]["RoutineParamSpec"][];
+        };
+        RoutineParamSpec: {
+            name: string;
+            /** @description string / integer / boolean / array */
+            type: string;
+            required: boolean;
+            description: string;
+            enum?: string[];
+        };
+        RoutineResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            origin: "system" | "user" | "cody";
+            /** @enum {string} */
+            visibility: "private" | "public";
+            /** Format: uuid */
+            forked_from_id?: string | null;
+            /** @enum {string} */
+            kind: "agentic" | "handler";
+            prompt?: string;
+            /** @description JSON-encoded []string of skill slugs */
+            skills?: string;
+            handler_key?: string;
+            /** @description JSON-encoded object */
+            params?: string;
+            /** @description JSON-encoded []string */
+            enabled_toolsets?: string;
+            /** @enum {string} */
+            side_effect_level: "A";
+            /** Format: uuid */
+            project_id?: string | null;
+            /** @enum {string} */
+            schedule_kind: "cron" | "interval" | "once";
+            schedule_expr: string;
+            timezone: string;
+            repeat_times?: number | null;
+            repeat_done: number;
+            /** @enum {string} */
+            state: "enabled" | "paused" | "completed";
+            /** Format: date-time */
+            next_run_at?: string | null;
+            /** Format: date-time */
+            last_run_at?: string | null;
+            consecutive_failures: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        RoutineCreateRequest: {
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            kind: "agentic" | "handler";
+            prompt?: string;
+            skills?: string[];
+            handler_key?: string;
+            params?: {
+                [key: string]: unknown;
+            };
+            enabled_toolsets?: string[];
+            /** Format: uuid */
+            project_id?: string | null;
+            /** @enum {string} */
+            schedule_kind: "cron" | "interval" | "once";
+            schedule_expr: string;
+            timezone?: string;
+            repeat_times?: number | null;
+        };
+        /** @description 部分更新；未提供的字段留原值 */
+        RoutineUpdateRequest: {
+            name?: string | null;
+            description?: string | null;
+            prompt?: string | null;
+            skills?: string[] | null;
+            params?: {
+                [key: string]: unknown;
+            } | null;
+            /** @enum {string|null} */
+            schedule_kind?: "cron" | "interval" | "once" | null;
+            schedule_expr?: string | null;
+            timezone?: string | null;
+            repeat_times?: number | null;
+            /**
+             * @description 提供则触发启停（SetState）
+             * @enum {string|null}
+             */
+            state?: "enabled" | "paused" | "completed" | null;
+        };
+        RoutineRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            routine_id: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @enum {string} */
+            trigger: "scheduled" | "manual";
+            /** @enum {string} */
+            status: "pending" | "running" | "success" | "failed" | "skipped" | "timeout";
+            /** Format: uuid */
+            session_id?: string | null;
+            /** Format: uuid */
+            job_id?: string | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            duration_ms: number;
+            error_message?: string;
+            output_summary?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description RoutineRunResponse 附带来源例程信息（routine_runs join routines） */
+        RoutineRunWithRoutineResponse: components["schemas"]["RoutineRunResponse"] & {
+            routine_name: string;
+            /** @enum {string} */
+            routine_origin: "system" | "user" | "cody";
+            /** @enum {string} */
+            routine_kind: "agentic" | "handler";
+        };
+        RoutineListResponse: {
+            routines: components["schemas"]["RoutineResponse"][];
+        };
+        RoutineListHandlersResponse: {
+            handlers: components["schemas"]["RoutineHandlerSpec"][];
+        };
+        RoutineListRunsResponse: {
+            runs: components["schemas"]["RoutineRunResponse"][];
+        };
+        RoutineListRecentRunsResponse: {
+            runs: components["schemas"]["RoutineRunWithRoutineResponse"][];
+        };
+        StudioAssetResponse: {
+            /** @enum {string} */
+            kind: "diagram" | "doc";
+            id: string;
+            title: string;
+            engine?: string;
+            /** @enum {string} */
+            status: "draft" | "published";
+            has_unpublished_changes: boolean;
+            label_ids: string[];
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        StudioListAssetsResponse: {
+            items: components["schemas"]["StudioAssetResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        StudioEditGeometry: {
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            /** Format: double */
+            w: number;
+            /** Format: double */
+            h: number;
+        };
+        StudioEditAnnotation: {
+            comment?: string;
+            mark_kind?: string;
+            geometry?: components["schemas"]["StudioEditGeometry"];
+            selected_text?: string | null;
+        };
+        StudioEditImage: {
+            media_type?: string;
+            data_base64?: string;
+        };
+        StudioEditRequest: {
+            file_type?: string;
+            engine?: string | null;
+            source?: string;
+            instruction?: string;
+            annotations?: components["schemas"]["StudioEditAnnotation"][];
+            images?: components["schemas"]["StudioEditImage"][];
+        };
+        /** @description POST /studio/edit 的 source.final SSE 事件负载 */
+        StudioEditResponse: {
+            /** @description DrawChat 兼容别名，等于 edited_source（当有值时） */
+            source?: string | null;
+            /** @description 视觉类文件类型（excalidraw/drawio）恒为 null */
+            edited_source?: string | null;
+            rationale?: string;
+            vision_used?: boolean;
+        };
+        StudioCapabilitiesResponse: {
+            vision: boolean;
+            model: string;
+        };
+        StudioCreateFolderRequest: {
+            /** Format: uuid */
+            parent_id?: string | null;
+            name: string;
+        };
+        StudioCreateDraftRequest: {
+            /** Format: uuid */
+            parent_id?: string | null;
+            /** @enum {string} */
+            kind: "document" | "diagram";
+            /** @description 留空默认 未命名 */
+            name?: string;
+            /**
+             * @description kind=diagram 时必填
+             * @enum {string}
+             */
+            engine?: "mermaid" | "d2" | "markmap" | "graphviz" | "plantuml" | "excalidraw" | "drawio";
+        };
+        StudioUpdateNodeRequest: {
+            name?: string;
+            /** @description json.RawMessage：字段缺失=不改父节点；显式 null=移到根；显式 uuid=重新挂载。 */
+            parent_id?: (string | null) | null;
+        };
+        StudioNodeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** Format: uuid */
+            parent_id?: string | null;
+            kind: string;
+            name: string;
+            /** Format: uuid */
+            ref_id?: string | null;
+            engine?: string | null;
+            sort_order: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        StudioListNodesResponse: {
+            nodes: components["schemas"]["StudioNodeResponse"][];
+        };
+        DiagramSetTagInput: {
+            tag: string;
+            /** Format: float */
+            weight?: number;
+        };
+        DiagramSetTagResponse: {
+            /** @enum {string} */
+            namespace: "user" | "auto";
+            tag: string;
+            /** Format: float */
+            weight: number;
+            locked: boolean;
+        };
+        DiagramSetCreateRequest: {
+            name: string;
+            /** @enum {string} */
+            engine: "mermaid" | "plantuml" | "graphviz" | "d2" | "markmap" | "excalidraw" | "drawio";
+            source: string;
+            ir?: {
+                [key: string]: unknown;
+            };
+            description?: string;
+            thumbnail?: string;
+            tags?: components["schemas"]["DiagramSetTagInput"][];
+        };
+        /** @description nil 字段留原值；tags 非 nil 则整体替换 user 命名空间标签 */
+        DiagramSetUpdateRequest: {
+            name?: string | null;
+            /** @enum {string|null} */
+            engine?: "mermaid" | "plantuml" | "graphviz" | "d2" | "markmap" | "excalidraw" | "drawio" | null;
+            source?: string | null;
+            ir?: {
+                [key: string]: unknown;
+            } | null;
+            description?: string | null;
+            thumbnail?: string | null;
+            tags?: components["schemas"]["DiagramSetTagInput"][] | null;
+        };
+        DiagramSetPublishRequest: {
+            expected_version_no: number;
+        };
+        DiagramSetSearchRequest: {
+            intent?: string;
+            /** @enum {string} */
+            engine?: "mermaid" | "plantuml" | "graphviz" | "d2" | "markmap" | "excalidraw" | "drawio";
+            tags?: string[];
+            /** Format: uuid */
+            style_ref_id?: string;
+            top_k?: number;
+        };
+        DiagramSetResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            engine: string;
+            source: string;
+            ir?: {
+                [key: string]: unknown;
+            };
+            description?: string;
+            /** @description 浏览器可用相对 URL，未渲染时为空 */
+            thumbnail?: string;
+            thumbnail_status?: string;
+            author?: string;
+            source_kind: string;
+            /** @enum {string} */
+            visibility: "private" | "public";
+            latest_version_no: number;
+            /** Format: uuid */
+            published_version_id: string | null;
+            has_unpublished_changes: boolean;
+            /** @description 调用者是否可编辑（owner 且非 builtin） */
+            can_edit: boolean;
+            /** Format: uuid */
+            forked_from_id?: string | null;
+            tags: components["schemas"]["DiagramSetTagResponse"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DiagramSetListResponse: {
+            items: components["schemas"]["DiagramSetResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        DiagramSetSearchMatch: {
+            diagram: components["schemas"]["DiagramSetResponse"];
+            scores: {
+                [key: string]: number;
+            };
+            /** Format: float */
+            final: number;
+        };
+        DiagramSetSearchResponse: {
+            matches: components["schemas"]["DiagramSetSearchMatch"][];
+        };
+        DiagramSetReindexResponse: {
+            job_id: string;
+            status: string;
+        };
+        DiagramSetCreateVersionRequest: {
+            title?: string;
+            system_prompt?: string;
+            instruction_prompt?: string;
+            content_schema?: {
+                [key: string]: unknown;
+            };
+            template_body?: string;
+            content_json?: {
+                [key: string]: unknown;
+            };
+            ir?: {
+                [key: string]: unknown;
+            };
+            theme_config?: {
+                [key: string]: unknown;
+            };
+            validation_rules?: {
+                [key: string]: unknown;
+            };
+            is_default?: boolean;
+        };
+        DiagramSetVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            diagram_set_id: string;
+            version_no: number;
+            title?: string;
+            system_prompt: string;
+            instruction_prompt: string;
+            content_schema: {
+                [key: string]: unknown;
+            };
+            template_body: string;
+            content_json?: {
+                [key: string]: unknown;
+            };
+            ir?: {
+                [key: string]: unknown;
+            };
+            theme_config: {
+                [key: string]: unknown;
+            };
+            validation_rules: {
+                [key: string]: unknown;
+            };
+            is_default: boolean;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        DiagramSetListVersionsResponse: {
+            versions: components["schemas"]["DiagramSetVersionResponse"][];
+            total: number;
+        };
+        DocCollectionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            name: string;
+            slug: string;
+            icon?: string;
+            description?: string;
+            sort_order: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DocCollectionListResponse: {
+            collections: components["schemas"]["DocCollectionResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        DocCollectionCreateRequest: {
+            name: string;
+            slug?: string;
+            icon?: string;
+            description?: string;
+        };
+        DocCollectionUpdateRequest: {
+            name?: string | null;
+            icon?: string | null;
+            description?: string | null;
+        };
+        DocCollectionCreateDocumentRequest: {
+            title: string;
+            icon?: string;
+            tags?: string[];
+            content?: {
+                [key: string]: unknown;
+            };
+            markdown?: string;
+            framework?: string | null;
+            /** Format: uuid */
+            parent_id?: string | null;
+        };
+        DocCollectionUpdateDocumentRequest: {
+            title?: string | null;
+            icon?: string | null;
+            tags?: string[] | null;
+            content?: {
+                [key: string]: unknown;
+            } | null;
+            markdown?: string | null;
+            framework?: string | null;
+            attachments?: {
+                [key: string]: unknown;
+            };
+            is_archived?: boolean | null;
+        };
+        DocCollectionTagCount: {
+            name: string;
+            /** Format: int64 */
+            count: number;
+            /** @enum {string} */
+            namespace?: "user" | "auto";
+            /** @description 空表示前端 fallback hash 配色 */
+            color?: string;
+        };
+        DocCollectionListTagsResponse: {
+            tags: components["schemas"]["DocCollectionTagCount"][];
+            total: number;
+        };
+        DocCollectionUpdateTagRequest: {
+            new_name?: string | null;
+            color?: string | null;
+            description?: string | null;
+            /** @enum {string|null} */
+            namespace?: "user" | "auto" | null;
+        };
+        DocCollectionMergeTagsRequest: {
+            from: string;
+            to: string;
+        };
+        DocCollectionPinRequest: {
+            is_pinned?: boolean;
+        };
+        DocCollectionPublishRequest: {
+            /** Format: uuid */
+            expected_revision_id?: string | null;
+        };
+        DocCollectionRunExtractionRequest: {
+            /** @enum {string} */
+            type: "structure" | "format" | "reasoning";
+        };
+        /** @description nil / 省略 / 空字符串 template_version_id 表示清除绑定 */
+        DocCollectionTemplateBindingRequest: {
+            /** Format: uuid */
+            template_version_id?: string | null;
+        };
+        DocCollectionBoundTemplateSummary: {
+            id: string;
+            name: string;
+            slug: string;
+        };
+        DocCollectionTemplateBindingResponse: {
+            bound: boolean;
+            /** Format: uuid */
+            bound_template_version_id?: string | null;
+            template?: components["schemas"]["DocCollectionBoundTemplateSummary"];
+            version_no?: number | null;
+            paradigm?: {
+                [key: string]: unknown;
+            } | null;
+            schema_version?: number | null;
+            is_outdated: boolean;
+            /** Format: uuid */
+            latest_version_id?: string | null;
+            latest_version_no?: number | null;
+        };
+        DocCollectionExtractionWorkflowInfo: {
+            /** @enum {string} */
+            slug: "structure" | "format" | "reasoning";
+            name: string;
+            description: string;
+            icon: string;
+            output_shape: string[];
+            system_prompt: string;
+            /** @enum {string} */
+            bound_to: "document";
+            llm_provider: string;
+            llm_model: string;
+        };
+        DocCollectionListExtractionWorkflowsResponse: {
+            workflows: components["schemas"]["DocCollectionExtractionWorkflowInfo"][];
+            total: number;
+        };
+        DocCollectionDocumentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            collection_id: string;
+            /** Format: uuid */
+            owner_id: string;
+            visibility: string;
+            /** Format: uuid */
+            parent_id?: string | null;
+            title: string;
+            icon?: string;
+            tags: string[];
+            content: {
+                [key: string]: unknown;
+            };
+            markdown?: string;
+            framework?: string;
+            attachments: {
+                [key: string]: unknown;
+            };
+            sort_order: number;
+            word_count: number;
+            is_archived: boolean;
+            is_pinned: boolean;
+            /** Format: uuid */
+            published_revision_id: string | null;
+            has_unpublished_changes: boolean;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            source_space_item_id?: string | null;
+        };
+        DocCollectionListDocumentsResponse: {
+            documents: components["schemas"]["DocCollectionDocumentResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        DocCollectionListPublicDocumentsResponse: {
+            documents: components["schemas"]["DocCollectionDocumentResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        DocCollectionPreviewImage: {
+            index: number;
+            url: string;
+            alt?: string;
+            title?: string;
+            caption?: string;
+            description?: string;
+            description_source: string;
+        };
+        DocCollectionPreviewResponse: {
+            summary: string;
+            summary_source: string;
+            images: components["schemas"]["DocCollectionPreviewImage"][];
+        };
+        GenerationCreateRunRequest: {
+            /** @enum {string} */
+            mode: "document" | "diagram";
+            target_kind: string;
+            /** Format: uuid */
+            diagram_set_id: string;
+            /** Format: uuid */
+            diagram_set_version_id: string;
+            reference_document_ids?: string[];
+            /** Format: uuid */
+            source_job_id?: string | null;
+            /** @enum {string} */
+            output_language?: "zh" | "en";
+            model_provider?: string;
+            model_name?: string;
+            request_config?: {
+                [key: string]: unknown;
+            };
+        };
+        GenerationDiagramSetSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug?: string;
+            engine: string;
+            /** Format: uuid */
+            version_id: string;
+            version_no: number;
+            version_title?: string;
+        };
+        GenerationSourceJobSummary: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            language: string;
+            commit_hash?: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+        };
+        GenerationRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            requested_by: string;
+            /** @enum {string} */
+            mode: "document" | "diagram";
+            target_kind: string;
+            status: string;
+            /** Format: uuid */
+            diagram_set_id: string;
+            /** Format: uuid */
+            diagram_set_version_id: string;
+            reference_document_ids?: string[];
+            /** Format: uuid */
+            source_job_id?: string | null;
+            source_fingerprint: string;
+            model_provider?: string;
+            model_name?: string;
+            /** @enum {string} */
+            output_language: "zh" | "en";
+            request_config: {
+                [key: string]: unknown;
+            };
+            context_plan: {
+                [key: string]: unknown;
+            };
+            error_message?: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            diagram_set?: components["schemas"]["GenerationDiagramSetSummary"];
+            source_job?: components["schemas"]["GenerationSourceJobSummary"];
+        };
+        GenerationRunListResponse: {
+            runs: components["schemas"]["GenerationRunResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        ArtifactRunSummary: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            mode: string;
+            target_kind: string;
+            /** Format: uuid */
+            diagram_set_id: string;
+            diagram_set_name: string;
+            diagram_set_slug?: string;
+            /** Format: uuid */
+            diagram_set_version_id: string;
+            diagram_set_version_no: number;
+            diagram_set_title?: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+        };
+        ArtifactResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            generation_run_id: string;
+            /** Format: uuid */
+            project_id: string;
+            artifact_type: string;
+            engine: string;
+            title: string;
+            summary?: string;
+            status: string;
+            object_key?: string;
+            preview_text?: string;
+            rendered_meta: {
+                [key: string]: unknown;
+            };
+            version_no: number;
+            /** Format: uuid */
+            parent_artifact_id?: string | null;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            run?: components["schemas"]["ArtifactRunSummary"];
+        };
+        ArtifactListResponse: {
+            artifacts: components["schemas"]["ArtifactResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        ArtifactTrackRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            analysis_version: string;
+            /** @enum {string} */
+            track: "enrich" | "lexicon" | "profile" | "diagram";
+            status: string;
+            attempt: number;
+            error_message?: string;
+            /** Format: uuid */
+            space_item_id?: string | null;
+            lexicon_term_count?: number;
+            artifact_meta: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ArtifactRunsResponse: {
+            /** Format: uuid */
+            project_id: string;
+            analysis_version?: string;
+            overall_status: string;
+            tracks: components["schemas"]["ArtifactTrackRunResponse"][];
+        };
+        ArtifactProductStatusItemResponse: {
+            key: string;
+            label: string;
+            status: string;
+            status_label: string;
+            detail?: string;
+            error_message?: string;
+            track?: string;
+            run_status?: string;
+            graph_version?: string;
+            layout_version?: string;
+            analysis_job_id?: string;
+            analysis_version?: string;
+            can_rerun: boolean;
+            /** Format: date-time */
+            updated_at?: string | null;
+            run?: components["schemas"]["ArtifactTrackRunResponse"];
+        };
+        ArtifactProductStatusResponse: {
+            /** Format: uuid */
+            project_id: string;
+            items: components["schemas"]["ArtifactProductStatusItemResponse"][];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ArtifactLineageResponse: {
+            /** Format: uuid */
+            selected_artifact_id: string;
+            /** Format: uuid */
+            root_artifact_id: string;
+            artifacts: components["schemas"]["ArtifactResponse"][];
+            total: number;
+        };
+        ArtifactContentResponse: {
+            /** Format: uuid */
+            artifact_id: string;
+            /** @enum {string} */
+            storage: "inline" | "s3";
+            inline_content?: string;
+            object_key?: string;
+        };
+        ArtifactReportDataSource: {
+            key: string;
+            label: string;
+            description?: string;
+        };
+        ArtifactReportContextItem: {
+            source_type: string;
+            source_key: string;
+            title?: string;
+            /** Format: double */
+            score?: number | null;
+            order_no: number;
+        };
+        ArtifactReportEvidenceFile: {
+            file_path: string;
+            title?: string;
+            reason?: string;
+            start_line?: number;
+            end_line?: number;
+            /** Format: double */
+            score?: number | null;
+            source_kinds?: string[];
+            excerpt?: string;
+            is_truncated?: boolean;
+        };
+        ArtifactReportEvidenceCoverage: {
+            enabled: boolean;
+            candidate_hits: number;
+            snippet_count: number;
+            files: components["schemas"]["ArtifactReportEvidenceFile"][];
+        };
+        ArtifactReportWorkflowStep: {
+            key: string;
+            label: string;
+            status: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: int64 */
+            duration_ms: number;
+            error?: string;
+            meta?: {
+                [key: string]: unknown;
+            };
+        };
+        ArtifactReportResponse: {
+            /** Format: uuid */
+            artifact_id: string;
+            /** Format: uuid */
+            generation_run_id: string;
+            filename: string;
+            markdown: string;
+            data_sources: components["schemas"]["ArtifactReportDataSource"][];
+            context_items: components["schemas"]["ArtifactReportContextItem"][];
+            evidence_coverage: components["schemas"]["ArtifactReportEvidenceCoverage"];
+            workflow_steps: components["schemas"]["ArtifactReportWorkflowStep"][];
+            /** Format: date-time */
+            generated_at: string;
+            /** Format: uuid */
+            parent_artifact_id?: string | null;
+            version_no: number;
+        };
+        ArtifactCreateFeedbackRequest: {
+            /** @enum {string} */
+            feedback_type: "useful" | "inaccurate" | "incomplete" | "broken_format" | "needs_revision";
+            rating?: number | null;
+            comment?: string;
+        };
+        ArtifactFeedbackResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            generation_run_id: string;
+            /** Format: uuid */
+            artifact_id: string;
+            /** Format: uuid */
+            user_id: string;
+            user_display_name?: string;
+            rating?: number | null;
+            feedback_type: string;
+            comment?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ArtifactFeedbackListResponse: {
+            feedback: components["schemas"]["ArtifactFeedbackResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        ArtifactCreateRevisionRequest: {
+            comment?: string;
+        };
+        ArtifactRevisionRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            requested_by: string;
+            mode: string;
+            target_kind: string;
+            status: string;
+            /** Format: uuid */
+            diagram_set_id: string;
+            /** Format: uuid */
+            diagram_set_version_id: string;
+            reference_document_ids?: string[];
+            /** Format: uuid */
+            source_job_id?: string | null;
+            source_fingerprint: string;
+            model_provider?: string;
+            model_name?: string;
+            output_language: string;
+            request_config: {
+                [key: string]: unknown;
+            };
+            context_plan: {
+                [key: string]: unknown;
+            };
+            error_message?: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            diagram_set?: components["schemas"]["ArtifactRevisionDiagramSetSummary"];
+            source_job?: components["schemas"]["ArtifactRevisionSourceJobSummary"];
+        };
+        ArtifactRevisionDiagramSetSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug?: string;
+            engine: string;
+            /** Format: uuid */
+            version_id: string;
+            version_no: number;
+            version_title?: string;
+        };
+        ArtifactRevisionSourceJobSummary: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            language: string;
+            commit_hash?: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+        };
+        SpaceErrorResponse: {
+            error: string;
+            error_code?: string;
+            details?: string;
+        };
+        SpaceNode: {
+            /** Format: uuid */
+            id?: string;
+            name: string;
+            path: string;
+            type: string;
+            file_kind?: string;
+            /** Format: int64 */
+            size?: number;
+            locale?: string;
+            children?: components["schemas"]["SpaceNode"][];
+        };
+        SpaceTreeResponse: {
+            root: components["schemas"]["SpaceNode"];
+            total_files: number;
+            total_dirs: number;
+        };
+        SpaceItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            parent_id?: string | null;
+            path: string;
+            name: string;
+            /** @enum {string} */
+            item_type: "file" | "directory";
+            file_kind: string;
+            mime_type?: string;
+            extension?: string;
+            storage_backend: string;
+            /** Format: uuid */
+            current_revision_id?: string | null;
+            source_kind: string;
+            /** Format: uuid */
+            source_session_id?: string | null;
+            /** Format: uuid */
+            source_job_id?: string | null;
+            source_commit_hash?: string;
+            profile_role?: string;
+            /** Format: uuid */
+            profile_group_id?: string | null;
+            locale?: string;
+            /** @enum {string} */
+            visibility: "project" | "private";
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SpaceRevisionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            item_id: string;
+            /** Format: uuid */
+            project_id: string;
+            version_no: number;
+            content_meta: {
+                [key: string]: unknown;
+            };
+            /** Format: int64 */
+            size_bytes: number;
+            checksum_sha256: string;
+            encoding: string;
+            change_summary?: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SpaceContentResponse: {
+            item: components["schemas"]["SpaceItemResponse"];
+            revision?: components["schemas"]["SpaceRevisionResponse"];
+            content: string;
+            encoding: string;
+            /** Format: int64 */
+            size: number;
+            line_count: number;
+            is_binary: boolean;
+        };
+        SpaceRenameItemRequest: {
+            from_path: string;
+            to_path: string;
+            /** Format: uuid */
+            expected_revision_id?: string | null;
+            overwrite?: boolean;
+            dry_run?: boolean;
+        };
+        SpaceListRevisionsResponse: {
+            revisions: components["schemas"]["SpaceRevisionResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        SpaceDeleteItemResponse: {
+            /** Format: int64 */
+            deleted_items: number;
+        };
+        SpaceRenameItemResponse: {
+            item: components["schemas"]["SpaceItemResponse"];
+            /** Format: int64 */
+            changed_items: number;
+            dry_run?: boolean;
+        };
+        SpaceCreateItemRequest: {
+            path: string;
+            /** @enum {string} */
+            item_type?: "file" | "directory";
+            content?: string;
+            /** @enum {string} */
+            visibility?: "project" | "private";
+            change_summary?: string;
+        };
+        SpaceUpdateContentRequest: {
+            /** Format: uuid */
+            base_revision_id?: string | null;
+            content?: string;
+            change_summary?: string;
+        };
+        SpaceCollabTokenResponse: {
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
+            ws_url?: string;
+        };
+        SpaceCollabSnapshotResponse: {
+            /** Format: uuid */
+            item_id: string;
+            ydoc_base64: string;
+            /** Format: uuid */
+            snapshot_revision_id?: string | null;
+            /** Format: int64 */
+            update_count: number;
+        };
+        SpaceCollabSnapshotRequest: {
+            /** Format: uuid */
+            item_id: string;
+            ydoc_base64: string;
+            markdown?: string;
+            /** Format: int64 */
+            update_count?: number;
+        };
+        SpaceCollabStoreResponse: {
+            snapshot_revision_id?: string;
+        };
+        SpaceUploadInitRequest: {
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+            mime_type?: string;
+            file_path: string;
+        };
+        SpaceUploadInitResponse: {
+            blob_id: string;
+            /** @description 秒传：blob 已存在 */
+            dedup: boolean;
+            upload_url?: string;
+            object_key?: string;
+            /** Format: date-time */
+            expires_at?: string;
+        };
+        SpaceUploadCompleteRequest: {
+            /** Format: uuid */
+            blob_id: string;
+            file_path: string;
+            /** @enum {string} */
+            visibility?: "project" | "private";
+            change_summary?: string;
+        };
+        SpaceUploadCompleteResponse: {
+            item: components["schemas"]["SpaceItemResponse"];
+            revision: components["schemas"]["SpaceRevisionResponse"];
+        };
+        SpaceProfileStatusResponse: {
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            profile_group_id?: string | null;
+            status: string;
+            translation_status: string;
+            /** Format: uuid */
+            zh_item_id?: string | null;
+            /** Format: uuid */
+            en_item_id?: string | null;
+            /** Format: uuid */
+            zh_revision_id?: string | null;
+            /** Format: uuid */
+            en_revision_id?: string | null;
+            /** Format: uuid */
+            latest_session_id?: string | null;
+            /** Format: uuid */
+            latest_source_job_id?: string | null;
+            latest_commit_hash?: string;
+            error_message?: string;
+            /** Format: date-time */
+            generated_at?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+            is_stale?: boolean;
+            can_retry?: boolean;
+            last_phase?: string;
+            last_error?: string;
+        };
+        SpaceProfileCardResponse: {
+            status: components["schemas"]["SpaceProfileStatusResponse"];
+            found: boolean;
+            item?: components["schemas"]["SpaceItemResponse"];
+            content?: components["schemas"]["SpaceContentResponse"];
+        };
+        SpacePromotedDocumentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            collection_id: string;
+            title: string;
+            markdown?: string;
+            word_count: number;
+            tags: string[];
+            content: {
+                [key: string]: unknown;
+            };
+            attachments: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            source_space_item_id?: string | null;
+            is_archived: boolean;
+            is_pinned: boolean;
+            has_unpublished_changes: boolean;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SpaceMyFileItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            project_name: string;
+            path: string;
+            name: string;
+            file_kind: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SpaceListMyFilesResponse: {
+            items: components["schemas"]["SpaceMyFileItem"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        DiagramParadigmCreateRequest: {
+            name: string;
+            slug?: string;
+            description?: string;
+            /** @description engine-bound 硬维度，必填 */
+            engine: string;
+            body_markdown?: string;
+        };
+        DiagramParadigmCreateVersionRequest: {
+            body_markdown?: string;
+            set_default?: boolean;
+        };
+        DiagramParadigmSetDefaultVersionRequest: {
+            /** Format: uuid */
+            version_id: string;
+        };
+        DiagramParadigmDistillRequest: {
+            /** @description 目标引擎；所有 source_diagram_ids 须同引擎 */
+            engine: string;
+            source_diagram_ids: string[];
+            /**
+             * Format: uuid
+             * @description 提供则往已有图范式追加新版本，否则新建
+             */
+            target_template_id?: string | null;
+            goal?: string;
+            name?: string;
+        };
+        DiagramParadigmTemplateResponse: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description?: string;
+            engine: string;
+            visibility: string;
+            /** Format: uuid */
+            owner_id?: string;
+            /** Format: uuid */
+            default_version_id?: string;
+            /** Format: uuid */
+            published_version_id?: string;
+            status: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DiagramParadigmVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            template_id: string;
+            version_no: number;
+            body_markdown: string;
+            schema_version: number;
+            sample_context?: string;
+            status: string;
+            /** Format: uuid */
+            created_by?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DiagramParadigmListItemResponse: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description?: string;
+            engine: string;
+            visibility: string;
+            /** Format: uuid */
+            owner_id?: string;
+            /** Format: uuid */
+            default_version_id?: string;
+            /** Format: uuid */
+            published_version_id?: string;
+            status: string;
+            default_version?: components["schemas"]["DiagramParadigmVersionResponse"];
+            /** Format: int64 */
+            versions_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DiagramParadigmDetailResponse: {
+            template: components["schemas"]["DiagramParadigmTemplateResponse"];
+            versions: components["schemas"]["DiagramParadigmVersionResponse"][];
+        };
+        DiagramParadigmListResponse: {
+            paradigms: components["schemas"]["DiagramParadigmListItemResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        DiagramParadigmDistillResponse: {
+            template: components["schemas"]["DiagramParadigmTemplateResponse"];
+            version: components["schemas"]["DiagramParadigmVersionResponse"];
+            candidate_markdown: string;
+            created_template: boolean;
+            notice: string;
+        };
+        /** @description Public graph node DTO; layout fields are promoted from Neo4j properties. */
+        GraphNode: {
+            id: string;
+            type: string;
+            name: string;
+            properties?: {
+                [key: string]: unknown;
+            };
+            /** Format: double */
+            layout_x: number | null;
+            /** Format: double */
+            layout_y: number | null;
+            community_id: string;
+            layout_version: string;
+        };
+        GraphEdge: {
+            source: string;
+            target: string;
+            type: string;
+            properties?: {
+                [key: string]: unknown;
+            };
+        };
+        GraphResponse: {
+            nodes: components["schemas"]["GraphNode"][];
+            edges: components["schemas"]["GraphEdge"][];
+            total_nodes: number;
+            total_edges: number;
+            graph_version: string;
+            layout_version: string;
+        };
+        LayoutCommunity: {
+            id: string;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            node_count: number;
+            /** Format: double */
+            internal_weight: number;
+            /** Format: double */
+            external_weight: number;
+        };
+        LayoutCommunityEdge: {
+            community_a: string;
+            community_b: string;
+            semantic_class: string;
+            edge_count: number;
+        };
+        LayoutCommunitiesResponse: {
+            graph_version: string;
+            layout_version: string;
+            communities: components["schemas"]["LayoutCommunity"][];
+            community_edges: components["schemas"]["LayoutCommunityEdge"][];
+        };
+        LayoutRebuildResponse: {
+            /** @enum {string} */
+            status: "started" | "already_running";
+        };
+        GraphInsightsSummary: {
+            packages: number;
+            functions: number;
+            methods: number;
+            calls: number;
+            references: number;
+            reads: number;
+            writes: number;
+        };
+        GraphHotspotItem: {
+            id?: string;
+            name: string;
+            qualified_name?: string;
+            file?: string;
+            node_type?: string;
+            entity_count: number;
+            incoming_calls: number;
+            outgoing_calls: number;
+            references: number;
+            score: number;
+        };
+        GraphCallPairItem: {
+            source: string;
+            target: string;
+            calls: number;
+            score: number;
+        };
+        GraphCycleItem: {
+            left: string;
+            right: string;
+            calls_left: number;
+            calls_right: number;
+            score: number;
+        };
+        GraphInsightsResponse: {
+            summary: components["schemas"]["GraphInsightsSummary"];
+            hot_libraries: components["schemas"]["GraphHotspotItem"][];
+            hot_packages: components["schemas"]["GraphHotspotItem"][];
+            hot_files: components["schemas"]["GraphHotspotItem"][];
+            hot_functions: components["schemas"]["GraphHotspotItem"][];
+            cross_package_calls: components["schemas"]["GraphCallPairItem"][];
+            entry_functions: components["schemas"]["GraphHotspotItem"][];
+            cyclic_packages: components["schemas"]["GraphCycleItem"][];
+        };
+        GraphDrilldownLink: {
+            id?: string;
+            name: string;
+            qualified_name?: string;
+            file?: string;
+            node_type?: string;
+            calls: number;
+        };
+        GraphInsightDrilldownResponse: {
+            kind: string;
+            title: string;
+            subtitle?: string;
+            outgoing: components["schemas"]["GraphDrilldownLink"][];
+            incoming: components["schemas"]["GraphDrilldownLink"][];
+        };
+        CatalogTypeCount: {
+            type: string;
+            count: number;
+        };
+        CatalogSummaryResponse: {
+            counts: components["schemas"]["CatalogTypeCount"][];
+            total: number;
+        };
+        CatalogEntity: {
+            element_id: string;
+            name: string;
+            qualified_name: string;
+            file: string;
+            start_line: number;
+            end_line: number;
+            properties?: {
+                [key: string]: unknown;
+            };
+        };
+        CatalogEntitiesResponse: {
+            type: string;
+            items: components["schemas"]["CatalogEntity"][];
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        CatalogEntityDetail: {
+            element_id: string;
+            name: string;
+            qualified_name: string;
+            type: string;
+            file: string;
+            start_line: number;
+            end_line: number;
+            properties?: {
+                [key: string]: unknown;
+            };
+        };
+        EntityRelation: {
+            direction: string;
+            relation_type: string;
+            target_element_id: string;
+            target_name: string;
+            target_qualified_name: string;
+            target_type: string;
+            target_file: string;
+        };
+        EntityRelationsResponse: {
+            entity: components["schemas"]["CatalogEntityDetail"];
+            relations: components["schemas"]["EntityRelation"][];
+        };
+        GraphNeighborsResponse: {
+            nodes: components["schemas"]["GraphNode"][];
+            edges: components["schemas"]["GraphEdge"][];
+            truncated: boolean;
+        };
+        GraphSubgraphResponse: {
+            nodes: components["schemas"]["GraphNode"][];
+            edges: components["schemas"]["GraphEdge"][];
+        };
+        GraphPathNode: {
+            id: string;
+            element_id: string;
+            name: string;
+            type: string;
+            qualified_name: string;
+        };
+        GraphPath: {
+            nodes: components["schemas"]["GraphPathNode"][];
+            edge_types: string[];
+            depth: number;
+        };
+        GraphAllPathsResponse: {
+            paths: components["schemas"]["GraphPath"][];
+            truncated: boolean;
+        };
+        GraphSchemaCount: {
+            name: string;
+            count: number;
+        };
+        GraphSchemaResponse: {
+            labels: components["schemas"]["GraphSchemaCount"][];
+            relationship_types: components["schemas"]["GraphSchemaCount"][];
+            property_keys: string[];
+        };
+        GraphTypeCount: {
+            type: string;
+            count: number;
+        };
+        GraphStatisticsResponse: {
+            total_nodes: number;
+            total_edges: number;
+            nodes_by_type: components["schemas"]["GraphTypeCount"][];
+            edges_by_type: components["schemas"]["GraphTypeCount"][];
+            /** Format: double */
+            density: number;
+            /** Format: double */
+            avg_degree: number;
+        };
+        GraphSearchItem: {
+            element_id: string;
+            name: string;
+            qualified_name: string;
+            type: string;
+            file: string;
+            start_line: number;
+        };
+        GraphSearchResponse: {
+            items: components["schemas"]["GraphSearchItem"][];
+            total: number;
+        };
+        CypherQueryRequest: {
+            cypher: string;
+        };
+        CypherQueryResponse: {
+            columns: string[];
+            /** @description Each row is a positional array of column values (heterogeneous, mirrors the `columns` list). */
+            rows: unknown[][];
+            total_rows: number;
+            cypher: string;
+        };
+        QAMessage: {
+            /** @description "user" or "assistant" */
+            role: string;
+            content: string;
+        };
+        QARequest: {
+            question: string;
+            history?: components["schemas"]["QAMessage"][];
+            /** @description Per-thread conversation UUID for the unified-loop QA path; empty on the first turn. */
+            conversation_id?: string;
+        };
+        /** @description Stable-ID graph node used only inside QA graph payloads (distinct shape from the top-level GraphNode). */
+        QAGraphNode: {
+            id: string;
+            type: string;
+            name: string;
+            properties?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description Stable-ID graph edge used only inside QA graph payloads (distinct shape from the top-level GraphEdge). */
+        QAGraphEdge: {
+            source: string;
+            target: string;
+            type: string;
+            properties?: {
+                [key: string]: unknown;
+            };
+        };
+        QAGraphData: {
+            nodes: components["schemas"]["QAGraphNode"][];
+            edges: components["schemas"]["QAGraphEdge"][];
+        };
+        QASource: {
+            name: string;
+            qualified_name: string;
+            entity_type: string;
+            file: string;
+            start_line: number;
+            end_line: number;
+            /** Format: double */
+            score: number;
+            source: string;
+        };
+        TokenUsage: {
+            prompt_tokens: number;
+            completion_tokens: number;
+            total_tokens: number;
+        };
+        PipelineStep: {
+            name: string;
+            /** @description One of vector, keyword, graph, rerank, context, llm */
+            channel: string;
+            hit_count?: number;
+            /** Format: double */
+            confidence?: number;
+            /** Format: int64 */
+            duration_ms: number;
+            detail?: string;
+        };
+        PipelineMetadata: {
+            steps: components["schemas"]["PipelineStep"][];
+            /** Format: int64 */
+            total_ms: number;
+            usage?: components["schemas"]["TokenUsage"] | null;
+        };
+        QAResponse: {
+            answer: string;
+            cypher: string;
+            conversation_id?: string;
+            columns?: string[];
+            rows?: unknown[][];
+            total_rows: number;
+            error?: string;
+            sources?: components["schemas"]["QASource"][];
+            pipeline?: components["schemas"]["PipelineMetadata"] | null;
+            graph?: components["schemas"]["QAGraphData"] | null;
+        };
+        FileGraphNode: {
+            id: string;
+            stable_id?: string;
+            name: string;
+            qualified_name: string;
+            type: string;
+            file: string;
+            start_line: number;
+            end_line: number;
+            internal: boolean;
+        };
+        FileGraphEdge: {
+            source: string;
+            target: string;
+            type: string;
+        };
+        FileGraphResponse: {
+            nodes: components["schemas"]["FileGraphNode"][];
+            edges: components["schemas"]["FileGraphEdge"][];
+            file_path: string;
+            internal_count: number;
+            external_count: number;
+            truncated: boolean;
+        };
+        CFGBlock: {
+            id: string;
+            index: number;
+            comment: string;
+            is_entry: boolean;
+            is_exit: boolean;
+        };
+        CFGEdge: {
+            source: string;
+            target: string;
+            /** @description One of: next, true, false */
+            branch_type: string;
+        };
+        CFGResponse: {
+            function_id: string;
+            function_name: string;
+            blocks: components["schemas"]["CFGBlock"][];
+            edges: components["schemas"]["CFGEdge"][];
+            complexity: number;
+        };
+        PackageNode: {
+            id: string;
+            name: string;
+            qualified_name: string;
+            entity_count: number;
+            struct_count: number;
+            interface_count: number;
+            function_count: number;
+            method_count: number;
+        };
+        PackageEdge: {
+            source: string;
+            target: string;
+            call_count: number;
+        };
+        PackageGraphResponse: {
+            packages: components["schemas"]["PackageNode"][];
+            edges: components["schemas"]["PackageEdge"][];
+        };
+        PackageEntityNode: {
+            id: string;
+            name: string;
+            type: string;
+            method_count: number;
+            in_calls: number;
+            out_calls: number;
+        };
+        PackageInternalEdge: {
+            source: string;
+            target: string;
+            type: string;
+            count: number;
+        };
+        PackageStructureResponse: {
+            package_name: string;
+            entities: components["schemas"]["PackageEntityNode"][];
+            edges: components["schemas"]["PackageInternalEdge"][];
+        };
+        ExplainNode: {
+            id: string;
+            name: string;
+            type: string;
+            package?: string;
+        };
+        ExplainEdge: {
+            source: string;
+            target: string;
+            type: string;
+        };
+        ExplainRequest: {
+            nodes: components["schemas"]["ExplainNode"][];
+            edges: components["schemas"]["ExplainEdge"][];
+            locale?: string;
+        };
+        GraphMapInsightRequest: {
+            /** @enum {string} */
+            kind: "package" | "file" | "symbol";
+            key: string;
+            title?: string;
+            /** @description Arbitrary JSON context payload for the clicked entity (raw JSON passthrough). */
+            context?: {
+                [key: string]: unknown;
+            };
+            /** @description Force regeneration, bypassing the cache. */
+            refresh?: boolean;
+        };
+        GraphMapInsightResponse: {
+            kind: string;
+            key: string;
+            title?: string;
+            answer: string;
+            source: string;
+            model?: string;
+            cached: boolean;
+            context_hash: string;
+            generated_at?: string;
+            error?: string;
+        };
+        MapGeoJSONGeometry: {
+            /** @description GeoJSON geometry type, e.g. Point, LineString, Polygon, MultiPolygon */
+            type: string;
+            /** @description Nested coordinate arrays whose shape depends on `type` (e.g. [lng,lat] for Point, rings of [lng,lat] for Polygon) */
+            coordinates: unknown;
+        };
+        MapGeoJSONFeature: {
+            /** @example Feature */
+            type: string;
+            id: string;
+            geometry: components["schemas"]["MapGeoJSONGeometry"];
+            /** @description Feature kind-specific properties (varies by district/building/route/label feature type). */
+            properties: {
+                [key: string]: unknown;
+            };
+        };
+        MapGeoJSONFeatureCollection: {
+            /** @example FeatureCollection */
+            type: string;
+            bbox: number[];
+            /** @description Project/layout metadata (project meta, layout version, etc.). */
+            properties: {
+                [key: string]: unknown;
+            };
+            features: components["schemas"]["MapGeoJSONFeature"][];
+        };
+        CardsUaProjectMeta: {
+            name: string;
+            languages: string[];
+            frameworks: string[];
+            description: string;
+            analyzedAt: string;
+            gitCommitHash: string;
+        };
+        CardsUaLayer: {
+            id: string;
+            name: string;
+            description: string;
+            nodeIds: string[];
+        };
+        CardsUaTourStep: {
+            order: number;
+            title: string;
+            description: string;
+            nodeIds: string[];
+            languageLesson?: string;
+        };
+        /** @description Package-to-package dependency aggregated from IMPORTS relationships (not a symbol relation). */
+        CardsUaCodeDependencyEdge: {
+            source: string;
+            target: string;
+            sourceRole: string;
+            targetRole: string;
+            relType: string;
+            count: number;
+        };
+        CardsUaCodeCount: {
+            available: number;
+            returned: number;
+        };
+        CardsUaCodeTotals: {
+            /** @description Keyed by role (package/file/symbol). */
+            roles: {
+                [key: string]: components["schemas"]["CardsUaCodeCount"];
+            };
+            /** @description Keyed by edge type (calls/returns/implements/embeds/dependency). */
+            edges: {
+                [key: string]: components["schemas"]["CardsUaCodeCount"];
+            };
+        };
+        CardsUaCodeBudget: {
+            maxSymbolsTotal: number;
+            maxSymbolsPerPackage: number;
+            minSymbolsPerPackage: number;
+            policyVersion: string;
+        };
+        /** @description Budget/sampling honesty envelope; the frontend surfaces `truncated` + `budget` when the projection is sampled. */
+        CardsUaCodeDiagnostics: {
+            budget: components["schemas"]["CardsUaCodeBudget"];
+            truncated: boolean;
+            totals: components["schemas"]["CardsUaCodeTotals"];
+        };
+        CardsUaCodeNode: {
+            id: string;
+            /** @description UA display vocabulary (module/file/function/class/...). */
+            type: string;
+            name: string;
+            filePath?: string;
+            lineRange?: number[];
+            summary: string;
+            tags: string[];
+            complexity: string;
+            languageNotes?: string;
+            /** @description Authoritative structural role (role=package/file/symbol) and other adapter-facing metadata. */
+            codeMeta?: {
+                [key: string]: unknown;
+            };
+        };
+        CardsUaCodeEdge: {
+            source: string;
+            target: string;
+            type: string;
+            direction: string;
+            description?: string;
+            /** Format: double */
+            weight: number;
+        };
+        CardsUaCodeGraphResponse: {
+            version: string;
+            kind: string;
+            project: components["schemas"]["CardsUaProjectMeta"];
+            nodes: components["schemas"]["CardsUaCodeNode"][];
+            edges: components["schemas"]["CardsUaCodeEdge"][];
+            dependencyEdges: components["schemas"]["CardsUaCodeDependencyEdge"][];
+            layers: components["schemas"]["CardsUaLayer"][];
+            tour: components["schemas"]["CardsUaTourStep"][];
+            diagnostics: components["schemas"]["CardsUaCodeDiagnostics"];
+        };
+        CardsUaKnowledgeNode: {
+            id: string;
+            type: string;
+            name: string;
+            filePath?: string;
+            lineRange?: number[];
+            summary: string;
+            tags: string[];
+            complexity: string;
+            languageNotes?: string;
+            knowledgeMeta?: {
+                [key: string]: unknown;
+            };
+        };
+        CardsUaKnowledgeEdge: {
+            source: string;
+            target: string;
+            type: string;
+            direction: string;
+            description?: string;
+            /** Format: double */
+            weight: number;
+        };
+        CardsUaKnowledgeGraphResponse: {
+            version: string;
+            kind: string;
+            project: components["schemas"]["CardsUaProjectMeta"];
+            nodes: components["schemas"]["CardsUaKnowledgeNode"][];
+            edges: components["schemas"]["CardsUaKnowledgeEdge"][];
+            layers: components["schemas"]["CardsUaLayer"][];
+            tour: components["schemas"]["CardsUaTourStep"][];
+        };
+        CardsUaDomainNode: {
+            id: string;
+            type: string;
+            name: string;
+            filePath?: string;
+            lineRange?: number[];
+            summary: string;
+            tags: string[];
+            complexity: string;
+            languageNotes?: string;
+            domainMeta?: {
+                [key: string]: unknown;
+            };
+        };
+        CardsUaDomainEdge: {
+            source: string;
+            target: string;
+            type: string;
+            direction: string;
+            description?: string;
+            /** Format: double */
+            weight: number;
+        };
+        CardsUaDomainGraphResponse: {
+            version: string;
+            kind: string;
+            project: components["schemas"]["CardsUaProjectMeta"];
+            nodes: components["schemas"]["CardsUaDomainNode"][];
+            edges: components["schemas"]["CardsUaDomainEdge"][];
+            layers: components["schemas"]["CardsUaLayer"][];
+            tour: components["schemas"]["CardsUaTourStep"][];
+        };
+        /** @description Navigation-reader package summary (pkg/graph/query navigation.go). */
+        PackageSummary: {
+            path: string;
+            name: string;
+            file_count: number;
+            type_count: number;
+            function_count: number;
+        };
+        /** @description Lightweight code-entity representation shared across the navigation/call-graph/quality readers. */
+        EntitySummary: {
+            id: string;
+            name: string;
+            kind: string;
+            qualified_name?: string;
+            file?: string;
+            start_line?: number;
+            end_line?: number;
+            start_column?: number;
+            end_column?: number;
+            exported?: boolean;
+            signature?: string;
+        };
+        /** @description Comprehensive single-entity view; Go embeds EntitySummary so its fields are flattened alongside these. */
+        EntityDetail: components["schemas"]["EntitySummary"] & {
+            doc?: string;
+            properties?: {
+                [key: string]: string;
+            };
+            methods?: components["schemas"]["EntitySummary"][];
+            fields?: components["schemas"]["EntitySummary"][];
+            implements?: string[];
+            embeds?: string[];
+        };
+        ImportEntry: {
+            path: string;
+            alias?: string;
+        };
+        ImportRelations: {
+            imports: components["schemas"]["ImportEntry"][];
+            imported_by: components["schemas"]["ImportEntry"][];
+        };
+        /** @description One package dependency reached from a root package (pkg/graph/query dependency.go). */
+        DependencyInfo: {
+            id: string;
+            name: string;
+            kind: string;
+            file?: string;
+            start_line?: number;
+            depth: number;
+        };
+        CouplingInfo: {
+            package_path: string;
+            afferent_coupling: number;
+            efferent_coupling: number;
+            /** Format: double */
+            instability: number;
+        };
+        /** @description One node reached by a call-chain query (pkg/graph/query call_graph.go); used for both callers and callees. */
+        CallerInfo: {
+            id: string;
+            name: string;
+            kind: string;
+            file?: string;
+            start_line?: number;
+            depth: number;
+        };
+        CallPath: {
+            found: boolean;
+            path: components["schemas"]["EntitySummary"][];
+            depth: number;
+        };
+        /** @description A function ranked by call count; shared by call-hotspots and complexity report responses. */
+        HotspotEntry: {
+            id: string;
+            name: string;
+            file?: string;
+            start_line?: number;
+            count: number;
+        };
+        ImpactReport: {
+            direct_callers: components["schemas"]["EntitySummary"][];
+            transitive_callers: components["schemas"]["CallerInfo"][];
+            implementors?: components["schemas"]["EntitySummary"][];
+            readers?: components["schemas"]["EntitySummary"][];
+            writers?: components["schemas"]["EntitySummary"][];
+            affected_packages: string[];
+        };
+        ImplementorInfo: {
+            type_id: string;
+            type_name: string;
+            kind: string;
+            via_pointer: boolean;
+            file?: string;
+            start_line?: number;
+        };
+        InterfaceInfo: {
+            interface_id: string;
+            interface_name: string;
+            method_count?: number;
+            file?: string;
+        };
+        FieldAccessInfo: {
+            readers: components["schemas"]["EntitySummary"][];
+            writers: components["schemas"]["EntitySummary"][];
+        };
+        WriteConflict: {
+            field_id: string;
+            field_name: string;
+            writers: string[];
+        };
+        GoroutineLaunch: {
+            launcher_id: string;
+            launcher_name: string;
+            target_id: string;
+            target_name: string;
+            file?: string;
+            start_line?: number;
+        };
+        Snapshot: {
+            id: string;
+            project_id: string;
+            version: number;
+            label?: string;
+            commit_hash?: string;
+            /** Format: date-time */
+            created_at: string;
+            status: string;
+            /** Format: int64 */
+            node_count: number;
+            /** Format: int64 */
+            edge_count: number;
+            /** Format: int64 */
+            nodes_added: number;
+            /** Format: int64 */
+            nodes_modified: number;
+            /** Format: int64 */
+            nodes_removed: number;
+            language?: string;
+            analyzer_version?: string;
+        };
+        SnapshotDiffEntry: {
+            entity_id: string;
+            name: string;
+            kind: string;
+            file?: string;
+            change_type: string;
+            change_summary?: string;
+        };
+        SnapshotDiff: {
+            old_snapshot_id: string;
+            new_snapshot_id: string;
+            added: components["schemas"]["SnapshotDiffEntry"][];
+            removed: components["schemas"]["SnapshotDiffEntry"][];
+            modified: components["schemas"]["SnapshotDiffEntry"][];
+        };
+        GraphBookmark: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            node_qname: string;
+            label?: string;
+            tags: string[];
+            notes?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        GraphBookmarkListResponse: {
+            items: components["schemas"]["GraphBookmark"][];
+            total: number;
+        };
+        CreateGraphBookmarkRequest: {
+            node_qname: string;
+            label?: string;
+            tags?: string[];
+            notes?: string;
+        };
+        /** @description All fields optional; only provided fields are updated. */
+        UpdateGraphBookmarkRequest: {
+            label?: string | null;
+            tags?: string[] | null;
+            notes?: string | null;
+        };
+        /** @description All fields are optional; title defaults to "无标题文档" and content defaults to "{}" when omitted. */
+        CreateDocumentRequest: {
+            title?: string;
+            markdown?: string;
+            content?: {
+                [key: string]: unknown;
+            };
+            tags?: string[];
+        };
+        /** @description All fields optional; only provided fields are updated. Setting markdown or content creates a new revision. */
+        UpdateDocumentRequest: {
+            title?: string | null;
+            markdown?: string | null;
+            content?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Revision summary used when markdown/content changes; defaults to "手动编辑" when omitted. */
+            summary?: string | null;
+        };
+        RecoverDraftRevisionRequest: {
+            /** Format: uuid */
+            revision_id: string;
+        };
+        ForkDraftFromRevisionRequest: {
+            /** Format: uuid */
+            revision_id: string;
+            title?: string;
+        };
+        DocumentResponse: {
+            document: components["schemas"]["DocumentItemResponse"];
+            current_revision?: components["schemas"]["DocumentRevisionResponse"] | null;
+        };
+        DocumentItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            collection_id: string;
+            /** Format: uuid */
+            owner_id: string;
+            visibility: string;
+            /** Format: uuid */
+            parent_id?: string | null;
+            title: string;
+            icon?: string;
+            /** @description JSON array of tag strings, defaults to []. */
+            tags: {
+                [key: string]: unknown;
+            };
+            content: {
+                [key: string]: unknown;
+            };
+            markdown?: string;
+            framework?: string;
+            attachments: {
+                [key: string]: unknown;
+            };
+            sort_order: number;
+            word_count: number;
+            is_archived: boolean;
+            is_pinned: boolean;
+            /** Format: uuid */
+            published_revision_id?: string | null;
+            has_unpublished_changes: boolean;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            source_space_item_id?: string | null;
+        };
+        SourceDocumentResponse: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            tags: string[];
+            word_count: number;
+            summary: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ListSourceDocumentsResponse: {
+            documents: components["schemas"]["SourceDocumentResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        DocumentRevisionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            parent_revision_id?: string | null;
+            markdown_snapshot: string;
+            content_snapshot: {
+                [key: string]: unknown;
+            };
+            patch_json: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            session_id?: string | null;
+            /** Format: uuid */
+            proposal_id?: string | null;
+            /** Format: uuid */
+            document_template_version_id?: string | null;
+            /** @description JSON array of source project IDs, defaults to []. */
+            source_project_ids: {
+                [key: string]: unknown;
+            };
+            /** @description JSON array of diagram usage records, defaults to []. */
+            diagram_usages: {
+                [key: string]: unknown;
+            };
+            change_kind: string;
+            apply_mode: string;
+            summary?: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ListRevisionsResponse: {
+            revisions: components["schemas"]["DocumentRevisionResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        UpsertCollaboratorRequest: {
+            /** Format: uuid */
+            user_id: string;
+            /**
+             * @description Optional; normalized/defaulted server-side when omitted.
+             * @enum {string}
+             */
+            role?: "viewer" | "commenter" | "editor" | "owner";
+        };
+        CreateCommentThreadRequest: {
+            /** Format: uuid */
+            revision_id?: string | null;
+            /** @description Normalized server-side; defaults applied when omitted. */
+            anchor_type?: string;
+            anchor_json?: {
+                [key: string]: unknown;
+            };
+            body: string;
+        };
+        ReplyCommentRequest: {
+            body: string;
+        };
+        DocumentCollaboratorResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @enum {string} */
+            role: "viewer" | "commenter" | "editor" | "owner";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ListCollaboratorsResponse: {
+            collaborators: components["schemas"]["DocumentCollaboratorResponse"][];
+            total: number;
+        };
+        DocumentCommentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            thread_id: string;
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            parent_comment_id?: string | null;
+            body: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DocumentCommentThreadResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            revision_id?: string | null;
+            anchor_type: string;
+            anchor_json: {
+                [key: string]: unknown;
+            };
+            status: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: uuid */
+            resolved_by?: string | null;
+            /** Format: date-time */
+            resolved_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            comments: components["schemas"]["DocumentCommentResponse"][];
+        };
+        ListCommentThreadsResponse: {
+            threads: components["schemas"]["DocumentCommentThreadResponse"][];
+            total: number;
+        };
+        /** @description All fields optional; name/description fall back to the diagram block's own title / an auto-generated description when omitted. */
+        SaveProposalDiagramAssetRequest: {
+            /** @description 0-based index of the fenced diagram block within the proposal's preview markdown. Must be >= 0 and within range. */
+            diagram_index?: number;
+            name?: string;
+            description?: string;
+            tags?: string[];
+        };
+        ProposalDiagramBlockResponse: {
+            index: number;
+            title: string;
+            engine: string;
+            source: string;
+            /** Format: uuid */
+            diagram_set_id?: string;
+        };
+        DiagramAssetResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            engine: string;
+            source: string;
+            description?: string;
+            thumbnail?: string;
+            thumbnail_status?: string;
+            author?: string;
+            source_kind: string;
+            visibility: string;
+            latest_version_no: number;
+            /** Format: uuid */
+            published_version_id?: string | null;
+            has_unpublished_changes: boolean;
+            can_edit: boolean;
+            /** Format: uuid */
+            forked_from_id?: string | null;
+            tags: components["schemas"]["DiagramAssetTagResponse"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DiagramAssetTagResponse: {
+            namespace: string;
+            tag: string;
+            /** Format: float */
+            weight: number;
+            locked: boolean;
+        };
+        DiagramAssetVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            diagram_set_id: string;
+            version_no: number;
+            title?: string;
+            system_prompt: string;
+            instruction_prompt: string;
+            content_schema: {
+                [key: string]: unknown;
+            };
+            template_body: string;
+            content_json?: {
+                [key: string]: unknown;
+            };
+            theme_config: {
+                [key: string]: unknown;
+            };
+            validation_rules: {
+                [key: string]: unknown;
+            };
+            is_default: boolean;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SaveProposalDiagramAssetResponse: {
+            proposal: components["schemas"]["DocumentChangeProposalResponse"];
+            diagram_set: components["schemas"]["DiagramAssetResponse"];
+            diagram_set_version: components["schemas"]["DiagramAssetVersionResponse"];
+            diagram_block: components["schemas"]["ProposalDiagramBlockResponse"];
+        };
+        DLPScanDraftRequest: {
+            /**
+             * Format: uuid
+             * @description Defaults to the document's current revision when omitted.
+             */
+            revision_id?: string | null;
+            mode?: string;
+        };
+        DLPRedactDraftRequest: {
+            /** Format: uuid */
+            revision_id?: string | null;
+            mode?: string;
+            /** @description When true, persists the redacted markdown as a new revision; when false, this is a preview-only scan. */
+            apply?: boolean;
+            /** @description Revision summary used when apply=true. */
+            summary?: string;
+        };
+        DLPScanRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: uuid */
+            revision_id?: string | null;
+            /** Format: uuid */
+            proposal_id?: string | null;
+            /** Format: uuid */
+            plan_id?: string | null;
+            scope: string;
+            mode: string;
+            status: string;
+            input_hash: string;
+            redacted_hash?: string;
+            findings_count: number;
+            high_count: number;
+            medium_count: number;
+            low_count: number;
+            policy_json: {
+                [key: string]: unknown;
+            };
+            metadata_json: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
+        DLPFindingResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            scan_run_id: string;
+            finding_type: string;
+            detector: string;
+            severity: string;
+            label: string;
+            start_offset: number;
+            end_offset: number;
+            line_number: number;
+            replacement: string;
+            redacted_preview: string;
+            evidence_hash: string;
+            metadata_json: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
+        DLPDraftResponse: {
+            scan_run: components["schemas"]["DLPScanRunResponse"];
+            findings: components["schemas"]["DLPFindingResponse"][];
+            redacted_markdown: string;
+            revision?: components["schemas"]["DocumentRevisionResponse"] | null;
+        };
+        CreateTemplateFromDraftRequest: {
+            /**
+             * Format: uuid
+             * @description Defaults to the draft's current revision when omitted.
+             */
+            revision_id?: string | null;
+            name: string;
+            /** @description Auto-generated from name when omitted. */
+            slug?: string;
+            description?: string;
+            /** @description When true, runs a DLP scan/redaction pass before generalizing the template body. */
+            sanitize?: boolean;
+            tags?: string[];
+        };
+        DistillParadigmRequest: {
+            /** @description At least one readable document ID is required. */
+            source_document_ids: string[];
+            /**
+             * Format: uuid
+             * @description When set, must be an existing template owned/mutable by the caller.
+             */
+            target_template_id?: string | null;
+            goal?: string;
+            tuning?: string;
+            name?: string;
+        };
+        ParadigmTurnRequest: {
+            current_markdown?: string;
+            message: string;
+            /** @description When non-empty, this turn distills a candidate from these source documents instead of refining current_markdown. */
+            source_document_ids?: string[];
+            /**
+             * @description Empty string or "auto"; auto (or an empty current_markdown) triggers auto-select generation instead of refinement.
+             * @enum {string}
+             */
+            mode?: "" | "auto";
+        };
+        CreateParadigmRequest: {
+            name: string;
+            /** @description Auto-generated from name when omitted. */
+            slug?: string;
+            description?: string;
+            body_markdown?: string;
+            /** @description Defaults to the current ParadigmDoc schema version (1) when 0/omitted. */
+            schema_version?: number;
+            /** @description Raw ParadigmDoc JSON; normalized and validated server-side. Defaults to an empty paradigm when omitted. */
+            paradigm?: {
+                [key: string]: unknown;
+            };
+        };
+        CreateParadigmVersionRequest: {
+            body_markdown?: string;
+            schema_version?: number;
+            paradigm?: {
+                [key: string]: unknown;
+            };
+            /** @description When true, this new version becomes the paradigm's default version. */
+            set_default?: boolean;
+        };
+        SetParadigmDefaultVersionRequest: {
+            /** Format: uuid */
+            version_id: string;
+        };
+        DocumentTemplateResponse: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description?: string;
+            category?: string;
+            visibility: string;
+            /** Format: uuid */
+            owner_id?: string | null;
+            /** Format: uuid */
+            default_version_id?: string | null;
+            /** Format: uuid */
+            published_version_id?: string | null;
+            status: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TemplateVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            template_id: string;
+            template_slug: string;
+            template_name: string;
+            version_no: number;
+            body_markdown: string;
+            variables_schema: {
+                [key: string]: unknown;
+            };
+            diagram_slots: {
+                [key: string]: unknown;
+            };
+            sample_context: {
+                [key: string]: unknown;
+            };
+            status: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ListTemplatesResponse: {
+            templates: components["schemas"]["TemplateVersionResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        CreateTemplateFromDraftResponse: {
+            template: components["schemas"]["DocumentTemplateResponse"];
+            template_version: components["schemas"]["TemplateVersionResponse"];
+            sanitized: boolean;
+            removed_markers: string[];
+            dlp_scan_run?: components["schemas"]["DLPScanRunResponse"] | null;
+            dlp_findings?: components["schemas"]["DLPFindingResponse"][];
+        };
+        DistillParadigmVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            template_id: string;
+            version_no: number;
+            body_markdown: string;
+            schema_version: number;
+            paradigm_json: {
+                [key: string]: unknown;
+            };
+            variables_schema: {
+                [key: string]: unknown;
+            };
+            diagram_slots: {
+                [key: string]: unknown;
+            };
+            sample_context: {
+                [key: string]: unknown;
+            };
+            status: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DistillParadigmResponse: {
+            /** Format: uuid */
+            template_id: string;
+            /** Format: uuid */
+            version_id: string;
+            version_no: number;
+            created_template: boolean;
+            template: components["schemas"]["DocumentTemplateResponse"];
+            template_version: components["schemas"]["DistillParadigmVersionResponse"];
+            paradigm: components["schemas"]["ParadigmDoc"];
+            candidate_markdown: string;
+            notice: string;
+        };
+        ParadigmTurnSelectedSourceResponse: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            reason: string;
+        };
+        ParadigmTurnResponse: {
+            assistant_text: string;
+            candidate_markdown: string;
+            candidate_paradigm?: components["schemas"]["ParadigmDoc"] | null;
+            selected_sources?: components["schemas"]["ParadigmTurnSelectedSourceResponse"][];
+        };
+        ParadigmVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            template_id: string;
+            version_no: number;
+            body_markdown: string;
+            schema_version: number;
+            paradigm: components["schemas"]["ParadigmDoc"];
+            status: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ParadigmListItemResponse: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description?: string;
+            category?: string;
+            visibility: string;
+            /** Format: uuid */
+            owner_id?: string | null;
+            /** Format: uuid */
+            default_version_id?: string | null;
+            /** Format: uuid */
+            published_version_id?: string | null;
+            status: string;
+            default_version?: components["schemas"]["ParadigmVersionResponse"] | null;
+            /** Format: int64 */
+            versions_count: number;
+            /** Format: int64 */
+            bound_documents_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ListParadigmsResponse: {
+            paradigms: components["schemas"]["ParadigmListItemResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        ParadigmDetailResponse: {
+            template: components["schemas"]["DocumentTemplateResponse"];
+            versions: components["schemas"]["ParadigmVersionResponse"][];
+        };
+        BoundParadigmDocumentResponse: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: uuid */
+            bound_template_version_id: string;
+            version_no: number;
+            is_outdated: boolean;
+        };
+        BoundParadigmDocumentsResponse: {
+            documents: components["schemas"]["BoundParadigmDocumentResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description Mirrors paradigm.ParadigmDoc from pkg/paradigm/types.go (outside this task's pkg/api/doccreation/dto_*.go scope). Real shape is a deeply nested object with guidance (string), structure_paradigm {summary, progression[], section_roles[{title,purpose,must_include[],avoid[]}]}, format_rules {summary, tone[], heading_style, paragraph_style, lists_tables, must[], avoid[]}, reasoning_pattern {summary, claim_flow[], evidence_policy[], tradeoff_style, counterargument_handling}, optional outline {enabled, sections[{level,title,purpose,required}]}, and agent_meta {meta_version, summary, applicability{use_when[],avoid_when[]}, priority[], constraints{must[],should[],avoid[]}, style_profile{tone[],format[], evidence[]}, moves[{id,goal,inputs[],outputs[]}]?, review_checklist[]?}. Left as a free-form object here rather than exploded into ~11 further schemas; see final report for details. */
+        ParadigmDoc: {
+            [key: string]: unknown;
+        };
+        /** @description Structured @ reference payload shared with drawchat/agent (composerctx.Reference). Doc surface only accepts kind in [codeset, diagram_set, writing_paradigm]. */
+        DocCreationReference: {
+            /** @enum {string} */
+            kind: "codeset" | "diagram_set" | "writing_paradigm";
+            /** @description For writing_paradigm, canonically a document_template_versions.id (a bare document_templates.id is accepted for compatibility and resolved server-side). */
+            id: string;
+            label?: string;
+        };
+        /** @description Structured slash-command payload (arm-the-turn, composerctx.CommandInvocation). Builtin commands (e.g. /clear) are generally handled client-side. */
+        DocCreationCommandInvocation: {
+            /** @description Skill slug whose prompt is folded into the plan's goal server-side. */
+            skill_slug?: string;
+            builtin?: string;
+        };
+        CreatePlanRequest: {
+            goal: string;
+            /** Format: uuid */
+            target_document_id?: string | null;
+            /** @description Normalized/lowercased server-side; defaults to "zh" when omitted. */
+            output_language?: string;
+            source_project_ids?: string[];
+            /** Format: uuid */
+            document_template_version_id?: string | null;
+            /**
+             * @description Defaults to "confirm" for any unrecognized/empty value.
+             * @enum {string}
+             */
+            apply_mode?: "auto" | "confirm";
+            /**
+             * @description Defaults to "off" for any unrecognized/empty value.
+             * @enum {string}
+             */
+            web_policy?: "ask" | "auto" | "off";
+            /**
+             * @description Defaults to "create" for any unrecognized/empty value.
+             * @enum {string}
+             */
+            operation_intent?: "create" | "rewrite_document" | "append_section" | "replace_section" | "replace_range";
+            plan_json?: {
+                [key: string]: unknown;
+            };
+            /** @description Structured Composer @ references; folded into source_project_ids / document_template_version_id / plan_json.diagram_set_ids server-side. */
+            references?: components["schemas"]["DocCreationReference"][];
+            command?: components["schemas"]["DocCreationCommandInvocation"] | null;
+        };
+        /** @description All fields optional; only provided fields are updated. */
+        UpdatePlanRequest: {
+            goal?: string | null;
+            /** Format: uuid */
+            target_document_id?: string | null;
+            output_language?: string | null;
+            source_project_ids?: string[] | null;
+            /** Format: uuid */
+            document_template_version_id?: string | null;
+            /** @enum {string|null} */
+            apply_mode?: "auto" | "confirm" | null;
+            /** @enum {string|null} */
+            web_policy?: "ask" | "auto" | "off" | null;
+            /** @enum {string|null} */
+            operation_intent?: "create" | "rewrite_document" | "append_section" | "replace_section" | "replace_range" | null;
+            plan_json?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** @description When from_plan_id is set, all plan-shaped fields (goal, output_language, source_project_ids, document_template_version_id, apply_mode, web_policy, operation_intent, plan_json) are copied from that owned plan instead of the request. */
+        CreatePresetRequest: {
+            /** Format: uuid */
+            from_plan_id?: string | null;
+            name: string;
+            description?: string;
+            /** @description Required when from_plan_id is not set. */
+            goal?: string;
+            output_language?: string;
+            source_project_ids?: string[];
+            /** Format: uuid */
+            document_template_version_id?: string | null;
+            /** @enum {string} */
+            apply_mode?: "auto" | "confirm";
+            /** @enum {string} */
+            web_policy?: "ask" | "auto" | "off";
+            /** @enum {string} */
+            operation_intent?: "create" | "rewrite_document" | "append_section" | "replace_section" | "replace_range";
+            plan_json?: {
+                [key: string]: unknown;
+            };
+            tags?: string[];
+        };
+        UsePresetRequest: {
+            /** Format: uuid */
+            target_document_id?: string | null;
+        };
+        DocumentChangeProposalResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            base_revision_id?: string | null;
+            /** Format: uuid */
+            session_id?: string | null;
+            /** Format: uuid */
+            plan_id?: string | null;
+            status: string;
+            operation_type: string;
+            patch_json: {
+                [key: string]: unknown;
+            };
+            preview_markdown: string;
+            summary?: string;
+            /** @description JSON array of evidence references, defaults to []. */
+            evidence_refs: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            created_by: string;
+            /** Format: uuid */
+            applied_revision_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DocCreationPresetResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            name: string;
+            description?: string;
+            goal: string;
+            output_language: string;
+            source_project_ids: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            document_template_version_id?: string | null;
+            /** @enum {string} */
+            apply_mode: "auto" | "confirm";
+            /** @enum {string} */
+            web_policy: "ask" | "auto" | "off";
+            /** @enum {string} */
+            operation_intent: "create" | "rewrite_document" | "append_section" | "replace_section" | "replace_range";
+            plan_json: {
+                [key: string]: unknown;
+            };
+            tags: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            last_used_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ListPresetsResponse: {
+            presets: components["schemas"]["DocCreationPresetResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        UsePresetResponse: {
+            preset: components["schemas"]["DocCreationPresetResponse"];
+            plan: components["schemas"]["DocCreationPlanResponse"];
+        };
+        ListProposalsResponse: {
+            proposals: components["schemas"]["DocumentChangeProposalResponse"][];
+            /** Format: int64 */
+            total: number;
+        };
+        DocCreationPlanResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            /** Format: uuid */
+            target_document_id?: string | null;
+            status: string;
+            goal: string;
+            output_language: string;
+            source_project_ids: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            document_template_version_id?: string | null;
+            /** @enum {string} */
+            apply_mode: "auto" | "confirm";
+            /** @enum {string} */
+            web_policy: "ask" | "auto" | "off";
+            /** @enum {string} */
+            operation_intent: "create" | "rewrite_document" | "append_section" | "replace_section" | "replace_range";
+            plan_json: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        GeneratePlanResponse: {
+            plan: components["schemas"]["DocCreationPlanResponse"];
+            document: components["schemas"]["DocumentResponse"];
+            proposal: components["schemas"]["DocumentChangeProposalResponse"];
+        };
+        ApplyProposalResponse: {
+            proposal: components["schemas"]["DocumentChangeProposalResponse"];
+            revision: components["schemas"]["DocumentRevisionResponse"];
+            document: components["schemas"]["DocumentResponse"];
+        };
+        PublishDraftRequest: {
+            /** Format: uuid */
+            project_id: string;
+            /** @description Target Space path; derived from document title when omitted. */
+            path?: string;
+            /**
+             * Format: uuid
+             * @description Defaults to the document's current revision when omitted.
+             */
+            revision_id?: string | null;
+            /** Format: uuid */
+            proposal_id?: string | null;
+            visibility?: string;
+            /** @description When false and the target path already exists, the request fails with 409. */
+            overwrite?: boolean;
+        };
+        PublishDraftResponse: {
+            document: components["schemas"]["DocumentResponse"];
+            revision: components["schemas"]["DocumentRevisionResponse"];
+            space_item: components["schemas"]["PublishedSpaceItemResponse"];
+            space_revision: components["schemas"]["PublishedSpaceRevisionResponse"];
+        };
+        PublishedSpaceItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            parent_id?: string | null;
+            path: string;
+            name: string;
+            item_type: string;
+            file_kind: string;
+            mime_type?: string;
+            extension?: string;
+            storage_backend: string;
+            /** Format: uuid */
+            current_revision_id?: string | null;
+            source_kind: string;
+            /** Format: uuid */
+            source_session_id?: string | null;
+            /** Format: uuid */
+            source_job_id?: string | null;
+            source_commit_hash?: string;
+            profile_role?: string;
+            /** Format: uuid */
+            profile_group_id?: string | null;
+            locale?: string;
+            visibility: string;
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PublishedSpaceRevisionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            item_id: string;
+            /** Format: uuid */
+            project_id: string;
+            version_no: number;
+            content_meta: {
+                [key: string]: unknown;
+            };
+            /** Format: int64 */
+            size_bytes: number;
+            checksum_sha256: string;
+            encoding: string;
+            change_summary?: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        DocCreationTraceSessionResponse: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            strategy?: string;
+            /** Format: uuid */
+            skill_id?: string | null;
+            output_language?: string;
+            step_count: number;
+            result?: string;
+            error_message?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+        };
+        DocCreationTraceStepResponse: {
+            step_number: number;
+            step_type: string;
+            tool_name?: string;
+            tool_input?: string;
+            tool_output?: string;
+            reasoning?: string;
+            duration_ms: number;
+            status: string;
+            prompt_tokens: number;
+            completion_tokens: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        DocCreationTraceEventResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            session_id?: string | null;
+            /** Format: uuid */
+            proposal_id?: string | null;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: uuid */
+            plan_id?: string | null;
+            sequence_no: number;
+            event_type: string;
+            namespace: string;
+            name: string;
+            status: string;
+            tool_name?: string;
+            input_json: {
+                [key: string]: unknown;
+            };
+            output_json: {
+                [key: string]: unknown;
+            };
+            evidence_refs: {
+                [key: string]: unknown;
+            };
+            metadata_json: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            duration_ms: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        DocCreationTraceEdgeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            session_id?: string | null;
+            /** Format: uuid */
+            proposal_id?: string | null;
+            /** Format: uuid */
+            source_event_id: string;
+            /** Format: uuid */
+            target_event_id: string;
+            edge_type: string;
+            metadata_json: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
+        ProposalTraceResponse: {
+            proposal: components["schemas"]["DocumentChangeProposalResponse"];
+            session?: components["schemas"]["DocCreationTraceSessionResponse"] | null;
+            steps: components["schemas"]["DocCreationTraceStepResponse"][];
+            events: components["schemas"]["DocCreationTraceEventResponse"][];
+            edges: components["schemas"]["DocCreationTraceEdgeResponse"][];
+            /** @description JSON array of evidence references, defaults to []. */
+            evidence_refs: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description All fields optional. When query is empty, the plan's own goal is used as the search query. */
+        WebSearchPlanRequest: {
+            query?: string;
+            /** @description Optional explicit URLs to snapshot instead of/alongside search results. */
+            urls?: string[];
+            /** @description Normalized/clamped server-side. */
+            max_results?: number;
+            /** @description Defaults to true (snapshot enabled) when omitted. */
+            snapshot?: boolean | null;
+        };
+        DiscoverProjectsRequest: {
+            /** @description Defaults to 5 when <= 0; clamped to a maximum of 20. */
+            limit?: number;
+            include_public?: boolean;
+        };
+        DocWebSearchRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            plan_id: string;
+            /** Format: uuid */
+            dlp_scan_run_id?: string | null;
+            provider: string;
+            query: string;
+            redacted_query: string;
+            status: string;
+            results_count: number;
+            snapshots_count: number;
+            error_message?: string;
+            metadata_json: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DocWebSnapshotResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            plan_id: string;
+            /** Format: uuid */
+            search_run_id?: string | null;
+            url: string;
+            final_url?: string;
+            title?: string;
+            snippet?: string;
+            status: string;
+            http_status: number;
+            content_type?: string;
+            content_sha256?: string;
+            excerpt?: string;
+            snapshot_text?: string;
+            error_message?: string;
+            /** Format: date-time */
+            fetched_at?: string | null;
+            metadata_json: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        WebSearchPlanResponse: {
+            run: components["schemas"]["DocWebSearchRunResponse"];
+            snapshots: components["schemas"]["DocWebSnapshotResponse"][];
+        };
+        ProjectDiscoveryCandidateResponse: {
+            /** Format: uuid */
+            project_id: string;
+            name: string;
+            description?: string;
+            language?: string;
+            visibility: string;
+            /** Format: double */
+            confidence: number;
+            score: number;
+            reason: string;
+            evidence: string[];
+        };
+        DiscoverProjectsResponse: {
+            plan: components["schemas"]["DocCreationPlanResponse"];
+            candidates: components["schemas"]["ProjectDiscoveryCandidateResponse"][];
+        };
+        /** @description A single structured @ reference emitted by the shared Composer (composerctx.Reference; ADR 0015 frozen contract). */
+        Reference: {
+            /**
+             * @description Reference kind.
+             * @enum {string}
+             */
+            kind: "codeset" | "diagram_set" | "document" | "writing_paradigm" | "diagram_paradigm" | "symbol" | "file";
+            id: string;
+            label?: string;
+        };
+        /** @description A single / command payload armed for one turn (composerctx.CommandInvocation; ADR 0015 frozen contract). */
+        CommandInvocation: {
+            skill_slug?: string;
+            builtin?: string;
+        };
+        AnalyzeRequest: {
+            /** @description Strategy (skill slug) to run. */
+            strategy: string;
+            /** @description Free-form key-value options passed through to the strategy. */
+            options?: {
+                [key: string]: string;
+            };
+        };
+        AskRequest: {
+            query: string;
+            options?: {
+                [key: string]: string;
+            };
+            /** @description Structured @ references from the shared Composer. */
+            references?: components["schemas"]["Reference"][];
+            command?: components["schemas"]["CommandInvocation"] | null;
+            /** @description Client-minted UUID identifying a cross-turn conversation. Absent or non-UUID falls back to single-turn behavior (zero regression for old clients). */
+            conversation_id?: string;
+        };
+        RunSkillRequest: {
+            /** @description Skill slug to run. */
+            skill: string;
+            goal?: string;
+            source_job_id?: string;
+            output_language?: string;
+            options?: {
+                [key: string]: string;
+            };
+            parent_artifact_id?: string;
+        };
+        CreateSkillRequest: {
+            name: string;
+            slug?: string;
+            description?: string;
+            /** @description One of doc/common/code/draw/system; normalized server-side, falling back to code (or doc, when target_type is document) if unrecognized. */
+            namespace?: string;
+            /** @description Defaults to "custom" when omitted. */
+            category?: string;
+            /**
+             * @description Defaults to "codeset" when omitted.
+             * @enum {string}
+             */
+            target_type?: "codeset" | "document" | "draw";
+            /**
+             * @description Defaults to "strategy" when omitted.
+             * @enum {string}
+             */
+            execution_mode?: "strategy" | "freeform";
+            /** @description Tool name whitelist; ["*"] means all tools. */
+            allowed_tools?: string[];
+            /** @description Ordered StrategyStep-shaped objects, re-serialized to a JSON string before storage. */
+            steps?: {
+                [key: string]: unknown;
+            }[];
+            prompt?: string;
+            /**
+             * @description Defaults to "markdown_report" when omitted.
+             * @enum {string}
+             */
+            output_format?: "markdown_report" | "artifact";
+            /** @description target_type-specific extra config, e.g. {"engine":"mermaid"}. Defaults to {} when omitted. */
+            config?: {
+                [key: string]: unknown;
+            };
+            model_provider?: string;
+            model_name?: string;
+            icon?: string;
+            color?: string;
+        };
+        /** @description Partial update. Bound server-side as an arbitrary JSON object; only the properties listed below are recognized and applied — any other key is silently ignored. steps, allowed_tools, and config may be sent as native JSON (array/object) and are re-serialized to JSON strings before storage. namespace is normalized the same way as in CreateSkillRequest. */
+        UpdateSkillRequest: {
+            name?: string;
+            description?: string;
+            category?: string;
+            /** @enum {string} */
+            execution_mode?: "strategy" | "freeform";
+            prompt?: string;
+            /** @enum {string} */
+            output_format?: "markdown_report" | "artifact";
+            icon?: string;
+            color?: string;
+            /** @enum {string} */
+            status?: "active" | "draft" | "archived";
+            /** @enum {string} */
+            target_type?: "codeset" | "document" | "draw";
+            model_provider?: string;
+            model_name?: string;
+            /** @enum {string} */
+            namespace?: "doc" | "common" | "code" | "draw" | "system";
+            steps?: {
+                [key: string]: unknown;
+            }[];
+            allowed_tools?: string[];
+            config?: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        CopySkillRequest: {
+            name: string;
+            slug?: string;
+            /**
+             * Format: uuid
+             * @description When set, binds the copy to this codeset project so it becomes an editable, project-scoped skill. Omit for a global copy.
+             */
+            project_id?: string;
+        };
+        SaveSessionAsDeckRequest: {
+            name: string;
+            slug?: string;
+            description?: string;
+            icon?: string;
+            color?: string;
+        };
+        SaveQAAsDeckRequest: {
+            name: string;
+            slug?: string;
+            description?: string;
+            /** @description Becomes the skill's prompt. */
+            question: string;
+            /** @description Defaults to ["*"] when omitted/empty. */
+            allowed_tools?: string[];
+            icon?: string;
+            color?: string;
+        };
+        CreateMemoryRequest: {
+            /** @enum {string} */
+            type: "project_insight" | "analysis_pattern" | "entity_note";
+            title: string;
+            content: string;
+            tags?: string[];
+        };
+        /** @description Partial patch for the generation (text LLM) runtime config. Every field is optional; omitted or null leaves the current value unchanged. */
+        GenerationPatch: {
+            provider?: string | null;
+            model?: string | null;
+            base_url?: string | null;
+            api_key?: string | null;
+            max_tokens?: number | null;
+            /** Format: double */
+            temperature?: number | null;
+            /** @description Go duration string, e.g. "90s". */
+            timeout?: string | null;
+            context_window_size?: number | null;
+            /** @description Force-enables multimodal (image) input for the resolved model regardless of the model-id heuristic. */
+            vision?: boolean | null;
+        };
+        /** @description Partial patch for the embedding runtime config. Every field is optional; omitted or null leaves the current value unchanged. */
+        EmbeddingPatch: {
+            provider?: string | null;
+            model?: string | null;
+            base_url?: string | null;
+            api_key?: string | null;
+            dimensions?: number | null;
+            send_dimensions?: boolean | null;
+        };
+        /** @description Partial patch for the vision runtime config. Every field is optional; omitted or null leaves the current value unchanged. */
+        VisionPatch: {
+            provider?: string | null;
+            model?: string | null;
+            base_url?: string | null;
+            api_key?: string | null;
+            enabled?: boolean | null;
+        };
+        /** @description Partial patch for the diagram runtime config. The field is optional; omitted or null leaves the current value unchanged. */
+        DiagramPatch: {
+            /** @enum {string|null} */
+            drawio_layout_mode?: "direct" | "ir_graphviz" | null;
+        };
+        UpdateFlagRequest: {
+            key: string;
+            /** @description Arbitrary JSON value (bool/string/number) for the flag. */
+            value: unknown;
+        };
+        /** @description Map of component name to provider name. Recognized components are loop, synthesizer, evaluator, relay. */
+        UpdateProviderBindingsRequest: {
+            [key: string]: string;
+        };
+        /** @description Map of tool name to provider name. An empty string value removes that tool's route (falls back to the default provider). */
+        UpdateToolRoutesRequest: {
+            [key: string]: string;
+        };
+        SessionAcceptedResponse: {
+            /** Format: uuid */
+            session_id: string;
+            /** @example pending */
+            status: string;
+        };
+        RunSkillAcceptedResponse: {
+            /** Format: uuid */
+            session_id: string;
+            /** @example pending */
+            status: string;
+            /** @description Echo of the requested skill slug. */
+            skill: string;
+        };
+        /** @description Status, metrics, and (if finished) result text of an agent session. */
+        SessionResult: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string | null;
+            /** Format: uuid */
+            user_id: string;
+            task_type: string;
+            strategy?: string;
+            /** @enum {string} */
+            status: "pending" | "running" | "success" | "failed" | "canceled";
+            step_count: number;
+            result?: string;
+            error_message?: string;
+            /** Format: uuid */
+            skill_id?: string | null;
+            skill_slug?: string;
+            /** Format: uuid */
+            artifact_id?: string | null;
+            output_format?: string;
+            output_language?: string;
+            total_duration_ms: number;
+            total_tool_calls: number;
+            total_tool_errors: number;
+            total_prompt_tokens: number;
+            total_completion_tokens: number;
+            /** Format: uuid */
+            parent_session_id?: string | null;
+            /** Format: uuid */
+            relay_chain_id?: string | null;
+            relay_sequence?: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+        };
+        /** @description A single execution step within an agent session. */
+        StepResult: {
+            step_number: number;
+            step_type: string;
+            tool_name?: string;
+            tool_input?: string;
+            tool_output?: string;
+            reasoning?: string;
+            duration_ms: number;
+            prompt_tokens: number;
+            completion_tokens: number;
+            status: string;
+        };
+        ListStepsResponse: {
+            steps: components["schemas"]["StepResult"][];
+        };
+        SessionListResponse: {
+            sessions: components["schemas"]["SessionResult"][];
+        };
+        /** @description The unified capability unit (models.Skill) — subsumes the former card deck, builtin Go strategy, file-based SKILL.md, and document-extraction workflow concepts. */
+        Skill: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            namespace: "doc" | "common" | "code" | "draw" | "system";
+            /** @enum {string} */
+            category: "analysis" | "generation" | "exploration" | "custom";
+            /** @enum {string} */
+            target_type: "codeset" | "document" | "draw";
+            /** @enum {string} */
+            execution_mode: "strategy" | "freeform";
+            /** @description JSON-encoded string of the tool name whitelist (e.g. '["*"]'), not a native array — stored/returned as jsonb text. */
+            allowed_tools: string;
+            /** @description JSON-encoded string of the ordered StrategyStep list, not a native array — stored/returned as jsonb text. */
+            steps: string;
+            prompt?: string;
+            /** @description JSON-encoded string of target_type-specific extra config, not a native object — stored/returned as jsonb text. */
+            config: string;
+            /** @enum {string} */
+            output_format: "markdown_report" | "artifact";
+            /** Format: uuid */
+            diagram_set_id?: string | null;
+            /** Format: uuid */
+            diagram_set_version_id?: string | null;
+            model_provider?: string;
+            model_name?: string;
+            /** @enum {string} */
+            visibility: "public" | "private";
+            /** Format: uuid */
+            owner_id: string;
+            /** Format: uuid */
+            forked_from_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Project this skill copy is bound to; absent for builtin/global skills.
+             */
+            project_id?: string | null;
+            /** @enum {string} */
+            status: "active" | "draft" | "archived";
+            icon?: string;
+            color?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ListSkillsResponse: {
+            skills: components["schemas"]["Skill"][];
+        };
+        ToolParam: {
+            name: string;
+            /** @description "string", "integer", "array", "boolean", etc. */
+            type: string;
+            required: boolean;
+            description: string;
+            enum?: string[];
+        };
+        /** @description Enriched tool descriptor for frontend display (preferred shape, when the executor supports it). */
+        ToolMeta: {
+            name: string;
+            description: string;
+            /** @enum {string} */
+            category: "graph" | "file" | "meta" | "generation" | "platform";
+            parameters: components["schemas"]["ToolParam"][];
+            is_read_only: boolean;
+            is_concurrency_safe: boolean;
+        };
+        ToolArgInfo: {
+            name: string;
+            type: string;
+            required: boolean;
+            description: string;
+        };
+        /** @description Legacy tool descriptor, used as a fallback when ToolMeta is unavailable. */
+        ToolInfo: {
+            name: string;
+            description: string;
+            args: components["schemas"]["ToolArgInfo"][];
+            example?: string;
+        };
+        ListToolsResponse: {
+            /** @description ToolMeta items when the enriched metadata list is non-empty; otherwise legacy ToolInfo items. */
+            tools: (components["schemas"]["ToolMeta"] | components["schemas"]["ToolInfo"])[];
+        };
+        /** @description Legacy agent-facing memory DTO (pkg/agent.MemoryEntry), kept for API compatibility. */
+        MemoryEntry: {
+            id: string;
+            /** @enum {string} */
+            type: "project_insight" | "analysis_pattern" | "entity_note";
+            title: string;
+            content: string;
+            project_id: string;
+            tags?: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used: string;
+            use_count: number;
+        };
+        ListMemoriesResponse: {
+            memories: components["schemas"]["MemoryEntry"][];
+        };
+        CreateMemoryResponse: {
+            memory: components["schemas"]["MemoryEntry"];
+        };
+        SearchMemoriesResponse: {
+            memories: components["schemas"]["MemoryEntry"][];
+            count: number;
+        };
+        /** @description Postgres-backed memory DTO (handler.pgMemoryResponse), returned by /agent/memory when a Postgres memory store is configured. */
+        PgMemoryResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            scope: "user" | "project";
+            /** Format: uuid */
+            owner_id: string;
+            /** Format: uuid */
+            project_id?: string;
+            /** @enum {string} */
+            kind: "preference" | "insight" | "correction" | "conclusion" | "note";
+            title: string;
+            content: string;
+            /** @enum {string} */
+            source: "auto" | "confirmed";
+            meta?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            last_used_at: string;
+            use_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ListAllMemoriesResponse: {
+            /** @description PgMemoryResponse items when a Postgres memory store is configured; otherwise legacy MemoryEntry items. */
+            memories: (components["schemas"]["PgMemoryResponse"] | components["schemas"]["MemoryEntry"])[];
+        };
+        /** @description Static agent execution settings (internal/config.AgentConfig, hand-selected fields). */
+        AgentRuntimeSettings: {
+            max_steps: number;
+            /** @description Go duration string, e.g. "30s". */
+            step_timeout: string;
+            /** @description Go duration string, e.g. "5m". */
+            max_timeout: string;
+            /** @description Per-session token budget; 0 = unlimited. */
+            token_budget: number;
+            max_parallel: number;
+            context_window_size: number;
+            reserved_output_tokens: number;
+            memory_enabled: boolean;
+            enable_evaluation: boolean;
+        };
+        PublicGenerationSettings: {
+            provider: string;
+            model: string;
+            base_url: string;
+            api_key_masked: string;
+            configured: boolean;
+            max_tokens: number;
+            /** Format: double */
+            temperature: number;
+            timeout: string;
+            context_window_size: number;
+            /** @description Whether the resolved model accepts image input (explicit flag OR model-id heuristic). */
+            vision: boolean;
+        };
+        PublicEmbeddingSettings: {
+            provider: string;
+            model: string;
+            base_url: string;
+            api_key_masked: string;
+            configured: boolean;
+            dimensions: number;
+            send_dimensions: boolean;
+        };
+        PublicVisionSettings: {
+            configured: boolean;
+            provider: string;
+            model: string;
+            api_key_masked: string;
+            enabled: boolean;
+        };
+        PublicDiagramSettings: {
+            /** @enum {string} */
+            drawio_layout_mode: "direct" | "ir_graphviz";
+        };
+        /** @description runtimeconfig.PublicSnapshot — the full effective AI runtime snapshot, returned verbatim as the "config" field of the four PUT /agent/config/* responses. */
+        PublicConfigSnapshot: {
+            generation: components["schemas"]["PublicGenerationSettings"];
+            embedding: components["schemas"]["PublicEmbeddingSettings"];
+            vision: components["schemas"]["PublicVisionSettings"];
+            diagram: components["schemas"]["PublicDiagramSettings"];
+            vision_available: boolean;
+            vision_source: string;
+            /** @description "env" or "database" depending on where the effective snapshot was resolved from. */
+            source: string;
+            /**
+             * Format: date-time
+             * @description Present only when the snapshot was resolved from the database.
+             */
+            updated_at?: string;
+        };
+        ProviderInfo: {
+            name: string;
+            model: string;
+            available: boolean;
+            supports_tool_use: boolean;
+            supports_streaming: boolean;
+            priority: number;
+            context_window_size?: number;
+        };
+        BindingDetail: {
+            provider: string;
+            model: string;
+        };
+        ProviderTokenStats: {
+            total_input: number;
+            total_output: number;
+            call_count: number;
+        };
+        /** @description Cumulative token usage breakdown (pkg/agent.Engine.TokenStats). */
+        TokenStatsResponse: {
+            total_input: number;
+            total_output: number;
+            by_provider: {
+                [key: string]: components["schemas"]["ProviderTokenStats"];
+            };
+        };
+        AgentConfigResponse: {
+            agent: components["schemas"]["AgentRuntimeSettings"];
+            generation: components["schemas"]["PublicGenerationSettings"];
+            embedding: components["schemas"]["PublicEmbeddingSettings"];
+            vision: components["schemas"]["PublicVisionSettings"];
+            diagram: components["schemas"]["PublicDiagramSettings"];
+            vision_available: boolean;
+            vision_source: string;
+            /** @description "env" or "database". */
+            config_source: string;
+            /** Format: date-time */
+            config_updated_at: string | null;
+            /** @description Arbitrary runtime feature-flag map (pkg/agent.Engine.GetFeatureFlags); keys and value types are not fixed. */
+            feature_flags: {
+                [key: string]: unknown;
+            };
+            /** @description Present only when a multi-provider registry is configured. */
+            providers?: components["schemas"]["ProviderInfo"][];
+            /** @description Present only when a multi-provider registry is configured. */
+            bindings?: {
+                [key: string]: components["schemas"]["BindingDetail"];
+            };
+            /** @description Present only when a multi-provider registry is configured. */
+            default_provider?: string;
+            /** @description Present only when a multi-provider registry is configured. */
+            token_stats?: components["schemas"]["TokenStatsResponse"];
+        };
+        UpdateConfigResponse: {
+            /** @example updated */
+            status: string;
+            config: components["schemas"]["PublicConfigSnapshot"];
+        };
+        UpdateFlagResponse: {
+            /** @example updated */
+            status: string;
+            key: string;
+            /** @description Echo of the value that was set (arbitrary JSON). */
+            value: unknown;
+        };
+        ListProvidersResponse: {
+            providers: components["schemas"]["ProviderInfo"][];
+            default: string;
+        };
+        ProviderBindingsResponse: {
+            /** @description Keyed by component name (loop, synthesizer, evaluator, relay). */
+            bindings: {
+                [key: string]: components["schemas"]["BindingDetail"];
+            };
+            default_provider: string;
+        };
+        UpdateProviderBindingsResponse: {
+            /** @example updated */
+            status: string;
+            bindings: {
+                [key: string]: components["schemas"]["BindingDetail"];
+            };
+        };
+        /** @description Returned when at least one component/tool→provider binding failed to apply; bindings that did succeed are listed in "updated" and were still applied. */
+        BindingUpdatePartialFailureResponse: {
+            /** @example some bindings failed */
+            error: string;
+            /** @description One error message per failed binding. */
+            details: string[];
+            /** @description Component/tool name to provider name for bindings that succeeded (or "(removed)" for tool routes that were cleared). */
+            updated: {
+                [key: string]: string;
+            };
+        };
+        ToolRoutesResponse: {
+            /** @description Keyed by tool name. */
+            routes: {
+                [key: string]: components["schemas"]["BindingDetail"];
+            };
+            /** @description Names of registered tools that implement LLMAwareTool. */
+            routable_tools: string[];
+        };
+        UpdateToolRoutesResponse: {
+            /** @example updated */
+            status: string;
+            routes: {
+                [key: string]: components["schemas"]["BindingDetail"];
+            };
+        };
+        StrategyStepResponse: {
+            tool_name: string;
+            description: string;
+            /** @description JSON template string; {{project_id}} is replaced at runtime. */
+            args_template: string;
+        };
+        GetStrategyResponse: {
+            name: string;
+            description: string;
+            steps: components["schemas"]["StrategyStepResponse"][];
+            /** @description Appended to the synthesizer system prompt. */
+            prompt: string;
+        };
+        ChatRequest: {
+            message: string;
+            /**
+             * Format: uuid
+             * @description Existing conversation to continue. If it no longer resolves (e.g. deleted), a new conversation is silently started instead of erroring.
+             */
+            conversation_id?: string | null;
+            page_context?: string;
+            references?: components["schemas"]["Reference"][];
+            command?: components["schemas"]["CommandInvocation"] | null;
+        };
+        PublicChatRequest: {
+            message: string;
+            page_context?: string;
+            references?: components["schemas"]["Reference"][];
+            command?: components["schemas"]["CommandInvocation"] | null;
+        };
+        /** @description Unified, all-surface conversation root (Cody uses surface="cody"); the ID doubles as the session identity. */
+        Conversation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @description Scope axis distinguishing conversation surfaces (e.g. "cody", "draw"). */
+            surface: string;
+            /**
+             * Format: uuid
+             * @description Optional surface entity pin (e.g. a diagram for the draw surface); unused for Cody.
+             */
+            entity_id?: string | null;
+            title: string;
+            /**
+             * Format: uuid
+             * @description Current tip of the message tree; nil until the first message lands.
+             */
+            leaf_id?: string | null;
+            /** Format: date-time */
+            last_message_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Display DTO for a single Cody conversation message (Composer context stripped for readability). */
+        CodyMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversation_id: string;
+            /**
+             * @description Message participant.
+             * @enum {string}
+             */
+            role: "user" | "assistant" | "system" | "tool";
+            content: string;
+            /** @description JSON-encoded string carrying display metadata (referenced "@" chips / "/" command summary); defaults to "{}". */
+            metadata: string;
+            /** Format: date-time */
+            created_at: string;
         };
     };
     responses: {
@@ -326,6 +8640,11812 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    createProjectJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateJobRequest"];
+            };
+        };
+        responses: {
+            /** @description Job created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResponse"];
+                };
+            };
+            /** @description Invalid request body or project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict - an active job already exists for this project/language, or the source archive is unchanged since the last successful run */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveJobConflictResponse"] | components["schemas"]["SourceUnchangedConflictResponse"];
+                };
+            };
+        };
+    };
+    getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Job ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listProjectJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of jobs for the project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getProjectFileTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File tree */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileTreeResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project or source archive not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getProjectFileContent: {
+        parameters: {
+            query: {
+                /** @description Relative path of the file within the project source tree */
+                path: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileContentResponse"];
+                };
+            };
+            /** @description Missing path, invalid project ID, or invalid path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project, source archive, or file not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listCodeAnnotations: {
+        parameters: {
+            query?: {
+                /** @description Filter annotations by file path */
+                file_path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of code annotations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAnnotationListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createCodeAnnotation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAnnotationRequest"];
+            };
+        };
+        responses: {
+            /** @description Annotation created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAnnotationResponse"];
+                };
+            };
+            /** @description Invalid request body, anchor, or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteCodeAnnotation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+                /** @description Code annotation ID */
+                annotationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Annotation deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example true */
+                        success: boolean;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project or annotation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateCodeAnnotation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+                /** @description Code annotation ID */
+                annotationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAnnotationRequest"];
+            };
+        };
+        responses: {
+            /** @description Annotation updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAnnotationResponse"];
+                };
+            };
+            /** @description Invalid request body, anchor, body, or status */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project or annotation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listHooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of hooks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        hooks: components["schemas"]["Hook"][];
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHookRequest"];
+            };
+        };
+        responses: {
+            /** @description Hook created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hook ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hook found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Hook not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hook ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hook deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example true */
+                        ok: boolean;
+                    };
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Hook not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hook ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHookRequest"];
+            };
+        };
+        responses: {
+            /** @description Hook updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Invalid request body or ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Hook not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listWorkspaceDiagramSetBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of diagram-set bindings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bindings: components["schemas"]["DiagramSetBinding"][];
+                        total: number;
+                    };
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bindWorkspaceDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindDiagramSetRequest"];
+            };
+        };
+        responses: {
+            /** @description Binding created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        project_id: string;
+                        /** Format: uuid */
+                        diagram_set_id: string;
+                    };
+                };
+            };
+            /** @description Invalid project ID or request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project or diagram set not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Diagram already bound to this codeset */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unbindWorkspaceDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+                /** @description Diagram-set binding ID */
+                bindingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Binding removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid binding ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Binding not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listProjectLexicon: {
+        parameters: {
+            query?: {
+                analysis_version?: string;
+                entry_kind?: string;
+                scope?: string;
+                scope_ref?: string;
+                domain?: string;
+                /** @description Free-text search over term/definition/usage */
+                q?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated lexicon term list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexiconListResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listMarketAssets: {
+        parameters: {
+            query?: {
+                /** @description Asset type filter */
+                type?: "all" | "codeset" | "diagram" | "doc" | "skill" | "diagram_paradigm";
+                /** @description Title substring search */
+                q?: string;
+                /** @description Engine filter (diagram / diagram_paradigm) */
+                engine?: string;
+                /** @description Facet filter (diagram/doc tag, skill category, codeset language) */
+                tag?: string;
+                sort?: "updated_at" | "created_at" | "name";
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated Market asset list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketListAssetsResponse"];
+                };
+            };
+            /** @description Invalid type filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listRoutines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 例程列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description 配额超限 / 调度间隔过短 / 未知 handler_key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listRoutineHandlers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description handler 描述列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineListHandlersResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listRecentRoutineRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 最近运行列表（附来源例程信息） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineListRecentRunsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 例程详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的例程 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 配额超限 / 调度间隔过短 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    triggerRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已触发，返回新建的 Run */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineRunResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    forkRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description fork 成功，返回新副本 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description 已存在同源 fork */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listRoutineRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 运行历史列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineListRunsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listStudioAssets: {
+        parameters: {
+            query?: {
+                type?: "all" | "diagram" | "doc";
+                status?: "all" | "draft" | "published";
+                q?: string;
+                label?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分页资产列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioListAssetsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    studioEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioEditRequest"];
+            };
+        };
+        responses: {
+            /** @description SSE 事件流；每帧 `event: <type>\ndata: <json>\n\n`，type 依次为若干进度事件后以 `source` 事件（StudioEditResponse）或 `error` 事件收尾。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["StudioEditResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description AI 编辑失败 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description LLM 不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getStudioCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 能力描述 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioCapabilitiesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listStudioNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 扁平节点列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioListNodesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createStudioFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioCreateFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioNodeResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createStudioDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioCreateDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioNodeResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteStudioNode: {
+        parameters: {
+            query?: {
+                delete_ref?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description 文件夹非空 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateStudioNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioUpdateNodeRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的节点 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioNodeResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDiagramSets: {
+        parameters: {
+            query?: {
+                q?: string;
+                engine?: string;
+                source_kind?: string;
+                scope?: string;
+                tags?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分页 Diagram Set 列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramSetCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Diagram Set 详情（含 can_edit） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 内建 Diagram Set 只读 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramSetUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的 Diagram Set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description 内建 Diagram Set 只读 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    publishDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramSetPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description 发布成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description 内建 Diagram Set 只读 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description expected_version_no 版本冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unpublishDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 取消发布成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 内建 Diagram Set 只读 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    reindexDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已入队 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetReindexResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 内建 Diagram Set 只读 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    forkDiagramSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description fork 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description 已存在同源 fork */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchDiagramSets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramSetSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description 排序命中列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetSearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getDiagramSetThumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SVG 缩略图 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+            /** @description 内容未变化（ETag 命中） */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 未渲染 / 渲染失败 / 无此 Diagram Set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDiagramSetVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetListVersionsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createDiagramSetVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramSetCreateVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetVersionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description 内建 Diagram Set 只读 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDiagramSetVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramSetVersionResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDocumentCollections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 集合列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createDocumentCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description slug 分配冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getDocumentCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 集合详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteDocumentCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description 受保护集合不可删除 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateDocumentCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的集合 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listCollectionDocuments: {
+        parameters: {
+            query?: {
+                tag?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文档列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionListDocumentsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionCreateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionDocumentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listCollectionTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 标签列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionListTagsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteCollectionTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCollectionTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionUpdateTagRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的标签 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionTagCount"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    mergeCollectionTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionMergeTagsRequest"];
+            };
+        };
+        responses: {
+            /** @description 合并成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listOwnedDocuments: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文档列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionListDocumentsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文档详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionDocumentResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionUpdateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的文档 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionDocumentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDocumentPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 预览 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionPreviewResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    publishDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description 发布成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionDocumentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description expected_revision_id 版本冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unpublishDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 取消发布成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionDocumentResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDocumentTemplateBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 绑定状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionTemplateBindingResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setDocumentTemplateBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionTemplateBindingRequest"];
+            };
+        };
+        responses: {
+            /** @description 绑定后的状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionTemplateBindingResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description 模板绑定冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upgradeDocumentTemplateBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 升级后的绑定状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionTemplateBindingResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description 模板绑定冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runDocumentExtraction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionRunExtractionRequest"];
+            };
+        };
+        responses: {
+            /** @description 抽取结果写入 attachments 后的文档 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionDocumentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    pinDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCollectionPinRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的文档 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionDocumentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    runDocumentAutoTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 合并后的最终标签数组 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tags: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    forkDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description fork 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionDocumentResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description 已存在同源 fork */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listDocumentExtractionWorkflows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 工作流清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionListExtractionWorkflowsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listPublicDocuments: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 公开文档分页列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCollectionListPublicDocumentsResponse"];
+                };
+            };
+        };
+    };
+    listGenerationRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 生成运行列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationRunListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createGenerationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationCreateRunRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationRunResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 源分析 job 未成功 / provider 未配置 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getGenerationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 生成运行详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationRunResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    cancelGenerationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 取消成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationRunResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 非可取消状态 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retryGenerationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 重试成功，返回新的运行 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationRunResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 非可重试状态 / 版本已漂移 / 源分析 job 未成功 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listArtifacts: {
+        parameters: {
+            query?: {
+                view?: "runs";
+                page?: number;
+                page_size?: number;
+                analysis_version?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分页产物列表（或 view=runs 时的 ArtifactRunsResponse） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactListResponse"] | components["schemas"]["ArtifactRunsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getArtifactProductStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 产品状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactProductStatusResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    rerunArtifactTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                track: "enrich" | "lexicon" | "profile" | "diagram";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已入队 / 已跳过（见 dispatched） */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        dispatched: boolean;
+                        run?: components["schemas"]["ArtifactTrackRunResponse"];
+                    };
+                };
+            };
+            /** @description 未知产物轨 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 无可重跑的分析版本 / 该产物轨已在运行中 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 重跑功能不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 产物详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getArtifactLineage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 血缘链 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactLineageResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getArtifactContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 正文内容 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactContentResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    downloadArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 二进制文件流 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getArtifactReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 溯源报告 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactReportResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    downloadArtifactReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 报告文件流 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listArtifactFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 反馈列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactFeedbackListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createArtifactFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtifactCreateFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description 提交成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactFeedbackResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createArtifactRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArtifactCreateRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactRevisionRunResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 源分析 job 未成功 / 版本已漂移 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listMySpaceFiles: {
+        parameters: {
+            query?: {
+                kinds?: string;
+                q?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分页文件列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceListMyFilesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    promoteSpaceFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 提升成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpacePromotedDocumentResponse"];
+                };
+            };
+            /** @description 非 markdown 文件 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Space 文件不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    getSpaceTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文件树 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceTreeResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSpaceContent: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文件正文 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceContentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateSpaceContent: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceUpdateContentRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的文件内容 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceContentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 修订冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    createSpaceItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceCreateItemRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceContentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 目标路径已存在 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteSpaceItem: {
+        parameters: {
+            query: {
+                path: string;
+                expected_revision_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceDeleteItemResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 修订冲突 / 受保护条目 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    uploadSpaceFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    path?: string;
+                    /** @enum {string} */
+                    visibility?: "project" | "private";
+                };
+            };
+        };
+        responses: {
+            /** @description 上传成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceContentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 上传体积超限 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    initSpaceUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceUploadInitRequest"];
+            };
+        };
+        responses: {
+            /** @description 握手结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceUploadInitResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    completeSpaceUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceUploadCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description 完成成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceUploadCompleteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    renameSpaceItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceRenameItemRequest"];
+            };
+        };
+        responses: {
+            /** @description 重命名成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceRenameItemResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 目标已存在 / 修订冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    listSpaceItemRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 修订历史 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceListRevisionsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    issueSpaceCollabToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 协作 token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceCollabTokenResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 协作功能未启用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    getSpaceProfileCard: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 画像卡 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceProfileCardResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSpaceProfileStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 画像状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceProfileStatusResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    fetchSpaceCollabSnapshot: {
+        parameters: {
+            query: {
+                item_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Y.Doc 快照 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceCollabSnapshotResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description X-Internal-Token 缺失或无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+            /** @description 协作功能未启用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    storeSpaceCollabSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceCollabSnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description 存储结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceCollabStoreResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description X-Internal-Token 缺失或无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+            /** @description 协作功能未启用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceErrorResponse"];
+                };
+            };
+        };
+    };
+    listDiagramParadigms: {
+        parameters: {
+            query?: {
+                engine?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 图范式列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createDiagramParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramParadigmCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmDetailResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getDiagramParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 图范式详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmDetailResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDiagramParadigmVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        versions: components["schemas"]["DiagramParadigmVersionResponse"][];
+                        total: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createDiagramParadigmVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramParadigmCreateVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmDetailResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setDiagramParadigmDefaultVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramParadigmSetDefaultVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description 设置成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmDetailResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    publishDiagramParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 发布成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmDetailResponse"];
+                };
+            };
+            /** @description 无可发布版本 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    unpublishDiagramParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 取消发布成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmDetailResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    archiveDiagramParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 归档成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    forkDiagramParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description fork 成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmDetailResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 非 public/system 图范式统一返回 404（防信息泄漏） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 已 fork 过 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    distillDiagramParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramParadigmDistillRequest"];
+            };
+        };
+        responses: {
+            /** @description 蒸馏成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramParadigmDistillResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description 源 Diagram Set 不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 蒸馏 LLM 失败 / 返回内容非法 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 蒸馏 LLM 不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getProjectGraph: {
+        parameters: {
+            query?: {
+                /** @description Maximum nodes to return (clamped server-side to 1-5000; falls back to 500 if out of range) */
+                max_nodes?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Project graph */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPackageGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Package-level graph */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageGraphResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get package graph */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPackageStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+                /** @description Package name / import path segment */
+                packageName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Package internal structure */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageStructureResponse"];
+                };
+            };
+            /** @description Invalid project ID or missing package name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get package structure */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    executeGraphQuery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CypherQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Query result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CypherQueryResponse"];
+                };
+            };
+            /** @description Invalid project ID, invalid request body, or query rejected/failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    askGraphQuestion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to text/event-stream to switch to SSE streaming mode */
+                Accept?: string;
+            };
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QARequest"];
+            };
+        };
+        responses: {
+            /** @description QA answer (JSON) or SSE event stream, depending on Accept header */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QAResponse"];
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Invalid project ID, invalid request body, or QA pipeline error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    explainGraph: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to text/event-stream to switch to SSE streaming mode */
+                Accept?: string;
+            };
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplainRequest"];
+            };
+        };
+        responses: {
+            /** @description Explanation answer (JSON) or SSE delta stream, depending on Accept header */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        answer: string;
+                    };
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Invalid project ID, invalid request body, or no nodes provided */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to generate explanation (non-streaming mode only; streaming mode reports errors as an `error` SSE event) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGraphSchema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Graph schema */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSchemaResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (schema read model not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGraphStatistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Graph statistics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphStatisticsResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (insight read model not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    searchGraph: {
+        parameters: {
+            query: {
+                /** @description Search keyword; must be at least 2 characters */
+                q: string;
+                /** @description Optional entity kind filter */
+                kind?: string;
+                /** @description Max results (server clamps to a maximum of 50) */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSearchResponse"];
+                };
+            };
+            /** @description Invalid project ID, or q shorter than 2 characters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (entity search read model not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGraphNeighbors: {
+        parameters: {
+            query: {
+                /** @description Comma-separated list of source element IDs */
+                ids: string;
+                /** @description Expansion direction */
+                direction?: "both" | "in" | "out";
+                /** @description Comma-separated relationship type filter */
+                types?: string;
+                /** @description Max neighbors returned per source node (server clamps to a maximum of 100) */
+                limit_per_node?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Neighbor expansion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphNeighborsResponse"];
+                };
+            };
+            /** @description Invalid project ID, missing ids, or invalid direction */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (browse read model not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGraphSubgraph: {
+        parameters: {
+            query: {
+                /** @description Comma-separated list of entity element IDs */
+                ids: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Induced subgraph */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSubgraphResponse"];
+                };
+            };
+            /** @description Invalid project ID or missing ids */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (browse read model not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGraphCommunityMembers: {
+        parameters: {
+            query?: {
+                /** @description Max members returned (server clamps to a maximum of 200) */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+                /** @description Louvain community identifier (string, not a UUID) */
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Community members subgraph */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSubgraphResponse"];
+                };
+            };
+            /** @description Invalid project ID or missing communityId */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (browse read model not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getFunctionCFG: {
+        parameters: {
+            query: {
+                /** @description Function entity ID */
+                function_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Function CFG */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CFGResponse"];
+                };
+            };
+            /** @description Invalid project ID, missing function_id, or CFG lookup error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getFileGraph: {
+        parameters: {
+            query: {
+                /** @description Relative file path within the project */
+                path: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File-scoped graph */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileGraphResponse"];
+                };
+            };
+            /** @description Invalid project ID, missing path, or file graph lookup error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCatalogSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSummaryResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get catalog summary */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getEntityRelations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+                /** @description Graph element ID (Neo4j-derived entity identifier, not a UUID) */
+                elementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entity and its relations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityRelationsResponse"];
+                };
+            };
+            /** @description Invalid project ID or missing element ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get entity relations */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCatalogEntities: {
+        parameters: {
+            query: {
+                /** @description Entity type filter (graph node label, e.g. function, struct, interface, package) */
+                type: string;
+                page?: number;
+                page_size?: number;
+                /** @description Optional substring filter on name/qualified name */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated catalog entities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntitiesResponse"];
+                };
+            };
+            /** @description Invalid project ID, missing type, or invalid pagination/lookup error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGraphInsightDrilldown: {
+        parameters: {
+            query: {
+                /** @description Drilldown kind (e.g. hot_library, hot_package, hot_file, hot_function, cross_package_call, entry_function, cyclic_package) */
+                kind: string;
+                /** @description Selected item ID */
+                id?: string;
+                /** @description Selected item key (used when the item has no stable ID) */
+                key?: string;
+                /** @description Secondary target key (used for pair-shaped insights such as cross-package calls) */
+                target?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Insight drilldown detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphInsightDrilldownResponse"];
+                };
+            };
+            /** @description Invalid project ID or missing drilldown kind */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get graph insight drilldown */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGraphInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Graph insights */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphInsightsResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get graph insights */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rebuildGraphLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Layout rebuild accepted (started or already running) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutRebuildResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A successful analysis job is required before rebuilding layout */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to rebuild layout */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getLayoutCommunities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Layout communities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutCommunitiesResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get layout communities */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCardsUaCodeGraph: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Prior ETag; matching value returns 304 Not Modified */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UA CodeGraph read model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardsUaCodeGraphResponse"];
+                };
+            };
+            /** @description UA code graph projection is not available for this deployment/project */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not modified (ETag matched If-None-Match) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get UA code graph */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCardsUaDomainGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UA DomainGraph read model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardsUaDomainGraphResponse"];
+                };
+            };
+            /** @description UA domain graph is not available for this deployment/project */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get UA domain graph */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCardsUaKnowledgeGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UA KnowledgeGraph read model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardsUaKnowledgeGraphResponse"];
+                };
+            };
+            /** @description UA knowledge graph is not available for this deployment/project */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get UA knowledge graph */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getMapEntityInsight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphMapInsightRequest"];
+            };
+        };
+        responses: {
+            /** @description Map entity insight */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphMapInsightResponse"];
+                };
+            };
+            /** @description Invalid project ID, invalid request body, or insight context too large/invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get map entity insight */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getMapGeoJSON: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Prior ETag; matching value returns 304 Not Modified */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GeoJSON FeatureCollection (districts, buildings, edge routes) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/geo+json": components["schemas"]["MapGeoJSONFeatureCollection"];
+                };
+            };
+            /** @description Not modified (ETag matched If-None-Match) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found, or map not available (layout not yet built) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to fetch map data */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getMapManifest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Prior ETag; matching value returns 304 Not Modified */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Protobuf-serialized map manifest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-protobuf": string;
+                };
+            };
+            /** @description Not modified (ETag matched If-None-Match) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found, or map not available (layout not yet built) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to fetch map data */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getMapTiles: {
+        parameters: {
+            query: {
+                /** @description Level of detail */
+                lod: number;
+                /** @description Comma-separated cell coordinates in `cx_cy` form (e.g. `0_0,1_0,1_1`), max 256 cells */
+                cells: string;
+            };
+            header?: {
+                /** @description Prior ETag; matching value returns 304 Not Modified */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Protobuf-serialized MapTileBatch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-protobuf": string;
+                };
+            };
+            /** @description Not modified (ETag matched If-None-Match) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid project ID, missing/invalid lod, invalid cells format, too many cells, or no cells requested */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found, or map not available (layout not yet built) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to fetch map data */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listGraphPackages: {
+        parameters: {
+            query?: {
+                /** @description Optional substring filter on package path/name */
+                filter?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of packages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageSummary"][];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the navigation reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (navigation reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPackageContents: {
+        parameters: {
+            query: {
+                /** @description Package path */
+                package: string;
+                /** @description Optional declaration kind filter (e.g. function, struct, interface, const) */
+                kind?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declarations in the package */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitySummary"][];
+                };
+            };
+            /** @description Invalid project ID or missing package parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the navigation reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (navigation reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getEntityDetail: {
+        parameters: {
+            query: {
+                /** @description Entity ID */
+                entity_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entity detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityDetail"];
+                };
+            };
+            /** @description Invalid project ID or missing entity_id parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the navigation reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (navigation reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getFileDeclarations: {
+        parameters: {
+            query: {
+                /** @description File path */
+                file: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declarations in the file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitySummary"][];
+                };
+            };
+            /** @description Invalid project ID or missing file parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the navigation reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (navigation reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPackageImports: {
+        parameters: {
+            query: {
+                /** @description Package path */
+                package: string;
+                /** @description Which side of the relationship to include */
+                direction?: "both" | "imports" | "imported_by";
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Import relationships */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRelations"];
+                };
+            };
+            /** @description Invalid project ID or missing package parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the dependency reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (dependency reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getTransitiveDeps: {
+        parameters: {
+            query: {
+                /** @description Package path */
+                package: string;
+                max_depth?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transitive dependency list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DependencyInfo"][];
+                };
+            };
+            /** @description Invalid project ID or missing package parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the dependency reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (dependency reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    detectCircularDeps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Circular dependency groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Each inner array is one cycle, listed as a sequence of package paths */
+                        cycles: string[][];
+                    };
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the dependency reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (dependency reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCallers: {
+        parameters: {
+            query: {
+                function_id: string;
+                max_depth?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Upstream callers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallerInfo"][];
+                };
+            };
+            /** @description Invalid project ID or missing function_id parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the call-graph reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (call-graph reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCallees: {
+        parameters: {
+            query: {
+                function_id: string;
+                max_depth?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Downstream callees */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallerInfo"][];
+                };
+            };
+            /** @description Invalid project ID or missing function_id parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the call-graph reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (call-graph reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCallPath: {
+        parameters: {
+            query: {
+                /** @description Source function ID */
+                from: string;
+                /** @description Target function ID */
+                to: string;
+                max_depth?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shortest call path */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallPath"];
+                };
+            };
+            /** @description Invalid project ID or missing from/to parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the call-graph reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (call-graph reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGraphAllPaths: {
+        parameters: {
+            query: {
+                /** @description Source entity element ID (or qualified name) */
+                from: string;
+                /** @description Target entity element ID (or qualified name) */
+                to: string;
+                /** @description Max path depth (server clamps to a maximum of 10) */
+                max_depth?: number;
+                /** @description Max paths returned (server clamps to a maximum of 50) */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded paths between the two entities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphAllPathsResponse"];
+                };
+            };
+            /** @description Invalid project ID or missing from/to parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to get graph all paths */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (traversal/browse read model not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCallHotspots: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Call hotspots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotspotEntry"][];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the call-graph reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (call-graph reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    analyzeImpact: {
+        parameters: {
+            query: {
+                entity_id: string;
+                max_depth?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Impact report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactReport"];
+                };
+            };
+            /** @description Invalid project ID or missing entity_id parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the entity-relation reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (entity-relation reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getImplementations: {
+        parameters: {
+            query: {
+                interface_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Implementing types */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImplementorInfo"][];
+                };
+            };
+            /** @description Invalid project ID or missing interface_id parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the entity-relation reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (entity-relation reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getInterfacesOf: {
+        parameters: {
+            query: {
+                type_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Implemented interfaces */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceInfo"][];
+                };
+            };
+            /** @description Invalid project ID or missing type_id parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the entity-relation reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (entity-relation reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getFieldAccess: {
+        parameters: {
+            query: {
+                field_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Field read/write access */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldAccessInfo"];
+                };
+            };
+            /** @description Invalid project ID or missing field_id parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the entity-relation reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (entity-relation reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    detectWriteConflicts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Write conflicts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteConflict"][];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the quality reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (quality reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getComplexityReport: {
+        parameters: {
+            query?: {
+                min_complexity?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Complexity-ranked functions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotspotEntry"][];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the quality reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (quality reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    detectDeadCode: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated list of name patterns to exclude */
+                exclude?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dead code candidates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitySummary"][];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the quality reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (quality reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCouplingReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Package coupling metrics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouplingInfo"][];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the dependency reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (dependency reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGoroutineLaunches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Goroutine launch points */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoroutineLaunch"][];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the quality reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (quality reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listSnapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Analysis snapshots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"][];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the snapshot reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (snapshot reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getSnapshotDiff: {
+        parameters: {
+            query: {
+                /** @description Older snapshot ID */
+                from: string;
+                /** @description Newer snapshot ID */
+                to: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Snapshot diff (added/removed/modified entities) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotDiff"];
+                };
+            };
+            /** @description Invalid project ID or missing from/to parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description One or both snapshot IDs not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error from the snapshot reader */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Graph database unavailable (snapshot reader not configured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listGraphBookmarks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bookmarks for the project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphBookmarkListResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createGraphBookmark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGraphBookmarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Bookmark created or updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphBookmark"];
+                };
+            };
+            /** @description Invalid project ID or invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteGraphBookmark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+                /** @description Bookmark ID */
+                bookmarkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bookmark deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example true */
+                        success: boolean;
+                    };
+                };
+            };
+            /** @description Invalid project ID or invalid bookmark ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project or bookmark not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateGraphBookmark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+                /** @description Bookmark ID */
+                bookmarkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGraphBookmarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Bookmark updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphBookmark"];
+                };
+            };
+            /** @description Invalid project ID, invalid bookmark ID, or invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project or bookmark not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDocCreationDrafts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of drafts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        drafts: components["schemas"]["DocumentItemResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createDocCreationDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getDocCreationDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Draft found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateDocCreationDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or empty title */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDraftRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListRevisionsResponse"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDraftProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of proposals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListProposalsResponse"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recoverDraftRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverDraftRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft restored to the given revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or revision ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document or revision not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forkDraftFromRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForkDraftFromRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description New draft created from the given revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or revision ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document or revision not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publishDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft published to Space */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishDraftResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or revision/proposal ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document, project, revision, or proposal not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Space target path already exists (Overwrite not set) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Space publisher is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scanDraftDLP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DLPScanDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Scan completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DLPDraftResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or revision ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document or revision not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redactDraftDLP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DLPRedactDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Redaction scan completed (and applied as a new revision when apply=true) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DLPDraftResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or revision ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document or revision not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createTemplateFromDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTemplateFromDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Template created from draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateTemplateFromDraftResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, revision ID, or empty generalized body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document or revision not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDraftCollaborators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of collaborators */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListCollaboratorsResponse"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    addDraftCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertCollaboratorRequest"];
+            };
+        };
+        responses: {
+            /** @description Collaborator added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentCollaboratorResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or collaborator user ID (including self-add) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeDraftCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+                /** @description Collaborator user ID */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaborator removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid document ID or collaborator user ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document or collaborator not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDraftCommentThreads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of comment threads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListCommentThreadsResponse"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createDraftCommentThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCommentThreadRequest"];
+            };
+        };
+        responses: {
+            /** @description Comment thread created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentCommentThreadResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or revision ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDocCreationDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of documents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        documents: components["schemas"]["DocumentItemResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createDocCreationDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Document created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDocCreationSourceDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of source documents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSourceDocumentsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getDocCreationDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateDocCreationDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Document updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Invalid request body, document ID, or empty title */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDocCreationDocumentRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListRevisionsResponse"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDocCreationDocumentProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of proposals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListProposalsResponse"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createDocCreationPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Plan created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCreationPlanResponse"];
+                };
+            };
+            /** @description Invalid request body, empty goal, or invalid reference/command */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Target document, source project, diagram set, or template version not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getDocCreationPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plan ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCreationPlanResponse"];
+                };
+            };
+            /** @description Invalid plan ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateDocCreationPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plan ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Plan updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCreationPlanResponse"];
+                };
+            };
+            /** @description Invalid request body, plan ID, or empty goal */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan, source project, diagram set, or template version not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmDocCreationPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plan ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCreationPlanResponse"];
+                };
+            };
+            /** @description Invalid plan ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    generateDocCreationPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plan ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposal generated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratePlanResponse"];
+                };
+            };
+            /** @description Invalid plan ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan or target document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runPlanWebSearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plan ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebSearchPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Web search run completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebSearchPlanResponse"];
+                };
+            };
+            /** @description Invalid request body, plan ID, or empty query/URLs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    discoverPlanProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plan ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoverProjectsRequest"];
+            };
+        };
+        responses: {
+            /** @description Discovery candidates computed and recorded on the plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverProjectsResponse"];
+                };
+            };
+            /** @description Invalid request body or plan ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDocCreationPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of presets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListPresetsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createDocCreationPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePresetRequest"];
+            };
+        };
+        responses: {
+            /** @description Preset created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCreationPresetResponse"];
+                };
+            };
+            /** @description Invalid request body, empty/duplicate name, empty goal (when from_plan_id absent), or invalid from_plan_id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Source plan, source project, diagram set, or template version not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    useDocCreationPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Preset ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsePresetRequest"];
+            };
+        };
+        responses: {
+            /** @description Plan created from preset; preset's last_used_at is updated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsePresetResponse"];
+                };
+            };
+            /** @description Invalid request body or preset ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Preset or target document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteDocCreationPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Preset ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preset deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid preset ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Preset not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getProposalTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Proposal ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposal trace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalTraceResponse"];
+                };
+            };
+            /** @description Invalid proposal ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Proposal not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    saveProposalDiagramAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Proposal ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProposalDiagramAssetRequest"];
+            };
+        };
+        responses: {
+            /** @description Diagram asset created from the proposal's diagram block */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveProposalDiagramAssetResponse"];
+                };
+            };
+            /** @description Invalid request body, proposal ID, or negative/out-of-range diagram_index (diagram block not found) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Proposal not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Diagram asset publisher is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    applyProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Proposal ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposal applied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyProposalResponse"];
+                };
+            };
+            /** @description Invalid proposal ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Proposal not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Proposal conflicts with the current document revision, or has already been finalized */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rejectProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Proposal ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposal rejected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentChangeProposalResponse"];
+                };
+            };
+            /** @description Invalid proposal ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Proposal not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Proposal has already been finalized */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getWebSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Web snapshot ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Web snapshot found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocWebSnapshotResponse"];
+                };
+            };
+            /** @description Invalid snapshot ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Web snapshot not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDocCreationTemplates: {
+        parameters: {
+            query?: {
+                /** @description Optional fuzzy search over template name */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of template versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListTemplatesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listParadigms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of paradigms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListParadigmsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateParadigmRequest"];
+            };
+        };
+        responses: {
+            /** @description Paradigm created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmDetailResponse"];
+                };
+            };
+            /** @description Invalid request body, empty name, or invalid paradigm JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Paradigm (document template) ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paradigm found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmDetailResponse"];
+                };
+            };
+            /** @description Invalid paradigm ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listParadigmDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Paradigm (document template) ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of bound documents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoundParadigmDocumentsResponse"];
+                };
+            };
+            /** @description Invalid paradigm ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createParadigmVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Paradigm (document template) ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateParadigmVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Paradigm version created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmDetailResponse"];
+                };
+            };
+            /** @description Invalid request body, paradigm ID, or invalid paradigm JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setParadigmDefaultVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Paradigm (document template) ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetParadigmDefaultVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Default version updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmDetailResponse"];
+                };
+            };
+            /** @description Invalid request body, paradigm ID, or version ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm or version not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publishParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Paradigm (document template) ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paradigm published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmDetailResponse"];
+                };
+            };
+            /** @description Invalid paradigm ID, or paradigm has no default version to publish */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unpublishParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Paradigm (document template) ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paradigm unpublished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmDetailResponse"];
+                };
+            };
+            /** @description Invalid paradigm ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    archiveParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Paradigm (document template) ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paradigm archived */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid paradigm ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    paradigmTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParadigmTurnRequest"];
+            };
+        };
+        responses: {
+            /** @description Candidate paradigm/markdown generated for this turn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmTurnResponse"];
+                };
+            };
+            /** @description Invalid request body, empty message, or invalid mode */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A referenced source document was not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm distiller LLM failed or returned invalid output */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm distiller LLM is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    distillParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DistillParadigmRequest"];
+            };
+        };
+        responses: {
+            /** @description Paradigm distilled and persisted as a new template/version (source document bindings unchanged) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DistillParadigmResponse"];
+                };
+            };
+            /** @description Invalid request body, empty/invalid source_document_ids, or invalid target_template_id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden (target template not owned) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A source document or target template was not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm distiller LLM failed or returned invalid output */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paradigm distiller LLM is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replyCommentThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment thread ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Reply added; returns the full thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentCommentThreadResponse"];
+                };
+            };
+            /** @description Invalid request body or empty comment thread ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Comment thread not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resolveCommentThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment thread ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thread resolved; returns the full thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentCommentThreadResponse"];
+                };
+            };
+            /** @description Invalid comment thread ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Comment thread not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    analyzeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyzeRequest"];
+            };
+        };
+        responses: {
+            /** @description Session accepted and scheduled */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionAcceptedResponse"];
+                };
+            };
+            /** @description Invalid project ID, invalid request body, or the engine rejected the strategy */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    askProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Session accepted and scheduled */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionAcceptedResponse"];
+                };
+            };
+            /** @description Invalid project ID or invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to start the ask session */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runProjectSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunSkillRequest"];
+            };
+        };
+        responses: {
+            /** @description Session accepted and scheduled */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSkillAcceptedResponse"];
+                };
+            };
+            /** @description Invalid project ID, invalid request body, or the engine rejected the run */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Skill slug not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listProjectAgentSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionListResponse"];
+                };
+            };
+            /** @description Invalid project ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to list sessions */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listProjectMemories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID (used as an opaque string; not UUID-validated by this handler) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of memory entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMemoriesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to list memories */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createProjectMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID (used as an opaque string; not UUID-validated by this handler) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMemoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Memory entry created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateMemoryResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to create the memory entry */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteProjectMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID (opaque string) */
+                id: string;
+                /** @description Memory entry ID (opaque string) */
+                memoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Memory entry deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example deleted */
+                        status: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to delete the memory entry */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getAgentSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResult"];
+                };
+            };
+            /** @description Invalid session ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found or not owned by the current user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAgentSessionSteps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of steps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListStepsResponse"];
+                };
+            };
+            /** @description Invalid session ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found or not owned by the current user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streamAgentSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Invalid session ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found or not owned by the current user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancelAgentSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session canceled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example canceled */
+                        status: string;
+                    };
+                };
+            };
+            /** @description Invalid session ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found or not owned by the current user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    saveAgentSessionAsSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSessionAsDeckRequest"];
+            };
+        };
+        responses: {
+            /** @description Skill created from the session */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            /** @description Invalid session ID, invalid request body, or the session could not be converted */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listActiveAgentSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of active sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to list active sessions */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listSkills: {
+        parameters: {
+            query?: {
+                /** @description Filter by target_type (codeset, document, draw) */
+                target_type?: string;
+                /** @description Filter by config->>'engine' (draw engine skills) */
+                engine?: string;
+                /** @description available (or mine/owner) restricts to system + caller-owned skills; "all" or omitted keeps the full set */
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of skills */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSkillsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to list skills */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSkillRequest"];
+            };
+        };
+        responses: {
+            /** @description Skill created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            /** @description Invalid request body or the engine rejected the skill */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getSkillBySlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Skill slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Skill found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Skill not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Skill ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSkillRequest"];
+            };
+        };
+        responses: {
+            /** @description Skill updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            /** @description Invalid skill ID or invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the skill owner, skill not found, or skill is an immutable system skill */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Skill ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Skill archived */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example archived */
+                        status: string;
+                    };
+                };
+            };
+            /** @description Invalid skill ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the skill owner, skill not found, or skill is an immutable system skill */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    copySkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Skill ID to copy */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopySkillRequest"];
+            };
+        };
+        responses: {
+            /** @description Skill copy created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            /** @description Invalid skill ID, invalid request body, invalid project_id, or the copy failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    saveQaAsSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveQAAsDeckRequest"];
+            };
+        };
+        responses: {
+            /** @description Skill created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            /** @description Invalid request body or the engine rejected the skill */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAgentTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of tools */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListToolsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    searchAgentMemories: {
+        parameters: {
+            query?: {
+                /** @description Search keyword */
+                q?: string;
+                /** @description Restrict search to a project (opaque string; not UUID-validated by this handler) */
+                project_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching memory entries (top 20) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchMemoriesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAllAgentMemories: {
+        parameters: {
+            query?: {
+                /** @description Max rows to return. Values <= 0 or > 500 fall back to 100. Only used by the Postgres memory store path. */
+                limit?: number;
+                /** @description user or project. When set, switches to the filtered Postgres query path (enables kind/project_id/source filters); when omitted, an unfiltered ListAll is used instead. */
+                scope?: "user" | "project";
+                /** @description Filter by memory kind. Only applied when scope is set. */
+                kind?: "preference" | "insight" | "correction" | "conclusion" | "note";
+                /** @description Filter by project ID. Only applied when scope is set; a non-UUID value is silently ignored (no filter applied). */
+                project_id?: string;
+                /** @description Post-filter by memory source. Only applied when scope is set. */
+                source?: "auto" | "confirmed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of memories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListAllMemoriesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to list memories (Postgres memory store path only) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    promoteAgentMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Memory ID */
+                memoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Memory promoted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example promoted */
+                        status: string;
+                    };
+                };
+            };
+            /** @description Invalid memory ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Memory not found or not owned by the current user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Memory store not enabled */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteAgentMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Memory ID */
+                memoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Memory deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example deleted */
+                        status: string;
+                    };
+                };
+            };
+            /** @description Invalid memory ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Memory not found or not owned by the current user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Memory store not enabled */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getAgentConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConfigResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Failed to resolve the effective runtime configuration */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAgentGenerationConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationPatch"];
+            };
+        };
+        responses: {
+            /** @description Configuration updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateConfigResponse"];
+                };
+            };
+            /** @description Invalid request body or the patch failed to apply */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Runtime config store is not configured */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAgentEmbeddingConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingPatch"];
+            };
+        };
+        responses: {
+            /** @description Configuration updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateConfigResponse"];
+                };
+            };
+            /** @description Invalid request body or the patch failed to apply */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Runtime config store is not configured */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAgentVisionConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisionPatch"];
+            };
+        };
+        responses: {
+            /** @description Configuration updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateConfigResponse"];
+                };
+            };
+            /** @description Invalid request body or the patch failed to apply */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Runtime config store is not configured */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAgentDiagramConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramPatch"];
+            };
+        };
+        responses: {
+            /** @description Configuration updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateConfigResponse"];
+                };
+            };
+            /** @description Invalid request body or the patch failed to apply */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Runtime config store is not configured */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAgentFeatureFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFlagRequest"];
+            };
+        };
+        responses: {
+            /** @description Flag updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateFlagResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getAgentStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Strategy name (matches a skill slug) */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Strategy plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetStrategyResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Strategy not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAgentProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of providers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListProvidersResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getAgentProviderBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current bindings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderBindingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAgentProviderBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProviderBindingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Bindings updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateProviderBindingsResponse"];
+                };
+            };
+            /** @description Provider registry not available, invalid request body, or some bindings failed to apply */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingUpdatePartialFailureResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getAgentToolRoutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current tool routes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolRoutesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAgentToolRoutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateToolRoutesRequest"];
+            };
+        };
+        responses: {
+            /** @description Tool routes updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateToolRoutesResponse"];
+                };
+            };
+            /** @description Provider registry not available, invalid request body, or some routes failed to apply */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingUpdatePartialFailureResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    codyChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Cody session accepted; poll/stream sessionId for results */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        session_id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @example pending */
+                        status: string;
+                    };
+                };
+            };
+            /** @description Invalid request body or invalid conversation_id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listCodyConversations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of conversations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversations: components["schemas"]["Conversation"][];
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCodyConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Conversation ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conversation and its messages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversation: components["schemas"]["Conversation"];
+                        messages: components["schemas"]["CodyMessage"][];
+                    };
+                };
+            };
+            /** @description Invalid conversation ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conversation not found (also returned when the conversation is not owned by the current user) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteCodyConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Conversation ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conversation deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example deleted */
+                        status: string;
+                    };
+                };
+            };
+            /** @description Invalid conversation ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conversation not found (also returned when the conversation is not owned by the current user) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streamCodySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE stream. Each frame is `event: <type>\ndata: <json>\n\n`. Observed event types: `step_start` (data: StepStartData - step_number, step_type, tool_name, reasoning), `step_complete` (data: StepCompleteData - step_number, step_type, tool_name, status, duration_ms, output), `session_done` (data: SessionDoneData - status, result, error_message), and `error`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Invalid session ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found (also returned when the session is not owned by the current user) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancelCodySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Conversation ID (not used for authorization by the handler) */
+                id: string;
+                /** @description Agent session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session canceled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example canceled */
+                        status: string;
+                    };
+                };
+            };
+            /** @description Invalid session ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found (also returned when the session is not owned by the current user) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publicCodyChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Public Cody session accepted; poll/stream sessionId for results */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        session_id: string;
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streamPublicCodySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE stream. Each frame is `event: <type>\ndata: <json>\n\n`. Observed event types: `step_start` (data: StepStartData), `step_complete` (data: StepCompleteData), `session_done` (data: SessionDoneData - status, result, error_message), and `error`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Invalid session ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found (also returned when the session is not owned by the public Cody user) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }
