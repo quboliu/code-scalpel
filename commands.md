@@ -251,3 +251,87 @@
 - command: git diff --cached --stat（Tooling staged diff 统计）
 - command: git commit -m "refactor(cards): consolidate tooling registries"（提交 Tooling 切片）
 - command: git push（推送 Tooling 切片）
+- tool: update_plan（成功：Tooling 切片完成并推送，进入 Cards 状态真源）
+- command: git status --short --branch（Tooling 推送后状态，准备状态真源切片）
+- command: rg -n "useState|useReducer|set[A-Z]|selectedNodeId|activeLayerId|activePackageId|graphViewMode|detailLevel|personaMode|filterPanelOpen" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks src/app/(dashboard)/codesets/[id]/graph/cards/lib src/__tests__/codesets（盘点 Cards 状态来源）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView 前段状态）
+- command: sed -n "260,560p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView 中段状态与 handlers）
+- command: sed -n "560,920p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView 派生图状态）
+- command: sed -n "920,1160p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView 渲染传参）
+- command: rg -n "状态真源|truth source|single source|state source|S-2|Cards 状态" code-scalpel/agentic code-scalpel/agentic code-scalpel/src/app/(dashboard)/codesets/[id]/graph/cards（查找评审中状态真源表述）
+- tool: apply_patch（创建 Cards workspace state 任务文档）
+- command: rg -n "renderHook" src/__tests__/codesets（查找 hook 测试模式）
+- tool: apply_patch（新增 useCardsWorkspaceState 并接入 CardsGraphView）
+- command: sed -n '1,220p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md（读取架构重构技能说明）
+- command: sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md（读取架构术语说明）
+- command: git status --short（检查 workspace state 补丁后状态）
+- command: sed -n '1,140p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView import 与前段状态）
+- command: sed -n '260,380p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView workspace state 接入）
+- command: sed -n '1,220p' src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts（读取新增 workspace state hook）
+- command: rg -n "CardsMobileTab|appendCardsRuntimeIssues|setFocusedNodeId|setShowFunctionsInSymbolView|setRuntimeIssues|clearPendingContainerFocus|toggleFocusedNode|useCardsWorkspaceState|setPendingPathReveal|null" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts（查找旧状态残留）
+- command: sed -n '820,920p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 path reveal 与 sidebar 传参）
+- command: sed -n '1000,1070p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 graph canvas 传参）
+- command: rg -n "setPendingPathReveal\(null\)|setFocusedNodeId\(|appendRuntimeIssues|appendCardsRuntimeIssues|clearPendingPathReveal|clearFocusedNode|onClearFocus|setPendingContainerFocusId\(null\)" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（查找旧 setter 与新 action 使用）
+- command: rg -n "function appendCardsRuntimeIssues|appendCardsRuntimeIssues|interface CardsGraphIssue|type CardsGraphIssue" src/app/(dashboard)/codesets/[id]/graph/cards/lib src/__tests__/codesets（读取 runtime issue helper 位置）
+- command: rg -n "renderHook|act\(" src/__tests__/codesets src/__tests__（查找 hook 测试写法）
+- command: sed -n '1,80p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 CardsGraphIssue 类型）
+- command: sed -n '1,120p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsRuntimeIssues.ts（读取 runtime issue 去重实现）
+- command: sed -n '1,120p' src/__tests__/codesets/ua-cards-runtime-issues.test.ts（读取 runtime issue 测试）
+- command: sed -n '1,70p' src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（读取 renderHook 测试模式）
+- command: sed -n '1,80p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes.ts（读取 path reveal 类型）
+- tool: tool_search（查询 Explore 子代理可用性；因当前多代理工具要求用户显式授权，未派发子代理）
+- tool: apply_patch（清理 GraphView 旧 runtime issue import，并补齐新 workspace action 依赖）
+- command: rg -n "useState|appendCardsRuntimeIssues|setPendingContainerFocusId\(null\)|setPendingPathReveal\(null\)|setFocusedNodeId\(" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核旧状态残留）
+- command: find agentic/tasks/202607071820-cards-workspace-state -maxdepth 1 -type f -print | sort（查看 workspace state 任务文档）
+- command: sed -n '1,220p' agentic/tasks/202607071820-cards-workspace-state/01-requirements.md（读取 workspace state 需求）
+- command: sed -n '1,220p' agentic/tasks/202607071820-cards-workspace-state/02-current-state.md（读取 workspace state 现状）
+- command: sed -n '1,260p' agentic/tasks/202607071820-cards-workspace-state/03-design.md（读取 workspace state 设计）
+- command: rg -n "export type CardsMobileTab" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsMobileDashboardShell.tsx（确认 mobile tab 类型）
+- tool: apply_patch（新增 useCardsWorkspaceState hook 测试）
+- command: tail -n 80 commands.md（查看命令日志尾部）
+- command: npm run typecheck（Workspace state 初次类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-parity-smoke.test.tsx src/__tests__/codesets/ua-cards-dashboard-shell.test.tsx（Workspace state 聚焦测试）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Workspace state Cards 子集回归）
+- command: npm run test（Workspace state 全量测试，第一次通过）
+- command: npm run lint（Workspace state lint，发现本切片新增 GraphView hook 依赖 warning）
+- command: sed -n '430,480p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（定位 toggleLayerContainer 依赖 warning）
+- command: sed -n '525,560p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（定位 expandLayerContainerForSelection 依赖 warning）
+- command: sed -n '740,785p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（定位 handleLayerContainerZoom 依赖 warning）
+- tool: apply_patch（补齐 GraphView 新 workspace state setter 依赖）
+- command: npm run typecheck（依赖修正后类型检查）
+- command: npm run lint（依赖修正后 lint；CardsGraphView 新 warning 已清零）
+- command: npx vitest run src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-parity-smoke.test.tsx src/__tests__/codesets/ua-cards-dashboard-shell.test.tsx（依赖修正后聚焦测试）
+- command: npm run test（与 build 并行时非 Cards composer-browse-modal 测试出现一次波动失败）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Workspace state 生产构建）
+- tool: write_stdin（等待 build session 40573 完成，build 退出码 0）
+- command: sed -n '1,220p' /home/quboliu/.agents/skills/diagnose/SKILL.md（读取失败测试诊断技能说明）
+- command: npx vitest run src/__tests__/components/composer-browse-modal.test.tsx（单独复跑失败测试，通过）
+- command: npm run test（单独复跑全量测试，通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（最终 Cards 子集回归，通过）
+- tool: apply_patch（新增 Workspace state 验证与交付文档）
+- command: git status --short（Workspace state 提交前状态复核）
+- command: git diff --stat（Workspace state 提交前 diff 统计）
+- command: git diff -- src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx（查看 Workspace state 核心 diff）
+- command: git diff -- agentic/tasks/202607071820-cards-workspace-state（查看 Workspace state 文档 diff）
+- tool: apply_patch（移除 useCardsWorkspaceState 未使用的 focused node raw setter，收紧 hook Interface）
+- command: npm run typecheck（收紧 hook Interface 后类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-workspace-state.test.tsx（收紧 hook Interface 后 hook 测试）
+- tool: apply_patch（补记 Workspace state 提交前命令日志）
+- command: git status --short（Workspace state 最终工作区复核）
+- command: git diff --stat（Workspace state 最终 diff 统计）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts（复核 workspace state hook 最终内容）
+- command: sed -n '1,220p' src/__tests__/codesets/ua-cards-workspace-state.test.tsx（复核 workspace state hook 测试最终内容）
+- tool: apply_patch（补记 Workspace state 最终复核命令）
+- command: git add commands.md src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx agentic/tasks/202607071820-cards-workspace-state（stage Workspace state 切片文件）
+- command: git status --short（Workspace state stage 后状态）
+- command: git diff --cached --stat（Workspace state staged diff 统计）
+- command: git diff --cached --name-only（Workspace state staged 文件列表）
+- tool: apply_patch（补记 Workspace state stage 命令）
+- command: git add commands.md（重新 stage 命令日志）
+- command: git status --short（Workspace state 提交前最终状态）
+- command: git diff --cached --stat（Workspace state 提交前最终 staged diff 统计）
+- command: git diff --cached --name-only（Workspace state 提交前最终 staged 文件列表）
+- tool: apply_patch（预记 Workspace state commit/push 命令）
+- command: git add commands.md（stage 预记 commit/push 命令）
+- command: git commit -m "refactor(cards): extract workspace state" -m "集中 CardsGraphView 的 workspace UI 状态到 useCardsWorkspaceState，并补 hook 级回归测试。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Workspace state 切片）
+- command: git push（推送 Workspace state 切片）

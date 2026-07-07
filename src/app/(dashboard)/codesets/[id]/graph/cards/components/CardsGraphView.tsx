@@ -14,7 +14,6 @@ import { CardsHeader } from './CardsHeader'
 import { CardsHelpOverlay } from './CardsHelpOverlay'
 import { CardsKnowledgeGraphCanvas } from './CardsKnowledgeGraphCanvas'
 import { CardsMobileControls } from './CardsMobileControls'
-import type { CardsMobileTab } from './CardsMobileDashboardShell'
 import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
 import { CardsPathFinderModal } from './CardsPathFinderModal'
 import { CardsSearchBar } from './CardsSearchBar'
@@ -33,6 +32,7 @@ import { useCardsPersonaMode } from './hooks/useCardsPersonaMode'
 import { useCardsReadingTrail } from './hooks/useCardsReadingTrail'
 import { useCardsSearch } from './hooks/useCardsSearch'
 import { useCardsTour } from './hooks/useCardsTour'
+import { useCardsWorkspaceState } from './hooks/useCardsWorkspaceState'
 import {
     type CardsFlowEdge,
     type CardsFlowNode,
@@ -77,7 +77,6 @@ import {
     resolveSelectedPathNodeId,
     type CardsPathSource,
 } from '../lib/cardsPathFinder'
-import { appendCardsRuntimeIssues } from '../lib/cardsRuntimeIssues'
 import type { CardsUaDomainSourceStatus } from '../lib/cardsUaDomainApi'
 import type { CardsUaKnowledgeSourceStatus } from '../lib/cardsUaKnowledgeApi'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
@@ -282,14 +281,27 @@ function CardsGraphViewInner({
         endTour,
     } = useCardsTour(graphViewMode, activeTourSteps, focusTourNode)
     const isMobile = useCardsIsMobile()
-    const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
-    const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
-    const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
-    const [showFunctionsInSymbolView, setShowFunctionsInSymbolView] = useState(true)
-    const [pendingPathReveal, setPendingPathReveal] = useState<PathFinderRevealRequest | null>(null)
-    const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
-    const [expandedLayerContainerIdsByLayer, setExpandedLayerContainerIdsByLayer] = useState<Record<string, string[]>>({})
-    const [pendingContainerFocusId, setPendingContainerFocusId] = useState<string | null>(null)
+    const {
+        mobileTab,
+        setMobileTab,
+        mobileDrawerOpen,
+        setMobileDrawerOpen,
+        focusedNodeId,
+        toggleFocusedNode,
+        clearFocusedNode,
+        showFunctionsInSymbolView,
+        toggleFunctionsInSymbolView,
+        pendingPathReveal,
+        setPendingPathReveal,
+        clearPendingPathReveal,
+        runtimeIssues,
+        appendRuntimeIssues,
+        expandedLayerContainerIdsByLayer,
+        setExpandedLayerContainerIdsByLayer,
+        pendingContainerFocusId,
+        setPendingContainerFocusId,
+        clearPendingContainerFocus,
+    } = useCardsWorkspaceState()
     const previousUserZoomRef = useRef<number | null>(null)
     const previousContainerZoomRef = useRef<number | null>(null)
     const zoomExpandTimeoutRef = useRef<number | null>(null)
@@ -300,16 +312,16 @@ function CardsGraphViewInner({
     const openMobilePathFinder = useCallback(() => {
         setMobileDrawerOpen(false)
         openPathFinder()
-    }, [openPathFinder])
+    }, [openPathFinder, setMobileDrawerOpen])
 
     const openMobileHelp = useCallback(() => {
         setMobileDrawerOpen(false)
         openHelp()
-    }, [openHelp])
+    }, [openHelp, setMobileDrawerOpen])
 
     useEffect(() => {
         if (isMobile && selectedNodeId) setMobileTab('info')
-    }, [isMobile, selectedNodeId])
+    }, [isMobile, selectedNodeId, setMobileTab])
 
     useEffect(() => {
         previousUserZoomRef.current = null
@@ -324,8 +336,8 @@ function CardsGraphViewInner({
         }
     }, [activeLayerId, activePackage?.id])
     useEffect(() => {
-        setPendingContainerFocusId(null)
-    }, [activeLayerId, activePackageId])
+        clearPendingContainerFocus()
+    }, [activeLayerId, activePackageId, clearPendingContainerFocus])
 
     useEffect(() => {
         return () => {
@@ -375,10 +387,6 @@ function CardsGraphViewInner({
     const copySearchChatContext = useCallback(async () => {
         await copyTextToClipboard(buildCardsChatContextPrompt(model, query, locale, searchMode))
     }, [locale, model, query, searchMode])
-
-    const toggleFunctionsInSymbolView = useCallback(() => {
-        setShowFunctionsInSymbolView((prev) => !prev)
-    }, [])
 
     const toggleFilterPanel = useCallback(() => {
         setFilterPanelOpen((open) => !open)
@@ -458,8 +466,7 @@ function CardsGraphViewInner({
                 [activeLayerId]: Array.from(nextIds).sort((a, b) => a.localeCompare(b)),
             }
         })
-    }, [activeLayerId])
-    const clearPendingContainerFocus = useCallback(() => setPendingContainerFocusId(null), [])
+    }, [activeLayerId, setExpandedLayerContainerIdsByLayer, setPendingContainerFocusId])
     const visibleGraphSlice = useMemo(() => {
         return buildCardsLayerContainerSlice(graphSlice.nodes, graphSlice.edges, {
             enabled: !!activeLayerId && !activePackageId,
@@ -517,9 +524,6 @@ function CardsGraphViewInner({
     const revealDomainNode = useCallback((nodeId: string) => {
         focusProjectNode(nodeId)
     }, [focusProjectNode])
-    const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
-        setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
-    }, [])
     const expandLayerContainerForSelection = useCallback((selection: CardsSelection) => {
         if (selection.kind !== 'package') return
         const layer = model.layerByPackage.get(selection.id)
@@ -544,7 +548,7 @@ function CardsGraphViewInner({
                 [layer.id]: Array.from(nextIds).sort((a, b) => a.localeCompare(b)),
             }
         })
-    }, [expandedLayerContainerIdsByLayer, model.layerByPackage, model.packageOverviewByLayer])
+    }, [expandedLayerContainerIdsByLayer, model.layerByPackage, model.packageOverviewByLayer, setExpandedLayerContainerIdsByLayer])
     const revealSelectionWithDetail = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
         if (shouldPromoteRevealToSymbolDetailLevel(selection)) applyDetailLevel('symbol')
         expandLayerContainerForSelection(selection)
@@ -636,8 +640,8 @@ function CardsGraphViewInner({
         if (!visibleNodeIds.has(selectedNodeId)) clearSelection()
     }, [clearSelection, domainGraph, graphViewMode, knowledgeGraph.nodeById, selectedNodeId, visibleNodeIds])
     useEffect(() => {
-        if (focusedNodeId && selectedNodeId && focusedNodeId !== selectedNodeId) setFocusedNodeId(null)
-    }, [focusedNodeId, selectedNodeId])
+        if (focusedNodeId && selectedNodeId && focusedNodeId !== selectedNodeId) clearFocusedNode()
+    }, [clearFocusedNode, focusedNodeId, selectedNodeId])
     const edgeFilteredGraphEdges = useMemo(() => {
         return visibleGraphSlice.edges.filter((edge) => isEdgeAllowedByFilters(edge, filters))
     }, [filters, visibleGraphSlice.edges])
@@ -646,8 +650,8 @@ function CardsGraphViewInner({
     }, [activePackageId, detailExpandedFileIds, edgeFilteredGraphEdges, model, visibleNodeIds])
     const focusedGraph = useMemo(() => focusVisibleGraph(baseNodes, displayGraphEdges, focusedNodeId), [baseNodes, displayGraphEdges, focusedNodeId])
     useEffect(() => {
-        if (focusedNodeId && !focusedGraph.focusedNodeVisible) setFocusedNodeId(null)
-    }, [focusedGraph.focusedNodeVisible, focusedNodeId])
+        if (focusedNodeId && !focusedGraph.focusedNodeVisible) clearFocusedNode()
+    }, [clearFocusedNode, focusedGraph.focusedNodeVisible, focusedNodeId])
     const viewNodes = focusedGraph.nodes
     const viewEdges = focusedGraph.edges
     const localAdjacency = useMemo(() => buildAdjacency(viewEdges), [viewEdges])
@@ -771,7 +775,7 @@ function CardsGraphViewInner({
                 }
             })
         }, 180)
-    }, [activeLayerId, activePackageId, visibleGraphSlice.nodes])
+    }, [activeLayerId, activePackageId, setExpandedLayerContainerIdsByLayer, visibleGraphSlice.nodes])
 
     const handleViewportMove = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport, bounds?: CardsViewportBounds) => {
         handleLayerContainerZoom(viewport, bounds)
@@ -839,22 +843,22 @@ function CardsGraphViewInner({
     const handlePathFinderReveal = useCallback((request: PathFinderRevealRequest) => {
         setPendingPathReveal(request)
         if (graphViewMode !== request.source) changeGraphViewMode(request.source)
-    }, [changeGraphViewMode, graphViewMode])
+    }, [changeGraphViewMode, graphViewMode, setPendingPathReveal])
 
     useEffect(() => {
         if (!pendingPathReveal || graphViewMode !== pendingPathReveal.source) return
 
-        setPendingPathReveal(null)
+        clearPendingPathReveal()
         if (pendingPathReveal.source === 'structural') {
             revealNodeWithDetail(pendingPathReveal.nodeId)
             return
         }
         focusProjectNode(pendingPathReveal.nodeId)
-    }, [focusProjectNode, graphViewMode, pendingPathReveal, revealNodeWithDetail])
+    }, [clearPendingPathReveal, focusProjectNode, graphViewMode, pendingPathReveal, revealNodeWithDetail])
 
     const handleMobileSidebarTabChange = useCallback((tab: CardsSidebarTab) => {
         if (tab === 'info' || tab === 'files') setMobileTab(tab)
-    }, [])
+    }, [setMobileTab])
 
     const renderSidebar = (tab?: Extract<CardsSidebarTab, 'info' | 'files'>) => (
         <CardsSidebar
@@ -889,7 +893,7 @@ function CardsGraphViewInner({
             onOpenPathFinder={openPathFinder}
             onOpenFilters={() => setFilterPanelOpen(true)}
             focusedNodeId={focusedNodeId}
-            onToggleFocus={(nodeId) => setFocusedNodeId((current) => current === nodeId ? null : nodeId)}
+            onToggleFocus={toggleFocusedNode}
             onClearTrail={clearTrail}
             activeTab={tab}
             onActiveTabChange={tab ? handleMobileSidebarTabChange : undefined}
@@ -1047,7 +1051,7 @@ function CardsGraphViewInner({
             onTourPrevious={previousTourStep}
             onTourNext={nextTourStep}
             onTourEnd={endLearnTour}
-            onClearFocus={() => setFocusedNodeId(null)}
+            onClearFocus={clearFocusedNode}
             onContainerFocusDone={clearPendingContainerFocus}
         />
     )
