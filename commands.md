@@ -523,3 +523,57 @@
 - command: git add commands.md（stage PathFinder coordination 收尾命令日志）
 - command: git commit -m "docs(commands): record pathfinder completion" -m "补记 PathFinder coordination 切片完成后的 plan 更新与命令日志收尾提交。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 PathFinder coordination 收尾命令日志）
 - command: git push（推送 PathFinder coordination 收尾命令日志）
+- command: cat /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md && cat /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md（读取 improve-codebase-architecture skill 指令）
+- tool: apply_patch（记录 Cards Reveal Coordination 本轮 skill 读取命令）
+- tool: update_plan（建立 Cards Reveal Coordination 切片计划）
+- command: find . -path './node_modules' -prune -o -path './.next' -prune -o \( -name 'CONTEXT.md' -o -path './docs/adr/*' -o -path './agentic/tasks/20260707*-cards-*/*.md' \) -print（查找 Cards 相关 CONTEXT/ADR/任务文档）
+- command: rg -n "reveal|Reveal|focusProjectNode|changeGraphViewMode|selectedSelection|onReveal|onKnowledgeReveal|onDomainReveal|onTourReveal|searchResults|PathFinder" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（定位 GraphView reveal/focus 分支）
+- command: rg -n "reveal|Reveal|focusProjectNode|PathFinder|search reveal|tour reveal|Knowledge|Domain" src/__tests__/codesets -g 'ua-cards-*.test.ts' -g 'ua-cards-*.test.tsx'（检索 Cards reveal 相关测试，输出被截断）
+- command: git status --short --branch（Cards Reveal Coordination 开始前状态复核）
+- tool: apply_patch（记录 Cards Reveal Coordination 初步调研命令）
+- command: sed -n '120,160p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '440,490p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '760,785p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（读取 GraphView navigation/reveal/search reveal 段）
+- command: sed -n '1,260p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsNavigation.ts（读取 navigation hook interface）
+- command: sed -n '1,170p' agentic/tasks/202607072145-cards-pathfinder-coordination/05-delivery.md && sed -n '1,170p' agentic/tasks/202607071430-cards-search-projection/05-delivery.md（读取前序 PathFinder/Search 重构交付约束）
+- command: sed -n '80,130p' src/__tests__/codesets/ua-cards-domain-mode.test.ts && sed -n '1,135p' src/__tests__/codesets/ua-cards-parity-smoke.test.tsx && sed -n '180,245p' src/__tests__/codesets/ua-cards-domain-info-panel.test.tsx（读取 reveal 相关测试覆盖）
+- command: rg -n "shouldPromoteRevealToSymbolDetailLevel|type CardsSearchResult|CardsTourReference" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components -g '*.ts' -g '*.tsx'（定位 reveal 相关类型/规则）
+- command: sed -n '1,140p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsDetailLevel.ts（读取 detail-level reveal 提升规则）
+- command: sed -n '1,70p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsTour.ts && sed -n '1,45p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsViewTypes.ts（读取 Tour/Search result 类型）
+- command: sed -n '1,180p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsModel.ts（读取 Cards selection/model 类型）
+- command: sed -n '1,220p' src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（读取 hook 测试 fixture 风格）
+- command: rg -n "function .*ModelFixture|CardsGraphModel \{|emptyModel\(|modelFixture\(" src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx | head -80（查找 CardsGraphModel fixture）
+- tool: apply_patch（记录 Cards Reveal Coordination 深入调研命令）
+- tool: apply_patch（新增 Cards Reveal Coordination 任务需求/现状/设计文档）
+- tool: apply_patch（新增 useCardsRevealCoordinator hook）
+- tool: apply_patch（CardsGraphView 接入 useCardsRevealCoordinator import 并移除 reveal 相关旧 imports）
+- tool: apply_patch（CardsGraphView 用 reveal coordinator 替换 inline reveal helpers/search reveal/pathfinder revealProjectNode）
+- command: sed -n '180,250p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsModel.ts（读取 CardsGraphModel 剩余字段）
+- tool: apply_patch（新增 ua-cards-reveal-coordinator hook 测试）
+- command: rg -n "revealSelectionWithDetail|revealNodeWithDetail|revealTourReference|revealSearchResult|shouldPromoteRevealToSymbolDetailLevel|CardsSelection|CardsTourReference|focusProjectNode\(|onReveal=\{\(result\)" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsRevealCoordinator.ts src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx（检查 GraphView reveal 旧逻辑残留）
+- command: sed -n '24,68p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '440,585p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '760,780p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 GraphView reveal coordinator 接入段）
+- command: sed -n '1,220p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsRevealCoordinator.ts && sed -n '1,260p' src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx（复核 reveal coordinator hook 与测试）
+- command: npm run typecheck（Reveal coordination 首次类型检查，失败：测试 nodeToSelection Map 推断为 package selection 窄类型）
+- tool: apply_patch（修正 reveal coordinator 测试 nodeToSelection Map 显式类型）
+- command: npm run typecheck（Reveal coordination 类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx src/__tests__/codesets/ua-cards-search-mode.test.ts src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx src/__tests__/codesets/ua-cards-parity-smoke.test.tsx src/__tests__/codesets/ua-cards-domain-info-panel.test.tsx（Reveal coordination 聚焦测试通过）
+- tool: update_plan（Reveal coordination 实施完成，进入回归验证）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Cards 子集回归通过）
+- command: npm run lint（lint 通过，仅既有非 Cards warning）
+- command: npm run test（全量测试通过）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Reveal coordination 生产构建）
+- tool: write_stdin（等待 build session 64954 完成，build 退出码 0）
+- tool: update_plan（Reveal coordination 验证完成，进入提交阶段）
+- command: wc -l src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（量测 Reveal coordination 后 GraphView 行数）
+- command: git diff --stat -- src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsRevealCoordinator.ts src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx agentic/tasks/202607072230-cards-reveal-coordination commands.md（Reveal coordination diff 统计复核；新文件未纳入未暂存 diff stat）
+- tool: apply_patch（新增 Reveal coordination 验证与交付文档）
+- tool: apply_patch（记录 Reveal coordination 实施与验证命令）
+- command: git status --short（Reveal coordination 提交前状态复核）
+- command: find agentic/tasks/202607072230-cards-reveal-coordination -maxdepth 1 -type f -print | sort（复核 Reveal coordination 任务文档文件列表）
+- command: sed -n '1,140p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsRevealCoordinator.ts && sed -n '440,585p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 reveal coordinator 与 GraphView 接入）
+- command: sed -n '1,340p' src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx（复核 reveal coordinator 测试）
+- tool: apply_patch（记录 Reveal coordination 最终审阅命令）
+- command: git add commands.md agentic/tasks/202607072230-cards-reveal-coordination src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsRevealCoordinator.ts src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx（stage Reveal coordination 切片文件）
+- command: git status --short（Reveal coordination stage 后状态）
+- command: git diff --cached --stat（Reveal coordination staged diff 统计）
+- command: git diff --cached --name-only（Reveal coordination staged 文件列表）
+- command: git commit -m "refactor(cards): extract reveal coordination" -m "将 Cards structural、knowledge、domain、search、tour reveal ordering 收进 useCardsRevealCoordinator，GraphView 不再持有 inline reveal 分支。验证覆盖 typecheck、reveal 聚焦测试、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Reveal coordination 切片）
+- command: git push（推送 Reveal coordination 切片）

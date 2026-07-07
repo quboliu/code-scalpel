@@ -31,13 +31,13 @@ import { useCardsOnboarding } from './hooks/useCardsOnboarding'
 import { useCardsPathFinder, useCardsPathFinderController } from './hooks/useCardsPathFinder'
 import { useCardsPersonaMode } from './hooks/useCardsPersonaMode'
 import { useCardsReadingTrail } from './hooks/useCardsReadingTrail'
+import { useCardsRevealCoordinator } from './hooks/useCardsRevealCoordinator'
 import { useCardsSearch } from './hooks/useCardsSearch'
 import { useCardsTour } from './hooks/useCardsTour'
 import { useCardsWorkspaceState } from './hooks/useCardsWorkspaceState'
 import {
     type CardsGraphIssue,
     type CardsGraphModel,
-    type CardsSelection,
 } from '../lib/cardsModel'
 import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
 import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
@@ -50,7 +50,6 @@ import {
     buildCardsKnowledgeTourSteps,
     buildCardsTourSteps,
     type CardsTourNodeRef,
-    type CardsTourReference,
 } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
 import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
@@ -58,7 +57,7 @@ import type { CardsUaDomainSourceStatus } from '../lib/cardsUaDomainApi'
 import type { CardsUaKnowledgeSourceStatus } from '../lib/cardsUaKnowledgeApi'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
 import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
-import { expandedFileIdsForCardsDetailLevel, shouldPromoteRevealToSymbolDetailLevel } from '../lib/cardsDetailLevel'
+import { expandedFileIdsForCardsDetailLevel } from '../lib/cardsDetailLevel'
 import { buildCardsLayerContainerSlice } from '../lib/cardsLayerContainers'
 import type { CardsViewportBounds } from '../lib/cardsContainerViewport'
 import { buildCardsSearchProjection } from '../lib/cardsSearchProjection'
@@ -453,39 +452,25 @@ function CardsGraphViewInner({
             ?? domainGraph.nodes.find((node) => node.data.sourceNodeId === selectedNodeId)
             ?? null
     }, [domainGraph, graphViewMode, selectedNodeId])
-    const revealKnowledgeNode = useCallback((nodeId: string) => {
-        focusProjectNode(nodeId)
-    }, [focusProjectNode])
-    const revealDomainNode = useCallback((nodeId: string) => {
-        focusProjectNode(nodeId)
-    }, [focusProjectNode])
-    const revealSelectionWithDetail = useCallback((selection: CardsSelection, nodeId = selection.nodeId) => {
-        if (shouldPromoteRevealToSymbolDetailLevel(selection)) applyDetailLevel('symbol')
-        expandLayerContainerForSelection(selection)
-        revealSelection(selection, nodeId)
-    }, [applyDetailLevel, expandLayerContainerForSelection, revealSelection])
-    const revealNodeWithDetail = useCallback((nodeId: string) => {
-        const selection = model.nodeToSelection.get(nodeId)
-        if (selection) {
-            revealSelectionWithDetail(selection, nodeId)
-            return
-        }
-        revealNode(nodeId)
-    }, [model.nodeToSelection, revealNode, revealSelectionWithDetail])
-    const revealTourReference = useCallback((reference: CardsTourReference) => {
-        if (reference.source !== graphViewMode) return
-        if (reference.source === 'structural') {
-            revealNodeWithDetail(reference.nodeId)
-            return
-        }
-        if (reference.source === 'knowledge') {
-            if (knowledgeGraph.nodeById.has(reference.nodeId)) focusProjectNode(reference.nodeId)
-            return
-        }
-        if (domainGraph?.nodeById.has(reference.nodeId)) {
-            focusProjectNode(reference.nodeId)
-        }
-    }, [domainGraph, focusProjectNode, graphViewMode, knowledgeGraph.nodeById, revealNodeWithDetail])
+    const {
+        revealProjectNode,
+        revealKnowledgeNode,
+        revealDomainNode,
+        revealNodeWithDetail,
+        revealTourReference,
+        revealSearchResult,
+    } = useCardsRevealCoordinator({
+        model,
+        graphViewMode,
+        knowledgeGraph,
+        domainGraph,
+        applyDetailLevel,
+        expandLayerContainerForSelection,
+        revealSelection,
+        revealNode,
+        focusProjectNode,
+        closeSearch,
+    })
 
     const structuralBaseProjection = useMemo(() => buildCardsStructuralBaseProjection({
         model,
@@ -581,7 +566,7 @@ function CardsGraphViewInner({
         sliceKey,
         changeGraphViewMode,
         revealStructuralNode: revealNodeWithDetail,
-        revealProjectNode: focusProjectNode,
+        revealProjectNode,
     })
     const nodes = structuralProjection.nodes
     const edges = structuralProjection.edges
@@ -767,21 +752,7 @@ function CardsGraphViewInner({
             mode={searchMode}
             setMode={setSearchMode}
             results={searchResults}
-            onReveal={(result) => {
-                if (result.selection) {
-                    revealSelectionWithDetail(result.selection, result.nodeId)
-                } else if (result.scope === 'knowledge') {
-                    focusProjectNode(result.revealNodeId ?? result.nodeId)
-                } else if (result.scope === 'domain') {
-                    const revealNodeId = result.revealNodeId ?? result.nodeId
-                    if (domainGraph?.nodeById.has(revealNodeId)) {
-                        focusProjectNode(revealNodeId)
-                    } else {
-                        revealNodeWithDetail(revealNodeId)
-                    }
-                }
-                closeSearch()
-            }}
+            onReveal={revealSearchResult}
             onCopyContext={copySearchChatContext}
         />
     )
