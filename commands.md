@@ -456,3 +456,65 @@
 - command: git diff --cached --name-only（Structural projection staged 文件列表）
 - command: git commit -m "refactor(cards): extract structural projection" -m "将 Cards structural graph 的 base projection 与 final decoration 收进 cardsStructuralProjection，GraphView 只消费 projection 输出，并保留 PathFinder source identity。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Structural projection 切片）
 - command: git push（推送 Structural projection 切片）
+- command: cat /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md && cat /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md（读取 improve-codebase-architecture skill 指令）
+- tool: apply_patch（记录本轮 skill 读取命令）
+- command: find . -path './node_modules' -prune -o -path './.next' -prune -o -path './dist' -prune -o \( -iname '*review*' -o -iname '*评审*' -o -iname '*architecture*' -o -iname '*架构*' -o -iname 'CONTEXT.md' -o -iname 'AGENTS.md' \) -print（检索正式前端评审/架构/上下文文档）
+- command: wc -l src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && rg -n "^\s*(const|function|useEffect|useMemo|useCallback)\b|PathFinder|pending|reveal|tour|drawer|overlay|selection|viewport|export|workspace|command|filter|search" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（量测 CardsGraphView 剩余职责热点）
+- command: find agentic/tasks -maxdepth 2 -type f -name '*.md' -print | sort | tail -80（查看最新 agentic 任务文档）
+- command: rg -n "CardsGraphView|Cards|review|评审|重构|下一步|todo|TODO|candidate|候选|deep|shallow|PathFinder|overlay|workspace" agentic docs src/app/'(dashboard)'/codesets/'[id]'/graph/cards -g '*.md' -g '*.tsx' -g '*.ts'（搜索 Cards 重构线索，输出过大被截断）
+- tool: apply_patch（记录 Cards 下一片调研命令）
+- tool: update_plan（建立 Cards PathFinder coordination 切片计划）
+- command: sed -n '1,240p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsPathFinder.ts（读取 PathFinder hook 现状）
+- command: sed -n '1,260p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsPathFinder.ts（读取 PathFinder lib 现状）
+- command: sed -n '650,710p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '980,1010p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（读取 GraphView PathFinder coordination 段）
+- command: rg -n "useCardsPathFinder|pathFinder|PathFinder|pendingPathReveal|handlePathFinderReveal|resetPathFinderView|PathFinderRevealRequest" src/__tests__/codesets src/app/'(dashboard)'/codesets/'[id]'/graph/cards -g '*.ts' -g '*.tsx'（检索 PathFinder 调用与测试覆盖）
+- command: sed -n '1,120p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsWorkspaceState.ts（读取 workspace state pending reveal 现状）
+- command: sed -n '1,130p' src/__tests__/codesets/ua-cards-workspace-state.test.tsx（读取 workspace state 测试）
+- command: sed -n '1,130p' src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（读取 PathFinder source-aware 测试）
+- command: sed -n '1,170p' src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（读取 parity smoke PathFinder 覆盖）
+- tool: apply_patch（记录 PathFinder coordination 调研命令）
+- tool: apply_patch（新增 Cards PathFinder coordination 任务需求/现状/设计文档）
+- command: sed -n '1,90p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（读取 GraphView import 块）
+- command: sed -n '150,190p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '270,290p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（读取 GraphView PathFinder/workspace hook 段）
+- command: sed -n '1,120p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsViewTypes.ts（读取 PathFinder 类型定义）
+- tool: apply_patch（新增 useCardsPathFinderController hook）
+- tool: apply_patch（收紧 controller reset effect 依赖，避免 session object 触发循环 reset）
+- tool: apply_patch（从 useCardsWorkspaceState 移除 pending path reveal state）
+- tool: apply_patch（GraphView import 第一次 patch，失败：上下文与当前 import 块不一致）
+- command: sed -n '24,72p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 GraphView import 实际内容）
+- tool: apply_patch（GraphView 接入 useCardsPathFinderController import 并移除 PathFinder builder imports）
+- tool: apply_patch（GraphView 保留 PathFinder session 供 filters reset，移除 workspace pending reveal destructuring）
+- tool: apply_patch（GraphView 用 PathFinder controller 替换 inline source/reset/reveal coordination）
+- tool: apply_patch（更新 workspace state 测试，删除 pending path reveal 断言）
+- tool: apply_patch（扩展 PathFinder source-aware 测试覆盖 controller source/reset/reveal）
+- tool: apply_patch（修正 PathFinder controller 测试 helper locale 作用域）
+- command: rg -n "pendingPathReveal|setPendingPathReveal|clearPendingPathReveal|PathFinderRevealRequest|buildDomainPathSource|buildKnowledgePathSource|buildStructuralPathSource|buildUnsupportedPathSource|resolveSelectedPathNodeId|CardsPathSource|resetPathFinderView" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（检查 GraphView 旧 PathFinder coordination 残留）
+- command: sed -n '1,180p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsPathFinder.ts（复核 PathFinder hook/controller）
+- command: sed -n '150,190p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '570,610p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '660,690p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 GraphView PathFinder 接入段）
+- tool: apply_patch（记录 PathFinder coordination 实施与静态复核命令）
+- command: npm run typecheck（PathFinder coordination 首次类型检查，失败：测试 focusedNodeId initialProps 推断为 null 窄类型）
+- command: nl -ba src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx | sed -n '64,86p'（定位 PathFinder controller 测试类型错误）
+- tool: apply_patch（修正 PathFinder controller 测试 focusedNodeId initialProps 类型）
+- command: npm run typecheck（PathFinder coordination 类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx src/__tests__/codesets/ua-cards-pathfinder-feature.test.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（PathFinder 聚焦测试通过）
+- tool: update_plan（PathFinder coordination 实施完成，进入回归验证）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Cards 子集回归通过）
+- command: npm run lint（lint 通过，仅既有非 Cards warning）
+- command: npm run test（全量测试通过）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（PathFinder coordination 生产构建）
+- tool: write_stdin（等待 build session 51923 完成，build 退出码 0）
+- tool: update_plan（PathFinder coordination 验证完成，进入提交阶段）
+- tool: apply_patch（新增 PathFinder coordination 验证与交付文档）
+- tool: apply_patch（记录 PathFinder coordination 验证命令）
+- command: git status --short（PathFinder coordination 提交前状态复核）
+- command: git diff --stat -- commands.md agentic/tasks/202607072145-cards-pathfinder-coordination src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsPathFinder.ts src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsWorkspaceState.ts src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx src/__tests__/codesets/ua-cards-workspace-state.test.tsx（PathFinder coordination diff 统计复核）
+- command: wc -l src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '1,180p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsPathFinder.ts（复核 GraphView 行数与 PathFinder controller）
+- command: sed -n '560,605p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '1,240p' src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（复核 GraphView 接入与 PathFinder controller 测试）
+- tool: apply_patch（修正 PathFinder coordination 交付文档 GraphView 行数）
+- tool: apply_patch（记录 PathFinder coordination 提交前复核命令）
+- command: git add commands.md agentic/tasks/202607072145-cards-pathfinder-coordination src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsPathFinder.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx src/__tests__/codesets/ua-cards-workspace-state.test.tsx（stage PathFinder coordination 切片文件）
+- command: git status --short（PathFinder coordination stage 后状态）
+- command: git diff --cached --stat（PathFinder coordination staged diff 统计）
+- command: git diff --cached --name-only（PathFinder coordination staged 文件列表）
+- command: git commit -m "refactor(cards): extract pathfinder coordination" -m "将 Cards PathFinder source、selected path node、reset 时机和跨视图 reveal request 收进 useCardsPathFinderController，GraphView 不再持有 pending reveal state。验证覆盖 typecheck、PathFinder 聚焦测试、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 PathFinder coordination 切片）
+- command: git push（推送 PathFinder coordination 切片）

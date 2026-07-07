@@ -28,7 +28,7 @@ import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
 import { useCardsLayerContainerExpansion } from './hooks/useCardsLayerContainerExpansion'
 import { useCardsNavigation } from './hooks/useCardsNavigation'
 import { useCardsOnboarding } from './hooks/useCardsOnboarding'
-import { useCardsPathFinder } from './hooks/useCardsPathFinder'
+import { useCardsPathFinder, useCardsPathFinderController } from './hooks/useCardsPathFinder'
 import { useCardsPersonaMode } from './hooks/useCardsPersonaMode'
 import { useCardsReadingTrail } from './hooks/useCardsReadingTrail'
 import { useCardsSearch } from './hooks/useCardsSearch'
@@ -53,15 +53,7 @@ import {
     type CardsTourReference,
 } from '../lib/cardsTour'
 import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
-import type { CardsGraphViewMode, PathFinderRevealRequest } from '../lib/cardsViewTypes'
-import {
-    buildDomainPathSource,
-    buildKnowledgePathSource,
-    buildStructuralPathSource,
-    buildUnsupportedPathSource,
-    resolveSelectedPathNodeId,
-    type CardsPathSource,
-} from '../lib/cardsPathFinder'
+import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
 import type { CardsUaDomainSourceStatus } from '../lib/cardsUaDomainApi'
 import type { CardsUaKnowledgeSourceStatus } from '../lib/cardsUaKnowledgeApi'
 import { copyTextToClipboard } from '../lib/cardsClipboard'
@@ -162,6 +154,7 @@ function CardsGraphViewInner({
         setSearchOpen,
         closeSearch,
     } = useCardsSearch()
+    const pathFinderSession = useCardsPathFinder(graphViewMode)
     const {
         pathFinderOpen,
         pathFinderNodeIds,
@@ -169,9 +162,7 @@ function CardsGraphViewInner({
         openPathFinder,
         closePathFinder,
         resetPathFinder,
-        resetPathFinderView,
-        setPathFinderResult,
-    } = useCardsPathFinder(graphViewMode)
+    } = pathFinderSession
     const {
         filters,
         detailLevel,
@@ -276,9 +267,6 @@ function CardsGraphViewInner({
         clearFocusedNode,
         showFunctionsInSymbolView,
         toggleFunctionsInSymbolView,
-        pendingPathReveal,
-        setPendingPathReveal,
-        clearPendingPathReveal,
         runtimeIssues,
         appendRuntimeIssues,
     } = useCardsWorkspaceState()
@@ -575,22 +563,26 @@ function CardsGraphViewInner({
     const viewNodes = structuralBaseProjection.viewNodes
     const viewEdges = structuralBaseProjection.viewEdges
     const pathFinderCandidates = structuralBaseProjection.pathFinderCandidates
-    const pathFinderSource = useMemo<CardsPathSource>(() => {
-        if (graphViewMode === 'knowledge') return buildKnowledgePathSource(knowledgeGraph, locale)
-        if (graphViewMode === 'domain' && domainGraph) return buildDomainPathSource(domainGraph, locale)
-        if (graphViewMode === 'domain') {
-            return buildUnsupportedPathSource(
-                'domain',
-                locale.pathFinder.domainSource,
-                locale.pathFinder.domainUnsupported,
-            )
-        }
-        return buildStructuralPathSource(pathFinderCandidates, viewEdges, locale)
-    }, [domainGraph, graphViewMode, knowledgeGraph, locale, pathFinderCandidates, viewEdges])
-    const pathFinderSelectedNodeId = useMemo(
-        () => resolveSelectedPathNodeId(pathFinderSource, selectedNodeId),
-        [pathFinderSource, selectedNodeId],
-    )
+    const {
+        pathFinderSource,
+        pathFinderSelectedNodeId,
+        handlePathFinderReveal,
+        setPathFinderResult,
+    } = useCardsPathFinderController({
+        session: pathFinderSession,
+        activeSource: graphViewMode,
+        locale,
+        structuralNodes: pathFinderCandidates,
+        structuralEdges: viewEdges,
+        knowledgeGraph,
+        domainGraph,
+        selectedNodeId,
+        focusedNodeId,
+        sliceKey,
+        changeGraphViewMode,
+        revealStructuralNode: revealNodeWithDetail,
+        revealProjectNode: focusProjectNode,
+    })
     const nodes = structuralProjection.nodes
     const edges = structuralProjection.edges
 
@@ -663,26 +655,6 @@ function CardsGraphViewInner({
         showOverviewMode,
         theme,
     ])
-
-    useEffect(() => {
-        resetPathFinderView()
-    }, [focusedNodeId, graphViewMode, resetPathFinderView, sliceKey])
-
-    const handlePathFinderReveal = useCallback((request: PathFinderRevealRequest) => {
-        setPendingPathReveal(request)
-        if (graphViewMode !== request.source) changeGraphViewMode(request.source)
-    }, [changeGraphViewMode, graphViewMode, setPendingPathReveal])
-
-    useEffect(() => {
-        if (!pendingPathReveal || graphViewMode !== pendingPathReveal.source) return
-
-        clearPendingPathReveal()
-        if (pendingPathReveal.source === 'structural') {
-            revealNodeWithDetail(pendingPathReveal.nodeId)
-            return
-        }
-        focusProjectNode(pendingPathReveal.nodeId)
-    }, [clearPendingPathReveal, focusProjectNode, graphViewMode, pendingPathReveal, revealNodeWithDetail])
 
     const handleMobileSidebarTabChange = useCallback((tab: CardsSidebarTab) => {
         if (tab === 'info' || tab === 'files') setMobileTab(tab)

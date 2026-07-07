@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 
 import { useCardsWorkspaceState } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState'
 import type { CardsGraphIssue } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel'
-import type { PathFinderRevealRequest } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes'
 
 describe('useCardsWorkspaceState', () => {
     it('starts with the workspace defaults used by CardsGraphView', () => {
@@ -13,7 +12,6 @@ describe('useCardsWorkspaceState', () => {
         expect(result.current.mobileDrawerOpen).toBe(false)
         expect(result.current.focusedNodeId).toBeNull()
         expect(result.current.showFunctionsInSymbolView).toBe(true)
-        expect(result.current.pendingPathReveal).toBeNull()
         expect(result.current.runtimeIssues).toEqual([])
     })
 
@@ -53,20 +51,6 @@ describe('useCardsWorkspaceState', () => {
 
         act(() => result.current.toggleFunctionsInSymbolView())
         expect(result.current.showFunctionsInSymbolView).toBe(true)
-    })
-
-    it('tracks and clears pending path reveal requests', () => {
-        const { result } = renderHook(() => useCardsWorkspaceState())
-        const reveal: PathFinderRevealRequest = {
-            source: 'knowledge',
-            nodeId: 'knowledge:topic',
-        }
-
-        act(() => result.current.setPendingPathReveal(reveal))
-        expect(result.current.pendingPathReveal).toEqual(reveal)
-
-        act(() => result.current.clearPendingPathReveal())
-        expect(result.current.pendingPathReveal).toBeNull()
     })
 
     it('deduplicates appended runtime issues', () => {
