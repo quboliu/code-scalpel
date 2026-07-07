@@ -1,16 +1,14 @@
 package diagramset
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 )
 
@@ -25,17 +23,16 @@ func (s *Service) ListVersions(userID, diagramSetID uuid.UUID) ([]models.Diagram
 	if err != nil {
 		return nil, err
 	}
-	query := s.db.Where("diagram_set_id = ?", diagramSetID)
+	var onlyVersionID *uuid.UUID
 	if !canReadAllDiagramVersions(diagram, userID) {
 		if diagram.PublishedVersionID == nil {
 			return nil, ErrNotFound
 		}
-		query = query.Where("id = ?", *diagram.PublishedVersionID)
+		onlyVersionID = diagram.PublishedVersionID
 	}
-	var versions []models.DiagramSetVersion
-	if err := query.
-		Order("version_no DESC").
-		Find(&versions).Error; err != nil {
+
+	versions, err := s.repo.ListDiagramSetVersions(context.Background(), diagramSetID, onlyVersionID)
+	if err != nil {
 		return nil, fmt.Errorf("list versions: %w", err)
 	}
 	return versions, nil
@@ -47,9 +44,8 @@ func (s *Service) GetVersion(userID, diagramSetID, versionID uuid.UUID) (*models
 	if err != nil {
 		return nil, err
 	}
-	var v models.DiagramSetVersion
-	if err := s.db.Where("id = ? AND diagram_set_id = ?", versionID, diagramSetID).
-		First(&v).Error; err != nil {
+	v, err := s.repo.FindVersionByIDAndDiagramSet(context.Background(), versionID, diagramSetID)
+	if err != nil {
 		return nil, err
 	}
 	if !canReadAllDiagramVersions(diagram, userID) {
@@ -57,7 +53,7 @@ func (s *Service) GetVersion(userID, diagramSetID, versionID uuid.UUID) (*models
 			return nil, ErrNotFound
 		}
 	}
-	return &v, nil
+	return v, nil
 }
 
 // CreateVersion appends a new immutable version. Auto-increments version_no
@@ -107,13 +103,12 @@ func (s *Service) CreateVersion(
 	}
 
 	var created models.DiagramSetVersion
-	err = s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.repo.WithinTx(context.Background(), func(tx Repository) error {
 		// SELECT FOR UPDATE on the parent — serializes concurrent
 		// CreateVersion against the same diagram_set, so the MAX(version_no)
 		// read and the main-table source overwrite are atomic.
-		var locked models.DiagramSet
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			First(&locked, "id = ?", diagramSetID).Error; err != nil {
+		locked, err := tx.LockDiagramSetForUpdate(context.Background(), diagramSetID)
+		if err != nil {
 			return err
 		}
 		// Re-check inside lock — defensive against TOCTOU if the row turned
@@ -125,20 +120,15 @@ func (s *Service) CreateVersion(
 			return ErrNotFound
 		}
 
-		var maxVersionNo int
-		if err := tx.Model(&models.DiagramSetVersion{}).
-			Where("diagram_set_id = ?", diagramSetID).
-			Select("COALESCE(MAX(version_no), 0)").
-			Scan(&maxVersionNo).Error; err != nil {
+		maxVersionNo, err := tx.MaxVersionNo(context.Background(), diagramSetID)
+		if err != nil {
 			return err
 		}
 		nextVersionNo := maxVersionNo + 1
 		isDefault := req.IsDefault || nextVersionNo == 1
 
 		if isDefault {
-			if err := tx.Model(&models.DiagramSetVersion{}).
-				Where("diagram_set_id = ?", diagramSetID).
-				Update("is_default", false).Error; err != nil {
+			if err := tx.ClearDefaultVersion(context.Background(), diagramSetID); err != nil {
 				return err
 			}
 		}
@@ -158,20 +148,17 @@ func (s *Service) CreateVersion(
 			IsDefault:         isDefault,
 			CreatedBy:         &userID,
 		}
-		if err := tx.Create(&v).Error; err != nil {
+		if err := tx.CreateDiagramSetVersion(context.Background(), &v); err != nil {
 			return err
 		}
 
 		// 同步刷主表 source 为最新版本的 body（"latest 快照"语义），
 		// 同时更新 latest_version_no。行锁已持有，无竞态。
-		if err := tx.Model(&models.DiagramSet{}).
-			Where("id = ?", diagramSetID).
-			Scopes(assets.Scope("").Own(userID).Gorm()).
-			Updates(map[string]any{
-				"source":            req.TemplateBody,
-				"ir":                irJSON,
-				"latest_version_no": nextVersionNo,
-			}).Error; err != nil {
+		if _, err := tx.UpdateOwnedDiagramSetFields(context.Background(), userID, diagramSetID, map[string]any{
+			"source":            req.TemplateBody,
+			"ir":                irJSON,
+			"latest_version_no": nextVersionNo,
+		}); err != nil {
 			return err
 		}
 

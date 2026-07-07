@@ -17,7 +17,7 @@ import (
 
 func TestDeleteCollectionRejectsCreationDrafts(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	collectionID := uuid.New()
 	documentID := uuid.New()
@@ -40,7 +40,7 @@ func TestDeleteCollectionRejectsCreationDrafts(t *testing.T) {
 
 func TestDeleteCollectionDeletesOrdinaryCollection(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	collectionID := uuid.New()
 	documentID := uuid.New()
@@ -62,7 +62,7 @@ func TestDeleteCollectionDeletesOrdinaryCollection(t *testing.T) {
 
 func TestDocumentPublishServesPublishedSnapshotToNonOwner(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	ownerID := uuid.New()
 	otherID := uuid.New()
 	collectionID := uuid.New()
@@ -119,7 +119,7 @@ func TestDocumentPublishServesPublishedSnapshotToNonOwner(t *testing.T) {
 
 func TestDocumentUnpublishHidesPublicDocument(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	ownerID := uuid.New()
 	otherID := uuid.New()
 	collectionID := uuid.New()
@@ -163,7 +163,7 @@ func TestDocumentUnpublishHidesPublicDocument(t *testing.T) {
 
 func TestDocumentPublishRejectsStaleExpectedRevision(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	ownerID := uuid.New()
 	collectionID := uuid.New()
 	documentID := uuid.New()
@@ -194,7 +194,7 @@ func TestDocumentPublishRejectsStaleExpectedRevision(t *testing.T) {
 
 func TestDocumentPublishUnpublishRequireOwner(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	ownerID := uuid.New()
 	collaboratorID := uuid.New()
 	collectionID := uuid.New()
@@ -225,7 +225,7 @@ func TestDocumentPublishUnpublishRequireOwner(t *testing.T) {
 
 func TestDocumentTemplateBindingLifecycle(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	userID := uuid.New()
 	collectionID := uuid.New()
 	documentID := uuid.New()
@@ -308,7 +308,7 @@ func TestDocumentTemplateBindingLifecycle(t *testing.T) {
 // 新副本 owner=forkUser，forked_from=源 ID，未发布（私有），位于 forkUser 的 default collection。
 func TestForkPublishedDocumentCreatesPrivateCopy(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	ownerID := uuid.New()
 	forkUserID := uuid.New()
 	collectionID := uuid.New()
@@ -358,7 +358,7 @@ func TestForkPublishedDocumentCreatesPrivateCopy(t *testing.T) {
 // TestForkPrivateDocumentReturnsNotFound 验证 fork 未发布文档返回 ErrDocumentNotFound。
 func TestForkPrivateDocumentReturnsNotFound(t *testing.T) {
 	db := newDocCollectionTestDB(t)
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	ownerID := uuid.New()
 	forkUserID := uuid.New()
 	collectionID := uuid.New()

@@ -1,14 +1,13 @@
 package diagramset
 
 import (
+	"context"
 	"errors"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 )
 
@@ -16,10 +15,9 @@ import (
 // published_version_id. It snapshots the main-table source first when the
 // latest version row does not already carry that exact body.
 func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.DiagramSet, error) {
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		var locked models.DiagramSet
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			First(&locked, "id = ?", id).Error; err != nil {
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		locked, err := tx.LockDiagramSetForUpdate(context.Background(), id)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrNotFound
 			}
@@ -35,23 +33,20 @@ func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.
 			return ErrVersionConflict
 		}
 
-		publishedVersion, err := ensureCurrentDiagramSourceVersion(tx, &locked, userID)
+		publishedVersion, err := ensureCurrentDiagramSourceVersion(tx, locked, userID)
 		if err != nil {
 			return err
 		}
 
-		res := tx.Model(&models.DiagramSet{}).
-			Where("id = ?", id).
-			Scopes(assets.Scope("").Own(userID).Gorm()).
-			Updates(map[string]any{
-				"latest_version_no":    locked.LatestVersionNo,
-				"visibility":           models.VisibilityPublic,
-				"published_version_id": publishedVersion.ID,
-			})
-		if res.Error != nil {
-			return res.Error
+		rowsAffected, err := tx.UpdateOwnedDiagramSetFields(context.Background(), userID, id, map[string]any{
+			"latest_version_no":    locked.LatestVersionNo,
+			"visibility":           models.VisibilityPublic,
+			"published_version_id": publishedVersion.ID,
+		})
+		if err != nil {
+			return err
 		}
-		if res.RowsAffected == 0 {
+		if rowsAffected == 0 {
 			return ErrNotFound
 		}
 		return nil
@@ -65,10 +60,9 @@ func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.
 // Unpublish removes a user DiagramSet from the public scope without deleting
 // versions or owner drafts.
 func (s *Service) Unpublish(userID, id uuid.UUID) (*models.DiagramSet, error) {
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		var locked models.DiagramSet
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			First(&locked, "id = ?", id).Error; err != nil {
+	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+		locked, err := tx.LockDiagramSetForUpdate(context.Background(), id)
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrNotFound
 			}
@@ -80,17 +74,14 @@ func (s *Service) Unpublish(userID, id uuid.UUID) (*models.DiagramSet, error) {
 		if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(locked.OwnerID)) {
 			return ErrNotFound
 		}
-		res := tx.Model(&models.DiagramSet{}).
-			Where("id = ?", id).
-			Scopes(assets.Scope("").Own(userID).Gorm()).
-			Updates(map[string]any{
-				"visibility":           models.VisibilityPrivate,
-				"published_version_id": nil,
-			})
-		if res.Error != nil {
-			return res.Error
+		rowsAffected, err := tx.UpdateOwnedDiagramSetFields(context.Background(), userID, id, map[string]any{
+			"visibility":           models.VisibilityPrivate,
+			"published_version_id": nil,
+		})
+		if err != nil {
+			return err
 		}
-		if res.RowsAffected == 0 {
+		if rowsAffected == 0 {
 			return ErrNotFound
 		}
 		return nil
@@ -101,24 +92,19 @@ func (s *Service) Unpublish(userID, id uuid.UUID) (*models.DiagramSet, error) {
 	return s.Get(userID, id)
 }
 
-func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, userID uuid.UUID) (*models.DiagramSetVersion, error) {
+func ensureCurrentDiagramSourceVersion(tx Repository, row *models.DiagramSet, userID uuid.UUID) (*models.DiagramSetVersion, error) {
 	if row.LatestVersionNo > 0 {
-		var latest models.DiagramSetVersion
-		err := tx.Where("diagram_set_id = ? AND version_no = ?", row.ID, row.LatestVersionNo).
-			First(&latest).Error
+		latest, err := tx.FindVersionByDiagramSetAndNo(context.Background(), row.ID, row.LatestVersionNo)
 		if err == nil && latest.TemplateBody == row.Source && stringPtrEqual(latest.IR, row.IR) {
-			return &latest, nil
+			return latest, nil
 		}
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
 	}
 
-	var maxVersionNo int
-	if err := tx.Model(&models.DiagramSetVersion{}).
-		Where("diagram_set_id = ?", row.ID).
-		Select("COALESCE(MAX(version_no), 0)").
-		Scan(&maxVersionNo).Error; err != nil {
+	maxVersionNo, err := tx.MaxVersionNo(context.Background(), row.ID)
+	if err != nil {
 		return nil, err
 	}
 
@@ -131,9 +117,7 @@ func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, user
 	}
 	isDefault := nextVersionNo == 1
 	if isDefault {
-		if err := tx.Model(&models.DiagramSetVersion{}).
-			Where("diagram_set_id = ?", row.ID).
-			Update("is_default", false).Error; err != nil {
+		if err := tx.ClearDefaultVersion(context.Background(), row.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -150,7 +134,7 @@ func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, user
 		IsDefault:       isDefault,
 		CreatedBy:       &userID,
 	}
-	if err := tx.Create(&version).Error; err != nil {
+	if err := tx.CreateDiagramSetVersion(context.Background(), &version); err != nil {
 		return nil, err
 	}
 	row.LatestVersionNo = nextVersionNo

@@ -47,17 +47,15 @@ func parseArtifactTrack(raw string) (models.ArtifactTrack, bool) {
 
 // latestAnalysisVersion 取项目最新成功代码分析版本。
 func (s *Service) latestAnalysisVersion(projectID uuid.UUID) (string, error) {
-	var job models.Job
-	err := s.db.
-		Where("project_id = ? AND status = ? AND job_type = ?", projectID, models.JobStatusSuccess, models.JobTypeCodeAnalysis).
-		Order("completed_at DESC, created_at DESC").
-		Limit(1).
-		First(&job).Error
+	job, err := s.repo.FindLatestSuccessfulAnalysisJob(context.Background(), projectID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return "", nil
 		}
 		return "", err
+	}
+	if job == nil {
+		return "", nil
 	}
 	return job.ID.String(), nil
 }
@@ -85,14 +83,11 @@ func (s *Service) RerunTrack(ctx context.Context, projectID, userID uuid.UUID, t
 	}
 
 	// 冲突检测：同 (project, version, track) 已 pending/running 则拒绝重复入队。
-	var existing models.ArtifactRun
-	err = s.db.WithContext(ctx).
-		Where("project_id = ? AND analysis_version = ? AND track = ?", projectID, analysisVersion, track).
-		First(&existing).Error
+	existing, err := s.repo.FindArtifactRunByProjectVersionTrack(ctx, projectID, analysisVersion, track)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, false, err
 	}
-	if err == nil {
+	if err == nil && existing != nil {
 		if existing.Status == models.ArtifactRunStatusPending || existing.Status == models.ArtifactRunStatusRunning {
 			return nil, false, ErrRerunInFlight
 		}

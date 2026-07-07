@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-
-	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 // 时序聚合（task 202607050155-console-monitor-redesign）：给 Monitor/TACK 仪表盘
@@ -67,15 +65,8 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 
 	sessTotal, sessFailed := newPoints(), newPoints()
 	tokens := newPoints()
-	var sessions []struct {
-		CreatedAt             time.Time
-		Status                string
-		TotalPromptTokens     int
-		TotalCompletionTokens int
-	}
-	if err := s.db.WithContext(ctx).Model(&models.AgentSession{}).
-		Select("created_at, status, total_prompt_tokens, total_completion_tokens").
-		Where("created_at >= ?", start).Find(&sessions).Error; err != nil {
+	sessions, err := s.repo.ListAgentSessionsSince(ctx, start)
+	if err != nil {
 		return nil, err
 	}
 	for _, row := range sessions {
@@ -87,12 +78,8 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 	}
 
 	jobsTotal, jobsFailed := newPoints(), newPoints()
-	var jobs []struct {
-		CreatedAt time.Time
-		Status    string
-	}
-	if err := s.db.WithContext(ctx).Model(&models.Job{}).
-		Select("created_at, status").Where("created_at >= ?", start).Find(&jobs).Error; err != nil {
+	jobs, err := s.repo.ListJobsSince(ctx, start)
+	if err != nil {
 		return nil, err
 	}
 	for _, row := range jobs {
@@ -103,12 +90,8 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 	}
 
 	routineTotal, routineFailed := newPoints(), newPoints()
-	var runs []struct {
-		CreatedAt time.Time
-		Status    string
-	}
-	if err := s.db.WithContext(ctx).Model(&models.RoutineRun{}).
-		Select("created_at, status").Where("created_at >= ?", start).Find(&runs).Error; err != nil {
+	runs, err := s.repo.ListRoutineRunsSince(ctx, start)
+	if err != nil {
 		return nil, err
 	}
 	for _, row := range runs {
@@ -119,11 +102,8 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 	}
 
 	generationTotal := newPoints()
-	var gens []struct {
-		CreatedAt time.Time
-	}
-	if err := s.db.WithContext(ctx).Model(&models.GenerationRun{}).
-		Select("created_at").Where("created_at >= ?", start).Find(&gens).Error; err != nil {
+	gens, err := s.repo.ListGenerationRunsSince(ctx, start)
+	if err != nil {
 		return nil, err
 	}
 	for _, row := range gens {

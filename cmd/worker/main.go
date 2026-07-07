@@ -942,7 +942,7 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, runtimeStore *runtim
 	projectLoader := artifactProjectLoader{db: db}
 	projectEvidence := artifact.NewNeo4jProjectStructureLoader(neo4jClient)
 	textProvider := artifactCompletionProvider{inner: llmProvider}
-	diagramPublisher := artifactDiagramPublisher{db: db, svc: diagramsetapi.NewService(db)}
+	diagramPublisher := artifactDiagramPublisher{db: db, svc: diagramsetapi.NewService(diagramsetapi.NewGormRepository(db))}
 	paradigmLoader := artifactParadigmLoader{db: db}
 
 	// 切片2（task 202606220439）：profile 写作前检索代表性真实源码进上下文。

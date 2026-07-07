@@ -58,7 +58,7 @@ type RevisionRunCreator interface {
 
 // Service handles artifact read assets.
 type Service struct {
-	db                   *gorm.DB
+	repo                 Repository
 	revisionCreator      RevisionRunCreator
 	artifactObjects      ArtifactObjectReader
 	orchestrator         TrackRerunner
@@ -66,8 +66,8 @@ type Service struct {
 }
 
 // NewService creates a new artifact service.
-func NewService(db *gorm.DB, revisionCreator RevisionRunCreator, artifactObjects ArtifactObjectReader) *Service {
-	return &Service{db: db, revisionCreator: revisionCreator, artifactObjects: artifactObjects}
+func NewService(repo Repository, revisionCreator RevisionRunCreator, artifactObjects ArtifactObjectReader) *Service {
+	return &Service{repo: repo, revisionCreator: revisionCreator, artifactObjects: artifactObjects}
 }
 
 func (s *Service) ListLexicon(projectID, userID uuid.UUID, filter ListLexiconFilter) (*LexiconListResponse, error) {
@@ -85,37 +85,8 @@ func (s *Service) ListLexicon(projectID, userID uuid.UUID, filter ListLexiconFil
 		filter.PageSize = 200
 	}
 
-	query := s.db.Model(&models.LexiconTerm{}).Where("project_id = ?", project.ID)
-	if strings.TrimSpace(filter.AnalysisVersion) != "" {
-		query = query.Where("analysis_version = ?", strings.TrimSpace(filter.AnalysisVersion))
-	}
-	if kind := normalizeLexiconEntryKind(filter.EntryKind); kind != "" {
-		query = query.Where("entry_kind = ?", kind)
-	}
-	if strings.TrimSpace(filter.Scope) != "" {
-		query = query.Where("scope = ?", strings.TrimSpace(filter.Scope))
-	}
-	if strings.TrimSpace(filter.ScopeRef) != "" {
-		query = query.Where("scope_ref = ?", strings.TrimSpace(filter.ScopeRef))
-	}
-	if strings.TrimSpace(filter.Domain) != "" {
-		query = query.Where("domain = ?", strings.TrimSpace(filter.Domain))
-	}
-	if q := strings.TrimSpace(filter.Query); q != "" {
-		like := "%" + strings.ToLower(q) + "%"
-		query = query.Where("LOWER(term) LIKE ? OR LOWER(category) LIKE ? OR LOWER(definition) LIKE ? OR LOWER(usage) LIKE ? OR LOWER(aliases) LIKE ?", like, like, like, like, like)
-	}
-
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return nil, err
-	}
-
-	var terms []models.LexiconTerm
-	if err := query.Order("scope ASC, scope_ref ASC, term ASC").
-		Offset((filter.Page - 1) * filter.PageSize).
-		Limit(filter.PageSize).
-		Find(&terms).Error; err != nil {
+	terms, total, err := s.repo.ListLexiconTerms(context.Background(), project.ID, filter)
+	if err != nil {
 		return nil, err
 	}
 
@@ -147,25 +118,17 @@ func (s *Service) GetArtifactRuns(projectID, userID uuid.UUID, analysisVersion s
 	if err != nil {
 		return nil, err
 	}
-	query := s.db.Model(&models.ArtifactRun{}).Where("project_id = ?", project.ID)
-	if strings.TrimSpace(analysisVersion) != "" {
-		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
-	} else {
-		var latest string
-		if err := s.db.Model(&models.ArtifactRun{}).
-			Where("project_id = ?", project.ID).
-			Order("created_at DESC").
-			Limit(1).
-			Pluck("analysis_version", &latest).Error; err != nil {
+	if strings.TrimSpace(analysisVersion) == "" {
+		latest, err := s.repo.FindLatestArtifactRunAnalysisVersion(context.Background(), project.ID)
+		if err != nil {
 			return nil, err
 		}
 		if strings.TrimSpace(latest) != "" {
-			query = query.Where("analysis_version = ?", latest)
 			analysisVersion = latest
 		}
 	}
-	var runs []models.ArtifactRun
-	if err := query.Order("track ASC").Find(&runs).Error; err != nil {
+	runs, err := s.repo.ListArtifactRunsByProjectAndVersion(context.Background(), project.ID, analysisVersion)
+	if err != nil {
 		return nil, err
 	}
 	tracks := make([]ArtifactTrackRunResponse, 0, len(runs))
@@ -187,28 +150,7 @@ func (s *Service) ListArtifacts(projectID, userID uuid.UUID, filter ListArtifact
 		return nil, 0, err
 	}
 
-	query := s.db.Model(&models.GenerationArtifact{}).
-		Where("project_id = ?", project.ID)
-
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	var artifacts []models.GenerationArtifact
-	offset := (filter.Page - 1) * filter.PageSize
-	if err := query.
-		Preload("GenerationRun").
-		Preload("GenerationRun.DiagramSet").
-		Preload("GenerationRun.DiagramSetVersion").
-		Order("created_at DESC").
-		Offset(offset).
-		Limit(filter.PageSize).
-		Find(&artifacts).Error; err != nil {
-		return nil, 0, err
-	}
-
-	return artifacts, total, nil
+	return s.repo.ListArtifactsByProject(context.Background(), project.ID, filter)
 }
 
 // GetArtifact returns a single artifact if visible to the current user.
@@ -242,64 +184,21 @@ func (s *Service) GetLineage(artifactID, userID uuid.UUID) ([]models.GenerationA
 		return nil, uuid.Nil, err
 	}
 
-	type lineageIDRow struct {
-		ID uuid.UUID `gorm:"column:id"`
-	}
-
-	const lineageQuery = `
-WITH RECURSIVE ancestors AS (
-    SELECT id, parent_artifact_id, version_no, created_at
-    FROM generation_artifacts
-    WHERE id = ?
-    UNION ALL
-    SELECT parent.id, parent.parent_artifact_id, parent.version_no, parent.created_at
-    FROM generation_artifacts AS parent
-    JOIN ancestors ON ancestors.parent_artifact_id = parent.id
-),
-root AS (
-    SELECT id
-    FROM ancestors
-    WHERE parent_artifact_id IS NULL
-    ORDER BY version_no ASC, created_at ASC
-    LIMIT 1
-),
-lineage AS (
-    SELECT ga.id, ga.parent_artifact_id, ga.version_no, ga.created_at
-    FROM generation_artifacts AS ga
-    JOIN root ON ga.id = root.id
-    UNION ALL
-    SELECT child.id, child.parent_artifact_id, child.version_no, child.created_at
-    FROM generation_artifacts AS child
-    JOIN lineage ON child.parent_artifact_id = lineage.id
-)
-SELECT id
-FROM lineage
-ORDER BY version_no ASC, created_at ASC
-`
-
-	var rows []lineageIDRow
-	if err := s.db.Raw(lineageQuery, artifact.ID).Scan(&rows).Error; err != nil {
+	orderedIDs, err := s.repo.FindArtifactLineageIDs(context.Background(), artifact.ID)
+	if err != nil {
 		return nil, uuid.Nil, err
 	}
-	if len(rows) == 0 {
+	if len(orderedIDs) == 0 {
 		return []models.GenerationArtifact{*artifact}, artifact.ID, nil
 	}
 
-	orderedIDs := make([]uuid.UUID, 0, len(rows))
-	indexByID := make(map[uuid.UUID]int, len(rows))
-	for i := range rows {
-		orderedIDs = append(orderedIDs, rows[i].ID)
-		indexByID[rows[i].ID] = i
+	indexByID := make(map[uuid.UUID]int, len(orderedIDs))
+	for i := range orderedIDs {
+		indexByID[orderedIDs[i]] = i
 	}
 
-	var artifacts []models.GenerationArtifact
-	if err := s.db.
-		Preload("GenerationRun").
-		Preload("GenerationRun.DiagramSet").
-		Preload("GenerationRun.DiagramSetVersion").
-		Preload("GenerationRun.SourceJob").
-		Where("id IN ?", orderedIDs).
-		Find(&artifacts).Error; err != nil {
+	artifacts, err := s.repo.ListArtifactsByIDsWithRelations(context.Background(), orderedIDs)
+	if err != nil {
 		return nil, uuid.Nil, err
 	}
 
@@ -323,20 +222,7 @@ func (s *Service) ListFeedback(artifactID, userID uuid.UUID) ([]models.Generatio
 		return nil, 0, err
 	}
 
-	query := s.db.Model(&models.GenerationFeedback{}).Where("artifact_id = ?", artifact.ID)
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	var feedback []models.GenerationFeedback
-	if err := query.
-		Preload("User").
-		Order("created_at DESC").
-		Find(&feedback).Error; err != nil {
-		return nil, 0, err
-	}
-	return feedback, total, nil
+	return s.repo.ListArtifactFeedback(context.Background(), artifact.ID)
 }
 
 // CreateFeedback stores user feedback for an artifact.
@@ -363,14 +249,15 @@ func (s *Service) CreateFeedback(artifactID, userID uuid.UUID, req CreateArtifac
 		FeedbackType:    strings.TrimSpace(req.FeedbackType),
 		Comment:         strings.TrimSpace(req.Comment),
 	}
-	if err := s.db.Create(&feedback).Error; err != nil {
+	if err := s.repo.CreateArtifactFeedback(context.Background(), &feedback); err != nil {
 		return nil, err
 	}
 
-	if err := s.db.Preload("User").First(&feedback, "id = ?", feedback.ID).Error; err != nil {
+	loadedFeedback, err := s.repo.FindArtifactFeedbackWithUser(context.Background(), feedback.ID)
+	if err != nil {
 		return nil, err
 	}
-	return &feedback, nil
+	return loadedFeedback, nil
 }
 
 // CreateRevisionRun clones an artifact's source run into a new pending revision run.
@@ -476,25 +363,20 @@ func (s *Service) DownloadArtifactReport(artifactID, userID uuid.UUID) (string, 
 }
 
 func (s *Service) getArtifactWithRelations(artifactID uuid.UUID) (*models.GenerationArtifact, error) {
-	var artifact models.GenerationArtifact
-	if err := s.db.
-		Preload("GenerationRun").
-		Preload("GenerationRun.DiagramSet").
-		Preload("GenerationRun.DiagramSetVersion").
-		Preload("GenerationRun.SourceJob").
-		First(&artifact, "id = ?", artifactID).Error; err != nil {
+	artifact, err := s.repo.FindArtifactWithRelations(context.Background(), artifactID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrArtifactNotFound
 		}
 		return nil, err
 	}
 
-	return &artifact, nil
+	return artifact, nil
 }
 
 func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.FindProjectByID(context.Background(), projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrArtifactProjectNotFound
 		}
@@ -503,44 +385,16 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrArtifactNotAuthorized
 	}
-	return &project, nil
+	return project, nil
 }
 
 func (s *Service) lexiconFacets(projectID uuid.UUID, analysisVersion string, entryKind string) ([]string, []string, error) {
-	query := s.db.Model(&models.LexiconTerm{}).Where("project_id = ?", projectID)
-	if strings.TrimSpace(analysisVersion) != "" {
-		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
-	}
-	if kind := normalizeLexiconEntryKind(entryKind); kind != "" {
-		query = query.Where("entry_kind = ?", kind)
-	}
-	var scopes []string
-	if err := query.Distinct("scope").Where("scope <> ''").Order("scope ASC").Pluck("scope", &scopes).Error; err != nil {
-		return nil, nil, err
-	}
-	query = s.db.Model(&models.LexiconTerm{}).Where("project_id = ?", projectID)
-	if strings.TrimSpace(analysisVersion) != "" {
-		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
-	}
-	if kind := normalizeLexiconEntryKind(entryKind); kind != "" {
-		query = query.Where("entry_kind = ?", kind)
-	}
-	var domains []string
-	if err := query.Distinct("domain").Where("domain <> ''").Order("domain ASC").Pluck("domain", &domains).Error; err != nil {
-		return nil, nil, err
-	}
-	return scopes, domains, nil
+	return s.repo.LexiconFacets(context.Background(), projectID, analysisVersion, entryKind)
 }
 
 func (s *Service) lexiconExports(projectID uuid.UUID, analysisVersion string) (LexiconExportsResponse, error) {
-	query := s.db.Model(&models.ArtifactRun{}).
-		Where("project_id = ? AND track = ?", projectID, models.ArtifactTrackLexicon).
-		Where("status = ?", models.ArtifactRunStatusSucceeded)
-	if strings.TrimSpace(analysisVersion) != "" {
-		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
-	}
-	var run models.ArtifactRun
-	if err := query.Order("finished_at DESC, updated_at DESC").First(&run).Error; err != nil {
+	run, err := s.repo.FindLatestSucceededLexiconRun(context.Background(), projectID, analysisVersion)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return LexiconExportsResponse{}, nil
 		}
@@ -674,26 +528,11 @@ func overallArtifactStatus(runs []models.ArtifactRun) string {
 }
 
 func (s *Service) loadRunForReport(runID uuid.UUID) (*models.GenerationRun, error) {
-	var run models.GenerationRun
-	if err := s.db.
-		Preload("DiagramSet").
-		Preload("DiagramSetVersion").
-		Preload("SourceJob").
-		First(&run, "id = ?", runID).Error; err != nil {
-		return nil, err
-	}
-	return &run, nil
+	return s.repo.FindGenerationRunWithRelations(context.Background(), runID)
 }
 
 func (s *Service) listContextItems(runID uuid.UUID) ([]models.GenerationContextItem, error) {
-	var items []models.GenerationContextItem
-	if err := s.db.
-		Where("generation_run_id = ?", runID).
-		Order("order_no ASC, created_at ASC").
-		Find(&items).Error; err != nil {
-		return nil, err
-	}
-	return items, nil
+	return s.repo.ListGenerationContextItems(context.Background(), runID)
 }
 
 func artifactContentType(artifact *models.GenerationArtifact) string {
@@ -1185,8 +1024,8 @@ func asStringSlice(value any) []string {
 }
 
 func (s *Service) findProjectForWrite(projectID, userID uuid.UUID) (*models.Project, error) {
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+	project, err := s.repo.FindProjectByID(context.Background(), projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrArtifactProjectNotFound
 		}
@@ -1195,5 +1034,5 @@ func (s *Service) findProjectForWrite(projectID, userID uuid.UUID) (*models.Proj
 	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(project.OwnerID)) {
 		return nil, ErrArtifactNotAuthorized
 	}
-	return &project, nil
+	return project, nil
 }

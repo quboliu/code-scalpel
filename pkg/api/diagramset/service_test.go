@@ -38,7 +38,7 @@ func (f *fakeThumbnailStore) Delete(_ context.Context, key string) error {
 func TestCreateSetsOwnerID(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "用户流程图",
@@ -65,7 +65,7 @@ func TestCreateSetsOwnerID(t *testing.T) {
 func TestCreateAIGeneratedSetsSourceKindAndOwnerID(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.CreateAIGenerated(CreateDiagramSetRequest{
 		Name:   "AI 流程图",
@@ -86,7 +86,7 @@ func TestCreateAIGeneratedSetsSourceKindAndOwnerID(t *testing.T) {
 func TestDiagramIRPersistsThroughCreateUpdateAndVersion(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	initialIR := json.RawMessage(`{"type":"flowchart","nodes":[{"id":"a","label":"A","shape":"process"}],"edges":[]}`)
 	diagram, err := svc.Create(CreateDiagramSetRequest{
@@ -136,7 +136,7 @@ func TestAccessPolicyPreventsCrossUserIDOR(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	otherID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "Owner only",
@@ -173,7 +173,7 @@ func TestAccessPolicyAllowsBuiltinReadForAnyUser(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	userA := uuid.New()
 	userB := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
 		Name:            "Builtin template",
 		Engine:          "mermaid",
@@ -195,7 +195,7 @@ func TestThumbnailRefScopesReadyThumbnails(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	otherID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
 		Name:            "Builtin thumbnail",
@@ -265,7 +265,7 @@ func TestThumbnailRefScopesReadyThumbnails(t *testing.T) {
 func TestAccessPolicyKeepsBuiltinReadOnlyForWrites(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	userID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
 		Name:            "Builtin template",
 		Engine:          "mermaid",
@@ -296,7 +296,7 @@ func TestAccessPolicyKeepsBuiltinReadOnlyForWrites(t *testing.T) {
 func TestAccessPolicyAllowsOwnerReadUpdateDelete(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "Owner editable",
@@ -332,7 +332,7 @@ func TestDeleteCascadesThumbnailObjectBestEffort(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	store := &fakeThumbnailStore{}
-	svc := NewService(db).WithThumbnailStore(store)
+	svc := NewService(NewGormRepository(db)).WithThumbnailStore(store)
 	diagram := createDiagramSetForTest(t, db, models.DiagramSet{
 		Name:            "Owner thumbnail delete",
 		Engine:          "mermaid",
@@ -359,7 +359,7 @@ func TestDeleteIgnoresThumbnailObjectDeleteError(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	store := &fakeThumbnailStore{deleteErr: errors.New("object store unavailable")}
-	svc := NewService(db).WithThumbnailStore(store)
+	svc := NewService(NewGormRepository(db)).WithThumbnailStore(store)
 	diagram := createDiagramSetForTest(t, db, models.DiagramSet{
 		Name:            "Owner thumbnail delete failure",
 		Engine:          "mermaid",
@@ -385,7 +385,7 @@ func TestDeleteIgnoresThumbnailObjectDeleteError(t *testing.T) {
 func TestOwnerCanPatchEngine(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "Engine editable",
@@ -413,7 +413,7 @@ func TestPublishServesPublishedSnapshotToNonOwner(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	otherID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "Published flow",
@@ -491,7 +491,7 @@ func TestDiagramHasUnpublishedChangesContentBased(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	otherID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "Edit-after-publish",
@@ -535,7 +535,7 @@ func TestUnpublishHidesDiagramFromNonOwner(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	otherID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "Temporary public flow",
@@ -587,7 +587,7 @@ func TestUnpublishHidesDiagramFromNonOwner(t *testing.T) {
 func TestListPublicScopeExcludesOwnDrafts(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	// Caller's own private draft (unpublished).
 	draft, err := svc.Create(CreateDiagramSetRequest{
@@ -674,7 +674,7 @@ func TestListPublicScopeExcludesOwnDrafts(t *testing.T) {
 func TestPublishRejectsStaleExpectedVersion(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "Concurrent flow",
@@ -705,7 +705,7 @@ func TestPublishUnpublishRequireOwnerAndRejectBuiltin(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	otherID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	diagram, err := svc.Create(CreateDiagramSetRequest{
 		Name:   "Owner publish only",
@@ -745,7 +745,7 @@ func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	forkUserID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	// A 创建并发布一个 diagram
 	src, err := svc.Create(CreateDiagramSetRequest{
@@ -799,7 +799,7 @@ func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
 func TestForkBuiltinDiagramCreatesPrivateCopy(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	forkUserID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
 		Name:            "Builtin template",
@@ -833,7 +833,7 @@ func TestForkPrivateDiagramReturnsNotFound(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()
 	forkUserID := uuid.New()
-	svc := NewService(db)
+	svc := NewService(NewGormRepository(db))
 
 	// 创建一个私有草稿（未发布）
 	draft, err := svc.Create(CreateDiagramSetRequest{

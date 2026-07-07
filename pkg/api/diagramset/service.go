@@ -65,7 +65,7 @@ type StudioListFilter struct {
 // When unset, the service degrades gracefully: Reindex returns a placeholder
 // and Search falls back to its SQL heuristic ranking.
 type Service struct {
-	db         *gorm.DB
+	repo       Repository
 	queue      *diagramsets.Queue
 	embedder   diagramsets.EmbedProvider
 	embModel   string
@@ -73,10 +73,10 @@ type Service struct {
 	logger     *slog.Logger
 }
 
-// NewService returns a service bound to the given DB handle. Call WithIndexer
+// NewService returns a service bound to the given Repository. Call WithIndexer
 // / WithEmbedder on the result to enable background indexing and vector search.
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db, logger: slog.Default()}
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo, logger: slog.Default()}
 }
 
 // WithIndexer attaches a queue so Create / Update / Reindex enqueue work for
@@ -128,8 +128,8 @@ func CanEditDiagram(row *models.DiagramSet, userID uuid.UUID) bool {
 }
 
 func (s *Service) getMutableDiagramSet(userID, id uuid.UUID, op string) (*models.DiagramSet, error) {
-	var row models.DiagramSet
-	if err := s.db.First(&row, "id = ?", id).Error; err != nil {
+	row, err := s.repo.FindByID(context.Background(), id)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrNotFound
 		}
@@ -142,7 +142,7 @@ func (s *Service) getMutableDiagramSet(userID, id uuid.UUID, op string) (*models
 	if !authz.Can(authz.User(userID), authz.ActionWrite, authz.Owned(row.OwnerID)) {
 		return nil, ErrNotFound
 	}
-	return &row, nil
+	return row, nil
 }
 
 // List returns a page of diagram sets matching the filter.
@@ -159,52 +159,8 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 		filter.PageSize = 500
 	}
 
-	var query *gorm.DB
-	switch filter.Scope {
-	case "public":
-		// Public library (Market): visibility=public only — never the caller's
-		// own private drafts.
-		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").
-			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Public().Gorm())
-	case "mine":
-		// My assets (/diagram-sets module): the caller's own non-builtin diagrams
-		// — private drafts + published. Excludes builtin templates and others'.
-		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").
-			Scopes(assets.Scope("").Own(userID).Gorm()).
-			Where("source_kind <> ?", models.DiagramSourceBuiltin)
-	default:
-		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").
-			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm())
-	}
-	if filter.Engine != "" {
-		query = query.Where("engine = ?", filter.Engine)
-	}
-	if filter.SourceKind != "" {
-		query = query.Where("source_kind = ?", filter.SourceKind)
-	}
-	if filter.Query != "" {
-		pattern := "%" + filter.Query + "%"
-		query = query.Where("(name ILIKE ? OR description ILIKE ?)", pattern, pattern)
-	}
-	if len(filter.Tags) > 0 {
-		sub := s.db.Model(&models.DiagramTag{}).
-			Select("diagram_id").
-			Where("tag IN ?", filter.Tags).
-			Group("diagram_id").
-			Having("COUNT(DISTINCT tag) = ?", len(filter.Tags))
-		query = query.Where("id IN (?)", sub)
-	}
-
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	var rows []models.DiagramSet
-	offset := (filter.Page - 1) * filter.PageSize
-	if err := query.Order("updated_at DESC").
-		Offset(offset).Limit(filter.PageSize).
-		Find(&rows).Error; err != nil {
+	rows, total, err := s.repo.ListDiagramSets(context.Background(), userID, filter)
+	if err != nil {
 		return nil, 0, err
 	}
 	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
@@ -218,31 +174,13 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 // Studio is "my creations", not the public library, so builtin templates and
 // other users' published diagrams must stay out.
 func (s *Service) ListOwnedForStudio(userID uuid.UUID, filter StudioListFilter) ([]models.DiagramSet, error) {
-	query := s.db.Model(&models.DiagramSet{}).
-		Scopes(assets.Scope("").Own(userID).Gorm()).
-		Where("source_kind <> ?", models.DiagramSourceBuiltin)
-
 	// Label filter: nil = no restriction; empty = no candidates → empty result.
-	if filter.IDs != nil {
-		if len(filter.IDs) == 0 {
-			return []models.DiagramSet{}, nil
-		}
-		query = query.Where("id IN ?", filter.IDs)
+	if filter.IDs != nil && len(filter.IDs) == 0 {
+		return []models.DiagramSet{}, nil
 	}
 
-	if q := strings.TrimSpace(filter.Query); q != "" {
-		query = query.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(q)+"%")
-	}
-
-	switch filter.Status {
-	case "draft":
-		query = query.Where("published_version_id IS NULL")
-	case "published":
-		query = query.Where("published_version_id IS NOT NULL")
-	}
-
-	var rows []models.DiagramSet
-	if err := query.Order("updated_at DESC").Find(&rows).Error; err != nil {
+	rows, err := s.repo.ListOwnedDiagramSetsForStudio(context.Background(), userID, filter)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
@@ -253,17 +191,14 @@ func (s *Service) ListOwnedForStudio(userID uuid.UUID, filter StudioListFilter) 
 
 // Get returns one diagram by id with its tags preloaded.
 func (s *Service) Get(userID, id uuid.UUID) (*models.DiagramSet, error) {
-	var row models.DiagramSet
-	err := s.db.Preload("Tags").Where("id = ?", id).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-		First(&row).Error
+	row, err := s.repo.FindVisibleByID(context.Background(), userID, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	rows := []models.DiagramSet{row}
+	rows := []models.DiagramSet{*row}
 	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
 		return nil, err
 	}
@@ -276,19 +211,7 @@ func (s *Service) Get(userID, id uuid.UUID) (*models.DiagramSet, error) {
 // thumbnail proxy then answers 404 and the card falls back to client render.
 // (task 202605210841)
 func (s *Service) ThumbnailRef(userID, id uuid.UUID) (string, error) {
-	var row models.DiagramSet
-	query := s.db.Select("thumbnail", "thumbnail_status").Where("id = ?", id)
-	if userID == uuid.Nil {
-		// The unauthenticated <img> proxy has no way to distinguish an owner
-		// draft thumbnail from the last published source snapshot, so keep it
-		// to public rows without a published snapshot pointer until thumbnails
-		// are versioned.
-		query = query.Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Public().Gorm()).
-			Where("published_version_id IS NULL")
-	} else {
-		query = query.Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm())
-	}
-	err := query.First(&row).Error
+	row, err := s.repo.FindThumbnailRef(context.Background(), userID, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", ErrNotFound
 	}
@@ -333,7 +256,7 @@ func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.
 		Status:          "draft",
 		OwnerID:         userID,
 	}
-	if err := s.db.Create(&row).Error; err != nil {
+	if err := s.repo.CreateDiagramSet(context.Background(), &row); err != nil {
 		return nil, err
 	}
 	if err := s.replaceUserTags(row.ID, req.Tags); err != nil {
@@ -380,7 +303,7 @@ func (s *Service) Update(userID, id uuid.UUID, req UpdateDiagramSetRequest) (*mo
 		updates["thumbnail"] = *req.Thumbnail
 	}
 	if len(updates) > 0 {
-		if err := s.db.Model(row).Updates(updates).Error; err != nil {
+		if err := s.repo.UpdateDiagramSetFields(context.Background(), row, updates); err != nil {
 			return nil, err
 		}
 	}
@@ -405,13 +328,11 @@ func (s *Service) Delete(userID, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	res := s.db.Where("id = ?", id).
-		Scopes(assets.Scope("").Own(userID).Gorm()).
-		Delete(&models.DiagramSet{})
-	if res.Error != nil {
-		return res.Error
+	rowsAffected, err := s.repo.DeleteDiagramSet(context.Background(), userID, id)
+	if err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		return ErrNotFound
 	}
 	// Cascade-remove the pre-rendered thumbnail object so deleted diagrams do
@@ -433,17 +354,14 @@ func (s *Service) Delete(userID, id uuid.UUID) error {
 // TODO(market): codeset/skill/范式 fork 留 TODO，当前仅支持 diagram。
 func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 	// 1. 取源行，必须满足统一 public scope。
-	var src models.DiagramSet
-	err := s.db.Preload("Tags").Where("id = ?", srcID).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Public().Gorm()).
-		First(&src).Error
+	src, err := s.repo.FindPublicByID(context.Background(), srcID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	if existingID, err := assets.ExistingActiveForkID(s.db, assets.ForkGuardOptions{
+	if existingID, err := s.repo.FindActiveForkID(context.Background(), assets.ForkGuardOptions{
 		Table:          "diagram_sets",
 		StatusColumn:   "status",
 		InactiveStatus: "archived",
@@ -458,9 +376,7 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 	forkSource := src.Source
 	forkIR := src.IR
 	if src.PublishedVersionID != nil {
-		var ver models.DiagramSetVersion
-		if e := s.db.Where("id = ? AND diagram_set_id = ?", *src.PublishedVersionID, src.ID).
-			First(&ver).Error; e == nil {
+		if ver, e := s.repo.FindVersionByIDAndDiagramSet(context.Background(), *src.PublishedVersionID, src.ID); e == nil {
 			forkSource = ver.TemplateBody
 			forkIR = ver.IR
 		}
@@ -482,7 +398,7 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 		OwnerID:         userID,
 		ForkedFromID:    &srcID,
 	}
-	if err := s.db.Create(&newRow).Error; err != nil {
+	if err := s.repo.CreateDiagramSet(context.Background(), &newRow); err != nil {
 		return nil, err
 	}
 
@@ -497,7 +413,7 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 			Tag:       tag.Tag,
 			Weight:    tag.Weight,
 		}
-		if err := s.db.Create(&t).Error; err != nil {
+		if err := s.repo.CreateDiagramTag(context.Background(), &t); err != nil {
 			s.logger.Warn("fork: copy tag failed", "diagram_id", newRow.ID, "tag", tag.Tag, "error", err)
 		}
 	}
@@ -589,10 +505,8 @@ func (s *Service) Search(userID uuid.UUID, req SearchDiagramSetRequest) ([]Searc
 	for id := range ids {
 		idList = append(idList, id)
 	}
-	var rows []models.DiagramSet
-	query := s.db.Preload("Tags").Where("id IN ?", idList).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm())
-	if err := query.Find(&rows).Error; err != nil {
+	rows, err := s.repo.ListDiagramSetsByIDs(context.Background(), userID, idList)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
@@ -693,50 +607,18 @@ func (s *Service) vectorSearch(ctx context.Context, userID uuid.UUID, kind model
 		return nil, errors.New("embedder returned empty vector")
 	}
 	qv := pgvector.NewVector(vecs[0])
-	return s.vectorSearchByVec(userID, kind, qv, engine, limit)
+	return s.repo.VectorSearch(context.Background(), userID, kind, s.embModel, qv, engine, limit)
 }
 
 // styleSearchByRef loads the reference diagram's style vector and ranks
 // candidates by cosine distance against it.
 func (s *Service) styleSearchByRef(ctx context.Context, userID, refID uuid.UUID, engine string, limit int) ([]vectorHit, error) {
 	_ = ctx
-	var ref models.DiagramEmbedding
-	scopeSQL, scopeArgs := assets.ScopeFor(assets.ScopeColumns{Table: "ds", PublicValue: models.VisibilityPublic}).Visible(userID).Clause()
-	err := s.db.Model(&models.DiagramEmbedding{}).
-		Joins("JOIN diagram_sets ds ON ds.id = diagram_embeddings.diagram_id").
-		Where("diagram_embeddings.diagram_id = ? AND diagram_embeddings.kind = ? AND diagram_embeddings.model = ?",
-			refID, models.DiagramEmbeddingStyle, s.embModel).
-		Where(scopeSQL, scopeArgs...).
-		First(&ref).Error
+	ref, err := s.repo.FindStyleEmbeddingByDiagramID(context.Background(), userID, refID, s.embModel)
 	if err != nil {
 		return nil, err
 	}
-	return s.vectorSearchByVec(userID, models.DiagramEmbeddingStyle, ref.Vector, engine, limit)
-}
-
-func (s *Service) vectorSearchByVec(userID uuid.UUID, kind models.DiagramEmbeddingKind, qv pgvector.Vector, engine string, limit int) ([]vectorHit, error) {
-	var hits []vectorHit
-	scopeSQL, scopeArgs := assets.ScopeFor(assets.ScopeColumns{Table: "ds", PublicValue: models.VisibilityPublic}).Visible(userID).Clause()
-	sql := `
-SELECT de.diagram_id AS diagram_id,
-       (de.vector <=> ?) AS distance
-FROM diagram_embeddings de
-JOIN diagram_sets ds ON ds.id = de.diagram_id
-WHERE de.kind = ? AND de.model = ? AND ` + scopeSQL
-	args := []any{qv, kind, s.embModel}
-	args = append(args, scopeArgs...)
-	if engine != "" {
-		sql += ` AND ds.engine = ?`
-		args = append(args, engine)
-	}
-	sql += `
-ORDER BY distance ASC
-LIMIT ?`
-	args = append(args, limit)
-	if err := s.db.Raw(sql, args...).Scan(&hits).Error; err != nil {
-		return nil, err
-	}
-	return hits, nil
+	return s.repo.VectorSearch(context.Background(), userID, models.DiagramEmbeddingStyle, s.embModel, ref.Vector, engine, limit)
 }
 
 // cosineScore maps pgvector's cosine distance ∈ [0, 2] to a similarity score
@@ -784,9 +666,8 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 
 	byID := make(map[uuid.UUID]models.DiagramSetVersion)
 	if len(versionIDs) > 0 {
-		var versions []models.DiagramSetVersion
-		if err := s.db.Where("id IN ?", versionIDs).
-			Find(&versions).Error; err != nil {
+		versions, err := s.repo.ListVersionsByIDs(context.Background(), versionIDs)
+		if err != nil {
 			return err
 		}
 		for i := range versions {
@@ -857,8 +738,7 @@ func (s *Service) enqueueReindexBestEffort(id uuid.UUID) {
 // Auto-namespace tags are left intact so a re-indexing pass can independently
 // rewrite them. Tag weight defaults to 1.0 when not supplied.
 func (s *Service) replaceUserTags(diagramID uuid.UUID, inputs []DiagramTagInput) error {
-	if err := s.db.Where("diagram_id = ? AND namespace = ?", diagramID, models.DiagramTagUser).
-		Delete(&models.DiagramTag{}).Error; err != nil {
+	if err := s.repo.DeleteUserTags(context.Background(), diagramID); err != nil {
 		return err
 	}
 	for _, in := range inputs {
@@ -872,7 +752,7 @@ func (s *Service) replaceUserTags(diagramID uuid.UUID, inputs []DiagramTagInput)
 			Tag:       in.Tag,
 			Weight:    weight,
 		}
-		if err := s.db.Create(&t).Error; err != nil {
+		if err := s.repo.CreateDiagramTag(context.Background(), &t); err != nil {
 			return err
 		}
 	}

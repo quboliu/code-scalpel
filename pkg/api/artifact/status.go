@@ -2,12 +2,10 @@ package artifact
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
@@ -66,36 +64,24 @@ func (s *Service) GetProductStatus(ctx context.Context, projectID, userID uuid.U
 }
 
 func (s *Service) latestCodeAnalysisJob(ctx context.Context, projectID uuid.UUID) (*models.Job, *models.AnalysisRun, error) {
-	var job models.Job
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND job_type = ?", projectID, models.JobTypeCodeAnalysis).
-		Order("created_at DESC, updated_at DESC").
-		Limit(1).
-		First(&job).Error
+	job, err := s.repo.FindLatestCodeAnalysisJob(ctx, projectID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil, nil
-		}
 		return nil, nil, err
+	}
+	if job == nil {
+		return nil, nil, nil
 	}
 
-	var run models.AnalysisRun
-	err = s.db.WithContext(ctx).Where("job_id = ?", job.ID).First(&run).Error
+	run, err := s.repo.FindAnalysisRunByJobID(ctx, job.ID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return &job, nil, nil
-		}
 		return nil, nil, err
 	}
-	return &job, &run, nil
+	return job, run, nil
 }
 
 func (s *Service) latestRunsByTrack(ctx context.Context, projectID uuid.UUID) (map[models.ArtifactTrack]*models.ArtifactRun, error) {
-	var runs []models.ArtifactRun
-	if err := s.db.WithContext(ctx).
-		Where("project_id = ?", projectID).
-		Order("created_at DESC, updated_at DESC").
-		Find(&runs).Error; err != nil {
+	runs, err := s.repo.ListArtifactRunsByProject(ctx, projectID)
+	if err != nil {
 		return nil, err
 	}
 	byTrack := make(map[models.ArtifactTrack]*models.ArtifactRun)
@@ -246,12 +232,7 @@ func (s *Service) knowledgeGraphStatus(
 
 // hasInflightLayoutRebuild 判断该项目是否有 pending/processing 的 layout_rebuild job。
 func (s *Service) hasInflightLayoutRebuild(ctx context.Context, projectID uuid.UUID) (bool, error) {
-	var count int64
-	err := s.db.WithContext(ctx).Model(&models.Job{}).
-		Where("project_id = ? AND job_type = ? AND status IN ?",
-			projectID, models.JobTypeLayoutRebuild,
-			[]models.JobStatus{models.JobStatusPending, models.JobStatusProcessing}).
-		Count(&count).Error
+	count, err := s.repo.CountInflightLayoutRebuildJobs(ctx, projectID)
 	if err != nil {
 		return false, err
 	}

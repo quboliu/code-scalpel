@@ -35,6 +35,8 @@ func newArtifactAPITestDB(t *testing.T) *gorm.DB {
 			source_type text NOT NULL,
 			source_url text,
 			language text,
+			latest_successful_run_id text,
+			latest_successful_completed_at datetime,
 			created_at datetime,
 			updated_at datetime,
 			deleted_at datetime
@@ -260,7 +262,7 @@ func TestListLexiconFiltersAndReturnsExports(t *testing.T) {
 		t.Fatalf("insert run: %v", err)
 	}
 
-	got, err := NewService(db, nil, nil).ListLexicon(projectID, userID, ListLexiconFilter{
+	got, err := NewService(NewGormRepository(db), nil, nil).ListLexicon(projectID, userID, ListLexiconFilter{
 		AnalysisVersion: "analysis-1",
 		Domain:          "artifact",
 		EntryKind:       models.LexiconEntryKindConcept,
@@ -287,7 +289,7 @@ func TestListLexiconFiltersAndReturnsExports(t *testing.T) {
 		t.Fatalf("csv path = %q", got.Exports.CSV.Path)
 	}
 
-	symbols, err := NewService(db, nil, nil).ListLexicon(projectID, userID, ListLexiconFilter{
+	symbols, err := NewService(NewGormRepository(db), nil, nil).ListLexicon(projectID, userID, ListLexiconFilter{
 		AnalysisVersion: "analysis-1",
 		EntryKind:       models.LexiconEntryKindSymbol,
 		Page:            1,
@@ -328,7 +330,7 @@ func TestGetArtifactRunsReturnsPartial(t *testing.T) {
 		t.Fatalf("insert runs: %v", err)
 	}
 
-	got, err := NewService(db, nil, nil).GetArtifactRuns(projectID, userID, "analysis-2")
+	got, err := NewService(NewGormRepository(db), nil, nil).GetArtifactRuns(projectID, userID, "analysis-2")
 	if err != nil {
 		t.Fatalf("GetArtifactRuns: %v", err)
 	}
@@ -595,7 +597,7 @@ func TestDownloadArtifactReadsObjectKeyThroughReader(t *testing.T) {
 		},
 	}
 
-	filename, contentType, body, err := NewService(db, nil, reader).DownloadArtifact(context.Background(), artifactID, userID)
+	filename, contentType, body, err := NewService(NewGormRepository(db), nil, reader).DownloadArtifact(context.Background(), artifactID, userID)
 	if err != nil {
 		t.Fatalf("DownloadArtifact: %v", err)
 	}
@@ -620,7 +622,7 @@ func TestDownloadArtifactRequiresReaderForObjectKey(t *testing.T) {
 		artifact.ObjectKey = "artifacts/design.md"
 	})
 
-	_, _, _, err := NewService(db, nil, nil).DownloadArtifact(context.Background(), artifactID, userID)
+	_, _, _, err := NewService(NewGormRepository(db), nil, nil).DownloadArtifact(context.Background(), artifactID, userID)
 	if !errors.Is(err, ErrArtifactContentMissing) {
 		t.Fatalf("DownloadArtifact err = %v, want ErrArtifactContentMissing", err)
 	}
@@ -639,7 +641,7 @@ func TestDownloadArtifactPrefersInlineContent(t *testing.T) {
 		},
 	}
 
-	_, _, body, err := NewService(db, nil, reader).DownloadArtifact(context.Background(), artifactID, userID)
+	_, _, body, err := NewService(NewGormRepository(db), nil, reader).DownloadArtifact(context.Background(), artifactID, userID)
 	if err != nil {
 		t.Fatalf("DownloadArtifact: %v", err)
 	}
@@ -719,7 +721,7 @@ func TestGetProductStatusReturnsOverviewItems(t *testing.T) {
 		t.Fatalf("insert runs: %v", err)
 	}
 
-	got, err := NewService(db, nil, nil).
+	got, err := NewService(NewGormRepository(db), nil, nil).
 		WithGraphLayoutStatusProvider(fakeGraphLayoutStatusProvider{graphVersion: "v2", layoutVersion: "v1"}).
 		GetProductStatus(context.Background(), projectID, userID)
 	if err != nil {
@@ -769,7 +771,7 @@ func TestGetProductStatusFailsWhenLatestAnalysisFailed(t *testing.T) {
 		t.Fatalf("insert job: %v", err)
 	}
 
-	got, err := NewService(db, nil, nil).GetProductStatus(context.Background(), projectID, userID)
+	got, err := NewService(NewGormRepository(db), nil, nil).GetProductStatus(context.Background(), projectID, userID)
 	if err != nil {
 		t.Fatalf("GetProductStatus: %v", err)
 	}
@@ -792,7 +794,7 @@ func TestListLexiconRejectsUnauthorizedProject(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("insert project: %v", err)
 	}
-	_, err := NewService(db, nil, nil).ListLexicon(projectID, uuid.New(), ListLexiconFilter{})
+	_, err := NewService(NewGormRepository(db), nil, nil).ListLexicon(projectID, uuid.New(), ListLexiconFilter{})
 	if err != ErrArtifactNotAuthorized {
 		t.Fatalf("err = %v, want ErrArtifactNotAuthorized", err)
 	}
@@ -849,7 +851,7 @@ func TestRerunTrackUsesLatestSuccessfulAnalysisJob(t *testing.T) {
 	}
 
 	rerunner := &fakeTrackRerunner{}
-	resp, dispatched, err := NewService(db, nil, nil).WithOrchestrator(rerunner).RerunTrack(context.Background(), projectID, userID, "profile")
+	resp, dispatched, err := NewService(NewGormRepository(db), nil, nil).WithOrchestrator(rerunner).RerunTrack(context.Background(), projectID, userID, "profile")
 	if err != nil {
 		t.Fatalf("RerunTrack: %v", err)
 	}
@@ -886,7 +888,7 @@ func TestRerunTrackRejectsInFlightRun(t *testing.T) {
 		t.Fatalf("insert run: %v", err)
 	}
 	rerunner := &fakeTrackRerunner{}
-	_, _, err := NewService(db, nil, nil).WithOrchestrator(rerunner).RerunTrack(context.Background(), projectID, userID, "profile")
+	_, _, err := NewService(NewGormRepository(db), nil, nil).WithOrchestrator(rerunner).RerunTrack(context.Background(), projectID, userID, "profile")
 	if err != ErrRerunInFlight {
 		t.Fatalf("err = %v, want ErrRerunInFlight", err)
 	}
@@ -903,7 +905,7 @@ func TestRerunTrackRejectsNonOwner(t *testing.T) {
 	if err := db.Create(&models.Project{ID: projectID, OwnerID: ownerID, Name: "Code Scalpel", Visibility: models.VisibilityPrivate, SourceType: models.SourceTypeGitURL, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		t.Fatalf("insert project: %v", err)
 	}
-	_, _, err := NewService(db, nil, nil).WithOrchestrator(&fakeTrackRerunner{}).RerunTrack(context.Background(), projectID, uuid.New(), "profile")
+	_, _, err := NewService(NewGormRepository(db), nil, nil).WithOrchestrator(&fakeTrackRerunner{}).RerunTrack(context.Background(), projectID, uuid.New(), "profile")
 	if err != ErrArtifactNotAuthorized {
 		t.Fatalf("err = %v, want ErrArtifactNotAuthorized", err)
 	}

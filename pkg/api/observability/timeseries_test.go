@@ -56,7 +56,7 @@ func TestTimeseriesBucketsByDayAndClampsRange(t *testing.T) {
 		t.Fatalf("seed job: %v", err)
 	}
 
-	service := &Service{db: db}
+	service := &Service{repo: NewGormRepository(db)}
 	resp, err := service.Timeseries(context.Background(), 1) // 会被钳到最小 7 天
 	if err != nil {
 		t.Fatalf("timeseries: %v", err)

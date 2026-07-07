@@ -243,7 +243,7 @@ func (r *Router) buildCoreServices(svc *apiServices) {
 	svc.authService = auth.NewService(r.db, r.cfg.JWT)
 	svc.projectService = project.NewService(project.NewGormRepository(r.db), project.NewGitHubSourceImporter(r.s3Client))
 	svc.jobService = job.NewService(job.NewGormRepository(r.db), job.NewS3SourceArchiveFingerprinter(r.s3Client))
-	svc.observabilityService = observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
+	svc.observabilityService = observability.NewService(observability.NewGormRepository(r.db), r.cfg.Observability, r.neo4jClient, r.s3Client)
 	// 布局重建已改为「server 入队 layout_rebuild job → worker 执行」（方案二）。
 	// API server 跑 distroless 镜像、起不了 ELK 的 node 子进程，故此处不再注入
 	// 进程内 precomputer；布局计算统一由持有 layoutPrecomputer 的 worker 完成。
@@ -288,7 +288,7 @@ func (r *Router) buildDiagramServices(infra apiInfra, svc *apiServices) {
 	if infra.embeddingProvider.Available() {
 		diagramEmbedder = infra.embeddingProvider
 	}
-	diagramSetService := diagramset.NewService(r.db).WithIndexer(diagramQueue)
+	diagramSetService := diagramset.NewService(diagramset.NewGormRepository(r.db)).WithIndexer(diagramQueue)
 	if diagramEmbedder != nil {
 		diagramSetService = diagramSetService.WithEmbedder(diagramEmbedder, diagramEmbModel)
 	}
@@ -318,7 +318,7 @@ func (r *Router) buildDiagramServices(infra apiInfra, svc *apiServices) {
 }
 
 func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
-	docCollectionService := doccollectionapi.NewService(r.db)
+	docCollectionService := doccollectionapi.NewService(doccollectionapi.NewGormRepository(r.db))
 	svc.docCollectionService = docCollectionService
 	docCreationService := doccreationapi.NewService(r.db)
 	svc.docCreationService = docCreationService
@@ -361,7 +361,7 @@ func (r *Router) buildAssetServices(svc *apiServices) {
 	svc.profileService = profile.NewService(r.db)
 	svc.codeAnnotationService = codeannotationapi.NewService(codeannotationapi.NewGormRepository(r.db))
 	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
-	svc.artifactService = artifactapi.NewService(r.db, artifactapi.NewGenerationRevisionRunCreator(generationService), artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
+	svc.artifactService = artifactapi.NewService(artifactapi.NewGormRepository(r.db), artifactapi.NewGenerationRevisionRunCreator(generationService), artifactapi.NewS3ArtifactObjectReader(r.s3Client)).
 		WithOrchestrator(artifactOrchestrator).
 		WithGraphLayoutStatusProvider(svc.graphService)
 	svc.scriptService = scripts.NewService(r.db)
