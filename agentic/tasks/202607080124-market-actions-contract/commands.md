@@ -1,0 +1,28 @@
+# Commands
+
+- `sed -n '1,240p' code-scalpel/pkg/api/market/dto.go`
+- `sed -n '1,260p' code-scalpel/pkg/api/market/service.go`
+- `sed -n '1,280p' code-scalpel/pkg/api/market/service_test.go`
+- `sed -n '240,520p' code-scalpel/pkg/api/market/service.go`
+- `sed -n '280,640p' code-scalpel/pkg/api/market/service_test.go`
+- `git status --short`
+- `git diff --stat`
+- `apply_patch`：新增 Market `AssetAction` / `AssetCapability` / 响应字段 / 映射函数。
+- `apply_patch`：新增 Market 动作/能力测试断言。
+- `gofmt -w pkg/api/market/dto.go pkg/api/market/service_test.go`
+- `git diff -- pkg/api/market/dto.go pkg/api/market/service_test.go`
+- `go test ./pkg/api/market`：第一次失败，断言 helper 区分 nil 与空数组。
+- `apply_patch`：修正断言 helper 为长度和值比较。
+- `gofmt -w pkg/api/market/service_test.go`
+- `go test ./pkg/api/market`
+- `docker compose -f deployments/docker-compose.yml ps server`
+- `curl -sS --max-time 8 http://127.0.0.1:8080/health`
+- `docker compose -f deployments/docker-compose.yml build server`
+- `docker compose -f deployments/docker-compose.yml up -d --no-deps --force-recreate server`
+- `docker compose -f deployments/docker-compose.yml ps server`
+- `sleep 20`
+- `docker compose -f deployments/docker-compose.yml ps server`
+- `curl -sS --max-time 8 http://127.0.0.1:8080/health`
+- `node -e "...从 codescalpel-server 环境读取 demo 凭据，登录后检查 Market diagram_paradigm 字段形状，不输出 token..."`
+- `node -e "...登录后检查 doc/diagram/codeset/skill Market 字段形状，不输出 token..."`
+- `node -e "...通过 http://192.168.67.3:8000 edge 登录并检查 doc actions/capabilities，不输出 token..."`

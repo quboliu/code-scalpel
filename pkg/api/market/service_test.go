@@ -349,6 +349,30 @@ func findItemWithKind(resp ListAssetsResponse, id uuid.UUID, kind string) (Asset
 	return AssetResponse{}, false
 }
 
+func assertAssetActions(t *testing.T, item AssetResponse, want ...AssetAction) {
+	t.Helper()
+	if len(item.Actions) != len(want) {
+		t.Fatalf("%s/%s actions = %#v, want %#v", item.Kind, item.ID, item.Actions, want)
+	}
+	for i := range want {
+		if item.Actions[i] != want[i] {
+			t.Fatalf("%s/%s actions = %#v, want %#v", item.Kind, item.ID, item.Actions, want)
+		}
+	}
+}
+
+func assertAssetCapabilities(t *testing.T, item AssetResponse, want ...AssetCapability) {
+	t.Helper()
+	if len(item.Capabilities) != len(want) {
+		t.Fatalf("%s/%s capabilities = %#v, want %#v", item.Kind, item.ID, item.Capabilities, want)
+	}
+	for i := range want {
+		if item.Capabilities[i] != want[i] {
+			t.Fatalf("%s/%s capabilities = %#v, want %#v", item.Kind, item.ID, item.Capabilities, want)
+		}
+	}
+}
+
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 // TestMarketOnlyPublicAssets 验证：
@@ -398,9 +422,15 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 		t.Errorf("userAPublishedDoc missing for owner_id assertion")
 	} else if item.OwnerID != userA.String() {
 		t.Errorf("doc owner_id = %q, want document owner_id %s (not created_by %s)", item.OwnerID, userA, userB)
+	} else {
+		assertAssetActions(t, item, AssetActionView, AssetActionFork)
+		assertAssetCapabilities(t, item, AssetCapabilityVersioned, AssetCapabilityHasPublishedSnapshot)
 	}
 	if !hasItemWithKind(all, f.userAPublicCodeset, "codeset") {
 		t.Errorf("userAPublicCodeset missing")
+	} else if item, ok := findItemWithKind(all, f.userAPublicCodeset, "codeset"); ok {
+		assertAssetActions(t, item, AssetActionView)
+		assertAssetCapabilities(t, item)
 	}
 	if !hasItemWithKind(all, f.userBPublicCodeset, "codeset") {
 		t.Errorf("userBPublicCodeset missing")
@@ -415,6 +445,9 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 	// 公开图范式应出现
 	if !hasItemWithKind(all, f.userAPublicParadigm, "diagram_paradigm") {
 		t.Errorf("userAPublicParadigm missing from market")
+	} else if item, ok := findItemWithKind(all, f.userAPublicParadigm, "diagram_paradigm"); ok {
+		assertAssetActions(t, item, AssetActionView, AssetActionFork, AssetActionBorrow, AssetActionReference)
+		assertAssetCapabilities(t, item, AssetCapabilityVersioned, AssetCapabilityReferenceable, AssetCapabilityHasPublishedSnapshot)
 	}
 	if !hasItemWithKind(all, f.userBPublicParadigm, "diagram_paradigm") {
 		t.Errorf("userBPublicParadigm missing from market")

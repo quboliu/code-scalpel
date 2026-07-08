@@ -26,6 +26,44 @@ const (
 // AssetType selects which creative asset type Market should list.
 type AssetType string
 
+const (
+	// AssetActionView opens the full-page asset surface.
+	AssetActionView AssetAction = "view"
+	// AssetActionFork creates a user-owned derivative asset.
+	AssetActionFork AssetAction = "fork"
+	// AssetActionReference attaches the asset as a reusable reference.
+	AssetActionReference AssetAction = "reference"
+	// AssetActionInstall installs the asset into a local workspace or account.
+	AssetActionInstall AssetAction = "install"
+	// AssetActionRun executes the asset as a runnable unit.
+	AssetActionRun AssetAction = "run"
+	// AssetActionBorrow borrows the asset into another authoring context.
+	AssetActionBorrow AssetAction = "borrow"
+	// AssetActionReport reports the asset for moderation.
+	AssetActionReport AssetAction = "report"
+)
+
+// AssetAction is an operation the Market UI may expose for a listed asset.
+type AssetAction string
+
+const (
+	// AssetCapabilityVersioned marks assets backed by immutable published snapshots.
+	AssetCapabilityVersioned AssetCapability = "versioned"
+	// AssetCapabilityPublishable marks assets that may be published into Market.
+	AssetCapabilityPublishable AssetCapability = "publishable"
+	// AssetCapabilityRunnable marks assets that can be executed directly.
+	AssetCapabilityRunnable AssetCapability = "runnable"
+	// AssetCapabilityReferenceable marks assets that can be reused by reference.
+	AssetCapabilityReferenceable AssetCapability = "referenceable"
+	// AssetCapabilityInstallable marks assets that can be installed.
+	AssetCapabilityInstallable AssetCapability = "installable"
+	// AssetCapabilityHasPublishedSnapshot marks assets currently backed by a public snapshot.
+	AssetCapabilityHasPublishedSnapshot AssetCapability = "has_published_snapshot"
+)
+
+// AssetCapability describes a durable Market asset trait, separate from the current user action list.
+type AssetCapability string
+
 // ErrorResponse is the standard error envelope used by Market handlers.
 type ErrorResponse struct {
 	Error string `json:"error"`
@@ -91,25 +129,27 @@ type ListAssetsResult struct {
 
 // AssetResponse is one Market list item returned by the API.
 type AssetResponse struct {
-	Kind        string   `json:"kind"`
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	Engine      string   `json:"engine,omitempty"`
-	OwnerID     string   `json:"owner_id"`
-	Description string   `json:"description,omitempty"`
-	Summary     string   `json:"summary,omitempty"`
-	Thumbnail   string   `json:"thumbnail,omitempty"`
-	Source      string   `json:"source,omitempty"`
-	SourceKind  string   `json:"source_kind,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	Visibility  string   `json:"visibility,omitempty"`
-	Icon        string   `json:"icon,omitempty"`
-	Color       string   `json:"color,omitempty"`
-	Category    string   `json:"category,omitempty"`
-	Namespace   string   `json:"namespace,omitempty"`
-	Language    string   `json:"language,omitempty"`
-	UpdatedAt   string   `json:"updated_at"`
-	CreatedAt   string   `json:"created_at"`
+	Kind         string            `json:"kind"`
+	ID           string            `json:"id"`
+	Title        string            `json:"title"`
+	Engine       string            `json:"engine,omitempty"`
+	OwnerID      string            `json:"owner_id"`
+	Actions      []AssetAction     `json:"actions"`
+	Capabilities []AssetCapability `json:"capabilities"`
+	Description  string            `json:"description,omitempty"`
+	Summary      string            `json:"summary,omitempty"`
+	Thumbnail    string            `json:"thumbnail,omitempty"`
+	Source       string            `json:"source,omitempty"`
+	SourceKind   string            `json:"source_kind,omitempty"`
+	Tags         []string          `json:"tags,omitempty"`
+	Visibility   string            `json:"visibility,omitempty"`
+	Icon         string            `json:"icon,omitempty"`
+	Color        string            `json:"color,omitempty"`
+	Category     string            `json:"category,omitempty"`
+	Namespace    string            `json:"namespace,omitempty"`
+	Language     string            `json:"language,omitempty"`
+	UpdatedAt    string            `json:"updated_at"`
+	CreatedAt    string            `json:"created_at"`
 }
 
 // ListAssetsResponse paginates Market assets.
@@ -122,24 +162,48 @@ type ListAssetsResponse struct {
 
 func toAssetResponse(item Asset) AssetResponse {
 	return AssetResponse{
-		Kind:        string(item.Kind),
-		ID:          item.ID,
-		Title:       item.Title,
-		Engine:      item.Engine,
-		OwnerID:     item.OwnerID,
-		Description: item.Description,
-		Summary:     item.Summary,
-		Thumbnail:   item.Thumbnail,
-		Source:      item.Source,
-		SourceKind:  item.SourceKind,
-		Tags:        item.Tags,
-		Visibility:  item.Visibility,
-		Icon:        item.Icon,
-		Color:       item.Color,
-		Category:    item.Category,
-		Namespace:   item.Namespace,
-		Language:    item.Language,
-		UpdatedAt:   item.UpdatedAt.UTC().Format(time.RFC3339),
-		CreatedAt:   item.CreatedAt.UTC().Format(time.RFC3339),
+		Kind:         string(item.Kind),
+		ID:           item.ID,
+		Title:        item.Title,
+		Engine:       item.Engine,
+		OwnerID:      item.OwnerID,
+		Actions:      marketAssetActions(item.Kind),
+		Capabilities: marketAssetCapabilities(item.Kind),
+		Description:  item.Description,
+		Summary:      item.Summary,
+		Thumbnail:    item.Thumbnail,
+		Source:       item.Source,
+		SourceKind:   item.SourceKind,
+		Tags:         item.Tags,
+		Visibility:   item.Visibility,
+		Icon:         item.Icon,
+		Color:        item.Color,
+		Category:     item.Category,
+		Namespace:    item.Namespace,
+		Language:     item.Language,
+		UpdatedAt:    item.UpdatedAt.UTC().Format(time.RFC3339),
+		CreatedAt:    item.CreatedAt.UTC().Format(time.RFC3339),
+	}
+}
+
+func marketAssetActions(kind AssetType) []AssetAction {
+	switch kind {
+	case AssetTypeDiagram, AssetTypeDoc:
+		return []AssetAction{AssetActionView, AssetActionFork}
+	case AssetTypeDiagramParadigm:
+		return []AssetAction{AssetActionView, AssetActionFork, AssetActionBorrow, AssetActionReference}
+	default:
+		return []AssetAction{AssetActionView}
+	}
+}
+
+func marketAssetCapabilities(kind AssetType) []AssetCapability {
+	switch kind {
+	case AssetTypeDiagram, AssetTypeDoc:
+		return []AssetCapability{AssetCapabilityVersioned, AssetCapabilityHasPublishedSnapshot}
+	case AssetTypeDiagramParadigm:
+		return []AssetCapability{AssetCapabilityVersioned, AssetCapabilityReferenceable, AssetCapabilityHasPublishedSnapshot}
+	default:
+		return []AssetCapability{}
 	}
 }
