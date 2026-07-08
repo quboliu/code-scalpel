@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { resolveApiBase } from '@/lib/api'
+import { fetchCsResponse } from '@/lib/api'
 import { getRuntimeConfig } from '@/lib/runtime-config'
 
 export type HocuspocusProvider = {
@@ -57,22 +57,9 @@ function createHocuspocusProvider(options: {
     return new providerModule.HocuspocusProvider(options)
 }
 
-function readAuthToken() {
-    if (typeof window === 'undefined') return null
-    return window.localStorage.getItem('token')
-}
-
 async function fetchCollabToken(codesetId: string, itemId: string, signal: AbortSignal) {
-    const token = readAuthToken()
-    const headers: HeadersInit = {}
-
-    if (token) {
-        ;(headers as Record<string, string>).Authorization = `Bearer ${token}`
-    }
-
-    const response = await fetch(`${resolveApiBase()}/projects/${codesetId}/space/items/${itemId}/collab-token`, {
+    const response = await fetchCsResponse(`/projects/${codesetId}/space/items/${itemId}/collab-token`, {
         signal,
-        headers,
     })
 
     if (!response.ok) {

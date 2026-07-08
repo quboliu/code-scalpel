@@ -1,7 +1,7 @@
 // 地图 GeoJSON 取数（ADR 0023 修订三 / M2）。后端从固化布局产 lng/lat 几何，
-// MapLibre 直接消费。鉴权走 Bearer token（同其余 graph 接口）。
+// MapLibre 直接消费。鉴权走 /api/cs BFF + HttpOnly session。
 
-import { resolveApiBase } from '@/lib/api'
+import { fetchCsResponse } from '@/lib/api'
 
 // MapGeoJSON 是后端 /graph/map/geojson 的响应：标准 FeatureCollection + 顶层 bbox
 // 与诊断 properties（RFC 7946 允许 foreign members）。
@@ -30,14 +30,8 @@ export class MapGeoJSONRequestError extends Error {
     }
 }
 
-function authHeaders(): HeadersInit {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-    return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
 export async function fetchMapGeoJSON(projectId: string, signal?: AbortSignal): Promise<MapGeoJSON> {
-    const url = `${resolveApiBase()}/projects/${projectId}/graph/map/geojson`
-    const res = await fetch(url, { headers: authHeaders(), signal })
+    const res = await fetchCsResponse(`/projects/${projectId}/graph/map/geojson`, { signal })
     if (res.status === 404) {
         throw new MapNotReadyError('地图尚未生成（geojson 404）')
     }

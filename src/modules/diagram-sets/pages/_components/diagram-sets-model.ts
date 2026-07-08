@@ -1,4 +1,4 @@
-import { resolveApiBase } from '@/lib/api'
+import { resolveCsApiUrl } from '@/lib/api'
 import type { DiagramSetRow } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
 
 export type DiagramSort = 'recent' | 'created' | 'name'
@@ -52,7 +52,5 @@ export function tagColorForDiagram(tag: string) {
 export function diagramThumbUrl(diagram: DiagramSetRow): string | null {
     const thumbnailStatus = (diagram as DiagramSetRow & { thumbnail_status?: string }).thumbnail_status
     if (!diagram.thumbnail || thumbnailStatus === 'failed') return null
-    if (/^https?:\/\//.test(diagram.thumbnail)) return diagram.thumbnail
-    const normalizedPath = diagram.thumbnail.startsWith('/') ? diagram.thumbnail : `/${diagram.thumbnail}`
-    return `${resolveApiBase()}${normalizedPath}`
+    return resolveCsApiUrl(diagram.thumbnail)
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { resolveApiBase } from '@/lib/api'
+import { fetchCsEventStream } from '@/lib/api'
 import { parseSseStream } from '@/lib/sse'
 import type { RegisteredEngineId } from '../lib/engines/registry'
 import {
@@ -128,18 +128,8 @@ export function useDrawAgentChat(opts: Options) {
             setSending(true)
 
             try {
-                // 与 useDiagramSets / lib/api.ts::fetchRaw 一致：仅用 Bearer token，不使用 cookie credentials。
-                // 之前 `credentials: 'include'` + server CORS 默认 AllowCredentials=false →
-                // 浏览器 CORS preflight 阶段抛 "Failed to fetch"（CORS spec 强制要求 ACAC=true），
-                // 请求根本到不了 backend handler。见 tasks/202605181134-fix-drawchat-unknown-error。
-                const token =
-                    typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
-                const res = await fetch(`${resolveApiBase()}/draw-agent/chat`, {
+                const res = await fetchCsEventStream(`/draw-agent/chat`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                    },
                     body: JSON.stringify({
                         engine: payload.engine,
                         message: payload.text,
@@ -167,7 +157,7 @@ export function useDrawAgentChat(opts: Options) {
                               }
                             : {}),
                     }),
-                })
+                }, { 'Content-Type': 'application/json' })
                 if (!res.ok || !res.body) {
                     throw new Error(`chat HTTP ${res.status}`)
                 }

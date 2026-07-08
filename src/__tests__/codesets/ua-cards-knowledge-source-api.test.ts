@@ -25,7 +25,6 @@ describe('Cards UA knowledge source API', () => {
     })
 
     it('loads and adapts a native UA knowledge graph from the first available endpoint', async () => {
-        window.localStorage.setItem('token', 'test-token')
         const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ graph: knowledgeGraphFixture() }), {
             status: 200,
             headers: { 'content-type': 'application/json' },
@@ -39,7 +38,9 @@ describe('Cards UA knowledge source API', () => {
         expect(result.endpoint).toContain('/projects/project-1/graph/knowledge')
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(String(fetchMock.mock.calls[0][0])).toContain('/projects/project-1/graph/knowledge')
-        expect(fetchMock.mock.calls[0][1]?.headers).toEqual({ Authorization: 'Bearer test-token' })
+        expect(String(fetchMock.mock.calls[0][0])).toContain('/api/cs/projects/project-1/graph/knowledge')
+        expect(fetchMock.mock.calls[0][1]).toEqual(expect.objectContaining({ credentials: 'same-origin' }))
+        expect(fetchMock.mock.calls[0][1]?.headers).toBeUndefined()
     })
 
     it('falls through missing or not implemented endpoints and keeps the page on projection fallback', async () => {

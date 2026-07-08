@@ -14,6 +14,10 @@ type DiagnosticSnapshot = {
     mutatingApiRequests: string[]
 }
 
+function isApiUrl(url: string) {
+    return url.includes('/api/v1/') || url.includes('/api/cs/')
+}
+
 export function attachCommercialDiagnostics(page: Page, testInfo: TestInfo) {
     const consoleErrors: string[] = []
     const pageErrors: string[] = []
@@ -31,13 +35,13 @@ export function attachCommercialDiagnostics(page: Page, testInfo: TestInfo) {
     })
 
     page.on('request', (request) => {
-        if (!request.url().includes('/api/v1/')) return
+        if (!isApiUrl(request.url())) return
         if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return
         mutatingApiRequests.push(`${request.method()} ${request.url()}`)
     })
 
     page.on('response', (response) => {
-        if (!response.url().includes('/api/v1/')) return
+        if (!isApiUrl(response.url())) return
         if (response.status() < 400) return
         apiFailures.push(`${response.status()} ${response.request().method()} ${response.url()}`)
     })
@@ -100,15 +104,14 @@ export async function installApiProxy(page: Page) {
 
 export async function fetchJsonThroughPage<T>(page: Page, path: string): Promise<JsonResult<T>> {
     return page.evaluate(async (endpoint) => {
-        const token = window.localStorage.getItem('token')
+        const normalizedEndpoint = endpoint.startsWith('/api/v1/')
+            ? `/api/cs${endpoint.slice('/api/v1'.length)}`
+            : endpoint
         const headers: Record<string, string> = {
             Accept: 'application/json',
         }
-        if (token) {
-            headers.Authorization = `Bearer ${token}`
-        }
 
-        const response = await fetch(endpoint, { headers })
+        const response = await fetch(normalizedEndpoint, { headers, credentials: 'same-origin' })
         const text = await response.text()
         let body: unknown = null
         if (text) {

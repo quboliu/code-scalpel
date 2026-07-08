@@ -24,7 +24,6 @@ describe('Cards UA code source API', () => {
     })
 
     it('loads and adapts a native UA code graph from the first available endpoint', async () => {
-        window.localStorage.setItem('token', 'test-token')
         const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ codeGraph: codeGraphFixture() }), {
             status: 200,
             headers: { 'content-type': 'application/json' },
@@ -39,7 +38,9 @@ describe('Cards UA code source API', () => {
         expect(result.model!.stats.symbols).toBe(2)
         expect(result.endpoint).toContain('/projects/project-1/graph/code')
         expect(fetchMock).toHaveBeenCalledTimes(1)
-        expect(fetchMock.mock.calls[0][1]?.headers).toEqual({ Authorization: 'Bearer test-token' })
+        expect(String(fetchMock.mock.calls[0][0])).toContain('/api/cs/projects/project-1/graph/code')
+        expect(fetchMock.mock.calls[0][1]).toEqual(expect.objectContaining({ credentials: 'same-origin' }))
+        expect(fetchMock.mock.calls[0][1]?.headers).toBeUndefined()
     })
 
     it('falls through missing endpoints and keeps the page on GeoJSON fallback', async () => {

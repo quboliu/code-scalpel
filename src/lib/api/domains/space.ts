@@ -1,4 +1,4 @@
-import { fetchApi, fetchRaw } from '../_client'
+import { fetchApi, fetchCsRaw } from '../_client'
 import type { DocumentItem, SpaceContentResponse, SpaceItem, SpaceMyFilesResult, SpaceProfileCardResponse, SpaceProfileStatus, SpaceTreeResponse } from '../types'
 
 export const spaceApi = {
@@ -32,7 +32,7 @@ export const spaceApi = {
         form.set('file', file)
         if (path) form.set('path', path)
         form.set('visibility', visibility)
-        const response = await fetchRaw(`/projects/${projectId}/space/upload`, {
+        const response = await fetchCsRaw(`/projects/${projectId}/space/upload`, {
             method: 'POST',
             body: form,
         })

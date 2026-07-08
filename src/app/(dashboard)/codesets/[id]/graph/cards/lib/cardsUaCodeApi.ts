@@ -1,4 +1,4 @@
-import { resolveApiBase } from '@/lib/api'
+import { resolveCsApiUrl } from '@/lib/api'
 
 import type { CardsGraphIssue, CardsGraphModel } from './cardsModel'
 import {
@@ -61,7 +61,7 @@ export async function fetchOptionalCardsUaCodeGraph(
 
         let response: Response
         try {
-            response = await fetch(endpoint, { headers: authHeaders(), signal })
+            response = await fetch(endpoint, { credentials: 'same-origin', signal })
         } catch (err) {
             if (isAbortError(err)) throw err
             return {
@@ -193,12 +193,7 @@ export function cardsUaCodeSourceDiagnosticsToIssues(
 
 function resolveCodeEndpoint(projectId: string, endpointPath: string): string {
     const path = endpointPath.replace(':projectId', projectId)
-    return `${resolveApiBase()}${path}`
-}
-
-function authHeaders(): HeadersInit {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-    return token ? { Authorization: `Bearer ${token}` } : {}
+    return resolveCsApiUrl(path)
 }
 
 function isAbortError(err: unknown): boolean {

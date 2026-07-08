@@ -1,5 +1,4 @@
 import { getRuntimeConfig } from '@/lib/runtime-config';
-import { parseSseStream } from '@/lib/sse';
 
 function normalizeApiBase(input: string) {
     const trimmed = input.replace(/\/+$/, '');
@@ -21,6 +20,38 @@ export function resolveApiBase() {
     return normalizeApiBase(process.env.CS_BACKEND_URL ?? 'http://localhost:8080');
 }
 
+function normalizeEndpoint(endpoint: string) {
+    return endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+}
+
+export function resolveCsApiUrl(endpoint: string) {
+    if (!endpoint) return endpoint;
+    if (endpoint.startsWith('/api/cs/')) return endpoint;
+    if (endpoint.startsWith('/api/v1/')) return `/api/cs${endpoint.slice('/api/v1'.length)}`;
+    if (/^https?:\/\//.test(endpoint)) {
+        try {
+            const url = new URL(endpoint);
+            const apiIndex = url.pathname.indexOf('/api/v1/');
+            if (apiIndex >= 0) {
+                return `/api/cs${url.pathname.slice(apiIndex + '/api/v1'.length)}${url.search}`;
+            }
+        } catch {
+            return endpoint;
+        }
+        return endpoint;
+    }
+    return `/api/cs${normalizeEndpoint(endpoint)}`;
+}
+
+function mergeHeaders(...sources: Array<HeadersInit | undefined>) {
+    const headers = new Headers();
+    for (const source of sources) {
+        if (!source) continue;
+        new Headers(source).forEach((value, key) => headers.set(key, value));
+    }
+    return headers;
+}
+
 // API Error
 export class ApiError extends Error {
     constructor(public status: number, message: string, public body?: unknown) {
@@ -38,21 +69,67 @@ export function legacyLocalBearerToken() {
     return localStorage.getItem('token');
 }
 
-// Shared fetch with auth injection and error handling
-export async function fetchRaw(
+async function apiErrorFromResponse(response: Response, fallbackMessage: string) {
+    const contentType = response.headers.get('content-type') ?? '';
+    const body = contentType.includes('application/json')
+        ? await response.json().catch(() => ({ error: fallbackMessage }))
+        : await response.text().catch(() => fallbackMessage);
+    const message = typeof body === 'object' && body !== null
+        ? ((body as { error?: string; message?: string }).error || (body as { error?: string; message?: string }).message || fallbackMessage)
+        : String(body || fallbackMessage);
+    return new ApiError(response.status, message, body);
+}
+
+async function ensureOk(response: Response, fallbackMessage = 'Request failed') {
+    if (!response.ok) {
+        throw await apiErrorFromResponse(response, fallbackMessage);
+    }
+}
+
+export async function fetchCsResponse(
     endpoint: string,
     options: RequestInit = {},
     extraHeaders?: HeadersInit
 ): Promise<Response> {
-    const token = legacyLocalBearerToken();
+    const headers = mergeHeaders(extraHeaders, options.headers);
+    return fetch(resolveCsApiUrl(endpoint), {
+        ...options,
+        credentials: 'same-origin',
+        headers,
+    });
+}
 
-    const headers: HeadersInit = {
-        ...extraHeaders,
-        ...options.headers,
-    };
+// Same-origin BFF fetch. The browser sends the HttpOnly session cookie; callers
+// must not attach bearer tokens here.
+export async function fetchCsRaw(
+    endpoint: string,
+    options: RequestInit = {},
+    extraHeaders?: HeadersInit
+): Promise<Response> {
+    const response = await fetchCsResponse(endpoint, options, extraHeaders);
+    await ensureOk(response);
+    return response;
+}
+
+export async function fetchCsEventStream(
+    endpoint: string,
+    options: RequestInit = {},
+    extraHeaders?: HeadersInit
+): Promise<Response> {
+    return fetchCsRaw(endpoint, options, mergeHeaders({ Accept: 'text/event-stream' }, extraHeaders));
+}
+
+export async function fetchDirectRaw(
+    endpoint: string,
+    options: RequestInit = {},
+    extraHeaders?: HeadersInit,
+    authMode: 'legacy-bearer' | 'none' = 'legacy-bearer'
+): Promise<Response> {
+    const token = authMode === 'legacy-bearer' ? legacyLocalBearerToken() : null;
+    const headers = mergeHeaders(extraHeaders, options.headers);
 
     if (token) {
-        (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
+        headers.set('Authorization', `Bearer ${token}`);
     }
 
     const response = await fetch(`${resolveApiBase()}${endpoint}`, {
@@ -60,33 +137,28 @@ export async function fetchRaw(
         headers,
     });
 
-    if (!response.ok) {
-        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-        throw new ApiError(response.status, error.error || error.message || 'Request failed', error);
-    }
+    await ensureOk(response);
 
     return response;
 }
 
-// Same-origin BFF fetch. The browser sends the HttpOnly session cookie; callers
-// must not attach bearer tokens here.
+// Explicit direct backend fetch for legacy/SSE/public migration windows only.
+export async function fetchRaw(
+    endpoint: string,
+    options: RequestInit = {},
+    extraHeaders?: HeadersInit
+): Promise<Response> {
+    return fetchDirectRaw(endpoint, options, extraHeaders, 'legacy-bearer');
+}
+
 export async function fetchCsApi<T>(
     endpoint: string,
     options: RequestInit = {}
 ): Promise<T> {
-    const response = await fetch(`/api/cs${endpoint}`, {
-        ...options,
-        credentials: 'same-origin',
-        headers: {
-            'Content-Type': 'application/json',
-            ...options.headers,
-        },
+    const response = await fetchCsRaw(endpoint, options, {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
     });
-
-    if (!response.ok) {
-        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-        throw new ApiError(response.status, error.error || error.message || 'Request failed', error);
-    }
 
     if (response.status === 204) {
         return {} as T;
@@ -100,7 +172,17 @@ export async function fetchApi<T>(
     endpoint: string,
     options: RequestInit = {}
 ): Promise<T> {
-    const response = await fetchRaw(endpoint, options, { 'Content-Type': 'application/json' });
+    return fetchCsApi<T>(endpoint, options);
+}
+
+export async function fetchPublicApi<T>(
+    endpoint: string,
+    options: RequestInit = {}
+): Promise<T> {
+    const response = await fetchDirectRaw(endpoint, options, {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+    }, 'none');
 
     if (response.status === 204) {
         return {} as T;
@@ -114,7 +196,7 @@ export async function fetchApiBlob(
     endpoint: string,
     options: RequestInit = {}
 ): Promise<{ blob: Blob; filename?: string; contentType?: string }> {
-    const response = await fetchRaw(endpoint, options);
+    const response = await fetchCsRaw(endpoint, options);
 
     const disposition = response.headers.get('Content-Disposition') || '';
     const filenameMatch = disposition.match(/filename="([^"]+)"/i);

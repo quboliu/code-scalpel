@@ -100,8 +100,7 @@ function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; o
         setMode('img')
         setThumbnailSrc(null)
 
-        const token = typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
-        fetch(thumbnail, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+        fetch(thumbnail, { credentials: 'same-origin' })
             .then((response) => {
                 if (!response.ok) throw new Error(`thumbnail ${response.status}`)
                 return response.blob()

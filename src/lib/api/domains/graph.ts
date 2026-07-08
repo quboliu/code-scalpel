@@ -1,4 +1,4 @@
-import { fetchApi, resolveApiBase, ApiError, legacyLocalBearerToken } from '../_client'
+import { fetchApi, fetchCsEventStream, ApiError } from '../_client'
 import { parseSseStream } from '@/lib/sse'
 import type { AnalysisCallerInfo, AnalysisCallPath, AnalysisCoupling, AnalysisEntity, AnalysisEntityDetail, AnalysisFieldAccess, AnalysisGoroutineLaunch, AnalysisHotspot, AnalysisImpactReport, AnalysisImplementor, AnalysisImports, AnalysisInterfaceInfo, AnalysisPackage, AnalysisSnapshot, AnalysisWriteConflict, CatalogEntitiesResponse, CatalogSummary, CFGData, CypherQueryResponse, EntityRelationsResponse, FileGraphResponse, GraphAllPathsResponse, GraphBookmark, GraphData, GraphLayoutCommunities, GraphLayoutRebuildResponse, GraphMapInsightRequest, GraphMapInsightResponse, GraphNeighborsResponse, GraphQAResponse, GraphSchemaResponse, GraphSearchResponse, GraphStatisticsResponse, GraphSubgraphResponse, ListGraphBookmarksResponse, PackageGraphData, PackageStructureData, SnapshotDiff } from '../types'
 
@@ -75,22 +75,13 @@ export const graphApi = {
         edges: { source: string; target: string; type: string }[];
         locale?: string;
     }, signal?: AbortSignal): AsyncGenerator<{ event: string; data: unknown }> {
-        const token = legacyLocalBearerToken();
-        const headers: HeadersInit = {
-            'Content-Type': 'application/json',
-            'Accept': 'text/event-stream',
-        };
-        if (token) {
-            (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
-        }
         // signal 透传给 fetch：调用方 abort 时真正掐断底层连接，
         // 避免 React StrictMode 双挂载留下并发悬挂请求（root cause of "unexpected EOF"）。
-        const response = await fetch(`${resolveApiBase()}/projects/${projectId}/graph/explain`, {
+        const response = await fetchCsEventStream(`/projects/${projectId}/graph/explain`, {
             method: 'POST',
-            headers,
             body: JSON.stringify(req),
             signal,
-        });
+        }, { 'Content-Type': 'application/json' });
         if (!response.ok) {
             const error = await response.json().catch(() => ({ error: 'Unknown error' }));
             throw new ApiError(response.status, error.error || 'Request failed', error);

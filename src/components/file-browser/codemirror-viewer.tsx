@@ -33,8 +33,7 @@ import { shell } from '@codemirror/legacy-modes/mode/shell'
 import { toml } from '@codemirror/legacy-modes/mode/toml'
 import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile'
 import { properties } from '@codemirror/legacy-modes/mode/properties'
-import type { AnalysisEntity, CatalogEntitiesResponse } from '@/lib/api'
-import { resolveApiBase } from '@/lib/api'
+import { fetchCsResponse, type AnalysisEntity, type CatalogEntitiesResponse } from '@/lib/api'
 import { extToLanguage, filenameToLanguage } from './constants'
 
 const hfHighlight = HighlightStyle.define([
@@ -101,14 +100,10 @@ async function searchEntityGlobally(
     name: string,
     types: string[] = ['Function', 'Method', 'Type', 'Struct', 'Interface', 'Variable', 'Constant', 'Field'],
 ): Promise<{ id: string; name: string; kind: string; file: string; start_line: number; start_column?: number } | null> {
-    const base = resolveApiBase()
     for (const type of types) {
         try {
             const params = new URLSearchParams({ type, search: name, page_size: '5' })
-            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-            const res = await fetch(`${base}/projects/${projectId}/graph/catalog?${params}`, {
-                headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-            })
+            const res = await fetchCsResponse(`/projects/${projectId}/graph/catalog?${params}`)
             if (!res.ok) continue
             const data: CatalogEntitiesResponse = await res.json()
             const exact = data.items?.find((item) => item.name === name)

@@ -1,4 +1,4 @@
-import { fetchApi, resolveApiBase, legacyLocalBearerToken } from '../_client'
+import { fetchApi, fetchCsEventStream, fetchPublicApi, resolveApiBase } from '../_client'
 import { parseSseStream } from '@/lib/sse'
 import type { CodyConversation, CodyMessage } from '../types'
 
@@ -31,11 +31,7 @@ export const codyApi = {
         fetchApi<{ status: string }>(`/cody/conversations/${convId}/cancel/${sessionId}`, { method: 'POST' }),
 
     stream: async function* (sessionId: string) {
-        const base = resolveApiBase();
-        const token = legacyLocalBearerToken();
-        const resp = await fetch(`${base}/cody/stream/${sessionId}`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+        const resp = await fetchCsEventStream(`/cody/stream/${sessionId}`);
         if (!resp.ok || !resp.body) return;
         yield* parseSseStream(resp.body);
     },
@@ -47,7 +43,7 @@ export const codyApi = {
         references?: Array<{ kind: string; id: string; label?: string }>
         command?: { skill_slug?: string; builtin?: string }
     }) =>
-        fetchApi<{ session_id: string; status: string }>('/cody/public/chat', {
+        fetchPublicApi<{ session_id: string; status: string }>('/cody/public/chat', {
             method: 'POST',
             body: JSON.stringify(data),
         }),

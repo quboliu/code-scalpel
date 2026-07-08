@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
 
-import { csGet, csRaw, csWrite } from '@/lib/server/backend'
+import { csRaw } from '@/lib/server/backend'
 import { readSessionToken } from '@/lib/server/session'
-import { hasNullBodyStatus, responseBodyForStatus } from '@/lib/server/httpResponse'
+import { hasNullBodyStatus } from '@/lib/server/httpResponse'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,60 +12,58 @@ export const dynamic = 'force-dynamic'
 
 const unauthorized = () => Response.json({ error: 'unauthenticated' }, { status: 401 })
 
-export async function GET(req: NextRequest, { params }: { params: { path: string[] } }) {
+function encodePath(path: string[]) {
+  return path.map(encodeURIComponent).join('/')
+}
+
+function copyUpstreamHeaders(upstream: Response) {
+  const headers = new Headers()
+  for (const name of ['content-type', 'content-disposition', 'cache-control', 'etag', 'last-modified']) {
+    const value = upstream.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  const contentType = upstream.headers.get('content-type') ?? ''
+  if (contentType.includes('text/event-stream')) {
+    headers.set('content-type', 'text/event-stream; charset=utf-8')
+    headers.set('cache-control', 'no-cache, no-transform')
+    headers.set('x-accel-buffering', 'no')
+  }
+  return headers
+}
+
+async function readForwardBody(req: NextRequest): Promise<{ body?: ArrayBuffer; contentType?: string | null }> {
+  const buffer = await req.arrayBuffer().catch(() => new ArrayBuffer(0))
+  if (buffer.byteLength === 0) return {}
+  return {
+    body: buffer,
+    contentType: req.headers.get('content-type'),
+  }
+}
+
+async function proxy(method: string, req: NextRequest, path: string[]) {
   const token = readSessionToken(req)
   if (!token) return unauthorized()
-  const path = params.path.map(encodeURIComponent).join('/')
+  const p = encodePath(path)
   const query = req.nextUrl.searchParams.toString()
+  const accept = req.headers.get('accept')
   try {
-    const r = await csGet(token, path, query)
-    return new Response(responseBodyForStatus(r.status, r.body), { status: r.status, headers: { 'content-type': r.contentType } })
+    const body = method === 'GET' || method === 'HEAD' ? {} : await readForwardBody(req)
+    const res = await csRaw(token, method, p, query, {
+      ...body,
+      accept,
+    })
+    return new Response(hasNullBodyStatus(res.status) ? null : res.body, {
+      status: res.status,
+      headers: copyUpstreamHeaders(res),
+    })
   } catch (e) {
     return Response.json({ error: 'backend unreachable', detail: String(e) }, { status: 502 })
   }
 }
 
-export async function POST(req: NextRequest, { params }: { params: { path: string[] } }) {
-  const token = readSessionToken(req)
-  if (!token) return unauthorized()
-  const path = params.path.map(encodeURIComponent).join('/')
-  const query = req.nextUrl.searchParams.toString()
-  const body = await req.text()
-  try {
-    const res = await csRaw(token, 'POST', path, query, body)
-    const ct = res.headers.get('content-type') || 'application/json'
-    // Stream Server-Sent Events straight through (e.g. draw-agent/chat) — don't buffer.
-    if (ct.includes('text/event-stream') && res.body) {
-      return new Response(res.body, {
-        status: res.status,
-        headers: {
-          'content-type': 'text/event-stream; charset=utf-8',
-          'cache-control': 'no-cache, no-transform',
-          connection: 'keep-alive',
-          'x-accel-buffering': 'no',
-        },
-      })
-    }
-    return new Response(hasNullBodyStatus(res.status) ? null : await res.text(), { status: res.status, headers: { 'content-type': ct } })
-  } catch (e) {
-    return Response.json({ error: 'backend unreachable', detail: String(e) }, { status: 502 })
-  }
-}
+export const GET = (req: NextRequest, { params }: { params: { path: string[] } }) => proxy('GET', req, params.path)
+export const POST = (req: NextRequest, { params }: { params: { path: string[] } }) => proxy('POST', req, params.path)
 
-async function write(method: 'PUT' | 'PATCH' | 'DELETE', req: NextRequest, path: string[]) {
-  const token = readSessionToken(req)
-  if (!token) return unauthorized()
-  const p = path.map(encodeURIComponent).join('/')
-  const query = req.nextUrl.searchParams.toString()
-  const raw = await req.text().catch(() => '')
-  try {
-    const r = await csWrite(token, method, p, query, raw || undefined)
-    return new Response(responseBodyForStatus(r.status, r.body), { status: r.status, headers: { 'content-type': r.contentType } })
-  } catch (e) {
-    return Response.json({ error: 'backend unreachable', detail: String(e) }, { status: 502 })
-  }
-}
-
-export const PUT = (req: NextRequest, { params }: { params: { path: string[] } }) => write('PUT', req, params.path)
-export const PATCH = (req: NextRequest, { params }: { params: { path: string[] } }) => write('PATCH', req, params.path)
-export const DELETE = (req: NextRequest, { params }: { params: { path: string[] } }) => write('DELETE', req, params.path)
+export const PUT = (req: NextRequest, { params }: { params: { path: string[] } }) => proxy('PUT', req, params.path)
+export const PATCH = (req: NextRequest, { params }: { params: { path: string[] } }) => proxy('PATCH', req, params.path)
+export const DELETE = (req: NextRequest, { params }: { params: { path: string[] } }) => proxy('DELETE', req, params.path)

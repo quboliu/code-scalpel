@@ -1,4 +1,4 @@
-import { fetchApi, resolveApiBase, ApiError, legacyLocalBearerToken } from '../_client'
+import { fetchApi, fetchCsEventStream, ApiError } from '../_client'
 import { parseSseStream } from '@/lib/sse'
 import type { ComposerReference, ComposerCommand } from '@/components/composer/types'
 import type { AgentConfigResponse, AgentMemoryEntry, AgentNode, AgentSession, AgentSessionStart, AgentStep, AgentStrategyDetail, BindingDetail, MemoryKind, MemoryScope, MemorySource, ProviderBindingsResponse, ProvidersResponse, RuntimeEmbeddingConfigPatch, RuntimeGenerationConfigPatch, Skill, ToolInfo, ToolMeta, ToolRoutesResponse } from '../types'
@@ -191,16 +191,7 @@ export const agentApi = {
         }),
 
     stream: async function* (sessionId: string): AsyncGenerator<{ event: string; data: unknown }> {
-        const token = legacyLocalBearerToken();
-        const headers: HeadersInit = {
-            'Accept': 'text/event-stream',
-        };
-        if (token) {
-            (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
-        }
-        const response = await fetch(`${resolveApiBase()}/agent/sessions/${sessionId}/stream`, {
-            headers,
-        });
+        const response = await fetchCsEventStream(`/agent/sessions/${sessionId}/stream`);
         if (!response.ok) {
             const error = await response.json().catch(() => ({ error: 'Unknown error' }));
             throw new ApiError(response.status, error.error || 'Stream failed', error);

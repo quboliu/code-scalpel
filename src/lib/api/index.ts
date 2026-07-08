@@ -1,7 +1,17 @@
 // Re-export all domain types (interfaces / type aliases) — 单一真源见 ./types。
 export * from './types';
-// Re-export client utilities（部分调用点直接消费 ApiError / resolveApiBase / fetchApiBlob）。
-export { ApiError, resolveApiBase, fetchApiBlob, fetchCsApi } from './_client';
+// Re-export client utilities（部分调用点直接消费 ApiError / API fetch helpers）。
+export {
+    ApiError,
+    resolveApiBase,
+    resolveCsApiUrl,
+    fetchApiBlob,
+    fetchCsApi,
+    fetchCsRaw,
+    fetchCsResponse,
+    fetchCsEventStream,
+    fetchPublicApi,
+} from './_client';
 
 // API Client
 import { authApi } from './domains/auth';

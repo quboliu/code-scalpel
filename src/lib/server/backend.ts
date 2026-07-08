@@ -9,22 +9,30 @@ import { hasNullBodyStatus } from './httpResponse'
 const BASE = (process.env.CS_BACKEND_URL || 'http://localhost:8080') + '/api/v1'
 
 export type UpstreamResult = { status: number; body: string | null; contentType: string }
+type ForwardOptions = {
+  body?: BodyInit
+  contentType?: string | null
+  accept?: string | null
+}
 
 async function forward(
   token: string,
   method: string,
   path: string,
   query: string,
-  body?: string,
+  options: ForwardOptions = {},
 ): Promise<UpstreamResult> {
   const url = `${BASE}/${path}${query ? `?${query}` : ''}`
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  }
+  if (options.contentType) headers['Content-Type'] = options.contentType
+  if (options.accept) headers.Accept = options.accept
+
   const res = await fetch(url, {
     method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body != null ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body != null ? { body } : {}),
+    headers,
+    ...(options.body != null ? { body: options.body } : {}),
     cache: 'no-store',
   })
   return {
@@ -41,7 +49,7 @@ export function csGet(token: string, path: string, query: string) {
 
 /** Forward an authenticated POST (JSON body) to `/api/v1/<path>`. */
 export function csPost(token: string, path: string, query: string, body: string) {
-  return forward(token, 'POST', path, query, body)
+  return forward(token, 'POST', path, query, { body, contentType: 'application/json' })
 }
 
 /** Forward an authenticated write (PUT/PATCH/DELETE). Body optional. */
@@ -52,20 +60,29 @@ export function csWrite(
   query: string,
   body?: string,
 ) {
-  return forward(token, method, path, query, body)
+  return forward(token, method, path, query, body != null ? { body, contentType: 'application/json' } : {})
 }
 
 /** Forward and return the RAW upstream Response (not buffered), so SSE bodies
     (text/event-stream, e.g. draw-agent/chat) can be streamed straight through the proxy. */
-export function csRaw(token: string, method: string, path: string, query: string, body?: string) {
+export function csRaw(
+  token: string,
+  method: string,
+  path: string,
+  query: string,
+  options: ForwardOptions = {},
+) {
   const url = `${BASE}/${path}${query ? `?${query}` : ''}`
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  }
+  if (options.contentType) headers['Content-Type'] = options.contentType
+  if (options.accept) headers.Accept = options.accept
+
   return fetch(url, {
     method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body != null ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body != null ? { body } : {}),
+    headers,
+    ...(options.body != null ? { body: options.body } : {}),
     cache: 'no-store',
   })
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { resolveApiBase } from '@/lib/api'
+import { fetchCsRaw } from '@/lib/api'
 import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
 
 export type GraphEngine = 'mermaid' | 'graphviz' | 'd2' | 'plantuml'
@@ -213,19 +213,11 @@ async function renderGraphviz(source: string): Promise<string> {
 
 // ─── D2 (server-side) ───
 
-function getAuthHeaders(): Record<string, string> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-    const headers: Record<string, string> = { 'Content-Type': 'text/plain' }
-    if (token) headers['Authorization'] = `Bearer ${token}`
-    return headers
-}
-
 async function renderD2(source: string): Promise<string> {
-    const res = await fetch(`${resolveApiBase()}/render/d2`, {
+    const res = await fetchCsRaw(`/render/d2`, {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: source,
-    })
+    }, { 'Content-Type': 'text/plain' })
     if (!res.ok) {
         const text = await res.text()
         throw new Error(`D2 render failed: ${text}`)
@@ -236,11 +228,10 @@ async function renderD2(source: string): Promise<string> {
 // ─── PlantUML (server-side) ───
 
 async function renderPlantUML(source: string): Promise<string> {
-    const res = await fetch(`${resolveApiBase()}/render/plantuml`, {
+    const res = await fetchCsRaw(`/render/plantuml`, {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: source,
-    })
+    }, { 'Content-Type': 'text/plain' })
     if (!res.ok) {
         const text = await res.text()
         throw new Error(`PlantUML render failed: ${text}`)

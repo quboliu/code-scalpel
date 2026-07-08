@@ -58,7 +58,7 @@ async function readMarketAssetsFromPage(page: Page, type: MarketAsset['kind']) {
     const responsePromise = page.waitForResponse((response) => {
         const url = response.url()
         return response.request().method() === 'GET' &&
-            url.includes('/api/v1/market/assets') &&
+            (url.includes('/api/v1/market/assets') || url.includes('/api/cs/market/assets')) &&
             url.includes(`type=${type}`)
     })
 
