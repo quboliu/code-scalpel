@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -14,8 +15,9 @@ import (
 
 // ContextKey constants for storing values in gin.Context.
 const (
-	ContextKeyUserID = "user_id"
-	ContextKeyEmail  = "email"
+	ContextKeyUserID    = "user_id"
+	ContextKeyEmail     = "email"
+	ContextKeySessionID = "session_id"
 )
 
 // Claims represents JWT claims.
@@ -25,8 +27,20 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
+type SessionAuthResult struct {
+	UserID    uuid.UUID
+	Email     string
+	SessionID uuid.UUID
+}
+
+type BearerSessionValidator func(ctx context.Context, token, userAgent, ipAddress string) (*SessionAuthResult, string)
+
 // Auth returns a middleware that validates JWT tokens.
 func Auth(jwtConfig config.JWTConfig) gin.HandlerFunc {
+	return AuthWithSession(jwtConfig, nil)
+}
+
+func AuthWithSession(jwtConfig config.JWTConfig, sessionValidator BearerSessionValidator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
@@ -38,15 +52,16 @@ func Auth(jwtConfig config.JWTConfig) gin.HandlerFunc {
 
 		claims, errMsg := parseBearerClaims(authHeader, jwtConfig)
 		if errMsg != "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"error": errMsg,
-			})
+			if setSessionContext(c, authHeader, sessionValidator) {
+				c.Next()
+				return
+			}
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": errMsg})
 			return
 		}
 
 		// Store user info in context
-		c.Set(ContextKeyUserID, claims.UserID)
-		c.Set(ContextKeyEmail, claims.Email)
+		setAuthContext(c, claims.UserID, claims.Email, uuid.Nil)
 
 		c.Next()
 	}
@@ -55,6 +70,10 @@ func Auth(jwtConfig config.JWTConfig) gin.HandlerFunc {
 // OptionalAuth validates a Bearer token when present, but allows requests
 // without Authorization through as anonymous.
 func OptionalAuth(jwtConfig config.JWTConfig) gin.HandlerFunc {
+	return OptionalAuthWithSession(jwtConfig, nil)
+}
+
+func OptionalAuthWithSession(jwtConfig config.JWTConfig, sessionValidator BearerSessionValidator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
@@ -64,26 +83,51 @@ func OptionalAuth(jwtConfig config.JWTConfig) gin.HandlerFunc {
 
 		claims, errMsg := parseBearerClaims(authHeader, jwtConfig)
 		if errMsg != "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"error": errMsg,
-			})
+			if setSessionContext(c, authHeader, sessionValidator) {
+				c.Next()
+				return
+			}
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": errMsg})
 			return
 		}
 
-		c.Set(ContextKeyUserID, claims.UserID)
-		c.Set(ContextKeyEmail, claims.Email)
+		setAuthContext(c, claims.UserID, claims.Email, uuid.Nil)
 
 		c.Next()
 	}
 }
 
+func setSessionContext(c *gin.Context, authHeader string, validator BearerSessionValidator) bool {
+	if validator == nil {
+		return false
+	}
+	token, ok := extractBearerToken(authHeader)
+	if !ok {
+		return false
+	}
+	result, errMsg := validator(c.Request.Context(), token, c.Request.UserAgent(), c.ClientIP())
+	if errMsg != "" || result == nil {
+		return false
+	}
+	setAuthContext(c, result.UserID, result.Email, result.SessionID)
+	return true
+}
+
+func setAuthContext(c *gin.Context, userID uuid.UUID, email string, sessionID uuid.UUID) {
+	c.Set(ContextKeyUserID, userID)
+	c.Set(ContextKeyEmail, email)
+	if sessionID != uuid.Nil {
+		c.Set(ContextKeySessionID, sessionID)
+	}
+}
+
 func parseBearerClaims(authHeader string, jwtConfig config.JWTConfig) (*Claims, string) {
-	parts := strings.SplitN(authHeader, " ", 2)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "bearer") {
+	bearerToken, ok := extractBearerToken(authHeader)
+	if !ok {
 		return nil, "Authorization header format must be 'Bearer <token>'"
 	}
 
-	token, err := jwt.ParseWithClaims(parts[1], &Claims{}, func(token *jwt.Token) (interface{}, error) {
+	token, err := jwt.ParseWithClaims(bearerToken, &Claims{}, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errors.New("unexpected signing method")
 		}
@@ -99,6 +143,15 @@ func parseBearerClaims(authHeader string, jwtConfig config.JWTConfig) (*Claims, 
 	}
 
 	return claims, ""
+}
+
+func extractBearerToken(authHeader string) (string, bool) {
+	parts := strings.SplitN(strings.TrimSpace(authHeader), " ", 2)
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "bearer") {
+		return "", false
+	}
+	token := strings.TrimSpace(parts[1])
+	return token, token != ""
 }
 
 // GetUserID extracts the user ID from the gin context.
@@ -119,4 +172,13 @@ func GetEmail(c *gin.Context) (string, bool) {
 	}
 	email, ok := val.(string)
 	return email, ok
+}
+
+func GetSessionID(c *gin.Context) (uuid.UUID, bool) {
+	val, exists := c.Get(ContextKeySessionID)
+	if !exists {
+		return uuid.Nil, false
+	}
+	sessionID, ok := val.(uuid.UUID)
+	return sessionID, ok
 }

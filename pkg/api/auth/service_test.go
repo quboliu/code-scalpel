@@ -26,14 +26,18 @@ import (
 // the mock's internal state (mirrors the isolation a real DB round-trip
 // would give you).
 type mockAuthRepo struct {
-	byEmail map[string]*models.User
-	byID    map[uuid.UUID]*models.User
+	byEmail        map[string]*models.User
+	byID           map[uuid.UUID]*models.User
+	sessionsByID   map[uuid.UUID]*models.UserSession
+	sessionsByHash map[string]*models.UserSession
 }
 
 func newMockAuthRepo() *mockAuthRepo {
 	return &mockAuthRepo{
-		byEmail: make(map[string]*models.User),
-		byID:    make(map[uuid.UUID]*models.User),
+		byEmail:        make(map[string]*models.User),
+		byID:           make(map[uuid.UUID]*models.User),
+		sessionsByID:   make(map[uuid.UUID]*models.UserSession),
+		sessionsByHash: make(map[string]*models.UserSession),
 	}
 }
 
@@ -68,6 +72,73 @@ func (m *mockAuthRepo) FindUserByID(ctx context.Context, id uuid.UUID) (*models.
 	}
 	cp := *u
 	return &cp, nil
+}
+
+func (m *mockAuthRepo) CreateSession(ctx context.Context, session *models.UserSession) error {
+	if session.ID == uuid.Nil {
+		session.ID = uuid.New()
+	}
+	now := time.Now()
+	if session.CreatedAt.IsZero() {
+		session.CreatedAt = now
+	}
+	if session.LastSeenAt.IsZero() {
+		session.LastSeenAt = now
+	}
+	stored := *session
+	m.sessionsByID[session.ID] = &stored
+	m.sessionsByHash[session.TokenHash] = &stored
+	return nil
+}
+
+func (m *mockAuthRepo) FindActiveSessionByTokenHash(ctx context.Context, tokenHash string, now time.Time) (*models.UserSession, error) {
+	session, ok := m.sessionsByHash[tokenHash]
+	if !ok || session.RevokedAt != nil || !session.ExpiresAt.After(now) {
+		return nil, gorm.ErrRecordNotFound
+	}
+	cp := *session
+	if user, ok := m.byID[session.UserID]; ok {
+		cp.User = *user
+	}
+	return &cp, nil
+}
+
+func (m *mockAuthRepo) TouchSession(ctx context.Context, sessionID uuid.UUID, now time.Time) error {
+	session, ok := m.sessionsByID[sessionID]
+	if !ok {
+		return gorm.ErrRecordNotFound
+	}
+	session.LastSeenAt = now
+	return nil
+}
+
+func (m *mockAuthRepo) ListActiveSessions(ctx context.Context, userID uuid.UUID, now time.Time) ([]models.UserSession, error) {
+	sessions := make([]models.UserSession, 0)
+	for _, session := range m.sessionsByID {
+		if session.UserID != userID || session.RevokedAt != nil || !session.ExpiresAt.After(now) {
+			continue
+		}
+		sessions = append(sessions, *session)
+	}
+	return sessions, nil
+}
+
+func (m *mockAuthRepo) RevokeSession(ctx context.Context, userID, sessionID uuid.UUID, now time.Time) error {
+	session, ok := m.sessionsByID[sessionID]
+	if !ok || session.UserID != userID {
+		return nil
+	}
+	session.RevokedAt = &now
+	return nil
+}
+
+func (m *mockAuthRepo) RevokeUserSessions(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	for _, session := range m.sessionsByID {
+		if session.UserID == userID && session.RevokedAt == nil {
+			session.RevokedAt = &now
+		}
+	}
+	return nil
 }
 
 var _ Repository = (*mockAuthRepo)(nil)
@@ -116,8 +187,13 @@ func TestRegister_Success(t *testing.T) {
 	require.NotNil(t, resp)
 
 	assert.NotEmpty(t, resp.Token)
+	assert.NotEmpty(t, resp.SessionToken)
+	assert.NotEqual(t, resp.Token, resp.SessionToken)
 	assert.Equal(t, req.Email, resp.User.Email)
 	assert.Equal(t, req.DisplayName, resp.User.DisplayName)
+	require.NotNil(t, resp.Session)
+	assert.True(t, resp.Session.Current)
+	assert.NotEmpty(t, resp.Session.ID)
 
 	userID, err := uuid.Parse(resp.User.ID)
 	require.NoError(t, err)
@@ -223,6 +299,7 @@ func TestLogin_Success(t *testing.T) {
 	require.NotNil(t, resp)
 
 	assert.NotEmpty(t, resp.Token)
+	assert.NotEmpty(t, resp.SessionToken)
 	assert.Equal(t, "dave@example.com", resp.User.Email)
 	assert.Equal(t, "Dave", resp.User.DisplayName)
 
@@ -273,4 +350,42 @@ func TestGetCurrentUser_NotFound(t *testing.T) {
 	info, err := svc.GetCurrentUser(uuid.New())
 	assert.Nil(t, info)
 	assert.ErrorIs(t, err, ErrUserNotFound)
+}
+
+func TestSessionLifecycle(t *testing.T) {
+	svc, repo := newTestService()
+	registered := registerTestUser(t, svc, "session@example.com", "somepassword1", "Session User")
+	userID := uuid.MustParse(registered.User.ID)
+
+	claims, errMsg := svc.ValidateSessionToken(context.Background(), registered.SessionToken, "ua", "127.0.0.1")
+	require.Empty(t, errMsg)
+	require.NotNil(t, claims)
+	assert.Equal(t, userID, claims.UserID)
+	assert.Equal(t, "session@example.com", claims.Email)
+	assert.NotEqual(t, uuid.Nil, claims.SessionID)
+
+	listed, err := svc.ListActiveSessions(userID, &claims.SessionID)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.True(t, listed[0].Current)
+
+	refreshed, err := svc.RefreshSession(userID, claims.SessionID, SessionMetadata{UserAgent: "new ua", IPAddress: "10.0.0.2"})
+	require.NoError(t, err)
+	require.NotEqual(t, registered.SessionToken, refreshed.SessionToken)
+
+	_, oldErr := svc.ValidateSessionToken(context.Background(), registered.SessionToken, "ua", "127.0.0.1")
+	assert.NotEmpty(t, oldErr)
+
+	newClaims, errMsg := svc.ValidateSessionToken(context.Background(), refreshed.SessionToken, "new ua", "10.0.0.2")
+	require.Empty(t, errMsg)
+	require.NotNil(t, newClaims)
+	assert.NotEqual(t, claims.SessionID, newClaims.SessionID)
+
+	require.NoError(t, svc.RevokeUserSessions(userID))
+	_, errMsg = svc.ValidateSessionToken(context.Background(), refreshed.SessionToken, "new ua", "10.0.0.2")
+	assert.NotEmpty(t, errMsg)
+
+	active, err := repo.ListActiveSessions(context.Background(), userID, time.Now())
+	require.NoError(t, err)
+	assert.Empty(t, active)
 }

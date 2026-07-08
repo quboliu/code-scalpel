@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -24,4 +25,11 @@ type Repository interface {
 	// FindUserByID loads a user by id. Callers should use
 	// errors.Is(err, gorm.ErrRecordNotFound) to detect a missing user.
 	FindUserByID(ctx context.Context, userID uuid.UUID) (*models.User, error)
+
+	CreateSession(ctx context.Context, session *models.UserSession) error
+	FindActiveSessionByTokenHash(ctx context.Context, tokenHash string, now time.Time) (*models.UserSession, error)
+	TouchSession(ctx context.Context, sessionID uuid.UUID, now time.Time) error
+	ListActiveSessions(ctx context.Context, userID uuid.UUID, now time.Time) ([]models.UserSession, error)
+	RevokeSession(ctx context.Context, userID, sessionID uuid.UUID, now time.Time) error
+	RevokeUserSessions(ctx context.Context, userID uuid.UUID, now time.Time) error
 }

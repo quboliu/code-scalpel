@@ -89,6 +89,7 @@ func AllMigrations(opts RegistryOptions) []Migration {
 		}},
 		{ID: "0129_project_latest_run_id_column", Run: execSQL("ALTER TABLE projects ADD COLUMN IF NOT EXISTS latest_successful_run_id uuid")},
 		{ID: "0130_project_latest_completed_at_column", Run: execSQL("ALTER TABLE projects ADD COLUMN IF NOT EXISTS latest_successful_completed_at timestamptz")},
+		{ID: "0131_auth_sessions", Run: runAuthSessionMigrate},
 	}
 }
 
@@ -105,6 +106,7 @@ func runAutoMigrate(db *gorm.DB) error {
 func autoMigrateModels() []interface{} {
 	return []interface{}{
 		&models.User{},
+		&models.UserSession{},
 		&models.Project{},
 		&models.Job{},
 		&models.AnalysisRun{},
@@ -192,6 +194,10 @@ func autoMigrateModels() []interface{} {
 		&models.GraphMapManifest{},
 		&models.GraphMapVersion{},
 	}
+}
+
+func runAuthSessionMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(&models.UserSession{})
 }
 
 // ensureVectorDim aligns a pgvector column's declared dimension with want.

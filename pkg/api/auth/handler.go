@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
@@ -40,7 +41,7 @@ func (h *Handler) Register(c *gin.Context) {
 		return
 	}
 
-	resp, err := h.service.Register(req)
+	resp, err := h.service.Register(req, requestSessionMetadata(c))
 	if err != nil {
 		if errors.Is(err, ErrEmailAlreadyExists) {
 			c.JSON(http.StatusConflict, ErrorResponse{
@@ -78,7 +79,7 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 
-	resp, err := h.service.Login(req)
+	resp, err := h.service.Login(req, requestSessionMetadata(c))
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
 			c.JSON(http.StatusUnauthorized, ErrorResponse{
@@ -130,6 +131,84 @@ func (h *Handler) Me(c *gin.Context) {
 	c.JSON(http.StatusOK, user)
 }
 
+func (h *Handler) ListSessions(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "User not authenticated"})
+		return
+	}
+	currentSessionID, hasCurrentSession := middleware.GetSessionID(c)
+	var current *uuid.UUID
+	if hasCurrentSession {
+		current = &currentSessionID
+	}
+
+	sessions, err := h.service.ListActiveSessions(userID, current)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list active sessions"})
+		return
+	}
+	c.JSON(http.StatusOK, SessionsResponse{Sessions: sessions})
+}
+
+func (h *Handler) LogoutCurrentSession(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "User not authenticated"})
+		return
+	}
+	if sessionID, ok := middleware.GetSessionID(c); ok {
+		if err := h.service.RevokeSession(userID, sessionID); err != nil {
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to revoke session"})
+			return
+		}
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) LogoutAllSessions(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "User not authenticated"})
+		return
+	}
+	if err := h.service.RevokeUserSessions(userID); err != nil {
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to revoke sessions"})
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) RefreshSession(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "User not authenticated"})
+		return
+	}
+	sessionID, ok := middleware.GetSessionID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Session token is required"})
+		return
+	}
+	resp, err := h.service.RefreshSession(userID, sessionID, requestSessionMetadata(c))
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "User not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to refresh session"})
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func requestSessionMetadata(c *gin.Context) SessionMetadata {
+	return SessionMetadata{
+		UserAgent: c.Request.UserAgent(),
+		IPAddress: c.ClientIP(),
+	}
+}
+
 // RegisterRoutes registers authentication routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc, publicRateLimit gin.HandlerFunc) {
 	auth := rg.Group("/auth")
@@ -137,5 +216,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		auth.POST("/register", publicRateLimit, h.Register)
 		auth.POST("/login", publicRateLimit, h.Login)
 		auth.GET("/me", authMiddleware, h.Me)
+		auth.GET("/sessions", authMiddleware, h.ListSessions)
+		auth.POST("/sessions/refresh", authMiddleware, h.RefreshSession)
+		auth.DELETE("/sessions/current", authMiddleware, h.LogoutCurrentSession)
+		auth.DELETE("/sessions", authMiddleware, h.LogoutAllSessions)
 	}
 }

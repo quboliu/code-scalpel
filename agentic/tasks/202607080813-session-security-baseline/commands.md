@@ -1,0 +1,30 @@
+# TODO-023 backend commands
+
+- `sed improve-codebase-architecture/SKILL.md` 与 `LANGUAGE.md`：读取架构整改 skill。
+- `sed -n '579,630p' 深度整改TODO计划-20260708.md`：读取 TODO-023。
+- `tail -n 80 commands.md`：复核根命令日志。
+- `git status --short --branch`（前后端）：确认已有无关脏文件。
+- `find . -maxdepth 3 -name CONTEXT.md -o -path './docs/adr/*.md'`：读取领域上下文入口。
+- `sed -n '1,260p' CONTEXT.md` / `rg auth|session|csrf... CONTEXT/ADR`：确认当前没有浏览器认证会话术语，避免误用 agent session。
+- `rg session|csrf|cookie|jwt|auth...`：定位前后端认证、cookie、JWT 调用面；输出较大并被截断。
+- `sed` 读取 `pkg/api/auth/*`、`pkg/api/middleware/auth.go`、`pkg/api/router.go`、`internal/models/user.go`、`internal/migrate/registry.go`。
+- `date +%Y%m%d%H%M`：生成 task id `202607080813`。
+- `mkdir -p agentic/tasks/202607080813-session-security-baseline`：创建后端任务目录。
+- `apply_patch`：新增 `01-requirements.md`、`02-current-state.md`、`03-design.md`。
+- `apply_patch`：新增 `internal/models/user_session.go`，将 `auth_sessions` 纳入 `internal/migrate/registry.go` 的 AutoMigrate 与 `0131_auth_sessions` migration。
+- `apply_patch`：扩展 auth DTO/repository/service/handler，加入 session token、session list、refresh、revoke current/all、session metadata。
+- `apply_patch`：扩展 auth middleware，支持 JWT 优先、session token fallback，并把 `session_id` 注入 Gin context。
+- `apply_patch`：`pkg/api/router.go` 注册 session validator，使所有受保护 endpoint 可用 revocable session token。
+- `gofmt -w ... && go test ./pkg/api/auth ./pkg/api/middleware`：首次因 mock repository 缺 session 方法失败。
+- `apply_patch`：补齐 auth service mock repo session map 与 middleware/session lifecycle 回归测试。
+- `gofmt -w pkg/api/auth/service_test.go pkg/api/middleware/auth_test.go ... && go test ./pkg/api/auth ./pkg/api/middleware`：通过。
+- `go test ./pkg/api/auth ./pkg/api/middleware ./pkg/api`：通过。
+- `go test ./...`：失败，既有测试库 schema 缺 `projects.latest_successful_run_id`，失败包为 `internal/bootstrap`、`pkg/artifact`、`pkg/hooks`；非本次 session/security 改动触达面。
+- `go test ./internal/migrate ./pkg/api/...`：通过。
+- `docker compose -f deployments/docker-compose.yml build server`：server 镜像构建通过。
+- `docker compose -f deployments/docker-compose.yml up -d server`：重建并启动 `codescalpel-server`。
+- `docker logs --since=2m codescalpel-server | rg '0131|auth_sessions|migrate'`：确认 `0131_auth_sessions` applied。
+- `docker exec codescalpel-postgres psql -U postgres -d codescalpel -tAc "select to_regclass('public.auth_sessions') is not null"`：返回 `t`。
+- `docker inspect codescalpel-server --format '{{.State.Status}} {{.State.Health.Status}}'`：最终 `running healthy`。
+- `node - <<'NODE' ... edge session/CSRF 验证 ... NODE`：经 `http://127.0.0.1:8000` 验证登录、sessions、CSRF 403、refresh 轮换、旧 session 401、logout-all 后 401。
+- `apply_patch`：新增 `04-verification.md` 并补齐本命令日志。

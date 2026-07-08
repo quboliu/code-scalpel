@@ -198,8 +198,9 @@ type apiServices struct {
 
 func (r *Router) buildInfra() apiInfra {
 	// Auth middleware
-	authMiddleware := middleware.Auth(r.cfg.JWT)
-	optionalAuthMiddleware := middleware.OptionalAuth(r.cfg.JWT)
+	sessionValidator := auth.NewSessionValidator(auth.NewGormRepository(r.db))
+	authMiddleware := middleware.AuthWithSession(r.cfg.JWT, sessionValidator)
+	optionalAuthMiddleware := middleware.OptionalAuthWithSession(r.cfg.JWT, sessionValidator)
 	rateLimitStore := r.rateLimitStore()
 	publicAuthRateLimit := middleware.NewRateLimiter(rateLimitStore, "auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
 	overviewRateLimit := middleware.NewRateLimiter(rateLimitStore, "observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()

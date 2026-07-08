@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -20,10 +21,12 @@ const (
 )
 
 type authContextResponse struct {
-	UserID    string `json:"user_id"`
-	HasUserID bool   `json:"has_user_id"`
-	Email     string `json:"email"`
-	HasEmail  bool   `json:"has_email"`
+	UserID       string `json:"user_id"`
+	HasUserID    bool   `json:"has_user_id"`
+	Email        string `json:"email"`
+	HasEmail     bool   `json:"has_email"`
+	SessionID    string `json:"session_id"`
+	HasSessionID bool   `json:"has_session_id"`
 }
 
 func TestAuth(t *testing.T) {
@@ -162,6 +165,45 @@ func TestOptionalAuth(t *testing.T) {
 	}
 }
 
+func TestAuthWithSession(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	userID := uuid.New()
+	sessionID := uuid.New()
+	validator := func(ctx context.Context, token, userAgent, ipAddress string) (*SessionAuthResult, string) {
+		if token != "session-token" {
+			return nil, "Invalid or expired session"
+		}
+		return &SessionAuthResult{
+			UserID:    userID,
+			Email:     testEmail,
+			SessionID: sessionID,
+		}, ""
+	}
+
+	router := authTestRouter(AuthWithSession(testJWTConfig(testJWTSecret), validator))
+	rec := performAuthRequest(router, "Bearer session-token")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	got := decodeAuthContextResponse(t, rec)
+	if got.UserID != userID.String() || !got.HasUserID {
+		t.Fatalf("user context = %#v", got)
+	}
+	if got.Email != testEmail || !got.HasEmail {
+		t.Fatalf("email context = %#v", got)
+	}
+	if got.SessionID != sessionID.String() || !got.HasSessionID {
+		t.Fatalf("session context = %#v", got)
+	}
+
+	rec = performAuthRequest(router, "Bearer other-session-token")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("invalid session status = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+}
+
 func TestGetUserID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -258,11 +300,14 @@ func authTestRouter(middleware gin.HandlerFunc) *gin.Engine {
 	router.GET("/x", middleware, func(c *gin.Context) {
 		userID, hasUserID := GetUserID(c)
 		email, hasEmail := GetEmail(c)
+		sessionID, hasSessionID := GetSessionID(c)
 		c.JSON(http.StatusOK, authContextResponse{
-			UserID:    userID.String(),
-			HasUserID: hasUserID,
-			Email:     email,
-			HasEmail:  hasEmail,
+			UserID:       userID.String(),
+			HasUserID:    hasUserID,
+			Email:        email,
+			HasEmail:     hasEmail,
+			SessionID:    sessionID.String(),
+			HasSessionID: hasSessionID,
 		})
 	})
 	return router
