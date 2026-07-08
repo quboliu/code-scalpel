@@ -147,7 +147,7 @@ func TestRunAnalyzerForRunUsesResolvedAnalyzer(t *testing.T) {
 		engineFlags: analyzerpkg.EngineFlags{JavaEngineSoot: true},
 		registry:    registry,
 		language:    analyzerpkg.LanguageJava,
-		sandbox:     &sandbox.NoopSandbox{},
+		runner:      sandbox.NewInProcessRunner(registry, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 
 	got, _, err := w.runAnalyzerForRun(context.Background(), t.TempDir(), &models.Job{Language: analyzerpkg.LanguageJava, JobType: models.JobTypeCodeAnalysis})

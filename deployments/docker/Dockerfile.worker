@@ -36,7 +36,8 @@ COPY . .
 # Build Worker binary with the same stable toolchain used at runtime.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go build -o /app/worker ./cmd/worker/main.go
+    go build -o /app/worker ./cmd/worker/main.go && \
+    go build -o /app/analyze-runner ./cmd/analyze-runner
 
 # Stage 3: Runtime
 # Using golang image to ensure we have some basic build tools if needed
@@ -48,6 +49,9 @@ ENV GOTOOLCHAIN=local
 
 # Copy binary from builder
 COPY --from=builder /app/worker /usr/local/bin/worker
+COPY --from=builder /app/analyze-runner /usr/local/bin/analyze-runner
+COPY --from=builder /app/analyze-runner /app/analyze-runner
+ENV ANALYZE_RUNNER_PATH=/app/analyze-runner
 
 # Node runtime + 力导向布局 CLI（子进程调用，ADR 0023 修订三 / M1）。node:22-bookworm-slim
 # 与 golang:bookworm 同 glibc，直接搬 node 二进制 + layout-forcemap 应用（纯 JS，无 build/proto）。

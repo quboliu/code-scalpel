@@ -332,8 +332,10 @@ type JWTConfig struct {
 
 // SandboxConfig holds worker sandbox configuration.
 type SandboxConfig struct {
-	// Mode: "none", "process", or "container"
-	Mode string `env:"SANDBOX_MODE" envDefault:"process"`
+	// Mode: "inprocess" or "subprocess". Legacy "process"/"container"/"none" are mapped by sandbox.New.
+	Mode string `env:"SANDBOX_MODE" envDefault:"subprocess"`
+	// AnalyzeRunnerPath is the analyze-runner binary path used by subprocess mode.
+	AnalyzeRunnerPath string `env:"ANALYZE_RUNNER_PATH" envDefault:"/app/analyze-runner"`
 	// CPUTimeLimit in seconds (for rlimit)
 	CPUTimeLimit int `env:"SANDBOX_CPU_LIMIT" envDefault:"300"`
 	// MemoryLimit in bytes (default 2GB)

@@ -51,7 +51,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 GOOS=linux go build -tags netgo,osusergo \
     -ldflags '-linkmode external -extldflags "-static"' \
-    -o /app/worker ./cmd/worker/main.go
+    -o /app/worker ./cmd/worker/main.go && \
+    CGO_ENABLED=1 GOOS=linux go build -tags netgo,osusergo \
+    -ldflags '-linkmode external -extldflags "-static"' \
+    -o /app/analyze-runner ./cmd/analyze-runner
 
 # ============================================================================
 # Stage 4: Runtime — Node 22 + compiled TS worker + Go worker
@@ -69,6 +72,9 @@ COPY --from=ts-builder /src/worker-ts/node_modules ./node_modules
 COPY --from=ts-builder /src/worker-ts/package.json ./package.json
 COPY proto/ir/v1/analysis.proto ./proto/ir/v1/analysis.proto
 COPY --from=go-builder /app/worker /usr/local/bin/worker
+COPY --from=go-builder /app/analyze-runner /usr/local/bin/analyze-runner
+COPY --from=go-builder /app/analyze-runner /app/analyze-runner
+ENV ANALYZE_RUNNER_PATH=/app/analyze-runner
 
 RUN ln -s /opt/worker-ts/dist/index.js /opt/worker-ts/index.js
 

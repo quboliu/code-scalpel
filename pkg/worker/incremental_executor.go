@@ -3,7 +3,6 @@ package worker
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,7 +14,6 @@ import (
 	analyzerpkg "github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
-	"github.com/quboliu/code-scalpel/backend/pkg/sandbox"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 	"gorm.io/gorm"
 )
@@ -422,34 +420,13 @@ func (w *Worker) runAnalyzerForRun(ctx context.Context, sourceDir string, job *m
 		return result, meta, err
 	}
 
-	var result *irv1.AnalysisResult
 	var meta analyzerpkg.RunMetadata
 	selectedAnalyzer := w.analyzerForJob(job)
 	meta = analyzerpkg.DefaultRunMetadata(language, selectedAnalyzer)
-	err := w.sandbox.Execute(ctx, func() error {
-		var analyzeErr error
-		if selectedAnalyzer == nil {
-			return fmt.Errorf("analyzer not configured")
-		}
-		if optAz, ok := selectedAnalyzer.(analyzerpkg.OptionsMetadataAnalyzer); ok && job.Options != "" {
-			result, meta, analyzeErr = optAz.AnalyzeWithOptionsAndMetadata(ctx, sourceDir, json.RawMessage(job.Options))
-		} else if metaAz, ok := selectedAnalyzer.(analyzerpkg.MetadataAnalyzer); ok && (job == nil || job.Options == "") {
-			result, meta, analyzeErr = metaAz.AnalyzeWithMetadata(ctx, sourceDir)
-		} else if optAz, ok := selectedAnalyzer.(OptionsAnalyzer); ok && job.Options != "" {
-			result, analyzeErr = optAz.AnalyzeWithOptions(ctx, sourceDir, json.RawMessage(job.Options))
-		} else {
-			result, analyzeErr = selectedAnalyzer.Analyze(ctx, sourceDir)
-		}
-		return analyzeErr
-	})
+	result, err := w.analysisRunner().Run(ctx, w.analysisRequestForJob(sourceDir, job))
 	meta = analyzerpkg.FinalizeRunMetadata(meta, result, language, selectedAnalyzer)
 	if err != nil {
-		if err == sandbox.ErrTimeout {
-			runErr := fmt.Errorf("analysis timed out")
-			meta = analyzerpkg.AppendDiagnostic(meta, analyzerpkg.ClassifyAnalysisError(language, meta.Stage, runErr))
-			return nil, meta, runErr
-		}
-		runErr := fmt.Errorf("analysis failed: %w", err)
+		runErr := workerAnalysisError(err)
 		meta = analyzerpkg.AppendDiagnostic(meta, analyzerpkg.ClassifyAnalysisError(language, meta.Stage, runErr))
 		return nil, meta, runErr
 	}

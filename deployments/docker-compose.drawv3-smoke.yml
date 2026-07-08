@@ -199,7 +199,7 @@ services:
   # task 202605181133 加入：消费 jobs 表（code_analysis）。
   # 设计文档见 tasks/202605181133-drawv3-add-worker/03-design.md。
   # 关键约束：
-  #   - SANDBOX_MODE=process（在 worker 容器内 fork/exec analyzer，
+  #   - SANDBOX_MODE=subprocess（在 worker 容器内 fork/exec analyzer，
   #     不挂 docker socket、不做 container-in-container）。
   #   - 不挂 seccomp（主 compose worker 才挂）、不暴露 metrics 端口（无 Prometheus）。
   #   - 仅 LANGUAGE=go；其它语言 worker 后续按需另加（参考主 compose 行 219+）。
@@ -232,7 +232,7 @@ services:
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
-      - SANDBOX_MODE=process
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=10m
       - SANDBOX_CPU_LIMIT=600
       # 8 GiB —— go analyzer parse 中型仓库（如 gin，约 150 文件）

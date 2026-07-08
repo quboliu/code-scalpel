@@ -23,15 +23,8 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
-	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/bootstrap"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/graded"
-	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javajdt"
-	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javasoot"
-	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/joern"
-	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/polyglot"
-	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/rustanalyzer"
-	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
-	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/typescript"
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	filesapi "github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
@@ -122,19 +115,6 @@ func run() int {
 
 	logger.Info("starting analysis worker", "version", version, "language", lang)
 
-	analyzer.DefaultRegistry.Register(javajdt.New(javajdt.DefaultConfig()))
-	analyzer.DefaultRegistry.Register(javasoot.New(javasoot.DefaultConfig()))
-	analyzer.DefaultRegistry.Register(rustanalyzer.New(rustanalyzer.DefaultConfig()))
-	analyzer.DefaultRegistry.Register(typescript.New(typescript.DefaultConfig()))
-	// 注册 4 个 Joern analyzer（rust/c/cpp/python 共享 JoernAnalyzer struct，按 Language() 区分）。
-	for _, joernLang := range []string{analyzer.LanguageRust, analyzer.LanguageC, analyzer.LanguageCpp, analyzer.LanguagePython} {
-		ja, err := joern.New(joernLang, joern.DefaultConfig())
-		if err != nil {
-			logger.Warn("joern analyzer register failed", "language", joernLang, "error", err)
-			continue
-		}
-		analyzer.DefaultRegistry.Register(ja)
-	}
 	engineFlags := analyzer.EngineFlags{
 		JavaEngine:       cfg.Worker.JavaEngine,
 		JavaEngineSoot:   cfg.Worker.JavaEngineSoot,
@@ -142,17 +122,14 @@ func run() int {
 		TypescriptEngine: cfg.Worker.TypescriptEngine,
 		JoernEngine:      cfg.Worker.JoernEngine,
 	}
-	analyzer.DefaultRegistry.Register(polyglot.New(polyglot.Config{
-		Registry: analyzer.DefaultRegistry,
-		Flags:    engineFlags,
-	}))
+	registry := bootstrap.BuildRegistry(engineFlags, logger)
 
 	// Get analyzer for language
-	az := analyzer.Resolve(analyzer.DefaultRegistry, lang, engineFlags)
+	az := analyzer.Resolve(registry, lang, engineFlags)
 	if az == nil {
 		logger.Error("unsupported language", "language", lang)
 		// List supported languages
-		supported := strings.Join(analyzer.DefaultRegistry.Languages(), ", ")
+		supported := strings.Join(registry.Languages(), ", ")
 		logger.Info("supported languages", "languages", supported)
 		return 1
 	}
@@ -263,7 +240,7 @@ func run() int {
 		Neo4j:              neo4j,
 		Analyzer:           az,
 		EngineFlags:        engineFlags,
-		Registry:           analyzer.DefaultRegistry,
+		Registry:           registry,
 		SandboxConfig:      cfg.Sandbox,
 		Language:           lang,
 		GraphWriteLimiter:  graphWriteLimiter,

@@ -46,7 +46,8 @@ COPY . .
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go build -o /app/worker ./cmd/worker/main.go
+    go build -o /app/worker ./cmd/worker/main.go && \
+    go build -o /app/analyze-runner ./cmd/analyze-runner
 
 # ============================================================================
 # Stage 2: Runtime — Eclipse Temurin JRE + jdt.ls
@@ -71,6 +72,9 @@ ENV JAVA_OPTS="-Xmx1024m"
 
 # worker binary
 COPY --from=builder /app/worker /usr/local/bin/worker
+COPY --from=builder /app/analyze-runner /usr/local/bin/analyze-runner
+COPY --from=builder /app/analyze-runner /app/analyze-runner
+ENV ANALYZE_RUNNER_PATH=/app/analyze-runner
 
 # Node runtime + 力导向布局 CLI（子进程调用，ADR 0023 修订 R）
 COPY --from=forcemap-builder /usr/local/bin/node /usr/local/bin/node

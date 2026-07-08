@@ -219,7 +219,7 @@ services:
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
-      - SANDBOX_MODE=none
+      - SANDBOX_MODE=subprocess
     ports:
       - "9191:9091"
     depends_on:

@@ -103,7 +103,7 @@ type Worker struct {
 	analyzer               Analyzer
 	engineFlags            analyzerpkg.EngineFlags
 	registry               *analyzerpkg.Registry
-	sandbox                sandbox.Sandbox
+	runner                 sandbox.AnalysisRunner
 	language               string
 	graphWriteLimiter      *coordination.GraphWriteLimiter
 	insightsPrebuilder     InsightsPrebuilder
@@ -164,6 +164,7 @@ type Config struct {
 	Analyzer                 Analyzer
 	EngineFlags              analyzerpkg.EngineFlags
 	Registry                 *analyzerpkg.Registry
+	AnalysisRunner           sandbox.AnalysisRunner
 	SandboxConfig            config.SandboxConfig
 	Language                 string
 	GraphWriteLimiter        *coordination.GraphWriteLimiter
@@ -192,10 +193,6 @@ func New(cfg Config) *Worker {
 	if logger == nil {
 		logger = slog.Default()
 	}
-
-	// Create sandbox
-	sb := sandbox.MustNew(cfg.SandboxConfig)
-	logger.Info("sandbox initialized", "mode", sb.Mode())
 
 	poolMin := cfg.PoolMinWorkers
 	poolMax := cfg.PoolMaxWorkers
@@ -233,6 +230,14 @@ func New(cfg Config) *Worker {
 	if registry == nil {
 		registry = analyzerpkg.DefaultRegistry
 	}
+	runner := cfg.AnalysisRunner
+	if runner == nil {
+		runner = sandbox.MustNew(cfg.SandboxConfig, sandbox.NewOptions{
+			Registry: registry,
+			Logger:   logger,
+		})
+	}
+	logger.Info("analysis runner initialized", "mode", runner.Mode())
 
 	var sqlDB *sql.DB
 	if cfg.DB != nil {
@@ -254,7 +259,7 @@ func New(cfg Config) *Worker {
 		analyzer:               cfg.Analyzer,
 		engineFlags:            cfg.EngineFlags,
 		registry:               registry,
-		sandbox:                sb,
+		runner:                 runner,
 		language:               cfg.Language,
 		graphWriteLimiter:      cfg.GraphWriteLimiter,
 		insightsPrebuilder:     cfg.InsightsPrebuilder,
@@ -986,6 +991,62 @@ func (w *Worker) engineFlagsForJob(job *models.Job) analyzerpkg.EngineFlags {
 	return flags
 }
 
+func (w *Worker) analysisRequestForJob(sourceDir string, job *models.Job) sandbox.AnalysisRequest {
+	language := w.language
+	jobID := ""
+	projectID := ""
+	var options json.RawMessage
+	if job != nil {
+		if strings.TrimSpace(job.Language) != "" {
+			language = strings.TrimSpace(job.Language)
+		}
+		jobID = job.ID.String()
+		projectID = job.ProjectID.String()
+		if strings.TrimSpace(job.Options) != "" {
+			options = json.RawMessage(job.Options)
+		}
+	}
+	flags := w.engineFlagsForJob(job)
+	return sandbox.AnalysisRequest{
+		Language:    language,
+		RootDir:     sourceDir,
+		Options:     options,
+		JobID:       jobID,
+		ProjectID:   projectID,
+		EngineFlags: flags,
+	}
+}
+
+func workerAnalysisError(err error) error {
+	switch {
+	case errors.Is(err, sandbox.ErrTimeout):
+		return fmt.Errorf("analysis timed out")
+	case errors.Is(err, sandbox.ErrResourceLimit):
+		return fmt.Errorf("analysis resource limit exceeded: %w", err)
+	case errors.Is(err, sandbox.ErrRunnerCrashed):
+		return fmt.Errorf("analyzer crashed: %w", err)
+	case errors.Is(err, sandbox.ErrAnalyzerNotFound):
+		return fmt.Errorf("analyzer not configured: %w", err)
+	default:
+		return fmt.Errorf("analysis failed: %w", err)
+	}
+}
+
+func (w *Worker) analysisRunner() sandbox.AnalysisRunner {
+	if w != nil && w.runner != nil {
+		return w.runner
+	}
+	registry := analyzerpkg.DefaultRegistry
+	if w != nil && w.registry != nil {
+		registry = w.registry
+	}
+	var logger *slog.Logger
+	if w != nil {
+		logger = w.logger
+	}
+	return sandbox.NewInProcessRunner(registry, logger)
+}
+
 func (w *Worker) writeIRIncrementalForJob(ctx context.Context, job *models.Job, result *irv1.AnalysisResult, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error) {
 	if w == nil || w.neo4j == nil {
 		return nil, fmt.Errorf("neo4j client is nil")
@@ -1179,28 +1240,10 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 		return fmt.Errorf("failed to update progress: %w", err)
 	}
 
-	// Step 2: Run analysis in sandbox
-	var result *irv1.AnalysisResult
-	err = w.sandbox.Execute(ctx, func() error {
-		var analyzeErr error
-		selectedAnalyzer := w.analyzerForJob(job)
-		if selectedAnalyzer == nil {
-			return fmt.Errorf("analyzer not configured")
-		}
-
-		// If the analyzer supports per-job options and the job has options, use them.
-		if optAz, ok := selectedAnalyzer.(OptionsAnalyzer); ok && job.Options != "" {
-			result, analyzeErr = optAz.AnalyzeWithOptions(ctx, tempDir, json.RawMessage(job.Options))
-		} else {
-			result, analyzeErr = selectedAnalyzer.Analyze(ctx, tempDir)
-		}
-		return analyzeErr
-	})
+	// Step 2: Run analysis through the configured runner.
+	result, err := w.analysisRunner().Run(ctx, w.analysisRequestForJob(tempDir, job))
 	if err != nil {
-		if err == sandbox.ErrTimeout {
-			return fmt.Errorf("analysis timed out")
-		}
-		return fmt.Errorf("analysis failed: %w", err)
+		return workerAnalysisError(err)
 	}
 	if err := validateAnalysisResult(job, result); err != nil {
 		return err

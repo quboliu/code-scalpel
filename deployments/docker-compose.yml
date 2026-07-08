@@ -307,7 +307,7 @@ services:
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
       # Sandbox configuration
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
@@ -366,7 +366,7 @@ services:
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
       # Sandbox configuration
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
@@ -427,7 +427,7 @@ services:
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
       # Sandbox configuration
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
@@ -483,7 +483,7 @@ services:
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
@@ -539,7 +539,7 @@ services:
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
@@ -595,7 +595,7 @@ services:
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
@@ -652,7 +652,7 @@ services:
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
       # Sandbox configuration
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
@@ -712,7 +712,7 @@ services:
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648

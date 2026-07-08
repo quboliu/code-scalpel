@@ -184,7 +184,7 @@ services:
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
-      - SANDBOX_MODE=container
+      - SANDBOX_MODE=subprocess
       - SANDBOX_TIMEOUT=15m
     ports:
       - "29091:9091"
