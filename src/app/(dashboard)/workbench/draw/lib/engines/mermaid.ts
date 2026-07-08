@@ -3,6 +3,7 @@
 import { Network } from 'lucide-react'
 import type { EngineAdapter, ExportFormat } from './types'
 import { ENGINE_PROMPTS } from './prompts'
+import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
 
 let mermaidInitialized = false
 let renderSeq = 0
@@ -34,8 +35,7 @@ const PROMPTS = ENGINE_PROMPTS.mermaid!
 async function renderClient(source: string): Promise<string> {
     const mermaid = await getMermaid()
     const id = `mmd-v2-${++renderSeq}`
-    const { svg } = await mermaid.render(id, source)
-    return svg
+    return renderMermaidSafely(mermaid, id, source)
 }
 
 async function validate(source: string) {

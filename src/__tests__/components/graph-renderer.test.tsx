@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { GraphRenderer } from '@/components/graph-renderer'
 
+const mermaidMockState = vi.hoisted(() => ({
+    renderMode: 'ok' as 'ok' | 'error-svg',
+}))
+
 vi.mock('mermaid', () => ({
     default: {
         initialize: vi.fn(),
@@ -11,12 +15,17 @@ vi.mock('mermaid', () => ({
             }
             return true
         }),
-        render: vi.fn(async () => ({ svg: '<svg><text>ok</text></svg>' })),
+        render: vi.fn(async () => ({
+            svg: mermaidMockState.renderMode === 'error-svg'
+                ? '<svg aria-roledescription="error"><text>Syntax error in text</text><text>mermaid version 11.13.0</text></svg>'
+                : '<svg><text>ok</text></svg>',
+        })),
     },
 }))
 
 describe('GraphRenderer', () => {
     afterEach(() => {
+        mermaidMockState.renderMode = 'ok'
         vi.useRealTimers()
     })
 
@@ -55,6 +64,23 @@ describe('GraphRenderer', () => {
         )
 
         expect(await screen.findByText('Diagram preview unavailable.')).toBeTruthy()
+        expect(screen.queryByText(/Syntax error in text/)).toBeNull()
+        expect(screen.queryByText(/mermaid version 11\.13\.0/)).toBeNull()
+    })
+
+    it('treats Mermaid error SVG output as a render failure', async () => {
+        mermaidMockState.renderMode = 'error-svg'
+        const { container } = render(
+            <GraphRenderer
+                engine="mermaid"
+                source="graph TD; A-->B"
+                interactionMode="static"
+                errorMode="summary"
+            />
+        )
+
+        expect(await screen.findByText('Diagram preview unavailable.')).toBeTruthy()
+        expect(container.querySelector('svg')).toBeNull()
         expect(screen.queryByText(/Syntax error in text/)).toBeNull()
         expect(screen.queryByText(/mermaid version 11\.13\.0/)).toBeNull()
     })

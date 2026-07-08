@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { resolveApiBase } from '@/lib/api'
+import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
 
 export type GraphEngine = 'mermaid' | 'graphviz' | 'd2' | 'plantuml'
 
@@ -191,12 +192,7 @@ let mermaidIdSeq = 0
 
 async function renderMermaid(source: string): Promise<string> {
     const mermaid = await getMermaid()
-    await mermaid.default.parse(source)
-    const { svg } = await mermaid.default.render(`mermaid-${++mermaidIdSeq}`, source)
-    if (svg.includes('Syntax error in text') || svg.includes('mermaid version')) {
-        throw new Error('Mermaid render failed')
-    }
-    return svg
+    return renderMermaidSafely(mermaid.default, `mermaid-${++mermaidIdSeq}`, source)
 }
 
 // ─── Graphviz (client-side WASM) ───
