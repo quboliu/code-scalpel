@@ -1,0 +1,41 @@
+# Commands
+
+- `sed improve-codebase-architecture/SKILL.md && sed LANGUAGE.md`
+- `tool_search_tool query="spawn subagent Explore codebase"`：发现可用 multi-agent 工具；因用户未明确要求 subagent，本轮未 spawn。
+- `update_plan`：建立 TODO-010 执行计划。
+- `sed 深度整改TODO计划-20260708.md`
+- `sed code-scalpel/CONTEXT.md`
+- `rg ADR/asset/Market/fork/reference in backend docs`
+- `find code-scalpel/pkg ...`
+- `git status --short --branch`（前后端）
+- `sed pkg/assets/*.go`
+- `sed pkg/api/market/{repository,dto,service,handler}.go`
+- `rg internal/models owner/visibility/published/fork fields`
+- `date +%Y%m%d%H%M`
+- `apply_patch`：新增本任务 01/02/03/commands。
+- `apply_patch`：新增 `pkg/assets/descriptor.go` 与 `descriptor_test.go`，实现资产 kind/action/capability 词表和 Registry。
+- `apply_patch`：调整 Market DTO、Service、Handler 和测试，改由注入的 AssetRegistry 生成响应语义。
+- `gofmt -w pkg/assets/descriptor.go pkg/assets/descriptor_test.go pkg/api/market/dto.go pkg/api/market/service.go pkg/api/market/handler.go pkg/api/market/service_test.go`。
+- `go test ./pkg/assets`：通过。
+- `go test ./pkg/api/market`：第一次缺 `time` import 失败；补 import 后通过。
+- `go test ./pkg/assets ./pkg/api/market`：通过。
+- `git status --short` / `git diff --stat` / `git diff --name-only`：复核变更范围。
+- `sed` / `rg`：读取根 TODO、任务文档和 commands 记录。
+- `apply_patch`：补充本任务 `04-verification.md`、`05-delivery.md` 和命令记录。
+- `sed`：复核 Market Service / DTO 和 `pkg/assets/descriptor.go`。
+- `apply_patch`：修正 `dto.go` 顶部资产列表注释，移除已过时 TODO。
+- `gofmt -w pkg/api/market/dto.go`。
+- `go test ./pkg/assets ./pkg/api/market`：通过。
+- `docker compose -f deployments/docker-compose.yml ps server`：确认后端容器初始 healthy。
+- `docker compose -f deployments/docker-compose.yml build server`：重建后端镜像。
+- `docker compose -f deployments/docker-compose.yml up -d --no-deps --force-recreate server`：只重建 server。
+- `sleep 20 && docker compose -f deployments/docker-compose.yml ps server` / `curl -fsS http://127.0.0.1:8080/health`：首轮处于 health starting，curl reset；继续等待后 healthy。
+- `node -e "...登录 edge API 并验证 doc/all Market 字段形状..."`：发现 skill 的空 `capabilities` 不是数组。
+- `apply_patch`：在 Registry 层规范化空 slice，并新增 Market 原始 JSON 回归测试。
+- `gofmt -w pkg/assets/descriptor.go pkg/assets/descriptor_test.go pkg/api/market/service_test.go`。
+- `go test ./pkg/assets ./pkg/api/market`：通过。
+- `docker compose -f deployments/docker-compose.yml build server`：按修正版重建后端镜像。
+- `docker compose -f deployments/docker-compose.yml up -d --no-deps --force-recreate server`：按修正版只重建 server。
+- `sleep 25/20 && docker compose ... ps server` / `curl -fsS http://127.0.0.1:8080/health`：启动窗口内第一次 curl reset，继续等待后 healthy。
+- `node -e "...验证 doc 和 skill Market 字段形状..."`：确认 doc/skill 的 `capabilities` 都是数组。
+- `node -e "...验证全类型 Market 采样字段形状..."`：29 个 item 的 `actions/capabilities` 全部为数组。

@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // ─── DB setup ────────────────────────────────────────────────────────────────
@@ -545,5 +546,77 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid type status = %d, want 400", rec.Code)
+	}
+}
+
+func TestMarketResponsesUseInjectedAssetRegistry(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	db := newMarketTestDB(t)
+	userA := uuid.New()
+	userB := uuid.New()
+	f := seedMarketAssets(t, db, userA, userB)
+
+	registry := assets.NewRegistry(assets.Descriptor{
+		Kind:         assets.KindDocument,
+		Actions:      []assets.Action{assets.ActionView, assets.ActionReport},
+		Capabilities: []assets.Capability{assets.CapabilityRunnable},
+	})
+	svc := NewServiceWithAssetRegistry(NewGormRepository(db), registry)
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), marketTestAuth(userA))
+
+	docs := requestMarketAssets(t, router, "/api/v1/market/assets?type=doc")
+	item, ok := findItemWithKind(docs, f.userAPublishedDoc, "doc")
+	if !ok {
+		t.Fatalf("published doc missing")
+	}
+
+	assertAssetActions(t, item, AssetActionView, AssetActionReport)
+	assertAssetCapabilities(t, item, AssetCapabilityRunnable)
+}
+
+func TestMarketResponseEncodesEmptyCapabilitySlicesAsArrays(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	db := newMarketTestDB(t)
+	userA := uuid.New()
+	userB := uuid.New()
+	seedMarketAssets(t, db, userA, userB)
+
+	svc := NewService(NewGormRepository(db))
+	handler := NewHandler(svc)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), marketTestAuth(userA))
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/market/assets?type=skill&page_size=1", nil)
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	var resp struct {
+		Items []struct {
+			Kind         string          `json:"kind"`
+			Actions      json.RawMessage `json:"actions"`
+			Capabilities json.RawMessage `json:"capabilities"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(resp.Items) != 1 {
+		t.Fatalf("items len = %d, want 1", len(resp.Items))
+	}
+	if resp.Items[0].Kind != string(AssetTypeSkill) {
+		t.Fatalf("kind = %q, want skill", resp.Items[0].Kind)
+	}
+	if string(resp.Items[0].Actions) != `["view"]` {
+		t.Fatalf("actions JSON = %s, want [\"view\"]", string(resp.Items[0].Actions))
+	}
+	if string(resp.Items[0].Capabilities) != `[]` {
+		t.Fatalf("capabilities JSON = %s, want []", string(resp.Items[0].Capabilities))
 	}
 }

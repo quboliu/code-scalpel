@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // Service aggregates public assets from all users into the Market community view.
@@ -15,12 +17,26 @@ import (
 // MVP 取舍：跨类型内存合并 + 分页。每次查询走各类型 public 谓词，在内存中合并排序
 // 后再切页。大数据量下可后续升级为 Market 专属读模型（物化视图 / 搜索索引）。
 type Service struct {
-	repo Repository
+	repo          Repository
+	assetRegistry *assets.Registry
+	listers       []assetLister
 }
 
 // NewService creates a Market aggregation service.
 func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+	return NewServiceWithAssetRegistry(repo, assets.NewDefaultRegistry())
+}
+
+// NewServiceWithAssetRegistry creates a Market service with an explicit asset descriptor registry.
+func NewServiceWithAssetRegistry(repo Repository, registry *assets.Registry) *Service {
+	if registry == nil {
+		registry = assets.NewDefaultRegistry()
+	}
+	return &Service{
+		repo:          repo,
+		assetRegistry: registry,
+		listers:       defaultAssetListers(),
+	}
 }
 
 // ListAssets returns community public assets across all users.
@@ -30,67 +46,15 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 
 	assets := make([]Asset, 0)
 
-	// ── Diagrams ──────────────────────────────────────────────────────────────
-	// Market 展示所有 visibility=public 图集：平台 seed 的 builtin 示例库 + 用户已发布图集。
-	// ADR 0019 S3：source_kind 仅为来源标记，不参与可见性判定。
-	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagram {
-		rows, err := s.repo.ListPublicDiagrams(ctx, filter)
+	for _, lister := range s.listers {
+		if filter.Type != AssetTypeAll && filter.Type != lister.kind {
+			continue
+		}
+		rows, err := lister.list(ctx, s.repo, filter)
 		if err != nil {
 			return ListAssetsResult{}, err
 		}
-		for i := range rows {
-			assets = append(assets, diagramToAsset(&rows[i]))
-		}
-	}
-
-	// ── Documents ─────────────────────────────────────────────────────────────
-	// 使用 doccollection 的 published_revision_id IS NOT NULL 谓词。
-	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDoc {
-		rows, err := s.repo.ListPublicDocuments(ctx, filter)
-		if err != nil {
-			return ListAssetsResult{}, err
-		}
-		for i := range rows {
-			assets = append(assets, documentToAsset(&rows[i]))
-		}
-	}
-
-	// ── Codesets ──────────────────────────────────────────────────────────────
-	// visibility = 'public' 的 projects（projects 表，models.VisibilityPublic）。
-	if filter.Type == AssetTypeAll || filter.Type == AssetTypeCodeset {
-		rows, err := s.repo.ListPublicCodesets(ctx, filter)
-		if err != nil {
-			return ListAssetsResult{}, err
-		}
-		for i := range rows {
-			assets = append(assets, codesetToAsset(&rows[i]))
-		}
-	}
-
-	// ── Skills ────────────────────────────────────────────────────────────────
-	// visibility = 'public' AND status = 'active'。
-	if filter.Type == AssetTypeAll || filter.Type == AssetTypeSkill {
-		rows, err := s.repo.ListPublicSkills(ctx, filter)
-		if err != nil {
-			return ListAssetsResult{}, err
-		}
-		for i := range rows {
-			assets = append(assets, skillToAsset(&rows[i]))
-		}
-	}
-
-	// ── Diagram Paradigms ─────────────────────────────────────────────────────
-	// visibility = 'public'（ADR 0014 §一 Slice 4，词表已收敛为 private/public 二元）。
-	// 平台 seed 的图范式作为平台账户持有的 public 资产上架 Market，
-	// 与 public 图、public skill 一致。
-	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagramParadigm {
-		rows, err := s.repo.ListPublicDiagramParadigms(ctx, filter)
-		if err != nil {
-			return ListAssetsResult{}, err
-		}
-		for i := range rows {
-			assets = append(assets, diagramParadigmToAsset(&rows[i]))
-		}
+		assets = append(assets, rows...)
 	}
 
 	sortAssets(assets, filter.Sort)
@@ -165,6 +129,72 @@ func sortAssets(assets []Asset, mode AssetSort) {
 	})
 }
 
+// Market 展示所有 visibility=public 图集：平台 seed 的 builtin 示例库 + 用户已发布图集。
+// ADR 0019 S3：source_kind 仅为来源标记，不参与可见性判定。
+func listPublicDiagramAssets(ctx context.Context, repo Repository, filter ListAssetsFilter) ([]Asset, error) {
+	rows, err := repo.ListPublicDiagrams(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	assets := make([]Asset, 0, len(rows))
+	for i := range rows {
+		assets = append(assets, diagramToAsset(&rows[i]))
+	}
+	return assets, nil
+}
+
+// 使用 documents.published_revision_id IS NOT NULL 谓词。
+func listPublicDocumentAssets(ctx context.Context, repo Repository, filter ListAssetsFilter) ([]Asset, error) {
+	rows, err := repo.ListPublicDocuments(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	assets := make([]Asset, 0, len(rows))
+	for i := range rows {
+		assets = append(assets, documentToAsset(&rows[i]))
+	}
+	return assets, nil
+}
+
+// visibility = public 的 projects（codeset）。
+func listPublicCodesetAssets(ctx context.Context, repo Repository, filter ListAssetsFilter) ([]Asset, error) {
+	rows, err := repo.ListPublicCodesets(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	assets := make([]Asset, 0, len(rows))
+	for i := range rows {
+		assets = append(assets, codesetToAsset(&rows[i]))
+	}
+	return assets, nil
+}
+
+// visibility = public 且 status = active 的 skills。
+func listPublicSkillAssets(ctx context.Context, repo Repository, filter ListAssetsFilter) ([]Asset, error) {
+	rows, err := repo.ListPublicSkills(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	assets := make([]Asset, 0, len(rows))
+	for i := range rows {
+		assets = append(assets, skillToAsset(&rows[i]))
+	}
+	return assets, nil
+}
+
+// visibility = public 且有 published pointer 的 active 图范式。
+func listPublicDiagramParadigmAssets(ctx context.Context, repo Repository, filter ListAssetsFilter) ([]Asset, error) {
+	rows, err := repo.ListPublicDiagramParadigms(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	assets := make([]Asset, 0, len(rows))
+	for i := range rows {
+		assets = append(assets, diagramParadigmToAsset(&rows[i]))
+	}
+	return assets, nil
+}
+
 // diagramThumbnailURL 返回浏览器可加载的相对缩略图路径，仅在缩略图已就绪时给出。
 // 与 diagramset 包的对外契约一致（/diagrams/<id>/thumbnail?v=<ts>）；前端拼 API base。
 func diagramThumbnailURL(row *models.DiagramSet) string {
@@ -203,6 +233,49 @@ func diagramToAsset(row *models.DiagramSet) Asset {
 		Tags:        diagramUserTags(row),
 		UpdatedAt:   row.UpdatedAt,
 		CreatedAt:   row.CreatedAt,
+	}
+}
+
+// ToAssetResponse formats a service-layer asset through the shared descriptor registry.
+func (s *Service) ToAssetResponse(item Asset) AssetResponse {
+	descriptor := s.assetRegistry.Describe(assets.Kind(item.Kind))
+	return AssetResponse{
+		Kind:         string(item.Kind),
+		ID:           item.ID,
+		Title:        item.Title,
+		Engine:       item.Engine,
+		OwnerID:      item.OwnerID,
+		Actions:      descriptor.Actions,
+		Capabilities: descriptor.Capabilities,
+		Description:  item.Description,
+		Summary:      item.Summary,
+		Thumbnail:    item.Thumbnail,
+		Source:       item.Source,
+		SourceKind:   item.SourceKind,
+		Tags:         item.Tags,
+		Visibility:   item.Visibility,
+		Icon:         item.Icon,
+		Color:        item.Color,
+		Category:     item.Category,
+		Namespace:    item.Namespace,
+		Language:     item.Language,
+		UpdatedAt:    item.UpdatedAt.UTC().Format(time.RFC3339),
+		CreatedAt:    item.CreatedAt.UTC().Format(time.RFC3339),
+	}
+}
+
+type assetLister struct {
+	kind AssetType
+	list func(context.Context, Repository, ListAssetsFilter) ([]Asset, error)
+}
+
+func defaultAssetListers() []assetLister {
+	return []assetLister{
+		{kind: AssetTypeDiagram, list: listPublicDiagramAssets},
+		{kind: AssetTypeDoc, list: listPublicDocumentAssets},
+		{kind: AssetTypeCodeset, list: listPublicCodesetAssets},
+		{kind: AssetTypeSkill, list: listPublicSkillAssets},
+		{kind: AssetTypeDiagramParadigm, list: listPublicDiagramParadigmAssets},
 	}
 }
 

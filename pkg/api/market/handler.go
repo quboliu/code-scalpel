@@ -61,7 +61,7 @@ func (h *Handler) ListAssets(c *gin.Context) {
 
 	items := make([]AssetResponse, len(result.Items))
 	for i := range result.Items {
-		items[i] = toAssetResponse(result.Items[i])
+		items[i] = h.service.ToAssetResponse(result.Items[i])
 	}
 	c.JSON(http.StatusOK, ListAssetsResponse{
 		Items:    items,

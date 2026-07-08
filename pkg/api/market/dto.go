@@ -1,26 +1,28 @@
 // Package market exposes the community-wide public asset browser (Market).
 // It aggregates published/public assets across all users for all supported
-// asset types: codeset, diagram, document, skill.
-//
-// TODO(market): fork/reference + paradigm 类型 待 Phase A 合并后补
+// asset types: codeset, diagram, document, skill, diagram_paradigm.
 package market
 
-import "time"
+import (
+	"time"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+)
 
 const (
 	// AssetTypeAll matches any kind.
 	AssetTypeAll AssetType = "all"
 	// AssetTypeCodeset matches public code projects.
-	AssetTypeCodeset AssetType = "codeset"
+	AssetTypeCodeset AssetType = AssetType(assets.KindCodeset)
 	// AssetTypeDiagram matches published diagram sets.
-	AssetTypeDiagram AssetType = "diagram"
+	AssetTypeDiagram AssetType = AssetType(assets.KindDiagram)
 	// AssetTypeDoc matches published documents.
-	AssetTypeDoc AssetType = "doc"
+	AssetTypeDoc AssetType = AssetType(assets.KindDocument)
 	// AssetTypeSkill matches public / system skills.
-	AssetTypeSkill AssetType = "skill"
+	AssetTypeSkill AssetType = AssetType(assets.KindSkill)
 	// AssetTypeDiagramParadigm matches public diagram paradigms.
 	// ADR 0014 §一 Slice 4 Market + fork。
-	AssetTypeDiagramParadigm AssetType = "diagram_paradigm"
+	AssetTypeDiagramParadigm AssetType = AssetType(assets.KindDiagramParadigm)
 )
 
 // AssetType selects which creative asset type Market should list.
@@ -28,41 +30,41 @@ type AssetType string
 
 const (
 	// AssetActionView opens the full-page asset surface.
-	AssetActionView AssetAction = "view"
+	AssetActionView AssetAction = assets.ActionView
 	// AssetActionFork creates a user-owned derivative asset.
-	AssetActionFork AssetAction = "fork"
+	AssetActionFork AssetAction = assets.ActionFork
 	// AssetActionReference attaches the asset as a reusable reference.
-	AssetActionReference AssetAction = "reference"
+	AssetActionReference AssetAction = assets.ActionReference
 	// AssetActionInstall installs the asset into a local workspace or account.
-	AssetActionInstall AssetAction = "install"
+	AssetActionInstall AssetAction = assets.ActionInstall
 	// AssetActionRun executes the asset as a runnable unit.
-	AssetActionRun AssetAction = "run"
+	AssetActionRun AssetAction = assets.ActionRun
 	// AssetActionBorrow borrows the asset into another authoring context.
-	AssetActionBorrow AssetAction = "borrow"
+	AssetActionBorrow AssetAction = assets.ActionBorrow
 	// AssetActionReport reports the asset for moderation.
-	AssetActionReport AssetAction = "report"
+	AssetActionReport AssetAction = assets.ActionReport
 )
 
 // AssetAction is an operation the Market UI may expose for a listed asset.
-type AssetAction string
+type AssetAction = assets.Action
 
 const (
 	// AssetCapabilityVersioned marks assets backed by immutable published snapshots.
-	AssetCapabilityVersioned AssetCapability = "versioned"
+	AssetCapabilityVersioned AssetCapability = assets.CapabilityVersioned
 	// AssetCapabilityPublishable marks assets that may be published into Market.
-	AssetCapabilityPublishable AssetCapability = "publishable"
+	AssetCapabilityPublishable AssetCapability = assets.CapabilityPublishable
 	// AssetCapabilityRunnable marks assets that can be executed directly.
-	AssetCapabilityRunnable AssetCapability = "runnable"
+	AssetCapabilityRunnable AssetCapability = assets.CapabilityRunnable
 	// AssetCapabilityReferenceable marks assets that can be reused by reference.
-	AssetCapabilityReferenceable AssetCapability = "referenceable"
+	AssetCapabilityReferenceable AssetCapability = assets.CapabilityReferenceable
 	// AssetCapabilityInstallable marks assets that can be installed.
-	AssetCapabilityInstallable AssetCapability = "installable"
+	AssetCapabilityInstallable AssetCapability = assets.CapabilityInstallable
 	// AssetCapabilityHasPublishedSnapshot marks assets currently backed by a public snapshot.
-	AssetCapabilityHasPublishedSnapshot AssetCapability = "has_published_snapshot"
+	AssetCapabilityHasPublishedSnapshot AssetCapability = assets.CapabilityHasPublishedSnapshot
 )
 
 // AssetCapability describes a durable Market asset trait, separate from the current user action list.
-type AssetCapability string
+type AssetCapability = assets.Capability
 
 // ErrorResponse is the standard error envelope used by Market handlers.
 type ErrorResponse struct {
@@ -158,52 +160,4 @@ type ListAssetsResponse struct {
 	Total    int64           `json:"total"`
 	Page     int             `json:"page"`
 	PageSize int             `json:"page_size"`
-}
-
-func toAssetResponse(item Asset) AssetResponse {
-	return AssetResponse{
-		Kind:         string(item.Kind),
-		ID:           item.ID,
-		Title:        item.Title,
-		Engine:       item.Engine,
-		OwnerID:      item.OwnerID,
-		Actions:      marketAssetActions(item.Kind),
-		Capabilities: marketAssetCapabilities(item.Kind),
-		Description:  item.Description,
-		Summary:      item.Summary,
-		Thumbnail:    item.Thumbnail,
-		Source:       item.Source,
-		SourceKind:   item.SourceKind,
-		Tags:         item.Tags,
-		Visibility:   item.Visibility,
-		Icon:         item.Icon,
-		Color:        item.Color,
-		Category:     item.Category,
-		Namespace:    item.Namespace,
-		Language:     item.Language,
-		UpdatedAt:    item.UpdatedAt.UTC().Format(time.RFC3339),
-		CreatedAt:    item.CreatedAt.UTC().Format(time.RFC3339),
-	}
-}
-
-func marketAssetActions(kind AssetType) []AssetAction {
-	switch kind {
-	case AssetTypeDiagram, AssetTypeDoc:
-		return []AssetAction{AssetActionView, AssetActionFork}
-	case AssetTypeDiagramParadigm:
-		return []AssetAction{AssetActionView, AssetActionFork, AssetActionBorrow, AssetActionReference}
-	default:
-		return []AssetAction{AssetActionView}
-	}
-}
-
-func marketAssetCapabilities(kind AssetType) []AssetCapability {
-	switch kind {
-	case AssetTypeDiagram, AssetTypeDoc:
-		return []AssetCapability{AssetCapabilityVersioned, AssetCapabilityHasPublishedSnapshot}
-	case AssetTypeDiagramParadigm:
-		return []AssetCapability{AssetCapabilityVersioned, AssetCapabilityReferenceable, AssetCapabilityHasPublishedSnapshot}
-	default:
-		return []AssetCapability{}
-	}
 }
