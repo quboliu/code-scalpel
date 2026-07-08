@@ -208,6 +208,10 @@ export default function FileTree(props: Props) {
       const row = (
         <div
           key={node.id}
+          data-testid="studio-tree-node"
+          data-node-id={node.id}
+          data-node-kind={node.kind}
+          data-selected={sel ? 'true' : 'false'}
           draggable={!editing && !readOnly}
           title={pathForNode(nodes, node.id).join(' / ')}
           onClick={() => {
@@ -421,7 +425,12 @@ export default function FileTree(props: Props) {
       {props.header}
 
       {selectedPath && (
-        <div className="-mt-1 truncate px-3.5 pb-2 text-[11px] text-gray-400" title={selectedPath}>
+        <div
+          data-testid="studio-selected-path"
+          data-selected-id={props.selectedId ?? ''}
+          className="-mt-1 truncate px-3.5 pb-2 text-[11px] text-gray-400"
+          title={selectedPath}
+        >
           {selectedPath}
         </div>
       )}

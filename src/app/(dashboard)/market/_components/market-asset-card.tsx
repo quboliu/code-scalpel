@@ -30,6 +30,10 @@ export function MarketAssetCard({
 
     return (
         <div
+            data-testid="market-asset-card"
+            data-asset-kind={asset.kind}
+            data-asset-id={asset.id}
+            data-owner-id={asset.owner_id}
             role="button"
             tabIndex={0}
             onClick={onOpen}

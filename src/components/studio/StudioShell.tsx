@@ -399,7 +399,12 @@ export default function StudioShell({
   const canDelete = readOnly ? allowDelete === true : true
 
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden">
+    <div
+      data-testid="studio-shell"
+      data-studio-scope={scope.kind}
+      data-project-id={scope.kind === 'codeset' ? scope.projectId : undefined}
+      className="flex min-h-0 flex-1 overflow-hidden"
+    >
       <div className={`min-h-0 flex-none overflow-hidden transition-[width] duration-150 ${assetsCollapsed ? 'w-9' : 'w-[264px]'}`}>
         {assetsCollapsed ? (
           <section className="flex h-full min-h-0 flex-col items-center border-r border-gray-100 py-3 dark:border-gray-800">
