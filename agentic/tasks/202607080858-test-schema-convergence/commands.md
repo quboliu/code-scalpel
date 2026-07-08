@@ -12,3 +12,6 @@
 - `gofmt -w internal/testschema/sqlite.go internal/bootstrap/seed_test_helpers_test.go pkg/artifact/orchestrator_test.go pkg/hooks/dispatcher_test.go && go test -count=1 ./internal/bootstrap ./pkg/artifact ./pkg/hooks`：最小失败循环通过。
 - `rg -n "CREATE TABLE projects" internal/bootstrap pkg/artifact pkg/hooks`：无输出，确认三个目录不再散落手写 projects 表。
 - `go test ./...`：全量后端测试通过。
+- `git diff --check` / `git diff --cached --name-only` / `git diff --cached --check` / `git diff --cached --stat`：提交前检查通过；首次 cached check 发现任务文档末尾空白行，清理后通过。
+- `git commit -m "test(schema): converge sqlite project schema"`：后端提交 `b88a8ea`。
+- `git push`：推送后端 `feat/studio-nodes`，`2e7235f..b88a8ea`。
