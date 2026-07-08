@@ -13,6 +13,7 @@ type ForwardOptions = {
   body?: BodyInit
   contentType?: string | null
   accept?: string | null
+  requestId?: string
 }
 
 async function forward(
@@ -28,6 +29,7 @@ async function forward(
   }
   if (options.contentType) headers['Content-Type'] = options.contentType
   if (options.accept) headers.Accept = options.accept
+  if (options.requestId) headers['X-Request-Id'] = options.requestId
 
   const res = await fetch(url, {
     method,
@@ -78,6 +80,7 @@ export function csRaw(
   }
   if (options.contentType) headers['Content-Type'] = options.contentType
   if (options.accept) headers.Accept = options.accept
+  if (options.requestId) headers['X-Request-Id'] = options.requestId
 
   return fetch(url, {
     method,

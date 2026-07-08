@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { copyRequestTraceHeaders, errorEnvelopeResponse, requestIdFromHeaders } from './errorEnvelope'
 import { setSessionCookie } from './session'
 
 type BackendAuthResponse = {
@@ -13,10 +14,11 @@ function jsonResponse(body: unknown, init: ResponseInit) {
 }
 
 export async function forwardCredentialAuth(req: Request, upstreamPath: 'auth/login' | 'auth/register') {
+  const requestId = requestIdFromHeaders(req.headers)
   const body = await req.text()
   const upstream = await fetch(`${BASE}/${upstreamPath}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'X-Request-Id': requestId },
     body,
     cache: 'no-store',
   })
@@ -25,9 +27,11 @@ export async function forwardCredentialAuth(req: Request, upstreamPath: 'auth/lo
   const text = await upstream.text()
 
   if (!upstream.ok) {
+    const headers = new Headers({ 'content-type': contentType })
+    copyRequestTraceHeaders(upstream.headers, headers, requestId)
     return new Response(text || JSON.stringify({ error: 'authentication failed' }), {
       status: upstream.status,
-      headers: { 'content-type': contentType },
+      headers,
     })
   }
 
@@ -35,11 +39,11 @@ export async function forwardCredentialAuth(req: Request, upstreamPath: 'auth/lo
   try {
     payload = JSON.parse(text) as BackendAuthResponse
   } catch {
-    return jsonResponse({ error: 'invalid auth response' }, { status: 502 })
+    return errorEnvelopeResponse(502, 'bad_gateway', 'invalid auth response', requestId)
   }
 
   if (typeof payload.token !== 'string' || !payload.user) {
-    return jsonResponse({ error: 'invalid auth response' }, { status: 502 })
+    return errorEnvelopeResponse(502, 'bad_gateway', 'invalid auth response', requestId)
   }
 
   const response = jsonResponse({ user: payload.user, token: null }, { status: upstream.status })

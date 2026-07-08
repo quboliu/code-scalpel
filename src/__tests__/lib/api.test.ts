@@ -47,11 +47,26 @@ describe('ApiError', () => {
         const body = { error: 'detail' }
         const err = new ApiError(400, 'Bad Request', body)
         expect(err.body).toEqual(body)
+        expect(err.code).toBe('bad_request')
     })
 
     it('is an instance of Error', () => {
         const err = new ApiError(500, 'Internal')
         expect(err).toBeInstanceOf(Error)
+    })
+
+    it('stores normalized error envelope metadata', () => {
+        const err = new ApiError(409, 'Version conflict', { ok: false }, {
+            code: 'version_conflict',
+            requestId: 'req-12345678',
+            traceId: 'trace-12345678',
+            details: { expected: 2 },
+        })
+
+        expect(err.code).toBe('version_conflict')
+        expect(err.requestId).toBe('req-12345678')
+        expect(err.traceId).toBe('trace-12345678')
+        expect(err.details).toEqual({ expected: 2 })
     })
 })
 
@@ -78,6 +93,53 @@ describe('api.projects.listAll', () => {
 })
 
 describe('auth header handling', () => {
+    it('normalizes backend error envelopes into ApiError fields', async () => {
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
+            request_id: 'req-12345678',
+            trace_id: 'trace-12345678',
+            code: 'not_found',
+            message: 'Project not found',
+            details: { project_id: 'p-missing' },
+        }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+        }))
+        vi.stubGlobal('fetch', fetchMock)
+
+        await expect(fetchApi('/projects/p-missing')).rejects.toMatchObject({
+            status: 404,
+            code: 'not_found',
+            message: 'Project not found',
+            requestId: 'req-12345678',
+            traceId: 'trace-12345678',
+            details: { project_id: 'p-missing' },
+        })
+    })
+
+    it('falls back to headers and legacy error text for old responses', async () => {
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
+            error: 'Legacy failed',
+            details: 'legacy detail',
+        }), {
+            status: 500,
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Request-Id': 'req-from-header',
+                'X-Trace-Id': 'trace-from-header',
+            },
+        }))
+        vi.stubGlobal('fetch', fetchMock)
+
+        await expect(fetchApi('/legacy')).rejects.toMatchObject({
+            status: 500,
+            code: 'internal_error',
+            message: 'Legacy failed',
+            requestId: 'req-from-header',
+            traceId: 'trace-from-header',
+            details: 'legacy detail',
+        })
+    })
+
     it('routes generic JSON API calls through /api/cs', async () => {
         const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ hooks: [] })))
         vi.stubGlobal('fetch', fetchMock)

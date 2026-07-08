@@ -1,4 +1,4 @@
-import { ApiError, fetchCsApi } from '../_client'
+import { apiErrorFromResponse, fetchCsApi } from '../_client'
 import type { AuthResponse, User } from '../types'
 
 export type SessionAuthResponse = Omit<AuthResponse, 'token'> & { token: null }
@@ -11,8 +11,7 @@ async function fetchSessionAuth<T>(endpoint: string, body?: unknown): Promise<T>
         cache: 'no-store',
     })
     if (!response.ok) {
-        const error = await response.json().catch(() => ({ error: 'Unknown error' }))
-        throw new ApiError(response.status, error.error || error.message || 'Request failed', error)
+        throw await apiErrorFromResponse(response, 'Request failed')
     }
     return response.json()
 }

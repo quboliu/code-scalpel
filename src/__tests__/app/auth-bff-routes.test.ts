@@ -42,4 +42,65 @@ describe('auth BFF routes', () => {
         expect(setCookie.toLowerCase()).toContain('max-age=0')
         expect(setCookie.toLowerCase()).toContain('httponly')
     })
+
+    it('forwards backend error envelopes and request headers', async () => {
+        const envelope = {
+            request_id: 'req-login-123',
+            trace_id: 'trace-login-123',
+            code: 'unauthorized',
+            message: 'Invalid credentials',
+            details: null,
+        }
+        const fetchMock = vi.fn(async () => new Response(JSON.stringify(envelope), {
+            status: 401,
+            headers: {
+                'content-type': 'application/json',
+                'x-request-id': envelope.request_id,
+                'x-trace-id': envelope.trace_id,
+            },
+        }))
+        vi.stubGlobal('fetch', fetchMock)
+
+        const req = new NextRequest('http://localhost/api/auth/login', {
+            method: 'POST',
+            headers: { 'x-request-id': 'req-login-123' },
+            body: JSON.stringify({ email: 'user@example.com', password: 'wrong' }),
+        })
+        const res = await loginPost(req)
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:8080/api/v1/auth/login',
+            expect.objectContaining({
+                headers: expect.objectContaining({ 'X-Request-Id': 'req-login-123' }),
+            }),
+        )
+        expect(res.status).toBe(401)
+        expect(res.headers.get('x-request-id')).toBe(envelope.request_id)
+        expect(res.headers.get('x-trace-id')).toBe(envelope.trace_id)
+        await expect(res.json()).resolves.toEqual(envelope)
+    })
+
+    it('returns an envelope when the backend auth response is invalid', async () => {
+        const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+        }))
+        vi.stubGlobal('fetch', fetchMock)
+
+        const req = new NextRequest('http://localhost/api/auth/login', {
+            method: 'POST',
+            headers: { 'x-request-id': 'req-invalid-auth' },
+            body: JSON.stringify({ email: 'user@example.com', password: 'password123' }),
+        })
+        const res = await loginPost(req)
+
+        expect(res.status).toBe(502)
+        await expect(res.json()).resolves.toEqual({
+            request_id: 'req-invalid-auth',
+            trace_id: 'req-invalid-auth',
+            code: 'bad_gateway',
+            message: 'invalid auth response',
+            details: null,
+        })
+    })
 })

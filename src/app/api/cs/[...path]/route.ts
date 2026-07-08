@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server'
 import { csRaw } from '@/lib/server/backend'
 import { readSessionToken } from '@/lib/server/session'
 import { hasNullBodyStatus } from '@/lib/server/httpResponse'
+import { copyRequestTraceHeaders, errorEnvelopeResponse, requestIdFromHeaders } from '@/lib/server/errorEnvelope'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,18 +11,20 @@ export const dynamic = 'force-dynamic'
    Default session source is the HttpOnly cs_token cookie. Request Authorization is accepted
    only when CS_ALLOW_REQUEST_BEARER=1 is explicitly enabled for a legacy compatibility window. */
 
-const unauthorized = () => Response.json({ error: 'unauthenticated' }, { status: 401 })
+const unauthorized = (requestId: string) =>
+  errorEnvelopeResponse(401, 'unauthorized', 'unauthenticated', requestId)
 
 function encodePath(path: string[]) {
   return path.map(encodeURIComponent).join('/')
 }
 
-function copyUpstreamHeaders(upstream: Response) {
+function copyUpstreamHeaders(upstream: Response, requestId: string) {
   const headers = new Headers()
   for (const name of ['content-type', 'content-disposition', 'cache-control', 'etag', 'last-modified']) {
     const value = upstream.headers.get(name)
     if (value) headers.set(name, value)
   }
+  copyRequestTraceHeaders(upstream.headers, headers, requestId)
   const contentType = upstream.headers.get('content-type') ?? ''
   if (contentType.includes('text/event-stream')) {
     headers.set('content-type', 'text/event-stream; charset=utf-8')
@@ -41,8 +44,9 @@ async function readForwardBody(req: NextRequest): Promise<{ body?: ArrayBuffer; 
 }
 
 async function proxy(method: string, req: NextRequest, path: string[]) {
+  const requestId = requestIdFromHeaders(req.headers)
   const token = readSessionToken(req)
-  if (!token) return unauthorized()
+  if (!token) return unauthorized(requestId)
   const p = encodePath(path)
   const query = req.nextUrl.searchParams.toString()
   const accept = req.headers.get('accept')
@@ -51,13 +55,14 @@ async function proxy(method: string, req: NextRequest, path: string[]) {
     const res = await csRaw(token, method, p, query, {
       ...body,
       accept,
+      requestId,
     })
     return new Response(hasNullBodyStatus(res.status) ? null : res.body, {
       status: res.status,
-      headers: copyUpstreamHeaders(res),
+      headers: copyUpstreamHeaders(res, requestId),
     })
   } catch (e) {
-    return Response.json({ error: 'backend unreachable', detail: String(e) }, { status: 502 })
+    return errorEnvelopeResponse(502, 'bad_gateway', 'backend unreachable', requestId, String(e))
   }
 }
 

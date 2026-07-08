@@ -52,11 +52,46 @@ function mergeHeaders(...sources: Array<HeadersInit | undefined>) {
     return headers;
 }
 
+export type ApiErrorCode =
+    | 'bad_request'
+    | 'unauthorized'
+    | 'forbidden'
+    | 'not_found'
+    | 'conflict'
+    | 'payload_too_large'
+    | 'rate_limited'
+    | 'bad_gateway'
+    | 'service_unavailable'
+    | 'internal_error'
+    | 'request_failed'
+    | string;
+
+export type ApiErrorOptions = {
+    code?: ApiErrorCode;
+    requestId?: string;
+    traceId?: string;
+    details?: unknown;
+}
+
 // API Error
 export class ApiError extends Error {
-    constructor(public status: number, message: string, public body?: unknown) {
+    public readonly code: ApiErrorCode;
+    public readonly requestId?: string;
+    public readonly traceId?: string;
+    public readonly details?: unknown;
+
+    constructor(
+        public status: number,
+        message: string,
+        public body?: unknown,
+        options: ApiErrorOptions = {},
+    ) {
         super(message);
         this.name = 'ApiError';
+        this.code = options.code ?? defaultErrorCode(status);
+        this.requestId = options.requestId;
+        this.traceId = options.traceId;
+        this.details = options.details;
     }
 }
 
@@ -69,15 +104,74 @@ export function legacyLocalBearerToken() {
     return localStorage.getItem('token');
 }
 
-async function apiErrorFromResponse(response: Response, fallbackMessage: string) {
+function defaultErrorCode(status: number): ApiErrorCode {
+    switch (status) {
+        case 400:
+            return 'bad_request';
+        case 401:
+            return 'unauthorized';
+        case 403:
+            return 'forbidden';
+        case 404:
+            return 'not_found';
+        case 409:
+            return 'conflict';
+        case 413:
+            return 'payload_too_large';
+        case 429:
+            return 'rate_limited';
+        case 502:
+            return 'bad_gateway';
+        case 503:
+            return 'service_unavailable';
+        default:
+            return status >= 500 ? 'internal_error' : 'request_failed';
+    }
+}
+
+function safeString(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+function parseApiErrorBody(
+    status: number,
+    body: unknown,
+    fallbackMessage: string,
+    headers?: Headers,
+): { message: string; options: ApiErrorOptions } {
+    const headerRequestId = headers?.get('x-request-id') || undefined;
+    const headerTraceId = headers?.get('x-trace-id') || undefined;
+
+    if (body && typeof body === 'object') {
+        const record = body as Record<string, unknown>;
+        return {
+            message: safeString(record.message) ?? safeString(record.error) ?? fallbackMessage,
+            options: {
+                code: safeString(record.code) ?? defaultErrorCode(status),
+                requestId: safeString(record.request_id) ?? headerRequestId,
+                traceId: safeString(record.trace_id) ?? headerTraceId,
+                details: record.details ?? record.detail,
+            },
+        };
+    }
+
+    return {
+        message: String(body || fallbackMessage),
+        options: {
+            code: defaultErrorCode(status),
+            requestId: headerRequestId,
+            traceId: headerTraceId,
+        },
+    };
+}
+
+export async function apiErrorFromResponse(response: Response, fallbackMessage: string) {
     const contentType = response.headers.get('content-type') ?? '';
     const body = contentType.includes('application/json')
         ? await response.json().catch(() => ({ error: fallbackMessage }))
         : await response.text().catch(() => fallbackMessage);
-    const message = typeof body === 'object' && body !== null
-        ? ((body as { error?: string; message?: string }).error || (body as { error?: string; message?: string }).message || fallbackMessage)
-        : String(body || fallbackMessage);
-    return new ApiError(response.status, message, body);
+    const parsed = parseApiErrorBody(response.status, body, fallbackMessage, response.headers);
+    return new ApiError(response.status, parsed.message, body, parsed.options);
 }
 
 async function ensureOk(response: Response, fallbackMessage = 'Request failed') {
