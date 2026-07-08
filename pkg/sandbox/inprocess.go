@@ -45,10 +45,12 @@ func (r *InProcessRunner) Run(ctx context.Context, req AnalysisRequest) (*irv1.A
 		result *irv1.AnalysisResult
 		err    error
 	)
-	if optAz, ok := primary.(OptionsAnalyzer); ok && len(req.Options) > 0 {
+	// Wrap first so both the options and the plain path keep the structural
+	// fallback (graded forwards AnalyzeWithOptions with the same degradation).
+	az := graded.Wrap(primary, language)
+	if optAz, ok := az.(OptionsAnalyzer); ok && len(req.Options) > 0 {
 		result, err = optAz.AnalyzeWithOptions(ctx, req.RootDir, req.Options)
 	} else {
-		az := graded.Wrap(primary, language)
 		result, err = az.Analyze(ctx, req.RootDir)
 	}
 	if err != nil {

@@ -3,6 +3,7 @@ package graded
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -10,6 +11,14 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
+
+// optionsCapable is the subset of the per-job options analyzer contract that the
+// graded wrapper needs to forward. It mirrors worker.OptionsAnalyzer /
+// sandbox.OptionsAnalyzer without importing those packages (they depend on
+// graded, so importing them here would create a cycle).
+type optionsCapable interface {
+	AnalyzeWithOptions(ctx context.Context, rootDir string, options json.RawMessage) (*irv1.AnalysisResult, error)
+}
 
 // Analyzer tries a primary analyzer first and falls back to a structural
 // Tree-sitter adapter when the primary analyzer cannot produce IR.
@@ -89,6 +98,35 @@ func (a *Analyzer) SupportedExtensions() []string {
 func (a *Analyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
 	result, _, err := a.AnalyzeWithMetadata(ctx, rootDir)
 	return result, err
+}
+
+// AnalyzeWithOptions runs the primary analyzer with per-job options while
+// preserving the structural fallback: if the options-aware primary fails (and
+// the context is not canceled), it degrades to the structural Tree-sitter
+// analyzer instead of surfacing an empty graph. This keeps the options path at
+// parity with Analyze — dropping the fallback here would be a silent
+// degradation for jobs that pass analysis options.
+func (a *Analyzer) AnalyzeWithOptions(ctx context.Context, rootDir string, options json.RawMessage) (*irv1.AnalysisResult, error) {
+	if a == nil || a.primary == nil {
+		return nil, fmt.Errorf("graded analyzer primary is nil")
+	}
+	optAz, ok := a.primary.(optionsCapable)
+	if !ok || len(options) == 0 {
+		return a.Analyze(ctx, rootDir)
+	}
+	result, err := optAz.AnalyzeWithOptions(ctx, rootDir, options)
+	if err == nil {
+		return result, nil
+	}
+	if ctx.Err() != nil {
+		return nil, err
+	}
+	fallbackResult, fallbackErr := a.fallback.Analyze(ctx, rootDir)
+	if fallbackErr != nil {
+		return nil, fmt.Errorf("primary analyzer %s failed (%v); structural fallback failed: %w",
+			analyzer.AnalyzerName(a.primary), err, fallbackErr)
+	}
+	return fallbackResult, nil
 }
 
 // AnalyzeWithMetadata reports which fidelity tier produced the returned IR.

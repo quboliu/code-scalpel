@@ -98,10 +98,12 @@ func run() int {
 		result *irv1.AnalysisResult
 		err    error
 	)
-	if optAz, ok := primary.(optionsAnalyzer); ok && len(options) > 0 {
+	// Wrap first so both the options and the plain path keep the structural
+	// fallback (graded forwards AnalyzeWithOptions with the same degradation).
+	az := graded.Wrap(primary, language)
+	if optAz, ok := az.(optionsAnalyzer); ok && len(options) > 0 {
 		result, err = optAz.AnalyzeWithOptions(ctx, cfg.root, options)
 	} else {
-		az := graded.Wrap(primary, language)
 		result, err = az.Analyze(ctx, cfg.root)
 	}
 	if err != nil {

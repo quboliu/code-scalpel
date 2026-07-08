@@ -54,3 +54,13 @@
 | 50 | `git add agentic/tasks/202607081030-sandbox-subprocess-isolation/{05-delivery.md,commands.md} && git commit --amend --no-edit` | 将 05 校正与命令记录并入同一提交 | 成功，保持单提交交付；未 push |
 | 51 | `apply_patch` | 最终重写 04 与 commands.md，移除不符合本轮实际的验证记录 | 成功，准备最终 amend |
 | 52 | `git add agentic/tasks/202607081030-sandbox-subprocess-isolation/{04-verification.md,commands.md} && git commit --amend --no-edit` | 将最终 04 与命令记录并入同一提交 | 成功，保持单提交交付；未 push |
+
+## 组长 review 验收（2026-07-08）
+- `git diff --stat feat/studio-nodes HEAD`：核 codex 改动面（43 文件，+2034/-380）。
+- 逐读 `pkg/sandbox/{subprocess,subprocess_linux,inprocess,runner}.go`、`cmd/analyze-runner/main.go`、`pkg/sandbox/subprocess_linux_test.go`：核 Setpgid/kill(-pgid)/rlimit-self/退出码/超时判定/真子进程测试。
+- `go build ./...` + `go test -race ./pkg/sandbox/... ./cmd/analyze-runner/... ./pkg/metrics/...`：独立重跑，全绿（sandbox 6.8s）。
+- `grep OptionsAnalyzer` + 读 `graded/graded.go` + `golang/analyzer.go`：发现 options 路径绕过 graded → 丢结构化降级（功能回归）。
+- 修复：`graded.go` 增 `AnalyzeWithOptions`（带 fallback）；`inprocess.go` + `analyze-runner/main.go` 改为先 Wrap 再路由；新增 `graded/options_fallback_test.go` 4 例回归。
+- `gofmt -w` + `go build ./...` + `go test -race ./pkg/analyzer/graded/... ./pkg/sandbox/... ./cmd/analyze-runner/... ./pkg/worker/...`：修复后全绿。
+- 核 `internal/config/config.go` 兼容映射、`Dockerfile.worker`（build+COPY analyze-runner+ANALYZE_RUNNER_PATH）、compose SANDBOX_MODE=subprocess、`worker.go:228-262` runner 注入：生产接线无静默降级。
+- 未执行 docker/compose，未 push。
