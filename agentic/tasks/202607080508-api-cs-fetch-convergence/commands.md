@@ -60,3 +60,7 @@
 - `Ctrl-C`：停止临时 3002 dev server。
 - `rm -rf test-results agentic/tasks/202607080508-api-cs-fetch-convergence/cookies.txt`：删除 Playwright 产物和含 session token 的临时 cookie 文件。
 - `git status --short --branch` / `git diff --stat`：提交前复核，确认仍有本任务外脏文件，后续只暂存 TODO-021 文件。
+- `git add <TODO-021 文件清单>`：精确暂存本任务文件，排除既有无关脏文件。
+- `git diff --cached --name-only` / `git diff --cached --check` / `git diff --cached --stat`：暂存范围与 whitespace 复核通过。
+- `git commit -m "feat(api): converge fetch through session bff"`：提交 `7285269`。
+- `git push`：推送 `main`，`c5aca82..7285269`。
