@@ -1,0 +1,64 @@
+# path<TAB>max_count<TAB>category<TAB>note
+# 删除旧命中不需要更新本文件；新增命中必须更新迁移表并审查分类。
+CONTEXT.md	5	legacy_doc_history	领域词表中保留冻结规则和历史说明
+README.md	1	legacy_route_alias	README 标注 /workbench 为历史兼容重定向
+.github/workflows/ci.yml	1	test_or_script_legacy	CI 调用命名冻结脚本路径
+docs/access-pages.md	3	legacy_route_alias	页面总表标注 legacy redirect
+docs/adr/0008-doc-workbench-obsidian-cursor.md	5	legacy_doc_history	历史 Doc Workbench ADR
+docs/adr/0011-document-template-as-writing-paradigm.md	2	legacy_doc_history	历史范式编辑器设计
+docs/adr/0013-unified-asset-ownership-visibility-fork.md	1	legacy_doc_history	ADR 0032 修订说明
+docs/adr/0015-composer-mention-and-slash-command.md	3	legacy_doc_history	历史 composer 输入面说明
+docs/adr/0032-studio-product-language.md	9	legacy_route_alias	产品语言冻结 ADR
+docs/architecture/overview.md	1	legacy_doc_history	旧架构总览路径示意
+docs/architecture/refactor-scope-2026-06-24.md	4	legacy_doc_history	历史 refactor scope
+docs/design/hf-frontend-rebuild-v1.md	4	legacy_route_alias	活文档中禁止 Workbench 作为产品词
+docs/onboarding/_codex-review.md	3	legacy_doc_history	历史 review/onboarding 记录
+docs/onboarding/前端篇.md	5	legacy_doc_history	旧前端 onboarding
+docs/research/reference-comparison-and-takeaways.md	4	legacy_doc_history	历史参考对比
+docs/面试专区/07-统一Agent Harness、Tool-use与Skill.md	1	legacy_doc_history	面试材料历史表述
+docs/面试专区/12-前端架构与工作台体验.md	9	legacy_doc_history	面试材料历史表述
+internal/bootstrap/seed_doc_templates.go	1	seed_key_to_migrate	system template seed 注释
+internal/bootstrap/seed_skills.go	3	seed_key_to_migrate	system skill seed 描述和 prompt
+internal/models/doc_creation.go	1	dto_or_operation_to_alias	model 注释
+internal/models/document.go	1	dto_or_operation_to_alias	model 注释
+internal/models/system_collections.go	1	dto_or_operation_to_alias	system collection 注释
+pkg/agent/engine.go	1	product_copy_to_rename	agent engine 注释
+pkg/agent/tools/drawtools/save_diagram.go	1	product_copy_to_rename	tool description 旧文案
+pkg/api/agent/handler.go	1	product_copy_to_rename	settings endpoints 旧注释
+pkg/api/doccollection/dto.go	1	product_copy_to_rename	agent inventory 注释
+pkg/api/doccollection/handler.go	3	product_copy_to_rename	agent inventory 注释
+pkg/api/doccollection/service.go	1	product_copy_to_rename	agent inventory 注释
+pkg/api/doccreation/agent_input.go	1	seed_key_to_migrate	doc creation LLM prompt 文案
+pkg/api/doccreation/diagram_asset_adapter.go	1	product_copy_to_rename	adapter 注释
+pkg/api/doccreation/distill_persistence.go	2	dto_or_operation_to_alias	category/tag
+pkg/api/doccreation/documents_bucket_collection.go	2	dto_or_operation_to_alias	system collection 描述
+pkg/api/doccreation/documents_space_export.go	2	dto_or_operation_to_alias	metadata source 和 change summary
+pkg/api/doccreation/documents_space_paths.go	1	dto_or_operation_to_alias	fallback slug
+pkg/api/doccreation/dto_test.go	8	test_or_script_legacy	legacy metadata/tag fixtures
+pkg/api/doccreation/evidence.go	2	product_copy_to_rename	evidence copy
+pkg/api/doccreation/handler.go	1	product_copy_to_rename	handler 注释
+pkg/api/doccreation/markdown_diagrams.go	2	dto_or_operation_to_alias	diagram marker
+pkg/api/doccreation/paradigm.go	2	dto_or_operation_to_alias	category/tag
+pkg/api/doccreation/proposal_diagrams.go	6	dto_or_operation_to_alias	diagram marker/source/tag
+pkg/api/doccreation/proposal_preview_enrichment_test.go	1	test_or_script_legacy	diagram marker fixture
+pkg/api/doccreation/references.go	2	product_copy_to_rename	composer adapter 注释
+pkg/api/doccreation/repository.go	1	product_copy_to_rename	repository 注释
+pkg/api/doccreation/service.go	2	product_copy_to_rename	service 注释
+pkg/api/doccreation/service_diagram_assets_test.go	3	test_or_script_legacy	diagram marker/tag fixture
+pkg/api/doccreation/service_templates_test.go	3	test_or_script_legacy	legacy marker sanitizer test
+pkg/api/doccreation/space_publish_adapter.go	1	product_copy_to_rename	adapter 注释
+pkg/api/doccreation/space_publish_adapter_test.go	4	test_or_script_legacy	metadata fixture
+pkg/api/doccreation/templates.go	8	dto_or_operation_to_alias	category/tag/source/slug/sanitizer
+pkg/api/doccreation/web_search_adapters.go	2	dto_or_operation_to_alias	User-Agent
+pkg/api/space/service.go	1	product_copy_to_rename	change summary
+pkg/api/studio/edit_dto.go	1	product_copy_to_rename	studio DTO 注释
+pkg/composerctx/types.go	1	product_copy_to_rename	composer context 注释
+scripts/README.md	1	test_or_script_legacy	script naming history
+scripts/doccreation-drafts-smoke.sh	1	test_or_script_legacy	legacy route smoke
+scripts/workbench-doc-citation-smoke.mjs	6	test_or_script_legacy	legacy smoke script
+scripts/workbench-doc-collab-smoke.mjs	4	test_or_script_legacy	legacy smoke script
+scripts/workbench-doc-draw-smoke.mjs	7	test_or_script_legacy	legacy smoke script
+scripts/workbench-doc-preset-smoke.mjs	5	test_or_script_legacy	legacy smoke script
+scripts/workbench-doc-publish-smoke.mjs	8	test_or_script_legacy	legacy smoke script
+scripts/workbench-doc-smoke.mjs	12	test_or_script_legacy	legacy smoke script
+scripts/workbench-doc-template-smoke.mjs	8	test_or_script_legacy	legacy smoke script

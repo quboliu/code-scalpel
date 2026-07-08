@@ -104,7 +104,7 @@ Routine 归 `Tasks`，不是 Settings。
 ## 验收约束
 
 - v1 全站视觉密度、卡片、过滤栏、页头、tab、按钮和搜索入口必须对齐 `docs/hf-design-system.md`。
-- 新前端不得出现 `Studio` / `Tack` 作为用户可见模块名。
+- 新前端不得出现 `Workbench` / `Tack` 作为用户可见模块名。
 - Codeset 创建 UI 不出现 Git URL 输入。
 - Market 页不得显示 Fork / Reference 借用操作。
 - Composer `@` v1 候选只来自自有资产，不请求 `/market` 或 public-only 端点作为候选源。

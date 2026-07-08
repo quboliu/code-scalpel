@@ -15,6 +15,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  naming-guard:
+    name: Naming Guard
+    runs-on: [self-hosted, linux, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check legacy naming freeze
+        run: bash scripts/check-workbench-naming.sh
+
   openapi-lint:
     name: OpenAPI Contract Lint
     runs-on: [self-hosted, linux, arm64]
