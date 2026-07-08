@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/internal/testschema"
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
 )
 
@@ -56,9 +57,9 @@ func openHookTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
+	testschema.RequireSQLiteProjectTable(t, db)
 	for _, stmt := range []string{
 		`CREATE TABLE users (id text primary key, email text, password_hash text, display_name text, created_at datetime, updated_at datetime, deleted_at datetime)`,
-		`CREATE TABLE projects (id text primary key, owner_id text not null, name text, description text, visibility text, source_type text, source_url text, language text, created_at datetime, updated_at datetime, deleted_at datetime)`,
 		`CREATE TABLE scripts (id text primary key, owner_id text not null, name text, description text, visibility text, forked_from_id text, recipe text, enabled bool, created_at datetime, updated_at datetime)`,
 		`CREATE TABLE hooks (id text primary key, owner_id text not null, event_type text, filter text, target text, target_id text, enabled bool, last_triggered_at datetime, created_at datetime, updated_at datetime)`,
 		`CREATE TABLE jobs (id text primary key, project_id text not null, status text, job_type text, priority integer, queue_lane text not null default 'interactive', available_at datetime, max_attempts integer not null default 0, error_class text not null default 'unknown', worker_id text, language text, commit_hash text, analyzer_version text, progress integer, options text, error_message text, attempts integer, locked_at datetime, started_at datetime, completed_at datetime, created_at datetime, updated_at datetime)`,

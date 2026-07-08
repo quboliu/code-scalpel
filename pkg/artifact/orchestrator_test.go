@@ -12,6 +12,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/internal/testschema"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	memstore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"gorm.io/gorm"
@@ -530,21 +531,7 @@ func TestConclusionMemoryWriterWritesOnceWhenAllTracksSucceeded(t *testing.T) {
 
 func createConclusionMemoryTestTables(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	require.NoError(t, db.Exec(`
-		CREATE TABLE projects (
-			id text PRIMARY KEY,
-			owner_id text NOT NULL,
-			name text NOT NULL,
-			description text,
-			visibility text NOT NULL,
-			source_type text NOT NULL,
-			source_url text,
-			language text,
-			created_at datetime,
-			updated_at datetime,
-			deleted_at datetime
-		)
-	`).Error)
+	testschema.RequireSQLiteProjectTable(t, db)
 	require.NoError(t, db.Exec(`
 		CREATE TABLE memories (
 			id text PRIMARY KEY,

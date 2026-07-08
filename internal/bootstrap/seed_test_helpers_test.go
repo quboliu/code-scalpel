@@ -15,6 +15,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/internal/testschema"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -61,25 +62,13 @@ func newGinDemoTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	testschema.RequireSQLiteProjectTable(t, db)
 	for _, stmt := range []string{
 		`CREATE TABLE users (
 			id uuid PRIMARY KEY,
 			email text NOT NULL,
 			password_hash text NOT NULL,
 			display_name text NOT NULL,
-			created_at datetime,
-			updated_at datetime,
-			deleted_at datetime
-		)`,
-		`CREATE TABLE projects (
-			id uuid PRIMARY KEY,
-			owner_id uuid NOT NULL,
-			name text NOT NULL,
-			description text,
-			visibility text NOT NULL,
-			source_type text NOT NULL,
-			source_url text,
-			language text,
 			created_at datetime,
 			updated_at datetime,
 			deleted_at datetime
