@@ -6,6 +6,7 @@ afterEach(() => {
     if (typeof window !== 'undefined') {
         delete window.__CS_RUNTIME_CONFIG__
         window.localStorage.clear()
+        document.cookie = 'cs_csrf=; Max-Age=0; path=/'
     }
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
@@ -229,6 +230,7 @@ describe('auth header handling', () => {
     it('sends FormData through /api/cs without forcing a JSON content-type', async () => {
         const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ ok: true })))
         vi.stubGlobal('fetch', fetchMock)
+        document.cookie = 'cs_csrf=csrf-token-123456; path=/'
         const form = new FormData()
         form.set('file', new Blob(['hello']), 'hello.txt')
 
@@ -238,6 +240,7 @@ describe('auth header handling', () => {
         const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined
         expect(init?.body).toBe(form)
         expect((init?.headers as Headers).get('Content-Type')).toBeNull()
+        expect((init?.headers as Headers).get('X-CSRF-Token')).toBe('csrf-token-123456')
     })
 
     it('keeps anonymous public API calls direct and bearer-free', async () => {

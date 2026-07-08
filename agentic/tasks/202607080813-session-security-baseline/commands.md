@@ -1,0 +1,27 @@
+# TODO-023 frontend commands
+
+- `git status --short --branch`：确认前端已有无关脏文件。
+- `rg session|csrf|cookie|jwt|auth|login|logout|CSP...`：定位 BFF、API client、账户页、测试。
+- `sed` 读取 `src/lib/server/session.ts`、`authSessionProxy.ts`、`/api/auth/*`、`/api/cs`、`auth.ts`、`useAuthStore.ts`、`account/page.tsx`。
+- `sed` 读取 `next.config.js`、`src/middleware.ts`、platform middleware 测试。
+- 两次 `sed` 因未引用 `(dashboard)` 路径失败；加引号后重跑成功。
+- `date +%Y%m%d%H%M`：生成 task id `202607080813`。
+- `mkdir -p agentic/tasks/202607080813-session-security-baseline`：创建前端任务目录。
+- `apply_patch`：新增 `01-requirements.md`、`02-current-state.md`、`03-design.md`。
+- `apply_patch`：新增 `src/lib/server/csrf.ts` 与 CSRF 常量，登录/注册成功后写 readable CSRF cookie。
+- `apply_patch`：扩展 auth BFF，加入 refresh、logout current、logout all；`/api/cs` unsafe methods 校验 CSRF。
+- `apply_patch`：API client unsafe requests 自动附加 `X-CSRF-Token`；auth domain 增加 `sessions/refresh/logoutAll`；auth store 增加 `logoutAll`。
+- `apply_patch`：`/account` 增加 active sessions 区块、refresh 和 logout all 操作。
+- `apply_patch`：补 messages 文案、CSP/security headers 与对应测试。
+- `npx vitest run src/__tests__/app/auth-bff-routes.test.ts src/__tests__/lib/session.test.ts src/__tests__/lib/api.test.ts src/__tests__/stores/auth-store.test.ts`：首次因 CSRF fixture 过短失败。
+- `perl -0pi ...`：误把测试 header 名替换为 `x-csrf-token-123456`；后续用 `apply_patch` 修正。
+- `npx vitest run ...`：修正后 4 个测试文件 38 条测试通过。
+- `npm run typecheck`：通过。
+- `npm run test`：首次全量仅 `composer-browse-modal` 一条断言失败；单独复跑通过，第二次全量 118 个文件 603 条测试通过。
+- `npm run build`：通过，仅有既有 lint warnings。
+- `apply_patch`：前端 compose 增加 `CS_SESSION_COOKIE_SECURE=${CS_SESSION_COOKIE_SECURE:-false}`，补单测覆盖 HTTP edge 下 cookie 不带 Secure。
+- `docker compose -f docker-compose.yml build frontend` / `up -d frontend`：构建并重启 `codescalpel-frontend`。
+- `curl -D - http://127.0.0.1:8000/studio`：确认 200 与 CSP、Frame、Content-Type、Referrer、Permissions 安全头。
+- `node - <<'NODE' ... edge session/CSRF 验证 ... NODE`：验证登录 200、sessions 200、无 CSRF refresh 403、refresh 200、旧 session 401、新 session 200、logout-all 200、logout 后 401。
+- `node - <<'NODE' ... Playwright /account 验证 ... NODE`：首次发现 CSP 拦截 Google Fonts；修正 `style-src`/`font-src` 后重建前端并复跑，`consoleErrors=0`、`pageErrors=0`。
+- `apply_patch`：新增 `04-verification.md` 并补齐本命令日志。

@@ -5,7 +5,16 @@
     "avatarStyle": "头像风格",
     "loading": "加载中…",
     "logIn": "去登录",
+    "logoutAll": "退出全部",
+    "currentSession": "当前",
+    "expiresAt": "过期 {time}",
+    "lastSeen": "最近活动 {time}",
+    "noSessions": "暂无活动会话。",
     "notSignedIn": "尚未登录。",
+    "sessionsLoadFailed": "无法加载活动会话。",
+    "sessionsRefresh": "刷新",
+    "sessionsSubtitle": "查看和撤销绑定到此账户的浏览器会话。",
+    "sessionsTitle": "活动会话",
     "styles": {
       "adventurer": "冒险者",
       "bottts": "机器人",
@@ -16,7 +25,9 @@
       "thumbs": "萌系"
     },
     "subtitle": "管理你的资料与头像。",
-    "title": "账户管理"
+    "title": "账户管理",
+    "unknownDevice": "未知设备",
+    "unknownIp": "未知 IP"
   },
   "agent": {
     "addStep": "添加步骤",

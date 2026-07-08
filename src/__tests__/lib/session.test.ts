@@ -5,6 +5,7 @@ import {
     requestBearerFallbackEnabled,
     sessionCookieOptions,
 } from '@/lib/server/session'
+import { csrfCookieOptions } from '@/lib/server/csrf'
 
 const ORIGINAL_ALLOW = process.env.CS_ALLOW_REQUEST_BEARER
 const ORIGINAL_SECURE = process.env.CS_SESSION_COOKIE_SECURE
@@ -52,6 +53,23 @@ describe('session token reader', () => {
         expect(sessionCookieOptions()).toMatchObject({
             name: 'cs_token',
             httpOnly: true,
+            sameSite: 'lax',
+            secure: true,
+            path: '/',
+        })
+    })
+
+    it('allows plain-http dev edge cookies through the explicit secure flag', () => {
+        process.env.CS_SESSION_COOKIE_SECURE = 'false'
+        expect(sessionCookieOptions()).toMatchObject({ secure: false })
+        expect(csrfCookieOptions()).toMatchObject({ secure: false })
+    })
+
+    it('uses readable same-site csrf cookie options', () => {
+        process.env.CS_SESSION_COOKIE_SECURE = '1'
+        expect(csrfCookieOptions()).toMatchObject({
+            name: 'cs_csrf',
+            httpOnly: false,
             sameSite: 'lax',
             secure: true,
             path: '/',

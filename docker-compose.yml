@@ -18,6 +18,9 @@ services:
       # 仅在「不经边缘、浏览器直连后端」的调试场景才显式设 CS_API_URL=http://<宿主可达>:8080。
       # CS_BACKEND_URL 是容器内视角（SSR / /api/cs 服务端代理用），二者不可混用。
       CS_API_URL: ${CS_API_URL:-}
+      # Dev edge currently serves http://<host>:8000. Browsers reject Secure
+      # cookies on plain HTTP, so keep this false unless the edge is HTTPS.
+      CS_SESSION_COOKIE_SECURE: ${CS_SESSION_COOKIE_SECURE:-false}
       # 同源反代模式:留空 → 浏览器按页面 origin 推导 ws(s)://<host>/collab,经边缘 :8000
       # 的 /collab 路由到 hocuspocus。仅不经边缘的直连调试才显式设 CS_HOCUSPOCUS_URL。
       CS_HOCUSPOCUS_URL: ${CS_HOCUSPOCUS_URL:-}

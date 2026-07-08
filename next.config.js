@@ -4,6 +4,29 @@ const createNextIntlPlugin = require('next-intl/plugin')
 // i18n (next-intl, cookie mode — no URL routing). Locale is resolved in i18n/request.ts.
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
 
+const securityHeaders = [
+    {
+        key: 'Content-Security-Policy',
+        value: [
+            "default-src 'self'",
+            "base-uri 'self'",
+            "object-src 'none'",
+            "frame-ancestors 'none'",
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+            "img-src 'self' data: blob: http: https:",
+            "font-src 'self' data: https://fonts.gstatic.com",
+            "connect-src 'self' http: https: ws: wss:",
+            "worker-src 'self' blob:",
+            "frame-src 'self' http: https:",
+        ].join('; '),
+    },
+    { key: 'X-Frame-Options', value: 'DENY' },
+    { key: 'X-Content-Type-Options', value: 'nosniff' },
+    { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+    { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+]
+
 const nextConfig = {
     // Enable standalone output for Docker
     output: 'standalone',
@@ -28,6 +51,10 @@ const nextConfig = {
 
     async headers() {
         return [
+            {
+                source: '/:path*',
+                headers: securityHeaders,
+            },
             {
                 source: '/__cs-config.js',
                 headers: [

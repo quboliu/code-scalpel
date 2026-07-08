@@ -1,10 +1,13 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import { copyRequestTraceHeaders, errorEnvelopeResponse, requestIdFromHeaders } from './errorEnvelope'
-import { setSessionCookie } from './session'
+import { clearSessionCookie, readSessionToken, setSessionCookie } from './session'
+import { clearCsrfCookie, setCsrfCookie, validateCsrf } from './csrf'
 
 type BackendAuthResponse = {
   token?: unknown
+  session_token?: unknown
   user?: unknown
+  session?: unknown
 }
 
 const BASE = (process.env.CS_BACKEND_URL || 'http://localhost:8080').replace(/\/+$/, '') + '/api/v1'
@@ -13,7 +16,16 @@ function jsonResponse(body: unknown, init: ResponseInit) {
   return NextResponse.json(body, init)
 }
 
-export async function forwardCredentialAuth(req: Request, upstreamPath: 'auth/login' | 'auth/register') {
+function copyUpstreamError(upstream: Response, text: string, contentType: string, requestId: string) {
+  const headers = new Headers({ 'content-type': contentType })
+  copyRequestTraceHeaders(upstream.headers, headers, requestId)
+  return new Response(text || JSON.stringify({ error: 'authentication failed' }), {
+    status: upstream.status,
+    headers,
+  })
+}
+
+export async function forwardCredentialAuth(req: NextRequest, upstreamPath: 'auth/login' | 'auth/register') {
   const requestId = requestIdFromHeaders(req.headers)
   const body = await req.text()
   const upstream = await fetch(`${BASE}/${upstreamPath}`, {
@@ -27,12 +39,7 @@ export async function forwardCredentialAuth(req: Request, upstreamPath: 'auth/lo
   const text = await upstream.text()
 
   if (!upstream.ok) {
-    const headers = new Headers({ 'content-type': contentType })
-    copyRequestTraceHeaders(upstream.headers, headers, requestId)
-    return new Response(text || JSON.stringify({ error: 'authentication failed' }), {
-      status: upstream.status,
-      headers,
-    })
+    return copyUpstreamError(upstream, text, contentType, requestId)
   }
 
   let payload: BackendAuthResponse
@@ -42,11 +49,70 @@ export async function forwardCredentialAuth(req: Request, upstreamPath: 'auth/lo
     return errorEnvelopeResponse(502, 'bad_gateway', 'invalid auth response', requestId)
   }
 
-  if (typeof payload.token !== 'string' || !payload.user) {
+  const sessionToken = typeof payload.session_token === 'string' ? payload.session_token : payload.token
+  if (typeof sessionToken !== 'string' || !payload.user) {
     return errorEnvelopeResponse(502, 'bad_gateway', 'invalid auth response', requestId)
   }
 
   const response = jsonResponse({ user: payload.user, token: null }, { status: upstream.status })
-  setSessionCookie(response, payload.token)
+  setSessionCookie(response, sessionToken)
+  setCsrfCookie(response)
+  return response
+}
+
+export async function forwardSessionRefresh(req: NextRequest) {
+  const requestId = requestIdFromHeaders(req.headers)
+  const csrfError = validateCsrf(req, requestId)
+  if (csrfError) return csrfError
+  const token = readSessionToken(req)
+  if (!token) return errorEnvelopeResponse(401, 'unauthorized', 'unauthenticated', requestId)
+
+  const upstream = await fetch(`${BASE}/auth/sessions/refresh`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'X-Request-Id': requestId },
+    cache: 'no-store',
+  })
+  const contentType = upstream.headers.get('content-type') || 'application/json'
+  const text = await upstream.text()
+  if (!upstream.ok) return copyUpstreamError(upstream, text, contentType, requestId)
+
+  let payload: BackendAuthResponse
+  try {
+    payload = JSON.parse(text) as BackendAuthResponse
+  } catch {
+    return errorEnvelopeResponse(502, 'bad_gateway', 'invalid auth response', requestId)
+  }
+  const sessionToken = typeof payload.session_token === 'string' ? payload.session_token : payload.token
+  if (typeof sessionToken !== 'string' || !payload.user) {
+    return errorEnvelopeResponse(502, 'bad_gateway', 'invalid auth response', requestId)
+  }
+  const response = jsonResponse({ user: payload.user, token: null }, { status: upstream.status })
+  setSessionCookie(response, sessionToken)
+  setCsrfCookie(response)
+  return response
+}
+
+export async function forwardSessionLogout(req: NextRequest, scope: 'current' | 'all') {
+  const requestId = requestIdFromHeaders(req.headers)
+  const token = readSessionToken(req)
+  if (token) {
+    const csrfError = validateCsrf(req, requestId)
+    if (csrfError) return csrfError
+    const upstreamPath = scope === 'all' ? 'auth/sessions' : 'auth/sessions/current'
+    const upstream = await fetch(`${BASE}/${upstreamPath}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}`, 'X-Request-Id': requestId },
+      cache: 'no-store',
+    })
+    if (!upstream.ok) {
+      const contentType = upstream.headers.get('content-type') || 'application/json'
+      const text = await upstream.text()
+      return copyUpstreamError(upstream, text, contentType, requestId)
+    }
+  }
+
+  const response = NextResponse.json({ ok: true })
+  clearSessionCookie(response)
+  clearCsrfCookie(response)
   return response
 }

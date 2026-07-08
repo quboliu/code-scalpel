@@ -1,4 +1,5 @@
 import { getRuntimeConfig } from '@/lib/runtime-config';
+import { CSRF_COOKIE, CSRF_HEADER } from '@/lib/authConstants';
 
 function normalizeApiBase(input: string) {
     const trimmed = input.replace(/\/+$/, '');
@@ -50,6 +51,24 @@ function mergeHeaders(...sources: Array<HeadersInit | undefined>) {
         new Headers(source).forEach((value, key) => headers.set(key, value));
     }
     return headers;
+}
+
+function unsafeMethod(method?: string) {
+    const normalized = (method || 'GET').toUpperCase();
+    return normalized !== 'GET' && normalized !== 'HEAD' && normalized !== 'OPTIONS';
+}
+
+function readBrowserCookie(name: string) {
+    if (typeof document === 'undefined') return null;
+    const prefix = `${name}=`;
+    const part = document.cookie.split(';').map((item) => item.trim()).find((item) => item.startsWith(prefix));
+    return part ? decodeURIComponent(part.slice(prefix.length)) : null;
+}
+
+export function attachCsrfHeader(headers: Headers, method?: string) {
+    if (!unsafeMethod(method) || headers.has(CSRF_HEADER)) return;
+    const token = readBrowserCookie(CSRF_COOKIE);
+    if (token) headers.set(CSRF_HEADER, token);
 }
 
 export type ApiErrorCode =
@@ -186,6 +205,7 @@ export async function fetchCsResponse(
     extraHeaders?: HeadersInit
 ): Promise<Response> {
     const headers = mergeHeaders(extraHeaders, options.headers);
+    attachCsrfHeader(headers, options.method);
     return fetch(resolveCsApiUrl(endpoint), {
         ...options,
         credentials: 'same-origin',

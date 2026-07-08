@@ -11,6 +11,7 @@ interface AuthState {
     login: (email: string, password: string) => Promise<void>;
     register: (email: string, password: string, displayName: string) => Promise<void>;
     logout: () => Promise<void>;
+    logoutAll: () => Promise<void>;
     checkAuth: () => Promise<void>;
 }
 
@@ -68,6 +69,20 @@ export const useAuthStore = create<AuthState>()(
         logout: async () => {
             try {
                 await api.auth.logout();
+            } catch {
+                // Local logout must still complete if the BFF route is temporarily unreachable.
+            }
+            clearLegacyClientToken();
+            set({
+                user: null,
+                token: null,
+                isAuthenticated: false,
+            });
+        },
+
+        logoutAll: async () => {
+            try {
+                await api.auth.logoutAll();
             } catch {
                 // Local logout must still complete if the BFF route is temporarily unreachable.
             }

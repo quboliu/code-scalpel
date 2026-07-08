@@ -5,7 +5,16 @@
     "avatarStyle": "Avatar style",
     "loading": "Loading…",
     "logIn": "Log in",
+    "logoutAll": "Log out all",
+    "currentSession": "Current",
+    "expiresAt": "Expires {time}",
+    "lastSeen": "Last seen {time}",
+    "noSessions": "No active sessions.",
     "notSignedIn": "Not signed in.",
+    "sessionsLoadFailed": "Unable to load active sessions.",
+    "sessionsRefresh": "Refresh",
+    "sessionsSubtitle": "Review and revoke browser sessions tied to this account.",
+    "sessionsTitle": "Active sessions",
     "styles": {
       "adventurer": "Adventurer",
       "bottts": "Robots",
@@ -16,7 +25,9 @@
       "thumbs": "Thumbs"
     },
     "subtitle": "Manage your profile and avatar.",
-    "title": "Account"
+    "title": "Account",
+    "unknownDevice": "Unknown device",
+    "unknownIp": "Unknown IP"
   },
   "agent": {
     "addStep": "Add Step",

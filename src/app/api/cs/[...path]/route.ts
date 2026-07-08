@@ -4,6 +4,7 @@ import { csRaw } from '@/lib/server/backend'
 import { readSessionToken } from '@/lib/server/session'
 import { hasNullBodyStatus } from '@/lib/server/httpResponse'
 import { copyRequestTraceHeaders, errorEnvelopeResponse, requestIdFromHeaders } from '@/lib/server/errorEnvelope'
+import { validateCsrf } from '@/lib/server/csrf'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,6 +48,8 @@ async function proxy(method: string, req: NextRequest, path: string[]) {
   const requestId = requestIdFromHeaders(req.headers)
   const token = readSessionToken(req)
   if (!token) return unauthorized(requestId)
+  const csrfError = validateCsrf(req, requestId)
+  if (csrfError) return csrfError
   const p = encodePath(path)
   const query = req.nextUrl.searchParams.toString()
   const accept = req.headers.get('accept')
