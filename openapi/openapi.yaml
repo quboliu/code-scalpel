@@ -10367,6 +10367,8 @@ components:
         - id
         - title
         - owner_id
+        - actions
+        - capabilities
         - updated_at
         - created_at
       properties:
@@ -10387,6 +10389,29 @@ components:
         owner_id:
           type: string
           format: uuid
+        actions:
+          type: array
+          items:
+            type: string
+            enum:
+              - view
+              - fork
+              - reference
+              - install
+              - run
+              - borrow
+              - report
+        capabilities:
+          type: array
+          items:
+            type: string
+            enum:
+              - versioned
+              - publishable
+              - runnable
+              - referenceable
+              - installable
+              - has_published_snapshot
         description:
           type: string
         summary:

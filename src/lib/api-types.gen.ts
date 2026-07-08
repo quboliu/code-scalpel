@@ -4573,6 +4573,8 @@ export interface components {
             engine?: string;
             /** Format: uuid */
             owner_id: string;
+            actions: ("view" | "fork" | "reference" | "install" | "run" | "borrow" | "report")[];
+            capabilities: ("versioned" | "publishable" | "runnable" | "referenceable" | "installable" | "has_published_snapshot")[];
             description?: string;
             summary?: string;
             thumbnail?: string;

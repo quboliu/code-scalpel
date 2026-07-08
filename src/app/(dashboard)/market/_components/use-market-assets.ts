@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import {
     api,
+    hasMarketAssetAction,
     type MarketAsset,
     type MarketAssetSort,
     type MarketAssetTypeFilter,
@@ -166,6 +167,7 @@ export function useMarketAssets(): MarketAssetsState {
     const handleFork = useCallback(
         async (asset: MarketAsset) => {
             if (forkingId) return
+            if (!hasMarketAssetAction(asset, 'fork')) return
             const runtime = getMarketAssetRuntime(asset.kind)
             if (!runtime?.fork) return
 
@@ -184,6 +186,7 @@ export function useMarketAssets(): MarketAssetsState {
     )
 
     const handleBorrow = useCallback((asset: MarketAsset) => {
+        if (!hasMarketAssetAction(asset, 'borrow')) return
         const runtime = getMarketAssetRuntime(asset.kind)
         const target = runtime?.borrow?.(asset, { t }) ?? null
         if (!target) return

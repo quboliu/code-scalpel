@@ -7,6 +7,8 @@ type MarketAsset = {
     id: string
     title: string
     owner_id: string
+    actions: Array<'view' | 'fork' | 'reference' | 'install' | 'run' | 'borrow' | 'report'>
+    capabilities: Array<'versioned' | 'publishable' | 'runnable' | 'referenceable' | 'installable' | 'has_published_snapshot'>
 }
 
 type MarketListResponse = {
@@ -107,6 +109,18 @@ test.describe('商业路径最小全栈验证', () => {
         await expect(card).toBeVisible()
         await expect(card).toHaveAttribute('data-owner-id', doc!.owner_id)
         await expect(card.getByText(doc!.title, { exact: true })).toBeVisible()
+
+        expect(doc!.actions, 'doc actions should come from backend contract').toEqual(
+            expect.arrayContaining(['view', 'fork']),
+        )
+        expect(doc!.capabilities, 'doc capabilities should come from backend contract').toEqual(
+            expect.arrayContaining(['versioned', 'has_published_snapshot']),
+        )
+
+        await card.click()
+        const dialog = page.getByRole('dialog')
+        await expect(dialog.getByRole('button', { name: /复刻|Fork/i })).toBeVisible()
+        await expect(dialog.getByRole('button', { name: /借用|Use|Borrow/i })).toHaveCount(0)
         await diagnostics.assertClean()
     })
 
@@ -127,6 +141,13 @@ test.describe('商业路径最小全栈验证', () => {
             await diagnostics.assertClean()
             return
         }
+
+        expect(paradigm.actions, 'diagram_paradigm actions should come from backend contract').toEqual(
+            expect.arrayContaining(['view', 'fork', 'borrow', 'reference']),
+        )
+        expect(paradigm.capabilities, 'diagram_paradigm capabilities should come from backend contract').toEqual(
+            expect.arrayContaining(['versioned', 'referenceable', 'has_published_snapshot']),
+        )
 
         await page.locator(
             `[data-testid="market-asset-card"][data-asset-kind="diagram_paradigm"][data-asset-id="${attr(paradigm!.id)}"]`,

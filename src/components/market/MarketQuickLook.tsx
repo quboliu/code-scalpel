@@ -10,8 +10,7 @@
  */
 
 import { ExternalLink, GitFork, Link2 } from 'lucide-react'
-import type { MarketAsset } from '@/lib/api'
-import { resolveApiBase } from '@/lib/api'
+import { hasMarketAssetAction, resolveApiBase, type MarketAsset } from '@/lib/api'
 import {
     Dialog,
     DialogContent,
@@ -51,8 +50,8 @@ export function MarketQuickLook({ asset, open, onOpenChange, onFork, onBorrow, i
 
     const title = asset.title.trim() || t('market.assets.untitled')
     const runtime = getMarketAssetRuntime(asset.kind)
-    const canFork = Boolean(runtime?.fork)
-    const canBorrow = Boolean(runtime?.borrow)
+    const canFork = Boolean(runtime?.fork && hasMarketAssetAction(asset, 'fork'))
+    const canBorrow = Boolean(runtime?.borrow && hasMarketAssetAction(asset, 'borrow'))
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
