@@ -211,7 +211,7 @@ func documentToAsset(row *models.Document) Asset {
 		Kind:        AssetTypeDoc,
 		ID:          row.ID.String(),
 		Title:       row.Title,
-		OwnerID:     row.CreatedBy.String(),
+		OwnerID:     row.OwnerID.String(),
 		Description: firstLine(row.Markdown),
 		Icon:        row.Icon,
 		Tags:        parseJSONStringArray(row.Tags),

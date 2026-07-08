@@ -213,7 +213,7 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 		}
 	}
 
-	insertDoc := func(id, createdBy uuid.UUID, title string, published bool) {
+	insertDoc := func(id, ownerID, createdBy uuid.UUID, title string, published bool) {
 		collID := uuid.New()
 		visibility := "private"
 		if published {
@@ -222,7 +222,7 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 		if err := db.Exec(
 			`INSERT INTO documents (id,collection_id,owner_id,visibility,created_by,title,tags,content,markdown,framework,attachments,published_revision_id,sort_order,word_count,is_archived,is_pinned,created_at,updated_at)
 			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			id.String(), collID.String(), createdBy.String(), visibility, createdBy.String(), title, "[]", "{}", "# "+title, "", "{}",
+			id.String(), collID.String(), ownerID.String(), visibility, createdBy.String(), title, "[]", "{}", "# "+title, "", "{}",
 			func() any {
 				if published {
 					return uuid.New().String()
@@ -261,9 +261,9 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 	insertDiagram(f.userADraftDiagram, &userA, "user", "UserA Draft Flow", false)
 	insertDiagram(f.builtinDiagram, nil, "builtin", "Builtin Template", false)
 
-	insertDoc(f.userAPublishedDoc, userA, "UserA Published Article", true)
-	insertDoc(f.userBPublishedDoc, userB, "UserB Published Article", true)
-	insertDoc(f.userADraftDoc, userA, "UserA Draft Article", false)
+	insertDoc(f.userAPublishedDoc, userA, userB, "UserA Published Article", true)
+	insertDoc(f.userBPublishedDoc, userB, userB, "UserB Published Article", true)
+	insertDoc(f.userADraftDoc, userA, userA, "UserA Draft Article", false)
 
 	insertCodeset(f.userAPublicCodeset, userA, "UserA Public Repo", "public")
 	insertCodeset(f.userBPublicCodeset, userB, "UserB Public Repo", "public")
@@ -340,6 +340,15 @@ func hasItemWithKind(resp ListAssetsResponse, id uuid.UUID, kind string) bool {
 	return false
 }
 
+func findItemWithKind(resp ListAssetsResponse, id uuid.UUID, kind string) (AssetResponse, bool) {
+	for _, item := range resp.Items {
+		if item.ID == id.String() && item.Kind == kind {
+			return item, true
+		}
+	}
+	return AssetResponse{}, false
+}
+
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 // TestMarketOnlyPublicAssets 验证：
@@ -384,6 +393,11 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 	}
 	if !hasItemWithKind(all, f.userBPublishedDoc, "doc") {
 		t.Errorf("userBPublishedDoc missing")
+	}
+	if item, ok := findItemWithKind(all, f.userAPublishedDoc, "doc"); !ok {
+		t.Errorf("userAPublishedDoc missing for owner_id assertion")
+	} else if item.OwnerID != userA.String() {
+		t.Errorf("doc owner_id = %q, want document owner_id %s (not created_by %s)", item.OwnerID, userA, userB)
 	}
 	if !hasItemWithKind(all, f.userAPublicCodeset, "codeset") {
 		t.Errorf("userAPublicCodeset missing")
