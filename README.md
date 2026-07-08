@@ -13,9 +13,9 @@ Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分�
 | 模块 | Web 入口 | 一句话 |
 | --- | --- | --- |
 | **Code（Codeset）** | `/codesets` | 上传项目 ZIP → 后台多语言 Worker（Go / Java / Rust）解析 → Neo4j 图谱 → 文件浏览 / Q&A / Agent Cards / Profile 等子页面 |
-| **Space** | `/codesets/[id]/space` | Markdown 三模式编辑器（Live / Split / Read）+ Things 主题 + 跨模式大纲联动 + Hocuspocus 协同 + 自动保存 |
+| **Space** | `/codesets/[id]/space` | Codeset 项目空间：查看 / 上传 / 删除项目文件，提供 Cody 项目上下文；编辑跳入 Studio 的项目空间上下文 |
 | **Diagrams** | `/diagram-sets`、`/doc-collections` | 图集与文档集管理；后台支持 mermaid / d2 / graphviz / drawio / plantuml / excalidraw 六引擎统一渲染 |
-| **Workbench** | `/workbench`（`/code`、`/doc`、`/draw`） | 通用工作区，Draw V3 在 `/workbench/draw` 提供六引擎统一作图 + AI Chat |
+| **Studio** | `/studio`（`/workbench` 为历史兼容重定向） | 正式全局创作工作台：个人草稿 + 项目 Space 切换 + Document / Diagram 类型化 Canvas + AI 协作；Draw 六引擎在 Studio 内提供 |
 | **Skills & Tack** | `/skills`、`/tack`（`/tools`、`/workflows`、`/skills`、`/llm`、`/memory`） | Skill / Tool / Workflow 注册与编排 |
 | **Tasks** | `/tasks`（`/all`、`/agent`、`/services`） | 全局任务观测中心，聚合分析任务、生成任务、Agent 会话等 |
 
@@ -47,10 +47,10 @@ curl http://localhost:8080/health
 
 # 5. 体验 Space 模块
 # 浏览器：/codesets/[id]/space
-# Live 模式编辑 markdown，右上角"大纲"按钮看跨模式联动
+# 查看 / 上传 / 删除项目文件；需要编辑时从 Space 跳入 /studio 的项目空间上下文
 
-# 6. 体验 Draw 模块
-# 浏览器：/workbench/draw 选 mermaid，描述一段流程，看渲染
+# 6. 体验 Studio / Draw 模块
+# 浏览器：/studio 选择 Diagram/Draw 能力，选 mermaid，描述一段流程，看渲染
 ```
 
 ---

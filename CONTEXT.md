@@ -1,7 +1,7 @@
 # Code Scalpel —— 领域词表（CONTEXT）
 
 本仓库的领域术语表与上下文说明。**单上下文布局**（无 `CONTEXT-MAP.md`）。
-词表按业务簇分组，**懒增量维护**——本次由 `/grill-with-docs` 在「Doc Workbench 改造」讨论中首次落定「文档创作」一簇，其余簇（Codeset / Diagram Set / Graph / Worker / Agent 等）待后续会话按需补入。
+词表按业务簇分组，**懒增量维护**——本文件从历史「Doc Workbench 改造」讨论起步；当前正式创作入口 canonical 为 **Studio**，`Workbench` 仅作历史路由/历史代码命名。其余簇（Codeset / Diagram Set / Graph / Worker / Agent 等）待后续会话按需补入。
 
 产出内容（议题标题、设计、测试名、UI 文案）提到下列概念时，**必须使用此处的 canonical 词**，不要漂移到 _Avoid_ 列出的同义词。
 
@@ -9,7 +9,7 @@
 
 ## Language
 
-### 文档创作（Doc Workbench）
+### 文档创作（Studio / Document creation）
 
 **Document**：
 文档创作的持久实体，存于后端 `documents` 表；以 markdown 为内容真源（`markdown` TEXT 列），`content` JSONB 列保留但当前不写入。
@@ -77,7 +77,7 @@ _Avoid_: 首段（那是降级兜底，不是 AI 摘要本身）、简介、desc
 _Avoid_: 浮窗、下拉、tray（旧实现标识符 `ParadigmDocumentTray` 除外）、文档托盘
 
 **文档视图 / 文档范式视图**（原称「文章视图 / 模板视图」，2026-06-01 按资产模型大改改名）：
-`/doc-collections` 资产模块（**我的资产**，private/public）的两种视图。**文档视图（Article）**：浏览/筛选/管理我的 Document（汇聚 codeset Space 文档 ∪ Bucket 独立文档）、手工编辑、跑抽取、发起蒸馏（深链进范式视图）。**文档范式视图**：查看一份写作范式的内容 + 版本列表 + **绑定文档反向列表**，并承载对话式蒸馏/精修工作室。蒸馏工作室**不放进 `/workbench/doc`**（创作台纯消费端，只读 @范式）。社区**公共**浏览见 **Market**，本页只管「我的」。
+`/doc-collections` 资产模块（**我的资产**，private/public）的两种视图。**文档视图（Article）**：浏览/筛选/管理我的 Document（汇聚 codeset Space 文档 ∪ Bucket 独立文档）、手工编辑、跑抽取、发起蒸馏（深链进范式视图）。**文档范式视图**：查看一份写作范式的内容 + 版本列表 + **绑定文档反向列表**，并承载对话式蒸馏/精修工作室。蒸馏工作室**不放进 Studio 的普通 Document Canvas**（创作侧消费 @范式，范式提炼由文档范式视图承载）。社区**公共**浏览见 **Market**，本页只管「我的」。
 _Avoid_: 文章视图/模板视图（旧称）、文档库页、模板管理页、公共只读库
 
 **Skill ≠ 模板（写作范式）**：
@@ -124,7 +124,7 @@ _Avoid_: QA 页面、Ask 页面、第二个聊天系统、与 Cody Companion pan
 ### 对话 Composer（@ 引用 / 命令）—— 2026-06-03 grill 立项，SiYuan 启发，待实现
 
 **Composer（对话输入器）**：
-全站**所有聊天对话框**共用的一等输入组件——Cody / draw `AIChat` / doc `DocAiRail` / code-agent 等统一采用。拥有 `@`/`/` 触发探测、候选浮层、键盘导航、token/chip 渲染、防抖搜索等通用机制。**单一实现 + 注入式能力注册表**：组件本身不写死菜单，每个表面注入自己的「`@` 可引用源 + `/` 可用命令」注册表。**Cody 例外**：作为全局总 agent 用**一套稳定全集 registry**（全部 owner @ kind + 通用 `/` 命令，不按路由增删），页面感知改由「自动预挂当前页主对象为默认 `@` 引用」体现（复用 `useCodyPageContextStore`）；详见 ADR 0015 §三-bis。取代现状散落的 `advisor/chat-input`、draw `MentionInput`、`DocAiRail` 三四份重复输入实现。**仅聊天 composer 适用，不含 `/workbench/doc` 的 Plate 文档编辑器**（那是另一项编辑器工程）。
+全站**所有聊天对话框**共用的一等输入组件——Cody / draw `AIChat` / doc `DocAiRail` / code-agent 等统一采用。拥有 `@`/`/` 触发探测、候选浮层、键盘导航、token/chip 渲染、防抖搜索等通用机制。**单一实现 + 注入式能力注册表**：组件本身不写死菜单，每个表面注入自己的「`@` 可引用源 + `/` 可用命令」注册表。**Cody 例外**：作为全局总 agent 用**一套稳定全集 registry**（全部 owner @ kind + 通用 `/` 命令，不按路由增删），页面感知改由「自动预挂当前页主对象为默认 `@` 引用」体现（复用 `useCodyPageContextStore`）；详见 ADR 0015 §三-bis。取代现状散落的 `advisor/chat-input`、draw `MentionInput`、`DocAiRail` 三四份重复输入实现。**仅聊天 composer 适用，不含 Studio 的 Markdown / Canvas 编辑器内核**（那是另一项编辑器工程）。
 _Avoid_: 输入框、textarea、MentionInput（旧实现标识符除外）、ChatInput（同）
 
 **`@` 引用（Reference / 扩展版 Context attachment）**：
@@ -133,7 +133,7 @@ _Avoid_: 输入框、textarea、MentionInput（旧实现标识符除外）、Cha
 _Avoid_: 裸 token（draw 旧实现，待迁移）、附件、提及、把 codeset 整库塞进 prompt、@ 别人 public 资产的借指针引用（必先 Fork）
 
 **Composer 上下文解析（Composer Context Resolution）**：
-后端把 composer 发出的结构化 `@` 引用与 `/` 命令，解析成某个 agent 表面本轮可消费上下文的过程。它拥有 **kind/id 解释、owner-scoped + Fork-first 校验、平台 system/builtin 资源例外、版本化范式引用、inline/handle 策略、预算截断、命令 skill prompt 读取** 等规则；各表面只把解析结果适配到自己的消费形态：Draw 注入绘图 prompt / user query，Cody 与 code-agent 注入 agent query，Doc Workbench 折叠进 Plan 字段。版本化范式的 `@` 引用 canonical 使用**版本 id**（如 `document_template_versions.id`），旧 template id 仅作为兼容输入处理。平台 `system` skill / writing paradigm / diagram paradigm 与 builtin diagram 是 Fork-first 的例外，可直接引用；第三方 public 资产仍必须先 Fork。
+后端把 composer 发出的结构化 `@` 引用与 `/` 命令，解析成某个 agent 表面本轮可消费上下文的过程。它拥有 **kind/id 解释、owner-scoped + Fork-first 校验、平台 system/builtin 资源例外、版本化范式引用、inline/handle 策略、预算截断、命令 skill prompt 读取** 等规则；各表面只把解析结果适配到自己的消费形态：Draw 注入绘图 prompt / user query，Cody 与 code-agent 注入 agent query，Studio 的 Document creation flow 折叠进 Plan 字段。版本化范式的 `@` 引用 canonical 使用**版本 id**（如 `document_template_versions.id`），旧 template id 仅作为兼容输入处理。平台 `system` skill / writing paradigm / diagram paradigm 与 builtin diagram 是 Fork-first 的例外，可直接引用；第三方 public 资产仍必须先 Fork。
 _Avoid_: 各 surface 自己解释 `kind/id`、把候选菜单当上下文解析、把第三方 public 资产直接 `@` 成 Reference 指针、把 template id 当版本化范式的 canonical 引用 id
 
 **`/` 命令（Command / 能力调用）**：
@@ -179,18 +179,26 @@ _Avoid_: 把 Origin 理解为「跑哪个 workflow-skill」（那是内核选择
 
 ---
 
-### 资产模型（Bucket / 资产模块 / Market）—— 2026-06-01 大改，取代旧「Studio 创作之家」
+### 资产模型（Studio / Space / Bucket / 资产模块 / Market）—— 2026-07-08 语义冻结
 
-> ⚠️ **取代关系**：旧 **Studio（创作之家 / 跨类型聚合归属）** 概念**作废**。语义拆成三块：草稿暂存 → **Bucket**；我的资产管理 → **资产模块**；社区公共 → **Market**。旧词 `Studio` / `Creative Asset`（作 Studio 聚合呈现概念）**不再使用**；新前端不保留 Studio 产品入口或兼容入口；已上线的 `/studio` 页、`studio` 后端、Label(S7) 按本模型重构（见 ADR 0013 修订）。
+> ⚠️ **语义冻结**：旧 **Studio = 资产归属聚合 / 公共库 / Creative Asset home** 的概念作废；当前 **Studio = `/studio` 正式全局创作工作台**。Studio 管创作能力、个人草稿树、项目 Space 切换和类型化 Canvas，不作为资产目录、公共库或 ownership 容器。`Workbench` 只作历史路由/历史代码命名，新增端点、DTO、seed、prompt、文档不得把它当正式领域名（见 ADR 0032）。
+
+**Studio（创作工作台）**：
+`/studio` 是正式全局创作工作台，承载个人草稿树、项目 Space 切换、Document / Diagram 等类型化 Canvas 与 AI 协作面板。Studio 的职责是**创作与编辑体验**，不是资产目录、公共浏览页或所有权容器；作品的 owner / visibility 仍落在具体 `Document`、`DiagramSet`、Codeset、范式或 Skill 上。编辑 Codeset Space 文件时，从 Space 页面跳入 `Studio?space=<project_id>&path=<path>` 的项目空间上下文。
+_Avoid_: Workbench（历史命名）、创作之家（旧资产聚合语义）、资产目录、公共库、Creative Asset home
+
+**Space（项目空间）**：
+某个 Codeset 的文件目录树（`ProjectSpaceItem`），归属 **Project/Codeset**，用于查看、上传、删除项目文件，并提供该项目内的 Cody 上下文。Space 页面自身是项目文件面；编辑/新建内容跳入 Studio 的项目空间上下文完成。Space 不是 Bucket，也不是用户个人 Studio 草稿树。
+_Avoid_: 用户级 Space、Bucket、Studio 个人空间、把 Space 文件默认提升成 Document 行
 
 **Bucket（用户存储桶）**：
-每用户**自动建一个**的存储桶（理念仿 HuggingFace `huggingface.co/storage`），存 **Workbench 正在创作、尚未归位的草稿**——即「未绑定任何 codeset 且未发布」的独立 `Document`/`DiagramSet`。**作品一旦发布（或被归入某 codeset），自动移出 Bucket**。Bucket 是**草稿暂存区**，不是「我的创作总览之家」。
-_Avoid_: Studio（已作废）、创作之家、作品集；勿当成「我的全部资产」（那是资产模块 + codeset Space 的并集）
+每用户**自动建一个**的存储桶（理念仿 HuggingFace `huggingface.co/storage`），存 **Studio 个人空间中尚未归位、尚未发布的草稿**——即「未绑定任何 codeset 且未发布」的独立 `Document`/`DiagramSet`。**作品一旦发布（或被归入某 codeset），自动移出 Bucket**。Bucket 是**草稿暂存区**，不是「我的创作总览之家」。
+_Avoid_: 把 Studio 当存储桶或资产目录、创作之家、作品集；勿当成「我的全部资产」（那是资产模块 + codeset Space 的并集）
 
 **资产模块（My Assets，GitHub 式）**：
 顶层路由 `/codesets`、`/doc-collections`、`/diagram-sets`、`/skills` = **管理当前用户自己的资产**（**不再是公共只读库**）。每个资产可 `private`/`public` 切换、有编辑入口，像 GitHub 的「你的仓库」。
 - `/doc-collections` = **双视图**：**文档视图（Article）** + **文档范式视图**（图范式/表范式同构后补）。
-- **Article（文档视图）自动汇聚**：我所有 codeset 的 **Space 里的文档**（markdown 文件）∪ Workbench 产出但不属任何 codeset 的独立 `Document`（即 Bucket 里的）。
+- **Article（文档视图）自动汇聚**：我所有 codeset 的 **Space 里的文档**（markdown 文件）∪ Studio 个人空间产出但不属任何 codeset 的独立 `Document`（即 Bucket 里的）。
 - **Diagrams 自动汇聚**：我所有 codeset 里的图 ∪ 独立 `DiagramSet`。
 _Avoid_: 公共库（旧称，公共浏览已移到 Market）、只读库
 
@@ -199,7 +207,7 @@ _Avoid_: 公共库（旧称，公共浏览已移到 Market）、只读库
 _Avoid_: 公共库、广场、应用商店（语义偏，但 UI 文案可酌）
 
 **混合存储 + 按需提升（Hybrid storage / lazy promotion）**：
-**codeset 内容 = Space 文件**（`ProjectSpaceItem`，CAS blob）——容器 fork 走 CAS 去重（便宜），可见性继承所属 codeset。**Workbench/Bucket 内容 = `Document`/`DiagramSet` 行**——富版本 / 快照发布 / 范式绑定 / 叶子 fork。当且仅当某个 Space 文档需要**单独发布到 Market / 绑范式 / 单独 fork** 时，**按需提升**为一个背靠该 Space 文件的 `Document` 行；否则安静地当 codeset 内容。
+**codeset 内容 = Space 文件**（`ProjectSpaceItem`，CAS blob）——容器 fork 走 CAS 去重（便宜），可见性继承所属 codeset。**Studio/Bucket 内容 = `Document`/`DiagramSet` 行**——富版本 / 快照发布 / 范式绑定 / 叶子 fork。当且仅当某个 Space 文档需要**单独发布到 Market / 绑范式 / 单独 fork** 时，**按需提升**为一个背靠该 Space 文件的 `Document` 行；否则安静地当 codeset 内容。
 _Avoid_: 预先给每个 Space 文件建 Document 行（应懒提升）
 
 **Project Profile（项目画像）**：
@@ -220,7 +228,7 @@ _Avoid_: 独立 Lexicon 产品页、顶层导航、Visual 子视图、把符号�
 _Avoid_: 逐 Space 文件单独设可见性（除非已按需提升为独立物）
 
 **Publish（发布）/ Unpublish（下架）**：
-**Publish** = 把一个资产置为 `public` → 出现在 **Market**（版本化物=冻结 published 快照；codeset=开关）；Workbench 草稿发布后**移出 Bucket**。**Unpublish** = 撤回为 `private`、退出 Market（清 published 指针）。
+**Publish** = 把一个资产置为 `public` → 出现在 **Market**（版本化物=冻结 published 快照；codeset=开关）；Studio 个人草稿发布后**移出 Bucket**。**Unpublish** = 撤回为 `private`、退出 Market（清 published 指针）。
 _Avoid_: 分享、公开、上架；**勿与 Export to Space 混淆**
 
 **Fork（复刻）/ Reference（借用）**：见 Relationships 段「社区交互双轨」。codeset fork=CAS 树克隆；叶子 fork=当前 public 快照拷贝 + 保留对上游范式的 reference + `forked_from`。
@@ -337,11 +345,11 @@ _Avoid_: 信息框自己推断路径、LLM 生成事实、解释内容与道路�
 - 一个 **Plan** 驱动 AI 产出一个或多个 **Proposal**
 - 一个 **Proposal** 应用到一个 **Document**，产生一个新 **Revision**
 - 一个 **Document** 拥有一条 **Revision** 历史链
-- `/workbench/doc`（AI 辅助创作台）是创作**入口/动作**；`/doc-collections`（文档 + 文档范式双视图）是**我的资产管理**——同一 `documents` 表上的两个界面，前者偏 AI 创作，后者偏管理/组织
-- **Space ≠ Bucket**：`Space` 专指**某个 Codeset 的文件目录树**（`ProjectSpaceItem`，CAS/MinIO/Yjs，前端入口 `/codesets/[id]?tab=space`），归属 **Project**，存 codeset 内容；`Bucket` 是**用户级草稿暂存桶**（仿 HF storage，每用户一个、自动建），存未归位的 Workbench 草稿，归属 **User**。两者都不是「公共库」。
-- **三处家、各管一摊**：**Bucket**（我的草稿）/ **资产模块**（`/codesets`·`/doc-collections`·`/diagram-sets`·`/skills`，我的资产，private/public）/ **Market**（社区已发布资产）。Workbench 草稿默认在 Bucket，发布或归入 codeset 后移出。
+- **Studio**（`/studio`，正式全局创作工作台）是创作**入口/动作**；`/doc-collections`（文档 + 文档范式双视图）是**我的资产管理**——同一 `documents` 表上的两个界面，前者偏 AI 创作/编辑，后者偏管理/组织
+- **Space ≠ Bucket**：`Space` 专指**某个 Codeset 的文件目录树**（`ProjectSpaceItem`，CAS/MinIO/Yjs，前端入口 `/codesets/[id]/space`），归属 **Project**，存 codeset 内容；`Bucket` 是**用户级草稿暂存桶**（仿 HF storage，每用户一个、自动建），存未归位的 Studio 个人草稿，归属 **User**。两者都不是「公共库」。
+- **三处家、各管一摊**：**Bucket**（我的草稿）/ **资产模块**（`/codesets`·`/doc-collections`·`/diagram-sets`·`/skills`，我的资产，private/public）/ **Market**（社区已发布资产）。Studio 个人草稿默认在 Bucket，发布或归入 codeset 后移出。
 - **Draw / Doc 持久化对齐**：草图/文档从诞生即为**服务端 owner-scoped 行**（`DiagramSet`/`Document`，未绑 codeset 未发布 = 在 Bucket）、服务端自动存（IndexedDB 退化为离线缓存，非真源）——这样资产模块/Bucket 才能跨设备显示我的草稿
-- **作品 ⇄ 写作范式（创作 ↔ 提炼的循环；本质不同、绝不混淆）**（2026-06-01 定）：用户在**资产模块 / Workbench** 创造**作品**（图 + 文，private/public）；**写作范式是对作品的提炼**——提炼过程与产物**基于完整作品**；反过来创作时又**借用各种范式**作指导。循环：作品 → 蒸馏 → 范式 → 指导 → 新作品。但二者**本质不同、绝不并入同一界面/同一归属**：作品归资产模块，范式归**文档范式视图 / 范式资产**（自己的版本 + 可见性 + 蒸馏工作室）。范式**不是**作品的一种。
+- **作品 ⇄ 写作范式（创作 ↔ 提炼的循环；本质不同、绝不混淆）**（2026-06-01 定）：用户在 **Studio / 资产模块** 创造或管理**作品**（图 + 文，private/public）；**写作范式是对作品的提炼**——提炼过程与产物**基于完整作品**；反过来创作时又**借用各种范式**作指导。循环：作品 → 蒸馏 → 范式 → 指导 → 新作品。但二者**本质不同、绝不并入同一界面/同一归属**：作品归资产模块，范式归**文档范式视图 / 范式资产**（自己的版本 + 可见性 + 蒸馏工作室）。范式**不是**作品的一种。
 - **统一资产模型（owner + visibility，GitHub 式）**（2026-06-01 定，北极星）：**所有资产一律挂 `{属主 owner + 可见性 visibility}`**——素材层 `Codeset`，作品层 `DiagramSet`/`Document`，方法论层各类**范式**（写作范式，及未来的图范式/表范式），以及 `Skill`、未来的 `表(table)`。可见性最少含「私有 ↔ 公共(社区)」，平台内置(builtin/system)=「公共 + 平台账户持有」。**三层流水线**：`Codeset(源) → 分析 → 作品(图/文) → 蒸馏 → 范式 → 指导 → 新作品 → 发布`，每层各有自己的私有/公共。⚠️ 现状代码 owner/可见性**三套各表**（图用 `source_kind`+`published_version_no` 指针；文用 collection.owner+`published_revision_id`；范式/codeset/skill 用 `visibility` 枚举）——收敛为一把统一梯子是 **P 级数据模型重构**，远大于「合并两分支」。图范式/表范式/表 目前**净新增**，套同一模型作后续切片，非已建成。
 - **社区交互双轨：Fork（拷贝） + Reference（借用指针）**（2026-06-01 定）：对一个 **public** 资产——
   - **Fork/复刻**：在 fork 者名下生成**新副本**（新 id、**属主=fork 者**），**上游原件属主不变**（≠ transfer 转让），记血缘 `forked_from`；fork 后**断开与上游联动**，独立演化。用于「拿来魔改、自立门户」。
@@ -355,7 +363,7 @@ _Avoid_: 信息框自己推断路径、LLM 生成事实、解释内容与道路�
 
 ## Example dialogue
 
-> **Dev：** 我在 `/workbench/doc` 里手敲改了几个字，会立刻产生一个 **Revision** 吗？
+> **Dev：** 我在 `/studio` 里手敲改了几个字，会立刻产生一个 **Revision** 吗？
 > **领域专家：** 不会。手敲编辑只是更新 Document 的 markdown 真源；**Revision 是在 Proposal 被接受、或显式保存版本时才落一帧**。Proposal 走的是"AI 提改 → Diff 评审 → 接受"这条链，跟手敲是两条路。
 >
 > **Dev：** 那 **Plan** 和 **Proposal** 区别是？
@@ -369,10 +377,11 @@ _Avoid_: 信息框自己推断路径、LLM 生成事实、解释内容与道路�
 - **「Draft」≡「Document」（已由代码定论）**：`doccreation/handler.go` 中 `ListDrafts` 调 `listDocuments(c, "drafts")`，与 legacy 别名 `ListDocuments`（`listDocuments(c, "documents")`）是**同一查询、仅响应 key 不同**；后端无独立 Draft 表，`document_revisions` / `document_change_proposals` / `document_collaborators` 均挂在 Document 上。故 **"draft" 是 doc-creation API 的历史别名，非独立实体，canonical 一律用 Document**；新代码与文案不再用 Draft 指代实体（口语可，落文档不可）。
 - **「Publish」一词撞车（已定）**：旧 `PublishDraftToSpace`（文档→Codeset 文件树，与可见性无关）与新 **Publish（私有→公共）** 是两个动作。canonical：新动作=**Publish**，旧动作改称 **Export to Space**。
 - **`/diagram-sets`、`/doc-collections` 语义反转（2026-06-01）**：Studio 期曾把它们改成「公共只读库」并上线（commit 494df21）；**新模型下它们退回「我的资产管理」（private/public），公共浏览移到 Market**。落地时 `scope=public` 只读那套要相应调整（仍可保留 publicScopeWhere 供 Market 复用）。
+- **Studio / Workbench 语义冻结（2026-07-08）**：**Studio = `/studio` 正式全局创作工作台**；**Workbench = legacy alias / 历史代码命名**。旧文档里“Studio 作废”只指旧的资产归属聚合/公共库语义，不表示 `/studio` 退役。新增后端端点、DTO、seed、prompt、文档不得使用 `workbench` 作为正式领域名；兼容路由必须标注为 legacy alias。
 - **`Tack` 是旧 UI 分组，不是新前端产品词（2026-06-26 定）**：旧 `/tack/*` 承载的能力应按 canonical 概念拆回 **Skill**、Agent runtime configuration、Memory、Hook、Tool / Provider routing 等，不再作为一级导航、页面标题或用户可见模块名出现。
 - ~~新前端 v1 无图谱可视化（2026-06-26 定）~~ **SUPERSEDED（2026-06-28）**：Codeset 模块改造恢复 **Visual view** 为顶层视图；Graph Intelligence 仍是文本/表格能力词，但 graph/map/cards 作为 Visual 子视图进入 `/codesets/[id]` 详情壳。
 - **Market v1 是只读画廊（2026-06-26 定）**：`/market` 首版只浏览 public 资产和详情预览，不提供 Market 内完整 Fork / Reference 借用 workflow，也不把 public 资产直接送入 Composer `@` 候选；Document / Diagram / Diagram Paradigm 虽已有各自资源命名空间内的 fork，Codeset 与 Skill 仍无 fork 端点，且 Market 只有 `GET /assets`。
 - **Codeset Git URL 导入不进新前端 v1 主链路（2026-06-26 定）**：虽然后端 `Project` 可存 `source_url`，当前分析 worker 只从 S3 `source.zip` 下载源码；新前端 v1 创建 Codeset 只暴露 ZIP 上传可分析链路，Git URL 导入延期。
 - **统一资产模型为大重构（P 级，分期）**：现状 owner/可见性三套各表（见 Relationships「统一资产模型」条），收敛到一把 `{owner,visibility}` 梯子是 Phase 3+ 工程，远大于「合并两分支」。Bucket / Market / 资产模块双视图 / 混合存储 / 按需提升 / fork-reference 均见本文件相应词条与 ADR 0013。
-- **`content` JSONB 字段与 Plate 编辑器孤岛**：`documents.content`（JSONB，原为 Plate JSON 预留）与 `components/doc-collection/PlateEditor.tsx` 均存在但从未接线。Doc Workbench 改造决定**弃用 Plate、保留 markdown 为真源**（见 `docs/adr/0008-doc-workbench-obsidian-cursor.md`）；`content` 列暂保留不写入。
+- **`content` JSONB 字段与 Plate 编辑器孤岛**：`documents.content`（JSONB，原为 Plate JSON 预留）与 `components/doc-collection/PlateEditor.tsx` 均存在但从未接线。历史 Doc Workbench / 当前 Studio Markdown 创作链路决定**弃用 Plate、保留 markdown 为真源**（见 `docs/adr/0008-doc-workbench-obsidian-cursor.md`）；`content` 列暂保留不写入。
 - **「workflow」一词三重含义（2026-06-10 grill 厘清）**：① `/tack/workflows` 页 = **流程式 skill 展示**（带 `steps[]` 的技能视图，task 202605200632）；② observability `WorkflowPattern`（「Common Workflows」）= **被动挖掘的 top-N 工具调用序列**（`collectWorkflowPatterns`）；③ 口语里指**新做的定时任务**。前两者均指「步骤序列」，故新单元 canonical 改叫 **例程 / Routine**，绝不沿用 workflow，避免三撞车。skill 的 `ExecutionMode` 实际枚举是 `strategy`/`freeform`，并无名为 `workflow` 的模式（`/tack/workflows` 是给「有 steps 的 skill」贴的展示标签）。

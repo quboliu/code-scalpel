@@ -53,7 +53,7 @@
 
 | 页面 | 地址 | 状态 | 需登录 | 作用 |
 | --- | --- | --- | --- | --- |
-| 首页 | `/` | alive | 否 | 平台概览与入口（Code / Diagrams / Tack / Workbench / Agent） |
+| 首页 | `/` | alive | 否 | 平台概览与入口（Code / Diagrams / Studio / Tack / Agent） |
 | 登录 | `/login` | alive | 否 | 默认预填管理员账号 |
 | 注册 | `/register` | alive | 否 | 创建普通账号 |
 
@@ -68,14 +68,14 @@
 | Visual Graph | `/codesets/[id]?tab=visual&visual=graph` | alive | 是 | graph facts 摘要与结构视图 |
 | Visual Map | `/codesets/[id]?tab=visual&visual=map` | alive | 是 | graph map 地图投影 |
 | Visual Cards | `/codesets/[id]?tab=visual&visual=cards` | alive | 是 | UA Cards 卡片投影 |
-| Space | `/codesets/[id]?tab=space` | alive | 是 | codeset 内可编辑资料与 Lexicon 入口 |
+| Space | `/codesets/[id]?tab=space` | alive | 是 | codeset 项目空间：查看 / 上传 / 删除文件，Lexicon 与 Cody 项目上下文；编辑跳 Studio |
 | 旧 Graph 子路由 | `/codesets/[id]/graph*` | deleted | 是 | 已由 Visual 子视图取代，不保留兼容入口 |
 | 旧 Lexicon 页面 | `/codesets/[id]/lexicon` | deleted | 是 | 已并入 Space |
 | 旧 Q&A 页面 | `/codesets/[id]/qa` | deleted | 是 | 已并入 Cody side panel |
 | Profile | `/codesets/[id]/profile` | alive | 是 | Profile Card 视图 |
 | Artifacts | `/codesets/[id]/artifacts/[artifactId]` | alive | 是 | 生成物详情 |
 | Runs | `/codesets/[id]/runs/[runId]` | alive | 是 | 运行/任务详情 |
-| Space | `/codesets/[id]/space` | alive | 是 | Markdown 三模式编辑器 + 大纲 + 协同 |
+| Space | `/codesets/[id]/space` | alive | 是 | codeset 项目空间：查看 / 上传 / 删除文件，Lexicon 与 Cody 项目上下文；编辑跳 Studio |
 | 上传源码 | `/codesets/[id]/upload` | redirect → `/codesets/[id]` | 是 | 历史路径，上传能力已并入概览页弹窗 |
 
 ### 1.3 Diagrams / Doc Collections
@@ -87,16 +87,15 @@
 | 文档集列表 | `/doc-collections` | alive | 是 | 文档集合 |
 | 文档详情 | `/doc-collections/[documentId]` | alive | 是 | 单文档浏览 |
 | 社区 Market | `/market` | alive | 是 | 社区已发布资产聚合浏览（codeset/图/文/范式/skill） |
-| Studio（Bucket 草稿盘） | `/studio` | alive | 是 | 我的草稿资产清单（type/status/label 筛选） |
+| Studio | `/studio` | alive | 是 | 正式全局创作工作台：个人草稿、项目 Space 切换、Document / Diagram Canvas 与 AI 协作 |
 
-### 1.4 Workbench
+### 1.4 Studio / Workbench legacy alias
 
 | 页面 | 地址 | 状态 | 需登录 | 作用 |
 | --- | --- | --- | --- | --- |
-| Workbench 总览 | `/workbench` | alive | 是 | 工作区入口 |
-| Code 工作区 | `/workbench/code` | alive | 是 | 通用代码处理 |
-| Doc 工作区 | `/workbench/doc` | alive | 是 | 通用文档处理 |
-| Draw V3 | `/workbench/draw` | alive | 是 | 6 引擎统一作图 + AI Chat（mermaid / d2 / graphviz / drawio / plantuml / excalidraw） |
+| Studio | `/studio` | alive | 是 | 正式全局创作工作台 |
+| Workbench legacy alias | `/workbench` | redirect → `/studio` | 是 | 历史路径，产品入口已迁到 Studio |
+| Workbench legacy 子路径 | `/workbench/*` | redirect → `/studio` | 是 | 历史路径，产品入口已迁到 Studio |
 
 ### 1.5 Skills / Tack
 

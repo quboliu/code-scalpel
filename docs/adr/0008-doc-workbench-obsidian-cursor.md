@@ -4,6 +4,8 @@ status: accepted
 
 # Doc Workbench 改造为「Obsidian × Cursor」模型
 
+> 2026-07-08 语义冻结：本文记录历史 Doc Workbench 设计与编辑器内核决策；当前产品入口 canonical 为 `/studio`，`/workbench` 只作为 legacy alias / 历史代码命名。新增后端命名不得继续把 Workbench 当正式领域名，见 ADR 0032。
+
 ## 决策
 
 `/workbench/doc` 当前是一座超载驾驶舱：2800 行单文件、固定三栏塞 10+ 面板、主闭环（目标→Plan→Proposal→评审→应用）被 DLP / web 搜索 / 预设淹没、用 Monaco 当 markdown 源码编辑器（"像代码编辑器"）。我们决定按「对 Obsidian 做一次 Cursor 式改造」的统一心智重构它：

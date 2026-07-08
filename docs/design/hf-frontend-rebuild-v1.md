@@ -5,7 +5,7 @@
 ## 设计原则
 
 - 借 HuggingFace 的视觉语言、信息密度、组件节奏与交互质感；不照搬 HF 的 models / datasets / spaces 业务骨架。
-- 新前端产品语言只使用 Code Scalpel canonical 词：Codeset、Document、Diagram、Skill、Market、Workbench、Task、Routine、Cody、Composer。
+- 新前端产品语言只使用 Code Scalpel canonical 词：Codeset、Document、Diagram、Skill、Market、Studio、Space、Task、Routine、Cody、Composer。
 - 旧前端只作为功能覆盖证据，不复用 UI、布局、交互和视觉实现。
 - 可复用旧前端的数据层、类型、React Query 模式和重型编辑器/渲染库；视图层、信息架构、页面组件和交互重新设计。
 - 功能范围真源为：后端实际路由 ∩ 旧前端实际渲染页面 ∩ 本 v1 范围。旧 `api.ts` 类型面不能单独构成 v1 功能要求。
@@ -17,17 +17,17 @@
 - `Diagrams`
 - `Skills`
 - `Market`
-- `Workbench`
+- `Studio`
 - `Tasks`
 
-用户菜单承载低频设置：Agent runtime configuration、Memory、Hooks、Tools / Provider routes。`Studio` 与 `Tack` 不作为新前端产品词、路由入口或页面标题出现。
+用户菜单承载低频设置：Agent runtime configuration、Memory、Hooks、Tools / Provider routes。`Workbench` 与 `Tack` 不作为新前端产品词、路由入口或页面标题出现；`Workbench` 只允许作为 legacy alias / 历史代码命名。
 
 首页采用 HF 式搜索入口 + 真实内容 feed：最近 Codesets、我的资产、Market public 资产和近期 Runs / Artifacts。首页不是营销落地页。
 
 ## v1 负向范围
 
 - 不做任何图谱可视化。延期范围包括 MapLibre map、UA cards、node-link canvas、force graph、世界坐标、路网和依赖 Graph View Variant 布局产物的可视化。
-- 不保留 Studio，也不做 `/studio` 兼容入口。
+- 不把 `/workbench` 作为产品入口；旧 `/workbench*` 只允许兼容重定向到 `/studio`。
 - 不做 `/workbench/code`；旧页面是占位，首版删除或延期。
 - 不做独立 `/codesets/[id]/upload` 页面；上传在 Codeset 创建流或 Overview 内联。
 - 不承诺 Git URL 导入可分析链路。后端可存 `source_url`，但 worker 当前只从 S3 `source.zip` 拉取源码；v1 创建 UI 只暴露 ZIP 上传。
@@ -40,7 +40,7 @@ Codeset 顶层能力：
 
 - `Overview`：项目元信息、上传 / 重跑入口、最近 Jobs、Runs、Artifacts 摘要。
 - `Files`：文件树、文件内容、文件级事实、符号定位、引用/调用入口。
-- `Space`：Codeset 文件空间、内容编辑、上传、重命名、删除、修订冲突保护、协同 token。
+- `Space`：Codeset 文件空间，负责查看、上传、删除、Lexicon 与 Cody 项目上下文；内容编辑跳入 Studio 的项目空间上下文。
 - `Graph Intelligence`：只含 Explorer、Catalog、Query、Insights。
 - `Analysis`：包、依赖、调用链、影响面、复杂度、死代码、耦合、并发、快照 diff 等分析面板。
 - `QA`：代码库问答 SSE、引用来源、保存为 Skill。
@@ -61,14 +61,14 @@ Codeset 顶层能力：
 `Documents`：
 
 - 我的 Document 管理、标签、发布/撤回、fork、Space Markdown 汇聚/提升。
-- 写作范式归 Documents 的双视图，不放进 Workbench 或 Market 主工作流。
-- Doc Workbench 是创作入口，Documents 是资产管理入口。
+- 写作范式归 Documents 的双视图，不放进 Studio 的普通 Document Canvas 或 Market 主工作流。
+- Studio 的 Document Canvas 是创作入口，Documents 是资产管理入口。
 
 `Diagrams`：
 
 - DiagramSet 管理、版本、发布/撤回、fork、Codeset 绑定、Space 图文件汇聚。
 - 图范式归 Diagrams 的双视图。
-- Draw Workbench 是创作入口，Diagrams 是资产管理入口。
+- Studio 的 Diagram Canvas 是创作入口，Diagrams 是资产管理入口。
 
 `Skills`：
 

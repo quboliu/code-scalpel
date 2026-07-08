@@ -11,7 +11,7 @@
 - **大改不丢功能**：只改皮、不改业务逻辑；对等才 cutover；每页 live 截图验收 console error 0。
 
 ## 1. 现状诊断（survey 结论）
-列表页（codesets/diagram-sets/market/skills/studio）**各自都还行，但互不一致**：页头各写各的、过滤器位置不一（codesets 左栏 / 其余顶部）、卡片样式各异。**最大 HF 差距 = 不一致**。→ 统一收敛是本次重构主线。详情/子页（codeset [id] 各 tab、workbench、tack、tasks）多为真正待提质的页。
+列表页（codesets/diagram-sets/market/skills/studio）**各自都还行，但互不一致**：页头各写各的、过滤器位置不一（codesets 左栏 / 其余顶部）、卡片样式各异。**最大 HF 差距 = 不一致**。→ 统一收敛是本次重构主线。详情/子页（codeset [id] 各 tab、studio、tack、tasks）多为真正待提质的页。
 
 ## 2. 页面骨架（统一）
 - **Shell**：`mx-auto max-w-7xl px-4 sm:px-6 lg:px-8`。
@@ -48,7 +48,7 @@
 | /codesets, /diagram-sets, /skills, /doc-collections | models/datasets 列表：左 faceted rail + 卡网格 |
 | /market, /studio | hub 浏览：类型 tab + faceted + 卡网格 |
 | /codesets/[id] + tabs | model 详情：实体头 + tab 导航 + 密排内容 |
-| /tack/*, /tasks/*, /workbench/* | 设置/工作台：统一 PageHeader + 密排，深色只上组件 |
+| /studio, /tack/*, /tasks/* | 设置/工作台：统一 PageHeader + 密排，深色只上组件 |
 | /login, /register | 简洁居中卡，黑主按钮 |
 
 ## 9. 编排

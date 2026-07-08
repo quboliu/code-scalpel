@@ -56,15 +56,23 @@ date: 2026-06-01
 
 本 ADR 主体（统一 `{owner,visibility}` + fork/reference 双轨 + 快照发布 + 三层流水线）不变；但「界面归属」与「存储/phasing」按后续 grill 大改，**以 `CONTEXT.md` 相应词条为准**：
 
-1. **旧 Studio 概念作废**，拆为三处家：
+1. **旧 Studio 资产聚合 / 公共库语义作废**，拆为三处家：
    - **Bucket**：每用户自动建的草稿暂存桶（仿 HF storage），存「未绑 codeset 且未发布」的独立 Document/DiagramSet；发布或归入 codeset 后移出。
    - **资产模块**：顶层 `/codesets`·`/doc-collections`·`/diagram-sets`·`/skills` = 我的资产管理（GitHub 式 private/public）。`/doc-collections` = 文档视图 + 文档范式视图**双视图**。Article/Diagrams **自动汇聚 codeset Space 内容 ∪ Bucket 独立物**。
    - **Market**（新 `/market`）：社区，陈列各用户已发布资产；公共浏览从「公共只读库」**移到 Market**。
 2. **写作范式不另起独立路由**，落在 `/doc-collections` 的**文档范式视图**（与文档视图并列）；图范式/表范式同构后补。
-3. **混合存储**：codeset 内容 = Space 文件（CAS，容器 fork 便宜、可见性继承 codeset）；Workbench/Bucket 内容 = Document/DiagramSet 行（富语义）。**按需提升**：Space 文档仅在「单独发布/绑范式/单独 fork」时才建 Document 行。
+3. **混合存储**：codeset 内容 = Space 文件（CAS，容器 fork 便宜、可见性继承 codeset）；Studio/Bucket 内容 = Document/DiagramSet 行（富语义）。**按需提升**：Space 文档仅在「单独发布/绑范式/单独 fork」时才建 Document 行。
 4. **可见性单位** = 顶层可发布物（Codeset / 独立 Document / 独立 DiagramSet / 范式 / Skill）；Space 内文件继承所属 codeset。
 5. **Phasing 修订**：
-   - **Phase 1（已上线，部分需回调）**：图/文快照发布、access policy、标签 —— 保留；但 Studio 页与「公共只读库」要按新模型重构（Studio→Bucket、公共→Market）。
+   - **Phase 1（已上线，部分需回调）**：图/文快照发布、access policy、标签 —— 保留；但旧资产聚合页与「公共只读库」要按新模型重构（旧聚合语义→Bucket/资产模块、公共→Market）。
    - **Phase 2**：文档 ↔ 文档范式（双视图）落地，复用 `feat/doc-template-relation` 蒸馏/范式实现，对齐二元可见性 + 快照发布。
    - **Phase Market（可并行子代理）**：`/market` 社区聚合 + fork/reference 入口，相对独立。
    - **Phase 3+**：统一 `{owner,visibility}` 跨所有资产；codeset↔Document 绑定 + 按需提升；图范式/表范式/表净新增。
+
+---
+
+## 修订（2026-07-08 R3）：Studio 路由与产品语言由 ADR 0032 冻结
+
+R2 中对旧 Studio 的否定只指旧的 **资产归属聚合 / 公共库 / Creative Asset home** 语义，不表示 `/studio` 退役。当前 `/studio` 是正式全局创作工作台，承载个人草稿树、项目 Space 切换、类型化 Canvas 与 AI 协作；资产目录仍归资产模块，社区公共浏览仍归 Market，owner / visibility 仍归具体资产表。
+
+`Workbench` 不再作为目标态产品词。历史 `/workbench` 路由、历史 Doc Workbench 文档和旧代码标识符只能作为 legacy alias / migration context 保留；新增端点、DTO、seed、prompt、文档必须使用 Studio / Space / Document / Diagram 等 canonical 词。
