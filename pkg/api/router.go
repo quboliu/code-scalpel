@@ -100,6 +100,8 @@ func (r *Router) Setup() *gin.Engine {
 	engine := gin.New()
 
 	// Global middleware
+	engine.Use(middleware.RequestID())
+	engine.Use(middleware.ErrorEnvelope())
 	engine.Use(gin.Recovery())
 	engine.Use(middleware.Logger())
 	engine.Use(middleware.Tracing())

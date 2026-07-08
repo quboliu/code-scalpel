@@ -29,6 +29,9 @@ func Logger() gin.HandlerFunc {
 			slog.Duration("latency", latency),
 			slog.String("ip", c.ClientIP()),
 		}
+		if requestID := GetRequestID(c); requestID != "" {
+			attrs = append(attrs, slog.String("request_id", requestID))
+		}
 
 		if query != "" {
 			attrs = append(attrs, slog.String("query", query))

@@ -1,0 +1,32 @@
+# TODO-022 backend commands
+
+- `sed improve-codebase-architecture/SKILL.md` 与 `LANGUAGE.md`：读取架构整改 skill。
+- `sed -n '577,617p' 深度整改TODO计划-20260708.md`：读取 TODO-022。
+- `git status --short --branch`（backend/frontend）：确认已有无关 untracked/dirty 文件。
+- `rg -n "http\\.Error|AbortWithStatusJSON|JSON\\(|c\\.JSON|gin\\.H|request_id|trace_id|RequestID|Error\\(" pkg internal cmd -g '*.go'`：输出很大并截断；确认错误返回高度分散。
+- `find . -maxdepth 3 -name CONTEXT.md -o -path './docs/adr/*.md'`：列出领域文档与 ADR。
+- `find pkg -maxdepth 3 -type f -name '*middleware*.go' -o -name '*router*.go' -o -name '*server*.go'`：定位中间件和 router。
+- `rg -n "gin\\.Default|gin\\.New|Use\\(|Group\\(|/api/v1|middleware" . -g '*.go'`：定位全局 Gin middleware 链。
+- `sed` 读取 `pkg/api/middleware/auth.go`、`tracing.go`、`logger.go`、`metrics.go`、`cors.go`、`rate_limit.go`、`pkg/api/router.go`、`pkg/observability/tracing/provider.go`。
+- `rg -n "type ErrorResponse|ErrorResponse struct" pkg/api -g '*.go'`：确认各领域各自定义 legacy error DTO。
+- `date +%Y%m%d%H%M`：生成 task id `202607080734`。
+- `mkdir -p agentic/tasks/202607080734-api-error-envelope`：创建后端任务目录。
+- `apply_patch`：新增后端任务 01/02/03/commands。
+- `apply_patch`：新增 `request_id.go`、`error_envelope.go`、`error_envelope_test.go`，并接入 router/logger。
+- `gofmt -w pkg/api/middleware/request_id.go pkg/api/middleware/error_envelope.go pkg/api/middleware/error_envelope_test.go pkg/api/router.go`：格式化后端改动。
+- `go test ./pkg/api/middleware`：通过。
+- `apply_patch`：调整 logger 写入 `request_id`。
+- `gofmt -w pkg/api/middleware/logger.go`：格式化 logger。
+- `go test ./pkg/api/middleware ./pkg/api`：通过。
+- `go test ./pkg/api/...`：通过。
+- `git diff --stat` / `git diff` / `git status --short --branch`：复核本次后端 diff 和既有无关 untracked 目录。
+- `apply_patch`：将 `ErrorEnvelope` 调整到 `gin.Recovery()` 外层，并补 panic 500 回归测试。
+- `gofmt -w pkg/api/middleware/error_envelope_test.go pkg/api/router.go`：格式化 middleware 顺序与测试。
+- `go test ./pkg/api/...`：通过。
+- `npm run build`（frontend）：通过；确认前端生产构建能消费本次错误合同。
+- `docker compose -f deployments/docker-compose.yml ps`：确认主栈现状和 `server` 服务名。
+- `docker compose -f deployments/docker-compose.yml build server`：构建后端镜像通过。
+- `docker compose -f deployments/docker-compose.yml up -d --no-deps --force-recreate server`：只重建后端 server。
+- `docker inspect --format='{{.State.Health.Status}}' codescalpel-server`：轮询到 `healthy`。
+- `curl -sS -i -H 'X-Request-Id: req-live-12345678' http://127.0.0.1:8080/api/v1/projects`：真实 401 返回统一 envelope。
+- `curl -sS -i http://127.0.0.1:8080/health`：健康检查 200，成功响应保持原格式。
