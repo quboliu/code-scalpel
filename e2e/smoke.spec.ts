@@ -37,7 +37,7 @@ test.describe('Codeset 列表页', () => {
 
         await expect(page.getByRole('heading', { name: /Code|代码|Codesets/i }).first()).toBeVisible();
         await expect(page.locator('a[href="/codesets/new"]').first()).toBeVisible();
-        await expect(page.locator('main')).not.toContainText(/Failed to load projects|加载 Codeset 失败/);
+        await expect(page.locator('body')).not.toContainText(/Failed to load projects|加载 Codeset 失败/);
     });
 });
 

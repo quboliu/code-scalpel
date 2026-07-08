@@ -15,11 +15,13 @@ describe('getRuntimeConfig', () => {
         window.__CS_RUNTIME_CONFIG__ = {
             apiUrl: 'https://api.example.com',
             hocuspocusUrl: 'wss://collab.example.com',
+            allowLocalBearer: true,
         }
 
         expect(getRuntimeConfig()).toEqual({
             apiUrl: 'https://api.example.com',
             hocuspocusUrl: 'wss://collab.example.com',
+            allowLocalBearer: true,
         })
     })
 
@@ -33,10 +35,12 @@ describe('getRuntimeConfig', () => {
         vi.stubGlobal('window', undefined)
         vi.stubEnv('CS_API_URL', 'https://api.ssr.example.com')
         vi.stubEnv('CS_HOCUSPOCUS_URL', 'wss://collab.ssr.example.com')
+        vi.stubEnv('CS_ALLOW_LOCAL_BEARER', '1')
 
         expect(getRuntimeConfig()).toEqual({
             apiUrl: 'https://api.ssr.example.com',
             hocuspocusUrl: 'wss://collab.ssr.example.com',
+            allowLocalBearer: true,
         })
     })
 })

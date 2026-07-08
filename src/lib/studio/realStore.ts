@@ -36,8 +36,6 @@ function mapNode(n: ApiNode): StudioNode {
 function headersWithCurrentSession(initHeaders?: HeadersInit): Headers {
   const headers = new Headers(initHeaders)
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  const token = typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
-  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
   return headers
 }
 

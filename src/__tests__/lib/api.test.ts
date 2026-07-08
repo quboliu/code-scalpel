@@ -1,7 +1,13 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { resolveApiBase, ApiError, api } from '@/lib/api'
+import { resolveApiBase, ApiError, api, fetchCsApi } from '@/lib/api'
+import { fetchRaw } from '@/lib/api/_client'
 
 afterEach(() => {
+    if (typeof window !== 'undefined') {
+        delete window.__CS_RUNTIME_CONFIG__
+        window.localStorage.clear()
+    }
+    vi.unstubAllEnvs()
     vi.unstubAllGlobals()
 })
 
@@ -56,5 +62,58 @@ describe('api.projects.listAll', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2)
         expect(String(fetchMock.mock.calls[0][0])).toContain('/projects?page=1&page_size=2')
         expect(String(fetchMock.mock.calls[1][0])).toContain('/projects?page=2&page_size=2')
+    })
+})
+
+describe('auth header handling', () => {
+    it('does not send localStorage bearer tokens by default', async () => {
+        window.localStorage.setItem('token', 'legacy-token')
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ projects: [], total: 0 })))
+        vi.stubGlobal('fetch', fetchMock)
+
+        await api.projects.list()
+
+        expect(fetchMock).toHaveBeenCalledWith('/api/cs/projects', expect.objectContaining({
+            credentials: 'same-origin',
+            headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+        }))
+        const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined
+        expect((init?.headers as Record<string, string>).Authorization).toBeUndefined()
+    })
+
+    it('does not send localStorage bearer tokens on direct fetchRaw by default', async () => {
+        window.localStorage.setItem('token', 'legacy-token')
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ ok: true })))
+        vi.stubGlobal('fetch', fetchMock)
+
+        await fetchRaw('/projects')
+
+        const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined
+        expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/projects')
+        expect((init?.headers as Record<string, string>).Authorization).toBeUndefined()
+    })
+
+    it('never attaches bearer tokens to /api/cs requests', async () => {
+        window.__CS_RUNTIME_CONFIG__ = { allowLocalBearer: true }
+        window.localStorage.setItem('token', 'legacy-token')
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ ok: true })))
+        vi.stubGlobal('fetch', fetchMock)
+
+        await fetchCsApi('/auth/me')
+        const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined
+        expect((init?.headers as Record<string, string>).Authorization).toBeUndefined()
+    })
+
+    it('keeps direct bearer injection behind an explicit runtime flag', async () => {
+        window.__CS_RUNTIME_CONFIG__ = { allowLocalBearer: true }
+        window.localStorage.setItem('token', 'legacy-token')
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ ok: true })))
+        vi.stubGlobal('fetch', fetchMock)
+
+        await fetchRaw('/projects')
+
+        expect(fetchMock).toHaveBeenCalledWith('/api/v1/projects', expect.objectContaining({
+            headers: expect.objectContaining({ Authorization: 'Bearer legacy-token' }),
+        }))
     })
 })

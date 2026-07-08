@@ -1,4 +1,4 @@
-import { fetchApi } from '../_client'
+import { fetchCsApi } from '../_client'
 import type { Project, ProjectListParams, ProjectListResponse } from '../types'
 
 function normalizeProjectPageSize(pageSize?: number) {
@@ -12,7 +12,7 @@ function listProjectPage(params?: ProjectListParams) {
     if (params?.page_size) searchParams.set('page_size', String(params.page_size));
     if (params?.include_public) searchParams.set('include_public', 'true');
     const query = searchParams.toString();
-    return fetchApi<ProjectListResponse>(`/projects${query ? `?${query}` : ''}`);
+    return fetchCsApi<ProjectListResponse>(`/projects${query ? `?${query}` : ''}`);
 }
 
 async function listAllProjectPages(params?: Omit<ProjectListParams, 'page'>) {
@@ -42,22 +42,22 @@ export const projectsApi = {
 
     listAll: listAllProjectPages,
 
-    get: (id: string) => fetchApi<Project>(`/projects/${id}`),
+    get: (id: string) => fetchCsApi<Project>(`/projects/${id}`),
 
     create: (data: { name: string; description?: string; visibility: string; source_type: string; source_url?: string; language?: string }) =>
-        fetchApi<Project>('/projects', {
+        fetchCsApi<Project>('/projects', {
             method: 'POST',
             body: JSON.stringify(data),
         }),
 
     update: (id: string, data: { name?: string; description?: string; visibility?: string }) =>
-        fetchApi<Project>(`/projects/${id}`, {
+        fetchCsApi<Project>(`/projects/${id}`, {
             method: 'PUT',
             body: JSON.stringify(data),
         }),
 
     delete: (id: string) =>
-        fetchApi<void>(`/projects/${id}`, {
+        fetchCsApi<void>(`/projects/${id}`, {
             method: 'DELETE',
         }),
 }

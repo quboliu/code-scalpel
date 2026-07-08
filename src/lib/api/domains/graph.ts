@@ -1,4 +1,4 @@
-import { fetchApi, resolveApiBase, ApiError } from '../_client'
+import { fetchApi, resolveApiBase, ApiError, legacyLocalBearerToken } from '../_client'
 import { parseSseStream } from '@/lib/sse'
 import type { AnalysisCallerInfo, AnalysisCallPath, AnalysisCoupling, AnalysisEntity, AnalysisEntityDetail, AnalysisFieldAccess, AnalysisGoroutineLaunch, AnalysisHotspot, AnalysisImpactReport, AnalysisImplementor, AnalysisImports, AnalysisInterfaceInfo, AnalysisPackage, AnalysisSnapshot, AnalysisWriteConflict, CatalogEntitiesResponse, CatalogSummary, CFGData, CypherQueryResponse, EntityRelationsResponse, FileGraphResponse, GraphAllPathsResponse, GraphBookmark, GraphData, GraphLayoutCommunities, GraphLayoutRebuildResponse, GraphMapInsightRequest, GraphMapInsightResponse, GraphNeighborsResponse, GraphQAResponse, GraphSchemaResponse, GraphSearchResponse, GraphStatisticsResponse, GraphSubgraphResponse, ListGraphBookmarksResponse, PackageGraphData, PackageStructureData, SnapshotDiff } from '../types'
 
@@ -75,7 +75,7 @@ export const graphApi = {
         edges: { source: string; target: string; type: string }[];
         locale?: string;
     }, signal?: AbortSignal): AsyncGenerator<{ event: string; data: unknown }> {
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const token = legacyLocalBearerToken();
         const headers: HeadersInit = {
             'Content-Type': 'application/json',
             'Accept': 'text/event-stream',

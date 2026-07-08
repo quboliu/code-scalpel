@@ -1,4 +1,4 @@
-import { fetchApi, resolveApiBase, ApiError } from '../_client'
+import { fetchApi, resolveApiBase, ApiError, legacyLocalBearerToken } from '../_client'
 import { parseSseStream } from '@/lib/sse'
 import type { ComposerReference, ComposerCommand } from '@/components/composer/types'
 import type { AgentConfigResponse, AgentMemoryEntry, AgentNode, AgentSession, AgentSessionStart, AgentStep, AgentStrategyDetail, BindingDetail, MemoryKind, MemoryScope, MemorySource, ProviderBindingsResponse, ProvidersResponse, RuntimeEmbeddingConfigPatch, RuntimeGenerationConfigPatch, Skill, ToolInfo, ToolMeta, ToolRoutesResponse } from '../types'
@@ -191,7 +191,7 @@ export const agentApi = {
         }),
 
     stream: async function* (sessionId: string): AsyncGenerator<{ event: string; data: unknown }> {
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const token = legacyLocalBearerToken();
         const headers: HeadersInit = {
             'Accept': 'text/event-stream',
         };

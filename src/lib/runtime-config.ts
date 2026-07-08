@@ -1,6 +1,7 @@
 export interface CsRuntimeConfig {
     apiUrl?: string
     hocuspocusUrl?: string
+    allowLocalBearer?: boolean
 }
 
 declare global {
@@ -17,5 +18,6 @@ export function getRuntimeConfig(): CsRuntimeConfig {
     return {
         apiUrl: process.env.CS_API_URL,
         hocuspocusUrl: process.env.CS_HOCUSPOCUS_URL,
+        allowLocalBearer: process.env.CS_ALLOW_LOCAL_BEARER === '1' || process.env.CS_ALLOW_LOCAL_BEARER === 'true',
     }
 }

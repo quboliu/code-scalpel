@@ -1,4 +1,4 @@
-import { fetchApi, resolveApiBase } from '../_client'
+import { fetchApi, resolveApiBase, legacyLocalBearerToken } from '../_client'
 import { parseSseStream } from '@/lib/sse'
 import type { CodyConversation, CodyMessage } from '../types'
 
@@ -32,7 +32,7 @@ export const codyApi = {
 
     stream: async function* (sessionId: string) {
         const base = resolveApiBase();
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const token = legacyLocalBearerToken();
         const resp = await fetch(`${base}/cody/stream/${sessionId}`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         });

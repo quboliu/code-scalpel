@@ -143,10 +143,10 @@ export function TopNavbar() {
         return () => window.removeEventListener(AVATAR_CHANGED_EVENT, read)
     }, [user?.email])
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         setUserMenuOpen(false)
         setMobileOpen(false)
-        logout()
+        await logout()
         router.push('/login')
     }
 

@@ -1,31 +1,19 @@
 import { NextRequest } from 'next/server'
-import { cookies } from 'next/headers'
 
 import { csGet, csRaw, csWrite } from '@/lib/server/backend'
-import { TOKEN_COOKIE } from '@/lib/authConstants'
+import { readSessionToken } from '@/lib/server/session'
 import { hasNullBodyStatus, responseBodyForStatus } from '@/lib/server/httpResponse'
 
 export const dynamic = 'force-dynamic'
 
 /* Authenticated proxy: /api/cs/<path...>?<query> -> code-scalpel /api/v1/<path...>.
-   Forwards the logged-in user's bearer token (request Authorization, then cs_token cookie); 401 if
-   there's no session so the client can bounce to /login. */
-
-function bearerToken(authHeader: string | null): string | null {
-  const match = authHeader?.match(/^\s*Bearer\s+(.+?)\s*$/i)
-  return match?.[1] ?? null
-}
-
-function sessionToken(req: NextRequest): string | null {
-  const requestToken = bearerToken(req.headers.get('authorization'))
-  if (requestToken) return requestToken
-  return cookies().get(TOKEN_COOKIE)?.value ?? null
-}
+   Default session source is the HttpOnly cs_token cookie. Request Authorization is accepted
+   only when CS_ALLOW_REQUEST_BEARER=1 is explicitly enabled for a legacy compatibility window. */
 
 const unauthorized = () => Response.json({ error: 'unauthenticated' }, { status: 401 })
 
 export async function GET(req: NextRequest, { params }: { params: { path: string[] } }) {
-  const token = sessionToken(req)
+  const token = readSessionToken(req)
   if (!token) return unauthorized()
   const path = params.path.map(encodeURIComponent).join('/')
   const query = req.nextUrl.searchParams.toString()
@@ -38,7 +26,7 @@ export async function GET(req: NextRequest, { params }: { params: { path: string
 }
 
 export async function POST(req: NextRequest, { params }: { params: { path: string[] } }) {
-  const token = sessionToken(req)
+  const token = readSessionToken(req)
   if (!token) return unauthorized()
   const path = params.path.map(encodeURIComponent).join('/')
   const query = req.nextUrl.searchParams.toString()
@@ -65,7 +53,7 @@ export async function POST(req: NextRequest, { params }: { params: { path: strin
 }
 
 async function write(method: 'PUT' | 'PATCH' | 'DELETE', req: NextRequest, path: string[]) {
-  const token = sessionToken(req)
+  const token = readSessionToken(req)
   if (!token) return unauthorized()
   const p = path.map(encodeURIComponent).join('/')
   const query = req.nextUrl.searchParams.toString()

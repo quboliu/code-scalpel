@@ -29,13 +29,22 @@ export class ApiError extends Error {
     }
 }
 
+export function localBearerFallbackEnabled() {
+    return getRuntimeConfig().allowLocalBearer === true;
+}
+
+export function legacyLocalBearerToken() {
+    if (typeof window === 'undefined' || !localBearerFallbackEnabled()) return null;
+    return localStorage.getItem('token');
+}
+
 // Shared fetch with auth injection and error handling
 export async function fetchRaw(
     endpoint: string,
     options: RequestInit = {},
     extraHeaders?: HeadersInit
 ): Promise<Response> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const token = legacyLocalBearerToken();
 
     const headers: HeadersInit = {
         ...extraHeaders,
@@ -57,6 +66,33 @@ export async function fetchRaw(
     }
 
     return response;
+}
+
+// Same-origin BFF fetch. The browser sends the HttpOnly session cookie; callers
+// must not attach bearer tokens here.
+export async function fetchCsApi<T>(
+    endpoint: string,
+    options: RequestInit = {}
+): Promise<T> {
+    const response = await fetch(`/api/cs${endpoint}`, {
+        ...options,
+        credentials: 'same-origin',
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers,
+        },
+    });
+
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+        throw new ApiError(response.status, error.error || error.message || 'Request failed', error);
+    }
+
+    if (response.status === 204) {
+        return {} as T;
+    }
+
+    return response.json();
 }
 
 // Helper function for JSON API calls
