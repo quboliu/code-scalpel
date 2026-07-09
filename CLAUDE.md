@@ -9,11 +9,15 @@ npm run dev          # Next.js dev server (:3000)
 npm run build        # Production build (standalone output)
 npm run lint         # ESLint (next lint)
 npm run typecheck    # tsc --noEmit (must pass before commit)
-npm run test         # Vitest run (108 files, jsdom)
+npm run test         # Vitest run (jsdom)
 npm run test:watch   # Vitest watch mode
 npm run check        # lint + typecheck + test combined
+npm run gate         # Full pre-push gate: lint + typecheck + OpenAPI drift + test + build
+npm run hooks:install  # Configure Git pre-push hook to run npm run gate
 npm run gen:api      # Regenerate OpenAPI types from openapi/openapi.yaml → src/lib/api-types.gen.ts
 ```
+
+After a fresh clone, run `npm run hooks:install`. `npm run gate` is the required pre-push quality gate; `npm run check` remains the faster local loop.
 
 Run a single test file: `npx vitest run src/__tests__/path/to/test.ts`
 
