@@ -56,7 +56,7 @@ coverage_ratchet() {
 step "sync Go version"
 bash scripts/sync-go-version.sh --check
 
-step "check workbench naming"
+step "check legacy naming freeze"
 bash scripts/check-workbench-naming.sh
 
 step "check OpenAPI drift"

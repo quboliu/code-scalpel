@@ -62,3 +62,4 @@ scripts/workbench-doc-preset-smoke.mjs	5	test_or_script_legacy	legacy smoke scri
 scripts/workbench-doc-publish-smoke.mjs	8	test_or_script_legacy	legacy smoke script
 scripts/workbench-doc-smoke.mjs	12	test_or_script_legacy	legacy smoke script
 scripts/workbench-doc-template-smoke.mjs	8	test_or_script_legacy	legacy smoke script
+scripts/gate.sh	1	test_or_script_legacy	本地 gate 调用命名冻结脚本路径
