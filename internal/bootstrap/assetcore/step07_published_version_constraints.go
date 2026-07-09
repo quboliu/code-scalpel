@@ -47,7 +47,7 @@ func stepPublishedVersionConstraints(tx *gorm.DB) error {
 }
 
 func migratePublishedVersionConstraints(tx *gorm.DB) error {
-	dialect := tx.Dialector.Name()
+	dialect := tx.Name()
 	for _, ref := range publishedVersionRefs {
 		if !tx.Migrator().HasColumn(ref.Table, "published_version_id") {
 			return fmt.Errorf("assetcore: %s.published_version_id missing", ref.Table)

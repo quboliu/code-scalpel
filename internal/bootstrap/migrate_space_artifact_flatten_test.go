@@ -81,13 +81,13 @@ func TestLegacyArtifactPathRe(t *testing.T) {
 		"artifacts/" + u + "/diagram/architecture-overview.mmd",
 	}
 	no := []string{
-		"artifacts/lexicon.md",                  // 已平铺
-		"artifacts/lexicon.v1.md",               // 归档位
-		"artifacts/" + u + "/custom/note.md",    // 非产物三轨
-		"docs/" + u + "/lexicon/lexicon.md",     // 非 artifacts 前缀
-		"artifacts/not-a-uuid/lexicon/x.md",     // 非 UUID 段
-		"artifacts/" + u + "/lexicon/sub/x.md",  // 超过三层
-		"profile-card.md",                       // 根路径产物
+		"artifacts/lexicon.md",                 // 已平铺
+		"artifacts/lexicon.v1.md",              // 归档位
+		"artifacts/" + u + "/custom/note.md",   // 非产物三轨
+		"docs/" + u + "/lexicon/lexicon.md",    // 非 artifacts 前缀
+		"artifacts/not-a-uuid/lexicon/x.md",    // 非 UUID 段
+		"artifacts/" + u + "/lexicon/sub/x.md", // 超过三层
+		"profile-card.md",                      // 根路径产物
 	}
 	for _, p := range yes {
 		if !legacyArtifactPathRe.MatchString(p) {
@@ -103,8 +103,8 @@ func TestLegacyArtifactPathRe(t *testing.T) {
 
 func TestCanonicalNameOf(t *testing.T) {
 	cases := map[string]string{
-		"artifacts/lexicon.v3.md":  "artifacts/lexicon.md",
-		"artifacts/lexicon.md":     "artifacts/lexicon.md",
+		"artifacts/lexicon.v3.md":   "artifacts/lexicon.md",
+		"artifacts/lexicon.md":      "artifacts/lexicon.md",
 		"artifacts/symbols.v12.csv": "artifacts/symbols.csv",
 	}
 	for in, want := range cases {

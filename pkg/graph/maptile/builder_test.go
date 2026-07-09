@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"testing"
 
-
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout/layouttest"
 )

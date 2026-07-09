@@ -497,7 +497,7 @@ func looksLikeImageSize(value string) bool {
 		return false
 	}
 	for _, r := range value {
-		if !(unicode.IsDigit(r) || r == 'x' || r == '*') {
+		if !unicode.IsDigit(r) && r != 'x' && r != '*' {
 			return false
 		}
 	}

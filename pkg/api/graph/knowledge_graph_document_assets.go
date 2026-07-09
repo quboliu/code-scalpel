@@ -29,7 +29,8 @@ func documentKnowledgeAssets(documents []CardsUaDocumentAsset, index cardsUaKnow
 	edges := make([]CardsUaKnowledgeEdge, 0, len(documents))
 	seen := map[string]struct{}{}
 
-	for _, doc := range documents {
+	for i := range documents {
+		doc := documents[i]
 		node := documentKnowledgeNode(doc)
 		if node.ID == "" {
 			continue

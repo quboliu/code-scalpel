@@ -204,7 +204,6 @@ func computeTerritories(buildingRects map[string]layout.Rect, pkgOfFile map[stri
 	return territoryResult{pkg: extract(pkgEdges, pkgIDs), file: extract(fileEdges, fileIDs)}
 }
 
-const symbolGridN = 72      // 符号级 territory 每文件局部栅格分辨率（够分辨符号又不爆点数；配 simplify 控体积）
 const symbolChaikin = 2     // 符号环 Chaikin 平滑迭代（比省/国少一档，压点数）
 const symbolSimplify = 0.75 // 符号环简化容差 = 此倍格宽（塌掉楼梯直段，5930 环防 geojson 爆炸）
 
@@ -618,7 +617,6 @@ func labelMinZoom(ringWorldW float64, labelLen int, projScale float64) float64 {
 	if degW <= 0 {
 		return 0
 	}
-	// 岛屏幕宽 = degW * 512 * 2^z / 360 >= labelLen*charPx*safety
 	need := float64(labelLen) * charPx * safety * 360 / (degW * 512)
 	if need <= 1 {
 		return 0

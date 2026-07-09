@@ -124,7 +124,8 @@ func (s *Service) ListActiveSessions(userID uuid.UUID, currentSessionID *uuid.UU
 		return nil, err
 	}
 	out := make([]SessionInfo, 0, len(sessions))
-	for _, session := range sessions {
+	for i := range sessions {
+		session := sessions[i]
 		out = append(out, sessionInfo(session, currentSessionID))
 	}
 	return out, nil

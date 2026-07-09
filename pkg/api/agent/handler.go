@@ -1067,7 +1067,8 @@ func (h *Handler) ListAllMemoriesHandler(c *gin.Context) {
 		source := strings.TrimSpace(c.Query("source"))
 		if source != "" {
 			filtered := memories[:0]
-			for _, mem := range memories {
+			for i := range memories {
+				mem := memories[i]
 				if string(mem.Source) == source {
 					filtered = append(filtered, mem)
 				}
@@ -1091,7 +1092,8 @@ func (h *Handler) ListAllMemoriesHandler(c *gin.Context) {
 
 func pgMemoryResponses(memories []memorycore.Memory) []pgMemoryResponse {
 	out := make([]pgMemoryResponse, len(memories))
-	for i, mem := range memories {
+	for i := range memories {
+		mem := memories[i]
 		projectID := ""
 		if mem.ProjectID != nil {
 			projectID = mem.ProjectID.String()

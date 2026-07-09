@@ -87,7 +87,8 @@ func (s *Service) SearchGraphEntities(ctx context.Context, projectID, userID uui
 		return nil, err
 	}
 	respItems := make([]GraphSearchItem, 0, len(items))
-	for _, item := range items {
+	for i := range items {
+		item := items[i]
 		respItems = append(respItems, GraphSearchItem{
 			ElementID:     item.ID,
 			Name:          item.Name,

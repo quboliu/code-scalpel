@@ -239,14 +239,16 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 		return nil, QualityStats{}, err
 	}
 	candidateByTerm := map[string]Candidate{}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		candidateByTerm[strings.ToLower(candidate.Term)] = candidate
 	}
 	anchors := newCandidateEvidenceIndex(candidates)
 	structuralAnchors := newProjectStructuralEvidenceIndex(candidates)
 	out := make([]NormalizedTerm, 0, len(terms))
 	var quality QualityStats
-	for _, term := range terms {
+	for i := range terms {
+		term := terms[i]
 		term.Term = normalizeTerm(term.Term)
 		term.Definition = strings.TrimSpace(term.Definition)
 		term.Usage = strings.TrimSpace(term.Usage)
@@ -315,7 +317,8 @@ func (n *Normalizer) providerAvailable() bool {
 
 func deterministicNormalizedTerms(candidates []Candidate, options normalizeOptions, fallbackBudget *int) ([]NormalizedTerm, QualityStats) {
 	candidateByTerm := map[string]Candidate{}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		term := normalizeTerm(candidate.Term)
 		if term == "" {
 			continue
@@ -327,7 +330,8 @@ func deterministicNormalizedTerms(candidates []Candidate, options normalizeOptio
 	order := []string{}
 	var quality QualityStats
 	structuralAnchors := newProjectStructuralEvidenceIndex(candidates)
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		term := normalizeTerm(candidate.Term)
 		if !validTerm(term) {
 			quality.AddDrop("deterministic_invalid_term")
@@ -504,10 +508,7 @@ func shouldFallbackLexiconNormalizationError(err error) bool {
 		return true
 	}
 	var fallbackErr *lexiconFallbackError
-	if errors.As(err, &fallbackErr) {
-		return true
-	}
-	return false
+	return errors.As(err, &fallbackErr)
 }
 
 func lexiconFallbackReason(err error) string {
@@ -543,7 +544,8 @@ func newCandidateEvidenceIndex(candidates []Candidate) candidateEvidenceIndex {
 		anchors: map[string]bool{},
 		sources: map[string]bool{},
 	}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		index.anchors[strings.ToLower(normalizeTerm(candidate.Term))] = true
 		for _, ev := range candidate.Evidence {
 			if ev.NodeID != "" {
@@ -570,7 +572,8 @@ func newProjectStructuralEvidenceIndex(candidates []Candidate) candidateEvidence
 		anchors: map[string]bool{},
 		sources: map[string]bool{},
 	}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		structural := false
 		for _, ev := range candidate.Evidence {
 			if ev.Source == "graph_topology" || ev.Source == "module_concept" {
@@ -849,7 +852,8 @@ func bucketCandidates(candidates []Candidate, bucketLimit int) [][]Candidate {
 		bucketLimit = DefaultBucketLimit
 	}
 	grouped := make(map[string][]Candidate)
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		key := candidate.Scope + "\x00" + candidate.ScopeRef
 		grouped[key] = append(grouped[key], candidate)
 	}

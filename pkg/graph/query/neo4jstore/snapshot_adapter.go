@@ -40,7 +40,8 @@ func mapSnapshots(in []neo4jclient.Snapshot) []query.Snapshot {
 		return nil
 	}
 	out := make([]query.Snapshot, 0, len(in))
-	for _, snap := range in {
+	for i := range in {
+		snap := in[i]
 		out = append(out, query.Snapshot{
 			ID:              snap.ID,
 			ProjectID:       snap.ProjectID,

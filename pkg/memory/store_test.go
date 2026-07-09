@@ -18,10 +18,15 @@ import (
 
 func newTestStore(t *testing.T, provider EmbeddingProvider) (*Store, *gorm.DB) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("sqlite db handle: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(1)
 	createMemoryTestTable(t, db)
 	return NewStore(db, provider), db
 }
@@ -92,7 +97,7 @@ func TestStoreVectorSearchThenConfirmedPriority(t *testing.T) {
 	provider := &fakeEmbeddingProvider{vectors: map[string][]float32{
 		"query": vector1024(1, 0),
 	}}
-	store, db := newTestStore(t, provider)
+	store, db := newTestStore(t, nil)
 	ctx := context.Background()
 	owner := uuid.New()
 
@@ -128,6 +133,7 @@ func TestStoreVectorSearchThenConfirmedPriority(t *testing.T) {
 		t.Fatalf("seed far embedding: %v", err)
 	}
 
+	store.provider = provider
 	got, err := store.Search(ctx, Query{OwnerID: owner, Scope: ScopeUser, Text: "query", Limit: 10})
 	if err != nil {
 		t.Fatalf("vector search: %v", err)

@@ -12,11 +12,6 @@ import (
 
 const annotationGroundingPrefix = "【画布批注理解】"
 
-type drawioNode struct {
-	ID    string
-	Label string
-}
-
 type drawioCell struct {
 	ID    string
 	Label string
@@ -91,17 +86,6 @@ func parseDrawioCells(source string) map[string]drawioCell {
 		}
 	}
 	return cells
-}
-
-func parseDrawioNodes(source string) []drawioNode {
-	cellMap := parseDrawioCells(source)
-	nodes := make([]drawioNode, 0, len(cellMap))
-	for _, cell := range cellMap {
-		if cell.Kind == "vertex" && strings.TrimSpace(cell.Label) != "" {
-			nodes = append(nodes, drawioNode{ID: cell.ID, Label: cell.Label})
-		}
-	}
-	return nodes
 }
 
 func classifyDrawioCell(cell rawDrawioCell, childCount int) string {

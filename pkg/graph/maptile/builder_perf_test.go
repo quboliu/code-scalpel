@@ -134,12 +134,12 @@ func TestBuildRespectsContextCancel(t *testing.T) {
 	_, err := runLiveBuild(t, ctx, res, g)
 	elapsed := time.Since(start)
 	if err == nil {
-		t.Fatal("expected error on cancelled ctx, got nil")
+		t.Fatal("expected error on canceled ctx, got nil")
 	}
 	if elapsed > 5*time.Second {
 		t.Fatalf("Build ignored ctx cancel: ran %s before returning", elapsed)
 	}
-	t.Logf("pre-cancelled Build returned in %s: %v", elapsed, err)
+	t.Logf("pre-canceled Build returned in %s: %v", elapsed, err)
 
 	// 二：超短 deadline 在产线运行中途到期，断言仍秒级返回 error（堵根因 1 的循环
 	// 内取消路径，而非仅入口护栏）。

@@ -202,6 +202,12 @@ P 级（数据库结构 / 公共接口 / 鉴权 / 支付订单 / 生产配置 / 
 
 项目专用工具 `tests/graphtest`（语义产物契约断言库）+ 覆盖率棘轮（`.github/coverage-floor` 只升不降）。完整分层、命令速查、backlog 见入口文档。
 
+### 本地质量门
+
+- 新克隆或重新设置本地 Git 配置后，必须执行 `make hooks`，将 `core.hooksPath` 指向 `scripts/hooks`。
+- `make gate` 是提交/推送前的唯一后端本地质量门，覆盖不依赖外部栈的 CI 门：Go 版本同步、Workbench 命名冻结、OpenAPI 漂移、`go vet`、`golangci-lint run`、三二进制构建、`go test -coverprofile` 与 `.github/coverage-floor` 覆盖率棘轮。
+- `scripts/hooks/pre-push` 默认调用 `make gate`；如确需 `git push --no-verify`，必须在 PR 或 commit 说明理由。
+
 ---
 
 ## 调试纪律

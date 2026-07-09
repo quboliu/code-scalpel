@@ -21,8 +21,8 @@ func ExportMarkdown(terms []models.LexiconTerm) (string, error) {
 	b.WriteString("## Terms\n\n")
 	b.WriteString("| term | category | definition | usage | aliases | domain | scope | scope_ref | evidence |\n")
 	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
-	for _, term := range terms {
-		row, err := exportRow(term)
+	for i := range terms {
+		row, err := exportRow(&terms[i])
 		if err != nil {
 			return "", err
 		}
@@ -56,8 +56,8 @@ func ExportCSV(terms []models.LexiconTerm) ([]byte, error) {
 	if err := w.Write(exportColumns); err != nil {
 		return nil, err
 	}
-	for _, term := range terms {
-		row, err := exportRow(term)
+	for i := range terms {
+		row, err := exportRow(&terms[i])
 		if err != nil {
 			return nil, err
 		}
@@ -85,8 +85,8 @@ func ExportSymbolsMarkdown(terms []models.LexiconTerm) (string, error) {
 	b.WriteString("# 符号册\n\n")
 	b.WriteString("| term | definition | scope | scope_ref | evidence |\n")
 	b.WriteString("| --- | --- | --- | --- | --- |\n")
-	for _, term := range terms {
-		row, err := exportRow(term)
+	for i := range terms {
+		row, err := exportRow(&terms[i])
 		if err != nil {
 			return "", err
 		}
@@ -112,8 +112,8 @@ func ExportSymbolsCSV(terms []models.LexiconTerm) ([]byte, error) {
 	if err := w.Write(symbolExportColumns); err != nil {
 		return nil, err
 	}
-	for _, term := range terms {
-		row, err := exportRow(term)
+	for i := range terms {
+		row, err := exportRow(&terms[i])
 		if err != nil {
 			return nil, err
 		}
@@ -133,7 +133,8 @@ func ExportSymbolsCSV(terms []models.LexiconTerm) ([]byte, error) {
 
 func filterTermsByEntryKind(terms []models.LexiconTerm, entryKind string) []models.LexiconTerm {
 	out := make([]models.LexiconTerm, 0, len(terms))
-	for _, term := range terms {
+	for i := range terms {
+		term := terms[i]
 		kind := strings.TrimSpace(term.EntryKind)
 		if entryKind == models.LexiconEntryKindConcept && kind == "" {
 			out = append(out, term)
@@ -153,7 +154,8 @@ func writeReconstructionPrompts(b *strings.Builder, terms []models.LexiconTerm) 
 		return
 	}
 	current := ""
-	for _, term := range terms {
+	for i := range terms {
+		term := terms[i]
 		key := term.Scope + ": " + term.ScopeRef
 		if key != current {
 			if current != "" {
@@ -174,7 +176,7 @@ func writeReconstructionPrompts(b *strings.Builder, terms []models.LexiconTerm) 
 	b.WriteString("\n\n")
 }
 
-func exportRow(term models.LexiconTerm) (map[string]string, error) {
+func exportRow(term *models.LexiconTerm) (map[string]string, error) {
 	aliases, err := compactJSONArray(term.Aliases)
 	if err != nil {
 		return nil, fmt.Errorf("term %s aliases: %w", term.Term, err)

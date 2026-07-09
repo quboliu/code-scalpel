@@ -99,7 +99,8 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 				Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
 			}, "CONTAINS")
 
-			for _, m := range s.Methods {
+			for i := range s.Methods {
+				m := s.Methods[i]
 				methodID := methodNodeID(pkg.PkgPath, s.Name, m.Name)
 				addNode(&irv1.Node{
 					Id:            methodID,
@@ -192,7 +193,8 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 		}
 
 		// Convert functions
-		for _, f := range pkg.Functions {
+		for i := range pkg.Functions {
+			f := pkg.Functions[i]
 			funcNodeID := functionNodeID(pkg.PkgPath, f.Name)
 			addNode(&irv1.Node{
 				Id:            funcNodeID,
@@ -282,7 +284,8 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 			}, "CONTAINS")
 
 			// DEFINES edges for methods
-			for _, m := range nt.Methods {
+			for i := range nt.Methods {
+				m := nt.Methods[i]
 				methodID := methodNodeID(pkg.PkgPath, nt.Name, m.Name)
 				addNode(&irv1.Node{
 					Id:            methodID,
@@ -508,7 +511,8 @@ func methodNodeProperties(receiver string, method FunctionInfo) map[string]strin
 
 func countPromotedMethods(methods []FunctionInfo) int {
 	count := 0
-	for _, method := range methods {
+	for i := range methods {
+		method := methods[i]
 		if method.Promoted {
 			count++
 		}

@@ -197,7 +197,8 @@ func (s *GormMermaidBackfillStore) ListAIGeneratedMermaidDiagrams(ctx context.Co
 		return nil, err
 	}
 	out := make([]MermaidBackfillDiagram, 0, len(rows))
-	for _, row := range rows {
+	for i := range rows {
+		row := rows[i]
 		out = append(out, MermaidBackfillDiagram{
 			ID:              row.ID,
 			Name:            row.Name,

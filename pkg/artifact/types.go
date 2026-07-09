@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -324,11 +323,6 @@ func truncateError(err error) string {
 	}
 	runes := []rune(msg)
 	return string(runes[:1000])
-}
-
-func utcNowPtr() *time.Time {
-	now := time.Now().UTC()
-	return &now
 }
 
 type EmbeddingGraph interface {

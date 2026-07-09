@@ -28,7 +28,8 @@ func BuildCardsUaSemanticAssets(terms []models.LexiconTerm, insights *GraphInsig
 	nodes := make([]CardsUaKnowledgeNode, 0, len(terms)+len(documents)+32)
 	edges := make([]CardsUaKnowledgeEdge, 0, len(terms)+len(documents)+64)
 
-	for _, term := range terms {
+	for i := range terms {
+		term := terms[i]
 		node := lexiconTermKnowledgeNode(term)
 		if strings.TrimSpace(node.ID) == "" {
 			continue
@@ -88,12 +89,14 @@ func MergeCardsUaSemanticAssets(base *CardsUaKnowledgeGraphResponse, assets Card
 	out.Tour = append([]CardsUaTourStep(nil), base.Tour...)
 
 	nodeIDs := make(map[string]struct{}, len(out.Nodes)+len(assets.Nodes))
-	for _, node := range out.Nodes {
+	for i := range out.Nodes {
+		node := out.Nodes[i]
 		if strings.TrimSpace(node.ID) != "" {
 			nodeIDs[node.ID] = struct{}{}
 		}
 	}
-	for _, node := range assets.Nodes {
+	for i := range assets.Nodes {
+		node := assets.Nodes[i]
 		if strings.TrimSpace(node.ID) == "" {
 			continue
 		}
@@ -134,7 +137,8 @@ func MergeCardsUaSemanticAssets(base *CardsUaKnowledgeGraphResponse, assets Card
 	})
 	if len(out.Layers) > 0 {
 		out.Layers[0].NodeIDs = make([]string, 0, len(out.Nodes))
-		for _, node := range out.Nodes {
+		for i := range out.Nodes {
+			node := out.Nodes[i]
 			out.Layers[0].NodeIDs = append(out.Layers[0].NodeIDs, node.ID)
 		}
 	}
@@ -155,7 +159,8 @@ func newCardsUaKnowledgeIndex(graph *CardsUaKnowledgeGraphResponse) cardsUaKnowl
 	if graph == nil {
 		return index
 	}
-	for _, node := range graph.Nodes {
+	for i := range graph.Nodes {
+		node := graph.Nodes[i]
 		if strings.TrimSpace(node.ID) == "" {
 			continue
 		}

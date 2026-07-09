@@ -69,10 +69,10 @@ func buildFileGraph(nodes map[string]Node, edges []Edge) fileGraph {
 
 	// Pass 1：分区。楼只来自 File 节点；包是区标签候选；其余皆符号（z3 房间），暂存待归属。
 	for _, n := range nodes {
-		switch {
-		case n.Kind == KindPackage || n.Kind == KindModule:
+		switch n.Kind {
+		case KindPackage, KindModule:
 			packageNodes = append(packageNodes, n)
-		case n.Kind == KindFile:
+		case KindFile:
 			key := canonicalFile(n)
 			g := groups[key]
 			if g == nil {
@@ -112,10 +112,10 @@ func buildFileGraph(nodes map[string]Node, edges []Edge) fileGraph {
 
 	// fileKeyOf 把任意边端点节点映射到其文件街区键（"" = 跳过：包 / 未归属符号 / 无街区文件）。
 	fileKeyOf := func(n Node) string {
-		switch {
-		case n.Kind == KindPackage || n.Kind == KindModule:
+		switch n.Kind {
+		case KindPackage, KindModule:
 			return ""
-		case n.Kind == KindFile:
+		case KindFile:
 			if k, ok := fileKeyByNodeID[n.ID]; ok {
 				return k
 			}

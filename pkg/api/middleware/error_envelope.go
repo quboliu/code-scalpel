@@ -39,7 +39,7 @@ func ErrorEnvelope() gin.HandlerFunc {
 			payload = []byte(`{"request_id":"` + envelope.RequestID + `","trace_id":"` + envelope.TraceID + `","code":"internal_error","message":"Internal server error","details":null}`)
 		}
 
-		header := writer.ResponseWriter.Header()
+		header := writer.Header()
 		header.Set("Content-Type", "application/json; charset=utf-8")
 		header.Set(HeaderRequestID, envelope.RequestID)
 		header.Set(HeaderTraceID, envelope.TraceID)
@@ -97,7 +97,15 @@ func (w *errorEnvelopeWriter) Write(data []byte) (int, error) {
 }
 
 func (w *errorEnvelopeWriter) WriteString(s string) (int, error) {
-	return w.Write([]byte(s))
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.capture {
+		return w.body.WriteString(s)
+	}
+	n, err := w.ResponseWriter.WriteString(s)
+	w.size += n
+	return n, err
 }
 
 func (w *errorEnvelopeWriter) Status() int {

@@ -1013,18 +1013,6 @@ func (l fakeProjectInfoLoader) LoadProjectInfo(ctx context.Context, projectID uu
 	return project, nil
 }
 
-type fakeProjectStructureLoader struct {
-	structure ProjectStructure
-	err       error
-}
-
-func (l fakeProjectStructureLoader) LoadProjectStructure(ctx context.Context, projectID uuid.UUID) (ProjectStructure, error) {
-	if l.err != nil {
-		return ProjectStructure{}, l.err
-	}
-	return l.structure, nil
-}
-
 type fakeProjectEvidenceLoader struct {
 	evidence ProjectEvidence
 	err      error

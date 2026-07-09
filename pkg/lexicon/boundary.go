@@ -95,7 +95,8 @@ func normalizeCandidateForBoundary(candidate Candidate, boundary projectBoundary
 
 func inferBoundaryFromCandidates(candidates []Candidate) projectBoundary {
 	candidatesByRoot := map[string]int{}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		dir := ""
 		for _, ev := range candidate.Evidence {
 			file := normalizeProjectPath(ev.File)

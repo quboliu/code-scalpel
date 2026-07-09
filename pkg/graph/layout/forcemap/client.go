@@ -102,11 +102,11 @@ type respNode struct {
 }
 
 type respCommunity struct {
-	ID      string  `json:"id"`
-	W       float64 `json:"w"`
-	H       float64 `json:"h"`
-	CX      float64 `json:"cx"`
-	CY      float64 `json:"cy"`
+	ID string  `json:"id"`
+	W  float64 `json:"w"`
+	H  float64 `json:"h"`
+	CX float64 `json:"cx"`
+	CY float64 `json:"cy"`
 }
 
 type response struct {

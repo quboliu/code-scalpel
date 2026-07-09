@@ -44,12 +44,12 @@ func profileSectionSpecs() []sectionSpec {
 		{
 			key: "positioning", title: "项目定位与适用场景",
 			instruction: "用 2-4 段说明项目是什么、解决什么问题、适用场景；只陈述证据能支撑的定位，不照搬作者自述。每段末尾给出支撑该判断的源码引注。",
-			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceSummary(e) },
+			evidenceOf:  sectionEvidenceSummary,
 		},
 		{
 			key: "architecture", title: "架构总览",
 			instruction:  "概述系统分层与核心子系统，并解读下方架构图（包/模块拓扑、跨包关系）。架构图必须原样嵌入本节。",
-			evidenceOf:   func(e ProjectEvidence) string { return sectionEvidenceArchitecture(e) },
+			evidenceOf:   sectionEvidenceArchitecture,
 			needsDiagram: true,
 		},
 		{
@@ -60,7 +60,7 @@ func profileSectionSpecs() []sectionSpec {
 		{
 			key: "types", title: "类型关系与数据模型",
 			instruction:       "解读下方 UML 类图所示的核心类型关系（接口实现 implements / 内嵌 embeds / 组合）：说明关键类型的职责、接口契约与多态/复用结构。类图必须原样嵌入本节；只解读图中确有的类型与关系，不臆造字段。",
-			evidenceOf:        func(e ProjectEvidence) string { return sectionEvidenceTypeRelations(e) },
+			evidenceOf:        sectionEvidenceTypeRelations,
 			needsClassDiagram: true,
 			// 仅当存在类型关系（类图非空）时出节，避免无 OO 结构的项目产出空壳。
 			condition: func(in profileInput) bool { return strings.TrimSpace(in.classDiagram) != "" },
@@ -68,7 +68,7 @@ func profileSectionSpecs() []sectionSpec {
 		{
 			key: "interfaces", title: "对外接口与边界",
 			instruction: "基于下方图谱确认的导出接口（契约）与导出入口函数，说明项目对外暴露的能力边界、关键接口契约与公开入口；若检索源码中出现 HTTP 路由 / CLI 命令等对外端点，可引用并标注 file:line，但**不得臆造证据未含的端点**。",
-			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceInterfaceBoundary(e) },
+			evidenceOf:  sectionEvidenceInterfaceBoundary,
 			needsSource: true,
 			// 仅当存在导出接口或入口函数时出节（条件出节，非 planner）。
 			condition: func(in profileInput) bool {
@@ -79,30 +79,30 @@ func profileSectionSpecs() []sectionSpec {
 		{
 			key: "flows", title: "核心运行链路与关键入口",
 			instruction:      "梳理 2-4 条核心运行链路与关键入口（如 main / 高扇出函数）；对关键步骤**嵌入上方真实源码的关键片段（```代码块）**并标注 file:line 佐证；结合本节后自动附的调用链图说明执行路径；入口未在证据中确认则写明。",
-			evidenceOf:       func(e ProjectEvidence) string { return sectionEvidenceFlows(e) },
+			evidenceOf:       sectionEvidenceFlows,
 			needsSource:      true,
 			needsFlowDiagram: true,
 		},
 		{
 			key: "deepdive", title: "重要包、函数与调用热点",
 			instruction: "深入剖析最重要的包与函数（按调用热点）：每个重点至少**嵌入一段上方真实源码的关键片段（```代码块）**，结合该片段说明设计意图与实现要点，并标注 file:line。",
-			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceHotspots(e) },
+			evidenceOf:  sectionEvidenceHotspots,
 			needsSource: true,
 		},
 		{
 			key: "quality", title: "模块耦合、复杂度与维护风险",
 			instruction: "基于耦合（afferent/efferent/instability）与高复杂度函数证据，给出维护风险判断；证据为空写「未在当前证据中确认」。",
-			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceQuality(e) },
+			evidenceOf:  sectionEvidenceQuality,
 		},
 		{
 			key: "reading", title: "新人阅读路线",
 			instruction: "给初次接触者一条由浅入深的阅读路线（从入口/核心包到热点实现），3-6 步；每一步给出应打开的源码引注。",
-			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceHotspots(e) },
+			evidenceOf:  sectionEvidenceHotspots,
 		},
 		{
 			key: "questions", title: "可继续深挖的问题清单",
 			instruction: "列出 3-6 个基于当前证据值得继续深挖的问题（设计取舍、风险点、未确认项），可引用 file:line。",
-			evidenceOf:  func(e ProjectEvidence) string { return sectionEvidenceSummary(e) },
+			evidenceOf:  sectionEvidenceSummary,
 			needsSource: true,
 		},
 	}

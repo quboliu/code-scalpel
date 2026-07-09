@@ -83,7 +83,8 @@ func mapEntitySummaries(in []neo4jclient.EntitySummary) []query.EntitySummary {
 		return nil
 	}
 	out := make([]query.EntitySummary, 0, len(in))
-	for _, item := range in {
+	for i := range in {
+		item := in[i]
 		out = append(out, mapEntitySummary(item))
 	}
 	return out

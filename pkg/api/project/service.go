@@ -177,7 +177,8 @@ func (s *Service) ListWithFilter(userID uuid.UUID, filter ListProjectsQuery) ([]
 		return nil, 0, err
 	}
 	items := make([]ProjectListItem, 0, len(projects))
-	for _, project := range projects {
+	for i := range projects {
+		project := projects[i]
 		meta := metadata[project.ID]
 		if meta.AnalysisStatus == "" {
 			meta.AnalysisStatus = "none"
@@ -218,7 +219,8 @@ func (s *Service) loadProjectListMetadata(ctx context.Context, projects []models
 		return result, nil
 	}
 	ids := make([]uuid.UUID, 0, len(projects))
-	for _, project := range projects {
+	for i := range projects {
+		project := projects[i]
 		ids = append(ids, project.ID)
 		result[project.ID] = ProjectListMetadata{
 			AnalysisStatus: "none",
@@ -236,7 +238,8 @@ func (s *Service) loadProjectListMetadata(ctx context.Context, projects []models
 	if err := s.addInsightMetadata(ctx, result, ids); err != nil {
 		return nil, err
 	}
-	for id, meta := range result {
+	for id := range result {
+		meta := result[id]
 		if meta.Stats.Files == 0 && meta.FileCount > 0 {
 			meta.Stats.Files = meta.FileCount
 		}
@@ -257,7 +260,8 @@ func (s *Service) addJobMetadata(ctx context.Context, result map[uuid.UUID]Proje
 		return err
 	}
 	seen := map[uuid.UUID]bool{}
-	for _, job := range jobs {
+	for i := range jobs {
+		job := jobs[i]
 		if seen[job.ProjectID] {
 			continue
 		}
@@ -281,7 +285,8 @@ func (s *Service) addFingerprintMetadata(ctx context.Context, result map[uuid.UU
 		}
 		return err
 	}
-	for _, row := range rows {
+	for i := range rows {
+		row := rows[i]
 		meta := result[row.ProjectID]
 		if meta.Languages == nil {
 			meta.Languages = map[string]int{}
@@ -309,7 +314,8 @@ func (s *Service) addInsightMetadata(ctx context.Context, result map[uuid.UUID]P
 		return err
 	}
 	seen := map[uuid.UUID]bool{}
-	for _, snapshot := range snapshots {
+	for i := range snapshots {
+		snapshot := snapshots[i]
 		if seen[snapshot.ProjectID] {
 			continue
 		}

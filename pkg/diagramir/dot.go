@@ -6,10 +6,6 @@ import (
 	"strings"
 )
 
-func irToDOT(ir *IR) string {
-	return BuildDOT(ir)
-}
-
 // BuildDOT converts IR into a deterministic DOT graph for Graphviz layout.
 func BuildDOT(ir *IR) string {
 	var b strings.Builder
@@ -65,9 +61,10 @@ func BuildDOT(ir *IR) string {
 		if e.Kind == EdgeKindDashed || e.Kind == EdgeKindDependency {
 			attrs = append(attrs, "style="+dotString("dashed"))
 		}
-		if e.Dir == EdgeDirNone {
+		switch e.Dir {
+		case EdgeDirNone:
 			attrs = append(attrs, "dir="+dotString("none"))
-		} else if e.Dir == EdgeDirBoth {
+		case EdgeDirBoth:
 			attrs = append(attrs, "dir="+dotString("both"))
 		}
 		if len(attrs) > 0 {

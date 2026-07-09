@@ -38,7 +38,8 @@ func (w *ConclusionMemoryWriter) WriteIfComplete(ctx context.Context, projectID 
 		return false, fmt.Errorf("list artifact runs: %w", err)
 	}
 	byTrack := make(map[models.ArtifactTrack]models.ArtifactRun, len(runs))
-	for _, run := range runs {
+	for i := range runs {
+		run := runs[i]
 		byTrack[run.Track] = run
 	}
 	for _, track := range AllTracks {
@@ -192,7 +193,7 @@ func artifactConclusionKey(projectID uuid.UUID, analysisVersion string) string {
 }
 
 func conclusionKeyWhere(db *gorm.DB, key string) (string, []any) {
-	if db != nil && db.Dialector.Name() == "postgres" {
+	if db != nil && db.Name() == "postgres" {
 		return "meta->>'artifact_conclusion_key' = ?", []any{key}
 	}
 	return "meta LIKE ?", []any{"%\"artifact_conclusion_key\":\"" + key + "\"%"}

@@ -70,7 +70,8 @@ func (d *Dispatcher) dispatchOne(ctx context.Context, event events.Event) error 
 	}
 	now := time.Now().UTC()
 	ownerCounts := map[uuid.UUID]int{}
-	for _, hook := range hooks {
+	for i := range hooks {
+		hook := hooks[i]
 		if !filterMatches(hook.Filter, event.Payload) {
 			continue
 		}

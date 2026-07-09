@@ -344,7 +344,8 @@ func buildCardsUaDomainTour(nodes []CardsUaDomainNode, edges []CardsUaDomainEdge
 		degree[edge.Target]++
 	}
 	byType := map[string][]CardsUaDomainNode{}
-	for _, node := range nodes {
+	for i := range nodes {
+		node := nodes[i]
 		byType[node.Type] = append(byType[node.Type], node)
 	}
 	steps := make([]CardsUaTourStep, 0, cardsUaDomainTourMaxSteps)
@@ -361,11 +362,12 @@ func buildCardsUaDomainTour(nodes []CardsUaDomainNode, edges []CardsUaDomainEdge
 		}
 		limit := min(len(group), 5)
 		nodeIDs := make([]string, 0, limit)
-		for _, node := range group[:limit] {
+		for i := range group[:limit] {
+			node := group[i]
 			nodeIDs = append(nodeIDs, node.ID)
 		}
 		steps = append(steps, CardsUaTourStep{
-			Title:          strings.Title(nodeType) + " overview",
+			Title:          cardsUaTitle(nodeType) + " overview",
 			Description:    "Review high-signal " + nodeType + " nodes in the domain graph.",
 			NodeIDs:        nodeIDs,
 			LanguageLesson: "DomainGraph is a read model over package, file, and relationship facts from Neo4j.",
@@ -538,7 +540,7 @@ func cardsUaDomainDisplayName(key string) string {
 		return "Unknown Domain"
 	}
 	for i, part := range parts {
-		parts[i] = strings.Title(strings.ReplaceAll(part, "_", " "))
+		parts[i] = cardsUaTitle(strings.ReplaceAll(part, "_", " "))
 	}
 	return strings.Join(parts, " / ")
 }

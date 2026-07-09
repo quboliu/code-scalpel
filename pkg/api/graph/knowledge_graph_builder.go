@@ -51,7 +51,8 @@ func BuildCardsUaKnowledgeGraph(project *models.Project, graph *GraphResponse) *
 	})
 
 	nodeIDsOrdered := make([]string, 0, len(nodes))
-	for _, node := range nodes {
+	for i := range nodes {
+		node := nodes[i]
 		nodeIDsOrdered = append(nodeIDsOrdered, node.ID)
 	}
 
@@ -368,7 +369,8 @@ func buildCardsUaKnowledgeTour(nodes []CardsUaKnowledgeNode, edges []CardsUaKnow
 	}
 
 	nodeByID := make(map[string]CardsUaKnowledgeNode, len(nodes))
-	for _, node := range nodes {
+	for i := range nodes {
+		node := nodes[i]
 		if strings.TrimSpace(node.ID) == "" {
 			continue
 		}
@@ -377,7 +379,8 @@ func buildCardsUaKnowledgeTour(nodes []CardsUaKnowledgeNode, edges []CardsUaKnow
 
 	primaryIDs := make([]string, 0, len(nodes))
 	conceptIDs := make([]string, 0, len(nodes))
-	for _, node := range nodes {
+	for i := range nodes {
+		node := nodes[i]
 		if isKnowledgeConceptLike(node) {
 			conceptIDs = append(conceptIDs, node.ID)
 			continue
@@ -451,7 +454,8 @@ func isKnowledgeConceptLike(node CardsUaKnowledgeNode) bool {
 
 func knowledgeNodeIDs(nodes []CardsUaKnowledgeNode) []string {
 	out := make([]string, 0, len(nodes))
-	for _, node := range nodes {
+	for i := range nodes {
+		node := nodes[i]
 		if strings.TrimSpace(node.ID) != "" {
 			out = append(out, node.ID)
 		}
@@ -590,7 +594,8 @@ func knowledgeTourNodePriority(node CardsUaKnowledgeNode) int {
 
 func knowledgeTourDegree(nodes []CardsUaKnowledgeNode, edges []CardsUaKnowledgeEdge) map[string]int {
 	out := make(map[string]int, len(nodes))
-	for _, node := range nodes {
+	for i := range nodes {
+		node := nodes[i]
 		out[node.ID] = 0
 	}
 	for _, edge := range edges {

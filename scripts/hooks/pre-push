@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "pre-push: running make gate"
+if ! make gate; then
+  cat >&2 <<'MSG'
+pre-push: make gate failed; push rejected.
+如确需绕过：git push --no-verify，但这违反工程纪律，请在 PR/commit 说明理由。
+MSG
+  exit 1
+fi

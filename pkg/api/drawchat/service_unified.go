@@ -301,7 +301,7 @@ func (s *Service) translateOne(ctx context.Context, ev agent.Event, engine strin
 		}
 
 	case "session_done":
-		// Finalisation hook. The loop's prose was streamed via text_delta; flush
+		// Finalization hook. The loop's prose was streamed via text_delta; flush
 		// what the fence filter held back. Safety net: if the turn produced no
 		// source.final but the model dumped a valid ```fenced``` diagram source
 		// in its reply, rescue it to the canvas as source.final and keep it out
@@ -394,7 +394,7 @@ func (s *Service) finalizeChatFilter(ctx context.Context, engine string, ts *tur
 // chatStreamFilter holds back ```fenced``` code blocks from the live chat.delta
 // stream so a model that wrongly dumps diagram source as a fence never shows the
 // raw source to the user. Prose outside fences streams live exactly as before
-// (no behaviour change when the reply is plain prose, e.g. the one-sentence
+// (no behavior change when the reply is plain prose, e.g. the one-sentence
 // explanation the prompt now mandates). Once a fence opener is seen, everything
 // from it onward is held until finalize, where the safety net decides whether to
 // rescue it to the canvas or restore it to the chat.

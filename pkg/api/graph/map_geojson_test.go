@@ -312,10 +312,10 @@ func TestBuildRoadNetwork(t *testing.T) {
 	var highway, street *geoFeature
 	for i := range feats {
 		f := &feats[i]
-		switch {
-		case f.ID == "highway:c0|c1":
+		switch f.ID {
+		case "highway:c0|c1":
 			highway = f
-		case f.ID == "street:pkg/a/foo.go|internal/x/q.go|structure":
+		case "street:pkg/a/foo.go|internal/x/q.go|structure":
 			street = f
 		}
 	}
@@ -920,7 +920,7 @@ func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *test
 	if sl.rank["hub"] != 0 {
 		t.Fatalf("高连接 hub rank=%d，期望 0", sl.rank["hub"])
 	}
-	if !(sl.rank["hub"] < sl.rank["mid"] && sl.rank["mid"] < sl.rank["low"] && sl.rank["low"] < sl.rank["cold"]) {
+	if sl.rank["hub"] >= sl.rank["mid"] || sl.rank["mid"] >= sl.rank["low"] || sl.rank["low"] >= sl.rank["cold"] {
 		t.Fatalf("rank 未按 degree 优先：hub=%d mid=%d low=%d cold=%d", sl.rank["hub"], sl.rank["mid"], sl.rank["low"], sl.rank["cold"])
 	}
 
@@ -937,7 +937,7 @@ func TestArrangeSymbolsByDegreeInProvinceRanksConnectedSymbolsNearCenter(t *test
 	if sl.nearestSpacing["mid"] <= 0 || math.IsInf(sl.nearestSpacing["mid"], 0) {
 		t.Fatalf("mid nearestSpacing = %.2f，期望有限正数", sl.nearestSpacing["mid"])
 	}
-	if !(sl.visibilityRank["hub"] > sl.visibilityRank["mid"] && sl.visibilityRank["mid"] > sl.visibilityRank["low"]) {
+	if sl.visibilityRank["hub"] <= sl.visibilityRank["mid"] || sl.visibilityRank["mid"] <= sl.visibilityRank["low"] {
 		t.Fatalf("visibilityRank 未按显示优先级递减：hub=%d mid=%d low=%d", sl.visibilityRank["hub"], sl.visibilityRank["mid"], sl.visibilityRank["low"])
 	}
 	for id, r := range sl.seed {

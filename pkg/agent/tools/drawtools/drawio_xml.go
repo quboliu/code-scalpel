@@ -474,7 +474,7 @@ func upsertXMLAttr(tag, name, value string) (string, error) {
 	if strings.HasSuffix(tag, "/>") {
 		insertAt = len(tag) - 2
 	}
-	return tag[:insertAt] + fmt.Sprintf(` %s="%s"`, name, escaped) + tag[insertAt:], nil
+	return tag[:insertAt] + fmt.Sprintf(` %s=%q`, name, escaped) + tag[insertAt:], nil
 }
 
 func replaceXMLAttrValue(tag, name, escapedValue string) (string, error) {

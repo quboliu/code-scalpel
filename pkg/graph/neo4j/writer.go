@@ -619,17 +619,6 @@ func (c *Client) cleanupUpsertMarkersBatch(ctx context.Context, projectID string
 	return result.(int), nil
 }
 
-func toInt64(v any) int64 {
-	switch val := v.(type) {
-	case int64:
-		return val
-	case int:
-		return int64(val)
-	default:
-		return 0
-	}
-}
-
 // ClearProject removes all existing graph data for a project.
 func (c *Client) ClearProject(ctx context.Context, projectID string, report func(WriteProgress)) error {
 	totalNodes, err := c.countProjectNodes(ctx, projectID)

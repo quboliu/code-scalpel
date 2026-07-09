@@ -69,7 +69,8 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 	if boundary.RootModule == "" {
 		boundary = inferBoundaryFromCandidates(graphCandidates)
 	}
-	for _, candidate := range graphCandidates {
+	for i := range graphCandidates {
+		candidate := graphCandidates[i]
 		normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
 		if ok {
 			addCandidate(merged, normalized)
@@ -81,7 +82,8 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 		if err != nil {
 			return nil, err
 		}
-		for _, candidate := range readmeCandidates {
+		for i := range readmeCandidates {
+			candidate := readmeCandidates[i]
 			normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
 			if ok {
 				addCandidate(merged, normalized)
@@ -94,7 +96,8 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 		if err != nil {
 			return nil, err
 		}
-		for _, candidate := range readmeCandidates {
+		for i := range readmeCandidates {
+			candidate := readmeCandidates[i]
 			normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
 			if ok {
 				addCandidate(merged, normalized)
@@ -103,7 +106,8 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 	}
 
 	result := make([]Candidate, 0, len(merged))
-	for _, candidate := range merged {
+	for i := range merged {
+		candidate := merged[i]
 		if !validTerm(candidate.Term) {
 			continue
 		}
@@ -143,7 +147,8 @@ func (e *Extractor) ExtractModuleConceptCandidates(ctx context.Context, projectI
 		boundary = inferBoundaryFromCandidates(graphCandidates)
 	}
 	merged := make(map[string]Candidate)
-	for _, candidate := range graphCandidates {
+	for i := range graphCandidates {
+		candidate := graphCandidates[i]
 		normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
 		if !ok || normalized.Scope == models.LexiconScopeProject {
 			continue
@@ -166,10 +171,14 @@ func (e *Extractor) BuildProjectConceptCandidates(ctx context.Context, projectID
 		return nil, err
 	}
 	merged := make(map[string]Candidate)
-	for _, candidate := range topologyCandidates(topology) {
+	topoCandidates := topologyCandidates(topology)
+	for i := range topoCandidates {
+		candidate := topoCandidates[i]
 		addCandidate(merged, candidate)
 	}
-	for _, candidate := range moduleConceptCandidates(moduleTerms) {
+	moduleCandidates := moduleConceptCandidates(moduleTerms)
+	for i := range moduleCandidates {
+		candidate := moduleCandidates[i]
 		addCandidate(merged, candidate)
 	}
 	if e.sourceFiles != nil && len(merged) > 0 {
@@ -177,7 +186,8 @@ func (e *Extractor) BuildProjectConceptCandidates(ctx context.Context, projectID
 		if err != nil {
 			return nil, err
 		}
-		for _, candidate := range readmeCandidates {
+		for i := range readmeCandidates {
+			candidate := readmeCandidates[i]
 			candidate.Kind = "source_readme_background"
 			candidate.DomainHint = "project"
 			candidate.Usage = "补充背景：源码 README 中出现的项目叙述，只能辅助理解，不能作为项目级术语主锚。"
@@ -203,14 +213,16 @@ func (e *Extractor) ExtractSymbols(ctx context.Context, projectID uuid.UUID) ([]
 		boundary = inferBoundaryFromCandidates(graphCandidates)
 	}
 	merged := make(map[string]Candidate)
-	for _, candidate := range graphCandidates {
+	for i := range graphCandidates {
+		candidate := graphCandidates[i]
 		normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
 		if ok {
 			addCandidate(merged, normalized)
 		}
 	}
 	result := make([]Candidate, 0, len(merged))
-	for _, candidate := range merged {
+	for key := range merged {
+		candidate := merged[key]
 		if !validTerm(candidate.Term) {
 			continue
 		}
@@ -225,7 +237,8 @@ func (e *Extractor) ExtractSymbols(ctx context.Context, projectID uuid.UUID) ([]
 
 func sortedValidCandidates(merged map[string]Candidate, limit int) []Candidate {
 	result := make([]Candidate, 0, len(merged))
-	for _, candidate := range merged {
+	for key := range merged {
+		candidate := merged[key]
 		if !validTerm(candidate.Term) {
 			continue
 		}
@@ -301,7 +314,8 @@ func topologyCandidates(topology ProjectTopology) []Candidate {
 
 func moduleConceptCandidates(terms []NormalizedTerm) []Candidate {
 	candidates := make([]Candidate, 0, len(terms))
-	for _, term := range terms {
+	for i := range terms {
+		term := terms[i]
 		if term.Scope != models.LexiconScopeModule || term.ScopeRef == "" || term.ScopeRef == "project" {
 			continue
 		}

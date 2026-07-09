@@ -41,7 +41,7 @@ const (
 // Two tiers (both excluded by default; the second tier is the adjustable one):
 //   - hard: dependency / build-output directories;
 //   - soft (documentation / examples / tests — not library source): set a
-//     narrower ExcludeRegex to keep them if a project needs them analysed.
+//     narrower ExcludeRegex to keep them if a project needs them analyzed.
 //
 // To disable source-scoping entirely, set ExcludeRegex to a never-matching
 // pattern such as "$^" (an empty value is treated as "use this default").

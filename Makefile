@@ -1,7 +1,7 @@
 # Code Scalpel Makefile
 # Build and development tasks for the static analysis platform
 
-.PHONY: all build build-cli build-server build-worker test lint clean help sync-go-version
+.PHONY: all build build-cli build-server build-worker test lint gate hooks clean help sync-go-version
 .PHONY: run-server docker-up docker-down docker-logs migrate
 .PHONY: test-unit test-integration test-e2e test-all test-coverage test-frontend
 .PHONY: bench bench-pkg bench-baseline bench-compare bench-report
@@ -27,6 +27,16 @@ build: build-cli build-server build-worker
 # 升级 go.mod 的 go 指令后跑此命令；CI 有 --check 漂移门禁防忘记。
 sync-go-version:
 	@bash scripts/sync-go-version.sh
+
+# Local quality gate: mirrors CI checks that do not require external services.
+gate:
+	@bash scripts/gate.sh
+
+# Install versioned Git hooks for this clone.
+hooks:
+	@git config core.hooksPath scripts/hooks
+	@chmod +x scripts/hooks/pre-push
+	@echo "Installed Git hooks: core.hooksPath=scripts/hooks"
 
 # Build CLI tool
 build-cli:
@@ -280,6 +290,8 @@ help:
 	@echo "  make build-server   - Build API server only"
 	@echo "  make test           - Run all tests"
 	@echo "  make lint           - Run linter"
+	@echo "  make gate           - Run local quality gate"
+	@echo "  make hooks          - Install versioned Git hooks"
 	@echo "  make clean          - Clean build artifacts"
 	@echo ""
 	@echo "M4 Development Commands:"

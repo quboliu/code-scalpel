@@ -495,7 +495,8 @@ func overallArtifactStatus(runs []models.ArtifactRun) string {
 	hasFailed := false
 	hasSucceeded := false
 	hasSkipped := false
-	for _, run := range runs {
+	for i := range runs {
+		run := runs[i]
 		switch run.Status {
 		case models.ArtifactRunStatusRunning:
 			hasRunning = true

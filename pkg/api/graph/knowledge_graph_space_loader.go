@@ -44,10 +44,12 @@ func (s *Service) loadCardsUaSpaceDocuments(ctx context.Context, projectID uuid.
 		return nil, err
 	}
 	seen := map[string]struct{}{}
-	for _, doc := range documents {
+	for i := range documents {
+		doc := documents[i]
 		seen[doc.ID] = struct{}{}
 	}
-	for _, row := range rows {
+	for i := range rows {
+		row := rows[i]
 		doc := spaceDocumentAsset(row)
 		if doc.ID == "" {
 			continue

@@ -856,7 +856,8 @@ func (s *Service) cleanupExpiredLocked(now time.Time) {
 		}
 		delete(s.graphCache, key)
 	}
-	for key, entry := range s.cardsUaKnowledgeCache {
+	for key := range s.cardsUaKnowledgeCache {
+		entry := s.cardsUaKnowledgeCache[key]
 		if entry.expiresAt.After(now) {
 			continue
 		}

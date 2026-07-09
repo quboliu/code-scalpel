@@ -65,22 +65,25 @@ func appendParametersAndTypeRels(ir *irv1.AnalysisResult, result *AnalysisResult
 		for _, s := range pkg.Structs {
 			structID := fmt.Sprintf("struct:%s.%s", pkg.PkgPath, s.Name)
 			emitDeclares(s.Position, structID)
-			for _, m := range s.Methods {
+			for i := range s.Methods {
+				m := s.Methods[i]
 				methodID := methodNodeID(pkg.PkgPath, s.Name, m.Name)
 				emitDeclares(m.Position, methodID)
-				emitParamsAndResults(ir, &m, methodID, pkg.PkgPath, nodeIDs, addNode,
+				emitParamsAndResults(ir, &s.Methods[i], methodID, pkg.PkgPath, nodeIDs, addNode,
 					&paramCount, &resultCount, &acceptsCount, &returnsCount)
 			}
 		}
 
 		// Emit DECLARES for named types and their methods
-		for _, nt := range pkg.NamedTypes {
+		for i := range pkg.NamedTypes {
+			nt := pkg.NamedTypes[i]
 			typeID := fmt.Sprintf("type:%s.%s", pkg.PkgPath, nt.Name)
 			emitDeclares(nt.Position, typeID)
-			for _, m := range nt.Methods {
+			for j := range nt.Methods {
+				m := nt.Methods[j]
 				methodID := methodNodeID(pkg.PkgPath, nt.Name, m.Name)
 				emitDeclares(m.Position, methodID)
-				emitParamsAndResults(ir, &m, methodID, pkg.PkgPath, nodeIDs, addNode,
+				emitParamsAndResults(ir, &nt.Methods[j], methodID, pkg.PkgPath, nodeIDs, addNode,
 					&paramCount, &resultCount, &acceptsCount, &returnsCount)
 			}
 		}
@@ -92,10 +95,11 @@ func appendParametersAndTypeRels(ir *irv1.AnalysisResult, result *AnalysisResult
 		}
 
 		// Emit DECLARES + params/results for functions
-		for _, f := range pkg.Functions {
+		for i := range pkg.Functions {
+			f := pkg.Functions[i]
 			funcID := functionNodeID(pkg.PkgPath, f.Name)
 			emitDeclares(f.Position, funcID)
-			emitParamsAndResults(ir, &f, funcID, pkg.PkgPath, nodeIDs, addNode,
+			emitParamsAndResults(ir, &pkg.Functions[i], funcID, pkg.PkgPath, nodeIDs, addNode,
 				&paramCount, &resultCount, &acceptsCount, &returnsCount)
 		}
 

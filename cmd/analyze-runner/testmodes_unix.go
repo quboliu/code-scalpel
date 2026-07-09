@@ -17,7 +17,6 @@ import (
 
 func runMemhog() int {
 	const chunkSize = 8 << 20
-	mmaps := make([][]byte, 0)
 	for {
 		data, err := syscall.Mmap(-1, 0, chunkSize, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE)
 		if err != nil {
@@ -31,7 +30,6 @@ func runMemhog() int {
 		for i := 0; i < len(data); i += 4096 {
 			data[i] = 1
 		}
-		mmaps = append(mmaps, data)
 	}
 }
 

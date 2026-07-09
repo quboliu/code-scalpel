@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
-	"sort"
 	"strings"
 	"time"
 
@@ -47,7 +46,7 @@ func NewEnrichmentHandler(graph EmbeddingGraph, provider EmbeddingProvider, maxP
 
 func (h *EnrichmentHandler) WithBudget(maxCandidates int, deadlineHeadroom time.Duration) *EnrichmentHandler {
 	if h == nil {
-		return h
+		return nil
 	}
 	if maxCandidates > 0 {
 		h.maxCandidates = maxCandidates
@@ -640,44 +639,6 @@ func buildSeedQueries(e ProjectEvidence) []string {
 		add(c.Name)
 	}
 	return qs
-}
-
-func formatProjectStructure(structure ProjectStructure) string {
-	if len(structure.Paths) == 0 {
-		return "- 未在当前结构中确认"
-	}
-	paths := append([]ProjectStructurePath(nil), structure.Paths...)
-	sort.SliceStable(paths, func(i, j int) bool {
-		if paths[i].Path != paths[j].Path {
-			return paths[i].Path < paths[j].Path
-		}
-		return paths[i].Kind < paths[j].Kind
-	})
-	const limit = 80
-	if len(paths) > limit {
-		paths = paths[:limit]
-		structure.Truncated = true
-	}
-	var b strings.Builder
-	for _, item := range paths {
-		itemPath := strings.TrimSpace(item.Path)
-		if itemPath == "" {
-			continue
-		}
-		kind := strings.TrimSpace(item.Kind)
-		if kind == "" {
-			kind = "path"
-		}
-		fmt.Fprintf(&b, "- %s (%s)\n", itemPath, kind)
-	}
-	if structure.Truncated {
-		b.WriteString("- ...（结构列表已截断）\n")
-	}
-	out := strings.TrimSpace(b.String())
-	if out == "" {
-		return "- 未在当前结构中确认"
-	}
-	return out
 }
 
 type DiagramHandler struct {

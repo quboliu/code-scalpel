@@ -375,29 +375,6 @@ func (p *Processor) markRunRunning(ctx context.Context, runID uuid.UUID, attempt
 		}).Error
 }
 
-func (p *Processor) markRunCompleted(ctx context.Context, runID uuid.UUID, attempt int, result HandlerResult) error {
-	meta := result.Meta
-	if meta == nil {
-		meta = map[string]any{}
-	}
-	metaJSON, err := marshalJSON(meta)
-	if err != nil {
-		return err
-	}
-	now := time.Now().UTC()
-	return p.db.WithContext(ctx).Model(&models.ArtifactRun{}).
-		Where("id = ?", runID).
-		Updates(map[string]any{
-			"status":             result.Status,
-			"attempt":            attempt,
-			"error_message":      "",
-			"finished_at":        &now,
-			"space_item_id":      result.SpaceItemID,
-			"lexicon_term_count": result.LexiconTermCount,
-			"artifact_meta":      metaJSON,
-		}).Error
-}
-
 func (p *Processor) markRunAndJobCompleted(ctx context.Context, runID uuid.UUID, jobID uuid.UUID, attempt int, result HandlerResult) error {
 	meta := result.Meta
 	if meta == nil {
@@ -430,18 +407,6 @@ func (p *Processor) markRunAndJobCompleted(ctx context.Context, runID uuid.UUID,
 				"completed_at": &now,
 			}).Error
 	})
-}
-
-func (p *Processor) markRunFailed(ctx context.Context, runID uuid.UUID, attempt int, runErr error) error {
-	now := time.Now().UTC()
-	return p.db.WithContext(ctx).Model(&models.ArtifactRun{}).
-		Where("id = ?", runID).
-		Updates(map[string]any{
-			"status":        models.ArtifactRunStatusFailed,
-			"attempt":       attempt,
-			"error_message": truncateError(runErr),
-			"finished_at":   &now,
-		}).Error
 }
 
 func (p *Processor) retryOrFailRunAndJob(ctx context.Context, run models.ArtifactRun, job models.Job, runErr error) error {
@@ -505,18 +470,6 @@ func (p *Processor) markRunAndJobFailed(ctx context.Context, runID uuid.UUID, jo
 				"error_class":   errorClass,
 			}).Error
 	})
-}
-
-func (p *Processor) markJobSuccess(ctx context.Context, job models.Job) error {
-	now := time.Now().UTC()
-	return p.db.WithContext(ctx).Model(&models.Job{}).
-		Where("id = ?", job.ID).
-		Updates(map[string]any{
-			"status":       models.JobStatusSuccess,
-			"locked_at":    nil,
-			"available_at": nil,
-			"completed_at": &now,
-		}).Error
 }
 
 func (p *Processor) markJobFailed(ctx context.Context, job models.Job, runErr error) error {
@@ -590,7 +543,8 @@ func (p *Processor) RecoverStale(ctx context.Context) (int, error) {
 			Find(&staleJobs).Error; err != nil {
 			return err
 		}
-		for _, job := range staleJobs {
+		for i := range staleJobs {
+			job := staleJobs[i]
 			payload, err := parsePayload(job)
 			if err != nil {
 				if updateErr := tx.Model(&models.Job{}).Where("id = ?", job.ID).Updates(map[string]any{
@@ -622,7 +576,8 @@ func (p *Processor) RecoverStale(ctx context.Context) (int, error) {
 		if err := tx.Where("status = ?", models.ArtifactRunStatusRunning).Find(&runningRuns).Error; err != nil {
 			return err
 		}
-		for _, run := range runningRuns {
+		for i := range runningRuns {
+			run := runningRuns[i]
 			if run.JobID == nil {
 				if err := tx.Model(&models.ArtifactRun{}).Where("id = ?", run.ID).Updates(map[string]any{
 					"status":        models.ArtifactRunStatusFailed,
@@ -799,7 +754,8 @@ func failProfilesWithFailedDependenciesTx(tx *gorm.DB, now time.Time) (int, erro
 	}
 
 	failed := 0
-	for _, profile := range profiles {
+	for i := range profiles {
+		profile := profiles[i]
 		var dependency models.ArtifactRun
 		if err := tx.Model(&models.ArtifactRun{}).
 			Where("project_id = ? AND analysis_version = ? AND track IN ? AND status = ?",

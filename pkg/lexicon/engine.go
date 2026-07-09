@@ -92,7 +92,9 @@ func (e *Engine) Build(ctx context.Context, projectID uuid.UUID, analysisVersion
 		"duration", time.Since(stageStarted))
 
 	quality.Merge(projectQuality)
-	terms := append(moduleTerms, projectTerms...)
+	terms := make([]NormalizedTerm, 0, len(moduleTerms)+len(projectTerms))
+	terms = append(terms, moduleTerms...)
+	terms = append(terms, projectTerms...)
 	stageStarted = time.Now()
 	written, err := e.store.UpsertConceptTerms(ctx, projectID, analysisVersion, terms)
 	if err != nil {

@@ -37,6 +37,10 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	// Initialize structured logging
 	slog.SetDefault(slog.New(tracing.NewSlogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
@@ -48,7 +52,7 @@ func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("Failed to load configuration", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	slog.Info("Configuration loaded",
@@ -64,7 +68,7 @@ func main() {
 	})
 	if err != nil {
 		slog.Error("Failed to initialize tracing", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -78,7 +82,7 @@ func main() {
 	db, err := database.Connect(cfg.Database)
 	if err != nil {
 		slog.Error("Failed to connect to database", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	runner := migrate.NewRunner(db, migrate.AllMigrations(migrate.RegistryOptions{
@@ -87,7 +91,7 @@ func main() {
 	}))
 	if err := runner.Run(context.Background()); err != nil {
 		slog.Error("Failed to run database migrations", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	slog.Info("Database migration completed")
 	eventPublisher := events.NewPublisher(db)
@@ -96,7 +100,7 @@ func main() {
 
 	if err := bootstrap.EnsureDemoUser(db, cfg.DemoUser); err != nil {
 		slog.Error("Failed to ensure demo user", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	if err := bootstrap.EnsureSystemSkills(db); err != nil {
@@ -166,7 +170,7 @@ func main() {
 	cacheClient, err := cache.NewClient(cfg.Redis)
 	if err != nil {
 		slog.Error("Failed to create Redis cache client", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() { _ = cacheClient.Close() }()
 
@@ -187,21 +191,35 @@ func main() {
 	}
 
 	// Start server in goroutine
+	serverErr := make(chan error, 1)
 	go func() {
 		slog.Info("Server listening", "addr", server.Addr)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("Server error", "error", err)
-			os.Exit(1)
+			serverErr <- err
 		}
 	}()
 
 	// Wait for interrupt signal
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
+	defer signal.Stop(quit)
 
-	slog.Info("Shutting down server...")
-	appCancel()
+	select {
+	case <-quit:
+		slog.Info("Shutting down server...")
+		appCancel()
+	case err := <-serverErr:
+		slog.Error("Server error", "error", err)
+		appCancel()
+		if neo4jClient != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := neo4jClient.Close(ctx); err != nil {
+				slog.Warn("Failed to close Neo4j connection", "error", err)
+			}
+		}
+		return 1
+	}
 
 	// Graceful shutdown with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -219,4 +237,5 @@ func main() {
 	}
 
 	slog.Info("Server exited")
+	return 0
 }

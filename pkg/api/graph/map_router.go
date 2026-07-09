@@ -86,10 +86,6 @@ func newFileRouter(rects map[string]layout.Rect) *fileRouter {
 	if len(rowYs) >= 2 {
 		pitchY = rowYs[1] - rowYs[0]
 	}
-	gapX := pitchX - cellW
-	if gapX < cellW*0.15 {
-		gapX = cellW * 0.15
-	}
 	gapY := pitchY - cellH
 	if gapY < cellH*0.15 {
 		gapY = cellH * 0.15

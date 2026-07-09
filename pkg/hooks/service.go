@@ -110,14 +110,12 @@ func (s *Service) Update(ctx context.Context, ownerID, id uuid.UUID, in UpdateIn
 		updates["filter"] = filter
 	}
 	if in.Target != nil || in.TargetID != nil {
-		target := models.HookTarget("")
-		targetID := uuid.Nil
 		var current models.Hook
 		if err := s.db.WithContext(ctx).First(&current, "id = ? AND owner_id = ?", id, ownerID).Error; err != nil {
 			return nil, err
 		}
-		target = current.Target
-		targetID = current.TargetID
+		target := current.Target
+		targetID := current.TargetID
 		if in.Target != nil {
 			target = *in.Target
 		}

@@ -65,7 +65,7 @@ func migrateDocumentAssetInvariants(tx *gorm.DB, applyFinalDDL bool) error {
 	if !applyFinalDDL {
 		return nil
 	}
-	for _, stmt := range documentAssetInvariantStatements(tx.Dialector.Name()) {
+	for _, stmt := range documentAssetInvariantStatements(tx.Name()) {
 		if err := tx.Exec(stmt).Error; err != nil {
 			return fmt.Errorf("apply document asset invariant constraint: %w", err)
 		}

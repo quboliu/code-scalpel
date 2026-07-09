@@ -141,8 +141,8 @@ func (s *Store) upsertTermsByKind(ctx context.Context, projectID uuid.UUID, anal
 	now := time.Now().UTC()
 	rows := make([]models.LexiconTerm, 0, len(terms))
 	rowIndex := make(map[string]int, len(terms))
-	for _, term := range terms {
-		term.EntryKind = entryKind
+	for i := range terms {
+		term := terms[i]
 		term.Evidence = normalizeTermEvidence(term.Evidence)
 		if len(term.Evidence) == 0 {
 			continue
@@ -155,10 +155,8 @@ func (s *Store) upsertTermsByKind(ctx context.Context, projectID uuid.UUID, anal
 				continue
 			}
 			category = normalizedCategory
-		} else {
-			if strings.TrimSpace(term.Definition) == "" {
-				continue
-			}
+		} else if strings.TrimSpace(term.Definition) == "" {
+			continue
 		}
 		term.ScopeRef = normalizeScopeRef(term.ScopeRef)
 		if term.Scope == models.LexiconScopeModule {

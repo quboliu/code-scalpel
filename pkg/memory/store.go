@@ -96,7 +96,7 @@ func NewStore(db *gorm.DB, provider EmbeddingProvider) *Store {
 }
 
 func EnsurePostgresIndexes(db *gorm.DB) error {
-	if db == nil || db.Dialector.Name() != "postgres" {
+	if db == nil || db.Name() != "postgres" {
 		return nil
 	}
 	stmts := []string{
@@ -248,7 +248,7 @@ func (s *Store) vectorSearch(ctx context.Context, q Query) ([]Memory, error) {
 	if len(vecs) != 1 || len(vecs[0]) != EmbeddingDimensions {
 		return nil, fmt.Errorf("embedding dimension mismatch: got %d want %d", firstVectorLen(vecs), EmbeddingDimensions)
 	}
-	if s.db.Dialector.Name() != "postgres" {
+	if s.db.Name() != "postgres" {
 		return s.vectorSearchInProcess(ctx, q, vecs[0])
 	}
 	query := s.baseQuery(ctx, q).Where("embedding IS NOT NULL")
@@ -442,7 +442,7 @@ func normalizeKind(raw string) Kind {
 }
 
 func sourcePriorityOrder(db *gorm.DB) string {
-	if db != nil && db.Dialector.Name() == "postgres" {
+	if db != nil && db.Name() == "postgres" {
 		return "CASE WHEN source = 'confirmed' THEN 0 ELSE 1 END"
 	}
 	return "CASE WHEN source = 'confirmed' THEN 0 ELSE 1 END"
@@ -496,7 +496,7 @@ func OwnerIDFromLegacyStringWithPlatform(raw string, platformOwnerID uuid.UUID) 
 }
 
 func metaImportKeyWhere(db *gorm.DB, key string) (string, []any) {
-	if db != nil && db.Dialector.Name() == "postgres" {
+	if db != nil && db.Name() == "postgres" {
 		return "meta->>'import_key' = ?", []any{key}
 	}
 	return "meta LIKE ?", []any{"%\"import_key\":\"" + key + "\"%"}

@@ -311,6 +311,17 @@ func countWrittenEdges(t *testing.T, ctx context.Context, client *Client, projec
 	return result.(int64)
 }
 
+func toInt64(v any) int64 {
+	switch val := v.(type) {
+	case int64:
+		return val
+	case int:
+		return int64(val)
+	default:
+		return 0
+	}
+}
+
 func assertWrittenRelationTypesCanonical(t *testing.T, ctx context.Context, client *Client, projectID string) {
 	t.Helper()
 

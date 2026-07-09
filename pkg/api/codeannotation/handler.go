@@ -39,7 +39,8 @@ func (h *Handler) List(c *gin.Context) {
 		return
 	}
 	out := make([]AnnotationResponse, 0, len(items))
-	for _, item := range items {
+	for i := range items {
+		item := items[i]
 		out = append(out, ToResponse(item))
 	}
 	c.JSON(http.StatusOK, ListResponse{Items: out, Total: len(out)})

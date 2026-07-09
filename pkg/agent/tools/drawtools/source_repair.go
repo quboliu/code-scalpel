@@ -50,7 +50,7 @@ var defaultSourceValidator sourceValidatorFunc = diagramsets.ValidateEngineSourc
 // exactly one repair attempt, then validates once more. It returns a hard
 // error (never silently accepts bad content) if the repaired source still
 // fails. Engines outside validatedGeneralEngines (e.g. markmap) pass through
-// unchanged after the first generation, matching today's behaviour.
+// unchanged after the first generation, matching today's behavior.
 func completeGeneralSourceWithRepair(ctx context.Context, llm agent.CompletionProvider, model, systemPrompt, userPrompt, engine string) (string, error) {
 	content, err := completeGeneralSourceOnce(ctx, llm, model, systemPrompt, userPrompt)
 	if err != nil {

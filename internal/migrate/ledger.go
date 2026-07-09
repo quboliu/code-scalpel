@@ -9,16 +9,6 @@ import (
 // ledgerTable 是记录已应用迁移的表名。
 const ledgerTable = "schema_migrations"
 
-// schemaMigration 是 ledger 表的一行。checksum 目前存 id 本身，预留给未来
-// 「同 id 内容变更检测」（若某迁移的 Run 逻辑改动，可用 checksum 报警）。
-type schemaMigration struct {
-	ID        string    `gorm:"column:id;primaryKey"`
-	AppliedAt time.Time `gorm:"column:applied_at;not null;default:now()"`
-	Checksum  string    `gorm:"column:checksum"`
-}
-
-func (schemaMigration) TableName() string { return ledgerTable }
-
 // ensureLedger 幂等创建 ledger 表。用裸 SQL 而非 AutoMigrate，因为 ledger 本身
 // 是迁移系统的基础设施，不能依赖它要编排的 AutoMigrate。
 func ensureLedger(db *gorm.DB) error {

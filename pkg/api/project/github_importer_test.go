@@ -6,7 +6,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/google/uuid"
@@ -78,25 +77,22 @@ func TestGitHubSourceImporterImportsDefaultBranchZipball(t *testing.T) {
 	var metadataCalls int
 	var archiveCalls int
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/repos/owner/repo":
 			metadataCalls++
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"default_branch":"main"}`))
+			return testHTTPResponse(http.StatusOK, `{"default_branch":"main"}`, "application/json"), nil
 		case "/repos/owner/repo/zipball/main":
 			archiveCalls++
-			w.Header().Set("Content-Type", "application/zip")
-			_, _ = w.Write(archive)
+			return testHTTPBytesResponse(http.StatusOK, archive, "application/zip"), nil
 		default:
-			http.NotFound(w, r)
+			return testHTTPResponse(http.StatusNotFound, "not found", "text/plain"), nil
 		}
-	}))
-	defer server.Close()
+	})}
 
 	store := &fakeGitHubObjectStore{}
 	projectID := uuid.New()
-	importer := newGitHubSourceImporter(store, server.Client(), server.URL, int64(len(archive)+1024))
+	importer := newGitHubSourceImporter(store, client, "https://api.github.test", int64(len(archive)+1024))
 
 	if err := importer.ImportSource(context.Background(), projectID, "https://github.com/owner/repo"); err != nil {
 		t.Fatalf("ImportSource returned error: %v", err)
@@ -117,6 +113,26 @@ func TestGitHubSourceImporterImportsDefaultBranchZipball(t *testing.T) {
 	}
 	if !bytes.Equal(store.data, archive) {
 		t.Fatal("uploaded data did not match downloaded archive")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func testHTTPResponse(statusCode int, body string, contentType string) *http.Response {
+	return testHTTPBytesResponse(statusCode, []byte(body), contentType)
+}
+
+func testHTTPBytesResponse(statusCode int, body []byte, contentType string) *http.Response {
+	return &http.Response{
+		StatusCode:    statusCode,
+		Status:        http.StatusText(statusCode),
+		Header:        http.Header{"Content-Type": []string{contentType}},
+		Body:          io.NopCloser(bytes.NewReader(body)),
+		ContentLength: int64(len(body)),
 	}
 }
 

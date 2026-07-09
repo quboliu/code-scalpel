@@ -725,11 +725,12 @@ func (l artifactParadigmLoader) loadWritingParadigmTemplate(ctx context.Context,
 		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm not found or not visible")
 	}
 	var versionID *uuid.UUID
-	if tmpl.OwnerID == ownerID {
+	switch {
+	case tmpl.OwnerID == ownerID:
 		versionID = tmpl.DefaultVersionID
-	} else if tmpl.Visibility == models.DocumentTemplateVisibilityPublic {
+	case tmpl.Visibility == models.DocumentTemplateVisibilityPublic:
 		versionID = tmpl.PublishedVersionID
-	} else {
+	default:
 		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm %s is not visible to project owner", templateID)
 	}
 	if versionID != nil {
@@ -804,11 +805,12 @@ func (l artifactParadigmLoader) loadDiagramParadigmTemplate(ctx context.Context,
 		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s engine mismatch: got %s want %s", templateID, tmpl.Engine, engine)
 	}
 	var versionID *uuid.UUID
-	if tmpl.OwnerID == ownerID {
+	switch {
+	case tmpl.OwnerID == ownerID:
 		versionID = tmpl.DefaultVersionID
-	} else if tmpl.Visibility == models.DiagramTemplateVisibilityPublic {
+	case tmpl.Visibility == models.DiagramTemplateVisibilityPublic:
 		versionID = tmpl.PublishedVersionID
-	} else {
+	default:
 		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s is not visible to project owner", templateID)
 	}
 	if versionID != nil {
@@ -983,7 +985,8 @@ func (p ragCodeContextProvider) RetrieveSourceContext(ctx context.Context, proje
 		if err != nil {
 			continue // fail-open per query
 		}
-		for _, r := range results {
+		for i := range results {
+			r := results[i]
 			if r.EntityID == "" || seen[r.EntityID] {
 				continue
 			}

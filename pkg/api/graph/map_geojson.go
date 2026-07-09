@@ -957,7 +957,8 @@ func rectsToBackbone(ids []string, rects []layout.Rect) *backbone {
 func regionsToBackbone(ids []string, regions []FileRegion) *backbone {
 	centers := make([][2]float64, len(ids))
 	bounds := make([]layout.Rect, len(ids))
-	for i, r := range regions {
+	for i := range regions {
+		r := regions[i]
 		centers[i] = [2]float64{r.VisualCenter.x, r.VisualCenter.y}
 		bounds[i] = r.BBox
 	}
@@ -1013,7 +1014,8 @@ func buildFileBackbones(fileRegions map[string]FileRegion, commByFile map[string
 		region FileRegion
 	}
 	byComm := map[string][]fr{}
-	for fileID, region := range fileRegions {
+	for fileID := range fileRegions {
+		region := fileRegions[fileID]
 		if region.Area <= 0 {
 			continue
 		}
@@ -1031,7 +1033,8 @@ func buildFileBackbones(fileRegions map[string]FileRegion, commByFile map[string
 		sort.Slice(files, func(i, j int) bool { return files[i].id < files[j].id })
 		ids := make([]string, len(files))
 		regions := make([]FileRegion, len(files))
-		for i, f := range files {
+		for i := range files {
+			f := files[i]
 			ids[i], regions[i] = f.id, f.region
 		}
 		out[c] = regionsToBackbone(ids, regions)

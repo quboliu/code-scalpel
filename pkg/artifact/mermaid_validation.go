@@ -104,14 +104,12 @@ func validateMermaidForPublish(ctx context.Context, source string) (mermaidValid
 func fallbackValidatedMermaid(ctx context.Context, project ProjectInfo, evidence ProjectEvidence) (validatedMermaidResult, error) {
 	if diagram, ok := buildPackageGraphMermaid(evidence, defaultMermaidOptions()); ok {
 		source := normalizeMermaidSource(diagram.Block, project.Name)
-		status, err := validateMermaidForPublish(ctx, source)
+		status, _ := validateMermaidForPublish(ctx, source)
 		if status == mermaidValidationAccepted || status == mermaidValidationSkippedUnavailable {
 			return validatedMermaidResult{Source: source, ValidationMode: mermaidValidationModeDeterministicFallback}, nil
 		}
-		if err != nil {
-			// Deterministic graph output should be renderable. If it is not,
-			// fall through to the smaller placeholder instead of publishing it.
-		}
+		// Deterministic graph output should be renderable. If it is not,
+		// fall through to the smaller placeholder instead of publishing it.
 	}
 
 	source := placeholderMermaidSource(project.Name)

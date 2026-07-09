@@ -89,7 +89,8 @@ func lexiconRefreshTargets(ctx context.Context, db *gorm.DB, params map[string]a
 	}
 	seen := map[uuid.UUID]bool{}
 	targets := []lexiconTarget{}
-	for _, run := range runs {
+	for i := range runs {
+		run := runs[i]
 		if seen[run.ProjectID] || run.AnalysisVersion == "" {
 			continue
 		}

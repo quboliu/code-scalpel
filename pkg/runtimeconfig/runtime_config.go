@@ -166,8 +166,11 @@ type DiagramPatch struct {
 }
 
 func (s *Store) Effective(ctx context.Context) (Snapshot, error) {
+	if s == nil {
+		return EnvSnapshot(nil), nil
+	}
 	base := EnvSnapshot(s.env)
-	if s == nil || s.db == nil {
+	if s.db == nil {
 		return base, nil
 	}
 

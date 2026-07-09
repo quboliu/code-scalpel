@@ -76,7 +76,8 @@ func (a *SymbolAnnotator) Annotate(candidates []Candidate) ([]NormalizedTerm, Sy
 
 func normalizeSymbolCandidates(candidates []Candidate) []Candidate {
 	out := make([]Candidate, 0, len(candidates))
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		candidate.Term = normalizeTerm(candidate.Term)
 		candidate.ScopeRef = normalizeScopeRef(candidate.ScopeRef)
 		candidate.Evidence = normalizeTermEvidence(candidate.Evidence)
@@ -104,7 +105,8 @@ func normalizeSymbolCandidates(candidates []Candidate) []Candidate {
 
 func (a *SymbolAnnotator) moduleAnnotations(candidates []Candidate) []NormalizedTerm {
 	grouped := map[string][]Candidate{}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		module := candidate.ScopeRef
 		if file := firstProjectEvidenceFile(candidate.Evidence); file != "" {
 			module = path.Dir(file)
@@ -141,7 +143,8 @@ func (a *SymbolAnnotator) moduleAnnotations(candidates []Candidate) []Normalized
 
 func (a *SymbolAnnotator) fileAnnotations(candidates []Candidate) ([]NormalizedTerm, int) {
 	grouped := map[string][]Candidate{}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		for _, ev := range candidate.Evidence {
 			file := normalizeProjectPath(ev.File)
 			if file == "" {
@@ -206,7 +209,8 @@ func (a *SymbolAnnotator) symbolAnnotations(candidates []Candidate) ([]Normalize
 		candidates = candidates[:a.options.TermLimit]
 	}
 	out := make([]NormalizedTerm, 0, len(candidates))
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		scopeRef := candidate.ScopeRef
 		if file := firstProjectEvidenceFile(candidate.Evidence); file != "" {
 			scopeRef = file
@@ -227,7 +231,8 @@ func (a *SymbolAnnotator) symbolAnnotations(candidates []Candidate) ([]Normalize
 
 func summarizeKinds(candidates []Candidate) string {
 	counts := map[string]int{}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		kind := strings.TrimSpace(strings.ToLower(candidate.Kind))
 		if kind == "" {
 			kind = "symbol"
@@ -252,7 +257,8 @@ func summarizeKinds(candidates []Candidate) string {
 
 func representativeEvidence(candidates []Candidate) []Evidence {
 	out := []Evidence{}
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		out = appendBoundedEvidence(out, candidate.Evidence, 5)
 		if len(out) >= 5 {
 			break
@@ -263,7 +269,8 @@ func representativeEvidence(candidates []Candidate) []Evidence {
 
 func exportedScore(candidates []Candidate) int {
 	score := 0
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		if isExportedCandidate(candidate) {
 			score++
 		}

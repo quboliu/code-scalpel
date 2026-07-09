@@ -751,11 +751,13 @@ func routeCommunities(e EdgeRoute, nodes map[string]PositionedNode) []string {
 // 重布），全部冻结则复用 previous（按 key 对齐）。输出按 key 排序，确定性。
 func mergeEdgeRoutesByCommunity(previous, current []EdgeRoute, prevNodes, curNodes map[string]PositionedNode, affected map[string]bool) []EdgeRoute {
 	prevByKey := make(map[string]EdgeRoute, len(previous))
-	for _, e := range previous {
+	for i := range previous {
+		e := previous[i]
 		prevByKey[edgeRouteKey(e)] = e
 	}
 	out := make([]EdgeRoute, 0, len(current))
-	for _, e := range current {
+	for i := range current {
+		e := current[i]
 		comms := routeCommunities(e, curNodes)
 		anyAffected := false
 		for _, c := range comms {

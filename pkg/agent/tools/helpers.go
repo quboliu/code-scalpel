@@ -4,7 +4,6 @@ package tools
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -109,12 +108,4 @@ func getStringFromMap(m map[string]any, key string) string {
 		}
 	}
 	return ""
-}
-
-func timeNow() time.Time {
-	return time.Now().UTC()
-}
-
-func timeNowUnixMilli() int64 {
-	return time.Now().UnixMilli()
 }

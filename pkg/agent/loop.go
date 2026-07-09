@@ -747,7 +747,7 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 	_ = l.store.RecordStep(sessionID, step)
 
 	// Tool-result events are SSE previews, but some tools (e.g. the diagram-source
-	// generators) carry a payload a downstream consumer must read IN FULL — honour
+	// generators) carry a payload a downstream consumer must read IN FULL — honor
 	// their ToolWithResultLimit so the source isn't clipped below usefulness.
 	emitLimit := 4000
 	if l.registry != nil {

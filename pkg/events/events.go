@@ -77,7 +77,7 @@ func (p *GormPublisher) Publish(ctx context.Context, event Event) error {
 }
 
 func (p *GormPublisher) notify(ctx context.Context, payload string) {
-	if p.db.Dialector.Name() != "postgres" {
+	if p.db.Name() != "postgres" {
 		return
 	}
 	sqlDB, err := p.db.DB()
@@ -121,7 +121,7 @@ func (c *Consumer) ConsumeBatch(ctx context.Context, subscriberID string, limit 
 
 		var sub models.EventSubscription
 		query := tx.Where("subscriber_id = ?", subscriberID)
-		if tx.Dialector.Name() == "postgres" {
+		if tx.Name() == "postgres" {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"})
 		} else {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE"})

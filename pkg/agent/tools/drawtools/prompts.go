@@ -262,17 +262,6 @@ line 不支持 start/end 绑定，width=0 时会被前端兜底为 1。
 - 流向统一：流程图自上而下或从左到右，不要回绕。
 `
 
-const cheatDrawioIR = `
-## Draw.io (drawio) 生成纪律
-
-drawio 已改为可靠 IR 管线：外层 DrawAgent 只需要调用 generate_diagram_source / modify_diagram_source。
-调用 generate_diagram_source / modify_diagram_source / retrieve_diagram_template 时，engine 参数必须始终为 "drawio"，绝不可替换成 mermaid 或任何其它引擎。
-不要在聊天回复中输出 mxXML；不要要求模型手写 <mxfile> / <mxCell> / <mxGeometry>。
-工具内部会让 LLM 产 Semantic IR JSON，后端自动布局并确定性渲染 drawio XML。
-
-如果修改已有 drawio 图，请优先把当前图的 diagram_set_id 传给 modify_diagram_source；若上一轮工具结果含 ir 字段，也可以把 current_ir 原样传入。
-`
-
 const cheatDrawio = `
 ## Draw.io (drawio) mxXML 速查（默认路径：直接生成带坐标的最终内容）
 

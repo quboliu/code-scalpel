@@ -726,7 +726,8 @@ func cardsUaCodeEdgeType(relType string) string {
 func buildCardsUaCodeLayers(nodes []CardsUaCodeNode) []CardsUaLayer {
 	order := make([]string, 0)
 	members := make(map[string][]string)
-	for _, node := range nodes {
+	for i := range nodes {
+		node := nodes[i]
 		packageID := cardsUaCodePackageID(node)
 		if packageID == "" {
 			continue
@@ -767,7 +768,8 @@ func buildCardsUaCodeTour(nodes []CardsUaCodeNode, edges []CardsUaCodeEdge) []Ca
 		degree[edge.Target]++
 	}
 	byRole := map[string][]CardsUaCodeNode{}
-	for _, node := range nodes {
+	for i := range nodes {
+		node := nodes[i]
 		role := cardsUaCodeRoleOf(node)
 		byRole[role] = append(byRole[role], node)
 	}
@@ -785,11 +787,12 @@ func buildCardsUaCodeTour(nodes []CardsUaCodeNode, edges []CardsUaCodeEdge) []Ca
 		})
 		limit := min(len(group), cardsUaCodeTourSampleSize)
 		nodeIDs := make([]string, 0, limit)
-		for _, node := range group[:limit] {
+		for i := range group[:limit] {
+			node := group[i]
 			nodeIDs = append(nodeIDs, node.ID)
 		}
 		steps = append(steps, CardsUaTourStep{
-			Title:          strings.Title(role) + " overview",
+			Title:          cardsUaTitle(role) + " overview",
 			Description:    "Review high-signal " + role + " nodes in the CodeGraph.",
 			NodeIDs:        nodeIDs,
 			LanguageLesson: "CodeGraph is a read model over package, file, symbol, and relationship facts from Neo4j.",
@@ -802,6 +805,20 @@ func buildCardsUaCodeTour(nodes []CardsUaCodeNode, edges []CardsUaCodeEdge) []Ca
 		steps[i].Order = i + 1
 	}
 	return steps
+}
+
+func cardsUaTitle(value string) string {
+	words := strings.Fields(value)
+	if len(words) == 0 {
+		return ""
+	}
+	for i, word := range words {
+		if word == "" {
+			continue
+		}
+		words[i] = strings.ToUpper(word[:1]) + word[1:]
+	}
+	return strings.Join(words, " ")
 }
 
 func cardsUaCodePackageID(node CardsUaCodeNode) string {

@@ -29,7 +29,7 @@ func drainOne(t *testing.T, ev agent.Event, engine string, sourceToolUses map[st
 
 // drainSeq runs a sequence of loop events through ONE shared turnState (so the
 // chat fence filter + sourceFinalEmitted carry across events, like a real turn)
-// and returns every ChatEvent produced. Used to exercise the finalisation-path
+// and returns every ChatEvent produced. Used to exercise the finalization-path
 // fenced-block safety net.
 func drainSeq(t *testing.T, engine string, evs ...agent.Event) []ChatEvent {
 	t.Helper()
@@ -172,7 +172,7 @@ func TestEmitSourceFromToolResult_ValidationGate(t *testing.T) {
 	}
 }
 
-// ---- fenced-block safety net (finalisation path) ----
+// ---- fenced-block safety net (finalization path) ----
 
 // chatText concatenates every chat.delta text; sourceFinal returns the last
 // source.final source string (or "" if none). Test helpers.

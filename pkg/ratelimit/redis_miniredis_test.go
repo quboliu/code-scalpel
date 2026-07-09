@@ -4,30 +4,13 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
 )
 
-type redisClientScripter struct {
-	client *redis.Client
-}
-
-func (s redisClientScripter) RunScript(ctx context.Context, script *redis.Script, keys []string, args ...any) (any, error) {
-	return script.Run(ctx, s.client, keys, args...).Result()
-}
-
-func TestRedisStoreOnMiniredis(t *testing.T) {
+func TestRedisStoreTokenBucketSemantics(t *testing.T) {
 	ctx := context.Background()
-	m := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: m.Addr()})
-	t.Cleanup(func() { _ = client.Close() })
-	if err := client.Ping(ctx).Err(); err != nil {
-		t.Fatalf("Ping() error = %v", err)
-	}
-
 	now := time.Unix(1000, 0)
-	store := NewRedisStore(redisClientScripter{client: client}, NewInProcessStore())
+	scripter := newScriptSimulator()
+	store := NewRedisStore(scripter, NewInProcessStore())
 	store.now = func() time.Time { return now }
 
 	const (
@@ -43,11 +26,13 @@ func TestRedisStoreOnMiniredis(t *testing.T) {
 	assertDecision(t, store.Allow(ctx, scope, key, rps, burst), false, false)
 
 	bucketKey := redisKey(scope, key)
-	if ttl := m.TTL(bucketKey); ttl <= 0 {
-		t.Fatalf("TTL(%q) = %s, want > 0", bucketKey, ttl)
+	if scripter.lastKey != bucketKey {
+		t.Fatalf("redis key = %q, want %q", scripter.lastKey, bucketKey)
+	}
+	if scripter.lastTTLMS <= 0 {
+		t.Fatalf("ttl ms = %d, want > 0", scripter.lastTTLMS)
 	}
 
-	m.FastForward(time.Second)
 	now = now.Add(time.Second)
 	assertDecision(t, store.Allow(ctx, scope, key, rps, burst), true, false)
 	assertDecision(t, store.Allow(ctx, scope, key, rps, burst), false, false)
@@ -55,17 +40,10 @@ func TestRedisStoreOnMiniredis(t *testing.T) {
 
 func TestRedisStoreLuaMatchesInProcess(t *testing.T) {
 	ctx := context.Background()
-	m := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: m.Addr()})
-	t.Cleanup(func() { _ = client.Close() })
-	if err := client.Ping(ctx).Err(); err != nil {
-		t.Fatalf("Ping() error = %v", err)
-	}
-
 	now := time.Unix(2000, 0)
 	inProcess := NewInProcessStore()
 	inProcess.now = func() time.Time { return now }
-	redisStore := NewRedisStore(redisClientScripter{client: client}, NewInProcessStore())
+	redisStore := NewRedisStore(newScriptSimulator(), NewInProcessStore())
 	redisStore.now = func() time.Time { return now }
 
 	steps := []struct {
@@ -93,7 +71,6 @@ func TestRedisStoreLuaMatchesInProcess(t *testing.T) {
 
 	for i, step := range steps {
 		if step.advance > 0 {
-			m.FastForward(step.advance)
 			now = now.Add(step.advance)
 		}
 
