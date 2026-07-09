@@ -181,6 +181,7 @@ func TestTracingConfigEnv(t *testing.T) {
 
 func TestValidateSecurity(t *testing.T) {
 	strongSecret := strings.Repeat("s", 32)
+	strongStorageSecret := "storage-secret-strong"
 
 	tests := []struct {
 		name          string
@@ -270,9 +271,78 @@ func TestValidateSecurity(t *testing.T) {
 					Environment:        "production",
 					CORSAllowedOrigins: []string{"https://app.example.com", "*"},
 				},
-				JWT: JWTConfig{Secret: strongSecret},
+				JWT:   JWTConfig{Secret: strongSecret},
+				MinIO: MinIOConfig{SecretKey: strongStorageSecret},
+				Neo4j: Neo4jConfig{Password: strongStorageSecret},
 			},
 			wantErr: true,
+		},
+		{
+			name: "production empty minio secret rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				Neo4j:  Neo4jConfig{Password: strongStorageSecret},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production weak minio secret rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				MinIO:  MinIOConfig{SecretKey: "Admin123456!"},
+				Neo4j:  Neo4jConfig{Password: strongStorageSecret},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production short minio secret rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				MinIO:  MinIOConfig{SecretKey: "short"},
+				Neo4j:  Neo4jConfig{Password: strongStorageSecret},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production empty neo4j password rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				MinIO:  MinIOConfig{SecretKey: strongStorageSecret},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production weak neo4j password rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				MinIO:  MinIOConfig{SecretKey: strongStorageSecret},
+				Neo4j:  Neo4jConfig{Password: "Admin123456!"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "production short neo4j password rejected",
+			cfg: Config{
+				Server: ServerConfig{Environment: "production"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				MinIO:  MinIOConfig{SecretKey: strongStorageSecret},
+				Neo4j:  Neo4jConfig{Password: "short"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "development weak storage secrets accepted",
+			cfg: Config{
+				Server: ServerConfig{Environment: "development"},
+				JWT:    JWTConfig{Secret: strongSecret},
+				MinIO:  MinIOConfig{SecretKey: "Admin123456!"},
+				Neo4j:  Neo4jConfig{Password: "Admin123456!"},
+			},
 		},
 		{
 			name: "production strong config accepted",
@@ -283,6 +353,8 @@ func TestValidateSecurity(t *testing.T) {
 				},
 				JWT:    JWTConfig{Secret: strongSecret},
 				Collab: CollabConfig{JWTSecret: strings.Repeat("h", 32)},
+				MinIO:  MinIOConfig{SecretKey: strongStorageSecret},
+				Neo4j:  Neo4jConfig{Password: strongStorageSecret},
 			},
 		},
 	}
