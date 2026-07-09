@@ -19,7 +19,10 @@ var weakSecretLiterals = []string{
 	"your-development-secret-key-change-in-production",
 	"dev-secret-change-me",
 	"internal-dev-secret-change-me",
+	"Admin123456!",
 }
+
+const minProductionStorageSecretLength = 12
 
 // Config holds all application configuration.
 type Config struct {
@@ -263,7 +266,7 @@ func (c DatabaseConfig) DSN() string {
 type Neo4jConfig struct {
 	URI      string `env:"NEO4J_URI" envDefault:"bolt://localhost:7687"`
 	Username string `env:"NEO4J_USERNAME" envDefault:"neo4j"`
-	Password string `env:"NEO4J_PASSWORD" envDefault:"Admin123456!"`
+	Password string `env:"NEO4J_PASSWORD" envDefault:""`
 	Database string `env:"NEO4J_DATABASE" envDefault:"neo4j"`
 }
 
@@ -272,7 +275,7 @@ type MinIOConfig struct {
 	Endpoint        string        `env:"MINIO_ENDPOINT" envDefault:"localhost:9000"`
 	PublicEndpoint  string        `env:"MINIO_PUBLIC_ENDPOINT" envDefault:""`
 	AccessKey       string        `env:"MINIO_ACCESS_KEY" envDefault:"admin"`
-	SecretKey       string        `env:"MINIO_SECRET_KEY" envDefault:"Admin123456!"`
+	SecretKey       string        `env:"MINIO_SECRET_KEY" envDefault:""`
 	Bucket          string        `env:"MINIO_BUCKET" envDefault:"codescalpel"`
 	UseSSL          bool          `env:"MINIO_USE_SSL" envDefault:"false"`
 	Region          string        `env:"MINIO_REGION" envDefault:"us-east-1"`
@@ -421,6 +424,13 @@ func (c *Config) ValidateSecurity() error {
 		return fmt.Errorf("INTERNAL_TOKEN must be at least 32 bytes when ENVIRONMENT=%s", environment)
 	}
 
+	if err := validateProductionStorageSecret("MINIO_SECRET_KEY", c.MinIO.SecretKey, environment); err != nil {
+		return err
+	}
+	if err := validateProductionStorageSecret("NEO4J_PASSWORD", c.Neo4j.Password, environment); err != nil {
+		return err
+	}
+
 	for _, origin := range c.Server.CORSAllowedOrigins {
 		if strings.TrimSpace(origin) == "*" {
 			return fmt.Errorf("CORS_ALLOWED_ORIGINS must not contain * when ENVIRONMENT=%s", environment)
@@ -446,6 +456,20 @@ func isWeakSecretLiteral(secret string) bool {
 		}
 	}
 	return false
+}
+
+func validateProductionStorageSecret(name, secret, environment string) error {
+	trimmed := strings.TrimSpace(secret)
+	if trimmed == "" {
+		return fmt.Errorf("%s is required when ENVIRONMENT=%s", name, environment)
+	}
+	if isWeakSecretLiteral(trimmed) {
+		return fmt.Errorf("%s uses a known weak default literal", name)
+	}
+	if len(trimmed) < minProductionStorageSecretLength {
+		return fmt.Errorf("%s must be at least %d bytes when ENVIRONMENT=%s", name, minProductionStorageSecretLength, environment)
+	}
+	return nil
 }
 
 func generateDevelopmentJWTSecret() (string, error) {
