@@ -134,7 +134,8 @@ function PreviewPanelInner({
                     result = await res.text()
                 }
                 if (cancelled) return
-                setSvg(sanitizeSvg(normalizeSvg(result)))
+                const normalized = normalizeSvg(result)
+                setSvg(adapter.id === 'mermaid' ? normalized : sanitizeSvg(normalized))
                 setError(null)
             } catch (err: unknown) {
                 if (cancelled) return

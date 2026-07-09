@@ -3,26 +3,7 @@
 import { Network } from 'lucide-react'
 import type { EngineAdapter, ExportFormat } from './types'
 import { ENGINE_PROMPTS } from './prompts'
-import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
-import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
-
-let mermaidInitialized = false
-let renderSeq = 0
-
-async function getMermaid() {
-    const mod = await import('mermaid')
-    const mermaid = mod.default
-    if (!mermaidInitialized) {
-        mermaid.initialize({
-            startOnLoad: false,
-            securityLevel: 'strict',
-            theme: 'default',
-            flowchart: { useMaxWidth: true },
-        })
-        mermaidInitialized = true
-    }
-    return mermaid
-}
+import { renderMermaid, validateMermaid, type MermaidTheme } from '@/lib/mermaid/render'
 
 const DEFAULT_SOURCE = `flowchart TD
     A[开始] --> B{判断}
@@ -33,21 +14,22 @@ const DEFAULT_SOURCE = `flowchart TD
 
 const PROMPTS = ENGINE_PROMPTS.mermaid!
 
+function currentMermaidTheme(): MermaidTheme {
+    if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
+        return 'dark'
+    }
+    return 'light'
+}
+
 async function renderClient(source: string): Promise<string> {
-    const mermaid = await getMermaid()
-    const id = `mmd-v2-${++renderSeq}`
-    return sanitizeSvg(await renderMermaidSafely(mermaid, id, source))
+    const result = await renderMermaid(source, { theme: currentMermaidTheme() })
+    if (!result.ok) throw new Error(result.error)
+    return result.svg
 }
 
 async function validate(source: string) {
-    try {
-        const mermaid = await getMermaid()
-        await mermaid.parse(source)
-        return null
-    } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err)
-        return [{ line: 0, message: msg }]
-    }
+    const result = await validateMermaid(source)
+    return result.ok ? null : [{ line: 0, message: result.error ?? 'Mermaid parse failed' }]
 }
 
 async function exportFn(source: string, format: ExportFormat): Promise<Blob> {

@@ -1,0 +1,39 @@
+# Commands
+
+- `rg --files agentic/tasks/202607090125-mermaid-single-renderer src | sort`
+- `rg -n "mermaid|renderMermaidSafely|safe-render|sanitizeSvg|initialize|\\.render\\(" src agentic/tasks/202607090125-mermaid-single-renderer package.json`
+- `git status --short`
+- `sed -n '1,240p' agentic/tasks/202607090125-mermaid-single-renderer/03-design.md`
+- `sed -n '1,340p' src/components/graph-renderer/index.tsx`
+- `sed -n '1,180p' src/components/studio/editors/MermaidPreview.tsx`
+- `sed -n '1,140p' 'src/app/(dashboard)/workbench/draw/lib/engines/mermaid.ts'`
+- `find agentic/tasks -maxdepth 2 -type f | sort | sed -n '1,120p'`
+- `sed -n '1,150p' src/__tests__/components/graph-renderer.test.tsx`
+- `sed -n '1,120p' src/lib/mermaid/safe-render.ts && sed -n '1,120p' src/lib/mermaid/safe-render.test.ts`
+- `cat package.json`
+- `sed -n '1,180p' agentic/tasks/202607080359-httponly-session-bff/01-requirements.md`
+- `sed -n '1,220p' agentic/tasks/202607080359-httponly-session-bff/02-current-state.md`
+- `sed -n '1,180p' agentic/tasks/202607080359-httponly-session-bff/04-verification.md && sed -n '1,180p' agentic/tasks/202607080359-httponly-session-bff/05-delivery.md && sed -n '1,160p' agentic/tasks/202607080359-httponly-session-bff/commands.md`
+- `sed -n '1,160p' src/lib/studio/sanitizeSvg.ts`
+- `cat tsconfig.json`
+- `sed -n '1,80p' vitest.config.ts`
+- `sed -n '1,180p' 'src/app/(dashboard)/workbench/draw/lib/engines/types.ts'`
+- `rg -n "validate\\(|\\.validate|renderClient\\(" 'src/app/(dashboard)/workbench/draw' src/__tests__ -g '!src/lib/api-types.gen.ts'`
+- `sed -n '1,220p' 'src/app/(dashboard)/workbench/draw/components/PreviewPanel.tsx'`
+- `apply_patch`：新增 01/02、`src/lib/mermaid/render.ts`、`render.test.ts`，删除 `safe-render.ts` 和旧测试。
+- `apply_patch`：迁移 GraphRenderer、Studio MermaidPreview、Workbench Mermaid adapter 和 PreviewPanel，调整 GraphRenderer 测试。
+- `rg -n "renderMermaidSafely|safe-render|import\\('mermaid'\\)|mermaid\\.initialize|from 'mermaid'|from \\\"mermaid\\\"" src`
+- `npm run typecheck`：首次失败，`tsc: not found`。
+- `npm ci --prefer-offline --no-audit --fund=false`：成功安装依赖。
+- `npm run typecheck`：通过。
+- `npm run test`：119 个测试文件通过，610 个测试通过。
+- `npm run build`：通过，仅既有 ESLint warnings。
+- `git diff --check`：通过。
+- `git status --short`
+- `git diff --stat`
+- `apply_patch`：补 04/05/commands。
+- `git diff --check`：通过。
+- `find agentic/tasks/202607090125-mermaid-single-renderer -maxdepth 1 -type f -print | sort`
+- `rg -n "renderMermaidSafely|safe-render|import\\('mermaid'\\)|mermaid\\.initialize|from 'mermaid'|from \\\"mermaid\\\"" src`：只剩 `src/lib/mermaid/render.ts`。
+- `git add <本任务文件清单>`：失败，真实 `.git/worktrees/fix-mermaid-single-renderer/index.lock` 位于可写 workspace 外且为只读，当前 sandbox 无法写 Git index。
+- 未执行 `git commit`，未 push。

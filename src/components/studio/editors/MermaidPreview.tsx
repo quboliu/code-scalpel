@@ -1,14 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
-import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
+import { renderMermaid } from '@/lib/mermaid/render'
 
-/* Client-side Mermaid render for the DSL family's 预览 mode. mermaid@11 is bundled, so
-   no server round-trip. Dynamically imported (it touches document) and re-initialised
-   per render to follow the host light/dark theme. Debounced so typing stays smooth. */
-
-let seq = 0
+/* Client-side Mermaid render for the DSL family's preview mode.
+   The shared renderer owns Mermaid's global init/render/cleanup critical section. */
 
 export default function MermaidPreview({ source }: { source: string }) {
   const [svg, setSvg] = useState('')
@@ -16,26 +12,18 @@ export default function MermaidPreview({ source }: { source: string }) {
 
   useEffect(() => {
     let alive = true
-    const id = `studio-mmd-${++seq}`
     const timer = setTimeout(async () => {
-      try {
-        const mermaid = (await import('mermaid')).default
-        const dark = document.documentElement.classList.contains('dark')
-        mermaid.initialize({
-          startOnLoad: false,
-          theme: dark ? 'dark' : 'default',
-          securityLevel: 'strict',
-          fontFamily: 'inherit',
-        })
-        const svg = await renderMermaidSafely(mermaid, id, source.trim() || 'graph TD\n  empty[ ]')
-        if (alive) {
-          setSvg(sanitizeSvg(svg))
-          setErr('')
-        }
-      } catch (e) {
-        document.getElementById(id)?.remove()
-        document.getElementById(`d${id}`)?.remove()
-        if (alive) setErr(e instanceof Error ? e.message : String(e))
+      const dark = document.documentElement.classList.contains('dark')
+      const result = await renderMermaid(source.trim() || 'graph TD\n  empty[ ]', {
+        theme: dark ? 'dark' : 'light',
+      })
+      if (!alive) return
+      if (result.ok) {
+        setSvg(result.svg)
+        setErr('')
+      } else {
+        setSvg('')
+        setErr(result.error)
       }
     }, 250)
     return () => {

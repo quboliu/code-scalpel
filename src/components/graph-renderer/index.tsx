@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchCsRaw } from '@/lib/api'
-import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
+import { renderMermaid, type MermaidTheme } from '@/lib/mermaid/render'
 import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
 import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 
@@ -63,10 +63,15 @@ function GraphRendererInner({
     const render = useCallback(async (src: string, eng: GraphEngine, renderId: number) => {
         try {
             let result = ''
+            let alreadySanitized = false
             switch (eng) {
-                case 'mermaid':
-                    result = await renderMermaid(src)
+                case 'mermaid': {
+                    const rendered = await renderMermaid(src, { theme: currentMermaidTheme() })
+                    if (!rendered.ok) throw new Error(rendered.error)
+                    result = rendered.svg
+                    alreadySanitized = true
                     break
+                }
                 case 'graphviz':
                     result = await renderGraphviz(src)
                     break
@@ -78,7 +83,7 @@ function GraphRendererInner({
                     break
             }
             if (renderId === renderIdRef.current) {
-                setSvg(sanitizeSvg(result))
+                setSvg(alreadySanitized ? result : sanitizeSvg(result))
                 setError('')
             }
         } catch (err) {
@@ -173,36 +178,11 @@ function GraphRendererInner({
     )
 }
 
-// ─── Mermaid (client-side) ───
-
-let mermaidReady: Promise<typeof import('mermaid')> | null = null
-
-function getMermaid() {
-    if (!mermaidReady) {
-        mermaidReady = import('mermaid').then((mod) => {
-            mod.default.initialize({
-                startOnLoad: false,
-                theme: 'neutral',
-                securityLevel: 'strict',
-                fontFamily: 'Inter, system-ui, sans-serif',
-            })
-            return mod
-        })
+function currentMermaidTheme(): MermaidTheme {
+    if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
+        return 'dark'
     }
-    return mermaidReady
-}
-
-// Module-global monotonic id: the mermaid DOM id MUST be unique across the whole
-// document. Two GraphRenderer instances rendering the same source (e.g. a card cover
-// + its detail-drawer preview) each used a per-instance renderId starting at 1 →
-// both got `mermaid-1` → duplicate svg id → mermaid's embedded `<style>#mermaid-1`
-// and `url(#mermaid-1-…)` marker refs collided → one svg rendered blank. A global
-// sequence guarantees每次渲染唯一 id，跨实例不碰撞。
-let mermaidIdSeq = 0
-
-async function renderMermaid(source: string): Promise<string> {
-    const mermaid = await getMermaid()
-    return renderMermaidSafely(mermaid.default, `mermaid-${++mermaidIdSeq}`, source)
+    return 'light'
 }
 
 // ─── Graphviz (client-side WASM) ───
