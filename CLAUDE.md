@@ -29,7 +29,7 @@ Split into domain modules (was a 4290-line monolith):
 
 API base defaults to same-origin relative `/api/v1` (served via Caddy edge proxy at `:8000`). Override with `CS_API_URL` env var. Runtime config injected via `public/__cs-config.js` + `docker-entrypoint.sh`.
 
-OpenAPI contract: `openapi/openapi.yaml` → codegen types in `api-types.gen.ts`. CI drift gate ensures sync. Currently covers ~6 endpoints; remaining ~304 are manual types in `types.ts` pending migration.
+OpenAPI contract: `openapi/openapi.yaml` (19,431 lines, 236 paths / ~74% route coverage) → codegen types in `api-types.gen.ts` (20,451 lines). CI drift gate ensures sync. Remaining ~81 routes pending migration; hand-written types in `types/` being progressively replaced by gen types.
 
 ### Module System (`src/platform/modules/` + `src/modules/`)
 
@@ -41,7 +41,7 @@ Module gate in `middleware.ts` rewrites disabled module paths to `/module-disabl
 
 ### State Management
 
-- **Zustand** (4 stores): `useAuthStore` (persist), `useCodyStore` (persist, 509 lines — Cody chat state), `useCodyPageContextStore`, `useFilesTopbarControlsStore`
+- **Zustand** (6 stores): `useAuthStore` (persist), `useCodyStore` (persist, split across `src/stores/cody/` — types + message-actions + conversation-actions, ~557 lines combined), `useCodyPageContextStore`, `useFilesTopbarControlsStore`, `use-file-browser-store` (in `src/components/file-browser/`)
 - **React Query**: global 401 session expiry handler in `providers.tsx`, `staleTime: 60s`
 
 ### i18n
@@ -58,7 +58,7 @@ Unified `<Composer>` component (`src/components/composer/`) shared by all 5 chat
 
 - **CodeMirror 6**: primary code viewer/editor, 13 language packs
 - **Monaco**: Space CSV/Markdown, Skill editor, Draw code editor (always dynamic-imported)
-- **Plate/Slate**: Space rich-text markdown editor only
+- **Plate**: Space rich-text markdown editor only (3 files: `MarkdownEditor.tsx`, `markdown-components.tsx`, `markdown.ts`)
 - **Excalidraw**: Draw workbench whiteboard (dynamic-imported)
 
 ### Rendering/Visualization Engines
@@ -67,8 +67,8 @@ MapLibre (code map), G6 (KG graph), React Flow, Graphviz (wasm + viz-js), mermai
 
 ## Key Conventions
 
-- Almost entirely client-rendered (226 `'use client'` files). Only `layout.tsx` does server-side work (cookie/locale). RSC not yet utilized.
-- All tests in `src/__tests__/` (not co-located). 68% concentrated in codesets/cards.
+- Almost entirely client-rendered (285 `'use client'` files). Only `layout.tsx` does server-side work (cookie/locale). RSC not yet utilized.
+- Most tests in `src/__tests__/` (108 files). ~59% concentrated in codesets/cards. E2e via Playwright (`e2e/smoke.spec.ts`).
 - Tailwind + shadcn/ui components in `src/components/ui/`. CVA for variants.
 - Theme: light default, `darkMode: ['class']`. Cards has additional `dark-luxury` theme variant.
 - Docker: standalone mode, `docker-entrypoint.sh` generates `__cs-config.js` for runtime env injection.
