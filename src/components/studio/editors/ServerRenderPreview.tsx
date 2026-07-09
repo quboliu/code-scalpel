@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
 
 /* Server-rendered preview for engines the backend renders (d2, plantuml). POSTs the raw
    source to the existing /api/cs/render/{engine} proxy and injects the returned SVG.
@@ -25,7 +26,7 @@ export default function ServerRenderPreview({ engine, source }: { engine: 'd2' |
         const text = await res.text()
         if (!res.ok) throw new Error(text.slice(0, 200) || `${res.status}`)
         if (alive) {
-          setSvg(text)
+          setSvg(sanitizeSvg(text))
           setErr('')
         }
       } catch (e) {

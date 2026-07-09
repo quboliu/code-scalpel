@@ -12,9 +12,20 @@
  *   - 失败时返回 502 + JSON error，前端 PreviewPanel 渲染为错误提示
  */
 
+import { NextRequest } from 'next/server'
+
+import { validateCsrf } from '@/lib/server/csrf'
+import { errorEnvelopeResponse, requestIdFromHeaders } from '@/lib/server/errorEnvelope'
+import { readSessionToken } from '@/lib/server/session'
+
 type Engine = 'plantuml'
 
 const PLANTUML_BASE = process.env.PLANTUML_BASE_URL || 'http://localhost:8180'
+
+export const dynamic = 'force-dynamic'
+
+const unauthorized = (requestId: string) =>
+    errorEnvelopeResponse(401, 'unauthorized', 'unauthenticated', requestId)
 
 // 进程内简单 LRU（最多 50 条；同 (engine, source) hash 共享）
 const cache = new Map<string, { svg: string; ts: number }>()
@@ -65,7 +76,13 @@ async function renderPlantUML(source: string): Promise<string> {
     return res.text()
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+    const requestId = requestIdFromHeaders(req.headers)
+    if (!readSessionToken(req)) return unauthorized(requestId)
+
+    const csrfError = validateCsrf(req, requestId)
+    if (csrfError) return csrfError
+
     let body: { engine?: string; source?: string; format?: string }
     try {
         body = await req.json()

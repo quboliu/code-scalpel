@@ -5,6 +5,7 @@ import { ReactFlowProvider, useReactFlow, type Viewport } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
 import styles from '../cards.module.css'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { CardsCodeViewer } from './CardsCodeViewer'
 import { CardsCommandPalette } from './CardsCommandPalette'
 import { CardsDashboardShell } from './CardsDashboardShell'
@@ -79,9 +80,11 @@ interface Props {
 
 export default function CardsGraphView(props: Props) {
     return (
-        <ReactFlowProvider>
-            <CardsGraphViewInner {...props} />
-        </ReactFlowProvider>
+        <ErrorBoundary testId="ua-cards-graph-error-boundary" resetKeys={[props.projectId, props.localeCode]}>
+            <ReactFlowProvider>
+                <CardsGraphViewInner {...props} />
+            </ReactFlowProvider>
+        </ErrorBoundary>
     )
 }
 

@@ -11,6 +11,7 @@ export {
     fetchCsResponse,
     fetchCsEventStream,
     fetchPublicApi,
+    attachCsrfHeader,
 } from './_client';
 
 // API Client
