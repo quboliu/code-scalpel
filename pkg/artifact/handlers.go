@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -731,18 +730,11 @@ func (h *DiagramHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if err != nil {
 		return HandlerResult{}, err
 	}
-	result, err := h.provider.Complete(ctx, TextGenerationRequest{
-		Model:        h.model,
-		SystemPrompt: "你是 Code Scalpel 的 Draw Agent。只输出 mermaid flowchart 源码，使用项目事实能支持的高层架构，不编造具体调用关系。",
-		UserPrompt:   buildDiagramPrompt(project, run.AnalysisVersion, evidence, paradigm),
-	})
+	generated, err := generateValidatedMermaid(ctx, h.provider, h.model, project, run.AnalysisVersion, evidence, paradigm)
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("generate diagram artifact: %w", err)
 	}
-	if strings.TrimSpace(result.Content) == "" {
-		return HandlerResult{}, fmt.Errorf("diagram generation returned empty content")
-	}
-	source := normalizeMermaidSource(result.Content, project.Name)
+	source := generated.Source
 	asset, err := h.diagrams.PublishDiagram(ctx, run.ProjectID, "架构总览图", "M2 artifact diagram track 自动生成", "mermaid", source, []string{"artifact", "architecture"})
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("publish diagram asset: %w", err)
@@ -776,6 +768,7 @@ func (h *DiagramHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 				"diagram_set_version_id": asset.Version.String(),
 				"name":                   asset.Name,
 				"engine":                 asset.Engine,
+				"validation_mode":        generated.ValidationMode,
 			},
 			"files": map[string]any{
 				"source": map[string]any{
@@ -825,22 +818,6 @@ func buildDiagramPrompt(project ProjectInfo, analysisVersion string, evidence Pr
 - 证据不足时用“未确认”节点表达缺口，不要补全不存在的关系。
 - 范式只决定图的组织方式和表达风格，不得覆盖事实证据。`,
 		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectEvidence(evidence), strings.TrimSpace(paradigm.Body))
-}
-
-var mermaidFencePattern = regexp.MustCompile("(?is)```(?:mermaid)?\\s*(.*?)```")
-
-func normalizeMermaidSource(content string, projectName string) string {
-	content = strings.TrimSpace(content)
-	if match := mermaidFencePattern.FindStringSubmatch(content); len(match) == 2 {
-		content = strings.TrimSpace(match[1])
-	}
-	if content == "" {
-		content = fmt.Sprintf("flowchart TD\n  A[%q] --> B[模块视图]\n  B --> C[代码阅读]\n", projectName)
-	}
-	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(content)), "flowchart") && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(content)), "graph") {
-		content = "flowchart TD\n" + content
-	}
-	return content
 }
 
 func UnavailableLexiconEngine(reason string) LexiconEngine {

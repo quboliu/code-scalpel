@@ -9,6 +9,7 @@ import (
 var version = "dev"
 
 var cliCommands = map[string]func([]string) error{
+	"admin":    runAdminCommand,
 	"auth":     runAuthCommand,
 	"config":   runConfigCommand,
 	"jobs":     runJobsCommand,
@@ -65,6 +66,7 @@ Usage:
   code-scalpel <command> <subcommand> [flags]
 
 Platform commands:
+  admin      Run database-backed maintenance commands
   auth       Register, login, inspect session, logout
   config     Manage CLI config (API base URL and token)
   projects   Manage projects, uploads, analysis, graph, files
@@ -72,6 +74,7 @@ Platform commands:
 
 Examples:
   code-scalpel auth login --email admin@codescalpel.local --password Admin123456!
+  code-scalpel admin backfill-artifact-diagrams --dry-run
   code-scalpel projects list --include-public
   code-scalpel projects upload <project-id> --file ./source.zip
   code-scalpel projects analyze <project-id> --language go --wait
