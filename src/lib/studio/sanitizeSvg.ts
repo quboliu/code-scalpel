@@ -28,7 +28,7 @@ function stripExternalLinks(svg: string): string {
   return new XMLSerializer().serializeToString(doc.documentElement)
 }
 
-export function sanitizeDrawioSvg(svg: string): string {
+export function sanitizeSvg(svg: string): string {
   if (!svg.trim()) return ''
 
   const sanitized = DOMPurify.sanitize(svg, {
@@ -37,4 +37,8 @@ export function sanitizeDrawioSvg(svg: string): string {
   })
 
   return stripExternalLinks(String(sanitized))
+}
+
+export function sanitizeDrawioSvg(svg: string): string {
+  return sanitizeSvg(svg)
 }

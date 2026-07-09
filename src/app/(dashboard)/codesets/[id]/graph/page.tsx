@@ -10,6 +10,8 @@
 //   - view=cards：Understand Anything 风格 Cards graph
 import dynamic from 'next/dynamic'
 import { useParams, useSearchParams } from 'next/navigation'
+import { useTranslations } from 'next-intl'
+import { ErrorBoundary, type ErrorBoundaryLabels } from '@/components/common/ErrorBoundary'
 
 type PublicGraphTarget = 'graph' | 'map' | 'cards'
 
@@ -38,13 +40,36 @@ function GraphPageLoading() {
 export default function GraphPage() {
     const params = useParams()
     const searchParams = useSearchParams()
+    const t = useTranslations('common.errorBoundary')
     const id = typeof params.id === 'string' ? params.id : Array.isArray(params.id) ? params.id[0] : ''
     const rawTarget = searchParams.get('view')
     const target: PublicGraphTarget = rawTarget === 'map' || rawTarget === 'cards' ? rawTarget : 'graph'
+    const labels: ErrorBoundaryLabels = {
+        title: t('title'),
+        description: t('description'),
+        retry: t('retry'),
+        detailPrefix: t('detailPrefix'),
+    }
 
     if (!id) return null
 
-    if (target === 'cards') return <CardsGraphPage projectId={id} />
-    if (target === 'graph') return <ExplorerView projectId={id} />
-    return <MapLibreView projectId={id} />
+    if (target === 'cards') {
+        return (
+            <ErrorBoundary labels={labels} testId="cards-graph-error-boundary" resetKeys={[id, target]}>
+                <CardsGraphPage projectId={id} />
+            </ErrorBoundary>
+        )
+    }
+    if (target === 'graph') {
+        return (
+            <ErrorBoundary labels={labels} testId="explorer-graph-error-boundary" resetKeys={[id, target]}>
+                <ExplorerView projectId={id} />
+            </ErrorBoundary>
+        )
+    }
+    return (
+        <ErrorBoundary labels={labels} testId="map-libre-error-boundary" resetKeys={[id, target]}>
+            <MapLibreView projectId={id} />
+        </ErrorBoundary>
+    )
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
+import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
 
 /* Client-side Mermaid render for the DSL family's 预览 mode. mermaid@11 is bundled, so
    no server round-trip. Dynamically imported (it touches document) and re-initialised
@@ -23,12 +24,12 @@ export default function MermaidPreview({ source }: { source: string }) {
         mermaid.initialize({
           startOnLoad: false,
           theme: dark ? 'dark' : 'default',
-          securityLevel: 'loose',
+          securityLevel: 'strict',
           fontFamily: 'inherit',
         })
         const svg = await renderMermaidSafely(mermaid, id, source.trim() || 'graph TD\n  empty[ ]')
         if (alive) {
-          setSvg(svg)
+          setSvg(sanitizeSvg(svg))
           setErr('')
         }
       } catch (e) {

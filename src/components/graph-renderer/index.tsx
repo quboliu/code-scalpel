@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchCsRaw } from '@/lib/api'
 import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
+import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 
 export type GraphEngine = 'mermaid' | 'graphviz' | 'd2' | 'plantuml'
 
@@ -33,7 +35,15 @@ interface GraphRendererProps {
  * - d2: server-side rendering via d2-renderer container
  * - plantuml: server-side rendering via plantuml-server container
  */
-export function GraphRenderer({
+export function GraphRenderer(props: GraphRendererProps) {
+    return (
+        <ErrorBoundary testId="graph-renderer-error-boundary" resetKeys={[props.engine, props.source]}>
+            <GraphRendererInner {...props} />
+        </ErrorBoundary>
+    )
+}
+
+function GraphRendererInner({
     engine,
     source,
     className = '',
@@ -68,7 +78,7 @@ export function GraphRenderer({
                     break
             }
             if (renderId === renderIdRef.current) {
-                setSvg(result)
+                setSvg(sanitizeSvg(result))
                 setError('')
             }
         } catch (err) {
@@ -173,7 +183,7 @@ function getMermaid() {
             mod.default.initialize({
                 startOnLoad: false,
                 theme: 'neutral',
-                securityLevel: 'loose',
+                securityLevel: 'strict',
                 fontFamily: 'Inter, system-ui, sans-serif',
             })
             return mod

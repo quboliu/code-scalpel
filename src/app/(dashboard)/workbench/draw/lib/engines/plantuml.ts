@@ -1,6 +1,7 @@
 'use client'
 
 import { ScrollText } from 'lucide-react'
+import { attachCsrfHeader } from '@/lib/api'
 import type { EngineAdapter, ExportFormat } from './types'
 import { ENGINE_PROMPTS } from './prompts'
 
@@ -29,12 +30,22 @@ async function exportFn(source: string, format: ExportFormat): Promise<Blob> {
     if (format !== 'svg') {
         throw new Error(`PlantUML ${format} export not implemented in Phase 3`)
     }
+    const headers = new Headers({ 'Content-Type': 'application/json' })
+    attachCsrfHeader(headers, 'POST')
     const res = await fetch('/api/draw/render', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ engine: 'plantuml', source, format: 'svg' }),
+        credentials: 'same-origin',
     })
-    if (!res.ok) throw new Error(`render failed: ${res.status}`)
+    if (!res.ok) {
+        const body = await res.json().catch(() => ({ message: `render failed: ${res.status}` }))
+        const message =
+            (body as { error?: string; message?: string }).error ||
+            (body as { message?: string }).message ||
+            `render failed: ${res.status}`
+        throw new Error(message)
+    }
     const svg = await res.text()
     return new Blob([svg], { type: 'image/svg+xml' })
 }

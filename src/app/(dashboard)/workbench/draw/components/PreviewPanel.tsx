@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import type { EngineAdapter } from '../lib/engines/types'
+import { attachCsrfHeader } from '@/lib/api'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
+import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
 
 export type PreviewViewport = {
     scale: number
@@ -72,7 +75,15 @@ function clampScale(scale: number): number {
  *  - transform: translate(x,y) scale(s) 实现缩放和平移
  *  - Ctrl/Meta + Wheel 围绕鼠标缩放；普通 Wheel 与拖拽都平移画布
  */
-export function PreviewPanel({
+export function PreviewPanel(props: Props) {
+    return (
+        <ErrorBoundary testId="draw-preview-error-boundary" resetKeys={[props.adapter.id, props.source]}>
+            <PreviewPanelInner {...props} />
+        </ErrorBoundary>
+    )
+}
+
+function PreviewPanelInner({
     adapter,
     source,
     viewport,
@@ -102,23 +113,28 @@ export function PreviewPanel({
                 if (hasClient) {
                     result = await adapter.renderClient!(source)
                 } else {
+                    const headers = new Headers({ 'Content-Type': 'application/json' })
+                    attachCsrfHeader(headers, 'POST')
                     const res = await fetch('/api/draw/render', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers,
                         body: JSON.stringify({ engine: adapter.id, source, format: 'svg' }),
+                        credentials: 'same-origin',
                     })
                     if (!res.ok) {
                         const errBody = await res
                             .json()
                             .catch(() => ({ error: `HTTP ${res.status}` }))
                         throw new Error(
-                            (errBody as { error?: string }).error || `HTTP ${res.status}`,
+                            (errBody as { error?: string; message?: string }).error ||
+                                (errBody as { message?: string }).message ||
+                                `HTTP ${res.status}`,
                         )
                     }
                     result = await res.text()
                 }
                 if (cancelled) return
-                setSvg(normalizeSvg(result))
+                setSvg(sanitizeSvg(normalizeSvg(result)))
                 setError(null)
             } catch (err: unknown) {
                 if (cancelled) return

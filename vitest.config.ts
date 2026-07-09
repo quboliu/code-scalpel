@@ -6,9 +6,8 @@ export default defineConfig({
     plugins: [react()],
     test: {
         environment: 'jsdom',
+        exclude: ['node_modules/**', '.next/**', 'e2e/**'],
         globals: true,
-        setupFiles: [],
-        exclude: ['e2e/**', 'node_modules/**'],
     },
     resolve: {
         alias: {

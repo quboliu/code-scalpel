@@ -4,6 +4,7 @@ import { Network } from 'lucide-react'
 import type { EngineAdapter, ExportFormat } from './types'
 import { ENGINE_PROMPTS } from './prompts'
 import { renderMermaidSafely } from '@/lib/mermaid/safe-render'
+import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
 
 let mermaidInitialized = false
 let renderSeq = 0
@@ -14,7 +15,7 @@ async function getMermaid() {
     if (!mermaidInitialized) {
         mermaid.initialize({
             startOnLoad: false,
-            securityLevel: 'loose',
+            securityLevel: 'strict',
             theme: 'default',
             flowchart: { useMaxWidth: true },
         })
@@ -35,7 +36,7 @@ const PROMPTS = ENGINE_PROMPTS.mermaid!
 async function renderClient(source: string): Promise<string> {
     const mermaid = await getMermaid()
     const id = `mmd-v2-${++renderSeq}`
-    return renderMermaidSafely(mermaid, id, source)
+    return sanitizeSvg(await renderMermaidSafely(mermaid, id, source))
 }
 
 async function validate(source: string) {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
 
 /* Client-side Graphviz render for the DSL family's 预览 mode, via the bundled
    @viz-js/viz (WASM) — no server round-trip. Dynamically imported, debounced. */
@@ -17,7 +18,7 @@ export default function GraphvizPreview({ source }: { source: string }) {
         const viz = await instance()
         const out = viz.renderString(source.trim() || 'digraph { empty }', { format: 'svg' })
         if (alive) {
-          setSvg(out)
+          setSvg(sanitizeSvg(out))
           setErr('')
         }
       } catch (e) {
