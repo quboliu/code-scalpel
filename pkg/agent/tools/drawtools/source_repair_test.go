@@ -27,7 +27,7 @@ func alwaysValidValidator(context.Context, string, string) error { return nil }
 func TestCompleteGeneralSourceWithRepair_ValidFirstTry_NoRepairCall(t *testing.T) {
 	withFakeSourceValidator(t, alwaysValidValidator)
 
-	provider := &fakeDrawioIRProvider{responses: []string{"flowchart TD\n    A --> B"}}
+	provider := &fakeSequenceProvider{responses: []string{"flowchart TD\n    A --> B"}}
 	content, err := completeGeneralSourceWithRepair(context.Background(), provider, "test-model", "sys", "user", "mermaid")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -65,7 +65,7 @@ func TestCompleteGeneralSourceWithRepair_ReproducesNoteBugAndRepairs(t *testing.
 		return nil
 	})
 
-	provider := &fakeDrawioIRProvider{responses: []string{badDraft, fixedDraft}}
+	provider := &fakeSequenceProvider{responses: []string{badDraft, fixedDraft}}
 	content, err := completeGeneralSourceWithRepair(context.Background(), provider, "test-model", "sys", "user", "mermaid")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -92,7 +92,7 @@ func TestCompleteGeneralSourceWithRepair_StillInvalidAfterRepair_HardErrors(t *t
 		return errors.New("persistent syntax error")
 	})
 
-	provider := &fakeDrawioIRProvider{responses: []string{"bad v1", "bad v2"}}
+	provider := &fakeSequenceProvider{responses: []string{"bad v1", "bad v2"}}
 	_, err := completeGeneralSourceWithRepair(context.Background(), provider, "test-model", "sys", "user", "mermaid")
 	if err == nil {
 		t.Fatal("expected a hard error when the repaired draft still fails validation")
@@ -110,7 +110,7 @@ func TestCompleteGeneralSourceWithRepair_BackendUnavailable_SkipsValidationNoRep
 		return diagramsets.ErrRenderBackendUnavailable
 	})
 
-	provider := &fakeDrawioIRProvider{responses: []string{"flowchart TD\n    A --> B"}}
+	provider := &fakeSequenceProvider{responses: []string{"flowchart TD\n    A --> B"}}
 	content, err := completeGeneralSourceWithRepair(context.Background(), provider, "test-model", "sys", "user", "mermaid")
 	if err != nil {
 		t.Fatalf("a transient render-backend outage must not reject legitimate content, got: %v", err)
@@ -130,7 +130,7 @@ func TestCompleteGeneralSourceWithRepair_UnvalidatedEngine_SkipsValidationEntire
 		return errors.New("should never be invoked for markmap")
 	})
 
-	provider := &fakeDrawioIRProvider{responses: []string{"# 根\n- 子项"}}
+	provider := &fakeSequenceProvider{responses: []string{"# 根\n- 子项"}}
 	content, err := completeGeneralSourceWithRepair(context.Background(), provider, "test-model", "sys", "user", "markmap")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -161,7 +161,7 @@ func TestGenerateSourceToolMermaidRepairsNoteConstruct(t *testing.T) {
 		return nil
 	})
 
-	provider := &fakeDrawioIRProvider{responses: []string{badDraft, fixedDraft}}
+	provider := &fakeSequenceProvider{responses: []string{badDraft, fixedDraft}}
 	tool := &GenerateSourceTool{}
 	tool.SetLLMProvider(provider, "test-model")
 
@@ -197,7 +197,7 @@ func TestModifySourceToolPlantUMLRepairsSyntaxError(t *testing.T) {
 		return nil
 	})
 
-	provider := &fakeDrawioIRProvider{responses: []string{badDraft, fixedDraft}}
+	provider := &fakeSequenceProvider{responses: []string{badDraft, fixedDraft}}
 	tool := &ModifySourceTool{}
 	tool.SetLLMProvider(provider, "test-model")
 

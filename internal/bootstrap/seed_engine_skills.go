@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 )
 
 // engineSkills 返回 per-引擎的引擎 skill 列表（target_type=draw）。
@@ -126,16 +127,20 @@ func engineSkills() []models.Skill {
 			Color:         "purple",
 		},
 		{
-			Slug:          "draw-engine-drawio",
-			Name:          "Draw.io 引擎 Skill",
-			Description:   "教 Draw Agent 使用 drawio 可靠 IR 管线：工具产 Semantic IR，后端自动布局并确定性渲染 mxXML。",
-			Namespace:     models.SkillNamespaceDraw,
-			Category:      models.SkillCategoryGeneration,
-			TargetType:    models.SkillTargetDraw,
+			Slug:        "draw-engine-drawio",
+			Name:        "Draw.io 引擎 Skill",
+			Description: "教 Draw Agent 直接生成带坐标的 drawio mxXML：规划流程、容器坐标数学、样式字典、输出预算与校验修复协议。",
+			Namespace:   models.SkillNamespaceDraw,
+			Category:    models.SkillCategoryGeneration,
+			TargetType:  models.SkillTargetDraw,
+			// 单一事实源：prompt 直接取 drawtools 的硬编码 cheatsheet 常量。
+			// drawio 生成只有 direct 一条路（用户裁决铲除了 ir_graphviz 模式）；
+			// seed 与 fallback 若各写一份必然语义分叉——历史上 seed 曾写成 IR
+			// 语义、靠加载层绕过掩盖，禁止重演。
 			ExecutionMode: models.SkillModeFreeform,
 			AllowedTools:  "[]",
 			Steps:         "[]",
-			Prompt:        enginePromptDrawio,
+			Prompt:        drawtools.EngineCheatsheet("drawio"),
 			Config:        `{"engine":"drawio"}`,
 			OutputFormat:  models.SkillOutputReport,
 			Visibility:    models.SkillVisibilityPublic,
@@ -813,24 +818,6 @@ Excalidraw 坐标系：左上 (0,0)，右下增大。
 - 不支持子图分组（无 cluster 概念），分区靠背景矩形
 - 连线数超过 30 条时坐标规划难度大，建议拆分为多张图
 `
-
-// enginePromptDrawio 是 Draw.io (drawio) 引擎的机械 how-to prompt。
-var enginePromptDrawio = `# Draw.io (drawio) 引擎 Skill
-
-drawio 已改为「Semantic IR JSON → 后端 Graphviz 自动布局 → 确定性 mxXML renderer」管线。
-
-## 硬性纪律
-
-- 必须调用 generate_diagram_source 或 modify_diagram_source，不要在聊天回复中输出源码。
-- 不要要求模型手写 <mxfile>、<mxCell>、<mxGeometry> 或任何 mxXML。
-- 不要让模型写坐标、x/y/width/height、waypoints。
-- 生成/修改工具内部会要求 LLM 输出小型 Semantic IR JSON；后端负责布局、XML 转义和 mxGeometry 子元素。
-- 修改已有 drawio 图时，如果当前图有 diagram_set_id，应传给 modify_diagram_source；如果上一轮工具结果含 ir 字段，应把 current_ir 原样传入。
-
-## drawio 的语义边界
-
-适合：流程图、调用图、架构图、ER/类/状态等 boxes-and-arrows 图。
-不适合：需要 Mermaid 原生 sequence/gantt/pie 等富语法时，应选择对应直接 DSL 引擎。`
 
 // enginePromptMarkmap 是 Markmap 引擎的机械 how-to prompt。
 //

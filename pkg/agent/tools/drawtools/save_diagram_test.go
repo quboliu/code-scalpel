@@ -3,7 +3,6 @@ package drawtools
 import (
 	"context"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -92,7 +91,6 @@ func TestSaveDiagramCreatesBucketDraft(t *testing.T) {
 		"name":        "登录时序图",
 		"engine":      "mermaid",
 		"source":      "sequenceDiagram\nA->>B: hi",
-		"ir":          `{"type":"flowchart","nodes":[{"id":"a","label":"A","shape":"process"}],"edges":[]}`,
 		"description": "Cody 生成",
 	}
 
@@ -136,9 +134,6 @@ func TestSaveDiagramCreatesBucketDraft(t *testing.T) {
 	}
 	if row.Name != "登录时序图" || row.Engine != "mermaid" || row.Source != "sequenceDiagram\nA->>B: hi" {
 		t.Fatalf("row content mismatch: name=%q engine=%q source=%q", row.Name, row.Engine, row.Source)
-	}
-	if row.IR == nil || !strings.Contains(*row.IR, `"nodes"`) {
-		t.Fatalf("row ir = %v, want persisted JSON", row.IR)
 	}
 	// Bucket = no codeset/project binding. The Create path never sets these.
 	if row.CategoryID != nil {

@@ -697,6 +697,51 @@ func (l *AgentLoop) executeNativeToolStep(ctx context.Context, sessionID uuid.UU
 
 // executeNativeToolStepWithNum executes a tool with an explicit step number.
 // This is the core implementation shared by serial and concurrent paths.
+// stepTimeoutFor returns the per-step budget for a tool. Generation-category
+// tools run an inner LLM call that physically needs minutes; everything else
+// keeps the uniform StepTimeout. Never returns less than StepTimeout.
+func (l *AgentLoop) stepTimeoutFor(toolName string) time.Duration {
+	if l.isGenerationTool(toolName) && l.cfg.GenerationStepTimeout > l.cfg.StepTimeout {
+		return l.cfg.GenerationStepTimeout
+	}
+	return l.cfg.StepTimeout
+}
+
+// isGenerationTool reports whether the named tool is generation-category
+// (inner LLM call: generate/modify_diagram_source, explain_diagram …).
+func (l *AgentLoop) isGenerationTool(toolName string) bool {
+	if l.registry == nil {
+		return false
+	}
+	tool, ok := l.registry.Get(toolName)
+	return ok && tool.Category() == ToolCategoryGeneration
+}
+
+// recoveryGuidance renders the failure-protocol text appended to an error
+// observation. It answers「哪条假设错了、接下来允许/禁止做什么」——没有它，
+// 模型对 context deadline exceeded 的合理归因就是「意图太长/图太复杂/该换
+// 引擎」，全是错的（真实事故 aa1f9a90 步骤 3-7）。工具错误里已自带
+// 【恢复指引】的（如引擎锁）不重复注入。
+func recoveryGuidance(err error, generationTool bool) string {
+	if err == nil {
+		return ""
+	}
+	if strings.Contains(err.Error(), "【恢复指引】") {
+		return ""
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "deadline") || strings.Contains(msg, "timed out") || strings.Contains(msg, "timeout"):
+		if generationTool {
+			return "【恢复指引】生成超时是系统时间预算问题，与 intent 的长度、图的复杂度无关。禁止：缩短/简化/精简 intent 重试、改用其它引擎、拆成多步降级。允许：用完全相同的参数原样重试一次。若这已是该工具第二次失败：立即停手，用一两句话向用户如实报告「生成超时」，等待用户指示。"
+		}
+		return "【恢复指引】该工具调用超时。允许用相同参数原样重试一次；再失败就停手向用户报告，不要换参数猜测。"
+	case strings.Contains(msg, "connection re") || strings.Contains(msg, "connection failed") || strings.Contains(msg, "unexpected eof") || strings.Contains(msg, "i/o timeout"):
+		return "【恢复指引】网络瞬断，不是参数问题。允许用相同参数原样重试一次；再失败就停手向用户报告网络异常。"
+	}
+	return ""
+}
+
 func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID uuid.UUID, sn int, tu ContentBlock) ContentBlock {
 	l.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
 		StepNumber: sn, StepType: "act", ToolName: tu.ToolName,
@@ -706,16 +751,19 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 		"args": json.RawMessage(tu.Input),
 	}})
 
-	stepCtx, stepCancel := context.WithTimeout(ctx, l.cfg.StepTimeout)
+	stepCtx, stepCancel := context.WithTimeout(ctx, l.stepTimeoutFor(tu.ToolName))
 	defer stepCancel()
 
 	start := time.Now()
 	typedResult, output, execErr := l.dispatchTool(stepCtx, tu.ToolName, string(tu.Input))
 
-	// Retry once on transient errors
-	if execErr != nil && isTransientError(execErr) {
+	// Retry once on transient errors — EXCEPT generation-category tools: their
+	// timeout is a budget exhaustion that will reproduce identically, so an
+	// automatic replay just burns double the budget（真实事故 aa1f9a90 每次失败
+	// 步骤都烧了 2×60s）。生成类失败交还模型按失败协议决策。
+	if execErr != nil && isTransientError(execErr) && !l.isGenerationTool(tu.ToolName) {
 		slog.Warn("agent: transient tool error, retrying once", "tool", tu.ToolName, "error", execErr)
-		retryCtx, retryCancel := context.WithTimeout(ctx, l.cfg.StepTimeout)
+		retryCtx, retryCancel := context.WithTimeout(ctx, l.stepTimeoutFor(tu.ToolName))
 		typedResult, output, execErr = l.dispatchTool(retryCtx, tu.ToolName, string(tu.Input))
 		retryCancel()
 	}
@@ -730,7 +778,15 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 
 	isError := false
 	if execErr != nil {
-		output = fmt.Sprintf(`{"error":%q}`, truncate(execErr.Error(), 500))
+		// observation 是提示词工程的一部分：错误文本要回答「哪条假设错了、
+		// 接下来允许/禁止做什么」，而不是只留一句裸 context deadline exceeded
+		// 让模型瞎自救（缩水意图 / 换引擎 / 拆步降级）。截断上限 2000 保留
+		// 渲染校验器的完整诊断。
+		msg := truncate(execErr.Error(), 2000)
+		if guidance := recoveryGuidance(execErr, l.isGenerationTool(tu.ToolName)); guidance != "" {
+			msg += "\n" + guidance
+		}
+		output = fmt.Sprintf(`{"error":%q}`, msg)
 		isError = true
 		step.Status = "failed"
 		step.ToolOutput = output

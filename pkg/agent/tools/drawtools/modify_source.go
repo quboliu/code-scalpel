@@ -9,7 +9,6 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
-	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 // ModifySourceTool produces a new version of existing engine source with one
@@ -20,7 +19,6 @@ type ModifySourceTool struct {
 	DiagramService *diagramset.Service
 	llmProvider    agent.CompletionProvider
 	llmModel       string
-	runtimeConfig  *runtimeconfig.Store
 }
 
 func (t *ModifySourceTool) Name() string { return "modify_diagram_source" }
@@ -31,7 +29,16 @@ func (t *ModifySourceTool) Name() string { return "modify_diagram_source" }
 func (t *ModifySourceTool) MaxResultSizeChars() int { return 120_000 }
 
 func (t *ModifySourceTool) Description() string {
-	return "修改一张已有图时【必须】调用本工具，这是把改后源码送上画布的唯一通道——禁止把图源码写进聊天回复。对已有引擎源码做增量修改。输入：engine、instruction（中文修改指令），优先传 diagram_set_id；有 diagram_set_id 时不要重复贴 current_source，后端会读取最新持久化源码。drawio 专用：当框选批注已经给出精确 cell_id 且只是改颜色/样式/文字时，优先传 cell_patches，让后端确定性直改，不要全量重写。excalidraw 专用：当框选批注已经给出精确元素 id 且指令只是改样式/文字/位置/增删单个元素时，优先传 element_patches，让后端确定性直改，不要全量重写（全量重写会经过 LLM 摘要再生成，可能丢失手动精调的箭头折点等细节）。返回 {engine, source} —— 修改后的完整新源码，会被系统自动注入画布。保持原 DSL 风格不变；仅做指令要求的最小改动。"
+	return "修改一张已有图的唯一通道：任何「修改 / 增删 / 调整」诉求都必须经本工具，禁止把改后源码写进聊天回复。\n" +
+		"何时用：画布上已有内容且用户要在其基础上改。何时不用：空画布或整张重画用 generate_diagram_source。\n" +
+		"engine：必须等于画布引擎（本会话已锁定，传其它值会被直接拒绝）。\n" +
+		"来源优先级：优先传 diagram_set_id（服务端读取最新持久化源码作为权威版本），此时不要再贴 current_source；只有没有 diagram_set_id 时才传 current_source 全文。两者都不给会被拒绝。\n" +
+		"修改方式选择（按改动性质，不是按改动大小）：\n" +
+		"- drawio + 框选批注给出了精确 cell_id + 只改样式/颜色/文字 → 必须传 cell_patches（后端确定性直改，零 LLM、零风险），禁止全量重写。元素形如 {\"cell_id\":\"n1\",\"style\":{\"fillColor\":\"#f8cecc\"},\"value\":\"新标签\"}，style 合并进现有 style。\n" +
+		"- excalidraw + 精确元素 id + 只改样式/文字/位置/增删单元素 → 必须传 element_patches（同为确定性直改；全量重写会经 LLM 摘要再生成，可能丢失手动精调的箭头折点）。\n" +
+		"- 结构性改动（加减多个节点、重排布局）→ 只传 instruction，走 LLM 增量重写。\n" +
+		"instruction：中文修改指令，指名道姓（「把『订单服务』改为红色」优于「改个颜色」）。\n" +
+		"输出 {engine, source}——修改后的完整新源码，自动注入画布。契约：保持原 DSL 风格与未涉及部分不变，仅做指令要求的最小改动；失败时按错误文本里的【恢复指引】行动。"
 }
 
 func (t *ModifySourceTool) IsReadOnly() bool        { return true }
@@ -47,8 +54,7 @@ func (t *ModifySourceTool) Parameters() []agent.ToolParam {
 		{Name: "instruction", Type: "string", Required: true, Description: "中文修改指令，如「加一个『退款』状态，连到『已支付』」"},
 		{Name: "cell_patches", Type: "string", Required: false, Description: `drawio direct 模式专用：JSON 数组字符串。框选批注给出精确 cell_id 且指令仅改样式/文字时优先使用，不要全量重写。元素形如 {"cell_id":"n1","style":{"fillColor":"#f8cecc","strokeColor":"#b85450"},"value":"新标签"}；style 会合并进现有 style，其它 key 保留。`},
 		{Name: "element_patches", Type: "string", Required: false, Description: `excalidraw 专用：JSON 数组字符串。框选批注给出精确元素 id 且指令仅改样式/文字/位置或增删单个元素时优先使用，不要全量重写。元素形如：{"op":"style","id":"n3","changes":{"backgroundColor":"#ff0000"}}（changes 合并进元素顶层字段）、{"op":"text","id":"n3","text":"新文字"}（原生格式下会自动定位到该元素 boundElements 里的文字子元素）、{"op":"move","id":"n5","x":320,"y":180}、{"op":"add","skeleton":{"type":"rectangle","id":"n9","x":0,"y":0,"width":120,"height":60,"label":{"text":"新节点"}}}（skeleton 用骨架格式描述新元素）、{"op":"delete","id":"n2"}。未被 patch 涉及的元素/字段（包括手动精调过的箭头 points 坐标）保持逐字节不变。`},
-		{Name: "current_ir", Type: "string", Required: false, Description: "drawio 专用：当前图的 Semantic IR JSON；如果工具结果里已有 ir，请原样传入"},
-		{Name: "diagram_set_id", Type: "string", Required: false, Description: "当前图集 ID。优先传此参数；服务端会用它读取最新持久化源码作为权威 current_source，drawio IR 模式也会用它读取已持久化 IR。"},
+		{Name: "diagram_set_id", Type: "string", Required: false, Description: "当前图集 ID。优先传此参数；服务端会用它读取最新持久化源码作为权威 current_source。"},
 	}
 }
 
@@ -71,40 +77,19 @@ func (t *ModifySourceTool) SetLLMProvider(p agent.CompletionProvider, model stri
 }
 
 func (t *ModifySourceTool) ApplyContextArgs(ctx context.Context, args map[string]any) {
-	applyForcedEngineArg(ctx, args)
+	fillEngineFromContext(ctx, args)
 }
 
 func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	applyForcedEngineArg(ctx, args)
+	fillEngineFromContext(ctx, args)
+	if err := enforceEngineLock(ctx, args); err != nil {
+		return nil, err
+	}
 	engine := effectiveEngine(ctx, args)
 	current := t.resolveCurrentSource(ctx, args)
 	instruction := stringArg(args, "instruction")
 
 	if strings.EqualFold(strings.TrimSpace(engine), "drawio") {
-		mode, err := drawioLayoutMode(ctx, t.runtimeConfig)
-		if err != nil {
-			return nil, err
-		}
-		if mode == runtimeconfig.DrawioLayoutModeIRGraphviz {
-			if t.llmProvider == nil {
-				return nil, fmt.Errorf("LLM provider not configured for modify_diagram_source")
-			}
-			currentIR := t.resolveCurrentIR(ctx, args)
-			ir, irJSON, err := editDrawioIR(ctx, t.llmProvider, t.llmModel, currentIR, instruction, current)
-			if err != nil {
-				return nil, err
-			}
-			rendered, err := renderDrawioIR(ctx, ir, irJSON)
-			if err != nil {
-				return nil, err
-			}
-			return map[string]any{
-				"engine": engine,
-				"source": rendered.Source,
-				"ir":     rendered.IRJSON,
-			}, nil
-		}
-
 		if rawPatches := stringArg(args, "cell_patches"); rawPatches != "" {
 			source, err := applyDrawioCellPatches(current, rawPatches)
 			if err != nil {
@@ -203,33 +188,4 @@ func (t *ModifySourceTool) resolveCurrentSource(ctx context.Context, args map[st
 		return fallback
 	}
 	return row.Source
-}
-
-func (t *ModifySourceTool) resolveCurrentIR(ctx context.Context, args map[string]any) string {
-	if currentIR := stringArg(args, "current_ir"); currentIR != "" {
-		return currentIR
-	}
-	if t.DiagramService == nil {
-		return ""
-	}
-	rawID := stringArg(args, "diagram_set_id")
-	if rawID == "" {
-		return ""
-	}
-	diagramID, err := uuid.Parse(rawID)
-	if err != nil {
-		return ""
-	}
-	userID, ok := agent.ActorUserIDFromContext(ctx)
-	if !ok {
-		return ""
-	}
-	row, err := t.DiagramService.Get(userID, diagramID)
-	if err != nil || row == nil {
-		return ""
-	}
-	if row.IR == nil {
-		return ""
-	}
-	return strings.TrimSpace(*row.IR)
 }

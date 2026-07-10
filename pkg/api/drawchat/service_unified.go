@@ -69,7 +69,11 @@ func (s *Service) buildDrawSystemPrompt(userID uuid.UUID, req Request) string {
 	// Use PromptDrawAgentLoop (not PromptCommon): the loop must route source
 	// through the generate/modify tools, never dump it as a fenced block in the
 	// chat reply. PromptCommon stays the inner generator-tool prompt only.
-	systemPrompt := drawtools.PromptDrawAgentLoop + s.engineCheatsheetForRun(req.Engine)
+	// PromptEngineLock 与 dispatcher 的服务端引擎锁（engine_override.go）讲同一
+	// 套规则：画布引擎是本会话唯一合法引擎，提示词层与执行层不许互相矛盾。
+	systemPrompt := drawtools.PromptDrawAgentLoop +
+		drawtools.PromptEngineLock(req.Engine) +
+		s.engineCheatsheetForRun(req.Engine)
 	if command := s.resolveComposerCommand(userID, req.Command); command != nil {
 		systemPrompt += "\n\n---\n本轮命令（/）指令：\n" + command.Prompt + "\n---\n"
 	}
@@ -118,8 +122,8 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 	} else if strings.TrimSpace(req.Source) != "" && omitDrawioSourceForUnresolvedAnnotation {
 		q.WriteString("\n当前编辑器源码：已省略，避免模型根据 mxGeometry 坐标或节点清单猜测用户框选目标。\n")
 	}
-	q.WriteString("\n你可以调用绘图工具生成/修改源码（generate_diagram_source / modify_diagram_source），" +
-		"或调用图谱工具补齐事实后再生成。生成的源码会自动注入画布；你只需用一句简短的话向用户解释。")
+	fmt.Fprintf(&q, "\n请调用绘图工具生成/修改源码（generate_diagram_source / modify_diagram_source），"+
+		"engine 参数必须是 %q（画布引擎，已锁定）。生成的源码会自动注入画布；你只需用一句简短的话向用户解释。", strings.ToLower(strings.TrimSpace(req.Engine)))
 
 	annotationGrounding := buildAnnotationGrounding(req)
 	visionObservation, drawImages, err := s.resolveVisionGrounding(ctx, req)

@@ -23,6 +23,44 @@ func NewSkillPromptBuilder() *SystemPromptBuilder {
 	return b
 }
 
+// NewDrawPromptBuilder builds the system prompt for the draw surface. The
+// generic skill builder injects code-analysis sections（「Markdown 报告」输出
+// 格式、推荐 list_packages 的执行指南、提示 list_projects 的环境节）——这些
+// 与 draw 契约（一两句话解释、工具白名单里根本没有那些工具）直接矛盾，曾把
+// 模型推向报告式输出与不存在的工具。draw 的全部行为规范都在 drawchat 拼装的
+// skill_prompt（PromptDrawAgentLoop + 引擎锁 + 引擎 cheatsheet）里，这里只做
+// 最薄的装配，不添加任何与之竞争的指令。
+func NewDrawPromptBuilder() *SystemPromptBuilder {
+	b := &SystemPromptBuilder{cache: make(map[string]string)}
+	b.sections = []promptSection{
+		{Name: "draw_identity", Compute: buildDrawIdentitySection, Cacheable: true},
+		{Name: "draw_prompt", Compute: buildDrawPromptSection, Cacheable: false},
+		{Name: "draw_environment", Compute: buildDrawEnvironmentSection, Cacheable: false},
+		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
+	}
+	return b
+}
+
+func buildDrawIdentitySection(_ *PromptContext) string {
+	return `# 执行模式
+
+你正在以 Draw Agent 模式运行。下方「Draw Agent 行为规范」是本会话的最高行为准则：硬性工具契约、引擎锁定、工具预算与失败协议都以它为准。`
+}
+
+// buildDrawPromptSection emits the drawchat-assembled prompt raw — it already
+// carries its own headers; wrapping it in「# 分析要求」would mislabel a drawing
+// contract as an analysis brief.
+func buildDrawPromptSection(ctx *PromptContext) string {
+	if ctx.CustomPrompt == "" {
+		return ""
+	}
+	return "# Draw Agent 行为规范\n\n" + ctx.CustomPrompt
+}
+
+func buildDrawEnvironmentSection(ctx *PromptContext) string {
+	return fmt.Sprintf("# 环境信息\n\n- 模型：%s\n- 可用工具数量：%d", ctx.Model, ctx.ToolCount)
+}
+
 func buildSkillIdentitySection(_ *PromptContext) string {
 	return `# 执行模式
 

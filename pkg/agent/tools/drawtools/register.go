@@ -3,7 +3,6 @@ package drawtools
 import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
-	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
 // Deps is what the caller must wire in to register the DrawAgent's
@@ -11,7 +10,6 @@ import (
 // receive their provider per-call via agent.LLMAwareTool, not here.
 type Deps struct {
 	DiagramService *diagramset.Service
-	RuntimeConfig  *runtimeconfig.Store
 }
 
 // RegisterDrawTools installs the DrawAgent's domain tools on the shared
@@ -32,7 +30,7 @@ func RegisterDrawTools(r *agent.ToolRegistry, deps Deps) {
 	r.MustRegister(&RetrieveTemplateTool{Service: templateSearch})
 	r.MustRegister(&BorrowStyleTool{Service: deps.DiagramService})
 	r.MustRegister(&ExplainDiagramTool{})
-	r.MustRegister(&GenerateSourceTool{runtimeConfig: deps.RuntimeConfig})
-	r.MustRegister(&ModifySourceTool{DiagramService: deps.DiagramService, runtimeConfig: deps.RuntimeConfig})
+	r.MustRegister(&GenerateSourceTool{})
+	r.MustRegister(&ModifySourceTool{DiagramService: deps.DiagramService})
 	r.MustRegister(&SaveDiagramTool{Service: deps.DiagramService})
 }

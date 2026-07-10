@@ -46,9 +46,17 @@ type Config struct {
 
 // AgentConfig holds agent execution settings.
 type AgentConfig struct {
-	MaxSteps         int           `env:"AGENT_MAX_STEPS" envDefault:"20"`
-	StepTimeout      time.Duration `env:"AGENT_STEP_TIMEOUT" envDefault:"30s"`
-	MaxTimeout       time.Duration `env:"AGENT_MAX_TIMEOUT" envDefault:"5m"`
+	MaxSteps    int           `env:"AGENT_MAX_STEPS" envDefault:"20"`
+	StepTimeout time.Duration `env:"AGENT_STEP_TIMEOUT" envDefault:"30s"`
+	MaxTimeout  time.Duration `env:"AGENT_MAX_TIMEOUT" envDefault:"5m"`
+	// GenerationStepTimeout：生成类工具（generate/modify_diagram_source 等）
+	// 的单步预算。其内层 LLM 调用物理上就需要分钟级——deepseek 写带坐标的
+	// drawio mxXML 要 60-200s，统一 30s StepTimeout 等于必然超时
+	// （真实事故 agent_sessions aa1f9a90 步骤 3/4/7）。
+	GenerationStepTimeout time.Duration `env:"AGENT_GENERATION_STEP_TIMEOUT" envDefault:"240s"`
+	// DrawMaxTimeout：draw surface 的会话总闸。要装下一次长生成 + 一次修复
+	// + 对话轮次；5m 总闸装不下 240s 生成预算。
+	DrawMaxTimeout   time.Duration `env:"AGENT_DRAW_MAX_TIMEOUT" envDefault:"10m"`
 	TokenBudget      int           `env:"AGENT_TOKEN_BUDGET" envDefault:"0"`          // Per-session token budget (0 = unlimited)
 	MaxParallel      int           `env:"AGENT_MAX_PARALLEL" envDefault:"3"`          // Max parallel tool calls per round
 	EnableEvaluation bool          `env:"AGENT_ENABLE_EVALUATION" envDefault:"false"` // Enable report quality evaluation

@@ -303,6 +303,10 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 			promptBuilder = NewPublicCodyPromptBuilder()
 		} else if _, isCody := options["cody_mode"]; isCody {
 			promptBuilder = NewCodyPromptBuilder()
+		} else if options["surface"] == "draw" {
+			// draw 有专属装配：通用 skill builder 的代码分析段（报告式输出
+			// 格式、list_packages/list_projects 指引）与 draw 契约直接矛盾。
+			promptBuilder = NewDrawPromptBuilder()
 		} else if _, isSkill := options["skill_mode"]; isSkill {
 			promptBuilder = NewSkillPromptBuilder()
 		}

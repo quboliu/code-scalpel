@@ -169,12 +169,11 @@ func (s *Service) loadEngineSkillPrompt(engineName string) string {
 	return strings.TrimSpace(sk.Prompt)
 }
 
-// engineCheatsheetForRun 返回引擎机械 how-to 文本：优先从 DB skills 表取，
-// 不可用时 fallback 到 drawtools.EngineCheatsheet 硬编码（保证不回归）。
+// engineCheatsheetForRun 返回引擎机械 how-to 文本：优先从 DB skills 表取
+// （seed 每次启动强制刷新，与硬编码 fallback 同源，见 seed_engine_skills.go），
+// 不可用时 fallback 到 drawtools.EngineCheatsheet（保证不回归）。所有引擎同权，
+// 不设特例——drawio 曾经绕过 DB 直用硬编码，导致 seed 与 fallback 语义分叉，禁止复辟。
 func (s *Service) engineCheatsheetForRun(engine string) string {
-	if strings.EqualFold(strings.TrimSpace(engine), "drawio") {
-		return drawtools.EngineCheatsheet(engine)
-	}
 	if prompt := s.loadEngineSkillPrompt(engine); prompt != "" {
 		return prompt
 	}

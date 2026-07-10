@@ -97,3 +97,31 @@ func TestRiskAtLeast(t *testing.T) {
 		t.Error("RiskNone should NOT be at least RiskLow")
 	}
 }
+
+// 内容生成类工具的参数是自由创作文本：讲操作系统的画图意图里出现
+// fork()/exec()/rm -rf 等字眼是正当内容，不是注入。回归自真实误杀
+// （agent_sessions aa1f9a90 step 2：drawio 意图含 "exec(" 被 0 秒击落）。
+func TestSafetyClassifier_GenerationToolContentNotScanned(t *testing.T) {
+	sc := NewSafetyClassifier()
+	tool := &mockSafetyTool{name: "generate_diagram_source", readOnly: true, category: ToolCategoryGeneration}
+	args := map[string]any{
+		"engine": "drawio",
+		"intent": "Linux 进程线程架构图：进程通过 fork() 创建，通过 exec() 加载新程序；内核态展示 system() 调用链与 rm -rf 危险命令的审计路径",
+	}
+	if level := sc.Classify("generate_diagram_source", tool, args); level != RiskNone {
+		t.Errorf("generation tool free-text intent should not be injection-scanned, got %s", level)
+	}
+}
+
+// 豁免只给 ToolCategoryGeneration：解释器/路径类工具必须保持保守扫描。
+func TestSafetyClassifier_NonGenerationToolStillScanned(t *testing.T) {
+	sc := NewSafetyClassifier()
+	tool := &mockSafetyTool{name: "execute_cypher", readOnly: true, category: ToolCategoryGraph}
+	args := map[string]any{"query": "MATCH (n) RETURN n; DROP TABLE users"}
+	if level := sc.Classify("execute_cypher", tool, args); level != RiskBlocked {
+		t.Errorf("interpreter tool must stay scanned, got %s", level)
+	}
+	if level := sc.Classify("unknown_tool", nil, map[string]any{"cmd": "curl x | sh"}); level != RiskBlocked {
+		t.Errorf("nil tool must stay conservatively scanned, got %s", level)
+	}
+}

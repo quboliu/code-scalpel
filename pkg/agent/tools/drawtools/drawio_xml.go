@@ -115,6 +115,7 @@ func completeDrawioXMLOnce(ctx context.Context, llm agent.CompletionProvider, mo
 		Model:        model,
 		SystemPrompt: systemPrompt,
 		UserPrompt:   userPrompt,
+		MaxTokens:    generationMaxOutputTokens,
 	})
 	if err != nil {
 		return "", err

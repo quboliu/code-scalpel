@@ -40,6 +40,11 @@ type CompletionRequest struct {
 	Model        string
 	SystemPrompt string
 	UserPrompt   string
+	// MaxTokens is an optional per-request output cap; zero uses the provider
+	// default. Generation tools that emit whole diagrams (coordinate-rich
+	// drawio mxXML …) must raise it above the 4000-token global default, or
+	// large outputs get length-truncated into half-finished source.
+	MaxTokens int
 }
 
 // CompletionResult is a simplified LLM response.

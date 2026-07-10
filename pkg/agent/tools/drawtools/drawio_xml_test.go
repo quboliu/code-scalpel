@@ -43,7 +43,7 @@ func TestValidateDrawioXMLStructuralChecks(t *testing.T) {
 }
 
 func TestGenerateSourceToolDrawioDirectRepairsXML(t *testing.T) {
-	provider := &fakeDrawioIRProvider{responses: []string{
+	provider := &fakeSequenceProvider{responses: []string{
 		strings.Replace(validDrawioXMLForTest(), `target="n2"`, `target="missing"`, 1),
 		validDrawioXMLForTest(),
 	}}

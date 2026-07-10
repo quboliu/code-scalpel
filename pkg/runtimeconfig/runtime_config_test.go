@@ -136,41 +136,27 @@ func TestVisionPatchRoundTripAndPublicMasking(t *testing.T) {
 	}
 }
 
-func TestDiagramPatchRoundTripAndDefault(t *testing.T) {
+// drawio 布局模式概念已整体铲除。存量数据库里可能仍有带 legacy `diagram` 键的
+// runtime_config JSON——读取端必须容忍未知字段而不是报错。此测试锁定该兼容行为。
+func TestEffectiveToleratesLegacyDiagramKey(t *testing.T) {
 	store := newRuntimeConfigTestStore(t)
 	ctx := context.Background()
 
+	legacy := `{"generation":{"provider":"deepseek","model":"deepseek-chat"},"embedding":{},"vision":{},"diagram":{"drawio_layout_mode":"ir_graphviz"}}`
+	row := models.RuntimeConfig{Key: AIConfigKey, Value: legacy}
+	if err := store.db.Create(&row).Error; err != nil {
+		t.Fatalf("seed legacy config: %v", err)
+	}
+
 	snap, err := store.Effective(ctx)
 	if err != nil {
-		t.Fatalf("Effective: %v", err)
+		t.Fatalf("Effective with legacy diagram key: %v", err)
 	}
-	if snap.Diagram.DrawioLayoutMode != DrawioLayoutModeDirect {
-		t.Fatalf("default drawio layout mode = %q, want %q", snap.Diagram.DrawioLayoutMode, DrawioLayoutModeDirect)
+	if snap.Generation.Model != "deepseek-chat" {
+		t.Fatalf("generation model = %q, legacy fields should still load", snap.Generation.Model)
 	}
-	if snap.Public().Diagram.DrawioLayoutMode != DrawioLayoutModeDirect {
-		t.Fatalf("public default drawio layout mode = %q", snap.Public().Diagram.DrawioLayoutMode)
-	}
-
-	mode := " ir_graphviz "
-	snap, err = store.UpdateDiagram(ctx, DiagramPatch{DrawioLayoutMode: &mode}, nil)
-	if err != nil {
-		t.Fatalf("UpdateDiagram: %v", err)
-	}
-	if snap.Diagram.DrawioLayoutMode != DrawioLayoutModeIRGraphviz {
-		t.Fatalf("drawio layout mode = %q, want %q", snap.Diagram.DrawioLayoutMode, DrawioLayoutModeIRGraphviz)
-	}
-
-	next, err := store.Effective(ctx)
-	if err != nil {
-		t.Fatalf("Effective after update: %v", err)
-	}
-	if next.Public().Diagram.DrawioLayoutMode != DrawioLayoutModeIRGraphviz {
-		t.Fatalf("public diagram config = %+v", next.Public().Diagram)
-	}
-
-	bad := "graphviz"
-	if _, err := store.UpdateDiagram(ctx, DiagramPatch{DrawioLayoutMode: &bad}, nil); err == nil {
-		t.Fatalf("UpdateDiagram should reject invalid mode")
+	if snap.Source != "database" {
+		t.Fatalf("source = %q, want database", snap.Source)
 	}
 }
 

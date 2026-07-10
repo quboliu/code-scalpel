@@ -19,11 +19,6 @@ import (
 
 const AIConfigKey = "ai"
 
-const (
-	DrawioLayoutModeDirect     = "direct"
-	DrawioLayoutModeIRGraphviz = "ir_graphviz"
-)
-
 type Store struct {
 	db  *gorm.DB
 	env *config.Config
@@ -37,7 +32,6 @@ type Snapshot struct {
 	Generation GenerationSettings `json:"generation"`
 	Embedding  EmbeddingSettings  `json:"embedding"`
 	Vision     VisionSettings     `json:"vision"`
-	Diagram    DiagramSettings    `json:"diagram"`
 	Source     string             `json:"source"`
 	UpdatedAt  *time.Time         `json:"updated_at,omitempty"`
 }
@@ -73,15 +67,10 @@ type VisionSettings struct {
 	Enabled  bool   `json:"enabled"`
 }
 
-type DiagramSettings struct {
-	DrawioLayoutMode string `json:"drawio_layout_mode"`
-}
-
 type PublicSnapshot struct {
 	Generation      PublicGenerationSettings `json:"generation"`
 	Embedding       PublicEmbeddingSettings  `json:"embedding"`
 	Vision          PublicVisionSettings     `json:"vision"`
-	Diagram         PublicDiagramSettings    `json:"diagram"`
 	VisionAvailable bool                     `json:"vision_available"`
 	VisionSource    string                   `json:"vision_source"`
 	Source          string                   `json:"source"`
@@ -121,15 +110,10 @@ type PublicVisionSettings struct {
 	Enabled      bool   `json:"enabled"`
 }
 
-type PublicDiagramSettings struct {
-	DrawioLayoutMode string `json:"drawio_layout_mode"`
-}
-
 type persistedConfig struct {
 	Generation GenerationSettings `json:"generation"`
 	Embedding  EmbeddingSettings  `json:"embedding"`
 	Vision     VisionSettings     `json:"vision"`
-	Diagram    DiagramSettings    `json:"diagram"`
 }
 
 type GenerationPatch struct {
@@ -159,10 +143,6 @@ type VisionPatch struct {
 	BaseURL  *string `json:"base_url"`
 	APIKey   *string `json:"api_key"`
 	Enabled  *bool   `json:"enabled"`
-}
-
-type DiagramPatch struct {
-	DrawioLayoutMode *string `json:"drawio_layout_mode"`
 }
 
 func (s *Store) Effective(ctx context.Context) (Snapshot, error) {
@@ -195,15 +175,9 @@ func (s *Store) Effective(ctx context.Context) (Snapshot, error) {
 		Generation: persisted.Generation,
 		Embedding:  persisted.Embedding,
 		Vision:     persisted.Vision,
-		Diagram:    persisted.Diagram,
 		Source:     "database",
 		UpdatedAt:  &row.UpdatedAt,
 	})
-	mode, err := NormalizeDrawioLayoutMode(merged.Diagram.DrawioLayoutMode)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	merged.Diagram.DrawioLayoutMode = mode
 	merged.Source = "database"
 	merged.UpdatedAt = &row.UpdatedAt
 	return merged, nil
@@ -268,9 +242,6 @@ func EnvSnapshot(cfg *config.Config) Snapshot {
 			SendDimensions: cfg.Embedding.SendDimensions,
 		},
 		Vision: VisionSettings{},
-		Diagram: DiagramSettings{
-			DrawioLayoutMode: DrawioLayoutModeDirect,
-		},
 		Source: "environment",
 	}
 }
@@ -380,24 +351,6 @@ func (s *Store) UpdateVision(ctx context.Context, patch VisionPatch, updatedBy *
 	return s.save(ctx, current, updatedBy)
 }
 
-func (s *Store) UpdateDiagram(ctx context.Context, patch DiagramPatch, updatedBy *uuid.UUID) (Snapshot, error) {
-	current, err := s.Effective(ctx)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	if patch.DrawioLayoutMode != nil {
-		mode, err := NormalizeDrawioLayoutMode(*patch.DrawioLayoutMode)
-		if err != nil {
-			return Snapshot{}, err
-		}
-		current.Diagram.DrawioLayoutMode = mode
-	}
-	if current.Diagram.DrawioLayoutMode == "" {
-		current.Diagram.DrawioLayoutMode = DrawioLayoutModeDirect
-	}
-	return s.save(ctx, current, updatedBy)
-}
-
 func (s *Store) ResolveGeneration(ctx context.Context, requestedProvider, requestedModel string) (generationruntime.RuntimeGenerationSelection, error) {
 	if strings.EqualFold(strings.TrimSpace(requestedProvider), "rule-based") {
 		model := strings.TrimSpace(requestedModel)
@@ -444,12 +397,7 @@ func (s *Store) save(ctx context.Context, snap Snapshot, updatedBy *uuid.UUID) (
 	if s == nil || s.db == nil {
 		return Snapshot{}, errors.New("runtime config store is not configured")
 	}
-	mode, err := NormalizeDrawioLayoutMode(snap.Diagram.DrawioLayoutMode)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	snap.Diagram.DrawioLayoutMode = mode
-	value, err := json.Marshal(persistedConfig{Generation: snap.Generation, Embedding: snap.Embedding, Vision: snap.Vision, Diagram: snap.Diagram})
+	value, err := json.Marshal(persistedConfig{Generation: snap.Generation, Embedding: snap.Embedding, Vision: snap.Vision})
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -497,9 +445,6 @@ func (snap Snapshot) Public() PublicSnapshot {
 			Model:        snap.Vision.Model,
 			APIKeyMasked: MaskSecret(snap.Vision.APIKey),
 			Enabled:      snap.Vision.Enabled,
-		},
-		Diagram: PublicDiagramSettings{
-			DrawioLayoutMode: normalizeDrawioLayoutModeOrDefault(snap.Diagram.DrawioLayoutMode),
 		},
 		VisionAvailable: visionAvailable,
 		VisionSource:    visionSource,
@@ -578,34 +523,7 @@ func mergeSnapshot(base Snapshot, override Snapshot) Snapshot {
 	if override.Vision.Enabled {
 		base.Vision.Enabled = true
 	}
-	if override.Diagram.DrawioLayoutMode != "" {
-		base.Diagram.DrawioLayoutMode = normalizeDrawioLayoutModeOrDefault(override.Diagram.DrawioLayoutMode)
-	}
-	if base.Diagram.DrawioLayoutMode == "" {
-		base.Diagram.DrawioLayoutMode = DrawioLayoutModeDirect
-	}
 	return base
-}
-
-func NormalizeDrawioLayoutMode(mode string) (string, error) {
-	mode = strings.ToLower(strings.TrimSpace(mode))
-	if mode == "" {
-		return DrawioLayoutModeDirect, nil
-	}
-	switch mode {
-	case DrawioLayoutModeDirect, DrawioLayoutModeIRGraphviz:
-		return mode, nil
-	default:
-		return "", fmt.Errorf("drawio_layout_mode must be one of %q or %q", DrawioLayoutModeDirect, DrawioLayoutModeIRGraphviz)
-	}
-}
-
-func normalizeDrawioLayoutModeOrDefault(mode string) string {
-	normalized, err := NormalizeDrawioLayoutMode(mode)
-	if err != nil {
-		return DrawioLayoutModeDirect
-	}
-	return normalized
 }
 
 func (snap Snapshot) NewCompletionProvider() generationruntime.CompletionProvider {

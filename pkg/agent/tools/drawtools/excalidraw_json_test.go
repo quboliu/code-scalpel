@@ -441,7 +441,7 @@ func TestModifySourceToolExcalidrawAcceptsSkeletonCurrentSourceWithElementPatche
 // content (the fixture's distinctive seed value / points coordinates) never
 // reaches the prompt.
 func TestModifySourceToolExcalidrawFallsBackToSkeletonSummaryLLM(t *testing.T) {
-	provider := &fakeDrawioIRProvider{responses: []string{
+	provider := &fakeSequenceProvider{responses: []string{
 		`{"type":"excalidraw","elements":[{"type":"rectangle","id":"n1","x":100,"y":40,"width":160,"height":60,"label":{"text":"完成"}}]}`,
 	}}
 	tool := &ModifySourceTool{}

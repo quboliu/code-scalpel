@@ -1,6 +1,13 @@
 # ADR 0030 — Reliable AI Diagram Generation: Semantic IR + Deterministic Renderers
 
-Status: Accepted (2026-06-30) · Supersedes the raw-mxXML drawio band-aids (max_tokens bumps, geometry/well-formedness validators as primary defense)
+Status: **Superseded (2026-07-10, drawio 部分被用户裁决推翻)** · 原 Accepted (2026-06-30)
+
+> **推翻说明（2026-07-10）**：drawio 的 ir_graphviz 管线已整体铲除（task
+> 202607101216-draw-agent-root-redesign）。用户裁决：drawio 的产品价值就是
+> 自由交互布局，用 Graphviz 定死布局等于自废武功——「要确定性布局我直接用
+> graphviz 引擎就好」。drawio 生成唯一路径 = direct（LLM 手写带坐标 mxXML），
+> 可靠性靠工业级 prompt 工程（完整规格 + 正例反例 + 输出预算 + 修复协议）、
+> 生成类工具专属时间/token 预算与失败协议达成。excalidraw 骨架管线不受影响。
 
 ## Context — the root cause
 

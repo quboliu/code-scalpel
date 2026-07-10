@@ -25,7 +25,9 @@ type RetrieveTemplateTool struct {
 func (t *RetrieveTemplateTool) Name() string { return "retrieve_diagram_template" }
 
 func (t *RetrieveTemplateTool) Description() string {
-	return "在已索引的 Diagram Sets 库中检索与意图最相关的模板。返回 top-k 命中，每条含 id / name / engine / description / tags / 摘要 source / 相关度分数。优先调用此工具看是否有可复用模板，避免每次从零生成。"
+	return "在已索引的 Diagram Sets 库中检索与意图最相关的模板，返回 top-k 命中（id / name / engine / description / tags / 摘要 source / 相关度分数）。\n" +
+		"何时用：仅当用户明确要求「参考模板 / 找现成的图 / 按库里某张图来」时。\n" +
+		"何时不用：常规生成请求直接调 generate_diagram_source，不要先来查模板——检索空手而归只会浪费一步预算；检索结果为空时也不必向用户解释，直接生成即可。"
 }
 
 func (t *RetrieveTemplateTool) IsReadOnly() bool        { return true }
@@ -59,11 +61,11 @@ func (t *RetrieveTemplateTool) Validate(args map[string]any) error {
 }
 
 func (t *RetrieveTemplateTool) ApplyContextArgs(ctx context.Context, args map[string]any) {
-	applyForcedEngineArg(ctx, args)
+	fillEngineFromContext(ctx, args)
 }
 
 func (t *RetrieveTemplateTool) Execute(ctx context.Context, args map[string]any) (any, error) {
-	applyForcedEngineArg(ctx, args)
+	fillEngineFromContext(ctx, args)
 	intent, _ := args["intent"].(string)
 	engine := effectiveEngine(ctx, args)
 	styleRef, _ := args["style_ref_id"].(string)

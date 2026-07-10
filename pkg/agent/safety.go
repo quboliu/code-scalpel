@@ -104,11 +104,17 @@ func compileDangerPatterns() []*regexp.Regexp {
 // It checks rules in order: first match wins for the base level,
 // then danger patterns can escalate to RiskBlocked.
 func (sc *SafetyClassifier) Classify(toolName string, tool Tool, args map[string]any) RiskLevel {
-	// Check danger patterns in args first (universal block)
+	// Danger patterns are injection heuristics: they are meaningful only for
+	// tools whose arguments reach an interpreter / filesystem（查询、路径、
+	// 未来的 shell 工具）。内容生成类工具（ToolCategoryGeneration）的参数是
+	// 自由创作文本——讲 Linux 的画图意图里出现 fork()/exec() 是正当内容，
+	// 曾被 `exec\s*\(` 误杀（session aa1f9a90 step 2），此类工具豁免扫描。
 	argsStr := fmt.Sprintf("%v", args)
-	for _, re := range sc.dangerPatterns {
-		if re.MatchString(argsStr) {
-			return RiskBlocked
+	if tool == nil || tool.Category() != ToolCategoryGeneration {
+		for _, re := range sc.dangerPatterns {
+			if re.MatchString(argsStr) {
+				return RiskBlocked
+			}
 		}
 	}
 

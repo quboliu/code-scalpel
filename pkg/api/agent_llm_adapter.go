@@ -35,6 +35,7 @@ func (a agentLLMAdapter) Complete(ctx context.Context, req agent.CompletionReque
 		Model:        req.Model,
 		SystemPrompt: req.SystemPrompt,
 		UserPrompt:   req.UserPrompt,
+		MaxTokens:    req.MaxTokens,
 	})
 	if err != nil {
 		return nil, err

@@ -72,6 +72,7 @@ func (t *ExplainDiagramTool) Execute(ctx context.Context, args map[string]any) (
 		Model:        t.llmModel,
 		SystemPrompt: sys,
 		UserPrompt:   user,
+		MaxTokens:    generationMaxOutputTokens,
 	})
 	if err != nil {
 		return nil, err

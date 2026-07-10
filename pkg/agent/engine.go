@@ -1040,7 +1040,13 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 }
 
 func (e *Engine) executeFreeFormWithImages(ctx context.Context, sessionID uuid.UUID, projectID string, query string, images []generationruntime.ImagePart, options map[string]string) {
-	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
+	// draw surface 用更高的会话总闸：生成类工具单步预算就有 240s
+	//（GenerationStepTimeout），5m 总闸装不下一次长生成 + 修复 + 对话。
+	timeout := e.cfg.MaxTimeout
+	if options["surface"] == "draw" && e.cfg.DrawMaxTimeout > timeout {
+		timeout = e.cfg.DrawMaxTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	sessionStart := time.Now()
 	started := false

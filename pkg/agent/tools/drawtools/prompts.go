@@ -9,6 +9,13 @@ package drawtools
 
 import "strings"
 
+// generationMaxOutputTokens is the per-call output cap for the inner
+// generation LLM calls (generate/modify/explain/repair). The 4000-token
+// provider default length-truncates coordinate-rich drawio mxXML into
+// half-finished XML, which then feeds the repair loop an even longer prompt —
+// a vicious cycle. 8192 is deepseek-chat's output ceiling.
+const generationMaxOutputTokens = 8192
+
 // SupportedEngines is the canonical engine vocabulary; mirrors the frontend
 // RegisteredEngineId set. Used for arg validation.
 var SupportedEngines = []string{
@@ -36,9 +43,9 @@ func IsSupportedEngine(name string) bool {
 const PromptCommon = `你是 code-scalpel DrawAgent 源码生成器。
 
 【输出协议】
-- 必须用 ` + "```" + `<engine> ... ` + "```" + ` 围栏包住源代码（engine 取用户指定的引擎名，例如 mermaid / plantuml / graphviz / d2 / markmap / excalidraw / drawio）
+- 直接输出目标引擎的源码本体，不加代码围栏最好；若一定要加围栏，语言标签必须等于引擎名（例如 ` + "```" + `mermaid / ` + "```" + `drawio），系统会自动剥离
 - 禁止用其他语言的 fence（如 ` + "```" + `sql / ` + "```" + `javascript / ` + "```" + `python / ` + "```" + `json）
-- 禁止把围栏嵌套多层；禁止在围栏前后输出 Markdown 标题、解释段落或自我说明
+- 禁止把围栏嵌套多层；禁止在源码前后输出 Markdown 标题、解释段落或自我说明
 - 注释只在该引擎原生支持的语法范围内允许（如 mermaid 的 %%）
 
 【语法纪律】
@@ -74,11 +81,44 @@ const PromptDrawAgentLoop = `你是 code-scalpel DrawAgent —— 一个会使�
 - 绝对禁止把图源码写进你的自然语言回复：你的 chat 文本里不允许出现任何 ` + "```" + ` 围栏代码块（不论标 mermaid / plantuml / graphviz / d2 / markmap / excalidraw / drawio / sql / json 还是不标语言）。
 - 你只用一两句中文向用户说明「画了什么 / 改了什么」，不复述、不粘贴源码。
 - 若你发现自己正准备在回复里贴一段图源码 —— 停下，改为调用对应工具，让源码经工具返回。
-- 需要先查代码事实再画图时，先调用图谱只读工具（search_entities / get_callers …）补齐事实，再调用 generate_diagram_source。
+
+【工具预算与节奏】
+- 单轮最多 5 次工具调用（含失败的调用）。预算内收敛不了就如实向用户说明，不要硬耗。
+- 常规「生成一张图」= 直接 1 次 generate_diagram_source，不需要任何前置工具。
+- retrieve_diagram_template / borrow_diagram_style 只在用户明确说「参考模板 / 按某张图的风格」时才调用；默认不查模板、直接生成。
+- 图谱只读工具（search_entities / get_callers …）全部需要 project_id：只有当用户通过 @ 引用提供了代码集（项目）时才可用；没有项目上下文时这些工具必然失败，禁止尝试。
+
+【失败协议 —— 工具返回 {"error": ...} 后你只有两个合法动作：原样重试一次，或停手向用户报告】
+- 错误文本若带【恢复指引】，严格按指引行动。
+- 超时（timeout / deadline / 生成超时）≠ 你的意图太长 ≠ 图太复杂。这是系统时间预算问题：
+  · 禁止缩短 / 简化 / 精简 intent 后重试——那只会产出一张缩水的图，用户没有要求缩水。
+  · 禁止改用其它引擎（见引擎锁定节）。
+  · 禁止「分两步走 / 先出精简版再补充」之类自作主张的降级。
+  · 唯一允许的自救：用完全相同的参数原样重试一次。
+- 同一工具失败 2 次：立即停手。用一两句中文如实告诉用户失败类型（例如「生成两次超时，系统时间预算不够」），不要编造原因，不要擅自换方案，等待用户指示。
+- 参数校验错误（错误信息以 validate 开头或指出某参数非法）：按提示修正该参数重试一次，仍失败则停手报告。
 
 【自检】
-回复前默念一次：我是不是已经通过 generate_diagram_source / modify_diagram_source 把源码交出去了？我的 chat 文本里是不是还残留 ` + "```" + ` 围栏？若残留，删掉它并改为调用工具。
+回复前默念一次：我是不是已经通过 generate_diagram_source / modify_diagram_source 把源码交出去了？我的 chat 文本里是不是还残留 ` + "```" + ` 围栏？engine 参数是不是等于画布引擎？工具调用是否超了 5 次预算？
 `
+
+// PromptEngineLock renders the hard engine-lock section for the outer agent
+// loop. The canvas engine is the ONLY legal engine for the whole session; the
+// dispatcher additionally enforces this server-side (engine_override.go), so
+// the prompt and the runtime tell the model the same story.
+func PromptEngineLock(engine string) string {
+	e := strings.ToLower(strings.TrimSpace(engine))
+	if e == "" {
+		return ""
+	}
+	return `
+【引擎锁定 —— 本会话唯一合法引擎：` + e + `】
+- 当前画布是一个 ` + e + ` 文件。generate_diagram_source / modify_diagram_source / save_diagram 的 engine 参数只有一个合法值：` + e + `。
+- 传任何其它引擎都会被系统直接拒绝（工具返回 engine is locked 错误），不会发生任何生成。
+- 「` + e + ` 太难 / 生成超时 / 换个引擎对这类图支持也很好」都不是理由——用户选择 ` + e + ` 是因为需要它的能力（例如 drawio 的自由拖拽布局），换引擎等于毁掉用户的文件。
+- intent 也必须按 ` + e + ` 的表达方式书写，禁止在 intent 里要求生成其它引擎的语法。
+`
+}
 
 // EngineCheatsheet returns a per-engine syntax + style cheatsheet appended to
 // the system prompt. Each is intentionally short — the goal is "enough to
@@ -263,79 +303,126 @@ line 不支持 start/end 绑定，width=0 时会被前端兜底为 1。
 `
 
 const cheatDrawio = `
-## Draw.io (drawio) mxXML 速查（默认路径：直接生成带坐标的最终内容）
+## Draw.io (drawio) mxXML 完整规格（直接生成带坐标的最终内容）
 
-### 输出协议
+### 0. 心智模型
+drawio 的产品价值是「用户可以自由拖拽微调的图」。你输出的是最终 mxXML：每个节点的坐标、
+尺寸、样式都由你决定，渲染器不做任何自动布局。所以「先规划、后输出」是硬性流程，不是建议；
+坐标质量 = 图的质量。
+
+### 1. 输出协议
 - 只输出完整 drawio mxXML。禁止解释、标题、列表、diff、JSON、SQL。
-- 如果外层协议要求代码围栏，围栏语言必须是 drawio；围栏内只能放 XML。
-- XML 必须完整闭合。宁可减少装饰或节点描述，也不要输出半截 XML。
-- 大图先规划全局网格和画布尺寸，再输出 XML；使用短 id、短标签、复用样式，避免因冗长内容耗尽输出长度。
+- 不加代码围栏最好；若一定要加，围栏语言必须是 drawio，围栏内只能放 XML（系统会剥离围栏）。
+- XML 必须完整闭合。宁可减少装饰性 style，也绝不输出半截 XML。
+- 输出前在心里过一遍第 11 节「常见错误」清单。
 
-### 顶层结构
-- 推荐顶层使用 <mxfile><diagram><mxGraphModel><root>...</root></mxGraphModel></diagram></mxfile>。
-- root 下固定先放底座 cell：
+### 2. 生成前的规划流程（必须走完再动笔）
+1. 数清全部节点数 N、连线数 E、分组（层 / 泳道 / 容器）数 G。
+2. 选布局模式：架构图默认「纵向分层」（每层一个横向 band）；流程图「纵向单列 / 蛇形网格」；
+   跨角色流程用「泳道」。
+3. 定网格：普通节点 140x54，类框 180x90，容器标题高 30。同层节点水平间距 ≥ 80，
+   层与层垂直间距 ≥ 80。
+4. 算画布：pageWidth ≥ 40 + 最宽层节点数 × (140+80)；pageHeight ≥ 40 + 层数 × (层高+80)。
+   超出默认 1200x800 就调大 pageWidth / pageHeight，不要挤压间距。
+5. 给每个节点算出具体 x,y（先算完再写 XML），确认无两个节点主体重叠。
+
+### 3. 顶层结构
+- 顶层固定 <mxfile><diagram><mxGraphModel><root>...</root></mxGraphModel></diagram></mxfile>。
+- root 下先放底座 cell（一字不差）：
   <mxCell id="0"/>
   <mxCell id="1" parent="0"/>
-- 其它节点和连线通常 parent="1"。容器节点可作为其它节点 parent，但必须先定义容器。
+- 普通节点和连线 parent="1"。容器可作为子节点的 parent，但容器必须先于子节点定义。
 
-### 顶点 mxCell（节点/容器/分区）
-- 顶点必须写 vertex="1"。
-- 顶点必须内含 <mxGeometry x=".." y=".." width=".." height=".." as="geometry"/> 子元素。
-- x / y / width / height 都必须是数字，width / height 必须大于 0。
-- 几何信息只能写成 mxGeometry 子元素，绝对不能写成 mxCell 的 geometry="..." 属性。
-- value 是显示文本；style 是 drawio 分号分隔键值串。
+### 4. 顶点 mxCell（节点 / 容器 / 分区）
+- 顶点必须写 vertex="1"，且必须内含 <mxGeometry x=".." y=".." width=".." height=".." as="geometry"/> 子元素。
+- x / y / width / height 必须是数字，width / height 必须 > 0。
+- 几何只能写成 mxGeometry 子元素，绝不能写成 mxCell 的 geometry="..." 属性。
+- value 是显示文本；style 是分号分隔键值串。
 
-正确节点示例：
+正例：
 <mxCell id="n1" value="订单服务" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
-  <mxGeometry x="190" y="172.98" width="118" height="43.2" as="geometry"/>
+  <mxGeometry x="190" y="170" width="140" height="54" as="geometry"/>
 </mxCell>
 
-### 连线 mxCell
-- 连线必须写 edge="1"。
-- source / target 必须引用已经存在的 cell id。常规连线必须给齐 source 和 target。
+### 5. 连线 mxCell
+- 连线必须写 edge="1"，source / target 必须引用已经存在的 cell id，两者都要给。
 - 连线必须内含 <mxGeometry relative="1" as="geometry"/> 子元素。
 - 常用 style：edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;
 
-正确连线示例：
+正例：
 <mxCell id="e1" parent="1" edge="1" source="n1" target="n2" value="同步调用" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf;">
   <mxGeometry relative="1" as="geometry"/>
 </mxCell>
 
-### style 常用键
-- 基础：whiteSpace=wrap;html=1;rounded=1;
-- 填充/描边/文字：fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#1f2937;
-- 形状：shape=process / ellipse / rhombus / cylinder / swimlane / folder / component;
+### 6. style 字典（复用这些组合，不要即兴发明）
+- 基础节点：rounded=1;whiteSpace=wrap;html=1;
+- 配色对（fill/stroke 成对用）：蓝 #dae8fc/#6c8ebf · 绿 #d5e8d4/#82b366 · 橙 #ffe6cc/#d79b00 ·
+  黄 #fff2cc/#d6b656 · 红 #f8cecc/#b85450 · 紫 #e1d5e7/#9673a6 · 灰 #f5f5f5/#666666
+- 形状：shape=process / ellipse / rhombus / cylinder / folder / component;
 - 连线：edgeStyle=orthogonalEdgeStyle;endArrow=block;dashed=1;strokeWidth=2;
-- 容器：swimlane;childLayout=stackLayout;horizontal=1;startSize=30;
+- 容器：swimlane;html=1;startSize=30;（横向泳道加 horizontal=0）
+- 同一层 / 同一类节点必须用一字不差的同一个 style 串——既省输出长度又保证视觉一致。
 
-### 布局规则（直接生成必须自己摆坐标）
-- 流程图：优先使用网格。默认节点 140x54，节点水平间距 >= 80，垂直间距 >= 80。
-- 架构图：按层级分 band 或 swimlane；同层横向排列，跨层连接尽量垂直或正交。
-- UML / 类图：类框建议 180x90 起；父类在上，子类在下，关联类横向并排。
-- 容器/泳道：容器尺寸必须覆盖内部节点，并给内部节点至少 30px padding。
-- 10 个以上节点：先确定列数或层数；不要把多个节点放在同一 x/y；必要时扩大 pageWidth/pageHeight。
-- 避免严重重叠。允许容器包含内部节点，但普通顶点之间不要覆盖彼此主体区域。
+### 7. 容器与泳道的坐标数学（最容易错的地方）
+- 关键事实：**子节点 parent 指向容器时，子节点的 x / y 是相对容器左上角的局部坐标**，
+  不是画布绝对坐标。
+- swimlane 的标题栏占掉 startSize 高度：子节点的局部 y 必须 ≥ startSize + 10。
+- 容器尺寸必须包住全部子节点：width ≥ max(子x+子w) + 30；height ≥ max(子y+子h) + 30。
+- 容器之间（层与层的 band）在画布坐标系里排布，同样遵守 ≥ 80 间距。
 
-### XML 转义
-- 属性值里的 & 必须写成 &amp;。
-- 属性值里的 < 必须写成 &lt;，> 建议写成 &gt;。
-- 双引号必须写成 &quot;，或避免在 value/style 中使用双引号。
-- 不要在 XML 属性里直接写未转义的换行控制字符。
+容器正例（注意子节点 y 从 startSize 之后开始）：
+<mxCell id="g1" value="用户态" style="swimlane;html=1;startSize=30;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+  <mxGeometry x="40" y="40" width="480" height="200" as="geometry"/>
+</mxCell>
+<mxCell id="n1" value="进程A" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="g1">
+  <mxGeometry x="20" y="50" width="140" height="54" as="geometry"/>
+</mxCell>
+<mxCell id="n2" value="进程B" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="g1">
+  <mxGeometry x="240" y="50" width="140" height="54" as="geometry"/>
+</mxCell>
 
-### 完整正确示例
+反例（把画布绝对坐标写给容器子节点 → 节点飞出容器）：
+<mxCell id="n1" value="进程A" vertex="1" parent="g1">
+  <mxGeometry x="280" y="90" width="140" height="54" as="geometry"/>   ← 这是画布坐标，装进 g1 后整体偏移，禁止
+</mxCell>
+
+### 8. 输出长度预算（大图必读）
+- 估算：每个节点约 50 token，每条连线约 35 token，骨架约 300 token。
+  20 节点 + 25 边 ≈ 2200 token；40 节点 + 50 边 ≈ 4100 token。
+- 省 token 的正确姿势：短 id（n1/e1）、短标签、style 串复用（见第 6 节）、不加装饰性图元。
+- 节点超过 40 个：不要擅自砍内容、不要输出半截 XML——如实告诉用户这张图的规模，
+  建议按模块拆成多张，由用户决定。缩水的图没有价值。
+
+### 9. XML 转义
+- 属性值里 & → &amp;，< → &lt;，> 建议 &gt;，双引号 → &quot;（或避免在 value/style 里用双引号）。
+- 不要在属性里写未转义的换行控制字符。
+
+### 10. 完整正例（含分层 + 容器 + 跨层连线）
 <mxfile host="app.diagrams.net">
   <diagram id="d1" name="Page-1">
     <mxGraphModel dx="1000" dy="700" grid="1" gridSize="10" guides="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="800">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-        <mxCell id="n1" parent="1" vertex="1" value="开始" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;">
-          <mxGeometry x="40" y="40" width="140" height="54" as="geometry"/>
+        <mxCell id="g1" value="应用层" style="swimlane;html=1;startSize=30;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="460" height="180" as="geometry"/>
         </mxCell>
-        <mxCell id="n2" parent="1" vertex="1" value="处理" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;">
-          <mxGeometry x="40" y="174" width="140" height="54" as="geometry"/>
+        <mxCell id="n1" value="Web 前端" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="g1">
+          <mxGeometry x="20" y="50" width="140" height="54" as="geometry"/>
+        </mxCell>
+        <mxCell id="n2" value="API 网关" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="g1">
+          <mxGeometry x="240" y="50" width="140" height="54" as="geometry"/>
+        </mxCell>
+        <mxCell id="g2" value="数据层" style="swimlane;html=1;startSize=30;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="40" y="300" width="460" height="180" as="geometry"/>
+        </mxCell>
+        <mxCell id="n3" value="PostgreSQL" style="shape=cylinder;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="g2">
+          <mxGeometry x="240" y="50" width="140" height="70" as="geometry"/>
         </mxCell>
         <mxCell id="e1" parent="1" edge="1" source="n1" target="n2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" parent="1" edge="1" source="n2" target="n3" value="SQL" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
       </root>
@@ -343,10 +430,22 @@ const cheatDrawio = `
   </diagram>
 </mxfile>
 
-### 严禁错误
-- <mxCell ... vertex="1" geometry="x=280,y=10,w=400,h=40"/> 是非法写法；必须改为子元素 <mxGeometry ... as="geometry"/>。
-- edge 的 source / target 指向不存在 id 会导致图形断裂，禁止。
-- id 重复会导致 drawio 行为不可预测，禁止。
+### 11. 常见错误（反例 → 正解）
+- 反例：<mxCell ... vertex="1" geometry="x=280,y=10,w=400,h=40"/>
+  正解：几何必须是子元素 <mxGeometry x="280" y="10" width="400" height="40" as="geometry"/>。
+- 反例：edge 的 source / target 指向不存在的 id → 连线断裂。正解：先定义节点再连线，连线前逐条核对 id。
+- 反例：两个 cell 用同一个 id → drawio 行为不可预测。正解：id 全局唯一（n1..nN / e1..eN / g1..gN）。
+- 反例：容器子节点写画布绝对坐标 → 节点飞出容器（见第 7 节）。
+- 反例：swimlane 子节点 y < startSize → 被标题栏盖住。正解：局部 y ≥ startSize + 10。
+- 反例：多个节点同一 x/y 叠在一起。正解：按第 2 节网格逐个算坐标。
+- 反例：输出到一半 token 用尽，XML 未闭合。正解：先按第 8 节估算，超预算就先告知用户拆分。
+
+### 12. 校验反馈修复协议（系统校验失败会把反馈喂回给你）
+- 「not well-formed / XML syntax error」→ 找未转义的 & < > "、未闭合的标签，修复后完整重出。
+- 「vertex 缺少 mxGeometry / width、height 必须大于 0」→ 给该 cell 补合法的 <mxGeometry ... as="geometry"/>。
+- 「edge source/target 不存在」→ 把连线指向已存在的 id，或补出缺失节点。
+- 「重叠 warning」→ 只按第 2 节网格重新调整坐标，不删任何节点和连线。
+- 修复时保持其余内容原样，不要顺手重构。
 `
 
 // excalidrawChartSpecs 是分图表类型的视觉规范（仅供 excalidraw 引擎使用）。
