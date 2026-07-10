@@ -3979,26 +3979,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/agent/config/diagram": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Update the diagram runtime configuration
-         * @description Partial patch; only non-null fields are applied. Requires the runtime config store to be configured.
-         */
-        put: operations["updateAgentDiagramConfig"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/agent/flags": {
         parameters: {
             query?: never;
@@ -7998,11 +7978,6 @@ export interface components {
             api_key?: string | null;
             enabled?: boolean | null;
         };
-        /** @description Partial patch for the diagram runtime config. The field is optional; omitted or null leaves the current value unchanged. */
-        DiagramPatch: {
-            /** @enum {string|null} */
-            drawio_layout_mode?: "direct" | "ir_graphviz" | null;
-        };
         UpdateFlagRequest: {
             key: string;
             /** @description Arbitrary JSON value (bool/string/number) for the flag. */
@@ -8275,16 +8250,11 @@ export interface components {
             api_key_masked: string;
             enabled: boolean;
         };
-        PublicDiagramSettings: {
-            /** @enum {string} */
-            drawio_layout_mode: "direct" | "ir_graphviz";
-        };
         /** @description runtimeconfig.PublicSnapshot — the full effective AI runtime snapshot, returned verbatim as the "config" field of the four PUT /agent/config/* responses. */
         PublicConfigSnapshot: {
             generation: components["schemas"]["PublicGenerationSettings"];
             embedding: components["schemas"]["PublicEmbeddingSettings"];
             vision: components["schemas"]["PublicVisionSettings"];
-            diagram: components["schemas"]["PublicDiagramSettings"];
             vision_available: boolean;
             vision_source: string;
             /** @description "env" or "database" depending on where the effective snapshot was resolved from. */
@@ -8326,7 +8296,6 @@ export interface components {
             generation: components["schemas"]["PublicGenerationSettings"];
             embedding: components["schemas"]["PublicEmbeddingSettings"];
             vision: components["schemas"]["PublicVisionSettings"];
-            diagram: components["schemas"]["PublicDiagramSettings"];
             vision_available: boolean;
             vision_source: string;
             /** @description "env" or "database". */
@@ -19788,51 +19757,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VisionPatch"];
-            };
-        };
-        responses: {
-            /** @description Configuration updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateConfigResponse"];
-                };
-            };
-            /** @description Invalid request body or the patch failed to apply */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Runtime config store is not configured */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    updateAgentDiagramConfig: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DiagramPatch"];
             };
         };
         responses: {

@@ -34,12 +34,6 @@ export type VisionConfig = {
   enabled: boolean
 }
 
-export type DrawioLayoutMode = 'direct' | 'ir_graphviz'
-
-export type DiagramConfig = {
-  drawio_layout_mode: DrawioLayoutMode | string
-}
-
 export type VisionSource = 'generation' | 'vision_aux' | string
 
 export type ProviderInfo = {
@@ -75,7 +69,6 @@ export type AgentConfig = {
   generation: GenerationConfig
   embedding?: EmbeddingConfig
   vision?: VisionConfig
-  diagram?: DiagramConfig
   vision_available?: boolean
   vision_source?: VisionSource
   providers?: ProviderInfo[]
@@ -127,9 +120,6 @@ export type VisionPatch = Partial<{
   api_key: string
   enabled: boolean
 }>
-export type DiagramPatch = Partial<{
-  drawio_layout_mode: DrawioLayoutMode
-}>
 
 async function put<T>(url: string, body: unknown): Promise<T> {
   const res = await fetchCsResponse(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })
@@ -142,7 +132,6 @@ async function put<T>(url: string, body: unknown): Promise<T> {
 export const updateGeneration = (patch: GenerationPatch) => put<unknown>(`/api/cs/agent/config/generation`, patch)
 export const updateEmbedding = (patch: EmbeddingPatch) => put<unknown>(`/api/cs/agent/config/embedding`, patch)
 export const updateVision = (patch: VisionPatch) => put<unknown>(`/api/cs/agent/config/vision`, patch)
-export const updateDiagram = (patch: DiagramPatch) => put<unknown>(`/api/cs/agent/config/diagram`, patch)
 
 export type ToolRoutes = { routable_tools: string[]; routes: Record<string, string> }
 export const getToolRoutes = () => get<ToolRoutes>(`/api/cs/agent/tool-routes`)

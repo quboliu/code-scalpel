@@ -9128,34 +9128,6 @@ paths:
           description: Unauthorized
         '500':
           description: Runtime config store is not configured
-  /agent/config/diagram:
-    put:
-      summary: Update the diagram runtime configuration
-      description: Partial patch; only non-null fields are applied. Requires the runtime config store to be configured.
-      tags:
-        - agent-config
-      operationId: updateAgentDiagramConfig
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DiagramPatch'
-      responses:
-        '200':
-          description: Configuration updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UpdateConfigResponse'
-        '400':
-          description: Invalid request body or the patch failed to apply
-        '401':
-          description: Unauthorized
-        '500':
-          description: Runtime config store is not configured
   /agent/flags:
     put:
       summary: Update a single runtime feature flag
@@ -18362,16 +18334,6 @@ components:
         enabled:
           type: boolean
           nullable: true
-    DiagramPatch:
-      type: object
-      description: Partial patch for the diagram runtime config. The field is optional; omitted or null leaves the current value unchanged.
-      properties:
-        drawio_layout_mode:
-          type: string
-          nullable: true
-          enum:
-            - direct
-            - ir_graphviz
     UpdateFlagRequest:
       type: object
       required:
@@ -19034,16 +18996,6 @@ components:
           type: string
         enabled:
           type: boolean
-    PublicDiagramSettings:
-      type: object
-      required:
-        - drawio_layout_mode
-      properties:
-        drawio_layout_mode:
-          type: string
-          enum:
-            - direct
-            - ir_graphviz
     PublicConfigSnapshot:
       type: object
       description: runtimeconfig.PublicSnapshot — the full effective AI runtime snapshot, returned verbatim as the "config" field of the four PUT /agent/config/* responses.
@@ -19051,7 +19003,6 @@ components:
         - generation
         - embedding
         - vision
-        - diagram
         - vision_available
         - vision_source
         - source
@@ -19062,8 +19013,6 @@ components:
           $ref: '#/components/schemas/PublicEmbeddingSettings'
         vision:
           $ref: '#/components/schemas/PublicVisionSettings'
-        diagram:
-          $ref: '#/components/schemas/PublicDiagramSettings'
         vision_available:
           type: boolean
         vision_source:
@@ -19145,7 +19094,6 @@ components:
         - generation
         - embedding
         - vision
-        - diagram
         - vision_available
         - vision_source
         - config_source
@@ -19160,8 +19108,6 @@ components:
           $ref: '#/components/schemas/PublicEmbeddingSettings'
         vision:
           $ref: '#/components/schemas/PublicVisionSettings'
-        diagram:
-          $ref: '#/components/schemas/PublicDiagramSettings'
         vision_available:
           type: boolean
         vision_source:
