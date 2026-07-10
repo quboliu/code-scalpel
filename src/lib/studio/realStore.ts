@@ -4,6 +4,7 @@
    endpoints. Selected by getStudioStore() when NEXT_PUBLIC_STUDIO_REAL=1 and the
    feat/studio-nodes backend is live. */
 
+import { fetchCsResponse } from '@/lib/api'
 import type { StudioStore, StudioNode, FileType } from './store'
 import { coerceDrawioSourceForSave } from './drawioSource'
 
@@ -41,7 +42,8 @@ function headersWithCurrentSession(initHeaders?: HeadersInit): Headers {
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const { headers: initHeaders, ...restInit } = init ?? {}
-  const res = await fetch(url, {
+  // 写请求必须走共享 fetchCsResponse（自动附 X-CSRF-Token，双提交校验在 BFF 层）
+  const res = await fetchCsResponse(url, {
     cache: 'no-store',
     ...restInit,
     headers: headersWithCurrentSession(initHeaders),

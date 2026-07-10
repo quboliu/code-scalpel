@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { fetchCsResponse } from '@/lib/api'
 import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'
 
 /* Server-rendered preview for engines the backend renders (d2, plantuml). POSTs the raw
@@ -17,7 +18,7 @@ export default function ServerRenderPreview({ engine, source }: { engine: 'd2' |
     const timer = setTimeout(async () => {
       setLoading(true)
       try {
-        const res = await fetch(`/api/cs/render/${engine}`, {
+        const res = await fetchCsResponse(`/api/cs/render/${engine}`, {
           method: 'POST',
           body: source,
           headers: { 'Content-Type': 'text/plain' },

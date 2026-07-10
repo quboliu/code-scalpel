@@ -2,6 +2,7 @@
    the backend's event protocol to callbacks. The /api/cs proxy now passes text/event-stream
    straight through, so source.delta arrives incrementally and the canvas can render live. */
 
+import { fetchCsResponse } from '@/lib/api'
 import { readSseStream } from './sse'
 import type { StudioNode } from './store'
 
@@ -87,7 +88,7 @@ export function extractFencedSource(text: string): { source: string; rest: strin
 
 /** Stream a draw-agent turn. Resolves when the stream ends (done event / EOF). */
 export async function streamDrawAgent(req: DrawAgentRequest, ev: DrawAgentEvents, signal?: AbortSignal): Promise<void> {
-  const res = await fetch('/api/cs/draw-agent/chat', {
+  const res = await fetchCsResponse('/api/cs/draw-agent/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),

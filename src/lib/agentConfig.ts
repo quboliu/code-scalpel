@@ -1,6 +1,8 @@
 /* Agent runtime / LLM config — read-only view of /api/cs/agent/config (v1).
    api_key is already masked by the backend. Writing config is a later step. */
 
+import { fetchCsResponse } from '@/lib/api'
+
 export type GenerationConfig = {
   provider: string
   model: string
@@ -86,7 +88,7 @@ export type AgentConfig = {
 }
 
 async function get<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store' })
+  const res = await fetchCsResponse(url, { cache: 'no-store' })
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
     throw new Error(`${res.status} ${url} ${detail.slice(0, 200)}`)
@@ -130,7 +132,7 @@ export type DiagramPatch = Partial<{
 }>
 
 async function put<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })
+  const res = await fetchCsResponse(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })
   if (!res.ok) {
     const d = await res.text().catch(() => '')
     throw new Error(`${res.status} ${d.slice(0, 200)}`)

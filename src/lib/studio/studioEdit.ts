@@ -1,3 +1,4 @@
+import { fetchCsResponse } from '@/lib/api'
 import type { CaptureBundle } from './captureBundle'
 import { readSseStream } from './sse'
 
@@ -19,7 +20,7 @@ export type StudioEditEvents = {
 
 export async function fetchStudioCapabilities(): Promise<StudioCapabilities | null> {
   try {
-    const res = await fetch('/api/cs/studio/capabilities', { cache: 'no-store' })
+    const res = await fetchCsResponse('/api/cs/studio/capabilities', { cache: 'no-store' })
     if (!res.ok) return null
     const j = await res.json()
     return { vision: !!j.vision, model: String(j.model ?? '') }
@@ -65,7 +66,7 @@ export async function requestStudioEdit(
     })),
     images: [] as { media_type: string; data_base64: string }[], // populated once vision + image capture lands
   }
-  const res = await fetch('/api/cs/studio/edit', {
+  const res = await fetchCsResponse('/api/cs/studio/edit', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     cache: 'no-store',

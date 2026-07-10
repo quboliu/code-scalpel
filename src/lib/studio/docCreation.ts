@@ -3,6 +3,8 @@
    annotation's resolved text becomes the plan's `selection_anchor` (text_context_v1) so the
    AI edits exactly that range; the proposal's preview_markdown is shown as an inline diff. */
 
+import { fetchCsResponse } from '@/lib/api'
+
 export type SelectionAnchor = { type: 'text_context_v1'; selected_text: string; prefix: string; suffix: string }
 
 export type DocProposal = {
@@ -14,7 +16,7 @@ export type DocProposal = {
 }
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetchCsResponse(url, {
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
     ...init,
