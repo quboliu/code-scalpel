@@ -1,6 +1,8 @@
 package doccreation
 
 import (
+	"fmt"
+
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -27,6 +29,14 @@ func (s *Service) prepareDocAgentRequestContextWithRepo(repo Repository, userID,
 	plan, err := s.findOwnedPlanWithRepo(repo, userID, planID)
 	if err != nil {
 		return docAgentRequestContext{}, err
+	}
+
+	// fail-closed：replace_range 没有可用文本锚就不许盲跑——盲跑的结局是模型
+	// 收不到选区、只能输出求助文案，而那段文案会被存成正式 proposal（接受即
+	// 覆盖全文，ST 用例 B-MD-1 的真实事故）。
+	if plan.OperationIntent == "replace_range" && parsePlanSelectionAnchor(plan.PlanJSON) == nil {
+		return docAgentRequestContext{}, fmt.Errorf(
+			"replace_range 计划缺少选区锚点（plan_json.selection_anchor.selected_text）: %w", ErrInvalidRequest)
 	}
 
 	generationContext, err := s.preparePlanGenerationContextWithRepo(repo, userID, plan)

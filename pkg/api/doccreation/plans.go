@@ -2,6 +2,7 @@ package doccreation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -65,6 +66,10 @@ func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.D
 	if err != nil {
 		return nil, err
 	}
+	planJSON, err = planJSONWithSelectionAnchor(planJSON, req.SelectionAnchor)
+	if err != nil {
+		return nil, ErrInvalidRequest
+	}
 
 	plan := models.DocCreationPlan{
 		UserID:                    userID,
@@ -83,6 +88,35 @@ func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.D
 		return nil, err
 	}
 	return &plan, nil
+}
+
+// planJSONWithSelectionAnchor merges the top-level selection_anchor request
+// field into plan_json.selection_anchor — the single location every consumer
+// (agent_input / markdown_patch) reads from. The frontend has always sent the
+// anchor top-level; before this merge existed it was silently dropped by
+// binding and replace_range ran blind (ST 用例 B-MD-1).
+func planJSONWithSelectionAnchor(planJSON string, anchor json.RawMessage) (string, error) {
+	trimmed := strings.TrimSpace(string(anchor))
+	if trimmed == "" || trimmed == "null" {
+		return planJSON, nil
+	}
+	var anchorObj map[string]any
+	if err := json.Unmarshal(anchor, &anchorObj); err != nil {
+		return "", err
+	}
+	var plan map[string]any
+	if err := json.Unmarshal([]byte(planJSON), &plan); err != nil {
+		return "", err
+	}
+	if plan == nil {
+		plan = map[string]any{}
+	}
+	plan["selection_anchor"] = anchorObj
+	merged, err := json.Marshal(plan)
+	if err != nil {
+		return "", err
+	}
+	return string(merged), nil
 }
 
 // GetPlan returns one owned plan.

@@ -17,6 +17,13 @@ type CreatePlanRequest struct {
 	OperationIntent           string          `json:"operation_intent"`
 	PlanJSON                  json.RawMessage `json:"plan_json"`
 
+	// SelectionAnchor 是选区精修（replace_range）的文本锚（text_context_v1：
+	// selected_text + prefix/suffix）。前端 docCreation.ts 一直以顶层字段发送，
+	// 而消费端（agent_input / markdown_patch）从 plan_json.selection_anchor 读取
+	// ——此字段曾不存在导致锚点被 Gin 绑定静默丢弃、选区精修整体失效
+	// （ST 用例 B-MD-1 抓获）。CreatePlan 会把它合并进 plan_json.selection_anchor。
+	SelectionAnchor json.RawMessage `json:"selection_anchor"`
+
 	// References 是共享 Composer 发出的结构化 @ 引用（ADR 0015 §四 + 03 §A.2 冻结契约）。
 	// doc 表面只用 codeset / diagram_set / writing_paradigm 三种；CreatePlan 会把它们
 	// 折叠进上面的 SourceProjectIDs / DocumentTemplateVersionID / PlanJSON.diagram_set_ids
