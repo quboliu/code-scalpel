@@ -48,10 +48,10 @@
 | B-MD-2 | markdown | 仅批注无指令（instruction 空，靠 comment 驱动） | ✅ |
 | B-IO-1 | drawio | 框选批注命中 cell + 「把它改成红色」→ **modification_mode=cell_patches**、目标 cell style 变、其余 cell 逐字节不变 | ✅ @smoke |
 | B-IO-2 | drawio | 批注命中 cell + 改文字（value 替换，geometry 不动） | ✅ |
-| B-IO-3 | drawio | 无语义 target（空白区域框选）：前端拒绝文案（UI 用例） | 🔜 UI |
+| B-IO-3 | drawio | 无语义 target（空白区域框选）：明确拒绝文案且标注保留 | ✅（f-annotation-ui） |
 | B-EX-1 | excalidraw | element_patches：改单元素背景色，未涉元素（含手调箭头 points）逐字节不变 | ✅ |
 | B-DSL-1 | mermaid | 标注选中节点文本 + 评论改名 → 目标节点改名、节点总数不变 | ✅ |
-| B-UI-1 | 全类型 | Playwright 真实画布圈选 → capture → 发送 → 上画布（端到端 UI 链） | 🔜 UI |
+| B-UI-1 | mermaid | 真实画布圈选 → 语义捕获 → 发送 → 画布改名（端到端 UI 链）。**抓获真缺陷**：sanitizeSvg（DOMPurify）硬防剥除 foreignObject，htmlLabels 模式的 mermaid 预览全是无字图——已根治（渲染侧 htmlLabels:false，安全零妥协） | ✅ |
 | B-N-1 | 边界 | 多标注（3 条不同 cell）一次提交：各按其评论改色、边逐字节不变 | ✅ |
 
 ## C 组 · 编辑任务（指令式）
@@ -66,16 +66,16 @@
 | C-X-2 | 边界 | 连续两次修改（同 conversation）：第二次基于第一次结果 | ✅ |
 | C-MD-2 | 边界 | 大文档（24 节）整篇润色：标题结构保持率 100%、长度不塌缩 (>70%) | ✅ |
 | C-QA-1 | 快捷动作 | Fix syntax：喂坏语法 mermaid → 修复后 parse 通过且节点全保留 | ✅ |
-| C-QA-2 | 快捷动作 | 转图表（markdown→mermaid）：产出合法 mermaid | 🔜（缺陷已修：入口仅 markdown 文件可见，图类文件不再误转；用例待补） |
+| C-QA-2 | 快捷动作 | 转图表入口收敛：markdown 可见、图类文件不可见（缺陷已修） | ✅（f-annotation-ui） |
 
 ## D 组 · 管线边界与已知缺陷钉子（🐞 预期红，修复后转绿）
 
 | ID | 场景 | 状态 |
 |---|---|---|
 | D-1 | 切文件时 in-flight 流不得写入新文件（跨文件污染） | ✅ 绿（修复：AbortController + 任务-文件绑定写入守卫） |
-| D-2 | 陈旧闭包：打字→画标注→发送，标注必须进请求 | 🔜 UI（修复已上线：sendRef 闭包新鲜化；UI 钉子随 B-UI-1 批） |
+| D-2 | 陈旧闭包：打字→画标注→发送，标注必须进请求 | ✅ 绿（f-annotation-ui） |
 | D-3 | dsl 流式半成品不得被自动保存持久化（断流后库里内容合法） | ✅ 绿（修复：ai-stream 只上画布不落库，持久化仅在 ai-final） |
-| D-4 | 任务失败不清空标注（用户可直接重试） | 🔜 UI（修复已上线：成功才清标注；UI 钉子待标注层驱动，随 B-UI-1 批） |
+| D-4 | 任务失败不清空标注（用户可直接重试） | ✅ 绿（并入 B-IO-3 用例断言） |
 | D-5 | 空 d2 新文件预览不发渲染请求（502 噪音） | ✅ 绿（修复：空源码显式空态，不打网络） |
 | D-6 | 切文件/断流后面板即时解锁 | ✅ 绿（并入 D-1 用例断言） |
 

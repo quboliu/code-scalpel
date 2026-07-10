@@ -13,6 +13,8 @@ type MermaidApi = {
         suppressErrorRendering: true
         theme: 'default' | 'dark'
         fontFamily: 'inherit'
+        htmlLabels: false
+        flowchart: { htmlLabels: false }
     }) => void
     render: (
         id: string,
@@ -56,6 +58,12 @@ function ensureInitialized(mermaid: MermaidApi, theme: MermaidTheme) {
         suppressErrorRendering: true,
         theme: toMermaidTheme(theme),
         fontFamily: 'inherit',
+        // 标签必须走原生 svg <text>：默认 htmlLabels 会把全部标签文本放进
+        // <foreignObject> 的 HTML 子树，而下游 sanitizeSvg（DOMPurify）对
+        // foreignObject 是硬防剥除——结果就是「只剩框线的无字图」（ST 用例
+        // B-UI-1 抓获的线上真缺陷）。原生 text 标签被最严 SVG profile 天然保留。
+        htmlLabels: false,
+        flowchart: { htmlLabels: false },
     })
     initializedTheme = theme
 }
