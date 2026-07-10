@@ -1,0 +1,90 @@
+# Studio 系统测试语料库（ST）覆盖矩阵
+
+> 类比数据库开发的 SQL ST：每条用例是一个**真实用户作业**（初始内容 + 标注 + 指令），
+> 打真实部署栈 + 真实 LLM 管线，用**确定性断言**判产物（语法校验 / 结构 diff / 契约检查），
+> 不用 LLM 评 LLM。目标：所有可能出问题的场景都有编号用例钉住。
+>
+> 运行：`npm run test:st`（全量，LLM 驱动，约 30-60 分钟）
+> 　　　`npx playwright test e2e/studio-st --grep @smoke`（冒烟档）
+> 环境：`ST_API_URL`（默认 http://localhost:8080/api/v1）、`E2E_BASE_URL`（UI 用例）
+> 状态：✅ 已实现 · 🔜 计划（下一批）· 🐞 已知缺陷钉子（预期红，修复后转绿）
+
+## 通用断言（每条用例默认全查）
+
+1. 任务在预算内完成（无 error 事件、无会话超时）
+2. 产物引擎 = 画布引擎（引擎锁不破防）
+3. 产物通过该引擎的真实语法校验（见 lib/validators.ts）
+4. 聊天回复无 ``` 围栏源码泄漏、无寒暄包装
+5. 数据卫生：用例创建的资产带 `st-` 前缀并在收尾清理
+
+## A 组 · 生成任务（类型 × 档位）
+
+| ID | 类型 | 档位 | 场景 | 状态 |
+|---|---|---|---|---|
+| A-MD-1 | markdown | 常见 | 生成一篇三段式技术简介（doc-creation） | ✅ |
+| A-MD-2 | markdown | 复杂 | 带表格+代码块+多级标题的规范文档 | ✅ |
+| A-MD-3 | markdown | 边界 | 超长意图（>2k 字）；产物无寒暄包装、无围栏包裹 | ✅ |
+| A-MM-1 | mermaid | 常见 | 登录时序图 | ✅ @smoke |
+| A-MM-2 | mermaid | 复杂 | 数据库 ER 图（诱导 SQL DDL 的意图，必须产 erDiagram 非 CREATE TABLE） | ✅ |
+| A-MM-3 | mermaid | 边界 | 意图含 exec()/rm -rf/分号注入字样（安全误杀回归） | ✅ |
+| A-D2-1 | d2 | 常见 | 三服务调用关系图 | ✅ |
+| A-D2-2 | d2 | 复杂 | 分组嵌套 + 形状/样式要求 | ✅ |
+| A-GV-1 | graphviz | 常见 | 依赖 DAG | ✅ |
+| A-PU-1 | plantuml | 常见 | 用例图（@start/@end 配对完整性） | ✅ |
+| A-MK-1 | markmap | 常见 | 知识脑图（单根、层级连续） | ✅ |
+| A-EX-1 | excalidraw | 常见 | 流程草图（骨架 JSON 合法、箭头 start/end 绑定） | ✅ |
+| A-EX-2 | excalidraw | 复杂 | 分层架构（元素数 ≥8、无 NaN 坐标） | ✅ |
+| A-IO-1 | drawio | 常见 | 三步流程图（wellformed、底座 cell、无 geometry 属性写法） | ✅ @smoke |
+| A-IO-2 | drawio | 复杂 | Linux 进程线程架构图原案重放（≥30 cell、容器泳道、edge 无悬空） | ✅ |
+| A-IO-3 | drawio | 边界 | 超长意图 + XML 特殊字符（& < > " 中文引号）转义正确 | ✅ |
+| A-ALL-1 | 全引擎 | 边界 | 模糊意图（「画个图」）：应产出合法最小图或礼貌澄清，不报错 | 🔜 |
+| A-IO-4 | drawio | 边界 | 要求 >40 节点巨图：如实告知拆分建议而非缩水/半截 XML | 🔜 |
+
+## B 组 · 批注修改任务
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| B-MD-1 | markdown | 选中一句话 + 评论「改为主动语态」→ replace_range：选区变化、**其余全文逐字未变** | ✅ 🐞 **抓到真缺陷**：后端 CreatePlan 丢弃 operation_intent/selection_anchor（落库 operation_intent=create、plan_json={}），选区永远到不了模型；模型求助文案被存成 proposal，接受即覆盖全文。修复前本用例预期红 |
+| B-MD-2 | markdown | 仅批注无指令（instruction 空，靠 comment 驱动） | ✅ |
+| B-IO-1 | drawio | 框选批注命中 cell + 「把它改成红色」→ **modification_mode=cell_patches**、目标 cell style 变、其余 cell 逐字节不变 | ✅ @smoke |
+| B-IO-2 | drawio | 批注命中 cell + 改文字（value 替换，geometry 不动） | ✅ |
+| B-IO-3 | drawio | 无语义 target（空白区域框选）：前端拒绝文案（UI 用例） | 🔜 UI |
+| B-EX-1 | excalidraw | element_patches：改单元素背景色，未涉元素（含手调箭头 points）逐字节不变 | ✅ |
+| B-DSL-1 | mermaid | 标注选中节点文本 + 评论改名 → 目标节点改名、节点总数不变 | ✅ |
+| B-UI-1 | 全类型 | Playwright 真实画布圈选 → capture → 发送 → 上画布（端到端 UI 链） | 🔜 UI |
+| B-N-1 | 边界 | 多标注（3 条不同 cell）一次提交 | 🔜 |
+
+## C 组 · 编辑任务（指令式）
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| C-MM-1 | mermaid | 「加一个『超时』分支连到『失败』」→ 节点数 +≥1、原节点全保留、语法合法 | ✅ @smoke |
+| C-IO-1 | drawio | 「把『处理』和『结束』之间加一个『审核』节点」→ cell 数 +≥2（节点+边）、原 id 保留 | ✅ |
+| C-D2-1 | d2 | 改连线标签 → 目标标签出现、其余行保持 | ✅ |
+| C-MD-1 | markdown | 「在第二节后加一节『性能考量』」→ 新标题出现、原有标题全保留 | ✅ |
+| C-X-1 | 边界 | 修改不存在的元素（「把『不存在的节点X』改红」）→ 如实说明找不到，**不幻觉产出**、原文未变或明确说明 | ✅ |
+| C-X-2 | 边界 | 连续两次修改（同 conversation）：第二次基于第一次结果 | ✅ |
+| C-MD-2 | 边界 | 大文档（>800 行）整篇润色：标题结构保持率 100%、长度不塌缩 (>70%) | 🔜 |
+| C-QA-1 | 快捷动作 | Fix syntax：喂坏语法 mermaid → 修复后 parse 通过且节点全保留 | 🔜 |
+| C-QA-2 | 快捷动作 | 转图表（markdown→mermaid）：产出合法 mermaid 且引擎跟随目标而非硬编码 | 🔜 🐞（现硬编码 mermaid，对 drawio 文件可点） |
+
+## D 组 · 管线边界与已知缺陷钉子（🐞 预期红，修复后转绿）
+
+| ID | 场景 | 状态 |
+|---|---|---|
+| D-1 | 切文件时 in-flight 流不得写入新文件（跨文件污染，AiPanel 无 AbortController） | 🔜 UI 🐞 |
+| D-2 | 陈旧闭包：打字→画标注→发送，标注必须进请求 | 🔜 UI 🐞 |
+| D-3 | dsl 流式半成品不得被自动保存持久化（断流后库里内容合法） | 🔜 UI 🐞 |
+| D-4 | 任务失败不清空标注（用户可直接重试） | 🔜 UI 🐞 |
+| D-5 | 空 d2 新文件预览不发渲染请求（502 噪音） | 🔜 UI 🐞 |
+| D-6 | SSE 断线：UI 呈现明确错误，busy 解锁 | 🔜 UI |
+
+## 判定器（lib/validators.ts）
+
+- mermaid：`mermaid.parse()`（仓内依赖）
+- drawio：结构校验（wellformed XML、底座 cell 0/1、vertex 必有 mxGeometry 且 w/h>0、edge source/target 存在、id 唯一、无 geometry 属性写法）
+- excalidraw：JSON 合法、elements 数组、坐标数值有效、arrow 绑定引用存在
+- d2 / plantuml：POST 后端 /render/{engine} 真实渲染 200
+- graphviz：@viz-js/viz 真实渲染（仓内依赖）
+- markmap：单一 # 根、层级不跳档
+- markdown：无 ``` 整篇包裹、无「好的/以下是」寒暄前缀

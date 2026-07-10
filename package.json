@@ -13,6 +13,8 @@
     "hooks:install": "git config core.hooksPath scripts/hooks",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:st": "playwright test e2e/studio-st --workers=2",
+    "test:st:smoke": "playwright test e2e/studio-st --grep @smoke --workers=2",
     "test:e2e:ui": "playwright test --ui",
     "test:watch": "vitest",
     "gen:api": "openapi-typescript openapi/openapi.yaml -o src/lib/api-types.gen.ts"
