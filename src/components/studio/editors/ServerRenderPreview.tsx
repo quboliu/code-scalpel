@@ -15,6 +15,14 @@ export default function ServerRenderPreview({ engine, source }: { engine: 'd2' |
 
   useEffect(() => {
     let alive = true
+    // 空源码不发渲染请求：渲染器对空输入返回 500，新建文件立即预览会白吃一个
+    // 502 报错（ST 用例 D-5）。空即空态，不打网络。
+    if (!source.trim()) {
+      setSvg('')
+      setErr('')
+      setLoading(false)
+      return
+    }
     const timer = setTimeout(async () => {
       setLoading(true)
       try {
@@ -52,6 +60,13 @@ export default function ServerRenderPreview({ engine, source }: { engine: 'd2' |
   }
   if (loading && !svg) {
     return <div className="flex min-h-full items-center justify-center text-sm text-gray-400">Rendering...</div>
+  }
+  if (!svg && !source.trim()) {
+    return (
+      <div data-testid="render-preview-empty" className="flex min-h-full items-center justify-center text-sm text-gray-400">
+        Empty diagram — write some {engine} source to preview.
+      </div>
+    )
   }
   return (
     <div

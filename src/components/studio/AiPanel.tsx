@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Composer } from '@/components/composer'
 import type { ComposerCommand, ComposerReference } from '@/components/composer'
@@ -105,6 +105,15 @@ export default function AiPanel({
   const [backendUp, setBackendUp] = useState(false)
   const [convId, setConvId] = useState(() => createUuidV4())
 
+  // in-flight 流的生命周期锚：controller 用于切文件/卸载时中断；nodeIdRef 让
+  // 迟到的流写入能核对「任务发起时的文件」——不匹配就丢弃，杜绝跨文件污染
+  // （ST 用例 D-1：旧文件的生成结果曾会写进新选中文件并被自动保存持久化）。
+  const abortRef = useRef<AbortController | null>(null)
+  const nodeIdRef = useRef<string | null>(node?.id ?? null)
+  useEffect(() => {
+    nodeIdRef.current = node?.id ?? null
+  }, [node?.id])
+
   const handleComposerClear = useCallback((): boolean => {
     setConvId(createUuidV4())
     setMessages([])
@@ -132,9 +141,17 @@ export default function AiPanel({
     [engine, zh, handleComposerClear],
   )
 
+  // send 每次渲染重建、闭包总是新鲜；经 ref 调用让本回调无需把 annotations/
+  // source/references 列进依赖。旧实现依赖数组手工维护 [input, node, busy]，
+  // 用户「先打字 → 再画标注 → 点发送」会用陈旧闭包发出丢失标注的请求
+  // （ST 用例 D-2）。
+  const sendRef = useRef<(text: string) => void>(() => {})
+  useEffect(() => {
+    sendRef.current = send
+  })
   const handleComposerSubmit = useCallback(() => {
-    send(input)
-  }, [input, node, busy])
+    sendRef.current(input)
+  }, [input])
 
   useEffect(() => {
     let alive = true
@@ -152,11 +169,25 @@ export default function AiPanel({
     onBusyChange?.(nextBusy)
   }
 
-  // Fresh conversation + cleared chat when switching files.
+  // Fresh conversation + cleared chat when switching files. Abort any in-flight
+  // stream first: the old file's generation must never keep running (busy 锁死)
+  // nor land on the new file's canvas (D-1/D-6).
   useEffect(() => {
+    abortRef.current?.abort()
+    abortRef.current = null
     setConvId(createUuidV4())
     setMessages([])
+    setPanelBusy(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node?.id])
+
+  // 卸载时中断 in-flight 流。
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+      abortRef.current = null
+    }
+  }, [])
 
   function updateLastAssistant(patch: Partial<Msg>) {
     setMessages((m) => {
@@ -225,18 +256,27 @@ export default function AiPanel({
     ])
     setInput('')
     setPanelBusy(true)
+    // 本次任务与发起时的文件绑定：controller 供切文件/卸载中断；canWrite 拦截
+    // 迟到写入——文件切走后，旧任务的任何画布写都丢弃（D-1 跨文件污染）。
+    const taskNodeId = node.id
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    const canWrite = () => nodeIdRef.current === taskNodeId
     let assistantText = ''
     const thoughts: string[] = []
     let srcBuf = ''
     let appliedSource = false
     let images: DrawAgentImage[] | undefined
     const applyStreamSource = (nextSource: string): boolean => {
+      if (!canWrite()) return false
       const snapshot = renderableStreamingSnapshot(engine, nextSource)
       if (snapshot == null) return false
       onStreamSource(snapshot)
       return true
     }
     const applyFinalSource = (nextSource: string) => {
+      if (!canWrite()) return
       const snapshot = renderableStreamingSnapshot(engine, nextSource)
       if ((engine === 'drawio' || engine === 'excalidraw') && snapshot == null) {
         throw new Error(`${engine === 'drawio' ? 'Draw.io' : 'Excalidraw'} output is not complete renderable source yet.`)
@@ -291,6 +331,7 @@ export default function AiPanel({
             updateLastAssistant({ text: assistantText })
           },
         },
+        controller.signal,
       )
       let finalText = assistantText
       if (!appliedSource) {
@@ -306,12 +347,14 @@ export default function AiPanel({
         streaming: false,
         appliedDiagram: appliedSource,
       })
+      // 只在任务成功落画布后清标注：失败保留标注让用户直接重试（D-4）。
+      if (appliedSource && canWrite()) onClearAnnotations()
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
       const prefix = engine === 'excalidraw' && attachedAnnotations.length > 0 && visionAvailable && !images ? '' : 'Error: '
       updateLastAssistant({ text: `${prefix}${message}`, streaming: false })
     } finally {
-      onClearAnnotations()
+      if (abortRef.current === controller) abortRef.current = null
       setPanelBusy(false)
     }
   }
@@ -334,7 +377,6 @@ export default function AiPanel({
 
     setMessages((m) => [...m, { role: 'user', text: instruction || '(Edit from annotations)' }])
     setInput('')
-    onClearAnnotations()
 
     if (!backendUp) {
       setMessages((m) => [...m, { role: 'assistant', text: 'The backend edit service is not available, so a proposal cannot be generated.' }])
@@ -342,6 +384,10 @@ export default function AiPanel({
     }
 
     setPanelBusy(true)
+    // doc 管线是单发 POST（不可中断），但迟到的 proposal 卡片绝不能落进
+    // 切换后新文件的会话（它引用的是旧文档，误 apply 即错文覆盖，D-1 同族）。
+    const taskNodeId = node.id
+    const canWrite = () => nodeIdRef.current === taskNodeId
     try {
       await onFlushSave()
       const plan = await createDocPlan({
@@ -351,6 +397,7 @@ export default function AiPanel({
         selectionAnchor,
       })
       const proposal = await generateDocPlan(plan.id)
+      if (!canWrite()) return
       setMessages((m) => [
         ...m,
         {
@@ -361,16 +408,21 @@ export default function AiPanel({
           diffOriginal: baseline,
         },
       ])
+      // 成功产出提案才清标注；失败保留，用户可直接重试（D-4）。
+      onClearAnnotations()
     } catch (e) {
-      setMessages((m) => [...m, { role: 'assistant', text: 'Error: ' + (e instanceof Error ? e.message : String(e)) }])
+      if (canWrite()) setMessages((m) => [...m, { role: 'assistant', text: 'Error: ' + (e instanceof Error ? e.message : String(e)) }])
     } finally {
       setPanelBusy(false)
     }
   }
 
   // 转图表: generate a mermaid diagram from the current document and spawn it as a new file.
+  // 仅 markdown 文档可用：图类文件（尤其 drawio/excalidraw）再「转 mermaid」是
+  // 引擎错配（ST 用例 C-QA-2 抓的硬编码缺陷），入口按钮同步隐藏。
   async function convertToDiagram() {
     if (!node || busy) return
+    if (familyOf(fileTypeOf(node)) !== 'markdown') return
     if (!backendUp) {
       setMessages((m) => [...m, { role: 'assistant', text: 'The backend edit endpoint is not available, so diagram generation is unavailable.' }])
       return
@@ -613,7 +665,7 @@ export default function AiPanel({
 
       <div className="flex-none border-t border-gray-100 p-3 dark:border-gray-800">
         <div className="mb-2 flex flex-wrap gap-1.5">
-          {QUICK.map((q) => (
+          {QUICK.filter((q) => q.en !== 'Diagram' || currentFamily === 'markdown').map((q) => (
             <button
               key={q.en}
               onClick={() => (q.en === 'Diagram' ? convertToDiagram() : send(zh ? q.zh : q.en))}

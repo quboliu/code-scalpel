@@ -227,14 +227,10 @@ export default function StudioShell({
       }
 
       if (origin === 'ai-stream') {
+        // 流式片段只上画布、不落库：dsl 引擎的 streaming snapshot 就是截断的
+        // 部分文本，3s 定时持久化会把半截 mermaid/d2 写进库（断流即坏数据，
+        // ST 用例 D-3）。持久化只发生在 ai-final（下方直落路径）。
         setSaveState('saving')
-        if (!streamSaveTimer.current) {
-          streamSaveTimer.current = setTimeout(() => {
-            streamSaveTimer.current = null
-            const currentLeaf = selectedLeafRef.current
-            if (currentLeaf) persistContent(currentLeaf, contentRef.current).catch(() => {})
-          }, 3000)
-        }
         return
       }
 
