@@ -12,12 +12,22 @@ npm run typecheck    # tsc --noEmit (must pass before commit)
 npm run test         # Vitest run (jsdom)
 npm run test:watch   # Vitest watch mode
 npm run check        # lint + typecheck + test combined
-npm run gate         # Full pre-push gate: lint + typecheck + OpenAPI drift + test + build
+npm run gate         # Full pre-push gate: lint + typecheck + OpenAPI drift + test + build + studio-ST smoke（条件触发）
 npm run hooks:install  # Configure Git pre-push hook to run npm run gate
+npm run test:st:smoke  # studio ST 冒烟档（~30s，4 条 @smoke，打真实栈）
+npm run test:st        # studio ST 全量（~6min，真实 LLM，40 条系统测试）
 npm run gen:api      # Regenerate OpenAPI types from openapi/openapi.yaml → src/lib/api-types.gen.ts
 ```
 
 After a fresh clone, run `npm run hooks:install`. `npm run gate` is the required pre-push quality gate; `npm run check` remains the faster local loop.
+
+### studio ST 系统测试纪律（强制）
+
+`e2e/studio-st/` 是 studio 的产品能力级系统测试语料库（矩阵与运行方式见其 `COVERAGE.md`）：
+
+- **门禁**：改动涉及 studio 相关路径（`src/components/studio|composer`、`src/lib/studio|mermaid`、`e2e/studio-st`）时，`npm run gate` 自动触发 `test:st:smoke` 冒烟档，打真实栈；**栈不可达 fail-closed 拒推**（按部署纪律先部署再推送）。逃生阀 `CS_GATE_SKIP_ST=1` 与 `--no-verify` 同规格——必须在 commit/PR 说明理由。
+- **验收**：studio 功能改动交付前必须跑全量 `npm run test:st`（真实 LLM，~6min）并在交付说明里报告结果。
+- **补功能先补用例**：新功能/新边界先在 `COVERAGE.md` 登记编号用例再实现；测出的缺陷立即修复，修复前用例标 🐞 预期红，修复后转绿并保留为回归钉子。
 
 Run a single test file: `npx vitest run src/__tests__/path/to/test.ts`
 
