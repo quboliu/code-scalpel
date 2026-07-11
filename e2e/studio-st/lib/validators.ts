@@ -45,12 +45,22 @@ export function validateExcalidraw(source: string): Verdict {
   if (doc.elements.length === 0) return 'elements 为空'
   const ids = new Set(doc.elements.map((e: any) => e.id).filter(Boolean))
   for (const el of doc.elements) {
-    // bound text（containerId 定位）骨架允许省略坐标；其余元素坐标必须存在且有限。
-    // 曾用 `el[k] != null &&` 宽松判断——缺失/null 直接跳过，放行了「绑定箭头全部
-    // 缺 x/y → 画布视口 NaN 崩空白」的真缺陷产物（postgresql 索引架构图一例）。
+    // 判定语义 = 产品真实可用性（与 lib/studio/excalidrawNormalize 对齐）：
+    // - bound text（containerId 定位）与「有绑定或有效 points 的线性元素」缺 x/y
+    //   属可恢复形态（产品两道 normalize 防线会推导），放行；
+    // - NaN/Infinity 值、无绑定无 points 的缺坐标属不可恢复，拦。
+    // 曾用 `el[k] != null &&` 宽松判断——连不可恢复的缺失也放行（画布 NaN 崩空白）。
     const boundText = el.type === 'text' && typeof el.containerId === 'string' && el.containerId
+    const linear = el.type === 'arrow' || el.type === 'line'
+    const hasBinding = !!(el.startBinding ?? el.endBinding ?? el.start ?? el.end)
+    const recoverablePoints =
+      Array.isArray(el.points) &&
+      el.points.length >= 2 &&
+      el.points.every((pt: unknown) => Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1]))
+    const recoverableLinear = linear && (hasBinding || recoverablePoints)
     for (const k of ['x', 'y']) {
-      if (!boundText && !Number.isFinite(el[k])) return `元素 ${el.id ?? el.type} 坐标 ${k} 缺失或非有限数值`
+      if (el[k] == null && (boundText || recoverableLinear)) continue
+      if (!Number.isFinite(el[k])) return `元素 ${el.id ?? el.type} 坐标 ${k} 缺失或非有限数值`
     }
     if (el.type === 'arrow') {
       const s = el.start?.id

@@ -20,6 +20,14 @@ import {
   type DrawAgentImage,
 } from '@/lib/studio/drawAgent'
 import { isDrawioMxXml } from '@/lib/studio/drawioSource'
+import {
+  MAX_RENDER_RETRIES,
+  buildRenderRetryMessage,
+  isLocallyValidatable,
+  renderStatusBlock,
+  validateRenderable,
+  type RenderCheck,
+} from '@/lib/studio/renderValidate'
 import { renderableStreamingSnapshot } from '@/lib/studio/streamingSnapshot'
 import {
   createDocPlan,
@@ -60,6 +68,10 @@ type Msg = {
   appliedDiagram?: boolean
   proposalId?: string
   diffOriginal?: string
+  /** final 产物的渲染校验结果（诚实宣称：ok=false 时不显示「已更新画布」绿标）。 */
+  renderCheck?: RenderCheck
+  /** 渲染校验失败后的自动修复轮次（1-based，展示「自动修复 n/N」徽标）。 */
+  autoRetry?: number
 }
 
 export default function AiPanel({
@@ -110,6 +122,9 @@ export default function AiPanel({
   // （ST 用例 D-1：旧文件的生成结果曾会写进新选中文件并被自动保存持久化）。
   const abortRef = useRef<AbortController | null>(null)
   const nodeIdRef = useRef<string | null>(node?.id ?? null)
+  // 最近一次 final 渲染校验结果（服务端引擎 d2/plantuml 的状态注入用缓存，
+  // 本地引擎发问时现场校验）。
+  const lastRenderCheckRef = useRef<{ engine: FileType; check: RenderCheck } | null>(null)
   useEffect(() => {
     nodeIdRef.current = node?.id ?? null
   }, [node?.id])
@@ -249,6 +264,15 @@ export default function AiPanel({
     let message = instruction
     if (annLines.length) message = (instruction ? instruction + '\n\n' : '') + 'For the selected canvas regions:\n' + annLines.join('\n')
     message += refBlock
+    // 状态注入：AI 对渲染态不再盲飞——本地引擎对当前画布源码现场校验（零成本），
+    // 服务端引擎（d2/plantuml）用最近一次 final 校验缓存；空画布不注入。
+    const statusCheck =
+      isLocallyValidatable(engine) && source.trim()
+        ? await validateRenderable(engine, source)
+        : lastRenderCheckRef.current?.engine === engine
+          ? lastRenderCheckRef.current.check
+          : null
+    message += renderStatusBlock(engine, statusCheck)
     setMessages((m) => [
       ...m,
       { role: 'user', text: instruction || '(Edit from canvas annotations)' },
@@ -299,56 +323,84 @@ export default function AiPanel({
         }
         images = [image]
       }
-      await streamDrawAgent(
-        {
-          engine,
-          source,
-          message,
-          images,
-          annotations: apiAnnotations.length ? apiAnnotations : undefined,
-          conversation_id: convId,
-          diagram_set_id: diagramSetIdForDrawAgent(node),
-        },
-        {
-          onChatDelta: (t) => {
-            assistantText += t
-            updateLastAssistant({ text: assistantText })
-          },
-          onThought: (t) => {
-            thoughts.push(t)
-            updateLastAssistant({ thoughts: [...thoughts] })
-          },
-          onSourceDelta: (c) => {
-            srcBuf += c
-            if (applyStreamSource(srcBuf)) appliedSource = true
-          },
-          onSourceFinal: (s) => {
-            srcBuf = s
-            applyFinalSource(s)
-          },
-          onError: (e) => {
-            assistantText += `${assistantText ? '\n\n' : ''}Warning: ${e.reason || e.message || 'Generation failed'}${e.hint ? '\nHint: ' + e.hint : ''}`
-            updateLastAssistant({ text: assistantText })
-          },
-        },
-        controller.signal,
-      )
-      let finalText = assistantText
-      if (!appliedSource) {
-        // Some turns answer with the source fenced in prose instead of source.* events.
-        const ext = extractFencedSource(assistantText)
-        if (ext) {
-          applyFinalSource(ext.source)
-          finalText = ext.rest || 'Canvas updated from the response.'
+      // 自愈循环（行动-反馈闭环）：final 产物过引擎级渲染校验，失败把错误作为
+      // 环境反馈自动喂回修复（≤MAX_RENDER_RETRIES 轮），全败才以失败态呈现——
+      // 杜绝「画布崩了仍宣称已更新」的盲飞。
+      let currentMessage = message
+      let currentAnnotations = apiAnnotations.length ? apiAnnotations : undefined
+      let currentImages = images
+      let currentSource = source
+      let anyApplied = false
+      for (let attempt = 0; attempt <= MAX_RENDER_RETRIES; attempt++) {
+        if (attempt > 0) {
+          assistantText = ''
+          thoughts.length = 0
+          srcBuf = ''
+          appliedSource = false
+          setMessages((m) => [...m, { role: 'assistant', text: '', streaming: true, thoughts: [], autoRetry: attempt }])
         }
+        await streamDrawAgent(
+          {
+            engine,
+            source: currentSource,
+            message: currentMessage,
+            images: currentImages,
+            annotations: currentAnnotations,
+            conversation_id: convId,
+            diagram_set_id: diagramSetIdForDrawAgent(node),
+          },
+          {
+            onChatDelta: (t) => {
+              assistantText += t
+              updateLastAssistant({ text: assistantText })
+            },
+            onThought: (t) => {
+              thoughts.push(t)
+              updateLastAssistant({ thoughts: [...thoughts] })
+            },
+            onSourceDelta: (c) => {
+              srcBuf += c
+              if (applyStreamSource(srcBuf)) appliedSource = true
+            },
+            onSourceFinal: (s) => {
+              srcBuf = s
+              applyFinalSource(s)
+            },
+            onError: (e) => {
+              assistantText += `${assistantText ? '\n\n' : ''}Warning: ${e.reason || e.message || 'Generation failed'}${e.hint ? '\nHint: ' + e.hint : ''}`
+              updateLastAssistant({ text: assistantText })
+            },
+          },
+          controller.signal,
+        )
+        let finalText = assistantText
+        if (!appliedSource) {
+          // Some turns answer with the source fenced in prose instead of source.* events.
+          const ext = extractFencedSource(assistantText)
+          if (ext) {
+            srcBuf = ext.source
+            applyFinalSource(ext.source)
+            finalText = ext.rest || 'Canvas updated from the response.'
+          }
+        }
+        const renderCheck = appliedSource && srcBuf.trim() ? await validateRenderable(engine, srcBuf) : null
+        if (renderCheck) lastRenderCheckRef.current = { engine, check: renderCheck }
+        updateLastAssistant({
+          text: finalText || (appliedSource ? 'Canvas updated.' : '(No output)'),
+          streaming: false,
+          appliedDiagram: appliedSource,
+          renderCheck: renderCheck ?? undefined,
+        })
+        anyApplied = anyApplied || appliedSource
+        const renderFailed = renderCheck?.ok === false
+        if (!renderFailed || attempt === MAX_RENDER_RETRIES || !canWrite()) break
+        currentMessage = buildRenderRetryMessage(engine, renderCheck?.error || 'render validation failed')
+        currentAnnotations = undefined
+        currentImages = undefined
+        currentSource = srcBuf
       }
-      updateLastAssistant({
-        text: finalText || (appliedSource ? 'Canvas updated.' : '(No output)'),
-        streaming: false,
-        appliedDiagram: appliedSource,
-      })
       // 只在任务成功落画布后清标注：失败保留标注让用户直接重试（D-4）。
-      if (appliedSource && canWrite()) onClearAnnotations()
+      if (anyApplied && canWrite()) onClearAnnotations()
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
       const prefix = engine === 'excalidraw' && attachedAnnotations.length > 0 && visionAvailable && !images ? '' : 'Error: '
@@ -584,8 +636,23 @@ export default function AiPanel({
                 ))}
               </div>
             )}
-            {m.role === 'assistant' && m.appliedDiagram && (
-              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">{zh ? '已更新画布' : 'Updated canvas'}</div>
+            {m.role === 'assistant' && m.autoRetry != null && (
+              <div className="mb-1 text-[11px] text-amber-600 dark:text-amber-400">
+                {zh ? `渲染校验失败，自动修复中 (${m.autoRetry}/${MAX_RENDER_RETRIES})` : `Render check failed — auto-fixing (${m.autoRetry}/${MAX_RENDER_RETRIES})`}
+              </div>
+            )}
+            {/* 诚实宣称：产物落画布 ≠ 渲染成功——校验失败时绝不显示绿色「已更新画布」。 */}
+            {m.role === 'assistant' && m.appliedDiagram && m.renderCheck?.ok !== false && (
+              <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400" data-testid="canvas-updated-ok">
+                {zh ? '已更新画布' : 'Updated canvas'}
+                {m.renderCheck?.ok === true && <span className="ml-1 text-emerald-500/80">{zh ? '· 渲染校验通过' : '· render check passed'}</span>}
+              </div>
+            )}
+            {m.role === 'assistant' && m.appliedDiagram && m.renderCheck?.ok === false && (
+              <div className="mt-1 text-[11px] text-amber-600 dark:text-amber-400" data-testid="canvas-updated-failed">
+                {zh ? '已写入画布，但渲染校验未通过：' : 'Written to canvas, but render check failed: '}
+                <span className="font-mono">{(m.renderCheck.error || '').slice(0, 160)}</span>
+              </div>
             )}
             {m.role === 'assistant' && m.editedSource != null && !m.applied && (
               <div className="mt-1.5 w-full max-w-[95%] space-y-1.5">

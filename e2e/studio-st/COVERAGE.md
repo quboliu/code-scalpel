@@ -86,6 +86,14 @@
 | R-SEL-1 | markdown | 源码视图选中文本 → 浮动「加入对话」pill → 引用 chip 名带行号（`名 · L2`）→ 发送后 doc-creation goal 含选中文本与引用头 | ✅ |
 | R-SEL-2 | 快捷键 | ⌘L/Ctrl+L：有活动选区 → 加**选区**引用；选区折叠后再按 → 加**整文件**引用（原行为回归钉） | ✅ |
 
+## V 组 · 渲染反馈闭环（行动-反馈，v-render-feedback.spec.ts）
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| V-1 | mermaid | 画布是坏语法源码，用户发问 → 请求 message 注入 `[Canvas render status] … FAILED`（AI 对渲染态不再盲飞，确定性无 LLM 等待） | ✅ |
+| V-2 | mermaid | 真实生成合法图 → 消息绿标「已更新画布 · 渲染校验通过」，无失败标记（诚实宣称通过路径，真实 LLM） | ✅ |
+| V-3 | 单测 | 自愈循环逻辑（校验失败喂回重试 ≤2、unknown 不误报、空源不注入）：`renderValidate.test.ts`（vitest，非 ST） | ✅ |
+
 ## 判定器（lib/validators.ts）
 
 - mermaid：`mermaid.parse()`（仓内依赖）
