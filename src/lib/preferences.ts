@@ -4,14 +4,10 @@ export const DEFAULT_LOCALE: Locale = 'en'
 
 export const LOCALE_COOKIE = 'cs_lang'
 export const THEME_COOKIE = 'cs_theme'
-export const MARKDOWN_THEME_COOKIE = 'cs_markdown_theme'
 export const PREFERENCE_MAX_AGE = 60 * 60 * 24 * 365
 
 export type ColorTheme = 'light' | 'dark'
 export const DEFAULT_COLOR_THEME: ColorTheme = 'light'
-
-export type MarkdownThemeId = 'hf-classic' | 'hf-paper' | 'hf-slate'
-export const DEFAULT_MARKDOWN_THEME: MarkdownThemeId = 'hf-classic'
 
 export function isLocale(value: string | null | undefined): value is Locale {
     return LOCALES.includes(value as Locale)
@@ -28,14 +24,6 @@ export function isColorTheme(value: string | null | undefined): value is ColorTh
 
 export function resolveThemePreference(value: string | null | undefined): ColorTheme {
     return isColorTheme(value) ? value : DEFAULT_COLOR_THEME
-}
-
-export function isMarkdownThemeId(value: string | null | undefined): value is MarkdownThemeId {
-    return value === 'hf-classic' || value === 'hf-paper' || value === 'hf-slate'
-}
-
-export function resolveMarkdownThemePreference(value: string | null | undefined): MarkdownThemeId {
-    return isMarkdownThemeId(value) ? value : DEFAULT_MARKDOWN_THEME
 }
 
 export function readCookieValue(name: string, cookieHeader: string | null | undefined): string | null {

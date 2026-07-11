@@ -28,7 +28,7 @@ export function markdownSurfaceClassName({
     className,
 }: MarkdownSurfaceClassOptions = {}) {
     return cn(
-        'hf-markdown markdown-theme-shell markdown-document-surface',
+        'hf-markdown markdown-document-surface',
         compact && 'markdown-compact-surface',
         fullWidth && 'markdown-fullwidth',
         smallText && 'markdown-small',
@@ -41,5 +41,5 @@ export function markdownSurfaceClassName({
 }
 
 export function markdownEditorSurfaceClassName(className?: string) {
-    return cn('hf-markdown markdown-theme-shell markdown-document-surface markdown-source-editor-surface markdown-fullwidth', className)
+    return cn('hf-markdown markdown-document-surface markdown-source-editor-surface markdown-fullwidth', className)
 }

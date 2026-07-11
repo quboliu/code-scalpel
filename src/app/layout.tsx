@@ -8,12 +8,7 @@ import './globals.css'
 import '@/styles/markdown-font.css'
 import '@/styles/studio-v2.css'
 import { Providers } from './providers'
-import {
-    MARKDOWN_THEME_COOKIE,
-    THEME_COOKIE,
-    resolveMarkdownThemePreference,
-    resolveThemePreference,
-} from '@/lib/preferences'
+import { THEME_COOKIE, resolveThemePreference } from '@/lib/preferences'
 
 export const metadata: Metadata = {
     title: 'Code Scalpel',
@@ -33,7 +28,6 @@ export default async function RootLayout({
     const messages = await getMessages()
     const cookieStore = cookies()
     const theme = resolveThemePreference(cookieStore.get(THEME_COOKIE)?.value)
-    const markdownTheme = resolveMarkdownThemePreference(cookieStore.get(MARKDOWN_THEME_COOKIE)?.value)
     const isDark = theme === 'dark'
 
     return (
@@ -42,7 +36,6 @@ export default async function RootLayout({
             className={isDark ? 'dark' : undefined}
             data-theme={theme}
             data-theme-mode={theme}
-            data-markdown-theme={markdownTheme}
             suppressHydrationWarning
         >
             <head>

@@ -3,20 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Check, Menu, Palette, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { Avatar } from '@/components/Avatar'
 import { CodyParrot, type CodyState } from '@/components/cody/CodyParrot'
 import { AVATAR_CHANGED_EVENT, DEFAULT_AVATAR_STYLE, getAvatarStyle, type AvatarStyle } from '@/lib/avatar'
 import { useI18n, type Locale } from '@/lib/i18n'
-import {
-    DEFAULT_MARKDOWN_THEME,
-    MARKDOWN_THEME_OPTIONS,
-    applySiteTheme,
-    persistSiteTheme,
-    readSiteThemeState,
-    type MarkdownThemeId,
-    type SiteThemeMode,
-} from '@/lib/site-theme'
+import { applySiteTheme, persistSiteTheme, readSiteThemeState, type SiteThemeMode } from '@/lib/site-theme'
 import { cn } from '@/lib/utils'
 import { getResolvedModuleNav } from '@/platform/modules/nav'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -101,8 +93,6 @@ export function TopNavbar() {
     const [mobileOpen, setMobileOpen] = useState(false)
     const [globalSearch, setGlobalSearch] = useState('')
     const [dark, setDark] = useState(false)
-    const [markdownTheme, setMarkdownTheme] = useState<MarkdownThemeId>(DEFAULT_MARKDOWN_THEME)
-    const [themeMenuOpen, setThemeMenuOpen] = useState(false)
     const [userMenuOpen, setUserMenuOpen] = useState(false)
     const [avatarStyle, setAvatarStyle] = useState<AvatarStyle>(DEFAULT_AVATAR_STYLE)
     const navItems = useMemo(
@@ -116,7 +106,6 @@ export function TopNavbar() {
         const syncTheme = () => {
             const next = readSiteThemeState()
             const resolved = applySiteTheme(next)
-            setMarkdownTheme(next.markdownTheme)
             setDark(resolved === 'dark')
         }
 
@@ -131,15 +120,6 @@ export function TopNavbar() {
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
     }, [userMenuOpen])
-
-    useEffect(() => {
-        if (!themeMenuOpen) return
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setThemeMenuOpen(false)
-        }
-        document.addEventListener('keydown', onKey)
-        return () => document.removeEventListener('keydown', onKey)
-    }, [themeMenuOpen])
 
     useEffect(() => {
         if (!user?.email) {
@@ -159,10 +139,9 @@ export function TopNavbar() {
         router.push('/login')
     }
 
-    const commitTheme = (mode: SiteThemeMode, nextMarkdownTheme = markdownTheme) => {
-        persistSiteTheme(mode, nextMarkdownTheme)
-        const resolved = applySiteTheme({ mode, markdownTheme: nextMarkdownTheme })
-        setMarkdownTheme(nextMarkdownTheme)
+    const commitTheme = (mode: SiteThemeMode) => {
+        persistSiteTheme(mode)
+        const resolved = applySiteTheme({ mode })
         setDark(resolved === 'dark')
     }
 
@@ -278,64 +257,6 @@ export function TopNavbar() {
         </button>
     )
 
-    const renderMarkdownThemePicker = () => (
-        <div className="relative">
-            <button
-                type="button"
-                onClick={() => setThemeMenuOpen((value) => !value)}
-                aria-label={t('nav.markdownTheme')}
-                aria-haspopup="menu"
-                aria-expanded={themeMenuOpen}
-                title={t('nav.markdownTheme')}
-                className="flex items-center px-2 py-0.5 text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white"
-            >
-                <Palette className="h-[1.1em] w-[1.1em]" />
-            </button>
-            {themeMenuOpen && (
-                <>
-                    <div className="fixed inset-0 z-40" onClick={() => setThemeMenuOpen(false)} aria-hidden="true" />
-                    <div
-                        role="menu"
-                        className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-gray-100 bg-white p-2 text-gray-700 shadow-lg dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200"
-                    >
-                        <div className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
-                            {t('nav.readingTheme')}
-                        </div>
-                        <div className="space-y-1">
-                            {MARKDOWN_THEME_OPTIONS.map((option) => (
-                                <button
-                                    key={option.id}
-                                    type="button"
-                                    role="menuitemradio"
-                                    aria-checked={markdownTheme === option.id}
-                                    onClick={() => commitTheme(dark ? 'dark' : 'light', option.id)}
-                                    className={cn(
-                                        'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition',
-                                        markdownTheme === option.id
-                                            ? 'bg-gray-50 text-gray-950 dark:bg-gray-800 dark:text-gray-100'
-                                            : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800'
-                                    )}
-                                >
-                                    <span className="flex -space-x-1">
-                                        {option.swatches.map((swatch) => (
-                                            <span
-                                                key={swatch}
-                                                className="h-4 w-4 rounded-full border border-white shadow-sm ring-1 ring-black/10 dark:border-gray-900 dark:ring-white/10"
-                                                style={{ backgroundColor: swatch }}
-                                            />
-                                        ))}
-                                    </span>
-                                    <span className="min-w-0 flex-1 truncate">{t(option.labelKey)}</span>
-                                    {markdownTheme === option.id && <Check className="h-3.5 w-3.5 flex-none" />}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                </>
-            )}
-        </div>
-    )
-
     return (
         <>
             <header className="flex-none border-b border-gray-100 dark:border-gray-800">
@@ -379,7 +300,6 @@ export function TopNavbar() {
                             </li>
                             <li>{renderLanguageButton()}</li>
                             <li>{renderThemeToggleButton()}</li>
-                            <li>{renderMarkdownThemePicker()}</li>
                             {isAuthenticated && user ? (
                                 <li className="relative ml-1">
                                     <button
@@ -507,7 +427,6 @@ export function TopNavbar() {
                             <div className="flex items-center gap-1">
                                 {renderLanguageButton()}
                                 {renderThemeToggleButton()}
-                                {renderMarkdownThemePicker()}
                             </div>
                             {isAuthenticated && user ? (
                                 <div className="flex min-w-0 items-center gap-2">
