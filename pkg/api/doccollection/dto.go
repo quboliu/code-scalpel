@@ -215,6 +215,8 @@ type DocumentPreviewResponse struct {
 	Summary       string                 `json:"summary"`
 	SummarySource string                 `json:"summary_source"`
 	Images        []DocumentPreviewImage `json:"images"`
+	// Cached 表示本次响应来自 attachments.preview_cache 懒解析缓存（task 202607110513）。
+	Cached bool `json:"cached"`
 }
 
 // DocumentPreviewImage describes one image in markdown order.

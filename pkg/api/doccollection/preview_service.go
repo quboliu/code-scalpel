@@ -30,15 +30,46 @@ var (
 // GetDocumentPreview returns the reading-only preview metadata for a document.
 // It reuses GetDocument so owner/collaborator/public snapshot visibility stays
 // exactly aligned with GET /documents/:id.
+//
+// 懒解析缓存（task 202607110513）：产物按内容指纹缓存在 attachments.preview_cache，
+// 命中即毫秒级返回；miss 现算并在产物可信（非降级）时写回。
 func (s *Service) GetDocumentPreview(ctx context.Context, documentID, userID uuid.UUID) (*DocumentPreviewResponse, error) {
 	doc, err := s.GetDocument(documentID, userID)
 	if err != nil {
 		return nil, err
 	}
 
+	contentHash := previewContentHash(doc.Title, doc.Markdown)
+	if entry := previewCacheLookup(doc.Attachments, contentHash); entry != nil {
+		summary, source := entry.Summary, entry.SummarySource
+		// 手工放置的 attachments 摘要永远最高优先——缓存生成后再放置也立即生效。
+		if manual := summaryFromAttachments(doc.Attachments); manual != "" {
+			summary, source = manual, "attachment"
+		}
+		images := entry.Images
+		if images == nil {
+			images = []DocumentPreviewImage{}
+		}
+		return &DocumentPreviewResponse{
+			Summary:       summary,
+			SummarySource: source,
+			Images:        images,
+			Cached:        true,
+		}, nil
+	}
+
 	summary, source := s.documentPreviewSummary(ctx, doc)
 	images := extractDocumentPreviewImages(doc.Markdown)
-	s.enrichDocumentPreviewImages(ctx, doc, images)
+	enrichOK := s.enrichDocumentPreviewImages(ctx, doc, images)
+	if previewCacheShouldStore(source, enrichOK) {
+		s.persistPreviewCache(ctx, doc, previewCacheEntry{
+			ContentHash:   contentHash,
+			Summary:       summary,
+			SummarySource: source,
+			Images:        images,
+			GeneratedAt:   time.Now().UTC(),
+		})
+	}
 	return &DocumentPreviewResponse{
 		Summary:       summary,
 		SummarySource: source,
@@ -306,9 +337,12 @@ func imageDescription(candidate documentPreviewImageCandidate, caption, nearby s
 	return "", "empty"
 }
 
-func (s *Service) enrichDocumentPreviewImages(ctx context.Context, doc *models.Document, images []DocumentPreviewImage) {
-	if s.llm == nil || !s.llm.Available() || len(images) == 0 {
-		return
+// enrichDocumentPreviewImages 为缺少说明的图片补 LLM 描述。返回值表示补全是否
+// 处于「终态」：无事可做或 LLM 成功为 true；LLM 不可用/失败为 false——调用方据此
+// 决定产物是否可缓存（劣质中间态不落盘，LLM 恢复后自动升级）。
+func (s *Service) enrichDocumentPreviewImages(ctx context.Context, doc *models.Document, images []DocumentPreviewImage) bool {
+	if len(images) == 0 {
+		return true
 	}
 	targets := make([]DocumentPreviewImage, 0)
 	for _, image := range images {
@@ -317,7 +351,10 @@ func (s *Service) enrichDocumentPreviewImages(ctx context.Context, doc *models.D
 		}
 	}
 	if len(targets) == 0 {
-		return
+		return true
+	}
+	if s.llm == nil || !s.llm.Available() {
+		return false
 	}
 
 	payload, _ := json.Marshal(targetsToPromptImages(targets))
@@ -344,7 +381,7 @@ func (s *Service) enrichDocumentPreviewImages(ctx context.Context, doc *models.D
 	if err != nil {
 		slog.Warn("document preview image description LLM failed",
 			"document_id", doc.ID, "error", err)
-		return
+		return false
 	}
 
 	var parsed struct {
@@ -356,7 +393,7 @@ func (s *Service) enrichDocumentPreviewImages(ctx context.Context, doc *models.D
 	if err := json.Unmarshal([]byte(stripJSONFence(res.Content)), &parsed); err != nil {
 		slog.Warn("document preview image description LLM returned invalid JSON",
 			"document_id", doc.ID, "error", err)
-		return
+		return false
 	}
 
 	descriptions := make(map[int]string, len(parsed.Images))
@@ -372,6 +409,8 @@ func (s *Service) enrichDocumentPreviewImages(ctx context.Context, doc *models.D
 			images[i].DescriptionSource = "llm_context"
 		}
 	}
+	// LLM 调用成功即为终态：模型未回覆的个别图片保持提取值，不视为失败。
+	return true
 }
 
 func targetsToPromptImages(images []DocumentPreviewImage) []struct {
