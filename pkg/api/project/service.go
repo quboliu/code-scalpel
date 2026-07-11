@@ -132,6 +132,28 @@ func (s *Service) GetByID(projectID, userID uuid.UUID) (*models.Project, error) 
 	return project, nil
 }
 
+// GetItemByID returns a single project with the same job/graph metadata the
+// list endpoint aggregates. 详情端点此前只回裸模型，analysis_status 恒为
+// "none"（task 202607110846 golden path 上传引导依赖真实状态推进）。
+func (s *Service) GetItemByID(projectID, userID uuid.UUID) (*ProjectListItem, error) {
+	project, err := s.GetByID(projectID, userID)
+	if err != nil {
+		return nil, err
+	}
+	metadata, err := s.loadProjectListMetadata(context.Background(), []models.Project{*project})
+	if err != nil {
+		return nil, err
+	}
+	meta := metadata[project.ID]
+	if meta.AnalysisStatus == "" {
+		meta.AnalysisStatus = "none"
+	}
+	if meta.Host == "" {
+		meta.Host = hostFromSourceURL(project.SourceURL)
+	}
+	return &ProjectListItem{Project: *project, Metadata: meta}, nil
+}
+
 // List retrieves projects for a user. Backward-compatible wrapper over
 // ListWithQuery with no text search.
 func (s *Service) List(userID uuid.UUID, page, pageSize int, includePublic bool) ([]models.Project, int64, error) {

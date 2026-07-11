@@ -129,5 +129,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	{
 		projects.POST("/:id/upload-url", h.GetUploadURL)
 		projects.POST("/:id/upload-complete", h.ConfirmUpload)
+		// 浏览器实际可用的同源转发上传（presigned 直传的 host 浏览器不可达，见 source_archive.go）。
+		projects.POST("/:id/source-archive", h.UploadSourceArchive)
 	}
 }

@@ -192,7 +192,7 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 
-	project, err := h.service.GetByID(projectID, userID)
+	item, err := h.service.GetItemByID(projectID, userID)
 	if err != nil {
 		if errors.Is(err, ErrProjectNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
@@ -206,7 +206,7 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, ToResponse(project))
+	c.JSON(http.StatusOK, ToResponseWithMetadata(&item.Project, item.Metadata))
 }
 
 // Update handles project updates.
