@@ -13,6 +13,8 @@ export interface Project {
     source_type: 'git_url' | 'zip_upload';
     source_url?: string;
     language?: string;
+    /** 后端返回的分析状态（'none' 表示从未分析——golden path 上传引导据此显隐）。 */
+    analysis_status?: string;
     created_at: string;
     updated_at: string;
 }

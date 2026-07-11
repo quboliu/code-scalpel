@@ -10,6 +10,7 @@ import { useI18n } from '@/lib/i18n'
 
 import { ProfileCardReader } from './_components/ProfileCardReader'
 import { ProfileEmptyState } from './_components/ProfileEmptyState'
+import { SourceUploadCard } from './_components/SourceUploadCard'
 
 export default function ProjectDetailPage() {
     const { t, locale } = useI18n()
@@ -21,6 +22,11 @@ export default function ProjectDetailPage() {
     const { data: project, isLoading: projectLoading } = useQuery({
         queryKey: ['project', projectId],
         queryFn: () => api.projects.get(projectId),
+        // 分析进行中轮询，analysis_status 推进后自动切出上传/进度态（golden path）。
+        refetchInterval: (query) => {
+            const status = query.state.data?.analysis_status
+            return status === 'analyzing' ? 3000 : false
+        },
     })
 
     const { data: profileCard } = useQuery({
@@ -78,6 +84,21 @@ export default function ProjectDetailPage() {
     const profileRunning = profileStatus === 'generating'
     const profileQueued = profileStatus === 'queued'
     const profileMarkdown = profileCard?.found ? profileCard.content?.content || '' : ''
+
+    // ZIP 项目未上传源码/分析中/分析失败 → 上传引导卡（golden path 第一步，
+    // 此时 Generate Profile / Space 对空项目都是死路）。
+    const needsSource =
+        project.source_type === 'zip_upload' &&
+        ['none', 'analyzing', 'failed'].includes(project.analysis_status ?? '') &&
+        !profileMarkdown
+
+    if (needsSource) {
+        return (
+            <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white dark:bg-gray-950">
+                <SourceUploadCard project={project} zh={zh} />
+            </div>
+        )
+    }
 
     return (
         <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">

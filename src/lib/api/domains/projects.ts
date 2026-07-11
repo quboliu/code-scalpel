@@ -1,4 +1,4 @@
-import { fetchCsApi } from '../_client'
+import { ApiError, fetchCsApi, fetchCsRaw } from '../_client'
 import type { Project, ProjectListParams, ProjectListResponse } from '../types'
 
 function normalizeProjectPageSize(pageSize?: number) {
@@ -60,4 +60,20 @@ export const projectsApi = {
         fetchCsApi<void>(`/projects/${id}`, {
             method: 'DELETE',
         }),
+
+    // 源码包上传走同源 multipart 转发（task 202607110846）：presigned 直传的
+    // URL host 是 Docker 内部名，浏览器不可达，故统一走本端点。
+    uploadSourceArchive: async (id: string, file: File) => {
+        const form = new FormData()
+        form.set('file', file)
+        const response = await fetchCsRaw(`/projects/${id}/source-archive`, {
+            method: 'POST',
+            body: form,
+        })
+        if (!response.ok) {
+            const detail = await response.json().catch(() => null)
+            throw new ApiError(response.status, detail?.error || `Upload failed (${response.status})`)
+        }
+        return response.json() as Promise<{ success: boolean; object_key: string }>
+    },
 }
