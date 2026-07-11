@@ -1,14 +1,14 @@
 'use client'
 
-import type { EngineAdapter } from '@/app/(dashboard)/workbench/draw/lib/engines/types'
-import { d2Adapter } from '@/app/(dashboard)/workbench/draw/lib/engines/d2'
-import { drawioAdapter } from '@/app/(dashboard)/workbench/draw/lib/engines/drawio'
-import { excalidrawAdapter } from '@/app/(dashboard)/workbench/draw/lib/engines/excalidraw'
-import { deserializeExcalidraw } from '@/app/(dashboard)/workbench/draw/lib/engines/excalidraw-serde'
+import type { EngineAdapter } from '@/components/draw/engines/types'
+import { d2Adapter } from '@/components/draw/engines/d2'
+import { drawioAdapter } from '@/components/draw/engines/drawio'
+import { excalidrawAdapter } from '@/components/draw/engines/excalidraw'
+import { deserializeExcalidraw } from '@/components/draw/engines/excalidraw-serde'
 // task 202605241200-space-ux-polish: graphviz preview joins the
 // SpaceDiagramKind family; reuse the same engine adapter the draw
 // workbench already loads via the registry.
-import { graphvizAdapter } from '@/app/(dashboard)/workbench/draw/lib/engines/graphviz'
+import { graphvizAdapter } from '@/components/draw/engines/graphviz'
 import { type SpaceDiagramKind } from './file-kind'
 
 export type DiagramValidationResult = {

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCcw } from 'lucide-react'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
-import type { DiagramSetRow } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+import type { DiagramSetRow } from '@/components/draw/hooks/useDiagramSets'
 import {
     RENDERABLE_ENGINES,
     TAG_NOISE,

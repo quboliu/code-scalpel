@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Composer } from '@/components/composer'
 import type { ComposerCommand, ComposerReference } from '@/components/composer'
-import { buildDrawRegistry } from '@/app/(dashboard)/workbench/draw/components/chat/drawRegistry'
+import { buildDrawRegistry } from '@/components/draw/drawRegistry'
 import { fileTypeOf, familyOf, type StudioNode, type FileType } from '@/lib/studio/store'
 import { createUuidV4 } from '@/lib/clientId'
 import { markKindLabel, type CanvasAnnotation } from '@/lib/studio/annotations'

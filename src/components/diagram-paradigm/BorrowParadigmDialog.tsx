@@ -32,7 +32,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
-import { useDiagramSets } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+import { useDiagramSets } from '@/components/draw/hooks/useDiagramSets'
 
 export function BorrowParadigmDialog({
     open,

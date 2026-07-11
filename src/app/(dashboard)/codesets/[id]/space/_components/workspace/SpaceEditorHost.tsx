@@ -1,7 +1,7 @@
 'use client'
 
 import { forwardRef, useImperativeHandle, useRef } from 'react'
-import { CodeEditorPanel } from '@/app/(dashboard)/workbench/draw/components/CodeEditorPanel'
+import { CodeEditorPanel } from '@/components/draw/CodeEditorPanel'
 import { SpaceFileKind } from '../../_lib/file-kind'
 
 import { CsvEditor } from '../editors/CsvEditor'

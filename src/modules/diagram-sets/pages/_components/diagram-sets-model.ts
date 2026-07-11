@@ -1,5 +1,5 @@
 import { resolveCsApiUrl } from '@/lib/api'
-import type { DiagramSetRow } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+import type { DiagramSetRow } from '@/components/draw/hooks/useDiagramSets'
 
 export type DiagramSort = 'recent' | 'created' | 'name'
 

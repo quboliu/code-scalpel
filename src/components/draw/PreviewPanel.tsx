@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
-import type { EngineAdapter } from '../lib/engines/types'
+import type { EngineAdapter } from '@/components/draw/engines/types'
 import { attachCsrfHeader } from '@/lib/api'
 import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { sanitizeSvg } from '@/lib/studio/sanitizeSvg'

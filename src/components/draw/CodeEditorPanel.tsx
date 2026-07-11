@@ -1,7 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { registerDrawLanguages } from '../lib/monaco-languages'
+import { registerDrawLanguages } from '@/components/draw/monaco-languages'
 
 let monacoEditorPromise: Promise<typeof import('@monaco-editor/react')> | null = null
 

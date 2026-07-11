@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useRef } from 'react'
-import type { CanvasComponentProps, CanvasImperativeApi } from '../../lib/engines/types'
+import type { CanvasComponentProps, CanvasImperativeApi } from '@/components/draw/engines/types'
 
 const DRAWIO_ORIGIN = 'https://embed.diagrams.net'
 const DRAWIO_URL = `${DRAWIO_ORIGIN}/?embed=1&proto=json&spin=1&ui=kennedy&libraries=0&saveAndExit=0&noSaveBtn=1`

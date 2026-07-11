@@ -1,8 +1,8 @@
 'use client'
 
 import { GitBranch } from 'lucide-react'
-import type { EngineAdapter, ExportFormat } from './types'
-import { ENGINE_PROMPTS } from './prompts'
+import type { EngineAdapter, ExportFormat } from '@/components/draw/engines/types'
+import { ENGINE_PROMPTS } from '@/components/draw/engines/prompts'
 
 import type { Graphviz } from '@hpcc-js/wasm-graphviz'
 

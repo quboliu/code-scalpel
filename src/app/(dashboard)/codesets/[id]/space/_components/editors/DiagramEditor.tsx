@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 
-import { DrawIoCanvas } from '@/app/(dashboard)/workbench/draw/components/canvas/DrawIoCanvas'
-import { ExcalidrawCanvas } from '@/app/(dashboard)/workbench/draw/components/canvas/ExcalidrawCanvas'
-import { CodeEditorPanel } from '@/app/(dashboard)/workbench/draw/components/CodeEditorPanel'
-import { PreviewPanel } from '@/app/(dashboard)/workbench/draw/components/PreviewPanel'
-import { getEngine, type RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
+import { DrawIoCanvas } from '@/components/draw/canvas/DrawIoCanvas'
+import { ExcalidrawCanvas } from '@/components/draw/canvas/ExcalidrawCanvas'
+import { CodeEditorPanel } from '@/components/draw/CodeEditorPanel'
+import { PreviewPanel } from '@/components/draw/PreviewPanel'
+import { getEngine, type RegisteredEngineId } from '@/components/draw/engines/registry'
 import { SpaceErrorState } from '@/app/(dashboard)/codesets/[id]/space/_components/states/space-states'
 import { normalizeDiagramSource, resolveSpaceDiagramState } from '../../_lib/diagram-adapter'
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import type { DiagramSetRow } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+import type { DiagramSetRow } from '@/components/draw/hooks/useDiagramSets'
 import type { FilterRailSection } from '@/components/hf/FilterRail'
 import { TAG_NOISE, VIS_LABEL, engineDot, engineLabel, sourceKindLabel, type DiagramSort } from './diagram-sets-model'
 import type { DiagramSetsQueryState } from './use-diagram-sets-query'

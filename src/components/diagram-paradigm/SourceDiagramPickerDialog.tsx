@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils'
 import {
     useDiagramSets,
     type DiagramSetRow,
-} from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+} from '@/components/draw/hooks/useDiagramSets'
 
 export function SourceDiagramPickerDialog({
     engine,

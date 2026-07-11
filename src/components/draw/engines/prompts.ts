@@ -3,7 +3,7 @@
  * client adapter (mermaid.ts / excalidraw.ts) 和 server route (/api/draw/chat) 共用。
  */
 
-import type { EngineId } from './types'
+import type { EngineId } from '@/components/draw/engines/types'
 
 export interface EnginePromptPack {
     systemPrompt: string

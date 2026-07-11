@@ -8,8 +8,8 @@
 // Stack 高度算成 7647。导入这份 CSS 即可消除症状。
 import '@excalidraw/excalidraw/index.css'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import type { CanvasComponentProps, CanvasImperativeApi } from '../../lib/engines/types'
-import { serializeExcalidraw, deserializeExcalidraw, toExcalidrawSkeleton } from '../../lib/engines/excalidraw-serde'
+import type { CanvasComponentProps, CanvasImperativeApi } from '@/components/draw/engines/types'
+import { serializeExcalidraw, deserializeExcalidraw, toExcalidrawSkeleton } from '@/components/draw/engines/excalidraw-serde'
 
 type ExcalidrawApi = {
     updateScene: (data: { elements: unknown[]; appState?: Record<string, unknown> }) => void

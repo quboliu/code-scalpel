@@ -2,8 +2,8 @@
 
 import { ScrollText } from 'lucide-react'
 import { attachCsrfHeader } from '@/lib/api'
-import type { EngineAdapter, ExportFormat } from './types'
-import { ENGINE_PROMPTS } from './prompts'
+import type { EngineAdapter, ExportFormat } from '@/components/draw/engines/types'
+import { ENGINE_PROMPTS } from '@/components/draw/engines/prompts'
 
 const DEFAULT_SOURCE = `@startuml
 actor 用户 as U

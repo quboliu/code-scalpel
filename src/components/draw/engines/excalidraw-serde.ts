@@ -7,8 +7,8 @@
  * - 序列化稳定：键序列固定、空白固定，避免无意义抖动触发回环
  */
 
-import { safeParseExcalidrawJson } from './excalidraw-json'
-import { optimizeArrowGeometry } from './excalidraw-arrows'
+import { safeParseExcalidrawJson } from '@/components/draw/engines/excalidraw-json'
+import { optimizeArrowGeometry } from '@/components/draw/engines/excalidraw-arrows'
 
 export interface ExcalidrawSource {
     elements: unknown[]

@@ -17,7 +17,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
     useDiagramSets,
     type DiagramSetRow,
-} from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+} from '@/components/draw/hooks/useDiagramSets'
 import { DiagramDetailDrawer } from '../components/DiagramDetailDrawer'
 import { useI18n } from '@/lib/i18n'
 import { api, type SpaceFileItem } from '@/lib/api'
@@ -156,7 +156,7 @@ export default function DiagramSetsPage() {
                                 onOpen={(diagram) => setDetailId(diagram.id)}
                                 onReindex={async (diagram) => {
                                     const { reindexDiagramSet } = await import(
-                                        '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+                                        '@/components/draw/hooks/useDiagramSets'
                                     )
                                     await reindexDiagramSet(diagram.id).catch(() => {})
                                     setTimeout(refetch, 1500)

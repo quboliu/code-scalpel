@@ -1,10 +1,10 @@
 'use client'
 
 import { PencilLine } from 'lucide-react'
-import type { EngineAdapter, ExportFormat } from './types'
-import { ExcalidrawCanvas } from '../../components/canvas/ExcalidrawCanvas'
-import { deserializeExcalidraw, serializeExcalidraw, parseExcalidrawStrict } from './excalidraw-serde'
-import { ENGINE_PROMPTS } from './prompts'
+import type { EngineAdapter, ExportFormat } from '@/components/draw/engines/types'
+import { ExcalidrawCanvas } from '@/components/draw/canvas/ExcalidrawCanvas'
+import { deserializeExcalidraw, serializeExcalidraw, parseExcalidrawStrict } from '@/components/draw/engines/excalidraw-serde'
+import { ENGINE_PROMPTS } from '@/components/draw/engines/prompts'
 
 const DEFAULT_SOURCE = JSON.stringify(
     {

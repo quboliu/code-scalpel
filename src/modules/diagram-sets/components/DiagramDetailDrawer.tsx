@@ -15,7 +15,7 @@ import {
     updateDiagramSet,
     type DiagramSetRow,
     type UpdateDiagramPayload,
-} from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+} from '@/components/draw/hooks/useDiagramSets'
 import { TagEditor } from './TagEditor'
 import { useAuthStore } from '@/stores/useAuthStore'
 

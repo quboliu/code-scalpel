@@ -5,7 +5,7 @@
  * Replaces three independent implementations:
  *  - lib/studio/sse.ts (readSseStream, callback-based, raw string data)
  *  - api.ts (inline async generators in cody.stream / explainStream / agent.stream)
- *  - workbench/draw/hooks/useDrawAgentChat.ts (parseSSEFrame, callback-based)
+ *  - 已删除的 workbench draw 页 useDrawAgentChat（parseSSEFrame, callback-based）
  *
  * Exposed as an async generator for maximum flexibility: callers can
  * `for await (const ev of parseSseStream(body))` or wrap in a callback adapter.

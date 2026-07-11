@@ -1,8 +1,8 @@
 'use client'
 
 import { BrainCircuit } from 'lucide-react'
-import type { EngineAdapter, ExportFormat } from './types'
-import { ENGINE_PROMPTS } from './prompts'
+import type { EngineAdapter, ExportFormat } from '@/components/draw/engines/types'
+import { ENGINE_PROMPTS } from '@/components/draw/engines/prompts'
 
 /**
  * markmap 引擎适配器 —— 把 Markdown 渲染成可缩放的放射状思维导图。
