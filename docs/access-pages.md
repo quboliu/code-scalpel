@@ -101,7 +101,7 @@
 
 | 页面 | 地址 | 状态 | 需登录 | 作用 |
 | --- | --- | --- | --- | --- |
-| Skills | `/skills` | alive | 是 | Skill 注册中心 |
+| Skills legacy alias | `/skills` | redirect → `/tack/skills` | 是 | 2026-07-11 下线：与 Tack Skills 同端点的重复视图，技能正式家在 Tack 控制台 |
 | Tack 总览 | `/tack` | alive | 是 | Tack 主页 |
 | Tack LLM | `/tack/llm` | alive | 是 | LLM 配置 |
 | Tack Memory | `/tack/memory` | alive | 是 | 记忆管理 |
@@ -125,7 +125,7 @@
 
 | 页面 | 地址 | 状态 | 需登录 | 作用 |
 | --- | --- | --- | --- | --- |
-| Assistant | `/assistant` | alive | 是 | AI 助手 |
+| Assistant | `/assistant` | deleted | 否 | 2026-07-11 删除：零入链孤儿页，功能由全局 Cody 侧栏（自带全屏）覆盖 |
 
 ### 1.8 已删除（历史回溯）
 

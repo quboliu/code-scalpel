@@ -6,6 +6,16 @@ Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分�
 
 当前版本：**v1.0**（首个正式发布）。本地默认以 `docker compose` 一键拉起后端服务。
 
+![Landing](docs/screenshots/landing.png)
+
+| 语义图谱（9k 节点 Graph Explorer） | 市场（社区资产货架） |
+| --- | --- |
+| ![Graph](docs/screenshots/graph.png) | ![Market](docs/screenshots/market.png) |
+
+| Codeset 列表 | Studio 创作台 | 任务观测 |
+| --- | --- | --- |
+| ![Codesets](docs/screenshots/codesets.png) | ![Studio](docs/screenshots/studio.png) | ![Monitor](docs/screenshots/monitor.png) |
+
 ---
 
 ## 1) 模块速览
@@ -16,7 +26,7 @@ Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分�
 | **Space** | `/codesets/[id]/space` | Codeset 项目空间：查看 / 上传 / 删除项目文件，提供 Cody 项目上下文；编辑跳入 Studio 的项目空间上下文 |
 | **Diagrams** | `/diagram-sets`、`/doc-collections` | 图集与文档集管理；后台支持 mermaid / d2 / graphviz / drawio / plantuml / excalidraw 六引擎统一渲染 |
 | **Studio** | `/studio`（`/workbench` 为历史兼容重定向） | 正式全局创作工作台：个人草稿 + 项目 Space 切换 + Document / Diagram 类型化 Canvas + AI 协作；Draw 六引擎在 Studio 内提供 |
-| **Skills & Tack** | `/skills`、`/tack`（`/tools`、`/workflows`、`/skills`、`/llm`、`/memory`） | Skill / Tool / Workflow 注册与编排 |
+| **Skills & Tack** | `/tack`（Overview / Skills / Tools / Memory / Hooks / Models；`/skills` 为历史兼容重定向） | Agent 控制台：Skill / Tool / Memory / Hook / 模型配置 |
 | **Tasks** | `/tasks`（`/all`、`/agent`、`/services`） | 全局任务观测中心，聚合分析任务、生成任务、Agent 会话等 |
 
 完整页面、API、控制台地址清单：[docs/access-pages.md](docs/access-pages.md)。
@@ -35,22 +45,24 @@ docker compose -f deployments/docker-compose.yml up -d
 # 2. 验证后端
 curl http://localhost:8080/health
 
-# 3. 启动前端
-# 在 code-scalpel 仓库里构建/启动，NEXT_PUBLIC_API_URL 指向本后端：
-# NEXT_PUBLIC_API_URL=http://localhost:8080 docker compose up -d --build
+# 3. 启动前端（独立仓库，默认同源相对路径 /api/v1 调后端）
+cd ../code-scalpel && docker compose up -d --build
+# 开发环境推荐同源边缘反代（Caddy :8000 收敛前后端到单一 origin，天然免 CORS）：
+#   deployments/reverse-proxy/dev/Caddyfile，浏览器只访问 http://<host>:8000
 
-# 4. 体验 Code 模块
-# 浏览器：/codesets/new 创建 codeset → 概览页弹出的上传弹窗里选
-# /home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets/codesets/ 下的样例仓库打包 ZIP
-# → 点 "Run Analysis"
-# 完成后看 /codesets/[id]/graph 出图谱
+# 4. 体验 Code 模块（新用户完整旅程，已有 e2e 钉子）
+# 浏览器：注册账号 → Codesets 列表点「New Codeset」弹窗建项目（语言选 rust/go/…）
+# → 详情页出现「上传源码压缩包」引导卡 → 拖入任意小型仓库的 .zip（≤100MB）
+# → 自动开始语义分析（小型仓库约 20 秒）→ 完成后解锁 Profile / 文件浏览
+# → /codesets/[id]/graph 看图谱
 
 # 5. 体验 Space 模块
 # 浏览器：/codesets/[id]/space
 # 查看 / 上传 / 删除项目文件；需要编辑时从 Space 跳入 /studio 的项目空间上下文
 
 # 6. 体验 Studio / Draw 模块
-# 浏览器：/studio 选择 Diagram/Draw 能力，选 mermaid，描述一段流程，看渲染
+# 浏览器：/studio 新建 Diagram 草稿（mermaid/d2/…），右侧 AI 面板描述一段流程看生成；
+# 源码/Live 视图选中文本可「加入对话」（Cursor 式选区引用）
 ```
 
 ---
@@ -218,9 +230,9 @@ docker compose -f deployments/docker-compose.yml build
 # 启动后端服务
 docker compose -f deployments/docker-compose.yml up -d
 
-# 前端独立部署
+# 前端独立部署（默认同源相对路径 /api/v1；跨 origin 场景用 CS_API_URL 运行时注入）
 cd ../code-scalpel
-NEXT_PUBLIC_API_URL=http://localhost:8080 docker compose up -d --build
+docker compose up -d --build
 
 # 仅构建 CLI 二进制
 make build-cli
