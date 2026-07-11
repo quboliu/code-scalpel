@@ -35,6 +35,21 @@ const NAV_LABEL_BY_HREF: Record<string, string> = {
     '/studio': 'nav.studio',
 }
 
+// 全出血应用页清单：这些路由的主体铺满视口（多栏工作台/编辑器），导航必须
+// 同步全宽，否则上下层左右边缘错位（全站对齐矩阵实测：/studio 与
+// /codesets/[id] 全家主体 0..100vw、导航却居中 container）。内容型页面主体
+// 本身就是居中 container，导航保持居中即天然对齐。
+// 新增全出血路由必须登记到这里；回归钉子：e2e/nav-alignment.spec.ts。
+const FULL_BLEED_ROUTES: RegExp[] = [
+    /^\/studio(\/|$)/,
+    // 详情 / files / graph / space / runs / artifacts；排除保留字路由 new（导入向导是居中内容页）
+    /^\/codesets\/(?!new(\/|$))[^/]+(\/|$)/,
+]
+
+function isFullBleedRoute(pathname: string): boolean {
+    return FULL_BLEED_ROUTES.some((re) => re.test(pathname))
+}
+
 function GlobeIcon() {
     return (
         <svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -88,7 +103,6 @@ export function TopNavbar() {
     const [dark, setDark] = useState(false)
     const [markdownTheme, setMarkdownTheme] = useState<MarkdownThemeId>(DEFAULT_MARKDOWN_THEME)
     const [themeMenuOpen, setThemeMenuOpen] = useState(false)
-    const [expandedEditor, setExpandedEditor] = useState(false)
     const [userMenuOpen, setUserMenuOpen] = useState(false)
     const [avatarStyle, setAvatarStyle] = useState<AvatarStyle>(DEFAULT_AVATAR_STYLE)
     const navItems = useMemo(
@@ -108,11 +122,6 @@ export function TopNavbar() {
 
         syncTheme()
     }, [])
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return
-        setExpandedEditor(new URLSearchParams(window.location.search).get('expand') === '1')
-    }, [pathname])
 
     useEffect(() => {
         if (!userMenuOpen) return
@@ -180,8 +189,7 @@ export function TopNavbar() {
     }
 
     const navLabel = (href: string) => t(NAV_LABEL_BY_HREF[href] ?? 'nav.code')
-    const isEditor = pathname.startsWith('/codesets/') && pathname !== '/codesets'
-    const inContainer = !(isEditor && expandedEditor)
+    const inContainer = !isFullBleedRoute(pathname)
     const navLinkClass = 'group flex items-center px-2 py-0.5 hover:text-indigo-700 dark:hover:text-gray-400'
     const brandHref = isAuthenticated ? '/codesets' : '/'
     const codyState: CodyState =
