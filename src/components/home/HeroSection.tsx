@@ -36,7 +36,12 @@ export function HeroSection({ copy }: { copy: HomeLandingCopy['hero'] }) {
 
                     <div className="flex shrink-0 items-center gap-[13px] max-[1120px]:gap-2 max-[640px]:w-full max-[640px]:justify-between">
                         <LanguageToggle />
-                        <a href="#top" className="text-[14.5px] font-medium text-[#5B6169] no-underline max-[640px]:hidden">
+                        <a
+                            href="https://github.com/quboliu/code-scalpel#readme"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[14.5px] font-medium text-[#5B6169] no-underline max-[640px]:hidden"
+                        >
                             {copy.navDocs}
                         </a>
                         <a
