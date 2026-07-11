@@ -1,5 +1,7 @@
 import type { convertToExcalidrawElements } from '@excalidraw/excalidraw'
 
+import { normalizeExcalidrawElements } from '@/lib/studio/excalidrawNormalize'
+
 type ConvertToExcalidrawElements = typeof convertToExcalidrawElements
 
 export type ExcalidrawRenderableScene = {
@@ -23,9 +25,17 @@ export function parseExcalidrawScene(
     const { collaborators, ...appState } = data.appState ?? {}
     void collaborators
 
-    const sourceElements = Array.isArray(data.elements) ? data.elements : []
+    // 坐标规范化（装载防线）：LLM 产物里绑定箭头缺 x/y 会让视口算出 NaN、
+    // 整画布崩空白；normalize 就地修复可推导的、丢弃修不动的（顺带救活存量坏数据）。
+    const rawElements = Array.isArray(data.elements) ? data.elements : []
+    const normalized = normalizeExcalidrawElements(rawElements)
+    if (normalized.repaired || normalized.dropped) {
+      warn(
+        `[ExcalidrawBoard] Scene normalized: repaired ${normalized.repaired}, dropped ${normalized.dropped} element(s) with invalid coordinates.`,
+      )
+    }
     try {
-      const elements = convert(sourceElements as Parameters<ConvertToExcalidrawElements>[0], {
+      const elements = convert(normalized.elements as Parameters<ConvertToExcalidrawElements>[0], {
         regenerateIds: false,
       })
       return { elements, appState }

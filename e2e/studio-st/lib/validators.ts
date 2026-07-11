@@ -45,8 +45,12 @@ export function validateExcalidraw(source: string): Verdict {
   if (doc.elements.length === 0) return 'elements 为空'
   const ids = new Set(doc.elements.map((e: any) => e.id).filter(Boolean))
   for (const el of doc.elements) {
+    // bound text（containerId 定位）骨架允许省略坐标；其余元素坐标必须存在且有限。
+    // 曾用 `el[k] != null &&` 宽松判断——缺失/null 直接跳过，放行了「绑定箭头全部
+    // 缺 x/y → 画布视口 NaN 崩空白」的真缺陷产物（postgresql 索引架构图一例）。
+    const boundText = el.type === 'text' && typeof el.containerId === 'string' && el.containerId
     for (const k of ['x', 'y']) {
-      if (el[k] != null && !Number.isFinite(el[k])) return `元素 ${el.id ?? el.type} 坐标 ${k} 非数值`
+      if (!boundText && !Number.isFinite(el[k])) return `元素 ${el.id ?? el.type} 坐标 ${k} 缺失或非有限数值`
     }
     if (el.type === 'arrow') {
       const s = el.start?.id

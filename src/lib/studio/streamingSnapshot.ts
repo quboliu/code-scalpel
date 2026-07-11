@@ -1,4 +1,5 @@
 import { isDrawioMxXml } from './drawioSource'
+import { normalizeExcalidrawElements } from './excalidrawNormalize'
 import type { FileType } from './store'
 
 type JsonRecord = Record<string, unknown>
@@ -112,11 +113,21 @@ function closeJsonCandidate(value: string): string | null {
 export function renderableExcalidrawSnapshot(value: string): string | null {
   const clean = jsonSlice(value)
   const direct = tryParseScene(clean)
-  if (direct) return JSON.stringify(direct)
+  if (direct) return JSON.stringify(normalizeScene(direct))
   const repaired = closeJsonCandidate(clean)
   if (!repaired) return null
   const parsed = tryParseScene(repaired)
-  return parsed ? JSON.stringify(parsed) : null
+  return parsed ? JSON.stringify(normalizeScene(parsed)) : null
+}
+
+// 写入防线：AI 产物落画布/落库前做坐标规范化——绑定箭头缺 x/y（LLM 系统性
+// 省略）会让 Excalidraw 视口算出 NaN，画布整体崩空白（真缺陷：postgresql
+// 索引架构图一例，11 条箭头全缺 x/y 一路入库）。
+function normalizeScene(scene: JsonRecord): JsonRecord {
+  if (Array.isArray(scene.elements)) {
+    scene.elements = normalizeExcalidrawElements(scene.elements as unknown[]).elements
+  }
+  return scene
 }
 
 export function renderableStreamingSnapshot(engine: FileType, value: string): string | null {
