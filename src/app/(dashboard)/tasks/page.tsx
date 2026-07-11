@@ -101,10 +101,14 @@ export default function TasksOverviewPage() {
             },
             {
                 label: zh ? '会话成功率' : 'Session success',
-                value: agent ? `${Math.round((agent.summary.success_rate ?? 0) * 100)}%` : '—',
+                // 0 会话时成功率无意义：显示 — 中性态，不渲染 0% 橙色警示（新账号空态误导）。
+                value: agent && agent.summary.sessions_total > 0 ? `${Math.round((agent.summary.success_rate ?? 0) * 100)}%` : '—',
                 icon: CheckCircle2,
-                tone: agent && agent.summary.success_rate >= 0.9 ? 'good' : agent && agent.summary.success_rate < 0.6 ? 'warning' : 'default',
-                hint: agent ? `${agent.summary.sessions_success}/${agent.summary.sessions_total}` : undefined,
+                tone:
+                    agent && agent.summary.sessions_total > 0
+                        ? agent.summary.success_rate >= 0.9 ? 'good' : agent.summary.success_rate < 0.6 ? 'warning' : 'default'
+                        : 'default',
+                hint: agent && agent.summary.sessions_total > 0 ? `${agent.summary.sessions_success}/${agent.summary.sessions_total}` : undefined,
                 href: '/tasks/agent',
             },
             {
