@@ -26,6 +26,8 @@ import MarkmapPreview from './editors/MarkmapPreview'
 import ExcalidrawBoard from './editors/ExcalidrawBoard'
 import DrawioBoard from './editors/DrawioBoard'
 import AnnotationOverlay from './AnnotationOverlay'
+import SelectionToChat from './SelectionToChat'
+import { lineRangeOfSlice, type SourceSelectionPayload, type SourceSelectionProvider } from '@/lib/studio/sourceSelection'
 import type { AnnotationMark, AnnotationTool, CanvasAnnotation } from '@/lib/studio/annotations'
 import { type StudioNode, fileTypeOf, familyOf, MODES, ENGINE_LABEL, ENGINE_COLOR } from '@/lib/studio/store'
 import { useI18n } from '@/lib/i18n'
@@ -95,6 +97,8 @@ export default function CanvasPane({
   onVisualExporterChange,
   readOnly = false,
   onRequestEdit,
+  onAddSelectionReference,
+  onSelectionProviderChange,
 }: {
   node: StudioNode | null
   value: string
@@ -108,6 +112,10 @@ export default function CanvasPane({
   onVisualExporterChange?: (exporter: VisualImageExporter | null) => void
   readOnly?: boolean
   onRequestEdit?: () => void
+  /** 选区「加入对话」（未传即禁用浮动 pill——如 AI 面板隐藏时）。 */
+  onAddSelectionReference?: (sel: SourceSelectionPayload) => void
+  /** 把「当前活动选区」探针注册给壳层（⌘L 有选区加选区、无选区加整文件）。 */
+  onSelectionProviderChange?: (provider: SourceSelectionProvider | null) => void
 }) {
   const { locale } = useI18n()
   const zh = locale === 'zh'
@@ -132,6 +140,7 @@ export default function CanvasPane({
   const mdViewRef = useRef<EditorView | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const dslTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const boardExporterRef = useRef<(() => Promise<VisualBoardExport | null>) | null>(null)
   const drawioGraphHitterRef = useRef<DrawioGraphHitter | null>(null)
   const excalidrawHitterRef = useRef<ExcalidrawHitter | null>(null)
@@ -185,6 +194,58 @@ export default function CanvasPane({
     }
     return undefined
   }
+
+  // 当前活动选区（add to chat 的内容真值）。CM6 取 state 而非 DOM 选区——Live
+  // 模式下 DOM 里是渲染文本（**bold** 丢星号），state 才是选中的「源码文本」。
+  const resolveSourceSelection = useCallback((): SourceSelectionPayload | null => {
+    // markdown 源码 / Live：同一 CM6 实例。
+    const view = mdViewRef.current
+    if (family === 'markdown' && mode !== 'reading' && view) {
+      const { from, to } = view.state.selection.main
+      if (to > from) {
+        // 焦点守卫：编辑器失焦后 CM 仍保留 selection state，点了别处不该再出 pill。
+        const domSel = window.getSelection()
+        const inEditor = view.hasFocus || (domSel && !domSel.isCollapsed && !!domSel.anchorNode && view.dom.contains(domSel.anchorNode))
+        if (inEditor) {
+          const text = view.state.doc.sliceString(from, to)
+          if (text.trim()) {
+            return {
+              text,
+              startLine: view.state.doc.lineAt(from).number,
+              endLine: view.state.doc.lineAt(Math.max(from, to - 1)).number,
+            }
+          }
+        }
+      }
+      return null
+    }
+    // DSL 源码：普通 textarea，选区在元素内部。
+    const ta = dslTextareaRef.current
+    if (family === 'dsl' && mode === 'source' && ta) {
+      if (document.activeElement === ta && ta.selectionEnd > ta.selectionStart) {
+        const text = ta.value.slice(ta.selectionStart, ta.selectionEnd)
+        if (text.trim()) return { text, ...lineRangeOfSlice(ta.value, ta.selectionStart, ta.selectionEnd) }
+      }
+      return null
+    }
+    // 阅读视图等渲染面：DOM 选区文本（无源码行号映射）。
+    const domSel = window.getSelection()
+    const body = bodyRef.current
+    if (domSel && !domSel.isCollapsed && body && domSel.anchorNode && body.contains(domSel.anchorNode)) {
+      const text = domSel.toString()
+      if (text.trim()) return { text }
+    }
+    return null
+  }, [family, mode])
+
+  // 项目空间文件的 AI 面板是降级说明卡（无 composer / 引用区），选区引用不可达：
+  // 探针不注册（⌘L 回落到整文件引用的既有行为），pill 同步不挂载。
+  const selectionChatReachable = !node?.spacePath
+  useEffect(() => {
+    if (!onSelectionProviderChange || !selectionChatReachable) return
+    onSelectionProviderChange(resolveSourceSelection)
+    return () => onSelectionProviderChange(null)
+  }, [onSelectionProviderChange, resolveSourceSelection, selectionChatReachable])
 
   useEffect(() => {
     if (!node) return
@@ -489,6 +550,7 @@ export default function CanvasPane({
             )}
             {family === 'dsl' && mode === 'source' && (
               <textarea
+                ref={dslTextareaRef}
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 spellCheck={false}
@@ -513,6 +575,9 @@ export default function CanvasPane({
             onDone={() => setTool('cursor')}
             resolve={resolveSelection}
           />
+        )}
+        {onAddSelectionReference && selectionChatReachable && !spaceKind && family !== 'visual' && (
+          <SelectionToChat containerRef={bodyRef} resolve={resolveSourceSelection} onAdd={onAddSelectionReference} />
         )}
         </div>
       </div>

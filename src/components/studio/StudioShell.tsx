@@ -13,6 +13,12 @@ import type { CanvasAnnotation } from '@/lib/studio/annotations'
 import { fetchStudioVisionCapability, type StudioVisionCapability } from '@/lib/studio/capabilities'
 import type { VisualImageExporter } from '@/lib/studio/annotatedImage'
 import type { ContentCommitMeta, ContentOrigin, SaveState } from '@/lib/studio/contentCommit'
+import {
+  selectionRefId,
+  selectionRefLabel,
+  type SourceSelectionPayload,
+  type SourceSelectionProvider,
+} from '@/lib/studio/sourceSelection'
 import { useI18n } from '@/lib/i18n'
 import FileTree from './FileTree'
 import CanvasPane from './CanvasPane'
@@ -311,7 +317,24 @@ export default function StudioShell({
   )
   const removeReference = useCallback((id: string) => setReferences((s) => s.filter((r) => r.id !== id)), [])
 
-  // ⌘L / Ctrl+L → add the current file to the chat context (mirrors the prototype).
+  // 选区级 "add to chat"（Cursor 式）：源码/Live/阅读视图选中的文本片段作为引用，
+  // 名字带文件+行号（`profile.md · L12-L24`）。内容由 CanvasPane 的探针解析。
+  const addSelectionReference = useCallback(
+    (sel: SourceSelectionPayload) => {
+      const leaf = selectedLeafRef.current
+      if (!leaf || !sel.text.trim()) return
+      const id = selectionRefId(leaf.id, sel)
+      const name = selectionRefLabel(leaf.name, sel, zh)
+      setReferences((cur) => (cur.some((r) => r.id === id) ? cur : [...cur, { id, name, content: sel.text }]))
+    },
+    [zh],
+  )
+  const selectionProviderRef = useRef<SourceSelectionProvider | null>(null)
+  const setSelectionProvider = useCallback((provider: SourceSelectionProvider | null) => {
+    selectionProviderRef.current = provider
+  }, [])
+
+  // ⌘L / Ctrl+L → Cursor 语义：画布里有活动选区就加选区引用，没有就加整个当前文件。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
@@ -319,12 +342,14 @@ export default function StudioShell({
         setPaletteOpen((o) => !o)
       } else if ((e.metaKey || e.ctrlKey) && (e.key === 'l' || e.key === 'L') && selectedLeaf && !hideAi) {
         e.preventDefault()
-        addReference(selectedLeaf)
+        const sel = selectionProviderRef.current?.() ?? null
+        if (sel && sel.text.trim()) addSelectionReference(sel)
+        else addReference(selectedLeaf)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedLeaf, addReference, hideAi])
+  }, [selectedLeaf, addReference, addSelectionReference, hideAi])
 
   const onCreateDraft = useCallback(
     async (parentId: string | null, type: FileType) => {
@@ -446,6 +471,8 @@ export default function StudioShell({
         onVisualExporterChange={setVisualExporter}
         readOnly={readOnly}
         onRequestEdit={onRequestEdit ? requestEdit : undefined}
+        onAddSelectionReference={showAi ? addSelectionReference : undefined}
+        onSelectionProviderChange={showAi ? setSelectionProvider : undefined}
       />
       {showAi && (
         <div className={`min-h-0 flex-none overflow-hidden transition-[width] duration-150 ${aiCollapsed ? 'w-9' : 'w-[360px]'}`}>

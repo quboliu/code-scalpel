@@ -621,6 +621,7 @@ export default function AiPanel({
           {references.map((r) => (
             <div
               key={r.id}
+              data-testid="studio-reference-chip"
               className="group flex items-center gap-2 rounded-lg border border-gray-200 px-2.5 py-1 dark:border-gray-800"
             >
               <AtSign size={12} className="flex-none text-blue-500" />
