@@ -1,8 +1,8 @@
 'use client'
 
-import { useMemo } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { FolderGit2, Plus } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
@@ -17,10 +17,23 @@ import { CodesetCard } from './_components/codeset-card'
 import { CodesetFilterChips } from './_components/codeset-filter-chips'
 import { CodesetToolbar } from './_components/codeset-toolbar'
 import { enrichProject } from './_components/codeset-model'
+import { NewCodesetDialog } from './_components/new-codeset-dialog'
 import { useCodesetFilters } from './_components/use-codeset-filters'
 
-export default function ProjectsPage() {
+function ProjectsPageContent() {
     const { t } = useI18n()
+    const router = useRouter()
+    const searchParams = useSearchParams()
+    const [newDialogOpen, setNewDialogOpen] = useState(false)
+
+    // /codesets/new 直达 URL 与 Cody 导航经服务端 redirect 落到 ?new=1，这里消费后清掉参数，
+    // 避免刷新/回退重复弹窗。
+    useEffect(() => {
+        if (searchParams.get('new') === '1') {
+            setNewDialogOpen(true)
+            router.replace('/codesets', { scroll: false })
+        }
+    }, [searchParams, router])
 
     const { data, isLoading, error } = useQuery({
         queryKey: ['projects'],
@@ -36,12 +49,15 @@ export default function ProjectsPage() {
     const filters = useCodesetFilters(projects)
 
     const newProjectButton = (
-        <Link href="/codesets/new" className="ml-auto shrink-0">
-            <Button size="sm" className="h-9 gap-1.5 rounded-full px-3.5">
-                <Plus className="h-4 w-4" />
-                {t('layout.newProject')}
-            </Button>
-        </Link>
+        <Button
+            size="sm"
+            className="ml-auto h-9 shrink-0 gap-1.5 rounded-full px-3.5"
+            onClick={() => setNewDialogOpen(true)}
+            data-testid="new-codeset-button"
+        >
+            <Plus className="h-4 w-4" />
+            {t('layout.newProject')}
+        </Button>
     )
 
     if (isLoading) {
@@ -87,6 +103,7 @@ export default function ProjectsPage() {
 
     return (
         <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+            <NewCodesetDialog open={newDialogOpen} onOpenChange={setNewDialogOpen} />
             {filters.hasProjects ? (
                 <FilterRail
                     title={filters.picker('filters')}
@@ -132,12 +149,14 @@ export default function ProjectsPage() {
                         description={projects.length === 0 ? t('projects.emptyCreate') : t('projects.emptyAdjust')}
                         action={
                             projects.length === 0 ? (
-                                <Link href="/codesets/new">
-                                    <Button size="sm" className="gap-1.5 rounded-full px-3.5">
-                                        <Plus className="h-3.5 w-3.5" />
-                                        {t('projects.createProject')}
-                                    </Button>
-                                </Link>
+                                <Button
+                                    size="sm"
+                                    className="gap-1.5 rounded-full px-3.5"
+                                    onClick={() => setNewDialogOpen(true)}
+                                >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    {t('projects.createProject')}
+                                </Button>
                             ) : undefined
                         }
                     />
@@ -154,5 +173,14 @@ export default function ProjectsPage() {
                 )}
             </main>
         </div>
+    )
+}
+
+export default function ProjectsPage() {
+    // useSearchParams 需要 Suspense 边界（与 tasks/all、login 页同一惯例）。
+    return (
+        <Suspense>
+            <ProjectsPageContent />
+        </Suspense>
     )
 }

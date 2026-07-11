@@ -36,27 +36,37 @@ test.describe('Codeset 列表页', () => {
         await page.goto('/codesets');
 
         await expect(page.getByRole('heading', { name: /Code|代码|Codesets/i }).first()).toBeVisible();
-        await expect(page.locator('a[href="/codesets/new"]').first()).toBeVisible();
+        await expect(page.getByTestId('new-codeset-button')).toBeVisible();
         await expect(page.locator('body')).not.toContainText(/Failed to load projects|加载 Codeset 失败/);
     });
 });
 
 test.describe('创建 Codeset', () => {
-    test('从列表页进入创建页并填写基础表单', async ({ page }) => {
-        // 测试意图：覆盖创建入口、创建页加载和关键字段填写；冒烟测试不提交，避免污染后端数据。
+    test('从列表页打开新建弹窗并填写基础表单', async ({ page }) => {
+        // 测试意图：覆盖创建入口、弹窗加载和关键字段填写；冒烟测试不提交，避免污染后端数据。
         await login(page);
         await page.goto('/codesets');
-        await page.locator('a[href="/codesets/new"]').first().click();
+        await page.getByTestId('new-codeset-button').click();
 
-        await expect(page).toHaveURL(/\/codesets\/new$/);
-        await expect(page.getByRole('heading', { name: /Create a New Analysis Project|创建新的分析项目/ })).toBeVisible();
+        const dialog = page.getByTestId('new-codeset-dialog');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('heading', { name: /Create a New Analysis Project|创建新的分析项目/ })).toBeVisible();
 
         const projectName = `e2e-smoke-${Date.now()}`;
-        await page.getByLabel(/Project Name|项目名称/).fill(projectName);
-        await page.getByLabel(/Description|描述/).fill('Playwright e2e smoke test draft.');
+        await dialog.getByLabel(/Project Name|项目名称/).fill(projectName);
+        await dialog.getByLabel(/Description|描述/).fill('Playwright e2e smoke test draft.');
 
-        await expect(page.getByLabel(/Project Name|项目名称/)).toHaveValue(projectName);
-        await expect(page.getByRole('button', { name: /Create Project|创建项目/ })).toBeVisible();
+        await expect(dialog.getByLabel(/Project Name|项目名称/)).toHaveValue(projectName);
+        await expect(dialog.getByRole('button', { name: /Create Project|创建项目/ })).toBeVisible();
+    });
+
+    test('直达 /codesets/new 重定向到列表页并自动打开新建弹窗', async ({ page }) => {
+        // 测试意图：钉住路由兼容——旧直达 URL 与 Cody 导航动作（to: /codesets/new）仍以弹窗形式工作。
+        await login(page);
+        await page.goto('/codesets/new');
+
+        await expect(page).toHaveURL(/\/codesets(?:$|[?#])/);
+        await expect(page.getByTestId('new-codeset-dialog')).toBeVisible();
     });
 });
 

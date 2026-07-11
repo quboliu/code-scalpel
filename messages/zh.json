@@ -1669,46 +1669,27 @@
     "userMenu": "用户菜单"
   },
   "newProject": {
-    "configNotes": "配置说明",
-    "create": "创建项目",
-    "descLabel": "描述",
-    "descPlaceholder": "填写范围、架构意图和分析目标",
+    "title": "创建新的分析项目",
     "description": "定义仓库元数据和运行时偏好。",
-    "editLater": "稍后仍可修改元数据",
-    "errorFallback": "创建项目失败",
-    "gitImport": "GitHub 仓库",
-    "gitPlanned": "Git URL（规划中）",
-    "kicker": "项目设置",
     "name": "项目名称",
     "namePlaceholder": "payments-service",
-    "note": {
-      "git": {
-        "desc": "GitHub 项目会在创建时下载仓库归档，并存为项目源码包。",
-        "title": "GitHub 导入"
-      },
-      "language": {
-        "desc": "语言决定由哪个 worker 运行时处理源码归档。",
-        "title": "语言选择"
-      },
-      "upload": {
-        "desc": "ZIP 项目先创建，再从项目页面上传源码压缩包。",
-        "title": "上传流程"
-      },
-      "visibility": {
-        "desc": "私有项目仅限所有者；公开项目可共享只读访问。",
-        "title": "可见性"
-      }
-    },
-    "primaryLanguage": "主要语言",
-    "private": "私有",
-    "public": "公开",
-    "recommended": "建议：先从私有项目开始",
+    "descLabel": "描述",
+    "descPlaceholder": "填写范围、架构意图和分析目标",
     "sourceType": "源码类型",
+    "zipUpload": "ZIP 上传",
+    "gitImport": "GitHub 仓库",
+    "zipHint": "ZIP 项目先创建，再从项目页面上传源码压缩包。",
+    "gitHint": "GitHub 项目会在创建时下载仓库归档，并存为项目源码包。",
     "sourceUrl": "GitHub 地址",
     "sourceUrlPlaceholder": "https://github.com/owner/repository",
-    "title": "创建新的分析项目",
+    "primaryLanguage": "主要语言",
     "visibility": "可见性",
-    "zipUpload": "ZIP 上传"
+    "private": "私有",
+    "public": "公开",
+    "privateHint": "私有项目仅限所有者访问。",
+    "publicHint": "公开项目可共享只读访问。",
+    "create": "创建项目",
+    "errorFallback": "创建项目失败"
   },
   "observability": {
     "attempts": "尝试次数",

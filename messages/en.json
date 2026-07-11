@@ -1669,46 +1669,27 @@
     "userMenu": "User menu"
   },
   "newProject": {
-    "configNotes": "Configuration Notes",
-    "create": "Create Project",
-    "descLabel": "Description",
-    "descPlaceholder": "Scope, architecture intent, and analysis objective",
+    "title": "Create a New Analysis Project",
     "description": "Define repository metadata and runtime preferences.",
-    "editLater": "You can edit metadata later",
-    "errorFallback": "Failed to create project",
-    "gitImport": "GitHub Repository",
-    "gitPlanned": "Git URL (planned)",
-    "kicker": "Project Setup",
     "name": "Project Name",
     "namePlaceholder": "payments-service",
-    "note": {
-      "git": {
-        "desc": "GitHub projects are downloaded during creation and stored as the project source archive.",
-        "title": "GitHub Import"
-      },
-      "language": {
-        "desc": "Language determines which worker runtime will process the source archive.",
-        "title": "Language Selection"
-      },
-      "upload": {
-        "desc": "ZIP projects are created first, then receive a source archive from the project page.",
-        "title": "Upload Workflow"
-      },
-      "visibility": {
-        "desc": "Private projects stay owner-scoped; public projects can be shared for read access.",
-        "title": "Visibility"
-      }
-    },
-    "primaryLanguage": "Primary Language",
-    "private": "Private",
-    "public": "Public",
-    "recommended": "Recommended: start with private visibility",
+    "descLabel": "Description",
+    "descPlaceholder": "Scope, architecture intent, and analysis objective",
     "sourceType": "Source Type",
+    "zipUpload": "ZIP Upload",
+    "gitImport": "GitHub Repository",
+    "zipHint": "ZIP projects are created first, then receive a source archive from the project page.",
+    "gitHint": "GitHub projects are downloaded during creation and stored as the project source archive.",
     "sourceUrl": "GitHub URL",
     "sourceUrlPlaceholder": "https://github.com/owner/repository",
-    "title": "Create a New Analysis Project",
+    "primaryLanguage": "Primary Language",
     "visibility": "Visibility",
-    "zipUpload": "ZIP Upload"
+    "private": "Private",
+    "public": "Public",
+    "privateHint": "Private projects stay owner-scoped.",
+    "publicHint": "Public projects can be shared for read access.",
+    "create": "Create Project",
+    "errorFallback": "Failed to create project"
   },
   "observability": {
     "attempts": "attempts",

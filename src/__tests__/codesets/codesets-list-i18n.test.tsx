@@ -40,6 +40,7 @@ vi.mock('next/navigation', async () => {
             prefetch: vi.fn(),
             refresh: vi.fn(),
         }),
+        useSearchParams: () => new URLSearchParams(),
     }
 })
 

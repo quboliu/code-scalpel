@@ -51,7 +51,8 @@ for (const width of [1280, 1500, 2200]) {
       .first()
       .getAttribute('href')
       .catch(() => null)
-    const routes = detail ? [...ROUTES, '/codesets/new', detail, `${detail}/files`] : [...ROUTES, '/codesets/new']
+    // /codesets/new 已改为 redirect 到列表页弹窗，不再是独立页面，无需单独量。
+    const routes = detail ? [...ROUTES, detail, `${detail}/files`] : [...ROUTES]
 
     const misaligned: string[] = []
     for (const route of routes) {
