@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import type { MarketAsset } from '@/lib/api'
+import { resolveCsApiUrl, type MarketAsset } from '@/lib/api'
 import type { Locale } from '@/lib/i18n'
 import { Tag } from '@/components/hf/Tag'
 import { cn, formatDate } from '@/lib/utils'
@@ -24,6 +24,9 @@ export function MarketAssetCard({
 }) {
     const title = asset.title.trim() || t('market.assets.untitled')
     const description = asset.description || asset.summary
+    // thumbnail 是 API 相对路径（如 /diagrams/:id/thumbnail），必须过 BFF 解析器
+    // 才能带凭证命中后端（直接塞 img src 会打到前端 404）。
+    const thumbnail = asset.thumbnail ? resolveCsApiUrl(asset.thumbnail) : ''
     const tags = assetTags(asset)
         .filter((tag) => tag.key !== 'namespace' && tag.key !== 'engine')
         .slice(0, 3)
@@ -47,11 +50,11 @@ export function MarketAssetCard({
             aria-label={t('market.assets.openAsset', { title })}
             className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-gray-200 bg-white outline-none transition-all duration-150 hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-[0_4px_16px_rgb(0_0_0/0.06)] focus-visible:ring-2 focus-visible:ring-gray-950/20 dark:border-gray-800 dark:bg-gray-950 dark:hover:border-gray-700"
         >
-            {asset.thumbnail ? (
+            {thumbnail ? (
                 <div className="flex aspect-[16/9] w-full items-center justify-center overflow-hidden border-b border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-gray-900">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                        src={asset.thumbnail}
+                        src={thumbnail}
                         alt=""
                         loading="lazy"
                         decoding="async"
