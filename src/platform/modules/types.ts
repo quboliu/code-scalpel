@@ -77,16 +77,6 @@ export type TaskKindContribution = {
     visible?: boolean
 }
 
-export type WorkbenchLauncherContribution = {
-    launcher: string
-    href: string
-    titleKey: string
-    descriptionKey: string
-    iconName: string
-    iconClassName: string
-    order: number
-}
-
 export type ModuleExtensionContribution =
     | {
           point: 'market.assetType'
@@ -95,10 +85,6 @@ export type ModuleExtensionContribution =
     | {
           point: 'task.kind'
           value: TaskKindContribution
-      }
-    | {
-          point: 'workbench.launcher'
-          value: WorkbenchLauncherContribution
       }
 
 export type ModuleExtensionPoint = ModuleExtensionContribution['point']

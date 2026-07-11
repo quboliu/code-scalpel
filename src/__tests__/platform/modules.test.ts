@@ -51,8 +51,11 @@ describe('same-repo module registry', () => {
         for (const manifest of builtinModules) {
             expect(manifest.apiVersion).toBe('module-v1')
             expect(manifest.flag).toBe(`modules.${manifest.id}`)
-            expect(typeof manifest.contributions.nav?.iconId).toBe('string')
-            expect(manifest.contributions.nav).not.toHaveProperty('icon')
+            // nav 是可选贡献（skills 模块已无导航入口，仅保留 route alias）；有 nav 的必须纯数据。
+            if (manifest.contributions.nav) {
+                expect(typeof manifest.contributions.nav.iconId).toBe('string')
+                expect(manifest.contributions.nav).not.toHaveProperty('icon')
+            }
         }
 
         const registrySource = readFileSync(join(process.cwd(), 'src/platform/modules/registry.ts'), 'utf8')
@@ -175,19 +178,6 @@ describe('same-repo module registry', () => {
         const assetTypes = getContributions('market.assetType').map((contribution) => contribution.assetType)
 
         expect(assetTypes).toEqual(['codeset', 'diagram', 'doc', 'skill', 'diagram_paradigm'])
-    })
-
-    it('collects Workbench launchers through module extension contributions', () => {
-        const launchers = getContributions('workbench.launcher')
-
-        expect(launchers.map((contribution) => contribution.launcher)).toEqual(['draw', 'doc', 'code'])
-        for (const launcher of launchers) {
-            expect(launcher.href).toBe('/studio')
-            expect(launcher.titleKey).toMatch(/^workbench\.home\./)
-            expect(launcher.descriptionKey).toMatch(/^workbench\.home\./)
-            expect(launcher.iconName.length).toBeGreaterThan(0)
-            expect(launcher.iconClassName.length).toBeGreaterThan(0)
-        }
     })
 
     it('collects task kinds through module extension contributions', () => {

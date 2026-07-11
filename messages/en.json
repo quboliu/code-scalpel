@@ -2668,49 +2668,6 @@
     "uploading": "Uploading archive..."
   },
   "workbench": {
-    "cards": {
-      "bucket": {
-        "cta": "Open bucket",
-        "desc": "Your draft drive — diagrams & documents not yet published or filed into a codeset.",
-        "title": "My Bucket"
-      },
-      "code": {
-        "desc": "Code snippet and script generation (coming soon).",
-        "title": "Code"
-      },
-      "doc": {
-        "desc": "Structured document and markdown generation (coming soon).",
-        "title": "Doc"
-      },
-      "draw": {
-        "cta": "Open Draw",
-        "desc": "Mermaid, PlantUML, D2, Graphviz, Excalidraw, and Markmap diagrams.",
-        "title": "Draw"
-      }
-    },
-    "chat": {
-      "answerError": "Couldn’t answer: {error}",
-      "close": "Close",
-      "emptyHint": "Ask anything about <file>{name}</file> — answers are grounded in the code graph.",
-      "explainFile": "Explain this file",
-      "explainFileQ": "Explain what {file} does.",
-      "findCallers": "Find callers",
-      "findCallersQ": "What calls into {file}?",
-      "placeholder": "Ask about {file}…",
-      "send": "Send",
-      "summarize": "Summarize",
-      "summarizeQ": "Summarize the key types and functions in {file}.",
-      "thisCodeset": "this codeset",
-      "title": "Ask about this code"
-    },
-    "code": {
-      "placeholder": "Code generation is under development."
-    },
-    "comingSoon": "Coming soon",
-    "common": {
-      "retry": "Retry",
-      "search": "Search"
-    },
     "doc": {
       "canvas": {
         "addToChat": "＋ Add to chat ⌘L",
@@ -2845,65 +2802,6 @@
         "split": "Split"
       }
     },
-    "explorer": {
-      "collapse": "Collapse explorer",
-      "empty": "No drafts yet",
-      "emptyFiltered": "No matching items",
-      "emptyHint": "Start a new diagram, doc, or code from the welcome page.",
-      "errorTitle": "Failed to load",
-      "expand": "Expand explorer",
-      "kind": {
-        "diagram": "Diagram",
-        "doc": "Doc"
-      },
-      "loading": "Loading…",
-      "retry": "Retry",
-      "searchLabel": "Search my bucket",
-      "searchPlaceholder": "Search drafts…",
-      "title": "My Bucket",
-      "untitled": "Untitled"
-    },
-    "home": {
-      "newCode": {
-        "desc": "Code snippets and scripts.",
-        "title": "New Code"
-      },
-      "newDoc": {
-        "desc": "Structured documents and markdown.",
-        "title": "New Doc"
-      },
-      "newDraw": {
-        "desc": "Mermaid, PlantUML, D2, Graphviz, Excalidraw, Markmap.",
-        "title": "New Draw"
-      },
-      "openAll": "View all in My Bucket",
-      "recent": "Recently opened",
-      "recentEmpty": "No recent drafts. Create one above to get started.",
-      "recentLoading": "Loading recent drafts…",
-      "start": "Start new",
-      "subtitle": "Pick up a draft from the left, or start something new.",
-      "title": "Workbench"
-    },
-    "palette": {
-      "cmdAskFile": "Ask about this file",
-      "cmdShowGraph": "View: Show Graph outline",
-      "cmdToggleBottom": "View: Toggle bottom panel",
-      "commandHint": "Command",
-      "noMatches": "No matches",
-      "placeholder": "Go to file…   @ symbol   > command",
-      "title": "Command palette"
-    },
-    "panel": {
-      "callers": "{count} callers",
-      "collapsePanel": "Collapse panel",
-      "expandPanel": "Expand panel",
-      "hotspots": "Hotspots",
-      "hotspotsEmpty": "No call hotspots — analysis may not be available for this codeset.",
-      "hotspotsLoading": "Loading call hotspots from the graph…",
-      "problems": "Problems",
-      "problemsEmpty": "No problems detected in this codeset snapshot.",
-      "searchEmpty": "Run a search from the sidebar to see matches here."
-    },
     "picker": {
       "backendUnreachable": "Couldn’t reach the backend.",
       "clearAll": "Clear all",
@@ -2951,44 +2849,6 @@
       "unpublishFailed": "Unpublish failed",
       "unpublishSuccess": "Unpublished from public library",
       "unpublishedChanges": "Unpublished changes"
-    },
-    "shell": {
-      "backToCodesets": "Back to codesets",
-      "binaryFile": "Binary file — preview not shown.",
-      "loadCodesetError": "Couldn’t load codeset.",
-      "loadFileError": "Couldn’t load this file.",
-      "loadingFile": "Loading {name}…",
-      "searchHint": "Press <kbd>⌘K</kbd> to search files & symbols.",
-      "selectFile": "Select a file from the sidebar to start reading.",
-      "truncated": "Large file — preview truncated by the backend."
-    },
-    "sidebar": {
-      "files": "Files",
-      "graph": "Graph",
-      "noSymbols": "No symbols match “{term}”.",
-      "noSymbolsInFile": "No symbols in this file.",
-      "openForOutline": "Open a source file to see its outline.",
-      "outline": "Outline",
-      "refs": "{count} refs",
-      "searchHint": "Type to search functions, classes, methods…",
-      "searchSymbols": "Search symbols across the codeset…",
-      "searching": "Searching…"
-    },
-    "subtitle": "Draft diagrams, docs, and code in one unified workspace.",
-    "tabCode": "Code",
-    "tabDoc": "Doc",
-    "tabDraw": "Draw",
-    "tabOverview": "Overview",
-    "tabs": {
-      "ask": "Ask",
-      "closeTab": "Close {name}",
-      "collapse": "Collapse",
-      "collapseWidth": "Collapse to contained width",
-      "expand": "Expand",
-      "expandWidth": "Expand to full width",
-      "hideSidebar": "Hide sidebar",
-      "showSidebar": "Show sidebar",
-      "viewInGraph": "View in Graph"
     }
   }
 }

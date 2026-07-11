@@ -2668,49 +2668,6 @@
     "uploading": "正在上传归档..."
   },
   "workbench": {
-    "cards": {
-      "bucket": {
-        "cta": "打开草稿盘",
-        "desc": "你的草稿盘——尚未发布、也未归入任何 codeset 的图与文档。",
-        "title": "我的草稿盘"
-      },
-      "code": {
-        "desc": "代码片段与脚本生成（即将上线）。",
-        "title": "代码"
-      },
-      "doc": {
-        "desc": "结构化文档与 markdown 生成（即将上线）。",
-        "title": "文档"
-      },
-      "draw": {
-        "cta": "进入绘图",
-        "desc": "Mermaid、PlantUML、D2、Graphviz、Excalidraw、Markmap 等图表生成与编辑。",
-        "title": "绘图"
-      }
-    },
-    "chat": {
-      "answerError": "无法回答：{error}",
-      "close": "关闭",
-      "emptyHint": "随时询问关于 <file>{name}</file> 的任何问题——答案均基于代码图谱。",
-      "explainFile": "解释此文件",
-      "explainFileQ": "解释 {file} 的作用。",
-      "findCallers": "查找调用方",
-      "findCallersQ": "有哪些地方调用了 {file}？",
-      "placeholder": "询问关于 {file}…",
-      "send": "发送",
-      "summarize": "总结",
-      "summarizeQ": "总结 {file} 中的关键类型与函数。",
-      "thisCodeset": "这个代码集",
-      "title": "询问这段代码"
-    },
-    "code": {
-      "placeholder": "代码生成能力正在开发中"
-    },
-    "comingSoon": "即将上线",
-    "common": {
-      "retry": "重试",
-      "search": "搜索"
-    },
     "doc": {
       "canvas": {
         "addToChat": "＋ 加入对话 ⌘L",
@@ -2845,65 +2802,6 @@
         "split": "分屏"
       }
     },
-    "explorer": {
-      "collapse": "收起资源管理器",
-      "empty": "暂无草稿",
-      "emptyFiltered": "没有匹配的条目",
-      "emptyHint": "从欢迎页新建一个图、文档或代码。",
-      "errorTitle": "加载失败",
-      "expand": "展开资源管理器",
-      "kind": {
-        "diagram": "图",
-        "doc": "文档"
-      },
-      "loading": "加载中……",
-      "retry": "重试",
-      "searchLabel": "搜索我的草稿盘",
-      "searchPlaceholder": "搜索草稿……",
-      "title": "我的草稿盘",
-      "untitled": "未命名"
-    },
-    "home": {
-      "newCode": {
-        "desc": "代码片段与脚本。",
-        "title": "新建代码"
-      },
-      "newDoc": {
-        "desc": "结构化文档与 markdown。",
-        "title": "新建文档"
-      },
-      "newDraw": {
-        "desc": "Mermaid、PlantUML、D2、Graphviz、Excalidraw、Markmap。",
-        "title": "新建图"
-      },
-      "openAll": "在我的草稿盘查看全部",
-      "recent": "最近打开",
-      "recentEmpty": "暂无最近草稿。先在上方新建一个吧。",
-      "recentLoading": "加载最近草稿……",
-      "start": "新建",
-      "subtitle": "从左侧打开一份草稿，或新建内容。",
-      "title": "工作台"
-    },
-    "palette": {
-      "cmdAskFile": "询问此文件",
-      "cmdShowGraph": "视图：显示图谱大纲",
-      "cmdToggleBottom": "视图：切换底部面板",
-      "commandHint": "命令",
-      "noMatches": "无匹配项",
-      "placeholder": "跳转到文件…   @ 符号   > 命令",
-      "title": "命令面板"
-    },
-    "panel": {
-      "callers": "{count} 个调用方",
-      "collapsePanel": "收起面板",
-      "expandPanel": "展开面板",
-      "hotspots": "热点",
-      "hotspotsEmpty": "暂无调用热点——该代码集可能尚未完成分析。",
-      "hotspotsLoading": "正在从图谱加载调用热点…",
-      "problems": "问题",
-      "problemsEmpty": "在此代码集快照中未发现问题。",
-      "searchEmpty": "在侧边栏发起搜索，匹配结果会显示在这里。"
-    },
     "picker": {
       "backendUnreachable": "无法连接后端。",
       "clearAll": "清除全部",
@@ -2951,44 +2849,6 @@
       "unpublishFailed": "下架失败",
       "unpublishSuccess": "已从公共库下架",
       "unpublishedChanges": "有未发布改动"
-    },
-    "shell": {
-      "backToCodesets": "返回代码集",
-      "binaryFile": "二进制文件——不显示预览。",
-      "loadCodesetError": "无法加载代码集。",
-      "loadFileError": "无法加载此文件。",
-      "loadingFile": "正在加载 {name}…",
-      "searchHint": "按 <kbd>⌘K</kbd> 搜索文件和符号。",
-      "selectFile": "从侧边栏选择一个文件开始阅读。",
-      "truncated": "大文件——预览已被后端截断。"
-    },
-    "sidebar": {
-      "files": "文件",
-      "graph": "图谱",
-      "noSymbols": "没有符合「{term}」的符号。",
-      "noSymbolsInFile": "此文件中没有符号。",
-      "openForOutline": "打开一个源文件以查看其大纲。",
-      "outline": "大纲",
-      "refs": "{count} 处引用",
-      "searchHint": "输入以搜索函数、类、方法…",
-      "searchSymbols": "在代码集中搜索符号…",
-      "searching": "搜索中…"
-    },
-    "subtitle": "在统一工作台中生成图、文、代码",
-    "tabCode": "代码",
-    "tabDoc": "文档",
-    "tabDraw": "绘图",
-    "tabOverview": "总览",
-    "tabs": {
-      "ask": "提问",
-      "closeTab": "关闭 {name}",
-      "collapse": "收起",
-      "collapseWidth": "收起为固定宽度",
-      "expand": "展开",
-      "expandWidth": "展开为全宽",
-      "hideSidebar": "隐藏侧边栏",
-      "showSidebar": "显示侧边栏",
-      "viewInGraph": "在图谱中查看"
     }
   }
 }

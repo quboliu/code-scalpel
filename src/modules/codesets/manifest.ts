@@ -27,18 +27,6 @@ export const codesetsModule = defineModule({
                 },
             },
             {
-                point: 'workbench.launcher',
-                value: {
-                    launcher: 'code',
-                    href: '/studio',
-                    titleKey: 'workbench.home.newCode.title',
-                    descriptionKey: 'workbench.home.newCode.desc',
-                    iconName: 'code-2',
-                    iconClassName: 'text-sky-700 bg-sky-50 border-sky-100',
-                    order: 30,
-                },
-            },
-            {
                 point: 'task.kind',
                 value: {
                     kind: 'analysis',

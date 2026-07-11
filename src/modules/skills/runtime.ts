@@ -8,7 +8,7 @@ export const skillsRuntime = {
             value: {
                 kind: 'skill',
                 order: 40,
-                fullPageHref: () => '/skills',
+                fullPageHref: () => '/tack/skills',
             },
         },
     ],

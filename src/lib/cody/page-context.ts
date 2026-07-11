@@ -87,7 +87,7 @@ const GLOBAL_NAV_ACTIONS: PageAction[] = [
     { id: 'nav.codesets', label: 'Codesets', description: '前往 Codesets（代码集）列表', kind: 'navigate', to: '/codesets' },
     { id: 'nav.doc-collections', label: '文档集', description: '前往文档集列表', kind: 'navigate', to: '/doc-collections' },
     { id: 'nav.diagram-sets', label: '图集', description: '前往图集列表', kind: 'navigate', to: '/diagram-sets' },
-    { id: 'nav.skills', label: '技能', description: '前往技能（Skills）页', kind: 'navigate', to: '/skills' },
+    { id: 'nav.skills', label: '技能', description: '前往技能（Tack 控制台 Skills）页', kind: 'navigate', to: '/tack/skills' },
     { id: 'nav.tack', label: 'Tack', description: '前往 Tack（工具/工作流/记忆等）页', kind: 'navigate', to: '/tack' },
     { id: 'nav.tasks', label: '任务', description: '前往任务列表页', kind: 'navigate', to: '/tasks' },
     { id: 'nav.workbench', label: 'Studio', description: '前往 Studio 创作工作台', kind: 'navigate', to: '/studio' },

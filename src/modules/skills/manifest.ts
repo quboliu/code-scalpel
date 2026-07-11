@@ -4,13 +4,8 @@ export const skillsModule = defineModule({
     id: 'skills',
     labelKey: 'layout.skills',
     contributions: {
-        nav: {
-            href: '/skills',
-            labelKey: 'layout.skills',
-            order: 40,
-            iconId: 'skills',
-            tone: 'red',
-        },
+        // 无 nav 贡献：/skills 已下线为 /tack/skills 的 redirect alias（技能正式家在
+        // Tack 控制台），top-navbar 里对 /skills 的硬过滤补丁随之移除。
         routes: [{ path: '/skills' }],
         extensions: [
             {

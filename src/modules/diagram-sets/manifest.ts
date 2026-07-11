@@ -50,18 +50,6 @@ export const diagramSetsModule = defineModule({
                     tagLabelKey: 'market.assets.facet.tag',
                 },
             },
-            {
-                point: 'workbench.launcher',
-                value: {
-                    launcher: 'draw',
-                    href: '/studio',
-                    titleKey: 'workbench.home.newDraw.title',
-                    descriptionKey: 'workbench.home.newDraw.desc',
-                    iconName: 'sparkles',
-                    iconClassName: 'text-violet-700 bg-violet-50 border-violet-100',
-                    order: 10,
-                },
-            },
         ],
     },
 })

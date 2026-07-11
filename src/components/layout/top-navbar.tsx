@@ -95,10 +95,7 @@ export function TopNavbar() {
     const [dark, setDark] = useState(false)
     const [userMenuOpen, setUserMenuOpen] = useState(false)
     const [avatarStyle, setAvatarStyle] = useState<AvatarStyle>(DEFAULT_AVATAR_STYLE)
-    const navItems = useMemo(
-        () => getResolvedModuleNav().filter((item) => item.href !== '/skills'),
-        [],
-    )
+    const navItems = useMemo(() => getResolvedModuleNav(), [])
 
     useEffect(() => {
         if (typeof window === 'undefined') return
