@@ -12,7 +12,7 @@ import { articleTagColor, compactNumber, countModules } from './doc-collections-
 export function DocRowSkeleton() {
     return (
         <div className="paper-card">
-            <Skeleton className="h-[132px] w-[96px] rounded-sm sm:h-[220px] sm:w-[160px]" />
+            <Skeleton className="h-[132px] w-[96px] rounded-sm sm:h-[190px] sm:w-[140px]" />
             <div className="min-w-0 space-y-3 pt-1">
                 <Skeleton className="h-3 w-32 rounded" />
                 <Skeleton className="h-7 w-4/5 rounded" />
