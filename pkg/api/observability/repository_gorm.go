@@ -279,10 +279,11 @@ func (r *gormRepository) AgentStepToolSequences(ctx context.Context, userID uuid
 }
 
 // ListAgentSessionsSince returns agent session rows created since the cutoff.
-func (r *gormRepository) ListAgentSessionsSince(ctx context.Context, since time.Time) ([]AgentSessionTimeseriesRow, error) {
+func (r *gormRepository) ListAgentSessionsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]AgentSessionTimeseriesRow, error) {
 	var rows []AgentSessionTimeseriesRow
 	if err := r.db.WithContext(ctx).Model(&models.AgentSession{}).
 		Select("created_at, status, total_prompt_tokens, total_completion_tokens").
+		Where("user_id = ?", userID).
 		Where("created_at >= ?", since).Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -290,30 +291,38 @@ func (r *gormRepository) ListAgentSessionsSince(ctx context.Context, since time.
 }
 
 // ListJobsSince returns job rows created since the cutoff.
-func (r *gormRepository) ListJobsSince(ctx context.Context, since time.Time) ([]TimeStatusRow, error) {
+func (r *gormRepository) ListJobsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]TimeStatusRow, error) {
 	var rows []TimeStatusRow
 	if err := r.db.WithContext(ctx).Model(&models.Job{}).
-		Select("created_at, status").Where("created_at >= ?", since).Find(&rows).Error; err != nil {
+		Select("jobs.created_at, jobs.status").
+		Joins("JOIN projects ON projects.id = jobs.project_id").
+		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "projects", PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
+		Where("jobs.created_at >= ?", since).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
 }
 
 // ListRoutineRunsSince returns routine run rows created since the cutoff.
-func (r *gormRepository) ListRoutineRunsSince(ctx context.Context, since time.Time) ([]TimeStatusRow, error) {
+func (r *gormRepository) ListRoutineRunsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]TimeStatusRow, error) {
 	var rows []TimeStatusRow
 	if err := r.db.WithContext(ctx).Model(&models.RoutineRun{}).
-		Select("created_at, status").Where("created_at >= ?", since).Find(&rows).Error; err != nil {
+		Select("created_at, status").
+		Where("user_id = ?", userID).
+		Where("created_at >= ?", since).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
 }
 
 // ListGenerationRunsSince returns generation run rows created since the cutoff.
-func (r *gormRepository) ListGenerationRunsSince(ctx context.Context, since time.Time) ([]CreatedAtRow, error) {
+func (r *gormRepository) ListGenerationRunsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]CreatedAtRow, error) {
 	var rows []CreatedAtRow
 	if err := r.db.WithContext(ctx).Model(&models.GenerationRun{}).
-		Select("created_at").Where("created_at >= ?", since).Find(&rows).Error; err != nil {
+		Select("generation_runs.created_at").
+		Joins("JOIN projects ON projects.id = generation_runs.project_id").
+		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "projects", PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
+		Where("generation_runs.created_at >= ?", since).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil

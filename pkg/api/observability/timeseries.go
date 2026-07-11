@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
 
 // 时序聚合（task 202607050155-console-monitor-redesign）：给 Monitor/TACK 仪表盘
@@ -33,7 +36,9 @@ type TimeseriesResponse struct {
 }
 
 // Timeseries aggregates daily buckets for the last N days (inclusive of today).
-func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse, error) {
+// Timeseries 按调用者可见范围聚合（体检发现原实现全局聚合，任何登录账号
+// 可见全站 tokens/吞吐——数据隔离缺陷，与 overview 的 Visible 语义对齐）。
+func (s *Service) Timeseries(ctx context.Context, userID uuid.UUID, days int) (*TimeseriesResponse, error) {
 	if days <= 0 {
 		days = timeseriesDefaultDays
 	}
@@ -65,7 +70,7 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 
 	sessTotal, sessFailed := newPoints(), newPoints()
 	tokens := newPoints()
-	sessions, err := s.repo.ListAgentSessionsSince(ctx, start)
+	sessions, err := s.repo.ListAgentSessionsSince(ctx, userID, start)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +83,7 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 	}
 
 	jobsTotal, jobsFailed := newPoints(), newPoints()
-	jobs, err := s.repo.ListJobsSince(ctx, start)
+	jobs, err := s.repo.ListJobsSince(ctx, userID, start)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +95,7 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 	}
 
 	routineTotal, routineFailed := newPoints(), newPoints()
-	runs, err := s.repo.ListRoutineRunsSince(ctx, start)
+	runs, err := s.repo.ListRoutineRunsSince(ctx, userID, start)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +107,7 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 	}
 
 	generationTotal := newPoints()
-	gens, err := s.repo.ListGenerationRunsSince(ctx, start)
+	gens, err := s.repo.ListGenerationRunsSince(ctx, userID, start)
 	if err != nil {
 		return nil, err
 	}
@@ -128,8 +133,13 @@ func (s *Service) Timeseries(ctx context.Context, days int) (*TimeseriesResponse
 
 // GetTimeseries handles GET /observability/timeseries?days=N.
 func (h *Handler) GetTimeseries(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
 	days, _ := strconv.Atoi(c.DefaultQuery("days", strconv.Itoa(timeseriesDefaultDays)))
-	resp, err := h.service.Timeseries(c.Request.Context(), days)
+	resp, err := h.service.Timeseries(c.Request.Context(), userID, days)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to aggregate timeseries"})
 		return

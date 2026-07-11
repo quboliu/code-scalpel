@@ -146,17 +146,17 @@ type Repository interface {
 
 	// ListAgentSessionsSince returns (created_at, status, prompt tokens,
 	// completion tokens) for every agent session created at/after since.
-	ListAgentSessionsSince(ctx context.Context, since time.Time) ([]AgentSessionTimeseriesRow, error)
+	ListAgentSessionsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]AgentSessionTimeseriesRow, error)
 
 	// ListJobsSince returns (created_at, status) for every job created
 	// at/after since.
-	ListJobsSince(ctx context.Context, since time.Time) ([]TimeStatusRow, error)
+	ListJobsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]TimeStatusRow, error)
 
 	// ListRoutineRunsSince returns (created_at, status) for every routine
 	// run created at/after since.
-	ListRoutineRunsSince(ctx context.Context, since time.Time) ([]TimeStatusRow, error)
+	ListRoutineRunsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]TimeStatusRow, error)
 
 	// ListGenerationRunsSince returns created_at for every generation run
 	// created at/after since.
-	ListGenerationRunsSince(ctx context.Context, since time.Time) ([]CreatedAtRow, error)
+	ListGenerationRunsSince(ctx context.Context, userID uuid.UUID, since time.Time) ([]CreatedAtRow, error)
 }
