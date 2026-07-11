@@ -24,8 +24,14 @@ export function attachCommercialDiagnostics(page: Page, testInfo: TestInfo) {
     const apiFailures: string[] = []
     const mutatingApiRequests: string[] = []
 
+    // Playwright 的快速 goto 会打断导航 Link 的 RSC prefetch，Next 打一条
+    // console error 后自行回退浏览器导航（用户无感的内部弹性机制）。
+    // 门禁只拦产品错误，豁免这类带 fallback 的预取噪音。
+    const isPrefetchFallbackNoise = (text: string) =>
+        text.startsWith('Failed to fetch RSC payload') && text.includes('Falling back to browser navigation')
+
     page.on('console', (message) => {
-        if (message.type() === 'error') {
+        if (message.type() === 'error' && !isPrefetchFallbackNoise(message.text())) {
             consoleErrors.push(message.text())
         }
     })
