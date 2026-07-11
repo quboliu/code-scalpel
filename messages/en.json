@@ -1581,7 +1581,8 @@
         "skill": "Skills"
       },
       "typeFilterLabel": "Asset type",
-      "untitled": "Untitled"
+      "untitled": "Untitled",
+      "viewAll": "View all"
     },
     "fork": "Fork",
     "forkError": "Fork failed. Please try again.",

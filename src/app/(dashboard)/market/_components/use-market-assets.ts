@@ -11,16 +11,29 @@ import {
     type MarketAssetTypeFilter,
 } from '@/lib/api'
 import { useI18n, type Locale } from '@/lib/i18n'
-import type { FilterRailSection } from '@/components/hf/FilterRail'
 import { getMarketAssetRuntime } from '@/platform/modules/runtime-registry'
 import type { MarketBorrowTarget } from '@/platform/modules/runtime-types'
 import { MARKET_ASSET_TYPES, PAGE_SIZE, TYPE_OPTIONS, VALID_TYPE_FILTERS, marketAssetTypeContribution, uniqueOptions } from './market-model'
 import { SORT_OPTIONS } from './market-icons'
 
+/** 分节浏览时每节最多展示的资产数（3/4 列 grid 下正好两行）。 */
+const SECTION_SIZE = 8
+
+/** 市场首页（无筛选）按类型分节浏览的一节。 */
+export interface MarketSection {
+    kind: MarketAssetTypeFilter
+    labelKey: string
+    total: number
+    items: MarketAsset[]
+}
+
 export interface MarketAssetsState {
     zh: boolean
     locale: Locale
     t: (key: string, vars?: Record<string, string>) => string
+    /** 市场首页模式：type=all 且无搜索/引擎/标签筛选 → 按类型分节浏览。 */
+    browseMode: boolean
+    sections: MarketSection[]
     typeFilter: MarketAssetTypeFilter
     setTypeFilter: (value: MarketAssetTypeFilter) => void
     engineFilter: string
@@ -43,9 +56,7 @@ export interface MarketAssetsState {
     showEngineFilter: boolean
     engineOptions: string[]
     tagLabelKey: string
-    filterSections: FilterRailSection[]
     currentSort: (typeof SORT_OPTIONS)[number]
-    clearFacetFilters: () => void
     retry: () => void
     openAsset: (asset: MarketAsset) => void
     handleFork: (asset: MarketAsset) => Promise<void>
@@ -55,8 +66,6 @@ export interface MarketAssetsState {
     setQuickLook: Dispatch<SetStateAction<MarketAsset | null>>
     borrowTarget: MarketBorrowTarget | null
     setBorrowTarget: Dispatch<SetStateAction<MarketBorrowTarget | null>>
-    filtersOpen: boolean
-    setFiltersOpen: Dispatch<SetStateAction<boolean>>
 }
 
 export function useMarketAssets(): MarketAssetsState {
@@ -86,7 +95,6 @@ export function useMarketAssets(): MarketAssetsState {
     const [forkingId, setForkingId] = useState<string | null>(null)
     const [borrowTarget, setBorrowTarget] = useState<MarketBorrowTarget | null>(null)
     const [quickLook, setQuickLook] = useState<MarketAsset | null>(null)
-    const [filtersOpen, setFiltersOpen] = useState(false)
 
     const selectedTypeContribution = marketAssetTypeContribution(typeFilter)
     const engineOptions = useMemo(
@@ -114,10 +122,50 @@ export function useMarketAssets(): MarketAssetsState {
         if (!showEngineFilter && engineFilter) setEngineFilter('')
     }, [showEngineFilter, engineFilter])
 
+    // 市场首页模式：type=all 且无任何筛选 → 按类型分节浏览（每类并行拉一节，空类型隐藏）。
+    const browseMode =
+        typeFilter === 'all' && !debouncedSearch && !engineFilter && !tagFilter.trim()
+    const [sections, setSections] = useState<MarketSection[]>([])
+
     useEffect(() => {
         let cancelled = false
         setLoading(true)
         setError(null)
+
+        if (browseMode) {
+            Promise.all(
+                MARKET_ASSET_TYPES.map((assetType) =>
+                    api.market
+                        .listAssets({ type: assetType.assetType, sort, page: 1, page_size: SECTION_SIZE })
+                        .then((res) => ({
+                            kind: assetType.assetType as MarketAssetTypeFilter,
+                            labelKey: assetType.labelKey,
+                            total: typeof res.total === 'number' ? res.total : 0,
+                            items: Array.isArray(res.items) ? res.items : [],
+                        })),
+                ),
+            )
+                .then((all) => {
+                    if (cancelled) return
+                    const nonEmpty = all.filter((section) => section.items.length > 0)
+                    setSections(nonEmpty)
+                    setItems(nonEmpty.flatMap((section) => section.items))
+                    setTotal(all.reduce((sum, section) => sum + section.total, 0))
+                })
+                .catch((err) => {
+                    if (cancelled) return
+                    setError(err instanceof Error ? err.message : String(err))
+                    setSections([])
+                    setItems([])
+                    setTotal(0)
+                })
+                .finally(() => {
+                    if (!cancelled) setLoading(false)
+                })
+            return () => {
+                cancelled = true
+            }
+        }
 
         api.market
             .listAssets({
@@ -147,7 +195,7 @@ export function useMarketAssets(): MarketAssetsState {
         return () => {
             cancelled = true
         }
-    }, [typeFilter, debouncedSearch, engineFilter, tagFilter, sort, page, revision])
+    }, [browseMode, typeFilter, debouncedSearch, engineFilter, tagFilter, sort, page, revision])
 
     useEffect(() => {
         setPage(1)
@@ -195,27 +243,14 @@ export function useMarketAssets(): MarketAssetsState {
         setBorrowTarget(target)
     }, [t])
 
-    const clearFacetFilters = () => {
-        setTypeFilter('all')
-        setEngineFilter('')
-        setTagFilter('')
-    }
-
     const currentSort = SORT_OPTIONS.find((option) => option.value === sort) || SORT_OPTIONS[0]
-    const filterSections = buildFilterSections({
-        t,
-        typeFilter,
-        setTypeFilter,
-        showEngineFilter,
-        engineOptions,
-        engineFilter,
-        setEngineFilter,
-    })
 
     return {
         zh,
         locale,
         t,
+        browseMode,
+        sections,
         typeFilter,
         setTypeFilter,
         engineFilter,
@@ -238,9 +273,7 @@ export function useMarketAssets(): MarketAssetsState {
         showEngineFilter,
         engineOptions,
         tagLabelKey,
-        filterSections,
         currentSort,
-        clearFacetFilters,
         retry,
         openAsset,
         handleFork,
@@ -250,60 +283,5 @@ export function useMarketAssets(): MarketAssetsState {
         setQuickLook,
         borrowTarget,
         setBorrowTarget,
-        filtersOpen,
-        setFiltersOpen,
     }
-}
-
-function buildFilterSections({
-    t,
-    typeFilter,
-    setTypeFilter,
-    showEngineFilter,
-    engineOptions,
-    engineFilter,
-    setEngineFilter,
-}: {
-    t: (key: string, vars?: Record<string, string>) => string
-    typeFilter: MarketAssetTypeFilter
-    setTypeFilter: (value: MarketAssetTypeFilter) => void
-    showEngineFilter: boolean
-    engineOptions: string[]
-    engineFilter: string
-    setEngineFilter: (value: string) => void
-}): FilterRailSection[] {
-    return [
-        {
-            id: 'type',
-            title: t('market.assets.typeFilterLabel'),
-            items: TYPE_OPTIONS.map((option) => ({
-                id: option.value,
-                label: t(option.labelKey),
-                selected: typeFilter === option.value,
-                onToggle: () => setTypeFilter(option.value),
-            })),
-        },
-        ...(showEngineFilter
-            ? [
-                  {
-                      id: 'engine',
-                      title: t('market.assets.engineFilterLabel'),
-                      items: [
-                          {
-                              id: 'all',
-                              label: t('market.assets.engineAll'),
-                              selected: engineFilter === '',
-                              onToggle: () => setEngineFilter(''),
-                          },
-                          ...engineOptions.map((engine) => ({
-                              id: engine,
-                              label: engine,
-                              selected: engineFilter === engine,
-                              onToggle: () => setEngineFilter(engineFilter === engine ? '' : engine),
-                          })),
-                      ],
-                  },
-              ]
-            : []),
-    ]
 }

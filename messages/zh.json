@@ -1581,7 +1581,8 @@
         "skill": "技能"
       },
       "typeFilterLabel": "资产类型",
-      "untitled": "无标题"
+      "untitled": "无标题",
+      "viewAll": "查看全部"
     },
     "fork": "复刻",
     "forkError": "复刻失败，请重试。",
