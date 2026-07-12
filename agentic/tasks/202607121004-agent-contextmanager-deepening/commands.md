@@ -133,6 +133,18 @@ task-id：`202607121004-agent-contextmanager-deepening`
 | 126 | `git diff --cached --stat` | 量化完整 staged 变更，包含新建文件 | 成功；47 文件，3553 insertions，3093 deletions |
 | 127 | `git diff --cached --name-status` | 逐文件审计 staged 范围 | 成功；仅本任务文档、Agent 后端、runtime builder 与 smoke 验收脚本 |
 | 128 | 本次 `apply_patch` | 回填暂存与 staged diff 审计结果 | 成功 |
+| 129 | `git add .../commands.md` | 将最终审计记录纳入主实现提交 | 成功 |
+| 130 | `git diff --cached --check` | commit 前最后检查 staged whitespace | 成功；零输出 |
+| 131 | `git commit -m 'refactor(agent): 深化每轮上下文会话' ...` | 提交 ContextSession 主实现 | 成功；`ccb5359`，47 文件，3559 insertions，3093 deletions |
+| 132 | `git push` | 推送主实现并由 pre-push 重跑 `make gate` | 失败；Agent/contextmanager 及其他包通过，不相干的 `pkg/sandbox/TestSubprocessRunnerForkbombProcessGroupCleanup` 因 5.88s 内未产生 `children.txt` 失败，推送被正确拒绝 |
+| 133 | `write_stdin` 与 `wait` 轮询 pre-push session | 等待完整门禁结束，不留后台进程 | 成功；取得上述完整失败证据，进程已退出 |
+| 134 | 本次 `apply_patch` | 如实回填主提交与首次推送失败 | 成功 |
+| 135 | `go test ./pkg/sandbox -run '^TestSubprocessRunnerForkbombProcessGroupCleanup$' -count=1 -v` | 单独复现首次 pre-push 失败项 | 成功；该测试 1.59s 通过，确认首次是时序性失败 |
+| 136 | `make gate` | 不绕过门禁，在同一工作树重跑完整验证 | 成功；vet、lint 0 issues、build、全测试与 46.2% coverage（floor 45%）全通过，`sandbox` 包 6.106s 通过 |
+| 137 | `write_stdin` 轮询 `make gate` session | 等待门禁结束 | 成功；进程已以 0 退出 |
+| 138 | 本次 `apply_patch` | 回填 sandbox 精确复现与完整门禁结果 | 成功 |
+| 139 | `git status --short --branch` | 闭环提交前核对分支与脏文件 | 成功；`main` 较 `origin/main` ahead 1，仅 `commands.md` 待提交 |
+| 140 | 本次 `apply_patch` | 回填分支与工作树核对 | 成功 |
 
 ## 子代理账本：current call graph
 
