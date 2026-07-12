@@ -885,9 +885,13 @@ type DrawChatParams struct {
 	ConversationID *uuid.UUID // per-thread identity; must be a real UUID or nil (single-turn)
 	Engine         string
 	Query          string // user message, already @-resolved/composed by the caller
-	Images         []generationruntime.ImagePart
-	SystemPrompt   string   // draw domain system prompt (engine cheatsheet + paradigm + command)
-	AllowedTools   []string // drawtools whitelist (DrawAgent skill allowed_tools)
+	// TitleHint is the RAW user message (before grounded-query composition),
+	// used to backfill the conversation head title — the composed Query carries
+	// 图表类型/批注/引用 前缀，直接当标题会污染会话列表显示。
+	TitleHint    string
+	Images       []generationruntime.ImagePart
+	SystemPrompt string   // draw domain system prompt (engine cheatsheet + paradigm + command)
+	AllowedTools []string // drawtools whitelist (DrawAgent skill allowed_tools)
 }
 
 // RunDrawChat routes the Draw surface's AI chat into the unified store-backed
@@ -917,6 +921,15 @@ func (e *Engine) RunDrawChat(ctx context.Context, p DrawChatParams, options map[
 	}
 	if p.ConversationID != nil {
 		options["conversation_id"] = p.ConversationID.String()
+		// 标题回填（镜像 Cody 入口）：loop 的 GetOrCreateConversationByID 只建
+		// 无标题头行，draw 面此前从未回填——读端点上线后列表全是空标题
+		//（ST 用例 N-1 抓获）。UpsertConversationHead 仅在标题为空时写入，
+		// 多轮安全；失败不阻断本轮生成。
+		if title := strings.TrimSpace(p.TitleHint); title != "" && e.loop != nil && e.loop.convStore != nil {
+			if err := e.loop.convStore.UpsertConversationHead(*p.ConversationID, "draw", p.DiagramID, p.UserID, codyTruncate(title, 100)); err != nil {
+				slog.Warn("draw: conversation head title backfill failed", "error", err)
+			}
+		}
 	}
 	// Adopt the draw domain prompt as the turn's system prompt and use the skill
 	// prompt builder (mirrors RunSkill freeform).

@@ -15,3 +15,8 @@
 - 新端点纯只读+owner 删除，未动写路径；上线后前端未接入前无流量，天然灰度。
 - 监控：沿用 gin 访问日志/metrics；关注 404 率与列表 QPS（前端第二波接入后）。
 - 回滚：git revert bec19d3^..0d6be3d 中对应 commit 即可，无数据迁移。
+
+## 追加（2026-07-12 前端接入波抓获缺陷与修复）
+- **ST N-1 抓获真缺陷**：draw 面会话头从未回填标题（Cody 入口有 UpsertConversationHead，draw 入口没有；历史上无列表 UI 无人发现）——列表全是空标题，切换器只能显示「未命名会话」。
+- 根治：`DrawChatParams.TitleHint`（取用户原始消息，不用拼装后的 grounded query 防标题污染）+ `RunDrawChat` 镜像 Cody 调 `UpsertConversationHead`（仅空标题回填，多轮安全，失败不阻断生成）。
+- 复验：重建部署后 N-1 绿（18.3s）；make gate 复跑绿；ST smoke 4/4。
