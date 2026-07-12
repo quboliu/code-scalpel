@@ -90,6 +90,18 @@ func (s *Service) Login(req LoginRequest, meta ...SessionMetadata) (*AuthRespons
 		return nil, err
 	}
 
+	// 平台内置账号一律不可交互登录（评审 R2，task 202607120521）。
+	//
+	// 这是 R2 的第二道锁。第一道锁是 PasswordHash 置随机丢弃哨兵（见
+	// agent.SystemAccountSentinelHash），理论上已经没人能通过 bcrypt 比对。这一道锁
+	// 独立生效：即使将来有人（迁移写错、seed 脚本手滑、未来某个内置账号照搬旧套路）
+	// 给 system 账号写了一个合法 hash，登录依然被拒。
+	//
+	// 返回 ErrInvalidCredentials 而非「此账号禁止登录」：不向攻击者确认该账号存在。
+	if user.IsSystem {
+		return nil, ErrInvalidCredentials
+	}
+
 	// Verify password
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
 		return nil, ErrInvalidCredentials
@@ -179,11 +191,16 @@ func NewSessionValidator(repo Repository) middleware.BearerSessionValidator {
 }
 
 func (s *Service) authResponse(ctx context.Context, user models.User, meta SessionMetadata) (*AuthResponse, error) {
-	token, err := s.generateToken(user)
+	// 顺序很关键（task 202607120521 / R4）：**先建 session，再签 JWT**。
+	//
+	// 旧代码是反的——先签一枚与任何 session 都无关的无状态 JWT，再另建一个 session。
+	// 于是产生了两套互不相认的凭证、两套撤销语义，JWT 那套根本无法撤销。
+	// 现在 JWT 必须携带它所绑定的 session id，所以 session 必须先存在。
+	sessionToken, session, err := s.createSession(ctx, user, meta)
 	if err != nil {
 		return nil, err
 	}
-	sessionToken, session, err := s.createSession(ctx, user, meta)
+	token, err := s.generateToken(user, session.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,6 +210,22 @@ func (s *Service) authResponse(ctx context.Context, user models.User, meta Sessi
 		User:         userInfo(user),
 		Session:      ptr(sessionInfo(*session, &session.ID)),
 	}, nil
+}
+
+// ValidateJWTSession 报告一枚 JWT 所绑定的 session 是否仍然有效（未撤销、未过期）。
+// 这是 middleware.SessionIDValidator 的实现——JWT 路径的撤销校验入口。
+func (s *Service) ValidateJWTSession(ctx context.Context, sessionID uuid.UUID) bool {
+	if sessionID == uuid.Nil {
+		return false
+	}
+	_, err := s.repo.FindActiveSessionByID(ctx, sessionID, time.Now())
+	return err == nil
+}
+
+// NewJWTSessionValidator 装配 JWT 路径的撤销校验器，供 router 注入中间件。
+func NewJWTSessionValidator(repo Repository) middleware.SessionIDValidator {
+	service := NewService(repo, config.JWTConfig{})
+	return service.ValidateJWTSession
 }
 
 func (s *Service) createSession(ctx context.Context, user models.User, meta SessionMetadata) (string, *models.UserSession, error) {
@@ -272,12 +305,16 @@ func hashSessionToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// generateToken creates a new JWT token for a user.
-func (s *Service) generateToken(user models.User) (string, error) {
+// generateToken creates a new JWT token for a user, bound to sessionID.
+//
+// sessionID 不是可选的：一枚不绑定 session 的 JWT 无法被撤销（评审 R4）。中间件对
+// 缺失 session_id 的 JWT 一律 401，所以这里必须传真值。
+func (s *Service) generateToken(user models.User, sessionID uuid.UUID) (string, error) {
 	now := time.Now()
 	claims := middleware.Claims{
-		UserID: user.ID,
-		Email:  user.Email,
+		UserID:    user.ID,
+		Email:     user.Email,
+		SessionID: sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    s.jwtConfig.Issuer,
 			Subject:   user.ID.String(),

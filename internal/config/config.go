@@ -242,6 +242,18 @@ type ServerConfig struct {
 	TracingEnabled     bool     `env:"CS_TRACING_ENABLED" envDefault:"false"`
 	OTLPEndpoint       string   `env:"OTEL_EXPORTER_OTLP_ENDPOINT" envDefault:""`
 	OTLPInsecure       bool     `env:"OTEL_EXPORTER_OTLP_INSECURE" envDefault:"true"`
+
+	// AdminEmails 是平台管理员白名单（task 202607120521 / R9）。
+	//
+	// 启动时按此名单幂等对账 users.is_admin：名单内置 true，名单外置 false（**收回**
+	// 也生效，避免有人手工改库提权后无人察觉）。
+	//
+	// 留空 = 没有任何管理员 = 6 条平台全局配置写入端点对所有人 403。这是**故意的
+	// fail-closed 默认值**：宁可管理页面暂时不可用，也不能像修复前那样，任何注册用户
+	// 都能改写全平台的 LLM API key 与 endpoint。
+	//
+	// 部署时设 ADMIN_EMAILS=you@example.com 即恢复管理能力。
+	AdminEmails []string `env:"ADMIN_EMAILS" envSeparator:"," envDefault:""`
 }
 
 // DatabaseConfig holds PostgreSQL connection configuration.

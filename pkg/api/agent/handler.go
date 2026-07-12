@@ -16,6 +16,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
@@ -26,6 +27,7 @@ type Handler struct {
 	genCfg        config.GenerationConfig
 	memory        *memorycore.Store
 	runtimeConfig *runtimeconfig.Store
+	admin         authz.AdminChecker
 }
 
 // NewHandler creates a new agent handler.
@@ -35,6 +37,36 @@ func NewHandler(engine *agent.Engine, genCfg ...config.GenerationConfig) *Handle
 		h.genCfg = genCfg[0]
 	}
 	return h
+}
+
+// WithAdminChecker 注入平台管理员判定器（task 202607120521 / R9）。
+//
+// 不注入时，requireAdmin 会 **fail-closed 拒绝所有特权操作**——宁可让管理页面不可用，
+// 也不能让任何注册用户改动全平台配置。
+func (h *Handler) WithAdminChecker(checker authz.AdminChecker) *Handler {
+	h.admin = checker
+	return h
+}
+
+// requireAdmin 取得调用者身份并校验其平台管理员特权。
+//
+// 这三条特权路由（PUT /agent/flags、/agent/provider-bindings、/agent/tool-routes）改的是
+// **进程全局**的 agent 状态，影响全平台所有用户。它们此前只挂 authMiddleware，任何注册
+// 用户都能打——授权路由门抓到的 R9。
+func (h *Handler) requireAdmin(c *gin.Context) bool {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return false
+	}
+	// fail-closed：判定器没接上 = 一律拒绝，不是一律放行。
+	if h.admin == nil || !h.admin.IsAdmin(c.Request.Context(), userID) {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+			"error": "This operation changes platform-wide configuration and requires an administrator",
+		})
+		return false
+	}
+	return true
 }
 
 func (h *Handler) WithMemoryStore(store *memorycore.Store) *Handler {
@@ -937,6 +969,12 @@ func (h *Handler) GetConfigHandler(c *gin.Context) {
 }
 
 func (h *Handler) UpdateGenerationConfigHandler(c *gin.Context) {
+	// R9：写全局 runtime_configs（含 LLM API key 与 endpoint），影响全平台，必须是平台管理员。
+	// 注意：本函数原本也调用 GetUserID，但那只是为了记 updated_by 审计字段——
+	// **取身份不等于做授权**。这正是授权门断言 C 的能力边界所在。
+	if !h.requireAdmin(c) {
+		return
+	}
 	if h.runtimeConfig == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "runtime config store is not configured"})
 		return
@@ -960,6 +998,12 @@ func (h *Handler) UpdateGenerationConfigHandler(c *gin.Context) {
 }
 
 func (h *Handler) UpdateEmbeddingConfigHandler(c *gin.Context) {
+	// R9：写全局 embedding 配置，影响全平台，必须是平台管理员。
+	// 注意：本函数原本也调用 GetUserID，但那只是为了记 updated_by 审计字段——
+	// **取身份不等于做授权**。这正是授权门断言 C 的能力边界所在。
+	if !h.requireAdmin(c) {
+		return
+	}
 	if h.runtimeConfig == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "runtime config store is not configured"})
 		return
@@ -983,6 +1027,12 @@ func (h *Handler) UpdateEmbeddingConfigHandler(c *gin.Context) {
 }
 
 func (h *Handler) UpdateVisionConfigHandler(c *gin.Context) {
+	// R9：写全局 vision 配置，影响全平台，必须是平台管理员。
+	// 注意：本函数原本也调用 GetUserID，但那只是为了记 updated_by 审计字段——
+	// **取身份不等于做授权**。这正是授权门断言 C 的能力边界所在。
+	if !h.requireAdmin(c) {
+		return
+	}
 	if h.runtimeConfig == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "runtime config store is not configured"})
 		return
@@ -1129,6 +1179,10 @@ func (h *Handler) GetStrategyHandler(c *gin.Context) {
 
 // UpdateFlagHandler updates a single feature flag at runtime.
 func (h *Handler) UpdateFlagHandler(c *gin.Context) {
+	// R9：变更进程全局 agent 状态，必须是平台管理员。
+	if !h.requireAdmin(c) {
+		return
+	}
 	var req struct {
 		Key   string `json:"key" binding:"required"`
 		Value any    `json:"value" binding:"required"`
@@ -1170,6 +1224,10 @@ func (h *Handler) GetProviderBindingsHandler(c *gin.Context) {
 // UpdateProviderBindingsHandler updates component→provider bindings at runtime.
 // Only affects new sessions — running sessions keep their current provider.
 func (h *Handler) UpdateProviderBindingsHandler(c *gin.Context) {
+	// R9：变更进程全局 agent 状态，必须是平台管理员。
+	if !h.requireAdmin(c) {
+		return
+	}
 	reg := h.engine.ProviderRegistry()
 	if reg == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "provider registry not available"})
@@ -1233,6 +1291,10 @@ func (h *Handler) GetToolRoutesHandler(c *gin.Context) {
 
 // UpdateToolRoutesHandler updates Per-Tool LLM routes.
 func (h *Handler) UpdateToolRoutesHandler(c *gin.Context) {
+	// R9：变更进程全局 agent 状态，必须是平台管理员。
+	if !h.requireAdmin(c) {
+		return
+	}
 	reg := h.engine.ProviderRegistry()
 	if reg == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "provider registry not available"})

@@ -24,6 +24,19 @@ const (
 type Claims struct {
 	UserID uuid.UUID `json:"user_id"`
 	Email  string    `json:"email"`
+
+	// SessionID 把这枚 JWT 绑定到 user_sessions 里的一行。
+	//
+	// task 202607120521 / 评审 R4（已亲验）：在此之前 JWT 是**完全无状态**的——
+	// 撤销全部会话后，旧 JWT 仍能通行整整 24 小时。「可撤销会话」这个承诺只对
+	// session-token 客户端成立，对 JWT 客户端形同虚设。被盗凭证、离职吊销、改密，
+	// 统统拦不住。
+	//
+	// 根因不是「JWT 有效期太长」——把它压到 15 分钟只是把窗口改小，「立即撤销」这条
+	// 审计控制项照样过不了，且属于纪律禁止的降级糊弄。根因是**两套凭证有两套撤销
+	// 语义**。这个字段把它们合一：撤销权威从此只有一个，就是 user_sessions 表。
+	SessionID uuid.UUID `json:"session_id,omitempty"`
+
 	jwt.RegisteredClaims
 }
 
@@ -35,12 +48,29 @@ type SessionAuthResult struct {
 
 type BearerSessionValidator func(ctx context.Context, token, userAgent, ipAddress string) (*SessionAuthResult, string)
 
+// SessionIDValidator 校验 JWT 里携带的 session id 当前是否仍然有效（未撤销、未过期）。
+// 返回 false 即拒绝——JWT 从此不再能绕过撤销。
+type SessionIDValidator func(ctx context.Context, sessionID uuid.UUID) bool
+
 // Auth returns a middleware that validates JWT tokens.
 func Auth(jwtConfig config.JWTConfig) gin.HandlerFunc {
 	return AuthWithSession(jwtConfig, nil)
 }
 
 func AuthWithSession(jwtConfig config.JWTConfig, sessionValidator BearerSessionValidator) gin.HandlerFunc {
+	return AuthWithSessionAndRevocation(jwtConfig, sessionValidator, nil)
+}
+
+// AuthWithSessionAndRevocation 是认证中间件的完整形态：JWT 与 session token 两条路径
+// **都**接受同一个撤销权威。
+//
+// jwtSessions 为 nil 时退回旧行为（JWT 不过撤销校验）——这是 P 级变更的回滚闸门：
+// 出事时在 router 里把它摘掉即可，无需回滚代码。**生产必须注入**，见 router.go。
+func AuthWithSessionAndRevocation(
+	jwtConfig config.JWTConfig,
+	sessionValidator BearerSessionValidator,
+	jwtSessions SessionIDValidator,
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
@@ -60,8 +90,33 @@ func AuthWithSession(jwtConfig config.JWTConfig, sessionValidator BearerSessionV
 			return
 		}
 
-		// Store user info in context
-		setAuthContext(c, claims.UserID, claims.Email, uuid.Nil)
+		// —— R4 的核心：JWT 签名有效 **不等于** 这枚凭证还能用。
+		//
+		// 必须再问一句「它绑定的那个 session 还活着吗」。撤销 / 登出 / 改密之后，
+		// 那一行的 revoked_at 已经写上，这里当场 401。
+		if jwtSessions != nil {
+			if claims.SessionID == uuid.Nil {
+				// 存量的旧 JWT 没有 session_id 声明——**fail-closed 拒绝**。
+				//
+				// 代价：本次部署会让所有既有登录态失效，用户需重新登录。这是安全修复
+				// 的必然代价，也**正是「撤销真的生效」的证明**：一枚不与任何会话绑定的
+				// 凭证，本就无法被撤销，不该继续被信任。
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+					"error": "Session expired, please sign in again",
+				})
+				return
+			}
+			if !jwtSessions(c.Request.Context(), claims.SessionID) {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+					"error": "Session has been revoked",
+				})
+				return
+			}
+		}
+
+		// Store user info in context.
+		// session id 如实写入（不再是 uuid.Nil）——下游据此可做单会话级操作。
+		setAuthContext(c, claims.UserID, claims.Email, claims.SessionID)
 
 		c.Next()
 	}

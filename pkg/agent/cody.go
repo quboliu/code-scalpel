@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,8 +25,21 @@ const (
 	publicCodyUserIDString    = "00000000-0000-0000-0000-0000000000a1"
 	publicCodyUserEmail       = "anonymous@public.local"
 	publicCodyUserDisplayName = "访客"
-	publicCodyUserPassword    = "anonymous-public-password-2026"
 )
+
+// 这里曾经有一行：
+//
+//	publicCodyUserPassword = "anonymous-public-password-2026"
+//
+// 评审 0712 已亲验：任何读过源码或拿到仓库的人，都能用这个明文密码登录这个固定 UUID
+// 的内置账号，读取全部访客 public-cody 会话输入、并以「访客」身份持有资产（R2，P0）。
+//
+// 根本解不是换一个更长的密码——那样只是把同一个洞埋深一点，下一个内置账号照样复现。
+// 正确做法是让内置账号**从构造上不可登录**：
+//  1. PasswordHash 置**随机生成后立即丢弃**的哨兵值（见 systemAccountSentinelHash）；
+//  2. IsSystem = true，auth.Service.Login 见之一律拒绝（见 pkg/api/auth/service.go）。
+//
+// 两道锁独立生效：即使将来有人误给 system 账号写了一个合法 bcrypt hash，Login 层依然拒。
 
 var publicCodyUserID = uuid.MustParse(publicCodyUserIDString)
 
@@ -221,7 +235,7 @@ func ensurePublicCodyUser(db *gorm.DB) (uuid.UUID, error) {
 		return uuid.Nil, err
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(publicCodyUserPassword), bcrypt.DefaultCost)
+	hash, err := SystemAccountSentinelHash()
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -229,8 +243,9 @@ func ensurePublicCodyUser(db *gorm.DB) (uuid.UUID, error) {
 	newUser := models.User{
 		ID:           publicCodyUserID,
 		Email:        publicCodyUserEmail,
-		PasswordHash: string(hash),
+		PasswordHash: hash,
 		DisplayName:  publicCodyUserDisplayName,
+		IsSystem:     true,
 	}
 
 	if err := db.Create(&newUser).Error; err != nil {
@@ -242,4 +257,26 @@ func ensurePublicCodyUser(db *gorm.DB) (uuid.UUID, error) {
 
 	slog.Info("cody: public Cody user ensured", "user_id", publicCodyUserIDString, "email", publicCodyUserEmail)
 	return publicCodyUserID, nil
+}
+
+// SystemAccountSentinelHash 生成一个**不对应任何已知口令**的 PasswordHash。
+//
+// 做法：取 32 字节密码学随机数作为口令、bcrypt 之，然后**立即丢弃明文**。产出的是一个
+// 结构合法的 bcrypt hash，但世上没有任何人（包括本进程）知道能匹配它的口令——
+// bcrypt.CompareHashAndPassword 对任何输入都会失败。
+//
+// 为什么不干脆写个固定的非法字符串：固定值会成为新的「已知常量」，且非法 hash 会让
+// bcrypt 直接报格式错误，与「口令不对」在错误路径上可区分，反而泄露了「这是个特殊账号」。
+// 随机哨兵在时序和错误语义上都与普通账号无异，不给攻击者任何信号。
+func SystemAccountSentinelHash() (string, error) {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return "", fmt.Errorf("generate system account sentinel: %w", err)
+	}
+	hash, err := bcrypt.GenerateFromPassword(secret, bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("hash system account sentinel: %w", err)
+	}
+	// secret 到此为止，随 GC 消失，从不落盘、从不出现在日志里。
+	return string(hash), nil
 }

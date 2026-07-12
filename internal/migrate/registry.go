@@ -18,6 +18,10 @@ import (
 type RegistryOptions struct {
 	DiagramEmbeddingDimensions int
 	LegacyMemoryBasePath       string
+
+	// AdminEmails 是平台管理员白名单（task 202607120521 / R9），来自 ADMIN_EMAILS。
+	// 留空 = 无管理员 = 全局配置写入端点 fail-closed 403。
+	AdminEmails []string
 }
 
 // AllMigrations returns the complete ordered Postgres migration chain.
@@ -90,6 +94,21 @@ func AllMigrations(opts RegistryOptions) []Migration {
 		{ID: "0129_project_latest_run_id_column", Run: execSQL("ALTER TABLE projects ADD COLUMN IF NOT EXISTS latest_successful_run_id uuid")},
 		{ID: "0130_project_latest_completed_at_column", Run: execSQL("ALTER TABLE projects ADD COLUMN IF NOT EXISTS latest_successful_completed_at timestamptz")},
 		{ID: "0131_auth_sessions", Run: runAuthSessionMigrate},
+
+		// task 202607120521 安全止血：
+		//   R2 —— users.is_system + **轮换**已部署环境里访客 Cody 的硬编码口令哈希。
+		//         仅从源码删掉密码常量是不够的：库里那行 bcrypt hash 仍然对应着那个
+		//         已经泄露给所有读过源码的人的明文口令。
+		//   R9 —— users.is_admin（授权路由门发现的提权洞：6 条平台全局配置写入端点
+		//         此前任何注册用户都能打，其中 config/generation 写的是含 LLM API key
+		//         与 endpoint 的全局 runtime_configs）。
+		{ID: "0132_account_security", Run: bootstrap.MigrateAccountSecurity},
+
+		// 按 ADMIN_EMAILS 幂等对账 is_admin（双向：授予 + 收回）。
+		// 每次启动都跑，不只是首次迁移——名单变了要能立刻生效。
+		{ID: "0133_grant_platform_admins", Run: func(db *gorm.DB) error {
+			return bootstrap.GrantPlatformAdmins(db, opts.AdminEmails)
+		}},
 	}
 }
 

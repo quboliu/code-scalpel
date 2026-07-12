@@ -52,6 +52,8 @@ func newMemoryCleanupTestDB(t *testing.T) *gorm.DB {
 			email TEXT NOT NULL,
 			password_hash TEXT NOT NULL,
 			display_name TEXT NOT NULL,
+			is_system boolean not null default false,
+			is_admin boolean not null default false,
 			deleted_at DATETIME
 		)`,
 		`CREATE TABLE memories (

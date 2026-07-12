@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -18,13 +19,19 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
+// stubAdmin 是一个可控的 authz.AdminChecker：allow 决定它认不认这个用户是管理员。
+type stubAdmin struct{ allow bool }
+
+func (s stubAdmin) IsAdmin(context.Context, uuid.UUID) bool { return s.allow }
+
 func TestAgentConfigVisionEndpointAndGetPayload(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	store := newRuntimeConfigHandlerTestStore(t)
 	userID := uuid.New()
 
 	router := gin.New()
-	handler := NewHandler(nil).WithRuntimeConfig(store)
+	// R9（task 202607120521）：写全局 runtime_configs（含 LLM API key）现在需要平台管理员。
+	handler := NewHandler(nil).WithRuntimeConfig(store).WithAdminChecker(stubAdmin{allow: true})
 	handler.RegisterRoutes(router.Group("/api/v1"), func(c *gin.Context) {
 		c.Set(middleware.ContextKeyUserID, userID)
 		c.Next()
@@ -120,4 +127,83 @@ func newRuntimeConfigHandlerTestStore(t *testing.T) *runtimeconfig.Store {
 		t.Fatalf("migrate runtime_configs: %v", err)
 	}
 	return runtimeconfig.NewStore(db, &config.Config{})
+}
+
+// TestPlatformConfigWrites_RequireAdmin 是 R9 的回归钉子（task 202607120521）。
+//
+// R9 是**授权路由门**发现的洞，第五版架构评审未报——手工五路扫描漏了它。
+//
+// 这 6 条端点变更的是**进程全局**的 agent 状态，影响全平台所有用户，而它们此前只挂了
+// authMiddleware：**任何注册用户都能打**。其中 /agent/config/generation 与 /vision 写的是
+// 含 **LLM API key 与 base_url** 的全局 runtime_configs——攻击者把 base_url 指向自己的
+// endpoint，就能截获全平台所有用户送进 LLM 的 prompt（也就是他们的源码与业务数据）。
+//
+// 注意本文件上面那个 happy-path 测试的请求体：它 PUT 了一个真实形状的 api_key。修复前，
+// 一个刚注册五秒钟的账号就能发出那一模一样的请求。
+func TestPlatformConfigWrites_RequireAdmin(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	privileged := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPut, "/api/v1/agent/config/generation", `{"provider":"openai","api_key":"sk-attacker-controlled"}`},
+		{http.MethodPut, "/api/v1/agent/config/embedding", `{"provider":"openai","api_key":"sk-attacker-controlled"}`},
+		{http.MethodPut, "/api/v1/agent/config/vision", `{"provider":"openai","api_key":"sk-attacker-controlled"}`},
+		{http.MethodPut, "/api/v1/agent/flags", `{"key":"any_flag","value":true}`},
+		{http.MethodPut, "/api/v1/agent/provider-bindings", `{"chat":"attacker-provider"}`},
+		{http.MethodPut, "/api/v1/agent/tool-routes", `{"some_tool":"attacker-provider"}`},
+	}
+
+	// —— 普通注册用户（非 admin）：全部必须 403。
+	t.Run("非管理员一律拒绝", func(t *testing.T) {
+		store := newRuntimeConfigHandlerTestStore(t)
+		router := gin.New()
+		NewHandler(nil).
+			WithRuntimeConfig(store).
+			WithAdminChecker(stubAdmin{allow: false}).
+			RegisterRoutes(router.Group("/api/v1"), func(c *gin.Context) {
+				c.Set(middleware.ContextKeyUserID, uuid.New()) // 一个普通的已登录用户
+				c.Next()
+			})
+
+		for _, tc := range privileged {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("%s %s：普通用户必须被拒（403），实际 %d body=%s\n"+
+					"这条端点改的是全平台配置——放行等于把平台交给任何一个注册者（R9）",
+					tc.method, tc.path, rec.Code, rec.Body.String())
+			}
+		}
+	})
+
+	// —— admin 判定器**没接上**时：fail-closed，同样全部拒绝。
+	// 宁可管理页面不可用，也不能因为漏接一个依赖就把平台配置敞开。
+	t.Run("判定器未注入时 fail-closed", func(t *testing.T) {
+		store := newRuntimeConfigHandlerTestStore(t)
+		router := gin.New()
+		NewHandler(nil).
+			WithRuntimeConfig(store). // 故意不调 WithAdminChecker
+			RegisterRoutes(router.Group("/api/v1"), func(c *gin.Context) {
+				c.Set(middleware.ContextKeyUserID, uuid.New())
+				c.Next()
+			})
+
+		for _, tc := range privileged {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("%s %s：admin 判定器未注入时必须 fail-closed 拒绝，实际 %d",
+					tc.method, tc.path, rec.Code)
+			}
+		}
+	})
 }

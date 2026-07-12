@@ -106,11 +106,15 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 		}
 	})
 	for _, stmt := range []string{
+		// is_system / is_admin：task 202607120521（R2 / R9）给 models.User 新增的两列。
+		// 本 fixture 手写 DDL，必须与模型同步，否则 GORM Create 会报 "no column named is_system"。
 		`CREATE TABLE users (
 			id text primary key,
 			email text,
 			password_hash text,
 			display_name text,
+			is_system boolean not null default false,
+			is_admin boolean not null default false,
 			created_at datetime,
 			updated_at datetime,
 			deleted_at datetime

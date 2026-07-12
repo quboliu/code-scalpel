@@ -88,6 +88,7 @@ func run() int {
 	runner := migrate.NewRunner(db, migrate.AllMigrations(migrate.RegistryOptions{
 		DiagramEmbeddingDimensions: cfg.Embedding.Dimensions,
 		LegacyMemoryBasePath:       cfg.Agent.MemoryBasePath,
+		AdminEmails:                cfg.Server.AdminEmails,
 	}))
 	if err := runner.Run(context.Background()); err != nil {
 		slog.Error("Failed to run database migrations", "error", err)

@@ -73,12 +73,30 @@ func (s *ConversationStore) GetOrCreateConversationByID(convID uuid.UUID, surfac
 	var conv models.Conversation
 	err := s.db.First(&conv, "id = ?", convID).Error
 	if err == nil {
-		return &conv, nil
+		// —— 会话 IDOR 修复（task 202607120521 / 评审 R5）。
+		//
+		// 修复前：这里命中就直接 `return &conv, nil`——**收了 userID 参数却从不比对**。
+		// 于是拿到他人 conversation 的 UUID，就能把别人的对话史读进自己的 LLM 上下文、
+		// 向其追加消息、改标题。与已亲验的 profile IDOR（R1）结构同构。
+		//
+		// surface 也必须校验：否则同一用户的 draw 面会话可被 Cody 面冒领，串了产品边界
+		// 与工具权限（不同 surface 的 SKILL.md 白名单不同）。
+		//
+		// 不匹配时**不报错、不泄露「该 UUID 存在」**，而是降级为新建一轮独立会话——
+		// 攻击者拿到的是一个空会话，与「这个 id 不存在」完全无法区分。
+		if conv.UserID == userID && conv.Surface == surface {
+			return &conv, nil
+		}
+		return s.createConversation(uuid.New(), surface, entityID, userID)
 	}
 	if err != gorm.ErrRecordNotFound {
 		return nil, err
 	}
-	conv = models.Conversation{ID: convID, UserID: userID, Surface: surface, EntityID: entityID}
+	return s.createConversation(convID, surface, entityID, userID)
+}
+
+func (s *ConversationStore) createConversation(convID uuid.UUID, surface string, entityID *uuid.UUID, userID uuid.UUID) (*models.Conversation, error) {
+	conv := models.Conversation{ID: convID, UserID: userID, Surface: surface, EntityID: entityID}
 	if err := s.db.Create(&conv).Error; err != nil {
 		return nil, err
 	}

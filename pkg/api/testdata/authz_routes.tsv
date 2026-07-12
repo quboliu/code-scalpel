@@ -1,0 +1,332 @@
+# 路由授权清单 —— 每条注册路由都必须在此显式分类。
+# 由 TestAuthzRouteGate 双向校验：引擎有而此处无 = FAIL；此处有而引擎无 = FAIL。
+#
+# owner          触及用户作用域数据 → handler 必须取得调用者身份（门强制断言）
+# authenticated  已登录可达，但不触任何用户作用域数据 → 无需身份
+# admin          特权全局变更 → 必须取得身份且过 admin 校验（门强制断言）
+# public         故意匿名开放 → 第 4 列必须写明理由
+# system         health / ready / metrics / 服务间（X-Internal-Token）
+#
+# METHOD	PATH	CLASS	NOTE
+GET	/api/v1/agent/config	authenticated	平台配置只读；secret 走 PublicSnapshot 已脱敏（api_key_masked）
+PUT	/api/v1/agent/config/embedding	admin	写全局 embedding 配置，影响全平台
+PUT	/api/v1/agent/config/generation	admin	写全局 runtime_configs（含 LLM API key 与 endpoint）——指向攻击者 endpoint 即可截获全平台 prompt
+PUT	/api/v1/agent/config/vision	admin	写全局 vision 配置，影响全平台
+PUT	/api/v1/agent/flags	admin	变更进程全局 agent 状态（provider 绑定 / feature flag / 工具路由），影响全平台
+GET	/api/v1/agent/memory	owner	
+DELETE	/api/v1/agent/memory/:memory_id	owner	
+POST	/api/v1/agent/memory/:memory_id/promote	owner	
+GET	/api/v1/agent/memory/search	owner	
+GET	/api/v1/agent/provider-bindings	authenticated	平台绑定只读，不触用户数据
+PUT	/api/v1/agent/provider-bindings	admin	变更进程全局 agent 状态（provider 绑定 / feature flag / 工具路由），影响全平台
+GET	/api/v1/agent/providers	authenticated	平台 provider 列表只读，不触用户数据
+GET	/api/v1/agent/sessions/:session_id	owner	
+POST	/api/v1/agent/sessions/:session_id/cancel	owner	
+POST	/api/v1/agent/sessions/:session_id/save-as-deck	owner	
+GET	/api/v1/agent/sessions/:session_id/steps	owner	
+GET	/api/v1/agent/sessions/:session_id/stream	owner	
+GET	/api/v1/agent/sessions/active	owner	
+GET	/api/v1/agent/skills	owner	
+POST	/api/v1/agent/skills	owner	
+DELETE	/api/v1/agent/skills/:id	owner	
+PUT	/api/v1/agent/skills/:id	owner	
+POST	/api/v1/agent/skills/:id/copy	owner	
+GET	/api/v1/agent/skills/:slug	authenticated	system 可见性内置 skill 只读，非用户资产
+POST	/api/v1/agent/skills/from-qa	owner	
+GET	/api/v1/agent/strategies/:name	authenticated	平台内置策略只读，非用户资产
+GET	/api/v1/agent/tool-routes	authenticated	平台工具路由只读，不触用户数据
+PUT	/api/v1/agent/tool-routes	admin	变更进程全局 agent 状态（provider 绑定 / feature flag / 工具路由），影响全平台
+GET	/api/v1/agent/tools	authenticated	平台工具表只读，不触用户数据
+GET	/api/v1/artifacts/:id	owner	
+GET	/api/v1/artifacts/:id/content	owner	
+GET	/api/v1/artifacts/:id/download	owner	
+GET	/api/v1/artifacts/:id/feedback	owner	
+POST	/api/v1/artifacts/:id/feedback	owner	
+GET	/api/v1/artifacts/:id/lineage	owner	
+GET	/api/v1/artifacts/:id/report	owner	
+GET	/api/v1/artifacts/:id/report/download	owner	
+POST	/api/v1/artifacts/:id/revisions	owner	
+POST	/api/v1/auth/login	public	登录端点，必须匿名可达；已挂 auth_public 限流器
+GET	/api/v1/auth/me	owner	
+POST	/api/v1/auth/register	public	注册端点，必须匿名可达；已挂 auth_public 限流器
+DELETE	/api/v1/auth/sessions	owner	
+GET	/api/v1/auth/sessions	owner	
+DELETE	/api/v1/auth/sessions/current	owner	
+POST	/api/v1/auth/sessions/refresh	owner	
+POST	/api/v1/cody/chat	owner	
+GET	/api/v1/cody/conversations	owner	
+DELETE	/api/v1/cody/conversations/:id	owner	
+GET	/api/v1/cody/conversations/:id	owner	
+POST	/api/v1/cody/conversations/:id/cancel/:session_id	owner	
+POST	/api/v1/cody/public/chat	public	访客 Cody，故意匿名；已挂 cody_public 限流器（按 IP）
+GET	/api/v1/cody/public/stream/:session_id	owner	
+GET	/api/v1/cody/stream/:session_id	owner	
+GET	/api/v1/diagram-paradigms	owner	
+POST	/api/v1/diagram-paradigms	owner	
+GET	/api/v1/diagram-paradigms/:id	owner	
+POST	/api/v1/diagram-paradigms/:id/archive	owner	
+POST	/api/v1/diagram-paradigms/:id/default-version	owner	
+POST	/api/v1/diagram-paradigms/:id/fork	owner	
+POST	/api/v1/diagram-paradigms/:id/publish	owner	
+POST	/api/v1/diagram-paradigms/:id/unpublish	owner	
+GET	/api/v1/diagram-paradigms/:id/versions	owner	
+POST	/api/v1/diagram-paradigms/:id/versions	owner	
+POST	/api/v1/diagram-paradigms/distill	owner	
+GET	/api/v1/diagrams	owner	
+POST	/api/v1/diagrams	owner	
+DELETE	/api/v1/diagrams/:id	owner	
+GET	/api/v1/diagrams/:id	owner	
+PATCH	/api/v1/diagrams/:id	owner	
+POST	/api/v1/diagrams/:id/fork	owner	
+GET	/api/v1/diagrams/:id/paradigm	owner	
+PUT	/api/v1/diagrams/:id/paradigm	owner	
+POST	/api/v1/diagrams/:id/paradigm/upgrade	owner	
+POST	/api/v1/diagrams/:id/publish	owner	
+POST	/api/v1/diagrams/:id/reindex	owner	
+GET	/api/v1/diagrams/:id/thumbnail	owner	
+POST	/api/v1/diagrams/:id/unpublish	owner	
+GET	/api/v1/diagrams/:id/versions	owner	
+POST	/api/v1/diagrams/:id/versions	owner	
+GET	/api/v1/diagrams/:id/versions/:versionId	owner	
+POST	/api/v1/diagrams/search	owner	
+POST	/api/v1/doc-creation/comments/:id/replies	owner	
+POST	/api/v1/doc-creation/comments/:id/resolve	owner	
+POST	/api/v1/doc-creation/distill	owner	
+GET	/api/v1/doc-creation/documents	owner	
+POST	/api/v1/doc-creation/documents	owner	
+GET	/api/v1/doc-creation/documents/:id	owner	
+PATCH	/api/v1/doc-creation/documents/:id	owner	
+GET	/api/v1/doc-creation/documents/:id/proposals	owner	
+GET	/api/v1/doc-creation/documents/:id/revisions	owner	
+GET	/api/v1/doc-creation/drafts	owner	
+POST	/api/v1/doc-creation/drafts	owner	
+GET	/api/v1/doc-creation/drafts/:id	owner	
+PATCH	/api/v1/doc-creation/drafts/:id	owner	
+GET	/api/v1/doc-creation/drafts/:id/collaborators	owner	
+POST	/api/v1/doc-creation/drafts/:id/collaborators	owner	
+DELETE	/api/v1/doc-creation/drafts/:id/collaborators/:userId	owner	
+GET	/api/v1/doc-creation/drafts/:id/comments	owner	
+POST	/api/v1/doc-creation/drafts/:id/comments	owner	
+POST	/api/v1/doc-creation/drafts/:id/dlp-redact	owner	
+POST	/api/v1/doc-creation/drafts/:id/dlp-scan	owner	
+POST	/api/v1/doc-creation/drafts/:id/fork	owner	
+GET	/api/v1/doc-creation/drafts/:id/proposals	owner	
+POST	/api/v1/doc-creation/drafts/:id/publish	owner	
+POST	/api/v1/doc-creation/drafts/:id/recover	owner	
+GET	/api/v1/doc-creation/drafts/:id/revisions	owner	
+POST	/api/v1/doc-creation/drafts/:id/templates	owner	
+POST	/api/v1/doc-creation/paradigm-turn	owner	
+GET	/api/v1/doc-creation/paradigms	owner	
+POST	/api/v1/doc-creation/paradigms	owner	
+GET	/api/v1/doc-creation/paradigms/:id	owner	
+POST	/api/v1/doc-creation/paradigms/:id/archive	owner	
+POST	/api/v1/doc-creation/paradigms/:id/default-version	owner	
+GET	/api/v1/doc-creation/paradigms/:id/documents	owner	
+POST	/api/v1/doc-creation/paradigms/:id/publish	owner	
+POST	/api/v1/doc-creation/paradigms/:id/unpublish	owner	
+POST	/api/v1/doc-creation/paradigms/:id/versions	owner	
+POST	/api/v1/doc-creation/plans	owner	
+GET	/api/v1/doc-creation/plans/:id	owner	
+PATCH	/api/v1/doc-creation/plans/:id	owner	
+POST	/api/v1/doc-creation/plans/:id/confirm	owner	
+POST	/api/v1/doc-creation/plans/:id/discover-projects	owner	
+POST	/api/v1/doc-creation/plans/:id/generate	owner	
+POST	/api/v1/doc-creation/plans/:id/web-search	owner	
+GET	/api/v1/doc-creation/presets	owner	
+POST	/api/v1/doc-creation/presets	owner	
+DELETE	/api/v1/doc-creation/presets/:id	owner	
+POST	/api/v1/doc-creation/presets/:id/use	owner	
+POST	/api/v1/doc-creation/proposals/:id/apply	owner	
+POST	/api/v1/doc-creation/proposals/:id/diagrams	owner	
+POST	/api/v1/doc-creation/proposals/:id/reject	owner	
+GET	/api/v1/doc-creation/proposals/:id/trace	owner	
+GET	/api/v1/doc-creation/source-documents	owner	
+GET	/api/v1/doc-creation/templates	owner	
+GET	/api/v1/doc-creation/web-snapshots/:id	owner	
+GET	/api/v1/document-collections	owner	
+POST	/api/v1/document-collections	owner	
+DELETE	/api/v1/document-collections/:id	owner	
+GET	/api/v1/document-collections/:id	owner	
+PATCH	/api/v1/document-collections/:id	owner	
+GET	/api/v1/document-collections/:id/documents	owner	
+POST	/api/v1/document-collections/:id/documents	owner	
+GET	/api/v1/document-collections/:id/tags	owner	
+DELETE	/api/v1/document-collections/:id/tags/:name	owner	
+PATCH	/api/v1/document-collections/:id/tags/:name	owner	
+POST	/api/v1/document-collections/:id/tags/merge	owner	
+GET	/api/v1/document-extraction-workflows	owner	
+GET	/api/v1/documents	owner	
+DELETE	/api/v1/documents/:id	owner	
+GET	/api/v1/documents/:id	owner	
+PATCH	/api/v1/documents/:id	owner	
+POST	/api/v1/documents/:id/auto-tag	owner	
+POST	/api/v1/documents/:id/extract	owner	
+POST	/api/v1/documents/:id/fork	owner	
+POST	/api/v1/documents/:id/pin	owner	
+GET	/api/v1/documents/:id/preview	owner	
+POST	/api/v1/documents/:id/publish	owner	
+GET	/api/v1/documents/:id/template	owner	
+PUT	/api/v1/documents/:id/template	owner	
+POST	/api/v1/documents/:id/template/upgrade	owner	
+POST	/api/v1/documents/:id/unpublish	owner	
+POST	/api/v1/draw-agent/chat	owner	
+GET	/api/v1/draw-agent/conversations	owner	
+DELETE	/api/v1/draw-agent/conversations/:id	owner	
+GET	/api/v1/draw-agent/conversations/:id	owner	
+GET	/api/v1/generation/runs/:id	owner	
+POST	/api/v1/generation/runs/:id/cancel	owner	
+POST	/api/v1/generation/runs/:id/retry	owner	
+GET	/api/v1/hooks	owner	
+POST	/api/v1/hooks	owner	
+DELETE	/api/v1/hooks/:id	owner	
+GET	/api/v1/hooks/:id	owner	
+PATCH	/api/v1/hooks/:id	owner	
+GET	/api/v1/internal/space/collab/snapshot	system	基础设施 / 服务间端点（collab 走 X-Internal-Token，未配置时 fail-closed）
+POST	/api/v1/internal/space/collab/snapshot	system	基础设施 / 服务间端点（collab 走 X-Internal-Token，未配置时 fail-closed）
+GET	/api/v1/jobs/:id	owner	
+GET	/api/v1/market/assets	authenticated	Market 发现页，列公开资产；当前仍在登录墙后
+GET	/api/v1/observability/agent	owner	
+GET	/api/v1/observability/overview	owner	
+GET	/api/v1/observability/profile-cards	owner	
+GET	/api/v1/observability/summary	owner	
+GET	/api/v1/observability/timeseries	owner	
+GET	/api/v1/projects	owner	
+POST	/api/v1/projects	owner	
+DELETE	/api/v1/projects/:id	owner	
+GET	/api/v1/projects/:id	owner	
+PUT	/api/v1/projects/:id	owner	
+POST	/api/v1/projects/:id/agent/analyze	owner	
+POST	/api/v1/projects/:id/agent/ask	owner	
+GET	/api/v1/projects/:id/agent/memory	owner	
+POST	/api/v1/projects/:id/agent/memory	owner	
+DELETE	/api/v1/projects/:id/agent/memory/:memory_id	owner	
+POST	/api/v1/projects/:id/agent/run	owner	
+GET	/api/v1/projects/:id/agent/sessions	owner	
+POST	/api/v1/projects/:id/analyze	owner	
+GET	/api/v1/projects/:id/artifacts	owner	
+GET	/api/v1/projects/:id/artifacts/status	owner	
+POST	/api/v1/projects/:id/artifacts/tracks/:track/rerun	owner	
+GET	/api/v1/projects/:id/code-annotations	owner	
+POST	/api/v1/projects/:id/code-annotations	owner	
+DELETE	/api/v1/projects/:id/code-annotations/:annotationID	owner	
+PATCH	/api/v1/projects/:id/code-annotations/:annotationID	owner	
+GET	/api/v1/projects/:id/files/content	owner	
+GET	/api/v1/projects/:id/files/tree	owner	
+GET	/api/v1/projects/:id/generation/runs	owner	
+POST	/api/v1/projects/:id/generation/runs	owner	
+GET	/api/v1/projects/:id/graph	owner	
+GET	/api/v1/projects/:id/graph/analysis/all-paths	owner	
+GET	/api/v1/projects/:id/graph/analysis/call-hotspots	owner	
+GET	/api/v1/projects/:id/graph/analysis/call-path	owner	
+GET	/api/v1/projects/:id/graph/analysis/callees	owner	
+GET	/api/v1/projects/:id/graph/analysis/callers	owner	
+GET	/api/v1/projects/:id/graph/analysis/circular-deps	owner	
+GET	/api/v1/projects/:id/graph/analysis/complexity	owner	
+GET	/api/v1/projects/:id/graph/analysis/coupling	owner	
+GET	/api/v1/projects/:id/graph/analysis/dead-code	owner	
+GET	/api/v1/projects/:id/graph/analysis/entity	owner	
+GET	/api/v1/projects/:id/graph/analysis/field-access	owner	
+GET	/api/v1/projects/:id/graph/analysis/file-declarations	owner	
+GET	/api/v1/projects/:id/graph/analysis/goroutines	owner	
+GET	/api/v1/projects/:id/graph/analysis/impact	owner	
+GET	/api/v1/projects/:id/graph/analysis/implementations	owner	
+GET	/api/v1/projects/:id/graph/analysis/imports	owner	
+GET	/api/v1/projects/:id/graph/analysis/interfaces-of	owner	
+GET	/api/v1/projects/:id/graph/analysis/package-contents	owner	
+GET	/api/v1/projects/:id/graph/analysis/packages	owner	
+GET	/api/v1/projects/:id/graph/analysis/snapshots	owner	
+GET	/api/v1/projects/:id/graph/analysis/snapshots/diff	owner	
+GET	/api/v1/projects/:id/graph/analysis/transitive-deps	owner	
+GET	/api/v1/projects/:id/graph/analysis/write-conflicts	owner	
+GET	/api/v1/projects/:id/graph/bookmarks	owner	
+POST	/api/v1/projects/:id/graph/bookmarks	owner	
+DELETE	/api/v1/projects/:id/graph/bookmarks/:bookmarkID	owner	
+PATCH	/api/v1/projects/:id/graph/bookmarks/:bookmarkID	owner	
+GET	/api/v1/projects/:id/graph/catalog	owner	
+GET	/api/v1/projects/:id/graph/catalog/entity/:elementId/relations	owner	
+GET	/api/v1/projects/:id/graph/catalog/summary	owner	
+GET	/api/v1/projects/:id/graph/cfg	owner	
+GET	/api/v1/projects/:id/graph/code	owner	
+GET	/api/v1/projects/:id/graph/communities/:communityID/members	owner	
+GET	/api/v1/projects/:id/graph/domain	owner	
+POST	/api/v1/projects/:id/graph/explain	owner	
+GET	/api/v1/projects/:id/graph/file	owner	
+GET	/api/v1/projects/:id/graph/insights	owner	
+GET	/api/v1/projects/:id/graph/insights/drilldown	owner	
+GET	/api/v1/projects/:id/graph/knowledge	owner	
+GET	/api/v1/projects/:id/graph/layout/communities	owner	
+POST	/api/v1/projects/:id/graph/layout/rebuild	owner	
+GET	/api/v1/projects/:id/graph/map/geojson	owner	
+POST	/api/v1/projects/:id/graph/map/insight	owner	
+GET	/api/v1/projects/:id/graph/map/manifest	owner	
+GET	/api/v1/projects/:id/graph/map/tiles	owner	
+GET	/api/v1/projects/:id/graph/neighbors	owner	
+GET	/api/v1/projects/:id/graph/packages	owner	
+GET	/api/v1/projects/:id/graph/packages/:packageName/structure	owner	
+POST	/api/v1/projects/:id/graph/qa	owner	
+POST	/api/v1/projects/:id/graph/query	owner	
+GET	/api/v1/projects/:id/graph/schema	owner	
+GET	/api/v1/projects/:id/graph/search	owner	
+GET	/api/v1/projects/:id/graph/statistics	owner	
+GET	/api/v1/projects/:id/graph/subgraph	owner	
+GET	/api/v1/projects/:id/jobs	owner	
+GET	/api/v1/projects/:id/lexicon	owner	
+GET	/api/v1/projects/:id/profile/:profileId/hotspots	owner	
+GET	/api/v1/projects/:id/profile/list	owner	
+POST	/api/v1/projects/:id/profile/upload	owner	
+POST	/api/v1/projects/:id/source-archive	owner	
+GET	/api/v1/projects/:id/space/content	owner	
+PUT	/api/v1/projects/:id/space/content	owner	
+DELETE	/api/v1/projects/:id/space/items	owner	
+POST	/api/v1/projects/:id/space/items	owner	
+GET	/api/v1/projects/:id/space/items/:itemId/collab-token	owner	
+GET	/api/v1/projects/:id/space/items/:itemId/revisions	owner	
+POST	/api/v1/projects/:id/space/items/rename	owner	
+GET	/api/v1/projects/:id/space/profile-card	owner	
+GET	/api/v1/projects/:id/space/profile-card/status	owner	
+GET	/api/v1/projects/:id/space/tree	owner	
+POST	/api/v1/projects/:id/space/upload	owner	
+POST	/api/v1/projects/:id/space/upload/complete	owner	
+POST	/api/v1/projects/:id/space/upload/init	owner	
+POST	/api/v1/projects/:id/upload-complete	owner	
+POST	/api/v1/projects/:id/upload-url	owner	
+GET	/api/v1/projects/:id/workspace/diagram-sets	owner	
+POST	/api/v1/projects/:id/workspace/diagram-sets	owner	
+DELETE	/api/v1/projects/:id/workspace/diagram-sets/:bindingId	owner	
+GET	/api/v1/public/documents	public	公开文档发现列表，故意匿名
+POST	/api/v1/render/d2	authenticated	无状态渲染代理，不触用户数据
+POST	/api/v1/render/plantuml	authenticated	无状态渲染代理，不触用户数据
+GET	/api/v1/routines	owner	
+POST	/api/v1/routines	owner	
+DELETE	/api/v1/routines/:id	owner	
+GET	/api/v1/routines/:id	owner	
+PATCH	/api/v1/routines/:id	owner	
+POST	/api/v1/routines/:id/fork	owner	
+GET	/api/v1/routines/:id/runs	owner	
+POST	/api/v1/routines/:id/trigger	owner	
+GET	/api/v1/routines/handlers	authenticated	静态 handler 类型表，不触用户数据
+GET	/api/v1/routines/runs/recent	owner	
+GET	/api/v1/scripts	owner	
+POST	/api/v1/scripts	owner	
+DELETE	/api/v1/scripts/:id	owner	
+GET	/api/v1/scripts/:id	owner	
+PATCH	/api/v1/scripts/:id	owner	
+GET	/api/v1/space/my-files	owner	
+POST	/api/v1/space/my-files/:itemId/promote	owner	
+GET	/api/v1/studio/assets	owner	
+GET	/api/v1/studio/capabilities	owner	
+POST	/api/v1/studio/drafts	owner	
+POST	/api/v1/studio/edit	owner	
+POST	/api/v1/studio/folders	owner	
+GET	/api/v1/studio/labels	owner	
+POST	/api/v1/studio/labels	owner	
+DELETE	/api/v1/studio/labels/:id	owner	
+PATCH	/api/v1/studio/labels/:id	owner	
+POST	/api/v1/studio/labels/:id/attach	owner	
+POST	/api/v1/studio/labels/:id/detach	owner	
+GET	/api/v1/studio/nodes	owner	
+DELETE	/api/v1/studio/nodes/:id	owner	
+PATCH	/api/v1/studio/nodes/:id	owner	
+GET	/health	system	基础设施 / 服务间端点（collab 走 X-Internal-Token，未配置时 fail-closed）
+GET	/metrics	system	基础设施 / 服务间端点（collab 走 X-Internal-Token，未配置时 fail-closed）
+GET	/ready	system	基础设施 / 服务间端点（collab 走 X-Internal-Token，未配置时 fail-closed）

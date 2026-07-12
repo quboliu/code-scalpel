@@ -56,6 +56,18 @@ func (r *gormRepository) FindActiveSessionByTokenHash(ctx context.Context, token
 	return &session, nil
 }
 
+func (r *gormRepository) FindActiveSessionByID(ctx context.Context, sessionID uuid.UUID, now time.Time) (*models.UserSession, error) {
+	var session models.UserSession
+	err := r.db.WithContext(ctx).
+		Preload("User").
+		Where("id = ? AND revoked_at IS NULL AND expires_at > ?", sessionID, now).
+		First(&session).Error
+	if err != nil {
+		return nil, err
+	}
+	return &session, nil
+}
+
 func (r *gormRepository) TouchSession(ctx context.Context, sessionID uuid.UUID, now time.Time) error {
 	return r.db.WithContext(ctx).
 		Model(&models.UserSession{}).

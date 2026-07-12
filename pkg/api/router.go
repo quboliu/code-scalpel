@@ -113,6 +113,28 @@ func (r *Router) Setup() *gin.Engine {
 	// Set build info metric
 	metrics.SetBuildInfo("1.0.0", "api-server")
 
+	// —— error-envelope 状态污染修复（task 202607120521 / 评审 R8，已亲验）。
+	//
+	// 症状：打任意未注册路由 → **HTTP 200** + Content-Type: text/plain + "404 page not found"。
+	// 客户端无法据状态码判定成败，错误契约的正确性被破坏。
+	//
+	// 根因：Gin 的 serveError（NoRoute / NoMethod 的默认处理）走的是「先 Write、后隐式
+	// 200」的路径；而 ErrorEnvelope 包装器的 WriteHeader 对 < 400 的状态直接透传，于是
+	// 那次 Write 补上了 200，envelope 根本没机会捕获。
+	//
+	// 显式注册处理器即绕开 serveError：状态码由我们自己写，envelope 正常生效。
+	engine.NoRoute(func(c *gin.Context) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "route not found"})
+	})
+	// HandleMethodNotAllowed 默认是 **false**——不打开的话，方法不匹配会走 NoRoute 返回
+	// 404，注册的 NoMethod 处理器**永远不会被调用**。
+	// 我在真实 endpoint 上验收时就是这么发现的：修完 NoMethod 之后 DELETE 一条只支持
+	// POST 的路由，拿到的仍是 404 而不是 405。光注册处理器是假修。
+	engine.HandleMethodNotAllowed = true
+	engine.NoMethod(func(c *gin.Context) {
+		c.JSON(http.StatusMethodNotAllowed, gin.H{"error": "method not allowed"})
+	})
+
 	// Health check endpoints
 	engine.GET("/health", r.healthCheck)
 	engine.GET("/ready", r.readinessCheck)
@@ -122,9 +144,27 @@ func (r *Router) Setup() *gin.Engine {
 
 	// API v1 routes
 	v1 := engine.Group("/api/v1")
+
+	// LLM 成本闸门（task 202607120521 / 评审 R6）。
+	//
+	// 挂在 v1 组上、按 middleware.LLMCostRoutes 声明表命中才限流。这样「所有 LLM 端点
+	// 都被限流」是一个 choke point 保证的，而不是靠 6 个 handler 各自记得挂——第 7 个
+	// LLM 端点上线时，登记到那张表里就自动被覆盖。
+	//
+	// 额度：0.2 rps + burst 3 —— 交互式使用（想一想再问一句）绰绰有余，脚本化刷 LLM
+	// 会被挡在门外。
+	v1.Use(middleware.LLMRateLimit(r.llmRateLimit()))
+
 	r.registerV1Routes(v1)
 
 	return engine
+}
+
+// llmRateLimit 构造 LLM 端点的按用户限流器。
+func (r *Router) llmRateLimit() gin.HandlerFunc {
+	return middleware.NewRateLimiter(
+		r.rateLimitStore(), "llm_generation", 0.2, 3, middleware.RateLimitByUserOrIP,
+	).Middleware()
 }
 
 // registerV1Routes registers all v1 API routes.
@@ -198,8 +238,21 @@ type apiServices struct {
 
 func (r *Router) buildInfra() apiInfra {
 	// Auth middleware
-	sessionValidator := auth.NewSessionValidator(auth.NewGormRepository(r.db))
-	authMiddleware := middleware.AuthWithSession(r.cfg.JWT, sessionValidator)
+	authRepo := auth.NewGormRepository(r.db)
+	sessionValidator := auth.NewSessionValidator(authRepo)
+
+	// jwtSessionValidator 让 **JWT 路径也过 session 撤销校验**（task 202607120521 / R4）。
+	//
+	// 在此之前：撤销只写 user_sessions.revoked_at，而 JWT 是完全无状态的——撤销全部
+	// 会话后旧 JWT 仍能通行 24 小时（已亲验）。「可撤销会话」对 JWT 客户端形同虚设。
+	//
+	// 注入它之后，撤销权威唯一化到 user_sessions 表，两条凭证路径都认这一个权威。
+	//
+	// **回滚闸门**：这是 P 级变更。若上线后出现预期外的大面积 401，把这个参数换回
+	// nil 即退回旧行为（JWT 不过撤销校验），无需回滚代码、无需重新构建镜像逻辑。
+	jwtSessionValidator := auth.NewJWTSessionValidator(authRepo)
+
+	authMiddleware := middleware.AuthWithSessionAndRevocation(r.cfg.JWT, sessionValidator, jwtSessionValidator)
 	optionalAuthMiddleware := middleware.OptionalAuthWithSession(r.cfg.JWT, sessionValidator)
 	rateLimitStore := r.rateLimitStore()
 	publicAuthRateLimit := middleware.NewRateLimiter(rateLimitStore, "auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()

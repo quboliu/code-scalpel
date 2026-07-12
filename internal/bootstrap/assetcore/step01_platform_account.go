@@ -55,6 +55,14 @@ func stepCreatePlatformAccount(tx *gorm.DB) error {
 		Email:        PlatformAccountEmail,
 		PasswordHash: string(hashed),
 		DisplayName:  PlatformAccountDisplayName,
+		// IsSystem（task 202607120521 / R2 的第二道锁）：这个账号本来就用「随机口令即弃」
+		// 建号（上面那段），理论上没人能通过 bcrypt 比对。IsSystem 让 auth.Service.Login
+		// 见之即拒，与哈希无关——两道锁独立生效。
+		//
+		// 注：访客 Cody 账号（pkg/agent/cody.go）当初**没有**照抄这里的正确写法，而是把
+		// 明文密码硬编码进了源码常量，这就是评审 R2 那个 P0 的由来。同一份不变量，一处
+		// 做对、一处做错——正说明它必须被机制强制，而不是靠下一个人记得照抄。
+		IsSystem: true,
 	}
 	if err := tx.Create(&user).Error; err != nil {
 		return fmt.Errorf("create platform account: %w", err)

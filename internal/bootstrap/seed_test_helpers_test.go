@@ -69,6 +69,8 @@ func newGinDemoTestDB(t *testing.T) *gorm.DB {
 			email text NOT NULL,
 			password_hash text NOT NULL,
 			display_name text NOT NULL,
+			is_system boolean not null default false,
+			is_admin boolean not null default false,
 			created_at datetime,
 			updated_at datetime,
 			deleted_at datetime

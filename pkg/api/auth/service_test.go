@@ -91,6 +91,20 @@ func (m *mockAuthRepo) CreateSession(ctx context.Context, session *models.UserSe
 	return nil
 }
 
+// FindActiveSessionByID 是 R4（JWT 撤销）新增的 seam：JWT 携带 session_id，中间件据此
+// 校验该会话是否仍然有效。撤销后必须查不到。
+func (m *mockAuthRepo) FindActiveSessionByID(ctx context.Context, sessionID uuid.UUID, now time.Time) (*models.UserSession, error) {
+	for _, session := range m.sessionsByHash {
+		if session.ID == sessionID {
+			if session.RevokedAt != nil || !session.ExpiresAt.After(now) {
+				return nil, gorm.ErrRecordNotFound
+			}
+			return session, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
 func (m *mockAuthRepo) FindActiveSessionByTokenHash(ctx context.Context, tokenHash string, now time.Time) (*models.UserSession, error) {
 	session, ok := m.sessionsByHash[tokenHash]
 	if !ok || session.RevokedAt != nil || !session.ExpiresAt.After(now) {

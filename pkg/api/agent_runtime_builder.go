@@ -19,6 +19,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	routineapi "github.com/quboliu/code-scalpel/backend/pkg/api/routine"
+	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
@@ -148,7 +149,12 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 	deps.docCreationService.WithDocAgentRunner(doccreationapi.NewEngineDocAgentRunner(agentEngine, r.cfg.Agent.MaxTimeout))
 	agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation).
 		WithMemoryStore(deps.memoryStore).
-		WithRuntimeConfig(r.runtimeConfig)
+		WithRuntimeConfig(r.runtimeConfig).
+		// R9（task 202607120521）：6 条平台全局配置写入端点（flags / provider-bindings /
+		// tool-routes / config.{generation,embedding,vision}）此前任何注册用户都能打。
+		// 其中 config/generation 写的是含 **LLM API key 与 endpoint** 的全局 runtime_configs——
+		// 指向攻击者 endpoint 即可截获全平台所有用户的 prompt。注入 admin 判定器后 fail-closed。
+		WithAdminChecker(authz.NewGormAdminChecker(r.db))
 	agentHandler.RegisterRoutes(rg, deps.authMiddleware)
 
 	agenttools.RegisterPlatformTools(registry, &agenttools.PlatformDeps{

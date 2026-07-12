@@ -122,11 +122,15 @@ func newTestDB(t *testing.T) *gorm.DB {
 		)`,
 		// ADR 0019 S1：平台账户表 + builtin/system 资产 owner 收敛到平台账户。
 		// isPlatformOwned 按 email 查 users，故测试库需有 users 表 + 平台账户行。
+		// is_system / is_admin：task 202607120521（R2 / R9）给 models.User 新增的两列。
+		// 手写 DDL 必须与模型同步。
 		`CREATE TABLE IF NOT EXISTS users (
 			id TEXT PRIMARY KEY,
 			email TEXT NOT NULL,
 			password_hash TEXT NOT NULL DEFAULT '',
 			display_name TEXT NOT NULL DEFAULT '',
+			is_system BOOLEAN NOT NULL DEFAULT false,
+			is_admin BOOLEAN NOT NULL DEFAULT false,
 			created_at DATETIME,
 			updated_at DATETIME,
 			deleted_at DATETIME

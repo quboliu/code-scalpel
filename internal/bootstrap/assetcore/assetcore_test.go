@@ -38,6 +38,8 @@ func newTestDB(t *testing.T) *gorm.DB {
 		email TEXT NOT NULL,
 		password_hash TEXT NOT NULL DEFAULT '',
 		display_name TEXT NOT NULL DEFAULT '',
+			is_system boolean not null default false,
+			is_admin boolean not null default false,
 		created_at DATETIME,
 		updated_at DATETIME,
 		deleted_at DATETIME
