@@ -119,8 +119,15 @@ Open -> Record(user) -> [Prepare -> Produce -> Record(assistant/tool)]* -> Close
 
 ### Q3：哪些 tool result 允许做有损 Prompt 投影？
 
-- A. 只有 Tool registry 明确标记 `refetchable` 的成功 result 可按年龄减量（推荐）；raw store 永远保存完整值，未知/write/error result 保持完整。
-- B. 所有成功 result 都可按年龄减量，不区分 tool 语义。
-- C. 禁止 micro reduction，只允许 whole-turn summary 或 whole-turn window。
+- **已选择 A**：只有 Tool registry 明确标记 `refetchable` 的成功 result 可按年龄减量；raw store 永远保存完整值，unknown/write/error result 保持完整。
+- 不采用 B：成功不代表可重建，write result 与外部状态可能不可重复取得。
+- 不采用 C：完全禁止 micro reduction 会让长只读工具循环过早进入 summary，损失可安全取得的 token Leverage。
+- 投影减量必须保留 `tool_use`/`tool_result` 结构、ID、错误状态与“已减量，可重新查询”标记，只改变成功 result 的内容载荷。
 
-后续依次确认：最后完整 turn 超窗语义、旧 preview 历史策略。
+### Q4：安全投影后，最新完整 turn 仍超过 provider hard limit 怎么办？
+
+- A. 在 provider call 前返回 typed `ErrBudgetExhausted` 并 fail-closed（推荐）；报告 projected tokens、hard limit 与不可减量来源，不拆 turn、不发送已知超限请求。
+- B. 继续删除最新 turn 内的 block，直到勉强 fit。
+- C. 先发送给 provider，依赖 `prompt_too_long` 后再 reactive compact。
+
+后续确认：旧 preview 历史策略。

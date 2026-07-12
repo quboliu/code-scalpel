@@ -54,4 +54,5 @@
 - 已确定：深化 Agent contextmanager。
 - 已确定：选择方案 A，由 per-run `ContextSession` 拥有完整 trajectory lifecycle。
 - 已确定：不完整尾 turn 隔离后从最后完整 turn 继续；中段损坏 fail-closed；不伪造 result、不重放 tool。
-- 待 grilling：有损 retention、最后完整 turn 超窗、旧 preview 历史、迁移与可观测性。
+- 已确定：raw trajectory 永远保存完整值；只有 registry 明确 `refetchable` 的成功 result 可在 Prompt projection 中按年龄减量。
+- 待 grilling：最后完整 turn 超窗、旧 preview 历史、迁移与可观测性。

@@ -4,7 +4,7 @@
 
 - Task ID：`202607121004-agent-contextmanager-deepening`
 - 日期：2026-07-12
-- 状态：未闭环，Q1/Q2 已确认，暂停于 grilling Q3；用户完成设计确认前不改产品 Go 文件
+- 状态：未闭环，Q1-Q3 已确认，暂停于 grilling Q4；用户完成设计确认前不改产品 Go 文件
 
 ## 已完成
 
@@ -22,13 +22,14 @@
 
 - Q1 已确认：contextmanager Seam 拥有完整 trajectory lifecycle。
 - Q2 已确认：隔离不完整尾 turn，中段损坏 fail-closed，不伪造 result 或重放 tool。
-- 等待用户回答 Q3：有损 Prompt retention 的允许范围。
-- 后续仍需逐项确认最后完整 turn 超窗和旧 preview 历史策略。
+- Q3 已确认：raw trajectory 完整保存，仅 `refetchable` 成功 result 可在 Prompt projection 中减量。
+- 等待用户回答 Q4：安全投影后最新完整 turn 仍超窗的错误语义。
+- 后续仍需确认旧 preview 历史策略。
 - 未创建产品红测或实施重构，符合“设计确认前零抢跑”。
 
 ## 恢复方式
 
-读取 `01-requirements.md`、`02-current-state.md`、`03-design.md`、`04-verification.md` 及 `evidence/contextmanager-contracts.md`，从 `03-design.md` 的 Q3 继续 grilling。
+读取 `01-requirements.md`、`02-current-state.md`、`03-design.md`、`04-verification.md` 及 `evidence/contextmanager-contracts.md`，从 `03-design.md` 的 Q4 继续 grilling。
 
 ## 回滚
 
