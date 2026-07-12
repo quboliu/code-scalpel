@@ -15,6 +15,10 @@ type CompletionRequest struct {
 	UserPrompt   string
 	History      []Message // Optional conversation history (inserted between system and user prompts)
 	MaxTokens    int       // Optional per-request output token cap; zero uses provider default
+	// Temperature is an optional per-request sampling temperature; zero uses
+	// the provider's client-level default. DSL generation/repair callers pin
+	// this low (0.2) — syntax-strict output degrades fast at high temperature.
+	Temperature float64
 }
 
 // StreamCallback is called for each token during streaming completion.

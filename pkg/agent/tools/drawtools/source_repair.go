@@ -91,6 +91,7 @@ func completeGeneralSourceOnce(ctx context.Context, llm agent.CompletionProvider
 		SystemPrompt: systemPrompt,
 		UserPrompt:   userPrompt,
 		MaxTokens:    generationMaxOutputTokens,
+		Temperature:  generationTemperature,
 	})
 	if err != nil {
 		return "", err

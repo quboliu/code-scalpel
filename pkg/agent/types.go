@@ -45,6 +45,10 @@ type CompletionRequest struct {
 	// drawio mxXML …) must raise it above the 4000-token global default, or
 	// large outputs get length-truncated into half-finished source.
 	MaxTokens int
+	// Temperature is an optional per-request sampling temperature; zero uses
+	// the provider default. DSL generation/repair pins this low (0.2) —
+	// syntax-strict output degrades fast at high temperature.
+	Temperature float64
 }
 
 // CompletionResult is a simplified LLM response.

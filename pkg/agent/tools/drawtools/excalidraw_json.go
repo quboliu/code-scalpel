@@ -676,6 +676,7 @@ func editExcalidrawSkeletonDirect(ctx context.Context, llm agent.CompletionProvi
 		SystemPrompt: sys,
 		UserPrompt:   user,
 		MaxTokens:    generationMaxOutputTokens,
+		Temperature:  generationTemperature,
 	})
 	if err != nil {
 		return "", err

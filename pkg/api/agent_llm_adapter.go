@@ -36,6 +36,7 @@ func (a agentLLMAdapter) Complete(ctx context.Context, req agent.CompletionReque
 		SystemPrompt: req.SystemPrompt,
 		UserPrompt:   req.UserPrompt,
 		MaxTokens:    req.MaxTokens,
+		Temperature:  req.Temperature,
 	})
 	if err != nil {
 		return nil, err

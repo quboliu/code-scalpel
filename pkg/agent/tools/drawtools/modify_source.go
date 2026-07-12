@@ -147,6 +147,10 @@ func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (an
 	sys := PromptCommon +
 		"\n本次任务是「增量修改」：保持原 DSL 风格 / 命名 / 缩进，只做指令要求的最小改动。" +
 		"\n返回完整的新源码，不要 diff 格式。" +
+		"\n\n最小改动示例——指令「把 B 的标签改成审核」：" +
+		"\n修改前：\n  A[提交] --> B[检查]\n  B --> C[归档]" +
+		"\n修改后：\n  A[提交] --> B[审核]\n  B --> C[归档]" +
+		"\n只动被点名的部分；其余行（含空白、缩进、样式）逐字保留，不要顺手重构或重排。\n" +
 		EngineCheatsheet(engine)
 	user := fmt.Sprintf(
 		"当前源码：\n%s\n\n修改指令：\n%s\n\n请输出修改后的完整 %s 源码，不要 markdown 围栏。",

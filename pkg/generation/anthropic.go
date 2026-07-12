@@ -128,12 +128,16 @@ func (c *AnthropicClient) Complete(ctx context.Context, req CompletionRequest) (
 	if maxTokens <= 0 {
 		maxTokens = c.maxTokens
 	}
+	temperature := c.temperature
+	if req.Temperature > 0 {
+		temperature = req.Temperature
+	}
 	payload := anthropicRequest{
 		Model:       c.resolveModel(req.Model),
 		MaxTokens:   maxTokens,
 		System:      req.SystemPrompt,
 		Messages:    []anthropicMessage{{Role: "user", Content: userContent}},
-		Temperature: c.temperature,
+		Temperature: temperature,
 	}
 
 	resp, err := c.doRequest(ctx, payload)

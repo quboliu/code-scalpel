@@ -195,12 +195,16 @@ func (c *OpenAICompatibleClient) Complete(ctx context.Context, req CompletionReq
 	if maxTokens <= 0 {
 		maxTokens = c.maxTokens
 	}
+	temperature := c.temperature
+	if req.Temperature > 0 {
+		temperature = req.Temperature
+	}
 	payload := oaiChatRequest{
 		Model:       req.Model,
 		Messages:    msgs,
 		Stream:      false,
 		MaxTokens:   maxTokens,
-		Temperature: c.temperature,
+		Temperature: temperature,
 	}
 
 	parsed, err := c.doChat(ctx, payload)

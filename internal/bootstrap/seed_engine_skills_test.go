@@ -152,3 +152,16 @@ func TestEngineSkills_GraphvizPromptQuality(t *testing.T) {
 		}
 	}
 }
+
+// TestEngineSkills_PromptNonEmpty 单源化后所有引擎 skill 的 Prompt 必须非空
+// （防止 drawtools.EngineCheatsheet 引擎名拼错导致 seed 进空提示词）。
+func TestEngineSkills_PromptNonEmpty(t *testing.T) {
+	for _, sk := range engineSkills() {
+		if strings.TrimSpace(sk.Prompt) == "" {
+			t.Errorf("slug=%q: Prompt 为空——EngineCheatsheet 引擎名可能拼错", sk.Slug)
+		}
+		if len(sk.Prompt) < 500 {
+			t.Errorf("slug=%q: Prompt 仅 %d 字节，疑似退化为弱版速查", sk.Slug, len(sk.Prompt))
+		}
+	}
+}
