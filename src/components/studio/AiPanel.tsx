@@ -37,7 +37,14 @@ import {
   buildSelectionAnchor,
 } from '@/lib/studio/docCreation'
 import DocDiff from '@/components/studio/editors/DocDiff'
-import { AtSign, ChevronsRight } from 'lucide-react'
+import {
+  listDrawConversations,
+  getDrawConversation,
+  deleteDrawConversation,
+  projectConversationMessages,
+  type DrawConversationHead,
+} from '@/lib/studio/drawConversations'
+import { AtSign, ChevronsRight, History, Plus, Trash2 } from 'lucide-react'
 
 export type ChatReference = { id: string; name: string; content: string }
 
@@ -47,6 +54,23 @@ export type ChatReference = { id: string; name: string; content: string }
    一键应用/忽略 → re-render; visual boards come back as a textual suggestion. Degrades to
    an echo when the backend edit endpoint isn't deployed yet. Reminds the user when no
    vision model is configured (images can't be parsed/used). */
+
+/* 每个文件最近活跃的 conversation_id（SPA 会话内缓存；服务端为真源，刷新后经
+   list 端点恢复）。值可能指向尚未在服务端建头的新会话（/clear 或「新会话」后
+   未发言）——恢复逻辑将其视为用户刻意的空白会话，不回退到旧会话。 */
+const lastConvByNode = new Map<string, string>()
+
+function formatConvTime(iso: string | undefined, zh: boolean): string {
+  const t = iso ? new Date(iso).getTime() : NaN
+  if (!Number.isFinite(t)) return ''
+  const mins = Math.max(0, Math.round((Date.now() - t) / 60000))
+  if (mins < 1) return zh ? '刚刚' : 'just now'
+  if (mins < 60) return zh ? `${mins} 分钟前` : `${mins}m ago`
+  const hours = Math.round(mins / 60)
+  if (hours < 24) return zh ? `${hours} 小时前` : `${hours}h ago`
+  const days = Math.round(hours / 24)
+  return zh ? `${days} 天前` : `${days}d ago`
+}
 
 const QUICK = [
   { en: 'Polish', zh: '润色' },
@@ -116,6 +140,8 @@ export default function AiPanel({
   const [busy, setBusy] = useState(false)
   const [backendUp, setBackendUp] = useState(false)
   const [convId, setConvId] = useState(() => createUuidV4())
+  const [convList, setConvList] = useState<DrawConversationHead[]>([])
+  const [historyOpen, setHistoryOpen] = useState(false)
 
   // in-flight 流的生命周期锚：controller 用于切文件/卸载时中断；nodeIdRef 让
   // 迟到的流写入能核对「任务发起时的文件」——不匹配就丢弃，杜绝跨文件污染
@@ -130,7 +156,11 @@ export default function AiPanel({
   }, [node?.id])
 
   const handleComposerClear = useCallback((): boolean => {
-    setConvId(createUuidV4())
+    const fresh = createUuidV4()
+    setConvId(fresh)
+    // /clear = 归档并新建：旧会话留在服务端历史列表可随时切回；缓存指向新会话，
+    // 切走再切回不会立刻复活旧会话。
+    if (nodeIdRef.current) lastConvByNode.set(nodeIdRef.current, fresh)
     setMessages([])
     setInput('')
     setComposerCommand(null)
@@ -184,15 +214,47 @@ export default function AiPanel({
     onBusyChange?.(nextBusy)
   }
 
-  // Fresh conversation + cleared chat when switching files. Abort any in-flight
-  // stream first: the old file's generation must never keep running (busy 锁死)
-  // nor land on the new file's canvas (D-1/D-6).
+  // 切文件：先中断 in-flight 流（D-1/D-6 安全语义原样保留——旧文件的生成绝不
+  // 落到新文件画布、busy 不锁死），然后走方案 C 会话恢复：会话是一等实体、
+  // 锚定文件，优先恢复该文件最近活跃会话（服务端为真源，N-1/N-2），无历史才
+  // 保持全新会话。恢复只回放聊天，绝不写画布（画布真源 = 文件当前源码）。
   useEffect(() => {
     abortRef.current?.abort()
     abortRef.current = null
     setConvId(createUuidV4())
     setMessages([])
+    setConvList([])
+    setHistoryOpen(false)
     setPanelBusy(false)
+    const nodeId = node?.id
+    const dsId = diagramSetIdForDrawAgent(node)
+    if (!nodeId || !dsId) return
+    let alive = true
+    ;(async () => {
+      try {
+        const heads = await listDrawConversations(dsId, 20)
+        if (!alive || nodeIdRef.current !== nodeId || abortRef.current) return
+        setConvList(heads)
+        const cached = lastConvByNode.get(nodeId)
+        // 缓存指向的会话在服务端无头行（/clear 或新会话后未发言）= 用户刻意的
+        // 空白会话，不回退到旧会话。
+        if (cached && !heads.some((h) => h.id === cached)) return
+        const target = cached ?? heads[0]?.id
+        if (!target) return
+        const { messages: rows } = await getDrawConversation(target)
+        if (!alive || nodeIdRef.current !== nodeId || abortRef.current) return
+        const projected = projectConversationMessages(rows)
+        if (!projected.length) return
+        setConvId(target)
+        lastConvByNode.set(nodeId, target)
+        setMessages(projected)
+      } catch {
+        /* 读取失败静默降级为全新会话——绝不阻塞面板可用性 */
+      }
+    })()
+    return () => {
+      alive = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node?.id])
 
@@ -283,6 +345,8 @@ export default function AiPanel({
     // 本次任务与发起时的文件绑定：controller 供切文件/卸载中断；canWrite 拦截
     // 迟到写入——文件切走后，旧任务的任何画布写都丢弃（D-1 跨文件污染）。
     const taskNodeId = node.id
+    // 发送即认领：本文件最近活跃会话指向当前 convId（切走再切回可恢复，N-2）。
+    lastConvByNode.set(taskNodeId, convId)
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
@@ -541,8 +605,66 @@ export default function AiPanel({
     setMessages((m) => m.map((x, idx) => (idx === i ? { ...x, editedSource: null } : x)))
   }
 
+  // —— 会话切换器（方案 C：一文件多会话，历史可切回）——
+  async function openHistory() {
+    const next = !historyOpen
+    setHistoryOpen(next)
+    if (next && node) {
+      const dsId = diagramSetIdForDrawAgent(node)
+      if (!dsId) return
+      try {
+        setConvList(await listDrawConversations(dsId, 20))
+      } catch {
+        /* 列表刷新失败保留旧列表 */
+      }
+    }
+  }
+
+  async function switchConversation(target: string) {
+    if (!node || busy || target === convId) {
+      setHistoryOpen(false)
+      return
+    }
+    const nodeId = node.id
+    try {
+      const { messages: rows } = await getDrawConversation(target)
+      if (nodeIdRef.current !== nodeId) return
+      setConvId(target)
+      lastConvByNode.set(nodeId, target)
+      setMessages(projectConversationMessages(rows))
+      setHistoryOpen(false)
+    } catch (e) {
+      setMessages((m) => [...m, { role: 'assistant', text: 'Error: ' + (e instanceof Error ? e.message : String(e)) }])
+    }
+  }
+
+  function startNewConversation() {
+    if (busy) return
+    const fresh = createUuidV4()
+    setConvId(fresh)
+    setMessages([])
+    if (node?.id) lastConvByNode.set(node.id, fresh)
+    setHistoryOpen(false)
+  }
+
+  async function removeConversation(id: string) {
+    try {
+      await deleteDrawConversation(id)
+      setConvList((l) => l.filter((c) => c.id !== id))
+      if (id === convId && !busy) {
+        const fresh = createUuidV4()
+        setConvId(fresh)
+        setMessages([])
+        if (node?.id) lastConvByNode.set(node.id, fresh)
+      }
+    } catch {
+      /* 删除失败静默；列表保持原样 */
+    }
+  }
+
   const currentFamily = node ? familyOf(fileTypeOf(node)) : 'markdown'
   const showNoVisionNotice = currentFamily === 'visual' && annotations.length > 0 && !visionAvailable
+  const conversationCapable = !!node && currentFamily !== 'markdown' && !!diagramSetIdForDrawAgent(node)
 
   // task 202607050629：项目空间文件无 document/diagram_set id，doc-creation 与
   // draw-agent 两条创作链路都挂不上——面板降级为说明，不给可发送的假入口。
@@ -593,6 +715,68 @@ export default function AiPanel({
             <span className={`h-1.5 w-1.5 rounded-full ${backendUp ? 'bg-emerald-500' : 'bg-gray-300'}`} />
             {backendUp ? (zh ? '在线' : 'Online') : zh ? '离线' : 'Offline'}
           </span>
+          {conversationCapable && (
+            <span className="relative">
+              <button
+                data-testid="conv-history-btn"
+                onClick={openHistory}
+                className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                title={zh ? '会话历史' : 'Conversation history'}
+              >
+                <History size={14} />
+              </button>
+              {historyOpen && (
+                <>
+                  <span className="fixed inset-0 z-20" onClick={() => setHistoryOpen(false)} />
+                  <span
+                    data-testid="conv-history-panel"
+                    className="absolute right-0 top-7 z-30 block w-64 rounded-xl border border-gray-200 bg-white p-1.5 text-left shadow-lg dark:border-gray-700 dark:bg-gray-900"
+                  >
+                    <button
+                      data-testid="conv-new-btn"
+                      onClick={startNewConversation}
+                      className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      <Plus size={12} />
+                      {zh ? '新会话' : 'New conversation'}
+                    </button>
+                    <span className="block max-h-64 overflow-y-auto">
+                      {convList.length === 0 && (
+                        <span className="block px-2 py-2 text-[11px] font-normal text-gray-400">
+                          {zh ? '此文件暂无历史会话' : 'No conversation history for this file'}
+                        </span>
+                      )}
+                      {convList.map((c) => (
+                        <span
+                          key={c.id}
+                          data-testid="conv-history-item"
+                          data-conv-id={c.id}
+                          data-active={c.id === convId ? 'true' : 'false'}
+                          className={`group flex items-center gap-1.5 rounded-lg px-2 py-1.5 ${c.id === convId ? 'bg-emerald-50 dark:bg-emerald-950/30' : 'hover:bg-gray-50 dark:hover:bg-gray-800'}`}
+                        >
+                          <button onClick={() => switchConversation(c.id)} className="min-w-0 flex-1 text-left">
+                            <span className="block truncate text-[12px] font-normal text-gray-700 dark:text-gray-200">
+                              {c.title || (zh ? '未命名会话' : 'Untitled')}
+                            </span>
+                            <span className="block text-[10px] font-normal text-gray-400">
+                              {formatConvTime(c.last_message_at || c.created_at, zh)}
+                            </span>
+                          </button>
+                          <button
+                            onClick={() => removeConversation(c.id)}
+                            className="hidden flex-none rounded p-0.5 text-gray-400 hover:text-rose-500 group-hover:block"
+                            title={zh ? '删除会话' : 'Delete conversation'}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </span>
+                      ))}
+                    </span>
+                  </span>
+                </>
+              )}
+            </span>
+          )}
           {onCollapse && (
             <button
               onClick={onCollapse}
