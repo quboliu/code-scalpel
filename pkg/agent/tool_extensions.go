@@ -22,6 +22,40 @@ type ToolWithActivity interface {
 	GetActivityDescription(input map[string]any) string
 }
 
+// ToolResultPromptRetention describes how a tool result may be projected into
+// an LLM prompt. Raw tool result persistence is always lossless and is not
+// controlled by this value.
+type ToolResultPromptRetention string
+
+const (
+	// ToolResultPromptRetentionRawFull keeps the complete raw result in prompts.
+	// It is the fail-safe default for every tool.
+	ToolResultPromptRetentionRawFull ToolResultPromptRetention = "raw_full"
+
+	// ToolResultPromptRetentionRefetchable allows prompt projection to replace
+	// older result content with a compact reference because the tool can fetch it
+	// again. The projection policy decides when and how to perform that reduction.
+	ToolResultPromptRetentionRefetchable ToolResultPromptRetention = "refetchable"
+)
+
+// ToolWithResultPromptRetention is an optional capability for tools whose
+// results can be fetched again. Read-only execution does not imply
+// refetchability and must never be used to infer this capability.
+type ToolWithResultPromptRetention interface {
+	Tool
+	ResultPromptRetention() ToolResultPromptRetention
+}
+
+// ResultPromptRetentionFor returns the fail-safe prompt retention for a tool.
+// Only an explicit, valid refetchable declaration permits prompt reduction.
+func ResultPromptRetentionFor(tool Tool) ToolResultPromptRetention {
+	retentionTool, ok := tool.(ToolWithResultPromptRetention)
+	if ok && retentionTool.ResultPromptRetention() == ToolResultPromptRetentionRefetchable {
+		return ToolResultPromptRetentionRefetchable
+	}
+	return ToolResultPromptRetentionRawFull
+}
+
 // ToolDestructive is an optional interface for tools that can perform
 // irreversible operations (delete, overwrite, send).
 type ToolDestructive interface {

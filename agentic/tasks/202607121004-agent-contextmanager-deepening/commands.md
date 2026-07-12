@@ -79,6 +79,60 @@ task-id：`202607121004-agent-contextmanager-deepening`
 | 72 | `git push origin main` + `write_stdin` + pre-push `make gate` | 推送本轮安全文档提交 | 成功；vet、lint 0 issues、build、全量 tests 与 coverage 45.9% 通过，`1f05720` 已推送至 `origin/main` |
 | 73 | 本次 `functions.exec` → `apply_patch` + `git diff --check` + `git commit` | 回填 72 号实际推送结果并创建账本收口提交 | 成功 |
 | 74 | `git push origin main` + pre-push `make gate` | 推送账本收口提交 | 成功 |
+| 75 | 用户确认 + `update_plan` | 记录 Q4 推荐获批并切换到契约红测、ContextSession、cutover、验证计划 | 成功 |
+| 76 | `sed -n improve-codebase-architecture/SKILL.md` + 后端 `AGENTS.md`/`git status`/`git log` | 恢复架构语言、实施纪律与干净基线 | 成功；`main` 对齐 `origin/main` |
+| 77 | `collaboration.followup_task` ×3 | 并行设计契约红测、最小 cutover 与 HistoryPort/raw result 原子语义 | 成功；contracts 已先返回，其余进行中 |
+| 78 | `nl` 读取任务 `02/03/05` | 确认现状、已批设计与实施前置 | 成功 |
+| 79 | 后端多批 `rg`/`nl` 读取 messages/types/tool、loop/round/engine/runtime builder、context window/provider/token tracker/config、ConversationStore/model、tests、Compactor 与 ToolResultManager | 冻结 Interface 所需类型、生产调用顺序、预览污染点、CAS 缺口和可复用 fixture | 成功；一批聚合输出截断后已定点补读；一次 `nl internal/config/agent.go` 因文件不存在失败，随后定位到 `internal/config/config.go` |
+| 80 | `collaboration.wait_agent` | 等待实施前三路结果 | 一次 10s 超时；contracts 稍后返回红测建议 |
+| 81 | 本次 `functions.exec` → `apply_patch` | 记录实施授权、确认 Q4/Q5、冻结 Interface/CAS/raw-result 实施形状并回填命令账本 | 成功 |
+| 82 | `sed -n` 读取 architecture skill、`git status`、任务设计与核心 Agent 源码；多次 `collaboration.followup_task/wait_agent/send_message` | 恢复实施上下文并并行切分契约、CAS、retention 三组工作 | 成功；多次 10s wait 超时已如实记录 |
+| 83 | 多批 `sed`/`rg` 读取 `loop.go`、`round.go`、`engine.go`、runtime builder、ConversationStore、provider registry、Tool registry 与旧 compactor | 冻结 consumer Interface、production Adapter 及 cutover 顺序 | 成功；一次读取不存在的 `pkg/agent/contextmanager/compactor.go` 失败，随后用 `rg --files` 定位 `compact.go` |
+| 84 | `apply_patch` 重建 `pkg/agent/context_manager.go`，并切换 Engine/AgentLoop/round/runtime builder | 建立 `ContextManager.Open -> ContextSession.Record/Prepare` Seam，移除 loop 对旧 phase/order 的知识 | 成功 |
+| 85 | contracts 子代理的 `rg`/`sed`/`apply_patch`/`gofmt`/`go test` 组 | 新增 full-envelope、mid-turn pairing、overflow-once、no-progress 与 refetchable batch 红测 | 成功；首轮被并行编译中间态阻断，两个 helper 少 `}` 的语法错误已修正，随后精确红于 production Adapter 未实现 |
+| 86 | design 子代理的 Store/CAS `rg`/`nl`/`apply_patch`/`gofmt`/定向 `go test` | 实现 `LoadTrajectory`、expected-leaf CAS append、atomic tail replacement 与并发契约 | 成功；一次读取不存在的 `tool_registry.go` 失败后定位 `registry.go`；重复 `ErrHistoryConflict` 在并行对齐后移除 |
+| 87 | current 子代理的 Tool capability `rg`/`nl`/`apply_patch`/`gofmt`/`go test` | 实现显式 `raw_full`/`refetchable` retention，未知与非法声明 fail-closed | 成功；`pkg/agent` 与子包测试通过 |
+| 88 | `apply_patch` 新增 `contextmanager/session.go`、raw-first tool path、tool_search 配对、per-run metrics 与 production wiring | 实现完整 Prompt 计数、自动摘要、同 run recovery、raw record 与 boundary journal | 成功 |
+| 89 | `gofmt` + `go test ./pkg/agent ./pkg/agent/contextmanager -count=1` 多轮 | 跑红绿循环 | 首轮编译红于 PromptCounter 签名与旧测试 API；第二轮行为红于旧 preview 期望及无 user fixture；修正后两包通过 |
+| 90 | `apply_patch` 删除旧 `CompactStrategy`/Micro/Snip/Truncate/ContextWindowManager/ToolResultManager 及只锁旧实现的 tests/bench；历史 evidence 加显式 build tag | 消除会产生 orphan/preview 的第二条决策链 | 成功 |
+| 91 | `go test ./... -count=1` + `functions.wait` | 首轮全仓编译与测试 | 失败；删除旧 test helper 后 `tool_result_budget_test.go` 缺 `longString` |
+| 92 | `apply_patch` 移除已无 caller 的 `tool_result_budget.go/test`；`gofmt`、`git diff --check`、定向 tests | 完成 raw-only cutover 并修复编译面 | 成功 |
+| 93 | `go test ./... -count=1` + 两次 `write_stdin` | 完整后端测试 | 成功；全包通过 |
+| 94 | contracts 子代理的 durable `sed`/`rg`/`apply_patch`/`gofmt`/`go test` | 新增 raw 全量落库、dirty tail 分支、中段损坏、跨重启 boundary/pairing、cancel-no-write 契约 | 成功；5 项定向与 contextmanager 全包通过 |
+| 95 | current/design 子代理的 cutover 二审：多批 `nl`/`rg`/`git diff`、race test、一次性 SQLite probe/gdb/GOMAXPROCS 隔离 | 找真实恢复、并发、subagent 与 round 缺口 | 成功；记录了临时共享工作树中 mid-turn 红灯，定向 `-count=20`、debug build 与 GOMAXPROCS 1/8 复核后确认为并行编辑窗口，最终稳定全绿；临时二进制/probe 已删 |
+| 96 | `apply_patch` + 契约测试 | 修正 recovery 不消耗 `MaxSteps`、`Request.MaxTokens` reserve、CAS-safe legacy append、soft/hard 语义 | 成功 |
+| 97 | design 子代理的一次性 review probes + `session_recovery_test.go` | 复现并固化 user-only/tool-result-last tail、durable topology、cancel breaker、CAS reload | probes 按预期先红，产品修正后 5/5 绿；probe 已删 |
+| 98 | `apply_patch` + `gofmt` + 定向 `go test` | 实现完整 turn completion validator、durable 非 image 同构、conflict reload、cancel/conflict 不误开 breaker | 成功 |
+| 99 | `apply_patch` + tests | 保留低于 hard limit 的单一当前 query，soft 只触发而不变成硬失败线 | 成功 |
+| 100 | `apply_patch` + tests | 子 Agent 继承 middleware/safety/hooks/flags/provider registry 与 actor/sidechain identity，仍保持独立 in-memory trajectory | 成功 |
+| 101 | `apply_patch` + `gofmt` + `go test ./pkg/agent ./pkg/agent/contextmanager -count=1` | 新增 tool_search 一一配对/延迟定义与 subagent runtime 契约并复核核心包 | 成功 |
+| 102 | 本次 `apply_patch` | 将三份实施阶段子账本归并为 82–101 号完整调用组并删除临时账本 | 成功 |
+| 103 | `apply_patch` 更新 `CONTEXT.md`、`update_plan` | 将领域词义从“待迁移”改为已 cutover，进入最终验证 | 成功 |
+| 104 | `go test -race ./pkg/agent ./pkg/agent/contextmanager -count=1` + `write_stdin` | 验证 per-run state、CAS 与 ContextSession 并发 | 成功；`pkg/agent` 3.554s，`contextmanager` 1.202s |
+| 105 | `make gate` + `write_stdin` | 完整仓库门禁 | 首轮失败；lint 拦下 4 处测试文案 `cancelled` 拼写，一条已不存在 `gate-backend` 路径 warning 不计 issue |
+| 106 | `apply_patch` 修正拼写；`gofmt -w ... && make gate` + 多次 `write_stdin` | 修正 lint 并完整重跑 | 成功；vet、lint 0 issues、build、全量 tests 通过，coverage 46.2%（floor 45%）；该调用使用了一次 shell `&&`，已如实记录 |
+| 107 | `docker compose ps/config`、Makefile/compose 读取 | 确认只替换 `:8080` backend server 的部署边界 | 成功；未触碰 `:3000` |
+| 108 | `docker compose build server` + `write_stdin`；`docker compose up -d --no-deps server` + `write_stdin` | 构建并只替换 server 容器 | 成功；image `code-scalpel-server:latest`，container 启动 |
+| 109 | `docker compose ps server`、`sleep 20`、`functions.wait`、server logs | 等待健康并排查 migration/启动 | 成功；container `healthy`，migrations 42 skipped/0 applied，`:8080` listening |
+| 110 | `rg` 定位真实 smoke 与过期 advisor 路由；`apply_patch`、`bash -n` | 修正 smoke 为 Cody 并加入同 conversation replay | 成功 |
+| 111 | `scripts/agent-loop-smoke.sh` + 多次 `write_stdin` | 打真实 deployed LLM/Agent/tool/SSE 用户路径 | 成功；public Cody、authenticated tool loop、durable 续问均通过，token 仅 shell 变量且未回显 |
+| 112 | 三次 PostgreSQL 只读 `docker compose exec ... psql` 对账 | 确认 deployed Conversation raw/pairing | 成功；第一次得 `6|2|1|10663`，发现 LIKE 把 `tool_use_id` 当 use；第二次 JSON path 受 lateral block 重复得 `2|1|9410`；第三次用 distinct message 纠正为 `1|1|9410` |
+| 113 | deployed `curl` health/auth 与 `docker compose logs --since=5m server` | 验证健康、JWT 与运行日志 | 成功；health 200、无 JWT config 401；日志无 ContextSession/CAS/panic 错误，输出因 405 行被工具截断，已读到完整验收时段 |
+| 114 | 本次 `apply_patch` | 更新 01/03/04/05 与命令账本为已实施、验证、部署状态 | 成功 |
+| 115 | `git status --short && git diff --check && git diff --stat && git log -3` | 最终工作树、空白错误、变更规模与 commit 格式审计 | 成功；无 whitespace 错误，变更范围仅在本任务与 Agent 后端 |
+| 116 | `rg` TokenStats/账本/交付语义与 `tail commands.md` | 核对评审遗留的共享 tracker 注释及账本尾部 | 成功；发现 `TokenStats` 仍误称“current session” |
+| 117 | `wc -l commands.md && nl -ba commands.md | tail -n 120` | 定位主账本与合并后子代理账本边界 | 成功；主账本在第 121 行结束，后续为原样保留的子代理记录 |
+| 118 | `nl -ba commands.md | sed -n '120,172p'` | 精确确认主账本插入点 | 成功 |
+| 119 | 本次 `apply_patch` | 将 `TokenStats` 注释改为进程生命期聚合观测语义，并补记最终审计调用 | 成功 |
+| 120 | `rg -n 'NewContextWindowManager\|SnipStrategy\|ToolResultManager\|SetCompactor\|SetConversationMemory' pkg --glob '*.go'` | 删除测试：确认 legacy 策略与旧 wiring 已无 Go 参考 | 成功；`rg` 以 1 退出，符合预期的零命中 |
+| 121 | `rg --files ... | rg 'review_probe\|commands-agent'` | 确认临时评审 probe 与子代理独立账本已清理 | 成功；`rg` 以 1 退出，符合预期的零命中 |
+| 122 | 本次 `apply_patch` | 补记 legacy 符号与临时文件清理审计 | 成功 |
+| 123 | `git diff --check` | 暂存前再次检查 whitespace | 成功；零输出 |
+| 124 | `git add -A` | 暂存完整 ContextSession 切换、测试、文档与删除项 | 成功 |
+| 125 | `git diff --cached --check` | 检查 staged diff whitespace | 成功；零输出 |
+| 126 | `git diff --cached --stat` | 量化完整 staged 变更，包含新建文件 | 成功；47 文件，3553 insertions，3093 deletions |
+| 127 | `git diff --cached --name-status` | 逐文件审计 staged 范围 | 成功；仅本任务文档、Agent 后端、runtime builder 与 smoke 验收脚本 |
+| 128 | 本次 `apply_patch` | 回填暂存与 staged diff 审计结果 | 成功 |
 
 ## 子代理账本：current call graph
 

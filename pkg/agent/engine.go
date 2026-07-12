@@ -59,7 +59,7 @@ type Engine struct {
 	store        *SessionStore
 	cfg          config.AgentConfig
 	events       *broadcaster
-	contextMgr   *ContextManager
+	contextMgr   ContextManager
 	loop         *AgentLoop // Unified agent loop (native tool_use via streaming or batch)
 	featureFlags *FeatureFlags
 	hookMgr      *HookManager
@@ -119,7 +119,6 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 	loop.safetyClassifier = safetyClassifier
 	loop.permissionStore = permissionStore
 	loop.providerRegistry = registry
-	loop.contextWindowMgr.SetProviderRegistry(registry)
 
 	e := &Engine{
 		executor:     executor,
@@ -153,17 +152,19 @@ func (e *Engine) ProviderRegistry() *ProviderRegistry {
 	return e.registry
 }
 
-// SetConversationMemory wires the unified conversation store plus the windowing
-// and row-conversion closures into the underlying loop (ADR 0016 §六, task step
-// 0c). The closures are supplied by the API wiring layer over the
-// pkg/agent/contextmanager subpackage to avoid an import cycle. When unset, the
-// loop stays in legacy single-turn mode.
-func (e *Engine) SetConversationMemory(
-	store *ConversationStore,
-	windowFn func(history []Message) []Message,
-	toLLMFn func(rows []models.Message) []Message,
-) {
-	e.loop.SetConversationMemory(store, windowFn, toLLMFn)
+// SetContextManager installs the production Adapter for future agent runs.
+func (e *Engine) SetContextManager(manager ContextManager) {
+	if manager == nil {
+		return
+	}
+	e.contextMgr = manager
+	e.loop.SetContextManager(manager)
+}
+
+// SetConversationStore exposes the unified store to surface read adapters.
+// ContextSession owns all run-side trajectory writes.
+func (e *Engine) SetConversationStore(store *ConversationStore) {
+	e.loop.SetConversationStore(store)
 }
 
 // ConversationStore returns the unified conversation store wired into the loop, or
@@ -184,28 +185,14 @@ func (e *Engine) UseToolMiddleware(mw ToolMiddleware) {
 	}
 }
 
-// SetCompactor wires Phase 2 full compaction into the underlying loop (ADR 0016
-// §六). Optional and independent of SetConversationMemory; when unset the loop runs
-// pure Phase 1 windowing with no behavior change. The closures are supplied by the
-// API wiring layer over the pkg/agent/contextmanager subpackage to avoid an import
-// cycle.
-func (e *Engine) SetCompactor(
-	afterBoundaryFn func(history []Message) []Message,
-	compactFn func(ctx context.Context, history []Message) (boundary Message, recent []Message, ok bool, err error),
-	boundaryReplayFn func(history []Message) []Message,
-	maxFailures int,
-) {
-	e.loop.SetCompactor(afterBoundaryFn, compactFn, boundaryReplayFn, maxFailures)
-}
-
-// SummarizeHistory delegates to the loop's LLM-backed summarizer (Phase 2). It is
-// the default Summarizer the router wires into the contextmanager.Compactor.
+// SummarizeHistory delegates to the loop's LLM-backed summarizer. It is the
+// Summarizer Adapter wired into the production ContextManager.
 func (e *Engine) SummarizeHistory(ctx context.Context, history []Message, systemPrompt string) (string, error) {
 	return e.loop.SummarizeHistory(ctx, history, systemPrompt)
 }
 
 // Loop returns the AgentLoop for direct access if needed.
-// TokenStats returns the current session's token usage breakdown.
+// TokenStats returns process-lifetime aggregate usage for observability only.
 func (e *Engine) TokenStats() map[string]any {
 	tracker := e.loop.tokenTracker
 	totalIn, totalOut := tracker.TotalTokens()

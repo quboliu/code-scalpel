@@ -109,41 +109,16 @@ func (r *Router) registerAgentRuntime(rg *gin.RouterGroup, deps agentRuntimeDeps
 	r.agentEngine = agentEngine
 
 	convStore := agent.NewConversationStore(r.db)
-	convBudget := contextmanager.Budget{
+	agentEngine.SetConversationStore(convStore)
+	agentEngine.SetContextManager(contextmanager.NewManager(contextmanager.Options{
+		Store:         convStore,
 		ContextLimit:  r.cfg.Agent.ContextWindowSize,
 		OutputReserve: r.cfg.Agent.ReservedOutputTokens,
-		CompactBuffer: 25_000,
-	}
-	agentEngine.SetConversationMemory(
-		convStore,
-		func(history []agent.Message) []agent.Message {
-			return contextmanager.WindowToBudget(history, convBudget)
-		},
-		contextmanager.ToLLMMessages,
-	)
-
-	compactor := &contextmanager.Compactor{
-		Budget:           convBudget,
-		KeepRecentGroups: 4,
+		TokenBudget:   r.cfg.Agent.TokenBudget,
 		Summarize: func(ctx context.Context, older []agent.Message) (string, error) {
 			return agentEngine.SummarizeHistory(ctx, older, contextmanager.CompactSummaryInstructions)
 		},
-	}
-	agentEngine.SetCompactor(
-		contextmanager.MessagesAfterCompactBoundary,
-		func(ctx context.Context, history []agent.Message) (agent.Message, []agent.Message, bool, error) {
-			if !compactor.ShouldCompact(history) {
-				return agent.Message{}, nil, false, nil
-			}
-			res, err := compactor.Compact(ctx, history)
-			if err != nil {
-				return agent.Message{}, nil, false, err
-			}
-			return res.Boundary, res.Recent, res.Compacted, nil
-		},
-		contextmanager.BoundaryToReplayMessages,
-		3,
-	)
+	}))
 
 	deps.drawChatService.WithAgentEngine(agentEngine)
 	deps.docCreationService.WithDocAgentRunner(doccreationapi.NewEngineDocAgentRunner(agentEngine, r.cfg.Agent.MaxTimeout))

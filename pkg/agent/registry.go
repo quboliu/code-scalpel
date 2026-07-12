@@ -51,6 +51,16 @@ func (r *ToolRegistry) Get(name string) (Tool, bool) {
 	return t, ok
 }
 
+// ResultPromptRetention returns a registered tool's prompt-retention
+// capability. Unknown tools return the fail-safe raw-full value with ok=false.
+func (r *ToolRegistry) ResultPromptRetention(name string) (retention ToolResultPromptRetention, ok bool) {
+	tool, ok := r.Get(name)
+	if !ok {
+		return ToolResultPromptRetentionRawFull, false
+	}
+	return ResultPromptRetentionFor(tool), true
+}
+
 // List returns all registered tools in registration order.
 func (r *ToolRegistry) List() []Tool {
 	r.mu.RLock()

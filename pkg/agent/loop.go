@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +21,8 @@ import (
 // maxOutputTokensRecoveryLimit is how many times we auto-continue
 // when the LLM hits its output token limit mid-generation.
 const maxOutputTokensRecoveryLimit = 3
+
+const defaultAgentContextWindow = 200_000
 
 const (
 	listSkillsToolName = "list_skills"
@@ -231,7 +231,7 @@ type AgentLoop struct {
 	model      string
 	registry   *ToolRegistry
 	executor   ToolExecutor // Fallback executor for unregistered tools
-	contextMgr *ContextManager
+	contextMgr ContextManager
 	events     *broadcaster
 	store      *SessionStore
 	cfg        config.AgentConfig
@@ -239,8 +239,6 @@ type AgentLoop struct {
 	// P0/P1 enhancements
 	promptBuilder              *SystemPromptBuilder
 	tokenTracker               *TokenTracker
-	contextWindowMgr           *ContextWindowManager
-	resultMgr                  *ToolResultManager
 	dispatcher                 *ToolDispatcher   // registry-based dispatch with middleware
 	blockProjectScopedFallback bool              // project-scoped tools must use dispatcher when access middleware is active
 	featureFlags               *FeatureFlags     // runtime feature switches (set by Engine)
@@ -250,77 +248,22 @@ type AgentLoop struct {
 	permissionStore            *PermissionStore  // user permission checks (set by Engine)
 	providerRegistry           *ProviderRegistry // multi-LLM provider registry (set by Engine)
 
-	// Unified conversation memory (ADR 0016 §一/二/六, task step 0c). When
-	// convStore + windowFn + toLLMFn are all set AND the request carries a
-	// conversation_id, the loop loads prior history, windows it to budget, and
-	// prepends it before the current query; it also persists every produced
-	// message (user / assistant(+tool_use) / tool_result) back to the store as
-	// the full-fidelity replay source. All three are injected from the API
-	// wiring layer (router.go) to avoid an import cycle with the
-	// pkg/agent/contextmanager subpackage — windowFn/toLLMFn are thin closures
-	// over contextmanager.WindowToBudget / ToLLMMessages.
+	// The store reference remains only for surface read adapters. ContextSession
+	// owns trajectory loading, recording, projection, and compaction writes.
 	convStore *ConversationStore
-	windowFn  func(history []Message) []Message
-	toLLMFn   func(rows []models.Message) []Message
-
-	// Phase 2 compaction (ADR 0016 §六). Optional — when nil the loop stays on pure
-	// Phase 1 windowing with zero behavior change. Injected from router.go over the
-	// contextmanager subpackage (loop stays import-cycle-free). All three are thin
-	// closures over contextmanager.{MessagesAfterCompactBoundary, Compactor, …}:
-	//   - afterBoundaryFn slices a loaded history to start at the last compact
-	//     boundary (CC getMessagesAfterCompactBoundary), so resume replays from the
-	//     summary rather than the whole already-summarized prefix.
-	//   - compactFn runs the over-budget check + cheap-model summarization; on
-	//     success it returns the boundary marker message + the kept-verbatim recent
-	//     turn groups; ok=false means "fall back to windowing".
-	//   - boundaryReplayFn rewrites compact_boundary blocks into a plain text user
-	//     message so the summary actually reaches the model (the provider's text
-	//     extractor ignores the compact_boundary block type otherwise).
-	afterBoundaryFn   func(history []Message) []Message
-	compactFn         func(ctx context.Context, history []Message) (boundary Message, recent []Message, ok bool, err error)
-	boundaryReplayFn  func(history []Message) []Message
-	maxCompactFailure int
-	compactFailures   map[uuid.UUID]int
-	compactFailuresMu sync.Mutex
 }
 
-// SetConversationMemory injects the unified conversation store plus the windowing
-// and conversion closures (ADR 0016 §六). windowFn windows a loaded history to the
-// token budget without splitting tool_use↔tool_result pairs; toLLMFn converts
-// stored rows back into loop messages. Wired from router.go over the
-// pkg/agent/contextmanager subpackage to keep the loop free of that import.
-func (l *AgentLoop) SetConversationMemory(
-	store *ConversationStore,
-	windowFn func(history []Message) []Message,
-	toLLMFn func(rows []models.Message) []Message,
-) {
-	l.convStore = store
-	l.windowFn = windowFn
-	l.toLLMFn = toLLMFn
-}
-
-// SetCompactor wires Phase 2 full compaction (ADR 0016 §六). It is optional and
-// independent of SetConversationMemory: when left unset the loop runs pure Phase 1
-// windowing with zero behavior change. The three closures are thin wrappers over
-// the contextmanager subpackage (afterBoundary = MessagesAfterCompactBoundary,
-// compact = Compactor.ShouldCompact+Compact with an injected summarizer, replay =
-// boundary→text rewrite), supplied from router.go to keep the loop import-cycle-
-// free. maxFailures is the consecutive-failure circuit breaker (CC
-// MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES); <=0 defaults to 3.
-func (l *AgentLoop) SetCompactor(
-	afterBoundaryFn func(history []Message) []Message,
-	compactFn func(ctx context.Context, history []Message) (boundary Message, recent []Message, ok bool, err error),
-	boundaryReplayFn func(history []Message) []Message,
-	maxFailures int,
-) {
-	if maxFailures <= 0 {
-		maxFailures = 3
+// SetContextManager installs the Adapter used for future runs.
+func (l *AgentLoop) SetContextManager(manager ContextManager) {
+	if manager != nil {
+		l.contextMgr = manager
 	}
-	l.afterBoundaryFn = afterBoundaryFn
-	l.compactFn = compactFn
-	l.boundaryReplayFn = boundaryReplayFn
-	l.maxCompactFailure = maxFailures
-	l.compactFailures = make(map[uuid.UUID]int)
+}
+
+// SetConversationStore exposes the unified store to surface read adapters. Run
+// writes go through ContextSession rather than this reference.
+func (l *AgentLoop) SetConversationStore(store *ConversationStore) {
+	l.convStore = store
 }
 
 // NewAgentLoop creates a new agent loop.
@@ -331,29 +274,13 @@ func NewAgentLoop(
 	executor ToolExecutor,
 	store *SessionStore,
 	events *broadcaster,
-	contextMgr *ContextManager,
+	contextMgr ContextManager,
 	cfg config.AgentConfig,
 ) *AgentLoop {
 	tokenTracker := NewTokenTracker()
-
-	// Compact strategies in order of cheapness: micro → snip → truncate → summarize
-	strategies := []CompactStrategy{
-		&MicroCompactStrategy{}, // time-decay on tool results (no LLM)
-		&SnipStrategy{},         // remove error results (no LLM)
-		&TruncateStrategy{KeepRecent: 6, MaxChars: 500},
-		&SummarizeStrategy{LLM: llm, Model: model}, // LLM-based summary (most expensive)
+	if contextMgr == nil {
+		contextMgr = NewContextManager(cfg.TokenBudget)
 	}
-
-	cwCfg := DefaultContextWindowConfig()
-	if cfg.ContextWindowSize > 0 {
-		cwCfg.ContextWindowSize = cfg.ContextWindowSize
-	}
-	if cfg.ReservedOutputTokens > 0 {
-		cwCfg.ReservedOutputTokens = cfg.ReservedOutputTokens
-	}
-
-	resultLimits := DefaultToolResultLimits()
-	storePath := filepath.Join(os.TempDir(), "code-scalpel", "tool-results")
 
 	// Build dispatcher with cross-cutting middleware
 	dispatcher := NewToolDispatcher(registry)
@@ -361,19 +288,17 @@ func NewAgentLoop(
 	// HookMiddleware is added per-session in runNativeToolUse (needs SessionID)
 
 	return &AgentLoop{
-		llm:              llm,
-		model:            model,
-		registry:         registry,
-		executor:         executor,
-		contextMgr:       contextMgr,
-		events:           events,
-		store:            store,
-		cfg:              cfg,
-		promptBuilder:    NewSystemPromptBuilder(),
-		tokenTracker:     tokenTracker,
-		contextWindowMgr: NewContextWindowManager(cwCfg, tokenTracker, strategies),
-		resultMgr:        NewToolResultManager(resultLimits, storePath),
-		dispatcher:       dispatcher,
+		llm:           llm,
+		model:         model,
+		registry:      registry,
+		executor:      executor,
+		contextMgr:    contextMgr,
+		events:        events,
+		store:         store,
+		cfg:           cfg,
+		promptBuilder: NewSystemPromptBuilder(),
+		tokenTracker:  tokenTracker,
+		dispatcher:    dispatcher,
 	}
 }
 
@@ -458,194 +383,53 @@ func (l *AgentLoop) RunFreeFormWithImages(ctx context.Context, sessionID uuid.UU
 	}
 }
 
-// convMemoryContext carries the resolved conversation handle for a store-backed
-// run. parentID tracks the current tip so each AppendMessage parents the next.
-type convMemoryContext struct {
-	convID      uuid.UUID
-	parentID    *uuid.UUID
-	isSidechain bool
-	agentID     string
+func conversationRefFromOptions(runID uuid.UUID, options map[string]string) ConversationRef {
+	ref := ConversationRef{
+		RunID:       runID,
+		Surface:     options["surface"],
+		AgentID:     options["agent_id"],
+		IsSidechain: options["is_sidechain"] == "true",
+	}
+	if ref.Surface == "" {
+		ref.Surface = "cody"
+	}
+	if parsed, err := uuid.Parse(options["conversation_id"]); err == nil {
+		ref.ConversationID = &parsed
+	}
+	if parsed, err := uuid.Parse(options["user_id"]); err == nil {
+		ref.UserID = &parsed
+	}
+	if parsed, err := uuid.Parse(options["entity_id"]); err == nil {
+		ref.EntityID = &parsed
+	}
+	return ref
 }
 
-// beginConversationMemory resolves the conversation for this request (gated on a
-// non-empty conversation_id option) and returns the prior history windowed to
-// budget, ready to PREPEND before the current query, plus a context handle to
-// persist subsequent messages. It returns (nil, nil) when memory is disabled or
-// not requested — callers then fall back to the legacy single-turn behavior with
-// zero regression.
-//
-// Gating (ADR 0016 §九, task step 0c): memory is active only when (a) the store +
-// closures are injected, (b) options carry a non-empty conversation_id, and (c)
-// options carry a parseable user_id. Any miss → (nil, nil), legacy path.
-func (l *AgentLoop) beginConversationMemory(options map[string]string) ([]Message, *convMemoryContext) {
-	if l.convStore == nil || l.windowFn == nil || l.toLLMFn == nil {
-		return nil, nil
-	}
-	// Conversation identity must be a real per-thread id (e.g. Conversation.ID).
-	// A non-UUID conversation_id (e.g. a legacy sentinel) has no thread identity →
-	// stay single-turn rather than collapse threads by coarse scope.
-	cid := options["conversation_id"]
-	if cid == "" {
-		return nil, nil
-	}
-	convID, err := uuid.Parse(cid)
-	if err != nil {
-		return nil, nil
-	}
-	userIDStr := options["user_id"]
-	if userIDStr == "" {
-		return nil, nil
-	}
-	userID, err := uuid.Parse(userIDStr)
-	if err != nil {
-		return nil, nil
-	}
-
-	surface := options["surface"]
-	if surface == "" {
-		surface = "cody"
-	}
-	var entityID *uuid.UUID
-	if eid := options["entity_id"]; eid != "" {
-		if parsed, err := uuid.Parse(eid); err == nil {
-			entityID = &parsed
+func (l *AgentLoop) effectiveContextLimit() int {
+	limit := l.cfg.ContextWindowSize
+	if l.providerRegistry != nil {
+		if entry, err := l.providerRegistry.ForComponent(ComponentLoop); err == nil && entry.ContextWindowSize > 0 {
+			limit = entry.ContextWindowSize
 		}
 	}
-
-	conv, err := l.convStore.GetOrCreateConversationByID(convID, surface, entityID, userID)
-	if err != nil {
-		slog.Warn("agent: conversation memory get-or-create failed, falling back to single-turn",
-			"surface", surface, "error", err)
-		return nil, nil
+	if limit <= 0 {
+		limit = defaultAgentContextWindow
 	}
-
-	// LoadHistory already returns loop-shaped []Message (oldest → newest),
-	// unmarshalling each stored row's content blocks via the 0a store. We then
-	// window it to budget; the standalone toLLMFn (contextmanager.ToLLMMessages)
-	// is retained for callers that need to convert raw models.Message rows.
-	loaded, err := l.convStore.LoadHistory(conv.ID)
-	if err != nil {
-		slog.Warn("agent: conversation memory load failed, falling back to single-turn",
-			"conversation_id", conv.ID.String(), "error", err)
-		// We can still persist this turn even if loading prior history failed.
-		return nil, &convMemoryContext{convID: conv.ID, parentID: conv.LeafID}
-	}
-
-	mc := &convMemoryContext{convID: conv.ID, parentID: conv.LeafID}
-
-	// Phase 2 (ADR 0016 §六): resume from the last compact boundary, then — if still
-	// over budget — summarize the older turn groups via the cheap model and persist a
-	// new boundary marker. All compaction is group-granular (never splits a
-	// tool_use↔tool_result pair). Pure Phase 1 windowing remains the final fallback,
-	// so behavior is unchanged when no compactor is wired.
-	if l.afterBoundaryFn != nil {
-		loaded = l.afterBoundaryFn(loaded)
-	}
-	loaded = l.maybeCompact(mc, loaded)
-
-	history := l.windowFn(loaded)
-	// Rewrite the compact_boundary block (if any survived windowing at the head) into
-	// a plain text message so the summary actually reaches the model — the provider's
-	// text extractor ignores the compact_boundary block type.
-	if l.boundaryReplayFn != nil {
-		history = l.boundaryReplayFn(history)
-	}
-	return history, mc
+	return limit
 }
 
-// maybeCompact runs Phase 2 compaction on a loaded history when a compactor is
-// wired. On a successful compaction it persists the boundary marker to the store
-// (so it survives restart and future loads resume after it) and returns
-// [boundary] ++ recent. The consecutive-failure circuit breaker (CC
-// MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES) stops retrying a conversation whose
-// compaction keeps failing, so we never spin in a doomed compact loop. Any miss
-// (no compactor, breaker tripped, not over budget, summarizer error) returns the
-// input untouched — Phase 1 windowing then handles the over-budget case.
-func (l *AgentLoop) maybeCompact(mc *convMemoryContext, loaded []Message) []Message {
-	if l.compactFn == nil || mc == nil {
-		return loaded
+func refetchableToolNames(registry *ToolRegistry) map[string]bool {
+	if registry == nil {
+		return nil
 	}
-	if l.compactFailureCount(mc.convID) >= l.maxCompactFailure {
-		slog.Warn("agent: compaction circuit breaker tripped, skipping compact",
-			"conversation_id", mc.convID.String(), "max_failures", l.maxCompactFailure)
-		return loaded
+	out := make(map[string]bool)
+	for _, name := range registry.Names() {
+		retention, ok := registry.ResultPromptRetention(name)
+		if ok && retention == ToolResultPromptRetentionRefetchable {
+			out[name] = true
+		}
 	}
-
-	boundary, recent, ok, err := l.compactFn(context.Background(), loaded)
-	if err != nil {
-		n := l.bumpCompactFailure(mc.convID)
-		slog.Warn("agent: compaction failed, falling back to windowing",
-			"conversation_id", mc.convID.String(), "consecutive_failures", n, "error", err)
-		return loaded
-	}
-	if !ok {
-		// Nothing to compact (under budget / nothing older than keep-recent). Not a
-		// failure — leave the breaker untouched.
-		return loaded
-	}
-
-	// Persist the boundary marker so resume/replay starts after it (落库, 跨重启存活).
-	l.persistMessage(mc, RoleSystem, boundary.Content)
-	l.resetCompactFailure(mc.convID)
-	slog.Info("agent: conversation compacted",
-		"conversation_id", mc.convID.String(), "kept_recent_msgs", len(recent))
-
-	out := make([]Message, 0, len(recent)+1)
-	out = append(out, boundary)
-	out = append(out, recent...)
 	return out
-}
-
-func (l *AgentLoop) compactFailureCount(convID uuid.UUID) int {
-	l.compactFailuresMu.Lock()
-	defer l.compactFailuresMu.Unlock()
-	if l.compactFailures == nil {
-		return 0
-	}
-	return l.compactFailures[convID]
-}
-
-func (l *AgentLoop) bumpCompactFailure(convID uuid.UUID) int {
-	l.compactFailuresMu.Lock()
-	defer l.compactFailuresMu.Unlock()
-	if l.compactFailures == nil {
-		l.compactFailures = make(map[uuid.UUID]int)
-	}
-	l.compactFailures[convID]++
-	return l.compactFailures[convID]
-}
-
-func (l *AgentLoop) resetCompactFailure(convID uuid.UUID) {
-	l.compactFailuresMu.Lock()
-	defer l.compactFailuresMu.Unlock()
-	if l.compactFailures != nil {
-		delete(l.compactFailures, convID)
-	}
-}
-
-// persistMessage appends one full-fidelity message to the conversation store and
-// advances the tip (parentID) so the next message chains off it. The loop uses
-// RoleTool for tool_result carrier messages; on storage these are normalized to
-// the "user" role (the Anthropic shape: tool_result blocks ride a user message),
-// keeping LoadHistory → ToLLMMessages round-trippable. No-op when memory is off.
-func (l *AgentLoop) persistMessage(mc *convMemoryContext, role Role, content []ContentBlock) {
-	if mc == nil || l.convStore == nil {
-		return
-	}
-	if len(content) == 0 {
-		return
-	}
-	storeRole := role
-	if storeRole == RoleTool {
-		storeRole = RoleUser
-	}
-	msg, err := l.convStore.AppendMessage(mc.convID, storeRole, content, mc.parentID, mc.isSidechain, mc.agentID)
-	if err != nil {
-		slog.Warn("agent: conversation memory append failed",
-			"conversation_id", mc.convID.String(), "role", string(storeRole), "error", err)
-		return
-	}
-	mc.parentID = &msg.ID
 }
 
 // SummarizeHistory renders a slice of conversation messages to a flat text
@@ -672,6 +456,8 @@ func (l *AgentLoop) SummarizeHistory(ctx context.Context, history []Message, sys
 				fmt.Fprintf(&sb, "(调用工具 %s 参数 %s)", b.ToolName, truncate(string(b.Input), 500))
 			case "tool_result":
 				fmt.Fprintf(&sb, "(工具结果 %s)", truncate(b.Content, 800))
+			case "compact_boundary":
+				sb.WriteString(b.Text)
 			}
 			sb.WriteString(" ")
 		}
@@ -793,8 +579,6 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 		metrics.AgentToolCallsTotal.WithLabelValues(tu.ToolName, "failed").Inc()
 		metrics.AgentToolErrorsTotal.WithLabelValues(tu.ToolName).Inc()
 	} else {
-		// Apply per-tool result budget (persist oversized results to disk)
-		output = l.resultMgr.ProcessResult(sessionID, tu.ToolUseID, tu.ToolName, output)
 		step.Status = "success"
 		step.ToolOutput = output
 		metrics.AgentToolCallsTotal.WithLabelValues(tu.ToolName, "success").Inc()

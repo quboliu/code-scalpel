@@ -159,7 +159,7 @@ _Avoid_: 仅存 role+终态文本（非 CC 级，不可 resume）、把轮内工
 
 **contextmanager（上下文管理层）**：
 `pkg/agent/contextmanager` 新包，移植 CC 上下文管理三阶段：① token 预算窗口（4:3 估算、阈值≈窗口−33k、保留最近/丢最旧）+ 历史回放（**修失忆**）；② 全量压缩（Haiku 9 段式摘要 + `compact boundary` marker 落库，resume 从 boundary 起）；③ prompt cache 断点（system/tools/历史前缀 `cache_control`，压缩后重置 lineage）。
-**深化目标（2026-07-12 grilling 已确认）**：每次 agent run 建立一个 conversation-scoped `ContextSession`，由它拥有历史加载、raw 全轨迹记录、完整 Prompt envelope 预算、whole-turn 投影、summary、boundary CAS、reactive recovery 与 per-run breaker。AgentLoop 只通过 `Open / Record / Prepare` 使用该层；store、summarizer、token counter 与 observer Adapter 留在 Seam 后。当前三套 manager 并存的 Implementation 尚待按此目标迁移。
+**深化后的 Module（2026-07-12 已 cutover）**：每次 agent run 建立一个 conversation-scoped `ContextSession`，由它拥有历史加载、raw 全轨迹记录、完整 Prompt envelope 预算、whole-turn 投影、summary、boundary CAS、reactive recovery 与 per-run breaker。AgentLoop 只通过 `Open / Record / Prepare` Interface 使用该 Module；ConversationStore、summarizer 与 token counter Adapter 留在 Seam 后。旧的 Snip/Micro/Truncate/ContextWindowManager 与落库前 preview Implementation 已删除。
 **轨迹恢复语义（2026-07-12 grilling 已确认）**：进程中断造成的**不完整尾 turn**保留 raw rows 与诊断，但从 provider 投影中整轮隔离，Conversation 可从最后完整 turn 继续；历史**中段**损坏则 fail-closed。绝不伪造 `tool_result`，也不自动重放可能有副作用的 tool。
 
 **Prompt projection（Prompt 投影）**：
@@ -168,7 +168,7 @@ _Avoid_: 把 projection 叫“压缩后的历史”并写回权威 store、把 U
 _Avoid_: 把"窗口截断"当"压缩"（截断丢史，压缩留摘要）、在 planner 路径上重做一套
 
 **Automatic compaction（自动压缩）**：
-用户明确要求将它作为超窗的正常处理路径，而不是从安全投影直接跳到报错。目标语义是：`Prepare` 对完整 Prompt envelope 预检，达到 soft limit 时自动对完整 turn 做 summary compaction、以 CAS 落 compaction checkpoint、重新投影与计算；只接受 pairing-valid、严格缩小且 in-budget 的结果。provider 实际报 context-window 误差时，同一 run 内只允许一次强制自动压缩与重试；压缩失败、无进展或仍超 hard limit 才返回 typed budget error。具体 soft limit 公式与 compaction 失败契约尚待 grilling 确认。
+用户明确要求将它作为超窗的正常处理路径，而不是从安全投影直接跳到报错。已落地语义是：`Prepare` 对完整 Prompt envelope 预检，soft limit = `(provider context limit - max(output reserve, request max tokens)) * 90%`；达线后自动对完整 turn 做 summary compaction、以 CAS 落 compaction checkpoint、重新投影与计算。soft 只是触发线；候选必须 pairing-valid、严格缩小且不超 hard limit。provider 实际报 context-window 误差时，同一 run 内只允许一次强制自动压缩与重试；压缩失败、无进展或仍超 hard limit 才返回 typed budget error。
 _Avoid_: 把 typed budget error 当第一步、发送已知超限的 regular Prompt、压缩无进展后重试原 Prompt
 
 ---

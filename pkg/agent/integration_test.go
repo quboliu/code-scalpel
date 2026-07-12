@@ -155,7 +155,7 @@ func (m *integrationPromptCaptureChatLLM) ChatComplete(_ context.Context, req Ch
 	}, nil
 }
 
-func TestIntegration_ToolResultBudget(t *testing.T) {
+func TestIntegration_ToolResultRawPersistence(t *testing.T) {
 	llm := &integrationChatLLM{toolCall: true}
 	engine, store := newIntegrationEngine(t, llm, 100_000)
 
@@ -167,11 +167,11 @@ func TestIntegration_ToolResultBudget(t *testing.T) {
 	steps, _ := store.GetSteps(sessionID)
 	for _, step := range steps {
 		if step.StepType == "act" && len(step.ToolOutput) > 0 {
-			if len(step.ToolOutput) > 60_000 {
-				t.Errorf("tool output should be budget-managed, got %d chars", len(step.ToolOutput))
+			if len(step.ToolOutput) != 100_000 {
+				t.Errorf("raw tool output length = %d, want 100000", len(step.ToolOutput))
 			}
 			if strings.Contains(step.ToolOutput, "tool-result-preview") {
-				t.Log("✅ Tool result preview applied")
+				t.Error("raw tool output was replaced by a prompt preview")
 			}
 		}
 	}
@@ -225,42 +225,4 @@ func TestIntegration_HookDeny(t *testing.T) {
 	if err := hookMgr.RunHooks(HookPreToolUse, HookContext{ToolName: "dangerous_cypher"}); err == nil {
 		t.Error("dangerous tool should be denied")
 	}
-}
-
-func TestIntegration_ContextWindowCompact(t *testing.T) {
-	tracker := NewTokenTracker()
-	cfg := DefaultContextWindowConfig()
-	cfg.ContextWindowSize = 10000
-	cfg.ReservedOutputTokens = 2000
-	strategies := []CompactStrategy{
-		&MicroCompactStrategy{FullKeepRounds: 1, OldMaxChars: 100},
-		&TruncateStrategy{KeepRecent: 2, MaxChars: 100},
-	}
-	mgr := NewContextWindowManager(cfg, tracker, strategies)
-
-	tracker.UpdateFromCounts(7500, 500)
-	if action := mgr.ShouldCompact(); action != CompactBlocking {
-		t.Errorf("at 100%% should be blocking, got %d", action)
-	}
-
-	messages := []Message{
-		TextMessage(RoleUser, "query"),
-		{Role: RoleAssistant, Content: []ContentBlock{{Type: "tool_use", ToolUseID: "t1", ToolName: "x", Input: json.RawMessage(`{}`)}}},
-		{Role: RoleTool, Content: []ContentBlock{{Type: "tool_result", ToolUseIDRef: "t1", Content: strings.Repeat("x", 5000)}}},
-		{Role: RoleAssistant, Content: []ContentBlock{{Type: "tool_use", ToolUseID: "t2", ToolName: "y", Input: json.RawMessage(`{}`)}}},
-		{Role: RoleTool, Content: []ContentBlock{{Type: "tool_result", ToolUseIDRef: "t2", Content: strings.Repeat("y", 5000)}}},
-		TextMessage(RoleAssistant, "final"),
-	}
-
-	_, result, err := mgr.RunCompact(context.Background(), messages)
-	if err != nil {
-		t.Fatalf("compact error: %v", err)
-	}
-	if result == nil {
-		t.Fatal("compact should produce a result")
-	}
-	if result.AfterTokens >= result.BeforeTokens {
-		t.Errorf("tokens: before=%d, after=%d", result.BeforeTokens, result.AfterTokens)
-	}
-	t.Logf("Compact: %s, %d → %d", result.Strategy, result.BeforeTokens, result.AfterTokens)
 }

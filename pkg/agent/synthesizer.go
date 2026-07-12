@@ -32,7 +32,6 @@ const synthesizerSystemPrompt = `你是 Code Scalpel 智能分析引擎的报告
 
 // SynthesizeOptions holds optional parameters for Synthesize.
 type SynthesizeOptions struct {
-	ContextMgr     *ContextManager // If set, uses compaction for history
 	OutputLanguage string
 }
 
@@ -45,17 +44,11 @@ func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []ste
 
 	systemPrompt := fmt.Sprintf(synthesizerSystemPrompt, synthesisLanguageRequirement(opt.OutputLanguage), extraPrompt)
 
-	// Apply compaction if ContextManager is available
-	displayHistory := history
-	if opt.ContextMgr != nil {
-		displayHistory = opt.ContextMgr.CompactHistoryForSynthesis(history)
-	}
-
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "分析目标：%s\n\n", goal)
 	sb.WriteString("分析数据：\n")
 
-	for _, step := range displayHistory {
+	for _, step := range history {
 		if step.Status != "success" {
 			continue
 		}

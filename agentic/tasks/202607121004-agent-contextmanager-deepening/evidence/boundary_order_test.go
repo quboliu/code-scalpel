@@ -1,3 +1,5 @@
+//go:build legacy_contextmanager_evidence
+
 package main
 
 import (

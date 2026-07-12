@@ -3,10 +3,11 @@
 # 的真实 deployed endpoint 症状级冒烟。固化于 task 202606081214-unify-native-tool-use-loop。
 #
 # 它打 *真实* 在跑的 server（默认 :8080），跑两条路径并断言 SSE 事件序列：
-#   1) public advisor（无 auth，工具被过滤为空集）→ 验证 streamingProducer 的
+#   1) public Cody（无 auth，工具被过滤为空集）→ 验证 streamingProducer 的
 #      text_delta 实时转发 + EndTurn → session_done。
 #   2) authed agent ask（demo admin）→ 验证 streaming + 共享循环体的工具执行
-#      （tool_use_start / step_start / tool_use / tool_result / tool_use_summary）。
+#      （tool_use_start / step_start / tool_use / tool_result / tool_use_summary），并以
+#      同一 conversation_id 续问一轮，验证 durable ContextSession replay。
 #
 # 绝不模拟（CLAUDE.md 调试纪律 / memory feedback_verify_real_not_simulate）。
 #
@@ -47,11 +48,11 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/health" || true)
 [ "$code" = "200" ] || fail "server $BASE/health 返回 $code（栈是否起？）"
 grn "  server healthy ($BASE)"
 
-info "== 1. public advisor 流式（EndTurn 路径，无工具）=="
-sid=$(curl -s -X POST "$API/advisor/public/chat" -H 'Content-Type: application/json' \
+info "== 1. public Cody 流式（EndTurn 路径，无工具）=="
+sid=$(curl -s -X POST "$API/cody/public/chat" -H 'Content-Type: application/json' \
   -d '{"message":"用一句话解释什么是知识图谱"}' | jget session_id)
 [ -n "$sid" ] || fail "public chat 未返回 session_id"
-pub_events=$(curl -s --max-time "$PUB_TIMEOUT" -N "$API/advisor/public/stream/$sid" | grep -E '^event:' | sed 's/^event: //')
+pub_events=$(curl -s --max-time "$PUB_TIMEOUT" -N "$API/cody/public/stream/$sid" | grep -E '^event:' | sed 's/^event: //')
 echo "$pub_events" | uniq -c | sed 's/^/    /'
 echo "$pub_events" | grep -q '^text_delta$'   || fail "public 路径无 text_delta（streamingProducer 未转发增量）"
 echo "$pub_events" | grep -q '^session_done$' || fail "public 路径无 session_done（EndTurn 未收尾）"
@@ -70,9 +71,10 @@ fi
 [ -n "$pid" ] || fail "找不到可用 project（先分析一个项目出图谱，或指定 PID）"
 info "  使用 project: $pid"
 
+conversation_id=$(cat /proc/sys/kernel/random/uuid)
 sid=$(curl -s -X POST "$API/projects/$pid/agent/ask" -H "Authorization: Bearer $tok" \
   -H 'Content-Type: application/json' \
-  -d '{"query":"这个项目里有哪些主要的包/模块？用 list_packages 工具查一下并列出来。"}' | jget session_id)
+  -d "{\"query\":\"这个项目里有哪些主要的包/模块？用 list_packages 工具查一下并列出来。\",\"conversation_id\":\"$conversation_id\"}" | jget session_id)
 [ -n "$sid" ] || fail "ask 未返回 session_id"
 tool_events=$(curl -s --max-time "$TOOL_TIMEOUT" -N "$API/agent/sessions/$sid/stream" \
   -H "Authorization: Bearer $tok" | grep -E '^event:' | sed 's/^event: //')
@@ -83,5 +85,17 @@ for ev in text_delta tool_use_start step_start tool_use step_complete tool_resul
   echo "$tool_events" | grep -q "^$ev\$" || fail "工具路径缺少事件: $ev"
 done
 grn "  authed 工具路径 OK（含 tool_use_summary —— streaming 收敛后新增能力）"
+
+info "== 3. 同 conversation_id 续问（durable replay）=="
+sid=$(curl -s -X POST "$API/projects/$pid/agent/ask" -H "Authorization: Bearer $tok" \
+  -H 'Content-Type: application/json' \
+  -d "{\"query\":\"基于上一轮已查到的包信息，用一句话总结。\",\"conversation_id\":\"$conversation_id\"}" | jget session_id)
+[ -n "$sid" ] || fail "续问未返回 session_id"
+resume_events=$(curl -s --max-time "$TOOL_TIMEOUT" -N "$API/agent/sessions/$sid/stream" \
+  -H "Authorization: Bearer $tok" | grep -E '^event:' | sed 's/^event: //')
+echo "$resume_events" | uniq -c | sed 's/^/    /'
+echo "$resume_events" | grep -q '^text_delta$'   || fail "续问路径无 text_delta"
+echo "$resume_events" | grep -q '^session_done$' || fail "续问路径无 session_done"
+grn "  durable replay 续问 OK"
 
 grn "== ALL SMOKE CHECKS PASSED =="

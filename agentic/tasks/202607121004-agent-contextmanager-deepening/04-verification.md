@@ -1,9 +1,9 @@
-# 04 验证记录（调研阶段）
+# 04 验证记录
 
 ## 文档信息
 
 - Task ID：`202607121004-agent-contextmanager-deepening`
-- 状态：现状与设计树验证完成；产品 Implementation 尚未开始
+- 状态：调研、Implementation、race/gate、容器部署与真实 Agent 路径均已验证
 
 ## 推送验证
 
@@ -37,13 +37,24 @@
 - 差异证据：它的 pre-turn 预测尚不含 incoming items；regular sampling 超窗不会当轮 compact/retry；release 会合成 `aborted` output 或删 orphan。本项目不复制这些弱契约。
 - 测试与精确行号见 `evidence/codex-compaction-test-audit.md`。本轮未编译或执行庞大的上游 Rust suite；结论来自已验证 remote HEAD 的生产调用链与现有 integration test 断言。
 
-## Implementation 阶段待执行
+## Implementation 契约
 
-- 新 contract suite 首先预期红，再实施转绿。
-- `go test -race` 覆盖同 Conversation 并发 append/compact。
-- `go test ./pkg/agent/...`、`go vet ./...`、`make gate`。
-- 使用 deployed endpoint 走真实 Agent 多轮、tool error、长 tool result 与重启 resume 症状路径；不得只以 curl 200 或单测代替。
-- 若涉及容器部署，按隔离栈纪律执行；当前调研阶段不部署。
+| 验证 | 结果 |
+| --- | --- |
+| `go test ./pkg/agent ./pkg/agent/contextmanager -count=1` | 通过；覆盖 first-envelope、mid-turn pairing、overflow-once、no-progress、tool_search、raw retention |
+| durable ContextSession suite | 通过；覆盖 raw store、user/tool crash tail、中段损坏、boundary replay、cancel-no-write、CAS reload、durable topology |
+| ConversationStore CAS suite | 通过；同 expected leaf 仅一个赢家，append-vs-replace 仅一个赢家，loser row 回滚 |
+| `go test -race ./pkg/agent ./pkg/agent/contextmanager -count=1` | 通过；`pkg/agent` 3.554s，`contextmanager` 1.202s |
+| `go test ./... -count=1` | 通过 |
+| `make gate` | 首轮被 4 处测试文案 `cancelled` 拼写 lint 拦下；修正后 vet、lint 0 issues、build、全量 tests 通过，coverage 46.2%（floor 45%） |
+
+## 生产路径
+
+- `docker compose build server` 成功；`docker compose up -d --no-deps server` 仅替换 backend server，未触碰 `:3000` 前端或数据卷。
+- `codescalpel-server` 状态 `healthy`；`GET /health` = 200，未带 JWT 的 `GET /api/v1/agent/config` = 401。
+- `scripts/agent-loop-smoke.sh` 真实调用通过：public Cody 有 31 个 `text_delta` + `session_done`；authenticated Ask 有 tool use/start/result/summary 全事件链；同 `conversation_id` 续问有 117 个 `text_delta` + `session_done`。
+- 部署 PostgreSQL 只读对账：最新 Ask Conversation 有 6 条 raw message row，恰好 1 条 `tool_use` message + 1 条 `tool_result` message，tool result 内容 9,410 字符。
+- 启动/验收日志无 ContextSession、CAS、panic 或 provider 错误。既有 demo seed asset permission warning 与本改动无关。
 
 ## 提交门禁记录
 

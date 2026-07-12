@@ -74,9 +74,10 @@ func (e *Engine) SpawnBackground(ctx context.Context, parentSessionID uuid.UUID,
 			childRegistry, e.executor,
 			e.store, e.events, e.contextMgr, childCfg,
 		)
+		e.inheritLoopRuntime(childLoop)
 
 		_ = e.store.SetRunning(childSession.ID)
-		childLoop.RunFreeForm(childCtx, childSession.ID, projectID, opts.Prompt, nil)
+		childLoop.RunFreeForm(childCtx, childSession.ID, projectID, opts.Prompt, subAgentRunOptions(parentSession.UserID, childSession.ID))
 
 		// Read result and notify parent
 		resultSession, err := e.store.GetSession(childSession.ID)

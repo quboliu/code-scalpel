@@ -159,25 +159,37 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 	l.runNativeLoopWithImages(ctx, producer, sessionID, projectID, query, nil, options)
 }
 
+func (l *AgentLoop) failNativeRun(sessionID uuid.UUID, stepNum int, operation string, err error) {
+	message := fmt.Sprintf("%s: %v", operation, err)
+	slog.Error("agent: native loop failed", "session_id", sessionID, "operation", operation, "error", err)
+	_ = l.store.SetFailed(sessionID, message, stepNum)
+	l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: message}})
+}
+
 func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundProducer, sessionID uuid.UUID, projectID string, query string, images []generationruntime.ImagePart, options map[string]string) {
-	// Write back token metrics on exit.
+	var runInputTokens, runOutputTokens int
 	defer func() {
-		promptTotal, completionTotal := l.tokenTracker.TotalTokens()
-		_ = l.store.UpdateTokenMetrics(sessionID, promptTotal, completionTotal)
+		_ = l.store.UpdateTokenMetrics(sessionID, runInputTokens, runOutputTokens)
 	}()
 
-	// Conversation memory (ADR 0016 §六): prepend windowed prior history before the
-	// current query, then persist this turn's user message.
-	priorHistory, memCtx := l.beginConversationMemory(options)
+	contextSession, err := l.contextMgr.Open(ctx, conversationRefFromOptions(sessionID, options))
+	if err != nil {
+		l.failNativeRun(sessionID, 0, "context session open failed", err)
+		return
+	}
+
 	textOnlyUserMsg := TextMessage(RoleUser, query)
 	userMsg := textOnlyUserMsg
 	if len(images) > 0 {
 		userMsg = TextImageMessage(RoleUser, query, images)
 	}
-	messages := append(append([]Message{}, priorHistory...), userMsg)
-	// Do not persist base64 screenshots into conversation memory; they are a
-	// per-turn bonus signal and can be large/stale on replay.
-	l.persistMessage(memCtx, RoleUser, textOnlyUserMsg.Content)
+	if err := contextSession.Record(ctx, TrajectoryEntry{
+		Message:        &userMsg,
+		DurableMessage: &textOnlyUserMsg,
+	}); err != nil {
+		l.failNativeRun(sessionID, 0, "context user record failed", err)
+		return
+	}
 
 	// Skill mode: filter tools to allowed set.
 	activeRegistry := l.registry
@@ -231,7 +243,7 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 
 	stepNum := 0
 	maxTokensRecoveryCount := 0
-	hasAttemptedReactiveCompact := false
+	lastAssistant := Message{}
 
 	maxSteps := l.effectiveMaxSteps(options)
 	for round := 0; round < maxSteps; round++ {
@@ -249,46 +261,14 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 			return
 		}
 
-		// --- Context window management ---
-		// NOTE: CircuitBreaker must break the for-loop, not a switch (the former
-		// batch loop used `switch { case CircuitBreaker: break }` which only broke
-		// the switch — fixed here with an if/else chain).
-		compactAction := l.contextWindowMgr.ShouldCompact()
-		if compactAction == CompactCircuitBreaker {
-			slog.Warn("agent: compact circuit breaker, stopping", "session_id", sessionID)
-			break
-		} else if compactAction == CompactAuto || compactAction == CompactBlocking {
-			if compacted, result, err := l.contextWindowMgr.RunCompact(ctx, messages); err == nil && result != nil {
-				messages = compacted
-				l.contextWindowMgr.RecordSuccess()
-				l.events.emit(sessionID, Event{Type: "context_compact", Data: map[string]any{
-					"strategy":      result.Strategy,
-					"before_tokens": result.BeforeTokens,
-					"after_tokens":  result.AfterTokens,
-				}})
-				slog.Info("agent: auto-compact applied",
-					"session_id", sessionID, "strategy", result.Strategy,
-					"before", result.BeforeTokens, "after", result.AfterTokens)
-			} else {
-				l.contextWindowMgr.RecordFailure()
-			}
-		}
-
-		// Legacy token budget check.
-		totalInput, totalOutput := l.tokenTracker.TotalTokens()
-		if l.contextMgr.CheckBudget(totalInput, totalOutput) == BudgetCritical {
-			slog.Info("agent: token budget critical in native loop, stopping", "session_id", sessionID)
-			break
-		}
-
 		// --- Build system prompt (dynamic per-round) ---
 		promptCtx := &PromptContext{
 			ProjectID:        projectID,
 			Model:            l.model,
 			ToolNames:        activeRegistry.Names(),
 			ToolCount:        activeRegistry.Len(),
-			ContextWindow:    l.contextWindowMgr.EffectiveWindowSize(),
-			TotalTokens:      l.tokenTracker.LastContextTokens(),
+			ContextWindow:    l.effectiveContextLimit(),
+			TotalTokens:      runInputTokens + runOutputTokens,
 			RelevantMemories: relevantMemories,
 			Options:          options,
 		}
@@ -316,7 +296,6 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 		req := ChatCompletionRequest{
 			Model:              l.model,
 			SystemPromptBlocks: systemPromptBlocks,
-			Messages:           messages,
 			Tools:              tools,
 		}
 		// Extended thinking — applies to both producers now (the streaming adapter
@@ -327,34 +306,62 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 				req.Thinking = &ThinkingConfig{Mode: ThinkingMode(thinkingMode)}
 			}
 		}
+		prepared, err := contextSession.Prepare(ctx, PromptEnvelope{
+			Request:          req,
+			Provider:         l.llm.Name(),
+			ContextLimit:     l.effectiveContextLimit(),
+			OutputReserve:    l.cfg.ReservedOutputTokens,
+			RunTokenBudget:   l.cfg.TokenBudget,
+			RefetchableTools: refetchableToolNames(activeRegistry),
+		})
+		if err != nil {
+			l.failNativeRun(sessionID, stepNum, "context prepare failed", err)
+			return
+		}
+		if prepared.Report.Action != ContextPrepareUnchanged {
+			l.events.emit(sessionID, Event{Type: "context_compact", Data: map[string]any{
+				"action":         prepared.Report.Action,
+				"before_tokens":  prepared.Report.BeforeTokens,
+				"after_tokens":   prepared.Report.AfterTokens,
+				"reactive_retry": prepared.Report.ReactiveRetry,
+			}})
+		}
 
 		// --- Produce one assistant turn across the seam ---
-		result, err := producer.Produce(ctx, sessionID, req)
+		result, err := producer.Produce(ctx, sessionID, prepared.Request)
 		if err != nil {
-			// Reactive compact: retry once on prompt_too_long.
-			if isPromptTooLongError(err) && !hasAttemptedReactiveCompact {
-				hasAttemptedReactiveCompact = true
-				slog.Info("agent: prompt_too_long, attempting reactive compact", "session_id", sessionID)
-				if compacted, _, compactErr := l.contextWindowMgr.RunCompact(ctx, messages); compactErr == nil {
-					messages = compacted
-					l.events.emit(sessionID, Event{Type: "reactive_compact", Data: map[string]string{"reason": "prompt_too_long"}})
+			if isPromptTooLongError(err) {
+				recordErr := contextSession.Record(ctx, TrajectoryEntry{Failure: &ProviderFailure{
+					Kind:  ProviderFailureContextWindowExceeded,
+					Cause: err,
+				}})
+				if recordErr == nil {
+					slog.Info("agent: provider context rejection recorded for one reactive recovery", "session_id", sessionID)
+					// Context recovery retries the same ReAct round; it must not consume
+					// the caller's semantic step budget.
+					round--
 					continue
 				}
+				err = recordErr
 			}
-			slog.Error("agent: native tool_use produce failed", "session_id", sessionID, "round", round, "error", err)
-			_ = l.store.SetFailed(sessionID, fmt.Sprintf("LLM call failed at round %d: %v", round, err), stepNum)
-			l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
+			l.failNativeRun(sessionID, stepNum, fmt.Sprintf("LLM call failed at round %d", round), err)
 			return
 		}
 
 		// --- Update token tracking ---
+		runInputTokens += result.Usage.InputTokens
+		runOutputTokens += result.Usage.OutputTokens
 		l.tokenTracker.UpdateWithProvider(l.llm.Name(), TokenUsage{
 			InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens,
 		})
 
-		// Append assistant message + persist (full-fidelity replay source).
-		messages = append(messages, Message{Role: RoleAssistant, Content: result.Content})
-		l.persistMessage(memCtx, RoleAssistant, result.Content)
+		assistantMessage := Message{Role: RoleAssistant, Content: result.Content}
+		lastAssistant = assistantMessage
+		usage := result.Usage
+		if err := contextSession.Record(ctx, TrajectoryEntry{Message: &assistantMessage, Usage: &usage}); err != nil {
+			l.failNativeRun(sessionID, stepNum, "context assistant record failed", err)
+			return
+		}
 
 		switch result.StopReason {
 		case StopReasonEndTurn:
@@ -366,78 +373,76 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 
 		case StopReasonToolUse:
 			toolUses := ExtractToolUses(result.Content)
+			if len(toolUses) == 0 {
+				l.failNativeRun(sessionID, stepNum, "invalid tool_use response", ErrTrajectoryCorrupt)
+				return
+			}
 
-			// tool_search meta-tool: inject discovered definitions into the live set.
-			if len(deferredNames) > 0 {
-				for i := range toolUses {
-					tu := toolUses[i]
-					if tu.ToolName == "tool_search" {
-						var searchArgs map[string]any
-						_ = json.Unmarshal(tu.Input, &searchArgs)
-						queryStr, _ := searchArgs["query"].(string)
-						discovered := l.registry.SearchDeferred(deferredNames, queryStr)
-						tools = append(tools, discovered...)
-						for _, d := range discovered {
-							for i, name := range deferredNames {
-								if name == d.Name {
-									deferredNames = append(deferredNames[:i], deferredNames[i+1:]...)
-									break
-								}
-							}
-						}
-					}
-				}
-				var filtered []ContentBlock
-				for i := range toolUses {
-					tu := toolUses[i]
-					if tu.ToolName != "tool_search" {
-						filtered = append(filtered, tu)
-					}
-				}
-				if len(filtered) == 0 {
-					// Only tool_search calls this round — continue to next round.
+			resultByID := make(map[string]ContentBlock, len(toolUses))
+			toolNameByID := make(map[string]string, len(toolUses))
+			executable := make([]ContentBlock, 0, len(toolUses))
+			for i := range toolUses {
+				tu := toolUses[i]
+				toolNameByID[tu.ToolUseID] = tu.ToolName
+				if tu.ToolName != "tool_search" {
+					executable = append(executable, tu)
 					continue
 				}
-				toolUses = filtered
+
+				var searchArgs map[string]any
+				_ = json.Unmarshal(tu.Input, &searchArgs)
+				queryStr, _ := searchArgs["query"].(string)
+				discovered := l.registry.SearchDeferred(deferredNames, queryStr)
+				tools = append(tools, discovered...)
+				discoveredNames := make([]string, 0, len(discovered))
+				discoveredSet := make(map[string]struct{}, len(discovered))
+				for _, definition := range discovered {
+					discoveredNames = append(discoveredNames, definition.Name)
+					discoveredSet[definition.Name] = struct{}{}
+				}
+				remaining := deferredNames[:0]
+				for _, name := range deferredNames {
+					if _, found := discoveredSet[name]; !found {
+						remaining = append(remaining, name)
+					}
+				}
+				deferredNames = remaining
+				payload, _ := json.Marshal(map[string]any{"discovered_tools": discoveredNames})
+				resultByID[tu.ToolUseID] = ToolResultBlock(tu.ToolUseID, string(payload), false)
 			}
 
 			// --- Partition into concurrent/serial batches and execute ---
-			batches := PartitionToolCalls(toolUses, l.registry)
-			var allResultBlocks []ContentBlock
+			batches := PartitionToolCalls(executable, l.registry)
 			for _, batch := range batches {
 				if batch.Concurrent && len(batch.Calls) > 1 {
 					blocks := l.executeToolBatchConcurrent(ctx, sessionID, &stepNum, batch.Calls)
-					allResultBlocks = append(allResultBlocks, blocks...)
+					for i := range blocks {
+						resultByID[blocks[i].ToolUseIDRef] = blocks[i]
+					}
 				} else {
 					for i := range batch.Calls {
 						tu := batch.Calls[i]
 						block := l.executeNativeToolStep(ctx, sessionID, &stepNum, tu)
-						allResultBlocks = append(allResultBlocks, block)
+						resultByID[block.ToolUseIDRef] = block
 					}
 				}
 			}
 
-			// Batch-level result budget (per-tool budget already applied inside
-			// executeNativeToolStepWithNum) — a secondary cap on aggregate size.
-			totalChars := 0
-			for i := range allResultBlocks {
-				b := allResultBlocks[i]
-				totalChars += len(b.Content)
-			}
-			if l.resultMgr.limits.MaxPerMessageChars > 0 && totalChars > l.resultMgr.limits.MaxPerMessageChars {
-				entries := make([]toolResultEntry, len(allResultBlocks))
-				for i := range allResultBlocks {
-					b := allResultBlocks[i]
-					entries[i] = toolResultEntry{ToolUseID: b.ToolUseIDRef, ToolName: "", Output: b.Content}
+			allResultBlocks := make([]ContentBlock, 0, len(toolUses))
+			for i := range toolUses {
+				block, ok := resultByID[toolUses[i].ToolUseID]
+				if !ok {
+					l.failNativeRun(sessionID, stepNum, "missing tool result", ErrTrajectoryCorrupt)
+					return
 				}
-				entries = l.resultMgr.ProcessBatch(sessionID, entries)
-				for i := range allResultBlocks {
-					allResultBlocks[i].Content = entries[i].Output
-				}
+				allResultBlocks = append(allResultBlocks, block)
 			}
 
-			messages = append(messages, Message{Role: RoleTool, Content: allResultBlocks})
-			l.persistMessage(memCtx, RoleTool, allResultBlocks)
+			toolMessage := Message{Role: RoleTool, Content: allResultBlocks}
+			if err := contextSession.Record(ctx, TrajectoryEntry{Message: &toolMessage}); err != nil {
+				l.failNativeRun(sessionID, stepNum, "context tool result record failed", err)
+				return
+			}
 
 			// Tool use summary for frontend display.
 			var summarySteps []StepCompleteData
@@ -447,7 +452,7 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 				if b.IsError {
 					status = "failed"
 				}
-				summarySteps = append(summarySteps, StepCompleteData{ToolName: b.ToolUseIDRef, Status: status})
+				summarySteps = append(summarySteps, StepCompleteData{ToolName: toolNameByID[b.ToolUseIDRef], Status: status})
 			}
 			if summary := GenerateToolUseSummary(summarySteps); summary != "" {
 				l.events.emit(sessionID, Event{Type: "tool_use_summary", Data: map[string]string{"summary": summary}})
@@ -474,7 +479,7 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 	}
 
 	// Max rounds reached.
-	finalText := ExtractText(messages[len(messages)-1].Content)
+	finalText := ExtractText(lastAssistant.Content)
 	if finalText == "" {
 		finalText = "分析已达到最大步数限制，基于已收集的信息结束。"
 	}

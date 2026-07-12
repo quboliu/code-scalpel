@@ -1,7 +1,10 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +20,38 @@ import (
 // construction, returning the gorm error verbatim to callers.
 type ConversationStore struct {
 	db *gorm.DB
+}
+
+var (
+	// ErrEmptyHistoryWrite prevents a successful CAS from moving the leaf without
+	// installing at least one replacement message.
+	ErrEmptyHistoryWrite = errors.New("conversation history write is empty")
+)
+
+// TrajectoryWrite is one raw message to persist. Prompt projection must happen
+// after this value is committed so previews never replace the audit trajectory.
+type TrajectoryWrite struct {
+	Message     Message
+	IsSidechain bool
+	AgentID     string
+}
+
+// StoredTrajectoryMessage couples a raw agent message with its persistent tree
+// identity. Compaction uses these IDs to install a replacement at an ancestor.
+type StoredTrajectoryMessage struct {
+	ID          uuid.UUID
+	ParentID    *uuid.UUID
+	Message     Message
+	IsSidechain bool
+	AgentID     string
+}
+
+// ConversationTrajectory is the active root-to-leaf chain and the leaf version
+// against which subsequent writes compare.
+type ConversationTrajectory struct {
+	ConversationID uuid.UUID
+	LeafID         *uuid.UUID
+	Messages       []StoredTrajectoryMessage
 }
 
 // NewConversationStore creates a new conversation store.
@@ -201,35 +236,245 @@ func (s *ConversationStore) AppendMessage(
 		parentID = conv.LeafID
 	}
 
-	raw, err := json.Marshal(content)
+	stored, err := s.CompareAndAppendMessage(context.Background(), conversationID, conv.LeafID, parentID, TrajectoryWrite{
+		Message:     Message{Role: role, Content: content},
+		IsSidechain: isSidechain,
+		AgentID:     agentID,
+	})
 	if err != nil {
 		return nil, err
 	}
+	var row models.Message
+	if err := s.db.First(&row, "id = ?", stored.ID).Error; err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
 
-	msg := models.Message{
+// LoadTrajectory loads the active root-to-leaf chain with persistent IDs and
+// raw message contents. Unlike the legacy LoadMessageRows path, a missing parent
+// is an integrity error rather than an implicit end-of-history marker.
+func (s *ConversationStore) LoadTrajectory(ctx context.Context, conversationID uuid.UUID) (ConversationTrajectory, error) {
+	db := s.db.WithContext(ctx)
+	var conv models.Conversation
+	if err := db.First(&conv, "id = ?", conversationID).Error; err != nil {
+		return ConversationTrajectory{}, err
+	}
+
+	trajectory := ConversationTrajectory{
+		ConversationID: conv.ID,
+		LeafID:         cloneUUIDPtr(conv.LeafID),
+	}
+	if conv.LeafID == nil {
+		trajectory.Messages = []StoredTrajectoryMessage{}
+		return trajectory, nil
+	}
+
+	var reversed []StoredTrajectoryMessage
+	seen := make(map[uuid.UUID]struct{})
+	cursor := cloneUUIDPtr(conv.LeafID)
+	for cursor != nil {
+		if _, duplicate := seen[*cursor]; duplicate {
+			return ConversationTrajectory{}, fmt.Errorf("%w: cycle at message %s", ErrTrajectoryCorrupt, *cursor)
+		}
+		seen[*cursor] = struct{}{}
+
+		var row models.Message
+		if err := db.First(&row, "id = ? AND conversation_id = ?", *cursor, conversationID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ConversationTrajectory{}, fmt.Errorf("%w: missing message %s", ErrTrajectoryCorrupt, *cursor)
+			}
+			return ConversationTrajectory{}, err
+		}
+		stored, err := storedTrajectoryMessage(row)
+		if err != nil {
+			return ConversationTrajectory{}, fmt.Errorf("%w: decode message %s: %v", ErrTrajectoryCorrupt, row.ID, err)
+		}
+		reversed = append(reversed, stored)
+		cursor = cloneUUIDPtr(row.ParentID)
+	}
+
+	trajectory.Messages = make([]StoredTrajectoryMessage, len(reversed))
+	for i := range reversed {
+		trajectory.Messages[len(reversed)-1-i] = reversed[i]
+	}
+	return trajectory, nil
+}
+
+// CompareAndAppendMessage appends one raw message and advances the visible leaf
+// only when it still equals expectedLeaf. parentID is deliberately independent:
+// it may identify an earlier ancestor when creating a new branch.
+func (s *ConversationStore) CompareAndAppendMessage(
+	ctx context.Context,
+	conversationID uuid.UUID,
+	expectedLeaf *uuid.UUID,
+	parentID *uuid.UUID,
+	write TrajectoryWrite,
+) (StoredTrajectoryMessage, error) {
+	installed, err := s.compareAndInstall(ctx, conversationID, expectedLeaf, parentID, []TrajectoryWrite{write})
+	if err != nil {
+		return StoredTrajectoryMessage{}, err
+	}
+	return installed[0], nil
+}
+
+// CompareAndReplaceTail atomically installs replacement as a new branch rooted
+// at parentID and switches the visible leaf from expectedLeaf to that branch.
+// Existing rows remain untouched for audit and fork history.
+func (s *ConversationStore) CompareAndReplaceTail(
+	ctx context.Context,
+	conversationID uuid.UUID,
+	expectedLeaf *uuid.UUID,
+	parentID *uuid.UUID,
+	replacement []TrajectoryWrite,
+) ([]StoredTrajectoryMessage, error) {
+	return s.compareAndInstall(ctx, conversationID, expectedLeaf, parentID, replacement)
+}
+
+func (s *ConversationStore) compareAndInstall(
+	ctx context.Context,
+	conversationID uuid.UUID,
+	expectedLeaf *uuid.UUID,
+	parentID *uuid.UUID,
+	writes []TrajectoryWrite,
+) ([]StoredTrajectoryMessage, error) {
+	if len(writes) == 0 {
+		return nil, ErrEmptyHistoryWrite
+	}
+
+	installed := make([]StoredTrajectoryMessage, 0, len(writes))
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := validateHistoryParent(tx, conversationID, expectedLeaf, parentID); err != nil {
+			return err
+		}
+
+		currentParent := cloneUUIDPtr(parentID)
+		for i := range writes {
+			row, err := modelMessageForWrite(conversationID, currentParent, writes[i])
+			if err != nil {
+				return err
+			}
+			if err := tx.Create(&row).Error; err != nil {
+				return err
+			}
+			stored, err := storedTrajectoryMessage(row)
+			if err != nil {
+				return err
+			}
+			installed = append(installed, stored)
+			currentParent = uuidPtr(row.ID)
+		}
+
+		query := tx.Model(&models.Conversation{}).Where("id = ?", conversationID)
+		if expectedLeaf == nil {
+			query = query.Where("leaf_id IS NULL")
+		} else {
+			query = query.Where("leaf_id = ?", *expectedLeaf)
+		}
+		now := time.Now().UTC()
+		result := query.Updates(map[string]any{
+			"leaf_id":         installed[len(installed)-1].ID,
+			"last_message_at": &now,
+		})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrHistoryConflict
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return installed, nil
+}
+
+// validateHistoryParent ensures parentID is on the active chain represented by
+// expectedLeaf. The leaf CAS remains the final concurrency decision.
+func validateHistoryParent(tx *gorm.DB, conversationID uuid.UUID, expectedLeaf, parentID *uuid.UUID) error {
+	if parentID == nil {
+		return nil
+	}
+	if expectedLeaf == nil {
+		return ErrHistoryConflict
+	}
+
+	seen := make(map[uuid.UUID]struct{})
+	cursor := cloneUUIDPtr(expectedLeaf)
+	for cursor != nil {
+		if _, duplicate := seen[*cursor]; duplicate {
+			return fmt.Errorf("%w: cycle at message %s", ErrTrajectoryCorrupt, *cursor)
+		}
+		seen[*cursor] = struct{}{}
+
+		var row models.Message
+		if err := tx.Select("id", "parent_id").First(&row, "id = ? AND conversation_id = ?", *cursor, conversationID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrHistoryConflict
+			}
+			return err
+		}
+		if *cursor == *parentID {
+			return nil
+		}
+		cursor = cloneUUIDPtr(row.ParentID)
+	}
+	return ErrHistoryConflict
+}
+
+func modelMessageForWrite(conversationID uuid.UUID, parentID *uuid.UUID, write TrajectoryWrite) (models.Message, error) {
+	raw, err := json.Marshal(write.Message.Content)
+	if err != nil {
+		return models.Message{}, err
+	}
+	role := write.Message.Role
+	if role == RoleTool {
+		role = RoleUser
+	}
+	return models.Message{
 		ConversationID: conversationID,
-		ParentID:       parentID,
+		ParentID:       cloneUUIDPtr(parentID),
 		Role:           string(role),
 		Content:        string(raw),
-		IsSidechain:    isSidechain,
-		AgentID:        agentID,
-	}
-	if err := s.db.Create(&msg).Error; err != nil {
-		return nil, err
-	}
+		IsSidechain:    write.IsSidechain,
+		AgentID:        write.AgentID,
+	}, nil
+}
 
-	// Advance the tip + last-activity timestamp.
-	now := time.Now().UTC()
-	if err := s.db.Model(&models.Conversation{}).
-		Where("id = ?", conversationID).
-		Updates(map[string]any{
-			"leaf_id":         msg.ID,
-			"last_message_at": &now,
-		}).Error; err != nil {
-		return nil, err
+func storedTrajectoryMessage(row models.Message) (StoredTrajectoryMessage, error) {
+	var blocks []ContentBlock
+	if len(row.Content) > 0 {
+		if err := json.Unmarshal([]byte(row.Content), &blocks); err != nil {
+			return StoredTrajectoryMessage{}, err
+		}
 	}
+	role := Role(row.Role)
+	if role == RoleUser && isAllToolResult(blocks) {
+		role = RoleTool
+	}
+	return StoredTrajectoryMessage{
+		ID:       row.ID,
+		ParentID: cloneUUIDPtr(row.ParentID),
+		Message: Message{
+			Role:    role,
+			Content: blocks,
+		},
+		IsSidechain: row.IsSidechain,
+		AgentID:     row.AgentID,
+	}, nil
+}
 
-	return &msg, nil
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	copy := id
+	return &copy
+}
+
+func cloneUUIDPtr(id *uuid.UUID) *uuid.UUID {
+	if id == nil {
+		return nil
+	}
+	return uuidPtr(*id)
 }
 
 // isAllToolResult reports whether every block is a tool_result (and there is at

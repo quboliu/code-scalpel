@@ -1,9 +1,9 @@
-# 03 方案设计（待 grilling 决策）
+# 03 方案设计（已确认并落地）
 
 ## 文档信息
 
 - Task ID：`202607121004-agent-contextmanager-deepening`
-- 状态：方案 B / 选择 A 的 lifecycle owner 已确认；其余错误语义等待逐项 grilling
+- 状态：方案 B（per-run `ContextSession`）及 Q1–Q5 已落地、验证与部署
 
 ## 共同约束
 
@@ -49,6 +49,8 @@ Interface 由 consumer `pkg/agent` 定义，`pkg/agent/contextmanager` 提供 pr
 
 Depth 最高。删除后 caller 必须重建完整 lifecycle，因此 Module 真正提供 Leverage 与 Locality。
 
+`TrajectoryEntry` 同时承载 canonical `Message`、本次 usage 或 typed provider context-window failure；因此 reactive trigger 不需要以 `force bool` 泄漏到 Interface。`PromptEnvelope` 承载已组装的 system blocks、tools、model、output reserve 与 provider hard limit；`PreparedContext` 返回唯一可发送请求及可观测 report。
+
 ### 方案 C：公开 `Assess -> Plan -> Execute`
 
 把 Assessment/Plan/Executor 都放进 Interface，最适合政策实验和 shadow 对账，但 caller 会重新依赖 phase ordering，Interface 接近 Implementation。灵活度最高，Depth 与 lifecycle Locality 较低。
@@ -88,7 +90,7 @@ Open -> Record(user) -> [Prepare -> Produce -> Record(assistant/tool)]* -> Close
 
 ## 建议迁移切片
 
-1. **契约红测**：先把 orphan、tail-boundary、cross-session、first-request、reactive no-op 锁成症状级红。
+1. **契约红测**：先把 orphan、tail-boundary、cross-session、first-request、mid-turn auto compact 与 reactive no-op 锁成症状级红。
 2. **pair-safe compatibility floor**：停止调用不安全 Snip/legacy Summarize；旧路径只允许 whole-turn window，作为 shadow 期间回滚底线。
 3. **ContextSession shadow**：同一 snapshot 并行计算旧/新 plan，只记录低基数差异，不写双 boundary、不调用第二次 LLM。
 4. **原子 trajectory cutover**：HistoryPort compare-and-append、raw canonical record、boundary journal 与 per-run state 切新 Module。
@@ -103,6 +105,15 @@ Open -> Record(user) -> [Prepare -> Produce -> Record(assistant/tool)]* -> Close
 - **回滚**：只回 pair-safe compatibility floor；不恢复 Snip 或 tail-boundary 缺陷。无 schema 破坏时以 wiring flag 回切。
 - **灰度**：按 surface 或稳定 hash 灰度 `ContextSession`，但所有用户先启用 send-time validator；shadow 不产生第二份持久副作用。
 - **监控**：`prepare_total{trigger,action,outcome}`、`integrity_total{violation,recovery}`、`compaction_total{strategy,outcome}` 与 token projected/fixed/limit histogram；conversation ID 只进 trace/log，不进 metric label。
+
+## 实施形状
+
+- consumer `pkg/agent` 定义 `ContextManager` / `ContextSession` Interface、`ConversationRef`、`TrajectoryEntry`、`PromptEnvelope`、`PreparedContext` 与 typed errors。
+- production `pkg/agent/contextmanager` Adapter 保有 per-run 投影、usage、failure/retry 与 expected leaf；通过内部 HistoryPort 调用 GORM Adapter。
+- soft limit 默认为 `(provider context limit - output reserve) * 90%`；计数必须包含 system blocks、tool schemas、query/history、images 与结构开销。
+- compaction checkpoint 追加在它所摘要的 active trajectory 之后，新投影从 checkpoint 开始；不再产生 `older -> recent -> boundary` 后又丢 recent 的顺序。
+- HistoryPort append 在 transaction 内以 expected leaf CAS 推进；隔离 crash tail 时，CAS 仍对当前 raw leaf，新 branch 的 parent 指向最后完整 leaf。
+- tool result 必须先 raw `Record`，然后才在 Prompt projection/SSE Adapter 减量；不再在落库前把 preview 当真值。
 
 ## 决策记录
 
@@ -139,4 +150,8 @@ Open -> Record(user) -> [Prepare -> Produce -> Record(assistant/tool)]* -> Close
 - B. 只做预防性自动压缩；provider 估算误差超窗时当前 turn 直接失败，不做同 run recovery。
 - C. 不做完整 envelope 预检；先发 regular Prompt，只在 provider 报超窗后 reactive compact。
 
-后续确认：旧 preview 历史策略。
+- **已选择 A**：用户同意自动压缩优先、同 run 一次 recovery、typed error 最终兜底。
+
+### Q5：旧 preview 历史如何处理？
+
+- **已采用保守兼容**：旧 preview 无法从现有 row 逆向恢复，原样保留为可诊断的历史限制；不自动重跑 tool、不把预览伪装成 raw。从 cutover 起先落 raw result，preview 只属 Prompt/SSE 投影。

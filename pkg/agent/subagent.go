@@ -107,8 +107,9 @@ func (e *Engine) SpawnChild(ctx context.Context, parentSessionID uuid.UUID, proj
 		childRegistry, e.executor,
 		e.store, e.events, e.contextMgr, childCfg,
 	)
+	e.inheritLoopRuntime(childLoop)
 
-	childLoop.RunFreeForm(ctx, childSession.ID, projectID, opts.Prompt, nil)
+	childLoop.RunFreeForm(ctx, childSession.ID, projectID, opts.Prompt, subAgentRunOptions(parentSession.UserID, child.ID))
 
 	// Read result
 	resultSession, err := e.store.GetSession(childSession.ID)
@@ -133,6 +134,31 @@ func (e *Engine) SpawnChild(ctx context.Context, parentSessionID uuid.UUID, proj
 	}})
 
 	return child, nil
+}
+
+func (e *Engine) inheritLoopRuntime(child *AgentLoop) {
+	if e == nil || e.loop == nil || child == nil {
+		return
+	}
+	child.featureFlags = e.loop.featureFlags
+	child.hookMgr = e.loop.hookMgr
+	child.memoryStore = e.loop.memoryStore
+	child.safetyClassifier = e.loop.safetyClassifier
+	child.permissionStore = e.loop.permissionStore
+	child.providerRegistry = e.loop.providerRegistry
+	child.blockProjectScopedFallback = e.loop.blockProjectScopedFallback
+	if e.loop.dispatcher != nil && child.dispatcher != nil {
+		child.dispatcher.middlewares = append([]ToolMiddleware(nil), e.loop.dispatcher.middlewares...)
+	}
+}
+
+func subAgentRunOptions(userID, agentID uuid.UUID) map[string]string {
+	return map[string]string{
+		"surface":      "subagent",
+		"user_id":      userID.String(),
+		"agent_id":     agentID.String(),
+		"is_sidechain": "true",
+	}
 }
 
 // TaskBoard is a shared task board for inter-agent communication.

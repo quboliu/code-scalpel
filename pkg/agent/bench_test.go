@@ -8,34 +8,6 @@ import (
 	"testing"
 )
 
-// BenchmarkSnipStrategy measures the cheapest compaction strategy (no LLM).
-func BenchmarkSnipStrategy(b *testing.B) {
-	messages := generateBenchMessages(100)
-	strategy := &SnipStrategy{}
-	ctx := context.Background()
-	b.ResetTimer()
-	b.ReportAllocs()
-	for b.Loop() {
-		_, _ = strategy.Compact(ctx, messages)
-	}
-}
-
-// BenchmarkTruncateStrategy measures truncation compaction.
-func BenchmarkTruncateStrategy(b *testing.B) {
-	for _, size := range []int{20, 50, 100, 200} {
-		b.Run(fmt.Sprintf("msgs_%d", size), func(b *testing.B) {
-			messages := generateBenchMessages(size)
-			strategy := &TruncateStrategy{KeepRecent: 6, MaxChars: 200}
-			ctx := context.Background()
-			b.ResetTimer()
-			b.ReportAllocs()
-			for b.Loop() {
-				_, _ = strategy.Compact(ctx, messages)
-			}
-		})
-	}
-}
-
 // BenchmarkTokenTracker_Update measures single-threaded token tracking.
 func BenchmarkTokenTracker_Update(b *testing.B) {
 	tracker := NewTokenTracker()
@@ -89,15 +61,6 @@ func BenchmarkEstimateMessagesTokens(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = EstimateMessagesTokens(messages)
-	}
-}
-
-// BenchmarkMessageTokenEstimator measures the legacy estimator.
-func BenchmarkMessageTokenEstimator(b *testing.B) {
-	messages := generateBenchMessages(50)
-	b.ReportAllocs()
-	for b.Loop() {
-		_ = MessageTokenEstimator(messages)
 	}
 }
 

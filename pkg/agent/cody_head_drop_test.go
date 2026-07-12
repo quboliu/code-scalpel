@@ -18,7 +18,7 @@ func newCodyEngineNoLegacyTable(t *testing.T) (*CodyEngine, *ConversationStore) 
 	store := NewConversationStore(db)
 
 	engine, _ := newIntegrationEngine(t, &integrationChatLLM{}, 50)
-	engine.SetConversationMemory(store, nil, nil) // wires ConversationStore(); closures unused on head paths
+	engine.SetConversationStore(store)
 
 	adv := &CodyEngine{engine: engine, db: db}
 	return adv, store
@@ -87,7 +87,7 @@ func TestCodyHead_NoLegacyTable_ListGetDelete(t *testing.T) {
 // (legacy single-turn mode) the head paths degrade without touching any legacy table:
 // List is empty, Get/Delete report not found — never a panic or a missing-table query.
 func TestCodyHead_NilStore_DegradesGracefully(t *testing.T) {
-	engine, _ := newIntegrationEngine(t, &integrationChatLLM{}, 50) // no SetConversationMemory → ConversationStore()==nil
+	engine, _ := newIntegrationEngine(t, &integrationChatLLM{}, 50) // no SetConversationStore → ConversationStore()==nil
 	adv := &CodyEngine{engine: engine, db: nil}
 	userID, convID := uuid.New(), uuid.New()
 
