@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages } from 'next-intl/server'
 import '@/styles/google-font-Source-Sans-Pro.css'
@@ -30,6 +30,13 @@ export default async function RootLayout({
     const theme = resolveThemePreference(cookieStore.get(THEME_COOKIE)?.value)
     const isDark = theme === 'dark'
 
+    // CSP nonce（task 202607120521 / R3）：middleware 逐请求生成 nonce 并经 x-nonce 请求头
+    // 传进来。__cs-config.js 是**外部 script**（运行时注入 API URL 等 env），不是 Next.js
+    // 自己的内联脚本，拿不到自动 nonce；而新 CSP 的 'strict-dynamic' 又禁用了 'self' 主机
+    // 白名单——不补 nonce 它就会被 CSP 拦掉（我在真实浏览器验证时正是这么发现的：页面能
+    // 水合，但 __cs-config.js 被 blocked，隔离栈的运行时 API URL 注入会失效）。
+    const nonce = headers().get('x-nonce') ?? undefined
+
     return (
         <html
             lang={locale}
@@ -40,7 +47,7 @@ export default async function RootLayout({
         >
             <head>
                 {/* eslint-disable-next-line @next/next/no-sync-scripts */}
-                <script src="/__cs-config.js"></script>
+                <script src="/__cs-config.js" nonce={nonce}></script>
             </head>
             <body className="bg-white text-black dark:bg-gray-950 dark:text-gray-100" style={{ fontSize: 16 }}>
                 <NextIntlClientProvider locale={locale} messages={messages}>

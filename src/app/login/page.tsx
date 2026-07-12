@@ -7,12 +7,17 @@ import { Cody } from '@/components/cody/Cody'
 import { TopNavbar } from '@/components/layout/top-navbar'
 import { ApiError } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
+import { safeRedirect } from '@/lib/safeRedirect'
 import { useAuthStore } from '@/stores/useAuthStore'
 
 function LoginForm() {
     const { t } = useI18n()
     const searchParams = useSearchParams()
-    const redirect = searchParams.get('redirect') || '/codesets'
+    // R3（task 202607120521，已亲验）：这里原本是 `searchParams.get('redirect') || '/codesets'`，
+    // 拿到什么就往 window.location.href 里塞什么——`?redirect=javascript:alert(document.domain)`
+    // 会在**本源执行脚本**（认证后反射型 XSS），`?redirect=https://attacker.example` 会真的外跳。
+    // safeRedirect 只放行站内相对路径。
+    const redirect = safeRedirect(searchParams.get('redirect'))
     const { login, isLoading } = useAuthStore()
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')

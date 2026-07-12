@@ -5,4 +5,4 @@ export type ContentCommitMeta = {
   revision: number
 }
 
-export type SaveState = 'idle' | 'saving' | 'saved' | 'error'
+export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'load-error'

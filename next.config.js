@@ -4,23 +4,16 @@ const createNextIntlPlugin = require('next-intl/plugin')
 // i18n (next-intl, cookie mode — no URL routing). Locale is resolved in i18n/request.ts.
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
 
+// Content-Security-Policy 已移出本文件，改由 src/middleware.ts 逐请求下发（task
+// 202607120521 / 评审 R3）。
+//
+// 原因：这里是**静态** header，发不出 per-request nonce，因此只能靠 `'unsafe-inline'`
+// 让 Next.js 的水合内联脚本跑起来——而 `'unsafe-inline'` 等于把 XSS 防御的纵深整层拆掉。
+// nonce 必须每请求现生成，只有 middleware 能做到。
+//
+// **不要把 CSP 加回这里**：两处都设的话，浏览器会同时执行两条策略（取交集），静态的那条
+// 没有 nonce，会把 middleware 下发的 nonce 脚本一并拦掉，页面直接白屏。
 const securityHeaders = [
-    {
-        key: 'Content-Security-Policy',
-        value: [
-            "default-src 'self'",
-            "base-uri 'self'",
-            "object-src 'none'",
-            "frame-ancestors 'none'",
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-            "img-src 'self' data: blob: http: https:",
-            "font-src 'self' data: https://fonts.gstatic.com",
-            "connect-src 'self' http: https: ws: wss:",
-            "worker-src 'self' blob:",
-            "frame-src 'self' http: https:",
-        ].join('; '),
-    },
     { key: 'X-Frame-Options', value: 'DENY' },
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

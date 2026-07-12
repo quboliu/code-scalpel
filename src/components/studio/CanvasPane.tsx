@@ -94,6 +94,7 @@ export default function CanvasPane({
   annotationsProcessing = false,
   saveState,
   onSaveNow,
+  onReloadContent,
   onVisualExporterChange,
   readOnly = false,
   onRequestEdit,
@@ -109,6 +110,8 @@ export default function CanvasPane({
   annotationsProcessing?: boolean
   saveState: SaveState
   onSaveNow: () => void
+  /** 内容加载失败时重新拉取（评审 D6 的错误态恢复路径）。 */
+  onReloadContent: () => void
   onVisualExporterChange?: (exporter: VisualImageExporter | null) => void
   readOnly?: boolean
   onRequestEdit?: () => void
@@ -377,7 +380,26 @@ export default function CanvasPane({
           <span className="font-mono text-[10px] text-gray-400">{spaceKind ? SPACE_KIND_LABEL[spaceKind] : ENGINE_LABEL[t!]}</span>
         </div>
         <div className="flex-1" />
-        {!readOnly && (
+        {/* load-error（评审 D6）：内容没加载出来时，**绝不能**沿用「无改动」这种默认文案。
+            那是最危险的谎言——画布是空的、状态显示一切正常，用户于是安心开始输入，
+            autosave 随即把空内容盖掉真实文件。这里必须明确告知「没读到、已禁止保存」。 */}
+        {!readOnly && saveState === 'load-error' && (
+          <>
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+              {zh
+                ? '内容加载失败，已禁止保存以免覆盖原文件'
+                : 'Failed to load. Saving is disabled to avoid overwriting your file.'}
+            </span>
+            <button
+              onClick={onReloadContent}
+              className="rounded-lg border border-rose-300 px-2.5 py-1 text-[12px] font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+            >
+              {zh ? '重新加载' : 'Reload'}
+            </button>
+          </>
+        )}
+        {!readOnly && saveState !== 'load-error' && (
           <>
             <span className="flex items-center gap-1.5 text-[11px] text-gray-400">
               <span

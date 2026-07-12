@@ -99,6 +99,11 @@ export default function StudioShell({
   const commitRevision = useRef(0)
   const selectedLeafRef = useRef<StudioNode | null>(null)
   const contentRef = useRef('')
+  // loadFailedRef：当前文件的内容**没能加载成功**。为 true 时一切写入被禁止——
+  // 画布上的内容不代表磁盘上的真实内容，此时任何保存都是覆盖（评审 D6，见 commit 内注释）。
+  // 用 ref 而非 state：commit 在 setTimeout 回调里读它，需要的是「此刻的真值」而不是
+  // 闭包捕获的旧快照。
+  const loadFailedRef = useRef(false)
   const visualExporterRef = useRef<VisualImageExporter | null>(null)
   // 深链中的待定位目标（树加载完成后消费一次）。
   const pendingSelectRef = useRef<string | null>(
@@ -192,6 +197,18 @@ export default function StudioShell({
 
   const persistContent = useCallback(
     async (leaf: StudioNode, nextContent: string) => {
+      // —— 写入的唯一出口，也是数据销毁的最后一道闸门（评审 D6）。
+      //
+      // 全部 4 条写路径（autosave / ai-final / saveNow / flush）都汇到这里。闸门放在这
+      // 一处，而不是在 4 个调用点各写一遍 if——「同一问题翻车就回共享组件做根本解，
+      // 别在调用点逐个打补丁」。
+      //
+      // 内容没加载成功时，画布上的东西不代表磁盘上的真实内容，此刻任何写入都是**覆盖**。
+      if (loadFailedRef.current) {
+        console.warn('[studio] 内容加载失败，保存已被拒绝（防止覆盖真实内容）', { leafId: leaf.id })
+        return
+      }
+
       setSaveState('saving')
       try {
         await store.saveContent(leaf, nextContent)
@@ -217,6 +234,25 @@ export default function StudioShell({
 
       const leaf = selectedLeafRef.current
       if (!leaf || origin === 'external' || readOnly) {
+        clearStreamSaveTimer()
+        return
+      }
+
+      // —— 数据销毁防线（task 202607120521 / 评审 D6）。
+      //
+      // 上面那个 useEffect 切文件时会先 commit('', 'external') 同步清空画布（这是 D-7
+      // 数据污染的修复）。但如果紧接着的 getContent **失败**了，画布就停在空字符串上，
+      // 而此前既无 .catch 也无错误态——用户看到一个「空文件」，一敲键盘，800ms 后
+      // autosave 就把这个空内容**盲写覆盖掉真实文件**。
+      //
+      // 也就是说：上一个数据丢失 bug 的修复，亲手造出了下一个数据丢失 bug。而且这个更
+      // 狠——它不需要攻击者，一次网络抖动就够，且销毁的是用户不可恢复的作品。
+      //
+      // 根本解不是「加个 .catch 把错误吞掉」，而是**加载失败即禁写**：内容来源不可信时，
+      // 任何写入都可能是覆盖。这道闸门收在 commit —— 所有写路径（user 输入、ai-final、
+      // saveNow）都必经此处，不在调用点逐个打补丁。
+      if (loadFailedRef.current) {
+        clearSaveTimer()
         clearStreamSaveTimer()
         return
       }
@@ -248,20 +284,55 @@ export default function StudioShell({
   // Load the selected file's content — the edit target shared with the AI Capture bundle.
   useEffect(() => {
     setSaveState('idle')
+    // 加载新文件：先把「加载失败」闸门复位，否则上一个文件的失败会误锁住这个文件。
+    loadFailedRef.current = false
     // 切文件先同步清空内容：编辑器按 node.id 重挂载，但 content 是异步加载的——
     // 不清空则新编辑器实例带着上一个文件的内容挂载（excalidraw 场景残留 →
     // 自动保存把旧图写进新文件，D-7 数据污染）。external 不触发持久化。
     commit('', 'external')
     if (!selectedLeaf) return
     let alive = true
-    store.getContent(selectedLeaf).then((c) => {
-      if (alive) commit(c, 'external')
-    })
+    store
+      .getContent(selectedLeaf)
+      .then((c) => {
+        if (alive) commit(c, 'external')
+      })
+      .catch((err: unknown) => {
+        if (!alive) return
+        // D6：加载失败 → **禁写 + 可见错误态**。
+        //
+        // 绝不能静默：画布此刻是空的（上面刚 commit('')），用户看不出这是「加载失败」
+        // 还是「这文件本来就是空的」。一旦他开始输入，autosave 会把空内容盖掉真实文件。
+        // 置 loadFailedRef 后，commit 里的闸门会拦下所有写入。
+        loadFailedRef.current = true
+        setSaveState('load-error')
+        console.error('[studio] 文件内容加载失败，已禁用保存以避免覆盖真实内容', {
+          leafId: selectedLeaf.id,
+          error: err,
+        })
+      })
     return () => {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leafId, store])
+
+  // reloadContent 供错误态的「重试」按钮调用：重新拉一次，成功即解除禁写。
+  const reloadContent = useCallback(() => {
+    const leaf = selectedLeafRef.current
+    if (!leaf) return
+    setSaveState('idle')
+    store
+      .getContent(leaf)
+      .then((c) => {
+        loadFailedRef.current = false
+        commit(c, 'external')
+      })
+      .catch(() => {
+        loadFailedRef.current = true
+        setSaveState('load-error')
+      })
+  }, [store, commit])
 
   const onContentChange = useCallback((v: string) => commit(v, 'user'), [commit])
   const onStreamSource = useCallback((v: string) => commit(v, 'ai-stream'), [commit])
@@ -469,6 +540,7 @@ export default function StudioShell({
         annotationsProcessing={aiBusy}
         saveState={saveState}
         onSaveNow={saveNow}
+        onReloadContent={reloadContent}
         onVisualExporterChange={setVisualExporter}
         readOnly={readOnly}
         onRequestEdit={onRequestEdit ? requestEdit : undefined}
