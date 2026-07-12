@@ -38,6 +38,10 @@ task-id：`202607121004-agent-contextmanager-deepening`
 | 31 | `gofmt` + evidence tests + `golangci-lint` | 验证根因修复 | 成功；evidence tests 通过，lint 0 issues |
 | 32 | 本次 `functions.exec` → `apply_patch` + `git commit --amend --no-edit` | 纳入门禁修复与审计记录 | 成功 |
 | 33 | `git push origin main` + pre-push `make gate` | 重试推送 | 成功；完整 gate 通过 |
+| 34 | 本次 `functions.exec` → `apply_patch` | 记录用户选择方案 A，更新 contextmanager 领域目标与 grilling Q2 | 成功 |
+| 35 | `git add` + `git diff --cached --check/name-status` | 验证 Q1 决策文档 staging 范围 | 成功；仅领域与任务文档 |
+| 36 | 本次 `functions.exec` → `apply_patch` + `git commit` | 纳入审计记录并提交 Q1 决策 | 成功 |
+| 37 | `git push origin main` + pre-push `make gate` | 推送 Q1 决策 | 成功；完整 gate 通过 |
 
 ## 子代理账本：current call graph
 

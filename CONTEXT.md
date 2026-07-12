@@ -159,6 +159,7 @@ _Avoid_: 仅存 role+终态文本（非 CC 级，不可 resume）、把轮内工
 
 **contextmanager（上下文管理层）**：
 `pkg/agent/contextmanager` 新包，移植 CC 上下文管理三阶段：① token 预算窗口（4:3 估算、阈值≈窗口−33k、保留最近/丢最旧）+ 历史回放（**修失忆**）；② 全量压缩（Haiku 9 段式摘要 + `compact boundary` marker 落库，resume 从 boundary 起）；③ prompt cache 断点（system/tools/历史前缀 `cache_control`，压缩后重置 lineage）。
+**深化目标（2026-07-12 grilling 已确认）**：每次 agent run 建立一个 conversation-scoped `ContextSession`，由它拥有历史加载、raw 全轨迹记录、完整 Prompt envelope 预算、whole-turn 投影、summary、boundary CAS、reactive recovery 与 per-run breaker。AgentLoop 只通过 `Open / Record / Prepare` 使用该层；store、summarizer、token counter 与 observer Adapter 留在 Seam 后。当前三套 manager 并存的 Implementation 尚待按此目标迁移。
 _Avoid_: 把"窗口截断"当"压缩"（截断丢史，压缩留摘要）、在 planner 路径上重做一套
 
 ---

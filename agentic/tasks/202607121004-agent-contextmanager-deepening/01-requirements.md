@@ -52,4 +52,5 @@
 ## 当前决策状态
 
 - 已确定：深化 Agent contextmanager。
-- 待 grilling：一次性切换或对等迁移、是否保留 strategy Adapter、summary 的失败语义与可观测性。
+- 已确定：选择方案 A，由 per-run `ContextSession` 拥有完整 trajectory lifecycle。
+- 待 grilling：损坏/未完成轨迹恢复、有损 retention、最后完整 turn 超窗、旧 preview 历史、迁移与可观测性。

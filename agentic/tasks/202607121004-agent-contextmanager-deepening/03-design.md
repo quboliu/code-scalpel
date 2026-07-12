@@ -3,7 +3,7 @@
 ## 文档信息
 
 - Task ID：`202607121004-agent-contextmanager-deepening`
-- 状态：设计树已建立，最终方案等待用户逐项确认
+- 状态：方案 B / 选择 A 的 lifecycle owner 已确认；其余错误语义等待逐项 grilling
 
 ## 共同约束
 
@@ -104,11 +104,16 @@ Open -> Record(user) -> [Prepare -> Produce -> Record(assistant/tool)]* -> Close
 - **灰度**：按 surface 或稳定 hash 灰度 `ContextSession`，但所有用户先启用 send-time validator；shadow 不产生第二份持久副作用。
 - **监控**：`prepare_total{trigger,action,outcome}`、`integrity_total{violation,recovery}`、`compaction_total{strategy,outcome}` 与 token projected/fixed/limit histogram；conversation ID 只进 trace/log，不进 metric label。
 
-## 待确认决策
+## 决策记录
 
 ### Q1：Seam 是否拥有轨迹 lifecycle？
 
-- A. `ContextSession` 拥有加载、raw record、每次 provider call 前投影与 boundary CAS（推荐）。
-- B. 只做 `[]Message -> []Message` 投影；store、落库与重试继续由 AgentLoop 编排。
+- **已选择 A**：`ContextSession` 拥有加载、raw record、每次 provider call 前投影与 boundary CAS。
+- 未采用 B：只做 `[]Message -> []Message` 投影会把 store、落库、breaker 与重试继续留在 AgentLoop，无法解决 production tail-boundary、cross-session state 和重复 orchestration。
 
-后续依次确认：损坏轨迹恢复、有损 retention 范围、最后完整 turn 超窗语义、旧 preview 历史策略。
+### Q2：损坏或未完成轨迹如何恢复？
+
+- A. 隔离不完整尾 turn、保留 raw rows 与诊断，从最后完整 turn 继续；中段链损坏则 fail-closed（推荐）。
+- B. 任意不完整尾 turn 都冻结整个 Conversation，必须人工修复后才能继续。
+
+后续依次确认：有损 retention 范围、最后完整 turn 超窗语义、旧 preview 历史策略。
