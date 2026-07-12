@@ -158,6 +158,16 @@ task-id：`202607121004-agent-contextmanager-deepening`
 | 151 | `git add 05-delivery.md commands.md` | 暂存最终交付 commit 与 push 记录 | 成功 |
 | 152 | `git diff --cached --check` | 检查最终交付记录的 staged whitespace | 成功；零输出 |
 | 153 | 本次 `apply_patch` | 回填最终暂存与 staged diff 检查 | 成功 |
+| 154 | `git add commands.md` | 将暂存审计结果纳入交付收口提交 | 成功 |
+| 155 | `git commit -m 'docs(agent): 收口上下文会话交付' ...` | 提交成功推送与最终交付记录 | 成功；`5270058` |
+| 156 | `git push` | 推送 `5270058`，pre-push 再次执行完整 `make gate` | 成功；lint 0 issues、全测试、46.2% coverage 通过，远端 `main` 从 `4d121d7` 前进到 `5270058` |
+| 157 | `write_stdin` 轮询最终 pre-push session | 等待门禁和推送结束 | 成功；进程以 0 退出 |
+| 158 | `git status --short --branch` | 推送后核对工作树与远端 | 成功；`main...origin/main`，零脏文件 |
+| 159 | `docker compose ps server` | 最终核对 deployed backend 状态 | 失败；仓库根未放默认 compose 文件，需显式指定 `deployments/docker-compose.yml` |
+| 160 | `rg --files -g '*compose*.yml' -g '*compose*.yaml'` | 在后端核心目录内定位 compose 文件 | 成功；确认主 compose 为 `deployments/docker-compose.yml` |
+| 161 | `docker compose -f deployments/docker-compose.yml ps server` | 使用正确 compose 文件核对 backend | 成功；`codescalpel-server` 运行 17 分钟且 `healthy`，映射 `:8080` |
+| 162 | `curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health` | 最终命中真实 deployed endpoint | 成功；HTTP 200 |
+| 163 | 本次 `apply_patch` | 如实回填交付收口提交、推送、分支与 deployed health 检查 | 成功 |
 
 ## 子代理账本：current call graph
 
