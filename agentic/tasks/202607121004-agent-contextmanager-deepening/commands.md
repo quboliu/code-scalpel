@@ -42,6 +42,10 @@ task-id：`202607121004-agent-contextmanager-deepening`
 | 35 | `git add` + `git diff --cached --check/name-status` | 验证 Q1 决策文档 staging 范围 | 成功；仅领域与任务文档 |
 | 36 | 本次 `functions.exec` → `apply_patch` + `git commit` | 纳入审计记录并提交 Q1 决策 | 成功 |
 | 37 | `git push origin main` + pre-push `make gate` | 推送 Q1 决策 | 成功；完整 gate 通过 |
+| 38 | 本次 `functions.exec` → `apply_patch` | 记录用户 Q2 选择 A，并更新轨迹恢复语义与 grilling Q3 | 成功 |
+| 39 | `git add` + `git diff --cached --check/name-status` | 验证 Q2 决策文档 staging 范围 | 成功；仅领域与任务文档 |
+| 40 | 本次 `functions.exec` → `apply_patch` + `git commit` | 纳入审计记录并提交 Q2 决策 | 成功 |
+| 41 | `git push origin main` + pre-push `make gate` | 推送 Q2 决策 | 成功；完整 gate 通过 |
 
 ## 子代理账本：current call graph
 

@@ -113,7 +113,14 @@ Open -> Record(user) -> [Prepare -> Produce -> Record(assistant/tool)]* -> Close
 
 ### Q2：损坏或未完成轨迹如何恢复？
 
-- A. 隔离不完整尾 turn、保留 raw rows 与诊断，从最后完整 turn 继续；中段链损坏则 fail-closed（推荐）。
-- B. 任意不完整尾 turn 都冻结整个 Conversation，必须人工修复后才能继续。
+- **已选择 A**：隔离不完整尾 turn、保留 raw rows 与诊断，从最后完整 turn 继续；中段链损坏则 fail-closed。
+- 不采用 B：任意尾部中断都冻结整个 Conversation，会把可安全识别的 crash tail 变成人工修复阻塞。
+- 硬约束：不伪造 `tool_result`，不自动重跑 tool，不删除 raw audit rows；隔离只影响 provider Prompt 投影。
 
-后续依次确认：有损 retention 范围、最后完整 turn 超窗语义、旧 preview 历史策略。
+### Q3：哪些 tool result 允许做有损 Prompt 投影？
+
+- A. 只有 Tool registry 明确标记 `refetchable` 的成功 result 可按年龄减量（推荐）；raw store 永远保存完整值，未知/write/error result 保持完整。
+- B. 所有成功 result 都可按年龄减量，不区分 tool 语义。
+- C. 禁止 micro reduction，只允许 whole-turn summary 或 whole-turn window。
+
+后续依次确认：最后完整 turn 超窗语义、旧 preview 历史策略。
