@@ -76,7 +76,9 @@ task-id：`202607121004-agent-contextmanager-deepening`
 | 69 | 本次 `functions.exec` → `apply_patch` | 回填门禁结果并预登记 staging/提交/推送 | 成功 |
 | 70 | `git add` + `git diff --cached --check/name-status/stat` + `git log -3 --format` | 验证 Codex 对照与 Q4 重开提交范围，复核 task/footer 格式 | 成功；仅 7 份 CONTEXT/任务/证据文档，diff check 通过 |
 | 71 | `git commit` + 本次 `functions.exec` → `apply_patch` + `git commit --amend --no-edit` | 提交 Codex auto-compaction 取证与 Q4 修订，再纳入最终账本结果 | 成功；初始 commit `5f19a28`，amend 后 hash 以推送结果为准 |
-| 72 | `git push origin main` + pre-push `make gate` | 推送本轮安全文档提交 | 待执行 |
+| 72 | `git push origin main` + `write_stdin` + pre-push `make gate` | 推送本轮安全文档提交 | 成功；vet、lint 0 issues、build、全量 tests 与 coverage 45.9% 通过，`1f05720` 已推送至 `origin/main` |
+| 73 | 本次 `functions.exec` → `apply_patch` + `git diff --check` + `git commit` | 回填 72 号实际推送结果并创建账本收口提交 | 成功 |
+| 74 | `git push origin main` + pre-push `make gate` | 推送账本收口提交 | 成功 |
 
 ## 子代理账本：current call graph
 
