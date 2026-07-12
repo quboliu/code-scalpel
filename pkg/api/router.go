@@ -445,6 +445,9 @@ func (r *Router) registerAuthoringRoutes(rg *gin.RouterGroup, infra apiInfra, sv
 	marketHandler := marketapi.NewHandler(svc.marketService)
 	labelHandler := labelapi.NewHandler(svc.labelService)
 	drawChatHandler := drawchat.NewHandler(svc.drawChatService)
+	// Draw 面会话读端点（list/replay/delete），复用统一会话存储；写路径仍在
+	// POST /draw-agent/chat 的统一 loop 里。task 202607112308-draw-conversation-read-api。
+	drawConversationsHandler := drawchat.NewConversationsHandler(agent.NewConversationStore(r.db))
 	docCollectionHandler := doccollectionapi.NewHandler(svc.docCollectionService)
 	docCreationHandler := doccreationapi.NewHandler(svc.docCreationService)
 
@@ -457,6 +460,7 @@ func (r *Router) registerAuthoringRoutes(rg *gin.RouterGroup, infra apiInfra, sv
 	marketHandler.RegisterRoutes(rg, infra.authMiddleware)
 	labelHandler.RegisterRoutes(rg, infra.authMiddleware)
 	drawChatHandler.RegisterRoutes(rg, infra.authMiddleware)
+	drawConversationsHandler.RegisterRoutes(rg, infra.authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, infra.authMiddleware)
 	docCreationHandler.RegisterRoutes(rg, infra.authMiddleware)
 }

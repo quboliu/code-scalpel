@@ -322,3 +322,56 @@ func TestLoadHistory_EmptyConversation(t *testing.T) {
 		t.Fatalf("expected empty history, got %d", len(history))
 	}
 }
+
+// TestListConversationsBySurfaceEntity 验证 entity 过滤：nil = 整个 surface，
+// 非 nil = 只取钉在该实体上的会话；跨用户、跨 surface 均不得串。
+func TestListConversationsBySurfaceEntity(t *testing.T) {
+	db := newConversationTestDB(t)
+	store := NewConversationStore(db)
+
+	userA := uuid.New()
+	userB := uuid.New()
+	entity1 := uuid.New()
+	entity2 := uuid.New()
+
+	mk := func(surface string, entityID *uuid.UUID, userID uuid.UUID) uuid.UUID {
+		id := uuid.New()
+		if _, err := store.GetOrCreateConversationByID(id, surface, entityID, userID); err != nil {
+			t.Fatalf("create conversation: %v", err)
+		}
+		return id
+	}
+
+	drawA1 := mk("draw", &entity1, userA)
+	drawA2 := mk("draw", &entity2, userA)
+	mk("cody", nil, userA)                // 其它 surface，不得出现在 draw 列表
+	drawB1 := mk("draw", &entity1, userB) // 其它用户
+
+	// userA 不带 entity 过滤：两条 draw 会话，cody 不入列。
+	all, err := store.ListConversationsBySurfaceEntity("draw", userA, nil, 10)
+	if err != nil {
+		t.Fatalf("list without entity: %v", err)
+	}
+	if len(all) != 2 {
+		t.Fatalf("userA draw 全量应 2 条，实际 %d", len(all))
+	}
+
+	// userA 过滤 entity1：只剩 drawA1。
+	filtered, err := store.ListConversationsBySurfaceEntity("draw", userA, &entity1, 10)
+	if err != nil {
+		t.Fatalf("list with entity: %v", err)
+	}
+	if len(filtered) != 1 || filtered[0].ID != drawA1 {
+		t.Fatalf("entity1 过滤应只剩 %s，实际 %+v", drawA1, filtered)
+	}
+	_ = drawA2
+
+	// userB 过滤 entity1：只见自己的。
+	bOwn, err := store.ListConversationsBySurfaceEntity("draw", userB, &entity1, 10)
+	if err != nil {
+		t.Fatalf("list userB: %v", err)
+	}
+	if len(bOwn) != 1 || bOwn[0].ID != drawB1 {
+		t.Fatalf("userB 应只见自己的 %s，实际 %+v", drawB1, bOwn)
+	}
+}

@@ -139,6 +139,24 @@ func (s *ConversationStore) ListConversationsBySurface(surface string, userID uu
 	return convs, err
 }
 
+// ListConversationsBySurfaceEntity is ListConversationsBySurface with an
+// optional entity filter: when entityID is non-nil only conversations pinned to
+// that surface entity are returned（draw 面 = 一张图的全部会话线程）。Draw 读端点
+// 专用，不改既有函数签名（Cody 调用方零影响）。
+// task 202607112308-draw-conversation-read-api。
+func (s *ConversationStore) ListConversationsBySurfaceEntity(surface string, userID uuid.UUID, entityID *uuid.UUID, limit int) ([]models.Conversation, error) {
+	q := s.db.Where("surface = ? AND user_id = ?", surface, userID)
+	if entityID != nil {
+		q = q.Where("entity_id = ?", *entityID)
+	}
+	var convs []models.Conversation
+	err := q.
+		Order("COALESCE(last_message_at, created_at) DESC").
+		Limit(limit).
+		Find(&convs).Error
+	return convs, err
+}
+
 // AppendMessage appends a full-fidelity message to a conversation and advances
 // the tip. The new message's ParentID defaults to the conversation's current
 // LeafID (the tree tip); pass an explicit parentID to fork. After insert it
