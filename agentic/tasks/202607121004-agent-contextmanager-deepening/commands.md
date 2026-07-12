@@ -50,6 +50,33 @@ task-id：`202607121004-agent-contextmanager-deepening`
 | 43 | `git add` + `git diff --cached --check/name-status` | 验证 Q3 决策文档 staging 范围 | 成功；仅领域与任务文档 |
 | 44 | 本次 `functions.exec` → `apply_patch` + `git commit` | 纳入审计记录并提交 Q3 决策 | 成功 |
 | 45 | `git push origin main` + pre-push `make gate` | 推送 Q3 决策 | 成功；完整 gate 通过 |
+| 46 | `sed -n` 读取 `openai-docs/SKILL.md` | 按 Codex 当前行为查询规程确认官方来源顺序 | 成功 |
+| 47 | `tail commands.md` + `git status` | 恢复任务账本格式并确认后端工作树 | 成功；当时 clean |
+| 48 | `mkdir -p .scratchpad/.../openai-docs-cache` | 依工作区约定建立非 `/tmp` 会话 scratchpad | 成功 |
+| 49 | `fetch-codex-manual.mjs --cache-dir ...` | 尝试拉取官方 Codex manual | 失败；官方响应缺少 `x-content-sha256` header，已改走官方源码与窄范围官方搜索 |
+| 50 | `git clone --depth 1 https://github.com/openai/codex.git` + `write_stdin` | 按用户要求拉取最新官方 Codex | 成功；clone 位于会话 scratchpad |
+| 51 | `git log -1` / `git remote` / `git ls-remote origin refs/heads/main` | 冻结并校验对照版本 | 成功；remote `main` 与 clone HEAD 同为 `9e552e9d15ba52bed7077d5357f3e18e330f8f38` |
+| 52 | Codex clone 内 `rg --files AGENTS.md` + `sed -n AGENTS.md` | 读取上游适用约定 | 成功 |
+| 53 | Codex clone 内多批 `rg` / `nl` | 追踪 auto-compact 阈值、pre/mid-turn trigger、local/remote Adapter、replacement checkpoint、sampling/compact 超窗与 pairing 规则 | 成功；一次广域 `rg` 输出截断，后续均定点补读 |
+| 54 | `openai-docs` MCP 可用性检查 + 官方域 `web` 搜索 | manual helper 失败后依规程查找官方说明 | MCP 工具未提供；官方搜索未命中 compaction 说明，因而以官方 HEAD 源码为直接证据 |
+| 55 | `collaboration.list_agents` / `followup_task` / `send_message` / `wait_agent` / `interrupt_agent` | 并行核对上游生产路径、测试契约与本项目设计差异 | 成功；一次 `wait_agent` 误传 1000ms 被拒，多次 10s/20s 等待超时，三路最终均返回 |
+| 56 | 后端任务内 `rg` / `nl` / `tail` / `git status` | 对照原 Q4、CONTEXT 语义、验证与交付状态，复核子代理证据与账本 | 成功；发现三份子账本和一份 Codex 测试对照报告待归并 |
+| 57 | 本次 `functions.exec` → `apply_patch` | 撤回 error-first Q4，落盘 Codex HEAD 证据并重建自动压缩决策项 | 成功 |
+| 58 | `tail` 三份子账本 + `git diff/status` | review 子代理调用记录、证据报告和主代理文档 diff | 成功；确认只有 CONTEXT/任务文档及子账本变更 |
+| 59 | Codex current 子代理：clone 内 `rg --files`/`AGENTS.md`/HEAD/status，token accounting、`session/turn.rs`、`compact*.rs`、provider feature、checkpoint 的多批 `rg`/`nl` | 重建官方生产调用链与默认 Adapter 选择 | 成功；两批查询含不存在路径而部分报错，其余命中有效；确认 90% 阈值、pre/mid-turn auto compact、remote v2 默认、regular sampling 超窗不同轮恢复 |
+| 60 | Codex current 子代理：`apply_patch` 建立/追加临时账本、最终 clone status 复核 | 记录所有只读调用 | 首次追加失败（旧子账本已被主代理归并删除），重建后成功；官方 clone 保持 clean |
+| 61 | Codex contracts 子代理：clone HEAD/status/AGENTS，广域测试枚举与定点 `nl` 精读 local/remote auto compact、regular/compact overflow、pairing、resume/fork、budget | 审计官方 compaction 契约与缺口 | 成功；广域输出过长后改用定点补读；未运行上游 Rust tests |
+| 62 | Codex contracts 子代理：`apply_patch` 建账本、新增 `evidence/codex-compaction-test-audit.md` 并补入 mid-turn 证据 | 落盘 HEAD、测试断言、精确行号、不可照搬点 | 首次追加旧子账本失败，重建后成功；报告成功落盘 |
+| 63 | Codex design 子代理：两次限深 `find` 定位 clone、collaboration message、clone HEAD/status/AGENTS，compaction/context manager/turn/rollout 的多批 `rg`/`nl` | 对照 Interface/Seam/Adapter 与修订 Q4 | 成功；初始限深查找未找到 hidden scratchpad，主代理给出精确路径后停止扩搜；广域输出截断后定点补读 |
+| 64 | Codex design 子代理：后端 `02-current-state.md`/`03-design.md` 与 upstream raw/history、normalization、overflow 对读；`apply_patch` 账本状态 reconciliation | 区分可借鉴自动压缩与不可照搬的 incoming gap/synthetic aborted/per-item truncation | 成功；预登记的只读调用最终均执行，无上游或产品源码修改 |
+| 65 | 本次 `functions.exec` → `apply_patch` | 将三份 Codex 子代理账本归并为本表的 59–64 号完整调用组，删除临时子账本 | 成功 |
+| 66 | `git diff --check/stat/status` + 决策关键词 `rg` | 核对文档语义、whitespace、变更范围与临时账本清理 | 成功；只有 CONTEXT/任务文档与新 Codex 证据报告 |
+| 67 | 本次 `functions.exec` → `apply_patch` | 回填归并与 diff 审核结果，预登记完整 gate | 成功 |
+| 68 | `make gate` + `write_stdin` + `functions.wait` | 在提交前运行并等待后端完整门禁 | 成功；vet、lint 0 issues、build、全量 tests 通过，coverage 45.9% |
+| 69 | 本次 `functions.exec` → `apply_patch` | 回填门禁结果并预登记 staging/提交/推送 | 成功 |
+| 70 | `git add` + `git diff --cached --check/name-status/stat` + `git log -3 --format` | 验证 Codex 对照与 Q4 重开提交范围，复核 task/footer 格式 | 成功；仅 7 份 CONTEXT/任务/证据文档，diff check 通过 |
+| 71 | `git commit` + 本次 `functions.exec` → `apply_patch` + `git commit --amend --no-edit` | 提交 Codex auto-compaction 取证与 Q4 修订，再纳入最终账本结果 | 成功；初始 commit `5f19a28`，amend 后 hash 以推送结果为准 |
+| 72 | `git push origin main` + pre-push `make gate` | 推送本轮安全文档提交 | 待执行 |
 
 ## 子代理账本：current call graph
 

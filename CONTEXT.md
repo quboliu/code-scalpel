@@ -167,6 +167,10 @@ _Avoid_: 仅存 role+终态文本（非 CC 级，不可 resume）、把轮内工
 _Avoid_: 把 projection 叫“压缩后的历史”并写回权威 store、把 UI view 与 Prompt projection 混为一谈
 _Avoid_: 把"窗口截断"当"压缩"（截断丢史，压缩留摘要）、在 planner 路径上重做一套
 
+**Automatic compaction（自动压缩）**：
+用户明确要求将它作为超窗的正常处理路径，而不是从安全投影直接跳到报错。目标语义是：`Prepare` 对完整 Prompt envelope 预检，达到 soft limit 时自动对完整 turn 做 summary compaction、以 CAS 落 compaction checkpoint、重新投影与计算；只接受 pairing-valid、严格缩小且 in-budget 的结果。provider 实际报 context-window 误差时，同一 run 内只允许一次强制自动压缩与重试；压缩失败、无进展或仍超 hard limit 才返回 typed budget error。具体 soft limit 公式与 compaction 失败契约尚待 grilling 确认。
+_Avoid_: 把 typed budget error 当第一步、发送已知超限的 regular Prompt、压缩无进展后重试原 Prompt
+
 ---
 
 ### 定时例程（Routine）—— 2026-06-10 grill 立项，参照 nousresearch/hermes-agent，待实现

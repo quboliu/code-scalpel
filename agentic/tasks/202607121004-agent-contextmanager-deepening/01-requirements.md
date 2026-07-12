@@ -38,6 +38,7 @@
 - 必须服从 accepted ADR 0016 的完整轨迹和 `tool_use`/`tool_result` 配对要求。
 - 需要保持现有 Agent 行为对等，不能把“减少上下文”变成信息静默丢失。
 - compaction 在 token 压力路径运行，必须防止递归摘要、死循环与 budget 震荡。
+- 自动压缩必须是达到 soft limit 后的正常路径；typed budget error 只能是压缩失败、无进展或仍超 hard limit 的最终护栏。
 - 任何切换必须 fail-closed；依赖不可达时测试失败，不得 `t.Skip`。
 
 ## 验收标准
@@ -55,4 +56,5 @@
 - 已确定：选择方案 A，由 per-run `ContextSession` 拥有完整 trajectory lifecycle。
 - 已确定：不完整尾 turn 隔离后从最后完整 turn 继续；中段损坏 fail-closed；不伪造 result、不重放 tool。
 - 已确定：raw trajectory 永远保存完整值；只有 registry 明确 `refetchable` 的成功 result 可在 Prompt projection 中按年龄减量。
-- 待 grilling：最后完整 turn 超窗、旧 preview 历史、迁移与可观测性。
+- 已确定：原 Q4 “投影后直接报错”的问题建模不完整，必须先纳入 pre-turn 与 mid-turn 自动压缩。
+- 待 grilling：自动压缩的终止/重试契约、旧 preview 历史、迁移与可观测性。

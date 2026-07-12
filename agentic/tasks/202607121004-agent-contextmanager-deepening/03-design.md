@@ -79,7 +79,7 @@ Open -> Record(user) -> [Prepare -> Produce -> Record(assistant/tool)]* -> Close
 
 1. pairing 的数量、顺序、role 与 batch completeness。
 2. 损坏/缺失/重复/错序轨迹 typed error，provider 零调用。
-3. 首轮 full-envelope budget 与 newest-turn 超窗 fail-closed。
+3. 首轮 full-envelope budget、pre/mid-turn 自动压缩，以及“严格缩小后才重试”的终止契约。
 4. summary success/error/empty/cancel 均保持 whole-turn。
 5. production write path 的 persist/restart/replay 对等。
 6. reactive 仅在 strictly smaller、valid、in-budget 后重试一次。
@@ -124,10 +124,19 @@ Open -> Record(user) -> [Prepare -> Produce -> Record(assistant/tool)]* -> Close
 - 不采用 C：完全禁止 micro reduction 会让长只读工具循环过早进入 summary，损失可安全取得的 token Leverage。
 - 投影减量必须保留 `tool_use`/`tool_result` 结构、ID、错误状态与“已减量，可重新查询”标记，只改变成功 result 的内容载荷。
 
-### Q4：安全投影后，最新完整 turn 仍超过 provider hard limit 怎么办？
+### Q4（经用户质疑与 Codex HEAD 取证后重开）：自动压缩与最终报错的次序？
 
-- A. 在 provider call 前返回 typed `ErrBudgetExhausted` 并 fail-closed（推荐）；报告 projected tokens、hard limit 与不可减量来源，不拆 turn、不发送已知超限请求。
-- B. 继续删除最新 turn 内的 block，直到勉强 fit。
-- C. 先发送给 provider，依赖 `prompt_too_long` 后再 reactive compact。
+原问题从“安全投影仍超限”直接跳到 `ErrBudgetExhausted`，遗漏了 summary compaction 这个主路，推荐已撤回。对照的官方 Codex `main` HEAD 为 `9e552e9d15ba52bed7077d5357f3e18e330f8f38`：
+
+- 默认 auto-compact limit 不超过 model context window 的 90%；
+- 新 user turn 前会 pre-turn 自动压缩，tool continuation 需要 follow-up 时会 mid-turn 自动压缩并 `continue` 同一 ReAct loop；
+- compaction 安装 replacement-history checkpoint，raw rollout 仍保留；
+- local compaction 自身超窗时会删最旧 item 及其 call/output 配对后重试；只剩一项仍超限才报错。
+
+但不盲抄三点：Codex pre-turn 还没把 incoming query/context diff 纳入预测；regular sampling 真超窗会结束当前 turn，不同轮压缩重试；release 正规化会合成 `aborted` output 或移除 orphan。这些都弱于本项目已确认的 full-envelope、raw 完整和 fail-closed 契约。完整对照见 `evidence/codex-compaction-test-audit.md`。
+
+- **A. 自动压缩优先，typed error 最终兜底（推荐）**：`Prepare` 以完整 Prompt envelope 做预检；达 soft limit 时对完整 turn 做一次 summary compaction、CAS 落 checkpoint 后重新投影。只有结果 pairing-valid、严格缩小且 in-budget 才继续。provider 仍报 context-window 误差时，同一 run 内允许一次 forced compact + retry；无进展、压缩失败或仍超 hard limit 才返回 typed `ErrBudgetExhausted`。
+- B. 只做预防性自动压缩；provider 估算误差超窗时当前 turn 直接失败，不做同 run recovery。
+- C. 不做完整 envelope 预检；先发 regular Prompt，只在 provider 报超窗后 reactive compact。
 
 后续确认：旧 preview 历史策略。
