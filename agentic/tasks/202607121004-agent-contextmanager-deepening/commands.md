@@ -145,6 +145,19 @@ task-id：`202607121004-agent-contextmanager-deepening`
 | 138 | 本次 `apply_patch` | 回填 sandbox 精确复现与完整门禁结果 | 成功 |
 | 139 | `git status --short --branch` | 闭环提交前核对分支与脏文件 | 成功；`main` 较 `origin/main` ahead 1，仅 `commands.md` 待提交 |
 | 140 | 本次 `apply_patch` | 回填分支与工作树核对 | 成功 |
+| 141 | `git add .../commands.md` | 暂存首次推送失败、精确复现与门禁复跑记录 | 成功 |
+| 142 | `git diff --cached --check` | 检查门禁账本提交的 whitespace | 成功；零输出 |
+| 143 | `git commit -m 'docs(agent): 回填上下文会话门禁记录' ...` | 提交门禁审计账本 | 成功；`4d121d7` |
+| 144 | `git push` | 推送 `ccb5359` 与 `4d121d7`，并由 pre-push 再次重跑完整 `make gate` | 成功；vet、lint 0 issues、build、全测试与 46.2% coverage 通过，远端 `main` 从 `18f3e2b` 前进到 `4d121d7` |
+| 145 | `write_stdin` 轮询第二次 pre-push session | 等待门禁与远端更新结束 | 成功；进程以 0 退出，无遗留 session |
+| 146 | `sed -n '1,220p' .../05-delivery.md` | 审计最终交付文档是否缺少 commit/push 记录 | 成功；功能、验证、部署与限制已完整，待补两个交付 commit |
+| 147 | 本次 `apply_patch` | 回填成功推送，并在 `05-delivery.md` 记录两个已推送 commit | 成功 |
+| 148 | `git diff --check` | 最终交付记录提交前检查 whitespace | 成功；零输出 |
+| 149 | `git status --short --branch` | 核对主实现已与远端对齐，并限定最后的文档变更 | 成功；`main` 与 `origin/main` 对齐，仅 `05-delivery.md` 与 `commands.md` 待提交 |
+| 150 | 本次 `apply_patch` | 回填最终 whitespace 与分支状态审计 | 成功 |
+| 151 | `git add 05-delivery.md commands.md` | 暂存最终交付 commit 与 push 记录 | 成功 |
+| 152 | `git diff --cached --check` | 检查最终交付记录的 staged whitespace | 成功；零输出 |
+| 153 | 本次 `apply_patch` | 回填最终暂存与 staged diff 检查 | 成功 |
 
 ## 子代理账本：current call graph
 

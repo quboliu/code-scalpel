@@ -20,6 +20,7 @@
 - 未完成尾 turn 分支隔离，中段损坏 fail-closed；durable message 只允许从 user 消息去掉短暂 image，tool topology/raw payload 必须同构。
 - 旧 Snip/Micro/Truncate/ContextWindowManager、落库前 ToolResultManager preview 及重复 closure wiring 已删除，总变更以删除为主。
 - race、全仓 test、`make gate`、真实 deployed Agent tool/replay 与 DB raw pairing 对账均通过。
+- 主实现 `ccb5359` 与门禁账本 `4d121d7` 已推送至 `origin/main`。
 
 ## 最终 Module 形状
 
