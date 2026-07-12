@@ -143,7 +143,7 @@ _Avoid_: 斜杠菜单当区块插入（那是 SiYuan 文档编辑器范畴，本
 
 ---
 
-### 统一 Agent Harness（对话执行内核）—— 2026-06-03 grill 立项，对标 Claude Code，详见 ADR 0016，待实现
+### 统一 Agent Harness（对话执行内核）—— 2026-06-03 grill 立项，对标 Claude Code，核心已落地，详见 ADR 0016
 
 **统一 Agent Harness**：
 全站 agent 执行收敛成**一套流式原生 tool-use 循环 + 一切能力皆 tool**。Draw 画图、Graph QA 查图谱等不再是 bespoke 管线，而是循环里的 **tool**（`generate_diagram` / `query_graph` …）。各富 UI 表面**保留**，收敛的是其 AI 后端——都路由进同一循环，每表面按 **registry 注入「能用哪些 tool + 挂哪些上下文」**（ADR 0015 composer registry 的延伸）。`runPlannerBased` 仅作"模型不支持 tool_use"的 legacy 兜底，新能力不往其上建。

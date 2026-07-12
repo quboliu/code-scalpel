@@ -1,0 +1,205 @@
+# 命令与工具记录
+
+task-id：`202607121004-agent-contextmanager-deepening`
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 1 | `date +%Y%m%d%H%M` | 生成新专项 task-id | 成功；`202607121004` |
+| 2 | `sed -n` 读取 `improve-codebase-architecture/SKILL.md` | 确认用户选定候选后进入逐项 grilling，不直接实施 | 成功 |
+| 3 | 两仓 `git status --short --branch` 与 `git log origin/main..HEAD` | 核对用户授权推送的提交范围 | 成功；两仓各含既有安全提交与架构报告提交 |
+| 4 | 后端 `git push origin main` + `functions.wait` + `write_stdin` | 保留 pre-push hook 并等待完整 gate | 成功；vet、lint、build、全量测试通过，coverage 45.9%，推送至 `8ebd79a` |
+| 5 | 前端 `git push origin main` + 两轮 `functions.wait`/`write_stdin` | 保留 pre-push hook，等待 lint/typecheck/test/build/ST smoke | 成功；127 files/673 tests、build、4 项真实 ST smoke 通过，推送至 `12f1b0d`；lint 仅有既有 warning |
+| 6 | `update_plan` | 切换到 contextmanager 专项 grilling 计划 | 成功 |
+| 7 | 本次 `functions.exec` → `apply_patch` | 创建 A 级需求文档与专项命令账本，并记录本次工具调用 | 成功 |
+| 8 | `collaboration.spawn_agent` ×3 | 并行走查 current call graph、contract/reproduction、Interface design tree | 成功 |
+| 9 | `functions.exec` 多批 `rg`/`nl`/`sed` | 主代理读取 ADR 0016、canonical contextmanager、legacy budget/live window、round/loop/builder、tests、provider registry、token tracker 与技能设计资料 | 成功；大型聚合输出有截断，随后均以窄范围补读 |
+| 10 | 本次 `functions.exec` → `apply_patch` | 新增任务内无副作用证据程序，验证 Snip 配对和单例 runtime state 泄漏 | 成功 |
+| 11 | `gofmt`、`go run ./agentic/tasks/.../evidence` | 格式化并运行最小证据程序 | 成功；输出 orphan `failed`，Session B 继承 Session A 的 `blocking` 与 `circuit_breaker` |
+| 12 | `go test ./pkg/agent -run 'Test(SnipStrategy\|ContextWindowManager\|MaybeCompact)' -count=1 -v` | 运行 legacy/live 与 canonical loop integration 目标测试 | 成功；现有 `TestSnipStrategy` 仍把 orphan 固化为通过 |
+| 13 | `go test ./pkg/agent/contextmanager -count=1 -v` | 验证 canonical Module 的配对、budget、summary boundary 契约 | 成功；30 项测试通过 |
+| 14 | `functions.exec` 补充 `rg`/`nl` | 核对唯一/多调用者、import cycle、feature flags、hooks、并发 session 入口与 prompt-too-long 识别 | 成功；一次 `rg` 含不存在的根 `metrics` 参数退出 2，其余有效命中已取得 |
+| 15 | 本次 `functions.exec` → `apply_patch` | 扩充证据程序，显示实际 provider 在首响应前不可用于预算，并把 action 输出改为可读名称 | 成功 |
+| 16 | 本次 `functions.exec` → `apply_patch` | 修正证据 provider 名称并同时打印首响应前后的 effective window | 成功 |
+| 17 | `git log`/`git blame`/既有任务定点读取 | 追溯 April legacy compaction 与 June canonical contextmanager 的并存来源 | 成功；确认旧策略先于 ADR 0016 canonical Implementation |
+| 18 | 本次 `functions.exec` → `apply_patch` | 新增真实 ConversationStore SQLite 证据测试，验证 production tail-boundary resume 顺序 | 成功 |
+
+| 19 | `gofmt` + task evidence `go run` | 复跑 provider-window/cross-session 证据并输出可读 action | 成功；180k→108k，Session B 继承 blocking/circuit_breaker |
+| 20 | `collaboration.wait_agent`/`list_agents`/`send_message`/`interrupt_agent`/`followup_task` | 收敛三路走查并要求停止额外取证 | 成功；多次 wait timeout 已如实保留，三路均最终返回 |
+| 21 | `functions.exec`：git history/blame、既有设计、ConversationStore、并发入口、任务临时日志与报告 | 主代理复核演进来源、持久顺序、Adapter 数和子代理证据 | 成功；一次 metrics 根目录误传导致该 `rg` 退出 2，其余定点命中完整 |
+| 22 | `apply_patch` + evidence store test + `go test` | 用真实 SQLite ConversationStore 复现 production tail-boundary 顺序 | 成功；`persisted=5 resumed=1` |
+| 23 | `apply_patch` | 新增 `02-current-state.md`、待决 `03-design.md`、调研 `04-verification.md` 与暂停态 `05-delivery.md` | 成功 |
+| 24 | `gofmt`/`go run evidence/contracts` + `go test evidence/...` | 独立复核 legacy summary、corrupt row、first-request、reactive no-op 与 boundary evidence | 成功 |
+| 25 | 本次 `functions.exec` → `apply_patch` | 合并三份子代理临时账本到本文件并删除临时账本 | 成功 |
+| 26 | 本次 `functions.exec` → `apply_patch` | 把 `CONTEXT.md` 中已被源码与 ADR 进度证伪的“待实现”改为“核心已落地”；不预写未决 Interface | 成功 |
+| 27 | `git add` + `git diff --cached --check/name-status/stat` + 临时账本不存在断言 | 验证 staging 范围、whitespace 与日志合并 | 成功；仅 `CONTEXT.md`、专项文档和 evidence |
+| 28 | 本次 `functions.exec` → `apply_patch` + `git commit` | 把最终审计记录纳入专项提交并创建独立 commit | 成功 |
+| 29 | `git push origin main` + pre-push `make gate` | 推送本轮 grilling 调研与 evidence | 失败；`golangci-lint` 报两处 evidence `gocritic/rangeValCopy`，push 被拒；未绕过 hook |
+| 30 | 本次 `functions.exec` → `apply_patch` | 把两份 evidence 改为索引遍历并回填门禁失败记录 | 成功 |
+| 31 | `gofmt` + evidence tests + `golangci-lint` | 验证根因修复 | 成功；evidence tests 通过，lint 0 issues |
+| 32 | 本次 `functions.exec` → `apply_patch` + `git commit --amend --no-edit` | 纳入门禁修复与审计记录 | 成功 |
+| 33 | `git push origin main` + pre-push `make gate` | 重试推送 | 成功；完整 gate 通过 |
+
+## 子代理账本：current call graph
+
+# Commands — Agent contextmanager 当前态专项
+
+| 时间 | 工具 / 命令 | 目的 | 结果 |
+| --- | --- | --- | --- |
+| 2026-07-12 | `apply_patch`（建立本日志） | 在任何只读调研前建立专项调用日志 | 成功 |
+| 2026-07-12 | `rg --files -g 'AGENTS.md' -g 'CLAUDE.md' -g 'CONTEXT.md' -g '*0016*'` | 定位本仓约定、领域文档与 ADR 0016 | 成功；找到根 `AGENTS.md`、`CONTEXT.md` 与 ADR 0016 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一条只读调用 | 成功 |
+| 2026-07-12 | `nl -ba AGENTS.md`、`nl -ba CONTEXT.md`、`nl -ba docs/adr/0016-unified-agent-harness.md`（并行） | 读取仓库纪律、canonical 领域词与 accepted 架构决策，并保留精确行号 | 成功；总输出过长被截断，ADR 0016 完整可见，后续将按关键词补读 CONTEXT |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 四条 state ownership `rg`/`nl`（sidechain、failure map、estimators、旧 disable 文档，并行） | 审计未接线状态、重复估算政策与配置兼容语义 | 成功；sidechain 字段无生产写入；3 套 estimator；文档称 window=0 可禁用但 live 构造不成立 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 四条 production-only constructor/caller `rg`（Engine、AgentLoop、ConversationStore、window/compact operations，并行） | 精确统计 composition root 与真实 Implementation 数量 | 成功；主 Engine 只由 runtime builder 构造；3 个 production AgentLoop 构造点；ConversationStore 同一 Implementation 有 2 个实例化点 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 三条 provider 转换 `rg`/`nl`（`agent_llm_adapter.go` 与 generation） | 证明 orphan `tool_use` 会真实穿透到 provider 的 `tool_calls`，而缺失对应 tool message | 成功；assistant tool_use 转为 `tool_calls`（164-190），RoleTool 才转成带 `tool_call_id` 的 tool message（192-204） |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 逐符号 `rg --glob '!**/*_test.go' --glob '*.go'`（14 个符号，并行） | 做 deletion test 的 production caller 盘点 | 查询成功但 glob 顺序把测试重新纳入，结果不能作为 production-only 证据 |
+| 2026-07-12 | `apply_patch`（追加本行） | 如实记录上一批筛选瑕疵 | 成功 |
+| 2026-07-12 | 修正为 `rg -g '*.go' -g '!**/*_test.go'` 的合并符号查询 | 排除测试后重做 production caller 盘点 | 成功；确认 `PrefixStable`、`UsagePercent`、`MessageTokenEstimator` 无 production caller，warning actions 无消费者 |
+| 2026-07-12 | `go test ./pkg/agent ./pkg/agent/contextmanager -run 'Test(SnipStrategy\|WindowToBudget_NeverSplitsToolPairing\|Compact_NeverSplitsToolPairing_AndBoundaryReplayUsable\|MaybeCompact_PersistsBoundaryAndReplaces\|CompactBoundaryPersistsAndResumes)$' -count=1` | 验证现有两套压缩测试与持久 boundary 测试的实际门禁 | 成功；两包均通过，证明相互矛盾的断言目前同时为绿 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录测试调用 | 成功 |
+| 2026-07-12 | 四条 `nl`（既有 refactor scope、CONTEXT、strategy output、window tests，并行） | 对照历史设计、canonical 术语与测试覆盖缺口 | 成功；现有 R5 已要求收口；CONTEXT 仍误标“待实现”；strategy synthesis 从未注入 ContextMgr |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 五条 `rg`/`nl`（Synthesize caller、execute strategy、env 配置、provider window、registry wiring，并行） | 验证 legacy ContextManager 实际用途与 provider-aware budget 覆盖范围 | 成功；`SynthesizeOptions.ContextMgr` 无 production caller，legacy Manager 仅剩逐轮 `CheckBudget`；child loop 没有 provider registry |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 六条 `nl`/`rg`（Skill/Cody/Routine 入口与 sync/background subagent 构造，并行） | 完成所有 production `NewAgentLoop` 与 surface memory caller 枚举 | 成功；两个 subagent constructor 另建 per-child window manager 但未注入 Conversation memory 或 provider registry |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 五条 `nl`（Snip/Window/Compactor/loop boundary 测试） | 对照测试对两条 compaction 路径不变量的实际保护范围 | 成功；legacy `TestSnipStrategy` 明确把孤立 `tool_use` 当正确结果，boundary store 测试手工使用了与生产相反的顺序 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | surface/options、executeFreeForm、roundProducer `rg`，round Adapter 源码及相关 `git log`（并行） | 统计实际 surface/producer Adapter 并确认统一 loop 的历史演进 | 成功；Cody/Ask/QA/Routine/Draw 共用 loop，streaming 与 batch 为 2 个真实 producer Adapter |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 六条 `nl`（Conversation/Message model、agent Message、memory gate、QA resolver、Ask/QA/Draw surface entry，并行） | 校验 domain identity、存储形状、surface 兼容路径与 full-fidelity block 约束 | 成功；`Message.Content` 是 JSONB 字符串，live role tool 在持久层正规化为 user 后再恢复 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 六条 `nl`/`rg`（round 两段、engine 构造、AgentConfig、TokenTracker、tracker caller，并行） | 定位逐轮状态变化、真实 token 来源、singleton state 与三组阈值 | 成功；确认 `TokenTracker`/`ContextWindowManager` 挂在共享 Engine loop，不是 per conversation/session |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | `nl -ba pkg/agent/conversation_store.go` 与三条 persistence/model caller `rg`（并行） | 重建 Conversation tree 的加载、追加、role normalization 与持久边界路径 | 成功；唯一生产加载/追加均经 `ConversationStore`，但 `AppendMessage` 的 insert + leaf update 非事务 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | 五条 Go 符号 `rg`（memory/persist、legacy budget、所有构造者、PrefixStable、配置阈值，并行） | 证明实际生产 caller、死 wiring 与阈值来源 | 成功；`toLLMFn` 仅作为 enable gate、`PrefixStable` 仅被测试调用；生产构造集中于 `agent_runtime_builder.go` |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | `nl -ba ... \| sed -n ...` 六个 loop/round/engine/runtime builder/synthesizer 范围（并行） | 追踪构造、依赖注入、历史加载、boundary 落库、会话内 compaction 与 synthesis 路径 | 成功；聚合输出局部截断，`loop.go` 和 runtime builder 核心范围完整可见，后续补读 round/engine |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | `nl -ba pkg/agent/context_manager.go`、`nl -ba pkg/agent/contextmanager/cache.go`、`nl -ba pkg/agent/contextmanager/compact.go \| sed -n '175,320p'`（并行） | 补读被截断的 legacy ContextManager、cache lineage 与 boundary replay Implementation | 成功 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | `nl -ba` 七个 contextmanager / legacy window / compaction 核心文件（并行） | 重建三套策略、预算、轮组与压缩状态所有权 | 成功；聚合输出局部截断，已读取主要实现，后续补读被截断范围 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | `rg --files pkg/agent \| sort`、仓库级 `rg` contextmanager/ContextManager/ContextWindowManager/CompactStrategy、`rg` CONTEXT 关键词（并行） | 枚举实现文件、全仓构造/调用者、文档语义与潜在重复所有权 | 成功；确认三套管理路径并存，主要 wiring 位于 `pkg/api/agent_runtime_builder.go` 与 `pkg/agent/loop.go` |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录上一批只读调用 | 成功 |
+| 2026-07-12 | `git status --short` 与 `nl -ba .../commands-agent-current.md`（并行） | 最终核对只产生专项日志，并审计调用记录完整性 | 成功；产品源码零改动；本任务目录为唯一 untracked 范围 |
+| 2026-07-12 | `apply_patch`（追加本行） | 记录最终核对调用 | 成功 |
+
+> 本文件仅记录专项代理的调用；所有源码操作均为只读。
+
+## 子代理账本：Interface design
+
+> 其中若干“待执行”行是代理在调用前预登记；其最终报告与后续测试行已取得对应结果。原文保留，避免改写审计记录。
+
+# 命令记录（contextmanager 设计专项）
+
+| 时间 | 调用 | 目的 | 结果 |
+| --- | --- | --- | --- |
+| 2026-07-12 | `apply_patch` | 初始化设计专项命令记录 | 成功 |
+| 2026-07-12 | `exec_command: sed -n '1,260p' .../INTERFACE-DESIGN.md` | 读取 Interface 设计方法 | 成功 |
+| 2026-07-12 | `exec_command: sed -n '1,240p' docs/adr/0016-unified-agent-harness.md` | 读取 accepted harness 决策与不变量 | 成功 |
+| 2026-07-12 | `exec_command: find .. -name AGENTS.md -print` | 确认后端仓库补充约定 | 失败：触及核心目录外路径并遇到权限拒绝；仅输出文件名，未读取其内容；后续严格限定后端仓库 |
+| 2026-07-12 | `apply_patch` | 回填首批调用结果并记录越界扫描 | 成功 |
+| 2026-07-12 | `exec_command: sed -n '1,260p' AGENTS.md` | 读取后端仓库约定 | 成功 |
+| 2026-07-12 | `apply_patch` | 回填仓库约定读取前的调用记录 | 成功 |
+| 2026-07-12 | `exec_command: rg --files ...contextmanager/agent...` | 枚举 contextmanager、agent 运行路径、CONTEXT 与相关测试 | 成功 |
+| 2026-07-12 | `exec_command: rg -n 'contextmanager|SnipStrategy|Compact|...' pkg internal cmd` | 定位所有 Interface、Implementation 和 caller | 成功，输出过长被截断，改用小范围精确读取 |
+| 2026-07-12 | `exec_command: git status --short --branch` | 确认共享工作树状态 | 成功；仅本任务目录未跟踪 |
+| 2026-07-12 | `apply_patch` | 回填调用结果并记录后续精确读取 | 成功 |
+| 2026-07-12 | `exec_command: sed -n '1,280p' pkg/agent/contextmanager/contextmanager.go` | 读取 Phase 1 预算、分组与转换 Implementation | 成功 |
+| 2026-07-12 | `exec_command: sed -n '1,360p' pkg/agent/contextmanager/compact.go` | 读取 Phase 2 压缩 Implementation | 成功，合并输出被截断，后续分段补读 |
+| 2026-07-12 | `exec_command: sed -n '1,220p' pkg/agent/contextmanager/cache.go` | 读取 Phase 3 cache lineage 规则 | 成功，合并输出被截断，后续单独补读 |
+| 2026-07-12 | `exec_command: sed -n '1,300p' CONTEXT.md` | 读取 Agent Harness 领域语言 | 成功，合并输出过长，后续按标题补读 |
+| 2026-07-12 | `apply_patch` | 回填调用结果与截断情况 | 成功 |
+| 2026-07-12 | `exec_command: rg --files pkg/agent | rg '(context|compact).*\\.go$'` | 列出重叠预算/压缩 Implementation | 成功 |
+| 2026-07-12 | `exec_command: wc -l pkg/agent/contextmanager/*.go pkg/agent/*context*.go pkg/agent/*compact*.go` | 量化代码分散程度 | 成功；相关文件约 2540 行（含测试） |
+| 2026-07-12 | `exec_command: rg -n '^### .*Agent|contextmanager|Context（' CONTEXT.md` | 定位领域语言精确范围 | 成功；目标在 146–162 行 |
+| 2026-07-12 | `apply_patch` | 回填文件枚举、行数和语义定位结果 | 成功 |
+| 2026-07-12 | `exec_command: nl -ba CONTEXT.md | sed -n '140,168p'` | 精读统一 Agent Harness 语义 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/context_window.go` | 读取 loop-local 预算与 strategy pipeline | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/context_manager.go` | 读取 synthesis 上下文 manager | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/compact.go` | 读取 Snip/Truncate/Summarize strategy | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/compact_micro.go` | 读取 tool result 时间衰减 Implementation | 待执行 |
+| 2026-07-12 | `apply_patch` | 记录重叠 manager 精读调用 | 成功 |
+| 2026-07-12 | `exec_command: rg -n 'contextWindowMgr|RunCompact|ShouldCompact|...' pkg/agent --glob '*.go'` | 建立三套 manager 的 caller 地图 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/loop.go | sed -n '220,390p'` | 读取 AgentLoop 字段与初始化注入 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/loop.go | sed -n '500,690p'` | 读取历史加载、压缩、持久化与摘要路径 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/round.go | sed -n '210,370p'` | 读取 round 内 loop-local 压缩调用时机 | 待执行 |
+| 2026-07-12 | `apply_patch` | 记录 caller 地图与 loop 精读调用 | 成功 |
+| 2026-07-12 | `exec_command: rg -n 'SetConversationMemory|SetCompactor' --glob '*.go'` | 定位 composition root 与 Adapter 组装 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/engine.go | sed -n '40,220p'` | 读取 Engine 转发 Interface 与依赖 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/round.go | sed -n '1,215p'` | 读取 native loop 进入前的历史组装 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/synthesizer.go | sed -n '1,110p'` | 读取 synthesis 专用 ContextManager caller | 待执行 |
+| 2026-07-12 | `apply_patch` | 记录 composition root 定位与 loop 进入路径调用 | 成功 |
+| 2026-07-12 | `exec_command: nl -ba pkg/api/agent_runtime_builder.go | sed -n '80,165p'` | 读取 runtime 闭包 Adapter 组装 | 待执行 |
+| 2026-07-12 | `exec_command: rg -n 'type AgentConfig|ContextWindowSize|ReservedOutputTokens|TokenBudget' internal pkg cmd --glob '*.go'` | 定位预算配置来源与重叠参数 | 待执行 |
+| 2026-07-12 | `exec_command: rg -n 'context_compact|reactive_compact|compact.*metric|Agent.*Compact' pkg internal --glob '*.go'` | 库存现有可观测性 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/compact_test.go` | 确认 SnipStrategy 测试所锁定的 orphan 行为 | 待执行 |
+| 2026-07-12 | `apply_patch` | 记录 runtime 组装、配置、观测与 orphan 测试调用 | 成功 |
+| 2026-07-12 | `exec_command: rg -n 'BuildCachePlan|PrefixStable|ToLLMMessages|BoundaryToReplayMessages' --glob '*.go'` | 区分真正运行中的 Interface 与未接线 helper | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/loop.go | sed -n '460,510p'` | 读取会话记忆启用条件 | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/contextmanager/cache.go` | 补读 prompt cache 计划 helper | 待执行 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/conversation_store.go | sed -n '1,330p'` | 读取全轨迹 store、leaf 推进和事务语义 | 待执行 |
+| 2026-07-12 | `apply_patch` | 记录未接线 cache/helper、启用条件与 store 语义调用 | 成功 |
+| 2026-07-12 | `exec_command: rg -n '^func Test' pkg/agent/contextmanager/*_test.go pkg/agent/{compact,context_window,compact_loop}_test.go` | 枚举目标测试及所锁定的行为 | 成功 |
+| 2026-07-12 | `exec_command: go test ./pkg/agent ./pkg/agent/contextmanager -count=1` | 验证当前三套 Implementation 的测试基线 | 成功；两包均通过，包含锁定 orphan 输出的 `TestSnipStrategy` |
+| 2026-07-12 | `apply_patch` | 记录测试枚举与基线调用 | 成功 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/messages.go | sed -n '1,165p'` | 读取将跨 Interface 的 Message/ContentBlock 原语 | 成功 |
+| 2026-07-12 | `exec_command: rg -n 'type ToolDefinition|type TokenUsage|type ChatCompletionRequest' pkg/agent --glob '*.go'` | 定位 tool retention 与 provider envelope 可用类型 | 成功；`ToolDefinition` 没有保留语义元数据 |
+| 2026-07-12 | `exec_command: rg -n 'resultMgr|ToolResultManager|CompactableTools' pkg/agent --glob '*.go'` | 确认 tool result 截断与上下文压缩的现有分工 | 成功；时间衰减未使用 `CompactableTools` |
+| 2026-07-12 | `apply_patch` | 记录 Message 原语、tool 定义与 result manager 定位调用 | 成功 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/tool.go | sed -n '175,225p'` | 检查 ToolDefinition 是否承载保留/可重取语义 | 成功；仅有 schema，无 retention capability |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/tool_result_budget.go | sed -n '1,190p'` | 读取 tool result 大小管理与持久化去向 | 成功；大结果先写临时磁盘再以 preview 取代轨迹内容 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/round.go | sed -n '385,455p'` | 读取并行 tool result 处理后的轨迹写入路径 | 成功；preview 在 `persistMessage` 前已覆盖原值 |
+| 2026-07-12 | `exec_command: nl -ba pkg/agent/loop.go | sed -n '760,835p'` | 读取单 tool result 处理与返回内容 | 成功；确认全轨迹真源已收到预览值而非原始结果 |
+| 2026-07-12 | `apply_patch` | 回填最后两批调用结果并收敛 Interface 比较 | 成功 |
+
+## 子代理账本：contracts
+
+# 子代理命令记录：contextmanager 契约与复现
+
+| 时间（America/New_York） | 工具 / 命令 | 结果 |
+| --- | --- | --- |
+| 2026-07-12 10:08 | `exec_command`: `pwd`; `rg --files -g 'AGENTS.md' -g 'CONTEXT.md' -g 'CONTEXT-MAP.md' -g 'CLAUDE.md' .`; `ls -la agentic/tasks/202607121004-agent-contextmanager-deepening`; `git status --short --branch` | 成功；确认后端指令文件为 `AGENTS.md` 与 `CONTEXT.md`，任务目录已存在，仅任务文档未跟踪。 |
+| 2026-07-12 10:09 | `apply_patch`: 新建本记录 | 成功。 |
+| 2026-07-12 10:10 | `exec_command`: `sed -n` 读取 `AGENTS.md`、`CONTEXT.md`、`docs/adr/0016-unified-agent-harness.md`、任务 `01-requirements.md` 与 `commands.md` | 成功；输出因长度截断，已读到 ADR 0016 的 accepted 硬约束与任务边界，后续将精确读取相关段落。 |
+| 2026-07-12 10:11 | `apply_patch`: 补记上述读取命令 | 成功。 |
+| 2026-07-12 10:12 | `exec_command`: `rg -n -C 4` 定位 `CONTEXT.md` 的 Agent 领域词、ADR 0016 不变量；`rg --files` 与 `rg -n` 盘点 `pkg/agent`、`internal`、`tests` 内 window/compact/summary/replay/tool pairing 实现与测试 | 成功；输出太广被截断，但确认 canonical 词与硬约束，并定位 `pkg/agent/contextmanager`、`pkg/agent/loop.go`、`pkg/agent/round.go` 等主要路径。 |
+| 2026-07-12 10:13 | `apply_patch`: 补记上述检索 | 成功。 |
+| 2026-07-12 10:14 | `exec_command`: `find pkg/agent/contextmanager`; `rg --files pkg/agent` 精确列出 context/compact/loop/store 文件；`rg -n '^(type|func|const|var)'` 盘点宣告与测试名 | 成功；确认同时存在 canonical `contextmanager`、legacy `CompactStrategy`、`ContextManager`、live `round` 路径，以及三组不同测试面。 |
+| 2026-07-12 10:15 | `apply_patch`: 补记上述盘点 | 成功。 |
+| 2026-07-12 10:16 | `exec_command` 四路并行：`nl -ba` 读取 legacy `compact.go`/`compact_micro.go`/`context_manager.go`/`context_window.go`，canonical `contextmanager/*`，live `loop.go`/`round.go`，以及 `conversation_store.go`/`internal/models/conversation.go` | 成功；总输出被截断，已取得 legacy Snip 删除 result 但不删 use、store 回放角色还原等直接证据；后续对缺失段落精确读取。 |
+| 2026-07-12 10:17 | `apply_patch`: 补记上述并行读取 | 成功。 |
+| 2026-07-12 10:18 | `exec_command`: 全仓 `rg -n --glob '*.go'` 检索 context manager、window、strategy、compactor、replay、prompt-too-long 实例化与调用点 | 成功；确认 runtime builder 注入 canonical 回放/compactor，但 `NewAgentLoop` 同时注入 legacy 四 strategy，`round.go` 在 live 轮内调用后者。也发现其他代理已创建的 `evidence/main.go`，本代理不会覆盖。 |
+| 2026-07-12 10:19 | `apply_patch`: 补记上述调用图检索 | 成功。 |
+| 2026-07-12 10:20 | `exec_command` 七路并行精读：`round.go:150-390`、`loop.go` wiring/memory/recovery、`context_window.go`/`token_tracker.go`、canonical manager/compactor/cache、runtime builder/engine、`compact_test.go`、现有 `evidence/main.go` | 成功；取得 live 路径直接证据：每轮在 request 前使用 legacy `ContextWindowManager`，prompt-too-long 也反应式使用它；它与回放前 canonical compactor/window 同时存在。 |
+| 2026-07-12 10:21 | `apply_patch`: 补记上述精读 | 成功。 |
+| 2026-07-12 10:22 | `exec_command` 六路并行补读：`context_window.go:80-190`、`token_tracker.go`、`loop.go:463-690`、canonical window/compact、`round.go:330-520` | 成功；确认 legacy manager 以上一次 LLM 用量决定当前压缩，而 token tracker 与 failure breaker 属于 Engine 级共享状态；canonical 回放加载失败与摘要失败均回退继续。 |
+| 2026-07-12 10:23 | `apply_patch`: 补记上述补读 | 成功。 |
+| 2026-07-12 10:24 | `exec_command` 三路并行：`go run ./agentic/tasks/.../evidence`；`go test ./pkg/agent -run '^TestSnipStrategy$'`；`go test ./pkg/agent/contextmanager` 两条 pairing 契约 | 成功；最小运行产物显示 `uses=[failed ok] results=[ok] orphan_tool_use=[failed]`，旧测试将该行为固化为绿，canonical window/compact 配对测试均为绿。证据程序同时复现 Engine 级 action/breaker 串扰：会话 B 在未自行调用前继承 action=3，三次共享失败后 action=4。 |
+| 2026-07-12 10:25 | `apply_patch`: 补记上述运行复现 | 成功。 |
+| 2026-07-12 10:26 | `exec_command`: `rg -l` 列出包含 context 关键词的测试文件，`rg -n '^func (Test|Benchmark)'` 精确盘点 core manager、legacy strategy、store replay、round/loop/integration 测试声明 | 成功；生成现有 compaction/window/summary/replay 测试全表，也识别了关键词检索的 tool summary 等假阳性。 |
+| 2026-07-12 10:27 | `apply_patch`: 补记上述测试盘点 | 成功。 |
+| 2026-07-12 10:28 | `exec_command` 六路并行精读 canonical/legacy/loop/store/round 测试，并检索 provider 的 `tool_calls`/`RoleTool` 转换 | 成功；确认现有 pairing 断言主要以 ID set 对等且 fixture 全为完整轨迹，没有一个契约测试要求所有 compaction Adapter 处理已损坏/错序/批量 tool 轨迹。`round_test.go` 也未覆盖 proactive/reactive compaction 与 prompt-too-long 重试。 |
+| 2026-07-12 10:29 | `apply_patch`: 补记上述测试精读 | 成功。 |
+| 2026-07-12 10:30 | `exec_command`: `nl -ba pkg/agent/contextmanager/contextmanager.go:31-280` | 成功；确认 `groupTurns` 仅按 fresh user 分组，`ToLLMMessages` 会静默跳过损坏行且无 error 通道。 |
+| 2026-07-12 10:31 | `exec_command` 五路并行：精读 `compact_loop_test.go`、`compact_boundary_store_test.go`、store replay 测试、canonical compact 后半与 legacy window 测试 | 成功；确认 boundary store 测试手动按 `boundary -> recent` 写入，未覆盖 live `recent -> boundary` 持久化顺序；legacy 测试未检查 pairing。 |
+| 2026-07-12 10:32 | `exec_command`: 检索 Agent 至 generation provider 转换路径与 adapter 文件 | 成功；定位 `pkg/api/agent_llm_adapter.go`。 |
+| 2026-07-12 10:33 | `exec_command` 三路并行：读取 `agent_llm_adapter.go`、其测试、OpenAI/Anthropic provider message shape | 成功；确认 adapter 会把 orphan `tool_use` 原样序列化为 assistant `tool_calls`，没有发送前 trajectory validation。 |
+| 2026-07-12 10:34 | `exec_command`: 读取 `CompletionProvider`/`ChatCompletionProvider` 契约与 `git status` | 成功；确认可在任务证据程序注入无副作用 fake summarizer。 |
+| 2026-07-12 10:35 | `exec_command`: 补读 `pkg/agent/types.go:1-75` | 成功。 |
+| 2026-07-12 10:36 | `apply_patch`: 新建 `evidence/contracts/main.go`，最小复现 legacy summary 切对与 canonical row conversion 静默丢行 | 成功；仅任务证据，无产品 Go 变更。 |
+| 2026-07-12 10:37 | `gofmt -w .../evidence/contracts/main.go`; `go run ./agentic/tasks/.../evidence/contracts` | 成功；输出 `legacy_summarize ... orphan_results=[first]` 与 `canonical_row_conversion ... orphan_uses=[stored]`。 |
+| 2026-07-12 10:38 | `apply_patch`: 补记上述命令 | 成功。 |
+
+### contracts 代理停止前未回填的调用
+
+- `go test ./pkg/agent ./pkg/agent/contextmanager -count=1`：成功。
+- `apply_patch`：新增 `evidence/contracts/main.go`：成功。
+- `gofmt -w` + `go run ./agentic/tasks/.../evidence/contracts`：成功，输出已由主代理复跑确认。
+- `apply_patch`：新增 `evidence/contextmanager-contracts.md` 并补充 production boundary 结论：成功。
