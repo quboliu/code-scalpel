@@ -4,7 +4,7 @@
 
 import { test, expect, type Page } from '@playwright/test'
 import { login as uiLogin } from '../helpers/auth'
-import { login as apiLogin, createDraft, deleteNode, setDiagramSource, getDocumentMarkdown } from './lib/driver'
+import { login as apiLogin, createDraft, deleteNode, setDiagramSource, getDocumentMarkdown, API } from './lib/driver'
 
 test.setTimeout(240_000)
 
@@ -107,5 +107,57 @@ test('D-5 空 d2 文件预览不发渲染请求（显式空态，无 502 噪音�
     expect(renderCalls, '空源码不得发起渲染请求').toHaveLength(0)
   } finally {
     await deleteNode(token, node.id)
+  }
+})
+
+/* D-7 · 新建 excalidraw 内容污染（2026-07-12 用户报告）。
+   链路：打开有内容的 A → 切到空文件 B（board 挂载竞态带着 A 场景 + 空内容
+   外部更新被跳过）→ 用户画一笔 → 自动保存把 A 的场景写进 B。
+   断言 DOM 无关：直接查 B 落库 source 不得含 A 的标记元素。 */
+const D7_MARKER = 'D7-POLLUTION-MARKER'
+const D7_SCENE = JSON.stringify({
+  type: 'excalidraw',
+  version: 2,
+  source: 'studio',
+  elements: [
+    { id: 'd7t1', type: 'text', x: 60, y: 40, width: 300, height: 30, text: D7_MARKER, fontSize: 20 },
+    { id: 'd7r1', type: 'rectangle', x: 60, y: 100, width: 200, height: 80 },
+  ],
+})
+
+test('D-7 新建空 excalidraw 不得继承上一文件场景（用户操作后落库内容必须干净）', async ({ page }) => {
+  const nodeA = await createDraft(token, 'diagram', { name: 'st-d7-src', engine: 'excalidraw' })
+  const nodeB = await createDraft(token, 'diagram', { name: 'st-d7-new', engine: 'excalidraw' })
+  try {
+    await setDiagramSource(token, nodeA.ref_id!, D7_SCENE)
+    await uiLogin(page)
+    // 打开 A（画布装载其场景），再切到空文件 B
+    await page.goto(`/studio?doc=${nodeA.id}`)
+    await expect(page.locator('[data-testid="studio-shell"]')).toBeVisible()
+    await page.waitForTimeout(2500)
+    await page.locator(`[data-testid="studio-tree-node"][data-node-id="${nodeB.id}"]`).click()
+    await expect(page.locator(`[data-testid="studio-tree-node"][data-node-id="${nodeB.id}"]`)).toHaveAttribute('data-selected', 'true')
+    await page.waitForTimeout(1500)
+    // 模拟用户在新画布上画一笔（触发 onChange → 自动保存链）
+    const shell = (await page.locator('[data-testid="studio-shell"]').boundingBox())!
+    const cx = shell.x + shell.width * 0.55
+    const cy = shell.y + shell.height * 0.5
+    await page.keyboard.press('r')
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx + 120, cy + 80, { steps: 6 })
+    await page.mouse.up()
+    // 等自动保存窗口（800ms debounce + 网络）
+    await page.waitForTimeout(3500)
+    // 症状级断言：B 落库内容绝不含 A 的标记元素；A 自身完好
+    const resB = await fetch(`${API}/diagrams/${nodeB.ref_id}`, { headers: { Authorization: `Bearer ${token}` } })
+    const bSource = String(((await resB.json()) as { source?: string }).source ?? '')
+    expect(bSource, 'B 的落库内容不得包含 A 的场景标记（新建文件内容污染）').not.toContain(D7_MARKER)
+    const resA = await fetch(`${API}/diagrams/${nodeA.ref_id}`, { headers: { Authorization: `Bearer ${token}` } })
+    const aSource = String(((await resA.json()) as { source?: string }).source ?? '')
+    expect(aSource, 'A 自身内容保持完好').toContain(D7_MARKER)
+  } finally {
+    await deleteNode(token, nodeA.id)
+    await deleteNode(token, nodeB.id)
   }
 })

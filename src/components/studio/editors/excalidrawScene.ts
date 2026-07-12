@@ -54,6 +54,13 @@ export function sceneForExcalidrawUpdate(
   convert: ConvertToExcalidrawElements | null,
   warn: Warn = console.warn,
 ): ExcalidrawRenderableScene | undefined {
+  // 空白内容 = 明确的「空画布」指令，必须产出空场景去清画布。此前空串
+  // JSON.parse 失败返回 undefined → 外部更新被调用方跳过 → 切到空文件时
+  // 上一文件的场景残留画布，用户一动就被自动保存写进新文件（D-7 数据污染）。
+  // 注意只对空白放行：非空但解析失败的内容仍返回 undefined（坏内容不清画布）。
+  if (!value.trim()) {
+    return { elements: [] as unknown as ExcalidrawRenderableScene['elements'], appState: {} }
+  }
   const scene = parseExcalidrawScene(value, convert, warn)
   if (!scene || !preserveViewport) return scene
 

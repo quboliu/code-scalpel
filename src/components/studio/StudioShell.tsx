@@ -248,10 +248,11 @@ export default function StudioShell({
   // Load the selected file's content — the edit target shared with the AI Capture bundle.
   useEffect(() => {
     setSaveState('idle')
-    if (!selectedLeaf) {
-      commit('', 'external')
-      return
-    }
+    // 切文件先同步清空内容：编辑器按 node.id 重挂载，但 content 是异步加载的——
+    // 不清空则新编辑器实例带着上一个文件的内容挂载（excalidraw 场景残留 →
+    // 自动保存把旧图写进新文件，D-7 数据污染）。external 不触发持久化。
+    commit('', 'external')
+    if (!selectedLeaf) return
     let alive = true
     store.getContent(selectedLeaf).then((c) => {
       if (alive) commit(c, 'external')
