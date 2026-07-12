@@ -87,3 +87,17 @@ MapLibre (code map), G6 (KG graph), React Flow, Graphviz (wasm + viz-js), mermai
 - Theme: light default, `darkMode: ['class']`. Cards has additional `dark-luxury` theme variant.
 - Docker: standalone mode, `docker-entrypoint.sh` generates `__cs-config.js` for runtime env injection.
 - Backend connection: same-origin via Caddy proxy (`:8000`) or direct via `CS_API_URL`.
+
+## Agent skills
+
+### Issue tracker
+
+Issue 与 PRD 存放在 `quboliu/code-scalpel` 的 GitHub Issues。详见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+使用五个默认 triage 标签：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。详见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+本仓采用多上下文布局，由根目录 `CONTEXT-MAP.md` 指向各领域的 `CONTEXT.md`。详见 `docs/agents/domain.md`。
