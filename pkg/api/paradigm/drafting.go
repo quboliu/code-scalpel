@@ -238,8 +238,13 @@ func parseDraftOutput(raw string, sections []string) (draftOutput, error) {
 	output.Summary = strings.TrimSpace(output.Summary)
 	output.BodyMarkdown = strings.TrimSpace(output.BodyMarkdown)
 	output.Applicability = strings.TrimSpace(output.Applicability)
-	if output.Title == "" || output.Summary == "" || output.Applicability == "" {
-		return draftOutput{}, invalidDraftOutput(errors.New("title, summary, and applicability are required"))
+	// applicability 顶层字段与 body 的「适用边界」小节承载同一信息，模型常只填后者；
+	// 顶层为空时从末节（各骨架的最后一节恒为适用边界）派生，避免冗余 schema 造成必败。
+	if output.Applicability == "" && len(sections) > 0 {
+		output.Applicability = extractSectionBody(output.BodyMarkdown, sections[len(sections)-1])
+	}
+	if output.Title == "" || output.Summary == "" {
+		return draftOutput{}, invalidDraftOutput(errors.New("title and summary are required"))
 	}
 	if strings.HasPrefix(output.BodyMarkdown, "---") {
 		return draftOutput{}, invalidDraftOutput(errors.New("body_markdown must not contain front matter"))
@@ -318,6 +323,24 @@ func draftSections(kind models.ParadigmTargetKind) []string {
 	default:
 		return nil
 	}
+}
+
+// extractSectionBody 返回 markdown 中指定二级标题小节的正文（去空白）；未命中返回空串。
+func extractSectionBody(markdown, sectionTitle string) string {
+	lines := strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n")
+	var body strings.Builder
+	capturing := false
+	for _, line := range lines {
+		if strings.HasPrefix(line, "## ") {
+			capturing = strings.TrimSpace(strings.TrimPrefix(line, "## ")) == sectionTitle
+			continue
+		}
+		if capturing {
+			body.WriteString(line)
+			body.WriteByte('\n')
+		}
+	}
+	return strings.TrimSpace(body.String())
 }
 
 func validateDraftSections(markdown string, required []string) error {

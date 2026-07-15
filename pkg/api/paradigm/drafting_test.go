@@ -273,6 +273,32 @@ func insertDraftDiagram(t *testing.T, db *gorm.DB, id, ownerID uuid.UUID, name, 
 	}
 }
 
+// TestParseDraftDerivesApplicabilityFromSection 回归钉子：真实 LLM 常只把适用边界写进
+// body 的「适用边界」小节、留空顶层 applicability 字段（2026-07-15 部署验收实测必败）。
+// 解析器必须从末节派生，而非硬报错。
+func TestParseDraftDerivesApplicabilityFromSection(t *testing.T) {
+	sections := draftSections(models.ParadigmTargetKindDocument)
+	var body strings.Builder
+	for i, section := range sections {
+		body.WriteString("## ")
+		body.WriteString(section)
+		if i == len(sections)-1 {
+			body.WriteString("\n适合工程复盘，不适合抒情。\n\n")
+		} else {
+			body.WriteString("\n内容\n\n")
+		}
+	}
+	// 顶层 applicability 故意留空，模拟真实模型输出
+	raw, _ := json.Marshal(draftOutput{Title: "证据驱动写作", Summary: "摘要", BodyMarkdown: strings.TrimSpace(body.String()), Applicability: ""})
+	out, err := parseDraftOutput(string(raw), sections)
+	if err != nil {
+		t.Fatalf("parseDraftOutput should derive applicability, got err: %v", err)
+	}
+	if out.Applicability != "适合工程复盘，不适合抒情。" {
+		t.Fatalf("derived applicability = %q", out.Applicability)
+	}
+}
+
 func validDraftJSON(kind models.ParadigmTargetKind) string {
 	var body strings.Builder
 	for _, section := range draftSections(kind) {
