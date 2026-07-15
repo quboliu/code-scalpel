@@ -51,3 +51,40 @@ S2 文章/图自动抽取、S3 codeset 八件套、S4 双选用器与注入、S5
 ## 6. 闭环结论
 
 S1 后端骨架的功能与质量门已完成，无未解决设计疑义。codex 沙箱内 Git 元数据只读导致其无法 commit 的阻塞，已由 Claude 在验收后解决：逐 diff review（模型保真 / 授权面 / origin 伪造面全过）+ 亲跑 `make gate` 全绿，按模型迁移 / API 域 / 任务文档三批提交（28a4f28 / f66548a / 6c7cfc7）并 ff 合入 main。Claude 验收中登记的一条 S2 收紧项：CreateLink 目前允许客户端传 `link_origin=auto`，自动管道落地时应收窄为服务端专用。部署与真实端点症状级验证见 04 后续补录。
+
+## 7. S2a 后端自动抽取交付补录（2026-07-15）
+
+### 7.1 范围与实施
+
+本次在 S1 双链骨架上闭环 document / diagram 后端自动抽取：
+
+1. 新增独立 `paradigm_extraction_jobs`，严格保留八列与五终态；局部唯一索引保证同资产最多一条 pending/processing。模型同时注册 0100 与 0135 幂等补建迁移，`rollback.sql` 已增补回滚表与 ledger。
+2. 新增 `pkg/paradigmextraction` 的 Queue / Extractor / Dispatcher：创建点入队 + 定时 backfill；严格 JSON/五分节/证据链解析；无半成品事务落库；无 system 自动范式时 Create + auto 链，未人工编辑时先 FreezeVersion 再更新，已人工编辑时记 `skipped_user_edited`。
+3. DiagramSet 手创/AI/Fork、DocCollection 手创/Space 新建/Fork、DocCreation 手创/历史 Fork/plan 隐式物化均在创建成功点 best-effort 入队；既有 Space 文档与所有 Update/Save 路径不重复触发。
+4. Router 无条件构造管道并交由 `StartBackgroundTasks(ctx)` 统一启停。LLM 未配置不 panic，任务失败且由 backfill 可重试。
+5. 公开 CreateLink 已禁止 `link_origin=auto`（HTTP 400）；现有 by-asset 路由新增 `extraction: {status,error?} | null`，不增 HTTP path、不改 authz manifest。
+6. 独立复核后收紧两个边界：dispatcher 逐条 claim 后立即 heartbeat；自动更新只跟随服务端 `auto` 链，不覆盖用户手动关联的其他 system 范式。provider 原始错误也不进入公开状态或日志。
+
+### 7.2 明确未做
+
+未实施 codeset 八件套抽取、前端灵魂条、Market/旧表迁移、`user_edited=true` 的草稿确认流；未触碰 Docker/live stack/`./.data*`，未落盘任何 LLM 凭证。
+
+### 7.3 验证与闭环
+
+- fake CompletionProvider 覆盖 document/diagram 成功、解析 fail-closed、同 job 幂等、更新前冻结、user edited skip、资产中途变更、LLM 未配置可重试、lease 与错误脱敏。
+- 模型/迁移、三类创建触发、API/OpenAPI、race 与 integration-tag 编译均 PASS。
+- 完整 `make gate` PASS：`golangci-lint` 0 issues，三二进制构建成功，全量测试成功，总覆盖率 46.6% ≥ 45%。
+- 真 PostgreSQL replay 与真 LLM 症状冒烟因本次明确禁止 Docker/live 而未执行，已如实登记于 04 §6.3，不影响本地代码与门禁闭环。
+
+S2a 实施无未解决设计疑义；本节是对文档首部「S2–S6 未开始」旧阶段状态的后续补录，不重写历史记录。
+
+### 7.4 交付状态与待执行提交批次
+
+功能、测试与 gate 已闭环；Git 提交因 worktree 元数据在沙箱中只读而未闭环。暂存区为空，工作树完整，未 push。获得 Git dir 写权限后应依次执行：
+
+1. 模型/迁移：`internal/models/paradigm_extraction_job*`、`internal/bootstrap/migrate_paradigm_extraction_jobs.go`、`internal/migrate/{registry.go,registry_test.go,replay_integration_test.go}`、`rollback.sql`；commit 摘要 `feat(paradigm): 新增自动抽取任务表与迁移`。
+2. 管道/触发：`pkg/paradigmextraction/`、DiagramSet/DocCollection/DocCreation 的 service 与 hook 测试、`pkg/api/router.go`；commit 摘要 `feat(paradigm): 接通文档与图集自动抽取`。
+3. API/契约：`pkg/api/paradigm/`本轮变更与 `api/openapi.yaml`；commit 摘要 `feat(paradigm): 暴露抽取状态并收紧自动链`。
+4. 任务文档：01/02/04/05/commands；commit 摘要 `docs(paradigm): 闭环 S2a 自动抽取交付`。
+
+四批均必须使用 footer `task: 202607142230-paradigm-bilink-redesign`，提交后不 push。

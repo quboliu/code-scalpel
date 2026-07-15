@@ -93,3 +93,15 @@
 5. FreezeVersion 把当前 `body_markdown` 冻结为新版本，`version_no` 在同一范式内从 1 递增；不改 `published_version_id`。
 6. CreateLink 同时校验范式与资产均归当前 owner；资产映射为 `codeset -> projects`、`document -> documents`、`diagram -> diagram_sets`。
 7. 不实施自动抽取 / hook / LLM、Market / Fork、旧表迁移或前端；`table` 只保留 target kind 插槽，不扩大双链资产枚举。
+
+## 十一、S2a 后端自动抽取本次验收边界（2026-07-15）
+
+1. 仅为 `document` / `diagram` 两类资产提供系统自动抽取；不实施 codeset 八件套、前端灵魂条、Market / 旧数据迁移或用户确认草稿流。
+2. 独立任务表 `paradigm_extraction_jobs` 只含裁决的八列，不改共享 `jobs` 表及其 `project_id NOT NULL` 热路径约束。
+3. 资产创建成功后最佳努力入队；守护 backfill 持续补扫无 system 范式的存量资产，以最终一致方式守住「资产 ≥1 范式」。
+4. 抽取器通过 `generationruntime.CompletionProvider` 注入；输出必须通过严格结构与五分节 Markdown 验证才可写库。解析失败不得产生范式、版本或双链半成品。
+5. LLM 未配置或调用失败时，任务进入 `failed` 并可由 backfill 重试；进程不 panic，资产创建不因异步入队失败而回滚。
+6. 无 system 范式时事务内创建范式与 `auto` 双链；已有且 `user_edited=false` 时先冻结旧正文再更新；`user_edited=true` 时不调 LLM、不覆盖，任务记为 `skipped_user_edited`。
+7. 公开 CreateLink 不接受 `link_origin=auto`（HTTP 400）；`auto` 仅允许内部抽取事务写入。
+8. `GET /api/v1/paradigms/by-asset` 在保留 `paradigms` / `total` 的同时附带最近一条任务的 `extraction: {status, error?}`；无任务（包括本批不抽取的 codeset）明确返回 `null`。
+9. 验收以 fake CompletionProvider 单测覆盖成功、解析 fail-closed、幂等/去重、旧版本冻结、用户编辑跳过及 LLM 未配置失败可见；最终 `make gate` 全绿。

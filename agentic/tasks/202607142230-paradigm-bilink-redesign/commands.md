@@ -37,3 +37,21 @@
 | 16 | make gate（Claude 独立重跑）+ 三批 git commit + ff merge + push | S1 验收：不信 codex 自报亲验 gate；分批入库合 main | 成功：46.2%≥45%，main 6c7cfc7 |
 | 17 | docker compose build/up server + docker logs | 部署 S1 到主栈，确认 0134 迁移落库 | 成功：applied 156ms，Server listening |
 | 18 | bash s1-smoke.sh（边缘 :8000，临时账号） | 症状级冒烟 10 项全回路（CRUD/版本/双链/409/400/越权404/级联删） | 10/10 全过；首轮修正脚本侧 display_name 与 {items,total} 解析 |
+| 33 | `git status` / `git diff` / `sed` / `rg` 读 01–05、testing/git 纪律、Router、文档/图集创建路径、CompletionProvider 与迁移先例 | 恢复 S2a 上下文、核对修订后裁决并建立实施证据 | 成功；确认初始工作树干净、共享 jobs 不可复用、本次不用 Docker/live |
+| 34 | Collaboration 并行子任务（模型/迁移、API/OpenAPI、创建 hooks/Router） | 并行实施三个可独立子切片，主 agent 统一审查整合 | 成功；子任务均未 commit/push、未碰 Docker |
+| 35 | `apply_patch` 增补 01/02、新增 `pkg/paradigmextraction` Queue/Extractor/Dispatcher 与 fake provider 测试 | 依 03 §十二实施严格解析、事务落库、去重/重试/backfill 与生命周期 | 成功 |
+| 36 | `gofmt` + `go test ./pkg/paradigmextraction -count=1 -v` | 首轮抽取管道行为验证 | 成功；全部顶层测试通过 |
+| 37 | `go test ./pkg/paradigmextraction -coverprofile=...` / `go tool cover -func=...` | 检查新包覆盖面 | 首次 `go tool cover` 因默认 Go cache 只读失败；指定 `/tmp` GOCACHE 后成功，当时总覆盖率 72.6% |
+| 38 | `go test ./internal/models ./internal/migrate ./pkg/paradigmextraction ./pkg/api/paradigm ./pkg/api/diagramset ./pkg/api/doccollection ./pkg/api/doccreation ./pkg/api -count=1` | 迁移、管道、API、创建双路与 Router 联合回归 | 成功；全包 PASS |
+| 39 | `go test -race ./pkg/paradigmextraction ./pkg/api/paradigm -count=1` + `go test -tags integration -run '^$' ./internal/migrate` + OpenAPI parse/drift + `git diff --check` | 竞态、integration-tag 编译、契约与差异卫生 | 成功；race PASS；integration 编译 PASS；11 paths / floor 11 / registered 266 |
+| 40 | Collaboration 独立只读 review | 对照 03 §十二复核并发 lease、范式归属与错误脱敏 | 发现并修复：批量预占无 heartbeat、手工链 system 范式可被误覆盖、provider 原始错误可进日志 |
+| 41 | `apply_patch` 修正 dispatcher 逐条 claim、自动范式限 `auto` 链、日志分类；新增针对性回归 | 收紧多副本 lease、跨资产 system 范式归属与敏感错误面 | 成功 |
+| 42 | `go test ./pkg/paradigmextraction -count=1 -v` + 联合聚焦回归 + `go test -race ./pkg/paradigmextraction` | 验证 review 修正及无回归 | 成功；新包全测试 PASS，race PASS，联合包 PASS |
+| 43 | `GOCACHE=/tmp/... GOLANGCI_LINT_CACHE=/tmp/... make gate` | 首次执行唯一后端本地质量门 | 环境失败：版本/命名/OpenAPI/vet/lint 0 issues/三二进制已通过；全量覆盖测试因 `/tmp` 仅剩 254 MB 报 `no space left on device` |
+| 44 | `df` / `du` / `stat` 巡检 `/tmp` | 证实 gate 失败根因并区分本轮临时缓存 | 成功；确认本轮多个 Go cache 占用约 4.3 GB，均属当前 agent 且为同一用户 |
+| 45 | 精确删除本轮 `/tmp` Go/lint cache；创建任务目录 `.gate-tmp` | 只回收本轮临时产物，把重跑的 GOCACHE/GOTMPDIR 隔离到大容量 workspace 文件系统 | 成功；`/tmp` 可用空间 254 MB → 4.5 GB；未碰 Docker/数据卷/仓库数据 |
+| 46 | 以任务临时 GOCACHE/GOLANGCI_LINT_CACHE/GOTMPDIR/TMPDIR 重跑 `make gate` | 完整重跑质量门，排除 tmpfs 容量干扰 | 成功：全绿；lint 0 issues；三二进制通过；全量测试通过；总覆盖率 46.6% ≥ floor 45% |
+| 47 | `find agentic/tasks/.../.gate-tmp -depth -delete` + `git status` | 清除 gate 临时缓存并确认不会进入提交 | 成功；工作树仅剩预期源码、契约与任务文档变更 |
+| 48 | `git add <模型/迁移第一批> && git commit ...` | 按用户要求开始四批本地提交，不 push | 失败：无法在只读 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s2` 创建 `index.lock`；未进入 commit |
+| 49 | `cat .git` / `git rev-parse --git-dir --git-common-dir --show-toplevel` / `git diff --cached --name-only` / `git status` | 核对 Git 阻塞根因与工作树/暂存区完整性 | 成功：Git dir 与 common dir 均在沙箱只读路径；暂存区为空；变更完整；未 commit/push |
+| 50 | `apply_patch` 只追加 04/05/commands 的 S2a 验证、交付与 Git 阻塞分节；`update_plan`；`git diff --check` / 暂存区与文件清单复核 | 完成闭环文档、如实标记唯一阻塞并做最终卫生检查 | 成功；04/05 未重写旧内容；差异无空白错误；暂存区为空；无 commit/push |

@@ -63,3 +63,33 @@
 - **Git 交付阻塞**：当前 worktree 的 Git 元数据位于只读 sandbox 路径 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s1`；`git add/commit` 在创建 `index.lock` 前失败。工作树未出现部分暂存或伪提交。
 - **未执行项**：按用户明确约束，本次不启动 Docker、不连接 live stack，因此未执行真 PostgreSQL 的 migration replay integration；测试已补三表 sentinel，`make gate` 亦明示 migration replay 按设计跳过。
 - **OpenAPI 语义 validator**：本机未安装 `openapi_spec_validator`，该命令失败已记录；本地以严格 YAML 唯一键/$ref 检查和仓库漂移门通过，CI 现有 job 会安装 validator 并再校验。
+
+## 6. S2a 后端自动抽取验证补录（2026-07-15）
+
+### 6.1 验证范围与结果
+
+| 层级 | 命令/方式 | 验证目标 | 实际结果 |
+| --- | --- | --- | --- |
+| 模型与迁移 | `go test ./internal/models ./internal/migrate -count=1` | 八列精确模型、0100 + 0135 双路可达、active partial unique index 与幂等重放 | PASS |
+| 抽取管道 | `go test ./pkg/paradigmextraction -count=1 -v` | document/diagram 成功、五分节解析 fail-closed、幂等、FreezeVersion、user edited skip、去重/重试/backfill、LLM 缺失可见 | PASS：16 组顶层测试（含子测试） |
+| 创建触发 | `go test ./pkg/api/diagramset ./pkg/api/doccollection ./pkg/api/doccreation ./pkg/api -count=1` | 手创/AI/Fork 图集、两套文档域的手创/Space/Fork/plan 物化、Router 生命周期 | PASS |
+| API 与契约 | `go test ./pkg/api/paradigm -count=1` + OpenAPI parse/drift | 公开 `auto` 链 400、by-asset 最新任务、owner-first 不泄漏、无任务 `null` | PASS：11 paths / floor 11 / registered 266 |
+| 竞态 | `go test -race ./pkg/paradigmextraction ./pkg/api/paradigm -count=1` | queue/dispatcher/extractor 与 API 竞态回归 | PASS |
+| 集成编译 | `go test -tags integration -run '^$' ./internal/migrate` | PostgreSQL replay 测试在 integration tag 下可编译 | PASS（按约束不启动依赖栈） |
+| 唯一本地质量门 | `make gate` | 版本同步、命名冻结、OpenAPI、vet、lint、三二进制、全量测试与覆盖率棘轮 | PASS：`golangci-lint` 0 issues；总覆盖率 46.6% ≥ 45% |
+
+### 6.2 安全与并发复核
+
+1. dispatcher 每次只 claim 即将实际执行的一条任务，再立即启动 heartbeat；避免一批先全置 `processing`、尾部任务在慢 LLM 期间被其他副本 stale recovery 重复领取。
+2. 自动跟随只识别 `origin=system` 且 `link_origin=auto` 的管道自有范式；手工/融合链入的其他 system 范式不会被本资产抽取覆盖。
+3. 任务 `error` 与 dispatcher 日志均使用分类后讯息，不持久、不记录 provider 原始响应 body；回归测试以敏感标记串反向断言无泄漏。
+
+### 6.3 gate 环境插曲与最终结论
+
+首轮 `make gate` 在已通过 vet、lint 和三二进制构建后，全量覆盖测试因 `/tmp` tmpfs 仅剩 254 MB 报 `no space left on device`。只清理本轮各子任务生成的 Go/lint 临时缓存，然后把 gate 缓存与 `GOTMPDIR` 隔离到任务临时目录重跑，完整 PASS；临时目录已清除。全程未调用 Docker、未连接 live stack、未读写 `./.data*`，也未落盘 LLM 凭证。
+
+S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay 与真实 LLM 的 pending → success 症状级冒烟依用部署环境，按用户本次明确禁止 Docker/live 而未执行，不以模拟结果冒充。
+
+### 6.4 Git 交付阻塞补录
+
+四批提交的第一次 `git add` 在创建 `index.lock` 前失败：当前 worktree 的 Git dir 指向工作区可写根之外的 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s2`，该路径在本沙箱是只读文件系统。复核确认暂存区为空，未产生部分暂存、部分 commit 或 push；所有已验证变更仍完整保留在工作树。这是唯一未闭环的交付步骤，需要具有该 Git 元数据写权限的执行者按 05 §7.4 的四批清单提交；仍不应 push。

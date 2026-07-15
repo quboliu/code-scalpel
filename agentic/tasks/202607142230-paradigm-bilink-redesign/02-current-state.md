@@ -64,3 +64,13 @@
 2. Server 已通过 `cmd/server/main.go` 调用 `internal/migrate` 的 ledger 化迁移链；`0100_gorm_automigrate` 已应用的环境不会重跑。因此 S1 需同时把三模型加入全新库清单，并注册新的幂等 AutoMigrate 步骤供已有库升级。
 3. `api/openapi.yaml` 是手工维护的契约单一真源；`api/openapi-coverage-floor` 是只升不降的路径数棘轮。
 4. `pkg/api/authz_route_gate_test.go` 与 `pkg/api/testdata/authz_routes.tsv` 对实际 Gin 路由做双向清单校验；新域 11 条路由必须全部分类为 `owner`，并取得当前 user ID。
+
+## 七、S2a 实施前现状补充（2026-07-15）
+
+1. 共享 `internal/models/job.go` 为 codeset 分析队列，`project_id` 是必填外键；直接复用会污染分析热路径并且无法表达 document / diagram 资产。`DiagramIndexJob` 已因同一原因使用独立表，是本批的队列与 runner 先例。
+2. `diagram_index_jobs` 队列已提供 `FOR UPDATE SKIP LOCKED`、终态回写与 stale recovery，但它刻意接受重复入队，不能照搬去重语义。部分唯一索引的正确先例是 `MigrateProfileCardJobs` 的 `WHERE status IN ('pending', 'processing')`。
+3. 迁移 ledger 当前最后一步为 `0134_paradigm_bilink_tables`；新表需加入 `0100_gorm_automigrate` 清单，并用全新 `0135_paradigm_extraction_jobs` 对已记账 0100 的存量库幂等补建。
+4. Router 已以 `StartBackgroundTasks(ctx)` 统一管理 diagram index runner 等 goroutine 生命周期；自动抽取 dispatcher 应接入同一启停边界，不在 handler 内启长生命 goroutine。
+5. Document 新建分散在 `doccollection` 的手创 / Space 提升 / Fork 与 `doccreation` 的草稿 / 历史版本 Fork / plan 物化路径；DiagramSet 的手创、AI 产物与 Fork 收口在 `diagramset.Service`。入队需放在这些创建成功点，不挂到所有 Update / Save 路径。
+6. `runtimeconfig.DynamicCompletionProvider` 已实现 `generationruntime.CompletionProvider`，即使未配置也可安全调用 `Available()`。Router 目前只在 provider 可用时注入旧蒸馏服务；本批 dispatcher 必须始终启动，由抽取器将未配置记为 retryable failed。
+7. 公开 `paradigm.Service.CreateLink` 当前允许完整 `ParadigmLinkOrigin` 枚举，因此客户端可伪造 `auto`；by-asset 则复用普通 `ParadigmList` DTO，尚无任务状态读模型。两处均只需扩展现有路由，无新 HTTP path，authz manifest 无需增加路由。
