@@ -86,3 +86,16 @@
 **验收发现（登记，非阻塞）**：① Update Plan 与直接 generation.create 目前仓内无产品调用方，S4b 做到 transport-ready，待后续表面接入（codex 停手诚实报告）；② by-asset count 为 N+1，候选整组完成后发布避免高亮索引误选（codex 已处理）。
 
 **S4 完全闭环**：S4a 后端注入 + S4b 前端 Composer，契约层 + 全量 ST + 实拍三重验证通过。
+
+## S5b 圈选手创与融合画布验证（2026-07-15）
+
+| ID | 验证面 | 方法 | 结果 |
+| --- | --- | --- | --- |
+| S5B-API-01 | OpenAPI / generated types | `npm run gen:api` | ✅ |
+| S5B-CANVAS-01 | 手创保存序列化 | `paradigm-canvases.test.tsx` | ✅ `origin=user` + `asset_links[].link_origin=manual` |
+| S5B-FUSE-01 | 融合继承序列化 | 同上 | ✅ `origin=fusion` + `fusion-inherit` + `source_paradigm_ids` |
+| S5B-FUSE-02 | 冲突标注 | 同上 | ✅ `⚠` / conflict / 冲突行以醒目标注渲染 |
+| S5B-SOUL-01 | 灵魂条入口 | SoulStrip 定向 Vitest | ✅ 提取跳转画布，抽屉提供融合入口 |
+| S5B-I18N-01 | zh/en | JSON 解析 + typecheck | ✅ |
+
+待总门禁回填：`npm run gate`（本切片不触及 studio/composer 路径，ST smoke 应跳过）。

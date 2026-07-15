@@ -238,19 +238,20 @@
       "bodyMarkdown": "Paradigm body (Markdown)",
       "applicability": "Applicability boundaries"
     },
-    "actions": {
+  "actions": {
       "edit": "Edit",
       "save": "Save changes",
       "cancel": "Cancel",
       "retry": "Retry",
       "freeze": "Freeze version",
       "exportMarkdown": "Export .md",
-      "backToShelf": "Back to paradigm shelf"
+    "backToShelf": "Back to paradigm shelf",
+    "cancel": "Cancel"
     },
-    "soulStrip": {
+  "soulStrip": {
       "label": "✦ Paradigms",
       "extract": "+ Extract",
-      "extractTooltip": "Available in S5",
+    "extractTooltip": "Extract a handmade paradigm from this asset",
       "extracting": "Extracting paradigms for this asset…",
       "failed": "Paradigm extraction failed",
       "retry": "Retry",
@@ -260,7 +261,8 @@
       "emptyBody": "This paradigm does not have a body yet.",
       "viewDetail": "View detail page",
       "createFrom": "Create with this reference",
-      "createFromTooltip": "Available in S4"
+    "createFromTooltip": "Available in S4",
+    "fuse": "⇌ Fuse"
     },
     "references": {
       "active": "✦ Referencing: {name} ({count}-paradigm blend)",
@@ -273,7 +275,7 @@
       "truncated": "Truncated",
       "open": "Open paradigm {title}"
     },
-    "shelf": {
+  "shelf": {
       "myAssets": "My Assets",
       "assetCategories": "Asset categories",
       "categoryDocuments": "Documents",
@@ -289,8 +291,38 @@
       "emptyTitle": "You do not have any paradigms yet",
       "emptyDescription": "Browse your assets; in S5 you will be able to select and extract from them",
       "emptyAction": "Select assets to extract",
-      "s5Tooltip": "Available in S5"
-    },
+    "s5Tooltip": "Select at least two paradigms to fuse",
+    "selectForFusion": "Select {title} to fuse",
+    "selectionMode": "Select paradigms",
+    "fuseSelected": "⇌ Fuse {count} paradigms"
+  },
+  "canvas": {
+    "handmadeTitle": "Selected assets · authoring canvas",
+    "selectedAssets": "{count} selected assets → extract a shared paradigm",
+    "sourceAssets": "Source assets · {count}",
+    "intentLabel": "What do they have in common?",
+    "intentPlaceholder": "Describe the shared practice you want to keep",
+    "redraft": "Redraft",
+    "aiDraft": "✦ AI draft · edit every section directly",
+    "saveAndLink": "Save paradigm · link {count} assets",
+    "linkedAssets": "Linked to {count} assets",
+    "draftError": "Could not create a paradigm draft",
+    "saveError": "Could not save the paradigm",
+    "titleRequired": "Enter a paradigm name first"
+  },
+  "fusion": {
+    "title": "⇌ Fuse paradigms",
+    "sourceCount": "{count} source paradigms",
+    "sourceParadigms": "Source paradigms",
+    "aiDraft": "✦ AI fusion draft · resolve marked conflicts",
+    "inheritance": "Link inheritance · the new paradigm will link to",
+    "confirm": "Create fused paradigm",
+    "saved": "Fused paradigm created",
+    "draftError": "Could not create a fusion draft",
+    "saveError": "Could not save the fused paradigm",
+    "selectAtLeastTwo": "Select at least two paradigms of the same type from the shelf to fuse them.",
+    "backToShelf": "Back to paradigm shelf"
+  },
     "detail": {
       "breadcrumbLabel": "Paradigm location",
       "notFoundTitle": "Paradigm not found",

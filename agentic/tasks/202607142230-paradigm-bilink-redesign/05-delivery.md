@@ -119,3 +119,11 @@
 ## 终验回填（2026-07-15）
 
 S4b 五批合 main 部署；真实栈 gate + 全量 test:st（46+1 flaky）+ 注入链端到端（resolved_references 回投）+ @ 候选面板实拍全过。S4 完全闭环——用户现可在浏览器 @ 范式/@ 资产创作并见「参照中」。详见 04。
+
+## S5b 圈选手创与融合画布交付（2026-07-15）
+
+- 契约：`/paradigms/draft`、`/paradigms/fuse/draft` 与扩展 Create OpenAPI / generated types；`api.paradigms` 新增 `createDraft`、`createFusionDraft`、`create`。
+- 圈选画布：codeset、文档、图集列表只在显式圈选态增加多选和底部「✦ 提取范式」栏，统一落 `/paradigms/draft`；画布左侧源参考流、顶部意图、可编辑 AI 草稿，保存以 `manual` 双链创建并跳详情。
+- 融合画布：灵魂条抽屉和范式货架多选均接入 `/paradigms/fuse`；草稿冲突标注可见，继承链默认全选、可勾除，保存写入 `fusion-inherit` 与 source ids。
+- 复用与约束：复用 `ParadigmOriginBadge` / `ParadigmShelfCard`，保持亮色和全局唯一 DOM id；未接入 `/` 命令、Cody、Market、迁移或符合度校验。
+- 测试：`src/__tests__/components/paradigm-canvases.test.tsx` 覆盖手创、融合序列化与冲突标注；`fusion-paradigm-canvas.test.tsx` 覆盖默认全选、勾除与 `fusion-inherit` 保存负载。
