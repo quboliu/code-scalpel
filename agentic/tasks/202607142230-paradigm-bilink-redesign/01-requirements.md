@@ -1,7 +1,7 @@
 # 01 需求分析：范式体系推倒重做（双链模型）
 
 - **task-id**：202607142230-paradigm-bilink-redesign
-- **任务级别**：A（本任务为分析+设计定案阶段；实施按 03 的切片另行开工，其中涉及数据库结构与公共接口的切片按 P 级附加要求执行）
+- **任务级别**：P（分析+设计定案阶段原为 A 级；本次 S1 新增三表与公共 API，按 P 级实施与验证）
 - **需求来源**：2026-07-14 用户与 Claude 的 grill-with-docs 对齐会话（全程决议已同步 `CONTEXT.md`「范式（Paradigm）双链模型」簇与 `GOAL.md` 设计原则七）
 
 ---
@@ -83,3 +83,13 @@
 4. 圈选多资产 → 手创范式 → 双链落库全流程可走通。
 5. 旧写作范式/图范式数据迁入且旧功能对等；lexicon 不再以「范式」出现在任何文案。
 6. 全部验证走真实部署端点（frontend-verify），后端 gate 绿，studio 相关 ST smoke 绿。
+
+## 十、S1 后端骨架本次验收边界（2026-07-15）
+
+1. 仅实施 `paradigms` / `paradigm_versions` / `paradigm_asset_links` 三表、AutoMigrate 注册与 `/api/v1/paradigms` 后端 API；不实施前端。
+2. Create 是手创入口：服务端固定 `origin=user`、`visibility=private`、`user_edited=false`，不允许请求伪造 owner / origin / 发布与 Fork 指针。
+3. List 仅列当前 owner，可按 `target_kind` 和 `origin` 单独或组合过滤；Get / Update / Delete / 版本 / 链接均 owner-scoped。
+4. Update 仅允许 `title` / `summary` / `body_markdown` / `applicability`；`origin=system` 的范式在首次实际人工修改时置 `user_edited=true`。
+5. FreezeVersion 把当前 `body_markdown` 冻结为新版本，`version_no` 在同一范式内从 1 递增；不改 `published_version_id`。
+6. CreateLink 同时校验范式与资产均归当前 owner；资产映射为 `codeset -> projects`、`document -> documents`、`diagram -> diagram_sets`。
+7. 不实施自动抽取 / hook / LLM、Market / Fork、旧表迁移或前端；`table` 只保留 target kind 插槽，不扩大双链资产枚举。

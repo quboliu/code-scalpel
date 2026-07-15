@@ -257,3 +257,32 @@ Go · 1,284 文件 · 分析于 2h 前
 
 - S1/S6（P 级）：迁移脚本配 down 脚本；新表独立、不改旧表结构，回滚 = 下线新路由 + 旧入口恢复（保留期内旧路一直在，天然回滚位）。
 - 数据卷纪律照旧：验证栈 named volume/tmpfs，绝不 `./.data*` 相对 bind。
+
+## 十一、S1 后端骨架实施映射（2026-07-15）
+
+### 1. 路由契约
+
+| 方法 | 路由 | 行为 |
+| --- | --- | --- |
+| GET / POST | `/api/v1/paradigms` | owner 范式列表（`target_kind` / `origin` 过滤）/ 手创范式 |
+| GET / PATCH / DELETE | `/api/v1/paradigms/:id` | 详情 / 限定字段更新 / 删除 |
+| GET / POST | `/api/v1/paradigms/:id/versions` | 版本列表 / 冻结当前正文 |
+| GET / POST | `/api/v1/paradigms/:id/links` | 反链列表 / 创建双链 |
+| DELETE | `/api/v1/paradigms/:id/links/:linkId` | 删除指定双链 |
+| GET | `/api/v1/paradigms/by-asset?asset_kind=...&asset_id=...` | 资产页按双链取 owner 范式 |
+
+全部路由均过 auth middleware，handler 取得当前 user ID，service / repository 将范式与资产查询收窄到该 owner。资产不存在与不属于当前 owner 对外统一为 not found，避免暴露跨 owner 资产。
+
+### 2. 持久化与事务边界
+
+1. 三模型加入 `0100_gorm_automigrate` 清单供全新库回放；另新增单调迁移 ID，对既有 ledger 库幂等执行同一组 AutoMigrate。
+2. FreezeVersion 在事务内锁定 owner 范式行后计算 `MAX(version_no)+1`，保证同一范式的并发冻结串行化。
+3. Delete 在一个事务中删除该范式的双链、版本与身份行；模型不新增设计外的软删除列。
+4. 图范式创建要求非空 `engine`；非 diagram target 的 `engine` 必须为 null。`source_meta` 在手创入口固定为空 JSON 对象。
+
+### 3. P 级发布附加要求
+
+- **风险评估**：风险集中在新表创建失败、路由遗漏 owner 收窄、并发冻结版本号冲突与重复链。以迁移 fail-closed、授权路由门、owner 隔离回归、行锁与唯一索引缓解。
+- **回滚方案**：先下线新路由，备份并确认可丢弃新表数据后，执行 `rollback.sql`；脚本按 `paradigm_asset_links -> paradigm_versions -> paradigms` 顺序删除独立新表，并撤销 `0134_paradigm_bilink_tables` ledger 记录，保证再部署可重建。旧范式表与路由未修改，无需数据回填。
+- **灰度建议**：先在单实例执行迁移并只向内部账户暴露新 API，确认 CRUD / 版本 / 双链症状级冒烟后再扩大流量；S1 不开启任何自动生成流量。
+- **监控观察点**：迁移失败数、`/api/v1/paradigms` 4xx/5xx 比例与延迟、唯一索引冲突数、版本冻结失败、跨 owner 访问的 404 回归。

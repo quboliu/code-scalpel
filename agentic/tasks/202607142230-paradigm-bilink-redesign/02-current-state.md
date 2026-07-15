@@ -57,3 +57,10 @@
 
 - 上游：分析管道（analysis run 完成事件）触发自动抽取；资产 CRUD 触发保底。
 - 下游：doccreation / drawchat / 未来 codegen 的参照注入；Market / My Assets 类目；composer `@` 解析。
+
+## 六、S1 实施前现状补充（2026-07-15）
+
+1. 统一 `Paradigm` / `ParadigmVersion` / `ParadigmAssetLink` 模型与 `pkg/api/paradigm/` 尚不存在；旧 `diagramparadigm` 域只作分层和测试写法参照，S1 不替换、迁移或删除它。
+2. Server 已通过 `cmd/server/main.go` 调用 `internal/migrate` 的 ledger 化迁移链；`0100_gorm_automigrate` 已应用的环境不会重跑。因此 S1 需同时把三模型加入全新库清单，并注册新的幂等 AutoMigrate 步骤供已有库升级。
+3. `api/openapi.yaml` 是手工维护的契约单一真源；`api/openapi-coverage-floor` 是只升不降的路径数棘轮。
+4. `pkg/api/authz_route_gate_test.go` 与 `pkg/api/testdata/authz_routes.tsv` 对实际 Gin 路由做双向清单校验；新域 11 条路由必须全部分类为 `owner`，并取得当前 user ID。

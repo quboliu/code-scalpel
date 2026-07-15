@@ -1,28 +1,47 @@
-# 05 交付总结：范式双链子系统——设计定案阶段闭环（实施未启动）
+# 05 交付总结：范式双链 S1 后端骨架
 
 - **task-id**：202607142230-paradigm-bilink-redesign
-- **阶段状态**：分析与设计**已闭环**；实施（S1–S6 切片）**未启动**，将按 03-design.md 第八章逐片开工并各自产出 04-verification 证据
+- **任务级别**：P
+- **阶段状态**：S1 实现与验证已完成；Git 分批提交因 worktree 元数据为只读而未闭环；S2–S6 未开始
 
-## 已完成项
+## 1. 需求与边界结论
 
-1. **GOAL.md**：新增设计原则七「范式先行：基于范式的确定性生成」；能力三补「架构范式是前置一等公民」；原则三沉淀清单补架构范式。
-2. **CONTEXT.md**：新增「范式（Paradigm）双链模型」词表簇（范式/双链/构建双入口/参照解析/契约/落地形态/指导性参照），Lexicon 与 Project Profile 词条补边界裁决。
-3. **ADR 0033**：范式双链模型（部分取代 0011/0014 实体结论，保留其蒸馏思想与 engine-bound 硬维度）。
-4. **设计文档**：01 需求（含十条决议总账）、02 现状（三套残缺实现盘点）、03 完整设计（数据模型/markdown 规范/抽取管道/参照注入/UI·UX 细设计/迁移/切片/验证/回滚）。
+本次仅交付统一范式的三表、后端 CRUD / 版本冻结 / 资产双链 API、owner 授权、OpenAPI 契约与单测。不实施自动抽取、hook、LLM、Market / Fork、旧数据迁移或前端，没有修改旧 `document_templates` / `diagram_templates` 路径。
 
-## 关键决策速览
+## 2. 实施内容
 
-双链模型（单对象+出身，多对多，资产侧≥1 硬不变量）；抽取公理（成品→逆向设计态→范式，codeset 八件套一步到位）；壳统一核放开；指导性参照非门禁；双选用器+LLM 合参；两层落地（表行身份+分节 markdown 本体，无 JSON 索引）；UI 反摆设三落点。
+1. 新增 `Paradigm` / `ParadigmVersion` / `ParadigmAssetLink` 三模型，列严格对齐定案；全部枚举为 typed const + 模型边界校验。
+2. 双链落实三列唯一索引、`(asset_kind, asset_id)` 复合索引与 `paradigm_id` 索引。
+3. 三模型同时进入全新库 `0100_gorm_automigrate` 清单与存量库 `0134_paradigm_bilink_tables` 幂等 AutoMigrate，避免 ledger 跳过已应用 0100 后新表不可达。
+4. 新增 `pkg/api/paradigm/` 的 handler / service / repository / DTO 分层；手创 Create 固定 owner、`origin=user`、`visibility=private`、`source_meta={}`。
+5. List 支持 `target_kind` / `origin` 结构化过滤；Update 仅放行四字段，system 出身的范式首次实际人工修改后置 `user_edited=true`。
+6. FreezeVersion 在事务内锁定 owner 行后冻结当前 markdown，`version_no` 递增；Delete 在事务内清除链、版本与身份行。
+7. CreateLink / DeleteLink / 反链 / 按资产查范式均 owner-scoped；CreateLink 同时确认范式与 codeset / document / diagram 资产归当前 owner。
+8. 新增 11 条路由的 authz manifest 分类，授权地板由 322 上调到 333；OpenAPI 由 5 个 path 增至 11 个 path。
+9. 提供 `rollback.sql`，下线路由并备份后可删除三张独立新表，同时撤销 0134 ledger 记录。
 
-## 未完成项（后续切片）
+## 3. API 路由
 
-S1 骨架三表与 API → S2 文章/图自动抽取 → S3 codeset 八件套管道 → S4 双选用器与注入 → S5 手创/融合 → S6 Market/迁移/退役。分工：Claude 方案/评审/验收，脏活派 codex（gpt-5.6-sol ultra）。**单独立项待谈**：术语册自身质量重设计。
+| 方法 | 路由 | 用途 |
+| --- | --- | --- |
+| GET / POST | `/api/v1/paradigms` | List / Create |
+| GET / PATCH / DELETE | `/api/v1/paradigms/:id` | Get / Update / Delete |
+| GET / POST | `/api/v1/paradigms/:id/versions` | ListVersions / FreezeVersion |
+| GET / POST | `/api/v1/paradigms/:id/links` | ListLinksByParadigm / CreateLink |
+| DELETE | `/api/v1/paradigms/:id/links/:linkId` | DeleteLink |
+| GET | `/api/v1/paradigms/by-asset?asset_kind=...&asset_id=...` | ListParadigmsByAsset |
 
-## UI/UX 原型走查（2026-07-15 已验收）
+## 4. 验证结果
 
-- 用户裁决改走「UI/UX 先行」路线后，产出六屏走查原型 `ui-prototype.html`（Artifact 私有链接），v1 通用壳被用户否决，v2 按正式前端复刻壳（TopNavbar / HF 亮色 token / Source Sans Pro / full-bleed 路由 / Cody 悬浮球）后放行。
-- **变体裁决**（用户授权设计负责人拍板，「后面不行再改」）：灵魂面板 = 变体 2「灵魂条」（紧凑场景降级 chips 簇）；双选用器 = 变体 3「Composer-first」（合参预览收编进「参照中」chip，「浏览全部」模态作发现面）。已回写 03-design.md §6.1 / §6.3；落选变体保留在原型内作回退。
+- 模型、迁移、service 行为、跨 owner 隔离、授权路由门、OpenAPI 漂移与 race 定向回归全部 PASS。
+- `make gate` 全绿：Go 版本同步、Workbench 命名冻结、OpenAPI、`go vet`、`golangci-lint` 0 issues、三二进制构建、全量单测与覆盖率棘轮均通过。
+- 总覆盖率 46.2%，高于 45% floor；`pkg/api/paradigm` 在全门中的覆盖率为 43.4%。
+- 按用户要求，未启动 Docker、未连接 live stack、未运行依赖型 migration replay；这是明确的验证边界，不是假绿。
 
-## 阻塞点
+## 5. 后续切片
 
-无。UI/UX 已定调，进入 S1 实施（三表 + API + 灵魂条/详情页最小可用）。
+S2 文章/图自动抽取、S3 codeset 八件套、S4 双选用器与注入、S5 手创/圈选/融合、S6 Market/迁移/退役均未提前实施。
+
+## 6. 闭环结论
+
+S1 后端骨架的功能与质量门已完成，无未解决设计疑义。但完整交付尚有一个环境阻塞：当前 worktree 的实际 Git 目录在 workspace 外的只读 sandbox 路径，首批 `git add/commit` 因无法创建 `index.lock` 而失败。未进行 push，也未用临时仓库伪造提交；需在可写 Git 元数据的环境中按文件组分批 commit 后才能标记完全闭环。
