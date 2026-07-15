@@ -310,3 +310,22 @@ S2a（本批，后端）：document / diagram 两类资产的系统自动抽取 
 ### 4. 验证
 
 fake CompletionProvider 单测（解析 fail-closed / 落库幂等 / 去重 / user_edited 跳过）+ gate 全绿；部署后真实 LLM 症状级冒烟：新建文档 → 系统范式在有限时间内出现 → by-asset 的 extraction 状态流转 pending→success，失败路径重试可见。
+
+## 十三、S2b 前端实施映射（2026-07-15 方案，Claude 出）
+
+### 1. 范围
+
+S2b = 范式的前端「看得见」三面：灵魂条（§6.1 定案规格）、范式详情页（§6.2）、My Assets 范式类目（§6.6 管理面）。**不含** Composer 双选用器与生成注入（S4）、手创/圈选/融合画布（S5）、Market 发布（S6）——「以此为参照创作」按钮先落占位（disabled + tooltip「S4 开放」）。仅消费 S1/S2a 已上线 API，后端零改动。
+
+### 2. 集成点
+
+1. **API 域**：`src/lib/api/domains/paradigms.ts`（list/get/update/versions/links/by-asset 含 extraction 状态）；OpenAPI 规格按仓库既有同步机制从后端 `api/openapi.yaml` 更新并 `npm run gen:api`。
+2. **`ParadigmSoulStrip` 统一组件**：完整条（codeset 详情头部 meta 行下）与紧凑 chips 簇（文档编辑器 / 图集详情头部）两形态；三态（就绪 chips / 生成中骨架+文案 / 失败内联错误+重试=重新拉 by-asset）；chip 点击就地抽屉（分节导航 + markdown 渲染 + 证据链接可点 + 底部操作区）。DOM id 全局唯一。
+3. **详情页**：范式作为独立前端 module（manifest/runtime 遵循模块系统），路由 `/paradigms/[id]`：左分节正文、右元信息卡 + 反链面板 + 操作（编辑=四字段 PATCH、版本列表/冻结、导出 .md=下载 body_markdown；Fork/发布按钮 S6 前隐藏）。编辑系统范式前明示「后续自动更新将改为出草稿待你确认」。
+4. **My Assets 范式类目**：按 §6.6 卡片规格（名称/类型徽标/出身三色徽标/⇄关联数/版本/时间），空态指向动作文案。
+5. **像素参照**：`code-scalpel/agentic/tasks/202607142230-paradigm-bilink-redesign/ui-prototype.html`（壳已对齐正式前端的 v2 版）——灵魂条取 soul/2 变体、详情页取 detail 屏、货架取 shelf 屏；亮色、蓝 accent、出身三色（系统=蓝/手创=绿/融合=琥珀）。
+6. **i18n**：zh/en 双语词条；产品文案用「范式 / 按什么章法建成」语汇，不用技术黑话。
+
+### 3. 验证
+
+`npm run gate`（studio 相关路径触发 ST smoke 属正常门禁）；验收由 Claude 走 frontend-verify（真实部署栈截图 + 量 DOM + console error 门禁，灵魂条用长滚动页面）。
