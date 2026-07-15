@@ -129,3 +129,7 @@ S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay
 - **验收抽查**：解析层 SQL 级 owner 收窄（findOwnedParadigm/assertOwnedAsset，越权=not found）；注入 24k 字符等比截断 + 指导性合参措辞（含「不要照抄章法文字」）；阈值触发 MinimumContentRunes=200（rune 计数）+ 抑制判定按裁决沿用 S2a「system+auto」语义。
 - 五项契约裁决全部落实（asset_kind 必填不探测 / latest_version_no / via_asset 溯源 / plan 持久化 / 抑制语义对齐）。
 - 单测：paradigmreference resolver、generation 注入、drawchat/doccreation 契约、阈值触发全套 fake provider 覆盖；gate 全绿。
+
+### 7.1 S4a 部署与契约冒烟（2026-07-15，真实边缘 :8000）
+
+部署：`92ee1a1` 合 main 后 server 重建上线。契约症状 5/5：① 内容≥200 rune 文档创建 → 系统范式 15s 出现；② 空文档创建零入队（extraction=null，S2b 登记的红条/成本问题根治实证）；③ 计划持久化 paradigm+asset 两类引用；④ asset 引用缺 asset_kind → 400；⑤ 越权引用他人范式 → 400。resolved_references 的真实生成端到端并入 S4b 后总验收（参照中 chip + 全量 ST 一起验，避免孤立 LLM 调用）。首轮冒烟①③假败为测试文档不足 200 rune 所致（阈值工作正常的反向证据），加厚后复验通过。
