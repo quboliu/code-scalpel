@@ -133,3 +133,29 @@ S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay
 ### 7.1 S4a 部署与契约冒烟（2026-07-15，真实边缘 :8000）
 
 部署：`92ee1a1` 合 main 后 server 重建上线。契约症状 5/5：① 内容≥200 rune 文档创建 → 系统范式 15s 出现；② 空文档创建零入队（extraction=null，S2b 登记的红条/成本问题根治实证）；③ 计划持久化 paradigm+asset 两类引用；④ asset 引用缺 asset_kind → 400；⑤ 越权引用他人范式 → 400。resolved_references 的真实生成端到端并入 S4b 后总验收（参照中 chip + 全量 ST 一起验，避免孤立 LLM 调用）。首轮冒烟①③假败为测试文档不足 200 rune 所致（阈值工作正常的反向证据），加厚后复验通过。
+
+## 8. S5a 手创/融合草稿与 Create 扩展验证（2026-07-15）
+
+### 8.1 验证矩阵
+
+| 层级 | 命令/方式 | 验证目标 | 实际结果 |
+| --- | --- | --- | --- |
+| S5a service / handler 单测 | `GOCACHE=/tmp/code-scalpel-s5a-gocache go test ./pkg/api/paradigm -count=1 -v` | 手创源资产/intent 两入口、codeset 项目画像优先、越权 404 语义、diagram engine 继承、LLM 503、严格解析 fail-closed、融合链并集/跨 owner/异 kind、fusion 出身/批量链事务、拒 system/auto | PASS：新增 7 组 S5a 行为测试，与既有范式域测试全过 |
+| API / 授权契约 | `go test ./pkg/api`、YAML parse、`bash scripts/check-openapi-drift.sh`、`go test ./pkg/api -run '^TestAuthzRouteGate$' -v` | Router 注入动态 CompletionProvider；两条新 owner 路由、OpenAPI 21 paths/floor 21、静态授权门 | PASS：21 paths / registered 268；authz gate PASS |
+| 定向质量检查 | `go vet ./pkg/api/paradigm ./pkg/api`、`golangci-lint run ./pkg/api/paradigm/... ./pkg/api/...`、`go test -race ./pkg/api/paradigm ./pkg/api -count=1`、`git diff --check` | 静态问题、竞态、差异卫生 | PASS：lint 0 issues；race PASS；无空白错误 |
+| 唯一本地质量门 | `make gate`（无管道、串行执行） | Go 版本同步、命名冻结、OpenAPI、vet、lint、三二进制构建、全量覆盖率测试及棘轮 | PASS：lint 0 issues，全部阶段 exit 0 |
+
+### 8.2 症状级行为证据与安全边界
+
+1. 手创草稿读取 document 正文或单独 intent；两者都只调用 fake `CompletionProvider` 并返回可编辑结果，`paradigms` 表行数保持 0。
+2. codeset 草稿优先读取 `project_space_profile_groups` 指向的项目画像 revision；画像未就绪才降级至项目元数据摘要，不读取代码仓内容。
+3. 越权源资产和越权融合范式统一映射为 not found，且 LLM 在 owner 校验失败前不会被调用；diagram 草稿会继承第一张图的 `engine=mermaid`。
+4. LLM 未配置返回 HTTP 503；空、字段不足、未知字段或分节不完整的输出均整体拒绝，绝不返回半成品。
+5. 融合草稿在内存中将源双链按 `(asset_kind,id)` 去重并集；保存时 `origin=fusion` 的 `source_meta.source_paradigm_ids` 与 `fusion-inherit` 链在同一事务写入。任一资产越权会回滚身份行和已准备的所有链。
+6. Create 公开入口拒绝 `origin=system` 与 `link_origin=auto`；没有实现符合度校验，范式仍只作为指导性参照。
+
+### 8.3 验证边界与结论
+
+- 按本切片明确约束，未启动 Docker、未连接 live stack、未读写 `./.data*`，也未落盘 LLM 凭证；因此没有把 fake provider 单测冒充为真实 LLM 冒烟。
+- 首次 `make gate` 因指定但未创建的临时目录而在 `go vet` 前 fail-closed；创建隔离 `/tmp/code-scalpel-s5a-*` 后，未用管道的完整串行重跑 PASS。最终代码整理后再次完整重跑 PASS：总覆盖率 47.7% ≥ 45% floor。
+- S5a 后端的本地验证闭环完成；S5b 前端画布和真实部署症状验收仍属后续切片。

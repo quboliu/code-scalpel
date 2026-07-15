@@ -88,3 +88,33 @@ S2a 实施无未解决设计疑义；本节是对文档首部「S2–S6 未开�
 4. 任务文档：01/02/04/05/commands；commit 摘要 `docs(paradigm): 闭环 S2a 自动抽取交付`。
 
 四批均必须使用 footer `task: 202607142230-paradigm-bilink-redesign`，提交后不 push。
+
+## 8. S5a 手创/融合草稿与 Create 扩展交付（2026-07-15）
+
+### 8.1 需求、现状与设计闭环
+
+本节严格执行 03 §15.2：在既有 owner-scoped `pkg/api/paradigm` 上增加两条不落库的 AI 草稿端点，并把既有 `POST /paradigms` 扩展为 user/fusion 出身与批量双链的原子保存。复用 S1 的资产 owner 校验/by-asset 多态映射，使用 S2a 同款 `generationruntime.CompletionProvider` 注入；不改三表、不动 S2a queue/MaxAttempts、不做前端、Market、迁移或符合度门禁。
+
+### 8.2 实施内容
+
+1. `POST /api/v1/paradigms/draft`：接受 `target_kind`、可选 `source_asset_refs:[{asset_kind,id}]`、`intent` 与 diagram 可选 `engine`；源/intent 至少一个。document 取 markdown/content、diagram 取源码+engine、codeset 优先取项目画像摘要（无画像才回退元数据）。响应 `{title,summary,body_markdown,applicability,engine?}`，不落库。
+2. `POST /api/v1/paradigms/fuse/draft`：至少两个 owner-owned 且同 `target_kind` 的范式，LLM 按各类型分节骨架融合并要求冲突标注；响应草稿、`source_paradigm_ids` 与源双链去重并集 `inherited_asset_links`，不落库。
+3. 草稿输出采用严格 JSON + 精确分节解析，任一 provider 缺失、调用失败、空结果、未知字段、前置 metadata 或分节异常均 fail-closed；provider 未配置经 handler 返回 503，不 panic，也不记录凭证。
+4. `POST /api/v1/paradigms` 新增可选 `origin:user|fusion`（默认 user，拒 system）、`asset_links:[{asset_kind,id,link_origin}]`（仅 manual/fusion-inherit，拒 auto）及 `source_paradigm_ids`（fusion 溯源）。身份行、逐个 owner 校验和去重后的双链在同一事务完成；fusion 的 source meta 固定为 `source_paradigm_ids`，不接收任意客户端 JSON。
+5. Router 将动态 runtime CompletionProvider 注入范式 service；OpenAPI 新增两条路径和完整 request/response schema，授权 manifest 将两条路径均标为 owner，路径地板 19 → 21。
+6. 新增 `drafting.go` 与行为测试，覆盖源资产/intent、codeset 画像、越权、engine、503/解析 fail-closed、链并集、跨 owner、异 kind、fusion source meta、批量事务与 system/auto 拒绝。
+
+### 8.3 新端点与保存契约
+
+| 方法 | 路径 | 成功响应 | 关键拒绝 |
+| --- | --- | --- | --- |
+| POST | `/api/v1/paradigms/draft` | 200 草稿（不落库） | 400 输入/engine；404 越权资产；503 未配置 LLM |
+| POST | `/api/v1/paradigms/fuse/draft` | 200 草稿 + source IDs + 继承链并集（不落库） | 400 少于两项/异 kind；404 越权范式；503 未配置 LLM |
+| POST | `/api/v1/paradigms` | 201 identity row | 400 system/auto/非法来源；404 任一批量资产或融合来源越权；失败时整体回滚 |
+
+### 8.4 验证、交付状态与疑义
+
+- `go test ./pkg/api/paradigm -count=1 -v`、authz gate、OpenAPI drift、race、vet、lint 和 `make gate` 均 PASS；最终完整 gate 串行执行且未用截断管道，总覆盖率 47.7% ≥ 45% floor。
+- 没有 Docker/live stack/真实 LLM 验证，这是用户明确限制；结论只覆盖本地单测和质量门，不声称部署症状已验收。
+- 已按要求尝试按“草稿端点 / Create 扩展 / 文档”三批提交，但首次 `git add` 即无法在 worktree Git 元数据目录创建 `index.lock`（sandbox 外只读路径）；暂存区保持为空，未产生 commit 或 push。取得 Git metadata 写权限后，三批 commit 的 footer 均为 `task: 202607142230-paradigm-bilink-redesign`，仍不 push。
+- **未解决设计疑义：无。**diagram 草稿响应包含可选 `engine`、fusion Create 接受 `source_paradigm_ids`，是把 §15.2 已定的引擎继承与融合出身溯源显式传递至保存步骤的必要契约字段。

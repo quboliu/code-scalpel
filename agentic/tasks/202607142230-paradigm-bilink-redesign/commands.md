@@ -64,3 +64,17 @@
 | 25 | codex exec（S2b 前端，中途 tmpfs 满 ENOSPC 崩溃但成果无损）+ 清缓存 | S2b 实施；教训：长任务输出改落磁盘目录 | 成功恢复 |
 | 26 | npm run gate ×2 + 五批 commit + ff merge + push + docker 部署 frontend（服务名 frontend，rm 旧容器重建） | S2b 验收入库部署；edge 路由归属核查（v2 容器不在用户路径） | 成功 |
 | 27 | frontend-verify（真实登录表单+puppeteer，NODE_PATH 兜底 puppeteer-core） | 症状级截图验收 7/8 ✅，console 0 error；发现空草稿即入队的体验/成本改进项 | 成功 |
+| 51 | Read 03 §15.2、CONTEXT.md、`pkg/api/paradigm`、`pkg/paradigmreference`、`pkg/paradigmextraction`、测试入口 | 核对 S5a 唯一范围、owner 校验/CompletionProvider/五分节先例与现有任务状态 | 成功；未发现需要扩大范围的冲突 |
+| 52 | `apply_patch`：S5a DTO / drafting service / repository source loader / Create 事务 / handler / Router 注入 | 落手创与融合草稿、资产正文读取、LLM fail-closed、Create origin+批量链 | 成功；未启动 Docker、未写 LLM 凭证 |
+| 53 | `gofmt` + `go test ./pkg/api/paradigm ./pkg/api -run TestNonExistent` | 编译新 DTO、repository、router 注入 | 成功 |
+| 54 | `apply_patch`：S5a 单测与 SQLite 最小 DDL | 覆盖源/intent/画像/越权/engine/503/严格解析/融合/事务/拒绝枚举 | 成功 |
+| 55 | `go test ./pkg/api/paradigm -count=1 -v` | 执行范式域全量单测 | 成功：S5a 新增 7 组行为测试与既有测试全过 |
+| 56 | `apply_patch`：OpenAPI、coverage floor、authz manifest | 同步两条草稿路由、Create 扩展 schema 和 owner 分类 | 成功：floor 19 → 21 |
+| 57 | `go test ./pkg/api/paradigm ./pkg/api` + YAML parse + OpenAPI drift + authz gate | API、契约和授权门联合回归 | 成功：21 paths / registered 268，authz PASS |
+| 58 | `go vet`、`golangci-lint run`、`go test -race ./pkg/api/paradigm ./pkg/api`、`git diff --check` | 定向静态、竞态与差异卫生检查 | 成功：lint 0 issues，race PASS，无空白错误 |
+| 59 | `make gate`（指定未创建的 `/tmp/code-scalpel-s5a-*`） | 首次完整本地质量门 | 失败：临时目录不存在，`go vet` 前 fail-closed；非产品缺陷 |
+| 60 | `mkdir -p /tmp/code-scalpel-s5a-*` + 串行 `make gate`（无管道） | 以隔离可写缓存重跑唯一后端质量门 | 成功：版本同步、命名冻结、OpenAPI、vet、lint 0 issues、构建、全量覆盖测试全绿 |
+| 61 | `apply_patch`：04/05 S5a 分节与本命令账 | 只增补验证、交付、边界和提交计划 | 成功 |
+| 62 | `gofmt` + `go test ./pkg/api/paradigm -count=1` + `git diff --check` | 交付前最终格式、范式域回归与差异卫生 | 成功 |
+| 63 | `git add`（草稿端点首批范围） | 按要求开始三批本地提交 | 失败：sandbox 外 Git worktree metadata 只读，无法创建 `index.lock`；暂存区/commit/push 均未产生 |
+| 64 | 串行 `make gate`（无管道，最终代码整理后） | 最终完整后端质量门与覆盖率棘轮 | 成功：全阶段 PASS；总覆盖率 47.7% ≥ 45% floor |
