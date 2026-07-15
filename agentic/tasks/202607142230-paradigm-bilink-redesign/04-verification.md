@@ -99,3 +99,12 @@
 | S5B-I18N-01 | zh/en | JSON 解析 + typecheck | ✅ |
 
 待总门禁回填：`npm run gate`（本切片不触及 studio/composer 路径，ST smoke 应跳过）。
+
+## S5b 前端总验收（2026-07-15，Claude 终验，真实栈 + 真实 LLM）
+
+- **合并部署**：五批 commit ff 合前端 main、推送、镜像重建上线。真实栈 `npm run gate` 全绿。
+- **全量 test:st**（S5b 动资产列表与创作动线）：全通过（含 1 flaky 重试），零回归。
+- **圈选手创画布实拍**（t5-2-draft-drafted.png）：多选 2 文档 → 画布左「SOURCE ASSETS·2」+ 顶部「What do they have in common?」意图 + 右 AI 起草「证据驱动范式」五分节可编辑 + **底部 applicability 派生填充**（S5a 修复在真实画布可视生效）+「Save paradigm · link 2 assets」。console error 0。
+- **融合画布实拍**（t5-5-fusion.png）：2 源范式 →「⇌ Fuse paradigms」→ AI 融合「证据驱动与判断句融合范式」五分节合并 + 适用边界 + 左侧两 Handmade 源范式 + LINK INHERITANCE 继承链区 +「Create fused paradigm」。console error 0。
+
+**S5 完全闭环**：S5a 后端（缺陷根治 + 冒烟 7/7）+ S5b 前端（gate + 全量 ST + 双画布实拍）。用户现可圈选资产手造范式、融合范式。
