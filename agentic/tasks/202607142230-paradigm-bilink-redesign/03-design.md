@@ -361,3 +361,27 @@ Composer registry 新增两组候选（「范式 · 你拥有的」/「资产 ·
 ### 4. 验证
 
 S4 动 studio 生成流：门禁 `test:st:smoke`，**交付前全量 `npm run test:st`（ST 纪律）**；后端 gate + 症状级（@ 范式与 @ 资产各生成一次，检查参照章法进入 prompt 元数据、参照中 chip 内容正确）；frontend-verify 截图（补 S2b 留白的抽屉 in-situ）。
+
+## 十五、S5 手创/圈选/融合实施映射（2026-07-15 方案，Claude 出）
+
+### 1. 范围切分
+
+S5a（后端）：AI 起草端点（手创草稿 + 融合草稿，均不落库）+ Create 扩展（接受 origin=user|fusion + 批量 links 事务）。S5b（前端）：创作画布（圈选手创 + 融合），复用 S2b/S4b 组件。
+
+### 2. S5a 后端设计
+
+1. **手创草稿** `POST /paradigms/draft`：请求 `{target_kind, source_asset_refs?: [{asset_kind,id}], intent?}`（source 与 intent 至少一非空）。服务端 owner 校验各源资产 → 取源资产正文（文档/图源码/codeset profile 摘要）作 LLM 输入，按 target_kind 五分节骨架 + 用户 intent 起草 → **返回 `{title, summary, body_markdown, applicability}` 草稿，不落库**。engine（图类）从首个源图继承或请求体显式给。
+2. **融合草稿** `POST /paradigms/fuse/draft`：请求 `{paradigm_ids: [≥2]}`（全部 owner 校验、同 target_kind 否则 400）。取各范式当前正文 → LLM 按节合并（同节融合、冲突处标注）→ 返回 `{title, summary, body_markdown, applicability, source_paradigm_ids, inherited_asset_links: [{asset_kind,id}]}`（继承 = 源范式们的双链并集），不落库。
+3. **Create 扩展**（S1 的 `POST /paradigms` 扩展，不新增端点）：请求体新增可选 `origin`（仅接受 `user|fusion`，**缺省 user，永不接受 system**——system 只由抽取管道内部写）+ 可选 `asset_links: [{asset_kind, id, link_origin}]`（link_origin 仅 `manual|fusion-inherit`，**拒绝 auto**，沿 S2a 收紧）。事务内：建范式 + 批量建链（各资产 owner 校验，去重按既有唯一索引）。origin=fusion 时 source_meta 记 `source_paradigm_ids`。
+4. **纪律**：草稿端点 LLM 未配置 → 503 明确错误不 panic；解析失败 fail-closed 不返回半成品；指导性纪律不变（不做符合度校验）。
+5. 单测：手创草稿（源资产/intent 两种输入、owner 越权 404、engine 继承）、融合草稿（并集链、跨 owner 拒绝、异 target_kind 400）、Create 扩展（origin=fusion、批量链事务、拒 system/auto）。fail-closed。
+
+### 3. S5b 前端设计（§6.4/§6.5 定案规格落地）
+
+1. **圈选手创**：资产列表（codesets/文档/图集）多选态 → 批量操作栏「✦ 提取范式」→ 创作画布：左源资产参考流、顶部意图输入、右 AI 起草分节（调 draft 端点，流式或一次性）、可改；保存 → Create(origin=user, asset_links=选中资产 manual) → toast「已挂到 N 个资产」。
+2. **融合**：灵魂条抽屉「⇌ 融合」或货架多选 → 融合画布（左源范式们、右融合草稿、冲突标注）→ 调 fuse/draft → 确认 → Create(origin=fusion, asset_links=inherited 可勾除 fusion-inherit)。
+3. 复用 S2b 的 ParadigmMarkdown/徽标/货架卡片、S4b 的选择交互；亮色，出身三色。i18n zh/en。
+
+### 4. 验证
+
+后端 gate + 症状级（手创草稿→保存→双链落全部资产、融合草稿→保存 origin=fusion+继承链、拒 system/auto/跨owner）；前端 gate（studio 路径触发 ST smoke）+ 全量 test:st（动 studio 创作动线）+ frontend-verify（圈选画布 + 融合画布截图）。
