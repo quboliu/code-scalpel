@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { AlertCircle, ArrowRight, LibraryBig } from 'lucide-react'
 import { useState } from 'react'
 
-import { currentParadigmVersionNo, ParadigmOriginBadge } from '@/components/paradigms'
+import { currentParadigmVersionNo, ParadigmShelfCard } from '@/components/paradigms'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,8 +19,7 @@ import {
     type ParadigmOrigin,
     type ParadigmTargetKind,
 } from '@/lib/api'
-import { useI18n, type Locale } from '@/lib/i18n'
-import { formatDate } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 
 import type { ParadigmShelfItem } from '../model'
 
@@ -179,50 +178,6 @@ function CategoryLink({ href, label, active = false }: { href: string; label: st
             }`}
         >
             {label}
-        </Link>
-    )
-}
-
-function ParadigmShelfCard({
-    item,
-    locale,
-    t,
-}: {
-    item: ParadigmShelfItem
-    locale: Locale
-    t: (key: string, vars?: Record<string, string | number>) => string
-}) {
-    const { paradigm, linkCount, currentVersionNo } = item
-    return (
-        <Link
-            href={`/paradigms/${paradigm.id}`}
-            aria-label={t('paradigms.shelf.open', { title: paradigm.title })}
-            className="group flex min-h-[178px] flex-col rounded-xl border border-gray-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_5px_18px_rgb(37_99_235/0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cs-accent)]/30 dark:border-gray-800 dark:bg-gray-950"
-        >
-            <div className="flex min-w-0 items-center gap-2">
-                <span className="rounded-md bg-[var(--cs-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cs-accent-text)]">
-                    {t(`paradigms.targetKind.${paradigm.target_kind}`)}
-                </span>
-                <ParadigmOriginBadge origin={paradigm.origin} />
-            </div>
-
-            <h2 className="mt-3 line-clamp-2 text-[15px] font-semibold leading-5 text-gray-950 transition-colors group-hover:text-[var(--cs-accent-text)] dark:text-gray-100">
-                <span className="mr-1.5 text-[var(--cs-accent)]">✦</span>
-                {paradigm.title}
-            </h2>
-            {paradigm.summary ? (
-                <p className="mt-2 line-clamp-2 text-[12.5px] leading-5 text-gray-500 dark:text-gray-400">
-                    {paradigm.summary}
-                </p>
-            ) : null}
-
-            <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-100 pt-3 text-[11px] text-gray-400 dark:border-gray-800">
-                <span>{t('paradigms.shelf.linkCount', { count: linkCount })}</span>
-                <span>{t('paradigms.shelf.version', { version: currentVersionNo })}</span>
-                <time className="ml-auto" dateTime={paradigm.updated_at} title={formatDate(paradigm.updated_at, locale)}>
-                    {formatDate(paradigm.updated_at, locale)}
-                </time>
-            </footer>
         </Link>
     )
 }

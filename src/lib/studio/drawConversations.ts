@@ -7,7 +7,7 @@
    历史消息里的旧 source 只折叠为「已更新画布」标记，绝不写回画布（否则打开
    旧会话会把图倒回旧版）。 */
 
-import { fetchCsApi } from '@/lib/api'
+import { fetchCsApi, type ResolvedParadigmReference } from '@/lib/api'
 
 export type DrawConversationHead = {
   id: string
@@ -32,6 +32,12 @@ export type DrawConversationMessageRow = {
   created_at: string
 }
 
+export type DrawConversationDetail = {
+  conversation: DrawConversationHead
+  messages: DrawConversationMessageRow[]
+  resolved_references: ResolvedParadigmReference[]
+}
+
 /** 回放投影后的一条聊天消息（与 AiPanel 的 Msg 对齐的子集）。 */
 export type ReplayedMessage = {
   role: 'user' | 'assistant'
@@ -49,7 +55,7 @@ export async function listDrawConversations(diagramSetId?: string, limit = 20): 
 
 export async function getDrawConversation(
   id: string,
-): Promise<{ conversation: DrawConversationHead; messages: DrawConversationMessageRow[] }> {
+): Promise<DrawConversationDetail> {
   return fetchCsApi(`/api/cs/draw-agent/conversations/${id}`)
 }
 
