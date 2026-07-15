@@ -17,7 +17,12 @@ import {
 import { api, type DocCreationProposal, type DocCreationTraceStep } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
-import { Composer, type ComposerCommand, type ComposerReference } from '@/components/composer'
+import {
+    Composer,
+    isParadigmComposerReference,
+    type ComposerCommand,
+    type ComposerReference,
+} from '@/components/composer'
 import { type DocContextValue } from './DocContextTray'
 import { buildDocRegistry } from './docRegistry'
 import { DocTraceTimeline } from './DocTraceTimeline'
@@ -43,6 +48,8 @@ export interface DocAiRailProps {
     onReject: (msgId: string, proposal: DocCreationProposal) => void
     context: DocContextValue
     onContextChange: (c: DocContextValue) => void
+    paradigmReferences: ComposerReference[]
+    onParadigmReferencesChange: (references: ComposerReference[]) => void
     /** F2：选区引用（含上下文锚点），显示在 composer 上方；发送时走 replace_range。 */
     quotedContext?: SelectionAnchor | null
     onClearQuote?: () => void
@@ -59,6 +66,8 @@ export function DocAiRail({
     onReject,
     context,
     onContextChange,
+    paradigmReferences,
+    onParadigmReferencesChange,
     quotedContext,
     onClearQuote,
 }: DocAiRailProps) {
@@ -90,8 +99,9 @@ export function DocAiRail({
             ...(context.template
                 ? [{ kind: 'writing_paradigm' as const, id: context.template.id, label: context.template.name }]
                 : []),
+            ...paradigmReferences,
         ],
-        [context],
+        [context, paradigmReferences],
     )
 
     const handleReferencesChange = (next: ComposerReference[]) => {
@@ -107,6 +117,7 @@ export function DocAiRail({
             ? { id: paradigms[paradigms.length - 1].id, name: paradigms[paradigms.length - 1].label ?? paradigms[paradigms.length - 1].id }
             : null
         onContextChange({ projects, diagramSets, template })
+        onParadigmReferencesChange(next.filter(isParadigmComposerReference))
     }
 
     const docRegistry = useMemo(
@@ -117,6 +128,18 @@ export function DocAiRail({
                     diagramSet: t('composer.kind.diagram_set'),
                     writingParadigm: t('composer.kind.writing_paradigm'),
                     cmdClear: t('workbench.doc.cmd.clear'),
+                },
+                paradigmReferences: {
+                    labels: {
+                        paradigmKind: t('composer.kind.paradigm'),
+                        assetKind: t('composer.kind.asset'),
+                        paradigmSection: t('composer.paradigmPicker.ownedGroup'),
+                        assetSection: t('composer.paradigmPicker.linkedAssetGroup'),
+                        paradigmBrowseTab: t('composer.paradigmPicker.paradigmTab'),
+                        assetBrowseTab: t('composer.paradigmPicker.assetTab'),
+                    },
+                    formatAssetSubtitle: (count) =>
+                        t('composer.paradigmPicker.assetChip', { count }),
                 },
                 // /clear 暂为占位（doc 暂无清空对话动作）：落 chip，不强行消费。
             }),

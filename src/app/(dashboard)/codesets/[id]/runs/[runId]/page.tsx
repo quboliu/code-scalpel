@@ -11,6 +11,7 @@ import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { useI18n } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
+import { ResolvedReferencesIndicator } from '@/components/paradigms/ResolvedReferencesIndicator'
 import {
     ArtifactListCard,
     RunSummaryBanner,
@@ -32,6 +33,12 @@ export default function StudioRunDetailPage() {
     const runQuery = useQuery({
         queryKey: ['generation-run', runId],
         queryFn: () => api.generation.get(runId),
+        refetchInterval: (query) => {
+            const status = query.state.data?.status
+            return status === 'pending' || status === 'planning' || status === 'running' || status === 'validating'
+                ? 3000
+                : false
+        },
     })
 
     const artifactsQuery = useQuery({
@@ -109,9 +116,13 @@ export default function StudioRunDetailPage() {
                     badges={[run.mode, run.status, run.diagram_set?.name || run.target_kind]}
                 />
 
-            <RunSummaryBanner t={t} locale={locale} run={run} />
+                <ResolvedReferencesIndicator
+                    resolvedReferences={run.context_plan.resolved_references}
+                />
 
-            <div className="flex flex-wrap gap-3">
+                <RunSummaryBanner t={t} locale={locale} run={run} />
+
+                <div className="flex flex-wrap gap-3">
                 <Button
                     variant="outline"
                     className="rounded-full"
@@ -130,9 +141,9 @@ export default function StudioRunDetailPage() {
                 >
                     {t('studio.cancelAction')}
                 </Button>
-            </div>
+                </div>
 
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.05fr)_380px]">
+                <div className="grid gap-6 xl:grid-cols-[minmax(0,1.05fr)_380px]">
                 <div className="space-y-6">
                     <WorkflowStepTimeline
                         t={t}
@@ -210,7 +221,7 @@ export default function StudioRunDetailPage() {
                         </Link>
                     )}
                 </div>
-            </div>
+                </div>
             </div>
         </div>
     )

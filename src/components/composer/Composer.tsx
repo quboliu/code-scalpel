@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { BrowseModal } from './BrowseModal'
 import { CommandChip } from './CommandChip'
 import { MentionPopover } from './MentionPopover'
+import { ReferenceBrowserModal } from './ReferenceBrowserModal'
 import { ReferenceTray } from './ReferenceTray'
 import { removeComposerTriggerFragment } from './composerTriggers'
 import { useCommandSelection } from './useCommandSelection'
@@ -68,6 +69,7 @@ export function Composer({
 }: Props) {
     const { t } = useI18n()
     const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+    const [legacyBrowseOpen, setLegacyBrowseOpen] = useState(false)
     const {
         trigger,
         browseOpen,
@@ -78,12 +80,20 @@ export function Composer({
     } = useComposerOverlayState()
 
     const engine = registry.skillCommandQuery?.engine
+    const legacyReferenceKinds = useMemo(
+        () => registry.referenceKinds.filter((config) => !config.section),
+        [registry.referenceKinds],
+    )
 
     // ── `@` reference candidates (inline popover) ───────────────────────────
     const { candidates, loading: candidatesLoading } = useCandidates(
         registry.referenceKinds,
         trigger?.type === '@' ? trigger.query : '',
-        { engine, pageSize: 8 },
+        {
+            engine,
+            pageSize: 8,
+            enabled: registry.referenceBrowser ? trigger?.type === '@' : true,
+        },
     )
 
     const {
@@ -109,18 +119,41 @@ export function Composer({
 
     // Remove the trigger fragment (e.g. "@diag") from the text after a pick —
     // references / commands never live as inline tokens.
-    const stripTriggerFragment = useCallback(() => {
+    const stripTriggerFragment = useCallback((restoreTextareaFocus = true) => {
         if (!trigger) return
         const el = textareaRef.current
         const caret = el?.selectionStart ?? value.length
         const next = removeComposerTriggerFragment(value, trigger, caret)
         onChange(next.value)
+        if (!restoreTextareaFocus) return
         requestAnimationFrame(() => {
             if (!el) return
             el.focus()
             el.setSelectionRange(next.caret, next.caret)
         })
     }, [trigger, value, onChange])
+
+    // BrowseAll 会关闭 trigger；在此先删除 `@...` 片段，且不把焦点
+    // 抢回 textarea，让随后打开的 modal search 正常 autoFocus。
+    const handleOpenBrowseAll = useCallback(() => {
+        stripTriggerFragment(false)
+        openBrowseAll()
+    }, [openBrowseAll, stripTriggerFragment])
+
+    const closeLegacyBrowse = useCallback(() => {
+        setLegacyBrowseOpen(false)
+        requestAnimationFrame(() => textareaRef.current?.focus())
+    }, [])
+
+    const closeParadigmBrowser = useCallback(() => {
+        closeBrowseAll()
+        requestAnimationFrame(() => textareaRef.current?.focus())
+    }, [closeBrowseAll])
+
+    const openLegacyBrowser = useCallback(() => {
+        closeBrowseAll()
+        setLegacyBrowseOpen(true)
+    }, [closeBrowseAll])
 
     const afterReferenceConfirm = useCallback(() => {
         stripTriggerFragment()
@@ -202,8 +235,9 @@ export function Composer({
                         loading={candidatesLoading}
                         highlight={highlight}
                         onSelect={selectReferenceCandidate}
-                        onBrowseAll={openBrowseAll}
+                        onBrowseAll={registry.referenceBrowser ? handleOpenBrowseAll : openBrowseAll}
                         browseAllLabel={t('composer.browseAll')}
+                        otherReferencesLabel={t('composer.reference.otherGroup')}
                         emptyLabel={t('composer.reference.empty')}
                         loadingLabel={t('composer.loading')}
                     />
@@ -220,21 +254,54 @@ export function Composer({
                 )
             ) : null}
 
-            <BrowseModal
-                open={browseOpen}
-                onClose={closeBrowseAll}
-                referenceKinds={registry.referenceKinds}
-                engine={engine}
-                onPick={confirmReference}
-                title={t('composer.browse.title')}
-                searchPlaceholder={t('composer.browse.search')}
-                emptyLabel={t('composer.reference.empty')}
-                loadingLabel={t('composer.loading')}
-                previewEmptyLabel={t('composer.browse.previewEmpty')}
-                noPreviewLabel={t('composer.browse.noPreview')}
-                insertLabel={t('composer.browse.insert')}
-                wordsLabel={t('composer.browse.words')}
-            />
+            {registry.referenceBrowser ? (
+                <>
+                    <ReferenceBrowserModal
+                        open={browseOpen}
+                        onClose={closeParadigmBrowser}
+                        browser={registry.referenceBrowser}
+                        engine={engine}
+                        onPick={confirmReference}
+                        onBrowseOtherReferences={
+                            legacyReferenceKinds.length > 0
+                                ? openLegacyBrowser
+                                : undefined
+                        }
+                    />
+                    <BrowseModal
+                        open={legacyBrowseOpen}
+                        onClose={closeLegacyBrowse}
+                        referenceKinds={legacyReferenceKinds}
+                        lazy
+                        engine={engine}
+                        onPick={confirmReference}
+                        title={t('composer.browse.title')}
+                        searchPlaceholder={t('composer.browse.search')}
+                        emptyLabel={t('composer.reference.empty')}
+                        loadingLabel={t('composer.loading')}
+                        previewEmptyLabel={t('composer.browse.previewEmpty')}
+                        noPreviewLabel={t('composer.browse.noPreview')}
+                        insertLabel={t('composer.browse.insert')}
+                        wordsLabel={t('composer.browse.words')}
+                    />
+                </>
+            ) : (
+                <BrowseModal
+                    open={browseOpen}
+                    onClose={closeBrowseAll}
+                    referenceKinds={registry.referenceKinds}
+                    engine={engine}
+                    onPick={confirmReference}
+                    title={t('composer.browse.title')}
+                    searchPlaceholder={t('composer.browse.search')}
+                    emptyLabel={t('composer.reference.empty')}
+                    loadingLabel={t('composer.loading')}
+                    previewEmptyLabel={t('composer.browse.previewEmpty')}
+                    noPreviewLabel={t('composer.browse.noPreview')}
+                    insertLabel={t('composer.browse.insert')}
+                    wordsLabel={t('composer.browse.words')}
+                />
+            )}
         </div>
     )
 }

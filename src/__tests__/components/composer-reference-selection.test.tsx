@@ -92,6 +92,40 @@ describe('composer reference selection', () => {
         expect(next).toBe(existingReferences)
     })
 
+    it('preserves asset metadata and includes assetKind in identity', () => {
+        const assetCandidate: GroupedCandidate = {
+            kind: 'asset',
+            item: {
+                id: 'shared-id',
+                name: '参照资产',
+                reference: {
+                    kind: 'asset',
+                    assetKind: 'document',
+                    id: 'shared-id',
+                    label: '参照资产',
+                    paradigmCount: 2,
+                },
+            },
+        }
+        const documentRef = candidateToComposerReference(assetCandidate)
+        expect(documentRef).toEqual({
+            kind: 'asset',
+            assetKind: 'document',
+            id: 'shared-id',
+            label: '参照资产',
+            paradigmCount: 2,
+        })
+
+        const next = appendComposerReference([documentRef], {
+            kind: 'asset',
+            assetKind: 'diagram',
+            id: 'shared-id',
+            label: '同 UUID 图集',
+            paradigmCount: 1,
+        })
+        expect(next).toHaveLength(2)
+    })
+
     it('removes only references with the same kind and id', () => {
         expect(
             removeComposerReference(existingReferences, {

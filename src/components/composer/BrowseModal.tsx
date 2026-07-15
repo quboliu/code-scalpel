@@ -20,6 +20,7 @@ import {
 } from './referencePresentation'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { useCandidates, type GroupedCandidate } from './useCandidates'
+import { candidateToComposerReference, composerReferenceKey } from './useReferenceSelection'
 import type { ComposerReference, ReferenceKindConfig } from './types'
 
 /**
@@ -46,6 +47,8 @@ type Props = {
     noPreviewLabel: string
     insertLabel: string
     wordsLabel: string
+    /** S4b 次级兼容面关闭时不预拉；旧 surface 默认行为不变。 */
+    lazy?: boolean
 }
 
 export function BrowseModal({
@@ -62,6 +65,7 @@ export function BrowseModal({
     noPreviewLabel,
     insertLabel,
     wordsLabel,
+    lazy = false,
 }: Props) {
     const [activeKind, setActiveKind] = useState(referenceKinds[0]?.kind)
     const [query, setQuery] = useState('')
@@ -83,9 +87,13 @@ export function BrowseModal({
         () => referenceKinds.filter((c) => c.kind === activeKind),
         [referenceKinds, activeKind],
     )
-    const { candidates, loading } = useCandidates(activeConfig, query, { engine, pageSize: 30 })
+    const { candidates, loading } = useCandidates(activeConfig, query, {
+        engine,
+        pageSize: 30,
+        enabled: lazy ? open : true,
+    })
 
-    const keyOf = (c: GroupedCandidate) => `${c.kind}:${c.item.id}`
+    const keyOf = (c: GroupedCandidate) => composerReferenceKey(candidateToComposerReference(c))
 
     // Keep a valid focus as the list changes; default to the first row.
     useEffect(() => {
@@ -250,11 +258,7 @@ export function BrowseModal({
                                             type="button"
                                             onClick={() => setFocusKey(k)}
                                             onDoubleClick={() => {
-                                                onPick({
-                                                    kind: c.kind,
-                                                    id: c.item.id,
-                                                    label: c.item.name,
-                                                })
+                                                onPick(candidateToComposerReference(c))
                                                 onClose()
                                             }}
                                             className={cn(
@@ -299,11 +303,7 @@ export function BrowseModal({
                                 insertLabel={insertLabel}
                                 wordsLabel={wordsLabel}
                                 onInsert={() => {
-                                    onPick({
-                                        kind: focused.kind,
-                                        id: focused.item.id,
-                                        label: focused.item.name,
-                                    })
+                                    onPick(candidateToComposerReference(focused))
                                     onClose()
                                 }}
                             />

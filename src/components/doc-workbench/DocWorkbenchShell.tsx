@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Clock, FileText, Globe2, Loader2, Plus, Sparkles, UploadCloud } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
+import type { ComposerReference } from '@/components/composer'
+import { ResolvedReferencesIndicator } from '@/components/paradigms/ResolvedReferencesIndicator'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
 import { DocRevisionsDrawer } from './DocRevisionsDrawer'
@@ -73,6 +75,7 @@ export function DocWorkbenchShell({
     // S-6：版本历史抽屉（Clock 触发）；仅在有 documentId 时可开
     const [revisionsOpen, setRevisionsOpen] = useState(false)
     const [context, setContext] = useState<DocContextValue>({ projects: [], diagramSets: [], template: null })
+    const [paradigmReferences, setParadigmReferences] = useState<ComposerReference[]>([])
     // F2：选区加入对话——quotedContext 显示在 composer 上方；replace_range 时作选区锚点
     const [quotedContext, setQuotedContext] = useState<SelectionAnchor | null>(null)
     const QUOTE_MAX = 4000
@@ -88,6 +91,7 @@ export function DocWorkbenchShell({
     useEffect(() => {
         setQuotedContext(null)
         setRevisionsOpen(false)
+        setParadigmReferences([])
     }, [documentId])
 
     const chat = useDocCreationChat({
@@ -96,6 +100,7 @@ export function DocWorkbenchShell({
         sourceProjectIds: context.projects.map((p) => p.id),
         templateVersionId: context.template?.id,
         diagramSetIds: context.diagramSets.map((d) => d.id),
+        paradigmReferences,
     })
 
     // 发送前先 flush 待保存，再走 chat.send：保证 agent 读到的是用户最新文档而非防抖窗口内的旧版
@@ -177,6 +182,12 @@ export function DocWorkbenchShell({
                         )}
                     </div>
                     {saveBadge}
+                    <ResolvedReferencesIndicator
+                        active={chat.busy}
+                        selectedReferences={chat.activeParadigmReferences}
+                        resolvedReferences={chat.resolvedReferences}
+                        className="max-w-[300px]"
+                    />
                 </div>
                 <div className="flex items-center gap-1.5">
                     <button
@@ -271,6 +282,8 @@ export function DocWorkbenchShell({
                             onReject={chat.reject}
                             context={context}
                             onContextChange={setContext}
+                            paradigmReferences={paradigmReferences}
+                            onParadigmReferencesChange={setParadigmReferences}
                             quotedContext={quotedContext}
                             onClearQuote={() => setQuotedContext(null)}
                         />
