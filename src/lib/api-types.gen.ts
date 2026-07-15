@@ -1215,7 +1215,10 @@ export interface paths {
         /** 列出 codeset 下的生成运行 */
         get: operations["listGenerationRuns"];
         put?: never;
-        /** 为 codeset 创建一次生成运行 */
+        /**
+         * 为 codeset 创建一次生成运行
+         * @description 顶层 paradigm_references 是唯一可信来源；入队前同步做 owner 校验。
+         */
         post: operations["createGenerationRun"];
         delete?: never;
         options?: never;
@@ -1230,7 +1233,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 获取一次生成运行详情 */
+        /**
+         * 获取一次生成运行详情
+         * @description worker 执行时重解析的快照位于 context_plan.resolved_references。
+         */
         get: operations["getGenerationRun"];
         put?: never;
         post?: never;
@@ -1268,6 +1274,46 @@ export interface paths {
         put?: never;
         /** 重试一次生成运行（须已到达终止态） */
         post: operations["retryGenerationRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/draw-agent/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发起 DrawAgent SSE 对话
+         * @description 在写 SSE headers 前解析参照；非法契约返 400，越权或不存在返 404。
+         */
+        post: operations["streamDrawAgentChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/draw-agent/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取 DrawAgent 会话详情
+         * @description resolved_references 投影最后一个 user turn 的解析快照。
+         */
+        get: operations["getDrawAgentConversation"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3135,7 +3181,7 @@ export interface paths {
         put?: never;
         /**
          * Create a doc-creation generation plan
-         * @description Also accepts Composer @ references (codeset / diagram_set / writing_paradigm) and a slash-command invocation, folded into source_project_ids / document_template_version_id / plan_json.
+         * @description Also accepts Composer @ references (codeset / diagram_set / writing_paradigm) and a slash-command invocation, folded into source_project_ids / document_template_version_id / plan_json. The owner-validated paradigm_references contract is persisted in plan_json.paradigm_references.
          */
         post: operations["createDocCreationPlan"];
         delete?: never;
@@ -3158,7 +3204,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update a doc-creation plan */
+        /**
+         * Update a doc-creation plan
+         * @description Omitting paradigm_references preserves the stored value; an explicit empty array clears it.
+         */
         patch: operations["updateDocCreationPlan"];
         trace?: never;
     };
@@ -3188,7 +3237,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate a document change proposal from a confirmed plan */
+        /**
+         * Generate a document change proposal from a confirmed plan
+         * @description Re-read paradigm_references from plan_json and repeat owner validation before injecting the guidance section.
+         */
         post: operations["generateDocCreationPlan"];
         delete?: never;
         options?: never;
@@ -4440,6 +4492,56 @@ export interface components {
         ParadigmAssetKind: "codeset" | "document" | "diagram";
         /** @enum {string} */
         ParadigmLinkOrigin: "auto" | "manual" | "fusion-inherit";
+        ParadigmReference: {
+            /** @enum {string} */
+            kind: "paradigm";
+            asset_kind?: components["schemas"]["ParadigmAssetKind"];
+            /** Format: uuid */
+            id: string;
+        } | {
+            /** @enum {string} */
+            kind: "asset";
+            asset_kind: components["schemas"]["ParadigmAssetKind"];
+            /** Format: uuid */
+            id: string;
+        };
+        ResolvedReferenceViaAsset: {
+            asset_kind: components["schemas"]["ParadigmAssetKind"];
+            /** Format: uuid */
+            id: string;
+        };
+        ResolvedParadigmReference: {
+            /** Format: uuid */
+            paradigm_id: string;
+            title: string;
+            origin: components["schemas"]["ParadigmOrigin"];
+            /** @description 最近冻结版号；无冻结版时为 0，绝不拟造草稿版号。 */
+            latest_version_no: number;
+            via_asset?: components["schemas"]["ResolvedReferenceViaAsset"];
+            truncated?: boolean;
+        };
+        DrawAgentChatRequest: {
+            engine: string;
+            chart_type?: string;
+            source?: string;
+            message: string;
+            /** Format: uuid */
+            project_id?: string;
+            /** Format: uuid */
+            conversation_id?: string;
+            /** Format: uuid */
+            diagram_set_id?: string;
+            paradigm_references?: components["schemas"]["ParadigmReference"][];
+        };
+        DrawAgentConversationDetail: {
+            conversation: {
+                [key: string]: unknown;
+            };
+            messages: {
+                [key: string]: unknown;
+            }[];
+            resolved_references: components["schemas"]["ResolvedParadigmReference"][];
+        };
         CreateParadigmRequest: {
             target_kind: components["schemas"]["ParadigmTargetKind"];
             title: string;
@@ -5457,6 +5559,7 @@ export interface components {
             request_config?: {
                 [key: string]: unknown;
             };
+            paradigm_references?: components["schemas"]["ParadigmReference"][];
         };
         GenerationDiagramSetSummary: {
             /** Format: uuid */
@@ -5505,6 +5608,8 @@ export interface components {
                 [key: string]: unknown;
             };
             context_plan: {
+                resolved_references?: components["schemas"]["ResolvedParadigmReference"][];
+            } & {
                 [key: string]: unknown;
             };
             error_message?: string;
@@ -7623,6 +7728,7 @@ export interface components {
             plan_json?: {
                 [key: string]: unknown;
             };
+            paradigm_references?: components["schemas"]["ParadigmReference"][];
             /** @description Structured Composer @ references; folded into source_project_ids / document_template_version_id / plan_json.diagram_set_ids server-side. */
             references?: components["schemas"]["DocCreationReference"][];
             command?: components["schemas"]["DocCreationCommandInvocation"] | null;
@@ -7645,6 +7751,7 @@ export interface components {
             plan_json?: {
                 [key: string]: unknown;
             } | null;
+            paradigm_references?: components["schemas"]["ParadigmReference"][];
         };
         /** @description When from_plan_id is set, all plan-shaped fields (goal, output_language, source_project_ids, document_template_version_id, apply_mode, web_policy, operation_intent, plan_json) are copied from that owned plan instead of the request. */
         CreatePresetRequest: {
@@ -7773,6 +7880,8 @@ export interface components {
             /** @enum {string} */
             operation_intent: "create" | "rewrite_document" | "append_section" | "replace_section" | "replace_range";
             plan_json: {
+                paradigm_references?: components["schemas"]["ParadigmReference"][];
+            } & {
                 [key: string]: unknown;
             };
             /** Format: date-time */
@@ -7784,6 +7893,7 @@ export interface components {
             plan: components["schemas"]["DocCreationPlanResponse"];
             document: components["schemas"]["DocumentResponse"];
             proposal: components["schemas"]["DocumentChangeProposalResponse"];
+            resolved_references: components["schemas"]["ResolvedParadigmReference"][];
         };
         ApplyProposalResponse: {
             proposal: components["schemas"]["DocumentChangeProposalResponse"];
@@ -7963,6 +8073,7 @@ export interface components {
             evidence_refs: {
                 [key: string]: unknown;
             };
+            resolved_references: components["schemas"]["ResolvedParadigmReference"][];
         };
         /** @description All fields optional. When query is empty, the plan's own goal is used as the search query. */
         WebSearchPlanRequest: {
@@ -11963,6 +12074,60 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+        };
+    };
+    streamDrawAgentChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawAgentChatRequest"];
+            };
+        };
+        responses: {
+            /** @description 事件流；references.resolved 事件携带当轮解析快照。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getDrawAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 会话与回放消息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawAgentConversationDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
         };
     };
     listArtifacts: {

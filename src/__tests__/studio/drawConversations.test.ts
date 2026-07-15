@@ -1,8 +1,12 @@
 /* 会话回放投影规则单测（方案 C）：text 拼接、tool_use 折叠为已更新画布标记、
    tool_result 载体行与 [Render feedback] 内部轮次跳过、状态注入尾巴剥离。 */
 
-import { describe, it, expect } from 'vitest'
-import { projectConversationMessages, type DrawConversationMessageRow } from '@/lib/studio/drawConversations'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import {
+  getDrawConversation,
+  projectConversationMessages,
+  type DrawConversationMessageRow,
+} from '@/lib/studio/drawConversations'
 
 function row(role: DrawConversationMessageRow['role'], content: unknown): DrawConversationMessageRow {
   return { id: crypto.randomUUID(), role, content, created_at: new Date(0).toISOString() }
@@ -56,5 +60,41 @@ describe('projectConversationMessages', () => {
     const out = projectConversationMessages(rows)
     expect(out).toHaveLength(1)
     expect(out[0].text).toBe('ok')
+  })
+})
+
+describe('getDrawConversation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('retains the latest user turn resolved references', async () => {
+    const detail = {
+      conversation: {
+        id: 'conversation-1',
+        title: '架构图',
+        created_at: '2026-07-15T00:00:00Z',
+      },
+      messages: [],
+      resolved_references: [
+        {
+          paradigm_id: '50010203-0405-4607-8809-0a0b0c0d0e0f',
+          title: '证据驱动架构',
+          origin: 'fusion',
+          latest_version_no: 2,
+        },
+      ],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify(detail), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+
+    await expect(getDrawConversation('conversation-1')).resolves.toEqual(detail)
   })
 })

@@ -1,5 +1,5 @@
 import { fetchApi } from '../_client'
-import type { GenerationRun } from '../types'
+import type { GenerationRun, ParadigmReference } from '../types'
 
 export const generationApi = {
     // task 202605191058: template_id / template_version_id → diagram_set_id /
@@ -16,6 +16,7 @@ export const generationApi = {
         model_provider?: string;
         model_name?: string;
         request_config?: unknown;
+        paradigm_references?: ParadigmReference[];
     }) =>
         fetchApi<GenerationRun>(`/projects/${projectId}/generation/runs`, {
             method: 'POST',

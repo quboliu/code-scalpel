@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { Composer } from '@/components/composer'
+import {
+  Composer,
+  isParadigmComposerReference,
+  serializeParadigmReferences,
+} from '@/components/composer'
 import type { ComposerCommand, ComposerReference } from '@/components/composer'
 import { buildDrawRegistry } from '@/components/draw/drawRegistry'
 import { fileTypeOf, familyOf, type StudioNode, type FileType } from '@/lib/studio/store'
@@ -11,6 +15,7 @@ import { markKindLabel, type CanvasAnnotation } from '@/lib/studio/annotations'
 import { buildCaptureBundle, type BundledAnnotation } from '@/lib/studio/captureBundle'
 import { NO_VISION_NOTICE } from '@/lib/studio/capabilities'
 import { useI18n } from '@/lib/i18n'
+import type { ResolvedParadigmReference } from '@/lib/api'
 import { fetchStudioCapabilities, requestStudioEdit } from '@/lib/studio/studioEdit'
 import {
   streamDrawAgent,
@@ -37,6 +42,7 @@ import {
   buildSelectionAnchor,
 } from '@/lib/studio/docCreation'
 import DocDiff from '@/components/studio/editors/DocDiff'
+import { ResolvedReferencesIndicator } from '@/components/paradigms/ResolvedReferencesIndicator'
 import {
   listDrawConversations,
   getDrawConversation,
@@ -131,11 +137,13 @@ export default function AiPanel({
   onBusyChange?: (busy: boolean) => void
   onCollapse?: () => void
 }) {
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const zh = locale === 'zh'
   const [input, setInput] = useState('')
   const [composerRefs, setComposerRefs] = useState<ComposerReference[]>([])
   const [composerCommand, setComposerCommand] = useState<ComposerCommand | null>(null)
+  const [activeParadigmReferences, setActiveParadigmReferences] = useState<ComposerReference[]>([])
+  const [resolvedReferences, setResolvedReferences] = useState<ResolvedParadigmReference[]>([])
   const [messages, setMessages] = useState<Msg[]>([])
   const [busy, setBusy] = useState(false)
   const [backendUp, setBackendUp] = useState(false)
@@ -165,6 +173,8 @@ export default function AiPanel({
     setInput('')
     setComposerCommand(null)
     setComposerRefs([])
+    setActiveParadigmReferences([])
+    setResolvedReferences([])
     return true
   }, [])
 
@@ -181,9 +191,20 @@ export default function AiPanel({
           cmdWeb: zh ? '联网搜索' : 'Web search',
           cmdFullscreen: zh ? '全屏' : 'Fullscreen',
         },
+        paradigmReferences: {
+          labels: {
+            paradigmKind: t('composer.kind.paradigm'),
+            assetKind: t('composer.kind.asset'),
+            paradigmSection: t('composer.paradigmPicker.ownedGroup'),
+            assetSection: t('composer.paradigmPicker.linkedAssetGroup'),
+            paradigmBrowseTab: t('composer.paradigmPicker.paradigmTab'),
+            assetBrowseTab: t('composer.paradigmPicker.assetTab'),
+          },
+          formatAssetSubtitle: (count) => t('composer.paradigmPicker.assetChip', { count }),
+        },
         onClear: handleComposerClear,
       }),
-    [engine, zh, handleComposerClear],
+    [engine, zh, t, handleComposerClear],
   )
 
   // send 每次渲染重建、闭包总是新鲜；经 ref 调用让本回调无需把 annotations/
@@ -225,6 +246,9 @@ export default function AiPanel({
     setMessages([])
     setConvList([])
     setHistoryOpen(false)
+    setComposerRefs((current) => current.filter((reference) => !isParadigmComposerReference(reference)))
+    setActiveParadigmReferences([])
+    setResolvedReferences([])
     setPanelBusy(false)
     const nodeId = node?.id
     const dsId = diagramSetIdForDrawAgent(node)
@@ -241,13 +265,14 @@ export default function AiPanel({
         if (cached && !heads.some((h) => h.id === cached)) return
         const target = cached ?? heads[0]?.id
         if (!target) return
-        const { messages: rows } = await getDrawConversation(target)
+        const { messages: rows, resolved_references: restoredReferences } = await getDrawConversation(target)
         if (!alive || nodeIdRef.current !== nodeId || abortRef.current) return
         const projected = projectConversationMessages(rows)
         if (!projected.length) return
         setConvId(target)
         lastConvByNode.set(nodeId, target)
         setMessages(projected)
+        setResolvedReferences(restoredReferences ?? [])
       } catch {
         /* 读取失败静默降级为全新会话——绝不阻塞面板可用性 */
       }
@@ -287,6 +312,7 @@ export default function AiPanel({
     const instruction = text.trim()
     if ((!instruction && annotations.length === 0) || !node) return
     const engine = fileTypeOf(node)
+    const paradigmReferences = serializeParadigmReferences(composerRefs)
     const attachedAnnotations = annotations
     const drawioHasUnresolvedAnnotations =
       engine === 'drawio' && attachedAnnotations.length > 0 && attachedAnnotations.every((a) => (a.targets?.length ?? 0) === 0)
@@ -299,6 +325,8 @@ export default function AiPanel({
       setInput('')
       return
     }
+    setActiveParadigmReferences(composerRefs.filter(isParadigmComposerReference))
+    setResolvedReferences([])
     const apiAnnotations: DrawAgentAnnotation[] = attachedAnnotations.map((a) => ({
       kind: a.mark.kind,
       region: a.region,
@@ -412,6 +440,7 @@ export default function AiPanel({
             annotations: currentAnnotations,
             conversation_id: convId,
             diagram_set_id: diagramSetIdForDrawAgent(node),
+            paradigm_references: paradigmReferences.length ? paradigmReferences : undefined,
           },
           {
             onChatDelta: (t) => {
@@ -421,6 +450,9 @@ export default function AiPanel({
             onThought: (t) => {
               thoughts.push(t)
               updateLastAssistant({ thoughts: [...thoughts] })
+            },
+            onReferencesResolved: (references) => {
+              if (canWrite()) setResolvedReferences(references)
             },
             onSourceDelta: (c) => {
               srcBuf += c
@@ -499,6 +531,8 @@ export default function AiPanel({
       return
     }
 
+    setActiveParadigmReferences(composerRefs.filter(isParadigmComposerReference))
+    setResolvedReferences([])
     setPanelBusy(true)
     // doc 管线是单发 POST（不可中断），但迟到的 proposal 卡片绝不能落进
     // 切换后新文件的会话（它引用的是旧文档，误 apply 即错文覆盖，D-1 同族）。
@@ -511,9 +545,12 @@ export default function AiPanel({
         goal,
         operationIntent: selectionAnchor ? 'replace_range' : 'rewrite_document',
         selectionAnchor,
+        paradigmReferences: serializeParadigmReferences(composerRefs),
       })
-      const proposal = await generateDocPlan(plan.id)
+      const generation = await generateDocPlan(plan.id)
       if (!canWrite()) return
+      const proposal = generation.proposal
+      setResolvedReferences(generation.resolved_references ?? [])
       setMessages((m) => [
         ...m,
         {
@@ -627,11 +664,13 @@ export default function AiPanel({
     }
     const nodeId = node.id
     try {
-      const { messages: rows } = await getDrawConversation(target)
+      const { messages: rows, resolved_references: restoredReferences } = await getDrawConversation(target)
       if (nodeIdRef.current !== nodeId) return
       setConvId(target)
       lastConvByNode.set(nodeId, target)
       setMessages(projectConversationMessages(rows))
+      setActiveParadigmReferences([])
+      setResolvedReferences(restoredReferences ?? [])
       setHistoryOpen(false)
     } catch (e) {
       setMessages((m) => [...m, { role: 'assistant', text: 'Error: ' + (e instanceof Error ? e.message : String(e)) }])
@@ -643,6 +682,8 @@ export default function AiPanel({
     const fresh = createUuidV4()
     setConvId(fresh)
     setMessages([])
+    setActiveParadigmReferences([])
+    setResolvedReferences([])
     if (node?.id) lastConvByNode.set(node.id, fresh)
     setHistoryOpen(false)
   }
@@ -655,6 +696,8 @@ export default function AiPanel({
         const fresh = createUuidV4()
         setConvId(fresh)
         setMessages([])
+        setActiveParadigmReferences([])
+        setResolvedReferences([])
         if (node?.id) lastConvByNode.set(node.id, fresh)
       }
     } catch {
@@ -788,6 +831,13 @@ export default function AiPanel({
           )}
         </span>
       </div>
+
+      <ResolvedReferencesIndicator
+        active={busy}
+        selectedReferences={activeParadigmReferences}
+        resolvedReferences={resolvedReferences}
+        className="mx-3 my-2 max-w-[calc(100%_-_1.5rem)] self-start"
+      />
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-[13px]">
         {messages.length === 0 && (

@@ -3,6 +3,7 @@ import type { components } from '@/lib/api-types.gen';
 import type { DocumentItem } from './documents';
 import type { SpaceItem, SpaceRevision } from './space';
 import type { DiagramSetDetail, DiagramSetVersion } from './diagram-sets';
+import type { ResolvedParadigmReference } from './paradigms';
 
 export type SourceDocumentItem = components['schemas']['SourceDocumentResponse'];
 
@@ -259,6 +260,7 @@ export interface DocCreationGenerateResponse {
     plan: DocCreationPlan;
     document: DocCreationDocumentResponse;
     proposal: DocCreationProposal;
+    resolved_references: ResolvedParadigmReference[];
 }
 
 // TODO(codegen): 同上，gen ApplyProposalResponse.document 同样缺口，保留手写。

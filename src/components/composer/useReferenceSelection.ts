@@ -11,11 +11,27 @@ type UseReferenceSelectionOptions = {
     onAfterConfirm?: () => void
 }
 
+export function composerReferenceKey(reference: ComposerReference): string {
+    return reference.kind === 'asset'
+        ? `${reference.kind}:${reference.assetKind}:${reference.id}`
+        : `${reference.kind}:${reference.id}`
+}
+
 function sameReference(a: ComposerReference, b: ComposerReference) {
-    return a.kind === b.kind && a.id === b.id
+    return composerReferenceKey(a) === composerReferenceKey(b)
 }
 
 export function candidateToComposerReference(candidate: GroupedCandidate): ComposerReference {
+    if (candidate.item.reference) {
+        return {
+            ...candidate.item.reference,
+            id: candidate.item.id,
+            label: candidate.item.reference.label ?? candidate.item.name,
+        }
+    }
+    if (candidate.kind === 'asset') {
+        throw new Error('Asset candidates must provide a structured reference')
+    }
     return {
         kind: candidate.kind,
         id: candidate.item.id,

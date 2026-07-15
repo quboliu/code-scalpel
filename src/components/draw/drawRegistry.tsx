@@ -2,11 +2,12 @@
 
 import { FileCode2, Folder, Image as ImageIcon, Zap } from 'lucide-react'
 import {
+    buildParadigmReferenceRegistry,
     fetchCodesetCandidates,
     fetchDiagramParadigmCandidates,
     fetchDiagramSetCandidates,
 } from '@/components/composer'
-import type { ComposerRegistry } from '@/components/composer'
+import type { ComposerRegistry, ParadigmReferenceRegistryOptions } from '@/components/composer'
 
 /**
  * drawRegistry — the draw surface's capability registry for the shared Composer
@@ -36,12 +37,17 @@ type BuildOpts = {
     onClear?: () => void | boolean
     onToggleWeb?: () => void | boolean
     onToggleFullscreen?: () => void | boolean
+    /** S4b 双链参照 opt-in；由 surface i18n caller 提供全部文案。 */
+    paradigmReferences?: ParadigmReferenceRegistryOptions
 }
 
 const iconCls = 'h-3.5 w-3.5 text-muted-foreground'
 
 export function buildDrawRegistry(opts: BuildOpts): ComposerRegistry {
     const { engine, labels } = opts
+    const bilink = opts.paradigmReferences
+        ? buildParadigmReferenceRegistry(opts.paradigmReferences)
+        : null
     return {
         referenceKinds: [
             {
@@ -62,7 +68,9 @@ export function buildDrawRegistry(opts: BuildOpts): ComposerRegistry {
                 icon: <Zap className={iconCls} />,
                 fetch: fetchDiagramParadigmCandidates,
             },
+            ...(bilink?.referenceKinds ?? []),
         ],
+        ...(bilink ? { referenceBrowser: bilink.referenceBrowser } : {}),
         commands: [
             {
                 builtin: 'clear',

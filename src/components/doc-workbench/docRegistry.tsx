@@ -2,11 +2,12 @@
 
 import { FileText, FolderGit2, MessageSquarePlus, Workflow } from 'lucide-react'
 import {
+    buildParadigmReferenceRegistry,
     fetchCodesetCandidates,
     fetchDiagramSetCandidates,
     fetchWritingParadigmCandidates,
 } from '@/components/composer'
-import type { ComposerRegistry } from '@/components/composer'
+import type { ComposerRegistry, ParadigmReferenceRegistryOptions } from '@/components/composer'
 
 /**
  * docRegistry —— doc 创作助手副栏（DocAiRail）的能力注册表（ADR 0015 §三 + 03 §B，切片 2）。
@@ -33,12 +34,17 @@ type BuildOpts = {
     }
     /** /clear 内置转控处理器（返回 true = 已消费，不落 chip）。 */
     onClear?: () => void | boolean
+    /** S4b 双链参照 opt-in；由 surface i18n caller 提供全部文案。 */
+    paradigmReferences?: ParadigmReferenceRegistryOptions
 }
 
 const iconCls = 'h-3.5 w-3.5 text-muted-foreground'
 
 export function buildDocRegistry(opts: BuildOpts): ComposerRegistry {
     const { labels } = opts
+    const bilink = opts.paradigmReferences
+        ? buildParadigmReferenceRegistry(opts.paradigmReferences)
+        : null
     return {
         referenceKinds: [
             {
@@ -61,7 +67,9 @@ export function buildDocRegistry(opts: BuildOpts): ComposerRegistry {
                 // id = template version id（直接映射 document_template_version_id）。
                 fetch: fetchWritingParadigmCandidates,
             },
+            ...(bilink?.referenceKinds ?? []),
         ],
+        ...(bilink ? { referenceBrowser: bilink.referenceBrowser } : {}),
         commands: [
             {
                 builtin: 'clear',

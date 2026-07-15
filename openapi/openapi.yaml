@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |
     Code Scalpel 平台 HTTP API 的契约单一真源（single source of truth）。
-    覆盖范围：本 spec 当前覆盖 241 个 path（后端 317 条路由中约 76%），codegen 产物 `api-types.gen.ts` 约 20,957 行。剩余约 76 个路由按 docs/api/README.md 的迁移路径逐个纳入——新增端点先改本 spec，前端 `npm run gen:api` 重新生成类型，CI 漂移门守住同步。
+    覆盖范围：本 spec 当前覆盖 243 个 path（后端 317 条路由中约 77%），codegen 产物 `api-types.gen.ts` 约 21,122 行。剩余约 74 个路由按 docs/api/README.md 的迁移路径逐个纳入——新增端点先改本 spec，前端 `npm run gen:api` 重新生成类型，CI 漂移门守住同步。
     字段形状证据驱动：本 spec 的 schema 对齐真实运行端点的响应（采集自部署实例）。
 servers:
   - url: /api/v1
@@ -2984,6 +2984,7 @@ paths:
     post:
       operationId: createGenerationRun
       summary: 为 codeset 创建一次生成运行
+      description: 顶层 paradigm_references 是唯一可信来源；入队前同步做 owner 校验。
       tags:
         - generation
       security:
@@ -3053,6 +3054,7 @@ paths:
     get:
       operationId: getGenerationRun
       summary: 获取一次生成运行详情
+      description: worker 执行时重解析的快照位于 context_plan.resolved_references。
       tags:
         - generation
       security:
@@ -3145,6 +3147,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /draw-agent/chat:
+    post:
+      operationId: streamDrawAgentChat
+      summary: 发起 DrawAgent SSE 对话
+      description: 在写 SSE headers 前解析参照；非法契约返 400，越权或不存在返 404。
+      tags:
+        - draw-agent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrawAgentChatRequest'
+      responses:
+        '200':
+          description: 事件流；references.resolved 事件携带当轮解析快照。
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /draw-agent/conversations/{id}:
+    get:
+      operationId: getDrawAgentConversation
+      summary: 获取 DrawAgent 会话详情
+      description: resolved_references 投影最后一个 user turn 的解析快照。
+      tags:
+        - draw-agent
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 会话与回放消息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawAgentConversationDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /projects/{id}/artifacts:
     get:
       operationId: listArtifacts
@@ -7610,7 +7673,7 @@ paths:
   /doc-creation/plans:
     post:
       summary: Create a doc-creation generation plan
-      description: Also accepts Composer @ references (codeset / diagram_set / writing_paradigm) and a slash-command invocation, folded into source_project_ids / document_template_version_id / plan_json.
+      description: Also accepts Composer @ references (codeset / diagram_set / writing_paradigm) and a slash-command invocation, folded into source_project_ids / document_template_version_id / plan_json. The owner-validated paradigm_references contract is persisted in plan_json.paradigm_references.
       tags:
         - doc-creation-plans
       operationId: createDocCreationPlan
@@ -7668,6 +7731,7 @@ paths:
           description: Plan not found
     patch:
       summary: Update a doc-creation plan
+      description: Omitting paradigm_references preserves the stored value; an explicit empty array clears it.
       tags:
         - doc-creation-plans
       operationId: updateDocCreationPlan
@@ -7736,6 +7800,7 @@ paths:
   /doc-creation/plans/{id}/generate:
     post:
       summary: Generate a document change proposal from a confirmed plan
+      description: Re-read paradigm_references from plan_json and repeat owner validation before injecting the guidance section.
       tags:
         - doc-creation-plans
       operationId: generateDocCreationPlan
@@ -10111,6 +10176,124 @@ components:
         - auto
         - manual
         - fusion-inherit
+    ParadigmReference:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - kind
+            - id
+          properties:
+            kind:
+              type: string
+              enum:
+                - paradigm
+            asset_kind:
+              $ref: '#/components/schemas/ParadigmAssetKind'
+            id:
+              type: string
+              format: uuid
+        - type: object
+          additionalProperties: false
+          required:
+            - kind
+            - asset_kind
+            - id
+          properties:
+            kind:
+              type: string
+              enum:
+                - asset
+            asset_kind:
+              $ref: '#/components/schemas/ParadigmAssetKind'
+            id:
+              type: string
+              format: uuid
+      discriminator:
+        propertyName: kind
+    ResolvedReferenceViaAsset:
+      type: object
+      additionalProperties: false
+      required:
+        - asset_kind
+        - id
+      properties:
+        asset_kind:
+          $ref: '#/components/schemas/ParadigmAssetKind'
+        id:
+          type: string
+          format: uuid
+    ResolvedParadigmReference:
+      type: object
+      additionalProperties: false
+      required:
+        - paradigm_id
+        - title
+        - origin
+        - latest_version_no
+      properties:
+        paradigm_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        origin:
+          $ref: '#/components/schemas/ParadigmOrigin'
+        latest_version_no:
+          type: integer
+          minimum: 0
+          description: 最近冻结版号；无冻结版时为 0，绝不拟造草稿版号。
+        via_asset:
+          $ref: '#/components/schemas/ResolvedReferenceViaAsset'
+        truncated:
+          type: boolean
+    DrawAgentChatRequest:
+      type: object
+      required:
+        - engine
+        - message
+      properties:
+        engine:
+          type: string
+        chart_type:
+          type: string
+        source:
+          type: string
+        message:
+          type: string
+        project_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        diagram_set_id:
+          type: string
+          format: uuid
+        paradigm_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParadigmReference'
+    DrawAgentConversationDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - conversation
+        - messages
+        - resolved_references
+      properties:
+        conversation:
+          type: object
+          additionalProperties: true
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        resolved_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolvedParadigmReference'
     CreateParadigmRequest:
       type: object
       additionalProperties: false
@@ -12566,6 +12749,10 @@ components:
         request_config:
           type: object
           additionalProperties: true
+        paradigm_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParadigmReference'
     GenerationDiagramSetSummary:
       type: object
       required:
@@ -12679,6 +12866,11 @@ components:
         context_plan:
           type: object
           additionalProperties: true
+          properties:
+            resolved_references:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResolvedParadigmReference'
         error_message:
           type: string
         started_at:
@@ -17671,6 +17863,10 @@ components:
         plan_json:
           type: object
           additionalProperties: true
+        paradigm_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParadigmReference'
         references:
           type: array
           items:
@@ -17730,6 +17926,10 @@ components:
           type: object
           additionalProperties: true
           nullable: true
+        paradigm_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParadigmReference'
     CreatePresetRequest:
       type: object
       required:
@@ -18023,6 +18223,11 @@ components:
         plan_json:
           type: object
           additionalProperties: true
+          properties:
+            paradigm_references:
+              type: array
+              items:
+                $ref: '#/components/schemas/ParadigmReference'
         created_at:
           type: string
           format: date-time
@@ -18035,6 +18240,7 @@ components:
         - plan
         - document
         - proposal
+        - resolved_references
       properties:
         plan:
           $ref: '#/components/schemas/DocCreationPlanResponse'
@@ -18042,6 +18248,10 @@ components:
           $ref: '#/components/schemas/DocumentResponse'
         proposal:
           $ref: '#/components/schemas/DocumentChangeProposalResponse'
+        resolved_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolvedParadigmReference'
     ApplyProposalResponse:
       type: object
       required:
@@ -18397,6 +18607,7 @@ components:
         - events
         - edges
         - evidence_refs
+        - resolved_references
       properties:
         proposal:
           $ref: '#/components/schemas/DocumentChangeProposalResponse'
@@ -18420,6 +18631,10 @@ components:
           type: object
           additionalProperties: true
           description: JSON array of evidence references, defaults to [].
+        resolved_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolvedParadigmReference'
     WebSearchPlanRequest:
       type: object
       description: All fields optional. When query is empty, the plan's own goal is used as the search query.

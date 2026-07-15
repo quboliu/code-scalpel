@@ -1,6 +1,6 @@
 import { fetchApi } from '../_client'
 import type { ComposerReference } from '@/components/composer/types'
-import type { BoundParadigmDocument, CreateTemplateFromDraftResponse, DiscoverProjectsResponse, DistillParadigmResponse, DLPDraftResponse, DocCreationApplyProposalResponse, DocCreationCollaborator, DocCreationDocumentResponse, DocCreationDraftsResponse, DocCreationGenerateResponse, DocCreationPlan, DocCreationPreset, DocCreationProposal, DocCreationProposalTrace, DocCreationPublishResponse, DocCreationRevision, DocCreationSaveDiagramAssetResponse, DocCreationTemplateVersion, DocCreationUsePresetResponse, DocumentCommentThread, DocumentItem, DocWebSnapshot, ParadigmDetail, ParadigmDoc, ParadigmListItem, ParadigmTurnRequest, ParadigmTurnResponse, SourceDocumentItem, WebSearchPlanResponse } from '../types'
+import type { BoundParadigmDocument, CreateTemplateFromDraftResponse, DiscoverProjectsResponse, DistillParadigmResponse, DLPDraftResponse, DocCreationApplyProposalResponse, DocCreationCollaborator, DocCreationDocumentResponse, DocCreationDraftsResponse, DocCreationGenerateResponse, DocCreationPlan, DocCreationPreset, DocCreationProposal, DocCreationProposalTrace, DocCreationPublishResponse, DocCreationRevision, DocCreationSaveDiagramAssetResponse, DocCreationTemplateVersion, DocCreationUsePresetResponse, DocumentCommentThread, DocumentItem, DocWebSnapshot, ParadigmDetail, ParadigmDoc, ParadigmListItem, ParadigmReference, ParadigmTurnRequest, ParadigmTurnResponse, SourceDocumentItem, WebSearchPlanResponse } from '../types'
 
 export const docCreationApi = {
         listDrafts: () =>
@@ -76,6 +76,7 @@ export const docCreationApi = {
         web_policy?: 'off' | 'ask' | 'auto';
         operation_intent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section' | 'replace_range';
         plan_json?: unknown;
+        paradigm_references?: ParadigmReference[];
         // ADR 0015 切片 2：共享 Composer 的结构化 @ 引用 + / 命令（加法、向后兼容）。
         // 后端 mergeReferencesIntoPlanReq 把 references 折叠进既有字段；command.skill_slug
         // 把领域命令 skill 的 prompt 拌进 goal（arm-the-turn）。
@@ -100,6 +101,7 @@ export const docCreationApi = {
         web_policy: 'off' | 'ask' | 'auto';
         operation_intent: 'create' | 'rewrite_document' | 'append_section' | 'replace_section';
         plan_json: unknown;
+        paradigm_references: ParadigmReference[];
     }>) =>
         fetchApi<DocCreationPlan>(`/doc-creation/plans/${id}`, {
             method: 'PATCH',

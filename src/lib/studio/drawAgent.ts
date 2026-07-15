@@ -2,7 +2,11 @@
    the backend's event protocol to callbacks. The /api/cs proxy now passes text/event-stream
    straight through, so source.delta arrives incrementally and the canvas can render live. */
 
-import { fetchCsResponse } from '@/lib/api'
+import {
+  fetchCsResponse,
+  type ParadigmReference,
+  type ResolvedParadigmReference,
+} from '@/lib/api'
 import { readSseStream } from './sse'
 import type { StudioNode } from './store'
 
@@ -26,6 +30,7 @@ export type DrawAgentRequest = {
   diagram_set_id?: string
   paradigm_version_id?: string
   references?: DrawAgentRef[]
+  paradigm_references?: ParadigmReference[]
   command?: { skill_slug?: string; builtin?: string }
 }
 
@@ -38,6 +43,7 @@ export type DrawAgentEvents = {
   onThought?: (text: string) => void
   onToolUse?: (t: { id?: string; name?: string; args?: unknown }) => void
   onToolResult?: (t: { id?: string; summary?: string }) => void
+  onReferencesResolved?: (references: ResolvedParadigmReference[]) => void
   onError?: (e: DrawAgentError) => void
 }
 
@@ -50,6 +56,11 @@ function dispatch(event: string, data: unknown, ev: DrawAgentEvents) {
   const d: Record<string, unknown> | null =
     data != null && typeof data === 'object' ? (data as Record<string, unknown>) : null
   switch (event) {
+    case 'references.resolved':
+      if (Array.isArray(data)) {
+        ev.onReferencesResolved?.(data as ResolvedParadigmReference[])
+      }
+      break
     case 'chat.delta':
       ev.onChatDelta?.(String(d?.text ?? ''))
       break

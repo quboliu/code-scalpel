@@ -56,6 +56,10 @@ describe('streamDrawAgent', () => {
         message: '把选中的节点改成绿色',
         conversation_id: '00010203-0405-4607-8809-0a0b0c0d0e0f',
         diagram_set_id: 'diagram-set-1',
+        paradigm_references: [
+          { kind: 'paradigm', id: '10010203-0405-4607-8809-0a0b0c0d0e0f' },
+          { kind: 'asset', asset_kind: 'diagram', id: '20010203-0405-4607-8809-0a0b0c0d0e0f' },
+        ],
       },
       {},
     )
@@ -65,6 +69,49 @@ describe('streamDrawAgent', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({
       conversation_id: '00010203-0405-4607-8809-0a0b0c0d0e0f',
       diagram_set_id: 'diagram-set-1',
+      paradigm_references: [
+        { kind: 'paradigm', id: '10010203-0405-4607-8809-0a0b0c0d0e0f' },
+        { kind: 'asset', asset_kind: 'diagram', id: '20010203-0405-4607-8809-0a0b0c0d0e0f' },
+      ],
     })
+  })
+
+  it('dispatches the references.resolved array before the stream completes', async () => {
+    const resolved = [
+      {
+        paradigm_id: '30010203-0405-4607-8809-0a0b0c0d0e0f',
+        title: '分层单体',
+        origin: 'system' as const,
+        latest_version_no: 3,
+        via_asset: {
+          asset_kind: 'diagram' as const,
+          id: '40010203-0405-4607-8809-0a0b0c0d0e0f',
+        },
+        truncated: true,
+      },
+    ]
+    const fetchMock = vi.fn(async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              `event: references.resolved\ndata: ${JSON.stringify(resolved)}\n\nevent: done\ndata: {}\n\n`,
+            ),
+          )
+          controller.close()
+        },
+      })
+      return new Response(body, { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const onReferencesResolved = vi.fn()
+
+    await streamDrawAgent(
+      { engine: 'drawio', source: '', message: '创建架构图' },
+      { onReferencesResolved },
+    )
+
+    expect(onReferencesResolved).toHaveBeenCalledOnce()
+    expect(onReferencesResolved).toHaveBeenCalledWith(resolved)
   })
 })

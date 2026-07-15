@@ -1,4 +1,10 @@
 // 由 src/lib/api/types.ts 拆分而来（task 202607061200-split-api-types）；领域: generation
+import type { ResolvedParadigmReference } from './paradigms';
+
+export interface GenerationContextPlan {
+    resolved_references?: ResolvedParadigmReference[];
+    [key: string]: unknown;
+}
 
 // TODO: migrate to gen type when spec aligns —— gen 的 GenerationDiagramSetSummary 中
 // slug 为可选（手写为必填），且被下方 GenerationRun 依赖，先保留手写版本。
@@ -42,7 +48,7 @@ export interface GenerationRun {
     model_name?: string;
     output_language: 'zh' | 'en';
     request_config: unknown;
-    context_plan: unknown;
+    context_plan: GenerationContextPlan;
     error_message?: string;
     started_at?: string;
     completed_at?: string;

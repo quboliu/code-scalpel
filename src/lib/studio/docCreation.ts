@@ -3,7 +3,11 @@
    annotation's resolved text becomes the plan's `selection_anchor` (text_context_v1) so the
    AI edits exactly that range; the proposal's preview_markdown is shown as an inline diff. */
 
-import { fetchCsResponse } from '@/lib/api'
+import {
+  fetchCsResponse,
+  type ParadigmReference,
+  type ResolvedParadigmReference,
+} from '@/lib/api'
 
 export type SelectionAnchor = { type: 'text_context_v1'; selected_text: string; prefix: string; suffix: string }
 
@@ -13,6 +17,11 @@ export type DocProposal = {
   operation_type: string
   preview_markdown: string
   summary?: string
+}
+
+export type GenerateDocPlanResult = {
+  proposal: DocProposal
+  resolved_references: ResolvedParadigmReference[]
 }
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -33,6 +42,7 @@ export async function createDocPlan(input: {
   goal: string
   operationIntent?: string
   selectionAnchor?: SelectionAnchor
+  paradigmReferences?: ParadigmReference[]
 }): Promise<{ id: string }> {
   const body = {
     goal: input.goal,
@@ -41,16 +51,16 @@ export async function createDocPlan(input: {
     apply_mode: 'confirm',
     operation_intent: input.operationIntent,
     plan_json: input.selectionAnchor ? { selection_anchor: input.selectionAnchor } : undefined,
+    paradigm_references: input.paradigmReferences,
   }
   return api<{ id: string }>(`/api/cs/doc-creation/plans`, { method: 'POST', body: JSON.stringify(body) })
 }
 
-export async function generateDocPlan(planId: string): Promise<DocProposal> {
-  const d = await api<{ proposal: DocProposal }>(`/api/cs/doc-creation/plans/${planId}/generate`, {
+export async function generateDocPlan(planId: string): Promise<GenerateDocPlanResult> {
+  return api<GenerateDocPlanResult>(`/api/cs/doc-creation/plans/${planId}/generate`, {
     method: 'POST',
     body: '{}',
   })
-  return d.proposal
 }
 
 export async function applyDocProposal(proposalId: string): Promise<{ markdown: string }> {

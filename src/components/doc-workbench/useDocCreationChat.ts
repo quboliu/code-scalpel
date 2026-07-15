@@ -1,8 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type DocCreationProposal } from '@/lib/api'
-import type { ComposerReference } from '@/components/composer'
+import { api, type DocCreationProposal, type ResolvedParadigmReference } from '@/lib/api'
+import {
+    serializeParadigmReferences,
+    type ComposerReference,
+} from '@/components/composer'
 import { useI18n } from '@/lib/i18n'
 
 /**
@@ -74,6 +77,8 @@ export interface UseDocCreationChatOptions {
     templateVersionId?: string
     /** @图集：图表集合 id，经 plan_json.diagram_set_ids 透传给 doc-creation。 */
     diagramSetIds?: string[]
+    /** S4b：独立于既有 Composer references 的范式双链参照。 */
+    paradigmReferences?: ComposerReference[]
 }
 
 function errText(e: unknown): string {
@@ -109,10 +114,13 @@ export function useDocCreationChat({
     sourceProjectIds,
     templateVersionId,
     diagramSetIds,
+    paradigmReferences,
 }: UseDocCreationChatOptions) {
     const { t } = useI18n()
     const [messages, setMessages] = useState<DocChatMessage[]>([])
     const [busy, setBusy] = useState(false)
+    const [resolvedReferences, setResolvedReferences] = useState<ResolvedParadigmReference[]>([])
+    const [activeParadigmReferences, setActiveParadigmReferences] = useState<ComposerReference[]>([])
 
     const seq = useRef(0)
     const nextId = () => `m${++seq.current}`
@@ -121,18 +129,23 @@ export function useDocCreationChat({
     const docIdRef = useRef(documentId)
     const messagesRef = useRef<DocChatMessage[]>([])
     // @ 上下文走 ref，避免数组身份变化导致 useCallback churn / stale
-    const attachRef = useRef<{ sourceProjectIds?: string[]; templateVersionId?: string; diagramSetIds?: string[] }>({
+    const attachRef = useRef<{ sourceProjectIds?: string[]; templateVersionId?: string; diagramSetIds?: string[]; paradigmReferences?: ComposerReference[] }>({
         sourceProjectIds,
         templateVersionId,
         diagramSetIds,
+        paradigmReferences,
     })
 
     useEffect(() => {
         docIdRef.current = documentId
     }, [documentId])
     useEffect(() => {
-        attachRef.current = { sourceProjectIds, templateVersionId, diagramSetIds }
-    }, [sourceProjectIds, templateVersionId, diagramSetIds])
+        attachRef.current = { sourceProjectIds, templateVersionId, diagramSetIds, paradigmReferences }
+    }, [sourceProjectIds, templateVersionId, diagramSetIds, paradigmReferences])
+    useEffect(() => {
+        setResolvedReferences([])
+        setActiveParadigmReferences([])
+    }, [documentId])
     useEffect(() => {
         messagesRef.current = messages
     }, [messages])
@@ -195,7 +208,15 @@ export function useDocCreationChat({
             ])
             setBusy(true)
             try {
-                const { sourceProjectIds: spIds, templateVersionId: tvId, diagramSetIds: dsIds } = attachRef.current
+                const {
+                    sourceProjectIds: spIds,
+                    templateVersionId: tvId,
+                    diagramSetIds: dsIds,
+                    paradigmReferences: selectedParadigmReferences = [],
+                } = attachRef.current
+                const serializedParadigmReferences = serializeParadigmReferences(selectedParadigmReferences)
+                setActiveParadigmReferences(selectedParadigmReferences)
+                setResolvedReferences([])
                 let planGoal = text
                 let planOperationIntent: DocCreationOperationIntent = rangeEdit ? 'replace_range' : operationIntent
                 if (pendingReview?.proposal) {
@@ -232,6 +253,9 @@ export function useDocCreationChat({
                     ...(spIds && spIds.length ? { source_project_ids: spIds } : {}),
                     ...(tvId ? { document_template_version_id: tvId } : {}),
                     ...(references.length ? { references } : {}),
+                    ...(serializedParadigmReferences.length
+                        ? { paradigm_references: serializedParadigmReferences }
+                        : {}),
                     ...(command?.skillSlug ? { command: { skill_slug: command.skillSlug } } : {}),
                     ...(rangeEdit
                         ? {
@@ -252,6 +276,7 @@ export function useDocCreationChat({
                 // stale 守卫：请求途中文档被切换则丢弃（不串到别的文档）
                 if (!mounted.current || docIdRef.current !== reqDocId) return
                 const p = gen.proposal
+                setResolvedReferences(gen.resolved_references ?? [])
                 const pending = p.status === 'pending'
                 patch(asstId, {
                     status: pending ? 'ready' : 'conflicted',
@@ -321,5 +346,15 @@ export function useDocCreationChat({
         }
     }, [])
 
-    return { messages, busy, send, accept, reject, hasPendingReview, hasRefinablePendingReview }
+    return {
+        messages,
+        busy,
+        send,
+        accept,
+        reject,
+        hasPendingReview,
+        hasRefinablePendingReview,
+        resolvedReferences,
+        activeParadigmReferences,
+    }
 }

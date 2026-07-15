@@ -6,6 +6,9 @@ export type ParadigmTargetKind = components['schemas']['ParadigmTargetKind'];
 export type ParadigmOrigin = components['schemas']['ParadigmOrigin'];
 export type ParadigmAssetKind = components['schemas']['ParadigmAssetKind'];
 export type ParadigmLinkOrigin = components['schemas']['ParadigmLinkOrigin'];
+export type ParadigmReference = components['schemas']['ParadigmReference'];
+export type ResolvedReferenceViaAsset = components['schemas']['ResolvedReferenceViaAsset'];
+export type ResolvedParadigmReference = components['schemas']['ResolvedParadigmReference'];
 
 export type ParadigmExtractionStatus = components['schemas']['ParadigmExtractionJobStatus'];
 export type ParadigmExtraction = components['schemas']['ParadigmExtraction'];
