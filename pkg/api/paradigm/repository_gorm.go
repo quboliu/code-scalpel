@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -199,4 +200,77 @@ func (r *gormRepository) CountOwnedAsset(ctx context.Context, ownerID uuid.UUID,
 		return 0, err
 	}
 	return count, nil
+}
+
+func (r *gormRepository) LoadOwnedDraftAsset(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (DraftAssetSource, error) {
+	switch assetKind {
+	case models.ParadigmAssetKindCodeset:
+		var row models.Project
+		if err := r.db.WithContext(ctx).Select("id", "owner_id", "name", "description", "language").
+			Where("id = ? AND owner_id = ?", assetID, ownerID).First(&row).Error; err != nil {
+			return DraftAssetSource{}, mapDraftAssetError(err)
+		}
+		profileSummary, err := r.loadCodesetProfileSummary(ctx, row.ID)
+		if err != nil {
+			return DraftAssetSource{}, err
+		}
+		var body strings.Builder
+		fmt.Fprintf(&body, "codeset 名称：%s\n", strings.TrimSpace(row.Name))
+		if strings.TrimSpace(row.Language) != "" {
+			fmt.Fprintf(&body, "主要语言：%s\n", strings.TrimSpace(row.Language))
+		}
+		if profileSummary != "" {
+			fmt.Fprintf(&body, "项目画像摘要：%s\n", profileSummary)
+		} else if strings.TrimSpace(row.Description) != "" {
+			fmt.Fprintf(&body, "项目元数据摘要：%s\n", strings.TrimSpace(row.Description))
+		}
+		return DraftAssetSource{AssetKind: assetKind, ID: row.ID, Title: row.Name, Body: body.String()}, nil
+	case models.ParadigmAssetKindDocument:
+		var row models.Document
+		if err := r.db.WithContext(ctx).Select("id", "owner_id", "title", "content", "markdown").
+			Where("id = ? AND owner_id = ?", assetID, ownerID).First(&row).Error; err != nil {
+			return DraftAssetSource{}, mapDraftAssetError(err)
+		}
+		body := strings.TrimSpace(row.Markdown)
+		if body == "" {
+			body = strings.TrimSpace(row.Content)
+		}
+		return DraftAssetSource{AssetKind: assetKind, ID: row.ID, Title: row.Title, Body: body}, nil
+	case models.ParadigmAssetKindDiagram:
+		var row models.DiagramSet
+		if err := r.db.WithContext(ctx).Select("id", "owner_id", "name", "source", "engine").
+			Where("id = ? AND owner_id = ?", assetID, ownerID).First(&row).Error; err != nil {
+			return DraftAssetSource{}, mapDraftAssetError(err)
+		}
+		return DraftAssetSource{AssetKind: assetKind, ID: row.ID, Title: row.Name, Body: row.Source, Engine: strings.TrimSpace(row.Engine)}, nil
+	default:
+		return DraftAssetSource{}, fmt.Errorf("%w: invalid asset_kind %q", ErrInvalidRequest, assetKind)
+	}
+}
+
+// loadCodesetProfileSummary reads the user-visible project-profile artifact
+// when one exists. A codeset may legitimately not have completed its profile
+// pipeline yet; that state falls back to project metadata instead of making a
+// hand-authored draft impossible.
+func (r *gormRepository) loadCodesetProfileSummary(ctx context.Context, projectID uuid.UUID) (string, error) {
+	var content string
+	err := r.db.WithContext(ctx).Table("project_space_profile_groups AS g").
+		Select("r.content_text").
+		Joins("JOIN project_space_revisions AS r ON r.id = COALESCE(g.zh_revision_id, g.en_revision_id)").
+		Where("g.project_id = ?", projectID).
+		Take(&content).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(content), nil
+}
+
+func mapDraftAssetError(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrAssetNotFound
+	}
+	return err
 }

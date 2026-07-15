@@ -4,6 +4,7 @@ package paradigm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -25,14 +26,15 @@ var (
 // Service provides the owner-scoped S1 paradigm operations.
 type Service struct {
 	repo Repository
+	draftConfig
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
 }
 
-// CreateParadigm creates a user-authored private paradigm. All provenance and
-// visibility fields are fixed by the server at this entry point.
+// CreateParadigm creates a private user/fusion paradigm and all requested
+// links in one transaction. System provenance remains pipeline-only.
 func (s *Service) CreateParadigm(ctx context.Context, userID uuid.UUID, req CreateParadigmRequest) (*models.Paradigm, error) {
 	if !req.TargetKind.Valid() {
 		return nil, fmt.Errorf("%w: invalid target_kind %q", ErrInvalidRequest, req.TargetKind)
@@ -47,24 +49,118 @@ func (s *Service) CreateParadigm(ctx context.Context, userID uuid.UUID, req Crea
 		return nil, err
 	}
 
-	row := &models.Paradigm{
-		ID:            uuid.New(),
-		OwnerID:       userID,
-		Visibility:    models.ParadigmVisibilityPrivate,
-		TargetKind:    req.TargetKind,
-		Origin:        models.ParadigmOriginUser,
-		Title:         title,
-		Summary:       req.Summary,
-		BodyMarkdown:  req.BodyMarkdown,
-		Engine:        engine,
-		Applicability: req.Applicability,
-		UserEdited:    false,
-		SourceMeta:    "{}",
+	origin := req.Origin
+	if origin == "" {
+		origin = models.ParadigmOriginUser
 	}
-	if err := s.repo.CreateParadigm(ctx, row); err != nil {
+	if origin != models.ParadigmOriginUser && origin != models.ParadigmOriginFusion {
+		return nil, fmt.Errorf("%w: origin %q is server-controlled or invalid", ErrInvalidRequest, origin)
+	}
+	sourceMeta := "{}"
+	if origin == models.ParadigmOriginFusion {
+		ids, err := s.validateFusionSources(ctx, userID, req.TargetKind, req.SourceParadigmIDs)
+		if err != nil {
+			return nil, err
+		}
+		encoded, err := json.Marshal(map[string][]string{"source_paradigm_ids": ids})
+		if err != nil {
+			return nil, err
+		}
+		sourceMeta = string(encoded)
+	} else if len(req.SourceParadigmIDs) > 0 {
+		return nil, fmt.Errorf("%w: source_paradigm_ids is only valid for fusion origin", ErrInvalidRequest)
+	}
+
+	links, err := normalizeCreateLinks(req.AssetLinks)
+	if err != nil {
+		return nil, err
+	}
+	row := &models.Paradigm{
+		ID: uuid.New(), OwnerID: userID, Visibility: models.ParadigmVisibilityPrivate,
+		TargetKind: req.TargetKind, Origin: origin, Title: title, Summary: req.Summary,
+		BodyMarkdown: req.BodyMarkdown, Engine: engine, Applicability: req.Applicability,
+		UserEdited: false, SourceMeta: sourceMeta,
+	}
+	if err := s.repo.WithinTx(ctx, func(tx Repository) error {
+		for _, link := range links {
+			if err := assertAssetOwned(ctx, tx, userID, link.AssetKind, link.AssetID); err != nil {
+				return err
+			}
+		}
+		if err := tx.CreateParadigm(ctx, row); err != nil {
+			return err
+		}
+		for _, link := range links {
+			if err := tx.CreateLink(ctx, &models.ParadigmAssetLink{
+				ID: uuid.New(), ParadigmID: row.ID, AssetKind: link.AssetKind, AssetID: link.AssetID,
+				LinkOrigin: link.LinkOrigin, CreatedBy: userID,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return row, nil
+}
+
+type normalizedCreateLink struct {
+	AssetKind  models.ParadigmAssetKind
+	AssetID    uuid.UUID
+	LinkOrigin models.ParadigmLinkOrigin
+}
+
+func normalizeCreateLinks(requests []CreateParadigmAssetLinkRequest) ([]normalizedCreateLink, error) {
+	seen := make(map[string]struct{}, len(requests))
+	links := make([]normalizedCreateLink, 0, len(requests))
+	for i, request := range requests {
+		if !request.AssetKind.Valid() {
+			return nil, fmt.Errorf("%w: asset_links[%d].asset_kind is invalid", ErrInvalidRequest, i)
+		}
+		assetID, err := uuid.Parse(strings.TrimSpace(request.ID))
+		if err != nil {
+			return nil, fmt.Errorf("%w: asset_links[%d].id must be a UUID", ErrInvalidRequest, i)
+		}
+		origin := request.LinkOrigin
+		if origin == "" {
+			origin = models.ParadigmLinkOriginManual
+		}
+		if origin != models.ParadigmLinkOriginManual && origin != models.ParadigmLinkOriginFusionInherit {
+			return nil, fmt.Errorf("%w: asset_links[%d].link_origin %q is server-controlled or invalid", ErrInvalidRequest, i, origin)
+		}
+		key := string(request.AssetKind) + ":" + assetID.String()
+		if _, duplicate := seen[key]; duplicate {
+			continue
+		}
+		seen[key] = struct{}{}
+		links = append(links, normalizedCreateLink{AssetKind: request.AssetKind, AssetID: assetID, LinkOrigin: origin})
+	}
+	return links, nil
+}
+
+func (s *Service) validateFusionSources(ctx context.Context, userID uuid.UUID, targetKind models.ParadigmTargetKind, rawIDs []string) ([]string, error) {
+	seen := make(map[uuid.UUID]struct{}, len(rawIDs))
+	ids := make([]string, 0, len(rawIDs))
+	for i, rawID := range rawIDs {
+		id, err := uuid.Parse(strings.TrimSpace(rawID))
+		if err != nil {
+			return nil, fmt.Errorf("%w: source_paradigm_ids[%d] must be a UUID", ErrInvalidRequest, i)
+		}
+		if _, duplicate := seen[id]; duplicate {
+			continue
+		}
+		seen[id] = struct{}{}
+		row, err := findOwnedParadigm(ctx, s.repo, userID, id, false)
+		if err != nil {
+			return nil, err
+		}
+		if row.TargetKind != targetKind {
+			return nil, fmt.Errorf("%w: source_paradigm_ids[%d] target_kind does not match", ErrInvalidRequest, i)
+		}
+		ids = append(ids, id.String())
+	}
+	return ids, nil
 }
 
 // GetParadigm returns a paradigm only when it belongs to userID.
@@ -293,7 +389,11 @@ func (s *Service) ListParadigmsByAsset(ctx context.Context, userID uuid.UUID, as
 }
 
 func (s *Service) assertAssetOwned(ctx context.Context, userID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) error {
-	count, err := s.repo.CountOwnedAsset(ctx, userID, assetKind, assetID)
+	return assertAssetOwned(ctx, s.repo, userID, assetKind, assetID)
+}
+
+func assertAssetOwned(ctx context.Context, repo Repository, userID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) error {
+	count, err := repo.CountOwnedAsset(ctx, userID, assetKind, assetID)
 	if err != nil {
 		return err
 	}

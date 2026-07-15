@@ -8,6 +8,17 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
+// DraftAssetSource is the bounded, owner-verified source projection used by
+// the S5a hand-draft prompt. Codesets intentionally expose a profile summary
+// rather than their repository contents.
+type DraftAssetSource struct {
+	AssetKind models.ParadigmAssetKind
+	ID        uuid.UUID
+	Title     string
+	Body      string
+	Engine    string
+}
+
 // Repository is the persistence seam for the S1 paradigm identity, version,
 // and bi-link operations. Every owner-sensitive read includes ownerID in the
 // query rather than relying on a caller-side authorization check alone.
@@ -35,4 +46,5 @@ type Repository interface {
 	FindLatestExtractionJobByAsset(ctx context.Context, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (*models.ParadigmExtractionJob, error)
 
 	CountOwnedAsset(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (int64, error)
+	LoadOwnedDraftAsset(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (DraftAssetSource, error)
 }
