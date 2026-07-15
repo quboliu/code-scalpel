@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/migrate"
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 // TestFreshDBReplay 是 A1 的决定性验证：对一个全新 Postgres 跑完整 registry，
@@ -66,11 +67,15 @@ func TestFreshDBReplay(t *testing.T) {
 		"paradigms",
 		"paradigm_versions",
 		"paradigm_asset_links",
+		"paradigm_extraction_jobs",
 		"schema_migrations",
 	} {
 		if !db.Migrator().HasTable(table) {
 			t.Fatalf("expected table %q missing after replay", table)
 		}
+	}
+	if !db.Migrator().HasIndex(&models.ParadigmExtractionJob{}, "uq_paradigm_extraction_jobs_active_asset") {
+		t.Fatal("expected paradigm extraction active-job partial unique index missing after replay")
 	}
 
 	// 二次跑：全部已在 ledger，应全跳、无副作用、ledger 行数不变。

@@ -110,6 +110,7 @@ func AllMigrations(opts RegistryOptions) []Migration {
 			return bootstrap.GrantPlatformAdmins(db, opts.AdminEmails)
 		}},
 		{ID: "0134_paradigm_bilink_tables", Run: runParadigmBilinkMigrate},
+		{ID: "0135_paradigm_extraction_jobs", Run: runParadigmExtractionJobsMigrate},
 	}
 }
 
@@ -204,6 +205,7 @@ func autoMigrateModels() []interface{} {
 		&models.Paradigm{},
 		&models.ParadigmVersion{},
 		&models.ParadigmAssetLink{},
+		&models.ParadigmExtractionJob{},
 		// task 202606100327-cody-routine-scheduler（ADR 0017）：定时例程 + 运行
 		&models.Routine{},
 		&models.RoutineRun{},
@@ -232,6 +234,15 @@ func runParadigmBilinkMigrate(db *gorm.DB) error {
 		&models.ParadigmVersion{},
 		&models.ParadigmAssetLink{},
 	)
+}
+
+// runParadigmExtractionJobsMigrate 为已经记账 0100 的存量库幂等补建 S2a 任务表及局部唯一索引。
+// 全新库先由 0100 建表，再由本步补齐 PostgreSQL partial unique index。
+func runParadigmExtractionJobsMigrate(db *gorm.DB) error {
+	if err := db.AutoMigrate(&models.ParadigmExtractionJob{}); err != nil {
+		return err
+	}
+	return bootstrap.MigrateParadigmExtractionJobs(db)
 }
 
 // ensureVectorDim aligns a pgvector column's declared dimension with want.
