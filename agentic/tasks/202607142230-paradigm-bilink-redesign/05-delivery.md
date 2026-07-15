@@ -1,8 +1,14 @@
-# 05 交付总结：范式双链 S1 后端骨架
+# 05 交付总结：范式体系推倒重做（设计定案 + UI 走查 + S1 后端骨架）
 
 - **task-id**：202607142230-paradigm-bilink-redesign
 - **任务级别**：P
-- **阶段状态**：S1 实现与验证已完成；Git 分批提交因 worktree 元数据为只读而未闭环；S2–S6 未开始
+- **阶段状态**：设计定案已闭环；UI/UX 走查已验收；S1 实现与验证已完成并合入 main（28a4f28 / f66548a / 6c7cfc7，Claude review 后分批提交）；S2–S6 未开始
+
+## 0. 前序阶段记录（2026-07-14/15）
+
+1. **设计定案**：GOAL.md 原则七、CONTEXT.md「范式双链模型」词表簇、ADR 0033、本任务 01/02/03 全套（决议十条：双链模型 / 抽取公理 / 壳统一核放开 / 指导性参照 / 双选用器 / 两层落地等）。
+2. **UI/UX 走查**（用户裁决 UI 先行）：六屏原型 `ui-prototype.html`，v1 通用壳被否决后按正式前端复刻壳（TopNavbar / HF 亮色 token / Source Sans Pro / full-bleed / Cody 球）放行。**变体定案**：灵魂面板 = 灵魂条（紧凑场景降级 chips 簇）；双选用器 = Composer-first（合参预览收编「参照中」chip，「浏览全部」模态作发现面）。已回写 03 §6.1 / §6.3，落选变体保留原型作回退。
+3. **实施分工**（用户裁决）：Claude 方案/设计/评审/验收；脏活派 codex（gpt-5.6-sol ultra）。S1 由 codex 实施、Claude 逐 diff review + 亲跑 gate 验收。
 
 ## 1. 需求与边界结论
 
@@ -44,4 +50,4 @@ S2 文章/图自动抽取、S3 codeset 八件套、S4 双选用器与注入、S5
 
 ## 6. 闭环结论
 
-S1 后端骨架的功能与质量门已完成，无未解决设计疑义。但完整交付尚有一个环境阻塞：当前 worktree 的实际 Git 目录在 workspace 外的只读 sandbox 路径，首批 `git add/commit` 因无法创建 `index.lock` 而失败。未进行 push，也未用临时仓库伪造提交；需在可写 Git 元数据的环境中按文件组分批 commit 后才能标记完全闭环。
+S1 后端骨架的功能与质量门已完成，无未解决设计疑义。codex 沙箱内 Git 元数据只读导致其无法 commit 的阻塞，已由 Claude 在验收后解决：逐 diff review（模型保真 / 授权面 / origin 伪造面全过）+ 亲跑 `make gate` 全绿，按模型迁移 / API 域 / 任务文档三批提交（28a4f28 / f66548a / 6c7cfc7）并 ff 合入 main。Claude 验收中登记的一条 S2 收紧项：CreateLink 目前允许客户端传 `link_origin=auto`，自动管道落地时应收窄为服务端专用。部署与真实端点症状级验证见 04 后续补录。
