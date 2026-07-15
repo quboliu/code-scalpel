@@ -109,6 +109,7 @@ func AllMigrations(opts RegistryOptions) []Migration {
 		{ID: "0133_grant_platform_admins", Run: func(db *gorm.DB) error {
 			return bootstrap.GrantPlatformAdmins(db, opts.AdminEmails)
 		}},
+		{ID: "0134_paradigm_bilink_tables", Run: runParadigmBilinkMigrate},
 	}
 }
 
@@ -199,6 +200,10 @@ func autoMigrateModels() []interface{} {
 		// task 202606012100-phase-c-aggregation: 图范式 Slice 2（DiagramTemplate + version）
 		&models.DiagramTemplate{},
 		&models.DiagramTemplateVersion{},
+		// task 202607142230-paradigm-bilink-redesign S1：统一范式身份、版本与资产双链。
+		&models.Paradigm{},
+		&models.ParadigmVersion{},
+		&models.ParadigmAssetLink{},
 		// task 202606100327-cody-routine-scheduler（ADR 0017）：定时例程 + 运行
 		&models.Routine{},
 		&models.RoutineRun{},
@@ -217,6 +222,16 @@ func autoMigrateModels() []interface{} {
 
 func runAuthSessionMigrate(db *gorm.DB) error {
 	return db.AutoMigrate(&models.UserSession{})
+}
+
+// runParadigmBilinkMigrate 为已经记账 0100 的存量库幂等补建 S1 三表。
+// 全新库仍由 0100 的同一组模型创建，两条路径共用 GORM schema。
+func runParadigmBilinkMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(
+		&models.Paradigm{},
+		&models.ParadigmVersion{},
+		&models.ParadigmAssetLink{},
+	)
 }
 
 // ensureVectorDim aligns a pgvector column's declared dimension with want.

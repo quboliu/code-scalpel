@@ -58,7 +58,16 @@ func TestFreshDBReplay(t *testing.T) {
 	}
 
 	// 抽查 sentinel 表：BEFORE 组产物、AutoMigrate 产物、ledger 本身。
-	for _, table := range []string{"users", "projects", "jobs", "project_space_items", "schema_migrations"} {
+	for _, table := range []string{
+		"users",
+		"projects",
+		"jobs",
+		"project_space_items",
+		"paradigms",
+		"paradigm_versions",
+		"paradigm_asset_links",
+		"schema_migrations",
+	} {
 		if !db.Migrator().HasTable(table) {
 			t.Fatalf("expected table %q missing after replay", table)
 		}
