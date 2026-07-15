@@ -159,3 +159,11 @@ S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay
 - 按本切片明确约束，未启动 Docker、未连接 live stack、未读写 `./.data*`，也未落盘 LLM 凭证；因此没有把 fake provider 单测冒充为真实 LLM 冒烟。
 - 首次 `make gate` 因指定但未创建的临时目录而在 `go vet` 前 fail-closed；创建隔离 `/tmp/code-scalpel-s5a-*` 后，未用管道的完整串行重跑 PASS。最终代码整理后再次完整重跑 PASS：总覆盖率 47.7% ≥ 45% floor。
 - S5a 后端的本地验证闭环完成；S5b 前端画布和真实部署症状验收仍属后续切片。
+
+## S5a 部署验收与缺陷根治（2026-07-15，Claude 亲验）
+
+- **首轮部署冒烟发现真缺陷**：`POST /paradigms/draft` 与 `fuse/draft` 每次 500（`applicability required`）。证据驱动定因（抓 LLM 原始输出）：模型稳定填 title/summary/body_markdown，但 applicability 顶层字段留空——根因是 **schema 冗余**（applicability 既是顶层字段又是 body 必需的「适用边界」小节，模型只写小节）。
+- **根本解**：解析器顶层 applicability 为空时从末节（各骨架末节恒为适用边界）派生；顶层列本就是选用器过滤用的冗余投影。回归钉子 `TestParseDraftDerivesApplicabilityFromSection`。修复 commit 后 gate 全绿（47.8%）、重建部署。
+- **修复后全量症状级冒烟 7/7**（真实 :8000 + 真实 LLM）：① 手创草稿（applicability 派生成功）② 保存 origin=user + 双链落两资产 ③ 融合草稿（source=2，继承链并集=3）④ 保存 origin=fusion + 继承链 ⑤ 拒 origin=system 400 ⑥ 拒 link_origin=auto 400 ⑦ 跨 owner 融合他人范式 404。
+
+**S5a 完全闭环**：本地 gate + 部署 + 真实端点 7/7，缺陷根治带回归钉子。
