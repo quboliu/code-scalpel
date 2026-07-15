@@ -204,6 +204,27 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			created_at datetime,
 			updated_at datetime
 		)`,
+		`CREATE TABLE paradigms (
+			id text primary key,
+			owner_id text not null,
+			origin text not null,
+			title text not null,
+			body_markdown text not null,
+			updated_at datetime
+		)`,
+		`CREATE TABLE paradigm_versions (
+			id text primary key,
+			paradigm_id text not null,
+			version_no integer not null,
+			body_markdown text not null
+		)`,
+		`CREATE TABLE paradigm_asset_links (
+			id text primary key,
+			paradigm_id text not null,
+			asset_kind text not null,
+			asset_id text not null,
+			link_origin text not null
+		)`,
 		`CREATE TABLE documents (
 			id text primary key,
 			collection_id text not null,

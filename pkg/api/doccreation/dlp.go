@@ -123,6 +123,13 @@ func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UU
 	if err != nil {
 		return nil, nil, "", nil, err
 	}
+	if appliedRevision != nil {
+		s.enqueueParadigmExtractionBestEffort(
+			documentID,
+			appliedRevision.MarkdownSnapshot,
+			appliedRevision.ContentSnapshot,
+		)
+	}
 	return run, findings, redactedMarkdown, appliedRevision, nil
 }
 

@@ -122,3 +122,10 @@ S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay
 （此前一轮 ③ 超时为 backfill 百任务排队所致，非缺陷；本轮在 backfill 关闭、队列安静后复验通过。）
 
 **S2a 验证完全闭环**：本地门禁 + 部署 + 真实 LLM 端到端 + ST smoke 门禁 + 成本裁决落地，全绿。
+
+## 7. S4a 合参注入验证（2026-07-15，codex 实施 + Claude 恢复与验收）
+
+- **恢复记录**：codex 二跑被会话进程重启击杀（磁盘日志 18MB 保全），worktree 61 路径成果无损；Claude 修复三处尾伤（文件末尾 NUL×2、gofmt×2、ineffassign×1）后 `make gate` 全绿。
+- **验收抽查**：解析层 SQL 级 owner 收窄（findOwnedParadigm/assertOwnedAsset，越权=not found）；注入 24k 字符等比截断 + 指导性合参措辞（含「不要照抄章法文字」）；阈值触发 MinimumContentRunes=200（rune 计数）+ 抑制判定按裁决沿用 S2a「system+auto」语义。
+- 五项契约裁决全部落实（asset_kind 必填不探测 / latest_version_no / via_asset 溯源 / plan 持久化 / 抑制语义对齐）。
+- 单测：paradigmreference resolver、generation 注入、drawchat/doccreation 契约、阈值触发全套 fake provider 覆盖；gate 全绿。

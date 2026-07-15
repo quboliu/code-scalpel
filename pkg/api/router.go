@@ -52,6 +52,7 @@ import (
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigmextraction"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/ratelimit"
@@ -390,7 +391,8 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 		WithParadigmExtractionEnqueuer(paradigmExtractionQueue)
 	svc.docCollectionService = docCollectionService
 	docCreationService := doccreationapi.NewService(doccreationapi.NewGormRepository(r.db)).
-		WithParadigmExtractionEnqueuer(paradigmExtractionQueue)
+		WithParadigmExtractionEnqueuer(paradigmExtractionQueue).
+		WithParadigmReferenceResolver(paradigmreference.NewResolver(r.db))
 	docCreationService.WithComposerResolver(composerctx.NewResolver(r.db))
 	svc.docCreationService = docCreationService
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
@@ -437,7 +439,9 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 }
 
 func (r *Router) buildAssetServices(svc *apiServices) {
-	generationService := generation.NewService(generation.NewGormRepository(r.db), r.cfg.Generation).WithRuntimeConfig(r.runtimeConfig)
+	generationService := generation.NewService(generation.NewGormRepository(r.db), r.cfg.Generation).
+		WithRuntimeConfig(r.runtimeConfig).
+		WithParadigmReferenceResolver(paradigmreference.NewResolver(r.db))
 	svc.generationService = generationService
 	svc.profileService = profile.NewService(profile.NewGormRepository(r.db))
 	svc.codeAnnotationService = codeannotationapi.NewService(codeannotationapi.NewGormRepository(r.db))

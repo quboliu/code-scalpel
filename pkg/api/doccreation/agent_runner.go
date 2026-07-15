@@ -10,6 +10,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 const docCreationAgentSkillSlug = "doc_creation_agent"
@@ -22,20 +23,22 @@ type DocAgentRunner interface {
 }
 
 type DocAgentRequest struct {
-	UserID           uuid.UUID
-	Plan             *models.DocCreationPlan
-	Document         *models.Document
-	CurrentRevision  *models.DocumentRevision
-	OperationType    string
-	SourceProjectIDs []string
-	Template         *templateVersionRecord
-	DiagramSetIDs    []string
+	UserID                   uuid.UUID
+	Plan                     *models.DocCreationPlan
+	Document                 *models.Document
+	CurrentRevision          *models.DocumentRevision
+	OperationType            string
+	SourceProjectIDs         []string
+	Template                 *templateVersionRecord
+	DiagramSetIDs            []string
+	ParadigmReferenceContext paradigmreference.Result
 }
 
 type DocAgentResult struct {
-	SessionID       uuid.UUID
-	PreviewMarkdown string
-	Summary         string
+	SessionID                uuid.UUID
+	PreviewMarkdown          string
+	Summary                  string
+	ParadigmReferenceContext paradigmreference.Result
 }
 
 type EngineDocAgentRunner struct {
@@ -91,9 +94,10 @@ func (r *EngineDocAgentRunner) RunDocCreation(ctx context.Context, req DocAgentR
 		return &DocAgentResult{SessionID: sessionID}, fmt.Errorf("doc creation agent returned empty result")
 	}
 	return &DocAgentResult{
-		SessionID:       sessionID,
-		PreviewMarkdown: preview,
-		Summary:         strings.TrimSpace(session.Result),
+		SessionID:                sessionID,
+		PreviewMarkdown:          preview,
+		Summary:                  strings.TrimSpace(session.Result),
+		ParadigmReferenceContext: req.ParadigmReferenceContext,
 	}, nil
 }
 

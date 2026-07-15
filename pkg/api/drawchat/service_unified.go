@@ -87,10 +87,16 @@ func (s *Service) buildDrawSystemPrompt(userID uuid.UUID, req Request) string {
 			"\n\n**防漂移约束**：以上图范式的④「绑定引擎 + 能力边界/防漂移声明」节所列能力边界为硬约束——" +
 			"如请求超出本引擎能力，请在回复中说明限制而非强行生成错误语法。\n---\n"
 	}
+	if section := strings.TrimSpace(req.paradigmReferenceResult.PromptSection); section != "" {
+		systemPrompt += "\n\n---\n" + section + "\n---\n"
+	}
 	return systemPrompt
 }
 
 func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request, out chan<- ChatEvent) {
+	if len(req.paradigmReferenceResult.ResolvedReferences) > 0 {
+		out <- ChatEvent{Type: "references.resolved", Data: req.paradigmReferenceResult.ResolvedReferences}
+	}
 	// 1. Resolve @ mentions + structured references inline (same as legacy),
 	//    emitting synthetic tool_use events so the inspector shows resolution.
 	resolved := s.resolveMentions(ctx, userID, req.Message, out)
@@ -133,6 +139,7 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 		return
 	}
 	query := composeGroundedQuery(annotationGrounding, visionObservation, q.String())
+	query = appendResolvedReferenceMarker(query, req.paradigmReferenceResult.ResolvedReferences)
 
 	// 4. Resolve scope ids. entity = diagram; conversation = frontend thread id.
 	var diagramID *uuid.UUID
@@ -155,15 +162,16 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 
 	// 6. Start the unified session and translate its events.
 	sessionID, err := s.engine.RunDrawChat(ctx, agent.DrawChatParams{
-		UserID:         userID,
-		DiagramID:      diagramID,
-		ConversationID: convID,
-		Engine:         req.Engine,
-		Query:          query,
-		TitleHint:      req.Message,
-		Images:         drawImages,
-		SystemPrompt:   systemPrompt,
-		AllowedTools:   drawAllowedTools,
+		UserID:             userID,
+		DiagramID:          diagramID,
+		ConversationID:     convID,
+		Engine:             req.Engine,
+		Query:              query,
+		TitleHint:          req.Message,
+		Images:             drawImages,
+		SystemPrompt:       systemPrompt,
+		AllowedTools:       drawAllowedTools,
+		ResolvedReferences: req.paradigmReferenceResult.ResolvedReferences,
 	}, nil)
 	if err != nil {
 		out <- ChatEvent{Type: "error", Data: map[string]string{"message": err.Error()}}

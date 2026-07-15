@@ -8,7 +8,7 @@ import (
 )
 
 func (s *Service) planJSONWithTemplateRecommendation(userID uuid.UUID, goal string, templateVersionID *uuid.UUID, raw string) (string, error) {
-	payload := map[string]any{}
+	payload := map[string]json.RawMessage{}
 	if strings.TrimSpace(raw) != "" {
 		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 			return "", ErrInvalidRequest
@@ -21,7 +21,11 @@ func (s *Service) planJSONWithTemplateRecommendation(userID uuid.UUID, goal stri
 	if recommendation == nil {
 		delete(payload, "template_recommendation")
 	} else {
-		payload["template_recommendation"] = recommendation
+		encodedRecommendation, err := json.Marshal(recommendation)
+		if err != nil {
+			return "", err
+		}
+		payload["template_recommendation"] = encodedRecommendation
 	}
 	out, err := json.Marshal(payload)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
@@ -21,6 +22,10 @@ type drawChatEngine interface {
 	RunDrawChat(ctx context.Context, p agent.DrawChatParams, options map[string]string) (uuid.UUID, error)
 	SubscribeSession(sessionID uuid.UUID) chan agent.Event
 	UnsubscribeSession(sessionID uuid.UUID, ch chan agent.Event)
+}
+
+type paradigmReferenceResolver interface {
+	Resolve(context.Context, uuid.UUID, []paradigmreference.Reference) (paradigmreference.Result, error)
 }
 
 // Service orchestrates one V3 chat turn end-to-end.
@@ -74,6 +79,7 @@ type Service struct {
 	// visionProviderFactory is overridden in tests so grounding never calls the
 	// network. Production uses runtimeconfig.NewVisionCompletionProvider.
 	visionProviderFactory func(provider, model, baseURL, apiKey string) generationruntime.FunctionCallingProvider
+	paradigmResolver      paradigmReferenceResolver
 }
 
 // NewService builds a Service. The unified Agent Harness engine (the sole DrawChat
@@ -92,8 +98,36 @@ func (s *Service) WithDB(db *gorm.DB) *Service {
 	s.db = db
 	if db != nil {
 		s.repo = NewGormRepository(db)
+		s.paradigmResolver = paradigmreference.NewResolver(db)
 	}
 	return s
+}
+
+// WithParadigmReferenceResolver is a narrow injection seam for tests and
+// alternative storage wiring. Production normally receives the default via WithDB.
+func (s *Service) WithParadigmReferenceResolver(resolver paradigmReferenceResolver) *Service {
+	s.paradigmResolver = resolver
+	return s
+}
+
+// PrepareParadigmReferences resolves and authorizes references before the
+// handler commits the HTTP response to SSE.
+func (s *Service) PrepareParadigmReferences(ctx context.Context, userID uuid.UUID, req Request) (Request, error) {
+	if len(req.ParadigmReferences) == 0 {
+		req.paradigmReferenceResult = paradigmreference.Result{ResolvedReferences: []paradigmreference.ResolvedReference{}}
+		req.paradigmReferencesReady = true
+		return req, nil
+	}
+	if s.paradigmResolver == nil {
+		return Request{}, fmt.Errorf("paradigm reference resolver is not configured")
+	}
+	result, err := s.paradigmResolver.Resolve(ctx, userID, req.ParadigmReferences)
+	if err != nil {
+		return Request{}, err
+	}
+	req.paradigmReferenceResult = result
+	req.paradigmReferencesReady = true
+	return req, nil
 }
 
 // WithParadigmService 注入图范式服务，以便 Run() 可按引擎加载图范式 BodyMarkdown
@@ -198,6 +232,13 @@ func (s *Service) Run(ctx context.Context, userID uuid.UUID, req Request, out ch
 	if s.engine == nil {
 		out <- ChatEvent{Type: "chat.delta", Data: map[string]string{
 			"text": "DrawAgent 后端没有注入统一引擎 —— 检查 server wiring（agentEngine）。",
+		}}
+		out <- ChatEvent{Type: "done", Data: nil}
+		return
+	}
+	if len(req.ParadigmReferences) > 0 && !req.paradigmReferencesReady {
+		out <- ChatEvent{Type: "error", Data: map[string]string{
+			"message": "paradigm references were not prepared before streaming",
 		}}
 		out <- ChatEvent{Type: "done", Data: nil}
 		return

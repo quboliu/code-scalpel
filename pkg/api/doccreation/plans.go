@@ -70,6 +70,23 @@ func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.D
 	if err != nil {
 		return nil, ErrInvalidRequest
 	}
+	storedReferences, referencesPresent, err := paradigmReferencesFromPlanJSON(planJSON)
+	if err != nil {
+		return nil, ErrInvalidRequest
+	}
+	if req.ParadigmReferences != nil {
+		storedReferences = req.ParadigmReferences
+		referencesPresent = true
+		planJSON, err = planJSONReplacingParadigmReferences(planJSON, storedReferences, true)
+		if err != nil {
+			return nil, ErrInvalidRequest
+		}
+	}
+	if referencesPresent {
+		if _, err := s.resolveParadigmReferences(context.Background(), userID, storedReferences); err != nil {
+			return nil, err
+		}
+	}
 
 	plan := models.DocCreationPlan{
 		UserID:                    userID,
@@ -100,18 +117,22 @@ func planJSONWithSelectionAnchor(planJSON string, anchor json.RawMessage) (strin
 	if trimmed == "" || trimmed == "null" {
 		return planJSON, nil
 	}
-	var anchorObj map[string]any
+	var anchorObj map[string]json.RawMessage
 	if err := json.Unmarshal(anchor, &anchorObj); err != nil {
 		return "", err
 	}
-	var plan map[string]any
+	var plan map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(planJSON), &plan); err != nil {
 		return "", err
 	}
 	if plan == nil {
-		plan = map[string]any{}
+		plan = map[string]json.RawMessage{}
 	}
-	plan["selection_anchor"] = anchorObj
+	encodedAnchor, err := json.Marshal(anchorObj)
+	if err != nil {
+		return "", err
+	}
+	plan["selection_anchor"] = encodedAnchor
 	merged, err := json.Marshal(plan)
 	if err != nil {
 		return "", err
@@ -182,10 +203,32 @@ func (s *Service) UpdatePlan(userID, planID uuid.UUID, req UpdatePlanRequest) (*
 	if req.OperationIntent != nil {
 		updates["operation_intent"] = normalizeOperationIntent(*req.OperationIntent)
 	}
-	if req.PlanJSON != nil {
-		planJSON, err := normalizeJSON(*req.PlanJSON, "{}")
+	existingReferences, existingReferencesPresent, err := paradigmReferencesFromPlanJSON(plan.PlanJSON)
+	if err != nil {
+		return nil, ErrInvalidRequest
+	}
+	if req.PlanJSON != nil || req.ParadigmReferences != nil {
+		planJSON := plan.PlanJSON
+		if req.PlanJSON != nil {
+			planJSON, err = normalizeJSON(*req.PlanJSON, "{}")
+			if err != nil {
+				return nil, ErrInvalidRequest
+			}
+		}
+		finalReferences := existingReferences
+		finalReferencesPresent := existingReferencesPresent
+		if req.ParadigmReferences != nil {
+			finalReferences = *req.ParadigmReferences
+			finalReferencesPresent = true
+		}
+		planJSON, err = planJSONReplacingParadigmReferences(planJSON, finalReferences, finalReferencesPresent)
 		if err != nil {
 			return nil, ErrInvalidRequest
+		}
+		if finalReferencesPresent {
+			if _, err := s.resolveParadigmReferences(context.Background(), userID, finalReferences); err != nil {
+				return nil, err
+			}
 		}
 		if _, err := s.validateDiagramSetIDsWithRepo(s.repo, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
 			return nil, err

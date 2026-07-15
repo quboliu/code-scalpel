@@ -53,6 +53,7 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 	if restoredRevision == nil {
 		return nil, nil, ErrRevisionNotFound
 	}
+	s.enqueueParadigmExtractionBestEffort(doc.ID, doc.Markdown, doc.Content)
 	return doc, restoredRevision, nil
 }
 
@@ -118,6 +119,6 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 	if err != nil {
 		return nil, nil, err
 	}
-	s.enqueueParadigmExtractionBestEffort(doc.ID)
+	s.enqueueParadigmExtractionBestEffort(doc.ID, doc.Markdown, doc.Content)
 	return &doc, revision, nil
 }

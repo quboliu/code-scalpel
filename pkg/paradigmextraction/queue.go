@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -19,6 +21,9 @@ import (
 // 复活、也不再进入 backfill 候选——否则毒资产（内容永远解析失败等）会被
 // 每个 backfill 周期无限重试，持续烧 LLM 成本。
 const MaxAttempts = 5
+
+// MinimumContentRunes is the shared document/diagram extraction threshold.
+const MinimumContentRunes = 200
 
 var (
 	ErrUnsupportedAssetKind = errors.New("unsupported paradigm extraction asset kind")
@@ -64,6 +69,18 @@ func (q *Queue) enqueue(ctx context.Context, assetKind models.ParadigmAssetKind,
 
 	created := false
 	err := q.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var readyLinks int64
+		if err := tx.Table("paradigm_asset_links AS l").
+			Joins("JOIN paradigms AS p ON p.id = l.paradigm_id").
+			Where("l.asset_kind = ? AND l.asset_id = ? AND l.link_origin = ? AND p.origin = ?",
+				assetKind, assetID, models.ParadigmLinkOriginAuto, models.ParadigmOriginSystem).
+			Count(&readyLinks).Error; err != nil {
+			return err
+		}
+		if readyLinks > 0 {
+			return nil
+		}
+
 		var active models.ParadigmExtractionJob
 		err := tx.Where("asset_kind = ? AND asset_id = ? AND status IN ?",
 			assetKind, assetID, activeStatuses()).
@@ -238,7 +255,11 @@ func (q *Queue) EnqueueMissingSystemParadigms(ctx context.Context, limit int) (i
 			FROM documents AS d
 			LEFT JOIN paradigm_extraction_jobs AS j
 			  ON j.asset_kind = 'document' AND j.asset_id = d.id
-			WHERE NOT EXISTS (
+			WHERE LENGTH(CASE
+				WHEN TRIM(COALESCE(d.markdown, '')) <> '' THEN d.markdown
+				ELSE COALESCE(CAST(d.content AS TEXT), '')
+			END) >= ?
+			AND NOT EXISTS (
 				SELECT 1
 				FROM paradigm_asset_links AS l
 				JOIN paradigms AS p ON p.id = l.paradigm_id
@@ -261,7 +282,8 @@ func (q *Queue) EnqueueMissingSystemParadigms(ctx context.Context, limit int) (i
 			FROM diagram_sets AS ds
 			LEFT JOIN paradigm_extraction_jobs AS j
 			  ON j.asset_kind = 'diagram' AND j.asset_id = ds.id
-			WHERE NOT EXISTS (
+			WHERE LENGTH(COALESCE(ds.source, '')) >= ?
+			AND NOT EXISTS (
 				SELECT 1
 				FROM paradigm_asset_links AS l
 				JOIN paradigms AS p ON p.id = l.paradigm_id
@@ -283,7 +305,12 @@ func (q *Queue) EnqueueMissingSystemParadigms(ctx context.Context, limit int) (i
 		ORDER BY CASE WHEN last_job_at IS NULL THEN 0 ELSE 1 END,
 		         last_job_at ASC, asset_kind, asset_id
 		LIMIT ?`
-	if err := q.db.WithContext(ctx).Raw(query, MaxAttempts, MaxAttempts, limit).Scan(&missing).Error; err != nil {
+	if err := q.db.WithContext(ctx).Raw(
+		query,
+		MinimumContentRunes, MaxAttempts,
+		MinimumContentRunes, MaxAttempts,
+		limit,
+	).Scan(&missing).Error; err != nil {
 		return 0, err
 	}
 
@@ -298,6 +325,21 @@ func (q *Queue) EnqueueMissingSystemParadigms(ctx context.Context, limit int) (i
 		}
 	}
 	return enqueued, nil
+}
+
+// DocumentContentEligible mirrors the extractor's markdown-first input rule
+// and measures Unicode code points rather than UTF-8 bytes.
+func DocumentContentEligible(markdown, content string) bool {
+	if strings.TrimSpace(markdown) == "" {
+		markdown = content
+	}
+	return utf8.RuneCountInString(markdown) >= MinimumContentRunes
+}
+
+// DiagramContentEligible measures the persisted diagram source in Unicode
+// code points rather than UTF-8 bytes.
+func DiagramContentEligible(source string) bool {
+	return utf8.RuneCountInString(source) >= MinimumContentRunes
 }
 
 func supportedAssetKind(kind models.ParadigmAssetKind) bool {

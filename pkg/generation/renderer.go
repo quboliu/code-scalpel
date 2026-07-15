@@ -159,6 +159,7 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 		"context_item_count":         len(items),
 		"model_provider":             selection.Provider,
 		"model_name":                 selection.Model,
+		"resolved_references":        execData.ParadigmReferences.ResolvedReferences,
 	}
 
 	return items, contextPlan, nil

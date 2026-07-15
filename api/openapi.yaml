@@ -6,7 +6,7 @@ info:
     Code Scalpel 平台 HTTP API 的契约单一真源（single source of truth）。
 
     范围说明：本 spec 当前覆盖 **auth + codeset/project 核心 +
-    paradigm 双链 S1**，作为「契约优先」管线的端到端范式。其余端点仍为机械尾，按
+    paradigm 双链 S1 + S4a 合参消费链**，作为「契约优先」管线的端到端范式。其余端点仍为机械尾，按
     docs/api/README.md 的迁移路径逐个纳入——新增端点先改本 spec，前端 `npm run
     gen:api` 重新生成类型，CI 漂移门守住同步。
 
@@ -435,6 +435,205 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /doc-creation/plans:
+    post:
+      operationId: createDocCreationPlan
+      summary: 创建文档生成计划
+      description: 参照契约在 owner 校验后持久化到 plan_json.paradigm_references。
+      tags: [doc-creation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDocCreationPlanRequest"
+      responses:
+        "201":
+          description: 计划已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocCreationPlan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /doc-creation/plans/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: updateDocCreationPlan
+      summary: 更新文档生成计划
+      description: 省略 paradigm_references 保留旧值；显式空数组清空。
+      tags: [doc-creation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDocCreationPlanRequest"
+      responses:
+        "200":
+          description: 更新后的计划
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocCreationPlan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /doc-creation/plans/{id}/generate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: generateDocCreationPlan
+      summary: 执行文档生成计划
+      description: 每次从 plan_json 重读参照并重做 owner 校验，然后注入独立的「参照章法」分节。
+      tags: [doc-creation]
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: 文档 proposal 已生成
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GenerateDocCreationPlanResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /doc-creation/proposals/{id}/trace:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getDocCreationProposalTrace
+      summary: 获取文档 proposal 生成轨迹
+      tags: [doc-creation]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 轨迹与当次解析参照
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocCreationProposalTrace" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /projects/{id}/generation/runs:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: codeset ID。
+        schema: { type: string, format: uuid }
+    post:
+      operationId: createGenerationRun
+      summary: 创建直接文档或图表生成 run
+      description: 顶层 paradigm_references 是唯一可信来源；入队前同步做 owner 校验。
+      tags: [generation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateGenerationRunRequest" }
+      responses:
+        "201":
+          description: run 已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GenerationRun" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /generation/runs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getGenerationRun
+      summary: 获取生成 run 详情
+      description: worker 执行时重解析的快照位于 context_plan.resolved_references。
+      tags: [generation]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: run 详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GenerationRun" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /draw-agent/chat:
+    post:
+      operationId: streamDrawAgentChat
+      summary: 发起 DrawAgent SSE 对话
+      description: 在写 SSE headers 前解析参照；非法契约返 400，越权或不存在返 404。
+      tags: [draw-agent]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DrawAgentChatRequest" }
+      responses:
+        "200":
+          description: 事件流；references.resolved 事件携带当轮解析快照。
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /draw-agent/conversations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getDrawAgentConversation
+      summary: 获取 DrawAgent 会话详情
+      description: resolved_references 投影最后一个 user turn 的解析快照。
+      tags: [draw-agent]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 会话与回放消息
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DrawAgentConversationDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 components:
   securitySchemes:
     bearerAuth:
@@ -555,6 +754,192 @@ components:
     ParadigmLinkOrigin:
       type: string
       enum: [auto, manual, fusion-inherit]
+    ParadigmReference:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, id]
+          properties:
+            kind: { type: string, enum: [paradigm] }
+            asset_kind:
+              $ref: "#/components/schemas/ParadigmAssetKind"
+            id: { type: string, format: uuid }
+        - type: object
+          additionalProperties: false
+          required: [kind, asset_kind, id]
+          properties:
+            kind: { type: string, enum: [asset] }
+            asset_kind:
+              $ref: "#/components/schemas/ParadigmAssetKind"
+            id: { type: string, format: uuid }
+      discriminator:
+        propertyName: kind
+    ResolvedReferenceViaAsset:
+      type: object
+      additionalProperties: false
+      required: [asset_kind, id]
+      properties:
+        asset_kind:
+          $ref: "#/components/schemas/ParadigmAssetKind"
+        id: { type: string, format: uuid }
+    ResolvedParadigmReference:
+      type: object
+      additionalProperties: false
+      required: [paradigm_id, title, origin, latest_version_no]
+      properties:
+        paradigm_id: { type: string, format: uuid }
+        title: { type: string }
+        origin:
+          $ref: "#/components/schemas/ParadigmOrigin"
+        latest_version_no:
+          type: integer
+          minimum: 0
+          description: 最近冻结版号；无冻结版时为 0，绝不拟造草稿版号。
+        via_asset:
+          $ref: "#/components/schemas/ResolvedReferenceViaAsset"
+        truncated: { type: boolean }
+    CreateDocCreationPlanRequest:
+      type: object
+      required: [goal]
+      properties:
+        goal: { type: string, minLength: 1 }
+        target_document_id: { type: string, format: uuid }
+        output_language: { type: string }
+        source_project_ids:
+          type: array
+          items: { type: string, format: uuid }
+        document_template_version_id: { type: string, format: uuid }
+        apply_mode: { type: string }
+        web_policy: { type: string }
+        operation_intent: { type: string }
+        plan_json: { type: object, additionalProperties: true }
+        paradigm_references:
+          type: array
+          items: { $ref: "#/components/schemas/ParadigmReference" }
+    UpdateDocCreationPlanRequest:
+      type: object
+      properties:
+        goal: { type: string, minLength: 1 }
+        target_document_id: { type: string, format: uuid }
+        output_language: { type: string }
+        source_project_ids:
+          type: array
+          items: { type: string, format: uuid }
+        document_template_version_id: { type: string, format: uuid }
+        apply_mode: { type: string }
+        web_policy: { type: string }
+        operation_intent: { type: string }
+        plan_json: { type: object, additionalProperties: true }
+        paradigm_references:
+          type: array
+          items: { $ref: "#/components/schemas/ParadigmReference" }
+    DocCreationPlan:
+      type: object
+      additionalProperties: true
+      required: [id, user_id, status, goal, plan_json]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        status: { type: string }
+        goal: { type: string }
+        plan_json:
+          type: object
+          additionalProperties: true
+          properties:
+            paradigm_references:
+              type: array
+              items: { $ref: "#/components/schemas/ParadigmReference" }
+    GenerateDocCreationPlanResponse:
+      type: object
+      additionalProperties: true
+      required: [plan, document, proposal, resolved_references]
+      properties:
+        plan: { $ref: "#/components/schemas/DocCreationPlan" }
+        document: { type: object, additionalProperties: true }
+        proposal: { type: object, additionalProperties: true }
+        resolved_references:
+          type: array
+          items: { $ref: "#/components/schemas/ResolvedParadigmReference" }
+    DocCreationProposalTrace:
+      type: object
+      additionalProperties: true
+      required: [proposal, steps, events, edges, evidence_refs, resolved_references]
+      properties:
+        proposal: { type: object, additionalProperties: true }
+        steps: { type: array, items: { type: object, additionalProperties: true } }
+        events: { type: array, items: { type: object, additionalProperties: true } }
+        edges: { type: array, items: { type: object, additionalProperties: true } }
+        evidence_refs: { type: array, items: {} }
+        resolved_references:
+          type: array
+          items: { $ref: "#/components/schemas/ResolvedParadigmReference" }
+    CreateGenerationRunRequest:
+      type: object
+      required: [mode, target_kind, diagram_set_id, diagram_set_version_id]
+      properties:
+        mode: { type: string, enum: [document, diagram] }
+        target_kind: { type: string, minLength: 1, maxLength: 64 }
+        diagram_set_id: { type: string, format: uuid }
+        diagram_set_version_id: { type: string, format: uuid }
+        reference_document_ids:
+          type: array
+          maxItems: 5
+          items: { type: string, format: uuid }
+        source_job_id: { type: string, format: uuid }
+        output_language: { type: string, enum: [zh, en] }
+        model_provider: { type: string, maxLength: 64 }
+        model_name: { type: string, maxLength: 128 }
+        request_config: { type: object, additionalProperties: true }
+        paradigm_references:
+          type: array
+          items: { $ref: "#/components/schemas/ParadigmReference" }
+    GenerationContextPlan:
+      type: object
+      additionalProperties: true
+      properties:
+        resolved_references:
+          type: array
+          items: { $ref: "#/components/schemas/ResolvedParadigmReference" }
+    GenerationRun:
+      type: object
+      additionalProperties: true
+      required: [id, project_id, requested_by, mode, target_kind, status, context_plan]
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        requested_by: { type: string, format: uuid }
+        mode: { type: string, enum: [document, diagram] }
+        target_kind: { type: string }
+        status: { type: string }
+        request_config: { type: object, additionalProperties: true }
+        context_plan:
+          $ref: "#/components/schemas/GenerationContextPlan"
+    DrawAgentChatRequest:
+      type: object
+      required: [engine, message]
+      properties:
+        engine: { type: string }
+        chart_type: { type: string }
+        source: { type: string }
+        message: { type: string }
+        project_id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        diagram_set_id: { type: string, format: uuid }
+        paradigm_references:
+          type: array
+          items: { $ref: "#/components/schemas/ParadigmReference" }
+    DrawAgentConversationDetail:
+      type: object
+      additionalProperties: false
+      required: [conversation, messages, resolved_references]
+      properties:
+        conversation: { type: object, additionalProperties: true }
+        messages:
+          type: array
+          items: { type: object, additionalProperties: true }
+        resolved_references:
+          type: array
+          items: { $ref: "#/components/schemas/ResolvedParadigmReference" }
     CreateParadigmRequest:
       type: object
       additionalProperties: false

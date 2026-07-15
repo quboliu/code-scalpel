@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 // CreateGenerationRunRequest represents a request to create a generation run.
@@ -13,16 +14,17 @@ import (
 // diagram_set_version_id; reference_document_ids is the D3 doc-as-context list
 // (up to 5 documents attached as supplementary prompt context).
 type CreateGenerationRunRequest struct {
-	Mode                 string          `json:"mode" binding:"required,oneof=document diagram"`
-	TargetKind           string          `json:"target_kind" binding:"required,min=1,max=64"`
-	DiagramSetID         string          `json:"diagram_set_id" binding:"required,uuid"`
-	DiagramSetVersionID  string          `json:"diagram_set_version_id" binding:"required,uuid"`
-	ReferenceDocumentIDs []string        `json:"reference_document_ids" binding:"omitempty,max=5,dive,uuid"`
-	SourceJobID          *string         `json:"source_job_id" binding:"omitempty,uuid"`
-	OutputLanguage       string          `json:"output_language" binding:"omitempty,oneof=zh en"`
-	ModelProvider        string          `json:"model_provider" binding:"omitempty,max=64"`
-	ModelName            string          `json:"model_name" binding:"omitempty,max=128"`
-	RequestConfig        json.RawMessage `json:"request_config"`
+	Mode                 string                        `json:"mode" binding:"required,oneof=document diagram"`
+	TargetKind           string                        `json:"target_kind" binding:"required,min=1,max=64"`
+	DiagramSetID         string                        `json:"diagram_set_id" binding:"required,uuid"`
+	DiagramSetVersionID  string                        `json:"diagram_set_version_id" binding:"required,uuid"`
+	ReferenceDocumentIDs []string                      `json:"reference_document_ids" binding:"omitempty,max=5,dive,uuid"`
+	SourceJobID          *string                       `json:"source_job_id" binding:"omitempty,uuid"`
+	OutputLanguage       string                        `json:"output_language" binding:"omitempty,oneof=zh en"`
+	ModelProvider        string                        `json:"model_provider" binding:"omitempty,max=64"`
+	ModelName            string                        `json:"model_name" binding:"omitempty,max=128"`
+	RequestConfig        json.RawMessage               `json:"request_config"`
+	ParadigmReferences   []paradigmreference.Reference `json:"paradigm_references,omitempty"`
 }
 
 // GenerationRunResponse represents a generation run in API responses.

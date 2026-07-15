@@ -26,7 +26,7 @@ func (s *Service) CreateDocument(userID uuid.UUID, req CreateDocumentRequest) (*
 	if err != nil {
 		return nil, nil, err
 	}
-	s.enqueueParadigmExtractionBestEffort(doc.ID)
+	s.enqueueParadigmExtractionBestEffort(doc.ID, doc.Markdown, doc.Content)
 
 	// 后台异步生成 AI 摘要（保存不被阻塞，见 ADR 0010）。
 	s.maybeRefreshDocumentSummary(doc)
@@ -138,6 +138,9 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 		if err != nil {
 			return nil, nil, err
 		}
+	}
+	if req.Markdown != nil || req.Content != nil {
+		s.enqueueParadigmExtractionBestEffort(doc.ID, doc.Markdown, doc.Content)
 	}
 	// markdown 变化时后台重生成 AI 摘要（gate 内哈希门控，改标题不触发）。
 	s.maybeRefreshDocumentSummary(doc)

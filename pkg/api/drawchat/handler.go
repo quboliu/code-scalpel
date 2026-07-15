@@ -2,12 +2,14 @@ package drawchat
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 // Handler exposes one POST endpoint: /api/v1/draw-agent/chat.
@@ -53,6 +55,19 @@ func (h *Handler) Chat(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	prepared, err := h.service.PrepareParadigmReferences(c.Request.Context(), userID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, paradigmreference.ErrInvalidReference):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, paradigmreference.ErrReferenceNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "paradigm reference not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to resolve paradigm references"})
+		}
+		return
+	}
+	req = prepared
 
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")

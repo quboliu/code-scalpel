@@ -61,12 +61,13 @@ func (h *Handler) GetProposalTrace(c *gin.Context) {
 		edgeResponses[i] = toTraceEdgeResponse(&edges[i])
 	}
 	c.JSON(http.StatusOK, ProposalTraceResponse{
-		Proposal:     toProposalResponse(proposal),
-		Session:      toTraceSessionResponse(session),
-		Steps:        stepResponses,
-		Events:       eventResponses,
-		Edges:        edgeResponses,
-		EvidenceRefs: rawOrDefault(proposal.EvidenceRefs, "[]"),
+		Proposal:           toProposalResponse(proposal),
+		Session:            toTraceSessionResponse(session),
+		Steps:              stepResponses,
+		Events:             eventResponses,
+		Edges:              edgeResponses,
+		EvidenceRefs:       rawOrDefault(proposal.EvidenceRefs, "[]"),
+		ResolvedReferences: resolvedReferencesFromProposalPatch(proposal.PatchJSON),
 	})
 }
 

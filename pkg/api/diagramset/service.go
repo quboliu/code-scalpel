@@ -89,7 +89,7 @@ func (s *Service) WithIndexer(q *diagramsets.Queue) *Service {
 }
 
 // WithParadigmExtractionEnqueuer wires the best-effort system-paradigm
-// extraction hook used by diagram creation paths.
+// extraction hook used by eligible diagram content-save paths.
 func (s *Service) WithParadigmExtractionEnqueuer(enqueuer paradigmextraction.Enqueuer) *Service {
 	s.paradigmExtractionEnqueuer = enqueuer
 	return s
@@ -268,7 +268,7 @@ func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.
 	if err := s.repo.CreateDiagramSet(context.Background(), &row); err != nil {
 		return nil, err
 	}
-	s.enqueueParadigmExtractionBestEffort(row.ID)
+	s.enqueueParadigmExtractionBestEffort(row.ID, row.Source)
 	if err := s.replaceUserTags(row.ID, req.Tags); err != nil {
 		return nil, err
 	}
@@ -316,6 +316,9 @@ func (s *Service) Update(userID, id uuid.UUID, req UpdateDiagramSetRequest) (*mo
 		if err := s.repo.UpdateDiagramSetFields(context.Background(), row, updates); err != nil {
 			return nil, err
 		}
+	}
+	if req.Source != nil {
+		s.enqueueParadigmExtractionBestEffort(id, *req.Source)
 	}
 	if req.Tags != nil {
 		if err := s.replaceUserTags(id, *req.Tags); err != nil {
@@ -429,7 +432,7 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 	}
 
 	s.enqueueReindexBestEffort(newRow.ID)
-	s.enqueueParadigmExtractionBestEffort(newRow.ID)
+	s.enqueueParadigmExtractionBestEffort(newRow.ID, newRow.Source)
 	return s.Get(userID, newRow.ID)
 }
 
@@ -745,8 +748,8 @@ func (s *Service) enqueueReindexBestEffort(id uuid.UUID) {
 	}
 }
 
-func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID) {
-	if s.paradigmExtractionEnqueuer == nil {
+func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID, source string) {
+	if s.paradigmExtractionEnqueuer == nil || !paradigmextraction.DiagramContentEligible(source) {
 		return
 	}
 	if err := s.paradigmExtractionEnqueuer.Enqueue(context.Background(), models.ParadigmAssetKindDiagram, id); err != nil {

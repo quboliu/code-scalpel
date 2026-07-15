@@ -15,23 +15,29 @@ import (
 func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*models.DocCreationPlan, *models.Document, *models.DocumentRevision, *models.DocumentChangeProposal, error) {
 	var agentResult *DocAgentResult
 	var result generatePlanWithRepoResult
+	request, err := s.prepareDocAgentRequest(userID, planID)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	expectedPlan := snapshotPlanForGeneration(request.Plan)
 
 	if s.docAgentRunner != nil {
-		req, err := s.prepareDocAgentRequest(userID, planID)
+		agentResult, err = s.docAgentRunner.RunDocCreation(ctx, *request)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
-		agentResult, err = s.docAgentRunner.RunDocCreation(ctx, *req)
-		if err != nil {
-			return nil, nil, nil, nil, err
+		if agentResult != nil {
+			agentResult.ParadigmReferenceContext = request.ParadigmReferenceContext
 		}
 	}
 
-	err := s.repo.WithinTx(context.Background(), func(tx Repository) error {
+	err = s.repo.WithinTx(context.Background(), func(tx Repository) error {
 		generated, err := s.generatePlanWithRepo(tx, generatePlanWithRepoInput{
-			userID:      userID,
-			planID:      planID,
-			agentResult: agentResult,
+			userID:                   userID,
+			planID:                   planID,
+			expectedPlan:             expectedPlan,
+			agentResult:              agentResult,
+			paradigmReferenceContext: request.ParadigmReferenceContext,
 		})
 		if err != nil {
 			return err
@@ -42,8 +48,8 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	if result.createdDocument {
-		s.enqueueParadigmExtractionBestEffort(result.doc.ID)
+	if result.createdDocument || result.proposal.Status == models.DocumentProposalStatusApplied {
+		s.enqueueParadigmExtractionBestEffort(result.doc.ID, result.doc.Markdown, result.doc.Content)
 	}
 	return result.plan, result.doc, result.currentRevision, &result.proposal, nil
 }

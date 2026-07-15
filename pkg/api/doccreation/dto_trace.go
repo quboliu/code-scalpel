@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 type DocCreationTraceSessionResponse struct {
@@ -67,12 +68,13 @@ type DocCreationTraceEdgeResponse struct {
 }
 
 type ProposalTraceResponse struct {
-	Proposal     DocumentChangeProposalResponse   `json:"proposal"`
-	Session      *DocCreationTraceSessionResponse `json:"session,omitempty"`
-	Steps        []DocCreationTraceStepResponse   `json:"steps"`
-	Events       []DocCreationTraceEventResponse  `json:"events"`
-	Edges        []DocCreationTraceEdgeResponse   `json:"edges"`
-	EvidenceRefs json.RawMessage                  `json:"evidence_refs"`
+	Proposal           DocumentChangeProposalResponse        `json:"proposal"`
+	Session            *DocCreationTraceSessionResponse      `json:"session,omitempty"`
+	Steps              []DocCreationTraceStepResponse        `json:"steps"`
+	Events             []DocCreationTraceEventResponse       `json:"events"`
+	Edges              []DocCreationTraceEdgeResponse        `json:"edges"`
+	EvidenceRefs       json.RawMessage                       `json:"evidence_refs"`
+	ResolvedReferences []paradigmreference.ResolvedReference `json:"resolved_references"`
 }
 
 func toTraceSessionResponse(s *models.AgentSession) *DocCreationTraceSessionResponse {

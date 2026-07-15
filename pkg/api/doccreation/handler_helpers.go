@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 func currentUserID(c *gin.Context) (uuid.UUID, bool) {
@@ -30,7 +31,7 @@ func parseIDParam(c *gin.Context, name, message string) (uuid.UUID, bool) {
 
 func writeServiceError(c *gin.Context, err error, fallback string) {
 	switch {
-	case errors.Is(err, ErrInvalidRequest):
+	case errors.Is(err, ErrInvalidRequest), errors.Is(err, paradigmreference.ErrInvalidReference):
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request", Details: err.Error()})
 	case errors.Is(err, ErrForbidden):
 		c.JSON(http.StatusForbidden, ErrorResponse{Error: "Forbidden"})
@@ -52,8 +53,12 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source project not found"})
 	case errors.Is(err, ErrDiagramSetNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
+	case errors.Is(err, paradigmreference.ErrReferenceNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Paradigm reference not found"})
 	case errors.Is(err, ErrRevisionNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Revision not found"})
+	case errors.Is(err, ErrPlanChangedDuringGeneration):
+		c.JSON(http.StatusConflict, ErrorResponse{Error: "Plan changed during generation; retry with the latest plan"})
 	case errors.Is(err, ErrProposalConflict):
 		c.JSON(http.StatusConflict, ErrorResponse{Error: "Proposal conflicts with the current document revision"})
 	case errors.Is(err, ErrProposalFinalized):

@@ -168,6 +168,7 @@ func (s *Service) CreateVersion(
 	if err != nil {
 		return nil, err
 	}
+	s.enqueueParadigmExtractionBestEffort(diagramSetID, req.TemplateBody)
 	return &created, nil
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/authz"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
 )
 
@@ -39,9 +40,16 @@ var (
 
 // Service handles generation run business logic.
 type Service struct {
-	repo          Repository
-	cfg           config.GenerationConfig
-	runtimeConfig *runtimeconfig.Store
+	repo                      Repository
+	cfg                       config.GenerationConfig
+	runtimeConfig             *runtimeconfig.Store
+	paradigmReferenceResolver ParadigmReferenceResolver
+}
+
+// ParadigmReferenceResolver validates owner-scoped S4a references and resolves
+// the current paradigm bodies used later by the asynchronous worker.
+type ParadigmReferenceResolver interface {
+	Resolve(context.Context, uuid.UUID, []paradigmreference.Reference) (paradigmreference.Result, error)
 }
 
 // NewService creates a new generation service.
@@ -52,6 +60,13 @@ func NewService(repo Repository, cfg config.GenerationConfig) *Service {
 // WithRuntimeConfig makes new generation runs default to the active runtime config.
 func (s *Service) WithRuntimeConfig(store *runtimeconfig.Store) *Service {
 	s.runtimeConfig = store
+	return s
+}
+
+// WithParadigmReferenceResolver enables fail-closed validation for direct
+// generation requests carrying paradigm references.
+func (s *Service) WithParadigmReferenceResolver(resolver ParadigmReferenceResolver) *Service {
+	s.paradigmReferenceResolver = resolver
 	return s
 }
 
@@ -100,6 +115,10 @@ func (s *Service) CreateRun(projectID, userID uuid.UUID, req CreateGenerationRun
 	}
 
 	requestConfig, err := normalizeJSON(req.RequestConfig, "{}")
+	if err != nil {
+		return nil, err
+	}
+	requestConfig, err = s.validateAndMergeParadigmReferences(ctx, userID, requestConfig, req.ParadigmReferences)
 	if err != nil {
 		return nil, err
 	}
@@ -513,6 +532,44 @@ func normalizeJSON(raw json.RawMessage, fallback string) (string, error) {
 	}
 
 	return string(normalized), nil
+}
+
+func (s *Service) validateAndMergeParadigmReferences(ctx context.Context, ownerID uuid.UUID, raw string, refs []paradigmreference.Reference) (string, error) {
+	if len(refs) == 0 {
+		// request_config is user-controlled too. Remove a nested field with the
+		// same name so it cannot bypass the synchronous owner check on the
+		// top-level request contract and surface only when the worker starts.
+		payload := map[string]json.RawMessage{}
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil || payload == nil {
+			return raw, nil
+		}
+		if _, exists := payload["paradigm_references"]; !exists {
+			return raw, nil
+		}
+		delete(payload, "paradigm_references")
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			return "", ErrInvalidJSONPayload
+		}
+		return string(encoded), nil
+	}
+	if s.paradigmReferenceResolver == nil {
+		return "", errors.New("paradigm reference resolver is not configured")
+	}
+	if _, err := s.paradigmReferenceResolver.Resolve(ctx, ownerID, refs); err != nil {
+		return "", err
+	}
+
+	payload := map[string]any{}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil || payload == nil {
+		return "", ErrInvalidJSONPayload
+	}
+	payload["paradigm_references"] = refs
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return "", ErrInvalidJSONPayload
+	}
+	return string(encoded), nil
 }
 
 func mergeRevisionRequestConfig(raw string, artifactID uuid.UUID, comment string) (string, error) {

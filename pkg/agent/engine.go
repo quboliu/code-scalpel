@@ -15,6 +15,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 // sessionToResult converts an AgentSession model to a SessionResult.
@@ -879,6 +880,8 @@ type DrawChatParams struct {
 	Images       []generationruntime.ImagePart
 	SystemPrompt string   // draw domain system prompt (engine cheatsheet + paradigm + command)
 	AllowedTools []string // drawtools whitelist (DrawAgent skill allowed_tools)
+	// ResolvedReferences is the exact S4a snapshot exposed to the UI and prompt.
+	ResolvedReferences []paradigmreference.ResolvedReference
 }
 
 // RunDrawChat routes the Draw surface's AI chat into the unified store-backed
@@ -935,10 +938,11 @@ func (e *Engine) RunDrawChat(ctx context.Context, p DrawChatParams, options map[
 	}
 
 	inputJSON := marshalJSON(map[string]any{
-		"query":       p.Query,
-		"engine":      p.Engine,
-		"image_count": len(p.Images),
-		"options":     options,
+		"query":               p.Query,
+		"engine":              p.Engine,
+		"image_count":         len(p.Images),
+		"options":             options,
+		"resolved_references": p.ResolvedReferences,
 	})
 
 	session, err := e.store.CreateSession(nil, p.UserID, "draw", "free", inputJSON)

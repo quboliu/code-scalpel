@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 // Handler handles generation run HTTP requests.
@@ -72,6 +73,10 @@ func (h *Handler) CreateRun(c *gin.Context) {
 			c.JSON(http.StatusConflict, ErrorResponse{Error: "Generation provider is not configured"})
 		case errors.Is(err, ErrInvalidJSONPayload):
 			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid JSON payload in request_config"})
+		case errors.Is(err, paradigmreference.ErrInvalidReference):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid paradigm reference"})
+		case errors.Is(err, paradigmreference.ErrReferenceNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Paradigm reference not found"})
 		default:
 			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to create generation run"})
 		}

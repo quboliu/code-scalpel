@@ -353,6 +353,57 @@ func TestQueueDeduplicatesRevivesAndTracksAttempts(t *testing.T) {
 	}
 }
 
+func TestQueueSuppressesOnlyPipelineOwnedReadyChain(t *testing.T) {
+	tests := []struct {
+		name       string
+		origin     models.ParadigmOrigin
+		linkOrigin models.ParadigmLinkOrigin
+		wantJobs   int64
+	}{
+		{
+			name:       "system auto suppresses",
+			origin:     models.ParadigmOriginSystem,
+			linkOrigin: models.ParadigmLinkOriginAuto,
+			wantJobs:   0,
+		},
+		{
+			name:       "system manual does not suppress",
+			origin:     models.ParadigmOriginSystem,
+			linkOrigin: models.ParadigmLinkOriginManual,
+			wantJobs:   1,
+		},
+		{
+			name:       "user auto does not suppress",
+			origin:     models.ParadigmOriginUser,
+			linkOrigin: models.ParadigmLinkOriginAuto,
+			wantJobs:   1,
+		},
+		{
+			name:       "fusion auto does not suppress",
+			origin:     models.ParadigmOriginFusion,
+			linkOrigin: models.ParadigmLinkOriginAuto,
+			wantJobs:   1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newExtractionTestDB(t)
+			ownerID := uuid.New()
+			documentID := uuid.New()
+			insertExtractionDocument(t, db, documentID, ownerID, "document", strings.Repeat("文", 200))
+			seedParadigmLinkWithOrigins(
+				t, db, ownerID, models.ParadigmAssetKindDocument, documentID, tc.origin, tc.linkOrigin,
+			)
+
+			if err := NewQueue(db).Enqueue(context.Background(), models.ParadigmAssetKindDocument, documentID); err != nil {
+				t.Fatal(err)
+			}
+			assertTableCount(t, db, "paradigm_extraction_jobs", tc.wantJobs)
+		})
+	}
+}
+
 func TestQueueRecoversStaleProcessingLease(t *testing.T) {
 	db := newExtractionTestDB(t)
 	q := NewQueue(db)
@@ -389,10 +440,10 @@ func TestBackfillPrioritizesNeverAttemptedAssetsAndSkipsReadyAssets(t *testing.T
 	secondID := uuid.MustParse("00000000-0000-0000-0000-000000000002")
 	readyID := uuid.MustParse("00000000-0000-0000-0000-000000000003")
 	manualOnlyID := uuid.MustParse("00000000-0000-0000-0000-000000000004")
-	insertExtractionDocument(t, db, firstID, ownerID, "first", "# first")
-	insertExtractionDocument(t, db, secondID, ownerID, "second", "# second")
-	insertExtractionDocument(t, db, readyID, ownerID, "ready", "# ready")
-	insertExtractionDocument(t, db, manualOnlyID, ownerID, "manual", "# manual")
+	insertExtractionDocument(t, db, firstID, ownerID, "first", strings.Repeat("一", 200))
+	insertExtractionDocument(t, db, secondID, ownerID, "second", strings.Repeat("二", 200))
+	insertExtractionDocument(t, db, readyID, ownerID, "ready", strings.Repeat("就", 200))
+	insertExtractionDocument(t, db, manualOnlyID, ownerID, "manual", strings.Repeat("手", 200))
 	seedSystemParadigmLink(t, db, ownerID, models.ParadigmAssetKindDocument, readyID, false)
 	seedSystemParadigmLinkWithOrigin(
 		t, db, ownerID, models.ParadigmAssetKindDocument, manualOnlyID, false, models.ParadigmLinkOriginManual,
@@ -428,6 +479,50 @@ func TestBackfillPrioritizesNeverAttemptedAssetsAndSkipsReadyAssets(t *testing.T
 		t.Fatalf("manual system link incorrectly suppressed backfill: claimed = %#v err %v", claimed, err)
 	}
 	assertTableCount(t, db, "paradigm_extraction_jobs", 3)
+}
+
+func TestBackfillEnqueuesOnlyAssetsMeetingUnicodeContentThreshold(t *testing.T) {
+	db := newExtractionTestDB(t)
+	q := NewQueue(db)
+	ctx := context.Background()
+	ownerID := uuid.New()
+	document199ID := uuid.New()
+	document200ID := uuid.New()
+	documentFallback200ID := uuid.New()
+	diagram199ID := uuid.New()
+	diagram200ID := uuid.New()
+	insertExtractionDocument(t, db, document199ID, ownerID, "document 199", strings.Repeat("文", 199))
+	insertExtractionDocument(t, db, document200ID, ownerID, "document 200", strings.Repeat("文", 200))
+	insertExtractionDocument(t, db, documentFallback200ID, ownerID, "document content 200", "")
+	content200, err := json.Marshal(strings.Repeat("内", 198))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE documents SET content = ? WHERE id IN ?", string(content200), []uuid.UUID{document199ID, documentFallback200ID}).Error; err != nil {
+		t.Fatal(err)
+	}
+	insertExtractionDiagram(t, db, diagram199ID, ownerID, "diagram 199", "mermaid", strings.Repeat("图", 199))
+	insertExtractionDiagram(t, db, diagram200ID, ownerID, "diagram 200", "mermaid", strings.Repeat("图", 200))
+
+	count, err := q.EnqueueMissingSystemParadigms(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Fatalf("backfill count = %d, want 3", count)
+	}
+
+	var jobs []models.ParadigmExtractionJob
+	if err := db.Order("asset_kind, asset_id").Find(&jobs).Error; err != nil {
+		t.Fatal(err)
+	}
+	got := map[uuid.UUID]bool{}
+	for _, job := range jobs {
+		got[job.AssetID] = true
+	}
+	if !got[document200ID] || !got[documentFallback200ID] || !got[diagram200ID] || got[document199ID] || got[diagram199ID] {
+		t.Fatalf("backfilled asset ids = %#v", got)
+	}
 }
 
 func TestDispatcherBackfillDisabledSkipsEnqueue(t *testing.T) {
@@ -651,9 +746,11 @@ func TestDispatcherMarksSuccessAndUserEditedSkip(t *testing.T) {
 		ownerID := uuid.New()
 		documentID := uuid.New()
 		insertExtractionDocument(t, db, documentID, ownerID, "title", "# body")
-		seedSystemParadigmLink(t, db, ownerID, models.ParadigmAssetKindDocument, documentID, true)
 		q := NewQueue(db)
 		_ = q.Enqueue(context.Background(), models.ParadigmAssetKindDocument, documentID)
+		// The ready chain appears after the job was queued; the extractor still
+		// has to protect the user-edited paradigm when it claims stale work.
+		seedSystemParadigmLink(t, db, ownerID, models.ParadigmAssetKindDocument, documentID, true)
 		provider := &fakeCompletionProvider{available: true, content: "unused"}
 		d := NewDispatcher(DispatcherConfig{Queue: q, Extractor: NewExtractor(db, provider, "model"), Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), HeartbeatInterval: time.Hour})
 		d.drainOnce(context.Background(), d.cfg.Logger)
@@ -789,6 +886,16 @@ func seedSystemParadigmLink(t *testing.T, db *gorm.DB, ownerID uuid.UUID, kind m
 
 func seedSystemParadigmLinkWithOrigin(t *testing.T, db *gorm.DB, ownerID uuid.UUID, kind models.ParadigmAssetKind, assetID uuid.UUID, userEdited bool, linkOrigin models.ParadigmLinkOrigin) *models.Paradigm {
 	t.Helper()
+	return seedParadigmLink(t, db, ownerID, kind, assetID, models.ParadigmOriginSystem, userEdited, linkOrigin)
+}
+
+func seedParadigmLinkWithOrigins(t *testing.T, db *gorm.DB, ownerID uuid.UUID, kind models.ParadigmAssetKind, assetID uuid.UUID, origin models.ParadigmOrigin, linkOrigin models.ParadigmLinkOrigin) *models.Paradigm {
+	t.Helper()
+	return seedParadigmLink(t, db, ownerID, kind, assetID, origin, false, linkOrigin)
+}
+
+func seedParadigmLink(t *testing.T, db *gorm.DB, ownerID uuid.UUID, kind models.ParadigmAssetKind, assetID uuid.UUID, origin models.ParadigmOrigin, userEdited bool, linkOrigin models.ParadigmLinkOrigin) *models.Paradigm {
+	t.Helper()
 	targetKind := models.ParadigmTargetKindDocument
 	var engine *string
 	if kind == models.ParadigmAssetKindDiagram {
@@ -801,7 +908,7 @@ func seedSystemParadigmLinkWithOrigin(t *testing.T, db *gorm.DB, ownerID uuid.UU
 		OwnerID:       ownerID,
 		Visibility:    models.ParadigmVisibilityPrivate,
 		TargetKind:    targetKind,
-		Origin:        models.ParadigmOriginSystem,
+		Origin:        origin,
 		Title:         "system",
 		Summary:       "summary",
 		BodyMarkdown:  "old body",

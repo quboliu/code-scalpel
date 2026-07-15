@@ -37,6 +37,7 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 		}
 		return proposal, nil, doc, err
 	}
+	s.enqueueParadigmExtractionBestEffort(doc.ID, doc.Markdown, doc.Content)
 	return proposal, revision, doc, nil
 }
 

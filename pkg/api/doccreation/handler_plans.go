@@ -100,8 +100,9 @@ func (h *Handler) GeneratePlan(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, GeneratePlanResponse{
-		Plan:     toPlanResponse(plan),
-		Document: toDocumentResponse(doc, revision),
-		Proposal: toProposalResponse(proposal),
+		Plan:               toPlanResponse(plan),
+		Document:           toDocumentResponse(doc, revision),
+		Proposal:           toProposalResponse(proposal),
+		ResolvedReferences: resolvedReferencesFromProposalPatch(proposal.PatchJSON),
 	})
 }

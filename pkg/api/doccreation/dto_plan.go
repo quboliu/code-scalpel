@@ -4,18 +4,20 @@ import (
 	"encoding/json"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 type CreatePlanRequest struct {
-	Goal                      string          `json:"goal" binding:"required"`
-	TargetDocumentID          *string         `json:"target_document_id" binding:"omitempty,uuid"`
-	OutputLanguage            string          `json:"output_language"`
-	SourceProjectIDs          []string        `json:"source_project_ids"`
-	DocumentTemplateVersionID *string         `json:"document_template_version_id" binding:"omitempty,uuid"`
-	ApplyMode                 string          `json:"apply_mode"`
-	WebPolicy                 string          `json:"web_policy"`
-	OperationIntent           string          `json:"operation_intent"`
-	PlanJSON                  json.RawMessage `json:"plan_json"`
+	Goal                      string                        `json:"goal" binding:"required"`
+	TargetDocumentID          *string                       `json:"target_document_id" binding:"omitempty,uuid"`
+	OutputLanguage            string                        `json:"output_language"`
+	SourceProjectIDs          []string                      `json:"source_project_ids"`
+	DocumentTemplateVersionID *string                       `json:"document_template_version_id" binding:"omitempty,uuid"`
+	ApplyMode                 string                        `json:"apply_mode"`
+	WebPolicy                 string                        `json:"web_policy"`
+	OperationIntent           string                        `json:"operation_intent"`
+	PlanJSON                  json.RawMessage               `json:"plan_json"`
+	ParadigmReferences        []paradigmreference.Reference `json:"paradigm_references,omitempty"`
 
 	// SelectionAnchor 是选区精修（replace_range）的文本锚（text_context_v1：
 	// selected_text + prefix/suffix）。前端 docCreation.ts 一直以顶层字段发送，
@@ -37,15 +39,16 @@ type CreatePlanRequest struct {
 }
 
 type UpdatePlanRequest struct {
-	Goal                      *string          `json:"goal"`
-	TargetDocumentID          *string          `json:"target_document_id"`
-	OutputLanguage            *string          `json:"output_language"`
-	SourceProjectIDs          *[]string        `json:"source_project_ids"`
-	DocumentTemplateVersionID *string          `json:"document_template_version_id"`
-	ApplyMode                 *string          `json:"apply_mode"`
-	WebPolicy                 *string          `json:"web_policy"`
-	OperationIntent           *string          `json:"operation_intent"`
-	PlanJSON                  *json.RawMessage `json:"plan_json"`
+	Goal                      *string                        `json:"goal"`
+	TargetDocumentID          *string                        `json:"target_document_id"`
+	OutputLanguage            *string                        `json:"output_language"`
+	SourceProjectIDs          *[]string                      `json:"source_project_ids"`
+	DocumentTemplateVersionID *string                        `json:"document_template_version_id"`
+	ApplyMode                 *string                        `json:"apply_mode"`
+	WebPolicy                 *string                        `json:"web_policy"`
+	OperationIntent           *string                        `json:"operation_intent"`
+	PlanJSON                  *json.RawMessage               `json:"plan_json"`
+	ParadigmReferences        *[]paradigmreference.Reference `json:"paradigm_references"`
 }
 
 type CreatePresetRequest struct {
@@ -137,9 +140,10 @@ type DocCreationPlanResponse struct {
 }
 
 type GeneratePlanResponse struct {
-	Plan     DocCreationPlanResponse        `json:"plan"`
-	Document DocumentResponse               `json:"document"`
-	Proposal DocumentChangeProposalResponse `json:"proposal"`
+	Plan               DocCreationPlanResponse               `json:"plan"`
+	Document           DocumentResponse                      `json:"document"`
+	Proposal           DocumentChangeProposalResponse        `json:"proposal"`
+	ResolvedReferences []paradigmreference.ResolvedReference `json:"resolved_references"`
 }
 
 type ApplyProposalResponse struct {

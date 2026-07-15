@@ -10,6 +10,8 @@
 // as "P6.5 Engine integration").
 package drawchat
 
+import "github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
+
 // Request is the chat protocol body. Mirrors what useDrawAgentChat sends.
 //
 // The shape is forward-compatible with the eventual Engine-based path: when
@@ -43,6 +45,15 @@ type Request struct {
 	// 小资源（图集/范式正文/单篇文档）限额 inline，大资源（codeset）只注句柄。
 	// 加法、向后兼容：老客户端不传则行为不变，仍走 message 内嵌 token 正则兜底。
 	References []Reference `json:"references,omitempty"`
+
+	// ParadigmReferences 是 S4a 合参契约，与既有 Composer 资源
+	// References 分离。asset 引用必须显式带 asset_kind，服务端不探测表。
+	ParadigmReferences []paradigmreference.Reference `json:"paradigm_references,omitempty"`
+
+	// paradigmReferenceResult 由 Handler 在写 SSE headers 前解析，
+	// 保证本轮的 prompt/session/SSE/会话投影共用同一快照。
+	paradigmReferenceResult paradigmreference.Result
+	paradigmReferencesReady bool
 
 	// Command 是本轮的 / 命令调用（arm-the-turn，ADR 0015 §八 / 03 §A.2）。
 	// skill_slug 非空时载入该 skill 的 prompt 拌进本轮 system prompt；

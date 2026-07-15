@@ -129,6 +129,10 @@ type Repository interface {
 	// FindOwnedPlan loads the plan identified by planID scoped to userID.
 	FindOwnedPlan(ctx context.Context, planID, userID uuid.UUID) (*models.DocCreationPlan, error)
 
+	// FindOwnedPlanForUpdate loads and locks the owned plan inside the
+	// caller's transaction so generation cannot race a concurrent edit.
+	FindOwnedPlanForUpdate(ctx context.Context, planID, userID uuid.UUID) (*models.DocCreationPlan, error)
+
 	// FindPlanByID loads a plan by primary key without an ownership scope
 	// (used to reload after a prior owner-scoped write already validated
 	// ownership).

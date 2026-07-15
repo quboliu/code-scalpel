@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
@@ -194,6 +195,18 @@ func (r *gormRepository) CreatePlan(ctx context.Context, plan *models.DocCreatio
 func (r *gormRepository) FindOwnedPlan(ctx context.Context, planID, userID uuid.UUID) (*models.DocCreationPlan, error) {
 	var plan models.DocCreationPlan
 	err := r.db.WithContext(ctx).Where("id = ? AND user_id = ?", planID, userID).First(&plan).Error
+	if err != nil {
+		return nil, err
+	}
+	return &plan, nil
+}
+
+func (r *gormRepository) FindOwnedPlanForUpdate(ctx context.Context, planID, userID uuid.UUID) (*models.DocCreationPlan, error) {
+	var plan models.DocCreationPlan
+	err := r.db.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND user_id = ?", planID, userID).
+		First(&plan).Error
 	if err != nil {
 		return nil, err
 	}

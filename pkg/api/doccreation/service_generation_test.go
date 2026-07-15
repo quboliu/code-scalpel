@@ -13,13 +13,17 @@ import (
 )
 
 type fakeDocAgentRunner struct {
-	result   *DocAgentResult
-	err      error
-	requests []DocAgentRequest
+	result    *DocAgentResult
+	err       error
+	requests  []DocAgentRequest
+	beforeRun func(DocAgentRequest)
 }
 
 func (f *fakeDocAgentRunner) RunDocCreation(_ context.Context, req DocAgentRequest) (*DocAgentResult, error) {
 	f.requests = append(f.requests, req)
+	if f.beforeRun != nil {
+		f.beforeRun(req)
+	}
 	return f.result, f.err
 }
 

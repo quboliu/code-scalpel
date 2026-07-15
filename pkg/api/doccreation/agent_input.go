@@ -92,9 +92,20 @@ func docAgentInput(req DocAgentRequest) map[string]any {
 	}
 
 	prompt = prompt.withFullDocumentPrompt(req.Document, operationIntent)
+	prompt = prompt.withParadigmReferenceGuidance(req.ParadigmReferenceContext.PromptSection)
+	if len(req.ParadigmReferenceContext.ResolvedReferences) > 0 {
+		input["resolved_references"] = req.ParadigmReferenceContext.ResolvedReferences
+	}
 	prompt.applyTo(input)
 
 	return input
+}
+
+func (d docAgentPromptDraft) withParadigmReferenceGuidance(section string) docAgentPromptDraft {
+	if section = strings.TrimSpace(section); section != "" {
+		d.goal += "\n\n---\n\n" + section
+	}
+	return d
 }
 
 type docAgentPromptDraft struct {

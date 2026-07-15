@@ -110,7 +110,7 @@ func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model s
 }
 
 // WithParadigmExtractionEnqueuer wires the best-effort system-paradigm
-// extraction hook used by document creation paths.
+// extraction hook used by eligible document content-save paths.
 func (s *Service) WithParadigmExtractionEnqueuer(enqueuer paradigmextraction.Enqueuer) *Service {
 	s.paradigmExtractionEnqueuer = enqueuer
 	return s
@@ -439,6 +439,7 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 			}
 			existing.Markdown = markdown
 			existing.WordCount = computeWordCount(markdown)
+			s.enqueueParadigmExtractionBestEffort(existing.ID, existing.Markdown, existing.Content)
 		}
 		return existing, nil
 	}
@@ -465,7 +466,7 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 	if err := s.repo.CreateDocument(ctx, &doc); err != nil {
 		return nil, err
 	}
-	s.enqueueParadigmExtractionBestEffort(doc.ID)
+	s.enqueueParadigmExtractionBestEffort(doc.ID, doc.Markdown, doc.Content)
 	doc.HasUnpublishedChanges = true
 	return &doc, nil
 }
@@ -532,7 +533,7 @@ func (s *Service) ForkDocument(userID, srcID uuid.UUID) (*models.Document, error
 	if err := s.repo.CreateDocument(ctx, &newDoc); err != nil {
 		return nil, err
 	}
-	s.enqueueParadigmExtractionBestEffort(newDoc.ID)
+	s.enqueueParadigmExtractionBestEffort(newDoc.ID, newDoc.Markdown, newDoc.Content)
 	newDoc.HasUnpublishedChanges = true
 	return &newDoc, nil
 }
@@ -706,13 +707,13 @@ func (s *Service) CreateDocument(collectionID, userID uuid.UUID, req CreateDocum
 	if err := s.repo.CreateDocument(ctx, &doc); err != nil {
 		return nil, err
 	}
-	s.enqueueParadigmExtractionBestEffort(doc.ID)
+	s.enqueueParadigmExtractionBestEffort(doc.ID, doc.Markdown, doc.Content)
 	doc.HasUnpublishedChanges = true
 	return &doc, nil
 }
 
-func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID) {
-	if s.paradigmExtractionEnqueuer == nil {
+func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID, markdown, content string) {
+	if s.paradigmExtractionEnqueuer == nil || !paradigmextraction.DocumentContentEligible(markdown, content) {
 		return
 	}
 	if err := s.paradigmExtractionEnqueuer.Enqueue(context.Background(), models.ParadigmAssetKindDocument, id); err != nil {
@@ -1053,6 +1054,9 @@ func (s *Service) UpdateDocument(documentID, userID uuid.UUID, req UpdateDocumen
 		return nil, err
 	}
 	doc = reloaded
+	if req.Markdown != nil || req.Content != nil {
+		s.enqueueParadigmExtractionBestEffort(doc.ID, doc.Markdown, doc.Content)
+	}
 
 	// 双向绑定回写：本文档由 codeset space 文件接入（source_space_item_id 非空）
 	// 且本次改了 markdown → 把新内容回写成 space 文件的新 revision。

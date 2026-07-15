@@ -96,7 +96,7 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 		"You generate high-signal software knowledge artifacts for Code Scalpel.",
 		"Return markdown only. Do not wrap the output in code fences.",
 		fmt.Sprintf("Primary output language: %s.", outputLanguageName(execData.Run.OutputLanguage)),
-		"Use only the provided project, template, request, graph, and reference-document context. If context is missing, state the limitation explicitly.",
+		"Use only the provided project, template, request, graph, reference-document, and paradigm-reference context. If context is missing, state the limitation explicitly.",
 	}
 	if trimmed := strings.TrimSpace(execData.Version.SystemPrompt); trimmed != "" {
 		systemParts = append(systemParts, "Template system guidance:\n"+trimmed)
@@ -116,6 +116,9 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 			"The context includes reference_documents — supplementary background material attached to this run. "+
 				"Draw on their relevant concepts to enrich the artifact, but stay grounded in the observed repository context; "+
 				"do not let reference material override facts from the graph or evidence.")
+	}
+	if guidance := strings.TrimSpace(execData.ParadigmReferences.PromptSection); guidance != "" {
+		userParts = append(userParts, guidance)
 	}
 	userParts = append(userParts,
 		"Prompt context JSON:",

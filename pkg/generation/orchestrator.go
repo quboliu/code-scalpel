@@ -15,6 +15,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -38,11 +39,12 @@ func ptrStr(p *string) string {
 
 // Orchestrator loads generation run inputs and persists deterministic artifacts.
 type Orchestrator struct {
-	db       *gorm.DB
-	cfg      config.GenerationConfig
-	llm      CompletionProvider
-	resolver RuntimeGenerationResolver
-	s3       *s3client.Client
+	db                        *gorm.DB
+	cfg                       config.GenerationConfig
+	llm                       CompletionProvider
+	resolver                  RuntimeGenerationResolver
+	paradigmReferenceResolver ParadigmReferenceResolver
+	s3                        *s3client.Client
 }
 
 // RuntimeGenerationSelection describes the currently active generation runtime.
@@ -57,6 +59,13 @@ type RuntimeGenerationResolver interface {
 	ResolveGeneration(ctx context.Context, requestedProvider, requestedModel string) (RuntimeGenerationSelection, error)
 }
 
+// ParadigmReferenceResolver resolves the current owner-scoped paradigm bodies
+// at execution time so queued runs never generate from a stale request-time
+// snapshot.
+type ParadigmReferenceResolver interface {
+	Resolve(context.Context, uuid.UUID, []paradigmreference.Reference) (paradigmreference.Result, error)
+}
+
 // NewOrchestrator creates a new generation orchestrator.
 func NewOrchestrator(db *gorm.DB, cfg config.GenerationConfig, s3 *s3client.Client) *Orchestrator {
 	return NewOrchestratorWithRuntime(db, cfg, NewDeepSeekClient(cfg), nil, s3)
@@ -64,13 +73,24 @@ func NewOrchestrator(db *gorm.DB, cfg config.GenerationConfig, s3 *s3client.Clie
 
 // NewOrchestratorWithRuntime creates an orchestrator backed by a live provider.
 func NewOrchestratorWithRuntime(db *gorm.DB, cfg config.GenerationConfig, llm CompletionProvider, resolver RuntimeGenerationResolver, s3 *s3client.Client) *Orchestrator {
-	return &Orchestrator{
+	orchestrator := &Orchestrator{
 		db:       db,
 		cfg:      cfg,
 		llm:      llm,
 		resolver: resolver,
 		s3:       s3,
 	}
+	if db != nil {
+		orchestrator.paradigmReferenceResolver = paradigmreference.NewResolver(db)
+	}
+	return orchestrator
+}
+
+// WithParadigmReferenceResolver replaces the default DB-backed resolver. It is
+// primarily useful at explicit composition boundaries and in focused tests.
+func (o *Orchestrator) WithParadigmReferenceResolver(resolver ParadigmReferenceResolver) *Orchestrator {
+	o.paradigmReferenceResolver = resolver
+	return o
 }
 
 // ExecuteRun executes a claimed generation run and persists context + artifact state.
@@ -103,6 +123,20 @@ func (o *Orchestrator) ExecuteRun(ctx context.Context, runID uuid.UUID) (runErr 
 		recorder.Fail(err, nil)
 		return err
 	}
+	paradigmRefs, err := parseParadigmReferences(requestConfig)
+	if err != nil {
+		err = fmt.Errorf("parse paradigm references: %w", err)
+		recorder.Fail(err, nil)
+		return err
+	}
+	resolvedParadigms, err := o.resolveParadigmReferences(ctx, execData.Run.RequestedBy, paradigmRefs)
+	if err != nil {
+		err = fmt.Errorf("resolve paradigm references: %w", err)
+		recorder.Fail(err, nil)
+		return err
+	}
+	execData.ParadigmReferences = resolvedParadigms
+	contextPlan["resolved_references"] = resolvedParadigms.ResolvedReferences
 
 	selection, err := o.resolveExecutionSelection(ctx, execData.Run)
 	if err != nil {
@@ -311,6 +345,7 @@ type executionData struct {
 	Version            models.DiagramSetVersion
 	SourceJob          models.Job
 	ReferenceDocuments []models.Document
+	ParadigmReferences paradigmreference.Result
 }
 
 func (o *Orchestrator) loadExecutionData(ctx context.Context, runID uuid.UUID) (*executionData, error) {
@@ -469,6 +504,9 @@ func deterministicSelection(model string) executionSelection {
 
 func (o *Orchestrator) generateArtifact(ctx context.Context, execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string, evidence *evidenceBundle, selection executionSelection) (*renderedArtifact, error) {
 	if selection.Deterministic {
+		if len(execData.ParadigmReferences.ResolvedReferences) > 0 {
+			return nil, errors.New("paradigm references require an LLM-backed generation provider")
+		}
 		return renderDeterministicArtifact(execData, requestConfig, insights, insightVersion, evidence, selection)
 	}
 
@@ -544,6 +582,32 @@ func parseJSONMap(raw string) (map[string]any, error) {
 		return map[string]any{}, nil
 	}
 	return parsed, nil
+}
+
+func parseParadigmReferences(requestConfig map[string]any) ([]paradigmreference.Reference, error) {
+	raw, ok := requestConfig["paradigm_references"]
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	payload, err := json.Marshal(raw)
+	if err != nil {
+		return nil, err
+	}
+	var refs []paradigmreference.Reference
+	if err := json.Unmarshal(payload, &refs); err != nil {
+		return nil, err
+	}
+	return refs, nil
+}
+
+func (o *Orchestrator) resolveParadigmReferences(ctx context.Context, ownerID uuid.UUID, refs []paradigmreference.Reference) (paradigmreference.Result, error) {
+	if len(refs) == 0 {
+		return paradigmreference.Result{ResolvedReferences: []paradigmreference.ResolvedReference{}}, nil
+	}
+	if o.paradigmReferenceResolver == nil {
+		return paradigmreference.Result{}, errors.New("paradigm reference resolver is not configured")
+	}
+	return o.paradigmReferenceResolver.Resolve(ctx, ownerID, refs)
 }
 
 func marshalJSONString(value any) (string, error) {

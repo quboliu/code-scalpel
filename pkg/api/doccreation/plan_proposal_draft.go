@@ -4,6 +4,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 type planProposalDraft struct {
@@ -14,8 +15,8 @@ type planProposalDraft struct {
 	createdDocument bool
 }
 
-func (s *Service) preparePlanProposalDraftWithRepo(repo Repository, userID uuid.UUID, plan *models.DocCreationPlan, agentResult *DocAgentResult) (planProposalDraft, error) {
-	generationContext, err := s.preparePlanGenerationContextWithRepo(repo, userID, plan)
+func (s *Service) preparePlanProposalDraftWithRepo(repo Repository, userID uuid.UUID, plan *models.DocCreationPlan, agentResult *DocAgentResult, paradigmReferenceContext paradigmreference.Result) (planProposalDraft, error) {
+	generationContext, err := s.preparePlanGenerationContextWithRepo(repo, userID, plan, &paradigmReferenceContext)
 	if err != nil {
 		return planProposalDraft{}, err
 	}
@@ -31,14 +32,15 @@ func (s *Service) preparePlanProposalDraftWithRepo(repo Repository, userID uuid.
 	}
 
 	proposal, err := buildDocumentChangeProposal(proposalBuildInput{
-		userID:           userID,
-		plan:             plan,
-		doc:              targetDocument.doc,
-		currentRevision:  targetDocument.currentRevision,
-		template:         template,
-		sourceProjectIDs: generationContext.sourceProjectIDs,
-		diagramRefs:      generationContext.diagramRefs,
-		agentResult:      agentResult,
+		userID:                   userID,
+		plan:                     plan,
+		doc:                      targetDocument.doc,
+		currentRevision:          targetDocument.currentRevision,
+		template:                 template,
+		sourceProjectIDs:         generationContext.sourceProjectIDs,
+		diagramRefs:              generationContext.diagramRefs,
+		agentResult:              agentResult,
+		paradigmReferenceContext: generationContext.paradigmReferences,
 	})
 	if err != nil {
 		return planProposalDraft{}, err

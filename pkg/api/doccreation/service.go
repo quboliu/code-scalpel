@@ -9,6 +9,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigmextraction"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 var (
@@ -24,6 +25,7 @@ var (
 	ErrProjectNotFound                = errors.New("source project not found")
 	ErrDiagramSetNotFound             = errors.New("diagram set not found")
 	ErrInvalidRequest                 = errors.New("invalid doc creation request")
+	ErrPlanChangedDuringGeneration    = errors.New("doc creation plan changed during generation")
 	ErrProposalConflict               = errors.New("document proposal base revision conflict")
 	ErrProposalFinalized              = errors.New("document proposal already finalized")
 	ErrSpacePublishUnavailable        = errors.New("space publisher unavailable")
@@ -66,6 +68,10 @@ type DocumentCompletionResult struct {
 	Content string
 }
 
+type ParadigmReferenceResolver interface {
+	Resolve(ctx context.Context, ownerID uuid.UUID, refs []paradigmreference.Reference) (paradigmreference.Result, error)
+}
+
 // Service implements the Workbench Doc creation aggregate API.
 type Service struct {
 	repo                       Repository
@@ -79,6 +85,7 @@ type Service struct {
 	llmModel                   string
 	composerResolver           ComposerResolver
 	paradigmExtractionEnqueuer paradigmextraction.Enqueuer
+	paradigmReferenceResolver  ParadigmReferenceResolver
 }
 
 // NewService creates a Doc Creation service.
@@ -123,14 +130,19 @@ func (s *Service) WithLLM(provider DocumentCompletionProvider, model string) *Se
 }
 
 // WithParadigmExtractionEnqueuer wires the best-effort system-paradigm
-// extraction hook used by document creation paths.
+// extraction hook used by eligible document body-save paths.
 func (s *Service) WithParadigmExtractionEnqueuer(enqueuer paradigmextraction.Enqueuer) *Service {
 	s.paradigmExtractionEnqueuer = enqueuer
 	return s
 }
 
-func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID) {
-	if s.paradigmExtractionEnqueuer == nil {
+func (s *Service) WithParadigmReferenceResolver(resolver ParadigmReferenceResolver) *Service {
+	s.paradigmReferenceResolver = resolver
+	return s
+}
+
+func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID, markdown, content string) {
+	if s.paradigmExtractionEnqueuer == nil || !paradigmextraction.DocumentContentEligible(markdown, content) {
 		return
 	}
 	if err := s.paradigmExtractionEnqueuer.Enqueue(context.Background(), models.ParadigmAssetKindDocument, id); err != nil {

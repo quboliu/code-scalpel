@@ -344,6 +344,16 @@ S4a（后端）：生成请求的参照契约 + 服务端双链解析 + 合参�
 4. **空草稿触发修正**（S2b 验收登记项）：创建点入队仅当内容 ≥ 阈值（默认 200 字符）；document/diagram 保存路径补「一次性触发」——内容首次达阈值且无 system 范式且无在途/耗尽任务时入队。消除空草稿必失败的红条与 LLM 浪费。
 5. 指导性纪律不变：不做符合度校验；注入内容进入 prompt 层。
 
+#### 五项裁决勘误补录（2026-07-15，S4a 实施前）
+
+> `c1a5189` 的提交说明称五项裁决已写入本章，但实际 diff 只覆盖第 2、3 项。以下按用户裁决作只增补勘误，并覆盖本节中冲突的旧措辞；S4a 实施以此补录为准。
+
+1. `paradigm_references` 的单项契约固定为 `{kind: "paradigm"|"asset", asset_kind?, id}`。`kind=asset` 时 `asset_kind` 必填且仅接受 `codeset|document|diagram`；缺失或非法一律 HTTP 400。服务端不得通过三张资产表探测类型。
+2. `resolved_references.latest_version_no` 只取最近冻结版本号；没有冻结版本时为 `0`。不得用 `MAX(version_no)+1` 拟造草稿版号，也不得用当前正文与冻结正文的等值比较推断版号。
+3. 资产路径的溯源元数据固定为 `via_asset: {asset_kind, id}`；直接范式路径不带 `via_asset`。
+4. doccreation 计划流在 Create Plan / Update Plan 时把 `paradigm_references` 持久化进 `plan_json`；GeneratePlan 每次从 `plan_json` 读取，并重新执行引用与 owner 校验。直接文档生成与 drawchat 不经计划持久化，直接读取各自请求体中的 `paradigm_references`。
+5. 文档 / 图集保存路径的一次性触发沿用 S2a 既有抑制语义：只有该资产已存在 `origin=system` 且对应 `link_origin=auto` 的管道自有链时，才以“已有系统范式”为由抑制入队；手工或融合链入的 system 范式不得抑制。任务在途 / 尝试耗尽等队列约束继续独立生效。
+
 ### 3. S4b 前端设计（§6.3 定案规格落地）
 
 Composer registry 新增两组候选（「范式 · 你拥有的」/「资产 · 沿双链取其范式」，资产项 ✦N 徽标，候选 owner-scoped）；chips arm-the-turn；生成中/后顶栏「✦ 参照中」chip 点开显示 resolved_references（复用 S2b 卡片与详情页链接）；@ 面板底部「浏览全部」开完整选用模态（复用货架卡片组件）。

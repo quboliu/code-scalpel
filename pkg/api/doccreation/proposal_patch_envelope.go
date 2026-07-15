@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 type proposalPatchEnvelopeInput struct {
@@ -16,13 +17,14 @@ type proposalPatchEnvelopeInput struct {
 }
 
 type proposalPatchMetadata struct {
-	operation        string
-	plan             *models.DocCreationPlan
-	sourceProjectIDs []string
-	diagramSetIDs    []string
-	diagramUsages    []map[string]any
-	template         *templateVersionRecord
-	previewSource    proposalPreviewSource
+	operation          string
+	plan               *models.DocCreationPlan
+	sourceProjectIDs   []string
+	diagramSetIDs      []string
+	diagramUsages      []map[string]any
+	template           *templateVersionRecord
+	previewSource      proposalPreviewSource
+	resolvedReferences []paradigmreference.ResolvedReference
 }
 
 type proposalPatchEnvelope struct {
@@ -68,6 +70,9 @@ func (m proposalPatchMetadata) patchFields(markdownPatch markdownPatchDocument) 
 	if m.previewSource.sessionID != nil {
 		patch["agent_session_id"] = m.previewSource.sessionID.String()
 		patch["agent_skill_slug"] = docCreationAgentSkillSlug
+	}
+	if len(m.resolvedReferences) > 0 {
+		patch["resolved_references"] = m.resolvedReferences
 	}
 	addProposalPatchTemplateMetadata(patch, m.template)
 	return patch

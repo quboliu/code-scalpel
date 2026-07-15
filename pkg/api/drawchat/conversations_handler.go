@@ -11,6 +11,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 // drawSurface is the conversations.surface value the unified loop writes for
@@ -124,13 +125,41 @@ func (h *ConversationsHandler) Get(c *gin.Context) {
 	}
 
 	msgs := make([]conversationMessageDTO, 0, len(rows))
+	resolvedReferences := []paradigmreference.ResolvedReference{}
 	for i := range rows {
 		row := rows[i]
+		if row.Role == string(agent.RoleUser) {
+			// Top-level metadata describes the latest user turn. A later turn that
+			// carries no references intentionally clears an older turn's snapshot.
+			resolvedReferences = []paradigmreference.ResolvedReference{}
+		}
 		content := json.RawMessage(row.Content)
 		if !json.Valid(content) {
 			// 防御：存量脏行不至于毁掉整个回放响应。
 			quoted, _ := json.Marshal(row.Content)
 			content = quoted
+		} else if row.Role == string(agent.RoleUser) {
+			var blocks []agent.ContentBlock
+			if err := json.Unmarshal(content, &blocks); err == nil {
+				markerFound := false
+				for j := range blocks {
+					if blocks[j].Type != "text" {
+						continue
+					}
+					clean, references, found := stripResolvedReferenceMarker(blocks[j].Text)
+					if !found {
+						continue
+					}
+					blocks[j].Text = clean
+					resolvedReferences = references
+					markerFound = true
+				}
+				if markerFound {
+					if encoded, err := json.Marshal(blocks); err == nil {
+						content = encoded
+					}
+				}
+			}
 		}
 		msgs = append(msgs, conversationMessageDTO{
 			ID:          row.ID,
@@ -144,8 +173,9 @@ func (h *ConversationsHandler) Get(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"conversation": conv,
-		"messages":     msgs,
+		"conversation":        conv,
+		"messages":            msgs,
+		"resolved_references": resolvedReferences,
 	})
 }
 

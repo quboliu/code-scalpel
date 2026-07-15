@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -12,8 +13,10 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 // newConvTestDB 建内存 sqlite + 统一会话两表（镜像 pkg/agent 的测试脚手架：
@@ -225,6 +228,64 @@ func TestConversationsGet_ReplayAndOwnership(t *testing.T) {
 	}
 	if w := doReq(t, ownerRouter, http.MethodGet, "/api/v1/draw-agent/conversations/"+codyConv.String()); w.Code != http.StatusNotFound {
 		t.Fatalf("cody 会话经 draw 端点应 404，实际 %d", w.Code)
+	}
+}
+
+func TestConversationsGet_ProjectsLatestResolvedReferencesAndHidesMarker(t *testing.T) {
+	db := newConvTestDB(t)
+	store := agent.NewConversationStore(db)
+	owner := uuid.New()
+	convID := uuid.New()
+	if _, err := store.GetOrCreateConversationByID(convID, "draw", nil, owner); err != nil {
+		t.Fatal(err)
+	}
+	paradigmID := uuid.New()
+	references := []paradigmreference.ResolvedReference{{
+		ParadigmID:      paradigmID,
+		Title:           "对话章法",
+		Origin:          models.ParadigmOriginUser,
+		LatestVersionNo: 5,
+	}}
+	marked := appendResolvedReferenceMarker("画一张架构图", references)
+	if _, err := store.AppendMessage(convID, agent.RoleUser,
+		[]agent.ContentBlock{{Type: "text", Text: marked}}, nil, false, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	w := doReq(t, newConvTestRouter(store, &owner), http.MethodGet, "/api/v1/draw-agent/conversations/"+convID.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("get = %d body=%s", w.Code, w.Body.String())
+	}
+	var response struct {
+		ResolvedReferences []paradigmreference.ResolvedReference `json:"resolved_references"`
+		Messages           []struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !reflect.DeepEqual(response.ResolvedReferences, references) {
+		t.Fatalf("resolved references = %+v, want %+v", response.ResolvedReferences, references)
+	}
+	var blocks []agent.ContentBlock
+	if err := json.Unmarshal(response.Messages[0].Content, &blocks); err != nil || len(blocks) != 1 {
+		t.Fatalf("content = %s err=%v", response.Messages[0].Content, err)
+	}
+	if blocks[0].Text != "画一张架构图" || strings.Contains(blocks[0].Text, resolvedReferenceMarkerPrefix) {
+		t.Fatalf("marker leaked in replay: %q", blocks[0].Text)
+	}
+
+	if _, err := store.AppendMessage(convID, agent.RoleUser,
+		[]agent.ContentBlock{{Type: "text", Text: "下一轮不带参照"}}, nil, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	w = doReq(t, newConvTestRouter(store, &owner), http.MethodGet, "/api/v1/draw-agent/conversations/"+convID.String())
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode latest turn: %v", err)
+	}
+	if response.ResolvedReferences == nil || len(response.ResolvedReferences) != 0 {
+		t.Fatalf("latest unreferenced turn should clear projection: %#v", response.ResolvedReferences)
 	}
 }
 

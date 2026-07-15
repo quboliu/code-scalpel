@@ -6,15 +6,17 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
 )
 
 type docAgentRequestContext struct {
-	plan             *models.DocCreationPlan
-	doc              *models.Document
-	currentRevision  *models.DocumentRevision
-	sourceProjectIDs []string
-	diagramSetIDs    []string
-	template         *templateVersionRecord
+	plan                     *models.DocCreationPlan
+	doc                      *models.Document
+	currentRevision          *models.DocumentRevision
+	sourceProjectIDs         []string
+	diagramSetIDs            []string
+	template                 *templateVersionRecord
+	paradigmReferenceContext paradigmreference.Result
 }
 
 func (s *Service) prepareDocAgentRequest(userID, planID uuid.UUID) (*DocAgentRequest, error) {
@@ -39,7 +41,7 @@ func (s *Service) prepareDocAgentRequestContextWithRepo(repo Repository, userID,
 			"replace_range 计划缺少选区锚点（plan_json.selection_anchor.selected_text）: %w", ErrInvalidRequest)
 	}
 
-	generationContext, err := s.preparePlanGenerationContextWithRepo(repo, userID, plan)
+	generationContext, err := s.preparePlanGenerationContextWithRepo(repo, userID, plan, nil)
 	if err != nil {
 		return docAgentRequestContext{}, err
 	}
@@ -55,24 +57,26 @@ func (s *Service) prepareDocAgentRequestContextWithRepo(repo Repository, userID,
 	}
 
 	return docAgentRequestContext{
-		plan:             plan,
-		doc:              targetDocument.doc,
-		currentRevision:  targetDocument.currentRevision,
-		sourceProjectIDs: generationContext.sourceProjectIDs,
-		diagramSetIDs:    diagramReferenceIDs(generationContext.diagramRefs),
-		template:         template,
+		plan:                     plan,
+		doc:                      targetDocument.doc,
+		currentRevision:          targetDocument.currentRevision,
+		sourceProjectIDs:         generationContext.sourceProjectIDs,
+		diagramSetIDs:            diagramReferenceIDs(generationContext.diagramRefs),
+		template:                 template,
+		paradigmReferenceContext: generationContext.paradigmReferences,
 	}, nil
 }
 
 func docAgentRequestFromContext(userID uuid.UUID, requestContext docAgentRequestContext) *DocAgentRequest {
 	return &DocAgentRequest{
-		UserID:           userID,
-		Plan:             requestContext.plan,
-		Document:         requestContext.doc,
-		CurrentRevision:  requestContext.currentRevision,
-		OperationType:    operationTypeForIntent(requestContext.plan.OperationIntent),
-		SourceProjectIDs: requestContext.sourceProjectIDs,
-		Template:         requestContext.template,
-		DiagramSetIDs:    requestContext.diagramSetIDs,
+		UserID:                   userID,
+		Plan:                     requestContext.plan,
+		Document:                 requestContext.doc,
+		CurrentRevision:          requestContext.currentRevision,
+		OperationType:            operationTypeForIntent(requestContext.plan.OperationIntent),
+		SourceProjectIDs:         requestContext.sourceProjectIDs,
+		Template:                 requestContext.template,
+		DiagramSetIDs:            requestContext.diagramSetIDs,
+		ParadigmReferenceContext: requestContext.paradigmReferenceContext,
 	}
 }
