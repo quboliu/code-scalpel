@@ -35,9 +35,30 @@
 - 监控：关注迁移失败、新域 4xx/5xx、唯一索引冲突和版本冻结失败。
 - 回滚：下线新路由且备份数据后，执行 `rollback.sql`，按 links → versions → paradigms 顺序删新表并撤销 0134 ledger 记录；旧范式路径未改。
 
-## 4. 结论
+## 4. 部署与真实端点症状级验证（2026-07-15，Claude 验收补录）
 
-- **本地上线前最小验证**：满足，`make gate` 全绿。
+1. **验收复核**：Claude 逐 diff review（模型保真 / 授权面 / origin 伪造面）+ 独立重跑 `make gate` 全绿（覆盖率 46.2% ≥ 45%），三批 commit（28a4f28 / f66548a / 6c7cfc7）ff 合入 main 并推送（pre-push 钩子 gate 再过一遍）。
+2. **部署**：`docker compose -f deployments/docker-compose.yml build server && up -d server`。启动日志证据：`migrate: applied id=0134_paradigm_bilink_tables elapsed=156ms`，`chain complete total=43 applied=1 skipped=42`，`Server listening :8080`。
+3. **症状级冒烟**（真实边缘端点 `:8000/api/v1`，临时注册账号走用户实际路径，脚本 s1-smoke.sh，10/10 全过）：
+
+| # | 症状 | 结果 |
+| --- | --- | --- |
+| ① | 注册 + 登录（Bearer） | OK |
+| ② | Create 后 origin=user / visibility=private 为服务端控制值 | OK |
+| ③ | List target_kind+origin 组合过滤（total=1） | OK |
+| ④ | Get 详情 | OK |
+| ⑤ | PATCH 更新 + FreezeVersion 两次 → version_no 1→2 递增 | OK |
+| ⑥ | 建 codeset 资产 → 建链 → 反链 total=1 → by-asset 反查回同一范式 | OK |
+| ⑦ | 重复建链被拒（409） | OK |
+| ⑧ | diagram 类缺 engine 被拒（400，engine-bound 不变量） | OK |
+| ⑨ | 账号 B 读账号 A 的范式 → 404（越权不泄露存在性） | OK |
+| ⑩ | Delete → Get 404（级联删除） | OK |
+
+首轮两处脚本侧修正（非产品缺陷）：注册字段为 `display_name`；List 响应为 `{paradigms/links/versions, total}` 包裹对象。冒烟残留：dev 栈上两个 s1smoke-* 临时账号与一个空项目，无碍。
+
+## 5. 结论
+
+- 本地质量门 + 部署 + 真实端点症状级验证全部通过，S1 后端骨架**验证闭环**。
 - **实现/验证阻塞**：无。
 - **Git 交付阻塞**：当前 worktree 的 Git 元数据位于只读 sandbox 路径 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s1`；`git add/commit` 在创建 `index.lock` 前失败。工作树未出现部分暂存或伪提交。
 - **未执行项**：按用户明确约束，本次不启动 Docker、不连接 live stack，因此未执行真 PostgreSQL 的 migration replay integration；测试已补三表 sentinel，`make gate` 亦明示 migration replay 按设计跳过。

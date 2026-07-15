@@ -34,3 +34,6 @@
 | 30 | `git add <模型/迁移文件> && git commit ...` | 执行第一批模型/迁移提交 | 失败：无法在 workspace 外的只读 Git worktree 元数据目录创建 `index.lock`；未产生暂存或提交 |
 | 31 | `cat .git` / `git rev-parse --git-dir --show-toplevel` / `git status` / `git diff --cached --name-only` | 核对 commit 失败根因与工作树完整性 | 成功：Git dir 指向 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s1`；暂存区为空，所有改动仍完整保留在工作树；未 push |
 | 32 | OpenAPI 严格唯一键/$ref 解析 + `bash scripts/check-openapi-drift.sh` + `git diff --check` | 交付文档回填后的最终静态复核 | 成功：94 refs；11 paths / floor 11 / registered 266；差异无空白错误 |
+| 16 | make gate（Claude 独立重跑）+ 三批 git commit + ff merge + push | S1 验收：不信 codex 自报亲验 gate；分批入库合 main | 成功：46.2%≥45%，main 6c7cfc7 |
+| 17 | docker compose build/up server + docker logs | 部署 S1 到主栈，确认 0134 迁移落库 | 成功：applied 156ms，Server listening |
+| 18 | bash s1-smoke.sh（边缘 :8000，临时账号） | 症状级冒烟 10 项全回路（CRUD/版本/双链/409/400/越权404/级联删） | 10/10 全过；首轮修正脚本侧 display_name 与 {items,total} 解析 |
