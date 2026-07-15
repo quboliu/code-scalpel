@@ -15,6 +15,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/authz"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmextraction"
 )
 
 // Sentinel errors returned by the service layer.
@@ -65,12 +66,13 @@ type StudioListFilter struct {
 // When unset, the service degrades gracefully: Reindex returns a placeholder
 // and Search falls back to its SQL heuristic ranking.
 type Service struct {
-	repo       Repository
-	queue      *diagramsets.Queue
-	embedder   diagramsets.EmbedProvider
-	embModel   string
-	thumbStore ThumbnailObjectStore
-	logger     *slog.Logger
+	repo                       Repository
+	queue                      *diagramsets.Queue
+	embedder                   diagramsets.EmbedProvider
+	embModel                   string
+	thumbStore                 ThumbnailObjectStore
+	logger                     *slog.Logger
+	paradigmExtractionEnqueuer paradigmextraction.Enqueuer
 }
 
 // NewService returns a service bound to the given Repository. Call WithIndexer
@@ -83,6 +85,13 @@ func NewService(repo Repository) *Service {
 // the background runner. Returns the receiver so calls can chain.
 func (s *Service) WithIndexer(q *diagramsets.Queue) *Service {
 	s.queue = q
+	return s
+}
+
+// WithParadigmExtractionEnqueuer wires the best-effort system-paradigm
+// extraction hook used by diagram creation paths.
+func (s *Service) WithParadigmExtractionEnqueuer(enqueuer paradigmextraction.Enqueuer) *Service {
+	s.paradigmExtractionEnqueuer = enqueuer
 	return s
 }
 
@@ -259,6 +268,7 @@ func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.
 	if err := s.repo.CreateDiagramSet(context.Background(), &row); err != nil {
 		return nil, err
 	}
+	s.enqueueParadigmExtractionBestEffort(row.ID)
 	if err := s.replaceUserTags(row.ID, req.Tags); err != nil {
 		return nil, err
 	}
@@ -419,6 +429,7 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 	}
 
 	s.enqueueReindexBestEffort(newRow.ID)
+	s.enqueueParadigmExtractionBestEffort(newRow.ID)
 	return s.Get(userID, newRow.ID)
 }
 
@@ -731,6 +742,15 @@ func (s *Service) enqueueReindexBestEffort(id uuid.UUID) {
 	}
 	if _, err := s.queue.Enqueue(id); err != nil {
 		s.logger.Warn("enqueue reindex failed", "diagram_id", id, "error", err)
+	}
+}
+
+func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID) {
+	if s.paradigmExtractionEnqueuer == nil {
+		return
+	}
+	if err := s.paradigmExtractionEnqueuer.Enqueue(context.Background(), models.ParadigmAssetKindDiagram, id); err != nil {
+		s.logger.Warn("enqueue paradigm extraction failed", "asset_kind", models.ParadigmAssetKindDiagram, "asset_id", id, "error", err)
 	}
 }
 

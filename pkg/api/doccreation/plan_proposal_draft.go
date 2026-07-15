@@ -11,6 +11,7 @@ type planProposalDraft struct {
 	doc             *models.Document
 	currentRevision *models.DocumentRevision
 	proposal        models.DocumentChangeProposal
+	createdDocument bool
 }
 
 func (s *Service) preparePlanProposalDraftWithRepo(repo Repository, userID uuid.UUID, plan *models.DocCreationPlan, agentResult *DocAgentResult) (planProposalDraft, error) {
@@ -48,5 +49,6 @@ func (s *Service) preparePlanProposalDraftWithRepo(repo Repository, userID uuid.
 		doc:             targetDocument.doc,
 		currentRevision: targetDocument.currentRevision,
 		proposal:        proposal,
+		createdDocument: targetDocument.createdDocument,
 	}, nil
 }

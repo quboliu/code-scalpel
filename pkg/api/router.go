@@ -50,6 +50,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmextraction"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/ratelimit"
@@ -68,15 +69,16 @@ type Router struct {
 	// task 202605241104-space-storage-followups (FU1): Redis cache wired
 	// through to the Space service so GetTree / GetContent hit Redis first.
 	// Nil-tolerant — NoopClient bridges dev environments without redis.
-	cacheClient         *cache.Client
-	runtimeConfig       *runtimeconfig.Store
-	graphSvc            *graph.Service
-	generationProcessor *generationruntime.Processor
-	diagramRunner       *diagramsets.Runner
-	thumbnailRunner     *diagramsets.ThumbnailRunner
-	agentEngine         *agent.Engine
-	routineService      *routine.Service
-	routineScheduler    *routine.Scheduler
+	cacheClient                  *cache.Client
+	runtimeConfig                *runtimeconfig.Store
+	graphSvc                     *graph.Service
+	generationProcessor          *generationruntime.Processor
+	diagramRunner                *diagramsets.Runner
+	thumbnailRunner              *diagramsets.ThumbnailRunner
+	paradigmExtractionDispatcher *paradigmextraction.Dispatcher
+	agentEngine                  *agent.Engine
+	routineService               *routine.Service
+	routineScheduler             *routine.Scheduler
 }
 
 // NewRouter creates a new Router with all dependencies.
@@ -380,15 +382,25 @@ func (r *Router) buildDiagramServices(infra apiInfra, svc *apiServices) {
 }
 
 func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
-	docCollectionService := doccollectionapi.NewService(doccollectionapi.NewGormRepository(r.db))
+	paradigmExtractionQueue := paradigmextraction.NewQueue(r.db)
+	svc.diagramSetService.WithParadigmExtractionEnqueuer(paradigmExtractionQueue)
+
+	docCollectionService := doccollectionapi.NewService(doccollectionapi.NewGormRepository(r.db)).
+		WithParadigmExtractionEnqueuer(paradigmExtractionQueue)
 	svc.docCollectionService = docCollectionService
-	docCreationService := doccreationapi.NewService(doccreationapi.NewGormRepository(r.db))
+	docCreationService := doccreationapi.NewService(doccreationapi.NewGormRepository(r.db)).
+		WithParadigmExtractionEnqueuer(paradigmExtractionQueue)
 	docCreationService.WithComposerResolver(composerctx.NewResolver(r.db))
 	svc.docCreationService = docCreationService
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
 	svc.diagramParadigmService = diagramparadigmapi.NewService(diagramparadigmapi.NewGormRepository(r.db))
 	// task 202607142230-paradigm-bilink-redesign: S1 统一范式双链骨架。
 	svc.paradigmService = paradigmapi.NewService(paradigmapi.NewGormRepository(r.db))
+	paradigmExtractor := paradigmextraction.NewExtractor(r.db, infra.llmProvider, infra.runtimeSnapshot.Generation.Model)
+	r.paradigmExtractionDispatcher = paradigmextraction.NewDispatcher(paradigmextraction.DispatcherConfig{
+		Queue:     paradigmExtractionQueue,
+		Extractor: paradigmExtractor,
+	})
 	labelService := labelapi.NewService(labelapi.NewGormRepository(r.db))
 	svc.labelService = labelService
 	svc.studioService = studioapi.NewService(
@@ -559,6 +571,9 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	}
 	if r.thumbnailRunner != nil {
 		go r.thumbnailRunner.Run(ctx)
+	}
+	if r.paradigmExtractionDispatcher != nil {
+		go r.paradigmExtractionDispatcher.Run(ctx)
 	}
 	// 定时例程调度循环（SKIP LOCKED 到点扫描 + 完成对账）。
 	if r.routineScheduler != nil {

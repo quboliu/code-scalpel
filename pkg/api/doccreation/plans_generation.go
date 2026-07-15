@@ -42,5 +42,8 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	if result.createdDocument {
+		s.enqueueParadigmExtractionBestEffort(result.doc.ID)
+	}
 	return result.plan, result.doc, result.currentRevision, &result.proposal, nil
 }

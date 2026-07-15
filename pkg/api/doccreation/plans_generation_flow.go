@@ -17,6 +17,7 @@ type generatePlanWithRepoResult struct {
 	doc             *models.Document
 	currentRevision *models.DocumentRevision
 	proposal        models.DocumentChangeProposal
+	createdDocument bool
 }
 
 func (s *Service) generatePlanWithRepo(repo Repository, input generatePlanWithRepoInput) (generatePlanWithRepoResult, error) {
@@ -42,5 +43,6 @@ func (s *Service) generatePlanWithRepo(repo Repository, input generatePlanWithRe
 		doc:             execution.doc,
 		currentRevision: execution.currentRevision,
 		proposal:        execution.proposal,
+		createdDocument: draft.createdDocument,
 	}, nil
 }

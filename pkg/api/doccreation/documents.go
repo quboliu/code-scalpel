@@ -26,6 +26,7 @@ func (s *Service) CreateDocument(userID uuid.UUID, req CreateDocumentRequest) (*
 	if err != nil {
 		return nil, nil, err
 	}
+	s.enqueueParadigmExtractionBestEffort(doc.ID)
 
 	// 后台异步生成 AI 摘要（保存不被阻塞，见 ADR 0010）。
 	s.maybeRefreshDocumentSummary(doc)

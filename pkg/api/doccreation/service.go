@@ -3,10 +3,12 @@ package doccreation
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmextraction"
 )
 
 var (
@@ -66,16 +68,17 @@ type DocumentCompletionResult struct {
 
 // Service implements the Workbench Doc creation aggregate API.
 type Service struct {
-	repo                  Repository
-	docAgentRunner        DocAgentRunner
-	spacePublisher        SpacePublisher
-	diagramAssetPublisher DiagramAssetPublisher
-	dlpScanner            DocumentDLPScanner
-	webSearchAdapter      WebSearchAdapter
-	webSnapshotFetcher    WebSnapshotFetcher
-	llm                   DocumentCompletionProvider
-	llmModel              string
-	composerResolver      ComposerResolver
+	repo                       Repository
+	docAgentRunner             DocAgentRunner
+	spacePublisher             SpacePublisher
+	diagramAssetPublisher      DiagramAssetPublisher
+	dlpScanner                 DocumentDLPScanner
+	webSearchAdapter           WebSearchAdapter
+	webSnapshotFetcher         WebSnapshotFetcher
+	llm                        DocumentCompletionProvider
+	llmModel                   string
+	composerResolver           ComposerResolver
+	paradigmExtractionEnqueuer paradigmextraction.Enqueuer
 }
 
 // NewService creates a Doc Creation service.
@@ -117,6 +120,22 @@ func (s *Service) WithLLM(provider DocumentCompletionProvider, model string) *Se
 	s.llm = provider
 	s.llmModel = model
 	return s
+}
+
+// WithParadigmExtractionEnqueuer wires the best-effort system-paradigm
+// extraction hook used by document creation paths.
+func (s *Service) WithParadigmExtractionEnqueuer(enqueuer paradigmextraction.Enqueuer) *Service {
+	s.paradigmExtractionEnqueuer = enqueuer
+	return s
+}
+
+func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID) {
+	if s.paradigmExtractionEnqueuer == nil {
+		return
+	}
+	if err := s.paradigmExtractionEnqueuer.Enqueue(context.Background(), models.ParadigmAssetKindDocument, id); err != nil {
+		slog.Warn("enqueue paradigm extraction failed", "asset_kind", models.ParadigmAssetKindDocument, "asset_id", id, "error", err)
+	}
 }
 
 func (s *Service) WithWebSearchAdapter(adapter WebSearchAdapter) *Service {

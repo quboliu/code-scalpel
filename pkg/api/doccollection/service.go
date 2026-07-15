@@ -16,6 +16,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmextraction"
 )
 
 // DefaultCollectionSlug is the reserved slug for each user's built-in collection.
@@ -82,10 +83,11 @@ type SpaceWriteBacker interface {
 }
 
 type Service struct {
-	repo             Repository
-	llm              generationruntime.CompletionProvider
-	llmModel         string
-	spaceWriteBacker SpaceWriteBacker
+	repo                       Repository
+	llm                        generationruntime.CompletionProvider
+	llmModel                   string
+	spaceWriteBacker           SpaceWriteBacker
+	paradigmExtractionEnqueuer paradigmextraction.Enqueuer
 }
 
 // WithSpaceWriteBacker 注入 space 回写器，启用「Document 保存 → 回写 codeset 原文件」。
@@ -104,6 +106,13 @@ func NewService(repo Repository) *Service {
 func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model string) *Service {
 	s.llm = provider
 	s.llmModel = model
+	return s
+}
+
+// WithParadigmExtractionEnqueuer wires the best-effort system-paradigm
+// extraction hook used by document creation paths.
+func (s *Service) WithParadigmExtractionEnqueuer(enqueuer paradigmextraction.Enqueuer) *Service {
+	s.paradigmExtractionEnqueuer = enqueuer
 	return s
 }
 
@@ -456,6 +465,7 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 	if err := s.repo.CreateDocument(ctx, &doc); err != nil {
 		return nil, err
 	}
+	s.enqueueParadigmExtractionBestEffort(doc.ID)
 	doc.HasUnpublishedChanges = true
 	return &doc, nil
 }
@@ -522,6 +532,7 @@ func (s *Service) ForkDocument(userID, srcID uuid.UUID) (*models.Document, error
 	if err := s.repo.CreateDocument(ctx, &newDoc); err != nil {
 		return nil, err
 	}
+	s.enqueueParadigmExtractionBestEffort(newDoc.ID)
 	newDoc.HasUnpublishedChanges = true
 	return &newDoc, nil
 }
@@ -695,8 +706,18 @@ func (s *Service) CreateDocument(collectionID, userID uuid.UUID, req CreateDocum
 	if err := s.repo.CreateDocument(ctx, &doc); err != nil {
 		return nil, err
 	}
+	s.enqueueParadigmExtractionBestEffort(doc.ID)
 	doc.HasUnpublishedChanges = true
 	return &doc, nil
+}
+
+func (s *Service) enqueueParadigmExtractionBestEffort(id uuid.UUID) {
+	if s.paradigmExtractionEnqueuer == nil {
+		return
+	}
+	if err := s.paradigmExtractionEnqueuer.Enqueue(context.Background(), models.ParadigmAssetKindDocument, id); err != nil {
+		slog.Warn("enqueue paradigm extraction failed", "asset_kind", models.ParadigmAssetKindDocument, "asset_id", id, "error", err)
+	}
 }
 
 // GetDocument fetches a live document for owners/collaborators. Other callers

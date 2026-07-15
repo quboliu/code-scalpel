@@ -11,6 +11,7 @@ import (
 type planTargetDocument struct {
 	doc             *models.Document
 	currentRevision *models.DocumentRevision
+	createdDocument bool
 }
 
 func (s *Service) previewPlanTargetDocumentWithRepo(repo Repository, userID uuid.UUID, plan *models.DocCreationPlan) (planTargetDocument, error) {
@@ -41,6 +42,7 @@ func (s *Service) materializePlanTargetDocumentWithRepo(repo Repository, userID 
 		return planTargetDocument{
 			doc:             doc,
 			currentRevision: initialRevision,
+			createdDocument: true,
 		}, nil
 	}
 

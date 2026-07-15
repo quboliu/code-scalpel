@@ -118,5 +118,6 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 	if err != nil {
 		return nil, nil, err
 	}
+	s.enqueueParadigmExtractionBestEffort(doc.ID)
 	return &doc, revision, nil
 }
