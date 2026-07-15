@@ -340,7 +340,7 @@ S4a（后端）：生成请求的参照契约 + 服务端双链解析 + 合参�
 
 1. **参照契约**：doccreation 生成流（plan/proposal/文档生成）与 drawchat 请求体新增可选 `paradigm_references: [{kind: "paradigm"|"asset", id}]`。
 2. **服务端解析**（双链逻辑不外泄给前端）：paradigm → 当前正文；asset → 沿双链取其全部范式正文（owner 校验，越权即 404 语义拒绝）+ 资产本体可选作样例。解析结果注入生成 prompt 的独立「参照章法」分节，带「融合以下范式作为章法参照，指导性非强制」的合参指令——**使用时融合 = 生成 LLM 在生成中自然合参，不额外调用**。总注入量封顶（约 24k 字符，超限按范式等比截断并在元数据标注）。
-3. **参照可见**：生成 run / 会话元数据记录 resolved_references（paradigm_id/title/origin/version_no/via_asset）；随既有 run 详情接口返回，供前端「参照中」chip 展开。
+3. **参照可见**（裁决修订）：resolved_references 记 `{paradigm_id, title, origin, latest_version_no（最近冻结版号，无则 0，语义=基于该版后的当前草稿）, via_asset?: {asset_kind, id}, truncated?}`；随既有 run/会话详情接口返回。
 4. **空草稿触发修正**（S2b 验收登记项）：创建点入队仅当内容 ≥ 阈值（默认 200 字符）；document/diagram 保存路径补「一次性触发」——内容首次达阈值且无 system 范式且无在途/耗尽任务时入队。消除空草稿必失败的红条与 LLM 浪费。
 5. 指导性纪律不变：不做符合度校验；注入内容进入 prompt 层。
 
