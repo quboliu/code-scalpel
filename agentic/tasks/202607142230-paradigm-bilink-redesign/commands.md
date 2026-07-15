@@ -61,3 +61,6 @@
 | 22 | npm run test:st:smoke（前端仓，真实栈） | doccreation 热路径门禁 | exit 0（3 passed+1 flaky 重试过） |
 | 23 | DELETE pending ×2 + CS_PARADIGM_BACKFILL_DISABLED 开关 + 部署 | 用户成本裁决落地：抽样验证即止（累计 500 系统范式），关存量守护 | 成功：backfill_disabled=true |
 | 24 | bash s2-smoke.sh（干净队列） | S2a 最终症状级冒烟 | 7/7 全过，范式 19s 出现 |
+| 25 | codex exec（S2b 前端，中途 tmpfs 满 ENOSPC 崩溃但成果无损）+ 清缓存 | S2b 实施；教训：长任务输出改落磁盘目录 | 成功恢复 |
+| 26 | npm run gate ×2 + 五批 commit + ff merge + push + docker 部署 frontend（服务名 frontend，rm 旧容器重建） | S2b 验收入库部署；edge 路由归属核查（v2 容器不在用户路径） | 成功 |
+| 27 | frontend-verify（真实登录表单+puppeteer，NODE_PATH 兜底 puppeteer-core） | 症状级截图验收 7/8 ✅，console 0 error；发现空草稿即入队的体验/成本改进项 | 成功 |
