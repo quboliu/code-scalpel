@@ -262,6 +262,17 @@
       "createFrom": "Create with this reference",
       "createFromTooltip": "Available in S4"
     },
+    "references": {
+      "active": "✦ Referencing: {name} ({count}-paradigm blend)",
+      "activeFallback": "Selected references",
+      "draftVersion": "Current draft · no frozen version",
+      "details": "Paradigms used for this run",
+      "resolving": "Resolving references for this run…",
+      "version": "Frozen v{version}",
+      "viaAsset": "Via {kind} {id}",
+      "truncated": "Truncated",
+      "open": "Open paradigm {title}"
+    },
     "shelf": {
       "myAssets": "My Assets",
       "assetCategories": "Asset categories",
@@ -1116,6 +1127,22 @@
       "words": "words"
     },
     "browseAll": "Browse all…",
+    "paradigmPicker": {
+      "title": "Choose paradigm references",
+      "search": "Search paradigms or assets…",
+      "paradigmTab": "Paradigms",
+      "assetTab": "Assets",
+      "browseOther": "Browse other references",
+      "ownedGroup": "Paradigms · Yours",
+      "linkedAssetGroup": "Assets · Follow bilinks to paradigms",
+      "emptyParadigms": "No matching paradigms",
+      "emptyAssets": "No matching assets with paradigms",
+      "assetCount": "✦{count}-paradigm",
+      "assetChip": "✦{count} combined",
+      "select": "Use as reference",
+      "selectItem": "Use {title} as a reference",
+      "close": "Close picker"
+    },
     "command": {
       "empty": "No matching commands",
       "group": {
@@ -1127,17 +1154,21 @@
       }
     },
     "kind": {
+      "asset": "Asset",
       "codeset": "Codeset",
       "diagram_paradigm": "Diagram paradigm",
       "diagram_set": "Diagram set",
       "document": "Document",
       "file": "File",
       "symbol": "Symbol",
+      "paradigm": "Paradigm",
       "writing_paradigm": "Writing paradigm"
     },
     "loading": "Loading…",
     "reference": {
-      "empty": "No matching resources"
+      "empty": "No matching resources",
+      "otherGroup": "Other references",
+      "remove": "Remove reference"
     }
   },
   "diagramSets": {

@@ -262,6 +262,17 @@
       "createFrom": "以此为参照创作",
       "createFromTooltip": "S4 开放"
     },
+    "references": {
+      "active": "✦ 参照中：{name}（{count} 范式合参）",
+      "activeFallback": "已选参照",
+      "draftVersion": "当前草稿 · 无冻结版",
+      "details": "本次实际合入的范式",
+      "resolving": "正在解析本次参照…",
+      "version": "冻结版 v{version}",
+      "viaAsset": "经 {kind} {id}",
+      "truncated": "已截断",
+      "open": "打开范式 {title}"
+    },
     "shelf": {
       "myAssets": "My Assets",
       "assetCategories": "资产类目",
@@ -1116,6 +1127,22 @@
       "words": "字"
     },
     "browseAll": "浏览全部…",
+    "paradigmPicker": {
+      "title": "选择范式参照",
+      "search": "搜索范式或资产…",
+      "paradigmTab": "范式",
+      "assetTab": "资产",
+      "browseOther": "浏览其他引用",
+      "ownedGroup": "范式 · 你拥有的",
+      "linkedAssetGroup": "资产 · 沿双链取其范式",
+      "emptyParadigms": "没有匹配的范式",
+      "emptyAssets": "没有带范式的匹配资产",
+      "assetCount": "✦{count} 范式",
+      "assetChip": "✦{count} 合参",
+      "select": "选作参照",
+      "selectItem": "选择 {title} 作参照",
+      "close": "关闭选用器"
+    },
     "command": {
       "empty": "没有匹配的命令",
       "group": {
@@ -1127,17 +1154,21 @@
       }
     },
     "kind": {
+      "asset": "资产",
       "codeset": "代码集",
       "diagram_paradigm": "图范式",
       "diagram_set": "图集",
       "document": "文档",
       "file": "文件",
       "symbol": "符号",
+      "paradigm": "范式",
       "writing_paradigm": "写作范式"
     },
     "loading": "加载中…",
     "reference": {
-      "empty": "没有匹配的资源"
+      "empty": "没有匹配的资源",
+      "otherGroup": "其他引用",
+      "remove": "移除引用"
     }
   },
   "diagramSets": {

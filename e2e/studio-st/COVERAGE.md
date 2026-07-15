@@ -87,6 +87,12 @@
 | R-SEL-1 | markdown | 源码视图选中文本 → 浮动「加入对话」pill → 引用 chip 名带行号（`名 · L2`）→ 发送后 doc-creation goal 含选中文本与引用头 | ✅ |
 | R-SEL-2 | 快捷键 | ⌘L/Ctrl+L：有活动选区 → 加**选区**引用；选区折叠后再按 → 加**整文件**引用（原行为回归钉） | ✅ |
 
+## P 组 · 范式双链参照（S4b）
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| P-REF-1 | UI/API | Composer 分别选择范式与带 ✦N 的资产 → 请求顶层 `paradigm_references` 契约精确；生成中/完成后「参照中」展开项与服务端 `resolved_references` 一致 | 🔜 已登记；本切片先由契约/组件 Vitest 钉住，真实栈症状级用例后续补齐 |
+
 ## V 组 · 渲染反馈闭环（行动-反馈，v-render-feedback.spec.ts）
 
 | ID | 类型 | 场景 | 状态 |

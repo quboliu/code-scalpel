@@ -84,3 +84,34 @@
 实施计划按「API 域与类型 / SoulStrip 与挂载 / 详情页 module / 货架与 i18n / 任务文档」分批提交，提交正文使用中文并带 footer `task: 202607142230-paradigm-bilink-redesign`。
 
 当前 worktree 对应的 Git 元数据目录不可写，已阻止 `git add`；未虚构 commit，未 push。
+
+## S4b Composer 双选用器与「参照中」交付（2026-07-15）
+
+### 交付结构
+
+- Composer registry / chips：`src/components/composer/` 中的 types、candidate catalog、paradigm registry、serializer、MentionPopover、ReferenceTray、Composer 与 ReferenceBrowserModal。
+- 请求接线：`src/components/doc-workbench/`、`src/components/studio/AiPanel.tsx`、`src/lib/studio/{docCreation,drawAgent,drawConversations}.ts`、`src/lib/api/domains/{docCreation,generation}.ts`。
+- 参照可见性：`src/components/paradigms/ResolvedReferencesIndicator.tsx` 及 doc workbench、Studio draw/doc、generation run detail 三类挂载点。
+- 共享货架卡：`src/components/paradigms/ParadigmShelfCard.tsx`，`/paradigms` 货架与完整选用模态共用。
+- 契约与类型：`openapi/openapi.yaml`、`src/lib/api-types.gen.ts`、doc-creation / generation / paradigms 手写类型适配。
+- 双语与验证：`messages/{zh,en}.json`、Composer / indicator / API / studio 相关 Vitest，以及 `e2e/studio-st/COVERAGE.md` 的 P-REF-1 症状登记。
+
+### 接线摘要
+
+1. Doc / Draw registry 显式 opt-in 「范式 · 你拥有的」与「资产 · 沿双链取其范式」；Cody、`/` 命令和既有 arm-the-turn 语义未接入/未改动。
+2. asset chip 保留 `assetKind` 与 by-asset `total`；wire serializer 只输出 `{kind:"paradigm",id}` 或 `{kind:"asset",asset_kind,id}`，不泄漏 label / count / legacy references。
+3. Doc workbench 与 Studio Markdown 的 Create Plan 生产请求已持久化 `paradigm_references`；DrawAgent 每轮 SSE（含重试）携带同一契约，并消费 `references.resolved`。
+4. Update Plan PATCH 与直接 generation run POST 的 transport/type/OpenAPI 已接入字段；仓内当前没有这两个 create/update 产品调用面，未伪造第二次 PATCH 或新建超范围 UI。
+5. 生成中以已选 chip 显示解析中摘要；服务端 resolved 到达后切换为实际数量与详情列表，无引用时组件返回 `null`。
+6. 完整选用模态提供范式/资产两 tab、搜索与卡片网格；选中回填原 Composer chip，其他既有引用仍可从次级入口打开原 BrowseModal。
+
+### 疑义与边界
+
+1. 仓内无 Update Plan 产品调用方；现有两条文档流都是 Create 后立即 Generate。若需端到端验证「显式 `[]` 清空」，需先定案 plan 编辑/恢复表面。
+2. 仓内无 `generationApi.create` 产品调用方；run detail 只能显示 worker 写回的 `context_plan.resolved_references`。pending/running 且 resolved 尚未写回时，契约不含可供前端复原的 selected label 快照。
+3. 资产候选的 N 只能逐项请求 by-asset，且共享 Composer 用数字索引维护高亮。为避免慢结果 prepend 后 Enter 误选，S4b opt-in 表面仍等待各 kind 完成后一次发布；该 N+1 延迟需后端 bulk count 契约或 identity-based keyboard navigation 才能根治。
+4. `npm run gate` 的代码段全绿，但真实栈不可达导致 smoke fail-closed；全量 ST 同样停在 login fetch。本交付未操作 Docker，未跳过门禁。
+
+### 提交状态
+
+计划的四批为「registry 候选与 chips / 序列化与契约 / 参照可见性与发现面 / i18n 与文档」，均应带 footer `task: 202607142230-paradigm-bilink-redesign`。实际 `git add` 因 linked-worktree 管理目录只读失败：`Unable to create .../index.lock: Read-only file system`。未伪造 commit，未 push。

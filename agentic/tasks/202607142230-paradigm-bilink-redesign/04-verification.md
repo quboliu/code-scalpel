@@ -50,3 +50,26 @@
 | console error 门禁 | 全部走查页 0 error；一次瞬态 ERR_CONNECTION_CLOSED 未复现，`_rsc` prefetch abort 为 Next 正常行为 | ✅ |
 
 **验收发现（登记改进项，非阻塞）**：空草稿创建即入队抽取→大概率 fail-closed 失败+用户见红条，浪费 LLM 调用且首屏体验差；建议 S4/S5 改为「内容达阈值的首次保存」触发。harness 侧：puppeteer-core 需 `NODE_PATH=<frontend>/node_modules` 兜底（verify.cjs 的 scripts/node_modules 猜测路径已失效）。
+
+## S4b Composer 双选用器与「参照中」验证（2026-07-15）
+
+状态：代码门已全绿；真实栈门禁受环境可达性阻塞，未使用跳过开关，未执行 Docker 操作。
+
+| ID | 验证面 | 证据 | 结果 |
+| --- | --- | --- | --- |
+| S4B-COMP-01 | `@` 两组候选、资产 ✦N、chip 副文案 | Composer 候选/选择/tray/browser Vitest | ✅ |
+| S4B-COMP-02 | owner asset 首批无链时继续扫描 | `composer-candidate-catalog.test.ts` 回归 | ✅ |
+| S4B-WIRE-01 | paradigm / asset 两种严格序列化 | `composer-paradigm-references.test.ts` | ✅ |
+| S4B-WIRE-02 | Create Plan / Update Plan / 直接 generation / drawchat 传输契约 | API/domain/studio 定向 Vitest | ✅（调用面边界见 05） |
+| S4B-VIS-01 | resolved 详情、出身、版本、via_asset、truncated、详情链接 | `resolved-references-indicator.test.tsx` | ✅ |
+| S4B-VIS-02 | 无引用不渲染；生成中有解析占位 | 同上组件 Vitest | ✅ |
+| S4B-I18N-01 | zh/en key 对齐 | JSON key 对称检查 + typecheck/build | ✅ |
+| S4B-GATE-01 | lint / typecheck / OpenAPI drift / Vitest / build | `npm run gate` | ✅ 到 Studio smoke；135 files / 699 tests，build 成功 |
+| S4B-ST-01 | Studio smoke / 全量 ST 真实栈 | gate 自动 smoke + `npm run test:st` | ⛔ 栈不可达 |
+
+### 门禁实录
+
+- `npm run gen:api`：通过，`openapi/openapi.yaml` 与 `src/lib/api-types.gen.ts` 同步。
+- `npm run gate`：lint（仅仓库既有 warning）、typecheck、OpenAPI drift、135 个 Vitest 文件 / 699 个用例、Next production build 全部通过；最后 fail-closed Studio smoke 因 backend `http://localhost:8080/api/v1` 与 frontend `http://192.168.67.3:8000` 不可达而退出 1。
+- `npm run test:st`：发现 47 个用例；9 个在 `login()` 的 `fetch failed` 处失败，38 个未运行。失败原因与 smoke 一致，测试未进入产品症状步骤。
+- 原 worktree 的 Git index 位于仓外只读 linked-worktree 元数据。为让 drift gate 不把「无法写 index」误判为生成文件未提交，以 `/tmp` 影子 Git 元数据运行原样 `scripts/gate.sh`；未设 `CS_GATE_SKIP_ST`，源码与所有门禁命令未替换。
