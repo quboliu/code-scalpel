@@ -40,6 +40,7 @@ import { codyApi } from './domains/cody';
 import { diagramParadigmsApi } from './domains/diagramParadigms';
 import { diagramParadigmBindingApi } from './domains/diagramParadigmBinding';
 import { composerApi } from './domains/composer';
+import { paradigmsApi } from './domains/paradigms';
 
 export const api = {
     auth: authApi,
@@ -67,6 +68,7 @@ export const api = {
     diagramParadigms: diagramParadigmsApi,
     diagramParadigmBinding: diagramParadigmBindingApi,
     composer: composerApi,
+    paradigms: paradigmsApi,
 };
 
 export default api;

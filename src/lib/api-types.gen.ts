@@ -55,6 +55,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/paradigms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出当前用户拥有的范式 */
+        get: operations["listParadigms"];
+        put?: never;
+        /**
+         * 手动创建范式
+         * @description owner 由当前登录用户决定；origin 固定为 user，visibility 固定为 private，不接受客户端覆盖。
+         */
+        post: operations["createParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/paradigms/by-asset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 按资产查询关联范式
+         * @description 资产必须归当前用户所有。响应同时给出该资产最近一次范式抽取任务状态；尚无任务（包括 S2 不抽取的 codeset）时 extraction 为 null。
+         */
+        get: operations["listParadigmsByAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/paradigms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 获取当前用户拥有的范式 */
+        get: operations["getParadigm"];
+        put?: never;
+        post?: never;
+        /** 删除范式 */
+        delete: operations["deleteParadigm"];
+        options?: never;
+        head?: never;
+        /**
+         * 更新范式的可编辑内容
+         * @description 仅可更新 title、summary、body_markdown 和 applicability。系统出身范式首次发生实际人工修改时，服务端会将 user_edited 置为 true。
+         */
+        patch: operations["updateParadigm"];
+        trace?: never;
+    };
+    "/paradigms/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 列出范式的冻结版本 */
+        get: operations["listParadigmVersions"];
+        put?: never;
+        /**
+         * 冻结范式当前正文为新版本
+         * @description version_no 在当前范式内自增，不改动 published_version_id。
+         */
+        post: operations["freezeParadigmVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/paradigms/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 列出范式关联的资产反链 */
+        get: operations["listParadigmAssetLinks"];
+        put?: never;
+        /**
+         * 创建范式与资产的双链
+         * @description 范式与资产都必须归当前用户所有。
+         */
+        post: operations["createParadigmAssetLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/paradigms/{id}/links/{linkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+                /** @description 双链 ID。 */
+                linkId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除范式与资产的双链 */
+        delete: operations["deleteParadigmAssetLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -3262,10 +3398,10 @@ export interface paths {
             cookie?: never;
         };
         /** List writing paradigms (document templates) visible to the current user */
-        get: operations["listParadigms"];
+        get: operations["listDocCreationParadigms"];
         put?: never;
         /** Create a new writing paradigm (document template + initial version) */
-        post: operations["createParadigm"];
+        post: operations["createDocCreationParadigm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3280,7 +3416,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get a writing paradigm (document template) with its versions */
-        get: operations["getParadigm"];
+        get: operations["getDocCreationParadigm"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4293,6 +4429,122 @@ export interface components {
             total: number;
             page: number;
             page_size: number;
+        };
+        /** @enum {string} */
+        ParadigmVisibility: "private" | "public";
+        /** @enum {string} */
+        ParadigmTargetKind: "codeset" | "document" | "diagram" | "table";
+        /** @enum {string} */
+        ParadigmOrigin: "system" | "user" | "fusion";
+        /** @enum {string} */
+        ParadigmAssetKind: "codeset" | "document" | "diagram";
+        /** @enum {string} */
+        ParadigmLinkOrigin: "auto" | "manual" | "fusion-inherit";
+        CreateParadigmRequest: {
+            target_kind: components["schemas"]["ParadigmTargetKind"];
+            title: string;
+            summary?: string;
+            body_markdown?: string;
+            /** @description diagram 类必填且非空；其他类型必须省略或传 null。 */
+            engine?: string | null;
+            applicability?: string;
+        };
+        UpdateParadigmRequest: {
+            title?: string;
+            summary?: string;
+            body_markdown?: string;
+            applicability?: string;
+        };
+        FreezeParadigmVersionRequest: {
+            label?: string;
+        };
+        CreateParadigmAssetLinkRequest: {
+            asset_kind: components["schemas"]["ParadigmAssetKind"];
+            /** Format: uuid */
+            asset_id: string;
+            /**
+             * @description 省略时由服务端设为 manual；auto 为抽取管道专用，公开 API 不接受。
+             * @default manual
+             * @enum {string}
+             */
+            link_origin: "manual" | "fusion-inherit";
+        };
+        Paradigm: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            visibility: components["schemas"]["ParadigmVisibility"];
+            target_kind: components["schemas"]["ParadigmTargetKind"];
+            origin: components["schemas"]["ParadigmOrigin"];
+            title: string;
+            summary: string;
+            body_markdown: string;
+            engine: string | null;
+            applicability: string;
+            user_edited: boolean;
+            /** Format: uuid */
+            forked_from: string | null;
+            /** Format: uuid */
+            published_version_id: string | null;
+            source_meta: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @enum {string} */
+        ParadigmExtractionJobStatus: "pending" | "processing" | "success" | "failed" | "skipped_user_edited";
+        ParadigmExtraction: {
+            status: components["schemas"]["ParadigmExtractionJobStatus"];
+            /** @description 任务记录了错误时返回；其余状态可省略。 */
+            error?: string;
+        };
+        ParadigmVersion: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            paradigm_id: string;
+            version_no: number;
+            body_markdown: string;
+            label: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ParadigmAssetLink: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            paradigm_id: string;
+            asset_kind: components["schemas"]["ParadigmAssetKind"];
+            /** Format: uuid */
+            asset_id: string;
+            link_origin: components["schemas"]["ParadigmLinkOrigin"];
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ParadigmList: {
+            paradigms: components["schemas"]["Paradigm"][];
+            total: number;
+        };
+        ParadigmByAssetList: {
+            paradigms: components["schemas"]["Paradigm"][];
+            total: number;
+            extraction: components["schemas"]["ParadigmExtraction"] | null;
+        };
+        ParadigmVersionList: {
+            versions: components["schemas"]["ParadigmVersion"][];
+            total: number;
+        };
+        ParadigmAssetLinkList: {
+            links: components["schemas"]["ParadigmAssetLink"][];
+            total: number;
         };
         /** @description Optional analysis configuration for a job. */
         AnalysisOptions: {
@@ -7127,7 +7379,7 @@ export interface components {
              */
             mode?: "" | "auto";
         };
-        CreateParadigmRequest: {
+        CreateDocCreationParadigmRequest: {
             name: string;
             /** @description Auto-generated from name when omitted. */
             slug?: string;
@@ -8484,6 +8736,24 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
+        /** @description 请求与当前资源状态或唯一约束冲突 */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description 服务器内部错误 */
+        InternalServerError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
     };
     parameters: never;
     requestBodies: never;
@@ -8562,6 +8832,316 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listParadigms: {
+        parameters: {
+            query?: {
+                /** @description 可选的目标资产类型过滤。 */
+                target_kind?: components["schemas"]["ParadigmTargetKind"];
+                /** @description 可选的出身过滤。 */
+                origin?: components["schemas"]["ParadigmOrigin"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 范式列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateParadigmRequest"];
+            };
+        };
+        responses: {
+            /** @description 范式已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Paradigm"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listParadigmsByAsset: {
+        parameters: {
+            query: {
+                asset_kind: components["schemas"]["ParadigmAssetKind"];
+                asset_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 资产关联的范式列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmByAssetList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 范式详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Paradigm"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deleteParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 范式已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateParadigm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateParadigmRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的范式 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Paradigm"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listParadigmVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 范式版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmVersionList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    freezeParadigmVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FreezeParadigmVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description 已冻结的范式版本 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmVersion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listParadigmAssetLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 范式资产反链列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmAssetLinkList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createParadigmAssetLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateParadigmAssetLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description 双链已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmAssetLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deleteParadigmAssetLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 范式 ID。 */
+                id: string;
+                /** @description 双链 ID。 */
+                linkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 双链已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
         };
     };
     listProjects: {
@@ -17914,7 +18494,7 @@ export interface operations {
             };
         };
     };
-    listParadigms: {
+    listDocCreationParadigms: {
         parameters: {
             query?: never;
             header?: never;
@@ -17941,7 +18521,7 @@ export interface operations {
             };
         };
     };
-    createParadigm: {
+    createDocCreationParadigm: {
         parameters: {
             query?: never;
             header?: never;
@@ -17950,7 +18530,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateParadigmRequest"];
+                "application/json": components["schemas"]["CreateDocCreationParadigmRequest"];
             };
         };
         responses: {
@@ -17979,7 +18559,7 @@ export interface operations {
             };
         };
     };
-    getParadigm: {
+    getDocCreationParadigm: {
         parameters: {
             query?: never;
             header?: never;
