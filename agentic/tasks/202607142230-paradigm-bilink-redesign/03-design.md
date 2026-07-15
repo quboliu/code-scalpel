@@ -329,3 +329,25 @@ S2b = 范式的前端「看得见」三面：灵魂条（§6.1 定案规格）�
 ### 3. 验证
 
 `npm run gate`（studio 相关路径触发 ST smoke 属正常门禁）；验收由 Claude 走 frontend-verify（真实部署栈截图 + 量 DOM + console error 门禁，灵魂条用长滚动页面）。
+
+## 十四、S4 双选用器与合参注入实施映射（2026-07-15 方案，Claude 出）
+
+### 1. 范围切分
+
+S4a（后端）：生成请求的参照契约 + 服务端双链解析 + 合参注入 + 参照可见元数据 + S2b 登记改进项（空草稿触发修正）。S4b（前端）：Composer `@` 两组候选 + chips + 「参照中」chip + 「浏览全部」模态。`/` 命令范式槽位与 Cody 表面后置。
+
+### 2. S4a 后端设计
+
+1. **参照契约**：doccreation 生成流（plan/proposal/文档生成）与 drawchat 请求体新增可选 `paradigm_references: [{kind: "paradigm"|"asset", id}]`。
+2. **服务端解析**（双链逻辑不外泄给前端）：paradigm → 当前正文；asset → 沿双链取其全部范式正文（owner 校验，越权即 404 语义拒绝）+ 资产本体可选作样例。解析结果注入生成 prompt 的独立「参照章法」分节，带「融合以下范式作为章法参照，指导性非强制」的合参指令——**使用时融合 = 生成 LLM 在生成中自然合参，不额外调用**。总注入量封顶（约 24k 字符，超限按范式等比截断并在元数据标注）。
+3. **参照可见**：生成 run / 会话元数据记录 resolved_references（paradigm_id/title/origin/version_no/via_asset）；随既有 run 详情接口返回，供前端「参照中」chip 展开。
+4. **空草稿触发修正**（S2b 验收登记项）：创建点入队仅当内容 ≥ 阈值（默认 200 字符）；document/diagram 保存路径补「一次性触发」——内容首次达阈值且无 system 范式且无在途/耗尽任务时入队。消除空草稿必失败的红条与 LLM 浪费。
+5. 指导性纪律不变：不做符合度校验；注入内容进入 prompt 层。
+
+### 3. S4b 前端设计（§6.3 定案规格落地）
+
+Composer registry 新增两组候选（「范式 · 你拥有的」/「资产 · 沿双链取其范式」，资产项 ✦N 徽标，候选 owner-scoped）；chips arm-the-turn；生成中/后顶栏「✦ 参照中」chip 点开显示 resolved_references（复用 S2b 卡片与详情页链接）；@ 面板底部「浏览全部」开完整选用模态（复用货架卡片组件）。
+
+### 4. 验证
+
+S4 动 studio 生成流：门禁 `test:st:smoke`，**交付前全量 `npm run test:st`（ST 纪律）**；后端 gate + 症状级（@ 范式与 @ 资产各生成一次，检查参照章法进入 prompt 元数据、参照中 chip 内容正确）；frontend-verify 截图（补 S2b 留白的抽屉 in-situ）。
