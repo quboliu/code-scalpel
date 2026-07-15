@@ -106,3 +106,19 @@ S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay
 ### 6.4 Git 交付阻塞补录
 
 四批提交的第一次 `git add` 在创建 `index.lock` 前失败：当前 worktree 的 Git dir 指向工作区可写根之外的 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s2`，该路径在本沙箱是只读文件系统。复核确认暂存区为空，未产生部分暂存、部分 commit 或 push；所有已验证变更仍完整保留在工作树。这是唯一未闭环的交付步骤，需要具有该 Git 元数据写权限的执行者按 05 §7.4 的四批清单提交；仍不应 push。
+
+### 6.5 S2a 最终症状级冒烟（2026-07-15，干净队列 + 真实 LLM，7/7 全过）
+
+| # | 症状 | 结果 |
+| --- | --- | --- |
+| ① | 注册 + 登录（真实边缘 :8000，用户路径） | OK |
+| ② | 创建文档 → doccreation 创建点触发入队 | OK |
+| ③ | **系统范式限时出现：extraction pending→success，19 秒** | OK |
+| ④ | 范式出身 = system | OK |
+| ⑤ | 正文含文章五分节骨架（谋篇布局/适用边界抽查） | OK |
+| ⑥ | 公开 CreateLink 拒收 link_origin=auto（400） | OK |
+| ⑦ | 管道自建链 link_origin=auto（服务端专用写入） | OK |
+
+（此前一轮 ③ 超时为 backfill 百任务排队所致，非缺陷；本轮在 backfill 关闭、队列安静后复验通过。）
+
+**S2a 验证完全闭环**：本地门禁 + 部署 + 真实 LLM 端到端 + ST smoke 门禁 + 成本裁决落地，全绿。

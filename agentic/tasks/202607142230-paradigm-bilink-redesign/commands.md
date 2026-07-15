@@ -55,3 +55,9 @@
 | 48 | `git add <模型/迁移第一批> && git commit ...` | 按用户要求开始四批本地提交，不 push | 失败：无法在只读 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s2` 创建 `index.lock`；未进入 commit |
 | 49 | `cat .git` / `git rev-parse --git-dir --git-common-dir --show-toplevel` / `git diff --cached --name-only` / `git status` | 核对 Git 阻塞根因与工作树/暂存区完整性 | 成功：Git dir 与 common dir 均在沙箱只读路径；暂存区为空；变更完整；未 commit/push |
 | 50 | `apply_patch` 只追加 04/05/commands 的 S2a 验证、交付与 Git 阻塞分节；`update_plan`；`git diff --check` / 暂存区与文件清单复核 | 完成闭环文档、如实标记唯一阻塞并做最终卫生检查 | 成功；04/05 未重写旧内容；差异无空白错误；暂存区为空；无 commit/push |
+| 19 | codex exec ×2（S2a，中途因 jobs 表冲突停手请裁）+ Claude 裁决独立表 | S2a 实施与设计回环 | 成功 |
+| 20 | make gate（独立+钩子）+ 四批 commit + ff merge + push | S2a 验收入库；披露：一次 gate|tail 假绿被钩子拦下、并发 gate 快照踩踏假败，均已纠正流程 | 成功 |
+| 21 | docker build/up ×3 + psql 取证 | 部署 0135；验收抓出毒资产无限重试成本泄漏 → MaxAttempts=5 修复部署 | 成功 |
+| 22 | npm run test:st:smoke（前端仓，真实栈） | doccreation 热路径门禁 | exit 0（3 passed+1 flaky 重试过） |
+| 23 | DELETE pending ×2 + CS_PARADIGM_BACKFILL_DISABLED 开关 + 部署 | 用户成本裁决落地：抽样验证即止（累计 500 系统范式），关存量守护 | 成功：backfill_disabled=true |
+| 24 | bash s2-smoke.sh（干净队列） | S2a 最终症状级冒烟 | 7/7 全过，范式 19s 出现 |
