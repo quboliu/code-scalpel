@@ -212,6 +212,106 @@
     "promoteError": "Failed to promote file",
     "promoteSuccess": "Promoted to document successfully"
   },
+  "paradigms": {
+    "moduleLabel": "Paradigms",
+    "origin": {
+      "all": "All origins",
+      "system": "System",
+      "user": "Handmade",
+      "fusion": "Fusion"
+    },
+    "targetKind": {
+      "all": "All types",
+      "codeset": "Codeset",
+      "document": "Document",
+      "diagram": "Diagram set",
+      "table": "Table"
+    },
+    "assetKind": {
+      "codeset": "Codesets",
+      "document": "Documents",
+      "diagram": "Diagram sets"
+    },
+    "fields": {
+      "title": "Name",
+      "summary": "Summary",
+      "bodyMarkdown": "Paradigm body (Markdown)",
+      "applicability": "Applicability boundaries"
+    },
+    "actions": {
+      "edit": "Edit",
+      "save": "Save changes",
+      "cancel": "Cancel",
+      "retry": "Retry",
+      "freeze": "Freeze version",
+      "exportMarkdown": "Export .md",
+      "backToShelf": "Back to paradigm shelf"
+    },
+    "soulStrip": {
+      "label": "✦ Paradigms",
+      "extract": "+ Extract",
+      "extractTooltip": "Available in S5",
+      "extracting": "Extracting paradigms for this asset…",
+      "failed": "Paradigm extraction failed",
+      "retry": "Retry",
+      "close": "Close",
+      "sections": "Paradigm sections",
+      "noSections": "No sections yet",
+      "emptyBody": "This paradigm does not have a body yet.",
+      "viewDetail": "View detail page",
+      "createFrom": "Create with this reference",
+      "createFromTooltip": "Available in S4"
+    },
+    "shelf": {
+      "myAssets": "My Assets",
+      "assetCategories": "Asset categories",
+      "categoryDocuments": "Documents",
+      "categoryDiagrams": "Diagram sets",
+      "categorySkills": "Skills",
+      "typeFilterLabel": "Filter paradigms by type",
+      "originFilterLabel": "Filter paradigms by origin",
+      "linkCount": "⇄ {count} linked",
+      "version": "v{version}",
+      "open": "Open paradigm {title}",
+      "errorTitle": "Paradigm shelf failed to load",
+      "errorDescription": "Your paradigms are temporarily unavailable. Please try again.",
+      "emptyTitle": "You do not have any paradigms yet",
+      "emptyDescription": "Browse your assets; in S5 you will be able to select and extract from them",
+      "emptyAction": "Select assets to extract",
+      "s5Tooltip": "Available in S5"
+    },
+    "detail": {
+      "breadcrumbLabel": "Paradigm location",
+      "notFoundTitle": "Paradigm not found",
+      "notFoundDescription": "It may have been deleted, or you may not have access.",
+      "viewingVersion": "Viewing frozen body v{version}",
+      "metadataTitle": "Metadata",
+      "originLabel": "Origin",
+      "targetKindLabel": "Target type",
+      "versionLabel": "Version",
+      "versionSelectLabel": "Switch paradigm version",
+      "currentVersion": "Current · v{version}",
+      "frozenVersion": "v{version}",
+      "frozenVersionLabeled": "v{version} · {label}",
+      "applicabilityLabel": "Applicability boundaries",
+      "noApplicability": "Not specified",
+      "userEditedLabel": "User edited",
+      "userEditedYes": "Edited",
+      "userEditedNo": "Not edited",
+      "updatedLabel": "Updated",
+      "backlinksTitle": "Backlinks · related assets",
+      "backlinksEmpty": "No related assets yet. An unlinked paradigm can still be used as a reference.",
+      "backlinksError": "Related assets failed to load.",
+      "actionsTitle": "Actions",
+      "systemEditTitle": "Edit this system paradigm?",
+      "systemEditDescription": "After editing, future automatic updates will become drafts awaiting your confirmation",
+      "systemEditConfirm": "Continue editing",
+      "editFormLabel": "Edit the four paradigm fields",
+      "updateSuccess": "Paradigm updated",
+      "freezeSuccess": "Current body frozen as a new version",
+      "freezeError": "Failed to freeze version"
+    }
+  },
   "cards": {
     "common": {
       "appName": "Code Scalpel Cards",

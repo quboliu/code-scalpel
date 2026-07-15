@@ -212,6 +212,106 @@
     "promoteError": "提升失败，请重试",
     "promoteSuccess": "已成功提升为独立文档"
   },
+  "paradigms": {
+    "moduleLabel": "范式",
+    "origin": {
+      "all": "全部出身",
+      "system": "系统",
+      "user": "手创",
+      "fusion": "融合"
+    },
+    "targetKind": {
+      "all": "全部类型",
+      "codeset": "代码集",
+      "document": "文档",
+      "diagram": "图集",
+      "table": "表格"
+    },
+    "assetKind": {
+      "codeset": "代码集",
+      "document": "文档",
+      "diagram": "图集"
+    },
+    "fields": {
+      "title": "名称",
+      "summary": "摘要",
+      "bodyMarkdown": "范式正文（Markdown）",
+      "applicability": "适用边界"
+    },
+    "actions": {
+      "edit": "编辑",
+      "save": "保存修改",
+      "cancel": "取消",
+      "retry": "重试",
+      "freeze": "冻结版本",
+      "exportMarkdown": "导出 .md",
+      "backToShelf": "返回范式货架"
+    },
+    "soulStrip": {
+      "label": "✦ 范式",
+      "extract": "＋提取",
+      "extractTooltip": "S5 开放",
+      "extracting": "正在为该资产提炼范式…",
+      "failed": "范式提炼失败",
+      "retry": "重试",
+      "close": "关闭",
+      "sections": "范式分节",
+      "noSections": "暂无分节",
+      "emptyBody": "这条范式还没有正文。",
+      "viewDetail": "查看详情页",
+      "createFrom": "以此为参照创作",
+      "createFromTooltip": "S4 开放"
+    },
+    "shelf": {
+      "myAssets": "My Assets",
+      "assetCategories": "资产类目",
+      "categoryDocuments": "文档",
+      "categoryDiagrams": "图集",
+      "categorySkills": "Skill",
+      "typeFilterLabel": "按类型筛选范式",
+      "originFilterLabel": "按出身筛选范式",
+      "linkCount": "⇄ {count} 关联",
+      "version": "v{version}",
+      "open": "打开范式 {title}",
+      "errorTitle": "范式货架加载失败",
+      "errorDescription": "暂时无法读取你的范式，请稍后重试。",
+      "emptyTitle": "还没有属于你的范式",
+      "emptyDescription": "逛逛你的资产，S5 后可圈选提炼",
+      "emptyAction": "圈选资产提炼",
+      "s5Tooltip": "S5 开放"
+    },
+    "detail": {
+      "breadcrumbLabel": "范式位置",
+      "notFoundTitle": "没有找到这条范式",
+      "notFoundDescription": "它可能已被删除，或你没有访问权限。",
+      "viewingVersion": "正在查看 v{version} 冻结正文",
+      "metadataTitle": "元信息",
+      "originLabel": "出身",
+      "targetKindLabel": "适用类型",
+      "versionLabel": "版本",
+      "versionSelectLabel": "切换范式版本",
+      "currentVersion": "当前 · v{version}",
+      "frozenVersion": "v{version}",
+      "frozenVersionLabeled": "v{version} · {label}",
+      "applicabilityLabel": "适用边界",
+      "noApplicability": "暂未说明",
+      "userEditedLabel": "人工编辑",
+      "userEditedYes": "已编辑",
+      "userEditedNo": "未编辑",
+      "updatedLabel": "更新时间",
+      "backlinksTitle": "反链 · 关联资产",
+      "backlinksEmpty": "还没有关联资产。孤立范式也可直接作为章法参照。",
+      "backlinksError": "关联资产暂时加载失败。",
+      "actionsTitle": "操作",
+      "systemEditTitle": "编辑系统范式？",
+      "systemEditDescription": "编辑后，后续自动更新将改为出草稿待你确认",
+      "systemEditConfirm": "继续编辑",
+      "editFormLabel": "编辑范式四字段",
+      "updateSuccess": "范式已更新",
+      "freezeSuccess": "当前正文已冻结为新版本",
+      "freezeError": "冻结版本失败"
+    }
+  },
   "cards": {
     "common": {
       "appName": "Code Scalpel Cards",
