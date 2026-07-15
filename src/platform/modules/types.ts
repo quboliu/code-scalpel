@@ -9,6 +9,7 @@ export type ModuleId =
     | 'tasks'
     | 'market'
     | 'workbench'
+    | 'paradigms'
 
 export type ModuleFlagKey = `modules.${ModuleId}`
 

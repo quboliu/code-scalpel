@@ -6,6 +6,7 @@ import { getContributions } from '@/platform/modules/extensions'
 import { TASK_KINDS } from '@/lib/tasks/types'
 import { getTaskKindCardMetas, getVisibleTaskKindMetas } from '@/lib/tasks/task-kind-registry'
 import {
+    builtinModuleRuntimes,
     getMarketAssetRuntime,
     getMarketAssetRuntimes,
     getStudioAssetRuntimes,
@@ -141,7 +142,14 @@ describe('same-repo module registry', () => {
     it('matches owned routes by longest prefix', () => {
         expect(getModuleForPath('/diagram-sets/demo')?.id).toBe('diagram-sets')
         expect(getModuleForPath('/diagram-sets')?.id).toBe('diagram-sets')
+        expect(getModuleForPath('/paradigms/demo')?.id).toBe('paradigms')
+        expect(getModuleForPath('/paradigms')?.id).toBe('paradigms')
         expect(getModuleForPath('/unknown-route')).toBeUndefined()
+    })
+
+    it('registers the route-only paradigms runtime without a top-level nav contribution', () => {
+        expect(builtinModuleRuntimes.map((runtime) => runtime.moduleId)).toContain('paradigms')
+        expect(builtinModules.find((module) => module.id === 'paradigms')?.contributions.nav).toBeUndefined()
     })
 
     it('binds module-owned app routes to module implementations with thin shims', () => {
