@@ -175,6 +175,8 @@ func (d *Dispatcher) processOne(ctx context.Context, job models.ParadigmExtracti
 			"job_id", job.ID,
 			"asset_kind", job.AssetKind,
 			"asset_id", job.AssetID,
+			"attempts", job.Attempts,
+			"exhausted", job.Attempts >= MaxAttempts,
 			"error", classified,
 		)
 		if markErr := d.cfg.Queue.MarkFailed(terminalCtx, job.ID, classified); markErr != nil {

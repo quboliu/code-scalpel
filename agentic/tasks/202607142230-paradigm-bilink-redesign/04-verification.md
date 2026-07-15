@@ -90,6 +90,12 @@
 
 S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay 与真实 LLM 的 pending → success 症状级冒烟依用部署环境，按用户本次明确禁止 Docker/live 而未执行，不以模拟结果冒充。
 
+### 6.4a 部署后验收缺陷与根本解（2026-07-15，Claude 亲验发现并修复）
+
+**症状取证**：部署后守护 backfill 一次性入队 100 个存量资产，真实 LLM 管道端到端产出 24 个系统范式（管道工作证实）；但一条 diagram 抽取 failed 后，复核代码发现——`enqueue` 复活 failed 行**无条件**、backfill 又按 last_job_at 升序优先捞失败资产、attempts 只增无人读。**结论：毒资产（内容永远解析失败等）会被每个 backfill 周期（5 分钟）无限重试，LLM 成本无界泄漏。**
+
+**根本解**（Claude 亲自修，非绕过）：新增 `MaxAttempts = 5` 三处联动——① 复活门：failed 行 attempts 达上限不再复活，保留终态与错误现场；② backfill SQL 排除已耗尽资产（document/diagram 两分支各加 NOT EXISTS）；③ dispatcher 失败告警带 attempts/exhausted 字段可观测。回归钉子 `TestQueueStopsRevivingAndBackfillingExhaustedAssets`（走满额度→复活被拒→backfill 捞不回）。
+
 ### 6.4 Git 交付阻塞补录
 
 四批提交的第一次 `git add` 在创建 `index.lock` 前失败：当前 worktree 的 Git dir 指向工作区可写根之外的 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s2`，该路径在本沙箱是只读文件系统。复核确认暂存区为空，未产生部分暂存、部分 commit 或 push；所有已验证变更仍完整保留在工作树。这是唯一未闭环的交付步骤，需要具有该 Git 元数据写权限的执行者按 05 §7.4 的四批清单提交；仍不应 push。

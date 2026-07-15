@@ -15,6 +15,11 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
+// MaxAttempts 是单个资产抽取任务的尝试上限。达到上限的 failed 任务不再被
+// 复活、也不再进入 backfill 候选——否则毒资产（内容永远解析失败等）会被
+// 每个 backfill 周期无限重试，持续烧 LLM 成本。
+const MaxAttempts = 5
+
 var (
 	ErrUnsupportedAssetKind = errors.New("unsupported paradigm extraction asset kind")
 	ErrJobNotProcessing     = errors.New("paradigm extraction job is not processing")
@@ -75,6 +80,10 @@ func (q *Queue) enqueue(ctx context.Context, assetKind models.ParadigmAssetKind,
 			Where("asset_kind = ? AND asset_id = ?", assetKind, assetID).
 			Order("created_at DESC, id DESC").First(&latest).Error
 		if err == nil && latest.Status == models.ParadigmExtractionJobFailed {
+			if latest.Attempts >= MaxAttempts {
+				// 尝试额度耗尽：保留 failed 终态与错误现场，不复活。
+				return nil
+			}
 			result := tx.Model(&models.ParadigmExtractionJob{}).
 				Where("id = ? AND status = ?", latest.ID, models.ParadigmExtractionJobFailed).
 				Updates(map[string]any{
@@ -241,6 +250,11 @@ func (q *Queue) EnqueueMissingSystemParadigms(ctx context.Context, limit int) (i
 				WHERE j.asset_kind = 'document' AND j.asset_id = d.id
 				  AND j.status IN ('pending', 'processing')
 			)
+			AND NOT EXISTS (
+				SELECT 1 FROM paradigm_extraction_jobs AS j
+				WHERE j.asset_kind = 'document' AND j.asset_id = d.id
+				  AND j.status = 'failed' AND j.attempts >= ?
+			)
 			GROUP BY d.id
 			UNION ALL
 			SELECT 'diagram' AS asset_kind, ds.id AS asset_id, MAX(j.updated_at) AS last_job_at
@@ -259,12 +273,17 @@ func (q *Queue) EnqueueMissingSystemParadigms(ctx context.Context, limit int) (i
 				WHERE j.asset_kind = 'diagram' AND j.asset_id = ds.id
 				  AND j.status IN ('pending', 'processing')
 			)
+			AND NOT EXISTS (
+				SELECT 1 FROM paradigm_extraction_jobs AS j
+				WHERE j.asset_kind = 'diagram' AND j.asset_id = ds.id
+				  AND j.status = 'failed' AND j.attempts >= ?
+			)
 			GROUP BY ds.id
 		) AS missing_assets
 		ORDER BY CASE WHEN last_job_at IS NULL THEN 0 ELSE 1 END,
 		         last_job_at ASC, asset_kind, asset_id
 		LIMIT ?`
-	if err := q.db.WithContext(ctx).Raw(query, limit).Scan(&missing).Error; err != nil {
+	if err := q.db.WithContext(ctx).Raw(query, MaxAttempts, MaxAttempts, limit).Scan(&missing).Error; err != nil {
 		return 0, err
 	}
 

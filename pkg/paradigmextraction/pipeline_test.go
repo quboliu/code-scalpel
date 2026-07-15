@@ -430,6 +430,52 @@ func TestBackfillPrioritizesNeverAttemptedAssetsAndSkipsReadyAssets(t *testing.T
 	assertTableCount(t, db, "paradigm_extraction_jobs", 3)
 }
 
+func TestQueueStopsRevivingAndBackfillingExhaustedAssets(t *testing.T) {
+	db := newExtractionTestDB(t)
+	q := NewQueue(db)
+	ctx := context.Background()
+	ownerID := uuid.New()
+	poisonID := uuid.MustParse("00000000-0000-0000-0000-00000000000a")
+	insertExtractionDocument(t, db, poisonID, ownerID, "poison", "# poison")
+
+	// 走满尝试额度：每轮 revive → claim → fail。
+	for i := range MaxAttempts {
+		if err := q.Enqueue(ctx, models.ParadigmAssetKindDocument, poisonID); err != nil {
+			t.Fatal(err)
+		}
+		jobs, err := q.Dequeue(ctx, 1)
+		if err != nil || len(jobs) != 1 {
+			t.Fatalf("dequeue round %d = %#v err %v", i, jobs, err)
+		}
+		if err := q.MarkFailed(ctx, jobs[0].ID, errors.New("classified failure")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 额度耗尽后：复活被拒，行保持 failed 终态与错误现场。
+	if err := q.Enqueue(ctx, models.ParadigmAssetKindDocument, poisonID); err != nil {
+		t.Fatal(err)
+	}
+	var row models.ParadigmExtractionJob
+	if err := db.Where("asset_kind = ? AND asset_id = ?",
+		models.ParadigmAssetKindDocument, poisonID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Status != models.ParadigmExtractionJobFailed || row.Attempts != MaxAttempts || row.Error == "" {
+		t.Fatalf("exhausted row = %#v", row)
+	}
+
+	// backfill 不再把耗尽资产捞回候选。
+	enqueued, err := q.EnqueueMissingSystemParadigms(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enqueued != 0 {
+		t.Fatalf("backfill enqueued exhausted asset: %d", enqueued)
+	}
+	assertTableCount(t, db, "paradigm_extraction_jobs", 1)
+}
+
 func TestDispatcherMarksUnavailableProviderFailedAndRetryable(t *testing.T) {
 	db := newExtractionTestDB(t)
 	ownerID := uuid.New()
