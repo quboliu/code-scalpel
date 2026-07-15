@@ -125,6 +125,20 @@ func TestHandlerListParadigmsByAssetEncodesNullWithoutJob(t *testing.T) {
 	}
 }
 
+func TestHandlerCreateDraftReturns503WhenLLMIsUnavailable(t *testing.T) {
+	_, service := newTestService(t)
+	ownerID := uuid.New()
+	service.WithCompletionProvider(&draftFakeProvider{}, "model")
+	recorder := httptest.NewRecorder()
+	newParadigmHandlerTestRouter(service, ownerID).ServeHTTP(
+		recorder,
+		httptest.NewRequest(http.MethodPost, "/api/v1/paradigms/draft", strings.NewReader(`{"target_kind":"document","intent":"起草"}`)),
+	)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("draft unavailable status = %d, want 503; body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
 func newParadigmHandlerTestRouter(service *Service, userID uuid.UUID) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

@@ -397,8 +397,9 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 	svc.docCreationService = docCreationService
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
 	svc.diagramParadigmService = diagramparadigmapi.NewService(diagramparadigmapi.NewGormRepository(r.db))
-	// task 202607142230-paradigm-bilink-redesign: S1 统一范式双链骨架。
-	svc.paradigmService = paradigmapi.NewService(paradigmapi.NewGormRepository(r.db))
+	// task 202607142230-paradigm-bilink-redesign: S1/S5a 统一范式双链与草稿。
+	svc.paradigmService = paradigmapi.NewService(paradigmapi.NewGormRepository(r.db)).
+		WithCompletionProvider(infra.llmProvider, infra.runtimeSnapshot.Generation.Model)
 	paradigmExtractor := paradigmextraction.NewExtractor(r.db, infra.llmProvider, infra.runtimeSnapshot.Generation.Model)
 	r.paradigmExtractionDispatcher = paradigmextraction.NewDispatcher(paradigmextraction.DispatcherConfig{
 		Queue:     paradigmExtractionQueue,

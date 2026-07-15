@@ -12,12 +12,64 @@ import (
 // CreateParadigmRequest is the user-authored paradigm input. Ownership,
 // visibility, origin, edit state, and source metadata are server controlled.
 type CreateParadigmRequest struct {
-	TargetKind    models.ParadigmTargetKind `json:"target_kind" binding:"required"`
-	Title         string                    `json:"title" binding:"required"`
-	Summary       string                    `json:"summary"`
-	BodyMarkdown  string                    `json:"body_markdown"`
-	Engine        *string                   `json:"engine"`
-	Applicability string                    `json:"applicability"`
+	TargetKind models.ParadigmTargetKind `json:"target_kind" binding:"required"`
+	// Origin is deliberately narrow at the public boundary: system is reserved
+	// for the extraction pipeline. Empty retains the hand-authored default.
+	Origin        models.ParadigmOrigin            `json:"origin"`
+	Title         string                           `json:"title" binding:"required"`
+	Summary       string                           `json:"summary"`
+	BodyMarkdown  string                           `json:"body_markdown"`
+	Engine        *string                          `json:"engine"`
+	Applicability string                           `json:"applicability"`
+	AssetLinks    []CreateParadigmAssetLinkRequest `json:"asset_links"`
+	// SourceParadigmIDs is provenance supplied by the fusion draft response.
+	// It is retained only for origin=fusion and is never accepted as arbitrary
+	// source_meta from the client.
+	SourceParadigmIDs []string `json:"source_paradigm_ids"`
+}
+
+// CreateParadigmAssetLinkRequest is the bulk-link shape accepted as part of
+// paradigm creation. The standalone link endpoint keeps its own asset_id name
+// for backwards compatibility; the S5 creation contract uses id.
+type CreateParadigmAssetLinkRequest struct {
+	AssetKind  models.ParadigmAssetKind  `json:"asset_kind" binding:"required"`
+	ID         string                    `json:"id" binding:"required,uuid"`
+	LinkOrigin models.ParadigmLinkOrigin `json:"link_origin"`
+}
+
+// DraftAssetReference identifies one owner-scoped source asset for a hand
+// authored draft. Explicit asset_kind avoids probing every asset table.
+type DraftAssetReference struct {
+	AssetKind models.ParadigmAssetKind `json:"asset_kind" binding:"required"`
+	ID        string                   `json:"id" binding:"required,uuid"`
+}
+
+type CreateParadigmDraftRequest struct {
+	TargetKind      models.ParadigmTargetKind `json:"target_kind" binding:"required"`
+	SourceAssetRefs []DraftAssetReference     `json:"source_asset_refs"`
+	Intent          string                    `json:"intent"`
+	Engine          *string                   `json:"engine"`
+}
+
+type CreateFusionDraftRequest struct {
+	ParadigmIDs []string `json:"paradigm_ids" binding:"required"`
+}
+
+// ParadigmDraftResponse is deliberately persistence-free. Engine is included
+// only for diagram drafts so callers can carry the inherited hard dimension
+// into the subsequent Create request.
+type ParadigmDraftResponse struct {
+	Title         string  `json:"title"`
+	Summary       string  `json:"summary"`
+	BodyMarkdown  string  `json:"body_markdown"`
+	Applicability string  `json:"applicability"`
+	Engine        *string `json:"engine,omitempty"`
+}
+
+type FusionParadigmDraftResponse struct {
+	ParadigmDraftResponse
+	SourceParadigmIDs   []string              `json:"source_paradigm_ids"`
+	InheritedAssetLinks []DraftAssetReference `json:"inherited_asset_links"`
 }
 
 // UpdateParadigmRequest is an intentionally narrow patch. Pointer fields keep

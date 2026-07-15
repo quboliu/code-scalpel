@@ -21,13 +21,15 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-// RegisterRoutes installs the eleven S1 owner-scoped paradigm routes.
+// RegisterRoutes installs the owner-scoped paradigm routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	g := rg.Group("/paradigms")
 	g.Use(authMiddleware)
 	{
 		g.GET("", h.ListParadigms)
 		g.POST("", h.CreateParadigm)
+		g.POST("/draft", h.CreateDraft)
+		g.POST("/fuse/draft", h.CreateFusionDraft)
 		g.GET("/by-asset", h.ListParadigmsByAsset)
 		g.GET("/:id", h.GetParadigm)
 		g.PATCH("/:id", h.UpdateParadigm)
@@ -38,6 +40,44 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		g.POST("/:id/links", h.CreateLink)
 		g.DELETE("/:id/links/:linkId", h.DeleteLink)
 	}
+}
+
+func (h *Handler) CreateDraft(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	var req CreateParadigmDraftRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	response, err := h.service.CreateDraft(c.Request.Context(), userID, req)
+	if err != nil {
+		h.writeServiceError(c, err, "Failed to create paradigm draft")
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+func (h *Handler) CreateFusionDraft(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	var req CreateFusionDraftRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	response, err := h.service.CreateFusionDraft(c.Request.Context(), userID, req)
+	if err != nil {
+		h.writeServiceError(c, err, "Failed to create fusion paradigm draft")
+		return
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *Handler) ListParadigms(c *gin.Context) {
@@ -282,6 +322,8 @@ func (h *Handler) writeServiceError(c *gin.Context, err error, fallback string) 
 	switch {
 	case errors.Is(err, ErrInvalidRequest):
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request", Details: err.Error()})
+	case errors.Is(err, ErrDraftLLMUnavailable):
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Paradigm draft LLM is not configured"})
 	case errors.Is(err, ErrParadigmNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Paradigm not found"})
 	case errors.Is(err, ErrAssetNotFound):

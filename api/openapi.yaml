@@ -156,8 +156,9 @@ paths:
       operationId: createParadigm
       summary: 手动创建范式
       description: >
-        owner 由当前登录用户决定；origin 固定为 user，visibility
-        固定为 private，不接受客户端覆盖。
+        owner 由当前登录用户决定，visibility 固定为 private。origin 缺省为 user，
+        也可为 fusion；system 仅抽取管道内部可写。asset_links 在同一事务中创建，
+        fusion 可携带 source_paradigm_ids 记入不可自由覆盖的 source_meta。
       tags: [paradigm]
       security:
         - bearerAuth: []
@@ -178,6 +179,73 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /paradigms/draft:
+    post:
+      operationId: createParadigmDraft
+      summary: 按源资产或意图起草手创范式
+      description: >
+        仅读取当前用户拥有的源资产并调用运行时 LLM；不创建范式或双链。
+        source_asset_refs 与 intent 至少提供其一。diagram 草稿从第一个图源继承
+        engine，或使用请求显式 engine。
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateParadigmDraftRequest"
+      responses:
+        "200":
+          description: 未持久化的可编辑草稿
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParadigmDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: 未配置可用的 LLM provider
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /paradigms/fuse/draft:
+    post:
+      operationId: createFusionParadigmDraft
+      summary: 融合多个范式为未持久化草稿
+      description: >
+        仅接受当前用户拥有、且 target_kind 相同的至少两个范式。响应给出源范式
+        双链的去重并集，保存时由客户端决定保留哪些继承链。
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFusionParadigmDraftRequest"
+      responses:
+        "200":
+          description: 未持久化的融合草稿和链继承建议
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FusionParadigmDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: 未配置可用的 LLM provider
         "500":
           $ref: "#/components/responses/InternalServerError"
   /paradigms/by-asset:
@@ -947,6 +1015,11 @@ components:
       properties:
         target_kind:
           $ref: "#/components/schemas/ParadigmTargetKind"
+        origin:
+          type: string
+          enum: [user, fusion]
+          default: user
+          description: system 为抽取管道专用，公开 Create 不接受。
         title: { type: string, minLength: 1 }
         summary: { type: string }
         body_markdown: { type: string }
@@ -955,6 +1028,87 @@ components:
           nullable: true
           description: diagram 类必填且非空；其他类型必须省略或传 null。
         applicability: { type: string }
+        asset_links:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateParadigmAssetLinkInput"
+        source_paradigm_ids:
+          type: array
+          description: origin=fusion 时写入 source_meta 的 owner-scoped 溯源 ID。
+          items: { type: string, format: uuid }
+    CreateParadigmAssetLinkInput:
+      type: object
+      additionalProperties: false
+      required: [asset_kind, id]
+      properties:
+        asset_kind:
+          $ref: "#/components/schemas/ParadigmAssetKind"
+        id: { type: string, format: uuid }
+        link_origin:
+          type: string
+          enum: [manual, fusion-inherit]
+          default: manual
+          description: auto 为抽取管道专用，公开 Create 不接受。
+    DraftAssetReference:
+      type: object
+      additionalProperties: false
+      required: [asset_kind, id]
+      properties:
+        asset_kind:
+          $ref: "#/components/schemas/ParadigmAssetKind"
+        id: { type: string, format: uuid }
+    CreateParadigmDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [target_kind]
+      properties:
+        target_kind:
+          $ref: "#/components/schemas/ParadigmTargetKind"
+        source_asset_refs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftAssetReference"
+        intent: { type: string }
+        engine:
+          type: string
+          nullable: true
+          description: diagram target 无图源时必填；有图源时可显式覆盖继承值。
+    CreateFusionParadigmDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [paradigm_ids]
+      properties:
+        paradigm_ids:
+          type: array
+          minItems: 2
+          items: { type: string, format: uuid }
+    ParadigmDraft:
+      type: object
+      additionalProperties: false
+      required: [title, summary, body_markdown, applicability]
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        body_markdown: { type: string }
+        applicability: { type: string }
+        engine:
+          type: string
+          nullable: true
+          description: diagram 草稿的继承或显式 engine；其他类型省略。
+    FusionParadigmDraft:
+      allOf:
+        - $ref: "#/components/schemas/ParadigmDraft"
+        - type: object
+          additionalProperties: false
+          required: [source_paradigm_ids, inherited_asset_links]
+          properties:
+            source_paradigm_ids:
+              type: array
+              items: { type: string, format: uuid }
+            inherited_asset_links:
+              type: array
+              items:
+                $ref: "#/components/schemas/DraftAssetReference"
     UpdateParadigmRequest:
       type: object
       additionalProperties: false

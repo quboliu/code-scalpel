@@ -505,9 +505,11 @@ func newTestService(t *testing.T) (*gorm.DB, *Service) {
 			created_at DATETIME,
 			updated_at DATETIME
 		)`,
-		`CREATE TABLE projects (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, deleted_at DATETIME NULL)`,
-		`CREATE TABLE documents (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL)`,
-		`CREATE TABLE diagram_sets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL)`,
+		`CREATE TABLE projects (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', language TEXT NOT NULL DEFAULT '', deleted_at DATETIME NULL)`,
+		`CREATE TABLE documents (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', markdown TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE diagram_sets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', engine TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE project_space_profile_groups (project_id TEXT PRIMARY KEY, zh_revision_id TEXT NULL, en_revision_id TEXT NULL)`,
+		`CREATE TABLE project_space_revisions (id TEXT PRIMARY KEY, content_text TEXT NOT NULL DEFAULT '')`,
 	}
 	for _, statement := range ddl {
 		if err := db.Exec(statement).Error; err != nil {

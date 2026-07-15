@@ -192,6 +192,8 @@ GET	/api/v1/observability/summary	owner
 GET	/api/v1/observability/timeseries	owner	
 GET	/api/v1/paradigms	owner
 POST	/api/v1/paradigms	owner
+POST	/api/v1/paradigms/draft	owner
+POST	/api/v1/paradigms/fuse/draft	owner
 DELETE	/api/v1/paradigms/:id	owner
 GET	/api/v1/paradigms/:id	owner
 PATCH	/api/v1/paradigms/:id	owner
