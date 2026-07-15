@@ -14,3 +14,6 @@
 | 10 | Write 01/02/03/05/commands + docs/adr/0033 | 产出任务文档与 ADR | 成功 |
 | 11 | git add（限定范围）+ commit + push | 提交设计定案（GOAL/CONTEXT/ADR/任务文档） | 成功：main c0710f0 |
 | 12 | Skill prototype + artifact-design；Write ui-prototype.html；Artifact 发布 | UI/UX 先行：六屏走查原型（灵魂面板/双选用器各 3 结构变体），发布为私有 Artifact 供远程评审 | 成功：https://claude.ai/code/artifact/b824dbc8-8b92-4be5-82aa-f3cd729335b1 |
+| 13 | 读 top-navbar.tsx / tailwind.config.js / globals.css / zh.json；重写 ui-prototype.html；Artifact 同址重发 | 用户否决 v1 通用壳；按正式前端复刻壳（TopNavbar/HF 亮色 token/Source Sans Pro/full-bleed/Cody 球） | 成功：main da105de |
+| 14 | Edit 03-design §6.1/§6.3 + 05-delivery | 用户放行后回写变体裁决：灵魂面板=灵魂条、双选用器=Composer-first | 成功 |
+| 15 | git worktree add + codex exec（gpt-5.6-sol ultra，后台）| S1 后端骨架（三表+AutoMigrate+/api/paradigms 域+authz 门注册+OpenAPI+测试+gate）派 codex 实施，Claude 验收 | 进行中 |
