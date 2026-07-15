@@ -32,6 +32,7 @@ type Repository interface {
 	ListLinksByParadigm(ctx context.Context, paradigmID uuid.UUID) ([]models.ParadigmAssetLink, error)
 	DeleteLinksByParadigm(ctx context.Context, paradigmID uuid.UUID) error
 	ListParadigmsByAsset(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) ([]models.Paradigm, error)
+	FindLatestExtractionJobByAsset(ctx context.Context, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (*models.ParadigmExtractionJob, error)
 
 	CountOwnedAsset(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (int64, error)
 }

@@ -192,7 +192,9 @@ func (s *Service) ListVersions(ctx context.Context, userID, paradigmID uuid.UUID
 }
 
 // CreateLink validates both ends of the bi-link against the caller's owner
-// scope. A missing link_origin defaults to manual.
+// scope. A missing link_origin defaults to manual. Auto links are reserved for
+// the server-side extraction pipeline and cannot be forged through this public
+// API service entry point.
 func (s *Service) CreateLink(ctx context.Context, userID, paradigmID uuid.UUID, req CreateLinkRequest) (*models.ParadigmAssetLink, error) {
 	if !req.AssetKind.Valid() {
 		return nil, fmt.Errorf("%w: invalid asset_kind %q", ErrInvalidRequest, req.AssetKind)
@@ -204,6 +206,9 @@ func (s *Service) CreateLink(ctx context.Context, userID, paradigmID uuid.UUID, 
 	linkOrigin := req.LinkOrigin
 	if linkOrigin == "" {
 		linkOrigin = models.ParadigmLinkOriginManual
+	}
+	if linkOrigin == models.ParadigmLinkOriginAuto {
+		return nil, fmt.Errorf("%w: link_origin %q is server-controlled", ErrInvalidRequest, linkOrigin)
 	}
 	if !linkOrigin.Valid() {
 		return nil, fmt.Errorf("%w: invalid link_origin %q", ErrInvalidRequest, linkOrigin)
@@ -266,15 +271,25 @@ func (s *Service) ListLinksByParadigm(ctx context.Context, userID, paradigmID uu
 }
 
 // ListParadigmsByAsset first proves that the requested asset belongs to the
-// caller, then joins through links to paradigms owned by the same caller.
-func (s *Service) ListParadigmsByAsset(ctx context.Context, userID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) ([]models.Paradigm, error) {
+// caller, then joins through links to paradigms owned by the same caller and
+// reads the asset's latest extraction job. The ownership check deliberately
+// precedes the job lookup because extraction jobs do not carry owner_id.
+func (s *Service) ListParadigmsByAsset(ctx context.Context, userID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) ([]models.Paradigm, *models.ParadigmExtractionJob, error) {
 	if !assetKind.Valid() {
-		return nil, fmt.Errorf("%w: invalid asset_kind %q", ErrInvalidRequest, assetKind)
+		return nil, nil, fmt.Errorf("%w: invalid asset_kind %q", ErrInvalidRequest, assetKind)
 	}
 	if err := s.assertAssetOwned(ctx, userID, assetKind, assetID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.repo.ListParadigmsByAsset(ctx, userID, assetKind, assetID)
+	rows, err := s.repo.ListParadigmsByAsset(ctx, userID, assetKind, assetID)
+	if err != nil {
+		return nil, nil, err
+	}
+	job, err := s.repo.FindLatestExtractionJobByAsset(ctx, assetKind, assetID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rows, job, nil
 }
 
 func (s *Service) assertAssetOwned(ctx context.Context, userID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) error {

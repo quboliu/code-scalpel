@@ -251,7 +251,7 @@ func (h *Handler) ListParadigmsByAsset(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid asset ID"})
 		return
 	}
-	rows, err := h.service.ListParadigmsByAsset(
+	rows, extractionJob, err := h.service.ListParadigmsByAsset(
 		c.Request.Context(),
 		userID,
 		models.ParadigmAssetKind(c.Query("asset_kind")),
@@ -262,7 +262,11 @@ func (h *Handler) ListParadigmsByAsset(c *gin.Context) {
 		return
 	}
 	items := toParadigmResponses(rows)
-	c.JSON(http.StatusOK, ListParadigmsResponse{Paradigms: items, Total: len(items)})
+	c.JSON(http.StatusOK, ListParadigmsByAssetResponse{
+		Paradigms:  items,
+		Total:      len(items),
+		Extraction: toParadigmExtractionResponse(extractionJob),
+	})
 }
 
 func parseIDParam(c *gin.Context, name, message string) (uuid.UUID, bool) {

@@ -184,7 +184,9 @@ paths:
     get:
       operationId: listParadigmsByAsset
       summary: 按资产查询关联范式
-      description: 资产必须归当前用户所有。
+      description: >
+        资产必须归当前用户所有。响应同时给出该资产最近一次范式抽取任务状态；尚无任务
+        （包括 S2 不抽取的 codeset）时 extraction 为 null。
       tags: [paradigm]
       security:
         - bearerAuth: []
@@ -204,7 +206,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ParadigmList"
+                $ref: "#/components/schemas/ParadigmByAssetList"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -591,10 +593,10 @@ components:
           $ref: "#/components/schemas/ParadigmAssetKind"
         asset_id: { type: string, format: uuid }
         link_origin:
-          allOf:
-            - $ref: "#/components/schemas/ParadigmLinkOrigin"
+          type: string
+          enum: [manual, fusion-inherit]
           default: manual
-          description: 省略时由服务端设为 manual。
+          description: 省略时由服务端设为 manual；auto 为抽取管道专用，公开 API 不接受。
     Paradigm:
       type: object
       required:
@@ -636,6 +638,19 @@ components:
           additionalProperties: true
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    ParadigmExtractionJobStatus:
+      type: string
+      enum: [pending, processing, success, failed, skipped_user_edited]
+    ParadigmExtraction:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/ParadigmExtractionJobStatus"
+        error:
+          type: string
+          description: 任务记录了错误时返回；其余状态可省略。
     ParadigmVersion:
       type: object
       required: [id, paradigm_id, version_no, body_markdown, label, created_by, created_at]
@@ -669,6 +684,19 @@ components:
           items:
             $ref: "#/components/schemas/Paradigm"
         total: { type: integer, minimum: 0 }
+    ParadigmByAssetList:
+      type: object
+      required: [paradigms, total, extraction]
+      properties:
+        paradigms:
+          type: array
+          items:
+            $ref: "#/components/schemas/Paradigm"
+        total: { type: integer, minimum: 0 }
+        extraction:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ParadigmExtraction"
     ParadigmVersionList:
       type: object
       required: [versions, total]

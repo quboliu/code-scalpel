@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
@@ -214,12 +215,15 @@ func TestServiceBiLinksAcrossAllAssetKinds(t *testing.T) {
 		}); !errors.Is(err, ErrLinkAlreadyExists) {
 			t.Fatalf("duplicate %s error = %v, want ErrLinkAlreadyExists", kind, err)
 		}
-		byAsset, err := service.ListParadigmsByAsset(ctx, ownerID, kind, assetID)
+		byAsset, extraction, err := service.ListParadigmsByAsset(ctx, ownerID, kind, assetID)
 		if err != nil {
 			t.Fatalf("ListParadigmsByAsset %s: %v", kind, err)
 		}
 		assertParadigmIDs(t, byAsset, paradigm.ID)
-		if _, err := service.ListParadigmsByAsset(ctx, otherOwnerID, kind, assetID); !errors.Is(err, ErrAssetNotFound) {
+		if extraction != nil {
+			t.Fatalf("ListParadigmsByAsset %s extraction = %#v, want nil without job", kind, extraction)
+		}
+		if _, _, err := service.ListParadigmsByAsset(ctx, otherOwnerID, kind, assetID); !errors.Is(err, ErrAssetNotFound) {
 			t.Fatalf("cross-owner asset query %s error = %v, want ErrAssetNotFound", kind, err)
 		}
 		if _, err := service.CreateLink(ctx, ownerID, paradigm.ID, CreateLinkRequest{
@@ -260,6 +264,79 @@ func TestServiceBiLinksAcrossAllAssetKinds(t *testing.T) {
 	links, err = service.ListLinksByParadigm(ctx, ownerID, paradigm.ID)
 	if err != nil || len(links) != len(assets)-1 {
 		t.Fatalf("links after delete = %d err %v", len(links), err)
+	}
+}
+
+func TestServiceCreateLinkRejectsPublicAutoOrigin(t *testing.T) {
+	db, service := newTestService(t)
+	ctx := context.Background()
+	ownerID := uuid.New()
+	paradigm := mustCreateParadigm(t, service, ownerID, models.ParadigmTargetKindDocument, nil, "body")
+	assetID := uuid.New()
+	insertAsset(t, db, models.ParadigmAssetKindDocument, assetID, ownerID)
+
+	if _, err := service.CreateLink(ctx, ownerID, paradigm.ID, CreateLinkRequest{
+		AssetKind:  models.ParadigmAssetKindDocument,
+		AssetID:    assetID.String(),
+		LinkOrigin: models.ParadigmLinkOriginAuto,
+	}); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("auto link error = %v, want ErrInvalidRequest", err)
+	}
+	var count int64
+	if err := db.Model(&models.ParadigmAssetLink{}).Count(&count).Error; err != nil {
+		t.Fatalf("count links after rejected auto origin: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("links after rejected auto origin = %d, want 0", count)
+	}
+
+	link, err := service.CreateLink(ctx, ownerID, paradigm.ID, CreateLinkRequest{
+		AssetKind:  models.ParadigmAssetKindDocument,
+		AssetID:    assetID.String(),
+		LinkOrigin: models.ParadigmLinkOriginFusionInherit,
+	})
+	if err != nil {
+		t.Fatalf("fusion-inherit link: %v", err)
+	}
+	if link.LinkOrigin != models.ParadigmLinkOriginFusionInherit {
+		t.Fatalf("fusion-inherit link origin = %q", link.LinkOrigin)
+	}
+}
+
+func TestServiceByAssetReturnsLatestExtractionJobAfterOwnerCheck(t *testing.T) {
+	db, service := newTestService(t)
+	ctx := context.Background()
+	ownerID := uuid.New()
+	otherOwnerID := uuid.New()
+	assetID := uuid.New()
+	insertAsset(t, db, models.ParadigmAssetKindDocument, assetID, ownerID)
+	paradigm := mustCreateParadigm(t, service, ownerID, models.ParadigmTargetKindDocument, nil, "body")
+	if _, err := service.CreateLink(ctx, ownerID, paradigm.ID, CreateLinkRequest{
+		AssetKind: models.ParadigmAssetKindDocument,
+		AssetID:   assetID.String(),
+	}); err != nil {
+		t.Fatalf("CreateLink: %v", err)
+	}
+
+	older := time.Date(2026, 7, 15, 10, 0, 0, 0, time.UTC)
+	latest := older.Add(time.Minute)
+	insertExtractionJob(t, db, uuid.New(), models.ParadigmAssetKindDocument, assetID, models.ParadigmExtractionJobSuccess, "", older)
+	latestID := uuid.New()
+	insertExtractionJob(t, db, latestID, models.ParadigmAssetKindDocument, assetID, models.ParadigmExtractionJobFailed, "provider unavailable", latest)
+
+	rows, job, err := service.ListParadigmsByAsset(ctx, ownerID, models.ParadigmAssetKindDocument, assetID)
+	if err != nil {
+		t.Fatalf("ListParadigmsByAsset: %v", err)
+	}
+	assertParadigmIDs(t, rows, paradigm.ID)
+	if job == nil || job.ID != latestID || job.Status != models.ParadigmExtractionJobFailed || job.Error != "provider unavailable" {
+		t.Fatalf("latest extraction job = %#v", job)
+	}
+
+	if _, leakedJob, err := service.ListParadigmsByAsset(ctx, otherOwnerID, models.ParadigmAssetKindDocument, assetID); !errors.Is(err, ErrAssetNotFound) {
+		t.Fatalf("cross-owner by-asset error = %v, want ErrAssetNotFound", err)
+	} else if leakedJob != nil {
+		t.Fatalf("cross-owner by-asset leaked extraction job %#v", leakedJob)
 	}
 }
 
@@ -361,7 +438,7 @@ func TestServiceRejectsInvalidEnumsAndEngineBoundaries(t *testing.T) {
 	}); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("invalid link origin error = %v", err)
 	}
-	if _, err := service.ListParadigmsByAsset(ctx, ownerID, "unknown", assetID); !errors.Is(err, ErrInvalidRequest) {
+	if _, _, err := service.ListParadigmsByAsset(ctx, ownerID, "unknown", assetID); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("invalid by-asset kind error = %v", err)
 	}
 }
@@ -417,6 +494,16 @@ func newTestService(t *testing.T) (*gorm.DB, *Service) {
 			created_by TEXT NOT NULL,
 			created_at DATETIME,
 			UNIQUE (paradigm_id, asset_kind, asset_id)
+		)`,
+		`CREATE TABLE paradigm_extraction_jobs (
+			id TEXT PRIMARY KEY,
+			asset_kind TEXT NOT NULL,
+			asset_id TEXT NOT NULL,
+			status TEXT NOT NULL,
+			error TEXT NOT NULL DEFAULT '',
+			attempts INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME,
+			updated_at DATETIME
 		)`,
 		`CREATE TABLE projects (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, deleted_at DATETIME NULL)`,
 		`CREATE TABLE documents (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL)`,
@@ -485,6 +572,17 @@ func insertAsset(t *testing.T, db *gorm.DB, kind models.ParadigmAssetKind, asset
 	}
 	if err := db.Exec(query, assetID, ownerID).Error; err != nil {
 		t.Fatalf("insert %s asset: %v", kind, err)
+	}
+}
+
+func insertExtractionJob(t *testing.T, db *gorm.DB, id uuid.UUID, kind models.ParadigmAssetKind, assetID uuid.UUID, status models.ParadigmExtractionJobStatus, jobError string, createdAt time.Time) {
+	t.Helper()
+	if err := db.Exec(
+		`INSERT INTO paradigm_extraction_jobs (id, asset_kind, asset_id, status, error, attempts, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, kind, assetID, status, jobError, 1, createdAt, createdAt,
+	).Error; err != nil {
+		t.Fatalf("insert extraction job: %v", err)
 	}
 }
 

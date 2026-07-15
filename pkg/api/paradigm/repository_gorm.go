@@ -2,6 +2,7 @@ package paradigm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -161,6 +162,21 @@ func (r *gormRepository) ListParadigmsByAsset(ctx context.Context, ownerID uuid.
 		return nil, err
 	}
 	return rows, nil
+}
+
+func (r *gormRepository) FindLatestExtractionJobByAsset(ctx context.Context, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (*models.ParadigmExtractionJob, error) {
+	var row models.ParadigmExtractionJob
+	err := r.db.WithContext(ctx).
+		Where("asset_kind = ? AND asset_id = ?", assetKind, assetID).
+		Order("created_at DESC, id DESC").
+		First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
 }
 
 func (r *gormRepository) CountOwnedAsset(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (int64, error) {

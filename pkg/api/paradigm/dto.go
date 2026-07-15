@@ -104,6 +104,22 @@ type ListParadigmsResponse struct {
 	Total     int                `json:"total"`
 }
 
+// ParadigmExtractionResponse exposes the latest extraction lifecycle state for
+// one asset. Error is absent unless the persisted job recorded one.
+type ParadigmExtractionResponse struct {
+	Status models.ParadigmExtractionJobStatus `json:"status"`
+	Error  string                             `json:"error,omitempty"`
+}
+
+// ListParadigmsByAssetResponse keeps the existing list payload and adds the
+// latest extraction state. Extraction is intentionally not omitempty: assets
+// without a job (including S2-excluded codesets) must encode it as null.
+type ListParadigmsByAssetResponse struct {
+	Paradigms  []ParadigmResponse          `json:"paradigms"`
+	Total      int                         `json:"total"`
+	Extraction *ParadigmExtractionResponse `json:"extraction"`
+}
+
 type ListParadigmVersionsResponse struct {
 	Versions []ParadigmVersionResponse `json:"versions"`
 	Total    int                       `json:"total"`
@@ -185,6 +201,16 @@ func toParadigmAssetLinkResponses(rows []models.ParadigmAssetLink) []ParadigmAss
 		out = append(out, toParadigmAssetLinkResponse(&rows[i]))
 	}
 	return out
+}
+
+func toParadigmExtractionResponse(row *models.ParadigmExtractionJob) *ParadigmExtractionResponse {
+	if row == nil {
+		return nil
+	}
+	return &ParadigmExtractionResponse{
+		Status: row.Status,
+		Error:  row.Error,
+	}
 }
 
 func uuidStringPointer(id *uuid.UUID) *string {
