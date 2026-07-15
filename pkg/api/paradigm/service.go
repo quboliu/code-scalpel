@@ -1,0 +1,333 @@
+// Package paradigm implements the S1 CRUD, immutable version, and asset
+// bi-link behavior for the unified Paradigm model.
+package paradigm
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+var (
+	ErrInvalidRequest    = errors.New("invalid paradigm request")
+	ErrParadigmNotFound  = errors.New("paradigm not found")
+	ErrAssetNotFound     = errors.New("asset not found")
+	ErrLinkNotFound      = errors.New("paradigm asset link not found")
+	ErrLinkAlreadyExists = errors.New("paradigm asset link already exists")
+)
+
+// Service provides the owner-scoped S1 paradigm operations.
+type Service struct {
+	repo Repository
+}
+
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
+}
+
+// CreateParadigm creates a user-authored private paradigm. All provenance and
+// visibility fields are fixed by the server at this entry point.
+func (s *Service) CreateParadigm(ctx context.Context, userID uuid.UUID, req CreateParadigmRequest) (*models.Paradigm, error) {
+	if !req.TargetKind.Valid() {
+		return nil, fmt.Errorf("%w: invalid target_kind %q", ErrInvalidRequest, req.TargetKind)
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		return nil, fmt.Errorf("%w: title is required", ErrInvalidRequest)
+	}
+
+	engine, err := normalizeEngine(req.TargetKind, req.Engine)
+	if err != nil {
+		return nil, err
+	}
+
+	row := &models.Paradigm{
+		ID:            uuid.New(),
+		OwnerID:       userID,
+		Visibility:    models.ParadigmVisibilityPrivate,
+		TargetKind:    req.TargetKind,
+		Origin:        models.ParadigmOriginUser,
+		Title:         title,
+		Summary:       req.Summary,
+		BodyMarkdown:  req.BodyMarkdown,
+		Engine:        engine,
+		Applicability: req.Applicability,
+		UserEdited:    false,
+		SourceMeta:    "{}",
+	}
+	if err := s.repo.CreateParadigm(ctx, row); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+// GetParadigm returns a paradigm only when it belongs to userID.
+func (s *Service) GetParadigm(ctx context.Context, userID, paradigmID uuid.UUID) (*models.Paradigm, error) {
+	return findOwnedParadigm(ctx, s.repo, userID, paradigmID, false)
+}
+
+// ListParadigms returns only userID's paradigms, optionally narrowed by the
+// two structured S1 filters.
+func (s *Service) ListParadigms(ctx context.Context, userID uuid.UUID, filter ParadigmListFilter) ([]models.Paradigm, error) {
+	if filter.TargetKind != "" && !filter.TargetKind.Valid() {
+		return nil, fmt.Errorf("%w: invalid target_kind %q", ErrInvalidRequest, filter.TargetKind)
+	}
+	if filter.Origin != "" && !filter.Origin.Valid() {
+		return nil, fmt.Errorf("%w: invalid origin %q", ErrInvalidRequest, filter.Origin)
+	}
+	return s.repo.ListOwnedParadigms(ctx, userID, filter)
+}
+
+// UpdateParadigm applies the four-field S1 patch. A system-origin paradigm is
+// marked user_edited only when at least one persisted value actually changes.
+func (s *Service) UpdateParadigm(ctx context.Context, userID, paradigmID uuid.UUID, req UpdateParadigmRequest) (*models.Paradigm, error) {
+	if req.Title == nil && req.Summary == nil && req.BodyMarkdown == nil && req.Applicability == nil {
+		return nil, fmt.Errorf("%w: at least one update field is required", ErrInvalidRequest)
+	}
+
+	row, err := findOwnedParadigm(ctx, s.repo, userID, paradigmID, false)
+	if err != nil {
+		return nil, err
+	}
+
+	updates := make(map[string]any, 5)
+	if req.Title != nil {
+		title := strings.TrimSpace(*req.Title)
+		if title == "" {
+			return nil, fmt.Errorf("%w: title must not be empty", ErrInvalidRequest)
+		}
+		if title != row.Title {
+			updates["title"] = title
+		}
+	}
+	if req.Summary != nil && *req.Summary != row.Summary {
+		updates["summary"] = *req.Summary
+	}
+	if req.BodyMarkdown != nil && *req.BodyMarkdown != row.BodyMarkdown {
+		updates["body_markdown"] = *req.BodyMarkdown
+	}
+	if req.Applicability != nil && *req.Applicability != row.Applicability {
+		updates["applicability"] = *req.Applicability
+	}
+
+	if len(updates) == 0 {
+		return row, nil
+	}
+	if row.Origin == models.ParadigmOriginSystem && !row.UserEdited {
+		updates["user_edited"] = true
+	}
+	if err := s.repo.UpdateOwnedParadigmFields(ctx, userID, paradigmID, updates); err != nil {
+		return nil, err
+	}
+	return s.GetParadigm(ctx, userID, paradigmID)
+}
+
+// DeleteParadigm removes links, frozen versions, and the identity row in one
+// transaction. The parent is locked first so a concurrent freeze serializes
+// behind the deletion.
+func (s *Service) DeleteParadigm(ctx context.Context, userID, paradigmID uuid.UUID) error {
+	return s.repo.WithinTx(ctx, func(tx Repository) error {
+		if _, err := findOwnedParadigm(ctx, tx, userID, paradigmID, true); err != nil {
+			return err
+		}
+		if err := tx.DeleteLinksByParadigm(ctx, paradigmID); err != nil {
+			return err
+		}
+		if err := tx.DeleteVersionsByParadigm(ctx, paradigmID); err != nil {
+			return err
+		}
+		deleted, err := tx.DeleteOwnedParadigm(ctx, userID, paradigmID)
+		if err != nil {
+			return err
+		}
+		if deleted == 0 {
+			return ErrParadigmNotFound
+		}
+		return nil
+	})
+}
+
+// FreezeVersion snapshots the current Markdown under a monotonically
+// increasing version number. The owner row lock makes MAX+1 safe per paradigm.
+func (s *Service) FreezeVersion(ctx context.Context, userID, paradigmID uuid.UUID, req FreezeVersionRequest) (*models.ParadigmVersion, error) {
+	var version *models.ParadigmVersion
+	err := s.repo.WithinTx(ctx, func(tx Repository) error {
+		row, err := findOwnedParadigm(ctx, tx, userID, paradigmID, true)
+		if err != nil {
+			return err
+		}
+		maxVersion, err := tx.MaxVersionNo(ctx, paradigmID)
+		if err != nil {
+			return err
+		}
+		version = &models.ParadigmVersion{
+			ID:           uuid.New(),
+			ParadigmID:   paradigmID,
+			VersionNo:    maxVersion + 1,
+			BodyMarkdown: row.BodyMarkdown,
+			Label:        strings.TrimSpace(req.Label),
+			CreatedBy:    userID,
+		}
+		return tx.CreateVersion(ctx, version)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return version, nil
+}
+
+// ListVersions lists immutable snapshots newest first after proving parent
+// ownership.
+func (s *Service) ListVersions(ctx context.Context, userID, paradigmID uuid.UUID) ([]models.ParadigmVersion, error) {
+	if _, err := findOwnedParadigm(ctx, s.repo, userID, paradigmID, false); err != nil {
+		return nil, err
+	}
+	return s.repo.ListVersions(ctx, paradigmID)
+}
+
+// CreateLink validates both ends of the bi-link against the caller's owner
+// scope. A missing link_origin defaults to manual.
+func (s *Service) CreateLink(ctx context.Context, userID, paradigmID uuid.UUID, req CreateLinkRequest) (*models.ParadigmAssetLink, error) {
+	if !req.AssetKind.Valid() {
+		return nil, fmt.Errorf("%w: invalid asset_kind %q", ErrInvalidRequest, req.AssetKind)
+	}
+	assetID, err := uuid.Parse(req.AssetID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid asset_id", ErrInvalidRequest)
+	}
+	linkOrigin := req.LinkOrigin
+	if linkOrigin == "" {
+		linkOrigin = models.ParadigmLinkOriginManual
+	}
+	if !linkOrigin.Valid() {
+		return nil, fmt.Errorf("%w: invalid link_origin %q", ErrInvalidRequest, linkOrigin)
+	}
+
+	if _, err := findOwnedParadigm(ctx, s.repo, userID, paradigmID, false); err != nil {
+		return nil, err
+	}
+	if err := s.assertAssetOwned(ctx, userID, req.AssetKind, assetID); err != nil {
+		return nil, err
+	}
+
+	count, err := s.repo.CountLink(ctx, paradigmID, req.AssetKind, assetID)
+	if err != nil {
+		return nil, err
+	}
+	if count > 0 {
+		return nil, ErrLinkAlreadyExists
+	}
+
+	row := &models.ParadigmAssetLink{
+		ID:         uuid.New(),
+		ParadigmID: paradigmID,
+		AssetKind:  req.AssetKind,
+		AssetID:    assetID,
+		LinkOrigin: linkOrigin,
+		CreatedBy:  userID,
+	}
+	if err := s.repo.CreateLink(ctx, row); err != nil {
+		if isUniqueViolation(err) {
+			return nil, ErrLinkAlreadyExists
+		}
+		return nil, err
+	}
+	return row, nil
+}
+
+// DeleteLink removes a link only through a parent paradigm owned by userID.
+func (s *Service) DeleteLink(ctx context.Context, userID, paradigmID, linkID uuid.UUID) error {
+	if _, err := findOwnedParadigm(ctx, s.repo, userID, paradigmID, false); err != nil {
+		return err
+	}
+	deleted, err := s.repo.DeleteLink(ctx, paradigmID, linkID)
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
+		return ErrLinkNotFound
+	}
+	return nil
+}
+
+// ListLinksByParadigm returns the reverse-link panel data after proving parent
+// ownership.
+func (s *Service) ListLinksByParadigm(ctx context.Context, userID, paradigmID uuid.UUID) ([]models.ParadigmAssetLink, error) {
+	if _, err := findOwnedParadigm(ctx, s.repo, userID, paradigmID, false); err != nil {
+		return nil, err
+	}
+	return s.repo.ListLinksByParadigm(ctx, paradigmID)
+}
+
+// ListParadigmsByAsset first proves that the requested asset belongs to the
+// caller, then joins through links to paradigms owned by the same caller.
+func (s *Service) ListParadigmsByAsset(ctx context.Context, userID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) ([]models.Paradigm, error) {
+	if !assetKind.Valid() {
+		return nil, fmt.Errorf("%w: invalid asset_kind %q", ErrInvalidRequest, assetKind)
+	}
+	if err := s.assertAssetOwned(ctx, userID, assetKind, assetID); err != nil {
+		return nil, err
+	}
+	return s.repo.ListParadigmsByAsset(ctx, userID, assetKind, assetID)
+}
+
+func (s *Service) assertAssetOwned(ctx context.Context, userID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) error {
+	count, err := s.repo.CountOwnedAsset(ctx, userID, assetKind, assetID)
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return ErrAssetNotFound
+	}
+	return nil
+}
+
+func findOwnedParadigm(ctx context.Context, repo Repository, userID, paradigmID uuid.UUID, forUpdate bool) (*models.Paradigm, error) {
+	var (
+		row *models.Paradigm
+		err error
+	)
+	if forUpdate {
+		row, err = repo.FindOwnedParadigmForUpdate(ctx, userID, paradigmID)
+	} else {
+		row, err = repo.FindOwnedParadigm(ctx, userID, paradigmID)
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrParadigmNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+func normalizeEngine(targetKind models.ParadigmTargetKind, input *string) (*string, error) {
+	if targetKind != models.ParadigmTargetKindDiagram {
+		if input != nil {
+			return nil, fmt.Errorf("%w: engine is only valid for diagram paradigms", ErrInvalidRequest)
+		}
+		return nil, nil
+	}
+	if input == nil || strings.TrimSpace(*input) == "" {
+		return nil, fmt.Errorf("%w: engine is required for diagram paradigms", ErrInvalidRequest)
+	}
+	engine := strings.TrimSpace(*input)
+	return &engine, nil
+}
+
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "duplicate key") || strings.Contains(message, "unique constraint")
+}

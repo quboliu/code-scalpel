@@ -5,12 +5,12 @@ info:
   description: >
     Code Scalpel 平台 HTTP API 的契约单一真源（single source of truth）。
 
-    范围说明（A2 地基）：本 spec 当前覆盖 **auth + codeset/project 核心**，作为
-    「契约优先」管线的端到端范式。其余端点（共约 304 个路由方法）为机械尾，按
+    范围说明：本 spec 当前覆盖 **auth + codeset/project 核心 +
+    paradigm 双链 S1**，作为「契约优先」管线的端到端范式。其余端点仍为机械尾，按
     docs/api/README.md 的迁移路径逐个纳入——新增端点先改本 spec，前端 `npm run
     gen:api` 重新生成类型，CI 漂移门守住同步。
 
-    字段形状证据驱动：本 spec 的 schema 对齐真实运行端点的响应（采集自部署实例）。
+    字段形状证据驱动：已上线端点对齐部署实例响应；新端点在部署前对齐后端 DTO 与契约/行为测试。
 servers:
   - url: /api/v1
     description: API base（前端经 NEXT*PUBLIC*/运行时配置解析，见 code-scalpel）
@@ -121,6 +121,318 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /paradigms:
+    get:
+      operationId: listParadigms
+      summary: 列出当前用户拥有的范式
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: target_kind
+          in: query
+          description: 可选的目标资产类型过滤。
+          schema:
+            $ref: "#/components/schemas/ParadigmTargetKind"
+        - name: origin
+          in: query
+          description: 可选的出身过滤。
+          schema:
+            $ref: "#/components/schemas/ParadigmOrigin"
+      responses:
+        "200":
+          description: 范式列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParadigmList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: createParadigm
+      summary: 手动创建范式
+      description: >
+        owner 由当前登录用户决定；origin 固定为 user，visibility
+        固定为 private，不接受客户端覆盖。
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateParadigmRequest"
+      responses:
+        "201":
+          description: 范式已创建
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Paradigm"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /paradigms/by-asset:
+    get:
+      operationId: listParadigmsByAsset
+      summary: 按资产查询关联范式
+      description: 资产必须归当前用户所有。
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: asset_kind
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ParadigmAssetKind"
+        - name: asset_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 资产关联的范式列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParadigmList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /paradigms/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 范式 ID。
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getParadigm
+      summary: 获取当前用户拥有的范式
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 范式详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Paradigm"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    patch:
+      operationId: updateParadigm
+      summary: 更新范式的可编辑内容
+      description: >
+        仅可更新 title、summary、body_markdown 和 applicability。系统出身范式
+        首次发生实际人工修改时，服务端会将 user_edited 置为 true。
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateParadigmRequest"
+      responses:
+        "200":
+          description: 更新后的范式
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Paradigm"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      operationId: deleteParadigm
+      summary: 删除范式
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: 范式已删除
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /paradigms/{id}/versions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 范式 ID。
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listParadigmVersions
+      summary: 列出范式的冻结版本
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 范式版本列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParadigmVersionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: freezeParadigmVersion
+      summary: 冻结范式当前正文为新版本
+      description: version_no 在当前范式内自增，不改动 published_version_id。
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FreezeParadigmVersionRequest"
+      responses:
+        "201":
+          description: 已冻结的范式版本
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParadigmVersion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /paradigms/{id}/links:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 范式 ID。
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listParadigmAssetLinks
+      summary: 列出范式关联的资产反链
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 范式资产反链列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParadigmAssetLinkList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: createParadigmAssetLink
+      summary: 创建范式与资产的双链
+      description: 范式与资产都必须归当前用户所有。
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateParadigmAssetLinkRequest"
+      responses:
+        "201":
+          description: 双链已创建
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParadigmAssetLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /paradigms/{id}/links/{linkId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 范式 ID。
+        schema: { type: string, format: uuid }
+      - name: linkId
+        in: path
+        required: true
+        description: 双链 ID。
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: deleteParadigmAssetLink
+      summary: 删除范式与资产的双链
+      tags: [paradigm]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: 双链已删除
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 components:
   securitySchemes:
     bearerAuth:
@@ -129,7 +441,7 @@ components:
       bearerFormat: JWT
   responses:
     BadRequest:
-      description: 请求体不合法
+      description: 请求参数或请求体不合法
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -145,6 +457,16 @@ components:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
     NotFound:
       description: 资源不存在
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Conflict:
+      description: 请求与当前资源状态或唯一约束冲突
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    InternalServerError:
+      description: 服务器内部错误
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -216,3 +538,152 @@ components:
         total: { type: integer }
         page: { type: integer }
         page_size: { type: integer }
+    ParadigmVisibility:
+      type: string
+      enum: [private, public]
+    ParadigmTargetKind:
+      type: string
+      enum: [codeset, document, diagram, table]
+    ParadigmOrigin:
+      type: string
+      enum: [system, user, fusion]
+    ParadigmAssetKind:
+      type: string
+      enum: [codeset, document, diagram]
+    ParadigmLinkOrigin:
+      type: string
+      enum: [auto, manual, fusion-inherit]
+    CreateParadigmRequest:
+      type: object
+      additionalProperties: false
+      required: [target_kind, title]
+      properties:
+        target_kind:
+          $ref: "#/components/schemas/ParadigmTargetKind"
+        title: { type: string, minLength: 1 }
+        summary: { type: string }
+        body_markdown: { type: string }
+        engine:
+          type: string
+          nullable: true
+          description: diagram 类必填且非空；其他类型必须省略或传 null。
+        applicability: { type: string }
+    UpdateParadigmRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1 }
+        summary: { type: string }
+        body_markdown: { type: string }
+        applicability: { type: string }
+    FreezeParadigmVersionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        label: { type: string }
+    CreateParadigmAssetLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [asset_kind, asset_id]
+      properties:
+        asset_kind:
+          $ref: "#/components/schemas/ParadigmAssetKind"
+        asset_id: { type: string, format: uuid }
+        link_origin:
+          allOf:
+            - $ref: "#/components/schemas/ParadigmLinkOrigin"
+          default: manual
+          description: 省略时由服务端设为 manual。
+    Paradigm:
+      type: object
+      required:
+        - id
+        - owner_id
+        - visibility
+        - target_kind
+        - origin
+        - title
+        - summary
+        - body_markdown
+        - engine
+        - applicability
+        - user_edited
+        - forked_from
+        - published_version_id
+        - source_meta
+        - created_at
+        - updated_at
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        visibility:
+          $ref: "#/components/schemas/ParadigmVisibility"
+        target_kind:
+          $ref: "#/components/schemas/ParadigmTargetKind"
+        origin:
+          $ref: "#/components/schemas/ParadigmOrigin"
+        title: { type: string }
+        summary: { type: string }
+        body_markdown: { type: string }
+        engine: { type: string, nullable: true }
+        applicability: { type: string }
+        user_edited: { type: boolean }
+        forked_from: { type: string, format: uuid, nullable: true }
+        published_version_id: { type: string, format: uuid, nullable: true }
+        source_meta:
+          type: object
+          additionalProperties: true
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ParadigmVersion:
+      type: object
+      required: [id, paradigm_id, version_no, body_markdown, label, created_by, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        paradigm_id: { type: string, format: uuid }
+        version_no: { type: integer, minimum: 1 }
+        body_markdown: { type: string }
+        label: { type: string }
+        created_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    ParadigmAssetLink:
+      type: object
+      required: [id, paradigm_id, asset_kind, asset_id, link_origin, created_by, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        paradigm_id: { type: string, format: uuid }
+        asset_kind:
+          $ref: "#/components/schemas/ParadigmAssetKind"
+        asset_id: { type: string, format: uuid }
+        link_origin:
+          $ref: "#/components/schemas/ParadigmLinkOrigin"
+        created_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    ParadigmList:
+      type: object
+      required: [paradigms, total]
+      properties:
+        paradigms:
+          type: array
+          items:
+            $ref: "#/components/schemas/Paradigm"
+        total: { type: integer, minimum: 0 }
+    ParadigmVersionList:
+      type: object
+      required: [versions, total]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParadigmVersion"
+        total: { type: integer, minimum: 0 }
+    ParadigmAssetLinkList:
+      type: object
+      required: [links, total]
+      properties:
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParadigmAssetLink"
+        total: { type: integer, minimum: 0 }

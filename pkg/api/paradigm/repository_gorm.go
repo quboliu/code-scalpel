@@ -1,0 +1,186 @@
+package paradigm
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+type gormRepository struct {
+	db *gorm.DB
+}
+
+// NewGormRepository creates a paradigm repository backed by db.
+func NewGormRepository(db *gorm.DB) Repository {
+	return &gormRepository{db: db}
+}
+
+func (r *gormRepository) WithinTx(ctx context.Context, fn func(tx Repository) error) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(&gormRepository{db: tx})
+	})
+}
+
+func (r *gormRepository) CreateParadigm(ctx context.Context, row *models.Paradigm) error {
+	return r.db.WithContext(ctx).Create(row).Error
+}
+
+func (r *gormRepository) FindOwnedParadigm(ctx context.Context, ownerID, paradigmID uuid.UUID) (*models.Paradigm, error) {
+	var row models.Paradigm
+	if err := r.db.WithContext(ctx).
+		Where("id = ? AND owner_id = ?", paradigmID, ownerID).
+		First(&row).Error; err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *gormRepository) FindOwnedParadigmForUpdate(ctx context.Context, ownerID, paradigmID uuid.UUID) (*models.Paradigm, error) {
+	var row models.Paradigm
+	if err := r.db.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND owner_id = ?", paradigmID, ownerID).
+		First(&row).Error; err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *gormRepository) ListOwnedParadigms(ctx context.Context, ownerID uuid.UUID, filter ParadigmListFilter) ([]models.Paradigm, error) {
+	query := r.db.WithContext(ctx).Model(&models.Paradigm{}).Where("owner_id = ?", ownerID)
+	if filter.TargetKind != "" {
+		query = query.Where("target_kind = ?", filter.TargetKind)
+	}
+	if filter.Origin != "" {
+		query = query.Where("origin = ?", filter.Origin)
+	}
+
+	var rows []models.Paradigm
+	if err := query.Order("updated_at DESC, id ASC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (r *gormRepository) UpdateOwnedParadigmFields(ctx context.Context, ownerID, paradigmID uuid.UUID, updates map[string]any) error {
+	return r.db.WithContext(ctx).Model(&models.Paradigm{}).
+		Where("id = ? AND owner_id = ?", paradigmID, ownerID).
+		Updates(updates).Error
+}
+
+func (r *gormRepository) DeleteOwnedParadigm(ctx context.Context, ownerID, paradigmID uuid.UUID) (int64, error) {
+	result := r.db.WithContext(ctx).
+		Where("id = ? AND owner_id = ?", paradigmID, ownerID).
+		Delete(&models.Paradigm{})
+	return result.RowsAffected, result.Error
+}
+
+func (r *gormRepository) MaxVersionNo(ctx context.Context, paradigmID uuid.UUID) (int, error) {
+	var maxVersion int
+	if err := r.db.WithContext(ctx).Model(&models.ParadigmVersion{}).
+		Where("paradigm_id = ?", paradigmID).
+		Select("COALESCE(MAX(version_no), 0)").
+		Scan(&maxVersion).Error; err != nil {
+		return 0, err
+	}
+	return maxVersion, nil
+}
+
+func (r *gormRepository) CreateVersion(ctx context.Context, row *models.ParadigmVersion) error {
+	return r.db.WithContext(ctx).Create(row).Error
+}
+
+func (r *gormRepository) ListVersions(ctx context.Context, paradigmID uuid.UUID) ([]models.ParadigmVersion, error) {
+	var rows []models.ParadigmVersion
+	if err := r.db.WithContext(ctx).
+		Where("paradigm_id = ?", paradigmID).
+		Order("version_no DESC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (r *gormRepository) DeleteVersionsByParadigm(ctx context.Context, paradigmID uuid.UUID) error {
+	return r.db.WithContext(ctx).
+		Where("paradigm_id = ?", paradigmID).
+		Delete(&models.ParadigmVersion{}).Error
+}
+
+func (r *gormRepository) CountLink(ctx context.Context, paradigmID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (int64, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&models.ParadigmAssetLink{}).
+		Where("paradigm_id = ? AND asset_kind = ? AND asset_id = ?", paradigmID, assetKind, assetID).
+		Count(&count).Error; err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+func (r *gormRepository) CreateLink(ctx context.Context, row *models.ParadigmAssetLink) error {
+	return r.db.WithContext(ctx).Create(row).Error
+}
+
+func (r *gormRepository) DeleteLink(ctx context.Context, paradigmID, linkID uuid.UUID) (int64, error) {
+	result := r.db.WithContext(ctx).
+		Where("id = ? AND paradigm_id = ?", linkID, paradigmID).
+		Delete(&models.ParadigmAssetLink{})
+	return result.RowsAffected, result.Error
+}
+
+func (r *gormRepository) ListLinksByParadigm(ctx context.Context, paradigmID uuid.UUID) ([]models.ParadigmAssetLink, error) {
+	var rows []models.ParadigmAssetLink
+	if err := r.db.WithContext(ctx).
+		Where("paradigm_id = ?", paradigmID).
+		Order("created_at DESC, id ASC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (r *gormRepository) DeleteLinksByParadigm(ctx context.Context, paradigmID uuid.UUID) error {
+	return r.db.WithContext(ctx).
+		Where("paradigm_id = ?", paradigmID).
+		Delete(&models.ParadigmAssetLink{}).Error
+}
+
+func (r *gormRepository) ListParadigmsByAsset(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) ([]models.Paradigm, error) {
+	var rows []models.Paradigm
+	if err := r.db.WithContext(ctx).Table("paradigms AS p").
+		Select("p.*").
+		Joins("JOIN paradigm_asset_links AS l ON l.paradigm_id = p.id").
+		Where("p.owner_id = ? AND l.asset_kind = ? AND l.asset_id = ?", ownerID, assetKind, assetID).
+		Order("p.updated_at DESC, p.id ASC").
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (r *gormRepository) CountOwnedAsset(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (int64, error) {
+	var model any
+	switch assetKind {
+	case models.ParadigmAssetKindCodeset:
+		model = &models.Project{}
+	case models.ParadigmAssetKindDocument:
+		model = &models.Document{}
+	case models.ParadigmAssetKindDiagram:
+		model = &models.DiagramSet{}
+	default:
+		return 0, fmt.Errorf("unsupported paradigm asset kind %q", assetKind)
+	}
+
+	var count int64
+	if err := r.db.WithContext(ctx).Model(model).
+		Where("id = ? AND owner_id = ?", assetID, ownerID).
+		Count(&count).Error; err != nil {
+		return 0, err
+	}
+	return count, nil
+}

@@ -30,6 +30,7 @@ import (
 	marketapi "github.com/quboliu/code-scalpel/backend/pkg/api/market"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
+	paradigmapi "github.com/quboliu/code-scalpel/backend/pkg/api/paradigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	scriptassetapi "github.com/quboliu/code-scalpel/backend/pkg/api/scriptasset"
@@ -219,6 +220,7 @@ type apiServices struct {
 	docCollectionService   *doccollectionapi.Service
 	docCreationService     *doccreationapi.Service
 	diagramParadigmService *diagramparadigmapi.Service
+	paradigmService        *paradigmapi.Service
 	labelService           *labelapi.Service
 	studioService          *studioapi.Service
 	studioNodeService      *studioapi.NodeService
@@ -385,6 +387,8 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 	svc.docCreationService = docCreationService
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
 	svc.diagramParadigmService = diagramparadigmapi.NewService(diagramparadigmapi.NewGormRepository(r.db))
+	// task 202607142230-paradigm-bilink-redesign: S1 统一范式双链骨架。
+	svc.paradigmService = paradigmapi.NewService(paradigmapi.NewGormRepository(r.db))
 	labelService := labelapi.NewService(labelapi.NewGormRepository(r.db))
 	svc.labelService = labelService
 	svc.studioService = studioapi.NewService(
@@ -493,6 +497,7 @@ func (r *Router) registerCodesetRoutes(rg *gin.RouterGroup, infra apiInfra, svc 
 func (r *Router) registerAuthoringRoutes(rg *gin.RouterGroup, infra apiInfra, svc *apiServices) {
 	diagramSetHandler := diagramset.NewHandler(svc.diagramSetService)
 	diagramParadigmHandler := diagramparadigmapi.NewHandler(svc.diagramParadigmService)
+	paradigmHandler := paradigmapi.NewHandler(svc.paradigmService)
 	studioHandler := studioapi.NewHandler(svc.studioService).WithEditService(svc.studioEditService)
 	studioNodeHandler := studioapi.NewNodeHandler(svc.studioNodeService)
 	marketHandler := marketapi.NewHandler(svc.marketService)
@@ -508,6 +513,7 @@ func (r *Router) registerAuthoringRoutes(rg *gin.RouterGroup, infra apiInfra, sv
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2 路由
 	// TODO(diagram-paradigm S2b/S3): 绑定/消费端点在后续切片补充
 	diagramParadigmHandler.RegisterRoutes(rg, infra.authMiddleware)
+	paradigmHandler.RegisterRoutes(rg, infra.authMiddleware)
 	studioHandler.RegisterRoutes(rg, infra.authMiddleware)
 	studioNodeHandler.RegisterRoutes(rg, infra.authMiddleware)
 	marketHandler.RegisterRoutes(rg, infra.authMiddleware)

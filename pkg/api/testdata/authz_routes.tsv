@@ -190,6 +190,17 @@ GET	/api/v1/observability/overview	owner
 GET	/api/v1/observability/profile-cards	owner	
 GET	/api/v1/observability/summary	owner	
 GET	/api/v1/observability/timeseries	owner	
+GET	/api/v1/paradigms	owner
+POST	/api/v1/paradigms	owner
+DELETE	/api/v1/paradigms/:id	owner
+GET	/api/v1/paradigms/:id	owner
+PATCH	/api/v1/paradigms/:id	owner
+GET	/api/v1/paradigms/:id/links	owner
+POST	/api/v1/paradigms/:id/links	owner
+DELETE	/api/v1/paradigms/:id/links/:linkId	owner
+GET	/api/v1/paradigms/:id/versions	owner
+POST	/api/v1/paradigms/:id/versions	owner
+GET	/api/v1/paradigms/by-asset	owner
 GET	/api/v1/projects	owner	
 POST	/api/v1/projects	owner	
 DELETE	/api/v1/projects/:id	owner	

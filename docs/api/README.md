@@ -3,11 +3,11 @@
 `api/openapi.yaml` 是 Code Scalpel HTTP API 的**契约单一真源**。前端类型从它生成，
 不再手写同步——后端改契约、前端类型自动跟随、CI 漂移门守住不一致（架构评审 D6 / A2）。
 
-## 现状（A2 地基）
+## 现状
 
-- **已覆盖**：auth（`login` / `register` / `me`）+ codeset/project 核心（`listProjects` / `getProject`）。
-- **机械尾**：其余约 304 个路由方法尚未纳入 spec，仍靠前端手写类型（`code-scalpel/src/lib/api.ts` 的 251 个 interface）。按下方路径逐个迁移。
-- spec 字段**证据驱动**：schema 对齐部署实例的真实响应形状（采集自 live 端点），不是凭空撰写。
+- **已覆盖**：auth（`login` / `register` / `me`）、codeset/project 核心（`listProjects` / `getProject`），以及 paradigm 双链 S1（CRUD、版本冻结、资产双链）。
+- **机械尾**：其余路由方法尚未纳入 spec，仍靠前端手写类型。按下方路径逐个迁移。
+- spec 字段**证据驱动**：已上线端点对齐部署实例响应；新端点在部署前对齐后端 DTO 与契约/行为测试，不凭空撰写。
 
 ## 契约优先纪律（新端点必读）
 
