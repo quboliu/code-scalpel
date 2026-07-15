@@ -5,6 +5,11 @@ import type {
     ParadigmAssetLinkListResponse,
     ParadigmByAssetParams,
     ParadigmByAssetResponse,
+    ParadigmCreateDraftRequest,
+    ParadigmCreateFusionDraftRequest,
+    ParadigmCreateRequest,
+    ParadigmDraft,
+    FusionParadigmDraft,
     ParadigmCreateAssetLinkRequest,
     ParadigmFreezeVersionRequest,
     ParadigmFrozenVersion,
@@ -15,6 +20,24 @@ import type {
 } from '../types'
 
 export const paradigmsApi = {
+    createDraft: (data: ParadigmCreateDraftRequest) =>
+        fetchApi<ParadigmDraft>('/paradigms/draft', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
+
+    createFusionDraft: (data: ParadigmCreateFusionDraftRequest) =>
+        fetchApi<FusionParadigmDraft>('/paradigms/fuse/draft', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
+
+    create: (data: ParadigmCreateRequest) =>
+        fetchApi<Paradigm>('/paradigms', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
+
     list: (filters?: ParadigmListFilters) => {
         const search = new URLSearchParams()
         if (filters?.target_kind) search.set('target_kind', filters.target_kind)

@@ -67,9 +67,49 @@ export interface paths {
         put?: never;
         /**
          * 手动创建范式
-         * @description owner 由当前登录用户决定；origin 固定为 user，visibility 固定为 private，不接受客户端覆盖。
+         * @description owner 由当前登录用户决定，visibility 固定为 private。origin 缺省为 user， 也可为 fusion；system 仅抽取管道内部可写。asset_links 在同一事务中创建， fusion 可携带 source_paradigm_ids 记入不可自由覆盖的 source_meta。
          */
         post: operations["createParadigm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/paradigms/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 按源资产或意图起草手创范式
+         * @description 仅读取当前用户拥有的源资产并调用运行时 LLM；不创建范式或双链。
+         */
+        post: operations["createParadigmDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/paradigms/fuse/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 融合多个范式为未持久化草稿
+         * @description 仅接受当前用户拥有、且 target_kind 相同的至少两个范式。
+         */
+        post: operations["createFusionParadigmDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4544,12 +4584,57 @@ export interface components {
         };
         CreateParadigmRequest: {
             target_kind: components["schemas"]["ParadigmTargetKind"];
+            /**
+             * @description system 为抽取管道专用，公开 Create 不接受。
+             * @default user
+             * @enum {string}
+             */
+            origin: "user" | "fusion";
             title: string;
             summary?: string;
             body_markdown?: string;
             /** @description diagram 类必填且非空；其他类型必须省略或传 null。 */
             engine?: string | null;
             applicability?: string;
+            asset_links?: components["schemas"]["CreateParadigmAssetLinkInput"][];
+            /** @description origin=fusion 时写入 source_meta 的 owner-scoped 溯源 ID。 */
+            source_paradigm_ids?: string[];
+        };
+        CreateParadigmAssetLinkInput: {
+            asset_kind: components["schemas"]["ParadigmAssetKind"];
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description auto 为抽取管道专用，公开 Create 不接受。
+             * @default manual
+             * @enum {string}
+             */
+            link_origin: "manual" | "fusion-inherit";
+        };
+        DraftAssetReference: {
+            asset_kind: components["schemas"]["ParadigmAssetKind"];
+            /** Format: uuid */
+            id: string;
+        };
+        CreateParadigmDraftRequest: {
+            target_kind: components["schemas"]["ParadigmTargetKind"];
+            source_asset_refs?: components["schemas"]["DraftAssetReference"][];
+            intent?: string;
+            engine?: string | null;
+        };
+        CreateFusionParadigmDraftRequest: {
+            paradigm_ids: string[];
+        };
+        ParadigmDraft: {
+            title: string;
+            summary: string;
+            body_markdown: string;
+            applicability: string;
+            engine?: string | null;
+        };
+        FusionParadigmDraft: components["schemas"]["ParadigmDraft"] & {
+            source_paradigm_ids: string[];
+            inherited_asset_links: components["schemas"]["DraftAssetReference"][];
         };
         UpdateParadigmRequest: {
             title?: string;
@@ -8998,6 +9083,76 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    createParadigmDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateParadigmDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description 未持久化的可编辑草稿 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParadigmDraft"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+            /** @description 未配置可用的 LLM provider */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createFusionParadigmDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFusionParadigmDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description 未持久化的融合草稿和链继承建议 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FusionParadigmDraft"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+            /** @description 未配置可用的 LLM provider */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listParadigmsByAsset: {

@@ -27,6 +27,52 @@ export type ParadigmAssetLinkListResponse = components['schemas']['ParadigmAsset
 export type ParadigmUpdateRequest = components['schemas']['UpdateParadigmRequest'];
 export type ParadigmFreezeVersionRequest = components['schemas']['FreezeParadigmVersionRequest'];
 
+/** S5a draft endpoints intentionally return editable, non-persisted content. */
+export type ParadigmDraft = {
+    title: string;
+    summary: string;
+    body_markdown: string;
+    applicability: string;
+    engine?: string | null;
+};
+
+export type ParadigmDraftAssetReference = {
+    asset_kind: ParadigmAssetKind;
+    id: string;
+};
+
+export type ParadigmCreateDraftRequest = {
+    target_kind: ParadigmTargetKind;
+    source_asset_refs?: ParadigmDraftAssetReference[];
+    intent?: string;
+    engine?: string | null;
+};
+
+export type FusionParadigmDraft = ParadigmDraft & {
+    source_paradigm_ids: string[];
+    inherited_asset_links: ParadigmDraftAssetReference[];
+};
+
+export type ParadigmCreateFusionDraftRequest = {
+    paradigm_ids: string[];
+};
+
+export type ParadigmCreateAssetLinkInput = ParadigmDraftAssetReference & {
+    link_origin?: 'manual' | 'fusion-inherit';
+};
+
+export type ParadigmCreateRequest = {
+    target_kind: ParadigmTargetKind;
+    title: string;
+    summary?: string;
+    body_markdown?: string;
+    engine?: string | null;
+    applicability?: string;
+    origin?: 'user' | 'fusion';
+    asset_links?: ParadigmCreateAssetLinkInput[];
+    source_paradigm_ids?: string[];
+};
+
 type GeneratedParadigmCreateAssetLinkRequest = components['schemas']['CreateParadigmAssetLinkRequest'];
 
 // openapi-typescript treats a property carrying `default` as required, while
