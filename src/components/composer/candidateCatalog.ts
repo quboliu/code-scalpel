@@ -1,7 +1,13 @@
 'use client'
 
-import { api } from '@/lib/api'
-import type { CandidateItem, CandidateList, CandidateQuery, ReferenceKind } from './types'
+import { api, type Paradigm } from '@/lib/api'
+import type {
+    CandidateItem,
+    CandidateList,
+    CandidateQuery,
+    ComposerParadigmAssetKind,
+    ReferenceKind,
+} from './types'
 
 const DEFAULT_PAGE_SIZE = 8
 const LABEL_LOOKUP_PAGE_SIZE = 50
@@ -91,6 +97,26 @@ function mapDiagramParadigmCandidate(paradigm: {
             engine: paradigm.engine,
             sub: paradigm.description ?? undefined,
             description: paradigm.description ?? undefined,
+        },
+    }
+}
+
+function mapParadigmCandidate(paradigm: Paradigm): CandidateItem {
+    return {
+        id: paradigm.id,
+        name: paradigm.title,
+        reference: {
+            kind: 'paradigm',
+            id: paradigm.id,
+            label: paradigm.title,
+        },
+        meta: {
+            sub: paradigm.summary || undefined,
+            preview: paradigm.body_markdown,
+            description: paradigm.summary || undefined,
+            paradigm,
+            origin: paradigm.origin,
+            targetKind: paradigm.target_kind,
         },
     }
 }
@@ -193,6 +219,104 @@ export async function fetchDiagramParadigmCandidates(query: CandidateQuery): Pro
     return { items: (res.paradigms ?? []).map(mapDiagramParadigmCandidate) }
 }
 
+/** S4b owner-scoped 新范式列表。API 暂无 q/page，因此客户端搜索后截取。 */
+export async function fetchParadigmCandidates(query: CandidateQuery): Promise<CandidateList> {
+    const res = await api.paradigms.list()
+    const q = query.q.trim().toLocaleLowerCase()
+    const paradigms = q
+        ? res.paradigms.filter((paradigm) =>
+              [paradigm.title, paradigm.summary, paradigm.applicability]
+                  .some((value) => value?.toLocaleLowerCase().includes(q)),
+          )
+        : res.paradigms
+    return { items: paradigms.slice(0, pageSizeOf(query)).map(mapParadigmCandidate) }
+}
+
+type AssetCandidateSeed = {
+    assetKind: ComposerParadigmAssetKind
+    item: CandidateItem
+}
+
+function roundRobinAssetSeeds(groups: AssetCandidateSeed[][], maxTotal: number): AssetCandidateSeed[] {
+    const merged: AssetCandidateSeed[] = []
+    for (let offset = 0; merged.length < maxTotal; offset += 1) {
+        let pushed = false
+        for (const group of groups) {
+            const item = group[offset]
+            if (!item) continue
+            merged.push(item)
+            pushed = true
+            if (merged.length >= maxTotal) break
+        }
+        if (!pushed) break
+    }
+    return merged
+}
+
+async function hydrateParadigmAssetSeed(
+    { assetKind, item }: AssetCandidateSeed,
+): Promise<CandidateItem | null> {
+    const byAsset = await api.paradigms.listByAsset({
+        asset_kind: assetKind,
+        asset_id: item.id,
+    })
+    if (byAsset.total <= 0) return null
+    return {
+        ...item,
+        reference: {
+            kind: 'asset',
+            assetKind,
+            id: item.id,
+            label: item.name,
+            paradigmCount: byAsset.total,
+        },
+        meta: {
+            ...item.meta,
+            assetKind,
+            paradigmCount: byAsset.total,
+        },
+    }
+}
+
+/**
+ * S4b 资产候选：三类 owner asset 先 round-robin，再按 pageSize 分批查
+ * `/paradigms/by-asset` 的 total。首批不足时继续扫描已拉取的候选，
+ * 避免先截断再过滤造成假空；单项失败或 total=0 不拖垮整组。
+ */
+export async function fetchParadigmAssetCandidates(query: CandidateQuery): Promise<CandidateList> {
+    const pageSize = pageSizeOf(query)
+    const [codesets, documents, diagrams] = await Promise.all([
+        fetchCodesetCandidates({ ...query, pageSize }),
+        fetchDocumentCandidates({ ...query, pageSize }),
+        fetchDiagramSetCandidates({ ...query, engine: undefined, pageSize }),
+    ])
+    if (pageSize <= 0) return { items: [] }
+
+    const seedGroups: AssetCandidateSeed[][] = [
+        codesets.items.map((item) => ({ assetKind: 'codeset', item })),
+        documents.items.map((item) => ({ assetKind: 'document', item })),
+        diagrams.items.map((item) => ({ assetKind: 'diagram', item })),
+    ]
+    const orderedSeeds = roundRobinAssetSeeds(
+        seedGroups,
+        seedGroups.reduce((total, group) => total + group.length, 0),
+    )
+    const items: CandidateItem[] = []
+
+    for (let offset = 0; offset < orderedSeeds.length && items.length < pageSize; offset += pageSize) {
+        const hydrated = await Promise.allSettled(
+            orderedSeeds
+                .slice(offset, offset + pageSize)
+                .map(hydrateParadigmAssetSeed),
+        )
+        items.push(...hydrated.flatMap((result) =>
+            result.status === 'fulfilled' && result.value ? [result.value] : [],
+        ))
+    }
+
+    return { items: items.slice(0, pageSize) }
+}
+
 export async function fetchMyMarkdownFileCandidates(query: CandidateQuery): Promise<CandidateList> {
     const res = await api.space.listMyFiles({
         kinds: 'markdown',
@@ -258,6 +382,11 @@ export async function fetchReferenceLabel(kind: ReferenceKind, id: string): Prom
             case 'diagram_paradigm':
                 candidates = await fetchDiagramParadigmCandidates(query)
                 break
+            case 'paradigm':
+                candidates = await fetchParadigmCandidates(query)
+                break
+            case 'asset':
+                return null
             case 'file':
                 candidates = await fetchMyMarkdownFileCandidates(query)
                 break

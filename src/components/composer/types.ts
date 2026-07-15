@@ -22,7 +22,7 @@ import type { ReactNode } from 'react'
  * （与 §六 按表面过滤一致）。本轮前端先接通真候选源（graph catalog / files tree），
  * 选中可落 tray、meta 带 file:line 供展示；后端 resolver 不强依赖（加法式）。
  */
-export type ReferenceKind =
+export type LegacyReferenceKind =
     | 'codeset'
     | 'diagram_set'
     | 'document'
@@ -30,6 +30,15 @@ export type ReferenceKind =
     | 'diagram_paradigm'
     | 'symbol'
     | 'file'
+
+/** S4b 双链参照只接受这三类 owner asset。 */
+export type ComposerParadigmAssetKind = 'codeset' | 'document' | 'diagram'
+
+/**
+ * `paradigm` / `asset` 是 S4b 的新参照契约。旧 kind 仍服务 Cody / code-agent
+ * 等 `{kind,id,label}` 引用，两者不可互相改名或折叠。
+ */
+export type ReferenceKind = LegacyReferenceKind | 'paradigm' | 'asset'
 
 /**
  * A confirmed `@` reference, sent to the backend as a structured attachment
@@ -39,11 +48,31 @@ export type ReferenceKind =
  * `label` is for log / re-display only — the backend re-derives and does not
  * trust it (per §A.2).
  */
-export interface ComposerReference {
-    kind: ReferenceKind
+type ComposerReferenceBase = {
     id: string
     label?: string
 }
+
+export type LegacyComposerReference = ComposerReferenceBase & {
+    kind: LegacyReferenceKind
+}
+
+export type ParadigmComposerReference = ComposerReferenceBase & {
+    kind: 'paradigm'
+}
+
+export type AssetComposerReference = ComposerReferenceBase & {
+    kind: 'asset'
+    /** UI camelCase；wire serializer 严格投影为 `asset_kind`。 */
+    assetKind: ComposerParadigmAssetKind
+    /** 由 `/paradigms/by-asset` 的 `total` 得到，仅用于候选/副文案展示。 */
+    paradigmCount: number
+}
+
+export type ComposerReference =
+    | LegacyComposerReference
+    | ParadigmComposerReference
+    | AssetComposerReference
 
 /**
  * A `/` command invocation armed for the next turn (arm-the-turn, ADR 0015 §八).
@@ -60,6 +89,11 @@ export interface ComposerCommand {
 export interface CandidateItem {
     id: string
     name: string
+    /**
+     * 候选需携带超出 `{kind,id,label}` 的结构化身份时，在此放置完整
+     * reference。inline 与 Browse 必须共用同一 converter 消费它。
+     */
+    reference?: ComposerReference
     meta?: {
         engine?: string
         tags?: string[]
@@ -104,8 +138,25 @@ export interface ReferenceKindConfig {
     /** Group / section label shown in the inline popover (already localised). */
     label: string
     icon?: ReactNode
+    /**
+     * 可选的连续 section。不配置时完全沿用旧的 kind round-robin；
+     * 配置后候选按 registry 顺序连续渲染，不与其他 section 交错。
+     */
+    section?: {
+        key: string
+        label: string
+    }
+    /** 专用发现面的短 tab 名；省略时回退到 label。 */
+    browseLabel?: string
+    /** chip 副文案由 surface 的 i18n caller 注入，共享 Composer 不硬编码。 */
+    formatReferenceSubtitle?: (reference: ComposerReference) => string | undefined
     /** Normalised candidate fetcher (debounced + scope=mine handled in useCandidates). */
     fetch: (query: CandidateQuery) => Promise<CandidateList>
+}
+
+/** S4b 发现面 opt-in；未配置的 registry 仍使用原 BrowseModal。 */
+export interface ReferenceBrowserConfig {
+    referenceKinds: ReferenceKindConfig[]
 }
 
 /** A statically-registered built-in `/` command (pure UI / 转控). */
@@ -155,6 +206,7 @@ export interface SkillCommandQuery {
  */
 export interface ComposerRegistry {
     referenceKinds: ReferenceKindConfig[]
+    referenceBrowser?: ReferenceBrowserConfig
     commands: CommandConfig[]
     skillCommandQuery?: SkillCommandQuery
 }

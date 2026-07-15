@@ -6,6 +6,7 @@ import {
     fetchDiagramSetWithBuiltinCandidates,
     fetchDocumentCandidates,
     fetchMyMarkdownFileCandidates,
+    fetchParadigmAssetCandidates,
     fetchProjectFileCandidates,
     fetchProjectSymbolCandidates,
     fetchReferenceLabel,
@@ -26,6 +27,9 @@ vi.mock('@/lib/api', () => ({
         },
         space: {
             listMyFiles: vi.fn(),
+        },
+        paradigms: {
+            listByAsset: vi.fn(),
         },
     },
 }))
@@ -262,6 +266,47 @@ describe('composer candidate catalog', () => {
             page_size: 6,
             scope: undefined,
             source_kind: undefined,
+        })
+    })
+
+    it('keeps scanning fetched owner assets when the first page-sized batch has no paradigms', async () => {
+        vi.mocked(api.composer.candidatesCodeset).mockResolvedValue({
+            projects: [
+                { id: 'codeset-empty', name: 'Empty codeset' },
+                { id: 'codeset-linked', name: 'Linked codeset' },
+            ],
+            total: 2,
+        } as any)
+        vi.mocked(api.composer.candidatesDocument).mockResolvedValue({
+            documents: [
+                { id: 'document-empty-1', title: 'Empty document 1' },
+                { id: 'document-empty-2', title: 'Empty document 2' },
+            ],
+            total: 2,
+        } as any)
+        vi.mocked(api.composer.candidatesDiagramSet).mockResolvedValue({ items: [], total: 0 } as any)
+        vi.mocked(api.paradigms.listByAsset).mockImplementation(async ({ asset_id }) => ({
+            paradigms: [],
+            total: asset_id === 'codeset-linked' ? 2 : 0,
+        } as any))
+
+        await expect(fetchParadigmAssetCandidates({ q: '', pageSize: 2 })).resolves.toMatchObject({
+            items: [
+                {
+                    id: 'codeset-linked',
+                    reference: {
+                        kind: 'asset',
+                        assetKind: 'codeset',
+                        id: 'codeset-linked',
+                        paradigmCount: 2,
+                    },
+                },
+            ],
+        })
+
+        expect(api.paradigms.listByAsset).toHaveBeenCalledWith({
+            asset_kind: 'codeset',
+            asset_id: 'codeset-linked',
         })
     })
 })

@@ -1,5 +1,6 @@
 export { Composer } from './Composer'
 export { ReferenceTray } from './ReferenceTray'
+export { ReferenceBrowserModal } from './ReferenceBrowserModal'
 export { CommandChip } from './CommandChip'
 export { BrowseModal } from './BrowseModal'
 export { MentionPopover } from './MentionPopover'
@@ -18,6 +19,7 @@ export {
 export {
     appendComposerReference,
     candidateToComposerReference,
+    composerReferenceKey,
     removeComposerReference,
     useReferenceSelection,
 } from './useReferenceSelection'
@@ -35,11 +37,26 @@ export {
     fetchDocumentCandidates,
     fetchWritingParadigmCandidates,
     fetchDiagramParadigmCandidates,
+    fetchParadigmCandidates,
+    fetchParadigmAssetCandidates,
     fetchMyMarkdownFileCandidates,
     fetchProjectSymbolCandidates,
     fetchProjectFileCandidates,
     fetchReferenceLabel,
 } from './candidateCatalog'
+export { buildParadigmReferenceRegistry } from './paradigmReferenceRegistry'
+export type {
+    ParadigmReferenceRegistryExtension,
+    ParadigmReferenceRegistryOptions,
+} from './paradigmReferenceRegistry'
+export {
+    isParadigmComposerReference,
+    serializeParadigmReferences,
+} from './paradigmReferenceSerialization'
+export type {
+    BilinkComposerReference,
+    ParadigmReferencePayload,
+} from './paradigmReferenceSerialization'
 export {
     candidateSubtitle,
     isRenderableDiagramEngine,
@@ -51,10 +68,16 @@ export {
 } from './referencePresentation'
 export type {
     ReferenceKind,
+    LegacyReferenceKind,
+    ComposerParadigmAssetKind,
     ComposerReference,
+    LegacyComposerReference,
+    ParadigmComposerReference,
+    AssetComposerReference,
     ComposerCommand,
     ComposerRegistry,
     ReferenceKindConfig,
+    ReferenceBrowserConfig,
     CommandConfig,
     SkillCommand,
     SkillCommandQuery,

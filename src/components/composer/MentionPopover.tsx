@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment } from 'react'
 import { AtSign, Slash } from 'lucide-react'
 import type { CommandRow } from './commandGroups'
 import { candidateSubtitle, referenceKindPresentation } from './referencePresentation'
@@ -34,6 +35,7 @@ type Props =
           onSelect: (index: number) => void
           onBrowseAll: () => void
           browseAllLabel: string
+          otherReferencesLabel: string
           emptyLabel: string
           loadingLabel: string
       }
@@ -70,34 +72,59 @@ function renderReference(props: Extract<Props, { mode: 'reference' }>) {
                 candidates.map((c, idx) => {
                     const active = idx === highlight
                     const sub = candidateSubtitle(c.item)
+                    const showSection = Boolean(
+                        c.sectionLabel && (idx === 0 || candidates[idx - 1]?.sectionKey !== c.sectionKey),
+                    )
+                    const showLegacySeparator = Boolean(
+                        !c.sectionKey && idx > 0 && candidates[idx - 1]?.sectionKey,
+                    )
+                    const paradigmCount = c.item.reference?.kind === 'asset'
+                        ? c.item.reference.paradigmCount
+                        : null
                     const presentation = referenceKindPresentation(referenceKinds, c.kind, {
                         iconClassName: 'h-3.5 w-3.5 text-muted-foreground',
                     })
                     return (
-                        <button
-                            key={`${c.kind}:${c.item.id}:${idx}`}
-                            type="button"
-                            onMouseDown={(e) => {
-                                // mousedown 而非 click，避免 textarea 失焦先于 select
-                                e.preventDefault()
-                                onSelect(idx)
-                            }}
-                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted ${
-                                active ? 'bg-muted' : ''
-                            }`}
-                        >
-                            <span className="shrink-0">{presentation.icon}</span>
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate">{c.item.name}</span>
-                                {/* 焦点行紧凑预览：只在高亮行展开 sub，避免列表噪声 */}
-                                {active && sub ? (
-                                    <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>
+                        <Fragment key={`${c.kind}:${c.item.id}:${idx}`}>
+                            {showSection ? (
+                                <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                    {c.sectionLabel}
+                                </div>
+                            ) : null}
+                            {showLegacySeparator ? (
+                                <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                    {props.otherReferencesLabel}
+                                </div>
+                            ) : null}
+                            <button
+                                type="button"
+                                onMouseDown={(e) => {
+                                    // mousedown 而非 click，避免 textarea 失焦先于 select
+                                    e.preventDefault()
+                                    onSelect(idx)
+                                }}
+                                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted ${
+                                    active ? 'bg-muted' : ''
+                                }`}
+                            >
+                                <span className="shrink-0">{presentation.icon}</span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate">{c.item.name}</span>
+                                    {/* 焦点行紧凑预览：只在高亮行展开 sub，避免列表噪声 */}
+                                    {active && sub ? (
+                                        <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>
+                                    ) : null}
+                                </span>
+                                {paradigmCount != null ? (
+                                    <span className="shrink-0 rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
+                                        ✦{paradigmCount}
+                                    </span>
                                 ) : null}
-                            </span>
-                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                                {presentation.label}
-                            </span>
-                        </button>
+                                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                    {presentation.label}
+                                </span>
+                            </button>
+                        </Fragment>
                     )
                 })
             )}

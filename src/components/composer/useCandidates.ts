@@ -22,6 +22,8 @@ import type { CandidateItem, CandidateQuery, ReferenceKindConfig } from './types
 export interface GroupedCandidate {
     kind: ReferenceKindConfig['kind']
     item: CandidateItem
+    sectionKey?: string
+    sectionLabel?: string
 }
 
 export interface UseCandidatesResult {
@@ -49,10 +51,53 @@ export function mergeCandidatesByKind(groups: GroupedCandidate[][], maxTotal = M
     return merged
 }
 
+export type CandidateFetchGroup = {
+    section?: ReferenceKindConfig['section']
+    items: GroupedCandidate[]
+}
+
+/**
+ * Opt-in sections 按 registry 顺序连续排列；旧的无 section kind 仍交给
+ * `mergeCandidatesByKind` round-robin，从而保留原有防饥饿顺序。
+ */
+export function mergeCandidatesWithSections(
+    groups: CandidateFetchGroup[],
+    maxTotal = MAX_TOTAL,
+): GroupedCandidate[] {
+    if (!groups.some((group) => group.section)) {
+        return mergeCandidatesByKind(groups.map((group) => group.items), maxTotal)
+    }
+
+    const sectionOrder: string[] = []
+    const sectionItems = new Map<string, GroupedCandidate[]>()
+    for (const group of groups) {
+        if (!group.section) continue
+        if (!sectionItems.has(group.section.key)) {
+            sectionOrder.push(group.section.key)
+            sectionItems.set(group.section.key, [])
+        }
+        sectionItems.get(group.section.key)?.push(...group.items)
+    }
+
+    const sectioned = sectionOrder
+        .flatMap((key) => sectionItems.get(key) ?? [])
+        .slice(0, maxTotal)
+    // S4b sections 是加法式配额；不拿走旧 kind 原有的 round-robin 上限。
+    // 因此 opt-in surface 最多返回 sectioned + legacy 各 maxTotal 条。
+    const legacy = mergeCandidatesByKind(
+        groups.filter((group) => !group.section).map((group) => group.items),
+        maxTotal,
+    )
+    return [...sectioned, ...legacy]
+}
+
 export function useCandidates(
     referenceKinds: ReferenceKindConfig[],
     query: string,
-    extra: Pick<CandidateQuery, 'engine' | 'pageSize'> = {},
+    extra: Pick<CandidateQuery, 'engine' | 'pageSize'> & {
+        enabled?: boolean
+        isolateKinds?: boolean
+    } = {},
 ): UseCandidatesResult {
     const [candidates, setCandidates] = useState<GroupedCandidate[]>([])
     const [loading, setLoading] = useState(false)
@@ -61,8 +106,14 @@ export function useCandidates(
     // pull primitives out so the effect dep array stays stable.
     const engine = extra.engine
     const pageSize = extra.pageSize
+    const enabled = extra.enabled ?? true
 
     useEffect(() => {
+        if (!enabled) {
+            setCandidates((current) => (current.length === 0 ? current : []))
+            setLoading(false)
+            return
+        }
         const trimmed = query.trim()
         // bare-`@`（trim 后空 query）也拉候选：传空 `q` 给各 fetcher，即开即见
         // 各 kind 前 N 个可见资产。空 query 时不必 debounce（无键入抖动），
@@ -80,14 +131,24 @@ export function useCandidates(
                                 engine,
                                 pageSize,
                             })
-                            return res.items.map((item) => ({ kind: cfg.kind, item }))
+                            return {
+                                section: cfg.section,
+                                items: res.items.map((item) => ({
+                                    kind: cfg.kind,
+                                    item,
+                                    sectionKey: cfg.section?.key,
+                                    sectionLabel: cfg.section?.label,
+                                })),
+                            } satisfies CandidateFetchGroup
                         } catch {
-                            return [] as GroupedCandidate[]
+                            return { section: cfg.section, items: [] } satisfies CandidateFetchGroup
                         }
                     }),
                 )
                 if (cancelled) return
-                setCandidates(mergeCandidatesByKind(perKind, MAX_TOTAL))
+                const hasSections = perKind.some((group) => group.section)
+                const mergeLimit = hasSections ? Math.max(MAX_TOTAL, pageSize ?? 0) : MAX_TOTAL
+                setCandidates(mergeCandidatesWithSections(perKind, mergeLimit))
             } finally {
                 if (!cancelled) setLoading(false)
             }
@@ -99,7 +160,14 @@ export function useCandidates(
         }
         // referenceKinds is expected stable (memoised in the registry); engine /
         // pageSize / query drive re-fetch.
-    }, [referenceKinds, query, engine, pageSize])
+    }, [referenceKinds, query, engine, pageSize, enabled])
 
-    return { candidates, loading }
+    // registry/tab 切换的首个 render 不能暴露上一组已缓存的候选，
+    // 否则新请求返回前可能把旧 kind 误选进当前 tab。
+    const visibleCandidates = extra.isolateKinds
+        ? candidates.filter((candidate) =>
+              referenceKinds.some((config) => config.kind === candidate.kind),
+          )
+        : candidates
+    return { candidates: visibleCandidates, loading }
 }

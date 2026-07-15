@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { AtSign, BookOpen, Code2, FileText, GitBranch, Layers3, PenTool, Sparkles } from 'lucide-react'
+import { AtSign, BookOpen, Code2, FileText, GitBranch, Layers3, Package, PenTool, Sparkles } from 'lucide-react'
 import type { GraphEngine } from '@/components/graph-renderer'
 import type { CandidateItem, ReferenceKind, ReferenceKindConfig } from './types'
 
@@ -25,6 +25,8 @@ const REFERENCE_KIND_DESCRIPTIONS: Record<ReferenceKind, string> = {
     diagram_paradigm: 'Diagram pattern',
     file: 'Repository file',
     symbol: 'Code symbol',
+    paradigm: 'Paradigm reference',
+    asset: 'Asset paradigm reference',
 }
 
 const REFERENCE_KIND_TONES: Record<ReferenceKind, string> = {
@@ -41,6 +43,10 @@ const REFERENCE_KIND_TONES: Record<ReferenceKind, string> = {
         'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-700/40 dark:bg-rose-950/30 dark:text-rose-300',
     file:
         'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700/40 dark:bg-slate-950/30 dark:text-slate-300',
+    paradigm:
+        'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-700/40 dark:bg-violet-950/30 dark:text-violet-300',
+    asset:
+        'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-700/40 dark:bg-blue-950/30 dark:text-blue-300',
 }
 
 const RENDERABLE_DIAGRAM_ENGINES = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
@@ -96,6 +102,10 @@ export function referenceKindFallbackIcon(kind: ReferenceKind, className = 'h-4 
             return <FileText className={className} />
         case 'symbol':
             return <Layers3 className={className} />
+        case 'paradigm':
+            return <Sparkles className={className} />
+        case 'asset':
+            return <Package className={className} />
         default:
             return <AtSign className={className} />
     }
