@@ -31,6 +31,9 @@ type DispatcherConfig struct {
 	StaleAfter        time.Duration
 	BatchSize         int
 	BackfillBatchSize int
+	// BackfillDisabled 关闭存量资产守护 backfill（创建点入队不受影响）。
+	// dev 栈控 LLM 成本用：2026-07-15 用户裁决验证抽样即可，不全量跑存量语料。
+	BackfillDisabled bool
 }
 
 // Dispatcher independently drains paradigm extraction work, revives crashed
@@ -77,6 +80,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 	logger.Info("starting",
 		"poll", d.cfg.PollInterval,
 		"backfill", d.cfg.BackfillInterval,
+		"backfill_disabled", d.cfg.BackfillDisabled,
 		"recover", d.cfg.RecoverInterval,
 		"batch", d.cfg.BatchSize,
 	)
@@ -186,6 +190,9 @@ func (d *Dispatcher) processOne(ctx context.Context, job models.ParadigmExtracti
 }
 
 func (d *Dispatcher) backfillOnce(ctx context.Context, logger *slog.Logger) {
+	if d.cfg.BackfillDisabled {
+		return
+	}
 	count, err := d.cfg.Queue.EnqueueMissingSystemParadigms(ctx, d.cfg.BackfillBatchSize)
 	if err != nil {
 		logger.Warn("backfill failed", "error", err)

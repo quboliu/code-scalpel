@@ -96,6 +96,13 @@ S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay
 
 **根本解**（Claude 亲自修，非绕过）：新增 `MaxAttempts = 5` 三处联动——① 复活门：failed 行 attempts 达上限不再复活，保留终态与错误现场；② backfill SQL 排除已耗尽资产（document/diagram 两分支各加 NOT EXISTS）；③ dispatcher 失败告警带 attempts/exhausted 字段可观测。回归钉子 `TestQueueStopsRevivingAndBackfillingExhaustedAssets`（走满额度→复活被拒→backfill 捞不回）。
 
+### 6.4b 部署运行观测与成本裁决（2026-07-15）
+
+1. **端到端量产证实**：真实 LLM 管道稳定产出——累计 493 个系统范式（document/diagram），失败 3 件中 1 件在 MaxAttempts 额度内重试转成功（封顶语义=有限重试而非一刀切，符合预期）。
+2. **成本裁决**：backfill 按设计为存量语料（500+ 资产）全量补范式，用户中途裁决「验证抽样 ~30 个成功即可，不全量烧 token」。执行：删除 55 条排队任务止血 + 新增 `CS_PARADIGM_BACKFILL_DISABLED` 环境开关根治（dev 栈 .env 置 true；创建点入队不受影响），回归测试 `TestDispatcherBackfillDisabledSkipsEnqueue`。
+3. **studio ST smoke 门禁**（S2a 触及 doccreation 热路径）：`npm run test:st:smoke` 打真实栈，exit 0（3 passed + 1 flaky 重试过，A-MM-1 为已知 LLM 方差敏感用例）。
+4. **验证纪律自查纠正**：① `make gate | tail` 管道吞退出码造成一次假绿（pre-push 钩子拦下）——此后 gate/push 验证输出全量落盘不打管道；② 后台独立 gate 与钩子 gate 并发共用 `../gate-backend` 快照互相踩踏造成假败——此后 gate 串行执行。
+
 ### 6.4 Git 交付阻塞补录
 
 四批提交的第一次 `git add` 在创建 `index.lock` 前失败：当前 worktree 的 Git dir 指向工作区可写根之外的 `code-scalpel/.git/worktrees/code-scalpel-paradigm-s2`，该路径在本沙箱是只读文件系统。复核确认暂存区为空，未产生部分暂存、部分 commit 或 push；所有已验证变更仍完整保留在工作树。这是唯一未闭环的交付步骤，需要具有该 Git 元数据写权限的执行者按 05 §7.4 的四批清单提交；仍不应 push。

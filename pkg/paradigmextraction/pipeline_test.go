@@ -430,6 +430,17 @@ func TestBackfillPrioritizesNeverAttemptedAssetsAndSkipsReadyAssets(t *testing.T
 	assertTableCount(t, db, "paradigm_extraction_jobs", 3)
 }
 
+func TestDispatcherBackfillDisabledSkipsEnqueue(t *testing.T) {
+	db := newExtractionTestDB(t)
+	q := NewQueue(db)
+	ownerID := uuid.New()
+	docID := uuid.New()
+	insertExtractionDocument(t, db, docID, ownerID, "doc", "# doc")
+	d := NewDispatcher(DispatcherConfig{Queue: q, Extractor: &Extractor{}, BackfillDisabled: true})
+	d.backfillOnce(context.Background(), slog.Default())
+	assertTableCount(t, db, "paradigm_extraction_jobs", 0)
+}
+
 func TestQueueStopsRevivingAndBackfillingExhaustedAssets(t *testing.T) {
 	db := newExtractionTestDB(t)
 	q := NewQueue(db)

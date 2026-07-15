@@ -170,6 +170,9 @@ services:
       - JWT_SECRET=${JWT_SECRET:-}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://192.168.67.3:3000}
       - JWT_EXPIRATION=24h
+      # 范式抽取存量守护 backfill 开关（true=关，创建点入队不受影响）。dev 栈控 LLM 成本，
+      # 2026-07-15 用户裁决：验证抽样即可，不全量跑存量语料；经 deployments/.env 覆盖。
+      - CS_PARADIGM_BACKFILL_DISABLED=${CS_PARADIGM_BACKFILL_DISABLED:-false}
       - PROMETHEUS_URL=http://prometheus:9090
       - PROMETHEUS_PUBLIC_PORT=9090
       - GRAFANA_PUBLIC_PORT=3001

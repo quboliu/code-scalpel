@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -400,6 +401,9 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 	r.paradigmExtractionDispatcher = paradigmextraction.NewDispatcher(paradigmextraction.DispatcherConfig{
 		Queue:     paradigmExtractionQueue,
 		Extractor: paradigmExtractor,
+		// CS_PARADIGM_BACKFILL_DISABLED=true 关闭存量守护 backfill（创建点入队不受影响），
+		// dev 栈控 LLM 成本；2026-07-15 用户裁决：验证抽样即可，不全量跑存量语料。
+		BackfillDisabled: os.Getenv("CS_PARADIGM_BACKFILL_DISABLED") == "true",
 	})
 	labelService := labelapi.NewService(labelapi.NewGormRepository(r.db))
 	svc.labelService = labelService

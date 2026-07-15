@@ -296,7 +296,7 @@ S2a（本批，后端）：document / diagram 两类资产的系统自动抽取 
 ### 2. 管道设计
 
 1. **专用任务表 `paradigm_extraction_jobs`**（2026-07-15 实施修订：原定「共享 jobs 表 + JobType」，codex 实施前核查发现 `jobs.project_id` NOT NULL 且外键 projects——该表属代码分析域；仓库先例 `diagram_index_jobs` 已为无 project 上下文的域明确选择独立表并注释了理由。裁决沿先例走独立表，不动共享分析热路径的表约束）。列：id / asset_kind / asset_id / status(pending|processing|success|failed|skipped_user_edited) / error / attempts / created_at / updated_at；「同资产同时至多一个 pending|processing」以局部唯一索引保证（去重）。独立 dispatcher goroutine，模式对齐 diagramsets.runner；by-asset 的 extraction 状态即读此表。回滚脚本同步覆盖此表。
-2. **触发双路**：① document / diagram_set 创建点入队（只碰创建路径，不碰全部保存路径）；② **守护 backfill**：定时扫描「无 origin=system 范式的 document/diagram」入队——不变量「资产≥1范式」的最终一致保底，天然覆盖存量资产。
+2. **触发双路**：① document / diagram_set 创建点入队（只碰创建路径，不碰全部保存路径）；② **守护 backfill**：定时扫描「无 origin=system 范式的 document/diagram」入队——不变量「资产≥1范式」的最终一致保底，天然覆盖存量资产。**（2026-07-15 修订）**backfill 带环境开关 `CS_PARADIGM_BACKFILL_DISABLED=true`（关守护、创建点入队不受影响）：部署实测存量语料 500+ 资产会触发全量 LLM 抽取，用户裁决「验证抽样 ~30 个成功即可，不全量烧 token」；dev 栈经 `deployments/.env` 置 true，生产语义默认开。
 3. **抽取器**（fail-closed）：LLM 走 `generationruntime.CompletionProvider` 注入（同 diagramparadigm distill 模式）。document 输入=标题+正文（超长截断保结构骨架），中间产出立意说明+大纲记入 source_meta，正文=五分节（立意与视角/谋篇布局/论证与逻辑手法/语言风格/适用边界）；diagram 输入=图源码+engine，正文=ADR 0014 五分节，engine 继承宿主图（engine-bound）。**输出解析失败 = job failed（retryable），绝不落半成品范式。**
 4. **落库语义**：资产无 origin=system 范式 → Create（owner=资产 owner，visibility=private，source_meta 记 job/model/输入摘要）+ CreateLink(link_origin=auto)；已有且 user_edited=false → FreezeVersion 旧正文后更新（跟随更新）；已有且 user_edited=true → **本批跳过并记 skipped_user_edited**。
 5. **收紧项落实**：CreateLink API 拒绝客户端传 link_origin=auto（S1 验收登记项）——auto 仅抽取管道内部可写。
