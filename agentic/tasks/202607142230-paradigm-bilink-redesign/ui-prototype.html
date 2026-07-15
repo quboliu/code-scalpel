@@ -1,0 +1,676 @@
+<!-- PROTOTYPE — 范式双链子系统 UI 走查原型（throwaway，验收后结论回写 03-design.md 第六章）
+     问题：灵魂面板与双选用器应该长什么样？各 3 个结构变体，#/screen/variant 路由，底部悬浮条切换。 -->
+<title>范式子系统 UI 原型 · CodeScalpel</title>
+<style>
+  :root{
+    --bg:#f7f7f8; --surface:#ffffff; --border:#e7e7ee; --border-strong:#d9d9e3;
+    --ink:#191921; --ink2:#666672; --ink3:#9a9aa7;
+    --accent:#5b5bd6; --accent-ink:#4747c2; --accent-soft:#efeffc; --accent-line:#d6d6f5;
+    --sys:#5b5bd6; --usr:#0f766e; --usr-soft:#e6f5f3; --fus:#b45309; --fus-soft:#fdf2e3;
+    --ok:#0f766e; --err:#c2410c; --err-soft:#fdefe7;
+    --r:10px; --shadow:0 1px 2px rgba(20,20,40,.05),0 4px 16px rgba(20,20,40,.06);
+    --shadow-lift:0 4px 10px rgba(20,20,40,.08),0 12px 32px rgba(20,20,40,.12);
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html{color-scheme:light}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.6 -apple-system,"SF Pro Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  a{color:var(--accent-ink);text-decoration:none}
+  button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  ::selection{background:var(--accent-soft)}
+
+  /* ── 原型评审 chrome（非产品的一部分） ─────────────────── */
+  .proto-bar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:14px;
+    padding:9px 18px;background:#131318;color:#eaeaf2;font-size:12.5px}
+  .proto-bar .mark{font-weight:700;letter-spacing:.04em}
+  .proto-bar .mark span{color:#a5a5f0}
+  .proto-tabs{display:flex;gap:2px;flex-wrap:wrap}
+  .proto-tabs a{color:#b9b9c9;padding:4px 10px;border-radius:99px;font-size:12px}
+  .proto-tabs a.on{background:#2c2c38;color:#fff}
+  .proto-note{margin-left:auto;color:#8a8a99;font-size:11.5px;letter-spacing:.02em}
+  .stage-wrap{padding:26px 18px 96px;overflow-x:auto}
+  .stage{min-width:1120px;max-width:1240px;margin:0 auto}
+  .stage-cap{display:flex;align-items:baseline;gap:12px;margin:0 4px 12px}
+  .stage-cap h1{font-size:15px;margin:0;font-weight:650}
+  .stage-cap p{margin:0;color:var(--ink2);font-size:12.5px}
+  .screen{display:none}
+  .screen.on{display:block}
+
+  /* ── 模拟应用壳 ─────────────────────────────────────── */
+  .app{display:grid;grid-template-columns:208px 1fr;background:var(--surface);
+    border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;min-height:660px}
+  .nav{border-right:1px solid var(--border);padding:14px 10px;background:#fbfbfd}
+  .nav .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;padding:6px 10px 14px}
+  .nav .logo i{width:22px;height:22px;border-radius:6px;background:var(--ink);color:#fff;
+    display:grid;place-items:center;font-style:normal;font-size:12px}
+  .nav a{display:flex;gap:9px;align-items:center;padding:7px 10px;border-radius:8px;color:var(--ink2);font-size:13px}
+  .nav a.on{background:#ececf3;color:var(--ink);font-weight:600}
+  .nav .sect{margin:14px 10px 4px;font-size:10.5px;letter-spacing:.1em;color:var(--ink3);text-transform:uppercase}
+  .main{min-width:0}
+  .crumb{display:flex;align-items:center;gap:8px;padding:14px 24px;border-bottom:1px solid var(--border);
+    color:var(--ink2);font-size:12.5px}
+  .crumb b{color:var(--ink);font-weight:600}
+  .body{padding:22px 24px}
+
+  /* ── 通用件 ─────────────────────────────────────────── */
+  .badge{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:99px;
+    font-size:11px;font-weight:600;letter-spacing:.02em}
+  .b-sys{background:var(--accent-soft);color:var(--accent-ink)}
+  .b-usr{background:var(--usr-soft);color:var(--usr)}
+  .b-fus{background:var(--fus-soft);color:var(--fus)}
+  .b-kind{background:#f1f1f5;color:var(--ink2)}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r)}
+  .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border-strong);
+    border-radius:8px;padding:6px 13px;font-size:12.5px;font-weight:600;background:var(--surface);color:var(--ink)}
+  .btn:hover{border-color:#b9b9c9}
+  .btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.pri:hover{background:#33333d}
+  .btn.acc{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.ghost{border-color:transparent;color:var(--ink2)}
+  .soul-star{color:var(--accent);font-style:normal}
+  .ev{font-size:11px;color:var(--accent-ink);border-bottom:1px dashed var(--accent-line);cursor:pointer;white-space:nowrap}
+  .ev:hover{background:var(--accent-soft)}
+  .kbd{font-family:var(--mono);font-size:11px;background:#f1f1f5;border:1px solid var(--border);
+    border-bottom-width:2px;border-radius:5px;padding:0 5px}
+
+  /* ── 资产页公共（左主区） ────────────────────────────── */
+  .asset-head h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+  .asset-head .meta{color:var(--ink2);font-size:12.5px;margin-top:4px;display:flex;gap:14px}
+  .tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-top:16px}
+  .tabs button{padding:8px 13px;font-size:13px;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs button.on{color:var(--ink);font-weight:600;border-color:var(--ink)}
+  .filler{border:1px dashed var(--border-strong);border-radius:var(--r);padding:18px;color:var(--ink3);
+    font-size:12.5px;text-align:center;margin-top:16px}
+  .fill-rows{display:grid;gap:8px;margin-top:16px}
+  .fill-rows i{display:block;height:52px;border-radius:8px;background:#f4f4f7;border:1px solid var(--border)}
+
+  /* ── S1v1 侧栏灵魂卡 ────────────────────────────────── */
+  .split{display:grid;grid-template-columns:1fr 316px;gap:22px}
+  .soul-card{border:1px solid var(--accent-line);border-radius:var(--r);overflow:hidden;
+    background:linear-gradient(180deg,#fcfcff, #ffffff)}
+  .soul-card>header{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--border)}
+  .soul-card>header b{font-size:13px}
+  .soul-card .count{margin-left:auto;font-size:11px;color:var(--accent-ink);background:var(--accent-soft);
+    border-radius:99px;padding:1px 8px;font-weight:700}
+  .soul-row{display:block;width:100%;text-align:left;padding:10px 14px;border-bottom:1px solid var(--border)}
+  .soul-row:hover{background:#f8f8fc}
+  .soul-row .t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:12.5px}
+  .soul-row .t time{margin-left:auto;font-weight:400;color:var(--ink3);font-size:11px}
+  .soul-row .s{color:var(--ink2);font-size:12px;margin-top:2px}
+  .soul-foot{display:flex;gap:8px;padding:10px 14px}
+  .profile-card{padding:14px;margin-bottom:14px}
+  .profile-card b{font-size:13px}
+  .profile-card p{margin:6px 0 0;color:var(--ink2);font-size:12px}
+
+  /* 灵魂卡三态 */
+  .soul-loading{padding:14px;display:grid;gap:9px}
+  .soul-loading i{height:13px;border-radius:6px;background:linear-gradient(90deg,#eeeef4 25%,#f7f7fb 45%,#eeeef4 65%);
+    background-size:220% 100%;animation:sh 1.3s infinite}
+  @keyframes sh{to{background-position:-120% 0}}
+  @media (prefers-reduced-motion:reduce){.soul-loading i{animation:none}}
+  .soul-loading p,.soul-err p{margin:2px 0 0;font-size:12px;color:var(--ink2)}
+  .soul-err{padding:14px;background:var(--err-soft);border-radius:0 0 var(--r) var(--r)}
+  .soul-err b{color:var(--err);font-size:12.5px}
+
+  /* ── S1v2 灵魂条 ───────────────────────────────────── */
+  .soul-strip{display:flex;align-items:center;gap:8px;margin-top:14px;padding:9px 12px;
+    border:1px solid var(--accent-line);background:#fbfbff;border-radius:99px}
+  .soul-strip .lbl{font-size:11.5px;color:var(--accent-ink);font-weight:700;letter-spacing:.03em;padding-left:4px}
+  .schip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:99px;font-size:12px;
+    border:1px solid var(--border-strong);background:var(--surface);font-weight:600}
+  .schip:hover{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .schip em{font-style:normal;color:var(--ink3);font-weight:400;font-size:11px}
+  .schip.add{color:var(--ink2);border-style:dashed;font-weight:500}
+  .sheet{margin-top:14px;border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow-lift);overflow:hidden}
+  .sheet>header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);background:#fbfbfd}
+  .sheet .x{margin-left:auto;color:var(--ink3)}
+  .sheet .cols{display:grid;grid-template-columns:200px 1fr;min-height:230px}
+  .sheet .list{border-right:1px solid var(--border);background:#fbfbfd;padding:8px}
+  .sheet .list button{display:block;width:100%;text-align:left;font-size:12.5px;padding:7px 10px;border-radius:7px;color:var(--ink2)}
+  .sheet .list button.on{background:#ececf3;color:var(--ink);font-weight:600}
+  .sheet .read{padding:14px 18px}
+
+  /* ── S1v3 范式 tab ─────────────────────────────────── */
+  .ptab{display:grid;grid-template-columns:236px 1fr;gap:0;border:1px solid var(--border);border-radius:var(--r);
+    margin-top:16px;overflow:hidden;min-height:420px}
+  .ptab .side{border-right:1px solid var(--border);background:#fbfbfd;padding:10px}
+  .ptab .side .soul-row{border:1px solid transparent;border-radius:8px;margin-bottom:4px}
+  .ptab .side .soul-row.on{background:#fff;border-color:var(--accent-line);box-shadow:var(--shadow)}
+  .ptab .read{padding:18px 24px}
+
+  /* 分节正文 */
+  .sec{margin:0 0 16px}
+  .sec h4{margin:0 0 6px;font-size:13px;display:flex;gap:8px;align-items:center}
+  .sec h4 i{font-style:normal;color:var(--ink3);font-weight:400;font-size:11px}
+  .sec p,.sec li{font-size:12.8px;color:#3c3c46;margin:0 0 4px}
+  .sec ul{margin:0;padding-left:18px}
+
+  /* ── S2 范式详情页 ─────────────────────────────────── */
+  .dsplit{display:grid;grid-template-columns:1fr 300px;gap:22px}
+  .dhead .badges{display:flex;gap:6px;margin-top:8px}
+  .toc{position:sticky;top:0;display:flex;gap:14px;font-size:12px;color:var(--ink2);
+    padding:10px 0;border-bottom:1px solid var(--border);margin-bottom:14px;background:var(--surface)}
+  .metabox{padding:14px;display:grid;gap:9px;font-size:12.5px}
+  .metabox .kv{display:flex;justify-content:space-between;gap:10px}
+  .metabox .kv span{color:var(--ink2)}
+  .backlinks{margin-top:14px}
+  .backlinks h5,.metabox h5{margin:0 0 8px;font-size:11px;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase}
+  .bl{display:flex;gap:9px;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--surface)}
+  .bl:hover{border-color:var(--border-strong);box-shadow:var(--shadow)}
+  .bl .ico{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:12px;background:#f1f1f5}
+  .bl b{font-size:12.5px;font-weight:600;display:block;line-height:1.3}
+  .bl small{color:var(--ink3);font-size:11px}
+  .ops{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+
+  /* ── S3 选用器 ─────────────────────────────────────── */
+  .dim{background:#131318f0;border-radius:14px;padding:44px 0;display:grid;place-items:center;min-height:660px}
+  .modal{width:720px;background:var(--surface);border-radius:14px;box-shadow:var(--shadow-lift);overflow:hidden}
+  .modal>header{padding:16px 20px 0}
+  .modal>header h3{margin:0;font-size:15px}
+  .modal>header p{margin:3px 0 0;color:var(--ink2);font-size:12.5px}
+  .seg{display:inline-flex;background:#f1f1f5;border-radius:9px;padding:3px;margin:14px 20px 0;gap:2px}
+  .seg button{padding:6px 14px;border-radius:7px;font-size:12.5px;color:var(--ink2);font-weight:600}
+  .seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+  .mbody{padding:14px 20px 0;min-height:270px}
+  .agrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .acard{border:1px solid var(--border);border-radius:10px;overflow:hidden;text-align:left;background:var(--surface)}
+  .acard:hover{border-color:var(--border-strong);box-shadow:var(--shadow)}
+  .acard.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .acard .thumb{height:64px;display:grid;place-items:center;font-size:21px;background:#f4f4f8;border-bottom:1px solid var(--border)}
+  .acard .pad{padding:8px 11px}
+  .acard b{font-size:12.5px;display:block;line-height:1.35}
+  .acard small{color:var(--ink3);font-size:11px}
+  .mfoot{display:flex;align-items:center;gap:10px;padding:13px 20px;border-top:1px solid var(--border);margin-top:16px;background:#fbfbfd}
+  .mfoot .hint{font-size:12px;color:var(--ink2)}
+  .mfoot .hint b{color:var(--accent-ink)}
+  .free{border:1px dashed var(--border-strong);border-radius:10px;padding:22px;text-align:center;color:var(--ink2);font-size:12.5px}
+  .refchip{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:600;
+    background:var(--accent-soft);color:var(--accent-ink);border:1px solid var(--accent-line)}
+
+  /* v2 分栏 */
+  .studio2{display:grid;grid-template-columns:340px 1fr;min-height:660px}
+  .studio2 .pickrail{border-right:1px solid var(--border);padding:16px;background:#fbfbfd}
+  .search{display:flex;align-items:center;gap:8px;border:1px solid var(--border-strong);border-radius:8px;
+    padding:7px 11px;background:var(--surface);color:var(--ink3);font-size:12.5px;margin:10px 0}
+  .pick-item{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:9px 10px;
+    border:1px solid var(--border);border-radius:9px;margin-bottom:7px;background:var(--surface)}
+  .pick-item:hover{border-color:var(--border-strong)}
+  .pick-item.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .pick-item .ico{width:30px;height:30px;border-radius:8px;background:#f1f1f5;display:grid;place-items:center;font-size:14px}
+  .pick-item b{display:block;font-size:12.5px;line-height:1.3}
+  .pick-item small{color:var(--ink3);font-size:11px}
+  .prevpane{padding:20px 24px}
+  .prevpane .merge{border:1px solid var(--accent-line);background:#fbfbff;border-radius:var(--r);padding:14px 16px;margin-top:12px}
+  .prevpane .merge h5{margin:0 0 8px;font-size:12px;color:var(--accent-ink)}
+  .mline{display:flex;gap:8px;align-items:baseline;font-size:12.5px;margin:0 0 6px;color:#3c3c46}
+  .mline .src{font-size:10.5px;color:var(--ink3);border:1px solid var(--border);border-radius:99px;padding:0 7px;white-space:nowrap}
+
+  /* v3 composer-first */
+  .comp-wrap{max-width:660px;margin:70px auto 0;padding:0 20px}
+  .comp-wrap h2{text-align:center;font-size:21px;margin:0 0 6px;letter-spacing:-.01em}
+  .comp-wrap>p{text-align:center;color:var(--ink2);margin:0 0 20px;font-size:13px}
+  .composer{border:1px solid var(--border-strong);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);padding:12px 14px}
+  .composer .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .composer .input{color:var(--ink3);font-size:13.5px;padding:4px 2px 26px}
+  .composer .input b{color:var(--ink)}
+  .composer .bar{display:flex;align-items:center;gap:8px;border-top:1px solid var(--border);padding-top:9px;color:var(--ink3);font-size:12px}
+  .pop{width:430px;margin:8px 0 0 14px;border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lift);
+    background:var(--surface);overflow:hidden}
+  .pop header{padding:8px 13px;font-size:11px;letter-spacing:.07em;color:var(--ink3);background:#fbfbfd;border-bottom:1px solid var(--border);text-transform:uppercase}
+  .pop .pick-item{border:none;border-bottom:1px solid var(--border);border-radius:0;margin:0}
+
+  /* ── S4 创作画布 ───────────────────────────────────── */
+  .canvas{display:grid;grid-template-columns:320px 1fr;min-height:660px}
+  .canvas .srcs{border-right:1px solid var(--border);background:#fbfbfd;padding:16px;overflow:auto}
+  .canvas .srcs h5,.draft h5{margin:0 0 10px;font-size:11px;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase}
+  .srccard{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:11px 13px;margin-bottom:10px}
+  .srccard b{font-size:12.5px}
+  .srccard p{margin:5px 0 0;font-size:11.5px;color:var(--ink2)}
+  .draft{padding:18px 26px}
+  .intent{display:flex;gap:10px;align-items:center;border:1px solid var(--accent-line);background:#fbfbff;
+    border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px}
+  .intent b{color:var(--accent-ink);font-size:11.5px;white-space:nowrap}
+  .draft .sec{border-left:2px solid var(--border);padding-left:14px}
+  .draft .sec:hover{border-color:var(--accent)}
+  .cursor{display:inline-block;width:7px;height:14px;background:var(--accent);vertical-align:-2px;animation:bl 1s steps(1) infinite}
+  @keyframes bl{50%{opacity:0}}
+  @media (prefers-reduced-motion:reduce){.cursor{animation:none}}
+
+  /* ── S5 融合 ───────────────────────────────────────── */
+  .fuse-pick{display:flex;gap:14px;align-items:stretch;margin-top:14px}
+  .fuse-node{flex:1;padding:13px 15px}
+  .fuse-node.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .fuse-arrow{align-self:center;color:var(--ink3);font-size:19px}
+  .fuse-out{flex:1.2;border:1.5px dashed var(--accent);border-radius:var(--r);padding:13px 15px;background:#fbfbff}
+  .inherit{margin-top:18px}
+  .inherit label{display:flex;gap:9px;align-items:center;padding:8px 11px;border:1px solid var(--border);
+    border-radius:8px;margin-bottom:6px;font-size:12.5px;background:var(--surface)}
+
+  /* ── S6 货架 ───────────────────────────────────────── */
+  .shelf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
+  .pcard{padding:0;overflow:hidden;text-align:left}
+  .pcard .top{padding:13px 15px 11px;border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg,#fbfbff,#fff)}
+  .pcard:hover{border-color:var(--border-strong);box-shadow:var(--shadow)}
+  .pcard b{font-size:13px;display:block;margin:7px 0 3px}
+  .pcard .sum{font-size:12px;color:var(--ink2);min-height:34px}
+  .pcard .foot{display:flex;gap:12px;padding:9px 15px;font-size:11.5px;color:var(--ink3)}
+  .empty{border:1.5px dashed var(--border-strong);border-radius:14px;padding:44px 20px;text-align:center;margin-top:16px}
+  .empty .glyph{font-size:26px}
+  .empty h3{margin:8px 0 4px;font-size:15px}
+  .empty p{margin:0 0 14px;color:var(--ink2);font-size:12.5px}
+
+  /* ── 变体切换悬浮条 ────────────────────────────────── */
+  .var-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;
+    display:none;align-items:center;gap:4px;background:#131318;color:#fff;border-radius:99px;
+    padding:6px 8px;box-shadow:var(--shadow-lift);font-size:12.5px}
+  .var-bar.on{display:flex}
+  .var-bar button{color:#fff;width:28px;height:28px;border-radius:99px;display:grid;place-items:center;font-size:14px}
+  .var-bar button:hover{background:#2c2c38}
+  .var-bar .lab{padding:0 10px;min-width:210px;text-align:center}
+  .var-bar .lab b{color:#a5a5f0}
+  .state-toggle{position:fixed;right:18px;bottom:18px;z-index:60;display:none;gap:4px;background:#131318;
+    border-radius:99px;padding:6px 8px;font-size:11.5px;box-shadow:var(--shadow-lift)}
+  .state-toggle.on{display:flex}
+  .state-toggle button{color:#b9b9c9;padding:4px 11px;border-radius:99px}
+  .state-toggle button.on{background:#2c2c38;color:#fff}
+</style>
+
+<!-- ══ 原型 chrome ══ -->
+<header class="proto-bar">
+  <span class="mark"><span>✦</span> 范式子系统 · UI 走查原型</span>
+  <nav class="proto-tabs" id="protoTabs">
+    <a href="#/soul/1">① 灵魂面板<b>·3变体</b></a>
+    <a href="#/detail">② 范式详情页</a>
+    <a href="#/picker/1">③ 双选用器<b>·3变体</b></a>
+    <a href="#/canvas">④ 圈选创作画布</a>
+    <a href="#/fusion">⑤ 融合</a>
+    <a href="#/shelf">⑥ 货架与空态</a>
+  </nav>
+  <span class="proto-note">亮色基调为产品纪律 · <span class="kbd">←</span><span class="kbd">→</span> 切换变体</span>
+</header>
+
+<div class="stage-wrap"><div class="stage">
+
+<!-- ════ ① 灵魂面板 v1：侧栏卡片列 ════ -->
+<section class="screen" data-key="soul/1">
+  <div class="stage-cap"><h1>灵魂面板 · 变体 1「侧栏卡片列」</h1><p>范式作为右侧栏常驻卡片，与 Profile 画像同列；层级安静，点行展开。右下角可切「就绪/生成中/失败」三态。</p></div>
+  <div class="app"><aside class="nav">
+      <div class="logo"><i>◇</i>CodeScalpel</div>
+      <a href="#/soul/1">🏠 首页</a><a class="on" href="#/soul/1">📦 Codesets</a><a href="#/soul/1">📄 文档</a><a href="#/soul/1">🗺 图集</a>
+      <div class="sect">资产</div><a href="#/soul/1">🗃 My Assets</a><a href="#/soul/1">🛍 Market</a>
+    </aside>
+    <div class="main">
+      <div class="crumb">Codesets / <b>code-scalpel</b></div>
+      <div class="body"><div class="split">
+        <div>
+          <div class="asset-head">
+            <h2>code-scalpel</h2>
+            <div class="meta"><span>Go · 1,284 文件</span><span>分析于 2 小时前</span><span>图谱 18,402 节点</span></div>
+          </div>
+          <div class="tabs"><button class="on">概览</button><button>Visual 图谱</button><button>Space 文件</button><button>术语册</button></div>
+          <div class="fill-rows"><i></i><i></i><i></i><i></i><i></i></div>
+          <p class="filler">（资产概览主区 —— 原型中省略）</p>
+        </div>
+        <aside>
+          <div class="card profile-card"><b>📋 项目画像</b><p>Go 语义分析平台：多语言引擎将代码解析为统一 IR，存入 Neo4j 图谱，供理解、评估与生成……</p></div>
+          <div class="soul-card" id="soulcard">
+            <header><span class="soul-star">✦</span><b>范式 · 按什么章法建成</b><span class="count">3</span></header>
+            <div data-soulstate="ready">
+              <button class="soul-row"><span class="t"><span class="badge b-sys">系统</span>分层单体 · 证据驱动工程 <em style="color:var(--ink3);font-style:normal;font-size:11px">v3</em><time>2 天前</time></span><span class="s">proto IR 中间层收敛多语言 · 依赖单向 · fail-closed 测试</span></button>
+              <button class="soul-row"><span class="t"><span class="badge b-usr">手创</span>我的理解：契约先行 <em style="color:var(--ink3);font-style:normal;font-size:11px">v1</em><time>5 天前</time></span><span class="s">一切共享结构先立 proto/contract，检测单源、策略留消费者</span></button>
+              <button class="soul-row" style="border-bottom:none"><span class="t"><span class="badge b-fus">融合</span>与 hermes-agent 融合 <em style="color:var(--ink3);font-style:normal;font-size:11px">v2</em><time>1 周前</time></span><span class="s">例程驱动的主动式 harness 章法 × 本项目工程纪律</span></button>
+            </div>
+            <div data-soulstate="loading" hidden><div class="soul-loading"><i style="width:78%"></i><i style="width:92%"></i><i style="width:60%"></i><p><span class="soul-star">✦</span> 正在为该资产提炼范式——先还原设计态，再抽象章法…</p></div></div>
+            <div data-soulstate="error" hidden><div class="soul-err"><b>提炼未完成</b><p>逆向设计态第 3 件（数据设计还原）超时。资产使用不受影响。</p><div style="margin-top:8px"><button class="btn" style="font-size:11.5px;padding:4px 10px">重试</button></div></div></div>
+            <div class="soul-foot"><button class="btn" style="flex:1;justify-content:center">＋ 提取新范式</button><button class="btn ghost">⇌ 融合</button></div>
+          </div>
+        </aside>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ════ ① 灵魂面板 v2：灵魂条 ════ -->
+<section class="screen" data-key="soul/2">
+  <div class="stage-cap"><h1>灵魂面板 · 变体 2「灵魂条」</h1><p>范式内联进资产头部——章法即身份的一部分。chips 一眼可见全部范式，点击就地展开底部抽屉，不跳页。</p></div>
+  <div class="app"><aside class="nav">
+      <div class="logo"><i>◇</i>CodeScalpel</div>
+      <a href="#/soul/2">🏠 首页</a><a class="on" href="#/soul/2">📦 Codesets</a><a href="#/soul/2">📄 文档</a><a href="#/soul/2">🗺 图集</a>
+      <div class="sect">资产</div><a href="#/soul/2">🗃 My Assets</a><a href="#/soul/2">🛍 Market</a>
+    </aside>
+    <div class="main">
+      <div class="crumb">Codesets / <b>code-scalpel</b></div>
+      <div class="body">
+        <div class="asset-head">
+          <h2>code-scalpel</h2>
+          <div class="meta"><span>Go · 1,284 文件</span><span>分析于 2 小时前</span><span>图谱 18,402 节点</span></div>
+        </div>
+        <div class="soul-strip">
+          <span class="lbl">✦ 范式</span>
+          <button class="schip" style="border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)"><span class="badge b-sys">系统</span>分层单体 · 证据驱动工程<em>v3</em></button>
+          <button class="schip"><span class="badge b-usr">手创</span>契约先行<em>v1</em></button>
+          <button class="schip"><span class="badge b-fus">融合</span>× hermes-agent<em>v2</em></button>
+          <button class="schip add">＋ 提取</button>
+        </div>
+        <div class="sheet">
+          <header><span class="badge b-sys">系统</span><b style="font-size:13px">分层单体 · 证据驱动工程</b><span style="color:var(--ink3);font-size:11.5px">v3 · 2 天前随重分析更新</span><button class="x">关闭 ✕</button></header>
+          <div class="cols">
+            <div class="list"><button class="on">定位与理念</button><button>架构章法</button><button>数据与接口章法</button><button>工程惯例</button><button>UI·UX 章法</button><button>适用边界</button></div>
+            <div class="read">
+              <div class="sec"><h4>定位与理念</h4>
+                <p>确定性骨架 + LLM 血肉：引擎产出事实，LLM 只做事实之上的解读；LLM 不可用只损失智能层，不损失事实层。<span class="ev">证据 ↗ GOAL.md</span></p>
+                <p>语义级优先，不为覆盖面降级到语法级——宁可支持语言少而每条边可信。<span class="ev">证据 ↗ 非目标 6</span></p></div>
+              <div class="sec"><h4>架构章法</h4>
+                <ul><li>多语言归一走统一 IR 中间层，词表单一真理源（proto enum）。<span class="ev">证据 ↗ proto/ir/v1</span></li>
+                <li>依赖方向单向：internal ← pkg ← cmd，逆向即违例。<span class="ev">证据 ↗ 图谱依赖边</span></li></ul></div>
+              <div style="margin-top:14px"><button class="btn">查看详情页</button> <button class="btn pri">以此为参照创作 →</button></div>
+            </div>
+          </div>
+        </div>
+        <p class="filler">（资产 tabs 与概览主区在灵魂条之下正常排布 —— 原型中省略）</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════ ① 灵魂面板 v3：范式 tab ════ -->
+<section class="screen" data-key="soul/3">
+  <div class="stage-cap"><h1>灵魂面板 · 变体 3「范式 Tab」</h1><p>范式升为资产详情的一等 tab，与图谱、Space 平级；全宽阅读体验，左列范式清单、右侧正文，重深读轻一瞥。</p></div>
+  <div class="app"><aside class="nav">
+      <div class="logo"><i>◇</i>CodeScalpel</div>
+      <a href="#/soul/3">🏠 首页</a><a class="on" href="#/soul/3">📦 Codesets</a><a href="#/soul/3">📄 文档</a><a href="#/soul/3">🗺 图集</a>
+      <div class="sect">资产</div><a href="#/soul/3">🗃 My Assets</a><a href="#/soul/3">🛍 Market</a>
+    </aside>
+    <div class="main">
+      <div class="crumb">Codesets / <b>code-scalpel</b></div>
+      <div class="body">
+        <div class="asset-head">
+          <h2>code-scalpel</h2>
+          <div class="meta"><span>Go · 1,284 文件</span><span>分析于 2 小时前</span></div>
+        </div>
+        <div class="tabs"><button>概览</button><button>Visual 图谱</button><button>Space 文件</button><button class="on"><span class="soul-star">✦</span> 范式 3</button><button>术语册</button></div>
+        <div class="ptab">
+          <div class="side">
+            <button class="soul-row on"><span class="t"><span class="badge b-sys">系统</span>分层单体 · 证据驱动</span><span class="s">v3 · 2 天前</span></button>
+            <button class="soul-row"><span class="t"><span class="badge b-usr">手创</span>契约先行</span><span class="s">v1 · 5 天前</span></button>
+            <button class="soul-row"><span class="t"><span class="badge b-fus">融合</span>× hermes-agent</span><span class="s">v2 · 1 周前</span></button>
+            <div style="padding:8px 4px"><button class="btn" style="width:100%;justify-content:center">＋ 提取新范式</button></div>
+          </div>
+          <div class="read">
+            <div class="sec"><h4>定位与理念 <i>4 条断言</i></h4>
+              <p>确定性骨架 + LLM 血肉；一切皆沉淀（脚本 / 范式 / Skill 三分法）。<span class="ev">证据 ↗ GOAL.md 原则一/三</span></p></div>
+            <div class="sec"><h4>架构章法 <i>7 条断言</i></h4>
+              <ul><li>统一 IR 中间层归一多语言，节点/边词表唯一真理源。<span class="ev">证据 ↗ proto/ir/v1</span></li>
+              <li>依赖方向 internal ← pkg ← cmd 单向不可逆。<span class="ev">证据 ↗ 依赖边 0 违例</span></li>
+              <li>检测单一来源，策略留在各消费者（写入门 warn / 测试 fatal）。<span class="ev">证据 ↗ pkg/ircontract</span></li></ul></div>
+            <div class="sec"><h4>工程惯例 <i>5 条断言</i></h4>
+              <ul><li>fail-closed：集成测试连不上依赖必须 Fatal，不许 Skip。<span class="ev">证据 ↗ tests/*</span></li>
+              <li>表驱动测试 + 覆盖率棘轮只升不降。<span class="ev">证据 ↗ coverage-floor</span></li></ul></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════ ② 范式详情页 ════ -->
+<section class="screen" data-key="detail">
+  <div class="stage-cap"><h1>范式详情页</h1><p>左：分节正文（证据链接可跳图谱/文件/还原文档）。右：元信息卡 + 反链面板（双链的另一半）+ 操作区。</p></div>
+  <div class="app"><aside class="nav">
+      <div class="logo"><i>◇</i>CodeScalpel</div>
+      <a href="#/detail">🏠 首页</a><a href="#/detail">📦 Codesets</a><a href="#/detail">📄 文档</a><a href="#/detail">🗺 图集</a>
+      <div class="sect">资产</div><a class="on" href="#/detail">🗃 My Assets</a><a href="#/detail">🛍 Market</a>
+    </aside>
+    <div class="main">
+      <div class="crumb">My Assets / 范式 / <b>分层单体 · 证据驱动工程</b></div>
+      <div class="body"><div class="dsplit">
+        <div>
+          <div class="dhead">
+            <h2 style="margin:0;font-size:19px"><span class="soul-star">✦</span> 分层单体 · 证据驱动工程</h2>
+            <div class="badges"><span class="badge b-sys">系统提炼</span><span class="badge b-kind">codeset</span><span class="badge b-kind">v3</span></div>
+          </div>
+          <div class="toc" style="margin-top:14px"><a>定位与理念</a><a>架构章法</a><a>数据与接口</a><a>工程惯例</a><a>部署运维</a><a>UI·UX</a><a>适用边界</a></div>
+          <div class="sec"><h4>定位与理念</h4>
+            <p>确定性骨架 + LLM 血肉：分析引擎产出确定性事实，LLM 在事实之上推理；智能层可降级、事实层不可损。<span class="ev">证据 ↗ GOAL.md</span></p>
+            <p>一切皆沉淀：能确定性化的进脚本，方法论进范式，流程进 Skill。<span class="ev">证据 ↗ 原则三</span></p></div>
+          <div class="sec"><h4>架构章法</h4>
+            <ul><li>多语言分析统一收敛到 IR 中间层；类型词表以 proto enum 为唯一真理源。<span class="ev">证据 ↗ proto/ir/v1/analysis.proto</span></li>
+            <li>依赖方向单向：internal ← pkg ← cmd；域间只经接口缝合。<span class="ev">证据 ↗ 图谱依赖边扫描 0 违例</span></li>
+            <li>检测单一来源、策略留消费者：同一契约检测被写入门与测试共用，严格度各自决定。<span class="ev">证据 ↗ pkg/ircontract</span></li></ul></div>
+          <div class="sec"><h4>工程惯例</h4>
+            <ul><li>fail-closed 测试纪律：显式启用的集成测试连不上依赖即 Fatal。<span class="ev">证据 ↗ 还原文档 · 测试策略</span></li>
+            <li>覆盖率棘轮只升不降；质量门单入口（make gate）。<span class="ev">证据 ↗ .github/coverage-floor</span></li></ul></div>
+          <div class="sec"><h4>适用边界</h4>
+            <p>适合：多引擎归一、重事实链路的中型服务端单体。不适合：前端应用、嵌入式、强实时系统。</p></div>
+        </div>
+        <aside>
+          <div class="card metabox">
+            <h5>元信息</h5>
+            <div class="kv"><span>出身</span><b>系统提炼 · 未经人工修改</b></div>
+            <div class="kv"><span>版本</span><b>v3（v1 · v2 可回看）</b></div>
+            <div class="kv"><span>跟随更新</span><b>随宿主重分析自动出新版</b></div>
+            <div class="kv"><span>可见性</span><b>private</b></div>
+          </div>
+          <div class="backlinks">
+            <h5>⇄ 关联资产 · 反链 2</h5>
+            <div class="bl"><span class="ico">📦</span><span><b>code-scalpel</b><small>codeset · 本范式提炼源</small></span></div>
+            <div class="bl"><span class="ico">📦</span><span><b>hermes-agent（fork）</b><small>codeset · 手动关联</small></span></div>
+          </div>
+          <div class="ops"><button class="btn pri">以此为参照创作</button><button class="btn">编辑</button><button class="btn">Fork</button><button class="btn">导出 .md</button><button class="btn">发布到 Market</button></div>
+          <p style="font-size:11.5px;color:var(--ink3);margin-top:10px">编辑系统范式后，后续自动更新将改为「出草稿待你确认」，不会覆盖你的修改。</p>
+        </aside>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ════ ③ 选用器 v1：模态三 tab ════ -->
+<section class="screen" data-key="picker/1">
+  <div class="stage-cap"><h1>双选用器 · 变体 1「创作第一站模态」</h1><p>新建文档/图时弹出：参照资产（默认）/ 参照范式 / 自由发挥 三个同级选项。底部实时把双链解析翻译成人话。</p></div>
+  <div class="dim"><div class="modal">
+    <header><h3>选择参照</h3><p>先挑一个参照，AI 将按它的章法创作——也可以完全自由发挥。</p></header>
+    <div class="seg" id="pickseg"><button class="on" data-t="a">参照资产</button><button data-t="p">参照范式</button><button data-t="f">自由发挥</button></div>
+    <div class="mbody" data-pane="a">
+      <div class="agrid">
+        <button class="acard sel"><span class="thumb">📦</span><span class="pad"><b>code-scalpel</b><small>codeset · <span class="soul-star">✦</span>3 范式</small></span></button>
+        <button class="acard"><span class="thumb">📄</span><span class="pad"><b>Mermaid 污染根因分析</b><small>文章 · <span class="soul-star">✦</span>1 范式</small></span></button>
+        <button class="acard"><span class="thumb">🗺</span><span class="pad"><b>统一 Harness 架构图</b><small>图 · mermaid · <span class="soul-star">✦</span>2 范式</small></span></button>
+        <button class="acard"><span class="thumb">📄</span><span class="pad"><b>studio 出图质量融合方案</b><small>文章 · <span class="soul-star">✦</span>1 范式</small></span></button>
+        <button class="acard"><span class="thumb">🗺</span><span class="pad"><b>增量分析时序图</b><small>图 · d2 · <span class="soul-star">✦</span>1 范式</small></span></button>
+        <button class="acard"><span class="thumb">📦</span><span class="pad"><b>hermes-agent（fork）</b><small>codeset · <span class="soul-star">✦</span>2 范式</small></span></button>
+      </div>
+    </div>
+    <div class="mbody" data-pane="p" hidden>
+      <div class="agrid">
+        <button class="acard"><span class="thumb" style="background:var(--accent-soft)">✦</span><span class="pad"><b>分层单体 · 证据驱动工程</b><small>codeset · 系统 · v3</small></span></button>
+        <button class="acard"><span class="thumb" style="background:var(--accent-soft)">✦</span><span class="pad"><b>根因叙事：现象→假设→证据</b><small>文章 · 手创 · v2</small></span></button>
+        <button class="acard"><span class="thumb" style="background:var(--accent-soft)">✦</span><span class="pad"><b>克制配色的分层架构图</b><small>图 · mermaid · 融合 · v1</small></span></button>
+      </div>
+    </div>
+    <div class="mbody" data-pane="f" hidden>
+      <div class="free">不带具体范式，仅注入高层抽象指导原则。<br>适合探索新形态——满意的产物随后可提炼为新范式，反哺范式池。</div>
+    </div>
+    <div class="mfoot"><span class="hint" data-hint="a">已选 <b>code-scalpel</b> —— 将取其 <b>✦3 条范式合参</b>作为章法参照，资产本体作为样例。</span><span class="hint" data-hint="p" hidden>将直接以所选范式为章法参照。</span><span class="hint" data-hint="f" hidden>自由发挥 —— 不参照任何具体范式。</span><span style="flex:1"></span><button class="btn">跳过</button><button class="btn pri">开始创作 →</button></div>
+  </div></div>
+  <div style="margin-top:14px;display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--ink2)">创作过程中常驻参照指示 → <span class="refchip">✦ 参照中：code-scalpel（3 范式合参）· 点击可展开</span></div>
+</section>
+
+<!-- ════ ③ 选用器 v2：分栏起步页 ════ -->
+<section class="screen" data-key="picker/2">
+  <div class="stage-cap"><h1>双选用器 · 变体 2「分栏起步页」</h1><p>创作页本身以分栏开场：左栏挑参照（资产与范式混排、类型徽标区分），右栏实时预览「将注入什么章法」——参照可见做到第一步。</p></div>
+  <div class="app" style="grid-template-columns:1fr"><div class="main"><div class="studio2">
+    <div class="pickrail">
+      <b style="font-size:13.5px">选择参照</b>
+      <div class="search">🔍 搜索资产或范式…</div>
+      <div class="pick-item sel"><span class="ico">📦</span><span><b>code-scalpel</b><small>codeset · ✦3 范式</small></span></div>
+      <div class="pick-item"><span class="ico" style="background:var(--accent-soft)">✦</span><span><b>根因叙事：现象→假设→证据</b><small>范式 · 文章 · 手创 v2</small></span></div>
+      <div class="pick-item"><span class="ico">📄</span><span><b>Mermaid 污染根因分析</b><small>文章 · ✦1 范式</small></span></div>
+      <div class="pick-item"><span class="ico">🗺</span><span><b>统一 Harness 架构图</b><small>图 · ✦2 范式</small></span></div>
+      <button class="btn ghost" style="width:100%;justify-content:center;margin-top:4px">不参照，自由发挥 →</button>
+    </div>
+    <div class="prevpane">
+      <h2 style="margin:0;font-size:16px">新建文档</h2>
+      <p style="margin:4px 0 0;color:var(--ink2);font-size:12.5px">已选 1 个参照 —— 右侧为将注入的章法合参预览，可随时增删左栏参照。</p>
+      <div class="merge">
+        <h5>✦ 章法合参预览 · 来自 code-scalpel 的 3 条范式</h5>
+        <p class="mline"><span class="src">系统 v3</span>确定性骨架 + LLM 血肉；依赖单向、检测单源策略留消费者。</p>
+        <p class="mline"><span class="src">手创 v1</span>契约先行：共享结构先立 proto/contract 再实现。</p>
+        <p class="mline"><span class="src">融合 v2</span>主动式例程驱动 harness 的任务编排章法。</p>
+        <p class="mline" style="color:var(--ink3)"><span class="src">合参</span>三条范式将由 AI 融合为一份参照，创作中可点「参照中」chip 查看全文。</p>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:8px"><button class="btn pri">开始创作 →</button><button class="btn">先看合参全文</button></div>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- ════ ③ 选用器 v3：composer-first ════ -->
+<section class="screen" data-key="picker/3">
+  <div class="stage-cap"><h1>双选用器 · 变体 3「Composer-first」</h1><p>零仪式感：创作直接从对话框开始，@ 即选用器（资产与范式两组候选），不加 chip 就是自由发挥——把选择消解进输入流。</p></div>
+  <div class="app" style="grid-template-columns:1fr;background:linear-gradient(180deg,#fbfbfd,#fff)"><div class="main"><div class="comp-wrap">
+    <h2>今天创作点什么？</h2>
+    <p>@ 引用一个资产或范式作参照 · 什么都不 @ 就是自由发挥</p>
+    <div class="composer">
+      <div class="chips"><span class="refchip">📦 code-scalpel <em style="font-style:normal;opacity:.75">✦3 合参</em> ✕</span></div>
+      <div class="input">写一篇这个项目的增量分析机制解读，@<b>|</b></div>
+      <div class="bar"><span>@ 参照</span><span>/ 命令</span><span style="flex:1"></span><span>Enter 发送</span></div>
+    </div>
+    <div class="pop">
+      <header>范式 · 你拥有的</header>
+      <div class="pick-item"><span class="ico" style="background:var(--accent-soft)">✦</span><span><b>根因叙事：现象→假设→证据</b><small>范式 · 文章 · 手创 v2</small></span></div>
+      <div class="pick-item"><span class="ico" style="background:var(--accent-soft)">✦</span><span><b>分层单体 · 证据驱动工程</b><small>范式 · codeset · 系统 v3</small></span></div>
+      <header>资产 · 沿双链取其范式</header>
+      <div class="pick-item" style="border-bottom:none"><span class="ico">📄</span><span><b>Mermaid 污染根因分析</b><small>文章 · ✦1 范式</small></span></div>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- ════ ④ 圈选创作画布 ════ -->
+<section class="screen" data-key="canvas">
+  <div class="stage-cap"><h1>圈选手创 · 创作画布</h1><p>从资产列表多选进入：左栏源资产参考流，顶部一句话意图，右侧 AI 流式起草、分节可改。保存即挂双链到全部源资产。</p></div>
+  <div class="app" style="grid-template-columns:1fr"><div class="main">
+    <div class="crumb">已圈选 3 个资产 → <b>提炼共同范式</b><span style="flex:1"></span><button class="btn">取消</button><button class="btn pri">保存范式 · 挂到 3 个资产</button></div>
+    <div class="canvas">
+      <div class="srcs">
+        <h5>源资产 · 3</h5>
+        <div class="srccard"><span class="badge b-kind">文章</span><b> Mermaid 污染根因分析</b><p>现象复现 → 假设列表 → 逐一证伪 → 根因收敛 → 标准方案</p></div>
+        <div class="srccard"><span class="badge b-kind">文章</span><b> studio 出图质量融合方案</b><p>症状分级 → 双方案对比 → 融合取舍 → 灰度路径</p></div>
+        <div class="srccard"><span class="badge b-kind">文章</span><b> 深度整改执行 Plan</b><p>问题清单 → 优先级矩阵 → 切片排布 → 验收定义</p></div>
+      </div>
+      <div class="draft">
+        <div class="intent"><b>你觉得它们像在哪？</b><span style="color:var(--ink2)">都是「先摆证据再下结论」的工程叙事，结论永远带验收标准</span></div>
+        <h5>✦ AI 起草 · 每节可直接改写</h5>
+        <div class="sec"><h4>立意与视角</h4><p>以「证据链」为叙事主轴：不从结论出发，从可复现的现象出发；观点必须能被证伪。</p></div>
+        <div class="sec"><h4>谋篇布局</h4><p>五段式骨架：现象 → 假设清单 → 逐一验证 → 根因/方案收敛 → 带验收标准的行动项。</p></div>
+        <div class="sec"><h4>论证手法</h4><p>对比表逼出取舍；每个主张后紧跟证据引用；风险与代价明写不藏。</p></div>
+        <div class="sec"><h4>语言风格</h4><p>短句、判断句先行；技术名词不硬翻译；量化处必给数字。<span class="cursor"></span></p></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- ════ ⑤ 融合 ════ -->
+<section class="screen" data-key="fusion">
+  <div class="stage-cap"><h1>融合流程</h1><p>多选范式 → AI 融合草稿 → 确认落库（出身=融合）。双链默认继承全部源范式的资产链，可勾除。</p></div>
+  <div class="app" style="grid-template-columns:1fr"><div class="main"><div class="body" style="max-width:860px;margin:0 auto">
+    <h2 style="font-size:17px;margin:6px 0 2px">⇌ 融合范式</h2>
+    <p style="color:var(--ink2);font-size:12.5px;margin:0">两份对同一 codeset 的不同理解，融合为一份更完整的章法。</p>
+    <div class="fuse-pick">
+      <div class="card fuse-node on"><span class="badge b-sys">系统</span><b style="display:block;margin-top:6px;font-size:13px">分层单体 · 证据驱动工程 v3</b><p style="font-size:12px;color:var(--ink2);margin:4px 0 0">架构事实全、覆盖八件套，但对「为什么」着墨少</p></div>
+      <div class="card fuse-node on"><span class="badge b-usr">手创</span><b style="display:block;margin-top:6px;font-size:13px">我的理解：契约先行 v1</b><p style="font-size:12px;color:var(--ink2);margin:4px 0 0">理念与取舍讲得透，但只覆盖架构与测试两节</p></div>
+      <span class="fuse-arrow">→</span>
+      <div class="fuse-out"><span class="badge b-fus">融合 · 新范式</span><b style="display:block;margin-top:6px;font-size:13px">证据驱动 × 契约先行（草稿）</b><p style="font-size:12px;color:var(--ink2);margin:4px 0 0">AI 已按节合并：事实骨架取系统版，理念叙述取手创版，冲突处 2 项待你裁决 →</p></div>
+    </div>
+    <div class="inherit">
+      <h5 style="margin:0 0 8px;font-size:11px;letter-spacing:.08em;color:var(--ink3)">双链继承 · 新范式将挂到</h5>
+      <label><input type="checkbox" checked> 📦 code-scalpel <span style="color:var(--ink3)">（两份源范式共同的宿主）</span></label>
+      <label><input type="checkbox"> 📦 hermes-agent（fork）<span style="color:var(--ink3)">（仅系统版关联，可不继承）</span></label>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:8px"><button class="btn pri">进入草稿画布，裁决 2 处冲突 →</button><button class="btn">取消</button></div>
+  </div></div></div>
+</section>
+
+<!-- ════ ⑥ 货架与空态 ════ -->
+<section class="screen" data-key="shelf">
+  <div class="stage-cap"><h1>My Assets 范式货架 · Market · 空态</h1><p>范式作为资产类目上架（管理面，非使用面）；空态永远指向动作。Market 支持「范式 + 配套实例」组合发布。</p></div>
+  <div class="app"><aside class="nav">
+      <div class="logo"><i>◇</i>CodeScalpel</div>
+      <a href="#/shelf">🏠 首页</a><a href="#/shelf">📦 Codesets</a><a href="#/shelf">📄 文档</a><a href="#/shelf">🗺 图集</a>
+      <div class="sect">资产</div><a class="on" href="#/shelf">🗃 My Assets</a><a href="#/shelf">🛍 Market</a>
+    </aside>
+    <div class="main">
+      <div class="crumb">My Assets / <b>范式</b></div>
+      <div class="body">
+        <div class="tabs" style="margin-top:0"><button>文档</button><button>图集</button><button class="on"><span class="soul-star">✦</span> 范式 5</button><button>Skill</button></div>
+        <div style="display:flex;gap:8px;margin-top:14px"><button class="btn" style="font-size:12px">全部类型 ▾</button><button class="btn" style="font-size:12px">全部出身 ▾</button><span style="flex:1"></span><button class="btn pri">＋ 新建范式</button></div>
+        <div class="shelf-grid">
+          <button class="card pcard"><span class="top"><span class="badge b-sys">系统</span> <span class="badge b-kind">codeset</span><b><span class="soul-star">✦</span> 分层单体 · 证据驱动工程</b><span class="sum">proto IR 归一 · 依赖单向 · fail-closed；理念/章法/惯例全节</span></span><span class="foot"><span>⇄ 2 资产</span><span>v3</span><span>2 天前</span></span></button>
+          <button class="card pcard"><span class="top"><span class="badge b-usr">手创</span> <span class="badge b-kind">文章</span><b><span class="soul-star">✦</span> 根因叙事：现象→假设→证据</b><span class="sum">五段式证据链叙事，结论必带验收标准</span></span><span class="foot"><span>⇄ 3 资产</span><span>v2</span><span>5 天前</span></span></button>
+          <button class="card pcard"><span class="top"><span class="badge b-fus">融合</span> <span class="badge b-kind">图</span><b><span class="soul-star">✦</span> 克制配色的分层架构图</b><span class="sum">mermaid 专属：≤3 层抽象、单色系、边最少化</span></span><span class="foot"><span>⇄ 4 资产</span><span>v1 · 已发布</span><span>1 周前</span></span></button>
+          <button class="card pcard"><span class="top"><span class="badge b-usr">手创</span> <span class="badge b-kind">codeset</span><b><span class="soul-star">✦</span> 契约先行</b><span class="sum">共享结构先立 proto/contract；检测单源策略留消费者</span></span><span class="foot"><span>⇄ 1 资产</span><span>v1</span><span>5 天前</span></span></button>
+          <button class="card pcard" style="border-style:dashed"><span class="top"><span class="badge b-kind">孤立范式</span><b><span class="soul-star">✦</span> Stripe 式 API 文档章法</b><span class="sum">从社区文章手创，暂未关联任何资产——合法且可直接参照</span></span><span class="foot"><span>⇄ 0 资产</span><span>v1</span><span>今天</span></span></button>
+        </div>
+        <div class="empty">
+          <div class="glyph"><span class="soul-star">✦</span></div>
+          <h3>还没有属于你的范式（空态示意）</h3>
+          <p>圈选几个你喜欢的项目或文章，提炼出你的第一个范式——它会成为以后创作的参照。</p>
+          <button class="btn pri">去圈选资产提炼 →</button> <button class="btn">逛逛 Market 的范式</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div></div>
+
+<!-- 悬浮变体切换条 + 灵魂卡状态切换 -->
+<div class="var-bar" id="varBar">
+  <button id="vPrev" aria-label="上一个变体">←</button>
+  <span class="lab" id="vLab"></span>
+  <button id="vNext" aria-label="下一个变体">→</button>
+</div>
+<div class="state-toggle" id="stateToggle">
+  <button data-st="ready" class="on">就绪</button><button data-st="loading">生成中</button><button data-st="error">失败</button>
+</div>
+
+<script>
+(function(){
+  var VARS={soul:["侧栏卡片列","灵魂条","范式 Tab"],picker:["创作第一站模态","分栏起步页","Composer-first"]};
+  var screens=[].slice.call(document.querySelectorAll(".screen"));
+  var tabs=[].slice.call(document.querySelectorAll("#protoTabs a"));
+  var bar=document.getElementById("varBar"),lab=document.getElementById("vLab");
+  var stateT=document.getElementById("stateToggle");
+  function parse(){var h=location.hash.replace(/^#\//,"")||"soul/1";var p=h.split("/");return{s:p[0],v:p[1]?+p[1]:0}}
+  function render(){
+    var c=parse(),key=c.s+(c.v?"/"+c.v:"");
+    screens.forEach(function(el){el.classList.toggle("on",el.dataset.key===key)});
+    tabs.forEach(function(a){a.classList.toggle("on",a.getAttribute("href").indexOf("#/"+c.s)===0)});
+    var vs=VARS[c.s];
+    bar.classList.toggle("on",!!vs);
+    if(vs){lab.innerHTML="变体 <b>"+c.v+"/3</b> — "+vs[c.v-1]}
+    stateT.classList.toggle("on",key==="soul/1");
+  }
+  function cycle(d){var c=parse(),vs=VARS[c.s];if(!vs)return;var n=((c.v-1+d)%3+3)%3+1;location.hash="#/"+c.s+"/"+n}
+  document.getElementById("vPrev").onclick=function(){cycle(-1)};
+  document.getElementById("vNext").onclick=function(){cycle(1)};
+  document.addEventListener("keydown",function(e){
+    var t=e.target;if(t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.isContentEditable))return;
+    if(e.key==="ArrowLeft")cycle(-1);if(e.key==="ArrowRight")cycle(1)});
+  // 灵魂卡三态
+  stateT.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    [].forEach.call(stateT.querySelectorAll("button"),function(x){x.classList.toggle("on",x===b)});
+    [].forEach.call(document.querySelectorAll("#soulcard [data-soulstate]"),function(x){x.hidden=x.dataset.soulstate!==b.dataset.st})});
+  // 选用器 v1 tab
+  var seg=document.getElementById("pickseg");
+  if(seg)seg.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    [].forEach.call(seg.querySelectorAll("button"),function(x){x.classList.toggle("on",x===b)});
+    var scr=seg.closest(".screen");
+    [].forEach.call(scr.querySelectorAll("[data-pane]"),function(x){x.hidden=x.dataset.pane!==b.dataset.t});
+    [].forEach.call(scr.querySelectorAll("[data-hint]"),function(x){x.hidden=x.dataset.hint!==b.dataset.t})});
+  window.addEventListener("hashchange",render);render();
+})();
+</script>
