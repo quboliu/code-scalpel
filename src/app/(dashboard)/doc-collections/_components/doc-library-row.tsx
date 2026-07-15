@@ -44,6 +44,8 @@ export function DocLibraryRow({
     onPreview,
     onOpen,
     onTagClick,
+    selected = false,
+    onToggleSelect,
 }: {
     doc: DocumentItem
     locale: Locale
@@ -51,6 +53,8 @@ export function DocLibraryRow({
     onPreview: () => void
     onOpen: () => void
     onTagClick: (tag: string) => void
+    selected?: boolean
+    onToggleSelect?: () => void
 }) {
     const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 320), [doc.markdown])
     const modules = countModules(doc)
@@ -62,6 +66,7 @@ export function DocLibraryRow({
             onFocus={onPreview}
             className="paper-card"
         >
+            {onToggleSelect ? <label className="absolute z-10 m-3 flex cursor-pointer items-center gap-1 rounded bg-white/90 px-2 py-1 text-xs shadow-sm dark:bg-gray-950/90"><input type="checkbox" checked={selected} onChange={onToggleSelect} onClick={(event) => event.stopPropagation()} />{locale === 'zh' ? '圈选' : 'Select'}</label> : null}
             <DocThumb doc={doc} onOpen={onOpen} />
             <div className="paper-body">
                 <div className="paper-body-main">

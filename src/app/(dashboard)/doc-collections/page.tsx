@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Sparkles } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { api, type DocumentItem, type DocumentTagCount } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -12,9 +14,13 @@ import { DocLibraryRow, DocRowSkeleton } from './_components/doc-library-row'
 import { DocPreviewRail } from './_components/doc-preview-rail'
 import { DocToolbar } from './_components/doc-toolbar'
 import { useDocLibrary } from './_components/use-doc-library'
+import { Button } from '@/components/ui/button'
 
 export default function DocCollectionsPage() {
     const { locale } = useI18n()
+    const router = useRouter()
+    const [selectionMode, setSelectionMode] = useState(false)
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
     const collectionsQuery = useQuery({
         queryKey: ['doc-collections-resolve-default'],
@@ -94,7 +100,7 @@ export default function DocCollectionsPage() {
                                 ) : null}
 
                                 <div className="min-w-0">
-                                    <DocToolbar library={library} locale={locale} isLoading={isLoading} />
+                                    <div className="flex items-start gap-2"><DocToolbar library={library} locale={locale} isLoading={isLoading} /><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{selectionMode ? (locale === 'zh' ? '取消' : 'Cancel') : (locale === 'zh' ? '圈选' : 'Select')}</Button></div>
 
                                     <DocFilterChips library={library} locale={locale} />
 
@@ -133,6 +139,8 @@ export default function DocCollectionsPage() {
                                                         onPreview={() => library.selectDoc(entry.doc.id)}
                                                         onOpen={() => library.openDocument(entry.doc.id)}
                                                         onTagClick={library.onTagClick}
+                                                        selected={selectedIds.has(entry.doc.id)}
+                                                        onToggleSelect={selectionMode ? () => setSelectedIds((current) => { const next = new Set(current); next.has(entry.doc.id) ? next.delete(entry.doc.id) : next.add(entry.doc.id); return next }) : undefined}
                                                     />
                                                 ))}
                                             </div>
@@ -160,6 +168,7 @@ export default function DocCollectionsPage() {
                     />
                 ) : null}
             </div>
+            {selectionMode && selectedIds.size > 0 ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{locale === 'zh' ? `已圈选 ${selectedIds.size} 个资产` : `${selectedIds.size} assets selected`}</span><Button size="sm" onClick={() => router.push(`/paradigms/draft?assets=${encodeURIComponent(JSON.stringify(library.feed.filter((entry) => selectedIds.has(entry.doc.id)).map((entry) => ({ asset_kind: 'document', id: entry.doc.id, name: entry.doc.title, description: entry.doc.markdown?.slice(0, 240) }))))}`)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{locale === 'zh' ? '✦ 提取范式' : '✦ Extract paradigm'}</Button></div> : null}
         </main>
     )
 }

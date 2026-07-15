@@ -16,7 +16,7 @@ import {
 } from './codeset-model'
 import { frameworkIcon } from './codeset-icons'
 
-export function CodesetCard({ project, noDesc }: { project: CodesetProject; noDesc: string }) {
+export function CodesetCard({ project, noDesc, selected = false, onToggleSelect }: { project: CodesetProject; noDesc: string; selected?: boolean; onToggleSelect?: () => void }) {
     const { t } = useI18n()
     const enumLabel = useEnumLabel()
     const status = project.analysis_status || 'none'
@@ -25,8 +25,8 @@ export function CodesetCard({ project, noDesc }: { project: CodesetProject; noDe
     const languageIcon = langIcon(project.language)
     const statusText = enumLabel('status', status, STATUS_TEXT[status] || STATUS_TEXT.none)
 
-    return (
-        <Link href={`/codesets/${project.id}`} className="overview-card-wrapper group block p-3" aria-label={project.name}>
+    const content = (
+        <>
             <div className="flex items-center gap-2">
                 {languageIcon ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -73,6 +73,8 @@ export function CodesetCard({ project, noDesc }: { project: CodesetProject; noDe
                 ) : null}
                 {project.has_tests ? <span className="tag tag-green">{t('workbench.picker.tested')}</span> : null}
             </div>
-        </Link>
+        </>
     )
+    if (onToggleSelect) return <button type="button" onClick={onToggleSelect} aria-pressed={selected} className={cn('overview-card-wrapper group block w-full p-3 text-left', selected && 'ring-2 ring-[var(--cs-accent)] ring-offset-2')}>{content}</button>
+    return <Link href={`/codesets/${project.id}`} className="overview-card-wrapper group block p-3" aria-label={project.name}>{content}</Link>
 }

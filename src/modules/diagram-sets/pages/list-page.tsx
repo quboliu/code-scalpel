@@ -12,7 +12,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { GitFork, Layers, Plus } from 'lucide-react'
+import { GitFork, Layers, Plus, Sparkles } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import {
     useDiagramSets,
@@ -40,6 +40,8 @@ export default function DiagramSetsPage() {
     const [activeView, setActiveView] = useState<'diagrams' | 'paradigms'>('diagrams')
     const [paradigmWorkbenchActive, setParadigmWorkbenchActive] = useState(false)
     const [detailId, setDetailId] = useState<string | null>(null)
+    const [selectionMode, setSelectionMode] = useState(false)
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
     const query = useDiagramSetsQuery()
     const { items, total, loading, error, refetch } = useDiagramSets({
@@ -71,12 +73,12 @@ export default function DiagramSetsPage() {
             ? String(total)
             : `${sortedItems.length} / ${total}`
     const headerAction = (
-        <Link href="/studio">
+        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{selectionMode ? (zh ? '取消' : 'Cancel') : (zh ? '圈选' : 'Select')}</Button><Link href="/studio">
             <Button size="sm" className="gap-1.5 rounded-full px-3.5">
                 <Plus className="h-3.5 w-3.5" />
                 {zh ? '新建图' : 'New diagram'}
             </Button>
-        </Link>
+        </Link></div>
     )
 
     return (
@@ -161,6 +163,8 @@ export default function DiagramSetsPage() {
                                     await reindexDiagramSet(diagram.id).catch(() => {})
                                     setTimeout(refetch, 1500)
                                 }}
+                                selectedIds={selectedIds}
+                                onToggleSelect={selectionMode ? (diagram) => setSelectedIds((current) => { const next = new Set(current); next.has(diagram.id) ? next.delete(diagram.id) : next.add(diagram.id); return next }) : undefined}
                             />
                         )}
 
@@ -194,6 +198,7 @@ export default function DiagramSetsPage() {
                 onChanged={refetch}
                 onDeleted={refetch}
             />
+            {selectionMode && selectedIds.size > 0 ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{zh ? `已圈选 ${selectedIds.size} 个资产` : `${selectedIds.size} assets selected`}</span><Button size="sm" onClick={() => router.push(`/paradigms/draft?assets=${encodeURIComponent(JSON.stringify(sortedItems.filter((diagram) => selectedIds.has(diagram.id)).map((diagram) => ({ asset_kind: 'diagram', id: diagram.id, name: diagram.name, description: diagram.description || diagram.source.slice(0, 240) }))))}`)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{zh ? '✦ 提取范式' : '✦ Extract paradigm'}</Button></div> : null}
         </Tabs>
     )
 }

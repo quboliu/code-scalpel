@@ -39,10 +39,14 @@ export function DiagramMasonry({
     items,
     onOpen,
     onReindex,
+    selectedIds,
+    onToggleSelect,
 }: {
     items: DiagramSetRow[]
     onOpen: (diagram: DiagramSetRow) => void
     onReindex: (diagram: DiagramSetRow) => void
+    selectedIds?: Set<string>
+    onToggleSelect?: (diagram: DiagramSetRow) => void
 }) {
     const ref = useRef<HTMLDivElement>(null)
     const [cols, setCols] = useState(3)
@@ -73,6 +77,8 @@ export function DiagramMasonry({
                             diagram={diagram}
                             onOpen={() => onOpen(diagram)}
                             onReindex={() => onReindex(diagram)}
+                            selected={selectedIds?.has(diagram.id) ?? false}
+                            onToggleSelect={onToggleSelect ? () => onToggleSelect(diagram) : undefined}
                         />
                     ))}
                 </div>
@@ -81,7 +87,7 @@ export function DiagramMasonry({
     )
 }
 
-function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; onOpen: () => void; onReindex: () => void }) {
+function DiagramTile({ diagram, onOpen, onReindex, selected, onToggleSelect }: { diagram: DiagramSetRow; onOpen: () => void; onReindex: () => void; selected: boolean; onToggleSelect?: () => void }) {
     const thumbnail = diagramThumbUrl(diagram)
     const renderable = RENDERABLE_ENGINES.has((diagram.engine || '').toLowerCase())
     const [mode, setMode] = useState<'img' | 'render' | 'placeholder'>(thumbnail ? 'img' : renderable ? 'render' : 'placeholder')
@@ -121,11 +127,9 @@ function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; o
     }, [renderable, thumbnail])
 
     return (
-        <button
-            type="button"
-            onClick={onOpen}
-            className="group block w-full overflow-hidden rounded-xl border border-gray-200 bg-white text-left shadow-sm transition hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
-        >
+        <div className={`group relative w-full overflow-hidden rounded-xl border border-gray-200 bg-white text-left shadow-sm transition hover:shadow-md dark:border-gray-800 dark:bg-gray-900 ${selected ? 'ring-2 ring-[var(--cs-accent)] ring-offset-2' : ''}`}>
+            {onToggleSelect ? <label className="absolute left-2 top-2 z-20 flex cursor-pointer items-center gap-1 rounded bg-white/90 px-2 py-1 text-xs shadow-sm dark:bg-gray-950/90"><input type="checkbox" checked={selected} onChange={onToggleSelect} />Select</label> : null}
+            <button type="button" onClick={onOpen} className="block w-full text-left">
             <div className="relative max-h-[460px] overflow-hidden">
                 {mode === 'img' && thumbnailSrc ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -143,8 +147,7 @@ function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; o
                 {mode === 'placeholder' ? <DiagramPlaceholder diagram={diagram} /> : null}
 
                 {visual ? <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent transition-opacity group-hover:opacity-0 dark:from-gray-900" /> : null}
-                <button
-                    type="button"
+                <span
                     onClick={(event) => {
                         event.stopPropagation()
                         onReindex()
@@ -154,7 +157,7 @@ function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; o
                     title="Re-index"
                 >
                     <RefreshCcw className="h-3.5 w-3.5" />
-                </button>
+                </span>
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/25 to-transparent px-3 pb-2 pt-8 opacity-0 transition-opacity group-hover:opacity-100">
                     <div className="truncate text-[13px] font-medium text-white">{diagram.name}</div>
                     <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-white/80">
@@ -165,7 +168,8 @@ function DiagramTile({ diagram, onOpen, onReindex }: { diagram: DiagramSetRow; o
                     </div>
                 </div>
             </div>
-        </button>
+            </button>
+        </div>
     )
 }
 

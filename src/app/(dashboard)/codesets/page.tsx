@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { FolderGit2, Plus } from 'lucide-react'
+import { FolderGit2, Plus, Sparkles } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { AssetGrid } from '@/components/hf/AssetGrid'
@@ -25,6 +25,8 @@ function ProjectsPageContent() {
     const router = useRouter()
     const searchParams = useSearchParams()
     const [newDialogOpen, setNewDialogOpen] = useState(false)
+    const [selectionMode, setSelectionMode] = useState(false)
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
     // /codesets/new 直达 URL 与 Cody 导航经服务端 redirect 落到 ?new=1，这里消费后清掉参数，
     // 避免刷新/回退重复弹窗。
@@ -49,15 +51,20 @@ function ProjectsPageContent() {
     const filters = useCodesetFilters(projects)
 
     const newProjectButton = (
+        <div className="ml-auto flex items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
+            <Sparkles className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.shelf.selectionMode')}
+        </Button>
         <Button
             size="sm"
-            className="ml-auto h-9 shrink-0 gap-1.5 rounded-full px-3.5"
+            className="h-9 shrink-0 gap-1.5 rounded-full px-3.5"
             onClick={() => setNewDialogOpen(true)}
             data-testid="new-codeset-button"
         >
             <Plus className="h-4 w-4" />
             {t('layout.newProject')}
         </Button>
+        </div>
     )
 
     if (isLoading) {
@@ -167,11 +174,14 @@ function ProjectsPageContent() {
                                 key={p.id}
                                 project={p}
                                 noDesc={t('common.noDescription')}
+                                selected={selectedIds.has(p.id)}
+                                onToggleSelect={selectionMode ? () => setSelectedIds((current) => { const next = new Set(current); next.has(p.id) ? next.delete(p.id) : next.add(p.id); return next }) : undefined}
                             />
                         ))}
                     </AssetGrid>
                 )}
             </main>
+            {selectionMode && selectedIds.size > 0 ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{t('paradigms.canvas.selectedAssets', { count: selectedIds.size })}</span><Button size="sm" onClick={() => router.push(`/paradigms/draft?assets=${encodeURIComponent(JSON.stringify(filters.filtered.filter((project) => selectedIds.has(project.id)).map((project) => ({ asset_kind: 'codeset', id: project.id, name: project.name, description: project.description }))))}`)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{t('paradigms.soulStrip.extract')}</Button></div> : null}
         </div>
     )
 }
