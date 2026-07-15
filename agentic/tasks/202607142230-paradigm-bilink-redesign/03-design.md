@@ -286,3 +286,27 @@ Go · 1,284 文件 · 分析于 2h 前
 - **回滚方案**：先下线新路由，备份并确认可丢弃新表数据后，执行 `rollback.sql`；脚本按 `paradigm_asset_links -> paradigm_versions -> paradigms` 顺序删除独立新表，并撤销 `0134_paradigm_bilink_tables` ledger 记录，保证再部署可重建。旧范式表与路由未修改，无需数据回填。
 - **灰度建议**：先在单实例执行迁移并只向内部账户暴露新 API，确认 CRUD / 版本 / 双链症状级冒烟后再扩大流量；S1 不开启任何自动生成流量。
 - **监控观察点**：迁移失败数、`/api/v1/paradigms` 4xx/5xx 比例与延迟、唯一索引冲突数、版本冻结失败、跨 owner 访问的 404 回归。
+
+## 十二、S2 自动抽取实施映射（2026-07-15 方案，Claude 出）
+
+### 1. 范围切分
+
+S2a（本批，后端）：document / diagram 两类资产的系统自动抽取 + backfill + 抽取状态查询。S2b（随 S4 前端一并）：灵魂条在文档/图集页挂载。codeset 八件套仍归 S3。
+
+### 2. 管道设计
+
+1. **JobType 新增 `paradigm_extraction`**（batch lane），payload = {asset_kind, asset_id}；同资产已有 pending/processing 任务则去重不重复入队。独立 dispatcher goroutine，模式对齐 diagramsets.runner。
+2. **触发双路**：① document / diagram_set 创建点入队（只碰创建路径，不碰全部保存路径）；② **守护 backfill**：定时扫描「无 origin=system 范式的 document/diagram」入队——不变量「资产≥1范式」的最终一致保底，天然覆盖存量资产。
+3. **抽取器**（fail-closed）：LLM 走 `generationruntime.CompletionProvider` 注入（同 diagramparadigm distill 模式）。document 输入=标题+正文（超长截断保结构骨架），中间产出立意说明+大纲记入 source_meta，正文=五分节（立意与视角/谋篇布局/论证与逻辑手法/语言风格/适用边界）；diagram 输入=图源码+engine，正文=ADR 0014 五分节，engine 继承宿主图（engine-bound）。**输出解析失败 = job failed（retryable），绝不落半成品范式。**
+4. **落库语义**：资产无 origin=system 范式 → Create（owner=资产 owner，visibility=private，source_meta 记 job/model/输入摘要）+ CreateLink(link_origin=auto)；已有且 user_edited=false → FreezeVersion 旧正文后更新（跟随更新）；已有且 user_edited=true → **本批跳过并记 skipped_user_edited**。
+5. **收紧项落实**：CreateLink API 拒绝客户端传 link_origin=auto（S1 验收登记项）——auto 仅抽取管道内部可写。
+6. **状态可见**：`GET /paradigms/by-asset` 响应附 `extraction: {status, error?}`（该资产最近一个 paradigm_extraction job），支撑灵魂条「生成中/失败」态。
+
+### 3. 两个诚实的范围裁决（不糊弄）
+
+1. **user_edited=true 的「出草稿待确认」流**（grill 定案的跟随更新完整语义）需要 UI 承接确认动线，机制随 S5 手创/融合一并实现；S2a 先 skip 并显式记录，不静默覆盖用户劳动，也不伪装已实现。
+2. codeset 的 auto 抽取完全不在 S2（八件套是 S3 的两跳管道），backfill 扫描仅覆盖 document/diagram。
+
+### 4. 验证
+
+fake CompletionProvider 单测（解析 fail-closed / 落库幂等 / 去重 / user_edited 跳过）+ gate 全绿；部署后真实 LLM 症状级冒烟：新建文档 → 系统范式在有限时间内出现 → by-asset 的 extraction 状态流转 pending→success，失败路径重试可见。
