@@ -20,11 +20,12 @@ type Props = {
     onSelect?: () => void
     /** Picker 动作不是打开详情，需要专用的可访问名称。 */
     selectAriaLabel?: string
+    selected?: boolean
 }
 
 const cardClassName = 'group flex min-h-[178px] w-full flex-col rounded-xl border border-gray-200 bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_5px_18px_rgb(37_99_235/0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cs-accent)]/30 dark:border-gray-800 dark:bg-gray-950'
 
-export function ParadigmShelfCard({ item, locale, t, onSelect, selectAriaLabel }: Props) {
+export function ParadigmShelfCard({ item, locale, t, onSelect, selectAriaLabel, selected = false }: Props) {
     const { paradigm } = item
     const ariaLabel = t('paradigms.shelf.open', { title: paradigm.title })
     const content = <ParadigmShelfCardContent item={item} locale={locale} t={t} />
@@ -35,7 +36,7 @@ export function ParadigmShelfCard({ item, locale, t, onSelect, selectAriaLabel }
                 type="button"
                 onClick={onSelect}
                 aria-label={selectAriaLabel ?? ariaLabel}
-                className={cardClassName}
+                className={`${cardClassName} ${selected ? 'ring-2 ring-[var(--cs-accent)] ring-offset-2' : ''}`}
             >
                 {content}
             </button>

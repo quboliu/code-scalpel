@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useState, type MouseEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, ExternalLink, X } from 'lucide-react'
+import { AlertCircle, ExternalLink, GitCompareArrows, X } from 'lucide-react'
 
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
 import { Button } from '@/components/ui/button'
@@ -202,6 +202,12 @@ function ParadigmDrawer({
                             </TooltipTrigger>
                             <TooltipContent>{t('paradigms.soulStrip.createFromTooltip')}</TooltipContent>
                         </Tooltip>
+                        <Button asChild size="sm" variant="outline">
+                            <Link href={`/paradigms/fuse?ids=${encodeURIComponent(item.paradigm.id)}`}>
+                                <GitCompareArrows className="mr-1 h-3.5 w-3.5" />
+                                {t('paradigms.soulStrip.fuse')}
+                            </Link>
+                        </Button>
                     </div>
                 </div>
             </div>
@@ -328,10 +334,11 @@ export function ParadigmSoulStrip({
                                 </button>
                             )
                         })}
-                        <DisabledPlaceholder
-                            label={t('paradigms.soulStrip.extract')}
-                            tooltip={t('paradigms.soulStrip.extractTooltip')}
-                        />
+                        <Button asChild size="sm" variant="outline" className="h-7 rounded-full px-3 text-[12px]">
+                            <Link href={`/paradigms/draft?assets=${encodeURIComponent(JSON.stringify([{ asset_kind: assetKind, id: assetId, name: t(`paradigms.assetKind.${assetKind}`) }]))}`}>
+                                {t('paradigms.soulStrip.extract')}
+                            </Link>
+                        </Button>
                     </>
                 )}
             </div>

@@ -2,8 +2,9 @@
 
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { AlertCircle, ArrowRight, LibraryBig } from 'lucide-react'
+import { AlertCircle, ArrowRight, GitCompareArrows, LibraryBig } from 'lucide-react'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 
 import { currentParadigmVersionNo, ParadigmShelfCard } from '@/components/paradigms'
 import { Button } from '@/components/ui/button'
@@ -46,6 +47,9 @@ export default function ParadigmShelfPage() {
     const { locale, t } = useI18n()
     const [targetKind, setTargetKind] = useState<TargetKindFilter>('all')
     const [origin, setOrigin] = useState<OriginFilter>('all')
+    const [selectionMode, setSelectionMode] = useState(false)
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+    const router = useRouter()
 
     const filters: ParadigmListFilters = {
         target_kind: targetKind === 'all' ? undefined : targetKind,
@@ -105,6 +109,12 @@ export default function ParadigmShelfPage() {
                                     ))}
                                 </Select>
                             </div>
+                            <Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
+                                <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.shelf.selectionMode')}
+                            </Button>
+                            {selectionMode ? <Button size="sm" disabled={selectedIds.size < 2} onClick={() => router.push(`/paradigms/fuse?ids=${Array.from(selectedIds).map(encodeURIComponent).join(',')}`)}>
+                                {t('paradigms.shelf.fuseSelected', { count: selectedIds.size })}
+                            </Button> : null}
                             <div className="w-44 max-w-full">
                                 <Select
                                     aria-label={t('paradigms.shelf.originFilterLabel')}
@@ -154,7 +164,7 @@ export default function ParadigmShelfPage() {
                             ) : (
                                 <AssetGrid>
                                     {items.map((item) => (
-                                        <ParadigmShelfCard key={item.paradigm.id} item={item} locale={locale} t={t} />
+                                        <ParadigmShelfCard key={item.paradigm.id} item={item} locale={locale} t={t} selected={selectedIds.has(item.paradigm.id)} onSelect={selectionMode ? () => setSelectedIds((current) => { const next = new Set(current); next.has(item.paradigm.id) ? next.delete(item.paradigm.id) : next.add(item.paradigm.id); return next }) : undefined} selectAriaLabel={t('paradigms.shelf.selectForFusion', { title: item.paradigm.title })} />
                                     ))}
                                 </AssetGrid>
                             )}

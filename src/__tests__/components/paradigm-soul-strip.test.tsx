@@ -167,7 +167,8 @@ describe('ParadigmSoulStrip', () => {
 
         expect(await screen.findByRole('button', { name: /证据先行的工程叙事.*v3/ })).toBeTruthy()
         expect(screen.getByText('系统')).toBeTruthy()
-        expect((screen.getByRole('button', { name: '＋提取' }) as HTMLButtonElement).disabled).toBe(true)
+        const extract = screen.getByRole('link', { name: '＋提取' }) as HTMLAnchorElement
+        expect(extract.href).toContain('/paradigms/draft?assets=')
         expect(container.querySelector('[data-state="ready"]')).toBeTruthy()
     })
 
