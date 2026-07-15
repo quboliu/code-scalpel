@@ -73,3 +73,16 @@
 - `npm run gate`：lint（仅仓库既有 warning）、typecheck、OpenAPI drift、135 个 Vitest 文件 / 699 个用例、Next production build 全部通过；最后 fail-closed Studio smoke 因 backend `http://localhost:8080/api/v1` 与 frontend `http://192.168.67.3:8000` 不可达而退出 1。
 - `npm run test:st`：发现 47 个用例；9 个在 `login()` 的 `fetch failed` 处失败，38 个未运行。失败原因与 smoke 一致，测试未进入产品症状步骤。
 - 原 worktree 的 Git index 位于仓外只读 linked-worktree 元数据。为让 drift gate 不把「无法写 index」误判为生成文件未提交，以 `/tmp` 影子 Git 元数据运行原样 `scripts/gate.sh`；未设 `CS_GATE_SKIP_ST`，源码与所有门禁命令未替换。
+
+## S4b 前端总验收（2026-07-15，Claude 终验，真实栈 :8000 + 真实 LLM）
+
+- **合并部署**：五批 commit ff 合 main、推送、前端镜像重建上线。
+- **真实栈 gate**：全绿（lint/typecheck/OpenAPI drift/699 单测/Next 生产构建/ST smoke 4/4）。
+- **全量 test:st**（S4b 触及 studio 生成流，ST 纪律硬要求）：**46 passed + 1 flaky**（A-MM-1 已知 LLM 方差用例，重试过），exit 0，零回归。
+- **注入链端到端**（API 契约层，承重证据）：@范式建计划 → generate → 响应 `resolved_references` 正确回投（paradigm_id 匹配、title「证据驱动写作法」、origin=system）——证明 @范式 → 服务端 owner 解析 → 合参注入元数据全链路工作。
+- **@ 候选面板实拍**（s4-3-mention-right.png）：`PARADIGMS · YOURS`（证据驱动写作法 + 摘要 + PARADIGM 标）与 `ASSETS · FOLLOW BILINKS TO PARADIGMS`（完整样本 + ✦1 徽标 + ASSET 标）两组候选 + `Browse all…` 发现入口，console error 0。§14.3 定案规格一字不差落地。
+- **阈值修正实证**：短文档（<200 rune）创建后 paradigm list=0（阈值正确抑制入队，非缺陷），长文档（>200 rune）17s 出范式——S2b 登记的空草稿红条/成本问题根治验证。
+
+**验收发现（登记，非阻塞）**：① Update Plan 与直接 generation.create 目前仓内无产品调用方，S4b 做到 transport-ready，待后续表面接入（codex 停手诚实报告）；② by-asset count 为 N+1，候选整组完成后发布避免高亮索引误选（codex 已处理）。
+
+**S4 完全闭环**：S4a 后端注入 + S4b 前端 Composer，契约层 + 全量 ST + 实拍三重验证通过。

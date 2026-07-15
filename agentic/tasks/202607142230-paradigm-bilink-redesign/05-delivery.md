@@ -115,3 +115,7 @@
 ### 提交状态
 
 计划的四批为「registry 候选与 chips / 序列化与契约 / 参照可见性与发现面 / i18n 与文档」，均应带 footer `task: 202607142230-paradigm-bilink-redesign`。实际 `git add` 因 linked-worktree 管理目录只读失败：`Unable to create .../index.lock: Read-only file system`。未伪造 commit，未 push。
+
+## 终验回填（2026-07-15）
+
+S4b 五批合 main 部署；真实栈 gate + 全量 test:st（46+1 flaky）+ 注入链端到端（resolved_references 回投）+ @ 候选面板实拍全过。S4 完全闭环——用户现可在浏览器 @ 范式/@ 资产创作并见「参照中」。详见 04。
