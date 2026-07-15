@@ -37,6 +37,7 @@ import { composeAnnotatedPng, type VisualBoardExport, type VisualImageExporter }
 import type { DrawioGraphHitter } from '@/lib/studio/drawioGraphHit'
 import type { ExcalidrawHitter } from '@/lib/studio/excalidrawHit'
 import type { ContentCommitMeta, SaveState } from '@/lib/studio/contentCommit'
+import { ParadigmSoulStrip } from '@/components/paradigms/ParadigmSoulStrip'
 
 /* Center pane: the type-aware Canvas. Mounts an editor by the opened file's family
    (markdown 源码/Live/阅读 · DSL 源码/预览 · visual 编辑/预览), carries the shared annotation
@@ -373,8 +374,9 @@ export default function CanvasPane({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-none items-center gap-3 border-b border-gray-100 px-4 py-2 dark:border-gray-800">
-        <div className="flex items-center gap-2">
+      <div className="flex-none border-b border-gray-100 dark:border-gray-800">
+        <div className="flex items-center gap-3 px-4 py-2">
+          <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: spaceKind ? SPACE_KIND_COLOR[spaceKind] : ENGINE_COLOR[t!] }} />
           <span className="text-[13px] font-medium">{node.name}</span>
           <span className="font-mono text-[10px] text-gray-400">{spaceKind ? SPACE_KIND_LABEL[spaceKind] : ENGINE_LABEL[t!]}</span>
@@ -461,16 +463,22 @@ export default function CanvasPane({
             ))}
           </div>
         )}
-        {isMarkdown && (
-          <MarkdownStyleMenu
-            preferences={prefs}
-            onTypographyChange={(typography) => setPrefs((p) => ({ ...p, typography }))}
-            onLineSpacingChange={(lineSpacing) => setPrefs((p) => ({ ...p, lineSpacing }))}
-            onSmallTextChange={(smallText) => setPrefs((p) => ({ ...p, smallText }))}
-            onFullWidthChange={(fullWidth) => setPrefs((p) => ({ ...p, fullWidth }))}
-            onOutlineOpenChange={(outlineOpen) => setPrefs((p) => ({ ...p, outlineOpen }))}
-          />
-        )}
+          {isMarkdown && (
+            <MarkdownStyleMenu
+              preferences={prefs}
+              onTypographyChange={(typography) => setPrefs((p) => ({ ...p, typography }))}
+              onLineSpacingChange={(lineSpacing) => setPrefs((p) => ({ ...p, lineSpacing }))}
+              onSmallTextChange={(smallText) => setPrefs((p) => ({ ...p, smallText }))}
+              onFullWidthChange={(fullWidth) => setPrefs((p) => ({ ...p, fullWidth }))}
+              onOutlineOpenChange={(outlineOpen) => setPrefs((p) => ({ ...p, outlineOpen }))}
+            />
+          )}
+        </div>
+        {node.kind === 'document' && node.refId && !node.spacePath ? (
+          <div className="empty:hidden border-t border-gray-100 px-4 py-2 dark:border-gray-800">
+            <ParadigmSoulStrip assetKind="document" assetId={node.refId} variant="compact" />
+          </div>
+        ) : null}
       </div>
 
       <div className="flex min-h-0 flex-1">

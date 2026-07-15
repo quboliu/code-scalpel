@@ -24,6 +24,7 @@ import { Tag } from '@/components/hf/Tag'
 import { AnimatedSegmentedSwitch } from '@/components/codeset-workspace/AnimatedSegmentedSwitch'
 import { CodesetChatSidebar } from '@/components/codeset-workspace/CodesetChatSidebar'
 import { FilesTopbarControls } from '@/components/codeset-workspace/FilesTopbarControls'
+import { ParadigmSoulStrip } from '@/components/paradigms/ParadigmSoulStrip'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
 
 export default function CodesetDetailLayout({
@@ -144,6 +145,9 @@ export default function CodesetDetailLayout({
                             <FilesTopbarControls />
                         ) : null}
                     </nav>
+                </div>
+                <div className="empty:hidden px-3 pb-3 sm:px-4">
+                    <ParadigmSoulStrip assetKind="codeset" assetId={codesetId} variant="full" />
                 </div>
             </div>
 

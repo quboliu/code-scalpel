@@ -29,6 +29,7 @@ import { ParadigmBindingStatus } from '@/components/diagram-paradigm/ParadigmBin
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { Tag } from '@/components/hf/Tag'
+import { ParadigmSoulStrip } from '@/components/paradigms/ParadigmSoulStrip'
 
 export default function DiagramSetDetailPage() {
     const { locale } = useI18n()
@@ -180,7 +181,7 @@ export default function DiagramSetDetailPage() {
         <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
         <div className="container mx-auto px-4 py-6">
             <div className="space-y-5">
-                <header className="flex flex-col gap-3 border-b border-gray-100 pb-4 dark:border-gray-800 lg:flex-row lg:items-start lg:justify-between">
+                <header className="flex flex-col gap-3 border-b border-gray-100 pb-4 dark:border-gray-800 lg:flex-row lg:flex-wrap lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1">
                         <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                             <h1 className="truncate text-xl font-semibold text-gray-950 dark:text-gray-100">{diagram.name}</h1>
@@ -250,6 +251,9 @@ export default function DiagramSetDetailPage() {
                                 </Button>
                             )}
                         </div>
+                    </div>
+                    <div className="w-full basis-full empty:hidden">
+                        <ParadigmSoulStrip assetKind="diagram" assetId={diagram.id} variant="compact" />
                     </div>
                 </header>
                 {isBuiltin && (
